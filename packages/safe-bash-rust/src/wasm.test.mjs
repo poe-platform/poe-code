@@ -133,6 +133,7 @@ import "./yq-branch-mutations.wasm.test.mjs";
 import "./yq-automatic-quotes.wasm.test.mjs";
 import "./sqlite-nul-output.wasm.test.mjs";
 import "./sqlite-hex-text.wasm.test.mjs";
+import "./sqlite-char-bytes.wasm.test.mjs";
 import "./sqlite-json-blob.wasm.test.mjs";
 import "./sqlite-html-output.wasm.test.mjs";
 import "./sqlite-nullvalue.wasm.test.mjs";

@@ -9077,6 +9077,10 @@ export class SqliteDatabase {
         return args
           .map((x) => {
             const codePoint = Math.trunc(toSqlNumber(x));
+            // SQLite encodes surrogate code points as three raw TEXT bytes.
+            if (codePoint >= 0xd800 && codePoint <= 0xdfff) {
+              return decodeSqlText(Uint8Array.of(0xe0 | (codePoint >> 12), 0x80 | ((codePoint >> 6) & 0x3f), 0x80 | (codePoint & 0x3f)));
+            }
             return String.fromCodePoint(codePoint >= 0 && codePoint <= 0x10ffff ? codePoint : 0xfffd);
           })
           .join("");

@@ -1,0 +1,92 @@
+[
+  {
+    "name": "high surrogate start",
+    "expression": "char(55296)",
+    "hex": "EDA080"
+  },
+  {
+    "name": "high surrogate end",
+    "expression": "char(56319)",
+    "hex": "EDAFBF"
+  },
+  {
+    "name": "low surrogate start",
+    "expression": "char(56320)",
+    "hex": "EDB080"
+  },
+  {
+    "name": "low surrogate end",
+    "expression": "char(57343)",
+    "hex": "EDBFBF"
+  },
+  {
+    "name": "mixed text",
+    "expression": "char(65,55296,66)",
+    "hex": "41EDA08042"
+  },
+  {
+    "name": "adjacent surrogates",
+    "expression": "char(55296,56320)",
+    "hex": "EDA080EDB080"
+  },
+  {
+    "name": "byte escape surrogate",
+    "expression": "char(56448)",
+    "hex": "EDB280"
+  },
+  {
+    "name": "BMP and supplementary",
+    "expression": "char(65,233,128512)",
+    "hex": "41C3A9F09F9880"
+  },
+  {
+    "name": "scalar boundaries",
+    "expression": "char(55295,57344,1114111)",
+    "hex": "ED9FBFEE8080F48FBFBF"
+  },
+  {
+    "name": "private use byte markers",
+    "expression": "char(57472,57599)",
+    "hex": "EE8280EE83BF"
+  },
+  {
+    "name": "negative",
+    "expression": "char(-1)",
+    "hex": "EFBFBD"
+  },
+  {
+    "name": "above Unicode range",
+    "expression": "char(1114112)",
+    "hex": "EFBFBD"
+  },
+  {
+    "name": "empty",
+    "expression": "char()",
+    "hex": ""
+  },
+  {
+    "name": "NUL",
+    "expression": "char(0)",
+    "hex": "00"
+  },
+  {
+    "name": "NULL argument",
+    "expression": "char(NULL)",
+    "hex": "00"
+  },
+  {
+    "name": "numeric text",
+    "expression": "char(48)",
+    "hex": "30"
+  },
+  {
+    "name": "literal private use byte markers",
+    "expression": "''",
+    "hex": "EE8280EE83BF"
+  },
+  {
+    "name": "private use outside byte markers",
+    "expression": "char(57344,57471,57600)",
+    "hex": "EE8080EE81BFEE8480"
+  }
+]

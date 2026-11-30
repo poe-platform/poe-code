@@ -20826,8 +20826,8 @@ fn sqlite_encode_record_value(val: &SqlBtreeVal, encoding: u32) -> (i64, Vec<u8>
         SqlBtreeVal::Float(f) => (7, f.to_be_bytes().to_vec()),
         SqlBtreeVal::Text(s) => {
             let b = match encoding {
-                2 | 3 => sqlite_utf16_bytes(s, encoding).collect(),
-                _ => s.as_bytes().to_vec(),
+                2 | 3 => sqlite_utf16_bytes(&crate::vfs::host_text(s), encoding).collect(),
+                _ => crate::vfs::stream_string_to_bytes(s),
             };
             ((b.len() as i64) * 2 + 13, b)
         }
@@ -20999,7 +20999,12 @@ fn sqlite_decode_record(payload: &[u8], encoding: u32) -> Vec<SqlBtreeVal> {
                     }))
                     .map(|ch| ch.unwrap_or(char::REPLACEMENT_CHARACTER))
                     .collect(),
-                    _ => String::from_utf8_lossy(slice).into_owned(),
+                    _ => crate::vfs::bytes_to_stream_string(slice),
+                };
+                let text = if matches!(encoding, 2 | 3) {
+                    crate::vfs::shell_text(&text).into_owned()
+                } else {
+                    text
                 };
                 values.push(SqlBtreeVal::Text(text));
                 b_pos += len;
@@ -32923,7 +32928,7 @@ fn eval_sql_row_value(
             return Ok(sql_text_value(hex));
         }
         let mut hex = String::new();
-        for b in sql_value_text(&inner).as_bytes() {
+        for b in crate::vfs::stream_string_to_bytes(sql_value_text(&inner)) {
             hex.push_str(&format!("{b:02X}"));
         }
         return Ok(sql_text_value(&hex));
@@ -33171,20 +33176,33 @@ fn eval_sql_row_value(
         return Ok(base.chars().rev().collect());
     }
     if upper.starts_with("CHAR(") && s.ends_with(')') {
+        if s[5..s.len() - 1].trim().is_empty() {
+            return Ok(String::new());
+        }
         let args = split_top_level_comma(&s[5..s.len() - 1]);
-        let mut out_s = String::new();
+        let mut bytes = Vec::new();
         for a in args {
             let cp = eval_sql_row_expr(a, cols, metadata, row, tables)?
                 .trim()
                 .parse::<f64>()
                 .unwrap_or(0.0) as i64;
-            if !(0..=0x10ffff).contains(&cp) {
-                out_s.push(char::REPLACEMENT_CHARACTER);
-            } else if let Some(ch) = char::from_u32(cp as u32) {
-                out_s.push(ch);
+            // SQLite accepts surrogate code points and stores their raw UTF-8 bytes as TEXT.
+            if (0xd800..=0xdfff).contains(&cp) {
+                bytes.extend_from_slice(&[
+                    (0xe0 | (cp >> 12)) as u8,
+                    (0x80 | ((cp >> 6) & 0x3f)) as u8,
+                    (0x80 | (cp & 0x3f)) as u8,
+                ]);
+            } else {
+                let ch = if (0..=0x10ffff).contains(&cp) {
+                    char::from_u32(cp as u32).unwrap()
+                } else {
+                    char::REPLACEMENT_CHARACTER
+                };
+                bytes.extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes());
             }
         }
-        return Ok(out_s);
+        return Ok(sql_text_value(&crate::vfs::bytes_to_stream_string(&bytes)));
     }
     if upper.starts_with("UNICODE(") && s.ends_with(')') {
         let base = eval_sql_row_value(&s[8..s.len() - 1], cols, metadata, row, tables)?;
@@ -33328,7 +33346,7 @@ fn eval_sql_row_value(
                 return Ok(if val.starts_with(SQL_BLOB_PREFIX) {
                     val
                 } else {
-                    sql_blob_value(val.as_bytes())
+                    sql_blob_value(&crate::vfs::stream_string_to_bytes(&val))
                 });
             }
             if target_t.starts_with("INT") {

@@ -1,0 +1,77 @@
+[
+  {
+    "name": "same bare table name",
+    "sql": "CREATE TABLE scratch(v); CREATE TEMP TABLE scratch(v);\n.tables scr%\n",
+    "stdout": "scratch       temp.scratch\n"
+  },
+  {
+    "name": "temporary table",
+    "sql": "CREATE TEMP TABLE scratch(v);\n.tables\n",
+    "stdout": "temp.scratch\n"
+  },
+  {
+    "name": "bare name pattern",
+    "sql": "CREATE TEMP TABLE scratch(v);\n.tables scr%\n",
+    "stdout": "temp.scratch\n"
+  },
+  {
+    "name": "prefix is not part of pattern",
+    "sql": "CREATE TEMP TABLE scratch(v);\n.tables temp.%\n",
+    "stdout": ""
+  },
+  {
+    "name": "identical rendered names",
+    "sql": "CREATE TABLE \"temp.scratch\"(v); CREATE TEMP TABLE scratch(v);\n.tables\n",
+    "stdout": "temp.scratch  temp.scratch\n"
+  },
+  {
+    "name": "literal dotted main name matches",
+    "sql": "CREATE TABLE \"temp.scratch\"(v); CREATE TEMP TABLE scratch(v);\n.tables temp.%\n",
+    "stdout": "temp.scratch\n"
+  },
+  {
+    "name": "temporary views",
+    "sql": "CREATE VIEW v AS SELECT 1; CREATE TEMP VIEW v AS SELECT 2;\n.tables\n",
+    "stdout": "temp.v  v     \n"
+  },
+  {
+    "name": "temporary view bare pattern",
+    "sql": "CREATE TEMP VIEW scratch AS SELECT 1;\n.tables scr%\n",
+    "stdout": "temp.scratch\n"
+  },
+  {
+    "name": "temporary view prefixed pattern",
+    "sql": "CREATE TEMP VIEW scratch AS SELECT 1;\n.tables temp.%\n",
+    "stdout": ""
+  },
+  {
+    "name": "view shadowing table",
+    "sql": "CREATE TABLE scratch(v); CREATE TEMP VIEW scratch AS SELECT 1;\n.tables\n",
+    "stdout": "scratch       temp.scratch\n"
+  },
+  {
+    "name": "materialized view only once",
+    "sql": "CREATE TABLE t(v); CREATE VIEW v AS SELECT * FROM t; SELECT * FROM v;\n.tables\n",
+    "stdout": "t  v\n"
+  },
+  {
+    "name": "internal tables stay hidden",
+    "sql": "CREATE TABLE kept(id INTEGER PRIMARY KEY AUTOINCREMENT); CREATE TEMP TABLE local(id INTEGER PRIMARY KEY AUTOINCREMENT);\n.tables\n",
+    "stdout": "kept        temp.local\n"
+  },
+  {
+    "name": "display name ordering",
+    "sql": "CREATE TABLE z(v); CREATE TEMP TABLE a(v); CREATE TABLE b(v);\n.tables\n",
+    "stdout": "b       temp.a  z     \n"
+  },
+  {
+    "name": "case insensitive pattern",
+    "sql": "CREATE TEMP TABLE Scratch(v);\n.tables sCR_tch\n",
+    "stdout": "temp.Scratch\n"
+  },
+  {
+    "name": "multirow columns",
+    "sql": "CREATE TABLE a_very_long_main_table_name(v); CREATE TEMP TABLE b_very_long_temp_table_name(v); CREATE TABLE c_very_long_main_table_name(v);\n.tables\n",
+    "stdout": "a_very_long_main_table_name       temp.b_very_long_temp_table_name\nc_very_long_main_table_name     \n"
+  }
+]

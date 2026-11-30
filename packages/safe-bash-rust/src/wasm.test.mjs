@@ -1,3 +1,4 @@
+import "./sqlite-tables.wasm.test.mjs";
 import "./yq-to-json.wasm.test.mjs";
 import "./sqlite-temporary-views.wasm.test.mjs";
 import "./yq-explode-update.wasm.test.mjs";

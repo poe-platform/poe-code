@@ -4704,6 +4704,44 @@ fn evaluate(
             }
             continue;
         }
+        if expression == "to_number" {
+            let alias = input.style.as_ref().is_some_and(|style| style.alias.is_some());
+            let tag = if alias { "" } else {
+                input.style.as_ref().and_then(|style| style.custom_tag.as_deref()
+                    .or_else(|| style.typed.as_ref().map(|(tag, _)| *tag))
+                    .or_else(|| style.float.as_ref().map(|_| "!!float")))
+                    .unwrap_or_else(|| super::yq_tag(&input.value))
+            };
+            if matches!(tag, "!!int" | "!!float") {
+                if emit(input.clone())?.is_break() { return Ok(ControlFlow::Break(())); }
+                continue;
+            }
+            let text = (!alias && !matches!(&*input.value, JVal::Array(_) | JVal::Object(_)))
+                .then(|| input.scalar_spelling().map(str::to_owned)
+                    .unwrap_or_else(|| input.value.to_raw_string(true, false)));
+            let converted = text.as_deref().and_then(|text| {
+                integer(text).ok().map(|value| (value, "!!int"))
+                    .or_else(|| parse_scalar_float(text).ok().map(|value| (JVal::Number(value, None), "!!float")))
+            });
+            let Some((value, tag)) = converted else {
+                return Err(format!("cannot convert node{} at path {} of tag {} to number",
+                    text.map(|text| format!(" value [{text}]")).unwrap_or_default(), input.nice_path(), tag).into());
+            };
+            let text = text.unwrap();
+            let mut remaining = vars.max_value_bytes;
+            charge(&value, &mut remaining)?;
+            remaining.checked_sub(text.len()).ok_or(JqFault::Limit("maxMemoryBytes"))?;
+            let style = super::yq_style::Style::new(
+                None, None, None, None, false, BTreeMap::new(), None, None, false,
+                None, None, Some((tag, text)), Vec::new(), None, None, false,
+            );
+            if emit(Candidate {
+                source: None, value: Rc::new(value), path: input.replacement_path(),
+                key_node: None, parsed_children: false, style, scalar_text: None,
+                missing: false, root: false, ..input.clone()
+            })?.is_break() { return Ok(ControlFlow::Break(())); }
+            continue;
+        }
         if expression == "tostring" {
             let alias = input.style.as_ref().is_some_and(|style| style.alias.is_some());
             let text = if alias || matches!(&*input.value, JVal::Array(_) | JVal::Object(_)) {

@@ -1,0 +1,702 @@
+[
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"123\"",
+    "exitCode": 0,
+    "stdout": "123\n",
+    "stderr": "",
+    "name": "\"123\" to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"01\"",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": "",
+    "name": "\"01\" to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"1.5\"",
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": "",
+    "name": "\"1.5\" to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"1e3\"",
+    "exitCode": 0,
+    "stdout": "1e3\n",
+    "stderr": "",
+    "name": "\"1e3\" to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"0x10\"",
+    "exitCode": 0,
+    "stdout": "16\n",
+    "stderr": "",
+    "name": "\"0x10\" to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"-2\"",
+    "exitCode": 0,
+    "stdout": "-2\n",
+    "stderr": "",
+    "name": "\"-2\" to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\" 2 \"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [ 2 ] at path  of tag !!str to number\n",
+    "name": "\" 2 \" to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"abc\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [abc] at path  of tag !!str to number\n",
+    "name": "\"abc\" to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [] at path  of tag !!str to number\n",
+    "name": "\"\" to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "123",
+    "exitCode": 0,
+    "stdout": "123\n",
+    "stderr": "",
+    "name": "123 to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "1.5",
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": "",
+    "name": "1.5 to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "true",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [true] at path  of tag !!bool to number\n",
+    "name": "true to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "null",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [null] at path  of tag !!null to number\n",
+    "name": "null to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "[1]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node at path  of tag !!seq to number\n",
+    "name": "[1] to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "{a: 1}",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node at path  of tag !!map to number\n",
+    "name": "{a: 1} to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [2025-01-01] at path  of tag !!timestamp to number\n",
+    "name": "!!timestamp 2025-01-01 to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "!custom 12",
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": "",
+    "name": "!custom 12 to_number"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a | to_number"
+    ],
+    "input": "a: abc",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [abc] at path a of tag !!str to number\n",
+    "name": "a: abc .a | to_number"
+  },
+  {
+    "name": "\"01\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"01\"",
+    "stdout": "01\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"01\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"01\"",
+    "stdout": "!!int\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"1e3\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"1e3\"",
+    "stdout": "1e3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"1e3\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"1e3\"",
+    "stdout": "!!float\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"0x10\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"0x10\"",
+    "stdout": "0x10\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"0x10\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"0x10\"",
+    "stdout": "!!int\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"08\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"08\"",
+    "stdout": "08\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"08\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"08\"",
+    "stdout": "!!int\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"0b10\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"0b10\"",
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [0b10] at path  of tag !!str to number\n",
+    "exitCode": 1
+  },
+  {
+    "name": "\"0b10\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"0b10\"",
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [0b10] at path  of tag !!str to number\n",
+    "exitCode": 1
+  },
+  {
+    "name": "\".inf\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\".inf\"",
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [.inf] at path  of tag !!str to number\n",
+    "exitCode": 1
+  },
+  {
+    "name": "\".inf\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\".inf\"",
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [.inf] at path  of tag !!str to number\n",
+    "exitCode": 1
+  },
+  {
+    "name": "\"+2\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"+2\"",
+    "stdout": "+2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"+2\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"+2\"",
+    "stdout": "!!int\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"1_000\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"1_000\"",
+    "stdout": "1_000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"1_000\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"1_000\"",
+    "stdout": "!!int\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"-0\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"-0\"",
+    "stdout": "-0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"-0\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"-0\"",
+    "stdout": "!!int\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "!custom 12 to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "!custom 12",
+    "stdout": "12\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "!custom 12 to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "!custom 12",
+    "stdout": "!!int\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "a: [abc] .a[0] | to_number",
+    "args": [
+      ".a[0] | to_number"
+    ],
+    "input": "a: [abc]",
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [abc] at path a[0] of tag !!str to number\n",
+    "exitCode": 1
+  },
+  {
+    "name": "a: [abc] .a[0] | to_number | tag",
+    "args": [
+      ".a[0] | to_number | tag"
+    ],
+    "input": "a: [abc]",
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [abc] at path a[0] of tag !!str to number\n",
+    "exitCode": 1
+  },
+  {
+    "name": "a: \"01\" .a |= to_number",
+    "args": [
+      ".a |= to_number"
+    ],
+    "input": "a: \"01\"",
+    "stdout": "a: 01\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "a: \"01\" .a |= to_number | tag",
+    "args": [
+      ".a |= to_number | tag"
+    ],
+    "input": "a: \"01\"",
+    "stdout": "!!map\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "a: &n \"2\"\nb: *n .b | to_number",
+    "args": [
+      ".b | to_number"
+    ],
+    "input": "a: &n \"2\"\nb: *n",
+    "stdout": "",
+    "stderr": "Error: cannot convert node at path b of tag  to number\n",
+    "exitCode": 1
+  },
+  {
+    "name": "a: &n \"2\"\nb: *n .b | to_number | tag",
+    "args": [
+      ".b | to_number | tag"
+    ],
+    "input": "a: &n \"2\"\nb: *n",
+    "stdout": "",
+    "stderr": "Error: cannot convert node at path b of tag  to number\n",
+    "exitCode": 1
+  },
+  {
+    "name": "\"9223372036854775808\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"9223372036854775808\"",
+    "stdout": "9223372036854775808\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"9223372036854775808\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"9223372036854775808\"",
+    "stdout": "!!float\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"9223372036854775808\" -o=json -I=0 to_number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"9223372036854775808\"",
+    "stdout": "9223372036854776000.0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"1e309\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"1e309\"",
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [1e309] at path  of tag !!str to number\n",
+    "exitCode": 1
+  },
+  {
+    "name": "\"1e309\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"1e309\"",
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [1e309] at path  of tag !!str to number\n",
+    "exitCode": 1
+  },
+  {
+    "name": "\"1e309\" -o=json -I=0 to_number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"1e309\"",
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [1e309] at path  of tag !!str to number\n",
+    "exitCode": 1
+  },
+  {
+    "name": "\"NaN\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"NaN\"",
+    "stdout": "NaN\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"NaN\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"NaN\"",
+    "stdout": "!!float\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"NaN\" -o=json -I=0 to_number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"NaN\"",
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: NaN\n",
+    "exitCode": 1
+  },
+  {
+    "name": "\"Inf\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"Inf\"",
+    "stdout": "Inf\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"Inf\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"Inf\"",
+    "stdout": "!!float\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"Inf\" -o=json -I=0 to_number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"Inf\"",
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n",
+    "exitCode": 1
+  },
+  {
+    "name": "\"0o12\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"0o12\"",
+    "stdout": "0o12\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"0o12\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"0o12\"",
+    "stdout": "!!int\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"0o12\" -o=json -I=0 to_number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"0o12\"",
+    "stdout": "10\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"-0x10\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"-0x10\"",
+    "stdout": "-0x10\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"-0x10\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"-0x10\"",
+    "stdout": "!!int\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"-0x10\" -o=json -I=0 to_number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"-0x10\"",
+    "stdout": "-16\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"0x1p2\" to_number",
+    "args": [
+      "to_number"
+    ],
+    "input": "\"0x1p2\"",
+    "stdout": "0x1p2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"0x1p2\" to_number | tag",
+    "args": [
+      "to_number | tag"
+    ],
+    "input": "\"0x1p2\"",
+    "stdout": "!!float\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "\"0x1p2\" -o=json -I=0 to_number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"0x1p2\"",
+    "stdout": "4.0\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

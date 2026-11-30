@@ -1380,6 +1380,42 @@ export class Evaluator {
         output.push(this.child(node, input));
         continue;
       }
+      if (name === "to_number") {
+        const tag = nodeTag(input.node, yaml);
+        if (tag === "!!int" || tag === "!!float") { output.push(input); continue; }
+        const text = yaml.isScalar(input.node) ? scalarText(input.node, yaml) : undefined;
+        let converted: bigint | number | undefined;
+        let float = false;
+        if (text !== undefined) {
+          { const t = this.work.tick(text.length); if (t) await t; }
+          try { converted = parseInteger(text); }
+          catch {
+            try { converted = parseScalarFloat(text); float = true; }
+            catch { /* Report the native conversion diagnostic below. */ }
+          }
+        }
+        if (converted === undefined) {
+          const keys: (string | number)[] = [];
+          let candidate = input;
+          while (candidate.ancestry) {
+            { const t = this.work.tick(); if (t) await t; }
+            const { parent, key } = candidate.ancestry;
+            keys.push(typeof key === "number" ? key : scalarText(key, yaml));
+            candidate = parent;
+          }
+          const path = keys.reverse().map((key, index) => typeof key === "number" ? `[${key}]` : `${index ? "." : ""}${key}`).join("");
+          throw new MikeError(`cannot convert node${text === undefined ? "" : ` value [${text}]`} at path ${path} of tag ${tag} to number`);
+        }
+        const node = scalar(yaml, this.work, converted, float);
+        if (yaml.isScalar(node)) {
+          node.source = text!;
+          node.type = "PLAIN";
+          node.tag = float ? "tag:yaml.org,2002:float" : "tag:yaml.org,2002:int";
+          this.work.implicitTags.add(node);
+        }
+        output.push(this.child(node, input));
+        continue;
+      }
       if (name === "tostring") {
         let text = yaml.isScalar(input.node) ? scalarText(input.node, yaml)
           : await encodeNative(input, { format: "yaml", indent: Math.max(2, this.indent), unwrap: false, compactSequence: this.compactSequence }, yaml, this.work);

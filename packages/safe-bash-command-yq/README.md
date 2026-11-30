@@ -141,6 +141,8 @@ These operators can be used inside maps and arrays without changing the command
 output format. Pretty strings include a trailing newline; compact strings do not.
 Decode embedded documents with `.c | from_json | .d` or `.a | from_yaml | .b`.
 Format values with string interpolation, for example `"name=\(.name)"`.
+Convert numeric strings with `to_number`, preserving their YAML spelling and numeric tag.
+Invalid conversions report the value, tag and path.
 Convert with `tostring` to preserve scalar spellings such as `0x10` and `YES`.
 Maps, sequences and aliases become YAML strings, preserving their layout and
 using `-I` and `-c` for indentation.

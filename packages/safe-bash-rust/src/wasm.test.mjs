@@ -165,6 +165,7 @@ import "./sqlite-schema.wasm.test.mjs";
 import "./sqlite-glob.wasm.test.mjs";
 import "./sqlite-pattern-nul.wasm.test.mjs";
 import "./sqlite-length-text.wasm.test.mjs";
+import "./sqlite-text-index.wasm.test.mjs";
 import "./sqlite-like.wasm.test.mjs";
 import "./sqlite-trigger-catalog.wasm.test.mjs";
 import "./sqlite-distinct-from.wasm.test.mjs";

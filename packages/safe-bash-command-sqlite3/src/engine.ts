@@ -12,6 +12,15 @@ import {
   writeSqliteDatabaseBytes
 } from "./btree.js";
 
+// SQLite treats a lead byte and all following continuation bytes as one
+// character, even when the sequence is not valid UTF-8.
+function nextSqlTextOffset(bytes: Uint8Array, offset: number): number {
+  if (bytes[offset++]! >= 0xc0) {
+    while (offset < bytes.length && (bytes[offset]! & 0xc0) === 0x80) offset++;
+  }
+  return offset;
+}
+
 export function serializeSqlJson(value: unknown, preserveRealType = true): string {
   if (value instanceof JsonNumber) return value.source;
   if (value instanceof JsonText && preserveRealType) return value.valueOf();
@@ -8913,8 +8922,10 @@ export class SqliteDatabase {
           return a0.byteLength;
         }
         let length = 0;
-        for (const char of toSqlString(a0)) {
-          if (char === "\0") break;
+        const bytes = encodeSqlText(toSqlString(a0));
+        for (let offset = 0; offset < bytes.length && bytes[offset] !== 0;) {
+          yield;
+          offset = nextSqlTextOffset(bytes, offset);
           length++;
         }
         return length;
@@ -8970,7 +8981,16 @@ export class SqliteDatabase {
           return null;
         }
         if (a0 instanceof Uint8Array && a0.length === 0) return null;
-        const chars = a0 instanceof Uint8Array ? a0 : Array.from(toSqlString(a0).split("\0", 1)[0]!);
+        const bytes = a0 instanceof Uint8Array ? a0 : encodeSqlText(toSqlString(a0));
+        const offsets = [0];
+        if (!(a0 instanceof Uint8Array)) {
+          for (let offset = 0; offset < bytes.length && bytes[offset] !== 0;) {
+            yield;
+            offset = nextSqlTextOffset(bytes, offset);
+            offsets.push(offset);
+          }
+        }
+        const length = a0 instanceof Uint8Array ? bytes.length : offsets.length - 1;
         const pos = Math.trunc(toSqlNumber(a1));
         let len =
           args[2] !== undefined
@@ -8980,7 +9000,7 @@ export class SqliteDatabase {
         if (pos > 0) {
           startIdx = pos - 1;
         } else if (pos < 0) {
-          startIdx = chars.length + pos;
+          startIdx = length + pos;
         } else {
           startIdx = 0;
           // Position zero consumes one character or byte before the value begins.
@@ -8994,8 +9014,10 @@ export class SqliteDatabase {
           endIdx = Math.max(0, startIdx + len);
           startIdx = Math.max(0, startIdx);
         }
-        const result = chars.slice(startIdx, endIdx);
-        return result instanceof Uint8Array ? result : result.join("");
+        if (a0 instanceof Uint8Array) return bytes.slice(startIdx, endIdx);
+        return decodeSqlText(bytes.subarray(
+          offsets[Math.min(startIdx, length)]!, offsets[Math.min(endIdx, length)]!
+        ));
       }
       case "REPLACE": {
         if (a0 === null || a1 === null) {
@@ -9015,21 +9037,25 @@ export class SqliteDatabase {
         if (a0 === null || a1 === null) {
           return null;
         }
-        if (a0 instanceof Uint8Array && a1 instanceof Uint8Array) {
-          for (let i = 0; i <= a0.length - a1.length; i += 1) {
+        const blob = a0 instanceof Uint8Array && a1 instanceof Uint8Array;
+        const text = a0 instanceof Uint8Array ? a0 : encodeSqlText(toSqlString(a0));
+        const needle = a1 instanceof Uint8Array ? a1 : encodeSqlText(toSqlString(a1));
+        let position = 1;
+        for (let offset = 0; offset <= text.length - needle.length; position++) {
+          yield;
+          let j = 0;
+          while (j < needle.length && text[offset + j] === needle[j]) {
             yield;
-            let j = 0;
-            while (j < a1.length && a0[i + j] === a1[j]) {
-              yield;
-              j += 1;
-            }
-            if (j === a1.length) return i + 1;
+            j++;
           }
-          return 0;
+          if (j === needle.length) return position;
+          offset++;
+          // INSTR skips continuation bytes even after ASCII or a lone continuation.
+          if (!blob) {
+            while (offset < text.length && (text[offset]! & 0xc0) === 0x80) offset++;
+          }
         }
-        const text = toSqlString(a0);
-        const index = text.indexOf(toSqlString(a1));
-        return index < 0 ? 0 : Array.from(text.slice(0, index)).length + 1;
+        return 0;
       }
       case "PRINTF":
       case "FORMAT":

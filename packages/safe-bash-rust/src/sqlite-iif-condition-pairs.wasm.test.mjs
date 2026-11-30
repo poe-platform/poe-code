@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { RustWasmBash } from "./index.js";
-import cases from "../../safe-bash-command-sqlite3/src/iif-condition-pairs-cases.json" with { type: "json" };
+const cases = JSON.parse(readFileSync(new URL("../../safe-bash-command-sqlite3/src/iif-condition-pairs-cases.json", import.meta.url), "utf8"));
 
 for (const item of cases) test(`public WASM SQLite IIF/IF: ${item.name}`, async () => {
   const shell = new RustWasmBash({ forceNative: true });

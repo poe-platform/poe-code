@@ -9,7 +9,7 @@ function xml(body: string) {
 }
 it("maps cell font/alignment/protection/colors into the shared Gnumeric style model", () => {
   const node = xml('<style:style style:family="table-cell"><style:table-cell-properties fo:background-color="#ff0000" fo:wrap-option="wrap" style:cell-protect="protected"/><style:text-properties fo:font-family="Serif" fo:font-size="12pt" fo:font-weight="bold" fo:font-style="italic" fo:color="#0080ff"/><style:paragraph-properties fo:text-align="end"/></style:style>').children[0]!;
-  expect(odfCellStyle(node, undefined, () => {})).toMatchObject({ name: "Style", attributes: [
+  expect(odfCellStyle(node, undefined, () => {}, new Map())).toMatchObject({ name: "Style", attributes: [
     { name: "Back", value: "FFFF:0:0" }, { name: "Shade", value: "1" },
     { name: "WrapText", value: "1" }, { name: "Locked", value: "1" },
     { name: "Fore", value: "0:8080:FFFF" }, { name: "HAlign", value: "GNM_HALIGN_RIGHT" }],

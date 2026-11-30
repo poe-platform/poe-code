@@ -23,7 +23,7 @@ it.each([[-1, "sub 80%"], [0, "0% 100%"], [1, "super 80%"]] as const)(
     const node = styleXml(styles.styles.join("")).children.find(node => node.localName === "style")!;
     const properties = node.children.find(node => node.localName === "text-properties")!;
     expect(properties.attributes).toContainEqual(expect.objectContaining({ name: "style:text-position", value: position }));
-    expect(odfCellStyle(node, undefined, () => {})).toMatchObject({ children: [{ attributes: expect.arrayContaining([
+    expect(odfCellStyle(node, undefined, () => {}, new Map())).toMatchObject({ children: [{ attributes: expect.arrayContaining([
       { name: "Script", namespace: "", value: String(script) }
     ]) }] });
   });
@@ -33,9 +33,9 @@ it.each([
   ['style:text-position="0% 100%"', 0], ['', 1],
   ['xmlns:f="urn:foreign" f:text-position="sub 80%"', 1], ['style:text-position="% 100%"', 1]
 ] as const)("imports cell script overrides without losing inherited defaults: %s", (properties, expected) => {
-  const parent = odfCellStyle(styleXml('<style:style><style:text-properties style:text-position="super 80%"/></style:style>').children[0]!, undefined, () => {});
+  const parent = odfCellStyle(styleXml('<style:style><style:text-properties style:text-position="super 80%"/></style:style>').children[0]!, undefined, () => {}, new Map());
   const node = styleXml(`<style:style><style:text-properties ${properties}/></style:style>`).children[0]!;
-  expect(odfCellStyle(node, parent, () => {})).toMatchObject({ children: [{ attributes: expect.arrayContaining([
+  expect(odfCellStyle(node, parent, () => {}, new Map())).toMatchObject({ children: [{ attributes: expect.arrayContaining([
     { name: "Script", namespace: "", value: String(expected) }
   ]) }] });
 });

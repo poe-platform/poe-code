@@ -31,7 +31,7 @@ it.each([
     "style:text-underline-width": "auto", "style:text-underline-color": "font-color", "style:text-underline-mode": "continuous" });
   expect(attributes["gnm:text-underline-placement"]).toBe(extended && underline >= 3 ? "low" : undefined);
   const expected = !extended && underline >= 3 ? underline - 2 : underline;
-  expect(odfCellStyle(node, undefined, () => {})).toMatchObject({ children: [{ attributes: expect.arrayContaining([
+  expect(odfCellStyle(node, undefined, () => {}, new Map())).toMatchObject({ children: [{ attributes: expect.arrayContaining([
     { name: "Underline", namespace: "", value: String(expected) }
   ]) }] });
 });
@@ -48,9 +48,9 @@ it.each([
   ['style:text-underline-style="solid" xmlns:f="urn:foreign" f:text-underline-placement="low"', 1],
   ['', 4]
 ] as const)("imports ODF underline properties over an inherited font: %s", (properties, expected) => {
-  const parent = odfCellStyle(styleXml('<style:style><style:text-properties style:text-underline-style="dash" style:text-underline-type="double" gnm:text-underline-placement="low"/></style:style>').children[0]!, undefined, () => {});
+  const parent = odfCellStyle(styleXml('<style:style><style:text-properties style:text-underline-style="dash" style:text-underline-type="double" gnm:text-underline-placement="low"/></style:style>').children[0]!, undefined, () => {}, new Map());
   const node = styleXml(`<style:style><style:text-properties ${properties}/></style:style>`).children[0]!;
-  expect(odfCellStyle(node, parent, () => {})).toMatchObject({ children: [{ attributes: expect.arrayContaining([
+  expect(odfCellStyle(node, parent, () => {}, new Map())).toMatchObject({ children: [{ attributes: expect.arrayContaining([
     { name: "Underline", namespace: "", value: String(expected) }
   ]) }] });
 });

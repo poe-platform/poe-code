@@ -11,7 +11,7 @@ import {BmpPalette} from "./bmp-palette.js";
 import {BmpRle,bmpRlePacketSize} from "./bmp-rle.js";
 import {tiffLabToRgb} from "./tiff-lab.js";
 import {tiffYCbCrToRgb} from "./tiff-ycbcr.js";
-import {readTiffFloat8} from "./tiff-float.js";
+import {readTiffFloat} from "./tiff-float.js";
 import {createTiffCompressor,tiffReversedBytes} from "./tiff-compression.js";
 import {tiffChannels,tiffSamplePlane,associateTiffSamples,createTiffLayout} from "./tiff-layout.js";
 import {createBmpHeader,readBmpHeader,readBmpMasks,bmpMaskedChannel,packBmpPixel} from "./bmp-header.js";
@@ -853,7 +853,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
   const sampleView = new DataView(combined.buffer, combined.byteOffset, combined.byteLength);
   const readSample = (pixelIdx: number, ch: number, high: boolean): number => {
     const base = planar ? ch * planeBytes + pixelIdx * bytesPerSample : (pixelIdx * samplesPerPixel + ch) * bytesPerSample;
-    if (sampleFormat === 3) return readTiffFloat8(sampleView, base, bitsPerSample, le);
+    if (sampleFormat === 3) return readTiffFloat(sampleView, base, bitsPerSample, le) * 255;
     // ImageMagick imports both integer formats as unsigned bits into float Q16 samples.
     if (bitsPerSample === 32) return Math.round(Math.fround(sampleView.getUint32(base, le) / 65537) / 257);
     if (high) return (combined[base + (le ? 1 : 0)] ?? 0) * 256 + (combined[base + (le ? 0 : 1)] ?? 0);
@@ -872,7 +872,9 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
   const rgba = new Uint8Array(width * height * 4);
   const data16 = bitsPerSample === 16 && sampleFormat !== 3 ? new Uint16Array(rgba.length) : undefined;
   const hueSamples = cmyk ? new Float64Array(rgba.length) : undefined;
-  for (const target of data16 ? [rgba, data16] : [rgba]) {
+  const evaluateSamples = sampleFormat === 3 ? new Float64Array(rgba.length) : undefined;
+  if (evaluateSamples) (properties ??= {})["quantum:format"] = "floating-point";
+  for (const target of evaluateSamples ? [evaluateSamples] : data16 ? [rgba, data16] : [rgba]) {
     const high = target === data16, max = high ? 65535 : 255;
     for (let i = 0; i < width * height; i++) {
       if (palette) {
@@ -881,10 +883,13 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
         target[i * 4 + 3] = hasAlpha ? readSample(i, 1, high) : max;
       } else if (cmyk) {
         const alpha = hasAlpha ? readSample(i, 4, high) : max;
-        const straight = (value: number) => hasAlpha && extraSample === 1 ? Math.min(max, Math.round(value * max / Math.max(alpha, Number.EPSILON))) : value;
+        const straight = (value: number) => hasAlpha && extraSample === 1 ? sampleFormat === 3 ? value * max / Math.max(alpha, Number.EPSILON) : Math.min(max, Math.round(value * max / Math.max(alpha, Number.EPSILON))) : value;
         for (let c = 0; c < 4; c++) hueSamples![i * 4 + c] = straight(readSample(i, c, high)) / max;
         const black = straight(readSample(i, 3, high));
-        for (let c = 0; c < 3; c++) target[i * 4 + c] = Math.round((max - straight(readSample(i, c, high))) * (max - black) / max);
+        for (let c = 0; c < 3; c++) {
+          const value = (max - straight(readSample(i, c, high))) * (max - black) / max;
+          target[i * 4 + c] = evaluateSamples ? value : Math.round(value);
+        }
         target[i * 4 + 3] = alpha;
       } else if (photometric === 6 && samplesPerPixel >= 3 && compression !== 6 && compression !== 7) {
         // Embedded JPEG decoding already returns RGB samples.
@@ -916,22 +921,25 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
       }
       if (!cmyk && hasAlpha && extraSample === 1) {
         const alpha = target[i * 4 + 3]!;
-        for (let c = 0; c < 3; c++) target[i * 4 + c] = Math.min(max, Math.round(target[i * 4 + c]! * max / Math.max(alpha, Number.EPSILON)));
+        for (let c = 0; c < 3; c++) target[i * 4 + c] = sampleFormat === 3 ? target[i * 4 + c]! * max / Math.max(alpha, Number.EPSILON) : Math.min(max, Math.round(target[i * 4 + c]! * max / Math.max(alpha, Number.EPSILON)));
       }
     }
   }
+  if (evaluateSamples) for (let i = 0; i < rgba.length; i++) rgba[i] = Math.round(Math.max(0, Math.min(255, evaluateSamples[i]!)));
   const metaChannels: RgbaImage[] = [];
   for (let channel = colorSamples + Number(hasAlpha); channel < samplesPerPixel; channel++) {
     const data = new Uint8Array(rgba.length);
     const plane16 = data16 ? new Uint16Array(rgba.length) : undefined;
-    for (const target of plane16 ? [data, plane16] : [data]) {
+    const working = evaluateSamples ? new Float64Array(rgba.length) : undefined;
+    for (const target of working ? [working] : plane16 ? [data, plane16] : [data]) {
       const high = target === plane16;
       for (let i = 0; i < width * height; i++) {
         const value = readSample(i, channel, high);
         target.set([value, value, value, high ? 65535 : 255], i * 4);
       }
     }
-    metaChannels.push({ width, height, data, ...(plane16 ? { data16: plane16 } : {}), format: "tiff", space: plane16 ? "grey16" : "b-w", channels: 1, hasAlpha: false, depth: plane16 ? "ushort" : "uchar", density: 72 });
+    if (working) for (let i = 0; i < data.length; i++) data[i] = Math.round(Math.max(0, Math.min(255, working[i]!)));
+    metaChannels.push({ width, height, data, ...(working ? { evaluateSamples: working } : {}), ...(plane16 ? { data16: plane16 } : {}), format: "tiff", space: plane16 ? "grey16" : "b-w", channels: 1, hasAlpha: false, depth: plane16 ? "ushort" : "uchar", density: 72 });
   }
   const density = resUnit === 3 ? Math.max(1, Math.round(xRes * 2.54)) : Math.max(1, Math.round(xRes));
   return {
@@ -939,6 +947,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
     height,
     data: rgba,
     ...(hueSamples ? { hueSamples } : {}),
+    ...(evaluateSamples ? { evaluateSamples } : {}),
     ...(metaChannels.length ? { metaChannels } : {}),
     ...(data16 ? {data16} : {}),
     format: "tiff",

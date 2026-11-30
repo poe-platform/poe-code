@@ -4,7 +4,7 @@ import {decodeCcittFaxChunks} from "@poe-code/pdf-ast";
 import {tiffPageSteps} from "./tiff-pages.js";
 import {tiffLabToRgb} from "./tiff-lab.js";
 import {tiffYCbCrToRgb} from "./tiff-ycbcr.js";
-import {readTiffFloat8} from "./tiff-float.js";
+import {readTiffFloat} from "./tiff-float.js";
 import {BackingArena} from "./backing-arena.js";
 import {createByteCodec,defaultRuntime} from "@poe-code/compression";
 import type {SharpInputOptions} from "../ast.js";
@@ -267,6 +267,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  const cmyk=photometric===5;
  const colorSamples=cmyk?4:photometric===0||photometric===1||palette?1:3;
  const hasAlpha=samples>colorSamples&&(extraSample===undefined||extraSample===1||extraSample===2);
+ if(sampleFormat===3)(properties??={})["quantum:format"]="floating-point";
  const metadata:StoredRgbaImage={...(xPosition||yPosition?{virtualCanvas:{width,height,x:Math.round(xPosition*xRes),y:Math.round(yPosition*yRes)}}:{}),...(pages>1?{pages}:{}),...(properties?{properties}:{}),width,height,position:combined,format:"tiff",tiffCompression:compression,space:cmyk?"cmyk":!palette&&colorSamples===1?bits===16?"grey16":"b-w":bits===16?"rgb16":"srgb",channels:cmyk?hasAlpha?5:4:!palette&&colorSamples===1?hasAlpha?2:1:hasAlpha?4:3,depth:bits===16?"ushort":"uchar",bitsPerSample:bits,density:Math.max(1,Math.round(xRes*(resUnit===3?2.54:1))),...(hasResolution?{resolution:{x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}}:{}),hasAlpha,orientation};
  const raster=new Raster(combined,total,storage,signal);
  const sampleBuffer=new Uint8Array(8),sampleView=new DataView(sampleBuffer.buffer);
@@ -277,7 +278,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
   for(let byte=0;byte<sampleBytes;byte++)sampleBuffer[byte]=await raster.at(at+byte);
   // ImageMagick imports both integer formats as unsigned bits into float Q16 samples.
   if(sampleFormat!==3)return Math.round(Math.fround(sampleView.getUint32(0,le)/65537)/257);
-  return readTiffFloat8(sampleView,0,bits,le);
+  return readTiffFloat(sampleView,0,bits,le)*255;
  };
  const images:StoredRgbaImage[]=[];
  // Decode the color image first, then each additional grayscale plane.
@@ -285,20 +286,31 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  const meta=channel>=colorSamples+Number(hasAlpha);
  const output=new Output(meta?{...metadata,space:bits===16?"grey16":"b-w",channels:1,hasAlpha:false}:metadata,width,height,storage,signal);
  const storedData16=bits===16&&sampleFormat!==3?{position:allocate(width*height*8),length:width*height*4}:undefined;
+ const storedEvaluateSamples=sampleFormat===3?allocate(width*height*32):undefined;
+ const evaluated=new Float64Array(storedEvaluateSamples===undefined?0:512);
+ let evaluatedUsed=0,evaluatedOffset=0;
  const storedHueSamples=cmyk&&!meta?allocate(width*height*32):undefined;
  const inks=new Float64Array(storedHueSamples===undefined?0:2048);
  for(const high of storedData16?[false,true]:[false]) {
   const max=high?65535:255,buffer=new Uint16Array(2048);
   let used=0,offset=0;
   const pixel=async(r:number,g:number,b:number,a:number)=>{
-   if(!high){await output.pixel(r,g,b,a);return;}
+   if(!high){
+    if(storedEvaluateSamples!==undefined){
+     evaluated.set([r,g,b,a],evaluatedUsed);evaluatedUsed+=4;
+     if(evaluatedUsed===evaluated.length){await write(storedEvaluateSamples+evaluatedOffset,new Uint8Array(evaluated.buffer));evaluatedOffset+=evaluatedUsed*8;evaluatedUsed=0;}
+     const byte=(value:number)=>Math.round(Math.max(0,Math.min(255,value)));
+     await output.pixel(byte(r),byte(g),byte(b),byte(a));
+    }else await output.pixel(r,g,b,a);
+    return;
+   }
    buffer[used++]=r;buffer[used++]=g;buffer[used++]=b;buffer[used++]=a;
    if(used===buffer.length){await write(storedData16!.position+offset,new Uint8Array(buffer.buffer));offset+=used*2;used=0;await defaultRuntime.yieldTurn(signal);}
   };
   for(let i=0;i<width*height;i++){const base=i*pixelBytes,channelStep=planar?planeBytes:sampleBytes,r=await readSample(base,high);
    if(meta){const value=await readSample(base+channelStep*channel,high);await pixel(value,value,value,max);continue;}
    const alpha=hasAlpha?await readSample(base+channelStep*colorSamples,high):max;
-   const straight=(value:number)=>hasAlpha&&extraSample===1?Math.min(max,Math.round(value*max/Math.max(alpha,Number.EPSILON))):value;
+   const straight=(value:number)=>hasAlpha&&extraSample===1?sampleFormat===3?value*max/Math.max(alpha,Number.EPSILON):Math.min(max,Math.round(value*max/Math.max(alpha,Number.EPSILON))):value;
    if(palette){
     const index=await readSample(base,bits===16);
     const color=async(channel:number)=>{const value=(await colorMap.at(channel*paletteSize+index))!;return straight(high?value:Math.round(value/257));};
@@ -311,7 +323,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
      if(offset+4===inks.length||i+1===width*height)await write(storedHueSamples+(i*4-offset)*8,new Uint8Array(inks.buffer,0,(offset+4)*8));
     }
     const black=straight(await readSample(base+channelStep*3,high));
-    const rgb=(ink:number)=>Math.round((max-straight(ink))*(max-black)/max);
+    const rgb=(ink:number)=>{const value=(max-straight(ink))*(max-black)/max;return sampleFormat===3?value:Math.round(value);};
     await pixel(rgb(r),rgb(await readSample(base+channelStep,high)),rgb(await readSample(base+channelStep*2,high)),alpha);
    }
    else if(colorSamples===1){const gray=straight(photometric===0?max-r:r);await pixel(gray,gray,gray,alpha);}
@@ -321,7 +333,8 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
   }
   if(high&&used)await write(storedData16!.position+offset,new Uint8Array(buffer.buffer,0,used*2));
  }
- images.push({...await output.finish(),...(storedData16?{storedData16}:{}),...(storedHueSamples===undefined?{}:{storedHueSamples})});
+ if(storedEvaluateSamples!==undefined&&evaluatedUsed)await write(storedEvaluateSamples+evaluatedOffset,new Uint8Array(evaluated.buffer,0,evaluatedUsed*8));
+ images.push({...await output.finish(),...(storedEvaluateSamples===undefined?{}:{storedEvaluateSamples}),...(storedData16?{storedData16}:{}),...(storedHueSamples===undefined?{}:{storedHueSamples})});
  }
  const [image,...storedMetaChannels]=images;
  return {...image!,...(storedMetaChannels.length?{storedMetaChannels}:{})};

@@ -207,5 +207,27 @@
     "exitCode": 0,
     "stdout": "[{}]\n",
     "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match((\"a\", \"b\"); \"g\") | .offset]"
+    ],
+    "input": "aaa\n",
+    "exitCode": 0,
+    "stdout": "[0,1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"a\" | .; \"g\" | .) | .offset]"
+    ],
+    "input": "aaa\n",
+    "exitCode": 0,
+    "stdout": "[0,1,2]\n",
+    "stderr": ""
   }
 ]

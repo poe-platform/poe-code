@@ -5,11 +5,13 @@ type Work<T> = Generator<PdfCosRef | string, T, ObjectValue>;
 // Native qpdf category precedence, before arranging categories into PDF parts.
 enum Category { Root, Open, FirstShared, FirstPrivate, Shared, Private, ThumbShared, ThumbPrivate, Pages, OutlinesRoot, Outlines, Other }
 type Usage = { category: Category; page: number };
+export interface LinearizationLayout { pages: number[][]; first: number[]; shared: number[][] }
 
 /** Compute placement from references, not offsets or hints. Both readers supply
  * one object dictionary at a time; stream payloads are never read here. */
-export function* linearizationAssignments(rootRef: PdfCosRef, trailer: PdfCosDict, report = true): Work<{ pages: number[][]; first: number[] } | undefined> {
+export function* linearizationAssignments(rootRef: PdfCosRef, trailer: PdfCosDict, report = true): Work<LinearizationLayout | undefined> {
   const usage = new Map<number, Usage>(), pages: number[] = [], thumbs: number[] = [];
+  const dependencies: Set<number>[] = [];
   function assign(id: number, category: Category, page = -1) {
     const old = usage.get(id);
     if (!old) { usage.set(id, { category, page }); return; }
@@ -44,6 +46,7 @@ export function* linearizationAssignments(rootRef: PdfCosRef, trailer: PdfCosDic
         isPage = type?.kind === "name" && type.decoded === "Page";
         if (isPage && !current.top) continue;
         if (page >= 0 && category !== Category.ThumbPrivate && type?.kind === "name" && type.decoded === "Pages") continue;
+        if (page >= 0 && current.category !== Category.ThumbPrivate) (dependencies[page] ??= new Set()).add(id);
         assign(id, current.top && current.category === Category.Outlines ? Category.OutlinesRoot : current.category, page);
         if (current.top && isPage && page >= 0) pages[page] = id;
         if (current.category === Category.ThumbPrivate && thumbs[page] === undefined) thumbs[page] = id;
@@ -95,7 +98,8 @@ export function* linearizationAssignments(rootRef: PdfCosRef, trailer: PdfCosDic
     ["8 (other pages, shared)", select(Category.Shared)],
     ["9 (everything else)", [...select(Category.Pages), ...pages.flatMap((_, page) => first(select(Category.ThumbPrivate, page), thumbs[page])), ...select(Category.ThumbShared), ...(showOutlines ? [] : outlines), ...select(Category.Other)]],
   ];
-  const layout = { pages: pages.map((_, page) => page === 0 ? parts[1]![1] : select(Category.Private, page)), first: parts[1]![1] };
+  const shared = new Set([...parts[1]![1], ...parts[3]![1]]);
+  const layout: LinearizationLayout = { shared: pages.map((_, page) => page === 0 ? [] : [...(dependencies[page] ?? [])].filter(id => shared.has(id)).sort((a, b) => a - b)), pages: pages.map((_, page) => page === 0 ? parts[1]![1] : select(Category.Private, page)), first: parts[1]![1] };
   if (!report) return layout;
   yield "\nComputed Linearization Part Assignments\n\n";
   for (const [label, ids] of parts) {

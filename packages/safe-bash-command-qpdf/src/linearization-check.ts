@@ -1,4 +1,5 @@
 import { PdfError } from "@poe-code/pdf-ast";
+import type { LinearizationLayout } from "./linearization-assignments.js";
 import { HintBits } from "./linearization-report.js";
 
 interface LinearizationObjectRequest {
@@ -8,8 +9,8 @@ interface LinearizationObjectRequest {
   start?: number;
   end?: number;
 }
-interface LayoutRequest { kind: "layout"; layout?: { pages: number[][]; first: number[] } }
-type Request = LayoutRequest | LinearizationObjectRequest | { kind: "file"; offset: number; length: number } | { offset: number; length: number };
+interface LayoutRequest { kind: "layout"; layout?: LinearizationLayout }
+type Request = { kind: "xref"; unordered?: boolean } | LayoutRequest | LinearizationObjectRequest | { kind: "file"; offset: number; length: number } | { offset: number; length: number };
 type Check = Generator<Request, string[], Uint8Array>;
 
 /** The same bounded reads drive buffered and retained-file validation. */
@@ -40,6 +41,8 @@ export function* checkLinearization(values: Record<string, number>, fileSize: nu
   }
   // Native diagnostics print the entry position, while /T names its preceding space.
   if (v.xref_zero_offset !== zero && (text.startsWith("xref") || v.xref_zero_offset !== mainXref)) warnings.push(`space before first xref item (/T) mismatch (computed = ${zero + 1}; file = ${v.xref_zero_offset}`);
+  const xrefRequest: { kind: "xref"; unordered?: boolean } = { kind: "xref" }; yield xrefRequest;
+  if (xrefRequest.unordered) warnings.push("linearized file contains an uncompressed object after a compressed one in a cross-reference stream");
   const layoutRequest: LayoutRequest = { kind: "layout" }; yield layoutRequest;
   const layout = layoutRequest.layout;
   if (layout?.first.length) {
@@ -75,8 +78,9 @@ export function* checkLinearization(values: Record<string, number>, fileSize: nu
     const sharedBits = yield* page.read(16), identifierBits = yield* page.read(16), numeratorBits = yield* page.read(16);
     yield* page.read(16);
     const objects = page.column(declaredPages, objectBits), lengths = page.column(declaredPages, lengthBits), counts = page.column(declaredPages, sharedBits);
+    const countScan = new HintBits(hintSize, counts.position / 8);
     let total = 0;
-    for (let i = 0; i < declaredPages; i++) total += yield* counts.read(sharedBits);
+    for (let i = 0; i < declaredPages; i++) total += yield* countScan.read(sharedBits);
     if (total > fileSize) return invalid("shared reference count out of range");
     const identifiers = page.column(total, identifierBits); page.column(total, numeratorBits);
     const offsets = page.column(declaredPages, contentOffsetBits), contents = page.column(declaredPages, contentLengthBits);
@@ -85,7 +89,6 @@ export function* checkLinearization(values: Record<string, number>, fileSize: nu
     const firstGroups = yield* shared.read(32), groups = yield* shared.read(32), groupBits = yield* shared.read(16);
     const minGroupLength = yield* shared.read(32), groupLengthBits = yield* shared.read(16);
     if (firstGroups > groups || groups > fileSize) return invalid("shared object count out of range");
-    for (let i = 0; i < (identifierBits ? total : Math.min(total, 1)); i++) if ((yield* identifiers.read(identifierBits)) >= groups) return invalid("shared object identifier out of range");
     function* endsAt(last: LinearizationObjectRequest, end: number): Generator<Request, boolean, Uint8Array> {
       if (last.end === undefined || end < last.end || end > fileSize) return false;
       const keyword = new TextEncoder().encode("endobj");
@@ -100,7 +103,30 @@ export function* checkLinearization(values: Record<string, number>, fileSize: nu
       }
       return matched === keyword.length;
     }
+    const groupLengths = shared.column(groups, groupLengthBits), signatures = shared.column(groups, 1);
+    for (let i = 0; i < groups; i++) if (yield* signatures.read(1)) shared.column(4, 32);
+    const groupCounts = shared.column(groups, groupBits);
+    const groupScan = new HintBits(hintSize, groupCounts.position / 8), groupObjects: number[] = [];
+    let groupNumber = v.first_page_object!;
+    for (let i = 0; i < groups; i++) {
+      if (i === firstGroups) groupNumber = firstShared;
+      groupObjects.push(groupNumber);
+      groupNumber += 1 + (yield* groupScan.read(groupBits));
+    }
     for (let i = 0; i < declaredPages; i++) {
+      const sharedCount = yield* counts.read(sharedBits), hinted = new Set<number>();
+      if (i === 0 && sharedCount) warnings.push("page 0 has shared identifier entries");
+      for (let j = 0; j < sharedCount; j++) {
+        const identifier = yield* identifiers.read(identifierBits);
+        if (identifier >= groups) return invalid("shared object identifier out of range");
+        hinted.add(groupObjects[identifier]!);
+      }
+      const computedShared = layout?.shared[i];
+      if (computedShared) {
+        const expected = new Set(computedShared);
+        for (const number of [...hinted].sort((a, b) => a - b)) if (!expected.has(number)) warnings.push(`page ${i}: shared object ${number}: in hint table but not computed list`);
+        for (const number of computedShared) if (!hinted.has(number)) warnings.push(`page ${i}: shared object ${number}: in computed list but not hint table`);
+      }
       const count = minObjects + (yield* objects.read(objectBits)), length = minLength + (yield* lengths.read(lengthBits));
       const offset = minContentOffset + (yield* offsets.read(contentOffsetBits)), content = minContentLength + (yield* contents.read(contentLengthBits));
       const request: LinearizationObjectRequest = { kind: "page", number: i }; yield request;
@@ -115,9 +141,6 @@ export function* checkLinearization(values: Record<string, number>, fileSize: nu
       const end = request.start + length;
       if (!(yield* endsAt(last, end)) || offset + content > length) warnings.push(`object count or length mismatch for page ${i}`);
     }
-    const groupLengths = shared.column(groups, groupLengthBits), signatures = shared.column(groups, 1);
-    for (let i = 0; i < groups; i++) if (yield* signatures.read(1)) shared.column(4, 32);
-    const groupCounts = shared.column(groups, groupBits);
     let number = v.first_page_object!, start = firstOffset;
     for (let i = 0; i < groups; i++) {
       if (i === firstGroups) { number = firstShared; start = sharedStart; }

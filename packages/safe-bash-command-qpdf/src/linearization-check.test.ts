@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { deflateSync, inflateSync } from "node:zlib";
+import { constants, deflateSync, inflateSync } from "node:zlib";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -15,17 +15,27 @@ function replace(from: string, to: string): Buffer {
   const bytes = Buffer.from(valid), offset = bytes.indexOf(from); assert.ok(offset >= 0);
   bytes.write(to, offset); return bytes;
 }
-function corruptHint(offset: number, value: number): Buffer {
-  const bytes = Buffer.from(valid), doc = PdfDocument.load(bytes);
-  const stream = doc.cos.objects.get(11)!.value; assert.equal(stream.kind, "stream");
+function corruptHint(offset: number, value: number, input = valid, object = 11): Buffer {
+  const bytes = Buffer.from(input), doc = PdfDocument.load(bytes);
+  const stream = doc.cos.objects.get(object)!.value; assert.equal(stream.kind, "stream");
   if (stream.kind !== "stream") throw new Error("Missing hint stream");
   const decoded = inflateSync(stream.rawBytes); decoded.writeUInt32BE(value, offset);
-  const encoded = deflateSync(decoded); assert.ok(encoded.length <= stream.rawBytes.length);
+  const encoded = deflateSync(decoded, { strategy: constants.Z_FILTERED }); assert.ok(encoded.length <= stream.rawBytes.length);
   const start = bytes.indexOf(stream.rawBytes); assert.ok(start >= 0);
   bytes.fill(0, start, start + stream.rawBytes.length); bytes.set(encoded, start);
   return bytes;
 }
+// Apache PDFBox attachment.pdf at 289a0b2c5bb15f5657ec8caa12da34532bf72cb9:
+// pdfbox/src/test/resources/input/compression/attachment.pdf (Apache-2.0).
+// SHA256 8f22a77cba7532516a486fea9e5e73cb834461d8a9bb1a4dc98185a825ddbe4a.
+// The control was rewritten with native qpdf 11.9.0 --linearize --deterministic-id.
+const attachment = readFileSync(new URL("./fixtures/linearized-attachment.pdf", import.meta.url));
+const repairedAttachment = readFileSync(new URL("./fixtures/linearized-attachment-repaired.pdf", import.meta.url));
 const cases = [
+  ["attachment shared hints", attachment, true], ["repaired attachment", repairedAttachment, false],
+  // Packed identifiers on page 1: change 1,2,4 to 3,2,4 or 1,1,4.
+  ["wrong later-page shared object", corruptHint(42, 0x00350000, attachment, 60), true],
+  ["missing later-page shared object", corruptHint(42, 0x00130000, attachment, 60), true],
   ["valid native output", valid, false], ["malformed hints", malformed, true],
   ["xref offset", replace("/T 1885", "/T 1884"), true],
   ["first page end", replace("/E 1046", "/E 1000"), true],
@@ -67,6 +77,16 @@ for (const retained of [false, true]) for (const flag of ["--check", "--check-li
           "object count mismatch for page 0: hint table = 0; computed = 3",
           "object count mismatch for page 1: hint table = 0; computed = 3",
           "object count mismatch for page 2: hint table = 0; computed = 3",
+        ].map(message => `WARNING: in.pdf: ${message}\n`).join("") + "qpdf: operation succeeded with warnings\n");
+        if (name === "wrong later-page shared object" && !noWarn) {
+          assert.match(result.stderr, /page 1: shared object 41: in hint table but not computed list/);
+          assert.match(result.stderr, /page 1: shared object 39: in computed list but not hint table/);
+        }
+        if (name === "missing later-page shared object" && !noWarn) assert.match(result.stderr, /page 1: shared object 40: in computed list but not hint table/);
+        if (name === "attachment shared hints" && !noWarn) assert.equal(result.stderr, [
+          "linearized file contains an uncompressed object after a compressed one in a cross-reference stream",
+          "page 0 has shared identifier entries",
+          "page 0: shared object 38: in hint table but not computed list",
         ].map(message => `WARNING: in.pdf: ${message}\n`).join("") + "qpdf: operation succeeded with warnings\n");
         if (flag === "--show-linearization") {
           assert.ok(result.stdout.startsWith("in.pdf: linearization data:\n"));

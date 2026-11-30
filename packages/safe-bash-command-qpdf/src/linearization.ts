@@ -104,7 +104,24 @@ export async function* linearizationParts(document: PdfRetainedDocument, source:
         let bytes: Uint8Array = new Uint8Array();
         if (!("kind" in request)) bytes = await decoded!.read(request.offset, request.length, signal);
         else if (request.kind === "file") bytes = await source.read(request.offset + headerOffset, request.length, signal);
-        else if (request.kind === "layout") {
+        else if (request.kind === "xref") {
+          let offset: number | undefined = document.crossReference.xrefOffset;
+          for (let i = 0; i < document.crossReference.revisionCount && offset !== undefined; i++) {
+            const revision = readCosXrefRevision(source, offset, { signal });
+            let compressed = false;
+            try {
+              let step = await revision.next();
+              while (!step.done) {
+                if (step.value.type === "compressed") compressed = true;
+                else if (compressed && step.value.type === "uncompressed") { request.unordered = true; break; }
+                step = await revision.next();
+              }
+              if (request.unordered) break;
+              const previous = step.done ? dictGet(step.value, "Prev") : undefined;
+              offset = previous?.kind === "number" ? previous.value + headerOffset : undefined;
+            } finally { await revision.return(cosDict({})); }
+          }
+        } else if (request.kind === "layout") {
           const root = dictGet(document.crossReference.trailer, "Root");
           if (root?.kind === "ref") {
             const assignments = linearizationAssignments(root, document.crossReference.trailer, false);

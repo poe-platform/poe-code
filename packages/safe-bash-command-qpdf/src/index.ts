@@ -1368,7 +1368,17 @@ function* executeQpdfCli(
         let bytes: Uint8Array = new Uint8Array();
         if (!("kind" in request)) bytes = hintBytes.subarray(request.offset, request.offset + request.length);
         else if (request.kind === "file") bytes = cos.bytes.subarray(request.offset + headerOffset, request.offset + headerOffset + request.length);
-        else if (request.kind === "layout") {
+        else if (request.kind === "xref") {
+          for (const revision of cos.revisions) {
+            let compressed = false;
+            for (const entry of revision.entries.values()) {
+              yield;
+              if (entry.type === "compressed") compressed = true;
+              else if (compressed && entry.type === "uncompressed") { request.unordered = true; break; }
+            }
+            if (request.unordered) break;
+          }
+        } else if (request.kind === "layout") {
           const root = cos.rootRef;
           if (root?.kind === "ref") {
             const assignments = linearizationAssignments(root, cos.revisions[0]?.trailer ?? cosDict({ Root: root, ...(cos.infoRef ? { Info: cos.infoRef } : {}) }), false);

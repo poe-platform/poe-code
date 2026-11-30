@@ -7824,7 +7824,7 @@ export class SqliteDatabase {
           realSum = Number(exact) + Number(numeric);
         } else {
           exact += integerPrefix(numeric);
-          if (exact < INT64_MIN || exact > INT64_MAX) throw new Error("integer overflow");
+          if (exact < INT64_MIN || exact > INT64_MAX) throw new Error("stepping, integer overflow");
         }
       }
       return realSum === undefined ? integerResult(exact) : new Number(realSum);
@@ -8997,7 +8997,7 @@ export class SqliteDatabase {
         return this.toSqlLiteral(a0);
       case "ABS":
         if (typeof a0 === "bigint") {
-          if (a0 === INT64_MIN) throw new Error("integer overflow");
+          if (a0 === INT64_MIN) throw new Error("stepping, integer overflow");
           return integerResult(a0 < 0n ? -a0 : a0);
         }
         return a0 === null

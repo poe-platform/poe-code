@@ -32,7 +32,7 @@ test("conditional functions still evaluate selected branches", () => {
     "IIF(1, ABS(-9223372036854775808), 7)",
     "IIF(0, 7, ABS(-9223372036854775808))"
   ]) {
-    assert.throws(() => db.exec(`SELECT ${expression}`), { message: "integer overflow" });
+    assert.throws(() => db.exec(`SELECT ${expression}`), { message: "stepping, integer overflow" });
   }
   assert.deepEqual(db.exec("SELECT COALESCE(NULL, NULL), IFNULL(NULL, NULL), IIF(NULL, 1, NULL), COALESCE(0, 1), IFNULL('', 1), IIF('0', 1, 2)")[0]!.rows,
     [[null, null, null, 0, "", 2]]);

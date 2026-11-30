@@ -1,0 +1,138 @@
+[
+  {
+    "name": "abs argument",
+    "sql": "SELECT abs(-9223372036854775808);",
+    "argument": true,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Error: stepping, integer overflow\n"
+  },
+  {
+    "name": "abs stdin",
+    "sql": "SELECT abs(-9223372036854775808);",
+    "argument": false,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Runtime error near line 1: integer overflow\n"
+  },
+  {
+    "name": "nested abs argument",
+    "sql": "SELECT json_remove('[1,2]','$',abs(-9223372036854775808));",
+    "argument": true,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Error: stepping, integer overflow\n"
+  },
+  {
+    "name": "nested abs stdin",
+    "sql": "SELECT json_remove('[1,2]','$',abs(-9223372036854775808));",
+    "argument": false,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Runtime error near line 1: integer overflow\n"
+  },
+  {
+    "name": "positive sum argument",
+    "sql": "SELECT sum(column1) FROM (VALUES(9223372036854775807),(1));",
+    "argument": true,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Error: stepping, integer overflow\n"
+  },
+  {
+    "name": "positive sum stdin",
+    "sql": "SELECT sum(column1) FROM (VALUES(9223372036854775807),(1));",
+    "argument": false,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Runtime error near line 1: integer overflow\n"
+  },
+  {
+    "name": "negative sum argument",
+    "sql": "SELECT sum(column1) FROM (VALUES(-9223372036854775808),(-1));",
+    "argument": true,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Error: stepping, integer overflow\n"
+  },
+  {
+    "name": "negative sum stdin",
+    "sql": "SELECT sum(column1) FROM (VALUES(-9223372036854775808),(-1));",
+    "argument": false,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Runtime error near line 1: integer overflow\n"
+  },
+  {
+    "name": "nested sum argument",
+    "sql": "SELECT abs(sum(column1)) FROM (VALUES(9223372036854775807),(1));",
+    "argument": true,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Error: stepping, integer overflow\n"
+  },
+  {
+    "name": "nested sum stdin",
+    "sql": "SELECT abs(sum(column1)) FROM (VALUES(9223372036854775807),(1));",
+    "argument": false,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Runtime error near line 1: integer overflow\n"
+  },
+  {
+    "name": "valid integer boundaries argument",
+    "sql": "SELECT abs(-9223372036854775807), sum(column1) FROM (VALUES(9223372036854775806),(1));",
+    "argument": true,
+    "code": 0,
+    "stdout": "9223372036854775807|9223372036854775807\n",
+    "stderr": ""
+  },
+  {
+    "name": "valid integer boundaries stdin",
+    "sql": "SELECT abs(-9223372036854775807), sum(column1) FROM (VALUES(9223372036854775806),(1));",
+    "argument": false,
+    "code": 0,
+    "stdout": "9223372036854775807|9223372036854775807\n",
+    "stderr": ""
+  },
+  {
+    "name": "stdin multiline statement",
+    "sql": "SELECT 7;\n\nSELECT\n abs(-9223372036854775808);\nSELECT 9;",
+    "argument": false,
+    "code": 1,
+    "stdout": "7\n9\n",
+    "stderr": "Runtime error near line 3: integer overflow\n"
+  },
+  {
+    "name": "stdin skips rest of failed line",
+    "sql": "SELECT abs(-9223372036854775808); SELECT 8;\nSELECT 9;",
+    "argument": false,
+    "code": 1,
+    "stdout": "9\n",
+    "stderr": "Runtime error near line 1: integer overflow\n"
+  },
+  {
+    "name": "argument stops after error",
+    "sql": "SELECT 7; SELECT abs(-9223372036854775808); SELECT 9;",
+    "argument": true,
+    "code": 1,
+    "stdout": "7\n",
+    "stderr": "Error: stepping, integer overflow\n"
+  },
+  {
+    "name": "stdin sum continues next line",
+    "sql": "SELECT 7;\nSELECT sum(column1) FROM (VALUES(9223372036854775807),(1));\nSELECT 9;",
+    "argument": false,
+    "code": 1,
+    "stdout": "7\n9\n",
+    "stderr": "Runtime error near line 2: integer overflow\n"
+  },
+  {
+    "name": "stdin bail stops after error",
+    "sql": ".bail on\nSELECT abs(-9223372036854775808);\nSELECT 9;",
+    "argument": false,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Runtime error near line 2: integer overflow\n"
+  }
+]

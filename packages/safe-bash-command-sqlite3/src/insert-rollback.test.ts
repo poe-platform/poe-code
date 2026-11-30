@@ -36,7 +36,7 @@ test("INSERT OR ROLLBACK does not roll back a transaction for foreign-key or eva
   db.exec(`PRAGMA foreign_keys=ON; CREATE TABLE parent(x INT PRIMARY KEY);
     CREATE TABLE child(x INT REFERENCES parent(x)); BEGIN; INSERT INTO parent VALUES(1)`);
   assert.throws(() => db.exec("INSERT OR ROLLBACK INTO child VALUES(2)"), { message: "FOREIGN KEY constraint failed" });
-  assert.throws(() => db.exec("INSERT OR ROLLBACK INTO parent VALUES(abs(-9223372036854775808))"), { message: "integer overflow" });
+  assert.throws(() => db.exec("INSERT OR ROLLBACK INTO parent VALUES(abs(-9223372036854775808))"), { message: "stepping, integer overflow" });
   assert.equal(db.inTransaction, true);
   assert.deepEqual(db.exec("SELECT x FROM parent")[0]!.rows, [[1]]);
 });

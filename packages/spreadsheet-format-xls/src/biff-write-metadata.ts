@@ -6,7 +6,7 @@ import { metadataNode, type MetadataNode } from "@poe-code/spreadsheet-engine/co
 import { words } from "./biff-write-binary.js";
 import { biffString } from "./biff-write.js";
 import { biffProtectionPermissions, biffHeaderParts } from "./biff-metadata.js";
-import { biffFontWidth } from "./biff-font-widths.js";
+import { excelColumnWidthPoints } from "@poe-code/spreadsheet-engine/codecs/excel-column-width";
 import { writeBiffLabelRanges } from "./biff-label-ranges.js";
 
 function concat(...parts: Uint8Array[]): Uint8Array {
@@ -220,14 +220,14 @@ export class BiffMetadataWriter {
         Object.keys(node.attributes).every(key => key === "FrozenTopLeft" || key === "UnfrozenTopLeft"))) this.exported.add(layouts[0]!.record);
   }
   async sheet(output: BiffRecordOutput, sheet: Sheet, revision: 7 | 8): Promise<void> {
-    const [unit, baseline, step] = biffFontWidth(this.defaultFont.name), fontScale = this.defaultFont.points / 10;
+    const columnWidthPoints = excelColumnWidthPoints(this.defaultFont.name, this.defaultFont.points);
     const defaultHeight = Number(sheet.view?.defaultRowHeight ?? 12.75);
     const heightTwips = Math.floor(defaultHeight * 20 + 1e-6);
     if (!Number.isFinite(defaultHeight) || heightTwips < 1 || heightTwips > 65535)
       throw new SsconvertError("unsupported-feature", "Unsupported Excel BIFF default row height");
     await output.record(0x225, words(0, heightTwips));
     const defaultWidth = Number(sheet.view?.defaultColumnWidth ?? 48);
-    const defaultCharacters = Math.round(defaultWidth * (96 / 72) / (fontScale * unit));
+    const defaultCharacters = Math.max(0, Math.round((defaultWidth - 3.75) / columnWidthPoints));
     if (!Number.isFinite(defaultWidth) || defaultWidth < 0 || defaultCharacters > 65535)
       throw new SsconvertError("unsupported-feature", "Unsupported Excel BIFF default column width");
     await output.record(0x55, words(defaultCharacters));
@@ -376,7 +376,7 @@ export class BiffMetadataWriter {
         0x100 | (hardSize ? 0x40 : 0) | (row.hidden ? 32 : 0) | (row.collapsed ? 16 : 0) | Math.min(row.outlineLevel ?? 0, 7), 15));
     }
     for (const column of expandAxes(sheet.columns ?? [], 0, 256)) await output.record(0x7d,
-      words(column.index, column.index, Math.round(((column.sizePoints ?? defaultWidth) / (fontScale * 72 / 96) - 8 * unit) * step + baseline), 15,
+      words(column.index, column.index, Math.round((column.sizePoints ?? defaultWidth) / columnWidthPoints * 256), 15,
         (column.hidden ? 1 : 0) | (column.collapsed ? 0x1000 : 0) | Math.min(column.outlineLevel ?? 0, 7) << 8, 0));
     if (revision === 7) await this.legacyComments(output, sheet);
     else await this.drawComments(output, sheet);

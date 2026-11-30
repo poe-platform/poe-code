@@ -76,7 +76,7 @@ for (const edition of ["2006", "2008"] as const) {
 it("imports default row and column dimensions into the rendering model", async () => {
   const sheet = (await original()).sheets[0]!;
   expect(sheet.view?.defaultRowHeight).toBe(23.25);
-  expect(sheet.view?.defaultColumnWidth).toBeCloseTo(22.5 * (130 / 18.5703125) * (72 / 96), 10);
+  expect(sheet.view?.defaultColumnWidth).toBeCloseTo(22.5 * 7 * (72 / 96), 10);
 });
 
 it("applies explicit normalized print edits without losing untouched native settings", async () => {
@@ -148,7 +148,7 @@ it("applies normalized dimensions and protection state without replacing native 
     defaultColumnWidth: 75, gnumeric: { Protected: "0" } } }] };
   const output = await worksheet(await createXlsxWriter("2006")(book, [], context));
   const format = attributes(output.children.find(node => node.localName === "sheetFormatPr")!);
-  expect(Number(format.defaultColWidth)).toBeCloseTo(75 / ((130 / 18.5703125) * (72 / 96)), 10);
+  expect(Number(format.defaultColWidth)).toBeCloseTo(75 / (7 * (72 / 96)), 10);
   expect(format).toMatchObject({ defaultRowHeight: "30", thickTop: "1", thickBottom: "1" });
   const protection = attributes(output.children.find(node => node.localName === "sheetProtection")!);
   expect(protection.sheet === undefined || protection.sheet === "0").toBe(true);
@@ -162,7 +162,7 @@ it("preserves SHA-512 sheet protection fields and omitted operation defaults", a
 });
 it("uses base column width plus pixel padding only without an explicit default width", async () => {
   const book = await readXlsx(await fixture(parts('<sheetFormatPr baseColWidth="12" defaultRowHeight="15"/>' + cells)), context);
-  expect(book.sheets[0]!.view?.defaultColumnWidth).toBeCloseTo(12 * ((130 / 18.5703125) * (72 / 96)) + 3.75, 10);
+  expect(book.sheets[0]!.view?.defaultColumnWidth).toBeCloseTo(12 * (7 * (72 / 96)) + 3.75, 10);
   const output = await worksheet(await createXlsxWriter("2006")(book, [], context));
   expect(attributes(output.children.find(node => node.localName === "sheetFormatPr")!)).toEqual({ baseColWidth: "12", defaultRowHeight: "15" });
 });
@@ -223,7 +223,7 @@ it("updates page-break counts after removing a break, retaining the remaining br
 it("retains zero default-width syntax while using the positive base width", async () => {
   const source = '<sheetFormatPr baseColWidth="12" defaultColWidth="0" defaultRowHeight="0"/>';
   const input = await readXlsx(await fixture(parts(source + cells)), context);
-  expect(input.sheets[0]!.view?.defaultColumnWidth).toBeCloseTo(12 * ((130 / 18.5703125) * (72 / 96)) + 3.75, 10);
+  expect(input.sheets[0]!.view?.defaultColumnWidth).toBeCloseTo(12 * (7 * (72 / 96)) + 3.75, 10);
   const output = await worksheet(await createXlsxWriter("2006")(input, [], context));
   expect(shape(output.children.find(node => node.localName === "sheetFormatPr"))).toEqual(shape(xml(source)));
 });

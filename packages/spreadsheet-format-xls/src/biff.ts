@@ -16,7 +16,7 @@ import { decryptBiffRecords } from "./biff-encryption.js";
 import { encryptBiffStream, createBiffEncryptionHeader, biffEncryptionProfiles, type BiffEncryptionProfile } from "./biff-encrypted-write.js";
 import { encryptBiffXorStreams } from "./biff-xor-write.js";
 import { exportOptionPairs } from "@poe-code/spreadsheet-engine/cli/export-options";
-import { biffFontWidth } from "./biff-font-widths.js";
+import { excelColumnWidthPoints } from "@poe-code/spreadsheet-engine/codecs/excel-column-width";
 import { readBiffStrings, BiffStrings, BiffStringSource, biffDecode, biffOverrideCodepage } from "./biff-strings.js";
 import { translateBiffFormulaSource, biffErrors, type BiffFormulaContext, type BiffExternalName } from "./biff-formulas.js";
 import { biffExternalPath, biffLegacyExternalPath } from "./biff-external-path.js";
@@ -271,8 +271,7 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
   const columnMetrics = async () => {
     const xf = await xfTable.get(0), data = xf && new Binary(Uint8Array.from(xf.bytes));
     const font = data && await fontTable.get(xf!.revision >= 5 ? data.u16(0) : data.u8(0));
-    const [unit, baseline, step] = biffFontWidth(font?.name ?? "Arial");
-    return { unit, baseline, step, scale: (font?.attributes.Unit ?? 10) / 10 };
+    return excelColumnWidthPoints(font?.name ?? "Arial", font?.attributes.Unit ?? 10);
   };
   const sharedStrings: { text: string; richText?: readonly RichTextRun[] }[] = [];
   const storedStrings = "get" in records ? createBiffSharedStrings(context) : undefined;
@@ -715,15 +714,14 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
       await retain(record, sheet.unsupportedRecords, false); continue;
     }
     if (opcode === 0x55) {
-      const { unit, scale } = await columnMetrics();
-      sheet.view.defaultColumnWidth = data.u16(0) * unit * scale * 72 / 96;
+      // DEFCOLWIDTH excludes the five pixels of margin/grid padding; COLINFO includes them.
+      sheet.view.defaultColumnWidth = data.u16(0) * await columnMetrics() + 3.75;
       await retain(record, sheet.unsupportedRecords, false); continue;
     }
     if (opcode === 0x7d) {
       const first = data.u16(0), last = data.u16(2), flags = data.u16(8);
       if (last < first || last > 256) invalidBiff("invalid column range");
-      const { unit, baseline, step, scale } = await columnMetrics();
-      const width = (8 * unit + (data.u16(4) - baseline) / step) * (scale * 72 / 96);
+      const width = data.u16(4) / 256 * await columnMetrics();
       for (let column = first; column <= Math.min(last, 255); column++) await sheet.columns.push({ index: column,
         sizePoints: width <= 0 ? Number(sheet.view.defaultColumnWidth ?? 48) : Math.max(4, width), hidden: width <= 0 || !!(flags & 1), outlineLevel: flags >> 8 & 7, collapsed: !!(flags & 0x1000) }); continue;
     }

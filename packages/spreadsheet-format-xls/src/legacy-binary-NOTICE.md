@@ -49,9 +49,10 @@ captured libgsf byte-mapping facts, whose provenance is recorded separately.
 - BIFF column-width font metrics: Copyright (C) 1999-2005 Jon K Hellan,
   Gnumeric 1.12.61 `plugins/excel/ms-excel-util.c`, GPL-2.0-or-later.
   SHA-256: `64b2c7bb115e9eda9385c29ea9ccb64d11f69413653a371f077426a483155d66`.
-  Width conversion follows `ms-excel-read.c` Normal-XF font selection and
-  COLINFO/DEFCOLWIDTH arithmetic. These are portable captured measurements;
-  native fonts and Gnumeric are not runtime dependencies.
+  The shared Excel maximum-digit advance table in spreadsheet-engine is
+  derived from these measurements, with the Excel Calibri 11pt baseline.
+  BIFF and OOXML dimensions use Normal-font character units; native fonts
+  and Gnumeric are not runtime dependencies.
 
 BIFF fill-pattern indexes and solid-fill color roles follow Gnumeric 1.12.61
 `plugins/excel/ms-excel-read.c` (`excel_map_pattern_index_from_excel`,

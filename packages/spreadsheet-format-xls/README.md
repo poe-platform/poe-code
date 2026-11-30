@@ -18,6 +18,8 @@ try {
 ```
 
 Compose additional format modules explicitly to convert between file types.
+Explicit and default BIFF column widths use the Normal font consistently through
+XLSX export and PDF printing, including Calibri workbooks.
 BIFF8 standard line-chart sheets retain their source ranges, titles and series
 for XLSX conversion and Calc PDF printing, including hidden chart tabs.
 Unsupported charts remain explicitly marked as unrepresented.

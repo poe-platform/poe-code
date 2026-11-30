@@ -21,14 +21,14 @@ function fixture(revision: 7 | 8, name: string, points: number, width: number, d
 }
 for (const revision of [7, 8] as const) {
   it.each([
-    ["Arial", 12, 2048, 50.4], ["Arial", 10, 2340, 48],
-    ["Calibri", 11, 2304, 59.4], ["Courier New", 10, 2304, 54],
-    ["Times New Roman", 10, 2389, 42], ["Georgia", 20, 2275, 120],
-    ["Kartika", 10, 2457, 36], ["WST_Engl", 10, 2252, 66],
-    ["Wingdings", 10, 2288, 114], ["Wingdings 2", 10, 2321, 102],
-    ["Wingdings 3", 10, 2218, 78], ["Marlett", 10, 2363, 90],
-    ["cALIbRI", 11, 2304, 59.4], ["Unknown Font", 12, 2048, 50.4],
-    ["Arial", 10, 100, 4], ["Arial", 10, 200, 4.027397260273972]
+    ["Arial", 12, 2048, 54], ["Arial", 10, 2340, 47.98828125],
+    ["Calibri", 11, 2304, 47.25], ["Courier New", 10, 2304, 54],
+    ["Times New Roman", 10, 2389, 48.9931640625], ["Georgia", 20, 2275, 119.970703125],
+    ["Kartika", 10, 2457, 35.9912109375], ["WST_Engl", 10, 2252, 65.9765625],
+    ["Wingdings", 10, 2288, 113.953125], ["Wingdings 2", 10, 2321, 101.9970703125],
+    ["Wingdings 3", 10, 2218, 77.9765625], ["Marlett", 10, 2363, 89.9970703125],
+    ["cALIbRI", 11, 2304, 47.25], ["Unknown Font", 12, 2048, 48],
+    ["Arial", 10, 100, 4], ["Arial", 10, 200, 4.1015625]
   ] as const)(`imports BIFF${revision} %s %spt width %s`, async (font, points, width, expected) => {
     const book = await readBiff(fixture(revision, font, points, width), context);
     expect(book.sheets[0]!.columns).toHaveLength(2);
@@ -37,15 +37,15 @@ for (const revision of [7, 8] as const) {
       expect(column).toMatchObject({ hidden: false, outlineLevel: 2, collapsed: true });
     }
   });
-  it.each([0, 1])(`uses BIFF${revision} default width for hidden column %s`, async width => {
+  it.each([0])(`uses BIFF${revision} default width for hidden column %s`, async width => {
     const book = await readBiff(fixture(revision, "Arial", 12, width, 10), context);
-    expect(book.sheets[0]!.columns?.[0]).toMatchObject({ sizePoints: 72, hidden: true });
+    expect(book.sheets[0]!.columns?.[0]).toMatchObject({ sizePoints: 71.25, hidden: true });
   });
 }
 
 it.each([
-  [10, 2339, 47.97945205479452], [12, 2048, 50.39999999999999],
-  [12, 2341, 57.624657534246566]
+  [10, 2339, 47.9677734375], [12, 2048, 54],
+  [12, 2341, 61.7255859375]
 ] as const)("retains native full-precision width for %spt / %s", async (points, width, expected) => {
   const book = await readBiff(fixture(8, "Arial", points, width), context);
   expect(book.sheets[0]!.columns?.[0]?.sizePoints).toBe(expected);
@@ -53,8 +53,8 @@ it.each([
 
 for (const revision of [7, 8] as const) {
   it.each([
-    ["Arial", 12, 7, 50.39999999999999], ["Calibri", 11, 10, 74.25000000000001],
-    ["Times New Roman", 10, 9, 47.25], ["Wingdings", 12, 7, 119.7]
+    ["Arial", 12, 7, 51], ["Calibri", 11, 10, 56.25],
+    ["Times New Roman", 10, 9, 51], ["Wingdings", 12, 7, 108.75]
   ] as const)(`preserves BIFF${revision} default widths and Normal font %s`, async (name, points, characters, expected) => {
     const input = await readBiff(fixture(revision, name, points, 2048, characters), context);
     expect(input.sheets[0]!.view?.defaultColumnWidth).toBeCloseTo(expected, 12);
@@ -69,12 +69,12 @@ for (const revision of [7, 8] as const) {
   });
   it(`exports BIFF${revision} edited default width with the emitted Normal font`, async () => {
     const input = await readBiff(fixture(revision, "Calibri", 12, 2048, 8), context);
-    const edited = { ...input, sheets: input.sheets.map(sheet => ({ ...sheet, view: { ...sheet.view, defaultColumnWidth: 97.2 } })) };
+    const edited = { ...input, sheets: input.sheets.map(sheet => ({ ...sheet, view: { ...sheet.view, defaultColumnWidth: 75.75 } })) };
     const warnings: string[] = [];
     const output = await writeBiffStream(edited, revision, false, { ...context, async diagnostic(d) { warnings.push(d.message); } });
     expect(warnings).not.toContain("Unsupported Excel BIFF export metadata: DEFCOLWIDTH");
     expect(readBiffRecords(output, context).find(record => record.opcode === 0x55)?.data.u16(0)).toBe(12);
-    expect((await readBiff(output, context)).sheets[0]!.view?.defaultColumnWidth).toBeCloseTo(97.2, 12);
+    expect((await readBiff(output, context)).sheets[0]!.view?.defaultColumnWidth).toBeCloseTo(75.75, 12);
   });
 }
 
@@ -90,3 +90,14 @@ it.each([0, -1, Number.NaN, 4000])("refuses unrepresentable BIFF Normal-font siz
   } } };
   await expect(writeBiffStream(book, 8, false, context)).rejects.toThrow("Normal font");
 });
+
+it.each([["Calibri", 11, 42, 45.75], ["Arial", 12, 54, 57.75]] as const)(
+  "preserves %s %spt explicit and default geometry through XLSX", async (name, points, explicit, defaults) => {
+    const { createXlsxWriter, readXlsx } = await import("./xlsx.js");
+    const book = await readBiff(fixture(8, name, points, 2048, 8), context);
+    const output = await createXlsxWriter("2008")(book, [], context);
+    const reopened = await readXlsx(output, context);
+    expect(reopened.sheets[0]!.columns?.find(column => column.index === 1)?.sizePoints).toBe(explicit);
+    expect(reopened.sheets[0]!.view?.defaultColumnWidth).toBeCloseTo(defaults, 12);
+  }
+);

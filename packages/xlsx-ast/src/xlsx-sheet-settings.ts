@@ -5,8 +5,8 @@ import { xlsxNamespaces } from "./xlsx-schema.js";
 import { encodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import { escapeXlsx, metadataNode, type Attributes, type ElementWriter, type MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 
-// The existing XLSX column-width convention, shared by explicit and default widths.
-export const xlsxColumnWidthPoints = (130 / 18.5703125) * (72 / 96);
+// Calibri 11pt, the default OOXML Normal font: seven pixels at 96 dpi.
+export const xlsxColumnWidthPoints = 7 * 72 / 96;
 
 // OOXML flags deny operations; the workbook model describes allowed operations.
 export const xlsxProtectionDefaults = {
@@ -65,7 +65,7 @@ function header(node: MetadataNode | undefined, fallback: string, charge: (amoun
 /** Preserve native settings, applying only changes to their normalized model. */
 export async function writeXlsxSheetSettings(sheet: Sheet,
   records: readonly { readonly record: UnsupportedRecord; readonly node: MetadataNode | undefined }[],
-  xml: ElementWriter, context: CapabilityContext, namespace: string, charge: (amount?: number) => void, axisOutline?: { rows: number; columns: number }) {
+  xml: ElementWriter, context: CapabilityContext, namespace: string, charge: (amount?: number) => void, axisOutline?: { rows: number; columns: number }, columnWidthPoints = xlsxColumnWidthPoints) {
   const handled = new Set<UnsupportedRecord>(), raw = new Map<string, MetadataNode>();
   for (const { record, node } of records) {
     charge();
@@ -116,14 +116,14 @@ export async function writeXlsxSheetSettings(sheet: Sheet,
   }
   const baseline = printNodes(originalPrint), current = printNodes(currentPrint);
   const format = raw.get("sheetFormatPr")?.attributes;
-  const originalWidth = Number(format?.defaultColWidth) > 0 ? Number(format!.defaultColWidth) * xlsxColumnWidthPoints
-    : Number(format?.baseColWidth) > 0 ? Number(format!.baseColWidth) * xlsxColumnWidthPoints + 3.75 : undefined;
+  const originalWidth = Number(format?.defaultColWidth) > 0 ? Number(format!.defaultColWidth) * columnWidthPoints
+    : Number(format?.baseColWidth) > 0 ? Number(format!.baseColWidth) * columnWidthPoints + 3.75 : undefined;
   const defaultColumnWidth = typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : originalWidth ?? 48;
   const originalHeight = format?.defaultRowHeight === undefined ? undefined : Number(format.defaultRowHeight);
   const defaultRowHeight = typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : originalHeight ?? 12.75;
-  baseline.push(node("sheetFormatPr", { defaultColWidth: originalWidth === undefined ? undefined : originalWidth / xlsxColumnWidthPoints,
+  baseline.push(node("sheetFormatPr", { defaultColWidth: originalWidth === undefined ? undefined : originalWidth / columnWidthPoints,
     defaultRowHeight: originalHeight ?? 12.75, outlineLevelRow: format?.outlineLevelRow, outlineLevelCol: format?.outlineLevelCol }));
-  current.push(node("sheetFormatPr", { defaultColWidth: typeof sheet.view?.defaultColumnWidth === "number" || originalWidth !== undefined || !format ? defaultColumnWidth / xlsxColumnWidthPoints : undefined,
+  current.push(node("sheetFormatPr", { defaultColWidth: typeof sheet.view?.defaultColumnWidth === "number" || originalWidth !== undefined || !format ? defaultColumnWidth / columnWidthPoints : undefined,
     defaultRowHeight, outlineLevelRow: (axisOutline?.rows ?? sheet.rows?.reduce((maximum, row) => { charge(); return Math.max(maximum, row.outlineLevel ?? 0); }, 0)) || undefined,
     outlineLevelCol: (axisOutline?.columns ?? sheet.columns?.reduce((maximum, column) => { charge(); return Math.max(maximum, column.outlineLevel ?? 0); }, 0)) || undefined }));
   const view = sheet.view?.gnumeric && typeof sheet.view.gnumeric === "object" && !Array.isArray(sheet.view.gnumeric) ? sheet.view.gnumeric as Readonly<Record<string, ImportedValue>> : {};

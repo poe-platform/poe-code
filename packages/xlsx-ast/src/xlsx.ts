@@ -1,3 +1,4 @@
+import { excelColumnWidthPoints } from "@poe-code/spreadsheet-engine/codecs/excel-column-width";
 import { writeOdfCharts } from "./odf-chart.js";
 import { odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { expandAxes } from "@poe-code/spreadsheet-ast";
@@ -34,7 +35,7 @@ import { rewriteReferences, visitFormula } from "@poe-code/spreadsheet-engine/fo
 import { xlsxSchemas, xlsxNamespaces, type XlsxSchemaNode } from "./xlsx-schema.js";
 import { converterLocale } from "@poe-code/spreadsheet-engine/locale/runtime";
 import { readXlsxMetadata, readXlsxComments, gnode } from "./xlsx-metadata.js";
-import { xlsxColumnWidthPoints, xlsxProtectionDefaults, xlsxPasswordAlgorithmFields } from "./xlsx-sheet-settings.js";
+import { xlsxProtectionDefaults, xlsxPasswordAlgorithmFields } from "./xlsx-sheet-settings.js";
 import { readXlsxStyles, readXlsxString } from "./xlsx-styles.js";
 import { decodeXlsxString, encodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import { createXlsxXml, escapeXlsx, writeRichString, metadataNode, type Attributes } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
@@ -432,6 +433,8 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     if (storedStrings) await storedStrings.decode();
     const strings = storedStrings ?? children(stringRoot, "si").map(node => readXlsxString(node, context));
     const { cells: cellStyles, normal } = await readXlsxStyles(styleRoot, theme, context);
+    const normalFont = metadataNode(normal?.style.gnumeric, amount => opc.charge(amount ?? 1))?.children.find(node => node.name === "Font");
+    const xlsxColumnWidthPoints = excelColumnWidthPoints(normalFont?.text, normalFont ? Number(normalFont.attributes.Unit ?? 11) : undefined);
     workbook = await recognize(workbook, "xlsx_workbook_dtd", context);
     const date1904 = boolean(attr(child(workbook, "workbookPr"), "date1904")) || attr(child(workbook, "workbookPr"), "date1904") === "on";
     const workbookRecords: UnsupportedRecord[] = children(workbook, "workbookProtection").map(node => record(node, workbookPath));
@@ -832,7 +835,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         expandedColumns += count;
         opc.charge(count);
         const width = attr(node, "width") === undefined ? undefined : number(attr(node, "width"));
-        const sizePoints = width === undefined ? undefined : width * (130 / 18.5703125) * (72 / 96);
+        const sizePoints = width === undefined ? undefined : width * xlsxColumnWidthPoints;
         const style = sizePoints === undefined || sizePoints <= 4 ? undefined : { xlsxWidth: width!, gnumeric: gnode("ColInfo", {
           HardSize: boolean(attr(node, "customWidth")) && !boolean(attr(node, "bestFit")) ? 1 : 0 }) };
         const outlineLevel = integer(attr(node, "outlineLevel"));
@@ -1111,7 +1114,10 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     const differentialNode = metadataNode(differentialRecord?.data, charge);
     if (differentialNode && (differentialNode.name !== "dxfs" || Object.keys(differentialNode.attributes).some(key => key !== "count") || differentialNode.children.some(node => node.name !== "dxf")))
       throw new SsconvertError("unsupported-feature", "Unsupported XLSX differential style table");
-    const styles = createXlsxStyles(xml, edition, namespace, charge, differentialNode?.children, metadataNode(book.view?.xlsxNormalStyle ?? book.view?.defaultStyle, charge));
+    const normalStyle = metadataNode(book.view?.xlsxNormalStyle ?? book.view?.defaultStyle, charge);
+    const normalFont = normalStyle?.children.find(node => node.name === "Font");
+    const xlsxColumnWidthPoints = excelColumnWidthPoints(normalFont?.text, normalFont ? Number(normalFont.attributes.Unit ?? 11) : undefined);
+    const styles = createXlsxStyles(xml, edition, namespace, charge, differentialNode?.children, normalStyle);
     const zip = createZipCodec(); const bounds = { ...zipLimits(context), maxArchiveBytes: context.limits.outputBytes,
       maxEntryBytes: context.limits.outputBytes, maxTotalBytes: context.limits.outputBytes, maxTextBytes: context.limits.outputBytes };
     if (closed) throw new SsconvertError("invalid-request", "XLSX writer is closed");
@@ -1488,7 +1494,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       const pane = activePane ? xml("pane", { xSplit, ySplit, topLeftCell: formatA1(scroll.row, scroll.column), activePane, state: "frozen" }) : "";
       const selection = xml("selection", { pane: activePane, activeCell: "A1", sqref: "A1" });
       const metadataSheet = defaultRowHeight === undefined ? sheet : { ...sheet, view: { ...sheet.view, defaultRowHeight } };
-      const metadata = await writeXlsxSheetMetadata(metadataSheet, index + 1, xml, context, namespace, exportXlsxFormula.bind(null, book), styles, charge, source?.cells(sheet.id), { rows: rowInfo.outline, columns: columnInfo.outline });
+      const metadata = await writeXlsxSheetMetadata(metadataSheet, index + 1, xml, context, namespace, exportXlsxFormula.bind(null, book), styles, charge, source?.cells(sheet.id), { rows: rowInfo.outline, columns: columnInfo.outline }, xlsxColumnWidthPoints);
       let cols = "", nextColumn = 0;
       let columnRun: { first: number; last: number; attributes: Attributes } | undefined;
       const appendColumn = (first: number, last: number, attributes: Attributes) => {

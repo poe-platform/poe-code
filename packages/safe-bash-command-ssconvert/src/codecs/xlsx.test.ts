@@ -170,7 +170,9 @@ it("exports interpreted comments, print settings and sheet protection", async ()
   expect(output).toContain('<gnm:top Points="21.6" PrefUnit="mm"/>');
   expect(output).toContain('<gnm:Scale type="percentage" percentage="75"/>');
   expect(output).toContain('<gnm:orientation>landscape</gnm:orientation>');
-  expect(output).toContain('<gnm:Header Left="Header &amp;[PAGE]" Middle="" Right=""/>');
+  expect(output).toContain('<gnm:Header Left="Header &amp;[PAGE]" Middle="" Right="">');
+  expect(output).toContain('<gnm:Run Section="Left">Header </gnm:Run>');
+  expect(output).toContain('<gnm:Run Section="Left" Field="PAGE"/>');
   expect(output).toContain('<gnm:paper>iso_a4</gnm:paper>');
   expect(output).toContain('<gnm:break pos="2" type="manual"/>');
   expect(output).toContain('Author="Ada  " Text="original note"');

@@ -5551,6 +5551,7 @@ fn cmd_yq(
 
     let mut docs = Vec::new();
     let mut doc_metas = Vec::new();
+    let mut input_error = None;
     let mut front_matter_body: Option<String> = None;
 
     if null_input {
@@ -5572,7 +5573,14 @@ fn cmd_yq(
         } else {
             input_format.as_deref()
         };
-        let parsed = match parse_yq_input_docs_with_meta(&eff_in, eff_fmt, None, 0, !xq_xml_mode) {
+        let parsed = match parse_yq_input_docs_with_meta(
+            &eff_in,
+            eff_fmt,
+            None,
+            0,
+            !xq_xml_mode,
+            &mut input_error,
+        ) {
             Ok(docs) => docs,
             Err(e) => return err_out(&format!("Error: {e}\n"), 1),
         };
@@ -5608,6 +5616,7 @@ fn cmd_yq(
                 if f == "-" { None } else { Some(f) },
                 f_idx,
                 !xq_xml_mode,
+                &mut input_error,
             ) {
                 Ok(docs) => docs,
                 Err(e) => return err_out(&format!("Error: {e}\n"), 1),
@@ -5616,8 +5625,25 @@ fn cmd_yq(
                 docs.push(json);
                 doc_metas.push(meta);
             }
+            if input_error.is_some() {
+                break;
+            }
         }
     }
+
+    // eval-all needs every document; in-place output stays staged until input succeeds.
+    if let Some(error) = &input_error
+        && (eval_all || inplace || docs.is_empty())
+    {
+        return err_out(&format!("Error: {error}\n"), 1);
+    }
+    let finish_output = |stdout: String| BuiltinOutcome {
+        stdout,
+        stderr: input_error
+            .as_ref()
+            .map_or_else(String::new, |error| format!("Error: {error}\n")),
+        exit_code: i32::from(input_error.is_some()),
+    };
 
     if docs.is_empty() && input_format.as_deref() == Some("json") {
         docs.push("null".to_string());
@@ -5679,7 +5705,7 @@ fn cmd_yq(
         && split_exp.is_none()
         && !nul_output
     {
-        if exit_status {
+        if exit_status && input_error.is_none() {
             let qualified = if xq_xml_mode {
                 parse_json_stream(&outcome.stdout)
                     .map(|vs| vs.iter().any(|v| v.is_truthy()))
@@ -5708,7 +5734,7 @@ fn cmd_yq(
             let _ = fs.write_file(&full, outcome.stdout.as_bytes());
             return ok_out("");
         }
-        return ok_out(&outcome.stdout);
+        return finish_output(outcome.stdout);
     }
 
     // Keep numeric type and spelling through rendering, instead of reparsing JSON.
@@ -5775,7 +5801,7 @@ fn cmd_yq(
                 }
             }
         }
-        return ok_out("");
+        return finish_output(String::new());
     }
 
     let final_out = if is_json_out && !nul_output {
@@ -5913,7 +5939,7 @@ fn cmd_yq(
         buf
     };
 
-    if exit_status && !candidates.iter().enumerate().any(|(index, candidate)| {
+    if exit_status && input_error.is_none() && !candidates.iter().enumerate().any(|(index, candidate)| {
         let value = &*candidate.value;
         style_at(index).is_some_and(|style| style.custom_tagged)
             || style_at(index).and_then(|style| style.typed.as_ref())
@@ -5933,7 +5959,7 @@ fn cmd_yq(
         let _ = fs.write_file(&full, final_out.as_bytes());
         return ok_out("");
     }
-    ok_out(&final_out)
+    finish_output(final_out)
 }
 
 fn utf8_output(mut out: BuiltinOutcome) -> BuiltinOutcome {
@@ -6368,6 +6394,7 @@ fn parse_yq_input_docs_with_meta(
     filename: Option<&str>,
     file_index: usize,
     use_plus_xml: bool,
+    input_error: &mut Option<String>,
 ) -> Result<Vec<(String, YqDocMeta)>, String> {
     fn decode_json_numbers(value: &mut JVal) -> Result<(), &'static str> {
         match value {
@@ -6483,41 +6510,61 @@ fn parse_yq_input_docs_with_meta(
         )]);
     }
     let trimmed = input.trim_start();
-    let json_input = fmt == Some("json");
-    let parsed_json = if json_input || trimmed.starts_with(['{', '[']) {
-        match yq_sequence::parse_json(trimmed) {
-            Ok(values) => Some(values),
-            Err(_) if json_input => return Err(format!("bad file '{}': invalid JSON input", filename.unwrap_or("-"))),
-            Err(_) => None,
+    if fmt == Some("json") {
+        let mut parser = jq_json::Parser::new(false, 1, 0);
+        parser.yq = true;
+        let mut docs = Vec::new();
+        // Keep completed documents when a later token or numeric conversion fails.
+        for byte in trimmed.bytes().map(Some).chain(std::iter::once(None)) {
+            let parsed = match byte {
+                Some(byte) => parser.feed(byte),
+                None => parser.finish(false, true),
+            };
+            for mut value in parser.events.drain(..) {
+                if decode_json_numbers(&mut value).is_err() {
+                    *input_error = Some(format!("bad file '{fname}': invalid JSON input"));
+                    return Ok(docs);
+                }
+                docs.push((
+                    value.to_json_string(true, false, 0),
+                    YqDocMeta {
+                        value: Some(Rc::new(value)),
+                        doc_index: docs.len(),
+                        ..single_meta()
+                    },
+                ));
+            }
+            if parsed.is_err() {
+                *input_error = Some(format!("bad file '{fname}': invalid JSON input"));
+                break;
+            }
         }
-    } else { None };
-    if let Some(vals) = parsed_json && (json_input || !vals.is_empty()) {
+        return Ok(docs);
+    }
+    if trimmed.starts_with(['{', '['])
+        && let Ok(values) = yq_sequence::parse_json(trimmed)
+        && !values.is_empty()
+    {
         let node_styles = if matches!(fmt, None | Some("yaml")) {
             yq_style::parse(trimmed)
         } else {
             None
         };
-        return vals
+        return Ok(values
             .into_iter()
             .enumerate()
-            .map(|(d_idx, mut v)| {
-                if json_input {
-                    decode_json_numbers(&mut v)
-                        .map_err(|error| format!("bad file '{fname}': {error}"))?;
-                }
-                Ok((
-                    v.to_json_string(true, false, 0),
+            .map(|(doc_index, value)| {
+                (
+                    value.to_json_string(true, false, 0),
                     YqDocMeta {
-                        value: Some(Rc::new(v)),
+                        value: Some(Rc::new(value)),
                         node_styles: node_styles.clone(),
-                        file_index,
-                        doc_index: d_idx,
-                        filename: fname.to_string(),
-                        ..Default::default()
+                        doc_index,
+                        ..single_meta()
                     },
-                ))
+                )
             })
-            .collect();
+            .collect());
     }
     let mut docs = Vec::new();
     let mut current_doc = String::new();

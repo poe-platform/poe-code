@@ -19521,6 +19521,27 @@ fn sql_value_text(value: &str) -> &str {
     value.strip_prefix(SQL_TEXT_PREFIX).unwrap_or(value)
 }
 
+// Text functions coerce BLOBs to text without decoding malformed UTF-8 lossily.
+fn sql_text_bytes(value: &str) -> Vec<u8> {
+    sql_blob_bytes(value).unwrap_or_else(|| crate::vfs::stream_string_to_bytes(sql_value_text(value)))
+}
+
+// SQLite consumes all continuation bytes after a lead byte, even for invalid UTF-8.
+fn sql_text_characters(mut bytes: &[u8]) -> impl Iterator<Item = &[u8]> {
+    std::iter::from_fn(move || {
+        let first = *bytes.first()?;
+        let mut end = 1;
+        if first >= 0xc0 {
+            while end < bytes.len() && bytes[end] & 0xc0 == 0x80 {
+                end += 1;
+            }
+        }
+        let (character, rest) = bytes.split_at(end);
+        bytes = rest;
+        Some(character)
+    })
+}
+
 fn sql_output_text(value: &str) -> &str {
     if value == "\x00LIT_NULL" {
         "NULL"
@@ -32647,9 +32668,8 @@ fn eval_sql_row_value(
         if let Some(hex) = inner.strip_prefix(SQL_BLOB_PREFIX) {
             return Ok((hex.len() / 2).to_string());
         }
-        return Ok(sql_value_text(&inner)
-            .chars()
-            .take_while(|&c| c != '\0')
+        return Ok(sql_text_characters(&sql_text_bytes(&inner))
+            .take_while(|c| c[0] != 0)
             .count()
             .to_string());
     }
@@ -32661,7 +32681,7 @@ fn eval_sql_row_value(
         if let Some(hex) = inner.strip_prefix(SQL_BLOB_PREFIX) {
             return Ok((hex.len() / 2).to_string());
         }
-        return Ok(sql_value_text(&inner).len().to_string());
+        return Ok(sql_text_bytes(&inner).len().to_string());
     }
     if (upper.starts_with("SUBSTR(") || upper.starts_with("SUBSTRING(")) && s.ends_with(')') {
         let pfx = if upper.starts_with("SUBSTRING(") {
@@ -32688,26 +32708,21 @@ fn eval_sql_row_value(
             if hay == SQL_NULL || needle == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
-            let hay_blob = sql_blob_bytes(&hay);
-            let needle_blob = sql_blob_bytes(&needle);
-            let binary = hay_blob.is_some() && needle_blob.is_some();
-            let hay = hay_blob.as_deref().unwrap_or(sql_value_text(&hay).as_bytes());
-            let needle = needle_blob
-                .as_deref()
-                .unwrap_or(sql_value_text(&needle).as_bytes());
+            let binary = hay.starts_with(SQL_BLOB_PREFIX) && needle.starts_with(SQL_BLOB_PREFIX);
+            let hay = sql_text_bytes(&hay);
+            let needle = sql_text_bytes(&needle);
             if needle.is_empty() {
                 return Ok("1".to_string());
             }
             let mut offset = 0;
             let mut position = 1;
             while hay.len() - offset >= needle.len() {
-                if hay[offset..].starts_with(needle) {
+                if hay[offset..].starts_with(&needle) {
                     return Ok(position.to_string());
                 }
-                let first = hay[offset];
                 offset += 1;
-                // SQLite advances by UTF-8 characters unless both values are BLOBs.
-                if !binary && first >= 0xc0 {
+                // INSTR skips continuation bytes even after ASCII or a lone continuation.
+                if !binary {
                     while offset < hay.len() && hay[offset] & 0xc0 == 0x80 {
                         offset += 1;
                     }
@@ -32906,19 +32921,24 @@ fn eval_sql_row_value(
         if let Some(hex) = v.strip_prefix(SQL_BLOB_PREFIX) {
             return Ok(format!("X'{hex}'"));
         }
-        if v.starts_with(SQL_TEXT_PREFIX) {
-            return Ok(format!("'{}'", sql_output_text(&v).replace('\'', "''")));
-        }
         if v == "\x00LIT_NULL" {
             return Ok("'NULL'".to_string());
         }
         if v == SQL_NULL {
-            return Ok("\x00LIT_NULL".to_string());
+            return Ok("NULL".to_string());
         }
         if v.parse::<f64>().is_ok() {
-            return Ok(v);
+            return Ok(sql_text_value(&v));
         }
-        return Ok(format!("'{}'", sql_output_text(&v).replace('\'', "''")));
+        let mut quoted = vec![b'\''];
+        for byte in sql_text_bytes(&v).into_iter().take_while(|&byte| byte != 0) {
+            quoted.push(byte);
+            if byte == b'\'' {
+                quoted.push(byte);
+            }
+        }
+        quoted.push(b'\'');
+        return Ok(sql_text_value(&crate::vfs::bytes_to_stream_string(&quoted)));
     }
     if upper.starts_with("HEX(") && s.ends_with(')') {
         let inner = eval_sql_row_value(&s[4..s.len() - 1], cols, metadata, row, tables)?;
@@ -33008,21 +33028,18 @@ fn eval_sql_row_value(
             return Ok(if a == b { SQL_NULL.to_string() } else { a });
         }
     }
-    if upper.starts_with("UPPER(") && s.ends_with(')') {
-        let value = eval_sql_row_expr(&s[6..s.len() - 1], cols, metadata, row, tables)?;
-        return Ok(if value == SQL_NULL {
-            value
+    if (upper.starts_with("UPPER(") || upper.starts_with("LOWER(")) && s.ends_with(')') {
+        let value = eval_sql_row_value(&s[6..s.len() - 1], cols, metadata, row, tables)?;
+        if value == SQL_NULL {
+            return Ok(value);
+        }
+        let mut bytes = sql_text_bytes(&value);
+        if upper.starts_with("UPPER(") {
+            bytes.make_ascii_uppercase();
         } else {
-            value.to_ascii_uppercase()
-        });
-    }
-    if upper.starts_with("LOWER(") && s.ends_with(')') {
-        let value = eval_sql_row_expr(&s[6..s.len() - 1], cols, metadata, row, tables)?;
-        return Ok(if value == SQL_NULL {
-            value
-        } else {
-            value.to_ascii_lowercase()
-        });
+            bytes.make_ascii_lowercase();
+        }
+        return Ok(sql_text_value(&crate::vfs::bytes_to_stream_string(&bytes)));
     }
     if (upper.starts_with("TRIM(") || upper.starts_with("LTRIM(") || upper.starts_with("RTRIM("))
         && s.ends_with(')')
@@ -33030,27 +33047,38 @@ fn eval_sql_row_value(
         let pfx = if upper.starts_with("TRIM(") { 5 } else { 6 };
         let args = split_top_level_comma(&s[pfx..s.len() - 1]);
         if let Some(first) = args.first() {
-            let base = eval_sql_row_expr(first, cols, metadata, row, tables)?;
+            let base = eval_sql_row_value(first, cols, metadata, row, tables)?;
             if base == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
             let chars = if let Some(chars_arg) = args.get(1) {
-                eval_sql_row_expr(chars_arg, cols, metadata, row, tables)?
+                eval_sql_row_value(chars_arg, cols, metadata, row, tables)?
             } else {
                 " ".to_string()
             };
             if chars == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
-            let cut_chars: Vec<char> = chars.chars().take_while(|&c| c != '\0').collect();
-            let pred = |c: char| cut_chars.contains(&c);
-            return Ok(if upper.starts_with("LTRIM(") {
-                base.trim_start_matches(pred).to_string()
-            } else if upper.starts_with("RTRIM(") {
-                base.trim_end_matches(pred).to_string()
-            } else {
-                base.trim_matches(pred).to_string()
-            });
+            let base = sql_text_bytes(&base);
+            let chars = sql_text_bytes(&chars);
+            let cut_chars: Vec<_> = sql_text_characters(&chars)
+                .take_while(|c| c[0] != 0)
+                .collect();
+            let mut start = 0;
+            let mut end = base.len();
+            if !upper.starts_with("RTRIM(") {
+                while let Some(c) = cut_chars.iter().find(|c| base[start..end].starts_with(c)) {
+                    start += c.len();
+                }
+            }
+            if !upper.starts_with("LTRIM(") {
+                while let Some(c) = cut_chars.iter().find(|c| base[start..end].ends_with(c)) {
+                    end -= c.len();
+                }
+            }
+            return Ok(sql_text_value(&crate::vfs::bytes_to_stream_string(
+                &base[start..end],
+            )));
         }
     }
     if upper.starts_with("REPLACE(") && s.ends_with(')') {
@@ -33351,18 +33379,22 @@ fn eval_sql_row_value(
     if upper.starts_with("CAST(") && find_matching_paren(&s[4..]) == Some(s.len() - 5) {
         let inner = &s[5..s.len() - 1];
         if let Some(ap) = inner.to_ascii_uppercase().rfind(" AS ") {
-            let val = eval_sql_row_expr(&inner[..ap], cols, metadata, row, tables)?;
+            let val = eval_sql_row_value(&inner[..ap], cols, metadata, row, tables)?;
             if val == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
             let target_t = inner[ap + 4..].trim().to_ascii_uppercase();
+            if target_t.starts_with("TEXT") {
+                return Ok(sql_text_value(&crate::vfs::bytes_to_stream_string(&sql_text_bytes(&val))));
+            }
             if target_t == "BLOB" {
                 return Ok(if val.starts_with(SQL_BLOB_PREFIX) {
                     val
                 } else {
-                    sql_blob_value(&crate::vfs::stream_string_to_bytes(&val))
+                    sql_blob_value(&sql_text_bytes(&val))
                 });
             }
+            let val = sql_value_text(&val).to_string();
             if target_t.starts_with("INT") {
                 let prefix_num: String = val
                     .trim_start()
@@ -33395,11 +33427,7 @@ fn eval_sql_row_value(
                 }
                 return Ok(n.to_string());
             }
-            return Ok(if target_t.starts_with("TEXT") {
-                sql_text_value(&val)
-            } else {
-                val
-            });
+            return Ok(val);
         }
     }
     if upper.starts_with("JSON_EXTRACT(") && s.ends_with(')') {
@@ -34549,8 +34577,11 @@ fn sql_substr(value: &str, position: &str, length: Option<&str>) -> String {
     if blob == Some("") {
         return SQL_NULL.to_string();
     }
-    let text = sql_value_text(value).split('\0').next().unwrap_or_default();
-    let size = blob.map_or_else(|| text.chars().count(), |hex| hex.len() / 2) as isize;
+    let bytes = sql_text_bytes(value);
+    let characters: Vec<_> = sql_text_characters(&bytes)
+        .take_while(|c| c[0] != 0)
+        .collect();
+    let size = blob.map_or_else(|| characters.len(), |hex| hex.len() / 2) as isize;
     let position = sql_value_text(position)
         .trim()
         .parse::<f64>()
@@ -34580,13 +34611,9 @@ fn sql_substr(value: &str, position: &str, length: Option<&str>) -> String {
     if let Some(hex) = blob {
         format!("{SQL_BLOB_PREFIX}{}", &hex[start * 2..end * 2])
     } else {
-        sql_text_value(
-            &text
-                .chars()
-                .skip(start)
-                .take(end - start)
-                .collect::<String>(),
-        )
+        sql_text_value(&crate::vfs::bytes_to_stream_string(
+            &characters[start..end].concat(),
+        ))
     }
 }
 

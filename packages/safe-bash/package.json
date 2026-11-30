@@ -1024,7 +1024,8 @@
             "./mike": "./dist/commands/yq/mike.js",
             "./formats": "./dist/commands/yq/formats.js",
             "./native-encoder": "./dist/commands/yq/native-encoder.js",
-            "./unicode-breaks": "./dist/commands/yq/unicode-breaks.js"
+            "./unicode-breaks": "./dist/commands/yq/unicode-breaks.js",
+            "./timestamp": "./dist/commands/yq/timestamp.js"
           },
           "portable": true
         },
@@ -4176,6 +4177,10 @@
     "!dist/commands/yq/unicode-breaks.js.map",
     "!dist/commands/yq/unicode-breaks.d.ts",
     "!dist/commands/yq/unicode-breaks.d.ts.map",
+    "!dist/commands/yq/timestamp.js",
+    "!dist/commands/yq/timestamp.js.map",
+    "!dist/commands/yq/timestamp.d.ts",
+    "!dist/commands/yq/timestamp.d.ts.map",
     "!dist/fs/devices",
     "!dist/shell/extensions/arrays",
     "!dist/shell/extensions/trap",

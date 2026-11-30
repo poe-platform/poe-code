@@ -104,6 +104,10 @@
     "./unicode-breaks": {
       "types": "./dist/unicode-breaks.d.ts",
       "import": "./dist/unicode-breaks.js"
+    },
+    "./timestamp": {
+      "types": "./dist/timestamp.d.ts",
+      "import": "./dist/timestamp.js"
     }
   },
   "files": [

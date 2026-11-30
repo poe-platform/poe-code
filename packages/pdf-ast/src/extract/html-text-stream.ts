@@ -25,7 +25,16 @@ export interface PdfHtmlPageTextOptions {
   /** Image markup belongs after XML font definitions and before page text. */
   readonly images?: () => AsyncIterable<string>;
 }
-const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+export function escapeHtmlXml(text: string): string {
+  let valid = "";
+  for (const char of text) {
+    const cp = char.codePointAt(0)!;
+    // XML 1.0 forbids these characters even as numeric references.
+    if (cp === 9 || cp === 10 || cp === 13 || (cp >= 0x20 && cp <= 0xd7ff) ||
+        (cp >= 0xe000 && cp <= 0xfffd) || cp >= 0x10000) valid += char;
+  }
+  return valid.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
 
 /** Format styled text with replayable caller-backed word and font indexes.
  * The caller owns the document and text index throughout consumption. */
@@ -39,9 +48,13 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
     .map(value => Math.max(0, Math.min(255, Math.round(value * 255))).toString(16).padStart(2, "0")).join("");
   let failed = false;
   async function* chunks(text: string) {
-    for (let at = 0; at < text.length; at += 2048) {
-      if (at && at % 65536 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
-      signal?.throwIfAborted(); yield text.slice(at, at + 2048);
+    let count = 0;
+    for (let at = 0; at < text.length;) {
+      if (++count % 32 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      let end = Math.min(text.length, at + 2048);
+      const last = text.charCodeAt(end - 1);
+      if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--;
+      signal?.throwIfAborted(); yield text.slice(at, end); at = end;
     }
   }
   async function* rawName(word: PdfStoredTextWord | undefined) {
@@ -169,7 +182,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
         if (!identity.added) continue;
         if (xml) {
           yield `    <fontspec id="${identity.index}" size="${size}" family="`;
-          for await (const part of xmlFamily(word)) yield escape(part);
+          for await (const part of xmlFamily(word)) yield escapeHtmlXml(part);
           yield `" color="${color(word)}"/>\n`;
         } else {
           yield `.${fontClass(identity.index)}{font-size:${size}px;font-family:"`;
@@ -197,12 +210,12 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
         }
         if (!options.flowing || xml) previousSpace = false;
         if (options.flowing && !xml && run.spaceBefore) { yield previousSpace ? "&#160;" : " "; previousSpace = true; }
-        if (uri) { yield '<a href="'; for await (const part of chunks(uri)) yield escape(part); yield '">'; }
+        if (uri) { yield '<a href="'; for await (const part of chunks(uri)) yield escapeHtmlXml(part); yield '">'; }
         if (bold) yield "<b>"; if (italic) yield "<i>";
         for await (const part of run.text()) {
           signal?.throwIfAborted();
-          if (xml) { yield escape(part); continue; }
-          let escaped = escape(part);
+          if (xml) { yield escapeHtmlXml(part); continue; }
+          let escaped = escapeHtmlXml(part);
           if (previousSpace && escaped.startsWith(" ")) escaped = "&#160;" + escaped.slice(1);
           escaped = escaped.replaceAll("  ", " &#160;");
           if (escaped) previousSpace = escaped.endsWith(" ");

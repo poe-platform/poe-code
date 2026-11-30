@@ -1,6 +1,6 @@
 import { htmlImageGeometry } from "./html-image-geometry.js";
 import { htmlCreationDate } from "./html-metadata.js";
-import { PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfRetainedDecodedImage, PdfStagingStorage, PdfStagedOutputs, PdfError,
+import { escapeHtmlXml, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfRetainedDecodedImage, PdfStagingStorage, PdfStagedOutputs, PdfError,
   getPdfEncryptionInfo, encodeRetainedPng, encodeJpegChunks, streamHtmlPageText, type PdfOutputEntry, type PdfRetainedPage } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { InputByteBudget, readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
@@ -12,7 +12,6 @@ import { htmlNavigation } from "./complex-html.js";
 import { textPageGeometry } from "./text-geometry.js";
 import type { HtmlPlan } from "./html-arguments.js";
 
-const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 async function* base64(input: AsyncIterable<Uint8Array>, signal: AbortSignal) {
   let value = 0, count = 0, text = "";
@@ -103,7 +102,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
           // External images were encoded during staging. Stdout still validates
           // their codecs, preserving failures even though it has no image files.
           if (plan.stdoutOutput) for await (const ignored of image.chunks()) void ignored;
-          yield escape(image.name);
+          yield escapeHtmlXml(image.name);
         }
         yield plan.xmlMode ? '"/>\n' : `" width="${width}" height="${height}"${plan.singleDocument ? ` style="${style}"` : ""}/>\n`;
       }
@@ -130,7 +129,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         depth = level;
         if (plan.xmlMode) yield* indent(depth + 1);
         yield plan.xmlMode ? `<item page="${item.pageIndex + 1}">` : `<li><a href="#${item.pageIndex + 1}">`;
-        for await (const part of item.title()) yield escape(part);
+        for await (const part of item.title()) yield escapeHtmlXml(part);
         yield plan.xmlMode ? "</item>\n" : "</a>\n";
       }
       if (depth && !plan.xmlMode) yield "</li>\n";
@@ -141,8 +140,8 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       else {
         yield '<!DOCTYPE html>\n<html>\n<head><title>';
         let hasTitle = false;
-        for await (const part of doc.streamInfoValue("Title")) { hasTitle = true; yield escape(part); }
-        if (!hasTitle) for (let at = 0; at < plan.inputPath.length; at += 2048) yield escape(plan.inputPath.slice(at, at + 2048));
+        for await (const part of doc.streamInfoValue("Title")) { hasTitle = true; yield escapeHtmlXml(part); }
+        if (!hasTitle) for (let at = 0; at < plan.inputPath.length; at += 2048) yield escapeHtmlXml(plan.inputPath.slice(at, at + 2048));
         yield '</title>\n<meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>\n<meta name="generator" content="pdftohtml 0.36"/>\n';
         for (const key of ["Author", "Keywords", "CreationDate", "Subject"]) {
           if (key === "CreationDate") {
@@ -163,7 +162,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
             for await (const part of doc.streamInfoValue(key)) {
               if (!part) continue;
               if (!opened) { yield `<meta name="${key.toLowerCase()}" content="`; opened = true; }
-              yield escape(part);
+              yield escapeHtmlXml(part);
             }
             if (opened) yield '"/>\n';
           }

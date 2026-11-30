@@ -505,3 +505,12 @@ https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c46987
 SHA-256: `514511143db12309893fb69cdf98c76f2361c20da394f79fdff2c119ed7a4393`.
 The pdftotext layout regression checks its two Identity-V Japanese columns
 against Poppler, with a control swapping only their text operands in memory.
+
+# PDF.js fallback-font XML regression fixture
+
+`pdfjs-font_ascent_descent.pdf` is unchanged `test/pdfs/font_ascent_descent.pdf`
+from Mozilla PDF.js revision `9e2f31c8438ce32e38c4ef686c4698778315e708`
+(Apache-2.0; see `../../licenses/PDFJS-APACHE-2.0.txt`), SHA-256
+`ac32f419e728d1fa96daa24172871f8d38cf7ad6a7f3076a2f86b76a6811517e`.
+Its opaque glyph names and absent ToUnicode map exercise XML 1.0 character
+filtering in `safe-bash-command-pdftotext/src/xml-characters.test.ts`.

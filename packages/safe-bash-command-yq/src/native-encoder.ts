@@ -273,7 +273,6 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     projected += 32 + depth * Math.max(options.indent, 2) + 6 * utf8ByteLength(node.comment ?? "") + 6 * utf8ByteLength(node.commentBefore ?? "");
     if (yaml.isScalar(node)) projected += 6 * utf8ByteLength(String(node.value));
     else if (yaml.isMap(node)) for (const pair of node.items) {
-      if (yaml.isScalar(pair.key) && pair.key.value === "<<" && pair.key.type === "PLAIN") pair.key.tag = "tag:yaml.org,2002:merge";
       pending.push({ node: pair.key as Node, depth: depth + 1 }, { node: pair.value as Node, depth: depth + 1 });
     }
     else if (yaml.isSeq(node)) for (const child of node.items) pending.push({ node: child as Node, depth: depth + 1 });

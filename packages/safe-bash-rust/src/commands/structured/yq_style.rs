@@ -776,10 +776,14 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             node.block,
             node.tag
                 .as_ref()
-                .filter(|tag| {
-                    !tag.starts_with(&"tag:yaml.org,2002:".encode_utf16().collect::<Vec<_>>())
-                })
-                .map(|tag| String::from_utf16_lossy(tag)),
+                .map(|tag| String::from_utf16_lossy(tag))
+                .and_then(|tag| {
+                    if tag == "tag:yaml.org,2002:merge" {
+                        Some("!!merge".into())
+                    } else {
+                        (!tag.starts_with("tag:yaml.org,2002:")).then_some(tag)
+                    }
+                }),
             node.tag
                 .as_ref()
                 .and_then(|tag| {

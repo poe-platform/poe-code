@@ -65,6 +65,7 @@ one sequence item, passes through a null left operand, or fails for scalar and m
 left operands. Use `explode(.)` before adding to the referenced values.
 Multiplication uses alias names as operands: numeric names multiply, while an integer
 followed by a nonnumeric alias repeats its name. Use `explode(.)` to multiply the referenced values.
+YAML output preserves `<<` keys and their quoted or explicitly tagged spelling.
 Automatic scalar quoting matches native yq; explicit quotes are retained without `-P`.
 Explicit string, float and null tags and their scalar spelling survive selection, arithmetic and saved-file
 edits. `... style = ""` clears their tags and quotes. `-P` also clears styles, except

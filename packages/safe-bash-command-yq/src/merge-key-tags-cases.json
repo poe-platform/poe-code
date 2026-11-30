@@ -1,0 +1,272 @@
+[
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: &x {n: 1}\nb: {<<: *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "a: &x {n: 1}\nb: {<<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      ".b"
+    ],
+    "input": "a: &x {n: 1}\nb: {<<: *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "{<<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {<<: *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "a: &x {n: 1}\nb: {<<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "-n",
+      ".z = env(YQ_PARITY_VALUE)"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {<<: *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "z:\n  a: &x {n: 1}\n  b: {<<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: &x {n: 1}\nb: {\"<<\": *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "a: &x {n: 1}\nb: {\"<<\": *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      ".b"
+    ],
+    "input": "a: &x {n: 1}\nb: {\"<<\": *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "{\"<<\": *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {\"<<\": *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "a: &x {n: 1}\nb: {\"<<\": *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "-n",
+      ".z = env(YQ_PARITY_VALUE)"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {\"<<\": *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "z:\n  a: &x {n: 1}\n  b: {\"<<\": *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: &x {n: 1}\nb: {!!str <<: *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "a: &x {n: 1}\nb: {!!str <<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      ".b"
+    ],
+    "input": "a: &x {n: 1}\nb: {!!str <<: *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "{!!str <<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {!!str <<: *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "a: &x {n: 1}\nb: {!!str <<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "-n",
+      ".z = env(YQ_PARITY_VALUE)"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {!!str <<: *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "z:\n  a: &x {n: 1}\n  b: {!!str <<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: &x {n: 1}\nb: {!!merge <<: *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "a: &x {n: 1}\nb: {!!merge <<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      ".b"
+    ],
+    "input": "a: &x {n: 1}\nb: {!!merge <<: *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "{!!merge <<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {!!merge <<: *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "a: &x {n: 1}\nb: {!!merge <<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "-n",
+      ".z = env(YQ_PARITY_VALUE)"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {!!merge <<: *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "z:\n  a: &x {n: 1}\n  b: {!!merge <<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: &x {n: 1}\nb: {!custom <<: *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "a: &x {n: 1}\nb: {!custom <<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      ".b"
+    ],
+    "input": "a: &x {n: 1}\nb: {!custom <<: *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "{!custom <<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {!custom <<: *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "a: &x {n: 1}\nb: {!custom <<: *x, m: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "-n",
+      ".z = env(YQ_PARITY_VALUE)"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {!custom <<: *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "z:\n  a: &x {n: 1}\n  b: {!custom <<: *x, m: 2}\n",
+      ""
+    ]
+  }
+]

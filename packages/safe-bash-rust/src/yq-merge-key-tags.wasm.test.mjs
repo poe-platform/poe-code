@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {RustWasmBash} from "./index.js";
+import cases from "../../safe-bash-command-yq/src/merge-key-tags-cases.json" with {type: "json"};
+
+for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq preserves merge-key tags`, async () => {
+  let shell;
+  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
+  else {
+    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+  }
+  try {
+    for (const c of cases) {
+      const command = "yq " + c.args.map(arg => "'" + arg.replaceAll("'", "'\\''") + "'").join(" ");
+      const result = await shell.exec(command, {stdin: c.input, env: c.env});
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], c.expected, command + "\n" + c.input);
+    }
+    if (runtime === "Rust") assert.equal(shell._companion, null);
+  } finally {await shell.dispose();}
+});

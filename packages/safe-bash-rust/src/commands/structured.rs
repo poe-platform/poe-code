@@ -7774,6 +7774,8 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
         .filter(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace));
     let string_tag = split_yaml_local_tag(s).map(|(_, value)| value).or_else(|| {
         s.strip_prefix("!!str")
+            .or_else(|| s.strip_prefix("!!merge"))
+            .or_else(|| s.strip_prefix("!<tag:yaml.org,2002:merge>"))
             .filter(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
     });
     if let Some(value) = string_tag {

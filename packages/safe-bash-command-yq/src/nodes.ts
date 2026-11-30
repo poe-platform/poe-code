@@ -709,6 +709,7 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     customTags: [
       // yq keeps binary data as its YAML text and sets as ordinary mappings.
       { tag: "tag:yaml.org,2002:binary", resolve: (value: string) => value },
+      { tag: "tag:yaml.org,2002:merge", resolve: (value: string) => value },
       {
         tag: "tag:yaml.org,2002:set", collection: "map",
         resolve(map) {

@@ -310,9 +310,14 @@ impl Calculation<'_> {
                     Value::Bool(b) if !reference || include_text || logical => f64::from(b),
                     Value::Text(ref text) | Value::UninternedText(ref text) if logical => {
                         // Logical text is recognized only as a scalar argument.
-                        // Ignore empty strings and text in ranges/arrays. Other
-                        // invalid scalar text still produces a conversion error.
-                        if reference || text.is_empty() {
+                        // A deciding AND/OR result skips later text coercion
+                        // (Excel's AND(FALSE,"text") cache). Keep evaluating
+                        // subsequent values so explicit errors still propagate.
+                        if reference
+                            || text.is_empty()
+                            || name == "AND" && !logical_result
+                            || name == "OR" && logical_result
+                        {
                             continue;
                         }
                         if text.eq_ignore_ascii_case("true") {

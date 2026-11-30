@@ -2,6 +2,82 @@
 use super::Spreadsheet;
 const LIMIT: usize = 32 * 1024 * 1024;
 
+// Unchanged Excel workbook from IronCalc f93662006b8fb1c401dc870bbda26c5d60ac6037,
+// xlsx/tests/calc_tests/LOGICAL/AND_OR_issue_1675.xlsx (MIT, LICENSE.IronCalc).
+#[test]
+fn logical_reducers_match_original_excel_late_error_caches() {
+    let mut book = Spreadsheet::import_xlsx(
+        include_bytes!("fixtures/ironcalc-logical-late-errors.xlsx"),
+        LIMIT,
+    )
+    .unwrap();
+    // Force regenerated SpreadsheetML on export instead of returning the
+    // original unmodified package, keeping every original formula intact.
+    book.edit(&[(0, 0, 7, "edited")], LIMIT).unwrap();
+    let json = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+    let excel = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    for reopened in [&book, &json, &excel] {
+        assert_eq!(reopened.display(0, 0, 1, LIMIT).unwrap(), "");
+        assert_eq!(reopened.display(0, 1, 0, LIMIT).unwrap(), "#DIV/0!");
+        for (row, expected) in [
+            (1, "#DIV/0!"),
+            (2, "#DIV/0!"),
+            (3, "#DIV/0!"),
+            (4, "#DIV/0!"),
+            (5, "#DIV/0!"),
+            (6, "#N/A"),
+            (7, "#N/A"),
+            (8, "#VALUE!"),
+            (9, "#DIV/0!"),
+            (10, "FALSE"),
+            (11, "TRUE"),
+            (12, "FALSE"),
+        ] {
+            assert_eq!(
+                reopened.display(0, row, 5, LIMIT).unwrap(),
+                expected,
+                "F{}",
+                row + 1
+            );
+            if row >= 10 {
+                assert!(matches!(
+                    reopened.cell(0, row, 5).unwrap().value,
+                    Some(super::model::Value::Bool(_))
+                ));
+            }
+        }
+    }
+}
+
+#[test]
+fn logical_reducers_preserve_text_coercion_order_and_later_errors() {
+    let mut book = Spreadsheet::new();
+    for (formula, expected) in [
+        ("=AND(FALSE,\"text\")", "FALSE"),
+        ("=AND(0,\"text\")", "FALSE"),
+        ("=AND(FALSE,\"1\")", "FALSE"),
+        ("=AND(\"text\",FALSE)", "#VALUE!"),
+        ("=AND(TRUE,\"text\")", "#VALUE!"),
+        ("=AND(\"1\",1)", "#VALUE!"),
+        ("=OR(TRUE,\"text\")", "TRUE"),
+        ("=OR(1,\"text\")", "TRUE"),
+        ("=OR(FALSE,\"text\")", "#VALUE!"),
+        ("=OR(\"text\",TRUE)", "#VALUE!"),
+        ("=XOR(TRUE,\"text\")", "#VALUE!"),
+        ("=AND(FALSE,\"text\",NA())", "#N/A"),
+        ("=OR(TRUE,\"text\",1/0)", "#DIV/0!"),
+        ("=AND(FALSE,\"text\",{1,#NUM!})", "#NUM!"),
+        ("=AND(FALSE,NA(),1/0)", "#N/A"),
+        ("=OR(TRUE,1/0,NA())", "#DIV/0!"),
+        ("=AND(FALSE,CONCAT(\"te\",\"xt\"))", "FALSE"),
+        ("=AND(FALSE,\"TRUE\")", "FALSE"),
+        ("=OR(TRUE,\"FALSE\")", "TRUE"),
+    ] {
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
+    }
+}
+
 #[test]
 fn logical_reducers_distinguish_direct_text_references_and_array_elements() {
     let mut b = Spreadsheet::new();
@@ -25,7 +101,7 @@ fn logical_reducers_distinguish_direct_text_references_and_array_elements() {
             ("\"\",TRUE", "TRUE"),
             ("\"text\",FALSE", "#VALUE!"),
             ("\"1\",1", "#VALUE!"),
-            ("0,\"0\"", "#VALUE!"),
+            ("0,\"0\"", if name == "AND" { "FALSE" } else { "#VALUE!" }),
             ("{\"text\",TRUE}", "TRUE"),
             ("{\"TRUE\",FALSE}", "FALSE"),
             ("{\"text\",\"TRUE\"}", "#VALUE!"),

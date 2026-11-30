@@ -3534,6 +3534,7 @@ fn evaluate(
                 output(super::yq_sub::evaluate(
                     argument,
                     &input.value,
+                    vars,
                     &mut arguments,
                 )?)?
             } else {

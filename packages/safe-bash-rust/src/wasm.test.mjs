@@ -25793,3 +25793,5 @@ import "./sqlite-tables-temporary.wasm.test.mjs";
 import "./zgrep-pattern-information.wasm.test.mjs";
 
 import "./sqlite-instr.wasm.test.mjs";
+
+import "./yq-sub-budget.wasm.test.mjs";

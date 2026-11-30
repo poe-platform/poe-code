@@ -64,3 +64,11 @@ test("yq sub enforces scalar bytes and execution work", async () => {
   assert.equal(bounded.exitCode, 1);
   assert.match(bounded.stderr, /maxSteps/u);
 });
+
+for (const expression of ['sub("(?P<x>a)"; "$x")', 'sub("(?P<x>a+)+b"; "x")']) {
+  test(`yq sub small search budget: ${expression}`, async () => {
+    assert.deepEqual(await run(expression, "aaaaaaaaaaaa", {maxSteps: 100}), {
+      exitCode: 1, stdout: "", stderr: "Error: yq limit exceeded: maxSteps\n",
+    });
+  });
+}

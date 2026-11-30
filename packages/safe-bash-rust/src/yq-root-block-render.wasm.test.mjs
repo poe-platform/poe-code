@@ -25,6 +25,17 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq preserves lite
         assert.deepEqual([reopened.exitCode, reopened.stdout, reopened.stderr], [original.exitCode, original.stdout, original.stderr]);
       }
     }
+    for (const [input, rawOutput] of [['|- # note\n  hello\n  world\n', 'hello\nworld\n'], ['!custom >+ # note\n  hello\n\n', 'hello\n\n\n'], ['!!str |2 # note\n    \n', '  \n\n']]) {
+      assert.equal((await shell.exec(`printf '%s' '${input}' > /block.yaml`)).exitCode, 0);
+      const saved = await shell.exec("yq --unwrapScalar=false -i '.' /block.yaml");
+      assert.deepEqual([saved.exitCode, saved.stdout, saved.stderr], [0, "", ""]);
+      assert.equal((await shell.exec("cat /block.yaml")).stdout, input);
+      const before = await shell.exec("yq -o=json '.'", {stdin: input});
+      const after = await shell.exec("yq -o=json '.' /block.yaml");
+      assert.deepEqual([after.exitCode, after.stdout, after.stderr], [before.exitCode, before.stdout, before.stderr]);
+      const raw = await shell.exec("yq '.'", {stdin: input});
+      assert.deepEqual([raw.exitCode, raw.stdout, raw.stderr], [0, rawOutput, ""]);
+    }
     const input = 'a: &value >-\n  one two\n\n  three\nb: *value\n';
     assert.equal((await shell.exec(`printf '%s' '${input}' > /data.yaml`)).exitCode, 0);
     const saved = await shell.exec("yq -i '.' /data.yaml");

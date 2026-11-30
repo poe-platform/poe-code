@@ -10391,5 +10391,95 @@
     "exitCode": 0,
     "stdout": "a: !!str |+ # note\n\n\nb: value\n",
     "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "|- # header\n  | text # content\n",
+    "exitCode": 0,
+    "stdout": "|- # header\n  | text # content\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ". style = \"\""
+    ],
+    "input": "|- # header\n  | text # content\n",
+    "exitCode": 0,
+    "stdout": "'| text # content' # header\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "|- # header\n  > # content\n",
+    "exitCode": 0,
+    "stdout": "|- # header\n  > # content\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ". style = \"\""
+    ],
+    "input": "|- # header\n  > # content\n",
+    "exitCode": 0,
+    "stdout": "'> # content' # header\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "|- # header\n  # content\n",
+    "exitCode": 0,
+    "stdout": "|- # header\n  # content\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ". style = \"\""
+    ],
+    "input": "|- # header\n  # content\n",
+    "exitCode": 0,
+    "stdout": "'# content' # header\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "|- # empty\n",
+    "exitCode": 0,
+    "stdout": "\"\" # empty\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ". style = \"\""
+    ],
+    "input": "|- # empty\n",
+    "exitCode": 0,
+    "stdout": "\"\" # empty\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ". style = \"\""
+    ],
+    "input": "a: |2 # note\n    \nb: value\n",
+    "exitCode": 0,
+    "stdout": "a: |2 # note\n    \nb: value\n",
+    "stderr": ""
   }
 ]

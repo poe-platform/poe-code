@@ -2189,7 +2189,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                   } else if ("getGlyphOutline" in font.embeddedCff) glyphOutline = font.embeddedCff.getGlyphOutline(glyphCode);
                   else throw new PdfError("E_CAPABILITY", "Source-backed CFF outlines require geometry storage");
                 } else if (cp !== undefined) {
-                  glyphOutline = (font.embeddedTrueType ?? font.standardOutlines!).getGlyphOutline(cp);
+                  glyphOutline = font.embeddedTrueType ? font.embeddedTrueType.getGlyphOutline(cp)
+                    : font.standardOutlines!.getGlyphOutline(cp, !!font.verticalMetrics);
                 }
                 if ((yield* fontWidth(font,item.charCode)) === undefined && font.embeddedTrueType && !cidFont) {
                   const ttAdv = font.simpleToGid

@@ -33802,9 +33802,6 @@ fn eval_sql_group_expr(
         }
         return Ok(sql_arithmetic(lv_s, op, rv_s));
     }
-    if s.starts_with('(') && find_matching_paren(s) == Some(s.len() - 1) {
-        return eval_sql_group_expr(&s[1..s.len() - 1], cols, metadata, grp, tables, source_row);
-    }
     if let Some((inner, _)) = split_sql_collation(s) {
         return eval_sql_group_expr(inner, cols, metadata, grp, tables, source_row);
     }

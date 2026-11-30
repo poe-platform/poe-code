@@ -515,5 +515,16 @@
     "stdout": "|null|\n32|text|3332\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "name": "grouped scalar subquery",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(v); INSERT INTO t VALUES(1),(2);SELECT nullif((SELECT '1'),1),typeof(nullif((SELECT '1'),1)),hex(nullif((SELECT '1'),1)) FROM t GROUP BY v ORDER BY v;"
+    ],
+    "input": "",
+    "stdout": "1|text|31\n1|text|31\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]

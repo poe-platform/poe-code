@@ -103,7 +103,7 @@ uses a native spreadsheet converter as a fallback. PDF exports can use an explic
 TrueType font bytes, which the engine copies. The default request is Sans, regular; missing supplied
 fonts refuse without substitution. With no binding, the packaged JetBrains Mono
 font remains the default. Cells without explicit styles use native default sizes
-and alignment. PDF export uses JavaScript fontkit shaping when the runtime
+and alignment. XLSX cell fonts retain their point sizes in PDF, including text measurement and wrapping; print scaling applies once to the whole page. PDF export uses JavaScript fontkit shaping when the runtime
 cannot compile WebAssembly (including Cloudflare Workers). Font bytes and character-map work are bounded before parsing.
 Formula-display mode prints parsed expressions with native number spelling and
 known function names, preserving unknown function spelling. It doubles column widths, including

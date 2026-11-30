@@ -237,6 +237,9 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     const selected = await selectFont(family, bold, italic);
     const {font, metrics, shear, supported, ascentRatio, descentRatio} = selected;
     const rotation = cellBox?.style.rotation ?? 0;
+    // Glyph positions are rounded on the display grid, then converted to points.
+    // Derive their size from the painted font so XLSX point sizes are not shrunk.
+    const pixelFontSize = size / printDisplayScale;
     const cellX = x, cellY = y;
     if (cellBox?.generalNumber !== undefined && !rotation) {
       const defaultFont = await selectFont("Sans", false, false);
@@ -248,7 +251,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         let width = 0;
         for (const position of shaper.shape(metrics, text).positions) {
           tick();
-          width += Math.round(position.xAdvance * cellBox.style.size / metrics.unitsPerEm);
+          width += Math.round(position.xAdvance * pixelFontSize / metrics.unitsPerEm);
         }
         return width;
       };
@@ -288,9 +291,9 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         if (!supported.has(32)) unsupported("font coverage");
         for (const position of shaper.shape(metrics, " ").positions) {
           tick();
-          const advance = position.xAdvance * cellBox.style.size / metrics.unitsPerEm;
+          const advance = position.xAdvance * pixelFontSize / metrics.unitsPerEm;
           tabWidth += Math.round(advance) * printDisplayScale * 8;
-          displayTabWidth += Math.round(advance / printDisplayScale) * printDisplayScale * 8;
+          displayTabWidth += Math.round(position.xAdvance * cellBox.style.size / metrics.unitsPerEm / printDisplayScale) * printDisplayScale * 8;
         }
         if (!(tabWidth > 0) || !Number.isFinite(tabWidth) || !(displayTabWidth > 0) || !Number.isFinite(displayTabWidth)) unsupported("supplied font advances");
       }
@@ -301,7 +304,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         // Pango 1.56.3 measures control boxes with a smaller monospace font.
         // U+2028 uses those metrics for a vector arrow; CR prints its hex value.
         const mini = await selectFont("monospace", bold, italic);
-        const miniSize = Math.round(cellBox.style.size / 2.2 * 1024) / 1024;
+        const miniSize = Math.round(pixelFontSize / 2.2 * 1024) / 1024;
         let digitWidth = 0, digitHeight = 0;
         for (const digit of "0123456789ABCDEF") {
           tick();
@@ -310,9 +313,9 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           digitWidth = Math.max(digitWidth, (box.maxX - box.minX) / mini.metrics.unitsPerEm * miniSize);
           digitHeight = Math.max(digitHeight, (box.maxY - box.minY) / mini.metrics.unitsPerEm * miniSize);
         }
-        const pad = Math.min((ascentRatio + descentRatio) * cellBox.style.size / 43, miniSize);
+        const pad = Math.min((ascentRatio + descentRatio) * pixelFontSize / 43, miniSize);
         const boxHeight = 5 * pad + 2 * digitHeight;
-        const fontAscent = ascentRatio * cellBox.style.size, fontDescent = descentRatio * cellBox.style.size;
+        const fontAscent = ascentRatio * pixelFontSize, fontDescent = descentRatio * pixelFontSize;
         const boxDescent = boxHeight <= fontAscent ? 2 * pad : boxHeight <= fontAscent + fontDescent - 2 * pad ?
           2 * pad + boxHeight - fontAscent : fontDescent * boxHeight / (fontAscent + fontDescent);
         if (markerOnly) {
@@ -334,7 +337,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             x: frameLeft + (3 * pad + index % 2 * (digitWidth + pad)) * printDisplayScale,
             y: (-boxDescent + 2 * pad + (index < 2 ? digitHeight + pad : 0)) * printDisplayScale})),
           inkLeft: pad * printDisplayScale, inkRight: (6 * pad + 2 * digitWidth) * printDisplayScale,
-          inkBottom: -boxDescent * printDisplayScale, displayWidth: Math.round(logicalWidth / printDisplayScale) * printDisplayScale,
+          inkBottom: -boxDescent * printDisplayScale, displayWidth: Math.round(logicalWidth * cellBox.style.size / pixelFontSize / printDisplayScale) * printDisplayScale,
           points: [[x,y],[x+tip,y+halfTip],[x+tip,y+halfLine],[x+length-halfLine,y+halfLine],
             [x+length-halfLine,y+height],[x+length+halfLine,y+height],[x+length+halfLine,y-halfLine],
             [x+tip,y-halfLine],[x+tip,y-halfTip]]};
@@ -390,15 +393,15 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
               runs.push(run);
               for (const position of run.positions) {
                 tick();
-                const advance = position.xAdvance * cellBox.style.size / metrics.unitsPerEm;
+                const advance = position.xAdvance * pixelFontSize / metrics.unitsPerEm;
                 if (!Number.isFinite(advance) || advance < 0 || !Number.isFinite(position.xOffset) || !Number.isFinite(position.yOffset) || position.yAdvance !== 0) unsupported("supplied font advances");
-                const glyph = {x: width + Math.round(position.xOffset * cellBox.style.size / metrics.unitsPerEm) * printDisplayScale,
-                  y: -Math.round(-position.yOffset * cellBox.style.size / metrics.unitsPerEm) * printDisplayScale};
+                const glyph = {x: width + Math.round(position.xOffset * pixelFontSize / metrics.unitsPerEm) * printDisplayScale,
+                  y: -Math.round(-position.yOffset * pixelFontSize / metrics.unitsPerEm) * printDisplayScale};
                 glyphs.push(glyph);
                 if (positionedItems) tabPositions.push(glyph);
                 advances.push(Math.round(advance));
                 width += Math.round(advance) * printDisplayScale;
-                displayWidth += Math.round(advance / printDisplayScale) * printDisplayScale;
+                displayWidth += Math.round(position.xAdvance * cellBox.style.size / metrics.unitsPerEm / printDisplayScale) * printDisplayScale;
               }
             }
           }
@@ -430,10 +433,10 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           let advance = 0, displayAdvance = 0;
           for (const position of digits.positions) {
             tick();
-            const amount = position.xAdvance * cellBox.style.size / metrics.unitsPerEm;
+            const amount = position.xAdvance * pixelFontSize / metrics.unitsPerEm;
             if (!Number.isFinite(amount) || amount < 0) unsupported("supplied font advances");
             advance += Math.round(amount);
-            displayAdvance += Math.round(amount / printDisplayScale);
+            displayAdvance += Math.round(position.xAdvance * cellBox.style.size / metrics.unitsPerEm / printDisplayScale);
           }
           digitWidth += Math.max(1, advance);
           displayDigitWidth += Math.max(1, displayAdvance);
@@ -977,7 +980,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             return extent;
           } : undefined;
           if (merge) page.pushOperators(...mergedClip);
-          await text(page, value, x, y, style.size * printDisplayScale, alignment,
+          await text(page, value, x, y, style.size * (cell.style?.xlsx ? 1 : printDisplayScale), alignment,
             {width, height, style, wrap, ...(cell.richText ? {richText: cell.richText} : {}), formattedNumber: !formula && cell.value.kind === "number" && generalNumber === undefined, fillString: !formula && cell.value.kind === "string",
               ...(generalNumber === undefined ? {} : {generalNumber, zoom: Number(sheet.view?.zoom ?? 1)}),
               ...(merge ? {overflow: () => ({left: 0, right: 0})} : overflow === undefined ? {} : {overflow})});

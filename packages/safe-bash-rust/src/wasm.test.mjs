@@ -26,6 +26,7 @@ import "./yq-named-regex.wasm.test.mjs";
 import "./yq-character-classes.wasm.test.mjs";
 import "./yq-regex-repeats.wasm.test.mjs";
 import "./yq-test.wasm.test.mjs";
+import "./yq-has.wasm.test.mjs";
 import "./yq-regex-quotes.wasm.test.mjs";
 import "./sqlite-unhex.wasm.test.mjs";
 import "./sqlite-unhex-nul.wasm.test.mjs";

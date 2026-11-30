@@ -3553,6 +3553,131 @@ fn evaluate(
         }
         return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
+    if name == "has" {
+        let argument = argument
+            .filter(|argument| !argument.is_empty())
+            .ok_or("'has' expects 1 arg but received none")?;
+        let spelling = |candidate: &Candidate| {
+            candidate
+                .style
+                .as_ref()
+                .and_then(|style| style.alias.as_ref().map(|alias| alias.name.as_str()))
+                .or_else(|| candidate.scalar_spelling())
+                .map(str::to_owned)
+                .unwrap_or_else(|| match &*candidate.value {
+                    JVal::Array(_) | JVal::Object(_) => String::new(),
+                    value => value.to_raw_string(true, false),
+                })
+        };
+        let arguments = collect(argument, inputs, vars, bindings)?.0;
+        let key = arguments.first();
+        let requested = key.map(spelling).unwrap_or_default();
+        vars.remaining_loop_iterations.set(
+            vars.remaining_loop_iterations
+                .get()
+                .checked_sub(requested.len())
+                .ok_or(JqFault::Limit("maxSteps"))?,
+        );
+        for input in inputs {
+            vars.remaining_loop_iterations.set(
+                vars.remaining_loop_iterations
+                    .get()
+                    .checked_sub(1)
+                    .ok_or(JqFault::Limit("maxSteps"))?,
+            );
+            let input = input.current();
+            let mut result = false;
+            if input
+                .style
+                .as_ref()
+                .is_none_or(|style| style.alias.is_none())
+            {
+                match &*input.value {
+                    JVal::Object(entries) => {
+                        for (index, (name, _)) in entries.iter().enumerate() {
+                            let text = input
+                                .style
+                                .as_ref()
+                                .and_then(|style| style.keys.get(index))
+                                .map_or_else(
+                                    || name.clone(),
+                                    |key| {
+                                        spelling(&Candidate {
+                                            value: Rc::new(key.value.clone()),
+                                            style: key.style.clone(),
+                                            scalar_text: None,
+                                            source: None,
+                                            ..input.clone()
+                                        })
+                                    },
+                                );
+                            vars.remaining_loop_iterations.set(
+                                vars.remaining_loop_iterations
+                                    .get()
+                                    .checked_sub(1 + text.len())
+                                    .ok_or(JqFault::Limit("maxSteps"))?,
+                            );
+                            if text == requested {
+                                result = true;
+                                break;
+                            }
+                        }
+                    }
+                    JVal::Array(items) => {
+                        if let Some(key) = key
+                            && key.style.as_ref().is_none_or(|style| style.alias.is_none())
+                            && key
+                                .style
+                                .as_ref()
+                                .and_then(|style| {
+                                    style
+                                        .custom_tag
+                                        .as_deref()
+                                        .or_else(|| style.typed.as_ref().map(|(tag, _)| *tag))
+                                })
+                                .unwrap_or_else(|| super::yq_tag(&key.value))
+                                == "!!int"
+                        {
+                            let index = requested.parse::<i64>().map_err(|error| {
+                                let reason = if matches!(
+                                    error.kind(),
+                                    std::num::IntErrorKind::PosOverflow
+                                        | std::num::IntErrorKind::NegOverflow
+                                ) {
+                                    "value out of range"
+                                } else {
+                                    "invalid syntax"
+                                };
+                                format!(
+                                    "strconv.ParseInt: parsing {}: {reason}",
+                                    JVal::Str(requested.clone()).to_json_string(true, false, 0)
+                                )
+                            })?;
+                            result = index >= 0 && (index as u64) < items.len() as u64;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if emit(Candidate {
+                source: None,
+                value: Rc::new(JVal::Bool(result)),
+                path: input.replacement_path(),
+                key_node: None,
+                parsed_children: false,
+                style: None,
+                scalar_text: None,
+                missing: false,
+                root: false,
+                ..input.clone()
+            })?
+            .is_break()
+            {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
     if name == "sort_keys" {
         let argument = argument.filter(|argument| !argument.is_empty()).ok_or("'sort_keys' expects 1 arg but received none")?;
         for input in inputs {

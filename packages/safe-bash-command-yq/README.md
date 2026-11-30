@@ -86,6 +86,10 @@ Ordinary `=` and `|=` assignments retain the target custom tag.
 with quotes or block styles. Assigning a style replaces those presentation flags
 without changing the value's `tag`, including custom tags.
 The profile also supports maps with quoted keys (`{"name": .name, "count": 5}`).
+Use `has("name")` to check mapping keys by their YAML spelling, or `has(0)`
+to check an array index. The first argument result is shared across selected
+inputs; an empty argument selection checks the empty key. Array indices require
+nonnegative integer-tagged decimal values, and alias inputs return false.
 Use optional traversal such as `.a?`, `.a.b.c?`, or `.["a"]?` to skip incompatible
 values. Missing map keys still produce `null`; optional iteration uses `.[]?`.
 Slice bounds use the selected value: `.items[0:length]` selects all its items.

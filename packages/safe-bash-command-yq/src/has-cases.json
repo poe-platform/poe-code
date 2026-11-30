@@ -1,0 +1,761 @@
+{
+  "reference": "Mike yq 4.54.3",
+  "cases": [
+    {
+      "name": "has(select(false)) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(select(false))"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "has([]) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has([])"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "has({}) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has({})"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "has({a:1}) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has({a:1})"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: 1:6: lexer: invalid input text \"a:1})\"\n"
+    },
+    {
+      "name": "has(null) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(null)"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(true) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(true)"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(0) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(0)"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(1) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(1)"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(2) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(2)"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(-1) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(-1)"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(0x10) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(0x10)"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(1.0) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(1.0)"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(\"1\") on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(\"1\")"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(\"missing\") on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(\"missing\")"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has((\"missing\",\"a\")) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has((\"missing\",\"a\"))"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has((\"a\",\"missing\")) on a: 1 / \"\": empty / \"{}\": object / \"null\": nil / \"true\": yes / \"1\": one / \"0x10\": hex",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has((\"a\",\"missing\"))"
+      ],
+      "input": "a: 1\n\"\": empty\n\"{}\": object\n\"null\": nil\n\"true\": yes\n\"1\": one\n\"0x10\": hex\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(select(false)) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(select(false))"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has([]) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has([])"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has({}) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has({})"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has({a:1}) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has({a:1})"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: 1:6: lexer: invalid input text \"a:1})\"\n"
+    },
+    {
+      "name": "has(null) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(null)"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(true) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(true)"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(0) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(0)"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(1) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(1)"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(2) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(2)"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(-1) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(-1)"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(0x10) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(0x10)"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: strconv.ParseInt: parsing \"0x10\": invalid syntax\n"
+    },
+    {
+      "name": "has(1.0) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(1.0)"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(\"1\") on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(\"1\")"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(\"missing\") on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(\"missing\")"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has((\"missing\",\"a\")) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has((\"missing\",\"a\"))"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has((\"a\",\"missing\")) on [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has((\"a\",\"missing\"))"
+      ],
+      "input": "[a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(select(false)) on null",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(select(false))"
+      ],
+      "input": "null\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(1) on null",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(1)"
+      ],
+      "input": "null\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(\"a\") on null",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(\"a\")"
+      ],
+      "input": "null\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(select(false)) on text",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(select(false))"
+      ],
+      "input": "text\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(1) on text",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(1)"
+      ],
+      "input": "text\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(\"a\") on text",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(\"a\")"
+      ],
+      "input": "text\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(select(false)) on true",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(select(false))"
+      ],
+      "input": "true\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(1) on true",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(1)"
+      ],
+      "input": "true\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(\"a\") on true",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(\"a\")"
+      ],
+      "input": "true\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(.ref) on key: &name a / ref: *name / a: 1",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(.ref)"
+      ],
+      "input": "key: &name a\nref: *name\na: 1\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "has(.ref) on key: &name a / ref: *name / name: 1",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has(.ref)"
+      ],
+      "input": "key: &name a\nref: *name\nname: 1\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": ".ref | has(\"a\") on doc: &d {a: 1} / ref: *d",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".ref | has(\"a\")"
+      ],
+      "input": "doc: &d {a: 1}\nref: *d\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": ".ref | has(1) on doc: &d [a,b] / ref: *d",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".ref | has(1)"
+      ],
+      "input": "doc: &d [a,b]\nref: *d\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": ".k as $key | .map | has($key) on k: True / map: /   True: yes",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".k as $key | .map | has($key)"
+      ],
+      "input": "k: True\nmap:\n  True: yes\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": ".k as $key | .map | has($key) on k: 0x10 / map: /   0x10: yes",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".k as $key | .map | has($key)"
+      ],
+      "input": "k: 0x10\nmap:\n  0x10: yes\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "has([]) on ? [a,b] / : value",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has([])"
+      ],
+      "input": "? [a,b]\n: value\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "has({}) on ? {a: b} / : value",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has({})"
+      ],
+      "input": "? {a: b}\n: value\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": ".items | has(0) | path on items: [x]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".items | has(0) | path"
+      ],
+      "input": "items: [x]\n",
+      "exitCode": 0,
+      "stdout": "[\"items\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "select(false) | has(0) on [x]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "select(false) | has(0)"
+      ],
+      "input": "[x]\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "has on [x]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has"
+      ],
+      "input": "[x]\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: 'has' expects 1 arg but received none\n"
+    },
+    {
+      "name": "has() on [x]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "has()"
+      ],
+      "input": "[x]\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: 'has' expects 1 arg but received none\n"
+    },
+    {
+      "name": ".i as $key | .items | has($key) on i: !!int \"01\" / items: [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".i as $key | .items | has($key)"
+      ],
+      "input": "i: !!int \"01\"\nitems: [a,b]\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": ".i as $key | .items | has($key) on i: !!int \"1_0\" / items: [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".i as $key | .items | has($key)"
+      ],
+      "input": "i: !!int \"1_0\"\nitems: [a,b]\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: strconv.ParseInt: parsing \"1_0\": invalid syntax\n"
+    },
+    {
+      "name": ".i as $key | .items | has($key) on i: !!int \" 1\" / items: [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".i as $key | .items | has($key)"
+      ],
+      "input": "i: !!int \" 1\"\nitems: [a,b]\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: strconv.ParseInt: parsing \" 1\": invalid syntax\n"
+    },
+    {
+      "name": ".i as $key | .items | has($key) on i: !!int \"9223372036854775808\" / items: [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".i as $key | .items | has($key)"
+      ],
+      "input": "i: !!int \"9223372036854775808\"\nitems: [a,b]\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+    },
+    {
+      "name": ".i as $key | .items | has($key) on i: !custom 1 / items: [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".i as $key | .items | has($key)"
+      ],
+      "input": "i: !custom 1\nitems: [a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": ".ref as $key | .items | has($key) on key: &one 1 / ref: *one / items: [a,b]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".ref as $key | .items | has($key)"
+      ],
+      "input": "key: &one 1\nref: *one\nitems: [a,b]\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": ".[] | has(.key)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".[] | has(.key)"
+      ],
+      "input": "- {key: a, a: 1}\n- {key: b, b: 2}\n",
+      "exitCode": 0,
+      "stdout": "true\nfalse\n",
+      "stderr": ""
+    },
+    {
+      "name": "[.[] | has(.key)]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[.[] | has(.key)]"
+      ],
+      "input": "- {key: a, a: 1}\n- {key: b, b: 2}\n",
+      "exitCode": 0,
+      "stdout": "[true,false]\n",
+      "stderr": ""
+    },
+    {
+      "name": "(.[], {}) | has(.key)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "(.[], {}) | has(.key)"
+      ],
+      "input": "- {key: a, a: 1}\n- {key: b, b: 2}\n",
+      "exitCode": 0,
+      "stdout": "true\nfalse\nfalse\n",
+      "stderr": ""
+    },
+    {
+      "name": ".[].key as $k | .[] | has($k)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".[].key as $k | .[] | has($k)"
+      ],
+      "input": "- {key: a, a: 1}\n- {key: b, b: 2}\n",
+      "exitCode": 0,
+      "stdout": "true\nfalse\nfalse\ntrue\n",
+      "stderr": ""
+    }
+  ]
+}

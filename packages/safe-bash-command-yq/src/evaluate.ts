@@ -743,6 +743,31 @@ export class Evaluator {
     return result;
   }
 
+  async has(key: Candidate | undefined, inputs: Candidate[]): Promise<Candidate[]> {
+    const yaml = this.yaml;
+    const requested = !key ? "" : this.work.emptyMapLiterals.has(key.node) ? "{}" : yaml.isAlias(key.node) ? key.node.source : yaml.isScalar(key.node) ? scalarText(key.node, yaml) : "";
+    { const t = this.work.tick(requested.length); if (t) await t; }
+    const output: Candidate[] = [];
+    for (const input of inputs) {
+      { const t = this.work.tick(); if (t) await t; }
+      let result = false;
+      if (yaml.isMap(input.node)) {
+        for (const pair of input.node.items) {
+          const text = yaml.isAlias(pair.key) ? pair.key.source : yaml.isScalar(pair.key) ? scalarText(pair.key, yaml) : "";
+          { const t = this.work.tick(1 + text.length); if (t) await t; }
+          if (text === requested) { result = true; break; }
+        }
+      } else if (yaml.isSeq(input.node) && key && nodeTag(key.node, yaml) === "!!int") {
+        if (!/^[+-]?[0-9]+$/u.test(requested)) throw new MikeError(`strconv.ParseInt: parsing ${JSON.stringify(requested)}: invalid syntax`);
+        const index = BigInt(requested);
+        if (index !== BigInt.asIntN(64, index)) throw new MikeError(`strconv.ParseInt: parsing ${JSON.stringify(requested)}: value out of range`);
+        result = index >= 0n && index < BigInt(input.node.items.length);
+      }
+      output.push(this.child(scalar(yaml, this.work, result), input));
+    }
+    return output;
+  }
+
   async run(expression: Expression, inputs: Candidate[], create = false, depth = 0, omitMissing = false, variables: ReadonlyMap<string, Candidate[]> = new Map()): Promise<Candidate[]> {
     this.work.depth(depth);
     { const t = this.work.tick(); if (t) await t; }
@@ -1094,6 +1119,7 @@ export class Evaluator {
       return output;
     }
     if (expression.kind !== "call") throw new MikeError("bad expression, please check expression syntax");
+    if (expression.name === "has") return this.has((await next(expression.args[0]!))[0], inputs);
     if (expression.name === "error") {
       const candidates = await next(expression.args[0]!);
       const first = candidates[0];
@@ -1585,11 +1611,7 @@ export class Evaluator {
         }
         result = BigInt(length);
       }
-      else if (name === "has") {
-        const key = (await next(expression.args[0]!, [input], false))[0]!;
-        const keyNode = dereference(key, yaml, this.work).node;
-        result = yaml.isMap(base.node) ? base.node.items.some(pair => yaml.isScalar(pair.key) && String(pair.key.value) === String(value(key.node, yaml))) : yaml.isSeq(base.node) && nodeTag(keyNode, yaml) === "!!int" && Number(value(keyNode, yaml)) >= 0 && Number(value(keyNode, yaml)) < base.node.items.length;
-      } else if (name === "keys") {
+      else if (name === "keys") {
         if (!yaml.isMap(base.node) && !yaml.isSeq(base.node)) {
           throw new MikeError(`cannot get keys of ${nodeTag(base.node, yaml)}, keys only works for maps and arrays`);
         }

@@ -507,7 +507,7 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
     async function embedded(parent: XmlElement, base = "") {
       for await (const node of childNodes(parent)) {
         pkg.charge();
-        if (namespaces.OO_NS_DRAW!.includes(node.namespace) && ["image", "object", "object-ole"].includes(node.localName)) {
+        if (namespaces.OO_NS_DRAW!.includes(node.namespace) && ["image", "fill-image", "object", "object-ole"].includes(node.localName)) {
           const href = attr(node, "href", ["http://www.w3.org/1999/xlink"]);
           // Only ZIP-relative relationships are read. URI links remain passive data.
           if (href && !href.includes(":") && !href.startsWith("/") && !href.startsWith("#")) {

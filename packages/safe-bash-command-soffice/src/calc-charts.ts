@@ -2,7 +2,7 @@ import { createFormattingCapability } from "@poe-code/spreadsheet-engine/formatt
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { odfGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
-import { PdfDocument, measureStandard14TextWidth, renderDisplayListToPngSteps, type PdfPathSegment, cosArray, cosDict, cosName, cosNumber, dictSet } from "@poe-code/pdf-ast";
+import { PdfDocument, measureStandard14TextWidth, renderDisplayListToPngSteps, type PdfPathSegment, cosArray, cosDict, cosName, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { type Workbook, type Sheet, type ImportedValue, type CapabilityContext } from "@poe-code/spreadsheet-engine";
 import { odfObject, odfChildren } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/pagination";
@@ -70,7 +70,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     for (const entry of (kind === "row" ? sheet.rows : sheet.columns) ?? []) { tick(); if (entry.index < index) result += Math.min(index - entry.index, entry.repetitions ?? 1) * ((entry.hidden ? 0 : entry.sizePoints ?? fallback) - fallback); }
     return result;
   };
-  const charts: { xml: ImportedValue; x: number; y: number; width: number; height: number; odf: boolean; document: ImportedValue; definitions?: ImportedValue | undefined }[] = [];
+  const charts: { xml: ImportedValue; x: number; y: number; width: number; height: number; odf: boolean; base?: string; document: ImportedValue; definitions?: ImportedValue | undefined }[] = [];
   for (const record of sheet.unsupportedRecords ?? []) {
     // Cell children are also retained inside whole-cell and print-range records.
     if (record.source === "Gnumeric_OpenCalc:openoffice" && !["table", "table-cell"].includes(record.kind)) for (const frame of descendants(odfObject(record.data)?.xml, "frame")) {
@@ -82,7 +82,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const chart = descendants(document, "chart").find(value => attributes(value).class);
       if (!chart) continue;
       const a = attributes(frame), anchor = odfObject(record.data);
-      charts.push({ xml: chart, x: axis("column", Number(anchor?.column ?? 0)) + length(a.x), y: axis("row", Number(anchor?.row ?? 0)) + length(a.y), width: length(a.width), height: length(a.height), odf: true, document: document!, definitions: odfObject(book.unsupportedRecords?.find(r => r.kind === "embedded-document" && odfObject(r.data)?.path === path.slice(0, -11) + "styles.xml")?.data)?.xml });
+      charts.push({ xml: chart, x: axis("column", Number(anchor?.column ?? 0)) + length(a.x), y: axis("row", Number(anchor?.row ?? 0)) + length(a.y), width: length(a.width), height: length(a.height), odf: true, base: path.slice(0, -11), document: document!, definitions: odfObject(book.unsupportedRecords?.find(r => r.kind === "embedded-document" && odfObject(r.data)?.path === path.slice(0, -11) + "styles.xml")?.data)?.xml });
     }
     if (record.kind === "wsDr") for (const anchor of children(record.data)) {
       const reference = descendants(anchor, "chart")[0];
@@ -99,7 +99,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       charts.push({ xml, ...start, width: end.x - start.x, height: end.y - start.y, odf: false, document: xml });
     }
   }
-  for (const { xml, x, y, width, height, odf, document: sourceDocument, definitions } of charts) {
+  for (const { xml, x, y, width, height, odf, base, document: sourceDocument, definitions } of charts) {
     if (!(width > 0 && height > 0)) throw new Error("Invalid Calc chart dimensions");
     tick(Math.ceil(width * height * 16));
     const allSeries = descendants(xml, odf ? "series" : "ser"), series = allSeries[0];
@@ -112,6 +112,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const styles = new Map([...descendants(definitions, "style"), ...descendants(sourceDocument, "style")].map(style => [attributes(style).name, style]));
     const gradients = new Map([...descendants(definitions, "gradient"), ...descendants(sourceDocument, "gradient")].map(value => [attributes(value).name, attributes(value)]));
     const hatches = new Map([...descendants(definitions, "hatch"), ...descendants(sourceDocument, "hatch")].map(value => [attributes(value).name, attributes(value)]));
+    const bitmaps = new Map([...descendants(definitions, "fill-image"), ...descendants(sourceDocument, "fill-image")].map(value => [attributes(value).name, attributes(value)]));
     const plotNode = descendants(xml, odf ? "plot-area" : "plotArea")[0];
     const plotProperties = attributes(child(styles.get(attributes(plotNode)["style-name"]), "chart-properties"));
     const includeHidden = plotProperties["include-hidden-cells"] === "true";
@@ -148,8 +149,9 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       return { r: Number.parseInt(hex.slice(1, 3), 16) / 255, g: Number.parseInt(hex.slice(3, 5), 16) / 255, b: Number.parseInt(hex.slice(5, 7), 16) / 255 };
     }
     function drawFill(x: number, y: number, width: number, height: number, paint: Record<string, string>, color: { r: number; g: number; b: number }, polygon?: { x: number; y: number }[]) {
-      if (paint.fill === "none") return;
-      if (!polygon && paint.fill !== "gradient" && paint.fill !== "hatch" && paint.opacity === undefined) {
+      if (paint.fill === "none" || width === 0 || height === 0) return;
+      if (paint.fill !== undefined && !["solid", "gradient", "hatch", "bitmap"].includes(paint.fill)) throw new Error("Unsupported Calc chart fill");
+      if (!polygon && paint.fill !== "gradient" && paint.fill !== "hatch" && paint.fill !== "bitmap" && paint.opacity === undefined) {
         page.drawRect({ x, y, width, height, fill: color });
         return;
       }
@@ -202,13 +204,61 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         }
         operation = `${paint["fill-hatch-solid"] === "true" ? operation : ""} ${x} ${y} ${width} ${height} re W n ${stroke.r} ${stroke.g} ${stroke.b} RG 0.5 w ${lines.join(" ")} S`;
       }
+      if (paint.fill === "bitmap") {
+        const definition = bitmaps.get(paint["fill-image-name"] ?? "");
+        const href = definition?.href;
+        if (!href || !base) throw new Error("Missing Calc chart bitmap definition");
+        const decoded = decodeURIComponent(href);
+        if (decoded.includes(":") || decoded.includes("\\") || decoded.startsWith("/")) throw new Error("Unsupported Calc chart bitmap URI");
+        const parts = base.split("/").filter(Boolean);
+        for (const part of decoded.split("/")) {
+          if (part === "..") {
+            if (!parts.length) throw new Error("Invalid Calc chart bitmap path");
+            parts.pop();
+          } else if (part && part !== ".") parts.push(part);
+        }
+        const resource = odfObject(book.unsupportedRecords?.find(record => record.kind === "embedded-resource" && odfObject(record.data)?.path === parts.join("/"))?.data);
+        if (resource?.encoding !== "hex" || typeof resource.bytes !== "string") throw new Error("Missing Calc chart bitmap resource");
+        const hex = resource.bytes;
+        tick(hex.length);
+        const bytes = Uint8Array.from({ length: hex.length / 2 }, (_, i) => Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16));
+        const image = bytes[0] === 137 ? document.embedPng(bytes) : bytes[0] === 255 ? document.embedJpg(bytes) : undefined;
+        if (!image) throw new Error("Unsupported Calc chart bitmap format");
+        const repeat = paint.repeat ?? "repeat";
+        if (!["repeat", "stretch", "no-repeat"].includes(repeat)) throw new Error("Unsupported Calc chart bitmap repeat");
+        for (const name of ["fill-image-ref-point-x", "fill-image-ref-point-y", "tile-repeat-offset"]) {
+          if (paint[name] !== undefined && paint[name] !== "0%") throw new Error("Unsupported Calc chart bitmap offset");
+        }
+        const size = (value: string | undefined, natural: number, extent: number) => {
+          const result = value?.endsWith("%") ? Number(value.slice(0, -1)) * extent / 100 : length(value, natural);
+          if (!Number.isFinite(result) || result < 0) throw new Error("Invalid Calc chart bitmap size");
+          return result || natural;
+        };
+        const tileWidth = repeat === "stretch" ? width : size(paint["fill-image-width"], image.width * 0.75, width);
+        const tileHeight = repeat === "stretch" ? height : size(paint["fill-image-height"], image.height * 0.75, height);
+        if (repeat === "repeat") tick((Math.ceil(width / tileWidth) + 1) * (Math.ceil(height / tileHeight) + 1));
+        const anchors = ["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"];
+        const anchor = anchors.indexOf(paint["fill-image-ref-point"] ?? "center");
+        if (anchor < 0) throw new Error("Unsupported Calc chart bitmap anchor");
+        const originX = x + (width - tileWidth) * (anchor % 3) / 2;
+        const originY = y + (height - tileHeight) * (1 - Math.floor(anchor / 3) / 2);
+        const bitmapKey = `ChartBitmap${patternResources.entries.length}`;
+        dictSet(patternResources, bitmapKey, document.cos.allocateObject(cosStream(cosDict({
+          Type: cosName("Pattern"), PatternType: cosNumber(1), PaintType: cosNumber(1), TilingType: cosNumber(1),
+          BBox: numbers([0, 0, tileWidth, tileHeight]), XStep: cosNumber(repeat === "repeat" ? tileWidth : Math.max(width, tileWidth) + width),
+          YStep: cosNumber(repeat === "repeat" ? tileHeight : Math.max(height, tileHeight) + height),
+          Matrix: numbers([1, 0, 0, 1, originX, originY]), Resources: cosDict({ XObject: cosDict({ Bitmap: image.xobjectRef }) })
+        }), new TextEncoder().encode(`q ${tileWidth} 0 0 ${tileHeight} 0 0 cm /Bitmap Do Q`))));
+        dictSet(resources, "Pattern", patternResources);
+        operation = `/Pattern cs /${bitmapKey} scn ${x} ${y} ${width} ${height} re f`;
+      }
       const clip = polygon ? polygon.map((point, index) => `${point.x} ${point.y} ${index ? "l" : "m"}`).join(" ") + " h W n" : "";
       const existing = page.getRawContentStream(), drawing = new TextEncoder().encode(`\nq ${clip} /${resourceName} gs ${operation} Q\n`);
       const content = new Uint8Array(existing.length + drawing.length);
       content.set(existing); content.set(drawing, existing.length);
       page.setRawContentStream(content);
     }
-    const alphaResources = cosDict({}), shadingResources = cosDict({});
+    const alphaResources = cosDict({}), shadingResources = cosDict({}), patternResources = cosDict({});
     page.drawRect({ x: 0, y: 0, width, height, fill: { r: 1, g: 1, b: 1 } });
     if (odf) {
       const paint = attributes(child(styles.get(attributes(xml)["style-name"]), "graphic-properties"));

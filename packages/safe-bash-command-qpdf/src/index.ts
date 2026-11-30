@@ -2076,9 +2076,11 @@ function* executeQpdfCli(
         let apStreamNode = apDict ? workingDoc.cos.resolve(dictGet(apDict, "N")) : undefined;
         if (apStreamNode?.kind === "dict") {
           const asState = asName(workingDoc.cos.resolve(dictGet(annotDict, "AS")))?.decoded;
-          apStreamNode =
-            (asState ? workingDoc.cos.resolve(dictGet(apStreamNode, asState)) : undefined) ??
-            workingDoc.cos.resolve(apStreamNode.entries[0]?.value);
+          apStreamNode = workingDoc.cos.resolve(asState !== undefined
+            ? dictGet(apStreamNode, asState)
+            : apStreamNode.entries[0]?.value);
+          // An explicitly selected missing state paints nothing, including no fallback text.
+          if (asState !== undefined && apStreamNode?.kind !== "stream") continue;
         }
         if (apStreamNode?.kind === "stream") {
           let apBytes = workingDoc.cos.decodeStream(apStreamNode);

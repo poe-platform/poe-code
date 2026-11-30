@@ -82,7 +82,11 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
           let normal = appearance && await document.lookup(dictGet(appearance.value, "N"));
           if (normal?.value.kind === "dict" && !normal.stream) {
             const state = (await document.lookup(dictGet(annotation.value, "AS")))?.value;
-            normal = (state?.kind === "name" ? await document.lookup(dictGet(normal.value, state.decoded)) : undefined) ?? await document.lookup(normal.value.entries[0]?.value);
+            normal = await document.lookup(state?.kind === "name"
+              ? dictGet(normal.value, state.decoded)
+              : normal.value.entries[0]?.value);
+            // An explicitly selected missing state paints nothing, including no fallback text.
+            if (state?.kind === "name" && !normal?.stream) continue;
           }
           if (normal?.stream && normal.reference && normal.value.kind === "dict") {
             let content = await PdfFileSource.fromStream(storage.fs, storage.directory, document.objects.decodeStream(normal.reference.objectNumber, normal.reference.generationNumber), { signal });

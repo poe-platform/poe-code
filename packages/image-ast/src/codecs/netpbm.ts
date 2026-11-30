@@ -763,7 +763,9 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
       const numPx = Math.min(decJpeg.width * decJpeg.height, Math.floor(expectedBytes / chunkSamples));
       for (let p = 0; p < numPx; p++) {
         for (let c = 0; c < chunkSamples; c++) {
-          outChunk[p * chunkSamples + c] = decJpeg.data[p * 4 + Math.min(3, c)] ?? 255;
+          outChunk[p * chunkSamples + c] = photometric === 5 && chunkSamples === 4 && decJpeg.hueSamples
+            ? Math.round(decJpeg.hueSamples[p * 4 + c]! * 255)
+            : decJpeg.data[p * 4 + Math.min(3, c)] ?? 255;
         }
       }
       return outChunk;

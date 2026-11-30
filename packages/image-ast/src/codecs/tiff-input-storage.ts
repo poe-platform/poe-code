@@ -199,9 +199,17 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
    jpegStorage.reset();
    const image=await decodeJpegToStorage(jpegSource,jpegStorage,signal),pixels=new Raster(image.position,image.width*image.height*4,jpegStorage,signal);
    const copied=Math.min(image.width*image.height,Math.floor(expected/chunkSamples))*chunkSamples;
-   for(let at=0;at<expected;at+=4096){
-    const bytes=new Uint8Array(Math.min(4096,expected-at));
-    for(let i=0;i<bytes.length&&at+i<copied;i++){const index=at+i;bytes[i]=await pixels.at(Math.floor(index/chunkSamples)*4+Math.min(index%chunkSamples,3));}
+   // TIFF separated samples are inks, not the JPEG's rendered RGBA channels.
+   const inkPosition=photometric===5&&chunkSamples===4?image.storedHueSamples:undefined;
+   const chunkSize=inkPosition===undefined?4096:512;
+   for(let at=0;at<expected;at+=chunkSize){
+    const bytes=new Uint8Array(Math.min(chunkSize,expected-at));
+    const count=Math.max(0,Math.min(bytes.length,copied-at));
+    if(inkPosition!==undefined&&count>0){
+     const samples=await jpegStorage.read(inkPosition+at*8,count*8,{signal});signal.throwIfAborted();
+     const inks=new Float64Array(new Uint8Array(samples).buffer);
+     for(let i=0;i<count;i++)bytes[i]=Math.round(inks[i]!*255);
+    }else for(let i=0;i<count;i++){const index=at+i;bytes[i]=await pixels.at(Math.floor(index/chunkSamples)*4+Math.min(index%chunkSamples,3));}
     await append(bytes);if(at%65536===0)await defaultRuntime.yieldTurn(signal);
    }
    return {position,length};

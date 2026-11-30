@@ -27,7 +27,13 @@ export function buildExifApp1Segment(options: {
     const little = raw[0] === 73 && raw[1] === 73;
     const big = raw[0] === 77 && raw[1] === 77;
     const source = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
-    if (raw.length < 8 || (!little && !big) || source.getUint16(2, little) !== 42) throw new Error("Invalid EXIF header");
+    if (raw.length < 8 || (!little && !big) || source.getUint16(2, little) !== 42) {
+      // The reader ignores these headers. Retain their opaque bytes without
+      // fabricating tags or letting optional metadata block raster conversion.
+      const payload = new Uint8Array(6 + raw.length);
+      payload.set([69, 120, 105, 102, 0, 0]); payload.set(raw, 6);
+      return payload;
+    }
     const ifd = source.getUint32(4, little);
     if (ifd + 2 > raw.length) throw new Error("Invalid EXIF directory");
     const count = source.getUint16(ifd, little), end = ifd + 2 + count * 12;

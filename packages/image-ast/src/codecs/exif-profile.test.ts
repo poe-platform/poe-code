@@ -24,7 +24,20 @@ it("adds missing orientation while retaining existing offsets and the next direc
   expect(buildExifApp1Segment({ exif: tiff, orientation: 1, density: 144 }).length).toBe(result.length);
 });
 
-it.each([new Uint8Array(), Uint8Array.of(73, 73, 42, 0, 255, 255, 255, 255), Uint8Array.of(73, 73, 42, 0, 8, 0, 0, 0, 1, 0)])("rejects malformed EXIF without out-of-bounds access", exif => {
+it.each([
+  ...Array.from({ length: 8 }, (_, length) => Uint8Array.of(77, 77, 0, 42, 0, 0, 0, 8).slice(0, length)),
+  Uint8Array.of(0, 0, 0, 42, 0, 0, 0, 8),
+  Uint8Array.of(73, 73, 43, 0, 8, 0, 0, 0)
+])("retains uninterpretable EXIF headers without inventing metadata", exif => {
+  const original = exif.slice();
+  const result = buildExifApp1Segment({ exif, orientation: 6, density: 144, width: 21, height: 11 });
+  expect(result.subarray(0, 6)).toEqual(Uint8Array.of(69, 120, 105, 102, 0, 0));
+  expect(result.subarray(6)).toEqual(original);
+  expect(parseExifBuffer(result)).toEqual({});
+  expect(exif).toEqual(original);
+});
+
+it.each([Uint8Array.of(73, 73, 42, 0, 255, 255, 255, 255), Uint8Array.of(73, 73, 42, 0, 8, 0, 0, 0, 1, 0)])("rejects malformed EXIF directories without out-of-bounds access", exif => {
   expect(() => buildExifApp1Segment({ exif })).toThrow(/EXIF/);
 });
 

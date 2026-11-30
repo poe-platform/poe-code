@@ -105,7 +105,7 @@ pub(super) fn escape(
     Ok(Some((edges, c.is_ascii_uppercase())))
 }
 
-fn complement(edges: &mut Vec<u32>) {
+pub(super) fn complement(edges: &mut Vec<u32>) {
     if edges.first() == Some(&0) {
         edges.remove(0);
     } else {
@@ -175,37 +175,49 @@ impl Bracket {
 
     fn finish(mut self, insensitive: bool) -> Vec<u32> {
         self.combine();
-        if insensitive {
-            let has = |c| self.left.partition_point(|&edge| edge <= c as u32) % 2 == 1;
-            for range in lookup("Cased", false).unwrap().as_chunks::<2>().0 {
-                for n in range[0]..range[1] {
-                    let Some(c) = char::from_u32(n) else { continue };
-                    let single = |mut it: std::char::ToUppercase| {
-                        let first = it.next().unwrap();
-                        it.next().is_none() && has(first)
-                    };
-                    let mut lower = c.to_lowercase();
-                    let first = lower.next().unwrap();
-                    if !has(c)
-                        && (has(super::mdq_fold(c))
-                            || c != 'ı' && single(c.to_uppercase())
-                            || lower.next().is_none() && has(first))
-                    {
-                        self.ranges.push((n, n + 1));
-                    }
+        finish_edges(self.left, self.negate, insensitive)
+    }
+}
+
+pub(super) fn class_edges(
+    mut ranges: Vec<(u32, u32)>,
+    negate: bool,
+    insensitive: bool,
+) -> Vec<u32> {
+    finish_edges(union(&mut ranges), negate, insensitive)
+}
+
+fn finish_edges(mut edges: Vec<u32>, negate: bool, insensitive: bool) -> Vec<u32> {
+    let mut ranges = Vec::new();
+    if insensitive {
+        let has = |c| edges.partition_point(|&edge| edge <= c as u32) % 2 == 1;
+        for range in lookup("Cased", false).unwrap().as_chunks::<2>().0 {
+            for n in range[0]..range[1] {
+                let Some(c) = char::from_u32(n) else { continue };
+                let single = |mut it: std::char::ToUppercase| {
+                    let first = it.next().unwrap();
+                    it.next().is_none() && has(first)
+                };
+                let mut lower = c.to_lowercase();
+                let first = lower.next().unwrap();
+                if !has(c)
+                    && (has(super::mdq_fold(c))
+                        || c != 'ı' && single(c.to_uppercase())
+                        || lower.next().is_none() && has(first))
+                {
+                    ranges.push((n, n + 1));
                 }
             }
-            if !self.ranges.is_empty() {
-                self.ranges
-                    .extend(self.left.as_chunks::<2>().0.iter().map(|r| (r[0], r[1])));
-                self.left = union(&mut self.ranges);
-            }
         }
-        if self.negate {
-            complement(&mut self.left);
+        if !ranges.is_empty() {
+            ranges.extend(edges.as_chunks::<2>().0.iter().map(|r| (r[0], r[1])));
+            edges = union(&mut ranges);
         }
-        self.left
     }
+    if negate {
+        complement(&mut edges);
+    }
+    edges
 }
 
 pub(super) fn yq_ascii(name: &str, insensitive: bool) -> Result<Vec<u32>, RxParseError> {

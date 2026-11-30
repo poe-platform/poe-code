@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 [
   {
     "name": "match class \\p{L} 'aAé'",
@@ -816,3 +817,359 @@
     "stderr": ""
   }
 ]
+||||||| parent of b4a992f536 (fix(yq): support Unicode and ASCII regex character classes)
+=======
+{
+  "native": "yq 4.54.3",
+  "cases": [
+    {
+      "name": "letter category",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\p{L}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "short letter category",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\pL\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "Greek empty",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\p{Greek}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "ASCII",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[[:ascii:]]\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "negative category",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\P{L}\";\"g\")"
+      ],
+      "input": "\"aAé1😀\\n\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"1\",\"offset\":4,\"length\":1,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":5,\"length\":4,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":9,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "short negative category",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\PL\";\"g\")"
+      ],
+      "input": "\"aAé1😀\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"1\",\"offset\":4,\"length\":1,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":5,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "Greek script",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\p{Greek}+\";\"g\")"
+      ],
+      "input": "\"aαΣςAé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"αΣς\",\"offset\":1,\"length\":6,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "negative Greek",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\P{Greek}+\";\"g\")"
+      ],
+      "input": "\"aαΣςé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":7,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "bracket category",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[\\\\p{L}]+\";\"g\")"
+      ],
+      "input": "\"aAé1😀\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"aAé\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "bracket negative category",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[\\\\P{L}]+\";\"g\")"
+      ],
+      "input": "\"aAé1😀\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"1😀\",\"offset\":4,\"length\":5,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "negated bracket",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[^\\\\p{L}]+\";\"g\")"
+      ],
+      "input": "\"aAé1😀\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"1😀\",\"offset\":4,\"length\":5,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "double negative bracket",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[^\\\\P{L}]+\";\"g\")"
+      ],
+      "input": "\"aAé1😀\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"aAé\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "mixed bracket",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[0-2\\\\p{Greek}_]+\";\"g\")"
+      ],
+      "input": "\"a0α_Σé3\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"0α_Σ\",\"offset\":1,\"length\":6,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "mixed negative bracket",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[a\\\\P{L}]+\";\"g\")"
+      ],
+      "input": "\"ba1😀é\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a1😀\",\"offset\":1,\"length\":6,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "negative ASCII",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[[:^ascii:]]+\";\"g\")"
+      ],
+      "input": "\"aAé😀\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"é😀\",\"offset\":2,\"length\":6,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "negated ASCII bracket",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[^[:ascii:]]+\";\"g\")"
+      ],
+      "input": "\"aAé😀\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"é😀\",\"offset\":2,\"length\":6,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "ASCII controls",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[[:ascii:]]+\";\"g\")"
+      ],
+      "input": "\"\\u0000\\t\\né\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\u0000\\t\\n\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "ASCII word",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[[:word:]]+\";\"g\")"
+      ],
+      "input": "\"a_A9é\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a_A9\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "lowercase category",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\p{Ll}+\";\"g\")"
+      ],
+      "input": "\"aAéÉ\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "case folded category",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(?i)\\\\p{Ll}+\";\"g\")"
+      ],
+      "input": "\"aAéÉſK\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"aAéÉſK\",\"offset\":0,\"length\":11,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "case folded negative category",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(?i)\\\\P{Ll}+\";\"g\")"
+      ],
+      "input": "\"aAéÉ1😀\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"1😀\",\"offset\":6,\"length\":5,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "case folded bracket",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(?i)[\\\\p{Lu}]+\";\"g\")"
+      ],
+      "input": "\"aAéÉſK\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"aAéÉſK\",\"offset\":0,\"length\":11,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "case folded negative bracket",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(?i)[\\\\P{Lu}]+\";\"g\")"
+      ],
+      "input": "\"aAéÉ1😀\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"1😀\",\"offset\":6,\"length\":5,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "supplementary letters",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\p{L}+\";\"g\")"
+      ],
+      "input": "\"😀𐐀é!\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"𐐀é\",\"offset\":4,\"length\":6,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "number category",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\pN+\";\"g\")"
+      ],
+      "input": "\"a١2Ⅻé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"١2Ⅻ\",\"offset\":1,\"length\":6,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "named match offsets",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(?P<letters>\\\\p{L}+)(?P<other>\\\\P{L}+)\";\"g\")"
+      ],
+      "input": "\"😀éα1😀\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"éα1😀\",\"offset\":4,\"length\":9,\"captures\":[{\"string\":\"éα\",\"offset\":4,\"length\":4,\"name\":\"letters\"},{\"string\":\"1😀\",\"offset\":8,\"length\":5,\"name\":\"other\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "named Unicode capture",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<letters>\\\\p{Greek}+)(?P<other>\\\\P{L}+)\")"
+      ],
+      "input": "\"éαΣ1😀\"\n",
+      "exitCode": 0,
+      "stdout": "{\"letters\":\"αΣ\",\"other\":\"1😀\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "named ASCII capture",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<ascii>[[:ascii:]]+)(?P<unicode>[[:^ascii:]]+)\")"
+      ],
+      "input": "\"aAé😀\"\n",
+      "exitCode": 0,
+      "stdout": "{\"ascii\":\"aA\",\"unicode\":\"é😀\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal dash after Unicode class",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[\\\\pL-a]\";\"g\")"
+      ],
+      "input": "\"aAé-1\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"-\",\"offset\":4,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    }
+  ]
+}
+>>>>>>> b4a992f536 (fix(yq): support Unicode and ASCII regex character classes)

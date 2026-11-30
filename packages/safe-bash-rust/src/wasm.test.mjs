@@ -7,6 +7,7 @@ import "./yq-sub-named-captures.wasm.test.mjs";
 import "./yq-sub-replacement-unicode.wasm.test.mjs";
 import "./yq-regex-flags.wasm.test.mjs";
 import "./yq-named-regex.wasm.test.mjs";
+import "./yq-character-classes.wasm.test.mjs";
 import "./yq-regex-repeats.wasm.test.mjs";
 import "./yq-regex-quotes.wasm.test.mjs";
 import "./sqlite-unhex.wasm.test.mjs";

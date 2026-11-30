@@ -2228,7 +2228,7 @@ fn evaluate(
         let Some(text) = vars
             .env
             .get(name)
-            .filter(|_| crate::shell::is_exported_scalar(vars.env, name))
+            .filter(|text| !text.is_empty() && crate::shell::is_exported_scalar(vars.env, name))
         else {
             return Err(format!("value for env variable '{name}' not provided in env()").into());
         };

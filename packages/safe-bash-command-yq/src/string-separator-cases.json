@@ -1014,6 +1014,2239 @@
       "exitCode": 0,
       "stdout": "[\"\",\"\",\"a\"]\n",
       "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \" \"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"\\t\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"\\n\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"# comment\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"...\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"---\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"\\\"\\\"\"",
+      "exitCode": 0,
+      "stdout": "[\"\\\"\\\"\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"''\"",
+      "exitCode": 0,
+      "stdout": "[\"''\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"|\\n\"",
+      "exitCode": 0,
+      "stdout": "[\"|\\n\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"|\\n  text\\n\"",
+      "exitCode": 0,
+      "stdout": "[\"|\\n  text\\n\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"true\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"012\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0o12\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"1:20\"",
+      "exitCode": 0,
+      "stdout": "[\"1:20\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"http://example.com\"",
+      "exitCode": 0,
+      "stdout": "[\"http://example.com\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"[a,b]\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"{a: b}\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0000-01-00\"",
+      "exitCode": 0,
+      "stdout": "[\"0000\",\"01\",\"00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0000-01-01\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0000-00-01\"",
+      "exitCode": 0,
+      "stdout": "[\"0000\",\"00\",\"01\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0000-13-01\"",
+      "exitCode": 0,
+      "stdout": "[\"0000\",\"13\",\"01\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0000-02-28\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0000-02-29\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0000-02-30\"",
+      "exitCode": 0,
+      "stdout": "[\"0000\",\"02\",\"30\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0000-04-30\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0000-04-31\"",
+      "exitCode": 0,
+      "stdout": "[\"0000\",\"04\",\"31\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0000-12-31\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0000-12-32\"",
+      "exitCode": 0,
+      "stdout": "[\"0000\",\"12\",\"32\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0000-1-2\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"1900-01-00\"",
+      "exitCode": 0,
+      "stdout": "[\"1900\",\"01\",\"00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"1900-01-01\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"1900-00-01\"",
+      "exitCode": 0,
+      "stdout": "[\"1900\",\"00\",\"01\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"1900-13-01\"",
+      "exitCode": 0,
+      "stdout": "[\"1900\",\"13\",\"01\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"1900-02-28\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"1900-02-29\"",
+      "exitCode": 0,
+      "stdout": "[\"1900\",\"02\",\"29\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"1900-02-30\"",
+      "exitCode": 0,
+      "stdout": "[\"1900\",\"02\",\"30\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"1900-04-30\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"1900-04-31\"",
+      "exitCode": 0,
+      "stdout": "[\"1900\",\"04\",\"31\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"1900-12-31\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"1900-12-32\"",
+      "exitCode": 0,
+      "stdout": "[\"1900\",\"12\",\"32\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"1900-1-2\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2000-01-00\"",
+      "exitCode": 0,
+      "stdout": "[\"2000\",\"01\",\"00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2000-01-01\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2000-00-01\"",
+      "exitCode": 0,
+      "stdout": "[\"2000\",\"00\",\"01\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2000-13-01\"",
+      "exitCode": 0,
+      "stdout": "[\"2000\",\"13\",\"01\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2000-02-28\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2000-02-29\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2000-02-30\"",
+      "exitCode": 0,
+      "stdout": "[\"2000\",\"02\",\"30\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2000-04-30\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2000-04-31\"",
+      "exitCode": 0,
+      "stdout": "[\"2000\",\"04\",\"31\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2000-12-31\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2000-12-32\"",
+      "exitCode": 0,
+      "stdout": "[\"2000\",\"12\",\"32\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2000-1-2\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2025-01-00\"",
+      "exitCode": 0,
+      "stdout": "[\"2025\",\"01\",\"00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2025-01-01\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2025-00-01\"",
+      "exitCode": 0,
+      "stdout": "[\"2025\",\"00\",\"01\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2025-13-01\"",
+      "exitCode": 0,
+      "stdout": "[\"2025\",\"13\",\"01\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2025-02-28\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2025-02-29\"",
+      "exitCode": 0,
+      "stdout": "[\"2025\",\"02\",\"29\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2025-02-30\"",
+      "exitCode": 0,
+      "stdout": "[\"2025\",\"02\",\"30\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2025-04-30\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2025-04-31\"",
+      "exitCode": 0,
+      "stdout": "[\"2025\",\"04\",\"31\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2025-12-31\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2025-12-32\"",
+      "exitCode": 0,
+      "stdout": "[\"2025\",\"12\",\"32\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2025-1-2\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15T00:00:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:00Z\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:00z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15T00:00:00z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:00+00:00\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:00-05:30\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:00+24:00\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:00+25:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15T00:00:00+25:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:00+01:60\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:00+01:61\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15T00:00:00+01:61\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:00+5:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15T00:00:00+5:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:00+05\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15T00:00:00+05\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:00 +05:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15T00:00:00 +05:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T23:59:59Z\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T24:00:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15T24:00:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T25:00:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15T25:00:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:60:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15T00:60:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:60Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15T00:00:60Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T00:00:61Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15T00:00:61Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T1:2:3Z\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T01:02:03.Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15T01:02:03.Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T01:02:03.1Z\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T01:02:03,1Z\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15T01:02:03.123456789012Z\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15t00:00:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:00Z\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:00z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15t00:00:00z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:00+00:00\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:00-05:30\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:00+24:00\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:00+25:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15t00:00:00+25:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:00+01:60\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:00+01:61\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15t00:00:00+01:61\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:00+5:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15t00:00:00+5:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:00+05\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15t00:00:00+05\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:00 +05:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15t00:00:00 +05:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t23:59:59Z\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t24:00:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15t24:00:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t25:00:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15t25:00:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:60:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15t00:60:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:60Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15t00:00:60Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t00:00:61Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15t00:00:61Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t1:2:3Z\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t01:02:03.Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15t01:02:03.Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t01:02:03.1Z\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t01:02:03,1Z\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15t01:02:03.123456789012Z\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:00\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:00z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:00z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:00+00:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:00+00:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:00-05:30\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:00\",\"05:30\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:00+24:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:00+24:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:00+25:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:00+25:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:00+01:60\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:00+01:60\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:00+01:61\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:00+01:61\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:00+5:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:00+5:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:00+05\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:00+05\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:00 +05:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:00 +05:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 23:59:59\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 23:59:59Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 23:59:59Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 24:00:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 24:00:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 24:00:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 24:00:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 25:00:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 25:00:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 25:00:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 25:00:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:60:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:60:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:60:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:60:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:60\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:60\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:60Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:60Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:61\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:61\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 00:00:61Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 00:00:61Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 1:2:3\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 1:2:3Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 1:2:3Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 01:02:03.\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 01:02:03.\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 01:02:03.Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 01:02:03.Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 01:02:03.1\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 01:02:03.1Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 01:02:03.1Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 01:02:03,1\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 01:02:03,1Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 01:02:03,1Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 01:02:03.123456789012\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15 01:02:03.123456789012Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15 01:02:03.123456789012Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:00\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:00z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:00z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:00+00:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:00+00:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:00-05:30\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:00\",\"05:30\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:00+24:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:00+24:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:00+25:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:00+25:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:00+01:60\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:00+01:60\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:00+01:61\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:00+01:61\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:00+5:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:00+5:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:00+05\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:00+05\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:00 +05:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:00 +05:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  23:59:59\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  23:59:59Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  23:59:59Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  24:00:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  24:00:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  24:00:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  24:00:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  25:00:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  25:00:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  25:00:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  25:00:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:60:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:60:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:60:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:60:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:60\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:60\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:60Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:60Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:61\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:61\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  00:00:61Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  00:00:61Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  1:2:3\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  1:2:3Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  1:2:3Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  01:02:03.\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  01:02:03.\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  01:02:03.Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  01:02:03.Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  01:02:03.1\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  01:02:03.1Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  01:02:03.1Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  01:02:03,1\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  01:02:03,1Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  01:02:03,1Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  01:02:03.123456789012\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15  01:02:03.123456789012Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15  01:02:03.123456789012Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:00z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:00z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:00+00:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:00+00:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:00-05:30\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:00\",\"05:30\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:00+24:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:00+24:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:00+25:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:00+25:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:00+01:60\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:00+01:60\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:00+01:61\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:00+01:61\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:00+5:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:00+5:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:00+05\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:00+05\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:00 +05:00\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:00 +05:00\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t23:59:59Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t23:59:59Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t24:00:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t24:00:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t25:00:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t25:00:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:60:00Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:60:00Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:60Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:60Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t00:00:61Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t00:00:61Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t1:2:3Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t1:2:3Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t01:02:03.Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t01:02:03.Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t01:02:03.1Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t01:02:03.1Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t01:02:03,1Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t01:02:03,1Z\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\\t01:02:03.123456789012Z\"",
+      "exitCode": 0,
+      "stdout": "[\"2001\",\"12\",\"15\\t01:02:03.123456789012Z\"]\n",
+      "stderr": ""
     }
   ]
 }

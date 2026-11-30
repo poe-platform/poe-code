@@ -14,6 +14,7 @@ mod explode;
 mod merge;
 mod properties;
 mod sort_keys;
+mod timestamp;
 
 pub(super) const PRETTY_PRINT: &str = r#"(... | (select(tag != "!!str"), select(tag == "!!str") | select(test("^([yY]|[yY][eE][sS]|[nN]|[nN][oO]|[oO][nN]|[oO][fF][fF])$") | not))) style = """#;
 
@@ -3631,16 +3632,14 @@ fn evaluate(
                 );
                 let string = if tag.starts_with("!!") { tag == "!!str" }
                     else if !text.is_empty() && (alias || !matches!(&*input.value, JVal::Array(_) | JVal::Object(_))) {
-                        use config_mutations_rust::{value::Value, yaml::document::{self, Kind}};
+                        use config_mutations_rust::yaml::document::{self, Kind};
                         let source: Vec<_> = text.encode_utf16().collect();
                         document::scan_yq_first(&source).is_ok_and(|syntax| {
                             let root = &syntax.nodes[syntax.root];
                             if root.kind != Kind::Scalar || root.scalar.is_some() { return false; }
                             if !root.quoted && root.block.is_none() && root.tag.is_none() {
-                                if custom_numeric_tag(&String::from_utf16_lossy(&root.text)).is_some() { return false; }
-                                // YAML 1.1 schema resolution supplies the timestamp type.
-                                let dated: Vec<_> = "%YAML 1.1\n---\n".encode_utf16().chain(source.iter().copied()).collect();
-                                if document::scan_yq_first(&dated).is_ok_and(|syntax| matches!(syntax.nodes[syntax.root].scalar, Some(Value::Date(_)))) { return false; }
+                                let text = String::from_utf16_lossy(&root.text);
+                                if text.is_empty() || custom_numeric_tag(&text).is_some_and(|tag| tag != "!!str") || timestamp::is_timestamp(&text) { return false; }
                             }
                             true
                         })

@@ -4,6 +4,7 @@ import type { Expression } from "./expression.js";
 import { cloneNode, decodeDocuments, dereference, hexIntegerError, nodeTag, replace, scalar, truth, type Candidate, type YamlModule } from "./nodes.js";
 import { customNumericTag, encodeNative, parseInteger, parseScalarFloat } from "./native-encoder.js";
 import { MikeError, type NativeWork } from "./native-work.js";
+import { isTimestamp } from "./timestamp.js";
 import { Pattern } from "safe-bash-regex-engine";
 import { Budget, ProgramError } from "safe-bash-regex-engine/text/budget";
 
@@ -811,8 +812,7 @@ export class Evaluator {
             inferred = nodeTag(node, yaml);
             if (yaml.isScalar(node) && node.type === "PLAIN" && !node.tag) {
               inferred = customNumericTag(node.source ?? "") ?? inferred;
-              const timestamp = new yaml.Schema({ schema: "core", customTags: ["timestamp"] }).tags.find(tag => tag.tag === "tag:yaml.org,2002:timestamp");
-              if (timestamp?.test?.test(node.source ?? "")) inferred = "!!timestamp";
+              if (isTimestamp(node.source ?? "")) inferred = "!!timestamp";
             }
           }
         } catch (error) {

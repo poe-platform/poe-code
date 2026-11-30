@@ -854,6 +854,7 @@ pub(in crate::commands) fn xlsx_recalculate(
                                     | "NOW"
                                     | "FORMULA"
                                     | "INFO"
+                                    | "ISDATE"
                                     | "INDIRECT"
                                     | "OFFSET"
                                     | "DEBUGVAR"

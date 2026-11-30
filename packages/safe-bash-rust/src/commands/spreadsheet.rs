@@ -674,3 +674,7 @@ mod editor_broadcast_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_epoch_tests.rs"]
 mod editor_epoch_tests;
+
+#[cfg(test)]
+#[path = "spreadsheet/editor_information_predicate_tests.rs"]
+mod editor_information_predicate_tests;

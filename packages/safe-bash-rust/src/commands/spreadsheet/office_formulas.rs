@@ -1,3 +1,5 @@
+#[path = "office_formula_information_predicates.rs"]
+mod information_predicates;
 #[path = "office_formula_basis.rs"]
 mod basis;
 #[path = "office_formula_bessel.rs"]
@@ -2724,6 +2726,9 @@ impl<'a> Calculation<'a> {
                 }),
                 None => Value::Error("#NUM!"),
             });
+        }
+        if matches!(name, "ISDATE" | "ISEMAIL" | "ISURL") {
+            return self.information_predicate(name, args, pos, depth);
         }
         if matches!(name, "EPOCHTODATE" | "TO_DATE") {
             return self.epoch_date(name, args, pos, depth);

@@ -19,7 +19,8 @@ Excel’s “Set precision as displayed” setting survives saves; recalculation
 the rounded cell values for dependent formulas.
 What-if data tables retain their row and column input bindings through XLSX saves
 and recalculate when scenario values change.
-XLSX export rejects imported worksheet drawings (including text boxes and charts)
+XLSX export rejects imported worksheet drawings (including text boxes and charts),
+including embedded ODF chart frames,
 with an unsupported-feature error instead of saving a workbook that loses them.
 Workbooks with chart sheets (including imported BIFF/XLS charts) or other non-worksheet tabs also reject XLSX export
 before producing output, keeping existing files and their printable reports intact.

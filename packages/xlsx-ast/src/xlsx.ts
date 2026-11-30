@@ -1051,6 +1051,17 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         charge();
         if (record.kind === "drawing" || record.kind === "wsDr")
           throw new SsconvertError("unsupported-feature", `Unsupported XLSX worksheet drawing in '${sheet.name}': export would lose shapes or charts`);
+        if (record.source === "Gnumeric_OpenCalc:openoffice" && record.data && typeof record.data === "object" && "xml" in record.data) {
+          const root = metadataNode(record.data.xml, charge);
+          const pending = root ? [root] : [];
+          while (pending.length) {
+            charge();
+            const node = pending.pop()!;
+            if (node.name === "frame" && ["urn:oasis:names:tc:opendocument:xmlns:drawing:1.0", "http://openoffice.org/2000/drawing"].includes(node.namespace))
+              throw new SsconvertError("unsupported-feature", `Unsupported ODF drawing in '${sheet.name}': XLSX export would lose shapes or charts`);
+            for (const child of node.children) pending.push(child);
+          }
+        }
         if (record.kind === "extLst") {
           const extensions = metadataNode(record.data, charge);
           if (extensions?.children.some(extension => extension.children.some(node =>

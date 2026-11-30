@@ -48,13 +48,10 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
       const pending = [record.data];
       while (pending.length) {
         tick();
-        const value = pending.pop()!;
-        const shape = odfObject(value);
-        if (shape?.namespace === "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
-          && shape.name === "sp") {
+        const value = pending.pop(), shape = odfObject(value);
+        if (shape?.name === "sp" && shape.namespace === odfObject(record.data)?.namespace)
           throw new Error(`Unsupported XLSX worksheet shape in '${sheet.name}': PDF export would lose shapes or text boxes`);
-        }
-        pending.push(...odfChildren(value));
+        for (const child of odfChildren(value)) { tick(); pending.push(child); }
       }
     }
     if (record.source !== "Gnumeric_OpenCalc:openoffice") continue;

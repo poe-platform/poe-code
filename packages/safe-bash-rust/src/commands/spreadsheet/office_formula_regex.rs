@@ -136,7 +136,7 @@ fn calculate(
     if !extract && !replace {
         return Some(Value::Bool(regex.office_match(&text, false, false, work)?));
     }
-    let matches = regex.office_matches(&text, replace || selector == 1., work)?;
+    let matches = regex.office_matches(&text, replace || selector == 1., true, work)?;
     if extract {
         if matches.is_empty() || selector == 2. && matches[0].len() == 1 {
             return Some(Value::Error("#N/A"));

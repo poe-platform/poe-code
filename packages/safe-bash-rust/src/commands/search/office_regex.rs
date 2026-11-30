@@ -1,11 +1,9 @@
 use super::{RxSearch, ZeroRegex};
 
 impl ZeroRegex {
-    pub(in crate::commands) fn office(
-        pattern: &str,
-        ignore_case: bool,
-        work: &mut usize,
-    ) -> Option<Option<Self>> {
+    /// Compile a Unicode office pattern. The outer None denotes exhausted work;
+    /// the inner None denotes an invalid pattern.
+    pub fn office(pattern: &str, ignore_case: bool, work: &mut usize) -> Option<Option<Self>> {
         *work = work.checked_sub(pattern.len().checked_mul(32)?)?;
         let mut source = String::from(if ignore_case { "(?i)" } else { "" });
         let mut chars = pattern.chars().peekable();
@@ -48,12 +46,14 @@ impl ZeroRegex {
         Some(Self::mdq(&source).ok())
     }
 
-    // Byte spans keep extraction/replacement in the workbook's existing UTF-8
-    // strings. Capture zero is the full match; absent groups retain None.
-    pub(in crate::commands) fn office_matches(
+    /// UTF-8 byte spans; capture zero is the full match and absent groups are None.
+    /// Set retry_empty for PCRE/formula iteration, or clear it for cell search's
+    /// Unicode String.replace iteration. Exhausted work returns None.
+    pub fn office_matches(
         &self,
         text: &str,
         all: bool,
+        retry_empty: bool,
         work: &mut usize,
     ) -> Option<Vec<Vec<Option<(usize, usize)>>>> {
         *work = work.checked_sub(text.len().checked_add(1)?.checked_mul(16)?)?;
@@ -133,7 +133,102 @@ impl ZeroRegex {
             // empty patterns without dropping neighboring nonempty matches.
             retry_nonempty = matched.start == matched.pos;
             cursor = matched.pos;
+            if retry_nonempty && !retry_empty {
+                cursor += 1;
+                retry_nonempty = false;
+            }
         }
+        Some(output)
+    }
+
+    /// Replace all cell matches with String.replace capture substitutions.
+    /// Unlike formula/PCRE iteration, empty matches advance one Unicode scalar.
+    /// The same budget bounds matching, capture storage and expanded output.
+    pub fn office_replace(
+        &self,
+        text: &str,
+        replacement: &str,
+        work: &mut usize,
+    ) -> Option<String> {
+        let matches = self.office_matches(text, true, false, work)?;
+        let mut output = String::new();
+        let mut previous = 0;
+        let mut append = |part: &str, work: &mut usize| -> Option<()> {
+            *work = work.checked_sub(part.len().checked_add(1)?)?;
+            output.push_str(part);
+            Some(())
+        };
+        for captures in matches {
+            let (a, b) = captures[0]?;
+            append(&text[previous..a], work)?;
+            let mut chars = replacement.char_indices().peekable();
+            while let Some((start, ch)) = chars.next() {
+                *work = work.checked_sub(1)?;
+                let mut part = &replacement[start..start + ch.len_utf8()];
+                if ch == '$' {
+                    match chars.peek().copied() {
+                        Some((_, '$')) => {
+                            chars.next();
+                            part = "$";
+                        }
+                        Some((_, '&')) => {
+                            chars.next();
+                            part = &text[a..b];
+                        }
+                        Some((_, '`')) => {
+                            chars.next();
+                            part = &text[..a];
+                        }
+                        Some((_, '\'')) => {
+                            chars.next();
+                            part = &text[b..];
+                        }
+                        Some((offset, digit)) if digit.is_ascii_digit() => {
+                            let mut group = (digit as u8 - b'0') as usize;
+                            let mut count = 1;
+                            if let Some(next) = replacement
+                                .as_bytes()
+                                .get(offset + 1)
+                                .filter(|c| c.is_ascii_digit())
+                            {
+                                let pair = group * 10 + (next - b'0') as usize;
+                                if pair > 0 && pair < captures.len() {
+                                    group = pair;
+                                    count = 2;
+                                }
+                            }
+                            if group > 0 && group < captures.len() {
+                                for _ in 0..count {
+                                    chars.next();
+                                }
+                                part = captures[group].map_or("", |(a, b)| &text[a..b]);
+                            }
+                        }
+                        Some((offset, '<')) if !self.capture_names.is_empty() => {
+                            if let Some(end) = replacement[offset + 1..].find('>') {
+                                let name = &replacement[offset + 1..offset + 1 + end];
+                                *work = work.checked_sub(
+                                    name.len().checked_add(self.capture_names.len())?,
+                                )?;
+                                part = self
+                                    .capture_names
+                                    .iter()
+                                    .find(|(n, _)| n == name)
+                                    .and_then(|(_, i)| captures.get(*i))
+                                    .copied()
+                                    .flatten()
+                                    .map_or("", |(a, b)| &text[a..b]);
+                                while chars.next().is_some_and(|(_, c)| c != '>') {}
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                append(part, work)?;
+            }
+            previous = b;
+        }
+        append(&text[previous..], work)?;
         Some(output)
     }
 
@@ -198,13 +293,69 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cell_replacement_uses_capture_substitutions_and_unicode_empty_progress() {
+        // String.replace substitutions used by spreadsheet Find and Replace.
+        for (pattern, text, replacement, expected) in [
+            (
+                "([A-Z]+)-([0-9]+)",
+                "INV-0042 inv-0068",
+                "$2:$1",
+                "0042:INV 0068:inv",
+            ),
+            ("(a)(b)?", "a ab", "$2/$1", "/a b/a"),
+            ("(é)", "Éé", "[$&][$1][$$]", "[É][É][$][é][é][$]"),
+            ("(a)", "abc", "$12/$01/$0/$99", "a2/a/$0/$99bc"),
+            ("b", "abc", "$`-$&-$'", "aa-b-cc"),
+            ("(?<word>a)", "ab", "$<word>/$<missing>", "a/b"),
+            ("a", "ab", "$<word>", "$<word>b"),
+            ("^|$", "é", "_", "_é_"),
+            (".*?", "é🙂", "_", "_é_🙂_"),
+            ("(?:|.+)", "abc", "_", "_a_b_c_"),
+            ("^a|a$", "aba", "!", "!b!"),
+            ("x", "é", "$1", "é"),
+        ] {
+            let mut work = 20_000_000;
+            let regex = ZeroRegex::office(pattern, true, &mut work)
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                regex
+                    .office_replace(text, replacement, &mut work)
+                    .as_deref(),
+                Some(expected),
+                "{pattern} / {text} / {replacement}"
+            );
+        }
+    }
+
+    #[test]
+    fn cell_replacement_bounds_matching_and_expanded_output() {
+        let regex = ZeroRegex::office("(a+)+$", false, &mut 20_000_000)
+            .unwrap()
+            .unwrap();
+        assert!(
+            regex
+                .office_replace(&("a".repeat(50) + "b"), "$1", &mut 1000)
+                .is_none()
+        );
+        let regex = ZeroRegex::office("a", false, &mut 20_000_000)
+            .unwrap()
+            .unwrap();
+        assert!(
+            regex
+                .office_replace(&"a".repeat(100), &"b".repeat(1000), &mut 20_000)
+                .is_none()
+        );
+    }
+
+    #[test]
     fn formula_capture_spans_preserve_unicode_optional_groups_and_case() {
         let mut work = 20_000_000;
         let regex = ZeroRegex::office("(é)([0-9]+)?", false, &mut work)
             .unwrap()
             .unwrap();
         assert_eq!(
-            regex.office_matches("xé12 É é", true, &mut work),
+            regex.office_matches("xé12 É é", true, true, &mut work),
             Some(vec![
                 vec![Some((1, 5)), Some((1, 3)), Some((3, 5))],
                 vec![Some((9, 11)), Some((9, 11)), None],
@@ -212,7 +363,7 @@ mod tests {
         );
         let regex = ZeroRegex::office("(é)", true, &mut work).unwrap().unwrap();
         assert_eq!(
-            regex.office_matches("É", false, &mut work),
+            regex.office_matches("É", false, true, &mut work),
             Some(vec![vec![Some((0, 2)), Some((0, 2))]])
         );
         assert!(ZeroRegex::office("[", false, &mut work).unwrap().is_none());
@@ -233,7 +384,7 @@ mod tests {
             let regex = ZeroRegex::office(pattern, false, &mut work)
                 .unwrap()
                 .unwrap();
-            let matches = regex.office_matches(text, true, &mut work).unwrap();
+            let matches = regex.office_matches(text, true, true, &mut work).unwrap();
             assert_eq!(
                 matches.iter().map(|m| m[0].unwrap()).collect::<Vec<_>>(),
                 expected,
@@ -249,7 +400,7 @@ mod tests {
             .unwrap();
         assert!(
             regex
-                .office_matches(&("a".repeat(50) + "b"), false, &mut 1000)
+                .office_matches(&("a".repeat(50) + "b"), false, true, &mut 1000)
                 .is_none()
         );
         let regex = ZeroRegex::office("", false, &mut 20_000_000)
@@ -257,7 +408,7 @@ mod tests {
             .unwrap();
         assert!(
             regex
-                .office_matches(&"x".repeat(1000), true, &mut 20_000)
+                .office_matches(&"x".repeat(1000), true, true, &mut 20_000)
                 .is_none()
         );
     }

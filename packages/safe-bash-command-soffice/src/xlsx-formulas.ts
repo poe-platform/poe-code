@@ -2,6 +2,8 @@ import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strin
 import { defaultSsconvertLimits, parseA1, type Cell, type CellValue, type Sheet } from "@poe-code/spreadsheet-engine";
 import { recalculateWorkbookSteps } from "@poe-code/spreadsheet-engine/formulas/evaluator";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
+import { excelGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
+import { serializeExpression } from "@poe-code/spreadsheet-engine/formulas/serialization";
 import { rewriteReferences } from "@poe-code/spreadsheet-engine/formulas/rewriting";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 
@@ -70,12 +72,20 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
             const master = shared.get(attribute(source, "si")!);
             if (!master) throw new Error("Missing XLSX shared formula master");
             const parsed = parseExpression(master.expression, {
+              grammar: excelGrammar,
               maximumDepth: defaultSsconvertLimits.formulaDepth,
               position: { sheet: path, row: master.row, column: master.column }, signal
             });
             if (!parsed.ok) throw new Error("Unsupported XLSX shared formula syntax");
             formula = rewriteReferences(parsed.document, { position: { sheet: path, ...position }, translation: "copy", signal });
           }
+        }
+        if (formula) {
+          const parsed = parseExpression(formula, {
+            grammar: excelGrammar, maximumDepth: defaultSsconvertLimits.formulaDepth,
+            position: { sheet: path, ...position }, signal
+          });
+          if (parsed.ok) formula = serializeExpression(parsed.document, gnumericGrammar, false);
         }
         const value: CellValue = type === "inlineStr" ? { kind: "string", value: decodeXlsxString(text(node)) }
           : type === "s" ? { kind: "string", value: strings[Number(raw)] ?? "" }

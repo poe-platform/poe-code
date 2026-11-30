@@ -6,6 +6,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   ...numericFunctionDescriptors,
   ...statisticsFunctionDescriptors,
   ...dateFinanceFunctionDescriptors,
+  "CEILING.MATH": {
+    "signature": "f|ff",
+    "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_FIRST",
+    "group": "fn-math"
+  },
   "EXCEL.MMULT": numericFunctionDescriptors.MMULT,
   "EXCEL.BESSELI": numericFunctionDescriptors.BESSELI,
   "EXCEL.BESSELJ": numericFunctionDescriptors.BESSELJ,

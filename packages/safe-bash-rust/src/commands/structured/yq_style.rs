@@ -402,7 +402,9 @@ impl Style {
             (JVal::Number(_, Some(before)), JVal::Number(_, Some(after))) => {
                 std::sync::Arc::ptr_eq(before, after)
             }
-            (JVal::Number(_, _), JVal::Number(_, _)) => self.float.is_none(),
+            (JVal::Number(_, _), JVal::Number(_, _)) => {
+                self.float.is_none() && self.scalar_text.is_none()
+            }
             _ => true,
         };
         let unchanged = before == after && same_number;
@@ -511,9 +513,21 @@ impl Style {
                     )
                 }),
             keys,
-            (unchanged || matches!((before, after), (JVal::Object(_), JVal::Object(_))))
-                .then(|| self.scalar_text.clone())
-                .flatten(),
+            if unchanged || matches!((before, after), (JVal::Object(_), JVal::Object(_))) {
+                self.scalar_text.clone()
+            } else {
+                self.scalar_text
+                    .as_ref()
+                    .filter(|text| text.starts_with("0o") && super::yq_tag(after) == "!!int")
+                    .and_then(|_| after.to_raw_string(true, false).parse::<i64>().ok())
+                    .map(|value| {
+                        Rc::from(format!(
+                            "0o{}{:o}",
+                            if value < 0 { "-" } else { "" },
+                            value.unsigned_abs()
+                        ))
+                    })
+            },
             self.line_comment.clone(),
             self.tagged.get(),
         )

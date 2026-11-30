@@ -1,0 +1,1055 @@
+[
+  {
+    "args": [
+      "-n",
+      "true == \"true\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      "false == \"false\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      "7 == \"7\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      "7 == \"*\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      "true == \"t*\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      "\"t*\" == true"
+    ],
+    "input": "",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "-n",
+      "7 == \"07\""
+    ],
+    "input": "",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "-n",
+      "1.0 == 1"
+    ],
+    "input": "",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "-n",
+      "1.00 == \"1.00\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      "0x10 == \"0x10\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      "07 == \"07\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      "null == \"null\""
+    ],
+    "input": "",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "-n",
+      "\"null\" == null"
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      "null == \"*\""
+    ],
+    "input": "",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "-n",
+      "null == null"
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      "\"\" == null"
+    ],
+    "input": "",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "-n",
+      "\"null\" != null"
+    ],
+    "input": "",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "-n",
+      "true != \"true\""
+    ],
+    "input": "",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "-n",
+      "(1 + 0) == \"1\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      "(1.0 + 0) == \"1\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      "\"a*b\" == \"a*b\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: 0x10\nb: 16\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: 0x10\nb: 16\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: 0x10\nb: 16\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: 0x10\nb: 16\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: 0o10\nb: 8\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: 0o10\nb: 8\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: 0o10\nb: 8\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: 0o10\nb: 8\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: 0b10\nb: 2\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: 0b10\nb: 2\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: 0b10\nb: 2\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: 0b10\nb: 2\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: 007\nb: 7\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: 007\nb: 7\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: 007\nb: 7\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: 007\nb: 7\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: +7\nb: 7\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: +7\nb: 7\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: +7\nb: 7\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: +7\nb: 7\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: 1_000\nb: 1000\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: 1_000\nb: 1000\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: 1_000\nb: 1000\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: 1_000\nb: 1000\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: 1.00\nb: 1\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: 1.00\nb: 1\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: 1.00\nb: 1\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: 1.00\nb: 1\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: 1e2\nb: 100\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: 1e2\nb: 100\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: 1e2\nb: 100\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: 1e2\nb: 100\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: TRUE\nb: true\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: TRUE\nb: true\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: TRUE\nb: true\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: TRUE\nb: true\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: False\nb: false\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: False\nb: false\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: False\nb: false\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: False\nb: false\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: !!int \"007\"\nb: \"007\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: !!int \"007\"\nb: \"007\"\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: !!int \"007\"\nb: \"007\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: !!int \"007\"\nb: \"007\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: !!bool \"TRUE\"\nb: \"TRUE\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: !!bool \"TRUE\"\nb: \"TRUE\"\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: !!bool \"TRUE\"\nb: \"TRUE\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: !!bool \"TRUE\"\nb: \"TRUE\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: !!float \"1.00\"\nb: \"1.00\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: !!float \"1.00\"\nb: \"1.00\"\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: !!float \"1.00\"\nb: \"1.00\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: !!float \"1.00\"\nb: \"1.00\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: !!str 7\nb: 7\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: !!str 7\nb: 7\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: !!str 7\nb: 7\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: !!str 7\nb: 7\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: !custom 7\nb: 7\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: !custom 7\nb: 7\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: !custom 7\nb: 7\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: !custom 7\nb: 7\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: null\nb: ~\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: null\nb: ~\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: null\nb: ~\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: null\nb: ~\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: NULL\nb: \"NULL\"\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: NULL\nb: \"NULL\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: NULL\nb: \"NULL\"\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: NULL\nb: \"NULL\"\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: \"NULL\"\nb: NULL\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: \"NULL\"\nb: NULL\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: \"NULL\"\nb: NULL\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: \"NULL\"\nb: NULL\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: !!null \"anything\"\nb: \"anything\"\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: !!null \"anything\"\nb: \"anything\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: !!null \"anything\"\nb: \"anything\"\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: !!null \"anything\"\nb: \"anything\"\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: \"anything\"\nb: !!null \"anything\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: \"anything\"\nb: !!null \"anything\"\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: \"anything\"\nb: !!null \"anything\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: \"anything\"\nb: !!null \"anything\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: \"hello\\nworld\"\nb: \"hello\\nworld\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: \"hello\\nworld\"\nb: \"hello\\nworld\"\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: \"hello\\nworld\"\nb: \"hello\\nworld\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: \"hello\\nworld\"\nb: \"hello\\nworld\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: 'hello'\nb: hello\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: 'hello'\nb: hello\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a as $x | $x == .b"
+    ],
+    "input": "a: 'hello'\nb: hello\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ". as $x | $x.a == $x.b"
+    ],
+    "input": "a: 'hello'\nb: hello\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == \"0x10\""
+    ],
+    "input": "a: 0x10\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == \"0x*\""
+    ],
+    "input": "a: 0x10\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == 0x10"
+    ],
+    "input": "a: 0x10\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "(.a + 0) == \"16\""
+    ],
+    "input": "a: 0x10\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "[.a] | .[0] == \"0x10\""
+    ],
+    "input": "a: 0x10\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | [$x] | .[0] == \"0x10\""
+    ],
+    "input": "a: 0x10\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".b = .a | .b == \"0x10\""
+    ],
+    "input": "a: 0x10\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a as $x | .a = 16 | $x == \"16\""
+    ],
+    "input": "a: 0x10\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". == \"TRUE\""
+    ],
+    "input": "TRUE\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ". == \"007\""
+    ],
+    "input": "007\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ". == \"1.00\""
+    ],
+    "input": "1.00\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ". == \"TRUE\""
+    ],
+    "input": "!!bool \"TRUE\"\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ".a != .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".b == .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "[.a] == [.a]"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      ". == ."
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "-n",
+      "[07] | .[0] == \"07\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      "07 as $x | $x == \"07\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "-n",
+      ".a = 07 | .a == \"07\""
+    ],
+    "input": "",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "[.a] | .[0] == \"007\""
+    ],
+    "input": "a: 007\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".b = .a | .b == \"007\""
+    ],
+    "input": "a: 007\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "explode(.) | .b == \"007\""
+    ],
+    "input": "a: &v 007\nb: *v\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a = 8 | .b == \"007\""
+    ],
+    "input": "a: 7\nb: 007\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: null\nb: NULL\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == .b"
+    ],
+    "input": "a: NULL\nb: ~\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == \"0o*\""
+    ],
+    "input": "a: 0o10\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == \"0*\""
+    ],
+    "input": "a: 007\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == \"*\""
+    ],
+    "input": "a: !custom null\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      ".a == \"*\""
+    ],
+    "input": "a: !!null anything\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "(.a + 0) == .a"
+    ],
+    "input": "a: 007\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "(.a * 1) == .a"
+    ],
+    "input": "a: 007\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "(.a + 0) == .a"
+    ],
+    "input": "a: 0o10\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "(.a * 1) == .a"
+    ],
+    "input": "a: 0o10\n",
+    "stdout": "true\n"
+  },
+  {
+    "args": [
+      "(.a + 0) == .a"
+    ],
+    "input": "a: +7\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "(.a * 1) == .a"
+    ],
+    "input": "a: +7\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "(.a + 0) == .a"
+    ],
+    "input": "a: 1.00\n",
+    "stdout": "false\n"
+  },
+  {
+    "args": [
+      "(.a * 1) == .a"
+    ],
+    "input": "a: 1.00\n",
+    "stdout": "false\n"
+  }
+]

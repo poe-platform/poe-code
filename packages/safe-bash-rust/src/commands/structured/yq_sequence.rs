@@ -2909,6 +2909,24 @@ fn evaluate(
         number(expression).or_else(|| super::parse_single_json_strict(expression).ok())
         && !matches!(value, JVal::Array(_) | JVal::Object(_))
     {
+        let scalar_text = matches!(value, JVal::Number(_, _)).then(|| Rc::from(expression));
+        let style = super::yq_style::Style::new(
+            None,
+            None,
+            None,
+            None,
+            false,
+            BTreeMap::new(),
+            None,
+            None,
+            false,
+            None,
+            false,
+            None,
+            Vec::new(),
+            scalar_text.clone(),
+            None,
+        );
         for _ in 0..inputs.len().max(1) {
             if emit(Candidate {
                 source: None,
@@ -2923,8 +2941,8 @@ fn evaluate(
                 document: None,
                 root: false,
                 origin: 0,
-                scalar_text: matches!(value, JVal::Number(_, _)).then(|| Rc::from(expression)),
-                style: None,
+                scalar_text: scalar_text.clone(),
+                style: style.clone(),
             })?
             .is_break()
             {

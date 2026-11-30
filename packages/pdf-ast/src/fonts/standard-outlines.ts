@@ -67,7 +67,8 @@ export function getStandardFontOutlines(name: string, options: Pick<PdfFontAlloc
   const encoding = standardName === "Symbol" ? SymbolSetEncoding : standardName === "ZapfDingbats" ? ZapfDingbatsEncoding : undefined;
   encoding?.forEach((glyphName, code) => {
     const cp = unicodeByName[glyphName];
-    if (cp !== undefined) defaultUnicode.set(code, String.fromCodePoint(cp));
+    // Undefined built-in codes must not fall back to WinAnsi text or outlines.
+    defaultUnicode.set(code, cp === undefined ? "" : String.fromCodePoint(cp));
   });
   const font: StandardFontOutlines = {
     defaultUnicode,

@@ -7933,7 +7933,7 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
         {
             if float_tag.is_some() && !n.is_finite() {
                 JVal::Str(clean.to_string())
-            } else if float_tag.is_some() && !clean.contains(['.', 'e', 'E']) {
+            } else if (float_tag.is_some() || clean == "-0") && !clean.contains(['.', 'e', 'E']) {
                 JVal::Number(n, Some(std::sync::Arc::new(NumberText::YqFloat(n.to_string().into_boxed_str()))))
             } else if !clean.contains(['.', 'e', 'E'])
                 && let Some(value) = jq_number::literal(clean)

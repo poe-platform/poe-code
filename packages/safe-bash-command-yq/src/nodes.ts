@@ -58,7 +58,7 @@ export function nodeTag(node: Node, yaml: YamlModule): string {
   const value = node.value;
   if (value === null || value === undefined) return "!!null";
   if (typeof value === "boolean") return "!!bool";
-  if (typeof value === "number" && (node.minFractionDigits !== undefined || node.format === "EXP" || node.source?.includes("."))) return "!!float";
+  if (typeof value === "number" && (Object.is(value, -0) || node.minFractionDigits !== undefined || node.format === "EXP" || node.source?.includes("."))) return "!!float";
   if (typeof value === "bigint" || typeof value === "number" && Number.isInteger(value)) return "!!int";
   if (typeof value === "number") return "!!float";
   return "!!str";
@@ -575,6 +575,7 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
         }
       }
       if (format === "yaml" && yaml.isScalar(node) && node.type === "PLAIN" && !node.tag && node.source) {
+        if (node.source === "-0") node.value = -0;
         const unsigned = node.source.startsWith("-") || node.source.startsWith("+") ? node.source.slice(1) : node.source;
         if (unsigned.startsWith("0x") || unsigned.startsWith("0X")) {
           { const t = work.tick(unsigned.length); if (t) await t; }

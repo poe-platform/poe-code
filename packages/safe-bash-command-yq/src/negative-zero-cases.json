@@ -1,0 +1,286 @@
+[
+  {
+    "args": [
+      ".a"
+    ],
+    "input": "a: -0\n",
+    "stdout": "-0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a | tag"
+    ],
+    "input": "a: -0\n",
+    "stdout": "!!float\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a | type"
+    ],
+    "input": "a: -0\n",
+    "stdout": "!!float\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "[.a + null]"
+    ],
+    "input": "a: -0\n",
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      ".a += null"
+    ],
+    "input": "a: -0\n",
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "null + .a"
+    ],
+    "input": "a: -0\n",
+    "stdout": "-0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a + 1"
+    ],
+    "input": "a: -0\n",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "input": "a: -0\n",
+    "stdout": "-0.0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "input": "a: -0\n",
+    "stdout": "\"!!float\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | type"
+    ],
+    "input": "a: -0\n",
+    "stdout": "\"!!float\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a + null]"
+    ],
+    "input": "a: -0\n",
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += null"
+    ],
+    "input": "a: -0\n",
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "null + .a"
+    ],
+    "input": "a: -0\n",
+    "stdout": "-0.0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + 1"
+    ],
+    "input": "a: -0\n",
+    "stdout": "1.0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-0"
+    ],
+    "input": "",
+    "stdout": "-0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-0 | tag"
+    ],
+    "input": "",
+    "stdout": "!!int\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-0 | type"
+    ],
+    "input": "",
+    "stdout": "!!int\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "[-0 + null]"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "null + -0"
+    ],
+    "input": "",
+    "stdout": "-0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-0 + 1"
+    ],
+    "input": "",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "-n",
+      "--",
+      "-0"
+    ],
+    "input": "",
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "-n",
+      "--",
+      "-0 | tag"
+    ],
+    "input": "",
+    "stdout": "\"!!int\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "-n",
+      "--",
+      "-0 | type"
+    ],
+    "input": "",
+    "stdout": "\"!!int\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "-n",
+      "--",
+      "[-0 + null]"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "-n",
+      "--",
+      "null + -0"
+    ],
+    "input": "",
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "-n",
+      "--",
+      "-0 + 1"
+    ],
+    "input": "",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

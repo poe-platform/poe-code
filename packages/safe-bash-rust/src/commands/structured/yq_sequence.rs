@@ -815,11 +815,7 @@ pub(super) fn number(text: &str) -> Option<JVal> {
         ));
     }
     if !text.contains(['.', 'e', 'E']) {
-        return if text == "-0" {
-            Some(JVal::Number(0.0, None))
-        } else {
-            super::jq_number::literal(text)
-        };
+        return super::jq_number::literal(text);
     }
     let value = text.parse::<f64>().ok().filter(|value| value.is_finite())?;
     let unsigned = text.strip_prefix('-').unwrap_or(text);
@@ -1846,6 +1842,11 @@ pub(super) fn json_value(
             }
         }
         match value {
+            // Expression -0 is an integer: keep its YAML spelling, but emit JSON 0.
+            JVal::Number(_, Some(text)) if matches!(text.as_ref(), super::NumberText::Literal(source) if source.as_ref() == "-0") =>
+            {
+                *value = JVal::Number(0.0, None);
+            }
             JVal::Str(text)
                 if style.is_some_and(|style| style.custom_tagged.is_some()) && !text.is_empty() =>
             {

@@ -103,7 +103,10 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     if (record.kind === "wsDr") for (const anchor of children(record.data)) {
       const reference = descendants(anchor, "chart")[0];
       if (!reference) continue;
-      const chart = sheet.unsupportedRecords?.find(r => r.kind === "chart" && odfObject(r.data)?.drawing === record.source && odfObject(r.data)?.id === attributes(reference)["r:id"]);
+      const namespaces = odfObject(odfObject(reference)?.attributeNamespaces);
+      const id = Object.entries(attributes(reference)).find(([name]) => name.slice(name.indexOf(":") + 1) === "id"
+        && namespaces?.[name] === "http://schemas.openxmlformats.org/officeDocument/2006/relationships")?.[1];
+      const chart = sheet.unsupportedRecords?.find(r => r.kind === "chart" && odfObject(r.data)?.drawing === record.source && odfObject(r.data)?.id === id);
       const xml = odfObject(chart?.data)?.xml;
       if (!xml) throw new Error("Missing Calc chart data");
       const endpoint = (name: string) => {

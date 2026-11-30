@@ -370,8 +370,10 @@ function range(source: string | undefined): Range {
   return { startRow: first.row, startColumn: first.column, endRow: last.row, endColumn: last.column };
 }
 function data(node: XmlElement): ImportedValue {
+  const qualified = node.attributes.filter(a => a.namespace && a.namespace !== "http://www.w3.org/2000/xmlns/");
   return { name: node.localName, namespace: node.namespace, attributes: Object.fromEntries(node.attributes
     .filter(a => a.namespace !== "http://www.w3.org/2000/xmlns/").map(a => [a.name, a.value])),
+    ...(qualified.length ? { attributeNamespaces: Object.fromEntries(qualified.map(a => [a.name, a.namespace])) } : {}),
     text: node.text, children: node.children.map(data) };
 }
 function record(node: XmlElement, source: string): UnsupportedRecord {

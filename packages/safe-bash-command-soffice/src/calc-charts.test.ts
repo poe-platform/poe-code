@@ -31,32 +31,48 @@ for (const hidden of [false, true]) it(`prints embedded ODS pie charts at their 
 
 it("prints XLSX chart data and positioned cell styles through both APIs", async () => {
   const encode = (text: string) => new TextEncoder().encode(text);
-  const bytes = createStoredZipArchive({
-    ...Object.fromEntries(Object.entries(xlsxMetadata("Data")).map(([path, xml]) => [path, encode(xml)])),
-    "xl/worksheets/sheet1.xml": encode('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><cols><col min="1" max="4" width="12" customWidth="1"/></cols><sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>3</v></c></row><row r="4"><c r="D4" s="1"><v>7</v></c></row></sheetData><drawing r:id="drawing"/></worksheet>'),
-    "xl/styles.xml": encode('<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/></font><font><sz val="10"/><b/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill></fills><borders count="1"><border/></borders><cellXfs count="2"><xf fontId="0" fillId="0" borderId="0" numFmtId="0"/><xf fontId="1" fillId="2" borderId="0" numFmtId="0"/></cellXfs></styleSheet>'),
-    "xl/worksheets/_rels/sheet1.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="drawing" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>'),
-    "xl/drawings/drawing1.xml": encode('<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:twoCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>16</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame><a:graphic><a:graphicData><c:chart r:id="chart"/></a:graphicData></a:graphic></xdr:graphicFrame></xdr:twoCellAnchor></xdr:wsDr>'),
-    "xl/drawings/_rels/drawing1.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="chart" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/></Relationships>'),
-    "xl/charts/chart1.xml": encode('<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:pieChart><c:ser><c:val><c:numRef><c:f>Data!$A$1:$A$2</c:f></c:numRef></c:val></c:ser></c:pieChart></c:plotArea><c:legend/></c:chart></c:chartSpace>')
-  });
   let reference: Uint8Array | undefined;
-  for (const route of ["bytes", "file"]) {
-    const files = new Map([["/chart.xlsx", bytes]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/chart.xlsx", bytes);
-    let stderr = "";
-    const result = route === "bytes" ? await runSofficeCli(["--convert-to", "pdf", "/chart.xlsx"], files)
-      : await runSofficeFileCli(["--convert-to", "pdf", "/chart.xlsx"], { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
-    assert.equal(pdf.pageCount, 1);
-    const display = pdf.getPage(0).evaluateDisplayList();
-    assert.equal(display.images.length, 1);
-    const seven = display.glyphs.find(glyph => glyph.unicode === "7");
-    assert.ok(seven?.fontName?.includes("Bold"), "D4 keeps its font style");
-    const picture = pdf.renderPageToPng(0, { scale: 0.5 });
-    if (reference) assert.deepEqual(picture, reference);
-    reference = picture;
+  for (const variant of ["original", "root-prefix", "local-prefix", "wrong-namespace", "missing-relationship"]) {
+    const prefix = variant === "original" || variant === "wrong-namespace" ? "r" : "rel";
+    const namespace = variant === "wrong-namespace" ? "urn:unrelated" : "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const declaration = `xmlns:${prefix}="${namespace}"`;
+    const fails = variant === "wrong-namespace" || variant === "missing-relationship";
+    const bytes = createStoredZipArchive({
+      ...Object.fromEntries(Object.entries(xlsxMetadata("Data")).map(([path, xml]) => [path, encode(xml)])),
+      "xl/worksheets/sheet1.xml": encode('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><cols><col min="1" max="4" width="12" customWidth="1"/></cols><sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>3</v></c></row><row r="4"><c r="D4" s="1"><v>7</v></c></row></sheetData><drawing r:id="drawing"/></worksheet>'),
+      "xl/styles.xml": encode('<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/></font><font><sz val="10"/><b/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill></fills><borders count="1"><border/></borders><cellXfs count="2"><xf fontId="0" fillId="0" borderId="0" numFmtId="0"/><xf fontId="1" fillId="2" borderId="0" numFmtId="0"/></cellXfs></styleSheet>'),
+      "xl/worksheets/_rels/sheet1.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="drawing" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>'),
+      "xl/drawings/drawing1.xml": encode(`<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" ${variant === "local-prefix" ? "" : declaration}><xdr:twoCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>16</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame><a:graphic><a:graphicData><c:chart ${variant === "local-prefix" ? declaration : ""} ${prefix}:id="${variant === "missing-relationship" ? "absent" : "chart"}"/></a:graphicData></a:graphic></xdr:graphicFrame></xdr:twoCellAnchor></xdr:wsDr>`),
+      "xl/drawings/_rels/drawing1.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="chart" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/></Relationships>'),
+      "xl/charts/chart1.xml": encode('<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:pieChart><c:ser><c:val><c:numRef><c:f>Data!$A$1:$A$2</c:f></c:numRef></c:val></c:ser></c:pieChart></c:plotArea><c:legend/></c:chart></c:chartSpace>')
+    });
+    for (const route of ["bytes", "file"]) {
+      const files = new Map([["/chart.xlsx", bytes]]), filesystem = new MemoryFileSystem();
+      await filesystem.writeFile("/chart.xlsx", bytes);
+      const sentinel = encode("existing PDF");
+      files.set("/chart.pdf", sentinel);
+      await filesystem.writeFile("/chart.pdf", sentinel);
+      let stderr = "";
+      const result = route === "bytes" ? await runSofficeCli(["--convert-to", "pdf", "/chart.xlsx"], files)
+        : await runSofficeFileCli(["--convert-to", "pdf", "/chart.xlsx"], { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+      assert.deepEqual(route === "bytes" ? files.get("/chart.xlsx") : await filesystem.readFile("/chart.xlsx"), bytes);
+      if (fails) {
+        assert.equal(result.exitCode, 1);
+        assert.match("stderr" in result ? result.stderr : stderr, /Missing Calc chart data/);
+        assert.deepEqual(route === "bytes" ? files.get("/chart.pdf") : await filesystem.readFile("/chart.pdf"), sentinel);
+        continue;
+      }
+      assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+      const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
+      assert.equal(pdf.pageCount, 1);
+      const display = pdf.getPage(0).evaluateDisplayList();
+      assert.equal(display.images.length, 1);
+      const seven = display.glyphs.find(glyph => glyph.unicode === "7");
+      assert.ok(seven?.fontName?.includes("Bold"), "D4 keeps its font style");
+      const picture = pdf.renderPageToPng(0, { scale: 0.5 });
+      if (reference) assert.deepEqual(picture, reference);
+      reference = picture;
+    }
   }
 });
 

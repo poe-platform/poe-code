@@ -1,5 +1,5 @@
 use super::{JVal, JqFault, JqScope, ZeroRegex, eval_jq, is_matching_outer_delim, split_jq_binary};
-use std::ops::ControlFlow::{self, Break, Continue};
+use std::ops::ControlFlow::{self, Continue};
 
 pub(super) fn extract(
     name: &str,

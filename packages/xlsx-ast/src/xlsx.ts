@@ -915,7 +915,9 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       sheets.push({ id, name, cells: importedCells, size: { rows: 1048576, columns: 16384 },
         visibility: visibility === "hidden" ? "hidden" : visibility === "veryHidden" ? "very-hidden" : "visible", rows, columns,
         merges: children(child(source, "mergeCells"), "mergeCell").map(node => range(attr(node, "ref"))), formulaGroups: [...completeSharedGroups, ...arrayGroups.values()],
-        view: { ...dimensions, ...(protectedPasswordHash === undefined ? {} : { protectedPasswordHash }), ...(protectedAllow ? { protectedAllow } : {}), ...(child(source, "sheetViews") ? { xlsx: data(child(source, "sheetViews")!) } : {}),
+        view: { ...dimensions, ...(child(source, "sheetFormatPr") ? { xlsxFormat: data(child(source, "sheetFormatPr")!) } : {}),
+          ...(cellStyles[0]?.style ? { xlsxDefaultStyle: cellStyles[0].style } : {}),
+          ...(protectedPasswordHash === undefined ? {} : { protectedPasswordHash }), ...(protectedAllow ? { protectedAllow } : {}), ...(child(source, "sheetViews") ? { xlsx: data(child(source, "sheetViews")!) } : {}),
           gnumeric: viewAttributes, ...(attr(sheetView, "zoomScale") === undefined ? {} : { zoom: number(attr(sheetView, "zoomScale")) / 100 }) },
         ...(records.length ? { unsupportedRecords: records } : {}) });
     }

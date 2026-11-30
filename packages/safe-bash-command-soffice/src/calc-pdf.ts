@@ -16,6 +16,8 @@ import { serializeExpression, serializeReference } from "@poe-code/spreadsheet-e
 import { odfGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
 import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
 import { writePdf } from "safe-bash-command-ssconvert/codecs/pdf";
+import fontkit from "@pdf-lib/fontkit";
+import { calcFonts } from "./calc-fonts.js";
 
 function length(value: string | undefined, fallback: number): number {
   if (!value) return fallback;
@@ -129,7 +131,34 @@ export const calcPdf: Codec = {
       }
     }
     const sheets: Sheet[] = [];
-    for (const sheet of await xlsxConditionalSheets(book, context)) {
+    for (let sheet of await xlsxConditionalSheets(book, context)) {
+      if (sheet.view?.xlsxDefaultStyle) {
+        const defaultStyle = odfObject(sheet.view.xlsxDefaultStyle);
+        const style = cellPrintStyle({ gnumeric: node("Style", {}, odfChildren(defaultStyle?.gnumeric)
+          .filter(child => odfObject(child)?.name === "Font")) }, tick);
+        const bytes = await calcFonts.resolve({ family: style.family, bold: style.bold, italic: style.italic,
+          maxBytes: context.limits.inputBytes, signal: context.signal });
+        if (!bytes) throw new Error("Calc default font unavailable");
+        tick(bytes.length);
+        const font = fontkit.create(bytes);
+        // Calc converts character widths with the default font's widest digit,
+        // rounded to twips, rather than Gnumeric's fixed seven-pixel digit.
+        let digitWidth = 0;
+        for (const digit of "0123456789") {
+          tick();
+          digitWidth = Math.max(digitWidth, Math.round(font.glyphForCodePoint(digit.codePointAt(0)!).advanceWidth * style.size / font.unitsPerEm * 20) / 20);
+        }
+        const format = odfAttributes(sheet.view.xlsxFormat);
+        const defaultWidth = Number(format.defaultColWidth), baseWidth = Number(format.baseColWidth);
+        const defaultColumnWidth = defaultWidth > 0 ? defaultWidth * digitWidth
+          : baseWidth > 0 ? baseWidth * digitWidth + 5 * 72 / 96 : 8.5 * digitWidth;
+        sheet = { ...sheet, view: { ...sheet.view, defaultColumnWidth: Math.round(defaultColumnWidth * 20) / 20 },
+          columns: (sheet.columns ?? []).map(column => {
+            tick();
+            const width = column.style?.xlsxWidth;
+            return typeof width === "number" ? { ...column, sizePoints: Math.round(width * digitWidth * 20) / 20 } : column;
+          }) };
+      }
       if (!sheet.view?.odf) {
         // Calc skips unused tabs, but blank cells can still carry printable ink.
         // Keep drawings and print ranges even when the sheet has no cell values.

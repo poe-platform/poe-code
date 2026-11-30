@@ -36,7 +36,8 @@
     "parse5": "7.3.0",
     "@poe-code/office-xml": "*",
     "@poe-code/spreadsheet-format-xls": "*",
-    "safe-bash-command-ssconvert": "*"
+    "safe-bash-command-ssconvert": "*",
+    "@pdf-lib/fontkit": "1.1.1"
   },
   "devDependencies": {
     "@poe-code/pdf-ast": "*",

@@ -144,11 +144,17 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     if (typeof node.value === "number" && !Number.isFinite(node.value)) return node.value === Infinity ? ".inf" : node.value === -Infinity ? "-.inf" : ".nan";
     return Object.is(node.value, -0) ? "-0" : String(node.value);
   };
+  const root = candidate.node === candidate.document.doc.contents;
+  const document = candidate.document.doc;
+  const header = options.format === "yaml" && root
+    ? (document.commentBefore?.split("\n").map(line => `#${line}\n`).join("") ?? "")
+      + (options.preserveDocumentStart && document.directives?.docStart ? "---\n" : "")
+    : "";
   if (options.format === "yaml" && yaml.isScalar(candidate.node) && candidate.node.value === null && candidate.node.source === ""
     && (options.unwrap || !candidate.node.anchor && !candidate.node.tag)) {
-    return candidate.document.doc.directives?.docStart && candidate.node === candidate.document.doc.contents ? "---\n" : "\n";
+    return header + (root && document.comment ? document.comment.split("\n").map(line => `#${line}\n`).join("") : header ? "" : "\n");
   }
-  if (options.unwrap && yaml.isScalar(candidate.node)) return `${candidate.node.source ?? primitive(candidate.node)}\n`;
+  if (options.unwrap && yaml.isScalar(candidate.node)) return `${header}${candidate.node.source ?? primitive(candidate.node)}\n`;
   if (options.format === "json") {
     const write = async (current: Candidate, depth: number): Promise<void> => {
       { const t = work.tick(); if (t) await t; } work.depth(depth);

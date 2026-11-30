@@ -43,21 +43,27 @@ fn line_start<const UNICODE: bool>(source: &[u16], offset: usize) -> usize {
         .map_or(0, |i| i + 1)
 }
 pub fn scan(source: &[u16]) -> Result<Document, Error> {
-    scan_impl::<false>(source)
+    scan_impl::<false, false>(source)
 }
 
 /// Scan Go YAML input without changing configuration YAML semantics.
 pub fn scan_yq(source: &[u16]) -> Result<Document, Error> {
-    scan_impl::<true>(source)
+    scan_impl::<true, false>(source)
 }
 
-fn scan_impl<const UNICODE: bool>(source: &[u16]) -> Result<Document, Error> {
+/// Scan only the first Go YAML document, leaving subsequent documents unread.
+pub fn scan_yq_first(source: &[u16]) -> Result<Document, Error> {
+    scan_impl::<true, true>(source)
+}
+
+fn scan_impl<const UNICODE: bool, const FIRST: bool>(source: &[u16]) -> Result<Document, Error> {
     let mut parser = Parser::<_, UNICODE>::new(source.iter().copied());
     let mut nodes: Vec<Node> = vec![];
     let mut stack: Vec<usize> = vec![];
     let mut root = None;
     let mut documents = 0;
     let mut tag_units = 0usize;
+    let mut end = source.len();
     loop {
         let (event, mark) = parser.next_token().map_err(|e| Error {
             reason: e.info().into(),
@@ -68,6 +74,10 @@ fn scan_impl<const UNICODE: bool>(source: &[u16]) -> Result<Document, Error> {
         let start = mark.index().min(source.len());
         match event {
             Event::StreamEnd => break,
+            Event::DocumentEnd if FIRST => {
+                end = start;
+                break;
+            }
             Event::DocumentStart => {
                 documents += 1;
                 if documents > 1 {
@@ -205,6 +215,7 @@ fn scan_impl<const UNICODE: bool>(source: &[u16]) -> Result<Document, Error> {
             _ => {}
         }
     }
+    let source = &source[..end];
     let root = root.unwrap_or_else(|| {
         nodes.push(Node {
             kind: Kind::Scalar,

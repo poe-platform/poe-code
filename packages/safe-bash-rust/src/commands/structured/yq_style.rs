@@ -41,6 +41,9 @@ pub(super) struct Style {
     // Entry order preserves distinct YAML keys with the same JSON spelling.
     pub keys: Vec<Key>,
     pub line_comment: Option<String>,
+    pub document_header: String,
+    pub document_start: bool,
+    pub empty_document: bool,
 }
 
 impl Style {
@@ -299,6 +302,9 @@ impl Style {
             custom_tag,
             typed,
             line_comment,
+            document_header: String::new(),
+            document_start: false,
+            empty_document: false,
             children,
             bytes,
             scalar_text,

@@ -1355,7 +1355,11 @@ export class Evaluator {
         if (key?.kind !== "literal") throw new MikeError("bad expression, please check expression syntax");
         const text = this.work.context.env[String(key.value)] ?? "";
         if (name === "strenv") output.push(this.child(scalar(yaml, this.work, text), input));
-        else { if (!text) throw new MikeError(`value for env variable '${String(key.value)}' not provided in env()`); const docs = await decodeDocuments(text, "<env>", 0, "yaml", yaml, this.work); output.push(this.child(docs[0]!.doc.contents!, input)); }
+        else {
+          if (!text) throw new MikeError(`value for env variable '${String(key.value)}' not provided in env()`);
+          const [document] = await decodeDocuments(text, "<env>", 0, "yaml", yaml, this.work, undefined, true);
+          output.push({ ...this.child(document!.doc.contents!, input), document: { ...input.document, doc: document!.doc } });
+        }
         continue;
       }
       let result: unknown;

@@ -426,7 +426,7 @@ async function adaptQuotedIndent(text: string, filename: string, yaml: YamlModul
   return { text: chunks.join(""), insertions, failures };
 }
 
-export async function decodeDocuments(input: string | AsyncIterable<string>, filename: string, fileIndex: number, format: "yaml" | "json", yaml: YamlModule, work: NativeWork, onDocument?: (document: NativeDocument) => Promise<void>): Promise<NativeDocument[]> {
+export async function decodeDocuments(input: string | AsyncIterable<string>, filename: string, fileIndex: number, format: "yaml" | "json", yaml: YamlModule, work: NativeWork, onDocument?: (document: NativeDocument) => Promise<void>, firstOnly = false): Promise<NativeDocument[]> {
   if (format !== "json" && typeof input !== "string") throw new TypeError("YAML input must be text");
   let text = typeof input === "string" ? input : "";
   const documents: NativeDocument[] = [];
@@ -474,6 +474,7 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
       throw new MikeError(`bad file '${filename}': yaml: ${message}`);
     }
     work.document();
+    if (firstOnly && !doc.contents && !text.trim()) doc.comment = ` ${text}`;
     if (!doc.contents) { const empty = new yaml.Scalar(null); empty.source = ""; work.node(); doc.contents = empty; }
     await inspectNode(doc.contents, yaml, work, true);
     const source = sources.shift();
@@ -711,6 +712,9 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     if (item.type === "document") { hasDocument = true; sources.push({ token: item, prefix }); prefix = []; }
     else if (item.type === "comment" || item.type === "newline") prefix.push(item);
     for (const doc of composer.next(item)) await accept(doc as Document<Node>);
+    if (firstOnly && item.type === "document") {
+      for (const doc of composer.end(false, item.offset)) await accept(doc as Document<Node>);
+    }
   };
   for (let offset = 0; offset <= text.length; offset += 4096) {
     await work.tick(Math.min(4096, text.length - offset) + 1);
@@ -719,11 +723,11 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
       if (utf8ByteLength(lexeme) > work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
       { const t = work.tick(); if (t) await t; }
       work.depth(parser.stack.length);
-      for (const item of parser.next(lexeme)) await token(item);
+      for (const item of parser.next(lexeme)) { await token(item); if (firstOnly && documents.length) return documents; }
     }
     if (!incomplete) break;
   }
-  for (const item of parser.end()) await token(item);
+  for (const item of parser.end()) { await token(item); if (firstOnly && documents.length) return documents; }
   for (const doc of composer.end(documentCount === 0, text.length)) await accept(doc as Document<Node>, !hasDocument);
   return documents;
 }

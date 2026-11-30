@@ -5838,12 +5838,20 @@ fn cmd_yq(
         let mut yaml_docs = Vec::new();
         for (index, candidate) in candidates.iter().enumerate() {
             let v = &*candidate.value;
+            let style = style_at(index);
+            let header = style.map_or_else(String::new, |style| {
+                style.document_header.clone() + if style.document_start && !no_doc { "---\n" } else { "" }
+            });
+            if style.is_some_and(|style| style.empty_document) {
+                yaml_docs.push(if header.is_empty() { "\n".into() } else { header });
+                continue;
+            }
             if raw_output
                 && style_at(index).is_none_or(|style| style.alias.is_none())
                 && !matches!(v, JVal::Array(_) | JVal::Object(_))
             {
                 yaml_docs.push(format!(
-                    "{}\n",
+                    "{header}{}\n",
                     if let Some(text) = style_at(index).and_then(|style| {
                         style.typed.as_ref().map(|(_, text)| text)
                             .or_else(|| style.float.as_ref().map(|scalar| &scalar.text))
@@ -5875,7 +5883,7 @@ fn cmd_yq(
                 {
                     meta.head_comment.lines().map(|line| format!("# {line}\n")).collect()
                 } else { String::new() };
-                yaml_docs.push(head_comment + &jval_to_yaml(
+                yaml_docs.push(header + &head_comment + &jval_to_yaml(
                     v,
                     0,
                     yaml_indent,

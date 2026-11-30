@@ -1,0 +1,646 @@
+[
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": " "
+    },
+    "stdout": "#  \n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": " "
+    },
+    "stdout": " \n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# comment\n"
+    },
+    "stdout": "# comment\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# comment\n"
+    },
+    "stdout": "# comment\n\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "true"
+    },
+    "stdout": "true\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "true"
+    },
+    "stdout": "true\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "null"
+    },
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "null"
+    },
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "001"
+    },
+    "stdout": "001\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "001"
+    },
+    "stdout": "001\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "1.20"
+    },
+    "stdout": "1.20\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "1.20"
+    },
+    "stdout": "1.20\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "yes"
+    },
+    "stdout": "yes\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "yes"
+    },
+    "stdout": "yes\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[a, b]"
+    },
+    "stdout": "[a, b]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[a, b]"
+    },
+    "stdout": "[a, b]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "{a: 1}"
+    },
+    "stdout": "{a: 1}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "{a: 1}"
+    },
+    "stdout": "{a: 1}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "a: 1\nb: 2\n"
+    },
+    "stdout": "a: 1\nb: 2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "a: 1\nb: 2\n"
+    },
+    "stdout": "a: 1\nb: 2\n\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "---\n1\n---\n2\n"
+    },
+    "stdout": "---\n1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "---\n1\n---\n2\n"
+    },
+    "stdout": "---\n1\n---\n2\n\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "!!str 12"
+    },
+    "stdout": "12\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "!!str 12"
+    },
+    "stdout": "!!str 12\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "&a [1, 2]"
+    },
+    "stdout": "&a [1, 2]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "&a [1, 2]"
+    },
+    "stdout": "&a [1, 2]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "*missing"
+    },
+    "stdout": "",
+    "stderr": "Error: go-yaml load error in composer at L1.C1: unknown anchor 'missing' referenced\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "*missing"
+    },
+    "stdout": "*missing\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[broken"
+    },
+    "stdout": "",
+    "stderr": "Error: go-yaml load error in parser (while parsing a flow sequence) at L1.C1-L2.C1: did not find expected ',' or ']'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[broken"
+    },
+    "stdout": "[broken\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "hello\nworld"
+    },
+    "stdout": "hello world\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "hello\nworld"
+    },
+    "stdout": "hello\nworld\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "|\n  a\n  b\n"
+    },
+    "stdout": "a\nb\n\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "strenv(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "|\n  a\n  b\n"
+    },
+    "stdout": "|\n  a\n  b\n\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "1\n---\n[broken"
+    },
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "---\n1\n---\n*missing"
+    },
+    "stdout": "---\n1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[1, 2]\n---\n[broken"
+    },
+    "stdout": "[1, 2]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# comment\n---\n1\n"
+    },
+    "stdout": "# comment\n---\n1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "-o=json",
+      "-I=0",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "---\n[1, 2]\n---\n[broken"
+    },
+    "stdout": "[1,2]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .items"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "items: &a [1, 2]\ncopy: *a\n"
+    },
+    "stdout": "&a [1, 2]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "-o=json",
+      "-I=0",
+      "env(YQ_PARITY_VALUE) | .copy"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "items: &a [1, 2]\ncopy: *a\n"
+    },
+    "stdout": "[1,2]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | select(.)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "---\n[a, b]\n---\n[broken"
+    },
+    "stdout": "---\n[a, b]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "\"---\\n[broken\""
+    },
+    "stdout": "---\n[broken\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "|\n  ---\n  [broken\n"
+    },
+    "stdout": "---\n[broken\n\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .a"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "a: 001\n"
+    },
+    "stdout": "001\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "-o=json",
+      "-I=0",
+      "env(YQ_PARITY_VALUE) | .a"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "a: 001\n"
+    },
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .a"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "a: hello\n  world\n"
+    },
+    "stdout": "hello world\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "1\n...\n[broken"
+    },
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "-o=json",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# comment\n"
+    },
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) + env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "1\n---\n[broken"
+    },
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "-N",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "---\n1\n---\n[broken"
+    },
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "---\n"
+    },
+    "stdout": "---\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "--- 1\n---\n[broken"
+    },
+    "stdout": "---\n1\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

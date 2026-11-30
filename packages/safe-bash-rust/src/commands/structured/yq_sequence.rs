@@ -2220,6 +2220,160 @@ fn evaluate(
             emit,
         );
     }
+    if let Some(call) = expression.strip_prefix("env").map(str::trim)
+        && is_matching_outer_delim(call, '(', ')')
+    {
+        let argument = &call[1..call.len() - 1];
+        let name = argument.trim().trim_matches('"').trim_matches('\'');
+        let Some(text) = vars
+            .env
+            .get(name)
+            .filter(|_| crate::shell::is_exported_scalar(vars.env, name))
+        else {
+            return Err(format!("value for env variable '{name}' not provided in env()").into());
+        };
+        if text.len() > vars.max_value_bytes {
+            return Err(JqFault::Limit("maxMemoryBytes"));
+        }
+        vars.remaining_loop_iterations.set(
+            vars.remaining_loop_iterations
+                .get()
+                .checked_sub(text.len())
+                .ok_or(JqFault::Limit("maxSteps"))?,
+        );
+        let source: Vec<_> = text.encode_utf16().collect();
+        let document = config_mutations_rust::yaml::document::scan_yq_first(&source)
+            .map_err(|error| JqFault::from(format!("yaml: {}", error.reason)))?;
+        let text = String::from_utf16_lossy(&source[..document.nodes[document.root].end]);
+        fn decode(
+            id: usize,
+            doc: &config_mutations_rust::yaml::document::Document,
+            anchors: &mut BTreeMap<String, JVal>,
+            style: &mut Rc<super::yq_style::Style>,
+            remaining: &mut usize,
+            vars: &JqScope<'_>,
+        ) -> Result<JVal, JqFault> {
+            use config_mutations_rust::{value::Value, yaml::document::Kind};
+            vars.check_stack()?;
+            let node = &doc.nodes[id];
+            let text = String::from_utf16_lossy(&node.text);
+            let value = match node.kind {
+                Kind::Mapping => {
+                    let mut entries = Vec::new();
+                    for pair in node.children.as_chunks::<2>().0 {
+                        let key = String::from_utf16_lossy(&doc.nodes[pair[0]].text);
+                        let child = Rc::make_mut(style).children.entry(key.clone()).or_default();
+                        entries.push((key, decode(pair[1], doc, anchors, child, remaining, vars)?));
+                    }
+                    JVal::Object(entries)
+                }
+                Kind::Sequence => JVal::Array(
+                    node.children
+                        .iter()
+                        .enumerate()
+                        .map(|(index, id)| {
+                            let child = Rc::make_mut(style)
+                                .children
+                                .entry(index.to_string())
+                                .or_default();
+                            decode(*id, doc, anchors, child, remaining, vars)
+                        })
+                        .collect::<Result<_, _>>()?,
+                ),
+                Kind::Alias => anchors
+                    .get(&text)
+                    .cloned()
+                    .ok_or_else(|| JqFault::from("unknown alias".to_owned()))?,
+                Kind::Scalar => match &node.scalar {
+                    Some(Value::Null) => JVal::Null,
+                    Some(Value::Bool(value)) => JVal::Bool(*value),
+                    Some(Value::Number(number)) => {
+                        if text.parse::<i64>().is_ok() {
+                            Rc::make_mut(style).typed = Some(("!!int", text.clone()));
+                        }
+                        let value = super::parse_yaml_scalar(&text, &mut BTreeMap::new());
+                        if matches!(value, JVal::Number(_, _)) {
+                            value
+                        } else {
+                            JVal::Number(*number, None)
+                        }
+                    }
+                    _ if text.is_empty()
+                        && !node.quoted
+                        && node.block.is_none()
+                        && node.tag.is_none() =>
+                    {
+                        JVal::Null
+                    }
+                    _ => JVal::Str(text),
+                },
+            };
+            charge(&value, remaining)?;
+            if let Some(anchor) = &node.anchor {
+                anchors.insert(String::from_utf16_lossy(anchor), value.clone());
+            }
+            Ok(value)
+        }
+        let mut remaining = vars.max_value_bytes;
+        let mut style = super::yq_style::parse(&text).unwrap_or_default();
+        let value = decode(
+            document.root,
+            &document,
+            &mut BTreeMap::new(),
+            &mut style,
+            &mut remaining,
+            vars,
+        )?;
+        let presentation = Rc::make_mut(&mut style);
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with('#') {
+                presentation.document_header.push_str(trimmed);
+                presentation.document_header.push('\n');
+            } else if line.strip_prefix("---").is_some_and(|tail| tail.is_empty() || tail.starts_with([' ', '\t'])) {
+                presentation.document_start = true;
+                break;
+            } else if !trimmed.is_empty() {
+                break;
+            }
+        }
+        let node = &document.nodes[document.root];
+        presentation.empty_document = node.text.is_empty()
+            && node.block.is_none()
+            && node.tag.is_none()
+            && node.kind == config_mutations_rust::yaml::document::Kind::Scalar
+            && !node.quoted;
+        if presentation.empty_document
+            && presentation.document_header.is_empty()
+            && !text.is_empty()
+            && text.trim().is_empty()
+        {
+            presentation.document_header = format!("# {text}\n");
+        }
+        presentation.bytes = presentation
+            .bytes
+            .saturating_add(presentation.document_header.len());
+        if presentation.bytes > remaining {
+            return Err(JqFault::Limit("maxMemoryBytes"));
+        }
+        for input in inputs {
+            if emit(Candidate {
+                value: Rc::new(value.clone()),
+                source: None,
+                path: Vec::new(),
+                parsed_children: true,
+                style: Some(style.clone()),
+                scalar_text: None,
+                root: false,
+                ..input.clone()
+            })?
+            .is_break()
+            {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
     if expression == "." {
         for input in inputs {
             if emit(input.clone())?.is_break() {

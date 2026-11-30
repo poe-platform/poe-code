@@ -3062,7 +3062,9 @@ impl<'a> Calculation<'a> {
             .as_ref()
             .and_then(|_| statistics::excel_arguments(name));
         let excel_statistics = excel_statistical_arguments.is_some();
-        if excel_statistics && args.len() != excel_statistical_arguments?.0 {
+        if let Some((minimum, maximum)) = excel_statistical_arguments
+            && !(minimum..=maximum).contains(&args.len())
+        {
             return Some(Value::Error("#ERROR!"));
         }
         let statistical_arguments = inference_arguments
@@ -4669,6 +4671,9 @@ mod tests {
         for (formula, native, editable) in [
             ("IF()", "Err:511"),
             ("IF(1,2,3,4)", "Err:504"),
+            ("HYPGEOMDIST()", "Err:511"),
+            ("_xlfn.HYPGEOM.DIST(1,4,12,20)", "Err:511"),
+            ("_xlfn.HYPGEOM.DIST(1,4,12,20,1,0)", "Err:504"),
             ("TYPE()", "Err:511"),
             ("TYPE(1,2)", "Err:508"),
             ("ISERROR()", "Err:511"),
@@ -4716,6 +4721,7 @@ mod tests {
         .into_iter()
         .map(|(formula, native)| (formula, native, "#ERROR!"))
         .chain([
+            ("_xlfn.HYPGEOM.DIST(5,4,12,20,1)", "Err:502", "#NUM!"),
             ("ROW(3)", "Err:504", "#VALUE!"),
             (r#"COLUMN("C")"#, "Err:504", "#VALUE!"),
         ]) {

@@ -4,6 +4,160 @@
 use super::{Spreadsheet, Value};
 const LIMIT: usize = 20_000_000;
 
+// IronCalc f9366200 statistical/test_fn_hyp_geom_dist.rs (LICENSE.IronCalc),
+// extended with recoverability, aliases, skipped branches and persisted edits.
+#[test]
+fn hypergeometric_errors_are_typed_and_catchable_after_reopening() {
+    let cases = [
+        ("HYPGEOM.DIST()", "#ERROR!"),
+        ("HYPGEOM.DIST(1,4,12,20)", "#ERROR!"),
+        ("HYPGEOM.DIST(1,4,12,20,TRUE,FALSE)", "#ERROR!"),
+        ("HYPGEOMDIST(1,4,12)", "#ERROR!"),
+        ("HYPGEOMDIST(1,4,12,20,TRUE,FALSE)", "#ERROR!"),
+        ("HYPGEOM.DIST(1/0,4,12,20)", "#ERROR!"),
+        ("HYPGEOM.DIST(5,4,12,20,TRUE)", "#NUM!"),
+        ("HYPGEOM.DIST(1,4,25,20,TRUE)", "#NUM!"),
+        ("HYPGEOM.DIST(1,25,12,20,TRUE)", "#NUM!"),
+        ("HYPGEOMDIST(5,4,12,20)", "#NUM!"),
+        ("HYPGEOM.DIST(1,4,12,20,#N/A)", "#N/A"),
+        ("HYPGEOM.DIST(1/0,4,12,20,TRUE)", "#DIV/0!"),
+        (r#"HYPGEOM.DIST("bad",4,12,20,TRUE)"#, "#VALUE!"),
+    ];
+    let values: Vec<_> = cases
+        .iter()
+        .map(|(formula, _)| {
+            [
+                format!("={formula}"),
+                format!("=IFERROR({formula},42)"),
+                format!("=ISERROR({formula})"),
+                format!("=IF(FALSE,{formula},7)"),
+            ]
+        })
+        .collect();
+    let edits: Vec<_> = values
+        .iter()
+        .enumerate()
+        .flat_map(|(row, values)| {
+            values
+                .iter()
+                .enumerate()
+                .map(move |(col, value)| (0, row, col, value.as_str()))
+        })
+        .collect();
+    let mut book = Spreadsheet::new();
+    book.edit(&edits, LIMIT).unwrap();
+    for mut restored in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        restored.edit(&[(0, 0, 5, "Recalculate")], LIMIT).unwrap();
+        for (row, (formula, error)) in cases.iter().enumerate() {
+            for (col, expected) in [*error, "42", "TRUE", "7"].iter().enumerate() {
+                assert_eq!(
+                    restored.display(0, row, col, LIMIT).unwrap(),
+                    *expected,
+                    "{formula}, {col}"
+                );
+            }
+        }
+        restored
+            .edit(
+                &[(0, 0, 0, "=ROUND(HYPGEOM.DIST(1,4,12,20,TRUE),9)")],
+                LIMIT,
+            )
+            .unwrap();
+        assert_eq!(restored.display(0, 0, 0, LIMIT).unwrap(), "0.153147575");
+    }
+}
+
+#[test]
+fn hypergeometric_retains_mass_cumulative_alias_and_array_calculations() {
+    let cases = [
+        ("=ROUND(HYPGEOMDIST(1,4,12,20),9)", "0.13869969"),
+        ("=ROUND(HYPGEOMDIST(1,4,12,20,TRUE),9)", "0.153147575"),
+        ("=ROUND(HYPGEOM.DIST(1,4,12,20,FALSE),9)", "0.13869969"),
+        ("=ROUND(HYPGEOM.DIST(1,4,12,20,TRUE),9)", "0.153147575"),
+        (
+            r#"=ROUND(HYPGEOM.DIST("1","4","12","20","TRUE"),9)"#,
+            "0.153147575",
+        ),
+        (
+            "=ROUND(SUM(HYPGEOM.DIST({0;1;2;3;4},4,12,20,FALSE)),9)",
+            "1",
+        ),
+    ];
+    let mut book = Spreadsheet::new();
+    let edits: Vec<_> = cases
+        .iter()
+        .enumerate()
+        .map(|(r, (f, _))| (0, r, 0, *f))
+        .collect();
+    book.edit(&edits, LIMIT).unwrap();
+    assert_eq!(book.input(0, 0, 0), cases[0].0);
+    let bytes = book.export_xlsx(LIMIT).unwrap();
+    let mut archive = crate::commands::structured::read_office_archive(&bytes);
+    let sheet = std::str::from_utf8(&archive["xl/worksheets/sheet1.xml"]).unwrap();
+    assert!(sheet.contains("_xlfn.HYPGEOM.DIST(1,4,12,20,0)"), "{sheet}");
+    // Reopen using standard SpreadsheetML, without the internal formula cache.
+    for bytes in archive.values_mut() {
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            *bytes = text
+                .replace("ssc:openformula=", "ssc:ignored=")
+                .into_bytes();
+        }
+    }
+    let entries: Vec<_> = archive
+        .iter()
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+        .collect();
+    let standard = office_package_rust::write_zip_stored(&entries);
+    for mut restored in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&standard, LIMIT).unwrap(),
+        book,
+    ] {
+        restored.edit(&[(0, 0, 5, "Recalculate")], LIMIT).unwrap();
+        for (row, (formula, expected)) in cases.iter().enumerate() {
+            assert_eq!(
+                restored.display(0, row, 0, LIMIT).unwrap(),
+                *expected,
+                "{formula}"
+            );
+        }
+    }
+}
+
+#[test]
+fn hypergeometric_legacy_input_completes_without_changing_its_probability() {
+    let mut book = Spreadsheet::new();
+    for (input, expected, exported) in [
+        (
+            "=HYPGEOMDIST(1,4,12,20",
+            0.1386996904024768,
+            "HYPGEOMDIST(1,4,12,20)",
+        ),
+        (
+            "=HYPGEOMDIST(1,4,12,20,TRUE",
+            0.15314757481940144,
+            "_xlfn.HYPGEOM.DIST(1,4,12,20,TRUE)",
+        ),
+    ] {
+        book.edit(&[(0, 0, 0, input)], LIMIT).unwrap();
+        assert_eq!(book.input(0, 0, 0), format!("{input})"));
+        let Some(Value::Number(value)) = book.cell(0, 0, 0).and_then(|cell| cell.value.clone())
+        else {
+            panic!("{}", book.display(0, 0, 0, LIMIT).unwrap());
+        };
+        assert!((value - expected).abs() < 1e-14);
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        let archive = crate::commands::structured::read_office_archive(&bytes);
+        let sheet = std::str::from_utf8(&archive["xl/worksheets/sheet1.xml"]).unwrap();
+        assert!(sheet.contains(&format!(">{exported}</f>")), "{sheet}");
+    }
+}
+
 #[test]
 fn combinatorial_values_include_repetition_and_zero_selections() {
     let mut book = Spreadsheet::new();

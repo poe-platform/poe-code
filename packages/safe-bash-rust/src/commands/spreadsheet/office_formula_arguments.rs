@@ -260,6 +260,7 @@ pub(in crate::commands) fn rewrite<'a>(
                 _ => &name,
             };
             let rule = match canonical {
+                "HYPGEOMDIST" if syntax == Syntax::Editor => Rule::Hypergeometric,
                 _ if matches!(syntax, Syntax::Editor | Syntax::EditorDisplay) => Rule::None,
                 "WEEKNUM"
                     if matches!(syntax, Syntax::Xlsx | Syntax::XlsxImport | Syntax::XlsxCode) =>
@@ -283,6 +284,12 @@ pub(in crate::commands) fn rewrite<'a>(
             };
             let export_name = if syntax == Syntax::Editor {
                 match name.as_str() {
+                    // An incomplete legacy call may be closed by the editor
+                    // afterward. Keep its four-argument Excel spelling until
+                    // the closing parenthesis adds the modern default below.
+                    "HYPGEOMDIST" if argument_count(&source[i..], in_array, work)? == 4 => {
+                        Some("HYPGEOMDIST")
+                    }
                     "FLOOR" => Some("FLOOR"),
                     "CEILING" | "ECMA.CEILING" => Some("CEILING"),
                     "SKEW.P" => Some("_xlfn.SKEW.P"),

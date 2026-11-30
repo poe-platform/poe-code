@@ -26,6 +26,8 @@ pub(super) fn excel_arguments(name: &str) -> Option<(usize, usize)> {
     let count = match name {
         "FACT" => 1,
         "COMBIN" | "COMBINA" | "PERMUT" | "PERMUTATIONA" => 2,
+        "HYPGEOMDIST" => return Some((4, 5)),
+        "HYPGEOM.DIST" => 5,
         "NORMDIST" | "NORM.DIST" | "LOGNORM.DIST" | "GAMMADIST" | "GAMMA.DIST" => 4,
         "GAMMAINV" | "GAMMA.INV" | "POISSON" | "POISSON.DIST" => 3,
         "NORMINV" | "NORM.INV" | "LOGNORMDIST" | "LOGINV" | "LOGNORM.INV" | "STANDARDIZE" => 3,
@@ -124,6 +126,7 @@ pub(super) fn calculate(
                         "NORMDIST" | "NORM.DIST" | "LOGNORM.DIST" | "GAMMADIST" | "GAMMA.DIST"
                     )
                     || index == 2 && matches!(name, "POISSON" | "POISSON.DIST")
+                    || index == 4 && matches!(name, "HYPGEOMDIST" | "HYPGEOM.DIST")
                     || index == 1 && name == "NORM.S.DIST";
                 if excel
                     && !cumulative
@@ -149,6 +152,12 @@ pub(super) fn calculate(
         name,
         "FACT" | "COMBIN" | "COMBINA" | "PERMUT" | "PERMUTATIONA" | "HYPGEOMDIST" | "HYPGEOM.DIST"
     ) {
+        if excel && matches!(name, "HYPGEOMDIST" | "HYPGEOM.DIST") {
+            return Some(match combinatorial::calculate(name, numbers, work)? {
+                Value::Error("Err:502") => Value::Error("#NUM!"),
+                value => value,
+            });
+        }
         if excel {
             return combinatorial::excel(name, numbers[0], numbers[1], work);
         }

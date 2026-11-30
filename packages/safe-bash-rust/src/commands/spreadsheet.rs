@@ -59,7 +59,7 @@ mod xlsx_import;
 #[path = "spreadsheet/office_xlsx_references.rs"]
 mod xlsx_references;
 pub use xlsx_references::{
-    GridReference, GridReferenceKind, map_grid_references, map_sheet_references, parse_cell_ranges,
+    GridReference, GridReferenceKind, map_grid_references, map_sheet_references, move_formula_references, parse_cell_ranges,
 };
 #[path = "spreadsheet/office_xlsx_string.rs"]
 mod xlsx_string;
@@ -708,3 +708,7 @@ mod editor_join_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_sortn_tests.rs"]
 mod editor_sortn_tests;
+
+#[cfg(test)]
+#[path = "spreadsheet/move_references_tests.rs"]
+mod move_references_tests;

@@ -316,6 +316,9 @@ pub enum GridReferenceKind {
 }
 #[derive(Clone, Copy, Debug)]
 pub struct GridReference {
+    /// UTF-8 byte offsets in the original formula, including any sheet qualifier.
+    pub span: [usize; 2],
+    pub absolute: [bool; 4],
     pub kind: GridReferenceKind,
     pub sheets: [usize; 2],
     /// A missing endpoint used to fall back to the first sheet. Report this
@@ -351,8 +354,8 @@ pub fn parse_cell_ranges(
             .checked_sub(names + 128)
             .ok_or("Cell ranges exceed their limit")?;
         let (end, area) =
-            if let Some((end, _, sheet, rows, first, last)) = whole_axis(source, sheets) {
-                if sheet.unwrap_or(scope) != scope {
+            if let Some((end, _, sheet, rows, first, last)) = whole_axis(source, sheets, false) {
+                if sheet.unwrap_or([Some(scope); 2]) != [Some(scope); 2] {
                     return Err(INVALID.into());
                 }
                 (
@@ -402,17 +405,32 @@ pub fn parse_cell_ranges(
 /// Unchanged references retain their original spelling and absolute markers.
 /// Unresolved endpoint ranges are reported but always retain their source text.
 pub fn map_grid_references(
-    mut source: &str,
+    source: &str,
     sheets: &[String],
     scope: usize,
     work: &mut usize,
     mut visit: impl FnMut(GridReference, &mut usize) -> Result<Option<[usize; 4]>, String>,
 ) -> Result<String, String> {
+    map_grid_references_in_scope(source, sheets, scope, None, work, |reference, work| {
+        Ok(visit(reference, work)?.map(|area| (reference.sheets, area)))
+    })
+}
+
+fn map_grid_references_in_scope(
+    mut source: &str,
+    sheets: &[String],
+    scope: usize,
+    destination_scope: Option<usize>,
+    work: &mut usize,
+    mut visit: impl FnMut(GridReference, &mut usize) -> Result<Option<([usize; 2], [usize; 4])>, String>,
+) -> Result<String, String> {
     const LIMIT: &str = "Formula references exceed their work limit";
-    if scope >= sheets.len() {
+    let next_scope = destination_scope.unwrap_or(scope);
+    if scope >= sheets.len() || next_scope >= sheets.len() {
         return Err("Unknown formula worksheet".into());
     }
     *work = work.checked_sub(source.len()).ok_or(LIMIT)?;
+    let source_length = source.len();
     let mut output = String::new();
     while let Some(first) = source.chars().next() {
         *work = work.checked_sub(1).ok_or(LIMIT)?;
@@ -420,16 +438,29 @@ pub fn map_grid_references(
         let mut rewritten = None;
         if let Some(length) = opaque_token(source) {
             end = length;
-        } else if let Some((length, prefix, target, rows, a, b)) = whole_axis(source, sheets) {
+        } else if let Some((length, prefix, target, rows, a, b)) =
+            whole_axis(source, sheets, destination_scope.is_some())
+        {
             end = length;
             let reference = GridReference {
+                span: [
+                    source_length - source.len(),
+                    source_length - source.len() + end,
+                ],
+                absolute: if rows {
+                    [a.1, false, b.1, false]
+                } else {
+                    [false, a.1, false, b.1]
+                },
                 kind: if rows {
                     GridReferenceKind::Rows
                 } else {
                     GridReferenceKind::Columns
                 },
-                sheets: [target.unwrap_or(scope); 2],
-                unresolved: false,
+                sheets: target
+                    .unwrap_or([Some(scope); 2])
+                    .map(|s| s.unwrap_or(scope)),
+                unresolved: target.is_some_and(|s| s.contains(&None)),
                 area: if rows {
                     [a.0, 0, b.0, 16_383]
                 } else {
@@ -437,9 +468,17 @@ pub fn map_grid_references(
                 },
             };
             match visit(reference, work)? {
+                _ if reference.unresolved => {}
                 None => rewritten = Some("#REF!".into()),
-                Some(area) if area != reference.area => {
+                Some((targets, area))
+                    if area != reference.area
+                        || targets != reference.sheets
+                        || scope != next_scope && prefix == 0 =>
+                {
                     validate_area(area)?;
+                    if targets[0] != targets[1] || targets[0] >= sheets.len() {
+                        return Err("Invalid whole-axis reference worksheet".into());
+                    }
                     let (left, right) = if rows {
                         (area[0], area[2])
                     } else {
@@ -456,9 +495,17 @@ pub fn map_grid_references(
                             }
                         )
                     };
+                    let qualifier =
+                        if targets == reference.sheets && (prefix > 0 || scope == next_scope) {
+                            source[..prefix].to_owned()
+                        } else if targets == [next_scope; 2] && prefix == 0 {
+                            String::new()
+                        } else {
+                            format!("{}!", quote_sheet(&sheets[targets[0]]))
+                        };
                     rewritten = Some(format!(
                         "{}{}:{}",
-                        &source[..prefix],
+                        qualifier,
                         render(left, a.1),
                         render(right, b.1)
                     ));
@@ -471,6 +518,16 @@ pub fn map_grid_references(
                 let a = parsed.first.sheet.unwrap_or(scope);
                 let b = parsed.last.sheet.unwrap_or(a);
                 let reference = GridReference {
+                    span: [
+                        source_length - source.len(),
+                        source_length - source.len() + end,
+                    ],
+                    absolute: [
+                        parsed.first.row.1,
+                        parsed.first.column.1,
+                        parsed.last.row.1,
+                        parsed.last.column.1,
+                    ],
                     kind: if parsed.range {
                         GridReferenceKind::Range
                     } else {
@@ -488,17 +545,31 @@ pub fn map_grid_references(
                 match visit(reference, work)? {
                     _ if parsed.missing_sheet => {}
                     None => rewritten = Some("#REF!".into()),
-                    Some(area) if area != reference.area => {
+                    Some((targets, area))
+                        if area != reference.area
+                            || targets != reference.sheets
+                            || scope != next_scope && parsed.first.sheet.is_none() =>
+                    {
                         validate_area(area)?;
+                        if targets.iter().any(|&target| target >= sheets.len()) {
+                            return Err("Invalid formula reference worksheet".into());
+                        }
                         parsed.first.row.0 = area[0];
                         parsed.first.column.0 = area[1];
                         parsed.last.row.0 = area[2];
                         parsed.last.column.0 = area[3];
+                        if destination_scope.is_some() {
+                            let qualified = parsed.first.sheet.is_some()
+                                || targets[0] != next_scope
+                                || targets[0] != targets[1];
+                            parsed.first.sheet = qualified.then_some(targets[0]);
+                            parsed.last.sheet = qualified.then_some(targets[1]);
+                        }
                         rewritten = Some(
                             parsed
                                 .render(
                                     sheets.iter(),
-                                    (scope, scope),
+                                    (next_scope, next_scope),
                                     (0, 0),
                                     false,
                                     Syntax::Editor,
@@ -511,6 +582,15 @@ pub fn map_grid_references(
             }
         } else if let Some((_, length)) = label(source) {
             end = length;
+            // Consume an entire unknown sheet span. Otherwise its second
+            // sheet could be mistaken for an independent qualified reference.
+            if destination_scope.is_some()
+                && source[end..].starts_with(':')
+                && let Some((_, length)) = label(&source[end + 1..])
+                && source[end + 1 + length..].starts_with('!')
+            {
+                end += 1 + length;
+            }
             // Unknown sheet-qualified names/axes must never become local refs.
             if source[end..].starts_with('!') {
                 end += 1;
@@ -532,6 +612,87 @@ pub fn map_grid_references(
         source = &source[end..];
     }
     Ok(output)
+}
+
+/// Rewrite the references affected by a cut/move, including absolute references.
+/// A formula moved to another worksheet keeps references to cells left behind
+/// on its original worksheet. Contained source references follow the source;
+/// overwritten destination references become #REF!. Partial rectangles retain
+/// their written extent, matching Univer's handleMoveRange rules. The caller
+/// preserves named and structured bindings before moving a formula's scope.
+pub fn move_formula_references(
+    source: &str,
+    sheets: &[String],
+    scope: (usize, usize),
+    from: (usize, [usize; 4]),
+    to: (usize, [usize; 2]),
+    work: &mut usize,
+) -> Result<String, String> {
+    let (from_sheet, from_area) = from;
+    let (to_sheet, [row, column]) = to;
+    if from_sheet >= sheets.len()
+        || to_sheet >= sheets.len()
+        || from_area[0] > from_area[2]
+        || from_area[1] > from_area[3]
+    {
+        return Err("Invalid cell move source".into());
+    }
+    validate_area(from_area)?;
+    let bottom = row
+        .checked_add(from_area[2] - from_area[0])
+        .ok_or("Cell move exceeds the worksheet")?;
+    let right = column
+        .checked_add(from_area[3] - from_area[1])
+        .ok_or("Cell move exceeds the worksheet")?;
+    let to_area = [row, column, bottom, right];
+    validate_area(to_area)?;
+    let contains = |outer: [usize; 4], inner: [usize; 4]| {
+        outer[0] <= inner[0].min(inner[2])
+            && outer[1] <= inner[1].min(inner[3])
+            && outer[2] >= inner[0].max(inner[2])
+            && outer[3] >= inner[1].max(inner[3])
+    };
+    map_grid_references_in_scope(
+        source,
+        sheets,
+        scope.0,
+        Some(scope.1),
+        work,
+        |reference, _| {
+            let original = Some((reference.sheets, reference.area));
+            if reference.unresolved || from_sheet == to_sheet && from_area == to_area {
+                return Ok(original);
+            }
+            let [a, b] = reference.sheets;
+            let moved = contains(from_area, reference.area);
+            let overwritten = contains(to_area, reference.area);
+            if a != b {
+                let span = a.min(b)..=a.max(b);
+                if moved && span.contains(&from_sheet) || overwritten && span.contains(&to_sheet) {
+                    return Err(
+                        "Moving cells through a 3D formula reference is not supported yet".into(),
+                    );
+                }
+                return Ok(original);
+            }
+            // Source wins in an overlapping move: each original cell is moved once.
+            if a == from_sheet && moved {
+                let mut area = reference.area;
+                for i in [0, 2] {
+                    area[i] = row + area[i] - from_area[0];
+                }
+                for i in [1, 3] {
+                    area[i] = column + area[i] - from_area[1];
+                }
+                return Ok(Some(([to_sheet; 2], area)));
+            }
+            Ok(if a == to_sheet && overwritten {
+                None
+            } else {
+                original
+            })
+        },
+    )
 }
 fn validate_area(area: [usize; 4]) -> Result<(), String> {
     if area[0] >= 1_048_576 || area[2] >= 1_048_576 || area[1] >= 16_384 || area[3] >= 16_384 {
@@ -606,22 +767,48 @@ fn edit_reference(source: &str, sheets: &[String]) -> Option<Reference> {
 fn whole_axis(
     source: &str,
     sheets: &[String],
+    sheet_spans: bool,
 ) -> Option<(
     usize,
     usize,
-    Option<usize>,
+    Option<[Option<usize>; 2]>,
     bool,
     (usize, bool),
     (usize, bool),
 )> {
     let (first, mut end) = label(source)?;
-    let (prefix, target, first) = if source[end..].starts_with('!') {
-        let target = sheet(first, sheets.iter())?;
+    let span = if sheet_spans && source[end..].starts_with(':') {
+        label(&source[end + 1..]).filter(|(_, length)| source[end + 1 + length..].starts_with('!'))
+    } else {
+        None
+    };
+    let (prefix, target, first) = if source[end..].starts_with('!') || span.is_some() {
+        let targets = if let Some((last, length)) = span {
+            end += 1 + length;
+            [sheet(first, sheets.iter()), sheet(last, sheets.iter())]
+        } else if sheet_spans
+            && let Some(raw) = first.strip_prefix('\'').and_then(|s| s.strip_suffix('\''))
+            && let Some((a, b)) = raw.split_once(':')
+        {
+            // Excel quotes both endpoint names together, escaping apostrophes.
+            [
+                sheet(&format!("'{}'", a), sheets.iter()),
+                sheet(&format!("'{}'", b), sheets.iter()),
+            ]
+        } else {
+            [sheet(first, sheets.iter()); 2]
+        };
+        // Persisted grid bindings use the original grammar. Only move
+        // rewriting recognizes whole-axis sheet spans and unresolved axes;
+        // changing the binding grammar would need a document migration.
+        if !sheet_spans && targets.contains(&None) {
+            return None;
+        }
         end += 1;
         let prefix = end;
         let (first, count) = label(&source[end..])?;
         end += count;
-        (prefix, Some(target), first)
+        (prefix, Some(targets), first)
     } else {
         (0, None, first)
     };

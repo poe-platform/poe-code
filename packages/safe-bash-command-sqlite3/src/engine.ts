@@ -2998,6 +2998,7 @@ export class SqliteDatabase {
           positionalParams,
           new Map()
         );
+        res.columns = yield* this.derivedColumnNames(res.columns);
         const metadata = this.resultMetadata.get(res);
         const columns: ColumnDef[] = res.columns.map((c, index) => {
           const affinity = columnAffinity(metadata?.columns[index]?.type ?? "");
@@ -6813,9 +6814,32 @@ export class SqliteDatabase {
     return { rows: currentRows, schema };
   }
 
+  private *derivedColumnNames(columns: string[]): SqlSteps<string[]> {
+    const usedNames = new Set<string>();
+    return yield* stepMap(columns, function* (column, index) {
+      let name = column.toLowerCase() === "true" || column.toLowerCase() === "false" ? `column${index + 1}` : column;
+      if (usedNames.has(name.toLowerCase())) {
+        let end = name.length;
+        while (end > 0 && name[end - 1]! >= "0" && name[end - 1]! <= "9") {
+          yield;
+          end -= 1;
+        }
+        const base = name[end - 1] === ":" ? name.slice(0, end - 1) : name;
+        let suffix = 1;
+        do {
+          yield;
+          name = `${base}:${suffix++}`;
+        } while (usedNames.has(name.toLowerCase()));
+      }
+      usedNames.add(name.toLowerCase());
+      return name;
+    }, this);
+  }
+
   private *bindQuerySource(result: QueryResultSet, alias: string, columns: string[]): SqlSteps<{
     alias: string; columns: string[]; rows: Record<string, SqlValue>[]; table: SourceMetadata;
   }> {
+    columns = yield* this.derivedColumnNames(columns);
     const metadata = this.resultMetadata.get(result);
     const table: SourceMetadata = { columns: columns.map((name, index) => ({
       name, type: metadata?.columns[index]?.type ?? "", collate: metadata?.columns[index]?.collate
@@ -6904,27 +6928,7 @@ export class SqliteDatabase {
         columns: [],
         rows: []
       };
-      // A derived table needs unique names before its positional values become row keys.
-      const usedNames = new Set<string>();
-      const columns = yield* stepMap(res.columns, function* (column) {
-        let name = column;
-        if (usedNames.has(name.toLowerCase())) {
-          let end = name.length;
-          while (end > 0 && name[end - 1]! >= "0" && name[end - 1]! <= "9") {
-            yield;
-            end -= 1;
-          }
-          const base = name[end - 1] === ":" ? name.slice(0, end - 1) : name;
-          let suffix = 1;
-          do {
-            yield;
-            name = `${base}:${suffix++}`;
-          } while (usedNames.has(name.toLowerCase()));
-        }
-        usedNames.add(name.toLowerCase());
-        return name;
-      }, this);
-      return yield* this.bindQuerySource(res, alias, columns);
+      return yield* this.bindQuerySource(res, alias, res.columns);
     }
 
     let idx = 0;

@@ -27921,6 +27921,29 @@ fn exec_sql_delete(
     Ok(String::new())
 }
 
+fn sql_derived_column_names(mut columns: Vec<String>) -> Vec<String> {
+    let mut used = BTreeSet::new();
+    for (index, name) in columns.iter_mut().enumerate() {
+        if name.eq_ignore_ascii_case("true") || name.eq_ignore_ascii_case("false") {
+            *name = format!("column{}", index + 1);
+        }
+        if used.contains(&name.to_ascii_lowercase()) {
+            let base = name.trim_end_matches(|c: char| c.is_ascii_digit());
+            let base = base.strip_suffix(':').unwrap_or(name).to_string();
+            let mut suffix = 1;
+            loop {
+                *name = format!("{base}:{suffix}");
+                if !used.contains(&name.to_ascii_lowercase()) {
+                    break;
+                }
+                suffix += 1;
+            }
+        }
+        used.insert(name.to_ascii_lowercase());
+    }
+    columns
+}
+
 fn resolve_sql_from_table(
     from_clause: &str,
     tables: &SqlDatabase,
@@ -28011,6 +28034,7 @@ fn resolve_sql_from_table(
                 .map_or(alias, |(_, name)| name.trim())
                 .trim_matches('"')
                 .trim_matches('`');
+            let cols = sql_derived_column_names(cols);
             let column_labels = cols.clone();
             let cols = cols
                 .into_iter()
@@ -28446,11 +28470,11 @@ fn resolve_sql_from_table(
         }
         let result = result?;
         SqlTable {
-            columns: if columns.is_empty() {
+            columns: sql_derived_column_names(if columns.is_empty() {
                 result.columns
             } else {
                 columns
-            },
+            }),
             rows: result.rows,
             metadata: result.metadata,
             imported_csv: false,

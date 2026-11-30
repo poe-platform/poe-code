@@ -148,6 +148,7 @@ pub(super) fn resolve(
                 }
                 result.columns = columns.clone();
             }
+            result.columns = sql_derived_column_names(result.columns);
             let mut frontier = result.rows.clone();
             for iteration in 0..=256 {
                 if !tables.preparing && frontier.is_empty() {
@@ -194,5 +195,6 @@ pub(super) fn resolve(
         }
         result.columns = columns.clone();
     }
+    result.columns = sql_derived_column_names(result.columns);
     Ok(Some(result))
 }

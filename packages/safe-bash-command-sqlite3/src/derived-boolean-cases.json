@@ -1,0 +1,227 @@
+[
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "SELECT 7 AS true,8 AS false"
+    ],
+    "input": "",
+    "stdout": "true|false\n7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "SELECT * FROM (SELECT 7 AS true,8 AS false)"
+    ],
+    "input": "",
+    "stdout": "column1|column2\n7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "WITH t(true,false) AS (VALUES(7,8)) SELECT * FROM t"
+    ],
+    "input": "",
+    "stdout": "column1|column2\n7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "WITH t AS (SELECT 7 AS true,8 AS false) SELECT true,false,column1,column2 FROM t"
+    ],
+    "input": "",
+    "stdout": "true|false|column1|column2\n1|0|7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "SELECT * FROM (SELECT 7 AS \"TrUe\",8 AS [FALSE],9 AS ordinary)"
+    ],
+    "input": "",
+    "stdout": "column1|column2|ordinary\n7|8|9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE VIEW v AS SELECT 7 AS true,8 AS false; SELECT * FROM v"
+    ],
+    "input": "",
+    "stdout": "column1|column2\n7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE VIEW v(\"true\",`false`,ordinary) AS VALUES(7,8,9); SELECT * FROM v"
+    ],
+    "input": "",
+    "stdout": "column1|column2|ordinary\n7|8|9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE VIEW v AS SELECT 7 AS true,8 AS false; PRAGMA table_info(v)"
+    ],
+    "input": "",
+    "stdout": "cid|name|type|notnull|dflt_value|pk\n0|column1||0||0\n1|column2||0||0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(true,false,ordinary); INSERT INTO t VALUES(7,8,9); SELECT true,false,t.true,t.false,ordinary FROM t"
+    ],
+    "input": "",
+    "stdout": "true|false|true|false|ordinary\n7|8|7|8|9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(true,false); INSERT INTO t VALUES(7,8); SELECT * FROM (SELECT * FROM t)"
+    ],
+    "input": "",
+    "stdout": "column1|column2\n7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "SELECT * FROM (SELECT 7 AS true,8 AS column1,9 AS TRUE)"
+    ],
+    "input": "",
+    "stdout": "column1|column1:1|column3\n7|8|9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "WITH RECURSIVE t(true,n) AS (VALUES(7,1) UNION ALL SELECT column1+1,n+1 FROM t WHERE n<2) SELECT * FROM t"
+    ],
+    "input": "",
+    "stdout": "column1|n\n7|1\n8|2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t AS SELECT 7 AS true,8 AS false; SELECT * FROM t"
+    ],
+    "input": "",
+    "stdout": "column1|column2\n7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "SELECT t.column1,t.column2,t.ordinary FROM (SELECT 7 AS true,8 AS false,9 AS ordinary) t"
+    ],
+    "input": "",
+    "stdout": "column1|column2|ordinary\n7|8|9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "WITH t(\"TRUE\",[false]) AS (VALUES(7,8)) SELECT \"true\",\"false\",t.column1,t.column2 FROM t"
+    ],
+    "input": "",
+    "stdout": "true|false|7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE VIEW v(true,false) AS VALUES(7,8); SELECT true,false,v.column1,v.column2 FROM v"
+    ],
+    "input": "",
+    "stdout": "true|false|column1|column2\n1|0|7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT t.true FROM (SELECT 7 AS true) t"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "no such column:",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT t.\"false\" FROM (SELECT 8 AS \"false\") t"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "no such column:",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      ":memory:",
+      "WITH t(true) AS (VALUES(7)) SELECT t.true FROM t"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "no such column:",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE VIEW t(true) AS VALUES(7); SELECT t.true FROM t"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "no such column:",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT t.true FROM (SELECT 7 AS true WHERE 0) t"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "no such column:",
+    "exitCode": 1
+  }
+]

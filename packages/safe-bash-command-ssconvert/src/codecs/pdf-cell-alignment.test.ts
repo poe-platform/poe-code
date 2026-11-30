@@ -438,3 +438,14 @@ it("wraps bordered rotated Fill instead of painting one overflowing line", async
   const {runs} = await pdfText(await writePdf(input, [], context));
   expect(runs.length).toBeGreaterThan(1);
 });
+
+it.each(["General", "0.0000000000", "0.00* "])("honors ASCII numeric signs throughout %s PDF layout", async format => {
+  const original = await fixture("GNM_HALIGN_CENTER", 12, 180);
+  const book = {...original, sheets: original.sheets.map(sheet => ({...sheet,
+    cells: sheet.cells.filter(cell => cell.value.kind === "number").map(cell => ({...cell, format}))}))};
+  const ascii = await pdfText(await writePdf(book, [], context, {unicodeMinus: false}));
+  const unicode = await pdfText(await writePdf(book, [], context));
+  expect(ascii.runs[0]!.text).toContain("-12.5");
+  expect(ascii.runs[0]!.text).not.toContain("−");
+  expect(unicode.runs[0]!.text).toContain("−12.5");
+});

@@ -175,7 +175,7 @@ export async function pdfExportOptions(options: readonly string[], context: Capa
   return options;
 }
 export async function writePdf(book: Workbook, options: readonly string[], context: CapabilityContext,
-  rendering?: { readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean }): Promise<Uint8Array> {
+  rendering?: { readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean }): Promise<Uint8Array> {
   let printDisplayScale = 72 / 96;
   const settings = optionsFor(book, options, context);
   const formatting = context.formatting ?? createFormattingCapability();
@@ -279,7 +279,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         return width;
       };
       value = await formatting.format({kind: "number", value: cellBox.generalNumber}, "General", context,
-        {unicodeMinus: true, generalLayout: {width: available, measure}});
+        {unicodeMinus: rendering?.unicodeMinus ?? true, generalLayout: {width: available, measure}});
     }
     if (cellBox?.style.alignment === "fill" && cellBox.fillString && value.includes("\n")) {
       value = fillPrintNewlines(value, shaper.shape(metrics, value).direction === "rtl", tick);
@@ -552,7 +552,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       if (cellBox.numberFormat && shapedLines.length === 1) {
         const {value: number, pattern, dateSystem} = cellBox.numberFormat;
         value = await formatting.format({kind: "number", value: number}, pattern, context,
-          {dateSystem, unicodeMinus: true, fillLayout: {width: wrapWidth, measure: text => shapeLine(normalizeFontText(text, supported, tick)).width}});
+          {dateSystem, unicodeMinus: rendering?.unicodeMinus ?? true, fillLayout: {width: wrapWidth, measure: text => shapeLine(normalizeFontText(text, supported, tick)).width}});
         shapedLines[0] = normalizeFontText(value, supported, tick);
       }
       if (cellBox.formattedNumber && !shrink && !rotation && !fill && !wraps && shapedLines.some(line => shapeLine(line).width > wrapWidth)) {
@@ -1216,7 +1216,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           const generalNumber = !formula && cell.value.kind === "number" && (cell.format === undefined || cell.format === "General") &&
             (context.formatting !== undefined || cell.displayedText === undefined) ? cell.value.value : undefined;
           const value = generalNumber !== undefined ? String(generalNumber) : formula ?? (cell.displayedText !== undefined && !cell.style && !context.formatting ? cell.displayedText :
-            await formatting.format(cell.value, cell.format ?? "General", context, {dateSystem: book.dateSystem ?? "1900", unicodeMinus: cell.value.kind === "number"}));
+            await formatting.format(cell.value, cell.format ?? "General", context, {dateSystem: book.dateSystem ?? "1900", unicodeMinus: cell.value.kind === "number" && (rendering?.unicodeMinus ?? true)}));
           tick();
           const alignment = style.alignment === "fill" || style.alignment === "justify" ? "left" : style.alignment === "distributed" ? "center" : style.alignment === "general" ? formula ? "left" : cell.value.kind === "number" ? "right" :
             cell.value.kind === "boolean" || cell.value.kind === "error" ? "center" : "left" : style.alignment;

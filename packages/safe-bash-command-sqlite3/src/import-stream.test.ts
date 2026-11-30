@@ -25,6 +25,23 @@ async function importFile(content: string, script: string[], options: Sqlite3Com
   return { code: result.exitCode, stdout, stderr };
 }
 
+for (const priorRowid of [0, 42]) {
+  test(`WITHOUT ROWID import preserves last_insert_rowid ${priorRowid}`, async () => {
+    const script = [
+      'CREATE TABLE prior(id INTEGER PRIMARY KEY);',
+      ...(priorRowid ? [`INSERT INTO prior VALUES(${priorRowid});`] : []),
+      'CREATE TABLE t(id INTEGER PRIMARY KEY, x) WITHOUT ROWID;',
+      '.import --csv /input t',
+      'SELECT last_insert_rowid(), count(*) FROM t;'
+    ];
+    const content = '10,1\n20,2\n';
+    const expected = `${priorRowid}|2\n`;
+    assert.deepEqual(await importFile(content, script), {code: 0, stdout: expected, stderr: ''});
+    assert.equal(evalSyncSqlite3(new TextEncoder().encode(script.join('\n')), [':memory:'],
+      () => new TextEncoder().encode(content)), expected);
+  });
+}
+
 for (const existing of [false, true]) {
   test(`empty import ${existing ? "preserves an existing table" : "fails without creating a table"}`, async () => {
     const script = [

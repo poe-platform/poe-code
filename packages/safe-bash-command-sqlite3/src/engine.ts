@@ -2735,7 +2735,7 @@ export class SqliteDatabase {
         tbl.rows.push(candidate);
         tbl.nextRowId = rowid + 1;
         if (rowid > tbl.maxAutoInc) tbl.maxAutoInc = rowid;
-        this.lastInsertRowid = rowid;
+        if (!tbl.withoutRowId) this.lastInsertRowid = rowid;
         this.lastChanges = 1;
         this.totalChanges++;
         return true;
@@ -4841,7 +4841,7 @@ export class SqliteDatabase {
       if (rowid > tbl.maxAutoInc) {
         tbl.maxAutoInc = rowid;
       }
-      this.lastInsertRowid = rowid;
+      if (!tbl.withoutRowId) this.lastInsertRowid = rowid;
       insertedCount += 1;
       affectedRows.push(candidate);
       yield* this.fireTriggers(tbl, "AFTER", "INSERT", undefined, candidate.data);

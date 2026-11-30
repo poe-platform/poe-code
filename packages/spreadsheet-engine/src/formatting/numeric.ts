@@ -18,6 +18,22 @@ export function scanFormat(pattern: string, host: FormatHost): readonly FormatTo
   return tokens;
 }
 
+/** Calc fixed formatting uses corrected ROUND before decimal digit conversion. */
+function roundedForDisplay(value: number, decimals: number): number {
+  if (Number.isInteger(value)) return value;
+  if (decimals === 0) return Math.round(value);
+  const factor = 10 ** decimals, scaled = value * factor;
+  if (!Number.isFinite(scaled) || scaled >= 2 ** 52) return value;
+  let halfway = scaled + .5;
+  // rtl_math_RoundingMode_Corrected uses approxFloor: 15 significant digits
+  // below 2^41, excluding values with at most 11 fractional binary bits.
+  if (halfway <= 2 ** 41 && !Number.isInteger(halfway * 2048)) {
+    const precision = 10 ** (14 - Math.floor(Math.log10(halfway)));
+    halfway = Math.round(halfway * precision) / precision;
+  }
+  return Math.floor(halfway) / factor;
+}
+
 /** Fill digit placeholders from right to left, retaining embedded literals. */
 export function numericFormat(value: number, pattern: string, host: FormatHost, exactFixed?: string): CellValue {
   const tokens = scanFormat(pattern, host);
@@ -44,7 +60,11 @@ export function numericFormat(value: number, pattern: string, host: FormatHost, 
   if (!Number.isFinite(amount)) return error("#VALUE!");
   // GOffice's OP_NUM_PRINTF_F precision operand is one unsigned byte.
   // Placeholder emission still retains the complete requested width.
-  const fixed = exactFixed ?? fixedNumber(Math.abs(amount), fraction.length % 256, false), parts = fixed.split(".");
+  const precision = fraction.length % 256;
+  // Calc fixed formats agree with corrected ROUND; scientific formats supply
+  // their decimal mantissa directly and must not take this arithmetic path.
+  const fixed = exactFixed ?? fixedNumber(host.rounding === "decimal" ? roundedForDisplay(Math.abs(amount), precision) : Math.abs(amount), precision, false, 0, host.rounding);
+  const parts = fixed.split(".");
   let integer = parts[0]!;
   if (integer === "0" && decimal >= 0 && !whole.some(index => tokens[index]!.text === "0")) integer = "";
   const replacements = new Map<number, string>();

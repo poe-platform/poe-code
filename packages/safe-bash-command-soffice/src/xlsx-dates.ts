@@ -24,6 +24,7 @@ export function xlsxDisplayText(raw: string, format: string | number | undefined
   if (!raw.trim() || !Number.isFinite(Number(raw))) return raw;
   if (!pattern || pattern.toLowerCase() === "general") return xlsxGeneralNumber(Number(raw));
   const host: FormatHost = {
+    rounding: "decimal",
     book: { dateSystem: date1904 ? "1904" : "1900" },
     context: {
       signal: new AbortController().signal, environment: { env: {}, locale: "C", timezone: "UTC" },

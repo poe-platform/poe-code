@@ -20,7 +20,7 @@ export const standardCsvFormatting: FormattingCapability = {
 /** Calc CSV uses textual signs and fraction spacing, not GOffice display layout. */
 export const displayedCsvFormatting: FormattingCapability = {
   async format(value, pattern, context, options) {
-    return createFormattingCapability().format(value, pattern, context, { ...options, unicodeMinus: false, displayLayout: false });
+    return createFormattingCapability("decimal").format(value, pattern, context, { ...options, unicodeMinus: false, displayLayout: false });
   }
 };
 
@@ -84,7 +84,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
   const csv = starCalcCsvOptions(filterOptions);
   const engine = createEngine({ formats: [odsFormat, xlsxFormat, xlsFormat, csvFormat],
     codecs: target === "pdf" ? [calcPdf] : [],
-    ...(target === "pdf" ? { fonts: (await import("./calc-fonts.js")).calcFonts,
+    ...(target === "pdf" ? { formatting: createFormattingCapability("decimal"), fonts: (await import("./calc-fonts.js")).calcFonts,
       formulas: { async recalculate(book, context) {
         // Imported Calc caches use their source dialect and date epoch. Only
         // calculate missing results; even supported functions can differ.

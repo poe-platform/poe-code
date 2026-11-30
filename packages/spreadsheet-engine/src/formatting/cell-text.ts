@@ -31,16 +31,16 @@ function formatHost(context: CapabilityContext, options: FormatOptions): FormatH
     } };
 }
 
-/** Stateless, explicit-locale GOffice string formatter; unlimited width unless requested. */
-export function createFormattingCapability(): FormattingCapability {
+/** Explicit-locale formatter; Calc decimal rounding is opt-in, GOffice is the default. */
+export function createFormattingCapability(rounding?: "decimal"): FormattingCapability {
   return Object.freeze({ async format(value: CellValue, pattern: string, context: CapabilityContext, options: FormatOptions = {}) {
     context.signal.throwIfAborted();
     admitPattern(pattern, context);
-    const host = formatHost(context, options);
+    const host = { ...formatHost(context, options), ...(rounding ? { rounding } : {}) };
     const result = formatText(value, pattern, host);
     let text = result.kind === "error" && options.unicodeMinus ? "" : localizedValueText(result, formattingLocale(context.environment.locale));
     if (value.kind === "number" && pattern === "General" && options.generalLayout)
-      text = formatGeneralNumber(value.value, text, options.generalLayout.width, options.generalLayout.measure, context.environment.locale, host.tick, options.unicodeMinus ?? false);
+      text = formatGeneralNumber(value.value, text, options.generalLayout.width, options.generalLayout.measure, context.environment.locale, host.tick, options.unicodeMinus ?? false, rounding);
     return checkedText(text, context);
   } });
 }

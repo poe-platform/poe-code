@@ -11,6 +11,7 @@ export interface FormatHost {
   readonly context: CapabilityContext;
   readonly unicodeMinus?: boolean;
   readonly displayLayout?: boolean;
+  readonly rounding?: "decimal";
   readonly locale?: FormattingLocaleProfile;
   tick(): void;
 }
@@ -46,15 +47,34 @@ export function precisionAsDisplayed(value: number, format: string, host: Format
     ? places - Math.floor(Math.log10(Math.abs(value))) : places + 2 * percent - 3 * scaling;
   return Number(fixedNumber(value, decimals, false));
 }
-export function fixedNumber(value: number, decimals: number, grouping: boolean, decimalShift = 0): string {
+// Calc rounds the shortest decimal representation once, retaining 15 significant
+// digits (and exact safe integers). Decimal shifts avoid binary scaling noise in
+// scientific notation; the GOffice/printf path below remains binary64-exact.
+function decimalFixedNumber(value: number, decimals: number, decimalShift: number): string {
+  const [coefficient, exponent] = Math.abs(value).toString().split("e");
+  const [whole, fraction = ""] = coefficient!.split(".");
+  const digits = BigInt(whole! + fraction).toString();
+  const power = Number(exponent ?? 0) - fraction.length;
+  const significant = Number.isSafeInteger(value) && decimalShift === 0 ? digits.length : 15;
+  const discard = Math.max(0, digits.length - significant, -power - decimals - decimalShift);
+  const divisor = 10n ** BigInt(discard);
+  const integer = (BigInt(digits) + divisor / 2n) / divisor;
+  const count = Math.max(0, decimals);
+  const zeros = power + discard + decimalShift + count;
+  const scaled = integer === 0n ? "0" : integer.toString() + "0".repeat(zeros);
+  const text = scaled.padStart(count + 1, "0");
+  return count ? text.slice(0, -count) + "." + text.slice(-count) : text;
+}
+
+export function fixedNumber(value: number, decimals: number, grouping: boolean, decimalShift = 0, rounding?: "decimal"): string {
   // Decimal printf rounds the binary64 input once. Pre-rounding with a
   // multiplication loses which side of a decimal halfway point it occupies.
-  const number = decimals < 0 ? rounded(value, decimals) : value;
+  const number = decimals < 0 && rounding !== "decimal" ? rounded(value, decimals) : value;
   const count = Math.max(0, decimals);
   // JS toFixed caps at 100. For longer precision, round the exact binary64
   // rational once rather than padding a value already rounded to 100 places.
-  let text = Math.abs(number).toFixed(Math.min(count, 100));
-  if (count > 100 || decimalShift !== 0) {
+  let text = rounding === "decimal" ? decimalFixedNumber(number, decimals, decimalShift) : Math.abs(number).toFixed(Math.min(count, 100));
+  if (rounding !== "decimal" && (count > 100 || decimalShift !== 0)) {
     const view = new DataView(new ArrayBuffer(8));
     view.setFloat64(0, Math.abs(number));
     const bits = view.getBigUint64(0), exponent = Number((bits >> 52n) & 2047n);
@@ -163,10 +183,10 @@ function fractionScientificFormat(value: number, pattern: string, host: FormatHo
       scaled = Number(mantissa) * 10 ** (Number(power) - exponent);
     }
     if (!Number.isFinite(scaled)) unsupported("TEXT scientific subnormal boundary");
-    let exact = fixedNumber(value, decimals % 256, false, -exponent);
+    let exact = fixedNumber(value, decimals % 256, false, -exponent, host.rounding);
     if (exact.split(".")[0]!.replace("-", "").length > width) {
       exponent += width; scaled /= 10 ** width;
-      exact = fixedNumber(value, decimals % 256, false, -exponent);
+      exact = fixedNumber(value, decimals % 256, false, -exponent, host.rounding);
     }
     const formatted = numericFormat(scaled, mantissa, host, exact.startsWith("-") ? exact.slice(1) : exact);
     if (formatted.kind !== "string") return formatted;

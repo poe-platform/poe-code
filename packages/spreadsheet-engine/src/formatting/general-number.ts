@@ -4,7 +4,7 @@ import {formattingLocale} from "./locale.js";
 
 /** Native General precision selection, measured in the caller's font units. */
 export function formatGeneralNumber(value: number, initial: string, width: number,
-  measure: (text: string) => number, locale: string, tick: () => void, unicodeMinus = true): string {
+  measure: (text: string) => number, locale: string, tick: () => void, unicodeMinus = true, rounding?: "decimal"): string {
   const decimal = formattingLocale(locale).decimal;
   const localize = (text: string) => text.split("-").join(unicodeMinus ? "−" : "-").split(".").join(decimal);
   const fits = (text: string) => {tick(); return measure(text) <= width;};
@@ -19,7 +19,7 @@ export function formatGeneralNumber(value: number, initial: string, width: numbe
   const capacity = Math.trunc((width - (value <= -0.5 ? signWidth : 0)) / minDigit);
   const maxDigits = Math.min(16, capacity);
   const fixed = (precision: number) => {
-    let text = fixedNumber(value, precision, false);
+    let text = fixedNumber(value, precision, false, 0, rounding);
     if (text.includes(".")) {
       while (text.endsWith("0")) text = text.slice(0, -1);
       if (text.endsWith(".")) text = text.slice(0, -1);
@@ -33,7 +33,7 @@ export function formatGeneralNumber(value: number, initial: string, width: numbe
       if (Number.isInteger(value) || wholeDigits === maxDigits) return whole;
       const integerDigits = absolute >= 10 ? 1 + Math.floor(Math.log10(absolute)) : 1;
       let precision = Math.max(0, maxDigits - integerDigits);
-      if (capacity > 16 && Number(fixedNumber(value, precision, false)) !== value) precision++;
+      if (capacity > 16 && Number(fixedNumber(value, precision, false, 0, rounding)) !== value) precision++;
       for (; precision >= 0; precision--) {
         const candidate = fixed(precision);
         if (fits(candidate)) return candidate;
@@ -43,12 +43,16 @@ export function formatGeneralNumber(value: number, initial: string, width: numbe
   }
   const scientific = (precision: number, trim: boolean) => {
     const [mantissa, power] = value.toExponential(precision).split("e");
-    let text = mantissa!;
+    let exponent = Number(power);
+    let text = rounding === "decimal" ? fixedNumber(value, precision, false, -exponent, rounding) : mantissa!;
+    if (rounding === "decimal" && Math.abs(Number(text)) >= 10) {
+      exponent++;
+      text = fixedNumber(value, precision, false, -exponent, rounding);
+    }
     if (trim && text.includes(".")) {
       while (text.endsWith("0")) {text = text.slice(0, -1); precision--;}
       if (text.endsWith(".")) text = text.slice(0, -1);
     }
-    const exponent = Number(power);
     return {text: localize(`${text}E${exponent < 0 ? "-" : "+"}${String(Math.abs(exponent)).padStart(2, "0")}`), precision};
   };
   let precision = Math.trunc((width - (value < 0 ? signWidth : 0) -

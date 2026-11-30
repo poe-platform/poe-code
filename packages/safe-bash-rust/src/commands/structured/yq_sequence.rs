@@ -132,7 +132,7 @@ impl Candidate {
             None,
             Vec::new(),
             None,
-            style.as_ref().is_some_and(|style| style.tagged.get()),
+            self.style.as_ref().is_some_and(|style| style.tagged.get()),
         );
         let mut items = items.clone();
         items.push((*right.value).clone());
@@ -633,7 +633,7 @@ impl Candidate {
                     Some((if alias { "" } else { "!!map" }, String::new())),
                     Vec::new(),
                     None,
-                    style.tagged.get(),
+                    false,
                 ),
                 parsed_children: false,
                 scalar_text: None,
@@ -676,7 +676,7 @@ impl Candidate {
                 style.typed.clone(),
                 Vec::new(),
                 None,
-                tagged,
+                style.tagged.get(),
             )
         } else {
             self.style.clone()

@@ -39,7 +39,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     expect(wildcard.stdout).toContain(`png:pHYs=${phys}\n`);
   });
 
-  it.each(["absent", "length", "zero", "crc", "unit"])(`does not invent properties for %s chunks (${mode})`, async variant => {
+  it.each(["absent", "length", "zero", "crc", "unit"])(`reports source properties for %s chunks (${mode})`, async variant => {
     const gamma = makeChunk("gAMA", Buffer.from(variant === "length" ? "0000b1" : variant === "zero" ? "00000000" : "0000b18f", "hex"));
     const phys = makeChunk("pHYs", Uint8Array.of(0, 0, 11, 18, 0, 0, 11, 18, variant === "unit" ? 2 : 1).subarray(0, variant === "length" ? 8 : 9));
     if (variant === "zero") phys.set(makeChunk("pHYs", Uint8Array.of(0, 0, 0, 0, 0, 0, 11, 18, 1)));
@@ -48,11 +48,16 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     const result = await identify(input, "%[png:*]");
     expect(result.exitCode).toBe(0);
     expect(result.stdout).not.toContain("png:gAMA=");
-    expect(result.stdout).not.toContain("png:pHYs=");
+    // Native ImageMagick exposes valid pHYs bytes even with zero density or unknown units.
+    const physical = variant === "zero" ? "x_res=0, y_res=2834, units=1"
+      : variant === "unit" ? "x_res=2834, y_res=2834, units=2" : "";
+    if (physical) expect(result.stdout).toContain(`png:pHYs=${physical}\n`);
+    else expect(result.stdout).not.toContain("png:pHYs=");
     const explicit = await identify(input, "%[png:gAMA]|%[png:pHYs]");
-    expect(explicit.stdout).toBe("|");
+    expect(explicit.stdout).toBe(`|${physical}`);
     expect(explicit.stderr).toContain("unknown image property '%[png:gAMA]'");
-    expect(explicit.stderr).toContain("unknown image property '%[png:pHYs]'");
+    if (physical) expect(explicit.stderr).not.toContain("unknown image property '%[png:pHYs]'");
+    else expect(explicit.stderr).toContain("unknown image property '%[png:pHYs]'");
   });
 }
 

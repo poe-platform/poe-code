@@ -32,3 +32,34 @@ it("adjusts transformed strokes consistently across raster windows and preserves
     expect(image.data[(image.width + x) * 4]).toBe(x >= 1 && x < 21 ? 0 : 255);
   }
 });
+
+// Native Poppler 26.08 shape-mode samples: device alignment is unchanged,
+// and opacity is truncated to an 8-bit value without a minimum-opacity floor.
+it.each([0, .05, .1, .125, .2, .25, .5, .75, .95])("shades independent fractional strokes at offset %s", offset => {
+  for (const scale of [1, 2]) {
+    const page = PdfDocument.create().addPage([32, 32]);
+    const position = 8 + offset;
+    page.setRawContentStream(`0 G .06 w 1 J 2 ${32 - position} m 14 ${32 - position} l S ${position} 2 m ${position} 14 l S`);
+    const bitmap = page.renderToBitmap({ scale, thinLineMode: "shape" });
+    const at = Math.round((position - .03) * scale);
+    const expected = 255 - Math.floor(.06 * scale * 255);
+    expect(bitmap.data[(at * bitmap.width + 4 * scale) * 4]).toBe(expected);
+    expect(bitmap.data[(24 * scale * bitmap.width + at) * 4]).toBe(expected);
+    for (const neighbor of [at - 1, at + 1]) {
+      expect(bitmap.data[(neighbor * bitmap.width + 4 * scale) * 4]).toBe(255);
+      expect(bitmap.data[(24 * scale * bitmap.width + neighbor) * 4]).toBe(255);
+    }
+  }
+});
+
+it.each([
+  ["2 0 0 .5 0 0", "1 47.5 m 15 47.5 l", 8, 8, 204],
+  ["2 0 0 .5 0 0", "4.125 4 m 4.125 60 l", 8, 16, 204],
+  ["0 1 -1 0 32 0", "2 8.25 m 28 8.25 l", 24, 16, 255],
+  ["-1 0 0 1 32 0", "2 23.75 m 28 23.75 l", 8, 8, 255],
+] as const)("matches transformed shape opacity under %s", (matrix, line, x, y, expected) => {
+  const page = PdfDocument.create().addPage([32, 32]);
+  page.setRawContentStream(`${matrix} cm 0 G .1 w ${line} S`);
+  const bitmap = page.renderToBitmap({ scale: 1, thinLineMode: "shape" });
+  expect(bitmap.data[(y * bitmap.width + x) * 4]).toBe(expected);
+});

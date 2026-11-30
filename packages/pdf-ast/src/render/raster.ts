@@ -952,7 +952,8 @@ function *fillEdgesScanline4x4Steps(
   blendMode?: string,
   clipMask?: Uint8Array,
   groupAlpha?: Float32Array,
-  thinStrokeWidths?: readonly [number, number]
+  thinStrokeWidths?: readonly [number, number],
+  thinLineShape?: number
 ): Generator<void, void, void> {
   edges = yield* cacheSmallEdgesSteps(edges);
   if (thinStrokeWidths) {
@@ -972,7 +973,8 @@ function *fillEdgesScanline4x4Steps(
         if (!a) { yield; continue; }
         if (++comparisons % 16384 === 0) yield;
         const position = horizontal ? a.y0 : a.x0;
-        if (Math.abs(value - position) >= 1e-7 ||
+        if (Math.abs(value - position) > strokeWidth + 1e-7 ||
+            (thinLineShape === undefined && Math.abs(value - position) >= 1e-7) ||
             Math.abs(position - (horizontal ? a.y1 : a.x1)) > 1e-7) continue;
         const start = horizontal ? a.x0 : a.y0, end = horizontal ? a.x1 : a.y1;
         for (const b of outline) {
@@ -987,7 +989,12 @@ function *fillEdgesScanline4x4Steps(
           // Poppler keeps at least one device pixel between opposing stroke
           // edges, including the inner/outer contours of a closed border.
           const lower = Math.min(position, other), upper = Math.max(position, other);
-          aligned = position < other ? Math.round(lower) : Math.max(Math.round(lower) + 1, Math.round(upper));
+          if (value < lower - 1e-7 || value > upper + 1e-7) continue;
+          const adjustedLower = Math.round(lower), adjustedUpper = Math.max(adjustedLower + 1, Math.round(upper));
+          // Keep round-cap vertices inside the adjusted stroke bounds too.
+          aligned = thinLineShape === undefined
+            ? position < other ? adjustedLower : adjustedUpper
+            : adjustedLower + (value - lower) / (upper - lower) * (adjustedUpper - adjustedLower);
           break search;
         }
       }
@@ -1008,13 +1015,24 @@ function *fillEdgesScanline4x4Steps(
   let work = 0;
   let minY = Infinity;
   let maxY = -Infinity;
+  let minX = Infinity, maxX = -Infinity;
   for (const e of edges) {
     if (!e) { yield; continue; }
     if (++work % 16384 === 0) yield;
+    if (thinLineShape !== undefined) {
+      minX = Math.min(minX, e.x0, e.x1);
+      maxX = Math.max(maxX, e.x0, e.x1);
+    }
     if (e.y0 < minY) minY = e.y0;
     if (e.y1 < minY) minY = e.y1;
     if (e.y0 > maxY) maxY = e.y0;
     if (e.y1 > maxY) maxY = e.y1;
+  }
+  // Splash applies shape opacity only when the complete adjusted outline
+  // occupies one device row or column, never separately to compound subpaths.
+  if (antialias && thinLineShape !== undefined &&
+      (Math.floor(minX) === Math.ceil(maxX) - 1 || Math.floor(minY) === Math.ceil(maxY) - 1)) {
+    alpha *= thinLineShape;
   }
   const clipMinX = clipScreen ? Math.max(0, Math.floor(clipScreen[0])) : 0;
   const clipMinY = clipScreen ? Math.max(0, Math.floor(clipScreen[1])) : 0;
@@ -1420,17 +1438,21 @@ function *renderDisplayListLayerSteps(
         (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (original.kind === "glyph" ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha));
       }
       if (path.strokeColor) {
-        const rawSw = path.strokeWidth * scale * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[0], path.strokeMatrix[1]) : 1);
-        const strokeAlpha = options.thinLineMode === "shape" && rawSw < 1
-          ? (path.strokeAlpha ?? 1) * Math.max(0.25, rawSw) : path.strokeAlpha ?? 1;
-        const edges = strokeEdges(strokeContourPoints(path, displayList.height, scale, originX, originY, offsetX, offsetY, images, options.thinLineMode));
+        const strokeAlpha = path.strokeAlpha ?? 1;
+        const strokeMode = options.thinLineMode === "shape" ? "none" : options.thinLineMode;
+        const edges = strokeEdges(strokeContourPoints(path, displayList.height, scale, originX, originY, offsetX, offsetY, images, strokeMode));
         const clipScreen: [number, number, number, number] | undefined = path.clipRect
           ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
         (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, options.cairoSolidColors ? cairoColor(path.strokeColor) : path.strokeColor, strokeAlpha, "nonzero", clipScreen,
           original.kind === "glyph" ? aaTxt : aaVec, path.blendMode, clipMask, groupAlpha,
-          original.kind === "path" && path.strokeWidth > 0 && options.thinLineMode === "none"
+          original.kind === "path" && path.strokeWidth > 0 && strokeMode === "none"
             ? [path.strokeWidth * scale * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[0], path.strokeMatrix[2]) : 1),
               path.strokeWidth * scale * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[1], path.strokeMatrix[3]) : 1)]
+            : undefined,
+          // Splash uses the signed device x component, including under
+          // rotation/reflection, and truncates opacity to eight bits.
+          options.thinLineMode === "shape" && path.strokeWidth > 0
+            ? Math.max(0, Math.min(255, Math.trunc(path.strokeWidth * scale * (path.strokeMatrix?.[0] ?? 1) * 255))) / 255
             : undefined));
       }
     } else if (operation.kind === "image") {

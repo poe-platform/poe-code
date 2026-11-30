@@ -1,4 +1,4 @@
-import { logicalTextOrder, type LogicalColumn, type LogicalOrderReply } from "./logical-text-order.js";
+import { numericTextPart, logicalTextOrder, type LogicalOrderReply } from "./logical-text-order.js";
 import { continuesTextFlow } from "./text-flow.js";
 import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
 import { textDirection, sameTextLine, textWordBreak, PdfTextGlyphOrder, mergeBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
@@ -185,18 +185,15 @@ export function extractPageFromDisplayList(
   }
 
   if (!type3 && options.mode === "logical" && lines.length > 2) {
-    const columns: LogicalColumn[] = [], assignments: { region: number; column: number }[] = [], regions: boolean[] = [];
+    const assignments: number[] = [];
     const program = logicalTextOrder(lines.length); let reply: LogicalOrderReply;
     for (let step = program.next(); !step.done; step = program.next(reply)) {
       const request = step.value; reply = undefined;
-      if (request.kind === "line") { const line = lines[request.index]!; reply = { bbox: line.bbox, baseline: line.baselineY, fontSize: line.words[0]?.fontSize ?? 12 }; }
-      else if (request.kind === "read") reply = [...columns[request.index]!];
-      else if (request.kind === "write") columns[request.index] = request.column;
-      else if (request.kind === "assign") assignments[request.index] = request;
-      else regions[request.index] = request.connected;
+      if (request.kind === "line") { const line = lines[request.index]!; reply = { bbox: line.bbox, baseline: line.baselineY, numeric: numericTextPart(line.text), fontSize: line.words[0]?.fontSize ?? 12 }; }
+      else assignments[request.index] = request.region;
     }
-    const ordered = lines.map((line, index) => ({ line, ...assignments[index]! }));
-    ordered.sort((a, b) => a.region - b.region || (regions[a.region] ? a.column - b.column || b.line.baselineY - a.line.baselineY : 0));
+    const ordered = lines.map((line, index) => ({ line, region: assignments[index]! }));
+    ordered.sort((a, b) => a.region - b.region);
     lines.splice(0, lines.length, ...ordered.map(item => item.line));
   }
 

@@ -34,6 +34,22 @@ for (const retained of [false, true]) {
     expect(await extract(glyphs)).toBe(left.join("\n") + "\n\n" + middle.join("\n") + "\n\nEUR 10\nEUR 11\nEUR 12");
   });
 
+  it(`keeps numeric sidebar cells out of continuous prose (retained=${retained})`, async () => {
+    const glyphs: PdfPlacedGlyph[] = [];
+    const left = ["Left first", "Left second", "Left third"];
+    const middle = ["Middle first", "Middle second", "Middle third"];
+    for (let row = 0; row < 3; row++) glyphs.push(
+      glyph(left[row]!, 27, 480 - row * 14, 280),
+      glyph(middle[row]!, 335, 480 - row * 14, 280),
+      glyph(`${10 + row}`, 700, 480 - row * 14, 20),
+      glyph(`${20 + row}`, 800, 480 - row * 14, 20),
+    );
+    const output = await extract(glyphs);
+    expect(output).toContain(left.join("\n"));
+    expect(output).toContain(middle.join("\n"));
+    expect(output.indexOf("10")).toBeGreaterThan(output.indexOf("Middle third"));
+  });
+
   it(`keeps inset table headings and wide sidebar text out of prose (retained=${retained})`, async () => {
     const glyphs: PdfPlacedGlyph[] = [];
     const left = ["Left first", "Left second", "Left third", "Left fourth"];
@@ -65,6 +81,18 @@ for (const retained of [false, true]) {
     const glyphs = [glyph("Title", 250, 750, 80), glyph("Left first", 72, 720, 80),
       glyph("Right first", 330, 720, 80), glyph("Left second", 72, 706, 80), glyph("Right second", 330, 706, 80)];
     expect(await extract(glyphs, 612)).toBe("Title\nLeft first\nLeft second\n\nRight first\nRight second");
+  });
+
+  it(`keeps compact result tables in row order (retained=${retained})`, async () => {
+    const rows = [["Region", "LL Events", "Fraction"], ["No Cuts", "1413", "0.058"], ["LL-Enhanced", "43", "0.257"]];
+    const glyphs = [glyph("Prose before the table", 27, 510, 650)];
+    for (const [row, cells] of rows.entries()) for (const [column, text] of cells.entries()) {
+      glyphs.push(glyph(text, 27 + column * 220, 480 - row * 14, 90));
+    }
+    glyphs.push(glyph("Prose after the table", 27, 430, 650));
+    expect((await extract(glyphs)).split("\n").filter(Boolean)).toEqual([
+      "Prose before the table", ...rows.flat(), "Prose after the table",
+    ]);
   });
 
   it(`keeps sparse asymmetric rows in geometric order (retained=${retained})`, async () => {

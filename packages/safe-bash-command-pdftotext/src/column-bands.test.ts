@@ -75,3 +75,29 @@ it("reads three paired paragraph bands through the retained command", async () =
   assert.equal(Buffer.concat(chunks).toString(), expected.join("\n\n") + "\n\n\f");
   assert.deepEqual(await fs.readdir("/scratch"), []);
 });
+
+it("keeps embedded numeric table rows together through the retained command", async () => {
+  const doc = PdfDocument.create();
+  const page = doc.addPage([612, 792]);
+  const rows = [["Region", "LL Events", "Fraction"], ["No Cuts", "1413", "0.058"], ["LL-Enhanced", "43", "0.257"]];
+  page.drawText("Prose before the table", { x: 27, y: 730, size: 10 });
+  for (const [row, cells] of rows.entries()) for (const [column, text] of cells.entries()) {
+    page.drawText(text, { x: 27 + column * 180, y: 700 - row * 14, size: 10 });
+  }
+  page.drawText("Prose after the table", { x: 27, y: 650, size: 10 });
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/input.pdf", doc.save());
+  const args = createCommandArguments(["/input.pdf", "-"]);
+  const chunks: Uint8Array[] = [];
+  const result = await createPdftotextCommand().execute({
+    command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    stdin: (async function* () {})(), signal: new AbortController().signal,
+    stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
+    stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } },
+  });
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(Buffer.concat(chunks).toString().trim().split("\n").filter(Boolean), [
+    "Prose before the table", ...rows.flat(), "Prose after the table",
+  ]);
+  assert.deepEqual(await fs.readdir("/scratch"), []);
+});

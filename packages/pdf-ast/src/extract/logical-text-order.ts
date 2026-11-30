@@ -1,82 +1,116 @@
 import type { PdfRect } from '../ast.js';
 
-export interface LogicalLine { bbox: PdfRect; baseline: number; fontSize: number }
-// Geometry stays on the driver's storage, like type3-word-order. No page-sized
-// array is retained by the streaming implementation.
-export type LogicalColumn = [left: number, right: number, baseline: number, size: number,
-  active: number, region: number, previousBaseline: number, previousSize: number];
+export interface LogicalLine { bbox: PdfRect; baseline: number; fontSize: number; numeric?: boolean }
 export type LogicalOrderRequest =
   | { kind: 'line'; index: number }
-  | { kind: 'read'; index: number }
-  | { kind: 'write'; index: number; column: LogicalColumn }
-  | { kind: 'assign'; index: number; region: number; column: number }
-  | { kind: 'region'; index: number; connected: boolean };
-export type LogicalOrderReply = LogicalLine | LogicalColumn | undefined;
+  | { kind: 'assign'; index: number; region: number };
+export type LogicalOrderReply = LogicalLine | undefined;
 
-/** Learn column edges from aligned lines and shared rows, then order only
- * regions containing actual multi-line text. Headings and wide blank bands
- * separate regions. */
+export function numericTextPart(text: string): boolean {
+  for (const char of text) if (!'0123456789.,%+-− \t'.includes(char)) return false;
+  return true;
+}
+
+/** Partition local whitespace before ordering columns. Geometry stays on the
+ * driver's storage; only the pending spatial partitions live in memory. */
 export function* logicalTextOrder(count: number): Generator<LogicalOrderRequest, void, LogicalOrderReply> {
-  let columns = 0, previousColumn = -1, previousBaseline = Infinity;
-  for (let index = 0; index < count; index++) {
-    const line = (yield { kind: 'line', index }) as LogicalLine;
-    let match = -1, distance = Infinity;
-    for (let i = 0; i < columns; i++) {
-      const column = (yield { kind: 'read', index: i }) as LogicalColumn;
-      const gap = Math.min(Math.abs(line.bbox[0] - column[0]), Math.abs(line.bbox[2] - column[1]));
-      if (gap <= line.fontSize * 0.5 && gap < distance) { match = i; distance = gap; }
+  let region = 0;
+  const pending = [{ first: 0, end: count, left: -Infinity, right: Infinity }];
+  while (pending.length) {
+    const area = pending.pop()!;
+    let first = -1, entries = 0, numbers = 0, bottom = Infinity, band = -1;
+    let left = Infinity, right = -Infinity;
+    for (let index = area.first; index < area.end; index++) {
+      const line = (yield { kind: 'line', index }) as LogicalLine;
+      if (line.bbox[0] < area.left || line.bbox[0] >= area.right) continue;
+      if (first < 0) first = index;
+      if (band < 0 && bottom !== Infinity && line.bbox[3] < bottom) band = index;
+      bottom = Math.min(bottom, line.bbox[1] - line.fontSize * 2.5);
+      left = Math.min(left, line.bbox[0]); right = Math.max(right, line.bbox[2]);
+      entries++; if (line.numeric) numbers++;
     }
-    const column: LogicalColumn = match < 0 ? [line.bbox[0], line.bbox[2], Infinity, line.fontSize, 0, -1, 0, 0]
-      : (yield { kind: 'read', index: match }) as LogicalColumn;
-    if (match < 0) match = columns++;
-    const gap = column[2] - line.baseline;
-    if (gap > 0 && gap <= column[3] * 1.5) column[4] = 1;
-    if (previousColumn >= 0 && previousColumn !== match && Math.abs(previousBaseline - line.baseline) <= 4) {
-      const previous = (yield { kind: 'read', index: previousColumn }) as LogicalColumn;
-      previous[4] = column[4] = 1;
-      yield { kind: 'write', index: previousColumn, column: previous };
+    if (!entries) continue;
+    if (band >= 0) {
+      pending.push({ ...area, first: band }, { ...area, end: band });
+      continue;
     }
-    column[0] = Math.min(column[0], line.bbox[0]); column[1] = Math.max(column[1], line.bbox[2]);
-    column[2] = line.baseline; column[3] = line.fontSize;
-    yield { kind: 'write', index: match, column };
-    previousColumn = match; previousBaseline = line.baseline;
-  }
-  let region = 0, connected = false, flowBottom = Infinity;
-  for (let index = 0; index < count; index++) {
-    const line = (yield { kind: 'line', index }) as LogicalLine;
-    let match = -1, left = -Infinity, leftmost = Infinity, rightmost = -Infinity;
-    for (let i = 0; i < columns; i++) {
-      const column = (yield { kind: 'read', index: i }) as LogicalColumn;
-      if (!column[4]) continue;
-      leftmost = Math.min(leftmost, column[0]); rightmost = Math.max(rightmost, column[0]);
-      if (line.bbox[0] >= column[0] - line.fontSize * 0.5 && line.bbox[0] <= column[1] && column[0] > left) {
-        match = i; left = column[0];
+    // Connected horizontal extents leave a gutter only when no line crosses it.
+    let edge = left, gapLeft = left, gapRight = left;
+    while (edge < right) {
+      let next = right, end = edge;
+      for (let index = area.first; index < area.end; index++) {
+        const line = (yield { kind: 'line', index }) as LogicalLine;
+        if (line.bbox[0] < area.left || line.bbox[0] >= area.right) continue;
+        if (line.bbox[0] <= edge) end = Math.max(end, line.bbox[2]);
+        else next = Math.min(next, line.bbox[0]);
+      }
+      if (end > edge) { edge = end; continue; }
+      if (next - edge > gapRight - gapLeft) { gapLeft = edge; gapRight = next; }
+      if (next <= edge) break;
+      edge = next;
+    }
+    // Preserve rows of numeric results. A table is a relationship between
+    // cells on the same baseline, not independent prose flows.
+    let table = numbers >= 2 && numbers * 3 >= entries;
+    if (table) {
+      let numericTop = -Infinity;
+      for (let index = first; index < area.end; index++) {
+        const line = (yield { kind: 'line', index }) as LogicalLine;
+        if (line.bbox[0] >= area.left && line.bbox[0] < area.right && line.numeric) numericTop = Math.max(numericTop, line.baseline);
+      }
+      // Data rows can have a label column; two disjoint prose flows beside
+      // numeric cells are still columns. Ignore headings above the data.
+      let labelLeft = -Infinity, labelRight = Infinity;
+      for (let index = first; index < area.end; index++) {
+        const line = (yield { kind: 'line', index }) as LogicalLine;
+        if (line.bbox[0] < area.left || line.bbox[0] >= area.right || line.numeric || line.baseline > numericTop + 4) continue;
+        labelLeft = Math.max(labelLeft, line.bbox[0]);
+        labelRight = Math.min(labelRight, line.bbox[2]);
+      }
+      table = labelLeft <= labelRight;
+    }
+    let connected = false, rowEnd = first + 1, rowEntries = 1;
+    const top = (yield { kind: 'line', index: first }) as LogicalLine;
+    let rowNumbers = top.numeric ? 1 : 0;
+    let nextRow: LogicalLine | undefined;
+    for (let index = first + 1; index < area.end; index++) {
+      const line = (yield { kind: 'line', index }) as LogicalLine;
+      if (line.bbox[0] < area.left || line.bbox[0] >= area.right) continue;
+      if (Math.abs(top.baseline - line.baseline) <= 4) { rowEnd = index + 1; rowEntries++; if (line.numeric) rowNumbers++; }
+      else { nextRow = line; break; }
+    }
+    // An isolated heading above columns is read before either column.
+    if (nextRow && ((rowEntries === 1 && top.baseline - nextRow.baseline > top.fontSize * 1.5) || (rowNumbers >= 2 && rowNumbers * 2 > rowEntries))) {
+      pending.push({ ...area, first: rowEnd }, { ...area, end: rowEnd });
+      continue;
+    }
+    if (gapRight > gapLeft && !table) {
+      for (let index = first; index < area.end && !connected; index++) {
+        const line = (yield { kind: 'line', index }) as LogicalLine;
+        if (line.bbox[0] < area.left || line.bbox[0] >= area.right) continue;
+        for (let j = index + 1; j < area.end; j++) {
+          const next = (yield { kind: 'line', index: j }) as LogicalLine;
+          if (next.bbox[0] < area.left || next.bbox[0] >= area.right) continue;
+          const dy = line.baseline - next.baseline;
+          if (dy > line.fontSize * 1.5) break;
+          if (dy > 4 && Math.min(line.bbox[2], next.bbox[2]) > Math.max(line.bbox[0], next.bbox[0])) { connected = true; break; }
+        }
+      }
+      if (connected) {
+        pending.push({ ...area, left: gapRight }, { ...area, right: gapRight });
+        continue;
       }
     }
-    // A full-width heading crosses the last column. Partial-width table
-    // headings stay with their own column instead of splitting adjacent prose.
-    const spanning = match < 0 || (left === leftmost && left < rightmost && line.bbox[2] > rightmost + line.fontSize * 0.5);
-    if (spanning) {
-      yield { kind: 'region', index: region++, connected };
-      yield { kind: 'assign', index, region, column: 0 };
-      yield { kind: 'region', index: region++, connected: false };
-      connected = false; flowBottom = Infinity;
-    } else {
-      // A blank band beyond every preceding line's 2.5 em flow allowance
-      // separates stacked column blocks. Ordinary paragraph gaps, or a
-      // continuing adjacent column, keep the current region together.
-      if (flowBottom !== Infinity && line.bbox[3] < flowBottom) {
-        yield { kind: 'region', index: region++, connected };
-        connected = false; flowBottom = Infinity;
-      }
-      flowBottom = Math.min(flowBottom, line.bbox[1] - line.fontSize * 2.5);
-      const column = (yield { kind: 'read', index: match }) as LogicalColumn;
-      const gap = column[6] - line.baseline;
-      if (column[5] === region && gap > 0 && gap <= column[7] * 1.5) connected = true;
-      column[5] = region; column[6] = line.baseline; column[7] = line.fontSize;
-      yield { kind: 'write', index: match, column };
-      yield { kind: 'assign', index, region, column: left };
+    if (gapRight === gapLeft && nextRow && !table) {
+      // A spanning line prevents a gutter. Emit its row, then learn the
+      // subsequent columns without allowing this heading to widen them.
+      pending.push({ ...area, first: rowEnd }, { ...area, end: rowEnd });
+      continue;
     }
+    for (let index = area.first; index < area.end; index++) {
+      const line = (yield { kind: 'line', index }) as LogicalLine;
+      if (line.bbox[0] >= area.left && line.bbox[0] < area.right) yield { kind: 'assign', index, region };
+    }
+    region++;
   }
-  yield { kind: 'region', index: region, connected };
 }

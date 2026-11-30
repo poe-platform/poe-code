@@ -403,3 +403,25 @@ financial table sidebar on an asymmetric report page.
 https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/simpletype3font.pdf
 SHA-256: `a5697cbc51c19816944658b91e3a41f86e98ae63fbd1007798994b073385aef1`.
 It selects a Type3 font before `BT` and paints alternating squares and triangles.
+
+`opf-web-capture.pdf` is the unmodified Open Preservation Foundation web capture
+from the Open Preservation format corpus at revision
+`366f068cec399d0cdfd61fa473de3ab6dc858098`:
+https://raw.githubusercontent.com/openpreserve/format-corpus/366f068cec399d0cdfd61fa473de3ab6dc858098/pdfCabinetOfHorrors/webCapture.pdf
+SHA-256: `8211e0a66a54cab73fdb63733ac28556893a0ba77b60c5d75914b87e0e9afd4d`.
+It covers a multiline banner above article columns and pagination above a
+separate set of footer columns.
+
+`word-summation.pdf` is the unmodified Mozilla PDF.js fixture
+`test/pdfs/bug1937438_from_word.pdf` at revision
+`9e2f31c8438ce32e38c4ef686c4698778315e708`:
+https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/bug1937438_from_word.pdf
+SHA-256: `e03f741a8d0f6b6bbc811b39616f28d09ffb5098ab0f9ea89a0dfbd3f22e51b9`.
+It covers the reading order of a summation's limits and adjacent fraction.
+
+`capstone-report.pdf` is the unmodified Word/Quartz report in the Open Preservation
+format corpus at revision `366f068cec399d0cdfd61fa473de3ab6dc858098`:
+https://raw.githubusercontent.com/openpreserve/format-corpus/366f068cec399d0cdfd61fa473de3ab6dc858098/jhove-errors/PDF-HUL-87/EngHonorsCapstoneReport-Final.pdf
+SHA-256: `57b482018e9b9d136d0e5c3f9f3c43a8938670938cfb879ec2805e307dfbaf96`.
+It covers numeric tables embedded in single-column prose, including multiline
+labels and headers, on pages 4, 8, and 11.

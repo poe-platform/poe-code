@@ -234,3 +234,15 @@ it("does not replace the default rendering width with zero base width", async ()
   const columns = output.children.find(node => node.localName === "cols")!;
   expect(columns.children.every(node => Number(attributes(node).width) > 0)).toBe(true);
 });
+
+it("serializes styled header runs and keeps escaped field-like text literal", async () => {
+  const text = '&L&"Times New Roman,Bold Italic"&12&"-,Bold Italic"2026Left&C&"Times New Roman,Regular"&18&A&&[PAGE]&&P&Bbold&Bplain&R&P/&N';
+  const input = await readXlsx(await fixture(parts(cells + `<headerFooter><oddHeader>${text.replaceAll("&", "&amp;")}</oddHeader></headerFooter>`)), context);
+  // Cross-format imports supply normalized runs without an OOXML raw record.
+  const book: Workbook = { ...input, sheets: input.sheets.map(sheet => ({ ...sheet,
+    unsupportedRecords: sheet.unsupportedRecords?.filter(record => record.kind !== "headerFooter") ?? [] })) };
+  const bytes = await createXlsxWriter("2006")(book, [], context);
+  const restored = await readXlsx(bytes, context);
+  const header = (book: Workbook) => metadataNode(book.sheets[0]!.unsupportedRecords!.find(record => record.kind === "PrintInformation")!.data)!.children.find(node => node.name === "Header");
+  expect(header(restored)).toEqual(header(input));
+});

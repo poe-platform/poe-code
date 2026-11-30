@@ -50,6 +50,28 @@ function header(node: MetadataNode | undefined, fallback: string, charge: (amoun
   return ["Left", "Middle", "Right"].map((name, index) => {
     const source = node.attributes[name]; if (!source) return "";
     charge(source.length);
+    const runs = node.children.filter(run => run.name === "Run" && run.attributes.Section === name);
+    if (runs.length && runs.map(run => run.attributes.Field ? `&[${run.attributes.Field}]` : run.text).join("") === source) {
+      let output = "", previous: Readonly<Record<string, string>> = {};
+      for (const run of runs) {
+        charge();
+        const a = run.attributes;
+        const face = [a.Bold === "1" ? "Bold" : "", a.Italic === "1" ? "Italic" : ""].filter(Boolean).join(" ") || "Regular";
+        if (a.Family !== previous.Family || a.Bold !== previous.Bold || a.Italic !== previous.Italic) {
+          output += `&"${a.Family ?? "-"},${face}"`;
+        }
+        if (a.Size !== previous.Size && a.Size !== undefined) {
+          output += "&" + a.Size;
+          // A following literal digit must not extend the numeric size token.
+          if (!a.Field && run.text[0] && run.text[0] >= "0" && run.text[0] <= "9") output += `&"-,${face}"`;
+        }
+        if ((a.Underline === "1") !== (previous.Underline === "1")) output += "&U";
+        if (a.Color !== previous.Color && a.Color !== undefined) output += "&K" + a.Color;
+        output += a.Field && codes[a.Field] ? "&" + codes[a.Field] : run.text.replaceAll("&", "&&");
+        previous = a;
+      }
+      return "&" + ["L", "C", "R"][index] + output;
+    }
     let output = "";
     for (let at = 0; at < source.length; at++) {
       if (source[at] === "&" && source[at + 1] === "[") {

@@ -353,7 +353,7 @@ export class BiffMetadataWriter {
       const original = sheet.view?.[name === "Header" ? "printHeader" : "printFooter"];
       if (node && typeof original === "string") {
         this.charge(original.length);
-        const sections = biffHeaderParts(original);
+        const { sections } = biffHeaderParts(original);
         // Keep the imported token spelling (including formatting controls)
         // when the normalized sections are unchanged. Explicit edits win.
         if (Object.entries(sections).every(([side, value]) => value === (node.attributes[side] ?? ""))) text = original;

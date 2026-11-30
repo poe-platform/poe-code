@@ -78,3 +78,16 @@ it.each([7, 8] as const)("preserves imported header tokens without false loss wa
     expect(changed.sheets[0]!.view?.printHeader).toBe("&LChanged");
   }
 });
+
+it.each([12, 18])("retains complete BIFF header font controls at %ipt", size => {
+  const text = `&C&"Times New Roman,Bold Italic"&${size}&A&&[PAGE]`;
+  const data = new Binary(new Uint8Array([text.length, 0, 0, ...new TextEncoder().encode(text)]));
+  const result = readBiffMetadata([{ opcode: 0x14, offset: 0, data }], 8, 1252, context);
+  const print = metadataNode(result.records.find(record => record.kind === "PrintInformation")!.data)!;
+  const header = print.children.find(node => node.name === "Header")!;
+  expect(header.attributes).toEqual({ Left: "", Middle: "&[TAB]&[PAGE]", Right: "" });
+  expect(header.children.map(run => [run.attributes, run.text])).toEqual([
+    [{ Section: "Middle", Family: "Times New Roman", Bold: "1", Italic: "1", Size: String(size), Field: "TAB" }, ""],
+    [{ Section: "Middle", Family: "Times New Roman", Bold: "1", Italic: "1", Size: String(size) }, "&[PAGE]"]
+  ]);
+});

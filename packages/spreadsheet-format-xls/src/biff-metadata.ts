@@ -14,23 +14,64 @@ export const biffProtectionPermissions = ["objects", "scenarios", "formatCells",
 export const biffMetadataOpcodes = new Set([0x2a, 0x2b, 0x25, 0x225, 0x81, 0x83, 0x84, 0xa1, 0x55, 0x23e, 0x3e,
   0x1d, 0x1a, 0x1b, 0x41, 0xa0, 0x867, 0x1c, 0x1b6]);
 
-export function biffHeaderParts(text: string): Readonly<Record<string, string>> {
-  const values: Record<string, string> = { Left: "", Middle: "", Right: "" };
-  const substitutions: Readonly<Record<string, string>> = { P: "&[PAGE]", N: "&[PAGES]", D: "&[DATE]", T: "&[TIME]", F: "&[FILE]", A: "&[TAB]", Z: "&[PATH]" };
-  let side = "Left";
+export function biffHeaderParts(text: string): { sections: Readonly<Record<string, string>>; runs: ImportedValue[] } {
+  const sections: Record<string, string> = { Left: "", Middle: "", Right: "" };
+  const runs: Record<string, ImportedValue[]> = { Left: [], Middle: [], Right: [] };
+  const styles: Record<string, Record<string, string | number>> = { Left: {}, Middle: {}, Right: {} };
+  const fields: Readonly<Record<string, string>> = { P: "PAGE", N: "PAGES", D: "DATE", T: "TIME", F: "FILE", A: "TAB", Z: "PATH" };
+  let side = "Left", literal = "";
+  const flush = (field?: string) => {
+    if (literal) {
+      sections[side] += literal;
+      runs[side]!.push(biffNode("Run", { Section: side, ...styles[side] }, literal));
+      literal = "";
+    }
+    if (field) {
+      sections[side] += `&[${field}]`;
+      runs[side]!.push(biffNode("Run", { Section: side, ...styles[side], Field: field }));
+    }
+  };
+  const nul = text.indexOf("\0");
+  if (nul >= 0) text = text.slice(0, nul);
   for (let i = 0; i < text.length; i++) {
     const character = text[i]!;
-    if (character === "\0") break;
-    if (character !== "&") { values[side] += character; continue; }
+    if (character !== "&") { literal += character; continue; }
     const token = text[++i];
-    if (token === undefined || token === "\0") break;
+    if (token === undefined) break;
     if (["L", "C", "R"].includes(token)) {
+      flush();
       side = token === "L" ? "Left" : token === "R" ? "Right" : "Middle";
-      values[side] = "";
+      sections[side] = "";
+      runs[side] = [];
+    } else if (fields[token]) flush(fields[token]);
+    else if (token === "&") literal += "&";
+    else if (token === '"') {
+      const end = text.indexOf('"', i + 1);
+      if (end < 0) break;
+      const font = text.slice(i + 1, end), comma = font.indexOf(",");
+      const family = comma < 0 ? font : font.slice(0, comma), face = comma < 0 ? "" : font.slice(comma + 1).toLowerCase();
+      flush();
+      if (family && family !== "-") styles[side]!.Family = family;
+      if (face !== "-") {
+        styles[side]!.Bold = face.includes("bold") ? 1 : 0;
+        styles[side]!.Italic = face.includes("italic") ? 1 : 0;
+      }
+      i = end;
+    } else if (token >= "0" && token <= "9") {
+      let end = i + 1;
+      while (end < text.length && text[end]! >= "0" && text[end]! <= "9") end++;
+      const size = Number(text.slice(i, end));
+      flush();
+      if (size >= 1 && size <= 409) styles[side]!.Size = size;
+      i = end - 1;
+    } else if (token === "B" || token === "I" || token === "U") {
+      flush();
+      const key = token === "B" ? "Bold" : token === "I" ? "Italic" : "Underline";
+      styles[side]![key] = styles[side]![key] ? 0 : 1;
     }
-    else values[side] += substitutions[token] ?? (token === "&" ? "&" : "");
   }
-  return values;
+  flush();
+  return { sections, runs: Object.values(runs).flat() };
 }
 
 /** Source-backed neutral records consumed by both existing workbook writers. */
@@ -180,7 +221,10 @@ function* metadataSteps(length: number, revision: number, codepage: number, cont
   result.push({ source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained",
     data: biffNode("PrintInformation", {}, "", [biffNode("Margins", {}, "", Object.entries(margins).map(([name, Points]) => biffNode(name, { Points, PrefUnit: "mm" }))),
       ...(fitToPage || scale ? [biffNode("Scale", fitToPage ? { type: "fit", cols: fitColumns, rows: fitRows } : scale!)] : []), ...Object.entries(print).map(([name, value]) => biffNode(name, { value })), biffNode("order", {}, order),
-      ...(orientation ? [biffNode("orientation", {}, orientation)] : []), biffNode("Header", biffHeaderParts(headerText)), biffNode("Footer", biffHeaderParts(footerText)),
+      ...(orientation ? [biffNode("orientation", {}, orientation)] : []), ...([["Header", headerText], ["Footer", footerText]] as const).map(([name, text]) => {
+        const { sections, runs } = biffHeaderParts(text);
+        return biffNode(name, sections, "", runs);
+      }),
       ...(paper ? [biffNode("paper", {}, paper)] : []), biffNode("comments", { placement: commentPlacement }), biffNode("errors", { PrintErrorsAs: errorDisplay }), ...breaks]) });
   if (objects.length) result.push({ source: "Gnumeric_XmlIO:sax", kind: "Objects", disposition: "retained", data: biffNode("Objects", {}, "", objects) });
   return { records: result, view, active };

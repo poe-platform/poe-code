@@ -31270,7 +31270,7 @@ fn eval_sql_json_extract(
     })
 }
 
-fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str) -> JVal {
+fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str, text_constructor: bool) -> JVal {
     let rt = raw_expr.trim();
     let upper = rt.to_ascii_uppercase();
     if (upper.starts_with("JSON(") || upper.starts_with("JSON_QUOTE("))
@@ -31295,6 +31295,19 @@ fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str) -> JVal {
     if is_sql_numeric_text(val_s)
         && let Ok(n) = val_s.parse::<f64>()
     {
+        if n.is_infinite() {
+            // Text constructors and JSONB mutations use different infinity spellings.
+            let token = match (n.is_sign_negative(), text_constructor) {
+                (true, true) => "-9.0e+999",
+                (false, true) => "9.0e+999",
+                (true, false) => "-9e999",
+                (false, false) => "9e999",
+            };
+            return JVal::Number(
+                n,
+                Some(std::sync::Arc::new(NumberText::Literal(token.into()))),
+            );
+        }
         return JVal::Number(n, None);
     }
     if (val_s.starts_with('{') || val_s.starts_with('['))
@@ -31750,7 +31763,7 @@ fn eval_sql_row_value(
                 if rv != 0.0 {
                     lv / rv
                 } else {
-                    0.0
+                    return Ok(SQL_NULL.to_string());
                 }
             }
             "%" => {
@@ -32229,7 +32242,7 @@ fn eval_sql_row_value(
         while ai + 1 < args.len() {
             let k = eval_sql_row_expr(args[ai], cols, metadata, row, tables)?;
             let v_s = eval_sql_row_value(args[ai + 1], cols, metadata, row, tables)?;
-            let jv = parse_sql_arg_to_jval(&v_s, args[ai + 1]);
+            let jv = parse_sql_arg_to_jval(&v_s, args[ai + 1], true);
             entries.push((k, jv));
             ai += 2;
         }
@@ -32241,7 +32254,7 @@ fn eval_sql_row_value(
             .into_iter()
             .map(|a| {
                 let v_s = eval_sql_row_value(a, cols, metadata, row, tables)?;
-                Ok(parse_sql_arg_to_jval(&v_s, a))
+                Ok(parse_sql_arg_to_jval(&v_s, a, true))
             })
             .collect::<Result<_, String>>()?;
         return Ok(JVal::Array(items).to_json_string(true, false, 0));
@@ -32550,7 +32563,7 @@ fn eval_sql_row_value(
         let raw_arg = s[11..s.len() - 1].trim();
         let val_s = eval_sql_row_value(raw_arg, cols, metadata, row, tables)?;
         return Ok(sql_text_value(
-            &parse_sql_arg_to_jval(&val_s, raw_arg).to_json_string(true, false, 0),
+            &parse_sql_arg_to_jval(&val_s, raw_arg, true).to_json_string(true, false, 0),
         ));
     }
     if upper.starts_with("CAST(") && find_matching_paren(&s[4..]) == Some(s.len() - 5) {
@@ -32701,7 +32714,7 @@ fn eval_sql_row_value(
                         ai += 2;
                         continue;
                     }
-                    let new_jv = parse_sql_arg_to_jval(&val_s, args[ai + 1]);
+                    let new_jv = parse_sql_arg_to_jval(&val_s, args[ai + 1], false);
                     if set_jq_jval_path(&mut jval, &segs, new_jv).is_err() {
                         return Ok(SQL_NULL.to_string());
                     }
@@ -33363,7 +33376,7 @@ fn eval_sql_group_expr(
         while ai + 1 < args.len() {
             let k = eval_sql_group_expr(args[ai], cols, metadata, grp, tables, source_row)?;
             let v_s = eval_sql_group_expr(args[ai + 1], cols, metadata, grp, tables, source_row)?;
-            let jv = parse_sql_arg_to_jval(&v_s, args[ai + 1]);
+            let jv = parse_sql_arg_to_jval(&v_s, args[ai + 1], true);
             entries.push((sql_value_text(&k).to_string(), jv));
             ai += 2;
         }
@@ -33375,7 +33388,7 @@ fn eval_sql_group_expr(
             .into_iter()
             .map(|a| {
                 let v_s = eval_sql_group_expr(a, cols, metadata, grp, tables, source_row)?;
-                Ok(parse_sql_arg_to_jval(&v_s, a))
+                Ok(parse_sql_arg_to_jval(&v_s, a, true))
             })
             .collect::<Result<_, String>>()?;
         return Ok(JVal::Array(items).to_json_string(true, false, 0));
@@ -33386,7 +33399,7 @@ fn eval_sql_group_expr(
             .iter()
             .map(|r| {
                 let v = eval_sql_row_value(inner, cols, metadata, r, &empty_tables)?;
-                Ok(parse_sql_arg_to_jval(&v, inner))
+                Ok(parse_sql_arg_to_jval(&v, inner, true))
             })
             .collect::<Result<_, String>>()?;
         return Ok(JVal::Array(items).to_json_string(true, false, 0));
@@ -33398,7 +33411,7 @@ fn eval_sql_group_expr(
             for r in grp {
                 let k = eval_sql_row_expr(args[0], cols, metadata, r, &empty_tables)?;
                 let v = eval_sql_row_value(args[1], cols, metadata, r, &empty_tables)?;
-                let jv = parse_sql_arg_to_jval(&v, args[1]);
+                let jv = parse_sql_arg_to_jval(&v, args[1], true);
                 entries.push((k, jv));
             }
             return Ok(JVal::Object(entries).to_json_string(true, false, 0));

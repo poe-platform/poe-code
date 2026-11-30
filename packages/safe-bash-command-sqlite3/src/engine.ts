@@ -20,6 +20,8 @@ export function serializeSqlJson(value: unknown, preserveRealType = true): strin
   if (value === -Infinity) return "-9e999";
   if (value instanceof Number) {
     const number = value.valueOf();
+    if (number === Infinity) return "9.0e+999";
+    if (number === -Infinity) return "-9.0e+999";
     if (!Number.isFinite(number)) return "null";
     const text = String(number);
     return preserveRealType && Number.isInteger(number) && !text.includes("e") ? `${text}.0` : text;
@@ -9297,7 +9299,11 @@ export class SqliteDatabase {
             if (args[i] === null) continue;
             const p = toSqlString(args[i]!);
             const value = args[i + 1] ?? null;
-            const v = value instanceof JsonText ? parseSqlJson(value.valueOf()) : value;
+            const number = value instanceof Number ? value.valueOf() : value;
+            // Mutations encode SQL infinity differently from the text constructors.
+            const v = number === Infinity || number === -Infinity
+              ? new JsonNumber(number < 0 ? "-9e999" : "9e999")
+              : value instanceof JsonText ? parseSqlJson(value.valueOf()) : value;
             cur = setByJsonPath(cur, p, v, mode);
           }
           return serializeSqlJson(cur);

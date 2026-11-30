@@ -1978,5 +1978,247 @@
     "stdout": "[{\"value\":0.0,\"type\":\"real\"}]\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(1e999),json_object('v',1e999),json_quote(1e999);"
+    ],
+    "input": "",
+    "stdout": "'[9.0e+999]','{\"v\":9.0e+999}','9.0e+999'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[]','$[#]',1e999),json_insert('{}','$.v',1e999),json_replace('{\"v\":0}','$.v',1e999);"
+    ],
+    "input": "",
+    "stdout": "'[9e999]','{\"v\":9e999}','{\"v\":9e999}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('{\"a\":[]}','$.a[#]',1e999,'$.b',1);"
+    ],
+    "input": "",
+    "stdout": "'{\"a\":[9e999],\"b\":1}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(-1e999),json_object('v',-1e999),json_quote(-1e999);"
+    ],
+    "input": "",
+    "stdout": "'[-9.0e+999]','{\"v\":-9.0e+999}','-9.0e+999'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[]','$[#]',-1e999),json_insert('{}','$.v',-1e999),json_replace('{\"v\":0}','$.v',-1e999);"
+    ],
+    "input": "",
+    "stdout": "'[-9e999]','{\"v\":-9e999}','{\"v\":-9e999}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('{\"a\":[]}','$.a[#]',-1e999,'$.b',1);"
+    ],
+    "input": "",
+    "stdout": "'{\"a\":[-9e999],\"b\":1}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('1e999','$')),json_object('v',json_extract('1e999','$')),json_quote(json_extract('1e999','$'));"
+    ],
+    "input": "",
+    "stdout": "'[9.0e+999]','{\"v\":9.0e+999}','9.0e+999'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[]','$[#]',json_extract('1e999','$')),json_insert('{}','$.v',json_extract('1e999','$')),json_replace('{\"v\":0}','$.v',json_extract('1e999','$'));"
+    ],
+    "input": "",
+    "stdout": "'[9e999]','{\"v\":9e999}','{\"v\":9e999}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('{\"a\":[]}','$.a[#]',json_extract('1e999','$'),'$.b',1);"
+    ],
+    "input": "",
+    "stdout": "'{\"a\":[9e999],\"b\":1}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('-1e999','$')),json_object('v',json_extract('-1e999','$')),json_quote(json_extract('-1e999','$'));"
+    ],
+    "input": "",
+    "stdout": "'[-9.0e+999]','{\"v\":-9.0e+999}','-9.0e+999'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[]','$[#]',json_extract('-1e999','$')),json_insert('{}','$.v',json_extract('-1e999','$')),json_replace('{\"v\":0}','$.v',json_extract('-1e999','$'));"
+    ],
+    "input": "",
+    "stdout": "'[-9e999]','{\"v\":-9e999}','{\"v\":-9e999}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('{\"a\":[]}','$.a[#]',json_extract('-1e999','$'),'$.b',1);"
+    ],
+    "input": "",
+    "stdout": "'{\"a\":[-9e999],\"b\":1}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(NULL),json_object('v',NULL),json_quote(NULL);"
+    ],
+    "input": "",
+    "stdout": "'[null]','{\"v\":null}','null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[]','$[#]',NULL),json_insert('{}','$.v',NULL),json_replace('{\"v\":0}','$.v',NULL);"
+    ],
+    "input": "",
+    "stdout": "'[null]','{\"v\":null}','{\"v\":null}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('{\"a\":[]}','$.a[#]',NULL,'$.b',1);"
+    ],
+    "input": "",
+    "stdout": "'{\"a\":[null],\"b\":1}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(0.0/0.0),json_object('v',0.0/0.0),json_quote(0.0/0.0);"
+    ],
+    "input": "",
+    "stdout": "'[null]','{\"v\":null}','null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[]','$[#]',0.0/0.0),json_insert('{}','$.v',0.0/0.0),json_replace('{\"v\":0}','$.v',0.0/0.0);"
+    ],
+    "input": "",
+    "stdout": "'[null]','{\"v\":null}','{\"v\":null}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('{\"a\":[]}','$.a[#]',0.0/0.0,'$.b',1);"
+    ],
+    "input": "",
+    "stdout": "'{\"a\":[null],\"b\":1}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('NaN','$')),json_object('v',json_extract('NaN','$')),json_set('[]','$[#]',json_extract('NaN','$'));"
+    ],
+    "input": "",
+    "stdout": "'[null]','{\"v\":null}','[null]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('{}','$.v',json('1e999')),json_set('{}','$.v',json('-1e999'));"
+    ],
+    "input": "",
+    "stdout": "'{\"v\":1e999}','{\"v\":-1e999}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_set('[]','$[#]',1e999)),json_object('v',json_array(-1e999));"
+    ],
+    "input": "",
+    "stdout": "'[[9e999]]','{\"v\":[-9.0e+999]}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_group_array(v),json_group_object('v',v) FROM (SELECT 1e999 AS v UNION ALL SELECT -1e999);"
+    ],
+    "input": "",
+    "stdout": "'[9.0e+999,-9.0e+999]','{\"v\":9.0e+999,\"v\":-9.0e+999}'\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]

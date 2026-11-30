@@ -950,3 +950,86 @@ fn check_number_masks(cases: &[(&str, f64, &str)]) {
         }
     }
 }
+
+#[test]
+fn xlsx_builtin_currency_fraction_and_accounting_formats_round_trip() {
+    use crate::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    let cases = [
+        (5, "$1,235 ", "($1,235)", "$0 "),
+        (6, "$1,235 ", "($1,235)", "$0 "),
+        (7, "$1,234.50 ", "($1,234.50)", "$0.00 "),
+        (8, "$1,234.50 ", "($1,234.50)", "$0.00 "),
+        (12, "1234 1/2", "-1234 1/2", "0    "),
+        (13, "1234  1/2 ", "-1234  1/2 ", "0      "),
+        (37, "1,235 ", "(1,235)", "0 "),
+        (38, "1,235 ", "(1,235)", "0 "),
+        (39, "1,234.50", "(1,234.50)", "0.00"),
+        (40, "1,234.50", "(1,234.50)", "0.00"),
+        (41, " 1,235 ", " (1,235)", " - "),
+        (42, " $1,235 ", " $(1,235)", " $- "),
+        (43, " 1,234.50 ", " (1,234.50)", " -   "),
+        (44, " $1,234.50 ", " $(1,234.50)", " $-   "),
+    ];
+    let mut book = Spreadsheet::new();
+    for (row, _) in cases.iter().enumerate() {
+        for (col, n) in [1234.5, -1234.5, 0.].into_iter().enumerate() {
+            book.edit(&[(0, row, col, &n.to_string())], LIMIT).unwrap();
+            book.sheets[0].cells.get_mut(&(row, col)).unwrap().format =
+                Some(format!("0.00\"builtin{row}\""));
+        }
+    }
+    let mut entries = parse_zip_archive(&book.export_xlsx(LIMIT).unwrap()).unwrap();
+    let styles = entries
+        .iter_mut()
+        .find(|e| e.name == "xl/styles.xml")
+        .unwrap();
+    let mut xml = String::from_utf8(styles.content.clone()).unwrap();
+    for (row, &(id, ..)) in cases.iter().enumerate() {
+        let marker = format!("formatCode=\"0.00&quot;builtin{row}&quot;\"");
+        let marker_start = xml.find(&marker).unwrap();
+        let tag_start = xml[..marker_start].rfind("<numFmt ").unwrap();
+        let tag_end = marker_start + xml[marker_start..].find("/>").unwrap() + 2;
+        let old = xml[tag_start..tag_end]
+            .split("numFmtId=\"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .to_owned();
+        xml.replace_range(tag_start..tag_end, "");
+        xml = xml.replace(
+            &format!("numFmtId=\"{old}\""),
+            &format!("numFmtId=\"{id}\""),
+        );
+    }
+    // No custom number formats are needed to interpret built-in IDs.
+    let start = xml.find("<numFmts").unwrap();
+    let end = xml.find("</numFmts>").unwrap() + "</numFmts>".len();
+    xml.replace_range(start..end, "");
+    styles.content = xml.into_bytes();
+    let imported = Spreadsheet::import_xlsx(&serialize_zip_archive(&entries), LIMIT).unwrap();
+    let exported = imported.export_xlsx(LIMIT).unwrap();
+    let reopened = Spreadsheet::import_xlsx(&exported, LIMIT).unwrap();
+    for (row, &(_, positive, negative, zero)) in cases.iter().enumerate() {
+        for (column, expected) in [positive, negative, zero].into_iter().enumerate() {
+            for book in [&imported, &reopened] {
+                assert_eq!(
+                    book.display(0, row, column, LIMIT).unwrap(),
+                    expected,
+                    "builtin {} column {column}",
+                    cases[row].0
+                );
+            }
+        }
+    }
+    let xml = parse_zip_archive(&exported)
+        .unwrap()
+        .into_iter()
+        .find(|e| e.name == "xl/styles.xml")
+        .unwrap();
+    let xml = String::from_utf8(xml.content).unwrap();
+    for (id, ..) in cases {
+        assert!(xml.contains(&format!("numFmtId=\"{id}\"")));
+    }
+}

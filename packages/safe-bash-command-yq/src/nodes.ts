@@ -468,9 +468,28 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     if (format === "yaml") await recordHeadComments(doc.contents, source ? [...source.prefix, ...source.token.start] : [], documentCount === 0 ? text : undefined, yaml, work);
     const anchors = new Set<string>();
     const pending: Node[] = [doc.contents];
+    const emptyEntryComments: string[] = [];
     while (pending.length) {
       { const t = work.tick(); if (t) await t; }
       const node = pending.pop()!;
+      // Native YAML defers comments on absent sequence values until the next
+      // concrete node, even across a collection boundary.
+      const emptyEntry = format === "yaml" && yaml.isScalar(node) && node.value === null
+        && node.source === "" && !node.anchor && !node.tag
+        && yaml.isSeq(work.sourceParents.get(node)?.parent);
+      if (emptyEntry) {
+        if (node.comment) emptyEntryComments.push(node.comment.trimEnd());
+        delete node.comment;
+      } else if (yaml.isSeq(node) && node !== doc.contents && node.commentBefore
+        && yaml.isScalar(node.items[0]) && node.items[0].value === null
+        && node.items[0].source === "" && !node.items[0].anchor && !node.items[0].tag) {
+        emptyEntryComments.push(node.commentBefore.trimEnd());
+        delete node.commentBefore;
+      } else if (emptyEntryComments.length) {
+        if (node.commentBefore) emptyEntryComments.push(node.commentBefore);
+        node.commentBefore = emptyEntryComments.join("\n");
+        emptyEntryComments.length = 0;
+      }
       let explicitBlankBlock = false;
       if (format === "yaml" && yaml.isScalar(node) && typeof node.value === "string"
         && node.srcToken?.type === "block-scalar") {
@@ -575,6 +594,12 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
         work.sourceParents.set(node.items[index] as Node, {parent: node, key: index, slot: index});
         pending.push(node.items[index] as Node);
       }
+    }
+    if (emptyEntryComments.length) {
+      if (doc.contents.comment) emptyEntryComments.push(doc.contents.comment);
+      if (doc.comment) emptyEntryComments.push(doc.comment);
+      doc.contents.comment = emptyEntryComments.join("\n");
+      doc.comment = null;
     }
     const document = { doc, filename: implicit ? "" : filename, fileIndex, documentIndex: documentCount++, format };
     if (onDocument) await onDocument(document);

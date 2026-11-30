@@ -1,0 +1,78 @@
+[
+  {
+    "input": "- # first\n-\n",
+    "output": "-\n-\n# first\n"
+  },
+  {
+    "input": "- # first\n- 1\n",
+    "output": "-\n# first\n- 1\n"
+  },
+  {
+    "input": "- 1\n- # last\n",
+    "output": "- 1\n-\n# last\n"
+  },
+  {
+    "input": "- 1\n- # middle\n- 2\n",
+    "output": "- 1\n-\n# middle\n- 2\n"
+  },
+  {
+    "input": "- 1\n# before\n-\n- 2\n",
+    "output": "- 1\n-\n# before\n- 2\n"
+  },
+  {
+    "input": "- # first\n- # second\n- 2\n",
+    "output": "-\n-\n# first\n# second\n- 2\n"
+  },
+  {
+    "input": "a:\n  - # first\n  -\nb: 2\n",
+    "output": "a:\n  -\n  -\n# first\nb: 2\n"
+  },
+  {
+    "input": "a:\n  - # end\n",
+    "output": "a:\n  -\n# end\n"
+  },
+  {
+    "input": "- # end\n# tail\n",
+    "output": "-\n# end\n# tail\n"
+  },
+  {
+    "input": "- 1\n# before\n- # inline\n# after\n- 2\n",
+    "output": "- 1\n-\n# before\n# inline\n# after\n- 2\n"
+  },
+  {
+    "input": "# header\n-\n- 2\n",
+    "output": "# header\n-\n- 2\n"
+  },
+  {
+    "input": "- null # explicit\n- 2\n",
+    "output": "- null # explicit\n- 2\n"
+  },
+  {
+    "input": "- # first\n- key: value\n",
+    "output": "-\n# first\n- key: value\n"
+  },
+  {
+    "input": "- # first\n- [1, 2]\n",
+    "output": "-\n# first\n- [1, 2]\n"
+  },
+  {
+    "input": "# header\n- # inline\n- 2\n",
+    "output": "# header\n-\n# inline\n- 2\n"
+  },
+  {
+    "input": "a:\n  # before\n  -\n  - 2\n",
+    "output": "a:\n  -\n  # before\n  - 2\n"
+  },
+  {
+    "input": "- 1\n# before\n-\n",
+    "output": "- 1\n-\n# before\n"
+  },
+  {
+    "input": "- # first\n-\n---\n- # second\n- 2\n",
+    "output": "-\n-\n# first\n---\n-\n# second\n- 2\n"
+  },
+  {
+    "input": "- # first\n-\n# before next\n- 2\n",
+    "output": "-\n-\n# first\n# before next\n- 2\n"
+  }
+]

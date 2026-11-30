@@ -986,10 +986,14 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       const hiddenColumns = { has(index: number) { return sheet.columns?.some(column => {
         tick(); return column.hidden && column.index <= index && index < column.index + (column.repetitions ?? 1);
       }) ?? false; } };
-      // XLSX borders on allocated blank cells contribute printable ink. Do not
+      // XLSX borders and fills on allocated blank cells contribute printable ink. Do not
       // extend this to whole-axis style regions or Gnumeric VALUE_EMPTY cells.
-      const hasPrintContent = (cell: Sheet["cells"][number]) => cell.value.kind !== "blank" ||
-        !!sheet.view?.xlsx && !!cellPrintStyle(normalizePdfCellStyle(cell), tick).borders?.length;
+      const hasPrintContent = (cell: Sheet["cells"][number]) => {
+        if (cell.value.kind !== "blank") return true;
+        if (!sheet.view?.xlsx) return false;
+        const style = cellPrintStyle(normalizePdfCellStyle(cell), tick);
+        return !!style.borders?.length || !!style.background && style.backgroundAlpha !== 0;
+      };
       let area = getCellsExtent({...sheet, cells: cells.filter(cell => {
         tick(); return !hiddenRows.has(cell.row) && !hiddenColumns.has(cell.column) && hasPrintContent(cell);
       })});

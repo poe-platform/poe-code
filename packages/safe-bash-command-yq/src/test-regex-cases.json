@@ -8,7 +8,7 @@
         "-I=0",
         "test(\"(?i)a\")"
       ],
-      "input": "\"A\u00e9 1\\na\"\n",
+      "input": "\"Aé 1\\na\"\n",
       "exitCode": 0,
       "stdout": "true\n",
       "stderr": ""
@@ -20,7 +20,7 @@
         "-I=0",
         "test(\"\\\\d\")"
       ],
-      "input": "\"A\u00e9 1\\na\"\n",
+      "input": "\"Aé 1\\na\"\n",
       "exitCode": 0,
       "stdout": "true\n",
       "stderr": ""
@@ -32,7 +32,7 @@
         "-I=0",
         "test(\"[\\\\d]\")"
       ],
-      "input": "\"A\u00e9 1\\na\"\n",
+      "input": "\"Aé 1\\na\"\n",
       "exitCode": 0,
       "stdout": "true\n",
       "stderr": ""
@@ -44,7 +44,7 @@
         "-I=0",
         "test(\"\\\\p{L}\")"
       ],
-      "input": "\"A\u00e9 1\\na\"\n",
+      "input": "\"Aé 1\\na\"\n",
       "exitCode": 0,
       "stdout": "true\n",
       "stderr": ""
@@ -56,7 +56,7 @@
         "-I=0",
         "test(\"[\\\\pL]\")"
       ],
-      "input": "\"A\u00e9 1\\na\"\n",
+      "input": "\"Aé 1\\na\"\n",
       "exitCode": 0,
       "stdout": "true\n",
       "stderr": ""
@@ -68,7 +68,7 @@
         "-I=0",
         "test(\"\\\\Q.a\\\\E\")"
       ],
-      "input": "\"A\u00e9 1\\na\"\n",
+      "input": "\"Aé 1\\na\"\n",
       "exitCode": 0,
       "stdout": "false\n",
       "stderr": ""
@@ -80,7 +80,7 @@
         "-I=0",
         "test(\"a{1001}\")"
       ],
-      "input": "\"A\u00e9 1\\na\"\n",
+      "input": "\"Aé 1\\na\"\n",
       "exitCode": 1,
       "stdout": ""
     },
@@ -91,7 +91,7 @@
         "-I=0",
         "test(\"(?=a)\")"
       ],
-      "input": "\"A\u00e9 1\\na\"\n",
+      "input": "\"Aé 1\\na\"\n",
       "exitCode": 1,
       "stdout": ""
     },
@@ -102,7 +102,7 @@
         "-I=0",
         "test(\"(a)\\\\1\")"
       ],
-      "input": "\"A\u00e9 1\\na\"\n",
+      "input": "\"Aé 1\\na\"\n",
       "exitCode": 1,
       "stdout": ""
     },
@@ -113,7 +113,7 @@
         "-I=0",
         "test(\"(?s).\")"
       ],
-      "input": "\"A\u00e9 1\\na\"\n",
+      "input": "\"Aé 1\\na\"\n",
       "exitCode": 0,
       "stdout": "true\n",
       "stderr": ""
@@ -125,7 +125,7 @@
         "-I=0",
         "test(\"(?m)^a\")"
       ],
-      "input": "\"A\u00e9 1\\na\"\n",
+      "input": "\"Aé 1\\na\"\n",
       "exitCode": 0,
       "stdout": "true\n",
       "stderr": ""
@@ -368,6 +368,386 @@
       "exitCode": 1,
       "stdout": "",
       "stderr": "Error: unrecognised match params '{}', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+    },
+    {
+      "name": "test(\"x\") on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"x\")"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"\") on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"\")"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"a\";\"gg\") on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"a\";\"gg\")"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"a\";\"z\") on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"a\";\"z\")"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: unrecognised match params 'z', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+    },
+    {
+      "name": "test(\"a\";(\"g\",\"i\")) on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"a\";(\"g\",\"i\"))"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"A\";select(false)) on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"A\";select(false))"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"A\";[]) on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"A\";[])"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"A\";1) on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"A\";1)"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: unrecognised match params '1', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+    },
+    {
+      "name": "test((\"A\",\"x\")) on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test((\"A\",\"x\"))"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test((select(false),\"A\")) on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test((select(false),\"A\"))"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test({}) on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test({})"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test({\"x\":1}) on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test({\"x\":1})"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(true) on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(true)"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(false) on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(false)"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(0x10) on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(0x10)"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(1.0) on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(1.0)"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(1e2) on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(1e2)"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"a{1000}\") on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"a{1000}\")"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"(a{100}){11}\") on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"(a{100}){11}\")"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 1,
+      "stdout": ""
+    },
+    {
+      "name": "test(\"(?P<x>A)\") on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"(?P<x>A)\")"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"(?<x>A)\") on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"(?<x>A)\")"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"A\"), test(\"x\") on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"A\"), test(\"x\")"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\ntrue\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"a\";\"g\"), test(\"x\";\"g\") on \"A1 true false 0x10 1.0 1e2 {} aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"a\";\"g\"), test(\"x\";\"g\")"
+      ],
+      "input": "\"A1 true false 0x10 1.0 1e2 {} aaa\"\n",
+      "exitCode": 0,
+      "stdout": "true\ntrue\n",
+      "stderr": ""
+    },
+    {
+      "name": ".text | test(.pattern) on text: A1\npattern: A",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".text | test(.pattern)"
+      ],
+      "input": "text: A1\npattern: A\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(.pattern) on \"A1\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(.pattern)"
+      ],
+      "input": "\"A1\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"a\") on 12",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"a\")"
+      ],
+      "input": "12\n",
+      "exitCode": 1,
+      "stdout": ""
+    },
+    {
+      "name": "test(\"a\") on []",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"a\")"
+      ],
+      "input": "[]\n",
+      "exitCode": 1,
+      "stdout": ""
+    },
+    {
+      "name": "test(\"a\") on null",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"a\")"
+      ],
+      "input": "null\n",
+      "exitCode": 1,
+      "stdout": ""
+    },
+    {
+      "name": "test on multiple YAML documents",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"a\")"
+      ],
+      "input": "\"a\"\n---\n\"x\"\n",
+      "exitCode": 0,
+      "stdout": "true\nfalse\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(0x10) on \"16\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(0x10)"
+      ],
+      "input": "\"16\"\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(1e2) on \"100\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(1e2)"
+      ],
+      "input": "\"100\"\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": ".pattern as $p | .text | test($p) on pattern: 0x10\ntext: \"0x10\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".pattern as $p | .text | test($p)"
+      ],
+      "input": "pattern: 0x10\ntext: \"0x10\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
     }
   ]
 }

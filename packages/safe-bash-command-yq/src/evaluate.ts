@@ -1549,28 +1549,26 @@ export class Evaluator {
         if (nodeTag(base.node, yaml) !== "!!str") throw new MikeError(`cannot ${name} ${nodeTag(base.node, yaml)}, can only ${name} strings`);
         const text = String(value(base.node, yaml));
         { const t = this.work.tick(text.length); if (t) await t; }
-        {
-          for (const argument of await next(expression.args[0]!, [input], false)) {
-            if (nodeTag(argument.node, yaml) !== "!!str") throw new MikeError(`${name} requires a string argument`);
-            const pattern = String(value(argument.node, yaml));
-            { const t = this.work.tick(pattern.length); if (t) await t; }
-            const node = new yaml.YAMLSeq(); this.work.node();
-            if (!pattern) {
-              for (const part of text) { { const t = this.work.tick(); if (t) await t; } node.items.push(scalar(yaml, this.work, part)); }
-            } else {
-              let start = 0;
-              while (true) {
-                { const t = this.work.tick(); if (t) await t; }
-                const end = text.indexOf(pattern, start);
-                node.items.push(scalar(yaml, this.work, text.slice(start, end < 0 ? text.length : end)));
-                if (end < 0) break;
-                start = end + pattern.length;
-              }
+        for (const argument of await next(expression.args[0]!, [input], false)) {
+          if (nodeTag(argument.node, yaml) !== "!!str") throw new MikeError(`${name} requires a string argument`);
+          const pattern = String(value(argument.node, yaml));
+          { const t = this.work.tick(pattern.length); if (t) await t; }
+          const node = new yaml.YAMLSeq(); this.work.node();
+          if (!pattern) {
+            for (const part of text) { { const t = this.work.tick(); if (t) await t; } node.items.push(scalar(yaml, this.work, part)); }
+          } else {
+            let start = 0;
+            while (true) {
+              { const t = this.work.tick(); if (t) await t; }
+              const end = text.indexOf(pattern, start);
+              node.items.push(scalar(yaml, this.work, text.slice(start, end < 0 ? text.length : end)));
+              if (end < 0) break;
+              start = end + pattern.length;
             }
-            output.push(this.child(node, input));
           }
-          continue;
+          output.push(this.child(node, input));
         }
+        continue;
       }
       else if (name === "tag" || name === "type") result = nodeTag(base.node, yaml);
       else if (name === "kind") result = yaml.isMap(base.node) ? "map" : yaml.isSeq(base.node) ? "seq" : "scalar";

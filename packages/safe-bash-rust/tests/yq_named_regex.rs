@@ -37,6 +37,15 @@ fn yq_named_regex_matches_native() {
         panic!("cases")
     };
     cases.extend(syntax_cases.clone());
+    let tests = json::parse(
+        include_bytes!("../../safe-bash-command-yq/src/test-regex-cases.json"),
+        Default::default(),
+    )
+    .unwrap();
+    let Value::Array(test_cases) = tests.get("cases").unwrap() else {
+        panic!("test cases")
+    };
+    cases.extend(test_cases.clone());
     let string = |value: &Value| {
         let Value::String(value) = value else {
             panic!("string")
@@ -90,6 +99,20 @@ fn yq_named_regex_matches_native() {
 #[test]
 fn yq_named_regex_bounds_search_and_output() {
     for (input, expression, steps, memory, message) in [
+        (
+            "a".repeat(20),
+            r#"test("(?P<x>a+)+b")"#,
+            1000,
+            100_000,
+            "maxSteps",
+        ),
+        (
+            "a".repeat(1000),
+            r#"test("a")"#,
+            100_000,
+            4096,
+            "maxMemoryBytes",
+        ),
         (
             "a".repeat(100),
             "match(\"(?P<x>a)\"; \"g\")",
@@ -161,7 +184,7 @@ fn jq_named_regex_keeps_its_syntax_and_offsets() {
         assert!(!result.used_typescript_bridge);
     }
 
-    for function in ["match", "capture"] {
+    for function in ["match", "capture", "test"] {
         for argument in ["{}", "12", "null"] {
             let result = shell
                 .exec(&format!(

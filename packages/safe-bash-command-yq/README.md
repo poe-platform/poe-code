@@ -188,7 +188,9 @@ Replacements support `$1`, `${name}`, and `$$` for a
 literal dollar sign, using the shared bounded regex engine and configured work
 and scalar-byte limits. Go-style capture names may start with digits or repeat;
 a repeated name expands to its first participating capture.
-Clean surrounding whitespace with `.a |= trim`. Extract regex matches with
+Clean surrounding whitespace with `.a |= trim`. Check for a regex match with
+`.a | test("\\d")`, which returns a boolean and uses the same patterns, flags,
+and first argument value as `match` and `capture`. Extract regex matches with
 `.a | match("b.")`, including UTF-8 byte offsets and capture metadata, or use
 `.a | capture("(?P<name>[a-z]+)")` to return captured groups as a map. Both
 extraction operators accept `"g"` after a semicolon for all matches, as in

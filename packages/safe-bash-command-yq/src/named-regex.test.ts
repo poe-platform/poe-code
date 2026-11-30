@@ -7,7 +7,8 @@ import namedCases from "./named-regex-cases.json" with { type: "json" };
 import argumentCases from "./regex-argument-cases.json" with { type: "json" };
 import classCases from "./character-class-cases.json" with { type: "json" };
 import syntaxCases from "./regex-syntax-cases.json" with { type: "json" };
-const cases = [...namedCases, ...argumentCases.cases, ...classCases.cases, ...syntaxCases.cases];
+import testCases from "./test-regex-cases.json" with { type: "json" };
+const cases = [...testCases.cases, ...namedCases, ...argumentCases.cases, ...classCases.cases, ...syntaxCases.cases];
 import type { MikeLimits } from "./native-work.js";
 
 async function run(args: string[], input: string, limits: Partial<MikeLimits> = {}) {
@@ -32,6 +33,7 @@ for (const item of cases) test(`yq named regex: ${item.name}`, async () => {
 
 test("yq named regex enforces search and output budgets", async () => {
   for (const [expression, input, limits, diagnostic] of [
+    ['test("(?P<x>a+)+b")', "a".repeat(20), {maxSteps: 1000}, /maxSteps/u],
     ['match("(?P<x>a)"; "g")', "a".repeat(1000), {maxSteps: 5000}, /maxSteps/u],
     ['match("(?P<x>a)"; "g")', "a".repeat(100), {maxNodes: 30}, /maxNodes/u],
     ['match("(?P<x>a+)+b")', "a".repeat(20), {maxSteps: 1000}, /maxSteps/u],

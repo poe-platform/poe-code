@@ -7,7 +7,8 @@ const namedCases = JSON.parse(await readFile(new URL("../../safe-bash-command-yq
 const {cases: argumentCases} = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/regex-argument-cases.json", import.meta.url), "utf8"));
 const {cases: classCases} = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/character-class-cases.json", import.meta.url), "utf8"));
 const {cases: syntaxCases} = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/regex-syntax-cases.json", import.meta.url), "utf8"));
-const cases = [...namedCases, ...argumentCases, ...classCases, ...syntaxCases];
+const {cases: testCases} = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/test-regex-cases.json", import.meta.url), "utf8"));
+const cases = [...testCases, ...namedCases, ...argumentCases, ...classCases, ...syntaxCases];
 
 for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native named regex groups`, async () => {
   let shell;
@@ -38,6 +39,8 @@ test("Rust yq named regex budgets and jq compatibility", async () => {
   const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const [expression, input, limits, diagnostic] of [
+      ['test("(?P<x>a+)+b")', "a".repeat(20), {maxLoopIterations: 1000}, /maxSteps/u],
+      ['test("a")', "a".repeat(1000), {maxMemoryBytes: 4096}, /maxMemoryBytes/u],
       ['match("(?P<x>a)"; "g")', "a".repeat(100), {maxLoopIterations: 100}, /maxSteps/u],
       ['[match("(?P<x>a)"; "g")]', "a".repeat(20), {maxMemoryBytes: 4096}, /maxMemoryBytes/u],
       ['match("(?P<x>a+)+b")', "a".repeat(20), {maxLoopIterations: 10000}, /maxSteps/u],
@@ -49,7 +52,7 @@ test("Rust yq named regex budgets and jq compatibility", async () => {
       assert.equal(result.stdout, "");
       assert.match(result.stderr, diagnostic);
     }
-    for (const functionName of ["match", "capture"]) for (const argument of ["{}", "12", "null"]) {
+    for (const functionName of ["match", "capture", "test"]) for (const argument of ["{}", "12", "null"]) {
       const result = await shell.exec(`jq -nc '"abc{}12null" | ${functionName}(${argument})'`);
       assert.equal(result.exitCode, 5, result.stderr);
       assert.equal(result.stdout, "");

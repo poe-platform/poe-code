@@ -1771,72 +1771,75 @@ function pad2(n: number): string {
 }
 
 function pad4(n: number): string {
-  return String(n).padStart(4, "0");
+  return n < 0 ? `-${String(-n).padStart(3, "0")}` : String(n).padStart(4, "0");
 }
 
-function formatStrftime(fmt: string, { date: d, seconds }: { date: Date; seconds: number }): string {
+function formatStrftime(fmt: string, { date: d, seconds }: { date: Date; seconds: number }): string | null {
   const Y = d.getUTCFullYear();
   const m = d.getUTCMonth() + 1;
   const day = d.getUTCDate();
   const H = d.getUTCHours();
   const M = d.getUTCMinutes();
   const S = d.getUTCSeconds();
-  const startOfYear = Date.UTC(Y, 0, 1);
-  const doy = Math.floor((d.getTime() - startOfYear) / 86400000) + 1;
+  const january = new Date(d.getTime());
+  january.setUTCMonth(0, 1);
+  january.setUTCHours(0, 0, 0, 0);
+  const doy = Math.floor((d.getTime() - january.getTime()) / 86400000) + 1;
   const dow = d.getUTCDay();
-  const jd = d.getTime() / 86400000 + 2440587.5;
-
-  return fmt.replace(/%[dHjmMSwWYuFTRsJ%fGV]/g, (spec) => {
+  let output = "";
+  for (let i = 0; i < fmt.length; i++) {
+    const char = fmt[i]!;
+    if (char === "\0") break;
+    if (char !== "%") {
+      output += char;
+      continue;
+    }
+    const spec = fmt[++i];
     switch (spec) {
-      case "%G":
-      case "%V": {
+      case "G":
+      case "g":
+      case "V": {
         // The Thursday in an ISO week determines its year.
         const thursday = new Date(d.getTime());
         thursday.setUTCDate(day + 3 - ((dow + 6) % 7));
         const isoYear = thursday.getUTCFullYear();
-        if (spec === "%G") return pad4(isoYear);
-        const january = new Date(thursday.getTime());
-        january.setUTCMonth(0, 1);
-        return pad2(Math.floor((thursday.getTime() - january.getTime()) / 604800000) + 1);
+        if (spec === "G") output += pad4(isoYear);
+        else if (spec === "g") output += pad2(isoYear % 100);
+        else {
+          const isoJanuary = new Date(thursday.getTime());
+          isoJanuary.setUTCMonth(0, 1);
+          output += pad2(Math.floor((thursday.getTime() - isoJanuary.getTime()) / 604800000) + 1);
+        }
+        break;
       }
-      case "%Y":
-        return pad4(Y);
-      case "%m":
-        return pad2(m);
-      case "%d":
-        return pad2(day);
-      case "%H":
-        return pad2(H);
-      case "%M":
-        return pad2(M);
-      case "%S":
-        return pad2(S);
-      case "%f":
-        return seconds.toFixed(3).padStart(6, "0");
-      case "%j":
-        return String(doy).padStart(3, "0");
-      case "%w":
-        return String(dow);
-      case "%u":
-        return String(dow === 0 ? 7 : dow);
-      case "%W":
-        return pad2(Math.floor((doy + 6) / 7));
-      case "%F":
-        return `${pad4(Y)}-${pad2(m)}-${pad2(day)}`;
-      case "%T":
-        return `${pad2(H)}:${pad2(M)}:${pad2(S)}`;
-      case "%R":
-        return `${pad2(H)}:${pad2(M)}`;
-      case "%s":
-        return String(Math.floor(d.getTime() / 1000));
-      case "%J":
-        return String(jd);
-      case "%%":
-        return "%";
-      default:
-        return spec;
+      case "Y": output += pad4(Y); break;
+      case "m": output += pad2(m); break;
+      case "d": output += pad2(day); break;
+      case "e": output += String(day).padStart(2, " "); break;
+      case "H": output += pad2(H); break;
+      case "k": output += String(H).padStart(2, " "); break;
+      case "I": output += pad2(H % 12 || 12); break;
+      case "l": output += String(H % 12 || 12).padStart(2, " "); break;
+      case "M": output += pad2(M); break;
+      case "S": output += pad2(S); break;
+      case "f": output += seconds.toFixed(3).padStart(6, "0"); break;
+      case "j": output += String(doy).padStart(3, "0"); break;
+      case "w": output += String(dow); break;
+      case "u": output += String(dow === 0 ? 7 : dow); break;
+      case "U": output += pad2(Math.floor((doy + 6 - dow) / 7)); break;
+      case "W": output += pad2(Math.floor((doy + 6 - ((dow + 6) % 7)) / 7)); break;
+      case "F": output += `${pad4(Y)}-${pad2(m)}-${pad2(day)}`; break;
+      case "T": output += `${pad2(H)}:${pad2(M)}:${pad2(S)}`; break;
+      case "R": output += `${pad2(H)}:${pad2(M)}`; break;
+      case "p": output += H < 12 ? "AM" : "PM"; break;
+      case "P": output += H < 12 ? "am" : "pm"; break;
+      case "s": output += String(Math.floor(d.getTime() / 1000)); break;
+      case "J": output += sqlPrintf("%.16g", [(d.getTime() + 210866760000000) / 86400000], Infinity); break;
+      case "%": output += "%"; break;
+      default: return null;
     }
-  });
+  }
+  return output;
 }
 
 // --- JSON Path Helper ---

@@ -1,0 +1,452 @@
+[
+  {
+    "name": "directive %d",
+    "input": "SELECT strftime('%d','2024-01-05 12:34:56.789'),typeof(strftime('%d','2024-01-05 12:34:56.789'));\n",
+    "stdout": "05|text\n"
+  },
+  {
+    "name": "directive %e",
+    "input": "SELECT strftime('%e','2024-01-05 12:34:56.789'),typeof(strftime('%e','2024-01-05 12:34:56.789'));\n",
+    "stdout": " 5|text\n"
+  },
+  {
+    "name": "directive %f",
+    "input": "SELECT strftime('%f','2024-01-05 12:34:56.789'),typeof(strftime('%f','2024-01-05 12:34:56.789'));\n",
+    "stdout": "56.789|text\n"
+  },
+  {
+    "name": "directive %F",
+    "input": "SELECT strftime('%F','2024-01-05 12:34:56.789'),typeof(strftime('%F','2024-01-05 12:34:56.789'));\n",
+    "stdout": "2024-01-05|text\n"
+  },
+  {
+    "name": "directive %G",
+    "input": "SELECT strftime('%G','2024-01-05 12:34:56.789'),typeof(strftime('%G','2024-01-05 12:34:56.789'));\n",
+    "stdout": "2024|text\n"
+  },
+  {
+    "name": "directive %g",
+    "input": "SELECT strftime('%g','2024-01-05 12:34:56.789'),typeof(strftime('%g','2024-01-05 12:34:56.789'));\n",
+    "stdout": "24|text\n"
+  },
+  {
+    "name": "directive %H",
+    "input": "SELECT strftime('%H','2024-01-05 12:34:56.789'),typeof(strftime('%H','2024-01-05 12:34:56.789'));\n",
+    "stdout": "12|text\n"
+  },
+  {
+    "name": "directive %I",
+    "input": "SELECT strftime('%I','2024-01-05 12:34:56.789'),typeof(strftime('%I','2024-01-05 12:34:56.789'));\n",
+    "stdout": "12|text\n"
+  },
+  {
+    "name": "directive %j",
+    "input": "SELECT strftime('%j','2024-01-05 12:34:56.789'),typeof(strftime('%j','2024-01-05 12:34:56.789'));\n",
+    "stdout": "005|text\n"
+  },
+  {
+    "name": "directive %J",
+    "input": "SELECT strftime('%J','2024-01-05 12:34:56.789'),typeof(strftime('%J','2024-01-05 12:34:56.789'));\n",
+    "stdout": "2460315.024268391|text\n"
+  },
+  {
+    "name": "directive %k",
+    "input": "SELECT strftime('%k','2024-01-05 12:34:56.789'),typeof(strftime('%k','2024-01-05 12:34:56.789'));\n",
+    "stdout": "12|text\n"
+  },
+  {
+    "name": "directive %l",
+    "input": "SELECT strftime('%l','2024-01-05 12:34:56.789'),typeof(strftime('%l','2024-01-05 12:34:56.789'));\n",
+    "stdout": "12|text\n"
+  },
+  {
+    "name": "directive %m",
+    "input": "SELECT strftime('%m','2024-01-05 12:34:56.789'),typeof(strftime('%m','2024-01-05 12:34:56.789'));\n",
+    "stdout": "01|text\n"
+  },
+  {
+    "name": "directive %M",
+    "input": "SELECT strftime('%M','2024-01-05 12:34:56.789'),typeof(strftime('%M','2024-01-05 12:34:56.789'));\n",
+    "stdout": "34|text\n"
+  },
+  {
+    "name": "directive %p",
+    "input": "SELECT strftime('%p','2024-01-05 12:34:56.789'),typeof(strftime('%p','2024-01-05 12:34:56.789'));\n",
+    "stdout": "PM|text\n"
+  },
+  {
+    "name": "directive %P",
+    "input": "SELECT strftime('%P','2024-01-05 12:34:56.789'),typeof(strftime('%P','2024-01-05 12:34:56.789'));\n",
+    "stdout": "pm|text\n"
+  },
+  {
+    "name": "directive %R",
+    "input": "SELECT strftime('%R','2024-01-05 12:34:56.789'),typeof(strftime('%R','2024-01-05 12:34:56.789'));\n",
+    "stdout": "12:34|text\n"
+  },
+  {
+    "name": "directive %s",
+    "input": "SELECT strftime('%s','2024-01-05 12:34:56.789'),typeof(strftime('%s','2024-01-05 12:34:56.789'));\n",
+    "stdout": "1704458096|text\n"
+  },
+  {
+    "name": "directive %S",
+    "input": "SELECT strftime('%S','2024-01-05 12:34:56.789'),typeof(strftime('%S','2024-01-05 12:34:56.789'));\n",
+    "stdout": "56|text\n"
+  },
+  {
+    "name": "directive %T",
+    "input": "SELECT strftime('%T','2024-01-05 12:34:56.789'),typeof(strftime('%T','2024-01-05 12:34:56.789'));\n",
+    "stdout": "12:34:56|text\n"
+  },
+  {
+    "name": "directive %U",
+    "input": "SELECT strftime('%U','2024-01-05 12:34:56.789'),typeof(strftime('%U','2024-01-05 12:34:56.789'));\n",
+    "stdout": "00|text\n"
+  },
+  {
+    "name": "directive %u",
+    "input": "SELECT strftime('%u','2024-01-05 12:34:56.789'),typeof(strftime('%u','2024-01-05 12:34:56.789'));\n",
+    "stdout": "5|text\n"
+  },
+  {
+    "name": "directive %V",
+    "input": "SELECT strftime('%V','2024-01-05 12:34:56.789'),typeof(strftime('%V','2024-01-05 12:34:56.789'));\n",
+    "stdout": "01|text\n"
+  },
+  {
+    "name": "directive %w",
+    "input": "SELECT strftime('%w','2024-01-05 12:34:56.789'),typeof(strftime('%w','2024-01-05 12:34:56.789'));\n",
+    "stdout": "5|text\n"
+  },
+  {
+    "name": "directive %W",
+    "input": "SELECT strftime('%W','2024-01-05 12:34:56.789'),typeof(strftime('%W','2024-01-05 12:34:56.789'));\n",
+    "stdout": "01|text\n"
+  },
+  {
+    "name": "directive %Y",
+    "input": "SELECT strftime('%Y','2024-01-05 12:34:56.789'),typeof(strftime('%Y','2024-01-05 12:34:56.789'));\n",
+    "stdout": "2024|text\n"
+  },
+  {
+    "name": "directive %%",
+    "input": "SELECT strftime('%%','2024-01-05 12:34:56.789'),typeof(strftime('%%','2024-01-05 12:34:56.789'));\n",
+    "stdout": "%|text\n"
+  },
+  {
+    "name": "reported combined directives",
+    "input": "SELECT strftime('%% %s %f %J %w %j %W','2024-01-05 12:34:56.789'),typeof(strftime('%% %s %f %J %w %j %W','2024-01-05 12:34:56.789'));\n",
+    "stdout": "% 1704458096 56.789 2460315.024268391 5 005 01|text\n"
+  },
+  {
+    "name": "all directives in literal text",
+    "input": "SELECT strftime('date[%F] time[%T] iso[%G-W%V-%u] year[%Y]','2024-01-05 12:34:56.789'),typeof(strftime('date[%F] time[%T] iso[%G-W%V-%u] year[%Y]','2024-01-05 12:34:56.789'));\n",
+    "stdout": "date[2024-01-05] time[12:34:56] iso[2024-W01-5] year[2024]|text\n"
+  },
+  {
+    "name": "format \"\"",
+    "input": "SELECT strftime('','2024-01-05 12:34:56.789'),typeof(strftime('','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format \"plain text\"",
+    "input": "SELECT strftime('plain text','2024-01-05 12:34:56.789'),typeof(strftime('plain text','2024-01-05 12:34:56.789'));\n",
+    "stdout": "plain text|text\n"
+  },
+  {
+    "name": "format \"100\"",
+    "input": "SELECT strftime('100','2024-01-05 12:34:56.789'),typeof(strftime('100','2024-01-05 12:34:56.789'));\n",
+    "stdout": "100|text\n"
+  },
+  {
+    "name": "format \"%\"",
+    "input": "SELECT strftime('%','2024-01-05 12:34:56.789'),typeof(strftime('%','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%%\"",
+    "input": "SELECT strftime('%%','2024-01-05 12:34:56.789'),typeof(strftime('%%','2024-01-05 12:34:56.789'));\n",
+    "stdout": "%|text\n"
+  },
+  {
+    "name": "format \"%%%\"",
+    "input": "SELECT strftime('%%%','2024-01-05 12:34:56.789'),typeof(strftime('%%%','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%%%%\"",
+    "input": "SELECT strftime('%%%%','2024-01-05 12:34:56.789'),typeof(strftime('%%%%','2024-01-05 12:34:56.789'));\n",
+    "stdout": "%%|text\n"
+  },
+  {
+    "name": "format \"%%%%%\"",
+    "input": "SELECT strftime('%%%%%','2024-01-05 12:34:56.789'),typeof(strftime('%%%%%','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%%%%%%\"",
+    "input": "SELECT strftime('%%%%%%','2024-01-05 12:34:56.789'),typeof(strftime('%%%%%%','2024-01-05 12:34:56.789'));\n",
+    "stdout": "%%%|text\n"
+  },
+  {
+    "name": "format \"%%Y\"",
+    "input": "SELECT strftime('%%Y','2024-01-05 12:34:56.789'),typeof(strftime('%%Y','2024-01-05 12:34:56.789'));\n",
+    "stdout": "%Y|text\n"
+  },
+  {
+    "name": "format \"%%%Y\"",
+    "input": "SELECT strftime('%%%Y','2024-01-05 12:34:56.789'),typeof(strftime('%%%Y','2024-01-05 12:34:56.789'));\n",
+    "stdout": "%2024|text\n"
+  },
+  {
+    "name": "format \"%Y%%\"",
+    "input": "SELECT strftime('%Y%%','2024-01-05 12:34:56.789'),typeof(strftime('%Y%%','2024-01-05 12:34:56.789'));\n",
+    "stdout": "2024%|text\n"
+  },
+  {
+    "name": "format \"%%Q\"",
+    "input": "SELECT strftime('%%Q','2024-01-05 12:34:56.789'),typeof(strftime('%%Q','2024-01-05 12:34:56.789'));\n",
+    "stdout": "%Q|text\n"
+  },
+  {
+    "name": "format \"%%%Q\"",
+    "input": "SELECT strftime('%%%Q','2024-01-05 12:34:56.789'),typeof(strftime('%%%Q','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%Q\"",
+    "input": "SELECT strftime('%Q','2024-01-05 12:34:56.789'),typeof(strftime('%Q','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%Q%Y\"",
+    "input": "SELECT strftime('%Q%Y','2024-01-05 12:34:56.789'),typeof(strftime('%Q%Y','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%Y%Q\"",
+    "input": "SELECT strftime('%Y%Q','2024-01-05 12:34:56.789'),typeof(strftime('%Y%Q','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"prefix %Y trailing %\"",
+    "input": "SELECT strftime('prefix %Y trailing %','2024-01-05 12:34:56.789'),typeof(strftime('prefix %Y trailing %','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%n\"",
+    "input": "SELECT strftime('%n','2024-01-05 12:34:56.789'),typeof(strftime('%n','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%t\"",
+    "input": "SELECT strftime('%t','2024-01-05 12:34:56.789'),typeof(strftime('%t','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%D\"",
+    "input": "SELECT strftime('%D','2024-01-05 12:34:56.789'),typeof(strftime('%D','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%h\"",
+    "input": "SELECT strftime('%h','2024-01-05 12:34:56.789'),typeof(strftime('%h','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%x\"",
+    "input": "SELECT strftime('%x','2024-01-05 12:34:56.789'),typeof(strftime('%x','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%z\"",
+    "input": "SELECT strftime('%z','2024-01-05 12:34:56.789'),typeof(strftime('%z','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%y\"",
+    "input": "SELECT strftime('%y','2024-01-05 12:34:56.789'),typeof(strftime('%y','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%:\"",
+    "input": "SELECT strftime('%:','2024-01-05 12:34:56.789'),typeof(strftime('%:','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"%é\"",
+    "input": "SELECT strftime('%é','2024-01-05 12:34:56.789'),typeof(strftime('%é','2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "format \"it's %Y — 日 😀 %%\"",
+    "input": "SELECT strftime('it''s %Y — 日 😀 %%','2024-01-05 12:34:56.789'),typeof(strftime('it''s %Y — 日 😀 %%','2024-01-05 12:34:56.789'));\n",
+    "stdout": "it's 2024 — 日 😀 %|text\n"
+  },
+  {
+    "name": "calendar 2023-01-01",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','2023-01-01'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','2023-01-01'));\n",
+    "stdout": "2023 2022 22 52 01 00 7 0 001|text\n"
+  },
+  {
+    "name": "calendar 2023-01-02",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','2023-01-02'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','2023-01-02'));\n",
+    "stdout": "2023 2023 23 01 01 01 1 1 002|text\n"
+  },
+  {
+    "name": "calendar 2023-01-08",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','2023-01-08'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','2023-01-08'));\n",
+    "stdout": "2023 2023 23 01 02 01 7 0 008|text\n"
+  },
+  {
+    "name": "calendar 2023-01-09",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','2023-01-09'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','2023-01-09'));\n",
+    "stdout": "2023 2023 23 02 02 02 1 1 009|text\n"
+  },
+  {
+    "name": "calendar 2024-01-01",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','2024-01-01'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','2024-01-01'));\n",
+    "stdout": "2024 2024 24 01 00 01 1 1 001|text\n"
+  },
+  {
+    "name": "calendar 2024-01-07",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','2024-01-07'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','2024-01-07'));\n",
+    "stdout": "2024 2024 24 01 01 01 7 0 007|text\n"
+  },
+  {
+    "name": "calendar 2024-01-08",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','2024-01-08'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','2024-01-08'));\n",
+    "stdout": "2024 2024 24 02 01 02 1 1 008|text\n"
+  },
+  {
+    "name": "calendar 2024-12-30",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','2024-12-30'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','2024-12-30'));\n",
+    "stdout": "2024 2025 25 01 52 53 1 1 365|text\n"
+  },
+  {
+    "name": "calendar 2020-12-31",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','2020-12-31'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','2020-12-31'));\n",
+    "stdout": "2020 2020 20 53 52 52 4 4 366|text\n"
+  },
+  {
+    "name": "calendar 2021-01-01",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','2021-01-01'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','2021-01-01'));\n",
+    "stdout": "2021 2020 20 53 00 00 5 5 001|text\n"
+  },
+  {
+    "name": "calendar 2021-01-03",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','2021-01-03'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','2021-01-03'));\n",
+    "stdout": "2021 2020 20 53 01 00 7 0 003|text\n"
+  },
+  {
+    "name": "calendar 2021-01-04",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','2021-01-04'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','2021-01-04'));\n",
+    "stdout": "2021 2021 21 01 01 01 1 1 004|text\n"
+  },
+  {
+    "name": "calendar 2000-02-29",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','2000-02-29'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','2000-02-29'));\n",
+    "stdout": "2000 2000 00 09 09 09 2 2 060|text\n"
+  },
+  {
+    "name": "calendar 0001-01-01",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','0001-01-01'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','0001-01-01'));\n",
+    "stdout": "0001 0001 01 01 00 01 1 1 001|text\n"
+  },
+  {
+    "name": "calendar 0099-12-31",
+    "input": "SELECT strftime('%Y %G %g %V %U %W %u %w %j','0099-12-31'),typeof(strftime('%Y %G %g %V %U %W %u %w %j','0099-12-31'));\n",
+    "stdout": "0099 0099 99 53 52 52 4 4 365|text\n"
+  },
+  {
+    "name": "clock 00:00:00",
+    "input": "SELECT strftime('%H %k %I %l %p %P %R %T %S %f','2024-01-05 00:00:00'),typeof(strftime('%H %k %I %l %p %P %R %T %S %f','2024-01-05 00:00:00'));\n",
+    "stdout": "00  0 12 12 AM am 00:00 00:00:00 00 00.000|text\n"
+  },
+  {
+    "name": "clock 01:02:03",
+    "input": "SELECT strftime('%H %k %I %l %p %P %R %T %S %f','2024-01-05 01:02:03'),typeof(strftime('%H %k %I %l %p %P %R %T %S %f','2024-01-05 01:02:03'));\n",
+    "stdout": "01  1 01  1 AM am 01:02 01:02:03 03 03.000|text\n"
+  },
+  {
+    "name": "clock 11:59:59",
+    "input": "SELECT strftime('%H %k %I %l %p %P %R %T %S %f','2024-01-05 11:59:59'),typeof(strftime('%H %k %I %l %p %P %R %T %S %f','2024-01-05 11:59:59'));\n",
+    "stdout": "11 11 11 11 AM am 11:59 11:59:59 59 59.000|text\n"
+  },
+  {
+    "name": "clock 12:00:00",
+    "input": "SELECT strftime('%H %k %I %l %p %P %R %T %S %f','2024-01-05 12:00:00'),typeof(strftime('%H %k %I %l %p %P %R %T %S %f','2024-01-05 12:00:00'));\n",
+    "stdout": "12 12 12 12 PM pm 12:00 12:00:00 00 00.000|text\n"
+  },
+  {
+    "name": "clock 13:02:03",
+    "input": "SELECT strftime('%H %k %I %l %p %P %R %T %S %f','2024-01-05 13:02:03'),typeof(strftime('%H %k %I %l %p %P %R %T %S %f','2024-01-05 13:02:03'));\n",
+    "stdout": "13 13 01  1 PM pm 13:02 13:02:03 03 03.000|text\n"
+  },
+  {
+    "name": "clock 23:59:59",
+    "input": "SELECT strftime('%H %k %I %l %p %P %R %T %S %f','2024-01-05 23:59:59'),typeof(strftime('%H %k %I %l %p %P %R %T %S %f','2024-01-05 23:59:59'));\n",
+    "stdout": "23 23 11 11 PM pm 23:59 23:59:59 59 59.000|text\n"
+  },
+  {
+    "name": "epoch 1970-01-01 00:00:00",
+    "input": "SELECT strftime('%s %J','1970-01-01 00:00:00'),typeof(strftime('%s %J','1970-01-01 00:00:00'));\n",
+    "stdout": "0 2440587.5|text\n"
+  },
+  {
+    "name": "epoch 1969-12-31 23:59:59",
+    "input": "SELECT strftime('%s %J','1969-12-31 23:59:59'),typeof(strftime('%s %J','1969-12-31 23:59:59'));\n",
+    "stdout": "-1 2440587.499988426|text\n"
+  },
+  {
+    "name": "epoch 2024-01-05 12:00:00",
+    "input": "SELECT strftime('%s %J','2024-01-05 12:00:00'),typeof(strftime('%s %J','2024-01-05 12:00:00'));\n",
+    "stdout": "1704456000 2460315|text\n"
+  },
+  {
+    "name": "epoch 2024-01-05 12:34:56",
+    "input": "SELECT strftime('%s %J','2024-01-05 12:34:56'),typeof(strftime('%s %J','2024-01-05 12:34:56'));\n",
+    "stdout": "1704458096 2460315.024259259|text\n"
+  },
+  {
+    "name": "epoch 2024-01-05 00:00:00",
+    "input": "SELECT strftime('%s %J','2024-01-05 00:00:00'),typeof(strftime('%s %J','2024-01-05 00:00:00'));\n",
+    "stdout": "1704412800 2460314.5|text\n"
+  },
+  {
+    "name": "epoch 9999-12-31 23:59:59",
+    "input": "SELECT strftime('%s %J','9999-12-31 23:59:59'),typeof(strftime('%s %J','9999-12-31 23:59:59'));\n",
+    "stdout": "253402300799 5373484.499988426|text\n"
+  },
+  {
+    "name": "NULL format",
+    "input": "SELECT strftime(NULL,'2024-01-05 12:34:56.789'),typeof(strftime(NULL,'2024-01-05 12:34:56.789'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "NULL time",
+    "input": "SELECT strftime('%Y',NULL),typeof(strftime('%Y',NULL));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "both NULL",
+    "input": "SELECT strftime(NULL,NULL),typeof(strftime(NULL,NULL));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "invalid time",
+    "input": "SELECT strftime('%Y','not-a-date'),typeof(strftime('%Y','not-a-date'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "ISO year before zero",
+    "input": "SELECT strftime('%G %g %V %j','0000-01-01'),typeof(strftime('%G %g %V %j','0000-01-01'));\n",
+    "stdout": "-001 -1 52 001|text\n"
+  },
+  {
+    "name": "Julian rounding",
+    "input": "SELECT strftime('%J','2024-01-05 12:34:56.035'),typeof(strftime('%J','2024-01-05 12:34:56.035'));\n",
+    "stdout": "2460315.024259665|text\n"
+  }
+]

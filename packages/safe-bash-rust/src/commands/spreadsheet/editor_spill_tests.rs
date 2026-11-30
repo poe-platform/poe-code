@@ -636,3 +636,161 @@ fn sheets_sort_boolean_directions_accept_structured_table_references() {
     assert_eq!(reopened.display(0, 0, 3, LIMIT).unwrap(), "3");
     assert_eq!(reopened.display(0, 1, 3, LIMIT).unwrap(), "2");
 }
+
+// Google SORT syntax and stable key precedence:
+// https://support.google.com/docs/answer/3093150.
+#[test]
+fn sheets_sort_accepts_external_and_repeated_keys() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "Alice"),
+            (0, 0, 1, "100"),
+            (0, 0, 2, "90"),
+            (0, 1, 0, "Bob"),
+            (0, 1, 1, "75"),
+            (0, 1, 2, "85"),
+            (0, 2, 0, "Carol"),
+            (0, 2, 1, "80"),
+            (0, 2, 2, "85"),
+            (0, 3, 0, "Devon"),
+            (0, 3, 1, "100"),
+            (0, 3, 2, "95"),
+            (0, 4, 0, "Eloise"),
+            (0, 4, 1, "80"),
+            (0, 4, 2, "90"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    for (formula, expected) in [
+        (
+            "=SORT(A1:A5,B1:B5,FALSE)",
+            ["Alice", "Devon", "Carol", "Eloise", "Bob"],
+        ),
+        (
+            "=SORT(A1:C5,2,FALSE,3,FALSE)",
+            ["Devon", "Alice", "Eloise", "Carol", "Bob"],
+        ),
+        (
+            "=SORT(A1:A5,B1:B5,FALSE,C1:C5,TRUE)",
+            ["Alice", "Devon", "Carol", "Eloise", "Bob"],
+        ),
+        (
+            "=SORT(A1:C5,2,FALSE,C1:C5,FALSE)",
+            ["Devon", "Alice", "Eloise", "Carol", "Bob"],
+        ),
+        (
+            "=LET(k,B1:B5,SORT(A1:A5,k,TRUE))",
+            ["Bob", "Carol", "Eloise", "Alice", "Devon"],
+        ),
+    ] {
+        book.edit(&[(0, 0, 5, formula)], LIMIT).unwrap();
+        assert_eq!(book.input(0, 0, 5), formula);
+        let json = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        let excel = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        for current in [&book, &json, &excel] {
+            for (row, expected) in expected.iter().enumerate() {
+                assert_eq!(
+                    current.display(0, row, 5, LIMIT).unwrap(),
+                    *expected,
+                    "{formula} row {row}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn sheets_sort_keys_validate_shapes_errors_and_lexical_scopes() {
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, "2"), (0, 0, 1, "FALSE")], LIMIT)
+        .unwrap();
+    for (formula, expected) in [
+        (r#"=SORT({"Alice"},A1,TRUE)"#, "Alice"),
+        (r#"=SORT({"Alice"},{2},TRUE)"#, "Alice"),
+        (r#"=SORT({"Alice"},1,TRUE,A1,FALSE)"#, "Alice"),
+        (r#"=SORT({"Alice"},2,TRUE)"#, "#VALUE!"),
+        ("=SORT({3;1;2},{1;3;2},FALSE)", "1"),
+        ("=SORT({3;1;2},{1;3;2},FALSE", "1"),
+        ("=SORT({3;1;2},{3;1;2},)", "1"),
+        ("=SORT({3,1;1,2},A1,B1)", "1"),
+        ("=SORT({3,1;1,2},A1,)", "3"),
+        ("=SORT({3;1;2},SORT({1;2;3},{3;2;1},TRUE),TRUE)", "2"),
+        (
+            "=LET(_sort_data,{3;1;2},_sort_key0,{30;10;20},_sort_direction0,FALSE,SORT(_sort_data,_sort_key0,_sort_direction0))",
+            "3",
+        ),
+        (
+            "=LET(SORT,LAMBDA(a,b,c,d,e,e),SORT(1,2,3,4,FALSE))",
+            "FALSE",
+        ),
+        ("=SORT({3;1;2},1,TRUE,{2;1;3},FALSE)", "1"),
+        ("=SORT({3;1;2},TRUE,TRUE,{2;1;3},FALSE)", "1"),
+        ("=SORT({3;1;2},0,TRUE,{2;1;3},FALSE)", "#VALUE!"),
+        ("=SORT({3;1;2},0.5,TRUE,{2;1;3},FALSE)", "#VALUE!"),
+        (r#"=SORT({3;1;2},"0.5",TRUE,{2;1;3},FALSE)"#, "#VALUE!"),
+        ("=SORT({3;1;2},-1,TRUE,{2;1;3},FALSE)", "#VALUE!"),
+        ("=SORT({3;1;2},2,TRUE,{2;1;3},FALSE)", "#VALUE!"),
+        ("=SORT({3;1;2},NA(),TRUE,{2;1;3},FALSE)", "#N/A"),
+        ("=SORT({3;1;2},1,TRUE,NA(),FALSE)", "#N/A"),
+        ("=SORT({3;1;2},1,TRUE,{2;1;3},NA())", "#N/A"),
+        ("=SORT({3;1;2},{2;1;3},NA())", "#N/A"),
+        ("=SORT({3;1;2},{2;1},TRUE)", "#VALUE!"),
+        ("=SORT({3;1;2},{2,1,3},TRUE)", "#VALUE!"),
+        ("=SORT({3;1;2},1,TRUE,{2,1,3},FALSE)", "#VALUE!"),
+        ("=SORT({3;1;2},{2,1;3,4;5,6},TRUE)", "#VALUE!"),
+        ("=SORT(NA(),{1;2},TRUE)", "#N/A"),
+        ("=_xlfn._xlws.SORT({3;1;2},1,1,1,1)", "#ERROR!"),
+    ] {
+        book.edit(&[(0, 0, 5, formula)], LIMIT).unwrap();
+        assert_eq!(book.display(0, 0, 5, LIMIT).unwrap(), expected, "{formula}");
+        let reopened = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        assert_eq!(
+            reopened.display(0, 0, 5, LIMIT).unwrap(),
+            expected,
+            "reopened {formula}"
+        );
+    }
+}
+
+#[test]
+fn sheets_sort_repeated_column_keys_preserve_error_and_blank_ordering() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "NA"),
+            (0, 0, 1, "=#N/A"),
+            (0, 1, 0, "VALUE"),
+            (0, 1, 1, "=#VALUE!"),
+            (0, 2, 0, "Blank"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    for formula in [
+        "=SORT(A1:B3,2,TRUE,1,TRUE)",
+        "=SORT(A1:B3,B1:B3,TRUE,1,TRUE)",
+    ] {
+        book.edit(&[(0, 0, 5, formula)], LIMIT).unwrap();
+        assert_eq!(book.display(0, 0, 5, LIMIT).unwrap(), "VALUE", "{formula}");
+        assert_eq!(book.display(0, 1, 5, LIMIT).unwrap(), "NA", "{formula}");
+        assert_eq!(book.display(0, 2, 5, LIMIT).unwrap(), "Blank", "{formula}");
+        let reopened = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        assert_eq!(
+            reopened.display(0, 0, 5, LIMIT).unwrap(),
+            "VALUE",
+            "reopened {formula}"
+        );
+        assert_eq!(
+            reopened.display(0, 1, 5, LIMIT).unwrap(),
+            "NA",
+            "reopened {formula}"
+        );
+        assert_eq!(
+            reopened.display(0, 2, 5, LIMIT).unwrap(),
+            "Blank",
+            "reopened {formula}"
+        );
+    }
+}

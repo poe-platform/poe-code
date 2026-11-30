@@ -29,7 +29,7 @@ enum Rule {
     Database,
     Accrint,
     Accrintm,
-    SortDirection,
+    Sort { numeric_column: bool },
 }
 
 struct Call {
@@ -262,10 +262,12 @@ pub(in crate::commands) fn rewrite<'a>(
             };
             let rule = match canonical {
                 "HYPGEOMDIST" if syntax == Syntax::Editor => Rule::Hypergeometric,
-                // Only unqualified, three-argument editor calls accept Sheets'
-                // Boolean direction. Imported Excel and four-argument calls
-                // retain Excel's numeric order and by-column semantics.
-                "SORT" if syntax == Syntax::Editor => Rule::SortDirection,
+                // Unqualified editor calls accept Sheets' key/direction pairs.
+                // Imported Excel and four-argument calls retain Excel's
+                // numeric order and by-column semantics.
+                "SORT" if syntax == Syntax::Editor => Rule::Sort {
+                    numeric_column: false,
+                },
                 _ if matches!(syntax, Syntax::Editor | Syntax::EditorDisplay) => Rule::None,
                 "WEEKNUM"
                     if matches!(syntax, Syntax::Xlsx | Syntax::XlsxImport | Syntax::XlsxCode) =>
@@ -415,8 +417,13 @@ pub(in crate::commands) fn rewrite<'a>(
                     let end = start + trimmed.len();
                     edits.push((start, end, Cow::Borrowed(text)));
                 }
-                if c == ')' && matches!(call.rule, Rule::SortDirection) && call.index == 2 {
-                    sort_direction(source, call.argument, i, &mut edits, work)?;
+                if let Rule::Sort { numeric_column } = &mut call.rule {
+                    if call.index == 1 {
+                        *numeric_column = trimmed.is_empty() || trimmed.parse::<f64>().is_ok();
+                    }
+                    if c == ')' {
+                        sort_call(source, call, i, &mut edits, work)?;
+                    }
                 }
                 if c == ')' {
                     let suffix = match call.rule {
@@ -468,10 +475,9 @@ pub(in crate::commands) fn rewrite<'a>(
     // The editor may supply one missing final parenthesis after normalization.
     // Normalize that last argument too, without repairing its source syntax.
     if let [call] = stack.as_slice()
-        && matches!(call.rule, Rule::SortDirection)
-        && call.index == 2
+        && matches!(call.rule, Rule::Sort { .. })
     {
-        sort_direction(source, call.argument, source.len(), &mut edits, work)?;
+        sort_call(source, call, source.len(), &mut edits, work)?;
     }
     if edits.is_empty() {
         return Some(Cow::Borrowed(source));
@@ -493,6 +499,81 @@ pub(in crate::commands) fn rewrite<'a>(
     }
     output.push_str(&source[last..]);
     Some(Cow::Owned(output))
+}
+
+// Keep Excel's four-argument form. Sheets' additional keys become SORTBY keys;
+// scalar keys select a column and vectors must match the source's row count.
+// Arguments are outside the generated LAMBDA's scope, so authored variables
+// cannot be captured by its private parameter names. Each argument runs once.
+fn sort_call<'a>(
+    source: &'a str,
+    call: &Call,
+    end: usize,
+    edits: &mut Vec<(usize, usize, Cow<'a, str>)>,
+    work: &mut usize,
+) -> Option<()> {
+    if call.index < 2 || !call.index.is_multiple_of(2) {
+        return Some(());
+    }
+    if call.index == 2
+        && matches!(
+            call.rule,
+            Rule::Sort {
+                numeric_column: true
+            }
+        )
+    {
+        return sort_direction(source, call.argument, end, edits, work);
+    }
+    let pairs = call.index / 2;
+    // Bound generated text and temporary formatting before allocating either.
+    *work = work.checked_sub(pairs.checked_mul(2048)?)?;
+    let data = "_xlpm._sort_data";
+    let mut formula = format!("_xlfn.LAMBDA({data}");
+    for pair in 0..pairs {
+        formula.push_str(&format!(
+            ",_xlpm._sort_key{pair},_xlpm._sort_direction{pair}"
+        ));
+    }
+    formula.push(',');
+    if pairs > 1 {
+        formula.push_str(&format!("_xlfn.SORTBY({data}"));
+    }
+    for pair in 0..pairs {
+        let key = format!("_xlpm._sort_key{pair}");
+        let direction = format!("_xlpm._sort_direction{pair}");
+        let order = format!("IF(ISLOGICAL({direction}),IF({direction},1,-1),{direction})");
+        // A one-cell reference/array is still an external key for one row.
+        let scalar = format!(
+            "AND(ROWS({key})=1,COLUMNS({key})=1,OR(ROWS({data})<>1,AND(NOT(ISREF({key})),TYPE({key})<>64)))"
+        );
+        let vector = format!("IF(AND(COLUMNS({key})=1,ROWS({key})=ROWS({data})),{key},#VALUE!)");
+        if pairs == 1 {
+            formula.push_str(&format!(
+                "IF({scalar},_xlfn._xlws.SORT({data},{key},{order}),_xlfn.SORTBY({data},{vector},{order}))"
+            ));
+            // An omitted Excel order defaults to ascending, whereas a supplied
+            // zero remains invalid. Preserve the distinction before binding it.
+            if source[call.argument..end].trim().is_empty() {
+                edits.push((call.argument, end, Cow::Borrowed("1")));
+            }
+        } else {
+            let column = format!(
+                "INDEX({data},0,IF(ISERROR({key}),{key},IFERROR(IF(AND(TRUNC({key})>=1,TRUNC({key})<=COLUMNS({data})),TRUNC({key}),#VALUE!),#VALUE!)))"
+            );
+            formula.push_str(&format!(",IF({scalar},{column},{vector}),{order}"));
+        }
+    }
+    if pairs > 1 {
+        formula.push(')');
+    }
+    formula.push(')');
+    if let Some(index) = call.name_edit {
+        edits[index].2 = Cow::Owned(formula);
+    } else {
+        edits.push((call.name.0, call.name.1, Cow::Owned(formula)));
+    }
+    Some(())
 }
 
 // Evaluate a direction expression once. LET's value is outside the new local's

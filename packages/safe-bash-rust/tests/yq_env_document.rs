@@ -1,5 +1,5 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::Shell;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn environment_decodes_first_yaml_document() {
@@ -18,6 +18,14 @@ fn environment_decodes_first_yaml_document() {
         panic!("headers")
     };
     cases.extend(headers);
+    let Value::Array(metadata) = json::parse(
+        include_bytes!("../../safe-bash-command-yq/src/env-metadata-cases.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!("metadata")
+    };
+    cases.extend(metadata);
     let text = |value: &Value| {
         let Value::String(s) = value else {
             panic!("string")
@@ -40,7 +48,15 @@ fn environment_decodes_first_yaml_document() {
                 .join(" ")
         );
         let (mut shell, _) = Shell::with_memory_fs();
-        let result = shell.exec(&command).unwrap();
+        let result = shell
+            .exec_with_options(
+                &command,
+                ExecOptions {
+                    stdin: case.get("input").map(text),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
         let succeeds = text(case.get("stderr").unwrap()).is_empty();
         if (result.exit_code == 0) != succeeds
             || result.stdout != text(case.get("stdout").unwrap())

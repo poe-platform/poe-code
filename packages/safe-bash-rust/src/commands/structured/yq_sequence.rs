@@ -424,27 +424,35 @@ impl Candidate {
             .style
             .as_ref()
             .and_then(|style| style.updated(&self.value, &value));
+        let mut style = style
+            .map(|style| (*style).clone())
+            .unwrap_or_else(|| super::yq_style::Style {
+                bytes: size_of::<super::yq_style::Style>(),
+                ..Default::default()
+            });
+        // Rebuilding an ancestor keeps its header even when a metadata edit
+        // creates a missing child. assigned() handles inserted values.
+        if let Some(previous) = &self.style {
+            style.bytes = style
+                .bytes
+                .saturating_sub(style.document_header.len())
+                .saturating_add(previous.document_header.len());
+            style.document_header = previous.document_header.clone();
+            style.empty_document = previous.empty_document && matches!(value, JVal::Null);
+        }
+        style.bytes = style.bytes.saturating_sub(
+            style
+                .children
+                .values()
+                .map(|child| child.bytes)
+                .sum::<usize>(),
+        );
+        style.bytes = children.values().fold(style.bytes, |bytes, child| {
+            bytes.saturating_add(child.bytes)
+        });
+        style.children = children;
         Ok(Self {
-            style: super::yq_style::Style::new(
-                style.as_ref().and_then(|style| style.quote.get()),
-                style.as_ref().and_then(|style| style.key_quote.get()),
-                style.as_ref().and_then(|style| style.alias.clone()),
-                style.as_ref().and_then(|style| style.anchor.clone()),
-                style.as_ref().is_some_and(|style| style.flow.get()),
-                children,
-                None,
-                None,
-                false,
-                None,
-                style.as_ref().and_then(|style| style.custom_tag.clone()),
-                None,
-                style
-                    .as_ref()
-                    .map_or_else(Vec::new, |style| style.keys.clone()),
-                style.as_ref().and_then(|style| style.scalar_text.clone()),
-                None,
-                style.as_ref().is_some_and(|style| style.tagged.get()),
-            ),
+            style: Some(Rc::new(style)),
             value: Rc::new(value),
             ..self.clone()
         })

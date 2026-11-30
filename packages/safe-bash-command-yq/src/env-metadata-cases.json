@@ -1,0 +1,500 @@
+[
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x anchor = \"renamed\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nx: &renamed {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".x anchor = \"renamed\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "# before\n---\nx: &a {n: 1}\ny: *a\n",
+    "stdout": "# before\n---\nx: &renamed {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x anchor = \"\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nx: {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".x anchor = \"\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "# before\n---\nx: &a {n: 1}\ny: *a\n",
+    "stdout": "# before\n---\nx: {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x anchor |= anchor + \"new\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nx: &anew {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".x anchor |= anchor + \"new\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "# before\n---\nx: &a {n: 1}\ny: *a\n",
+    "stdout": "# before\n---\nx: &anew {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x style = \"flow\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nx: &a {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".x style = \"flow\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "# before\n---\nx: &a {n: 1}\ny: *a\n",
+    "stdout": "# before\n---\nx: &a {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x style |= \"\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nx: &a\n  n: 1\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".x style |= \"\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "# before\n---\nx: &a {n: 1}\ny: *a\n",
+    "stdout": "# before\n---\nx: &a\n  n: 1\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x.n style = \"double\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nx: &a {n: \"1\"}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".x.n style = \"double\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "# before\n---\nx: &a {n: 1}\ny: *a\n",
+    "stdout": "# before\n---\nx: &a {n: \"1\"}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x anchor |= \"renamed\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\nx: &renamed {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x style = \"flow\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\nx: &a {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x anchor |= \"renamed\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "---\nx: &renamed {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x style = \"flow\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "---\nx: &a {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x anchor |= \"renamed\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\n# after\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\n# after\nx: &renamed {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x style = \"flow\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\n# after\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\n# after\nx: &a {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | . anchor = \"root\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\n&root\nx: &a {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | . anchor |= \"root\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\n&root\nx: &a {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | . style = \"flow\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\n{x: &a {n: 1}, y: *a}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | . style |= \"flow\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\n{x: &a {n: 1}, y: *a}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x anchor = \"renamed\" | .x"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "&renamed {n: 1}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x | .n style = \"double\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "&a {n: \"1\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) as $doc | $doc | .x anchor = \"renamed\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nx: &renamed {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) as $doc | .copy = $doc | .copy.x style = \"\" | $doc"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nx: &a {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) as $doc | .copy = $doc | .copy.x style = \"\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "copy:\n  x: &a\n    n: 1\n  y: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".copy = (env(YQ_PARITY_VALUE) | .x anchor = \"renamed\")"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "copy:\n  x: &renamed {n: 1}\n  y: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".copy = (env(YQ_PARITY_VALUE) | .x style = \"\") | .copy"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "x: &a\n  n: 1\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "[env(YQ_PARITY_VALUE) | .x anchor = \"renamed\"]"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "- x: &renamed {n: 1}\n  y: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x style = \"flow\" | explode(.)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nx: {n: 1}\ny: {n: 1}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .missing anchor = \"new\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nx: &a {n: 1}\ny: *a\nmissing: &new null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".missing anchor = \"new\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "# before\n---\nx: &a {n: 1}\ny: *a\n",
+    "stdout": "# before\n---\nx: &a {n: 1}\ny: *a\nmissing: &new null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x.missing anchor |= \"new\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nx: &a {n: 1, missing: &new null}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".x.missing anchor |= \"new\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "# before\n---\nx: &a {n: 1}\ny: *a\n",
+    "stdout": "# before\n---\nx: &a {n: 1, missing: &new null}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .missing style = \"flow\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nx: &a {n: 1}\ny: *a\nmissing: null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".missing style = \"flow\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\nx: &a {n: 1}\ny: *a\n"
+    },
+    "input": "# before\n---\nx: &a {n: 1}\ny: *a\n",
+    "stdout": "# before\n---\nx: &a {n: 1}\ny: *a\nmissing: null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .missing anchor = \"new\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nmissing: &new null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .missing style |= \"flow\""
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\n"
+    },
+    "input": "",
+    "stdout": "# before\n---\nmissing: null\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

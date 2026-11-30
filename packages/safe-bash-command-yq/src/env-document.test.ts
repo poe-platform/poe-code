@@ -6,13 +6,14 @@ import {createYqCommand} from "./index.js";
 import cases from "./env-document-cases.json" with {type: "json"};
 import headerCases from "./env-header-cases.json" with {type: "json"};
 import nodeCases from "./env-header-node-cases.json" with {type: "json"};
+import metadataCases from "./env-metadata-cases.json" with {type: "json"};
 
 // Includes reference output captured from Mike yq 4.54.3.
-for (const item of [...cases, ...headerCases, ...nodeCases]) test(`yq environment document: ${item.args.at(-1)} on ${JSON.stringify(item.env)}`, async () => {
+for (const item of [...cases, ...headerCases, ...nodeCases, ...metadataCases]) test(`yq environment document: ${item.args.at(-1)} on ${JSON.stringify(item.env)}`, async () => {
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: item.env, fs: createMemoryFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
+    cwd: "/", env: item.env, fs: createMemoryFileSystem(), stdin: toByteSource("input" in item && typeof item.input === "string" ? item.input : ""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

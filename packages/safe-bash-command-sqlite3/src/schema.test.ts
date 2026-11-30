@@ -37,3 +37,11 @@ test("sqlite schema does not generate view rows or consume their row budget", as
     stderr: "",
   });
 });
+
+test("sqlite schema shows renamed foreign keys after reopening and rollback", async () => {
+  const fs = createMemoryFileSystem();
+  assert.equal((await run(fs, "CREATE TABLE parent(id INTEGER PRIMARY KEY); CREATE TABLE child(id REFERENCES parent(id)); ALTER TABLE parent RENAME TO renamed;", "/db")).code, 0);
+  const expected = 'CREATE TABLE IF NOT EXISTS "renamed"(id INTEGER PRIMARY KEY);\nCREATE TABLE child(id REFERENCES "renamed"(id));\n';
+  assert.deepEqual(await run(fs, ".schema\n", "/db"), {code: 0, stdout: expected, stderr: ""});
+  assert.deepEqual(await run(fs, "BEGIN; ALTER TABLE renamed RENAME TO discarded; ROLLBACK;\n.schema\n", "/db"), {code: 0, stdout: expected, stderr: ""});
+});

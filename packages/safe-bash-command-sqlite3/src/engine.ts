@@ -3657,6 +3657,26 @@ export class SqliteDatabase {
             whenExpr: trigger.whenExpr === undefined ? undefined : renameSqlTableReferences(trigger.whenExpr, tbl.name, newName),
             sql: renameSqlTableReferences(trigger.sql, tbl.name, newName)});
         }
+        for (const child of this.tables.values()) {
+          if (!child.foreignKeys?.some(key => key.table.toLowerCase() === tbl.name.toLowerCase())) continue;
+          const childTokens = tokenizeSql(child.sql);
+          let depth = 0;
+          for (let i = 0; i < childTokens.length; i++) {
+            const token = childTokens[i]!;
+            if (token.type === "punct" && token.value === "(") depth++;
+            else if (token.type === "punct" && token.value === ")") depth--;
+            else if (depth === 1 && token.type === "word" && token.value.toUpperCase() === "REFERENCES") {
+              const target = childTokens[++i]!;
+              if (target.value.toLowerCase() === tbl.name.toLowerCase()) {
+                childTokens[i] = {...target, type: "ident", value: newName, raw: `"${newName.replaceAll('"', '""')}"`};
+              }
+            }
+          }
+          child.sql = reconstructTokensSql(childTokens);
+          for (const key of child.foreignKeys) {
+            if (key.table.toLowerCase() === tbl.name.toLowerCase()) key.table = newName;
+          }
+        }
         this.schemaOrder = this.schemaOrder.map(key => key === `table:${tbl.name}` ? `table:${newName}` : key);
         this.tables.delete(tbl.name);
         tbl.name = newName;

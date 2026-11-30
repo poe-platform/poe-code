@@ -6767,7 +6767,30 @@ fn yq_block_string(
     Some(out)
 }
 
-fn yq_yaml_key(key: &str, index: usize, style: Option<&yq_style::Style>, flow: bool) -> String {
+fn yq_single_quoted_key(value: &str, indent: usize) -> String {
+    let mut text = String::from("'");
+    let mut previous_empty = true;
+    for (index, line) in value.split('\n').enumerate() {
+        if index > 0 {
+            text.push('\n');
+            if !previous_empty { text.push('\n'); }
+            if !line.is_empty() { text.push_str(&" ".repeat(indent)); }
+        }
+        text.push_str(&line.replace('\'', "''"));
+        previous_empty = line.is_empty();
+    }
+    text.push('\'');
+    text
+}
+
+fn yq_yaml_key(key: &str, index: usize, style: Option<&yq_style::Style>, flow: bool, indent: usize) -> String {
+    let quote = style.and_then(|style| style.keys.get(index))
+        .and_then(|key| key.style.as_ref()).and_then(|style| style.quote.get())
+        .or_else(|| style.and_then(|style| style.children.get(key)).and_then(|style| style.key_quote.get()));
+    if quote == Some(yq_style::Quote::Single) && key.contains('\n')
+        && !key.chars().any(|c| c != '\n' && yaml_needs_escape(c)) {
+        return yq_single_quoted_key(key, indent);
+    }
     if let Some(key) = style.and_then(|style| style.keys.get(index)) {
         let flow = flow || matches!(&key.value, JVal::Str(value) if value.is_empty());
         return jval_to_yaml(
@@ -6809,6 +6832,7 @@ fn jval_to_yaml(
     compact_sequence: bool,
     parent_indent: usize,
 ) -> String {
+    let indent = if !flow && style.is_some_and(|style| style.flow.get()) { parent_indent } else { indent };
     let flow = flow || style.is_some_and(|style| style.flow.get());
     if let Some((alias, _)) = style.and_then(|style| style.alias.as_ref()) {
         return format!("*{alias}\n");
@@ -6901,7 +6925,7 @@ fn jval_to_yaml(
                     child_tags.push(key);
                     jval_to_yaml(
                         item,
-                        0,
+                        indent + step,
                         step,
                         tags,
                         &child_tags,
@@ -6930,7 +6954,7 @@ fn jval_to_yaml(
                     child_tags.push(key.clone());
                     let value = jval_to_yaml(
                         value,
-                        0,
+                        indent + step,
                         step,
                         tags,
                         &child_tags,
@@ -6945,7 +6969,7 @@ fn jval_to_yaml(
                     format!(
                         "{}{}{}: {}",
                         if explicit { "? " } else { "" },
-                        yq_yaml_key(key, index, style, true),
+                        yq_yaml_key(key, index, style, true, indent + 2 * step),
                         if explicit { " " } else { "" },
                         value.trim_end()
                     )
@@ -6989,26 +7013,12 @@ fn jval_to_yaml(
                 let key_indent = (indent / step + 1) * step;
                 let k_fmt = if k.contains('\n') && !k.chars().any(|c| c != '\n' && yaml_needs_escape(c)) {
                     match key_quote {
-                        Some(yq_style::Quote::Single) => {
-                            let mut text = String::from("'");
-                            let mut previous_empty = true;
-                            for (index, line) in k.split('\n').enumerate() {
-                                if index > 0 {
-                                    text.push('\n');
-                                    if !previous_empty { text.push('\n'); }
-                                    if !line.is_empty() { text.push_str(&" ".repeat(key_indent)); }
-                                }
-                                text.push_str(&line.replace('\'', "''"));
-                                previous_empty = line.is_empty();
-                            }
-                            text.push('\'');
-                            text
-                        },
+                        Some(yq_style::Quote::Single) => yq_single_quoted_key(k, key_indent),
                         None => yq_block_string(k, '|', key_indent, step, indent).unwrap(),
                         _ => yq_yaml_string(k, key_quote, false),
                     }
                 } else {
-                    yq_yaml_key(k, index, style, false)
+                    yq_yaml_key(k, index, style, false, key_indent)
                 };
                 let k_fmt = if explicit { format!("? {k_fmt}\n{pad}") } else { k_fmt };
                 let child_path = format!("{path}.{k}");

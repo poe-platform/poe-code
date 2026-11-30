@@ -326,9 +326,21 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
   doc.contents = await cloneNode(candidate.node, yaml, work);
   const formatting: Node[] = [doc.contents];
   const compactProperties = new WeakSet<Node>();
+  const parents = new WeakMap<Node, Node>();
+  const multilineFlow = new WeakSet<Node>();
+  const flowComments = new WeakSet<Node>();
+  const compactFlow = (node: import("yaml").YAMLMap | import("yaml").YAMLSeq, context: import("yaml/util").StringifyContext): string => {
+    const indent = context.inFlow ? context.indent : context.indent.slice(0, -context.indentStep.length);
+    const itemContext = {...context, indent: indent + context.indentStep, inFlow: true, allNullValues: false};
+    if (yaml.isMap(node)) return `{${node.items.map(pair => pair.toString(itemContext)).join(", ")}}`;
+    const valueContext = {...itemContext, indent};
+    const prefix = `? null\n${indent}: `;
+    return `[${node.items.map(item => new yaml.Pair(null, item).toString(valueContext).slice(prefix.length)).join(", ")}]`;
+  };
   while (formatting.length) {
     const node = formatting.pop()!;
     { const t = work.tick(); if (t) await t; }
+    if (node.comment || node.commentBefore) for (let parent = parents.get(node); parent; parent = parents.get(parent)) flowComments.add(parent);
     if (work.implicitTags.has(node) && node.tag?.startsWith("tag:yaml.org,2002:")) {
       if (yaml.isScalar(node) && node.tag === "tag:yaml.org,2002:float" && typeof node.value === "string") {
         node.value = Number(node.value);
@@ -347,6 +359,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     else if (yaml.isMap(node)) {
       const stringify = node.toString.bind(node);
       node.toString = (context, onComment, onChompKeep) => {
+        if (context && (context.inFlow ?? node.flow) && multilineFlow.has(node) && !flowComments.has(node)) return compactFlow(node, context);
         if (context && !(context.inFlow ?? node.flow)) {
           const width = Math.max(2, options.indent);
           context = {...context, indentStep: " ".repeat(width - context.indent.length % width)};
@@ -356,6 +369,9 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
       for (const pair of node.items) {
         if (yaml.isScalar(pair.key) && typeof pair.key.value === "string"
           && [...pair.key.value].some(char => "\n\r\x85\u2028\u2029".includes(char))) {
+          if (pair.key.type === "QUOTE_SINGLE" && pair.key.value.includes("\n")) {
+            for (let parent: Node | undefined = node; parent; parent = parents.get(parent)) multilineFlow.add(parent);
+          }
           if (pair.key.type === "PLAIN") pair.key.type = "BLOCK_LITERAL";
           pair.toString = (context, onComment, onChompKeep) => {
             if (!context) return JSON.stringify(pair);
@@ -368,8 +384,20 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
             return context.inFlow ? `? ${key} :${tail}` : `${key}\n${context.indent}:${tail}`;
           };
         }
-        if (yaml.isNode(pair.key)) formatting.push(pair.key);
+        else {
+          const stringifyPair = pair.toString.bind(pair);
+          pair.toString = (context, onComment, onChompKeep) => {
+            if (!context || !yaml.isCollection(pair.value) || !multilineFlow.has(pair.value)
+              || flowComments.has(node) || !(context.inFlow ?? pair.value.flow)) return stringifyPair(context, onComment, onChompKeep);
+            const key = new yaml.Pair(pair.key, null).toString(context);
+            const value = new yaml.Pair(null, pair.value).toString(context);
+            const tail = value.slice(`? null\n${context.indent}:`.length);
+            return `${context.inFlow ? key : key.slice(0, -": null".length)}:${tail}`;
+          };
+        }
+        if (yaml.isNode(pair.key)) { parents.set(pair.key, node); formatting.push(pair.key); }
         if (yaml.isNode(pair.value)) {
+          parents.set(pair.value, node);
           formatting.push(pair.value);
           if (options.compactSequence && yaml.isSeq(pair.value)
             && (pair.value.anchor || pair.value.tag && !work.implicitTags.has(pair.value))) compactProperties.add(pair.value);
@@ -379,6 +407,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     else if (yaml.isSeq(node)) {
       const stringify = node.toString.bind(node);
       node.toString = (context, onComment, onChompKeep) => {
+        if (context && (context.inFlow ?? node.flow) && multilineFlow.has(node) && !flowComments.has(node)) return compactFlow(node, context);
         // The YAML library excludes anchored and tagged sequences from indentSeq.
         // Adjust its shared context so the properties line uses the same indent.
         if (context && compactProperties.has(node) && !(context.inFlow ?? node.flow)) context.indent = context.indent.slice(2);
@@ -389,7 +418,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
         return text.split("\n").map((line, index) =>
           line === `${index === 0 ? "" : context.indent}- ` ? line.slice(0, -1) : line).join("\n");
       };
-      for (const child of node.items) if (yaml.isNode(child)) formatting.push(child);
+      for (const child of node.items) if (yaml.isNode(child)) { parents.set(child, node); formatting.push(child); }
     }
   }
   if (candidate.node === candidate.document.doc.contents) {

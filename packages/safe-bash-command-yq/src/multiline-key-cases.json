@@ -658,5 +658,53 @@
       ""
     ],
     "json": "{\"a\\n\\nb\":1}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "{'a\n\n  b': 1}\n",
+    "expected": [
+      0,
+      "{? 'a\n\n    b' : 1}\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":1}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "[{'a\n\n  b': 1}]\n",
+    "expected": [
+      0,
+      "[{? 'a\n\n      b' : 1}]\n",
+      ""
+    ],
+    "json": "[{\"a\\nb\":1}]\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "outer: {'a\n\n  b': 1}\n",
+    "expected": [
+      0,
+      "outer: {? 'a\n\n    b' : 1}\n",
+      ""
+    ],
+    "json": "{\"outer\":{\"a\\nb\":1}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "{'a\n\n  b': 1, other: 2}\n",
+    "expected": [
+      0,
+      "{? 'a\n\n    b' : 1, other: 2}\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":1,\"other\":2}\n"
   }
 ]

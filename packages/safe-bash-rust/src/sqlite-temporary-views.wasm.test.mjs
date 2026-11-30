@@ -33,3 +33,28 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} temporary views s
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });
+
+for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} qualified drops with foreign keys preserve temporary namesakes`, async () => {
+  let shell;
+  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
+  else {
+    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+  }
+  try {
+    for (const target of ["main.t", 'main."t"']) {
+      const result = await shell.exec("sqlite3 :memory:", {stdin: `
+PRAGMA foreign_keys=ON;
+CREATE TABLE t(n INTEGER PRIMARY KEY);
+INSERT INTO t VALUES(19);
+CREATE TEMP TABLE t(n);
+INSERT INTO temp.t VALUES(42);
+DROP TABLE ${target};
+SELECT n FROM temp.t;
+SELECT count(*) FROM main.sqlite_schema WHERE name='t';
+`});
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "42\n0\n", ""], target);
+    }
+    if (runtime === "Rust") assert.equal(shell._companion, null);
+  } finally {await shell.dispose();}
+});

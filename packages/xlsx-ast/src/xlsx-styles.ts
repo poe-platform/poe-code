@@ -129,8 +129,8 @@ export function readXlsxString(node: XmlElement | undefined, context: Capability
   return { value, ...(runs.length ? { richText: runs } : {}) };
 }
 
-export async function readXlsxStyles(root: XmlElement | undefined, theme: XmlElement | undefined, context: CapabilityContext): Promise<readonly Style[]> {
-  if (!root) return [];
+export async function readXlsxStyles(root: XmlElement | undefined, theme: XmlElement | undefined, context: CapabilityContext): Promise<{ cells: readonly Style[]; normal?: Style | undefined }> {
+  if (!root) return { cells: [] };
   if (root.localName !== "styleSheet" || !xlsxNamespaces.XL_NS_SS!.includes(root.namespace)) throw new SsconvertError("io", "E Invalid XLSX: unsupported styleSheet namespace");
   const colors = themeColors(theme), formats = new Map(Object.entries(builtins).map(([id, format]) => [Number(id), format]));
   for (const fmt of children(child(root, "numFmts"), "numFmt")) {
@@ -184,8 +184,16 @@ export async function readXlsxStyles(root: XmlElement | undefined, theme: XmlEle
     return result;
   }
   const parents = parentXfs.map(xf => materialize(xf));
-  return children(child(root, "cellXfs"), "xf").map(xf => {
-    const parentId = attribute(xf, "xfId"), result = materialize(xf, parentId === undefined ? undefined : parents[number(parentId)]);
+  function style(xf: XmlElement, result: Materialized): Style {
     return { format: result.format, style: { xlsx: sourceRecord(xf), gnumeric: record("Style", result.attributes, "", [record("Font", result.font, result.family), ...(result.border.length ? [record("StyleBorder", {}, "", result.border)] : [])]) } };
+  }
+  const cells = children(child(root, "cellXfs"), "xf").map(xf => {
+    const parentId = attribute(xf, "xfId"), result = materialize(xf, parentId === undefined ? undefined : parents[number(parentId)]);
+    return style(xf, result);
   });
+  const normal = children(child(root, "cellStyles"), "cellStyle").find(node => attribute(node, "builtinId") === "0" || attribute(node, "name") === "Normal");
+  const normalXf = normal && parentXfs[number(attribute(normal, "xfId"))];
+  const normalStyle = normalXf ? materialize(normalXf) : undefined;
+  if (normalStyle) normalStyle.attributes.Format = normalStyle.format;
+  return { cells, normal: normalXf && normalStyle ? style(normalXf, normalStyle) : cells[0] };
 }

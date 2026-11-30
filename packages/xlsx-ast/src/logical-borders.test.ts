@@ -13,7 +13,7 @@ const logical = '<start style="medium"><color rgb="FFFF0000"/></start><end style
 
 for (const ns of ["http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://purl.oclc.org/ooxml/spreadsheetml/main"]) {
   for (const order of [0, 1, 2]) it(`imports logical borders with reading order ${order} in ${ns}`, async () => {
-    const styles = await readXlsxStyles(parseXml(`<styleSheet xmlns="${ns}"><borders><border>${logical}</border></borders><cellXfs><xf borderId="0"><alignment readingOrder="${order}"/></xf></cellXfs></styleSheet>`), undefined, context);
+    const { cells: styles } = await readXlsxStyles(parseXml(`<styleSheet xmlns="${ns}"><borders><border>${logical}</border></borders><cellXfs><xf borderId="0"><alignment readingOrder="${order}"/></xf></cellXfs></styleSheet>`), undefined, context);
     const edges = metadataNode(styles[0]!.style.gnumeric)!.children.find(n => n.name === "StyleBorder")!.children;
     expect(edges).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: order === 2 ? "Right" : "Left", attributes: { Style: "2", Color: "FFFF:0:0" } }),
@@ -23,7 +23,7 @@ for (const ns of ["http://schemas.openxmlformats.org/spreadsheetml/2006/main", "
 }
 
 it("uses logical edges when present, including explicit none, and keeps physical fallback edges physical", async () => {
-  const styles = await readXlsxStyles(parseXml(`<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><borders><border>
+  const { cells: styles } = await readXlsxStyles(parseXml(`<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><borders><border>
     <left style="thick"/><right style="double"/><start style="none"/><top style="dashed"/><bottom style="dotted"/>
     </border></borders><cellXfs><xf borderId="0"><alignment readingOrder="2"/></xf></cellXfs></styleSheet>`), undefined, context);
   const edges = metadataNode(styles[0]!.style.gnumeric)!.children.find(n => n.name === "StyleBorder")!.children;
@@ -31,7 +31,7 @@ it("uses logical edges when present, including explicit none, and keeps physical
 });
 
 it("resolves inherited logical borders using the child reading order", async () => {
-  const styles = await readXlsxStyles(parseXml(`<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><borders><border>${logical}</border></borders>
+  const { cells: styles } = await readXlsxStyles(parseXml(`<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><borders><border>${logical}</border></borders>
     <cellStyleXfs><xf borderId="0"><alignment readingOrder="2"/></xf></cellStyleXfs>
     <cellXfs><xf xfId="0"/><xf xfId="0"><alignment readingOrder="1"/></xf></cellXfs></styleSheet>`), undefined, context);
   for (const [index, side] of [[0, "Right"], [1, "Left"]] as const) {

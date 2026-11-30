@@ -13,7 +13,7 @@ function metadata(node: XmlElement): MetadataNode {
 function rgb(color: string): number[] { return color.split(":").map(channel => parseInt(channel, 16) / 257); }
 
 async function colors(attributes: string, theme?: XmlElement): Promise<number[][]> {
-  const styles = await readXlsxStyles(parseXml(`<styleSheet xmlns="${ns}">
+  const { cells: styles } = await readXlsxStyles(parseXml(`<styleSheet xmlns="${ns}">
     <fonts><font><color ${attributes}/></font></fonts>
     <fills><fill><patternFill patternType="solid"><fgColor ${attributes}/><bgColor ${attributes}/></patternFill></fill></fills>
     <borders><border><left style="thin"><color ${attributes}/></left></border></borders>

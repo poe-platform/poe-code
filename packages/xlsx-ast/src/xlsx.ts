@@ -429,7 +429,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     let styleRoot = await related("styles"); if (styleRoot) styleRoot = await recognize(styleRoot, "xlsx_styles_dtd", context);
     if (storedStrings) await storedStrings.decode();
     const strings = storedStrings ?? children(stringRoot, "si").map(node => readXlsxString(node, context));
-    const cellStyles = await readXlsxStyles(styleRoot, theme, context);
+    const { cells: cellStyles, normal } = await readXlsxStyles(styleRoot, theme, context);
     workbook = await recognize(workbook, "xlsx_workbook_dtd", context);
     const date1904 = boolean(attr(child(workbook, "workbookPr"), "date1904")) || attr(child(workbook, "workbookPr"), "date1904") === "on";
     const workbookRecords: UnsupportedRecord[] = children(workbook, "workbookProtection").map(node => record(node, workbookPath));
@@ -1002,7 +1002,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       ...(attr(calc, "fullPrecision") !== undefined ? { fullPrecision: !["0", "false", "off"].includes(attr(calc, "fullPrecision")!) } : {}),
       calculationMode: attr(calc, "calcMode") === "manual" ? "manual" : "automatic",
       ...(calc ? { iteration: { enabled: boolean(attr(calc, "iterate")), maximum: integer(attr(calc, "iterateCount"), 100), tolerance: number(attr(calc, "iterateDelta"), 0.001) } } : {}),
-      ...(active ? { activeSheet: active.id } : {}), ...(view ? { view: { xlsx: data(view) } } : {}),
+      ...(active ? { activeSheet: active.id } : {}), ...((view || normal) ? { view: { ...(view ? { xlsx: data(view) } : {}), ...(normal ? { xlsxNormalStyle: normal.style.gnumeric } : {}) } } : {}),
       ...(Object.keys(documentProperties).length ? { properties: documentProperties } : {}),
       ...(workbookRecords.length ? { unsupportedRecords: workbookRecords } : {}) };
     if (sourceEligible && storedCells) return { metadata: book,
@@ -1118,7 +1118,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     const differentialNode = metadataNode(differentialRecord?.data, charge);
     if (differentialNode && (differentialNode.name !== "dxfs" || Object.keys(differentialNode.attributes).some(key => key !== "count") || differentialNode.children.some(node => node.name !== "dxf")))
       throw new SsconvertError("unsupported-feature", "Unsupported XLSX differential style table");
-    const styles = createXlsxStyles(xml, edition, namespace, charge, differentialNode?.children);
+    const styles = createXlsxStyles(xml, edition, namespace, charge, differentialNode?.children, metadataNode(book.view?.xlsxNormalStyle, charge));
     const zip = createZipCodec(); const bounds = { ...zipLimits(context), maxArchiveBytes: context.limits.outputBytes,
       maxEntryBytes: context.limits.outputBytes, maxTotalBytes: context.limits.outputBytes, maxTextBytes: context.limits.outputBytes };
     if (closed) throw new SsconvertError("invalid-request", "XLSX writer is closed");

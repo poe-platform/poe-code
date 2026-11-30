@@ -26,8 +26,8 @@ function alignment(value: string | undefined, fallback: string): string {
   if (value === "GNM_HALIGN_CENTER_ACROSS_SELECTION") return "centerContinuous";
   return value === undefined ? fallback : value.toLowerCase().split("_").at(-1) ?? fallback;
 }
-export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", namespace: string, charge: (amount?: number) => void, retained: readonly MetadataNode[] = []) {
-  const styles: { format: string; node?: MetadataNode }[] = [{ format: "General" }];
+export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", namespace: string, charge: (amount?: number) => void, retained: readonly MetadataNode[] = [], normal?: MetadataNode) {
+  const styles: { format: string; node?: MetadataNode }[] = [{ format: normal?.attributes.Format ?? "General", ...(normal ? { node: normal } : {}) }];
   const dxfs: MetadataNode[] = [...retained];
   const differentialIds = new Map<string, number>();
   const keys = new Map<string, number>(); keys.set(JSON.stringify(styles[0]), 0);

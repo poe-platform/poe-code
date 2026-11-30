@@ -1,3 +1,4 @@
+import { calcOdsFormat } from "./ods-formulas.js";
 import { calcPdf } from "./calc-pdf.js";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import type { FormulaNode } from "@poe-code/spreadsheet-engine/formulas/ast";
@@ -122,7 +123,7 @@ export async function convertSpreadsheet(
 export async function convertSpreadsheetStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx" | "pdf",
   filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles): Promise<void> {
   const csv = starCalcCsvOptions(filterOptions);
-  const engine = createEngine({ formats: [odsFormat, xlsxFormat, xlsFormat, { ...csvFormat,
+  const engine = createEngine({ formats: [target === "xlsx" ? odsFormat : calcOdsFormat, xlsxFormat, xlsFormat, { ...csvFormat,
       services: csvFormat.services.map(service => !service.writeStream ? service : { ...service,
         async *writeStream(book, options, context, selection) {
           yield* service.writeStream!(await calcFormulas.recalculate(book, context), options, context, selection);

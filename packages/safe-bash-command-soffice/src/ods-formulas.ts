@@ -1,0 +1,68 @@
+import { type Cell, type Workbook, SsconvertError } from "@poe-code/spreadsheet-engine";
+import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
+import type { FormatProvider } from "@poe-code/spreadsheet-engine/codecs/types";
+import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
+import { visitFormula } from "@poe-code/spreadsheet-engine/formulas/rewriting";
+import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
+import { odsFormat } from "@poe-code/spreadsheet-format-ods";
+
+/** Refresh local arithmetic dependencies without reinterpreting Calc function caches. */
+async function recalculateOds(book: Workbook, context: CapabilityContext): Promise<Workbook> {
+  const preserved = new Map<string, Map<string, Cell>>();
+  let work = 0;
+  const maximum = context.limits.workbookWork ?? context.limits.cells * 32 + context.limits.inputBytes;
+  const tick = () => {
+    context.signal.throwIfAborted();
+    if (++work > maximum) throw new SsconvertError("resource-limit", "ssconvert workbook work limit exceeded");
+  };
+  const sheets = book.sheets.map(sheet => {
+    const saved = new Map<string, Cell>();
+    preserved.set(sheet.id, saved);
+    const cachedGroups = new Set(sheet.cells.filter(cell => cell.cachedResult && cell.formulaGroup).map(cell => cell.formulaGroup));
+    return { ...sheet, formulaGroups: sheet.formulaGroups?.filter(group => !cachedGroups.has(group.id)) ?? [],
+      cells: sheet.cells.map(cell => {
+        tick();
+        if (!cell.cachedResult && !cachedGroups.has(cell.formulaGroup)) return cell;
+        let compatible = false;
+        if (cell.formula && !cell.formulaGroup) {
+          const parsed = parseExpression(cell.formula, { workbook: book, position: { sheet: sheet.id, row: cell.row, column: cell.column },
+            signal: context.signal, maximumDepth: context.limits.formulaDepth, maximumLength: context.limits.inputBytes,
+            maximumNodes: maximum - work, onWork: tick });
+          if (parsed.ok) {
+            let reference = false, unsupported = false;
+            visitFormula(parsed.document.root, node => {
+              tick();
+              if (node.kind === "reference") {
+                reference = true;
+                if (node.first.workbook !== undefined || node.last?.workbook !== undefined) unsupported = true;
+              } else if (node.kind === "call" || node.kind === "name" || node.kind === "table-column") unsupported = true;
+            });
+            compatible = reference && !unsupported;
+          }
+        }
+        if (compatible) return { ...cell, formulaDirty: true };
+        if (!cell.formula && !cell.formulaGroup) return cell;
+        // Removing protected expressions from this calculation also prevents
+        // dirty arithmetic dependencies from queuing Calc-only dependents.
+        saved.set(`${cell.row}:${cell.column}`, cell);
+        const { formula: ignoredFormula, formulaGroup: ignoredGroup, formulaDirty: ignoredDirty, ...scalar } = cell;
+        return { ...scalar, value: cell.cachedResult ?? cell.value };
+      }) };
+  });
+  const calculated = await recalculateWorkbook({ ...book, sheets }, context, { force: false, queueVolatile: false });
+  return { ...calculated, sheets: calculated.sheets.map((sheet, index) => ({ ...sheet,
+    formulaGroups: book.sheets[index]!.formulaGroups ?? [],
+    cells: sheet.cells.map(cell => preserved.get(sheet.id)!.get(`${cell.row}:${cell.column}`) ?? cell)
+  })) };
+}
+
+/** Scalar sources stay retained; formula-bearing sources already require a workbook. */
+export const calcOdsFormat: FormatProvider = { ...odsFormat, services: odsFormat.services.map(service => service.direction !== "read" ? service : {
+  ...service,
+  async read(bytes, context) { return recalculateOds(await service.read!(bytes, context), context); },
+  async readSource(source, context) { return recalculateOds(await service.readSource!(source, context), context); },
+  async readWorkbookSource(source, context) {
+    const book = await service.readWorkbookSource!(source, context);
+    return book && !("metadata" in book) ? recalculateOds(book, context) : book;
+  }
+}) };

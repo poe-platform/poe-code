@@ -38,15 +38,12 @@ for (const route of ["bytes", "file"]) it(`preserves LibreOffice's date function
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/dates.ods", source);
   for (const target of ["csv", "pdf"]) {
-    const result = await runSofficeCli(["--convert-to", target, "/dates.ods"], files);
-    assert.equal(result.exitCode, 0, result.stderr);
-    if (route === "file") {
-      const retained = await runSofficeFileCli(["--convert-to", target, "/dates.ods"], {
-        filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
-      });
-      assert.equal(retained.exitCode, 0);
-      files.set(`/dates.${target}`, await filesystem.readFile(`/dates.${target}`));
-    }
+    const args = ["--convert-to", target, "/dates.ods"];
+    const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
+      filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+    });
+    assert.equal(result.exitCode, 0);
+    if (route === "file") files.set(`/dates.${target}`, await filesystem.readFile(`/dates.${target}`));
   }
   const csv = new TextDecoder().decode(files.get("/dates.csv"));
   const expected = await readFile(new URL("./fixtures/date-time-functions.csv", import.meta.url), "utf8");

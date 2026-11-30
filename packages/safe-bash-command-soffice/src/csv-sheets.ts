@@ -1,7 +1,7 @@
 import { createEngine, type Input, type WorkingFiles } from "@poe-code/spreadsheet-engine";
 import type { Codec } from "@poe-code/spreadsheet-engine/codecs/types";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
-import { odsFormat } from "@poe-code/spreadsheet-format-ods";
+import { calcOdsFormat } from "./ods-formulas.js";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 import type { ByteSink } from "safe-bash-contracts/io";
 import { calcFormulas, starCalcCsvOptions, starCalcCsvEncoder, standardCsvFormatting, displayedCsvFormatting } from "./spreadsheet.js";
@@ -27,7 +27,7 @@ export async function convertCsvSheets(input: Input, filter: string | undefined,
       yield encoder.encode(decoder.decode());
     }
   };
-  const engine = createEngine({ formats: [odsFormat, xlsxFormat, { ...csvFormat, services: [{ ...exporter,
+  const engine = createEngine({ formats: [calcOdsFormat, xlsxFormat, { ...csvFormat, services: [{ ...exporter,
     writeWorkbookSource: writeSheets,
     async *writeStream(book, options, context) {
       book = await calcFormulas.recalculate(book, context);

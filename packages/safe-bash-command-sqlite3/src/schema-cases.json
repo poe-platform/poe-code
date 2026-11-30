@@ -428,5 +428,65 @@
     "name": "temporary indent",
     "input": "CREATE TEMP TABLE scratch(v); CREATE TABLE permanent(v); CREATE INDEX scratch_idx ON scratch(v); CREATE TEMP TRIGGER scratch_tr AFTER INSERT ON scratch BEGIN SELECT 1; END; CREATE TEMP TRIGGER main_tr AFTER INSERT ON permanent BEGIN SELECT 1; END;\n.schema --indent\n",
     "stdout": "CREATE TABLE permanent(v);\nCREATE TABLE temp.scratch(v);\nCREATE INDEX temp.scratch_idx ON scratch(v);\nCREATE TRIGGER temp.scratch_tr AFTER INSERT ON scratch BEGIN SELECT 1; END;\nCREATE TRIGGER temp.main_tr AFTER INSERT ON permanent BEGIN SELECT 1; END;\n"
+  },
+  {
+    "name": "CREATE TEMP VIEW v AS SELECT 1 AS x; .schema",
+    "input": "CREATE TEMP VIEW v AS SELECT 1 AS x;\n.schema\n",
+    "stdout": "CREATE VIEW temp.v AS SELECT 1 AS x\n/* temp.v(x) */;\n"
+  },
+  {
+    "name": "CREATE TEMP VIEW v AS SELECT 1 AS x; .schema temp.*",
+    "input": "CREATE TEMP VIEW v AS SELECT 1 AS x;\n.schema temp.*\n",
+    "stdout": "CREATE VIEW temp.v AS SELECT 1 AS x\n/* temp.v(x) */;\n"
+  },
+  {
+    "name": "CREATE TEMP VIEW v AS SELECT 1 AS x; .schema --indent",
+    "input": "CREATE TEMP VIEW v AS SELECT 1 AS x;\n.schema --indent\n",
+    "stdout": "CREATE VIEW temp.v AS SELECT 1 AS x\n/* temp.v(x) */;\n"
+  },
+  {
+    "name": "CREATE VIEW v AS SELECT 1 AS main_x; CREATE TEMP VIEW v AS SELECT 2 AS temp_x; .schema",
+    "input": "CREATE VIEW v AS SELECT 1 AS main_x; CREATE TEMP VIEW v AS SELECT 2 AS temp_x;\n.schema\n",
+    "stdout": "CREATE VIEW v AS SELECT 1 AS main_x\n/* v(main_x) */;\nCREATE VIEW temp.v AS SELECT 2 AS temp_x\n/* temp.v(temp_x) */;\n"
+  },
+  {
+    "name": "CREATE VIEW v AS SELECT 1 AS main_x; CREATE TEMP VIEW v AS SELECT 2 AS temp_x; .schema temp.*",
+    "input": "CREATE VIEW v AS SELECT 1 AS main_x; CREATE TEMP VIEW v AS SELECT 2 AS temp_x;\n.schema temp.*\n",
+    "stdout": "CREATE VIEW temp.v AS SELECT 2 AS temp_x\n/* temp.v(temp_x) */;\n"
+  },
+  {
+    "name": "CREATE VIEW v AS SELECT 1 AS main_x; CREATE TEMP VIEW v AS SELECT 2 AS temp_x; .schema --indent",
+    "input": "CREATE VIEW v AS SELECT 1 AS main_x; CREATE TEMP VIEW v AS SELECT 2 AS temp_x;\n.schema --indent\n",
+    "stdout": "CREATE VIEW v AS SELECT 1 AS main_x\n/* v(main_x) */;\nCREATE VIEW temp.v AS SELECT 2 AS temp_x\n/* temp.v(temp_x) */;\n"
+  },
+  {
+    "name": "CREATE TEMP VIEW \"my view\"(\"my col\") AS SELECT 1; .schema",
+    "input": "CREATE TEMP VIEW \"my view\"(\"my col\") AS SELECT 1;\n.schema\n",
+    "stdout": "CREATE VIEW temp.\"my view\"(\"my col\") AS SELECT 1\n/* temp.\"my view\"(\"my col\") */;\n"
+  },
+  {
+    "name": "CREATE TEMP VIEW \"my view\"(\"my col\") AS SELECT 1; .schema temp.*",
+    "input": "CREATE TEMP VIEW \"my view\"(\"my col\") AS SELECT 1;\n.schema temp.*\n",
+    "stdout": "CREATE VIEW temp.\"my view\"(\"my col\") AS SELECT 1\n/* temp.\"my view\"(\"my col\") */;\n"
+  },
+  {
+    "name": "CREATE TEMP VIEW \"my view\"(\"my col\") AS SELECT 1; .schema --indent",
+    "input": "CREATE TEMP VIEW \"my view\"(\"my col\") AS SELECT 1;\n.schema --indent\n",
+    "stdout": "CREATE VIEW temp.\"my view\"(\"my col\") AS SELECT 1\n/* temp.\"my view\"(\"my col\") */;\n"
+  },
+  {
+    "name": "CREATE TEMP VIEW \"a\"\"b\" AS SELECT 1 AS x; .schema",
+    "input": "CREATE TEMP VIEW \"a\"\"b\" AS SELECT 1 AS x;\n.schema\n",
+    "stdout": "CREATE VIEW temp.\"a\"\"b\" AS SELECT 1 AS x\n/* temp.\"a\"\"b\"(x) */;\n"
+  },
+  {
+    "name": "CREATE TEMP VIEW \"a\"\"b\" AS SELECT 1 AS x; .schema temp.*",
+    "input": "CREATE TEMP VIEW \"a\"\"b\" AS SELECT 1 AS x;\n.schema temp.*\n",
+    "stdout": "CREATE VIEW temp.\"a\"\"b\" AS SELECT 1 AS x\n/* temp.\"a\"\"b\"(x) */;\n"
+  },
+  {
+    "name": "CREATE TEMP VIEW \"a\"\"b\" AS SELECT 1 AS x; .schema --indent",
+    "input": "CREATE TEMP VIEW \"a\"\"b\" AS SELECT 1 AS x;\n.schema --indent\n",
+    "stdout": "CREATE VIEW temp.\"a\"\"b\" AS SELECT 1 AS x\n/* temp.\"a\"\"b\"(x) */;\n"
   }
 ]

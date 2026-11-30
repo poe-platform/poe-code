@@ -23,12 +23,12 @@ test("sqlite schema reads view metadata from an injected native engine without e
     const result = await command.execute({
       command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
       fs: createMemoryFileSystem(), signal: new AbortController().signal,
-      stdin: toByteSource("CREATE VIEW explicit(a,b) AS SELECT 1; CREATE VIEW overflow AS SELECT abs(-9223372036854775808) AS n;\n.schema\n"),
+      stdin: toByteSource("CREATE VIEW explicit(a,b) AS SELECT 1; CREATE VIEW overflow AS SELECT abs(-9223372036854775808) AS n; CREATE TEMP VIEW local AS SELECT 2 AS n;\n.schema\n"),
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
     });
     assert.deepEqual([result.exitCode, stdout, stderr], [0,
-      "CREATE VIEW explicit(a,b) AS SELECT 1\n/* explicit(a,b) */;\nCREATE VIEW overflow AS SELECT abs(-9223372036854775808) AS n\n/* overflow(n) */;\n", ""]);
+      "CREATE VIEW explicit(a,b) AS SELECT 1\n/* explicit(a,b) */;\nCREATE VIEW overflow AS SELECT abs(-9223372036854775808) AS n\n/* overflow(n) */;\nCREATE VIEW temp.local AS SELECT 2 AS n\n/* temp.local(n) */;\n", ""]);
   } finally {db.close();}
 });
 

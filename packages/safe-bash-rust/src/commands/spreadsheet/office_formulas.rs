@@ -1137,10 +1137,30 @@ where
                             self.error.get_or_insert("Err:508");
                         } else if args.len() >= 255
                             && !(self.editor
-                                && matches!(
+                                && (descriptive::minimum(name).is_some() || matches!(
                                     name,
                                     "GCD"
                                         | "LCM"
+                                        | "SUM.XLSX"
+                                        | "AVERAGE.XLSX"
+                                        | "MIN.XLSX"
+                                        | "MAX.XLSX"
+                                        | "PRODUCT.XLSX"
+                                        | "COUNT.XLSX"
+                                        | "COUNTA"
+                                        | "AVERAGEA"
+                                        | "MINA"
+                                        | "MAXA"
+                                        | "SUMSQ"
+                                        | "MULTINOMIAL"
+                                        | "SUMIF"
+                                        | "SUMIFS"
+                                        | "COUNTIF"
+                                        | "COUNTIFS"
+                                        | "AVERAGEIF"
+                                        | "AVERAGEIFS"
+                                        | "MINIFS"
+                                        | "MAXIFS"
                                         | "CONCATENATE"
                                         | "TEXTJOIN"
                                         | "IMSUM"
@@ -1150,7 +1170,7 @@ where
                                         | "XOR"
                                         | "IFS"
                                         | "SWITCH"
-                                ))
+                                )))
                             && !matches!(name, "IF" | "IFERROR" | "IFNA" | "CHOOSE")
                         {
                             self.error.get_or_insert("Err:512");
@@ -2929,6 +2949,12 @@ impl<'a> Calculation<'a> {
         }
         let excel_count = name == "COUNT.XLSX";
         let name = if excel_count { "COUNT" } else { name };
+        if self.dynamic.is_some()
+            && matches!(name, "COUNT" | "COUNTA")
+            && (args.is_empty() || args.len() > 255)
+        {
+            return Some(Value::Error("#ERROR!"));
+        }
         if matches!(name, "SUBTOTAL" | "AGGREGATE") {
             return self.subtotal(args, pos, depth, name == "AGGREGATE");
         }
@@ -4747,6 +4773,16 @@ mod tests {
         let book = Workbook::default();
         let sheets = vec!["Sheet1".to_owned()];
         for (formula, native, editable) in [
+            ("SUM()", "#VALUE!"),
+            ("AVERAGE()", "#VALUE!"),
+            ("PRODUCT()", "#VALUE!"),
+            ("COUNT()", "0"),
+            ("COUNTA()", "0"),
+            ("SUMIF()", "#VALUE!"),
+            ("COUNTIFS(A1,1,A1)", "#VALUE!"),
+            ("AVERAGEIFS()", "#VALUE!"),
+            ("_xlfn.MINIFS(A1,A1)", "#VALUE!"),
+            ("_xlfn.MAXIFS(A1,A1)", "#VALUE!"),
             ("IF()", "Err:511"),
             ("IF(1,2,3,4)", "Err:504"),
             ("HYPGEOMDIST()", "Err:511"),

@@ -163,7 +163,7 @@ impl Calculation<'_> {
         let mut collection = false;
         if args.is_empty() || args.len() > 255 {
             return Some(Value::Error(
-                if descriptive || multinomial || integer || logical {
+                if self.dynamic.is_some() || descriptive || multinomial || integer || logical {
                     "#ERROR!"
                 } else {
                     "#VALUE!"

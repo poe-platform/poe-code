@@ -143,7 +143,11 @@ impl Calculation<'_> {
                 args.len() < 3 || args.len() % 2 != 1
             }
         {
-            return Some(Value::Error("#VALUE!"));
+            return Some(Value::Error(if self.dynamic.is_some() {
+                "#ERROR!"
+            } else {
+                "#VALUE!"
+            }));
         }
         let target_index = if single && args.len() == 3 { 2 } else { 0 };
         let target = self.eval(&args[target_index], pos, depth + 1, true)?;

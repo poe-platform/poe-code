@@ -74,8 +74,7 @@ fn multinomial_arity_errors_types_and_overflow() {
     }
     let formula = format!("=MULTINOMIAL({})", vec!["0"; 256].join(","));
     book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
-    // The shared compiler rejects more than 255 arguments before dispatch.
-    assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), "Err:512");
+    assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), "#ERROR!");
     let formula = format!("=MULTINOMIAL({})", vec!["0"; 255].join(","));
     book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
     near(&book, 0, 0, 1.);

@@ -2887,7 +2887,7 @@ fn evaluate(
                         .and_then(|key| key.style.clone())
                         .or_else(|| {
                             super::yq_style::Style::new(
-                                input.key_quote,
+                                input.key_quote.filter(|_| matches!(key, JVal::Str(_))),
                                 None,
                                 None,
                                 None,

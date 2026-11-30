@@ -547,7 +547,7 @@ const functionArgumentCounts: Record<string, number | readonly [number, number]>
   JSON_ARRAY: [0, Infinity], JSON_OBJECT: [0, Infinity], JSON_EXTRACT: [0, Infinity],
   JSON_TYPE: [1, 2], JSON_ARRAY_LENGTH: [1, 2], JSON_SET: [0, Infinity],
   JSON_INSERT: [0, Infinity], JSON_REPLACE: [0, Infinity], JSON_REMOVE: [0, Infinity], JSON_PATCH: 2,
-  RAISE: [1, 2], COALESCE: [2, Infinity], IFNULL: 2, IIF: 3, NULLIF: 2,
+  RAISE: [1, 2], COALESCE: [2, Infinity], IFNULL: 2, IIF: [2, Infinity], IF: [2, Infinity], NULLIF: 2,
   COUNT: [0, 1], SUM: 1, TOTAL: 1, AVG: 1, GROUP_CONCAT: [1, 2], STRING_AGG: 2,
   JSON_GROUP_ARRAY: 1, JSON_GROUP_OBJECT: 2,
   ROW_NUMBER: 0, RANK: 0, DENSE_RANK: 0, NTILE: 1, PERCENT_RANK: 0, CUME_DIST: 0,
@@ -8704,19 +8704,21 @@ export class SqliteDatabase {
           }
           return null;
         }
-        if (u === "IIF") {
-          const cond = yield* this.evalExprSteps(
-            expr.args[0]!,
-            row,
-            positionalParams,
-            cteScope,
-            evaluation
-          );
-          return isTruthy(cond)
-            ? yield* this.evalExprSteps(expr.args[1]!, row, positionalParams, cteScope, evaluation)
-            : expr.args[2]
-              ? yield* this.evalExprSteps(expr.args[2], row, positionalParams, cteScope, evaluation)
-              : null;
+        if (u === "IIF" || u === "IF") {
+          let index = 0;
+          for (; index + 1 < expr.args.length; index += 2) {
+            const cond = yield* this.evalExprSteps(
+              expr.args[index]!, row, positionalParams, cteScope, evaluation
+            );
+            if (isTruthy(cond)) {
+              return yield* this.evalExprSteps(
+                expr.args[index + 1]!, row, positionalParams, cteScope, evaluation
+              );
+            }
+          }
+          return expr.args[index]
+            ? yield* this.evalExprSteps(expr.args[index]!, row, positionalParams, cteScope, evaluation)
+            : null;
         }
         const args = yield* stepMap(expr.args, function* (a) {
           return yield* this.evalExprSteps(a, row, positionalParams, cteScope, evaluation);

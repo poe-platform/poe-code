@@ -32523,18 +32523,25 @@ fn eval_sql_row_value(
         }
         return Ok(SQL_NULL.to_string());
     }
-    if upper.starts_with("IIF(") && s.ends_with(')') {
-        let args = split_top_level_comma(&s[4..s.len() - 1]);
-        if args.len() >= 2 {
-            let cond_ok = eval_sql_where(args[0], cols, metadata, row, tables)?;
-            if cond_ok {
-                return eval_sql_row_value(args[1], cols, metadata, row, tables);
-            }
-            if let Some(f_arg) = args.get(2) {
-                return eval_sql_row_value(f_arg, cols, metadata, row, tables);
-            }
-            return Ok(SQL_NULL.to_string());
+    if (upper.starts_with("IIF(") || upper.starts_with("IF(")) && s.ends_with(')') {
+        let pfx = if upper.starts_with("IIF(") { 4 } else { 3 };
+        let args = split_top_level_comma(&s[pfx..s.len() - 1]);
+        if args.len() < 2 {
+            return Err(format!(
+                "wrong number of arguments to function {}()",
+                s[..pfx - 1].to_ascii_lowercase()
+            ));
         }
+        let (pairs, remainder) = args.as_chunks::<2>();
+        for pair in pairs {
+            if eval_sql_where(pair[0], cols, metadata, row, tables)? {
+                return eval_sql_row_value(pair[1], cols, metadata, row, tables);
+            }
+        }
+        if let Some(default) = remainder.first() {
+            return eval_sql_row_value(default, cols, metadata, row, tables);
+        }
+        return Ok(SQL_NULL.to_string());
     }
     if upper.starts_with("LENGTH(") && s.ends_with(')') {
         let inner = eval_sql_row_value(&s[7..s.len() - 1], cols, metadata, row, tables)?;
@@ -33983,17 +33990,25 @@ fn eval_sql_group_expr(
         }
         return Ok(SQL_NULL.to_string());
     }
-    if upper.starts_with("IIF(") && upper.ends_with(')') {
-        let args = split_top_level_comma(&s[4..s.len() - 1]);
-        if args.len() >= 2 {
-            if eval_sql_having(args[0], cols, metadata, grp, tables, source_row)? {
-                return eval_sql_group_expr(args[1], cols, metadata, grp, tables, source_row);
-            }
-            if let Some(f_arg) = args.get(2) {
-                return eval_sql_group_expr(f_arg, cols, metadata, grp, tables, source_row);
-            }
-            return Ok(SQL_NULL.to_string());
+    if (upper.starts_with("IIF(") || upper.starts_with("IF(")) && upper.ends_with(')') {
+        let pfx = if upper.starts_with("IIF(") { 4 } else { 3 };
+        let args = split_top_level_comma(&s[pfx..s.len() - 1]);
+        if args.len() < 2 {
+            return Err(format!(
+                "wrong number of arguments to function {}()",
+                s[..pfx - 1].to_ascii_lowercase()
+            ));
         }
+        let (pairs, remainder) = args.as_chunks::<2>();
+        for pair in pairs {
+            if eval_sql_having(pair[0], cols, metadata, grp, tables, source_row)? {
+                return eval_sql_group_expr(pair[1], cols, metadata, grp, tables, source_row);
+            }
+        }
+        if let Some(default) = remainder.first() {
+            return eval_sql_group_expr(default, cols, metadata, grp, tables, source_row);
+        }
+        return Ok(SQL_NULL.to_string());
     }
     if upper.starts_with("COUNT(") && upper.ends_with(')') {
         let inner = s[6..s.len() - 1].trim();

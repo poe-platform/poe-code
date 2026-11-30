@@ -1,0 +1,486 @@
+[
+  {
+    "name": "SELECT iif(1,'a');",
+    "args": [
+      ":memory:",
+      "SELECT iif(1,'a');"
+    ],
+    "input": "",
+    "stdout": "a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT iif(0,'a');",
+    "args": [
+      ":memory:",
+      "SELECT iif(0,'a');"
+    ],
+    "input": "",
+    "stdout": "\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT iif(NULL,'a');",
+    "args": [
+      ":memory:",
+      "SELECT iif(NULL,'a');"
+    ],
+    "input": "",
+    "stdout": "\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT iif(1,'a','b');",
+    "args": [
+      ":memory:",
+      "SELECT iif(1,'a','b');"
+    ],
+    "input": "",
+    "stdout": "a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT iif(0,'a','b');",
+    "args": [
+      ":memory:",
+      "SELECT iif(0,'a','b');"
+    ],
+    "input": "",
+    "stdout": "b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT iif(0,'a',1,'b');",
+    "args": [
+      ":memory:",
+      "SELECT iif(0,'a',1,'b');"
+    ],
+    "input": "",
+    "stdout": "b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT iif(0,'a',0,'b');",
+    "args": [
+      ":memory:",
+      "SELECT iif(0,'a',0,'b');"
+    ],
+    "input": "",
+    "stdout": "\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT iif(0,'a',0,'b','c');",
+    "args": [
+      ":memory:",
+      "SELECT iif(0,'a',0,'b','c');"
+    ],
+    "input": "",
+    "stdout": "c\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT iif(0,'a',1,'b','c');",
+    "args": [
+      ":memory:",
+      "SELECT iif(0,'a',1,'b','c');"
+    ],
+    "input": "",
+    "stdout": "b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT iif(0,'a',0,'b',1,'c');",
+    "args": [
+      ":memory:",
+      "SELECT iif(0,'a',0,'b',1,'c');"
+    ],
+    "input": "",
+    "stdout": "c\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT iif(0,'a',0,'b',0,'c','d');",
+    "args": [
+      ":memory:",
+      "SELECT iif(0,'a',0,'b',0,'c','d');"
+    ],
+    "input": "",
+    "stdout": "d\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT iif(NULL,'a','0','b',2,'c');",
+    "args": [
+      ":memory:",
+      "SELECT iif(NULL,'a','0','b',2,'c');"
+    ],
+    "input": "",
+    "stdout": "c\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT iif(1,7,abs(-9223372036854775808),8,abs(-9223372036854775808));",
+    "args": [
+      ":memory:",
+      "SELECT iif(1,7,abs(-9223372036854775808),8,abs(-9223372036854775808));"
+    ],
+    "input": "",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT iif(0,abs(-9223372036854775808),1,7,abs(-9223372036854775808));",
+    "args": [
+      ":memory:",
+      "SELECT iif(0,abs(-9223372036854775808),1,7,abs(-9223372036854775808));"
+    ],
+    "input": "",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT typeof(iif(0,0,1,88.0,'fallback')),quote(iif(0,0,1,88.0,'fallback'));",
+    "args": [
+      ":memory:",
+      "SELECT typeof(iif(0,0,1,88.0,'fallback')),quote(iif(0,0,1,88.0,'fallback'));"
+    ],
+    "input": "",
+    "stdout": "real|88.0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT typeof(iif(0,0,1,9007199254740993,'fallback')),quote(iif(0,0,1,9007199254740993,'fallback'));",
+    "args": [
+      ":memory:",
+      "SELECT typeof(iif(0,0,1,9007199254740993,'fallback')),quote(iif(0,0,1,9007199254740993,'fallback'));"
+    ],
+    "input": "",
+    "stdout": "integer|9007199254740993\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT typeof(iif(0,0,1,'001','fallback')),quote(iif(0,0,1,'001','fallback'));",
+    "args": [
+      ":memory:",
+      "SELECT typeof(iif(0,0,1,'001','fallback')),quote(iif(0,0,1,'001','fallback'));"
+    ],
+    "input": "",
+    "stdout": "text|'001'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT typeof(iif(0,0,1,X'00FF','fallback')),quote(iif(0,0,1,X'00FF','fallback'));",
+    "args": [
+      ":memory:",
+      "SELECT typeof(iif(0,0,1,X'00FF','fallback')),quote(iif(0,0,1,X'00FF','fallback'));"
+    ],
+    "input": "",
+    "stdout": "blob|X'00FF'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT typeof(iif(0,0,1,NULL,'fallback')),quote(iif(0,0,1,NULL,'fallback'));",
+    "args": [
+      ":memory:",
+      "SELECT typeof(iif(0,0,1,NULL,'fallback')),quote(iif(0,0,1,NULL,'fallback'));"
+    ],
+    "input": "",
+    "stdout": "null|NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "iif(sum(v)>9,'large',sum(v)>2,sum(v),0)",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(g,v); INSERT INTO t VALUES(1,1),(1,2),(2,1); SELECT iif(sum(v)>9,'large',sum(v)>2,sum(v),0),typeof(iif(sum(v)>9,'large',sum(v)>2,sum(v),0)) FROM t GROUP BY g ORDER BY g;"
+    ],
+    "input": "",
+    "stdout": "3|integer\n0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "iif(0,abs(-9223372036854775808),count(*)>0,88.0)",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(g,v); INSERT INTO t VALUES(1,1),(1,2),(2,1); SELECT iif(0,abs(-9223372036854775808),count(*)>0,88.0),typeof(iif(0,abs(-9223372036854775808),count(*)>0,88.0)) FROM t GROUP BY g ORDER BY g;"
+    ],
+    "input": "",
+    "stdout": "88.0|real\n88.0|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "iif(0,0,0,0,sum(v))",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(g,v); INSERT INTO t VALUES(1,1),(1,2),(2,1); SELECT iif(0,0,0,0,sum(v)),typeof(iif(0,0,0,0,sum(v))) FROM t GROUP BY g ORDER BY g;"
+    ],
+    "input": "",
+    "stdout": "3|integer\n1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(1,'a');",
+    "args": [
+      ":memory:",
+      "SELECT if(1,'a');"
+    ],
+    "input": "",
+    "stdout": "a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(0,'a');",
+    "args": [
+      ":memory:",
+      "SELECT if(0,'a');"
+    ],
+    "input": "",
+    "stdout": "\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(NULL,'a');",
+    "args": [
+      ":memory:",
+      "SELECT if(NULL,'a');"
+    ],
+    "input": "",
+    "stdout": "\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(1,'a','b');",
+    "args": [
+      ":memory:",
+      "SELECT if(1,'a','b');"
+    ],
+    "input": "",
+    "stdout": "a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(0,'a','b');",
+    "args": [
+      ":memory:",
+      "SELECT if(0,'a','b');"
+    ],
+    "input": "",
+    "stdout": "b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(0,'a',1,'b');",
+    "args": [
+      ":memory:",
+      "SELECT if(0,'a',1,'b');"
+    ],
+    "input": "",
+    "stdout": "b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(0,'a',0,'b');",
+    "args": [
+      ":memory:",
+      "SELECT if(0,'a',0,'b');"
+    ],
+    "input": "",
+    "stdout": "\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(0,'a',0,'b','c');",
+    "args": [
+      ":memory:",
+      "SELECT if(0,'a',0,'b','c');"
+    ],
+    "input": "",
+    "stdout": "c\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(0,'a',1,'b','c');",
+    "args": [
+      ":memory:",
+      "SELECT if(0,'a',1,'b','c');"
+    ],
+    "input": "",
+    "stdout": "b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(0,'a',0,'b',1,'c');",
+    "args": [
+      ":memory:",
+      "SELECT if(0,'a',0,'b',1,'c');"
+    ],
+    "input": "",
+    "stdout": "c\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(0,'a',0,'b',0,'c','d');",
+    "args": [
+      ":memory:",
+      "SELECT if(0,'a',0,'b',0,'c','d');"
+    ],
+    "input": "",
+    "stdout": "d\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(NULL,'a','0','b',2,'c');",
+    "args": [
+      ":memory:",
+      "SELECT if(NULL,'a','0','b',2,'c');"
+    ],
+    "input": "",
+    "stdout": "c\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(1,7,abs(-9223372036854775808),8,abs(-9223372036854775808));",
+    "args": [
+      ":memory:",
+      "SELECT if(1,7,abs(-9223372036854775808),8,abs(-9223372036854775808));"
+    ],
+    "input": "",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT if(0,abs(-9223372036854775808),1,7,abs(-9223372036854775808));",
+    "args": [
+      ":memory:",
+      "SELECT if(0,abs(-9223372036854775808),1,7,abs(-9223372036854775808));"
+    ],
+    "input": "",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT typeof(if(0,0,1,88.0,'fallback')),quote(if(0,0,1,88.0,'fallback'));",
+    "args": [
+      ":memory:",
+      "SELECT typeof(if(0,0,1,88.0,'fallback')),quote(if(0,0,1,88.0,'fallback'));"
+    ],
+    "input": "",
+    "stdout": "real|88.0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT typeof(if(0,0,1,9007199254740993,'fallback')),quote(if(0,0,1,9007199254740993,'fallback'));",
+    "args": [
+      ":memory:",
+      "SELECT typeof(if(0,0,1,9007199254740993,'fallback')),quote(if(0,0,1,9007199254740993,'fallback'));"
+    ],
+    "input": "",
+    "stdout": "integer|9007199254740993\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT typeof(if(0,0,1,'001','fallback')),quote(if(0,0,1,'001','fallback'));",
+    "args": [
+      ":memory:",
+      "SELECT typeof(if(0,0,1,'001','fallback')),quote(if(0,0,1,'001','fallback'));"
+    ],
+    "input": "",
+    "stdout": "text|'001'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT typeof(if(0,0,1,X'00FF','fallback')),quote(if(0,0,1,X'00FF','fallback'));",
+    "args": [
+      ":memory:",
+      "SELECT typeof(if(0,0,1,X'00FF','fallback')),quote(if(0,0,1,X'00FF','fallback'));"
+    ],
+    "input": "",
+    "stdout": "blob|X'00FF'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT typeof(if(0,0,1,NULL,'fallback')),quote(if(0,0,1,NULL,'fallback'));",
+    "args": [
+      ":memory:",
+      "SELECT typeof(if(0,0,1,NULL,'fallback')),quote(if(0,0,1,NULL,'fallback'));"
+    ],
+    "input": "",
+    "stdout": "null|NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "if(sum(v)>9,'large',sum(v)>2,sum(v),0)",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(g,v); INSERT INTO t VALUES(1,1),(1,2),(2,1); SELECT if(sum(v)>9,'large',sum(v)>2,sum(v),0),typeof(if(sum(v)>9,'large',sum(v)>2,sum(v),0)) FROM t GROUP BY g ORDER BY g;"
+    ],
+    "input": "",
+    "stdout": "3|integer\n0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "if(0,abs(-9223372036854775808),count(*)>0,88.0)",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(g,v); INSERT INTO t VALUES(1,1),(1,2),(2,1); SELECT if(0,abs(-9223372036854775808),count(*)>0,88.0),typeof(if(0,abs(-9223372036854775808),count(*)>0,88.0)) FROM t GROUP BY g ORDER BY g;"
+    ],
+    "input": "",
+    "stdout": "88.0|real\n88.0|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "if(0,0,0,0,sum(v))",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(g,v); INSERT INTO t VALUES(1,1),(1,2),(2,1); SELECT if(0,0,0,0,sum(v)),typeof(if(0,0,0,0,sum(v))) FROM t GROUP BY g ORDER BY g;"
+    ],
+    "input": "",
+    "stdout": "3|integer\n1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

@@ -9,6 +9,7 @@ use std::{
 };
 
 mod aliases;
+mod explode;
 mod merge;
 mod sort_keys;
 
@@ -2943,7 +2944,7 @@ fn evaluate(
                             ..old.clone()
                         }
                     };
-                    let mut target = updated.at_path(path)?;
+                    let mut target = updated.current().at_path(path)?.current();
                     if matches!(op, "=" | "=c" | "|=")
                         && target.assignment_tag() != replacement.assignment_tag()
                         && let Some(style) = &mut target.style
@@ -3466,6 +3467,21 @@ fn evaluate(
             // Update descendants before their parents so commits retain selected sources.
             for selected in collect(argument, std::slice::from_ref(&input), vars, bindings)?.0.into_iter().rev() {
                 sort_keys::sort(&selected.current(), vars)?;
+            }
+            if emit(input.current())?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Input));
+    }
+    if name == "explode"
+        && let Some(argument) = argument
+    {
+        for input in inputs {
+            let input = input.current();
+            for selected in collect(argument, std::slice::from_ref(&input), vars, bindings)?.0 {
+                let mut remaining = vars.max_value_bytes;
+                explode::expand(&selected.current(), vars, &mut remaining, 0)?.commit(vars)?;
             }
             if emit(input.current())?.is_break() {
                 return Ok(ControlFlow::Break(()));
@@ -4180,11 +4196,6 @@ fn evaluate(
                     | "fi"
                     | "filename"
             );
-        let explodes_input = expression
-            .strip_prefix("explode")
-            .and_then(|rest| rest.trim().strip_prefix('('))
-            .and_then(|rest| rest.strip_suffix(')'))
-            .is_some_and(|argument| argument.trim() == ".");
         if visit_jq(expression, &input.value, vars, &mut |value| {
             let style = if expression == "reverse" && matches!(&*input.value, JVal::Array(_)) {
                 let JVal::Array(items) = &*input.value else {
@@ -4258,8 +4269,6 @@ fn evaluate(
                     None, None, None, None, false, children, None, None, false, None, None, None,
                     keys, None, None, false,
                 )
-            } else if explodes_input {
-                input.style.as_ref().and_then(|style| style.exploded())
             } else if preserves_input || name == "del" {
                 input
                     .style
@@ -4301,7 +4310,7 @@ fn evaluate(
                 },
                 parsed_children: preserves_input && input.parsed_children,
                 document: input.document,
-                root: input.root && (preserves_input || explodes_input),
+                root: input.root && preserves_input,
                 origin: if default_origin { 0 } else { input.origin },
                 style,
                 scalar_text: if preserves_input || name == "del" {

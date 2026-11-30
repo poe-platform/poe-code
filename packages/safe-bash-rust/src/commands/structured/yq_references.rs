@@ -32,6 +32,9 @@ pub(super) fn collect(
         references: &mut BTreeMap<String, String>,
     ) {
         if let Some(name) = meta.aliases.get(path)
+            && style
+                .and_then(|style| style.alias.as_ref())
+                .is_some_and(|alias| &alias.name == name)
             && original == value
             && emitted.contains(name)
         {

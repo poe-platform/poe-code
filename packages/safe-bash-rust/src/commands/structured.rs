@@ -134,6 +134,7 @@ struct YqDocuments<'a> {
     unwrap_scalar: bool,
     yaml_indent: usize,
     compact_sequence: bool,
+    merge_spec: bool,
     output_candidates: RefCell<Vec<yq_sequence::Candidate>>,
     remaining_output_bytes: Cell<usize>,
     any_truthy: Cell<bool>,
@@ -5199,6 +5200,7 @@ fn cmd_yq(
     let mut raw_output = None;
     let mut compact_output = false;
     let mut compact_sequence = false;
+    let mut merge_spec = false;
     let mut output_indent = 2;
     let mut inplace = false;
     let mut pretty_print = false;
@@ -5317,6 +5319,7 @@ fn cmd_yq(
                     "compact-output" => compact_output = enabled,
                     "c" | "yaml-compact-seq-indent" => compact_sequence = enabled,
                     "i" | "inplace" => inplace = enabled,
+                    "yaml-fix-merge-anchor-to-spec" => merge_spec = enabled,
                     "N" | "no-doc" => no_doc = enabled,
                     "0" | "nul-output" => nul_output = enabled,
                     "n" | "null-input" => null_input = enabled,
@@ -5675,6 +5678,7 @@ fn cmd_yq(
         unwrap_scalar: raw_output,
         yaml_indent,
         compact_sequence,
+        merge_spec,
         output_candidates: RefCell::new(Vec::new()),
         remaining_output_bytes: Cell::new(fs.shell_limits().max_memory_bytes),
         any_truthy: Cell::new(false),

@@ -149,7 +149,7 @@ impl Style {
         keep_target_style: bool,
     ) -> Option<Rc<Self>> {
         let presentation = if keep_target_style { target } else { source };
-        Self::new(
+        let mut result = Self::new(
             presentation
                 .and_then(|style| style.quote.get())
                 .or_else(|| {
@@ -219,7 +219,16 @@ impl Style {
                 .or_else(|| target.and_then(|s| s.line_comment.clone())),
             presentation.is_some_and(|style| style.tagged.get())
                 || source.is_some_and(|style| style.tagged.get()),
-        )
+        );
+        if let Some(document) = target
+            && (!document.document_header.is_empty() || document.empty_document)
+        {
+            let style = Rc::make_mut(result.get_or_insert_with(Rc::default));
+            style.document_header = document.document_header.clone();
+            style.empty_document = document.empty_document;
+            style.bytes = style.bytes.saturating_add(document.document_header.len());
+        }
+        result
     }
 
     pub fn new(
@@ -323,39 +332,6 @@ impl Style {
             scalar_text,
             keys,
         }))
-    }
-
-    pub fn exploded(&self) -> Option<Rc<Self>> {
-        let mut style = Self::new(
-            self.quote.get(),
-            self.key_quote.get(),
-            None,
-            None,
-            self.flow.get(),
-            self.children
-                .iter()
-                .filter_map(|(key, child)| child.exploded().map(|child| (key.clone(), child)))
-                .collect(),
-            self.float.clone(),
-            self.null.clone(),
-            self.string_tagged.get(),
-            self.block.get(),
-            self.custom_tag.clone(),
-            self.typed.clone(),
-            self.keys.clone(),
-            self.scalar_text.clone(),
-            self.line_comment.clone(),
-            self.tagged.get(),
-        );
-        if !self.document_header.is_empty() || self.empty_document {
-            let presentation = Rc::make_mut(style.get_or_insert_with(Rc::default));
-            presentation.document_header = self.document_header.clone();
-            presentation.empty_document = self.empty_document;
-            presentation.bytes = presentation
-                .bytes
-                .saturating_add(self.document_header.len());
-        }
-        style
     }
 
     // Merging a map into null creates block maps recursively, while sequences

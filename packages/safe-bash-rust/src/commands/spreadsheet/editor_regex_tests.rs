@@ -11,7 +11,7 @@ fn regex_scalar_contracts_and_excel_roundtrip() {
         (r#"=REGEXMATCH(TRUE,"^TRUE$")"#, "TRUE"),
         (r#"=REGEXTEST(123,"^123$")"#, "TRUE"),
         (
-            r#"=REGEXEXTRACT("2024-01-15","(\d{4})-\d{2}-\d{2}")"#,
+            r#"=_xlfn.REGEXEXTRACT("2024-01-15","(\d{4})-\d{2}-\d{2}")"#,
             "2024-01-15",
         ),
         (r#"=REGEXEXTRACT("É12","(é)([0-9]+)",0,1)"#, "É12"),
@@ -178,7 +178,9 @@ fn regex_spill_obstacles_and_legacy_intersection_survive_reopening() {
             (0, 0, 0, "item-12"),
             (0, 1, 0, "item-34"),
             (0, 2, 0, "none"),
-            (0, 1, 1, r#"=REGEXEXTRACT(A1:A3,"[0-9]+")"#),
+            // This fixture models an imported legacy Excel formula, not a
+            // newly authored Sheets call (which exports a dynamic LAMBDA).
+            (0, 1, 1, r#"=_xlfn.REGEXEXTRACT(A1:A3,"[0-9]+")"#),
             (0, 6, 0, r#"=REGEXEXTRACT("one two","[a-z]+",1)"#),
             (0, 6, 1, "obstacle"),
         ],
@@ -231,5 +233,148 @@ fn regex_unicode_replacement_lengths_and_per_element_errors() {
         (5, 1, "#REF!"),
     ] {
         assert_eq!(book.display(0, r, c, LIMIT).unwrap(), e);
+    }
+}
+
+// Google Sheets' capture default, including all groups as adjacent columns:
+// https://support.google.com/docs/answer/3098244.
+#[test]
+fn sheets_regexextract_defaults_to_captures_and_falls_back_to_whole_matches() {
+    let mut book = Spreadsheet::new();
+    for (formula, expected) in [
+        (
+            r#"=REGEXEXTRACT("2024-01-15","(\d{4})-\d{2}-\d{2}")"#,
+            vec!["2024"],
+        ),
+        (
+            r#"=REGEXEXTRACT("You can also extract multiple values from text.","You can also (\w+) multiple (\w+) from text.")"#,
+            vec!["extract", "values"],
+        ),
+        (
+            r#"=REGEXEXTRACT("111aaa111","(\d+)([a-z]+)(\d+)")"#,
+            vec!["111", "aaa", "111"],
+        ),
+        (
+            r#"=REGEXEXTRACT("abcd","((((a)b)c)d)")"#,
+            vec!["abcd", "abc", "ab", "a"],
+        ),
+        (
+            r#"=REGEXEXTRACT("我的生日20220104","生日(?:2022)(\d+)")"#,
+            vec!["0104"],
+        ),
+        (r#"=REGEXEXTRACT("number 241 and 17","\d+")"#, vec!["241"]),
+        (r#"=REGEXEXTRACT("b","(a)?(b)")"#, vec!["", "b"]),
+        (r#"=REGEXEXTRACT("abc","missing")"#, vec!["#N/A"]),
+        (r#"=REGEXEXTRACT("abc","[")"#, vec!["#VALUE!"]),
+    ] {
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        assert_eq!(book.input(0, 0, 0), formula);
+        let json = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        let excel = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        for current in [&book, &json, &excel] {
+            for (column, text) in expected.iter().enumerate() {
+                assert_eq!(
+                    current.display(0, 0, column, LIMIT).unwrap(),
+                    *text,
+                    "{formula} column {column}"
+                );
+            }
+            assert_eq!(
+                current.display(0, 0, expected.len(), LIMIT).unwrap(),
+                "",
+                "old capture spill {formula}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sheets_regexextract_respects_scopes_explicit_excel_modes_and_errors() {
+    let mut book = Spreadsheet::new();
+    for (formula, expected) in [
+        (r#"=regexextract("ab","(a)b")"#, "a"),
+        (r#"=REGEXEXTRACT("ab","(a)b""#, "a"),
+        (r#"=_xlfn.REGEXEXTRACT("ab","(a)b")"#, "ab"),
+        (r#"=REGEXEXTRACT("ab","(a)b",0)"#, "ab"),
+        (r#"=REGEXEXTRACT("AB","(a)b",0,1)"#, "AB"),
+        (r#"=REGEXEXTRACT("ab","(a)b",)"#, "ab"),
+        (
+            r#"=LET(REGEXEXTRACT,LAMBDA(x,y,x&y),REGEXEXTRACT("ab","(a)b"))"#,
+            "ab(a)b",
+        ),
+        (
+            r#"=LAMBDA(REGEXEXTRACT,REGEXEXTRACT("ab","(a)b"))(LAMBDA(x,y,x&y))"#,
+            "ab(a)b",
+        ),
+        (
+            r#"=LET(_regex_text,"ab",_regex_pattern,"(a)b",REGEXEXTRACT(_regex_text,_regex_pattern))"#,
+            "a",
+        ),
+        (
+            r#"=REGEXEXTRACT(REGEXEXTRACT("item-012","item-(\d+)"),"(0)\d+")"#,
+            "0",
+        ),
+        (r#"=INDEX(REGEXEXTRACT("a12","(.)(\d+)"),1,2)"#, "12"),
+        (r#"=REGEXEXTRACT("a,b)","(a),b\)")"#, "a"),
+        (r#"=REGEXEXTRACT("ab",#REF!)"#, "#REF!"),
+        (r#"=REGEXEXTRACT(#N/A,"(a)")"#, "#N/A"),
+        (r#"=REGEXEXTRACT("ab","(.)",2,0,0)"#, "#ERROR!"),
+    ] {
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        let json = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        let excel = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        for current in [&book, &json, &excel] {
+            assert_eq!(
+                current.display(0, 0, 0, LIMIT).unwrap(),
+                expected,
+                "{formula}: {}",
+                current.input(0, 0, 0)
+            );
+        }
+    }
+}
+
+#[test]
+fn sheets_regexextract_updates_ranges_spills_and_preserves_array_errors() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "a12"),
+            (0, 1, 0, "b34"),
+            (0, 2, 0, "missing"),
+            (0, 0, 1, "([a-z])(\\d+)"),
+            (0, 0, 3, "=REGEXEXTRACT(A1,B1)"),
+            (0, 2, 3, r#"=REGEXEXTRACT(A1:A3,"(\d+)")"#),
+            (0, 6, 3, r#"=REGEXEXTRACT(A1:A2,"(.)(\d+)")"#),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    for mut current in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        for (r, c, text) in [
+            (0, 3, "a"),
+            (0, 4, "12"),
+            (2, 3, "12"),
+            (3, 3, "34"),
+            (4, 3, "#N/A"),
+            (6, 3, "#CALC!"),
+            (7, 3, "#CALC!"),
+        ] {
+            assert_eq!(current.display(0, r, c, LIMIT).unwrap(), text, "{r},{c}");
+        }
+        current.edit(&[(0, 0, 0, "c056")], LIMIT).unwrap();
+        assert_eq!(current.display(0, 0, 4, LIMIT).unwrap(), "056");
+        current.edit(&[(0, 0, 1, "\\d+")], LIMIT).unwrap();
+        assert_eq!(current.display(0, 0, 3, LIMIT).unwrap(), "056");
+        assert_eq!(current.display(0, 0, 4, LIMIT).unwrap(), "");
+        current
+            .edit(&[(0, 0, 4, "occupied"), (0, 0, 1, "(.)(\\d+)")], LIMIT)
+            .unwrap();
+        assert_eq!(current.display(0, 0, 3, LIMIT).unwrap(), "#SPILL!");
+        assert_eq!(current.display(0, 0, 4, LIMIT).unwrap(), "occupied");
     }
 }

@@ -297,6 +297,13 @@ pub(in crate::commands) fn rewrite<'a>(
                     "HYPGEOMDIST" if argument_count(&source[i..], in_array, work)? == 4 => {
                         Some("HYPGEOMDIST")
                     }
+                    // Sheets returns all captures by default, or the whole match
+                    // when there are no groups. Explicit Excel calls/modes retain
+                    // Excel semantics. Bind arguments once, outside private scope;
+                    // IFNA preserves invalid patterns and unsupported nested arrays.
+                    "REGEXEXTRACT" if argument_count(&source[i..], in_array, work)? == 2 => {
+                        Some("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.IFNA(_xlfn.REGEXEXTRACT(_xlpm._regex_text,_xlpm._regex_pattern,2),_xlfn.REGEXEXTRACT(_xlpm._regex_text,_xlpm._regex_pattern,0)))")
+                    }
                     "FLOOR" => Some("FLOOR"),
                     "CEILING" | "ECMA.CEILING" => Some("CEILING"),
                     "SKEW.P" => Some("_xlfn.SKEW.P"),

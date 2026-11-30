@@ -504,15 +504,21 @@ export class Evaluator {
     }
     if (yaml.isMap(right)) {
       const output = await cloneNode(yaml.isMap(left) ? left : right, yaml, this.work) as YAMLMap;
-      if (!yaml.isMap(left)) {output.items = []; output.flow = false;}
+      if (!yaml.isMap(left)) output.items = [];
+      if (!output.items.length) output.flow = false;
+      const existingPairs = new Map<string, Pair>();
+      for (const pair of output.items) {
+        { const t = this.work.tick(); if (t) await t; }
+        if (yaml.isScalar(pair.key)) existingPairs.set(String(pair.key.value), pair);
+      }
+      const incomingPairs = new Map<string, Pair>();
       for (const pair of right.items) {
         { const t = this.work.tick(); if (t) await t; }
-        const key = yaml.isScalar(pair.key) ? String(pair.key.value) : "";
-        let existing: Pair | undefined;
-        for (const item of output.items) {
-          { const t = this.work.tick(); if (t) await t; }
-          if (yaml.isScalar(item.key) && String(item.key.value) === key) { existing = item; break; }
-        }
+        incomingPairs.set(yaml.isScalar(pair.key) ? String(pair.key.value) : "", pair);
+      }
+      for (const [key, pair] of incomingPairs) {
+        { const t = this.work.tick(); if (t) await t; }
+        const existing = existingPairs.get(key);
         if (existing) existing.value = await this.merge(existing.value as Node, pair.value as Node, flags, depth + 1);
         else if (!flags.includes("?")) output.items.push(new yaml.Pair(await cloneNode(pair.key as Node, yaml, this.work),
           !yaml.isMap(left) && yaml.isMap(pair.value)
@@ -534,6 +540,11 @@ export class Evaluator {
       return output;
     }
     const output = await cloneNode(right, yaml, this.work);
+    if (left.comment !== undefined) output.comment = left.comment;
+    if (left.commentBefore !== undefined) output.commentBefore = left.commentBefore;
+    if (left.tag && !left.tag.startsWith("tag:yaml.org,2002:")) output.tag = left.tag;
+    if (yaml.isScalar(left) && yaml.isScalar(output) && left.type !== "PLAIN"
+      && left.type !== undefined && nodeTag(left, yaml) === nodeTag(output, yaml)) output.type = left.type;
     if (yaml.isSeq(left) && yaml.isSeq(output)) {
       if (left.flow) output.flow = true;
       if (left.tag !== undefined) output.tag = left.tag;

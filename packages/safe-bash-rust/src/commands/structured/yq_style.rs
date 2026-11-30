@@ -477,15 +477,23 @@ impl Style {
         let keys = match (before, after) {
             (JVal::Object(before), JVal::Object(after)) => {
                 let mut keys: BTreeMap<_, std::collections::VecDeque<_>> = BTreeMap::new();
-                for ((name, _), key) in before.iter().zip(&self.keys) {
-                    keys.entry(name).or_default().push_back(key);
+                for ((name, value), key) in before.iter().zip(&self.keys) {
+                    keys.entry(name).or_default().push_back((value, key));
                 }
                 after
                     .iter()
-                    .map(|(name, _)| {
+                    .map(|(name, value)| {
                         keys.get_mut(name)
                             .and_then(|keys| keys.pop_front())
-                            .cloned()
+                            .map(|(previous, key)| {
+                                let mut key = key.clone();
+                                if let Some(style) = &mut key.value_style {
+                                    *style = style
+                                        .as_ref()
+                                        .and_then(|style| style.updated(previous, value));
+                                }
+                                key
+                            })
                             .unwrap_or_else(|| Key {
                                 value_style: None,
                                 value: JVal::Str(name.clone()),

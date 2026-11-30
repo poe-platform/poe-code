@@ -68,13 +68,13 @@ pub(super) fn multiply(
     })
 }
 
-fn child(parent: &Candidate, key: &str, value: &JVal) -> Candidate {
+fn child(parent: &Candidate, key: &str, index: usize, value: &JVal) -> Candidate {
     Candidate {
         value: Rc::new(value.clone()),
         style: parent
             .style
             .as_ref()
-            .and_then(|s| s.children.get(key).cloned()),
+            .and_then(|s| s.entry_style(key, index).cloned()),
         scalar_text: None,
         source: None,
         ..parent.clone()
@@ -147,16 +147,30 @@ fn merge(
             } else {
                 Vec::new()
             };
-            for (index, (key, value)) in incoming.iter().enumerate() {
+            let mut incoming_positions = BTreeMap::new();
+            for (index, (key, _)) in incoming.iter().enumerate() {
                 vars.remaining_loop_iterations.set(
                     vars.remaining_loop_iterations
                         .get()
                         .checked_sub(1)
                         .ok_or(JqFault::Limit("maxSteps"))?,
                 );
-                let rhs = child(right, key, value);
+                incoming_positions.insert(key, index);
+            }
+            for (key, _) in incoming {
+                let Some(index) = incoming_positions.remove(key) else {
+                    continue;
+                };
+                let value = &incoming[index].1;
+                vars.remaining_loop_iterations.set(
+                    vars.remaining_loop_iterations
+                        .get()
+                        .checked_sub(1)
+                        .ok_or(JqFault::Limit("maxSteps"))?,
+                );
+                let rhs = child(right, key, index, value);
                 let (position, merged) = if let Some(&position) = positions.get(key) {
-                    let lhs = child(left, key, &entries[position].1);
+                    let lhs = child(left, key, position, &entries[position].1);
                     (
                         position,
                         merge(&lhs, &rhs, flags, vars, remaining, depth + 1)?,
@@ -181,13 +195,16 @@ fn merge(
                     (position, merged)
                 };
                 entries[position].1 = (*merged.value).clone();
+                if let Some(key) = keys.get_mut(position) {
+                    key.value_style = Some(merged.style.clone());
+                }
                 if let Some(style) = merged.style {
                     children.insert(key.clone(), style);
                 } else {
                     children.remove(key);
                 }
             }
-            let flow = matches!(&*left.value, JVal::Object(_))
+            let flow = matches!(&*left.value, JVal::Object(entries) if !entries.is_empty())
                 && source.style.as_ref().is_some_and(|s| s.flow.get());
             (JVal::Object(entries), source, children, keys, flow)
         }
@@ -223,7 +240,7 @@ fn merge(
             if deep {
                 for (index, value) in incoming.iter().enumerate() {
                     let key = index.to_string();
-                    let rhs = child(right, &key, value);
+                    let rhs = child(right, &key, index, value);
                     let merged = if let Some(value) = items.get(index) {
                         let lhs = Candidate {
                             value: Rc::new(value.clone()),
@@ -262,6 +279,12 @@ fn merge(
         }
         _ => {
             let mut result = right.clone();
+            let target = left
+                .style
+                .as_ref()
+                .and_then(|style| style.updated(&left.value, &right.value));
+            result.style =
+                Style::assigned(target.as_deref(), right.style.as_deref(), &right.value, true);
             if matches!(
                 (&*left.value, &*right.value),
                 (JVal::Array(_), JVal::Array(_))

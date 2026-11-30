@@ -3319,15 +3319,7 @@ fn evaluate(
                         }
                         continue;
                     }
-                    if op == "*"
-                        && let Some(alias) = first.multiply_alias(second, vars.max_value_bytes)?
-                    {
-                        if emit(alias)?.is_break() {
-                            return Ok(ControlFlow::Break(()));
-                        }
-                        continue;
-                    }
-                    if op.starts_with('*') && op.len() > 1 {
+                    if op.starts_with('*') {
                         if emit(merge::multiply(first, second, op, vars)?)?.is_break() {
                             return Ok(ControlFlow::Break(()));
                         }

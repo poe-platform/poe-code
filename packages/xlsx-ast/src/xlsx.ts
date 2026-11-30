@@ -17,7 +17,7 @@ import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
 import { XlsxExternalLinkWriter } from "./external-link-export.js";
 import { resolveExternalLinks } from "./external-links.js";
 import { encodeTextStream } from "@poe-code/spreadsheet-engine/encoding/encode-stream";
-import { createStoredZipEntries, ZipStorageFailure, ZipWriteChain, ZipDirectoryIndex } from "@poe-code/office-package";
+import { createStoredZipEntries, ZipStorageFailure, ZipWriteChain, ZipDirectoryIndex, yieldEventLoop } from "@poe-code/office-package";
 import { ownedRangeSource } from "@poe-code/spreadsheet-engine/range-input";
 import { createZipCodec, CodecError, type ZipLimits, type ZipEntry, type ZipStreamEntry, type ZipSource } from "@poe-code/office-package";
 import { expandIndexSheetAreas } from "@poe-code/spreadsheet-engine/formulas/index-sheet-areas";
@@ -1182,13 +1182,47 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       for (const r of sheet.merges ?? []) validateRange(r);
       for (const group of sheet.formulaGroups ?? []) validateRange(group.range);
       const rowInfo = axes.axis(), columnInfo = axes.axis();
+      let axisWork = 0, sizedRows = 0, baseline: AxisMetadata | undefined;
+      function hasRowStyle(info: AxisMetadata): boolean {
+        const style = styleRecord(info.style);
+        // ODF supplies an empty Style with the implicit Sans font even for
+        // geometry-only rows. Actual cell formatting must remain on the row.
+        return !!style && (Object.keys(style.attributes).length > 0 || style.children.some(child =>
+          child.name !== "Font" || Object.keys(child.attributes).length > 0 || child.children.length > 0 || !!child.text && child.text !== "Sans"));
+      }
       for (const [kind, maximum, target] of [["rows", rows, rowInfo], ["columns", columns, columnInfo]] as const) {
-        for await (const run of source?.axes ? source.axes(sheet.id, kind) : sheet[kind] ?? []) for (const info of expandAxes([run])) {
-          if (!Number.isSafeInteger(info.index) || info.index < 0 || info.index >= maximum)
+        for await (const run of source?.axes ? source.axes(sheet.id, kind) : sheet[kind] ?? []) {
+          if (run.index < 0 || run.index + (run.repetitions ?? 1) > maximum)
             throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: XLSX axis outside writer sheet limits");
-          // Extent and outline scans retain their original per-axis work charges.
-          charge(2); await target.add(info);
+          if (kind === "rows" && run.sizePoints !== undefined) {
+            sizedRows += run.repetitions ?? 1;
+            if (run.sizePoints > 0 && !run.hidden && !run.outlineLevel && !run.collapsed && !hasRowStyle(run) &&
+              (!baseline || (run.repetitions ?? 1) > (baseline.repetitions ?? 1))) baseline = run;
+          }
+          // Keep row runs compact in storage; XLSX only requires expansion for
+          // exceptions when serializing. Column handling is unchanged.
+          for (const info of kind === "rows" ? [run] : expandAxes([run])) {
+            if (++axisWork % 64 === 0) { await yieldEventLoop(); context.signal.throwIfAborted(); }
+            charge(2); await target.add(info);
+          }
         }
+      }
+      // Changing the default is safe only when every row has an explicit height:
+      // otherwise gaps would silently acquire a different height.
+      const defaultRowHeight = sizedRows === rows ? baseline?.sizePoints : undefined;
+      let rowExtent = -1;
+      async function* rowExceptions() {
+        for await (const run of rowInfo.values()) {
+          if (++axisWork % 64 === 0) { await yieldEventLoop(); context.signal.throwIfAborted(); }
+          charge();
+          if (defaultRowHeight !== undefined && run.sizePoints === defaultRowHeight &&
+            !run.hidden && !run.outlineLevel && !run.collapsed && !hasRowStyle(run)) continue;
+          yield run;
+        }
+      }
+      for await (const run of rowExceptions()) rowExtent = Math.max(rowExtent, run.index + (run.repetitions ?? 1) - 1);
+      async function* expandedRows() {
+        for await (const run of rowExceptions()) yield* expandAxes([run]);
       }
       const addresses = storage ? new IntegerTable(storage, 128) : new Map<bigint, bigint>();
       const coordinate = (row: number, column: number) => BigInt(row) << 14n | BigInt(column);
@@ -1257,16 +1291,18 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         endRow = Math.max(endRow, cell.row); endColumn = Math.max(endColumn, cell.column); startColumn = Math.min(startColumn, cell.column);
       }
       for (const merge of sheet.merges ?? []) { endRow = Math.max(endRow, merge.endRow); endColumn = Math.max(endColumn, merge.endColumn); startRow = Math.min(startRow, merge.startRow); startColumn = Math.min(startColumn, merge.startColumn); }
-      endRow = Math.max(endRow, rowInfo.maximum);
+      endRow = Math.max(endRow, rowExtent);
       endColumn = Math.max(endColumn, columnInfo.maximum);
       if (!cellCount && !sheet.merges?.length) startColumn = 0;
       const rangeText = (r: Range) => formatA1(r.startRow, r.startColumn) + (r.startRow === r.endRow && r.startColumn === r.endColumn ? "" : ":" + formatA1(r.endRow, r.endColumn));
       const dimension = rangeText({ startRow, startColumn, endRow, endColumn });
       async function* rowXml() {
-        const cursor = cells(), axisCursor = rowInfo.values();
+        const cursor = cells(), axisCursor = expandedRows();
+        let work = 0;
         try {
           let next = await cursor.next(), nextAxis = await axisCursor.next();
           while (!next.done || !nextAxis.done) {
+            if (++work % 64 === 0) { await yieldEventLoop(); context.signal.throwIfAborted(); }
             const row = Math.min(next.done ? Infinity : next.value.row, nextAxis.done ? Infinity : nextAxis.value.index);
             const info = !nextAxis.done && nextAxis.value.index === row ? nextAxis.value : undefined;
             if (info) nextAxis = await axisCursor.next();
@@ -1322,7 +1358,8 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
               }
             }
             const importedRow = metadataNode(info?.style?.gnumeric, charge);
-            yield* xmlStream("row", { r: row + 1, spans: `${startColumn + 1}:${endColumn + 1}`,
+            const rowStyle = info && hasRowStyle(info) ? styles.register({ style: info.style! }) : undefined;
+            yield* xmlStream("row", { r: row + 1, s: rowStyle, customFormat: rowStyle === undefined ? undefined : 1, spans: `${startColumn + 1}:${endColumn + 1}`,
               customHeight: info?.sizePoints === undefined || importedRow?.name === "RowInfo" && !Number(importedRow.attributes.HardSize) ? undefined : 1, ht: info?.sizePoints,
               collapsed: info?.collapsed ? 1 : undefined, hidden: info?.hidden ? 1 : undefined, outlineLevel: info?.outlineLevel || (info?.collapsed ? 0 : undefined) }, content());
           }
@@ -1365,7 +1402,8 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       const activePane = xSplit ? ySplit ? "bottomRight" : "topRight" : ySplit ? "bottomLeft" : undefined;
       const pane = activePane ? xml("pane", { xSplit, ySplit, topLeftCell: formatA1(scroll.row, scroll.column), activePane, state: "frozen" }) : "";
       const selection = xml("selection", { pane: activePane, activeCell: "A1", sqref: "A1" });
-      const metadata = await writeXlsxSheetMetadata(sheet, index + 1, xml, context, namespace, exportXlsxFormula.bind(null, book), styles, charge, source?.cells(sheet.id), { rows: rowInfo.outline, columns: columnInfo.outline });
+      const metadataSheet = defaultRowHeight === undefined ? sheet : { ...sheet, view: { ...sheet.view, defaultRowHeight } };
+      const metadata = await writeXlsxSheetMetadata(metadataSheet, index + 1, xml, context, namespace, exportXlsxFormula.bind(null, book), styles, charge, source?.cells(sheet.id), { rows: rowInfo.outline, columns: columnInfo.outline });
       let cols = "", nextColumn = 0;
       let columnRun: { first: number; last: number; attributes: Attributes } | undefined;
       const appendColumn = (first: number, last: number, attributes: Attributes) => {

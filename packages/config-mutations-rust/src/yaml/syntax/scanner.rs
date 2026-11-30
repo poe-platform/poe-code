@@ -1356,7 +1356,6 @@ impl<T: Iterator<Item = u16>, const UNICODE: bool> Scanner<T, UNICODE> {
         }
 
         let mut line_buffer = Text::with_capacity(100);
-        let start_mark = self.mark;
         while self.mark.col == indent && !is_z(self.ch()) {
             if indent == 0 {
                 self.lookahead(4);

@@ -153,3 +153,26 @@ fn unicode_breaks_are_opt_in_and_keep_error_positions() {
         assert_eq!(error.column, 4);
     }
 }
+
+#[test]
+fn block_scalar_spans_include_headers_and_comments() {
+    for input in [
+        "|- # header\n  hello\n",
+        ">+ # header\n  hello\n\n  world\n\n",
+        "a: !custom |- # header\n  hello\nb: next\n",
+        "- &value >- # header\n  hello\n  world\n",
+        "# before\n|- # header\n",
+        "a: |2 # header\n    \nb: next\n",
+        "|- # header\r\n\r\n  hello\r\n",
+    ] {
+        let source = text(input);
+        let doc = scan(&source).unwrap();
+        let node = doc.nodes.iter().find(|node| node.block.is_some()).unwrap();
+        let header = source
+            .iter()
+            .position(|unit| matches!(unit, 124 | 62))
+            .unwrap();
+        assert_eq!(node.start, header, "{input:?}");
+        assert!(String::from_utf16_lossy(&source[node.start..node.end]).contains("# header"));
+    }
+}

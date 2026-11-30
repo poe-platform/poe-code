@@ -33,8 +33,9 @@ test("Rust yq bounds sequence addition with an alias operand", async () => {
   const shell = new RustWasmBash({cwd: "/", forceNative: true});
   const stdin = `a: &v "${"x".repeat(800)}"\nb: *v\n`;
   try {
-    const options = {stdin, limits: {maxMemoryBytes: 4096}};
+    const options = {stdin, limits: {maxMemoryBytes: 8192}};
     assert.equal((await shell.exec("yq -ojson .b", options)).exitCode, 0);
+    assert.equal((await shell.exec("yq -ojson '[.b, .b, .b, .b]'", options)).exitCode, 0);
     const result = await shell.exec("yq -ojson '[.b, .b, .b, .b] + .b'", options);
     assert.notEqual(result.exitCode, 0);
     assert.equal(result.stdout, "");

@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::VecDeque;
 
 #[derive(Clone)]
 pub(super) enum Binding {
@@ -122,6 +123,7 @@ pub(super) fn resolve(
             let mut depth = 0;
             let mut split = None;
             let mut limit_clause = None;
+            let mut order_clause = None;
             for (index, (start, end, _)) in tokens.iter().enumerate() {
                 match &query[*start..*end] {
                     "(" => depth += 1,
@@ -132,6 +134,13 @@ pub(super) fn resolve(
                         });
                         split = Some((*start, if all { tokens[index + 1].1 } else { *end }, all));
                     }
+                    word if depth == 0 && split.is_some() && word.eq_ignore_ascii_case("ORDER") => {
+                        if let Some((by_start, by_end, _)) = tokens.get(index + 1)
+                            && query[*by_start..*by_end].eq_ignore_ascii_case("BY")
+                        {
+                            order_clause = Some((*start, *by_end));
+                        }
+                    }
                     word if depth == 0 && split.is_some() && word.eq_ignore_ascii_case("LIMIT") => {
                         limit_clause = Some((*start, *end));
                     }
@@ -141,8 +150,10 @@ pub(super) fn resolve(
             let Some((start, end, all)) = split else {
                 return Err(error);
             };
-            let recursive_query =
-                query[end..limit_clause.map_or(query.len(), |(start, _)| start)].trim();
+            let recursive_end = order_clause
+                .or(limit_clause)
+                .map_or(query.len(), |(start, _)| start);
+            let recursive_query = query[end..recursive_end].trim();
             let (limit, offset) = limit_clause
                 .filter(|_| !tables.preparing)
                 .map(|(_, end)| parse_sql_limit(&query[end..], &scoped))
@@ -166,22 +177,79 @@ pub(super) fn resolve(
                 result.columns = columns.clone();
             }
             result.columns = sql_derived_column_names(result.columns);
-            if !all {
-                let mut seen = BTreeSet::new();
-                result.rows.retain(|row| seen.insert(row.clone()));
+            // Prepare once even when LIMIT 0 or an empty seed prevents expansion.
+            scoped.preparing = true;
+            scoped.cte_scopes[level].insert(
+                key.clone(),
+                Binding::Rows(Box::new(SqlTable {
+                    columns: result.columns.clone(),
+                    metadata: result.metadata.clone(),
+                    ..SqlTable::default()
+                })),
+            );
+            let prepared = table(recursive_query, &scoped, views)?;
+            if prepared.columns.len() != result.columns.len() {
+                return Err("Error: SELECTs to the left and right of UNION do not have the same number of result columns\n".to_string());
             }
-            result.rows.truncate(allowance);
-            let mut frontier = result.rows.clone();
-            for iteration in 0..=256 {
-                let done =
-                    !tables.preparing && (frontier.is_empty() || result.rows.len() >= allowance);
-                if done && iteration > 0 {
+            let mut order_keys = Vec::new();
+            if let Some((_, start)) = order_clause {
+                let end = limit_clause.map_or(query.len(), |(start, _)| start);
+                for term in split_top_level_comma(&query[start..end]) {
+                    let (expr, desc, nulls_first) = parse_sql_order_term(term);
+                    let index = if let Ok(position) = expr.parse::<usize>() {
+                        position
+                            .checked_sub(1)
+                            .filter(|index| *index < result.columns.len())
+                    } else {
+                        let column = sql_identifier(expr)
+                            .filter(|(_, tail)| tail.trim().is_empty())
+                            .map_or_else(|| expr.to_string(), |(name, _)| name);
+                        find_sql_col(&result.columns, &column)
+                            .or_else(|| find_sql_col(&prepared.columns, &column))
+                    }
+                    .ok_or_else(|| {
+                        "Error: ORDER BY term does not match any column in the result set\n"
+                            .to_string()
+                    })?;
+                    order_keys.push((index, desc, nulls_first));
+                }
+            }
+            scoped.preparing = tables.preparing;
+            let mut next = std::mem::take(&mut result.rows);
+            let mut queue: VecDeque<(Vec<String>, usize)> = VecDeque::new();
+            let mut seen = BTreeSet::new();
+            let mut generation = 0;
+            while !scoped.preparing && result.rows.len() < allowance {
+                for row in next {
+                    if !all && !seen.insert(row.clone()) {
+                        continue;
+                    }
+                    // Insert after equal keys so ties retain their enqueue order.
+                    let index = queue.partition_point(|(pending, _)| {
+                        for &(column, desc, nulls_first) in &order_keys {
+                            let order = compare_sql_order_values(
+                                &pending[column],
+                                &row[column],
+                                desc,
+                                nulls_first,
+                            );
+                            if !order.is_eq() {
+                                return order.is_lt();
+                            }
+                        }
+                        true
+                    });
+                    queue.insert(index, (row, generation));
+                }
+                let Some((row, depth)) = queue.pop_front() else {
+                    break;
+                };
+                result.rows.push(row.clone());
+                if result.rows.len() >= allowance {
                     break;
                 }
-                // Even LIMIT 0 must validate the recursive term's schema, without
-                // executing expressions after the result allowance is exhausted.
-                scoped.preparing = tables.preparing || done;
-                if iteration == 256 {
+                // Bound recursion depth, not the number of siblings in the queue.
+                if depth == 256 {
                     return Err("Error: recursive CTE iteration limit exceeded\n".to_string());
                 }
                 scoped.cte_scopes[level].insert(
@@ -189,31 +257,12 @@ pub(super) fn resolve(
                     Binding::Rows(Box::new(SqlTable {
                         columns: result.columns.clone(),
                         metadata: result.metadata.clone(),
-                        rows: if scoped.preparing {
-                            Vec::new()
-                        } else {
-                            frontier
-                        },
+                        rows: vec![row],
                         ..SqlTable::default()
                     })),
                 );
-                let next = table(recursive_query, &scoped, views)?;
-                if next.columns.len() != result.columns.len() {
-                    return Err("Error: SELECTs to the left and right of UNION do not have the same number of result columns\n".to_string());
-                }
-                if scoped.preparing {
-                    break;
-                }
-                frontier = Vec::new();
-                for row in next.rows {
-                    if all || !result.rows.contains(&row) {
-                        result.rows.push(row.clone());
-                        frontier.push(row);
-                        if result.rows.len() >= allowance {
-                            break;
-                        }
-                    }
-                }
+                next = table(recursive_query, &scoped, views)?.rows;
+                generation = depth + 1;
             }
             result.rows = result.rows.into_iter().skip(offset).take(limit).collect();
             result

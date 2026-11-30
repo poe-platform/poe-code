@@ -5,7 +5,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command, evalSyncSqlite3} from "./index.js";
 import cases from "./datetime-subsec-cases.json" with {type: "json"};
 
-// Native SQLite 3.53.4 reference for fractional dates, rounding, and result types.
+// Native SQLite 3.51.0/3.53.4 reference for fractional dates, rounding, and result types.
 // Format Julian days explicitly to avoid SQLite CLI precision differences.
 for (const item of cases) test(`sqlite3 subsecond dates: ${item.name}`, async () => {
   let stdout = "", stderr = "";

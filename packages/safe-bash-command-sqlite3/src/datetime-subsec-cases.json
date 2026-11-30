@@ -339,5 +339,50 @@
     "exitCode": 0,
     "stdout": "24:34:56.789\n",
     "stderr": ""
+  },
+  {
+    "name": "whole Julian days retain REAL values",
+    "args": [
+      ":memory:",
+      "SELECT julianday(0),typeof(julianday(0)),julianday('0'),typeof(julianday('0')),julianday(1),typeof(julianday(1));"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0.0|real|0.0|real|1.0|real\n",
+    "stderr": ""
+  },
+  {
+    "name": "whole Julian days retain REAL JSON output",
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT julianday('2000-01-01 12:00:00') AS day,julianday(0) AS zero;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"day\":2451545.0,\"zero\":0.0}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "column Julian days retain REAL storage",
+    "args": [
+      ":memory:",
+      "CREATE TABLE inputs(value); INSERT INTO inputs VALUES(0),(1),(0.5),('2000-01-01 12:00:00'),(NULL); SELECT julianday(value),typeof(julianday(value)) FROM inputs;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0.0|real\n1.0|real\n0.5|real\n2451545.0|real\n|null\n",
+    "stderr": ""
+  },
+  {
+    "name": "whole Julian day arithmetic retains REAL",
+    "args": [
+      ":memory:",
+      "SELECT julianday(0)/2,typeof(julianday(0)/2),json_array(julianday(0));"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0.0|real|[0.0]\n",
+    "stderr": ""
   }
 ]

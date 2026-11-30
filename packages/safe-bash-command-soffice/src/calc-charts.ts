@@ -110,20 +110,22 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         return { x: axis("column", Number(text(child(value, "col")))) + Number(text(child(value, "colOff"))) / 12700,
           y: axis("row", Number(text(child(value, "row")))) + Number(text(child(value, "rowOff"))) / 12700 };
       };
-      const start = endpoint("from"), end = endpoint("to");
-      charts.push({ xml, ...start, width: end.x - start.x, height: end.y - start.y, odf: false, document: xml });
+      const start = endpoint("from"), end = endpoint("to"), extent = attributes(child(anchor, "ext"));
+      const oneCell = odfObject(anchor)?.name === "oneCellAnchor";
+      charts.push({ xml, ...start, width: oneCell ? Number(extent.cx) / 12700 : end.x - start.x,
+        height: oneCell ? Number(extent.cy) / 12700 : end.y - start.y, odf: false, document: xml });
     }
   }
   for (const { xml, x, y, width, height, odf, base, document: sourceDocument, definitions } of charts) {
-    if (!(width > 0 && height > 0)) throw new Error("Invalid Calc chart dimensions");
+    if (!(Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0)) throw new Error("Invalid Calc chart dimensions");
     tick(Math.ceil(width * height * 16));
     const allSeries = descendants(xml, odf ? "series" : "ser");
     const pie = odf ? attributes(xml).class === "chart:circle" : descendants(xml, "pieChart").length > 0;
     const line = odf ? attributes(xml).class === "chart:line" : descendants(xml, "lineChart").length > 0;
-    const bar = odf && attributes(xml).class === "chart:bar";
+    const bar = odf ? attributes(xml).class === "chart:bar" : descendants(xml, "barChart").length > 0;
     const scatter = odf ? attributes(xml).class === "chart:scatter" : descendants(xml, "scatterChart").length > 0;
     const area = odf && attributes(xml).class === "chart:area";
-    if (!odf && line) allSeries.sort((a, b) => { tick(); return Number(attributes(child(a, "order")).val ?? 0) - Number(attributes(child(b, "order")).val ?? 0); });
+    if (!odf && (line || bar)) allSeries.sort((a, b) => { tick(); return Number(attributes(child(a, "order")).val ?? 0) - Number(attributes(child(b, "order")).val ?? 0); });
     const series = allSeries[0];
     const cartesian = line || bar || scatter || area;
     if (!(pie || cartesian) || !series) throw new Error("Unsupported Calc chart type");
@@ -132,9 +134,11 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const hatches = new Map([...descendants(definitions, "hatch"), ...descendants(sourceDocument, "hatch")].map(value => [attributes(value).name, attributes(value)]));
     const bitmaps = new Map([...descendants(definitions, "fill-image"), ...descendants(sourceDocument, "fill-image")].map(value => [attributes(value).name, attributes(value)]));
     const plotNode = descendants(xml, odf ? "plot-area" : "plotArea")[0];
-    if (!odf && (scatter || line)) {
+    if (!odf && (scatter || line || bar)) {
       const types = children(plotNode).filter(value => String(odfObject(value)?.name).endsWith("Chart"));
-      if (types.length !== 1 || (scatter ? !["lineMarker", "line", "marker"].includes(attributes(child(types[0], "scatterStyle")).val ?? "") : ![undefined, "standard"].includes(attributes(child(types[0], "grouping")).val)))
+      if (bar && (attributes(child(types[0], "barDir")).val !== "col" || attributes(child(types[0], "grouping")).val !== "clustered"))
+        throw new Error("Unsupported Calc Cartesian chart type");
+      if (types.length !== 1 || (scatter ? !["lineMarker", "line", "marker"].includes(attributes(child(types[0], "scatterStyle")).val ?? "") : !bar && ![undefined, "standard"].includes(attributes(child(types[0], "grouping")).val)))
         throw new Error("Unsupported Calc Cartesian chart type");
       for (const current of allSeries) {
         if ((scatter ? ["xVal", "yVal"] : ["val"]).some(name => !text(child(child(child(current, name), "numRef"), "f"))))
@@ -150,7 +154,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       }
     }
     const plotProperties = attributes(child(styles.get(attributes(plotNode)["style-name"]), "chart-properties"));
-    const includeHidden = odf || !line ? plotProperties["include-hidden-cells"] === "true" : ["0", "false"].includes(attributes(child(child(xml, "chart"), "plotVisOnly")).val ?? "");
+    const includeHidden = odf || !(line || bar) ? plotProperties["include-hidden-cells"] === "true" : ["0", "false"].includes(attributes(child(child(xml, "chart"), "plotVisOnly")).val ?? "");
     const blanks = attributes(child(child(xml, "chart"), "dispBlanksAs")).val ?? "gap";
     if (!odf && line && !["gap", "span", "zero"].includes(blanks)) throw new Error("Unsupported Calc line blank handling");
     if (area && plotProperties.percentage !== "true") throw new Error("Unsupported Calc area chart stacking");
@@ -166,7 +170,12 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       if (numbers.length) data.push({ series: current, numbers, domain, label: cartesian ? (odf ? (await values(attributes(current)["label-cell-address"], true, includeHidden, true)).filter(Boolean).join(" ") : child(child(current, "tx"), "strRef") ? (await values(text(child(child(child(current, "tx"), "strRef"), "f")), false, includeHidden, true)).join(" ") : text(child(child(current, "tx"), "v"))) : "" });
     }
     const numbers = data[0]?.numbers ?? [];
-    const categories = await values(odf ? attributes(descendants(xml, "categories")[0])["cell-range-address"] : text(descendants(child(series, "cat"), "f")[0]), odf, includeHidden, true, odf && cartesian && !scatter ? plotProperties["series-source"] ?? "columns" : undefined);
+    let categorySource = odf && cartesian && !scatter ? plotProperties["series-source"] ?? "columns" : undefined;
+    if (!odf && child(child(series, "cat"), "multiLvlStrRef")) {
+      const source = cells(text(descendants(child(series, "val"), "f")[0]), false, includeHidden);
+      categorySource = source.length > 1 && source[0]!.row === source[source.length - 1]!.row ? "rows" : "columns";
+    }
+    const categories = await values(odf ? attributes(descendants(xml, "categories")[0])["cell-range-address"] : text(descendants(child(series, "cat"), "f")[0]), odf, includeHidden, true, categorySource);
     const labels = cartesian ? data.map(item => item.label) : categories;
     const palette = odf ? ["004586", "ff420e", "ffd320", "579d1c", "7e0021", "83caff"] : ["4472c4", "ed7d31", "a5a5a5", "ffc000", "5b9bd5", "70ad47"];
     const points = children(series).filter(value => odfObject(value)?.name === (odf ? "data-point" : "dPt"));
@@ -197,7 +206,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const plot = attributes(descendants(xml, odf ? "plot-area" : "plotArea")[0]), legend = descendants(xml, "legend")[0];
     const plotX = odf ? length(plot.x, 8) : 8, plotY = odf ? length(plot.y, 8) : 30;
     const plotWidth = odf ? length(plot.width, width - (legend ? 50 : 16)) : width - 16;
-    const plotHeight = odf ? length(plot.height, height - 16) : height - (legend ? (line ? data.length : numbers.length) * 12 + 48 : 40);
+    const plotHeight = odf ? length(plot.height, height - 16) : height - (legend ? (cartesian ? data.length : numbers.length) * 12 + 48 : 40);
     const document = PdfDocument.create(), page = document.addPage([width, height]);
     function drawMarker(x: number, y: number, properties: Record<string, string>, color: { r: number; g: number; b: number }) {
       const width = length(properties["symbol-width"], 7), height = length(properties["symbol-height"], 7);

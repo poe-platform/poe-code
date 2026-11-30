@@ -10,10 +10,10 @@ const fixtures = [
   "SUkqACwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANAAABBAABAAAABAAAAAEBBAABAAAAAwAAAAIBAwADAAAAzgAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAAA4BAgAFAAAA1AAAABABAgAIAAAA2QAAABEBBAABAAAACAAAABUBAwABAAAAAwAAABYBBAABAAAAAwAAABcBBAABAAAAJAAAADsBAgAEAAAAUGF0AJiCAgAMAAAA4QAAAAAAAAAIAAgACABMZWFmAE1vZGVsNDIAQ29weXJpZ2h0IEEA",
   "TU0AKgAAACwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADQEAAAQAAAABAAAABAEBAAQAAAABAAAAAwECAAMAAAADAAAAzgEDAAMAAAABAAEAAAEGAAMAAAABAAIAAAEOAAIAAAAFAAAA1AEQAAIAAAAIAAAA2QERAAQAAAABAAAACAEVAAMAAAABAAMAAAEWAAQAAAABAAAAAwEXAAQAAAABAAAAJAE7AAIAAAAEUGF0AIKYAAIAAAAMAAAA4QAAAAAACAAIAAhMZWFmAE1vZGVsNDIAQ29weXJpZ2h0IEEA"
 ];
-const format = "%[tiff:artist]|%[tiff:model]|%[tiff:rows-per-strip]|%[tiff:photometric]|%[tiff:copyright]|%c";
-const expected = "Pat|Model42|3|RGB|Copyright A|Leaf";
+const format = "%[tiff:artist]|%[tiff:model]|%[tiff:rows-per-strip]|%[tiff:photometric]|%[tiff:copyright]|%c|%[tiff:endian]";
 
 for (const [index, fixture] of fixtures.entries()) {
+  const expected = `Pat|Model42|3|RGB|Copyright A|Leaf|${index === 0 ? "lsb" : "msb"}`;
   const bytes = Uint8Array.from(Buffer.from(fixture, "base64"));
   it(`matches native TIFF tag formatting (${index})`, () => {
     const native = spawnSync(magick, ["identify", "-format", format, "-"], { input: bytes, encoding: "utf8" });

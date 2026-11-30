@@ -11,3 +11,10 @@ https://raw.githubusercontent.com/python-pillow/Pillow/9990410f002fe8e8667511e53
 Source project license: HPND. SHA-256:
 `c4656984ee90693d4c5cd8c649260e9ec44a1fa5ccda0dd3e5332ae3e7dbc6b9`.
 Used to verify exact ICC preservation and unchanged pixels on TIFF input and PNG conversion.
+
+`ExifTool.tif` is the camera-tagged LZW RGB sample from ExifTool:
+https://raw.githubusercontent.com/exiftool/exiftool/3d7a0538324e9b04aa8930201b007009491321d2/t/images/ExifTool.tif
+
+Source project license: Artistic License or GPL (same terms as Perl). SHA-256:
+`ba7bd9a71eb2bb5a93ceaf851d4616d5df24f4cff752183045b679dd7ce65bce`.
+Used to verify TIFF camera metadata, byte order, ICC, resolution, and pixels through PNG conversion.

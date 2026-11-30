@@ -89,7 +89,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  let colorMap=empty;
  let sampleFormat=1;
  let extraSample:number|undefined;
- let properties: Record<string,string> | undefined;
+ const properties: Record<string,string> = {"tiff:endian": le ? "lsb" : "msb"};
  let icc:Uint8Array|undefined;
  let jpegTables:{start:number;length:number}|undefined;
  let offsets:Values={count:1,async at(i){return i===0?8:undefined;}},counts=empty,tileOffsets=empty,tileCounts=empty;
@@ -110,10 +110,10 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
   if(property&&type===2){
    if(available>16*1024*1024)throw new Error("TIFF text property exceeds 16 MiB");
    const text:number[]=[];for(let j=0;j<available;j++){const value=await values.at(j);if(!value)break;text.push(value);}
-   (properties??={})[property]=new TextDecoder().decode(new Uint8Array(text));
+   properties[property]=new TextDecoder().decode(new Uint8Array(text));
   }
-  if(tag===262)(properties??={})["tiff:photometric"]=tiffPhotometricNames[first]??"unknown";
-  if(tag===278)(properties??={})["tiff:rows-per-strip"]=String(first);
+  if(tag===262)properties["tiff:photometric"]=tiffPhotometricNames[first]??"unknown";
+  if(tag===278)properties["tiff:rows-per-strip"]=String(first);
   if(tag===256)width=first;else if(tag===257)height=first;
   else if(tag===258&&first>0)bits=first;else if(tag===259)compression=first;
   else if(tag===262)photometric=first;else if(tag===273&&available)offsets=values;
@@ -297,8 +297,8 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  const cmyk=photometric===5;
  const colorSamples=cmyk?4:photometric===0||photometric===1||palette?1:3;
  const hasAlpha=samples>colorSamples&&(extraSample===undefined||extraSample===1||extraSample===2);
- if(sampleFormat===3)(properties??={})["quantum:format"]="floating-point";
- const metadata:StoredRgbaImage={...(icc===undefined?{}:{icc}),...(xPosition||yPosition?{virtualCanvas:{width,height,x:Math.round(xPosition*xRes),y:Math.round(yPosition*yRes)}}:{}),...(pages>1?{pages}:{}),...(properties?{properties}:{}),width,height,position:combined,format:"tiff",tiffCompression:compression,space:cmyk?"cmyk":!palette&&colorSamples===1?bits===16?"grey16":"b-w":bits===16?"rgb16":"srgb",channels:cmyk?hasAlpha?5:4:!palette&&colorSamples===1?hasAlpha?2:1:hasAlpha?4:3,depth:bits===16?"ushort":"uchar",bitsPerSample:bits,density:Math.max(1,Math.round(xRes*(resUnit===3?2.54:1))),...(hasResolution?{resolution:{x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}}:{}),hasAlpha,orientation};
+ if(sampleFormat===3)properties["quantum:format"]="floating-point";
+ const metadata:StoredRgbaImage={...(icc===undefined?{}:{icc}),...(xPosition||yPosition?{virtualCanvas:{width,height,x:Math.round(xPosition*xRes),y:Math.round(yPosition*yRes)}}:{}),...(pages>1?{pages}:{}),properties,width,height,position:combined,format:"tiff",tiffCompression:compression,space:cmyk?"cmyk":!palette&&colorSamples===1?bits===16?"grey16":"b-w":bits===16?"rgb16":"srgb",channels:cmyk?hasAlpha?5:4:!palette&&colorSamples===1?hasAlpha?2:1:hasAlpha?4:3,depth:bits===16?"ushort":"uchar",bitsPerSample:bits,density:Math.max(1,Math.round(xRes*(resUnit===3?2.54:1))),...(hasResolution?{resolution:{x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}}:{}),hasAlpha,orientation};
  const raster=new Raster(combined,total,storage,signal);
  const sampleBuffer=new Uint8Array(8),sampleView=new DataView(sampleBuffer.buffer);
  const readSample=async(at:number,high:boolean)=>{

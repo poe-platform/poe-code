@@ -656,7 +656,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
   let hasResolution = false;
   let resUnit = 2;
   let orientation = 1;
-  let properties: Record<string,string> | undefined;
+  const properties: Record<string,string> = {"tiff:endian": le ? "lsb" : "msb"};
   let jpegTables: Uint8Array | undefined;
   let icc: Uint8Array | undefined;
   for (let i = 0; i < numEntries; i++) {
@@ -676,10 +676,10 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
     const first = vals[0] ?? 0;
     const property = tiffTextProperties[tag];
     if (property && view.getUint16(p + 2, le) === 2) {
-      (properties ??= {})[property] = new TextDecoder().decode(new Uint8Array(vals.slice(0, vals.indexOf(0) < 0 ? vals.length : vals.indexOf(0))));
+      properties[property] = new TextDecoder().decode(new Uint8Array(vals.slice(0, vals.indexOf(0) < 0 ? vals.length : vals.indexOf(0))));
     }
-    if (tag === 262) (properties ??= {})["tiff:photometric"] = tiffPhotometricNames[first] ?? "unknown";
-    if (tag === 278) (properties ??= {})["tiff:rows-per-strip"] = String(first);
+    if (tag === 262) properties["tiff:photometric"] = tiffPhotometricNames[first] ?? "unknown";
+    if (tag === 278) properties["tiff:rows-per-strip"] = String(first);
     if (tag === 256) width = first;
     else if (tag === 257) height = first;
     else if (tag === 258 && first > 0) bitsPerSample = first;
@@ -895,7 +895,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
   const data16 = bitsPerSample === 16 && sampleFormat !== 3 ? new Uint16Array(rgba.length) : undefined;
   const hueSamples = cmyk ? new Float64Array(rgba.length) : undefined;
   const evaluateSamples = sampleFormat === 3 ? new Float64Array(rgba.length) : undefined;
-  if (evaluateSamples) (properties ??= {})["quantum:format"] = "floating-point";
+  if (evaluateSamples) properties["quantum:format"] = "floating-point";
   for (const target of evaluateSamples ? [evaluateSamples] : data16 ? [rgba, data16] : [rgba]) {
     const high = target === data16, max = high ? 65535 : 255;
     for (let i = 0; i < width * height; i++) {
@@ -991,7 +991,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
     density,
     ...(hasResolution ? {resolution: {x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}} : {}),
     hasAlpha,
-    ...(properties ? {properties} : {}),
+    properties,
     orientation
   };
 }

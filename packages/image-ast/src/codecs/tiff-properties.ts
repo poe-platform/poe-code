@@ -1,6 +1,9 @@
 export const tiffTextProperties: Readonly<Record<number, string>> = {
   270: "comment",
+  271: "tiff:make",
   272: "tiff:model",
+  305: "tiff:software",
+  306: "tiff:timestamp",
   315: "tiff:artist",
   33432: "tiff:copyright"
 };

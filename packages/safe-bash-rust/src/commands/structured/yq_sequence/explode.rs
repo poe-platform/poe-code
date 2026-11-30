@@ -1,6 +1,9 @@
 use super::super::yq_style::{Key, Style};
 use super::{Candidate, JVal, JqFault, JqScope, charge};
-use std::{collections::BTreeMap, rc::Rc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
 
 // Values and key presentation must move together when merge entries disappear.
 pub(super) fn expand(
@@ -9,6 +12,7 @@ pub(super) fn expand(
     remaining: &mut usize,
     depth: usize,
 ) -> Result<Candidate, JqFault> {
+    vars.check_stack()?;
     if depth > 256 {
         return Err(JqFault::Limit("maxDepth"));
     }
@@ -18,6 +22,18 @@ pub(super) fn expand(
             .checked_sub(1)
             .ok_or(JqFault::Limit("maxSteps"))?,
     );
+    if input
+        .style
+        .as_ref()
+        .is_some_and(|style| style.alias.is_some())
+    {
+        let expanded = expand(&input.alias_target()?, vars, remaining, depth + 1)?;
+        return Ok(Candidate {
+            value: expanded.value,
+            style: expanded.style,
+            ..input.clone()
+        });
+    }
     let mut children = BTreeMap::new();
     let mut keys = Vec::new();
     let child = |name: &str, value: &JVal, remaining: &mut usize| {
@@ -28,7 +44,6 @@ pub(super) fn expand(
                     .style
                     .as_ref()
                     .and_then(|s| s.children.get(name).cloned()),
-                source: None,
                 ..input.clone()
             },
             vars,
@@ -65,7 +80,6 @@ pub(super) fn expand(
                     &Candidate {
                         value: Rc::new(key.value),
                         style: key.style,
-                        source: None,
                         ..input.clone()
                     },
                     vars,
@@ -89,13 +103,20 @@ pub(super) fn expand(
                     merge,
                 ));
             }
+            let spec = vars.yq.unwrap().merge_spec;
+            let has_merge = entries.iter().any(|entry| entry.3);
+            let mut blocked: BTreeSet<String> = entries
+                .iter()
+                .filter(|entry| !entry.3)
+                .map(|entry| entry.0.clone())
+                .collect();
             let mut values: Vec<(String, JVal)> = Vec::new();
             let mut positions = BTreeMap::new();
-            let mut add = |name: &str, key: Key, node: &Candidate, replace: bool| {
-                let position = if let Some(&position) = positions.get(name) {
-                    if !replace {
-                        return;
-                    }
+            let mut add = |name: &str, key: Key, node: &Candidate| {
+                let position = if !spec
+                    && has_merge
+                    && let Some(&position) = positions.get(name)
+                {
                     position
                 } else {
                     let position = values.len();
@@ -112,60 +133,61 @@ pub(super) fn expand(
                     children.remove(name);
                 }
             };
-            let spec = vars.yq.unwrap().merge_spec;
-            for merging in if spec {
-                &[true, false][..]
-            } else {
-                &[false][..]
-            } {
-                for (name, key, node, merge) in &entries {
-                    if spec && merging != merge {
-                        continue;
-                    }
-                    if !merge {
-                        add(name, key.clone(), node, true);
-                        continue;
-                    }
-                    let sources = if let JVal::Array(items) = &*node.value {
-                        items
-                            .iter()
-                            .enumerate()
-                            .map(|(i, value)| {
-                                (
-                                    value,
-                                    node.style
-                                        .as_ref()
-                                        .and_then(|s| s.children.get(&i.to_string())),
-                                )
-                            })
-                            .collect::<Vec<_>>()
-                    } else {
-                        vec![(&*node.value, node.style.as_ref())]
+            for (name, key, node, merge) in &entries {
+                if !merge {
+                    add(name, key.clone(), node);
+                    continue;
+                }
+                if !spec {
+                    vars.yq.unwrap().merge_warning.set(true);
+                }
+                let mut sources = if let JVal::Array(items) = &*node.value {
+                    items
+                        .iter()
+                        .enumerate()
+                        .map(|(i, value)| {
+                            (
+                                value,
+                                node.style
+                                    .as_ref()
+                                    .and_then(|s| s.children.get(&i.to_string())),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                } else {
+                    vec![(&*node.value, node.style.as_ref())]
+                };
+                if !spec {
+                    sources.reverse();
+                }
+                for (value, style) in sources {
+                    let JVal::Object(items) = value else {
+                        return Err("merge requires a map or sequence of maps".into());
                     };
-                    for (value, style) in sources {
-                        let JVal::Object(items) = value else {
-                            return Err("merge requires a map or sequence of maps".into());
-                        };
-                        for (index, (name, value)) in items.iter().enumerate() {
-                            let key = style
-                                .and_then(|s| s.keys.get(index))
-                                .cloned()
-                                .unwrap_or_else(|| Key {
-                                    value: JVal::Str(name.clone()),
-                                    style: None,
-                                });
-                            add(
-                                name,
-                                key,
-                                &Candidate {
-                                    value: Rc::new(value.clone()),
-                                    style: style.and_then(|s| s.children.get(name)).cloned(),
-                                    source: None,
-                                    ..node.clone()
-                                },
-                                !spec,
-                            );
+                    for (index, (name, value)) in items.iter().enumerate() {
+                        if spec && blocked.contains(name) {
+                            continue;
                         }
+                        let key = style
+                            .and_then(|s| s.keys.get(index))
+                            .cloned()
+                            .unwrap_or_else(|| Key {
+                                value: JVal::Str(name.clone()),
+                                style: None,
+                            });
+                        add(
+                            name,
+                            key,
+                            &Candidate {
+                                value: Rc::new(value.clone()),
+                                style: style.and_then(|s| s.children.get(name)).cloned(),
+                                source: None,
+                                ..node.clone()
+                            },
+                        );
+                    }
+                    if spec {
+                        blocked.extend(items.iter().map(|(name, _)| name.clone()));
                     }
                 }
             }

@@ -111,7 +111,9 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
         { const t = work.tick(); if (t) await t; }
         const origin = candidate.outputOrigin ?? candidate.document;
         const separator = !splitProgram && previous && (previous.fileIndex !== origin.fileIndex || previous.documentIndex !== origin.documentIndex) && output === "yaml" && !options.noDoc ? "---\n" : "";
-        const outputCandidate = output !== "yaml" && !options.debugNodeInfo ? dereference(candidate, yaml, work) : candidate;
+        const outputCandidate = options.debugNodeInfo || output === "yaml" ? candidate
+          : output === "json" ? { ...candidate, node: await evaluator.explode(candidate) }
+          : dereference(candidate, yaml, work);
         let encoded = options.debugNodeInfo ? await encodeNodeInfo(candidate, yaml, work) : output !== "yaml" && output !== "json" ? await encodeFormat(outputCandidate, output, yaml, work) : await encodeNative(outputCandidate, { format: output, indent: options.indent, unwrap: options.unwrap ?? output === "yaml", compactSequence: options.compactSequence, preserveDocumentStart: options.headerPreprocess && !options.noDoc && !separator }, yaml, work);
         if (options.verbose) await writeVerbose(`Selected node from ${candidate.document.filename || "stdin"}, document ${candidate.document.documentIndex}: ${await encodeNodeInfo(candidate, yaml, work)}`, work);
         if (options.nulOutput) {

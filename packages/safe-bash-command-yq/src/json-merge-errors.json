@@ -1,0 +1,14 @@
+[
+  {"name":"merge cycle","args":["--yaml-fix-merge-anchor-to-spec=true","to_json(0)"],"input":"a: &a {<<: *a}\n","maxOutputBytes":null,"error":["alias","maxDepth"]},
+  {"name":"alias cycle","args":["--yaml-fix-merge-anchor-to-spec=true","to_json(0)"],"input":"a: &a {self: *a}\n","maxOutputBytes":null,"error":["alias","maxDepth"]},
+  {"name":"output limit","args":["--yaml-fix-merge-anchor-to-spec=true","to_json(0)"],"input":"a: &a {text: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\nb: {<<: *a}\nc: {<<: *a}\n","maxOutputBytes":100,"error":["maxOutputBytes"]},
+  {"name":"merge cycle","args":["--yaml-fix-merge-anchor-to-spec=true","to_json"],"input":"a: &a {<<: *a}\n","maxOutputBytes":null,"error":["alias","maxDepth"]},
+  {"name":"alias cycle","args":["--yaml-fix-merge-anchor-to-spec=true","to_json"],"input":"a: &a {self: *a}\n","maxOutputBytes":null,"error":["alias","maxDepth"]},
+  {"name":"output limit","args":["--yaml-fix-merge-anchor-to-spec=true","to_json"],"input":"a: &a {text: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\nb: {<<: *a}\nc: {<<: *a}\n","maxOutputBytes":100,"error":["maxOutputBytes"]},
+  {"name":"merge cycle","args":["--yaml-fix-merge-anchor-to-spec=true","@json"],"input":"a: &a {<<: *a}\n","maxOutputBytes":null,"error":["alias","maxDepth"]},
+  {"name":"alias cycle","args":["--yaml-fix-merge-anchor-to-spec=true","@json"],"input":"a: &a {self: *a}\n","maxOutputBytes":null,"error":["alias","maxDepth"]},
+  {"name":"output limit","args":["--yaml-fix-merge-anchor-to-spec=true","@json"],"input":"a: &a {text: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\nb: {<<: *a}\nc: {<<: *a}\n","maxOutputBytes":100,"error":["maxOutputBytes"]},
+  {"name":"merge cycle","args":["--yaml-fix-merge-anchor-to-spec=true","-o=json","-I=0","."],"input":"a: &a {<<: *a}\n","maxOutputBytes":null,"error":["alias","maxDepth"]},
+  {"name":"alias cycle","args":["--yaml-fix-merge-anchor-to-spec=true","-o=json","-I=0","."],"input":"a: &a {self: *a}\n","maxOutputBytes":null,"error":["alias","maxDepth"]},
+  {"name":"output limit","args":["--yaml-fix-merge-anchor-to-spec=true","-o=json","-I=0","."],"input":"a: &a {text: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\nb: {<<: *a}\nc: {<<: *a}\n","maxOutputBytes":100,"error":["maxOutputBytes"]}
+]

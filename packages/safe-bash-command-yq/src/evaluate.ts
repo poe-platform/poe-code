@@ -345,28 +345,38 @@ export class Evaluator {
           (pair.key.tag === "tag:yaml.org,2002:merge" || pair.key.tag === undefined && pair.key.value === "<<" && pair.key.type === "PLAIN");
         if (node.items.some(isMerge)) {
           const pairs: Pair[] = [];
-          const add = async (pair: Pair, override: boolean) => {
+          const add = async (pair: Pair) => {
             for (let index = 0; index < pairs.length; index++) {
               if (await this.sameKey(pairs[index]!.key as Node, pair.key as Node, depth + 1)) {
-                if (override) pairs[index] = pair;
+                pairs[index] = pair;
                 return;
               }
             }
             pairs.push(pair);
           };
+          const blocked = node.items.filter(pair => !isMerge(pair)).map(pair => pair.key as Node);
           const merge = async (pair: Pair) => {
-            const sources = this.yaml.isSeq(pair.value) ? pair.value.items : [pair.value];
+            const sources = this.yaml.isSeq(pair.value) ? [...pair.value.items] : [pair.value];
+            if (!this.mergeSpec) sources.reverse();
             for (const source of sources) {
               { const t = this.work.tick(); if (t) await t; }
               if (!this.yaml.isMap(source)) throw new MikeError("merge requires a map or sequence of maps");
-              for (const incoming of source.items) await add(incoming, !this.mergeSpec);
+              for (const incoming of source.items) {
+                if (!this.mergeSpec) { await add(incoming); continue; }
+                let overridden = false;
+                for (const key of blocked) if (await this.sameKey(key, incoming.key as Node, depth + 1)) { overridden = true; break; }
+                if (!overridden) pairs.push(incoming);
+              }
+              if (this.mergeSpec) for (const pair of source.items) blocked.push(pair.key as Node);
             }
           };
-          if (this.mergeSpec) for (const pair of node.items) if (isMerge(pair)) await merge(pair);
           for (const pair of node.items) {
             { const t = this.work.tick(); if (t) await t; }
-            if (!isMerge(pair)) await add(pair, true);
-            else if (!this.mergeSpec) { await this.warnMerge(); await merge(pair); }
+            if (isMerge(pair)) {
+              if (!this.mergeSpec) await this.warnMerge();
+              await merge(pair);
+            } else if (this.mergeSpec) pairs.push(pair);
+            else await add(pair);
           }
           node.items = pairs;
         }
@@ -1401,7 +1411,7 @@ export class Evaluator {
       if (name === "to_json" || name === "@json") {
         const argument = expression.args[0];
         const indent = name === "@json" ? 0 : argument?.kind === "literal" ? Number(argument.value) : 2;
-        let text = await encodeNative(input, { format: "json", indent, unwrap: false, compactSequence: false }, yaml, this.work);
+        let text = await encodeNative({ ...input, node: await this.explode(input) }, { format: "json", indent, unwrap: false, compactSequence: false }, yaml, this.work);
         if (indent === 0) text = text.slice(0, -1);
         output.push(this.child(scalar(yaml, this.work, text), input));
         continue;

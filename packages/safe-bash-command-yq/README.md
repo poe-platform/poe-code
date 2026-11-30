@@ -69,6 +69,9 @@ left operands. Use `explode(.)` before adding to the referenced values.
 Multiplication uses alias names as operands: numeric names multiply, while an integer
 followed by a nonnumeric alias repeats its name. Use `explode(.)` to multiply the referenced values.
 YAML output preserves `<<` keys and their quoted or explicitly tagged spelling.
+JSON output, `to_json` and `@json` expand merge keys using the selected
+`--yaml-fix-merge-anchor-to-spec` precedence without changing the source YAML.
+Quoted, `!!str` and custom-tagged `<<` keys remain literal JSON properties.
 Automatic scalar quoting matches native yq; explicit quotes are retained without `-P`.
 Explicit string, float and null tags and their scalar spelling survive selection, arithmetic and saved-file
 edits. `... style = ""` clears their tags and quotes. `-P` also clears styles, except

@@ -1527,6 +1527,12 @@ pub(super) fn visit(
         let (output, _) = collect(expression, &candidates, vars, &BTreeMap::new())?;
         for candidate in output {
             let candidate = candidate.current();
+            let mut remaining = yq.remaining_output_bytes.get();
+            let candidate = if yq.json_output {
+                explode::expand(&candidate, vars, &mut remaining, 0)?
+            } else {
+                candidate
+            };
             let qualified = candidate
                 .style
                 .as_ref()
@@ -1539,7 +1545,6 @@ pub(super) fn visit(
                     .map_or_else(|| candidate.value.is_truthy(), |(_, text)| text != "false");
             yq.any_truthy.set(yq.any_truthy.get() || qualified);
             let value = &*candidate.value;
-            let mut remaining = yq.remaining_output_bytes.get();
             charge(value, &mut remaining)?;
             for key in &candidate.path {
                 charge(key, &mut remaining)?;
@@ -4082,8 +4087,8 @@ fn evaluate(
                 .map_err(|_| JqFault::Limit("maxMemoryBytes"))?;
             let mut remaining = vars.max_value_bytes;
             remaining = remaining.checked_sub(indent).ok_or(JqFault::Limit("maxMemoryBytes"))?;
-            charge(&input.value, &mut remaining)?;
-            let value = json_value((*input.value).clone(), input.style.as_deref())?;
+            let expanded = explode::expand(&input.current(), vars, &mut remaining, 0)?;
+            let value = json_value((*expanded.value).clone(), expanded.style.as_deref())?;
             if let Some(error) = json_number_error(&value, 0) {
                 return Err(error.into());
             }

@@ -1,0 +1,192 @@
+[
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x UNIQUE);\nINSERT INTO t VALUES(1),(2);\nINSERT OR FAIL INTO t VALUES(3),(2);\nSELECT x FROM t ORDER BY x;",
+    "exitCode": 1,
+    "stdout": "1\n2\n3\n",
+    "stderr": "Runtime error near line 3: UNIQUE constraint failed: t.x (19)\n",
+    "name": "insert unique"
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x CHECK(x<5));\nINSERT INTO t VALUES(1),(2);\nINSERT OR FAIL INTO t VALUES(3),(5);\nSELECT x FROM t ORDER BY x;",
+    "exitCode": 1,
+    "stdout": "1\n2\n3\n",
+    "stderr": "Runtime error near line 3: CHECK constraint failed: x<5 (19)\n",
+    "name": "insert check"
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(id,x CHECK(x<4));\nINSERT INTO t VALUES(1,1),(2,3);\nUPDATE OR FAIL t SET x=x+1;\nSELECT * FROM t ORDER BY id;",
+    "exitCode": 1,
+    "stdout": "1|2\n2|3\n",
+    "stderr": "Runtime error near line 3: CHECK constraint failed: x<4 (19)\n",
+    "name": "update check"
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x);\nCREATE TRIGGER fail BEFORE INSERT ON t WHEN new.x=2 BEGIN SELECT RAISE(FAIL,'stop'); END;\nINSERT INTO t VALUES(1),(2),(3);\nSELECT x FROM t ORDER BY x;",
+    "exitCode": 1,
+    "stdout": "1\n",
+    "stderr": "Runtime error near line 3: stop (19)\n",
+    "name": "before trigger"
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x);\nCREATE TRIGGER fail AFTER INSERT ON t WHEN new.x=2 BEGIN SELECT RAISE(FAIL,'stop'); END;\nINSERT INTO t VALUES(1),(2),(3);\nSELECT x FROM t ORDER BY x;",
+    "exitCode": 1,
+    "stdout": "1\n2\n",
+    "stderr": "Runtime error near line 3: stop (19)\n",
+    "name": "after trigger"
+  },
+  {
+    "name": "not null",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x NOT NULL);\nINSERT OR FAIL INTO t VALUES(1),(NULL);\nSELECT rowid,x FROM t;",
+    "exitCode": 1,
+    "stdout": "1|1\n",
+    "stderr": "Runtime error near line 2: NOT NULL constraint failed: t.x (19)\n"
+  },
+  {
+    "name": "update unique",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x UNIQUE);\nINSERT INTO t VALUES(1),(2),(3);\nUPDATE OR FAIL t SET x=x+10 WHERE x<3;\nUPDATE OR FAIL t SET x=20;\nSELECT rowid,x FROM t ORDER BY rowid;",
+    "exitCode": 1,
+    "stdout": "1|20\n2|12\n3|3\n",
+    "stderr": "Runtime error near line 4: UNIQUE constraint failed: t.x (19)\n"
+  },
+  {
+    "name": "fail returning and rowids",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT,x UNIQUE);\nINSERT OR FAIL INTO t(x) VALUES(1),(2),(1) RETURNING id;\nINSERT INTO t(x) VALUES(3);\nSELECT * FROM t;",
+    "exitCode": 1,
+    "stdout": "1|1\n2|2\n3|3\n",
+    "stderr": "Runtime error near line 2: UNIQUE constraint failed: t.x (19)\n"
+  },
+  {
+    "name": "abort",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x UNIQUE);\nINSERT INTO t VALUES(1);\nINSERT OR ABORT INTO t VALUES(2),(1);\nSELECT * FROM t;",
+    "exitCode": 1,
+    "stdout": "1\n",
+    "stderr": "Runtime error near line 3: UNIQUE constraint failed: t.x (19)\n"
+  },
+  {
+    "name": "default",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x UNIQUE);\nINSERT INTO t VALUES(1);\nINSERT INTO t VALUES(2),(1);\nSELECT * FROM t;",
+    "exitCode": 1,
+    "stdout": "1\n",
+    "stderr": "Runtime error near line 3: UNIQUE constraint failed: t.x (19)\n"
+  },
+  {
+    "name": "foreign key",
+    "args": [
+      ":memory:"
+    ],
+    "input": "PRAGMA foreign_keys=ON;\nCREATE TABLE p(x PRIMARY KEY);\nCREATE TABLE t(x REFERENCES p(x));\nINSERT INTO p VALUES(1);\nINSERT OR FAIL INTO t VALUES(1),(2);\nSELECT * FROM t;",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Runtime error near line 5: FOREIGN KEY constraint failed (19)\n"
+  },
+  {
+    "name": "prior transaction",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x UNIQUE);\nBEGIN;\nINSERT INTO t VALUES(1);\nINSERT OR FAIL INTO t VALUES(2),(1);\nCOMMIT;\nSELECT * FROM t;",
+    "exitCode": 1,
+    "stdout": "1\n2\n",
+    "stderr": "Runtime error near line 4: UNIQUE constraint failed: t.x (19)\n"
+  },
+  {
+    "name": "explicit rollback",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x UNIQUE);\nINSERT INTO t VALUES(0);\nBEGIN;\nINSERT INTO t VALUES(1);\nINSERT OR FAIL INTO t VALUES(2),(1);\nROLLBACK;\nSELECT * FROM t;",
+    "exitCode": 1,
+    "stdout": "0\n",
+    "stderr": "Runtime error near line 5: UNIQUE constraint failed: t.x (19)\n"
+  },
+  {
+    "name": "update not null",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x NOT NULL);\nINSERT INTO t VALUES(1),(2),(3);\nUPDATE OR FAIL t SET x=CASE WHEN x=2 THEN NULL ELSE x+10 END;\nSELECT rowid,x FROM t;",
+    "exitCode": 1,
+    "stdout": "1|11\n2|2\n3|3\n",
+    "stderr": "Runtime error near line 3: NOT NULL constraint failed: t.x (19)\n"
+  },
+  {
+    "name": "update abort",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x CHECK(x<4));\nINSERT INTO t VALUES(1),(3);\nUPDATE OR ABORT t SET x=x+1;\nSELECT rowid,x FROM t;",
+    "exitCode": 1,
+    "stdout": "1|1\n2|3\n",
+    "stderr": "Runtime error near line 3: CHECK constraint failed: x<4 (19)\n"
+  },
+  {
+    "name": "hidden rowid",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x);\nINSERT OR FAIL INTO t(rowid,x) VALUES(10,1),(11,2),(10,3);\nSELECT rowid,x FROM t;",
+    "exitCode": 1,
+    "stdout": "10|1\n11|2\n",
+    "stderr": "Runtime error near line 2: UNIQUE constraint failed: t.rowid (19)\n"
+  },
+  {
+    "name": "nested trigger constraint",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x);\nCREATE TABLE log(x UNIQUE);\nCREATE TRIGGER tr AFTER INSERT ON t BEGIN INSERT OR FAIL INTO log VALUES(new.x),(new.x); END;\nINSERT INTO t VALUES(1),(2);\nSELECT * FROM t;\nSELECT * FROM log;",
+    "exitCode": 1,
+    "stdout": "1\n1\n",
+    "stderr": "Runtime error near line 4: UNIQUE constraint failed: log.x (19)\n"
+  },
+  {
+    "name": "foreign key update",
+    "args": [
+      ":memory:"
+    ],
+    "input": "PRAGMA foreign_keys=ON;\nCREATE TABLE p(x PRIMARY KEY);\nCREATE TABLE t(x REFERENCES p(x));\nINSERT INTO p VALUES(1),(2);\nINSERT INTO t VALUES(1),(2);\nUPDATE OR FAIL t SET x=x+1;\nSELECT * FROM t;",
+    "exitCode": 1,
+    "stdout": "1\n2\n",
+    "stderr": "Runtime error near line 6: FOREIGN KEY constraint failed (19)\n"
+  },
+  {
+    "name": "rollback conflict outside transaction",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x UNIQUE);\nINSERT INTO t VALUES(1);\nINSERT OR ROLLBACK INTO t VALUES(2),(1);\nSELECT * FROM t;",
+    "exitCode": 1,
+    "stdout": "1\n",
+    "stderr": "Runtime error near line 3: UNIQUE constraint failed: t.x (19)\n"
+  }
+]

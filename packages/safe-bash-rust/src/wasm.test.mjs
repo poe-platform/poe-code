@@ -25857,3 +25857,5 @@ import "./sqlite-change-counters.wasm.test.mjs";
 import "./sqlite-int64-rowid.wasm.test.mjs";
 
 import "./sqlite-tcl.wasm.test.mjs";
+
+import "./sqlite-fail-rows.wasm.test.mjs";

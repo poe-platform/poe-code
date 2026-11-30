@@ -1,3 +1,4 @@
+import additionalCases from "../tests/fixtures/sqlite-concat.json" with { type: "json" };
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RustWasmBash } from "./index.js";
@@ -11,7 +12,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite concat pre
     shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
   }
   try {
-    for (const item of cases) {
+    for (const item of [...cases, ...additionalCases]) {
       const result = await shell.exec("sqlite3 :memory:", { stdin: item.input });
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, item.stdout, ""], item.name);
     }

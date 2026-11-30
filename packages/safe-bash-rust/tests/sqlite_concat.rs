@@ -10,7 +10,10 @@ fn sqlite_concat_preserves_text_bytes_and_nulls() {
     .unwrap() else {
         panic!("array")
     };
-    for case in cases {
+    let Value::Array(additional_cases) = json::parse(
+        include_bytes!("fixtures/sqlite-concat.json"), Default::default(),
+    ).unwrap() else { panic!("array") };
+    for case in cases.into_iter().chain(additional_cases) {
         let get = |key| {
             let Value::String(value) = case.get(key).unwrap() else {
                 panic!("string")

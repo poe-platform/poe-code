@@ -16,6 +16,7 @@ mod sqlite_dot;
 mod sqlite_implicit_indexes;
 mod sqlite_json;
 mod sqlite_json_table;
+mod sqlite_fsdir;
 mod sqlite_real;
 mod sqlite_rename;
 mod sqlite_rename_table;
@@ -19735,7 +19736,10 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
 }
 
 #[derive(Default, Clone)]
-struct SqlDatabase {
+struct SqlDatabase<'a> {
+    filesystem: Option<(&'a dyn SafeBashFs, &'a str)>,
+    fsdir_input_bytes: std::rc::Rc<std::cell::Cell<usize>>,
+    in_trigger: bool,
     triggers: Vec<SqlTrigger>,
     cte_scopes: Vec<BTreeMap<String, sqlite_cte::Binding>>,
     preparing: bool,
@@ -19748,10 +19752,11 @@ struct SqlDatabase {
     last_insert_rowid: std::rc::Rc<std::cell::Cell<i64>>,
 }
 
-impl SqlDatabase {
+impl SqlDatabase<'_> {
     fn definitions(&self) -> Self {
         Self {
             preparing: true,
+            in_trigger: self.in_trigger,
             tables: self
                 .tables
                 .iter()
@@ -23410,7 +23415,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     };
 
     let mut db_filename = db_path.clone();
-    let mut tables = SqlDatabase::default();
+    let mut tables = SqlDatabase { filesystem: Some((fs, cwd)), ..SqlDatabase::default() };
     let mut views: BTreeMap<String, String> = BTreeMap::new();
     let mut indexes: Vec<String> = Vec::new();
     let mut user_version: i64 = 0;
@@ -23666,7 +23671,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 db_filename.clone()
             };
             readonly_mode = readonly;
-            tables = SqlDatabase::default();
+            tables = SqlDatabase { filesystem: Some((fs, cwd)), fsdir_input_bytes: tables.fsdir_input_bytes.clone(), ..SqlDatabase::default() };
             views.clear();
             indexes.clear();
             params.clear();
@@ -25854,6 +25859,7 @@ fn fire_sql_triggers(
 ) -> Result<bool, String> {
     let previous_rowid = tables.last_insert_rowid.get();
     let caller_ctes = std::mem::take(&mut tables.cte_scopes);
+    let caller_trigger = std::mem::replace(&mut tables.in_trigger, true);
     let result = (|| {
         let matching = triggers.iter().filter(|tr| {
             (recursive_triggers_enabled || !tr.active)
@@ -26036,6 +26042,7 @@ fn fire_sql_triggers(
         Ok(true)
     })();
     tables.cte_scopes = caller_ctes;
+    tables.in_trigger = caller_trigger;
     tables.last_insert_rowid.set(previous_rowid);
     result
 }
@@ -26215,10 +26222,10 @@ fn sql_generated_columns(table: &SqlTable) -> Result<Vec<(usize, String)>, Strin
 }
 
 #[allow(clippy::too_many_arguments)]
-fn exec_sql_insert(
+fn exec_sql_insert<'a>(
     stmt: &str,
     bound_values: Option<Vec<String>>,
-    tables: &mut SqlDatabase,
+    tables: &mut SqlDatabase<'a>,
     views: &BTreeMap<String, String>,
     triggers: &[SqlTrigger],
     recursive_triggers_enabled: bool,
@@ -26469,7 +26476,7 @@ fn exec_sql_insert(
         })
         .map(|table| (table.rows.len(), table.rowids.len(), table.next_seq));
     let stmt_snap = append_state.is_none().then(|| tables.clone());
-    let rollback = |tables: &mut SqlDatabase| {
+    let rollback = |tables: &mut SqlDatabase<'a>| {
         if let Some((rows, rowids, next_seq)) = append_state {
             let table = tables.tables.get_mut(&tname).unwrap();
             table.rows.truncate(rows);
@@ -27998,6 +28005,17 @@ fn resolve_sql_from_table(
         return sqlite_json_table::table(trimmed, None, tables).map(Some);
     }
 
+    if sources.len() > 1 && sources.last().is_some_and(|source| source.split_once('(').is_some_and(|(name, _)| name.trim().eq_ignore_ascii_case("fsdir"))) {
+        let left = resolve_sql_from_table(&sources[..sources.len() - 1].join(", "), tables, views)?
+            .ok_or_else(|| "Error: no such table\n".to_string())?;
+        return sqlite_fsdir::table(sources.last().unwrap().trim(), Some(left), tables).map(Some);
+    }
+    if trimmed.split_once('(').is_some_and(|(name, _)| name.trim().eq_ignore_ascii_case("fsdir")) && sources.len() == 1
+        && split_top_level_sql_cmp(&upper, " JOIN ").is_none()
+    {
+        return sqlite_fsdir::table(trimmed, None, tables).map(Some);
+    }
+
     if tables.preparing && upper.starts_with("GENERATE_SERIES(") {
         return Ok(Some(SqlTable {
             columns: vec!["value".to_string()],
@@ -28355,7 +28373,7 @@ fn resolve_sql_from_table(
         };
         let (_, columns, query) = parse_create_view(vsql)
             .ok_or_else(|| format!("Error: malformed view: {raw_tname}\n"))?;
-        if tables.preparing && !tables.preparing_views.borrow_mut().insert(raw_tname.to_string()) {
+        if !tables.preparing_views.borrow_mut().insert(raw_tname.to_string()) {
             return Err(format!("Error: view {raw_tname} is circularly defined\n"));
         }
         let mut scoped;
@@ -28367,9 +28385,7 @@ fn resolve_sql_from_table(
             &scoped
         };
         let result = eval_sql_select(query, view_tables, views);
-        if tables.preparing {
-            tables.preparing_views.borrow_mut().remove(raw_tname);
-        }
+        tables.preparing_views.borrow_mut().remove(raw_tname);
         let result = result?;
         SqlTable {
             columns: if columns.is_empty() {

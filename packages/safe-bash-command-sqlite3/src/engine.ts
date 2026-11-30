@@ -2043,7 +2043,10 @@ function sqlPrintf(format: string, args: SqlValue[]): string {
 
 // --- SQLite Engine Class ---
 export class SqliteDatabase {
-  constructor(private readonly maxRows = Infinity) {}
+  constructor(
+    private readonly maxRows = Infinity,
+    private readonly fsdir?: (name: string, base: string | null) => Promise<SqlValue[][]>
+  ) {}
 
   private checkRowCount(count: number): void {
     if (count > this.maxRows) throw new RangeError("maxRows limit exceeded");
@@ -2082,6 +2085,7 @@ export class SqliteDatabase {
   private foreignKeyDepth = 0;
   private outerRows: Record<string, SqlValue>[] = [];
   private preparing = false;
+  private inTrigger = false;
   private readonly preparingViews = new Set<string>();
   private txSnapshot: SnapshotState | null = null;
   private savepoints = new Map<string, SnapshotState>();
@@ -3802,6 +3806,9 @@ export class SqliteDatabase {
     oldRow?: Record<string, SqlValue>,
     newRow?: Record<string, SqlValue>
   ): SqlSteps<boolean> {
+    const previous = this.inTrigger;
+    this.inTrigger = true;
+    try {
     for (const tr of this.triggers.values()) {
       yield;
       if (
@@ -3855,6 +3862,7 @@ export class SqliteDatabase {
       }
     }
     return true;
+    } finally { this.inTrigger = previous; }
   }
 
   private toSqlLiteral(val: SqlValue): string {
@@ -7114,15 +7122,15 @@ export class SqliteDatabase {
     // Check Views
     const view = this.findView(name);
     if (view) {
-      if (this.preparing && this.preparingViews.has(view.name)) {
+      if (this.preparingViews.has(view.name)) {
         throw new Error(`view ${view.name} is circularly defined`);
       }
-      if (this.preparing) this.preparingViews.add(view.name);
+      this.preparingViews.add(view.name);
       let res: QueryResultSet;
       try {
         res = (yield* this.executeStatementSteps(view.selectSql, positionalParams, new Map())) ?? {columns: [], rows: []};
       } finally {
-        if (this.preparing) this.preparingViews.delete(view.name);
+        this.preparingViews.delete(view.name);
       }
       const cols = view.columns && view.columns.length > 0 ? view.columns : res.columns;
       return { ...(yield* this.bindQuerySource(res, alias, cols)), qualifiedAlias: `${schemaName ?? "main"}.${alias}` };
@@ -7154,6 +7162,18 @@ export class SqliteDatabase {
     args: SqlValue[]
   ): SqlSteps<{ columns: string[]; rows: SqlValue[][] }> {
     const lower = fnName.toLowerCase();
+    if (lower === "fsdir") {
+      const columns = ["name", "mode", "mtime", "data", "level"];
+      if (this.preparingViews.size || this.inTrigger) throw new Error('unsafe use of virtual table "fsdir"');
+      if (args.length > 2) throw new Error("too many arguments on fsdir() - max 2");
+      if (this.preparing) return {columns, rows: []};
+      if (!args.length) throw new Error("table function fsdir requires an argument");
+      if (args[0] === null) throw new Error("table function fsdir requires a non-NULL argument");
+      if (!this.fsdir) throw new Error("fsdir requires a command filesystem");
+      let rows: SqlValue[][] = [];
+      yield this.fsdir(toSqlString(args[0]!), args[1] == null ? null : toSqlString(args[1])).then(result => { rows = result; });
+      return {columns, rows};
+    }
     if (lower === "generate_series") {
       if (this.preparing) return { columns: ["value"], rows: [] };
       const start = Math.trunc(toSqlNumber(args[0] ?? 1));

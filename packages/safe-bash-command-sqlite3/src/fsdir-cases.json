@@ -1,0 +1,134 @@
+[
+  {
+    "sql": "SELECT count(*) FROM fsdir('data') WHERE name LIKE '%row.txt';",
+    "stdout": "1\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "sql": "SELECT name,mode & 61440,typeof(mtime),typeof(data),hex(data),level FROM fsdir('data') ORDER BY name;",
+    "stdout": "data|16384|integer|null||1\ndata/link|40960|integer|text|737562|2\ndata/row.txt|32768|integer|blob|726F770A|2\ndata/sub|16384|integer|null||2\ndata/sub/bin|32768|integer|blob|00FF|3\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "sql": "SELECT f.name,hex(f.data),f.level FROM fsdir('row.txt','data') AS f;",
+    "stdout": "row.txt|726F770A|1\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "sql": "SELECT name,level FROM fsdir('data',NULL) ORDER BY name;",
+    "stdout": "data|1\ndata/link|2\ndata/row.txt|2\ndata/sub|2\ndata/sub/bin|3\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "sql": "SELECT name,level FROM fsdir('data/') ORDER BY name;",
+    "stdout": "data/|1\ndata//link|2\ndata//row.txt|2\ndata//sub|2\ndata//sub/bin|3\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "sql": "SELECT name,level FROM fsdir('data/link');",
+    "stdout": "data/link|1\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "sql": "CREATE VIEW files AS SELECT * FROM fsdir('data'); SELECT count(*) FROM files;",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "Parse error near line 1: unsafe use of virtual table \"fsdir\""
+  },
+  {
+    "sql": "SELECT f.name FROM (SELECT 'data' AS path) p, fsdir(p.path) f WHERE f.level=1;",
+    "stdout": "data\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "sql": "SELECT hex(data) FROM fsdir('data/sub/bin');",
+    "stdout": "00FF\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "sql": "SELECT * FROM fsdir();",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "Error near line 1: table function fsdir requires an argument"
+  },
+  {
+    "sql": "SELECT * FROM fsdir(NULL);",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "Error near line 1: table function fsdir requires a non-NULL argument"
+  },
+  {
+    "sql": "SELECT * FROM fsdir('missing');",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "Error near line 1: cannot stat file: missing"
+  },
+  {
+    "sql": "SELECT * FROM fsdir('data',1);",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "Error near line 1: cannot stat file: 1/data"
+  },
+  {
+    "sql": "SELECT * FROM fsdir('data','.',1);",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "Parse error near line 1: too many arguments on fsdir() - max 2"
+  },
+  {
+    "sql": "CREATE TABLE t(n); CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT count(*) FROM fsdir('data'); END; INSERT INTO t VALUES(1);",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "Parse error near line 1: unsafe use of virtual table \"fsdir\""
+  },
+  {
+    "sql": "SELECT name,level FROM fsdir('') ORDER BY name;",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "Error near line 1: cannot stat file: "
+  },
+  {
+    "sql": "SELECT name,level FROM fsdir('', 'data') ORDER BY name;",
+    "stdout": "|1\n/link|2\n/row.txt|2\n/sub|2\n/sub/bin|3\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "sql": "SELECT name,level FROM fsdir('data', '') ORDER BY name;",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "Error near line 1: cannot stat file: /data"
+  },
+  {
+    "sql": "SELECT name,level FROM fsdir(X'64617461') ORDER BY name;",
+    "stdout": "data|1\ndata/link|2\ndata/row.txt|2\ndata/sub|2\ndata/sub/bin|3\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "sql": "SELECT name,level FROM fsdir('data/row.txt/child') ORDER BY name;",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "Error near line 1: cannot stat file: data/row.txt/child"
+  },
+  {
+    "sql": "SELECT name,level FROM fsdir('data/link/') ORDER BY name;",
+    "stdout": "data/link/|1\ndata/link//bin|2\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "sql": "SELECT count(*) FROM FSDIR ('data');",
+    "stdout": "5\n",
+    "exitCode": 0,
+    "error": ""
+  }
+]

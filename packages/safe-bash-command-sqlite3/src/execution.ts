@@ -1,11 +1,14 @@
 import { yieldTurn } from "safe-bash-contracts/yield";
 
-export type SqlSteps<T> = Generator<void, T, void>;
+export type SqlSteps<T> = Generator<void | Promise<void>, T, void>;
 export type StepResult<T> = T extends SqlSteps<infer R> ? R : never;
 
 export function runSynchronously<T>(steps: SqlSteps<T>): T {
   let step = steps.next();
-  while (!step.done) step = steps.next();
+  while (!step.done) {
+    if (step.value) throw new Error("asynchronous filesystem access requires executeStatementAsync");
+    step = steps.next();
+  }
   return step.value;
 }
 
@@ -19,6 +22,10 @@ export async function runCooperatively<T>(steps: SqlSteps<T>, signal: AbortSigna
       if (++work === 2048) {
         work = 0;
         await yieldTurn(signal);
+      }
+      if (step.value) {
+        try { await step.value; }
+        catch (error) { step = steps.throw(error); continue; }
       }
       step = steps.next();
     }

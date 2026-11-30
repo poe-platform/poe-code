@@ -647,7 +647,42 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
           : options.engine;
         return normalizeInjectedEngine(raw);
       }
-      return new SqliteDatabase(limits.maxRows);
+      return new SqliteDatabase(limits.maxRows, async (name, base) => {
+        const rows: SqlValue[][] = [];
+        const pending = [{name, level: 1}];
+        while (pending.length) {
+          context.signal.throwIfAborted();
+          if (rows.length && rows.length % 2048 === 0) await yieldTurn(context.signal);
+          const entry = pending.pop()!;
+          enforceLimit("maxRows", rows.length + pending.length + 1);
+          const operand = base === null ? entry.name : `${base}/${entry.name}`;
+          if (!operand) throw new Error("cannot stat file: ");
+          const path = operand.startsWith("/") ? operand : `${context.cwd}/${operand}`;
+          const stat = await context.fs.lstat(path).catch((error: unknown) => {
+            if (error instanceof Error && error.name === "ShellLimitError") throw error;
+            throw new Error(`cannot stat file: ${operand}`);
+          });
+          inputBytes += textEncoder.encode(entry.name).byteLength;
+          enforceLimit("maxInputBytes", inputBytes);
+          let data: SqlValue = null;
+          if (stat.type === "symlink") {
+            if (!context.fs.readlink) throw new Error("filesystem does not support reading symlinks");
+            const target = await context.fs.readlink(path);
+            data = target;
+            inputBytes += textEncoder.encode(target).byteLength;
+            enforceLimit("maxInputBytes", inputBytes);
+          } else if (stat.type === "file") data = await readInputFile(path);
+          rows.push([entry.name, stat.mode, Math.floor(stat.mtimeMs / 1000), data, entry.level]);
+          if (stat.type === "directory") {
+            const children = await context.fs.readdir(path);
+            enforceLimit("maxRows", rows.length + pending.length + children.length);
+            for (let i = children.length - 1; i >= 0; i--) {
+              pending.push({name: `${entry.name}/${children[i]!.name}`, level: entry.level + 1});
+            }
+          }
+        }
+        return rows;
+      });
     };
 
     let db: SqliteEngineInstance = await createDbInstance(state.dbPath, state.readonly);

@@ -32663,47 +32663,13 @@ fn eval_sql_row_value(
         };
         let parts = split_top_level_comma(&s[pfx..s.len() - 1]);
         if parts.len() >= 2 {
-            let text = eval_sql_row_expr(parts[0], cols, metadata, row, tables)?;
-            if text == SQL_NULL {
-                return Ok(SQL_NULL.to_string());
-            }
-            let chs: Vec<char> = text.chars().collect();
-            let pos = eval_sql_row_expr(parts[1], cols, metadata, row, tables)?
-                .trim()
-                .parse::<f64>()
-                .unwrap_or(1.0) as isize;
-            let mut len = if parts.len() >= 3 {
-                eval_sql_row_expr(parts[2], cols, metadata, row, tables)?
-                    .trim()
-                    .parse::<f64>()
-                    .unwrap_or(0.0) as isize
-            } else {
-                chs.len() as isize
-            };
-            let start_idx: isize = if pos > 0 {
-                pos - 1
-            } else if pos < 0 {
-                chs.len() as isize + pos
-            } else {
-                if parts.len() >= 3 && len > 0 {
-                    len -= 1;
-                }
-                0
-            };
-            if len < 0 {
-                let end_idx = start_idx.max(0) as usize;
-                let begin_idx = (start_idx.max(0) + len).max(0) as usize;
-                return Ok(chs[begin_idx.min(chs.len())..end_idx.min(chs.len())]
-                    .iter()
-                    .collect());
-            }
-            if start_idx < 0 {
-                let adj_len = (len + start_idx).max(0) as usize;
-                return Ok(chs[..adj_len.min(chs.len())].iter().collect());
-            }
-            let st = (start_idx as usize).min(chs.len());
-            let en = (st + len as usize).min(chs.len());
-            return Ok(chs[st..en].iter().collect());
+            let value = eval_sql_row_value(parts[0], cols, metadata, row, tables)?;
+            let position = eval_sql_row_value(parts[1], cols, metadata, row, tables)?;
+            let length = parts
+                .get(2)
+                .map(|part| eval_sql_row_value(part, cols, metadata, row, tables))
+                .transpose()?;
+            return Ok(sql_substr(&value, &position, length.as_deref()));
         }
     }
     if upper.starts_with("INSTR(") && s.ends_with(')') {
@@ -34506,6 +34472,55 @@ fn apply_sql_datetime_modifiers(
     Some((y, m, d, hh, mm, ss))
 }
 
+fn sql_substr(value: &str, position: &str, length: Option<&str>) -> String {
+    if value == SQL_NULL || position == SQL_NULL || length == Some(SQL_NULL) {
+        return SQL_NULL.to_string();
+    }
+    let blob = value.strip_prefix(SQL_BLOB_PREFIX);
+    if blob == Some("") {
+        return SQL_NULL.to_string();
+    }
+    let text = sql_value_text(value).split('\0').next().unwrap_or_default();
+    let size = blob.map_or_else(|| text.chars().count(), |hex| hex.len() / 2) as isize;
+    let position = sql_value_text(position)
+        .trim()
+        .parse::<f64>()
+        .unwrap_or(0.0) as isize;
+    let mut length = length.map_or(isize::MAX, |length| {
+        sql_value_text(length).trim().parse::<f64>().unwrap_or(0.0) as isize
+    });
+    let mut start = if position > 0 {
+        position - 1
+    } else if position < 0 {
+        size.saturating_add(position)
+    } else {
+        if length > 0 {
+            length -= 1;
+        }
+        0
+    };
+    let end = if length < 0 {
+        let end = start.max(0);
+        start = end.saturating_add(length);
+        end
+    } else {
+        start.saturating_add(length)
+    };
+    let start = start.clamp(0, size) as usize;
+    let end = end.clamp(0, size) as usize;
+    if let Some(hex) = blob {
+        format!("{SQL_BLOB_PREFIX}{}", &hex[start * 2..end * 2])
+    } else {
+        sql_text_value(
+            &text
+                .chars()
+                .skip(start)
+                .take(end - start)
+                .collect::<String>(),
+        )
+    }
+}
+
 fn eval_sql_scalar_expr(expr: &str) -> Result<String, String> {
     let s = expr.trim();
     let upper = s.to_ascii_uppercase();
@@ -34553,24 +34568,21 @@ fn eval_sql_scalar_expr(expr: &str) -> Result<String, String> {
         let inner = eval_sql_scalar_expr(&s[7..s.len() - 1])?;
         return Ok(inner.chars().take_while(|&c| c != '\0').count().to_string());
     }
-    if upper.starts_with("SUBSTR(") && s.ends_with(')') {
-        let parts = split_top_level_comma(&s[7..s.len() - 1]);
+    if (upper.starts_with("SUBSTR(") || upper.starts_with("SUBSTRING(")) && s.ends_with(')') {
+        let prefix = if upper.starts_with("SUBSTRING(") {
+            10
+        } else {
+            7
+        };
+        let parts = split_top_level_comma(&s[prefix..s.len() - 1]);
         if parts.len() >= 2 {
-            let text = eval_sql_scalar_expr(parts[0])?;
-            let start = parts[1]
-                .trim()
-                .parse::<usize>()
-                .unwrap_or(1)
-                .saturating_sub(1);
-            let chs: Vec<char> = text.chars().collect();
-            if start >= chs.len() {
-                return Ok(String::new());
-            }
-            if parts.len() >= 3 {
-                let len = parts[2].trim().parse::<usize>().unwrap_or(0);
-                return Ok(chs[start..(start + len).min(chs.len())].iter().collect());
-            }
-            return Ok(chs[start..].iter().collect());
+            let value = eval_sql_scalar_expr(parts[0])?;
+            let position = eval_sql_scalar_expr(parts[1])?;
+            let length = parts
+                .get(2)
+                .map(|part| eval_sql_scalar_expr(part))
+                .transpose()?;
+            return Ok(sql_substr(&value, &position, length.as_deref()));
         }
     }
     if upper.starts_with("HEX(") && s.ends_with(')') {

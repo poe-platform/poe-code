@@ -215,7 +215,7 @@ for (const fn of ["substr", "substring"]) {
       SELECT typeof(${fn}(x'',1)), typeof(${fn}(x'FF',9,2)), length(${fn}(x'FF',1,0));
       SELECT ${fn}('é😀x',2,1), typeof(${fn}('é😀x',2,1));
     `;
-    const expected = "FF80|C3A9|blob\n00FF|C3\n00FF|00FF|00FF\n00FF80|FF\nblob|blob|0\n😀|text\n";
+    const expected = "FF80|C3A9|blob\n00FF|C3\n00FF|00FF|00FF\n00FF80|FF\nnull|blob|0\n😀|text\n";
     assert.deepEqual(await runSqlite3(createMemoryFileSystem(), [":memory:", sql]), {
       code: 0, stdout: expected, stderr: ""
     });

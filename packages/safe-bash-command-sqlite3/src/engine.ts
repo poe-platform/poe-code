@@ -8963,15 +8963,16 @@ export class SqliteDatabase {
       }
       case "SUBSTR":
       case "SUBSTRING": {
-        if (a0 === null || a1 === null) {
+        if (a0 === null || a1 === null || args[2] === null) {
           return null;
         }
-        const chars = a0 instanceof Uint8Array ? a0 : Array.from(toSqlString(a0));
+        if (a0 instanceof Uint8Array && a0.length === 0) return null;
+        const chars = a0 instanceof Uint8Array ? a0 : Array.from(toSqlString(a0).split("\0", 1)[0]!);
         const pos = Math.trunc(toSqlNumber(a1));
         let len =
-          args[2] !== undefined && args[2] !== null
+          args[2] !== undefined
             ? Math.trunc(toSqlNumber(args[2]))
-            : chars.length;
+            : Infinity;
         let startIdx: number;
         if (pos > 0) {
           startIdx = pos - 1;
@@ -8980,7 +8981,7 @@ export class SqliteDatabase {
         } else {
           startIdx = 0;
           // Position zero consumes one character or byte before the value begins.
-          if (args[2] !== undefined && args[2] !== null && len > 0) len -= 1;
+          if (args[2] !== undefined && len > 0) len -= 1;
         }
         let endIdx;
         if (len < 0) {

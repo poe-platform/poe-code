@@ -1,0 +1,182 @@
+[
+  {
+    "name": "substr literal text bounds and NULL length",
+    "input": "SELECT typeof(substr('a'||char(0)||'b',-3)),hex(substr('a'||char(0)||'b',-3));\nSELECT typeof(substr('a'||char(0)||'b',-3,NULL)),hex(substr('a'||char(0)||'b',-3,NULL));\nSELECT typeof(substr('a'||char(0)||'b',-3,-2)),hex(substr('a'||char(0)||'b',-3,-2));\nSELECT typeof(substr('a'||char(0)||'b',-3,0)),hex(substr('a'||char(0)||'b',-3,0));\nSELECT typeof(substr('a'||char(0)||'b',-3,1)),hex(substr('a'||char(0)||'b',-3,1));\nSELECT typeof(substr('a'||char(0)||'b',-3,4)),hex(substr('a'||char(0)||'b',-3,4));\nSELECT typeof(substr('a'||char(0)||'b',-1)),hex(substr('a'||char(0)||'b',-1));\nSELECT typeof(substr('a'||char(0)||'b',-1,NULL)),hex(substr('a'||char(0)||'b',-1,NULL));\nSELECT typeof(substr('a'||char(0)||'b',-1,-2)),hex(substr('a'||char(0)||'b',-1,-2));\nSELECT typeof(substr('a'||char(0)||'b',-1,0)),hex(substr('a'||char(0)||'b',-1,0));\nSELECT typeof(substr('a'||char(0)||'b',-1,1)),hex(substr('a'||char(0)||'b',-1,1));\nSELECT typeof(substr('a'||char(0)||'b',-1,4)),hex(substr('a'||char(0)||'b',-1,4));\nSELECT typeof(substr('a'||char(0)||'b',0)),hex(substr('a'||char(0)||'b',0));\nSELECT typeof(substr('a'||char(0)||'b',0,NULL)),hex(substr('a'||char(0)||'b',0,NULL));\nSELECT typeof(substr('a'||char(0)||'b',0,-2)),hex(substr('a'||char(0)||'b',0,-2));\nSELECT typeof(substr('a'||char(0)||'b',0,0)),hex(substr('a'||char(0)||'b',0,0));\nSELECT typeof(substr('a'||char(0)||'b',0,1)),hex(substr('a'||char(0)||'b',0,1));\nSELECT typeof(substr('a'||char(0)||'b',0,4)),hex(substr('a'||char(0)||'b',0,4));\nSELECT typeof(substr('a'||char(0)||'b',1)),hex(substr('a'||char(0)||'b',1));\nSELECT typeof(substr('a'||char(0)||'b',1,NULL)),hex(substr('a'||char(0)||'b',1,NULL));\nSELECT typeof(substr('a'||char(0)||'b',1,-2)),hex(substr('a'||char(0)||'b',1,-2));\nSELECT typeof(substr('a'||char(0)||'b',1,0)),hex(substr('a'||char(0)||'b',1,0));\nSELECT typeof(substr('a'||char(0)||'b',1,1)),hex(substr('a'||char(0)||'b',1,1));\nSELECT typeof(substr('a'||char(0)||'b',1,4)),hex(substr('a'||char(0)||'b',1,4));\nSELECT typeof(substr('a'||char(0)||'b',2)),hex(substr('a'||char(0)||'b',2));\nSELECT typeof(substr('a'||char(0)||'b',2,NULL)),hex(substr('a'||char(0)||'b',2,NULL));\nSELECT typeof(substr('a'||char(0)||'b',2,-2)),hex(substr('a'||char(0)||'b',2,-2));\nSELECT typeof(substr('a'||char(0)||'b',2,0)),hex(substr('a'||char(0)||'b',2,0));\nSELECT typeof(substr('a'||char(0)||'b',2,1)),hex(substr('a'||char(0)||'b',2,1));\nSELECT typeof(substr('a'||char(0)||'b',2,4)),hex(substr('a'||char(0)||'b',2,4));\nSELECT typeof(substr('a'||char(0)||'b',3)),hex(substr('a'||char(0)||'b',3));\nSELECT typeof(substr('a'||char(0)||'b',3,NULL)),hex(substr('a'||char(0)||'b',3,NULL));\nSELECT typeof(substr('a'||char(0)||'b',3,-2)),hex(substr('a'||char(0)||'b',3,-2));\nSELECT typeof(substr('a'||char(0)||'b',3,0)),hex(substr('a'||char(0)||'b',3,0));\nSELECT typeof(substr('a'||char(0)||'b',3,1)),hex(substr('a'||char(0)||'b',3,1));\nSELECT typeof(substr('a'||char(0)||'b',3,4)),hex(substr('a'||char(0)||'b',3,4));\n",
+    "stdout": "text|61\nnull|\ntext|\ntext|\ntext|\ntext|61\ntext|61\nnull|\ntext|\ntext|\ntext|61\ntext|61\ntext|61\nnull|\ntext|\ntext|\ntext|\ntext|61\ntext|61\nnull|\ntext|\ntext|\ntext|61\ntext|61\ntext|\nnull|\ntext|61\ntext|\ntext|\ntext|\ntext|\nnull|\ntext|61\ntext|\ntext|\ntext|\n"
+  },
+  {
+    "name": "substr literal blob bounds and NULL length",
+    "input": "SELECT typeof(substr(x'610062',-3)),hex(substr(x'610062',-3));\nSELECT typeof(substr(x'610062',-3,NULL)),hex(substr(x'610062',-3,NULL));\nSELECT typeof(substr(x'610062',-3,-2)),hex(substr(x'610062',-3,-2));\nSELECT typeof(substr(x'610062',-3,0)),hex(substr(x'610062',-3,0));\nSELECT typeof(substr(x'610062',-3,1)),hex(substr(x'610062',-3,1));\nSELECT typeof(substr(x'610062',-3,4)),hex(substr(x'610062',-3,4));\nSELECT typeof(substr(x'610062',-1)),hex(substr(x'610062',-1));\nSELECT typeof(substr(x'610062',-1,NULL)),hex(substr(x'610062',-1,NULL));\nSELECT typeof(substr(x'610062',-1,-2)),hex(substr(x'610062',-1,-2));\nSELECT typeof(substr(x'610062',-1,0)),hex(substr(x'610062',-1,0));\nSELECT typeof(substr(x'610062',-1,1)),hex(substr(x'610062',-1,1));\nSELECT typeof(substr(x'610062',-1,4)),hex(substr(x'610062',-1,4));\nSELECT typeof(substr(x'610062',0)),hex(substr(x'610062',0));\nSELECT typeof(substr(x'610062',0,NULL)),hex(substr(x'610062',0,NULL));\nSELECT typeof(substr(x'610062',0,-2)),hex(substr(x'610062',0,-2));\nSELECT typeof(substr(x'610062',0,0)),hex(substr(x'610062',0,0));\nSELECT typeof(substr(x'610062',0,1)),hex(substr(x'610062',0,1));\nSELECT typeof(substr(x'610062',0,4)),hex(substr(x'610062',0,4));\nSELECT typeof(substr(x'610062',1)),hex(substr(x'610062',1));\nSELECT typeof(substr(x'610062',1,NULL)),hex(substr(x'610062',1,NULL));\nSELECT typeof(substr(x'610062',1,-2)),hex(substr(x'610062',1,-2));\nSELECT typeof(substr(x'610062',1,0)),hex(substr(x'610062',1,0));\nSELECT typeof(substr(x'610062',1,1)),hex(substr(x'610062',1,1));\nSELECT typeof(substr(x'610062',1,4)),hex(substr(x'610062',1,4));\nSELECT typeof(substr(x'610062',2)),hex(substr(x'610062',2));\nSELECT typeof(substr(x'610062',2,NULL)),hex(substr(x'610062',2,NULL));\nSELECT typeof(substr(x'610062',2,-2)),hex(substr(x'610062',2,-2));\nSELECT typeof(substr(x'610062',2,0)),hex(substr(x'610062',2,0));\nSELECT typeof(substr(x'610062',2,1)),hex(substr(x'610062',2,1));\nSELECT typeof(substr(x'610062',2,4)),hex(substr(x'610062',2,4));\nSELECT typeof(substr(x'610062',3)),hex(substr(x'610062',3));\nSELECT typeof(substr(x'610062',3,NULL)),hex(substr(x'610062',3,NULL));\nSELECT typeof(substr(x'610062',3,-2)),hex(substr(x'610062',3,-2));\nSELECT typeof(substr(x'610062',3,0)),hex(substr(x'610062',3,0));\nSELECT typeof(substr(x'610062',3,1)),hex(substr(x'610062',3,1));\nSELECT typeof(substr(x'610062',3,4)),hex(substr(x'610062',3,4));\n",
+    "stdout": "blob|610062\nnull|\nblob|\nblob|\nblob|61\nblob|610062\nblob|62\nnull|\nblob|6100\nblob|\nblob|62\nblob|62\nblob|610062\nnull|\nblob|\nblob|\nblob|\nblob|610062\nblob|610062\nnull|\nblob|\nblob|\nblob|61\nblob|610062\nblob|0062\nnull|\nblob|61\nblob|\nblob|00\nblob|0062\nblob|62\nnull|\nblob|6100\nblob|\nblob|62\nblob|62\n"
+  },
+  {
+    "name": "substr column text bounds and NULL length",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('a'||char(0)||'b');\nSELECT typeof(substr(v,-3)),hex(substr(v,-3)) FROM t;\nSELECT typeof(substr(v,-3,NULL)),hex(substr(v,-3,NULL)) FROM t;\nSELECT typeof(substr(v,-3,-2)),hex(substr(v,-3,-2)) FROM t;\nSELECT typeof(substr(v,-3,0)),hex(substr(v,-3,0)) FROM t;\nSELECT typeof(substr(v,-3,1)),hex(substr(v,-3,1)) FROM t;\nSELECT typeof(substr(v,-3,4)),hex(substr(v,-3,4)) FROM t;\nSELECT typeof(substr(v,-1)),hex(substr(v,-1)) FROM t;\nSELECT typeof(substr(v,-1,NULL)),hex(substr(v,-1,NULL)) FROM t;\nSELECT typeof(substr(v,-1,-2)),hex(substr(v,-1,-2)) FROM t;\nSELECT typeof(substr(v,-1,0)),hex(substr(v,-1,0)) FROM t;\nSELECT typeof(substr(v,-1,1)),hex(substr(v,-1,1)) FROM t;\nSELECT typeof(substr(v,-1,4)),hex(substr(v,-1,4)) FROM t;\nSELECT typeof(substr(v,0)),hex(substr(v,0)) FROM t;\nSELECT typeof(substr(v,0,NULL)),hex(substr(v,0,NULL)) FROM t;\nSELECT typeof(substr(v,0,-2)),hex(substr(v,0,-2)) FROM t;\nSELECT typeof(substr(v,0,0)),hex(substr(v,0,0)) FROM t;\nSELECT typeof(substr(v,0,1)),hex(substr(v,0,1)) FROM t;\nSELECT typeof(substr(v,0,4)),hex(substr(v,0,4)) FROM t;\nSELECT typeof(substr(v,1)),hex(substr(v,1)) FROM t;\nSELECT typeof(substr(v,1,NULL)),hex(substr(v,1,NULL)) FROM t;\nSELECT typeof(substr(v,1,-2)),hex(substr(v,1,-2)) FROM t;\nSELECT typeof(substr(v,1,0)),hex(substr(v,1,0)) FROM t;\nSELECT typeof(substr(v,1,1)),hex(substr(v,1,1)) FROM t;\nSELECT typeof(substr(v,1,4)),hex(substr(v,1,4)) FROM t;\nSELECT typeof(substr(v,2)),hex(substr(v,2)) FROM t;\nSELECT typeof(substr(v,2,NULL)),hex(substr(v,2,NULL)) FROM t;\nSELECT typeof(substr(v,2,-2)),hex(substr(v,2,-2)) FROM t;\nSELECT typeof(substr(v,2,0)),hex(substr(v,2,0)) FROM t;\nSELECT typeof(substr(v,2,1)),hex(substr(v,2,1)) FROM t;\nSELECT typeof(substr(v,2,4)),hex(substr(v,2,4)) FROM t;\nSELECT typeof(substr(v,3)),hex(substr(v,3)) FROM t;\nSELECT typeof(substr(v,3,NULL)),hex(substr(v,3,NULL)) FROM t;\nSELECT typeof(substr(v,3,-2)),hex(substr(v,3,-2)) FROM t;\nSELECT typeof(substr(v,3,0)),hex(substr(v,3,0)) FROM t;\nSELECT typeof(substr(v,3,1)),hex(substr(v,3,1)) FROM t;\nSELECT typeof(substr(v,3,4)),hex(substr(v,3,4)) FROM t;\n",
+    "stdout": "text|61\nnull|\ntext|\ntext|\ntext|\ntext|61\ntext|61\nnull|\ntext|\ntext|\ntext|61\ntext|61\ntext|61\nnull|\ntext|\ntext|\ntext|\ntext|61\ntext|61\nnull|\ntext|\ntext|\ntext|61\ntext|61\ntext|\nnull|\ntext|61\ntext|\ntext|\ntext|\ntext|\nnull|\ntext|61\ntext|\ntext|\ntext|\n"
+  },
+  {
+    "name": "substr column blob bounds and NULL length",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (x'610062');\nSELECT typeof(substr(v,-3)),hex(substr(v,-3)) FROM t;\nSELECT typeof(substr(v,-3,NULL)),hex(substr(v,-3,NULL)) FROM t;\nSELECT typeof(substr(v,-3,-2)),hex(substr(v,-3,-2)) FROM t;\nSELECT typeof(substr(v,-3,0)),hex(substr(v,-3,0)) FROM t;\nSELECT typeof(substr(v,-3,1)),hex(substr(v,-3,1)) FROM t;\nSELECT typeof(substr(v,-3,4)),hex(substr(v,-3,4)) FROM t;\nSELECT typeof(substr(v,-1)),hex(substr(v,-1)) FROM t;\nSELECT typeof(substr(v,-1,NULL)),hex(substr(v,-1,NULL)) FROM t;\nSELECT typeof(substr(v,-1,-2)),hex(substr(v,-1,-2)) FROM t;\nSELECT typeof(substr(v,-1,0)),hex(substr(v,-1,0)) FROM t;\nSELECT typeof(substr(v,-1,1)),hex(substr(v,-1,1)) FROM t;\nSELECT typeof(substr(v,-1,4)),hex(substr(v,-1,4)) FROM t;\nSELECT typeof(substr(v,0)),hex(substr(v,0)) FROM t;\nSELECT typeof(substr(v,0,NULL)),hex(substr(v,0,NULL)) FROM t;\nSELECT typeof(substr(v,0,-2)),hex(substr(v,0,-2)) FROM t;\nSELECT typeof(substr(v,0,0)),hex(substr(v,0,0)) FROM t;\nSELECT typeof(substr(v,0,1)),hex(substr(v,0,1)) FROM t;\nSELECT typeof(substr(v,0,4)),hex(substr(v,0,4)) FROM t;\nSELECT typeof(substr(v,1)),hex(substr(v,1)) FROM t;\nSELECT typeof(substr(v,1,NULL)),hex(substr(v,1,NULL)) FROM t;\nSELECT typeof(substr(v,1,-2)),hex(substr(v,1,-2)) FROM t;\nSELECT typeof(substr(v,1,0)),hex(substr(v,1,0)) FROM t;\nSELECT typeof(substr(v,1,1)),hex(substr(v,1,1)) FROM t;\nSELECT typeof(substr(v,1,4)),hex(substr(v,1,4)) FROM t;\nSELECT typeof(substr(v,2)),hex(substr(v,2)) FROM t;\nSELECT typeof(substr(v,2,NULL)),hex(substr(v,2,NULL)) FROM t;\nSELECT typeof(substr(v,2,-2)),hex(substr(v,2,-2)) FROM t;\nSELECT typeof(substr(v,2,0)),hex(substr(v,2,0)) FROM t;\nSELECT typeof(substr(v,2,1)),hex(substr(v,2,1)) FROM t;\nSELECT typeof(substr(v,2,4)),hex(substr(v,2,4)) FROM t;\nSELECT typeof(substr(v,3)),hex(substr(v,3)) FROM t;\nSELECT typeof(substr(v,3,NULL)),hex(substr(v,3,NULL)) FROM t;\nSELECT typeof(substr(v,3,-2)),hex(substr(v,3,-2)) FROM t;\nSELECT typeof(substr(v,3,0)),hex(substr(v,3,0)) FROM t;\nSELECT typeof(substr(v,3,1)),hex(substr(v,3,1)) FROM t;\nSELECT typeof(substr(v,3,4)),hex(substr(v,3,4)) FROM t;\n",
+    "stdout": "blob|610062\nnull|\nblob|\nblob|\nblob|61\nblob|610062\nblob|62\nnull|\nblob|6100\nblob|\nblob|62\nblob|62\nblob|610062\nnull|\nblob|\nblob|\nblob|\nblob|610062\nblob|610062\nnull|\nblob|\nblob|\nblob|61\nblob|610062\nblob|0062\nnull|\nblob|61\nblob|\nblob|00\nblob|0062\nblob|62\nnull|\nblob|6100\nblob|\nblob|62\nblob|62\n"
+  },
+  {
+    "name": "substr('é🙂z',2,1) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('é🙂z');\nSELECT typeof(substr(v,2,1)),hex(substr(v,2,1)),hex(v) FROM t;\n",
+    "stdout": "text|F09F9982|C3A9F09F99827A\n"
+  },
+  {
+    "name": "substr('é🙂'||char(0)||'z',-1,1) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('é🙂'||char(0)||'z');\nSELECT typeof(substr(v,-1,1)),hex(substr(v,-1,1)),hex(v) FROM t;\n",
+    "stdout": "text|F09F9982|C3A9F09F9982007A\n"
+  },
+  {
+    "name": "substr(char(0)||'ab',1,3) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (char(0)||'ab');\nSELECT typeof(substr(v,1,3)),hex(substr(v,1,3)),hex(v) FROM t;\n",
+    "stdout": "text||006162\n"
+  },
+  {
+    "name": "substr('123',2,1) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('123');\nSELECT typeof(substr(v,2,1)),hex(substr(v,2,1)),hex(v) FROM t;\n",
+    "stdout": "text|32|313233\n"
+  },
+  {
+    "name": "substr(123,1,2) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (123);\nSELECT typeof(substr(v,1,2)),hex(substr(v,1,2)),hex(v) FROM t;\n",
+    "stdout": "text|3132|313233\n"
+  },
+  {
+    "name": "substr(x'00FF80C3A9',2,3) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (x'00FF80C3A9');\nSELECT typeof(substr(v,2,3)),hex(substr(v,2,3)),hex(v) FROM t;\n",
+    "stdout": "blob|FF80C3|00FF80C3A9\n"
+  },
+  {
+    "name": "substr(x'',1,2) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (x'');\nSELECT typeof(substr(v,1,2)),hex(substr(v,1,2)),hex(v) FROM t;\n",
+    "stdout": "null||\n"
+  },
+  {
+    "name": "substr('abc',NULL,1) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('abc');\nSELECT typeof(substr(v,NULL,1)),hex(substr(v,NULL,1)),hex(v) FROM t;\n",
+    "stdout": "null||616263\n"
+  },
+  {
+    "name": "substr(NULL,1,1) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (NULL);\nSELECT typeof(substr(v,1,1)),hex(substr(v,1,1)),hex(v) FROM t;\n",
+    "stdout": "null||\n"
+  },
+  {
+    "name": "substr('abc',1,NULL) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('abc');\nSELECT typeof(substr(v,1,NULL)),hex(substr(v,1,NULL)),hex(v) FROM t;\n",
+    "stdout": "null||616263\n"
+  },
+  {
+    "name": "substr('abc',0,None) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('abc');\nSELECT typeof(substr(v,0)),hex(substr(v,0)),hex(v) FROM t;\n",
+    "stdout": "text|616263|616263\n"
+  },
+  {
+    "name": "substr('abc',-9,None) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('abc');\nSELECT typeof(substr(v,-9)),hex(substr(v,-9)),hex(v) FROM t;\n",
+    "stdout": "text|616263|616263\n"
+  },
+  {
+    "name": "substr('abc',9,-8) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('abc');\nSELECT typeof(substr(v,9,-8)),hex(substr(v,9,-8)),hex(v) FROM t;\n",
+    "stdout": "text|616263|616263\n"
+  },
+  {
+    "name": "substring literal text bounds and NULL length",
+    "input": "SELECT typeof(substring('a'||char(0)||'b',-3)),hex(substring('a'||char(0)||'b',-3));\nSELECT typeof(substring('a'||char(0)||'b',-3,NULL)),hex(substring('a'||char(0)||'b',-3,NULL));\nSELECT typeof(substring('a'||char(0)||'b',-3,-2)),hex(substring('a'||char(0)||'b',-3,-2));\nSELECT typeof(substring('a'||char(0)||'b',-3,0)),hex(substring('a'||char(0)||'b',-3,0));\nSELECT typeof(substring('a'||char(0)||'b',-3,1)),hex(substring('a'||char(0)||'b',-3,1));\nSELECT typeof(substring('a'||char(0)||'b',-3,4)),hex(substring('a'||char(0)||'b',-3,4));\nSELECT typeof(substring('a'||char(0)||'b',-1)),hex(substring('a'||char(0)||'b',-1));\nSELECT typeof(substring('a'||char(0)||'b',-1,NULL)),hex(substring('a'||char(0)||'b',-1,NULL));\nSELECT typeof(substring('a'||char(0)||'b',-1,-2)),hex(substring('a'||char(0)||'b',-1,-2));\nSELECT typeof(substring('a'||char(0)||'b',-1,0)),hex(substring('a'||char(0)||'b',-1,0));\nSELECT typeof(substring('a'||char(0)||'b',-1,1)),hex(substring('a'||char(0)||'b',-1,1));\nSELECT typeof(substring('a'||char(0)||'b',-1,4)),hex(substring('a'||char(0)||'b',-1,4));\nSELECT typeof(substring('a'||char(0)||'b',0)),hex(substring('a'||char(0)||'b',0));\nSELECT typeof(substring('a'||char(0)||'b',0,NULL)),hex(substring('a'||char(0)||'b',0,NULL));\nSELECT typeof(substring('a'||char(0)||'b',0,-2)),hex(substring('a'||char(0)||'b',0,-2));\nSELECT typeof(substring('a'||char(0)||'b',0,0)),hex(substring('a'||char(0)||'b',0,0));\nSELECT typeof(substring('a'||char(0)||'b',0,1)),hex(substring('a'||char(0)||'b',0,1));\nSELECT typeof(substring('a'||char(0)||'b',0,4)),hex(substring('a'||char(0)||'b',0,4));\nSELECT typeof(substring('a'||char(0)||'b',1)),hex(substring('a'||char(0)||'b',1));\nSELECT typeof(substring('a'||char(0)||'b',1,NULL)),hex(substring('a'||char(0)||'b',1,NULL));\nSELECT typeof(substring('a'||char(0)||'b',1,-2)),hex(substring('a'||char(0)||'b',1,-2));\nSELECT typeof(substring('a'||char(0)||'b',1,0)),hex(substring('a'||char(0)||'b',1,0));\nSELECT typeof(substring('a'||char(0)||'b',1,1)),hex(substring('a'||char(0)||'b',1,1));\nSELECT typeof(substring('a'||char(0)||'b',1,4)),hex(substring('a'||char(0)||'b',1,4));\nSELECT typeof(substring('a'||char(0)||'b',2)),hex(substring('a'||char(0)||'b',2));\nSELECT typeof(substring('a'||char(0)||'b',2,NULL)),hex(substring('a'||char(0)||'b',2,NULL));\nSELECT typeof(substring('a'||char(0)||'b',2,-2)),hex(substring('a'||char(0)||'b',2,-2));\nSELECT typeof(substring('a'||char(0)||'b',2,0)),hex(substring('a'||char(0)||'b',2,0));\nSELECT typeof(substring('a'||char(0)||'b',2,1)),hex(substring('a'||char(0)||'b',2,1));\nSELECT typeof(substring('a'||char(0)||'b',2,4)),hex(substring('a'||char(0)||'b',2,4));\nSELECT typeof(substring('a'||char(0)||'b',3)),hex(substring('a'||char(0)||'b',3));\nSELECT typeof(substring('a'||char(0)||'b',3,NULL)),hex(substring('a'||char(0)||'b',3,NULL));\nSELECT typeof(substring('a'||char(0)||'b',3,-2)),hex(substring('a'||char(0)||'b',3,-2));\nSELECT typeof(substring('a'||char(0)||'b',3,0)),hex(substring('a'||char(0)||'b',3,0));\nSELECT typeof(substring('a'||char(0)||'b',3,1)),hex(substring('a'||char(0)||'b',3,1));\nSELECT typeof(substring('a'||char(0)||'b',3,4)),hex(substring('a'||char(0)||'b',3,4));\n",
+    "stdout": "text|61\nnull|\ntext|\ntext|\ntext|\ntext|61\ntext|61\nnull|\ntext|\ntext|\ntext|61\ntext|61\ntext|61\nnull|\ntext|\ntext|\ntext|\ntext|61\ntext|61\nnull|\ntext|\ntext|\ntext|61\ntext|61\ntext|\nnull|\ntext|61\ntext|\ntext|\ntext|\ntext|\nnull|\ntext|61\ntext|\ntext|\ntext|\n"
+  },
+  {
+    "name": "substring literal blob bounds and NULL length",
+    "input": "SELECT typeof(substring(x'610062',-3)),hex(substring(x'610062',-3));\nSELECT typeof(substring(x'610062',-3,NULL)),hex(substring(x'610062',-3,NULL));\nSELECT typeof(substring(x'610062',-3,-2)),hex(substring(x'610062',-3,-2));\nSELECT typeof(substring(x'610062',-3,0)),hex(substring(x'610062',-3,0));\nSELECT typeof(substring(x'610062',-3,1)),hex(substring(x'610062',-3,1));\nSELECT typeof(substring(x'610062',-3,4)),hex(substring(x'610062',-3,4));\nSELECT typeof(substring(x'610062',-1)),hex(substring(x'610062',-1));\nSELECT typeof(substring(x'610062',-1,NULL)),hex(substring(x'610062',-1,NULL));\nSELECT typeof(substring(x'610062',-1,-2)),hex(substring(x'610062',-1,-2));\nSELECT typeof(substring(x'610062',-1,0)),hex(substring(x'610062',-1,0));\nSELECT typeof(substring(x'610062',-1,1)),hex(substring(x'610062',-1,1));\nSELECT typeof(substring(x'610062',-1,4)),hex(substring(x'610062',-1,4));\nSELECT typeof(substring(x'610062',0)),hex(substring(x'610062',0));\nSELECT typeof(substring(x'610062',0,NULL)),hex(substring(x'610062',0,NULL));\nSELECT typeof(substring(x'610062',0,-2)),hex(substring(x'610062',0,-2));\nSELECT typeof(substring(x'610062',0,0)),hex(substring(x'610062',0,0));\nSELECT typeof(substring(x'610062',0,1)),hex(substring(x'610062',0,1));\nSELECT typeof(substring(x'610062',0,4)),hex(substring(x'610062',0,4));\nSELECT typeof(substring(x'610062',1)),hex(substring(x'610062',1));\nSELECT typeof(substring(x'610062',1,NULL)),hex(substring(x'610062',1,NULL));\nSELECT typeof(substring(x'610062',1,-2)),hex(substring(x'610062',1,-2));\nSELECT typeof(substring(x'610062',1,0)),hex(substring(x'610062',1,0));\nSELECT typeof(substring(x'610062',1,1)),hex(substring(x'610062',1,1));\nSELECT typeof(substring(x'610062',1,4)),hex(substring(x'610062',1,4));\nSELECT typeof(substring(x'610062',2)),hex(substring(x'610062',2));\nSELECT typeof(substring(x'610062',2,NULL)),hex(substring(x'610062',2,NULL));\nSELECT typeof(substring(x'610062',2,-2)),hex(substring(x'610062',2,-2));\nSELECT typeof(substring(x'610062',2,0)),hex(substring(x'610062',2,0));\nSELECT typeof(substring(x'610062',2,1)),hex(substring(x'610062',2,1));\nSELECT typeof(substring(x'610062',2,4)),hex(substring(x'610062',2,4));\nSELECT typeof(substring(x'610062',3)),hex(substring(x'610062',3));\nSELECT typeof(substring(x'610062',3,NULL)),hex(substring(x'610062',3,NULL));\nSELECT typeof(substring(x'610062',3,-2)),hex(substring(x'610062',3,-2));\nSELECT typeof(substring(x'610062',3,0)),hex(substring(x'610062',3,0));\nSELECT typeof(substring(x'610062',3,1)),hex(substring(x'610062',3,1));\nSELECT typeof(substring(x'610062',3,4)),hex(substring(x'610062',3,4));\n",
+    "stdout": "blob|610062\nnull|\nblob|\nblob|\nblob|61\nblob|610062\nblob|62\nnull|\nblob|6100\nblob|\nblob|62\nblob|62\nblob|610062\nnull|\nblob|\nblob|\nblob|\nblob|610062\nblob|610062\nnull|\nblob|\nblob|\nblob|61\nblob|610062\nblob|0062\nnull|\nblob|61\nblob|\nblob|00\nblob|0062\nblob|62\nnull|\nblob|6100\nblob|\nblob|62\nblob|62\n"
+  },
+  {
+    "name": "substring column text bounds and NULL length",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('a'||char(0)||'b');\nSELECT typeof(substring(v,-3)),hex(substring(v,-3)) FROM t;\nSELECT typeof(substring(v,-3,NULL)),hex(substring(v,-3,NULL)) FROM t;\nSELECT typeof(substring(v,-3,-2)),hex(substring(v,-3,-2)) FROM t;\nSELECT typeof(substring(v,-3,0)),hex(substring(v,-3,0)) FROM t;\nSELECT typeof(substring(v,-3,1)),hex(substring(v,-3,1)) FROM t;\nSELECT typeof(substring(v,-3,4)),hex(substring(v,-3,4)) FROM t;\nSELECT typeof(substring(v,-1)),hex(substring(v,-1)) FROM t;\nSELECT typeof(substring(v,-1,NULL)),hex(substring(v,-1,NULL)) FROM t;\nSELECT typeof(substring(v,-1,-2)),hex(substring(v,-1,-2)) FROM t;\nSELECT typeof(substring(v,-1,0)),hex(substring(v,-1,0)) FROM t;\nSELECT typeof(substring(v,-1,1)),hex(substring(v,-1,1)) FROM t;\nSELECT typeof(substring(v,-1,4)),hex(substring(v,-1,4)) FROM t;\nSELECT typeof(substring(v,0)),hex(substring(v,0)) FROM t;\nSELECT typeof(substring(v,0,NULL)),hex(substring(v,0,NULL)) FROM t;\nSELECT typeof(substring(v,0,-2)),hex(substring(v,0,-2)) FROM t;\nSELECT typeof(substring(v,0,0)),hex(substring(v,0,0)) FROM t;\nSELECT typeof(substring(v,0,1)),hex(substring(v,0,1)) FROM t;\nSELECT typeof(substring(v,0,4)),hex(substring(v,0,4)) FROM t;\nSELECT typeof(substring(v,1)),hex(substring(v,1)) FROM t;\nSELECT typeof(substring(v,1,NULL)),hex(substring(v,1,NULL)) FROM t;\nSELECT typeof(substring(v,1,-2)),hex(substring(v,1,-2)) FROM t;\nSELECT typeof(substring(v,1,0)),hex(substring(v,1,0)) FROM t;\nSELECT typeof(substring(v,1,1)),hex(substring(v,1,1)) FROM t;\nSELECT typeof(substring(v,1,4)),hex(substring(v,1,4)) FROM t;\nSELECT typeof(substring(v,2)),hex(substring(v,2)) FROM t;\nSELECT typeof(substring(v,2,NULL)),hex(substring(v,2,NULL)) FROM t;\nSELECT typeof(substring(v,2,-2)),hex(substring(v,2,-2)) FROM t;\nSELECT typeof(substring(v,2,0)),hex(substring(v,2,0)) FROM t;\nSELECT typeof(substring(v,2,1)),hex(substring(v,2,1)) FROM t;\nSELECT typeof(substring(v,2,4)),hex(substring(v,2,4)) FROM t;\nSELECT typeof(substring(v,3)),hex(substring(v,3)) FROM t;\nSELECT typeof(substring(v,3,NULL)),hex(substring(v,3,NULL)) FROM t;\nSELECT typeof(substring(v,3,-2)),hex(substring(v,3,-2)) FROM t;\nSELECT typeof(substring(v,3,0)),hex(substring(v,3,0)) FROM t;\nSELECT typeof(substring(v,3,1)),hex(substring(v,3,1)) FROM t;\nSELECT typeof(substring(v,3,4)),hex(substring(v,3,4)) FROM t;\n",
+    "stdout": "text|61\nnull|\ntext|\ntext|\ntext|\ntext|61\ntext|61\nnull|\ntext|\ntext|\ntext|61\ntext|61\ntext|61\nnull|\ntext|\ntext|\ntext|\ntext|61\ntext|61\nnull|\ntext|\ntext|\ntext|61\ntext|61\ntext|\nnull|\ntext|61\ntext|\ntext|\ntext|\ntext|\nnull|\ntext|61\ntext|\ntext|\ntext|\n"
+  },
+  {
+    "name": "substring column blob bounds and NULL length",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (x'610062');\nSELECT typeof(substring(v,-3)),hex(substring(v,-3)) FROM t;\nSELECT typeof(substring(v,-3,NULL)),hex(substring(v,-3,NULL)) FROM t;\nSELECT typeof(substring(v,-3,-2)),hex(substring(v,-3,-2)) FROM t;\nSELECT typeof(substring(v,-3,0)),hex(substring(v,-3,0)) FROM t;\nSELECT typeof(substring(v,-3,1)),hex(substring(v,-3,1)) FROM t;\nSELECT typeof(substring(v,-3,4)),hex(substring(v,-3,4)) FROM t;\nSELECT typeof(substring(v,-1)),hex(substring(v,-1)) FROM t;\nSELECT typeof(substring(v,-1,NULL)),hex(substring(v,-1,NULL)) FROM t;\nSELECT typeof(substring(v,-1,-2)),hex(substring(v,-1,-2)) FROM t;\nSELECT typeof(substring(v,-1,0)),hex(substring(v,-1,0)) FROM t;\nSELECT typeof(substring(v,-1,1)),hex(substring(v,-1,1)) FROM t;\nSELECT typeof(substring(v,-1,4)),hex(substring(v,-1,4)) FROM t;\nSELECT typeof(substring(v,0)),hex(substring(v,0)) FROM t;\nSELECT typeof(substring(v,0,NULL)),hex(substring(v,0,NULL)) FROM t;\nSELECT typeof(substring(v,0,-2)),hex(substring(v,0,-2)) FROM t;\nSELECT typeof(substring(v,0,0)),hex(substring(v,0,0)) FROM t;\nSELECT typeof(substring(v,0,1)),hex(substring(v,0,1)) FROM t;\nSELECT typeof(substring(v,0,4)),hex(substring(v,0,4)) FROM t;\nSELECT typeof(substring(v,1)),hex(substring(v,1)) FROM t;\nSELECT typeof(substring(v,1,NULL)),hex(substring(v,1,NULL)) FROM t;\nSELECT typeof(substring(v,1,-2)),hex(substring(v,1,-2)) FROM t;\nSELECT typeof(substring(v,1,0)),hex(substring(v,1,0)) FROM t;\nSELECT typeof(substring(v,1,1)),hex(substring(v,1,1)) FROM t;\nSELECT typeof(substring(v,1,4)),hex(substring(v,1,4)) FROM t;\nSELECT typeof(substring(v,2)),hex(substring(v,2)) FROM t;\nSELECT typeof(substring(v,2,NULL)),hex(substring(v,2,NULL)) FROM t;\nSELECT typeof(substring(v,2,-2)),hex(substring(v,2,-2)) FROM t;\nSELECT typeof(substring(v,2,0)),hex(substring(v,2,0)) FROM t;\nSELECT typeof(substring(v,2,1)),hex(substring(v,2,1)) FROM t;\nSELECT typeof(substring(v,2,4)),hex(substring(v,2,4)) FROM t;\nSELECT typeof(substring(v,3)),hex(substring(v,3)) FROM t;\nSELECT typeof(substring(v,3,NULL)),hex(substring(v,3,NULL)) FROM t;\nSELECT typeof(substring(v,3,-2)),hex(substring(v,3,-2)) FROM t;\nSELECT typeof(substring(v,3,0)),hex(substring(v,3,0)) FROM t;\nSELECT typeof(substring(v,3,1)),hex(substring(v,3,1)) FROM t;\nSELECT typeof(substring(v,3,4)),hex(substring(v,3,4)) FROM t;\n",
+    "stdout": "blob|610062\nnull|\nblob|\nblob|\nblob|61\nblob|610062\nblob|62\nnull|\nblob|6100\nblob|\nblob|62\nblob|62\nblob|610062\nnull|\nblob|\nblob|\nblob|\nblob|610062\nblob|610062\nnull|\nblob|\nblob|\nblob|61\nblob|610062\nblob|0062\nnull|\nblob|61\nblob|\nblob|00\nblob|0062\nblob|62\nnull|\nblob|6100\nblob|\nblob|62\nblob|62\n"
+  },
+  {
+    "name": "substring('é🙂z',2,1) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('é🙂z');\nSELECT typeof(substring(v,2,1)),hex(substring(v,2,1)),hex(v) FROM t;\n",
+    "stdout": "text|F09F9982|C3A9F09F99827A\n"
+  },
+  {
+    "name": "substring('é🙂'||char(0)||'z',-1,1) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('é🙂'||char(0)||'z');\nSELECT typeof(substring(v,-1,1)),hex(substring(v,-1,1)),hex(v) FROM t;\n",
+    "stdout": "text|F09F9982|C3A9F09F9982007A\n"
+  },
+  {
+    "name": "substring(char(0)||'ab',1,3) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (char(0)||'ab');\nSELECT typeof(substring(v,1,3)),hex(substring(v,1,3)),hex(v) FROM t;\n",
+    "stdout": "text||006162\n"
+  },
+  {
+    "name": "substring('123',2,1) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('123');\nSELECT typeof(substring(v,2,1)),hex(substring(v,2,1)),hex(v) FROM t;\n",
+    "stdout": "text|32|313233\n"
+  },
+  {
+    "name": "substring(123,1,2) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (123);\nSELECT typeof(substring(v,1,2)),hex(substring(v,1,2)),hex(v) FROM t;\n",
+    "stdout": "text|3132|313233\n"
+  },
+  {
+    "name": "substring(x'00FF80C3A9',2,3) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (x'00FF80C3A9');\nSELECT typeof(substring(v,2,3)),hex(substring(v,2,3)),hex(v) FROM t;\n",
+    "stdout": "blob|FF80C3|00FF80C3A9\n"
+  },
+  {
+    "name": "substring(x'',1,2) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (x'');\nSELECT typeof(substring(v,1,2)),hex(substring(v,1,2)),hex(v) FROM t;\n",
+    "stdout": "null||\n"
+  },
+  {
+    "name": "substring('abc',NULL,1) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('abc');\nSELECT typeof(substring(v,NULL,1)),hex(substring(v,NULL,1)),hex(v) FROM t;\n",
+    "stdout": "null||616263\n"
+  },
+  {
+    "name": "substring(NULL,1,1) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (NULL);\nSELECT typeof(substring(v,1,1)),hex(substring(v,1,1)),hex(v) FROM t;\n",
+    "stdout": "null||\n"
+  },
+  {
+    "name": "substring('abc',1,NULL) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('abc');\nSELECT typeof(substring(v,1,NULL)),hex(substring(v,1,NULL)),hex(v) FROM t;\n",
+    "stdout": "null||616263\n"
+  },
+  {
+    "name": "substring('abc',0,None) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('abc');\nSELECT typeof(substring(v,0)),hex(substring(v,0)),hex(v) FROM t;\n",
+    "stdout": "text|616263|616263\n"
+  },
+  {
+    "name": "substring('abc',-9,None) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('abc');\nSELECT typeof(substring(v,-9)),hex(substring(v,-9)),hex(v) FROM t;\n",
+    "stdout": "text|616263|616263\n"
+  },
+  {
+    "name": "substring('abc',9,-8) preserves type and input",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('abc');\nSELECT typeof(substring(v,9,-8)),hex(substring(v,9,-8)),hex(v) FROM t;\n",
+    "stdout": "text|616263|616263\n"
+  },
+  {
+    "name": "substr with value, position, and length columns",
+    "input": "CREATE TABLE t(v,p,n); INSERT INTO t VALUES (NULL,1,2),('abc',NULL,2),('abc',1,NULL),('é🙂z',-2,1),('é🙂z',3,-2),('é🙂'||char(0)||'z',-1,4),(x'00FF80C3A9',2,3),('123',2,1);\nSELECT typeof(substr(v,p,n)),hex(substr(v,p,n)),hex(v) FROM t;\n",
+    "stdout": "null||\nnull||616263\nnull||616263\ntext|F09F9982|C3A9F09F99827A\ntext|C3A9F09F9982|C3A9F09F99827A\ntext|F09F9982|C3A9F09F9982007A\nblob|FF80C3|00FF80C3A9\ntext|32|313233\n"
+  },
+  {
+    "name": "substring with value, position, and length columns",
+    "input": "CREATE TABLE t(v,p,n); INSERT INTO t VALUES (NULL,1,2),('abc',NULL,2),('abc',1,NULL),('é🙂z',-2,1),('é🙂z',3,-2),('é🙂'||char(0)||'z',-1,4),(x'00FF80C3A9',2,3),('123',2,1);\nSELECT typeof(substring(v,p,n)),hex(substring(v,p,n)),hex(v) FROM t;\n",
+    "stdout": "null||\nnull||616263\nnull||616263\ntext|F09F9982|C3A9F09F99827A\ntext|C3A9F09F9982|C3A9F09F99827A\ntext|F09F9982|C3A9F09F9982007A\nblob|FF80C3|00FF80C3A9\ntext|32|313233\n"
+  }
+]

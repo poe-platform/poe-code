@@ -70,8 +70,19 @@ export async function prepareRetainedPageContent(document: PdfRetainedReader, pa
           if (request.stream) {
             yield { kind: "begin-group", group: { kind: "graphics-group", ...(request.resources ? { resources: request.resources } : {}), ops: [] } };
             yield* request.nodes;
-            if (first && !first.done) yield first.value;
-            if (content) { yield* content; content = undefined; }
+            // Appearance q/Q operators cannot restore the enclosing placement
+            // and clip. Match the buffered parser's stream-local graphics scope.
+            let depth = 0;
+            while (first && !first.done) {
+              const event = first.value;
+              if (event.kind === "begin-group" && event.group.kind === "graphics-group") depth++;
+              if (event.kind === "end-group" && event.groupKind === "graphics-group") {
+                if (depth > 0) { depth--; yield event; }
+              } else yield event;
+              first = await content!.next();
+            }
+            content = undefined;
+            while (depth > 0) { depth--; yield { kind: "end-group", groupKind: "graphics-group" }; }
             yield { kind: "end-group", groupKind: "graphics-group" };
           } else yield* request.nodes;
         }

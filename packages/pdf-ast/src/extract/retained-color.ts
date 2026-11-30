@@ -1,3 +1,4 @@
+import { createIccColorTransform } from "../content/icc-color.js";
 import { readStoredItems } from "../content/stored-record.js";
 import { readPdfDictionaryValue, type PdfResourceRequest } from "../content/stored-dictionary.js";
 import { compileStoredPostScript } from "../content/stored-postscript.js";
@@ -307,6 +308,12 @@ async function resolveImageColor(access:ReturnType<typeof createRetainedColorAcc
           }
           break;
         }
+        case "icc":
+          try { result = createIccColorTransform(await decode(request.profile)); }
+          catch (error) {
+            if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+          }
+          break;
         case "calibrated": result = createCalibratedColorSpace(context, request.family, await snapshot(request.parameters)); break;
         case "tint": result = { doc: context, node: await snapshotFunction(request.node), sources:access.storedFunctions?functionSources:undefined }; break;
         case "samples": result = await decodeSamplesToRgbaAsync([request.samples,request.width,1,8,request.color],options.signal); break;

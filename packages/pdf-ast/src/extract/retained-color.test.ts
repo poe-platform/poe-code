@@ -2,6 +2,7 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, cosHexString, dictGet, dictSet } from "../ast.js";
+import { PdfError } from "../errors.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
@@ -45,10 +46,23 @@ it("resolves only the requested resource color and decoded palette", async () =>
   expect(color).toMatchObject({ colorSpace: "index", components: 1, baseComponents: 3, palette: new Uint8Array([255, 0, 0, 0, 255, 0]) });
   expect(decode.mock.calls.map(call => call[0])).toEqual([f.palette.objectNumber]); await f.close();
 });
-it("reads ICC component metadata without decoding the profile", async () => {
+it("falls back to ICC component metadata for an unsupported profile filter", async () => {
   const f = await fixture(); const decode = vi.spyOn(f.doc.objects, "decodeStream");
   expect(await resolveRetainedImageColor(f.doc, cosName("Profile"), f.resources, f.storage)).toMatchObject({ colorSpace: "gray", colorSpaceLabel: "icc", components: 1 });
-  expect(decode).not.toHaveBeenCalled(); await f.close();
+  expect(decode.mock.calls.map(call => call[0])).toEqual([f.unused.objectNumber]); await f.close();
+});
+it("does not swallow ICC profile limits or cancellation", async () => {
+  const f = await fixture();
+  try {
+    for (const reason of [new PdfError("E_LIMIT", "ICC profile limit"), new Error("cancel ICC")]) {
+      const decode = vi.spyOn(f.doc.objects, "decodeStream").mockImplementation(async function* () { yield new Uint8Array([0]); throw reason; });
+      try { await expect(resolveRetainedImageColor(f.doc, cosName("Profile"), f.resources, f.storage)).rejects.toBe(reason); }
+      finally { decode.mockRestore(); }
+    }
+    vi.spyOn(f.doc.objects, "decodeStream").mockImplementation(async function* () { yield new Uint8Array(1024); });
+    await expect(resolveRetainedImageColor(f.doc, cosName("Profile"), f.resources, f.storage, { maxWorkingBytes: 1024 })).rejects.toThrow("limit");
+    await expect(resolveRetainedImageColor(f.doc, cosName("Profile"), f.resources, f.storage, { maxStagingBytes: 1 })).rejects.toThrow("limit");
+  } finally { vi.restoreAllMocks(); await f.close(); }
 });
 it("retains calibrated and tint state usable after closing the document", async () => {
   const f = await fixture();

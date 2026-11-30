@@ -1,3 +1,4 @@
+import { createIccColorTransform } from "../content/icc-color.js";
 import type { PdfResourceRequest } from "../content/stored-dictionary.js";
 import { applyImageMaskPixel } from "./mask-pixel.js";
 import { pdfImageCodec } from "../cos/filter-stream.js";
@@ -159,6 +160,7 @@ export interface ResolvedColorSpace {
   readonly tintFunctionDoc?: ParsedCosDocument | undefined;
   readonly tintFunctionNode?: PdfCosNode | undefined;
   readonly tintFunctionSources?: WeakMap<PdfCosStream, PdfFunctionSource> | undefined;
+  readonly icc?: ReturnType<typeof createIccColorTransform>;
   readonly calibrated?: CalibratedColorSpace | undefined;
   readonly alternateCalibrated?: CalibratedColorSpace | undefined;
 }
@@ -166,6 +168,7 @@ export interface ResolvedColorSpace {
 export type PdfImageColorRequest = PdfResourceRequest
   | { kind: "resolve"; node: PdfCosNode | undefined }
   | { kind: "palette"; node: PdfCosStream | Extract<PdfCosNode, { kind: "string" }>; maxBytes: number }
+  | { kind: "icc"; profile: PdfCosStream }
   | { kind: "calibrated"; family: "CalGray" | "CalRGB" | "Lab"; parameters: PdfCosNode | undefined }
   | { kind: "tint"; node: PdfCosNode | undefined }
   | { kind: "admit"; bytes: number }
@@ -184,6 +187,12 @@ function *resolveColorSpaceInfoSteps(doc: ParsedCosDocument, node: PdfCosNode | 
         case "resolve": result = doc.resolve(request.node); break;
         case "resource": { const map=doc.resolveDict(dictGet(request.resources,request.category)); result=map?dictGet(map,request.name):undefined; break; }
         case "palette": result = request.node.kind === "stream" ? doc.decodeStream(request.node) : request.node.bytes; break;
+        case "icc":
+          try { result = createIccColorTransform(doc.decodeStream(request.profile)); }
+          catch (error) {
+            if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+          }
+          break;
         case "calibrated": result = createCalibratedColorSpace(doc, request.family, request.parameters); break;
         case "tint": result = { doc, node: request.node }; break;
         case "samples": result = yield* decodeSamplesToRgbaSteps(request.samples, request.width, 1, 8, request.color); break;
@@ -252,10 +261,10 @@ export function *imageColorSpaceProgram(
         palette &&
         (baseInfo.isSeparation ||
           baseInfo.isDeviceN ||
-          baseInfo.calibrated !== undefined)
+          baseInfo.calibrated !== undefined || baseInfo.icc !== undefined)
       ) {
         const numEntries = Math.max(1, Math.min(hival + 1, Math.floor(palette.length / Math.max(1, baseInfo.components))));
-        yield { kind: "admit", bytes: numEntries * 7 + (baseInfo.isSeparation || baseInfo.isDeviceN ? baseInfo.components * 8 : 0) };
+        yield { kind: "admit", bytes: numEntries * 7 + (baseInfo.icc || baseInfo.isSeparation || baseInfo.isDeviceN ? baseInfo.components * 8 : 0) };
         const rgbaPal = (yield {kind:"samples",samples:palette,width:numEntries,color:baseInfo}) as Uint8Array;
         const rgbPal = new Uint8Array(numEntries * 3);
         for (let idx = 0; idx < numEntries; idx++) {
@@ -280,8 +289,8 @@ export function *imageColorSpaceProgram(
       if (profileStream?.kind === "stream") {
         const nNode = (yield { kind: "resolve", node: dictGet(profileStream.dict, "N") }) as PdfCosNode | undefined;
         const n = nNode?.kind === "number" ? nNode.value : 3;
-        if (n === 1) return { colorSpace: "gray", colorSpaceLabel: "icc", components: 1 };
-        if (n === 4) return { colorSpace: "cmyk", colorSpaceLabel: "icc", components: 4 };
+        const icc = (yield { kind: "icc", profile: profileStream }) as ReturnType<typeof createIccColorTransform>;
+        return { colorSpace: n === 1 ? "gray" : n === 4 ? "cmyk" : "rgb", colorSpaceLabel: "icc", components: n === 1 ? 1 : n === 4 ? 4 : 3, icc };
       }
       return { colorSpace: "rgb", colorSpaceLabel: "icc", components: 3 };
     }
@@ -586,7 +595,24 @@ function *decodeSamplesToRgbaProgram(
   const rgba = new Uint8Array(width * height * 4);
   const pixelCount = width * height;
 
-  if (csInfo.isSeparation || csInfo.isDeviceN) {
+  if (csInfo.icc && !(preserveCmyk && csInfo.colorSpace === "cmyk")) {
+    const components = csInfo.components;
+    const rowBits = Math.ceil(width * components * bpc / 8) * 8;
+    const maximum = 2 ** bpc - 1;
+    const values = new Array<number>(components);
+    for (let p = 0; p < pixelCount; p++) {
+      if (++work % 16384 === 0) yield;
+      for (let channel = 0; channel < components; channel++) {
+        const bit = Math.floor(p / width) * rowBits + ((p % width) * components + channel) * bpc;
+        const byte = rawSamples[bit >>> 3] ?? 0;
+        const sample = bpc === 16 ? byte * 256 + (rawSamples[(bit >>> 3) + 1] ?? 0) : (byte >>> (8 - bpc - (bit & 7))) & maximum;
+        values[channel] = remapUnitSampleWithDecode(sample / maximum, channel, decodePairs);
+      }
+      const rgb = csInfo.icc(values);
+      for (let channel = 0; channel < 3; channel++) rgba[p * 4 + channel] = Math.round(rgb[channel]! * 255);
+      rgba[p * 4 + 3] = 255;
+    }
+  } else if (csInfo.isSeparation || csInfo.isDeviceN) {
     const alt = csInfo.separationAltSpace ?? "rgb";
     const numCh = Math.max(1, csInfo.components);
     const step = bpc === 16 ? 2 : 1;

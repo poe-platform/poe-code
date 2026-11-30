@@ -1,0 +1,833 @@
+{
+  "reference": "Mike yq 4.54.3",
+  "cases": [
+    {
+      "name": "length 1: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "abc",
+      "exitCode": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 2: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "\"é😀\"",
+      "exitCode": 0,
+      "stdout": "6\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 3: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "\"é\"",
+      "exitCode": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 4: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "\"a\\u0000b\"",
+      "exitCode": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 5: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "null",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 6: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "~",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 7: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "NULL",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 8: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "true",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 9: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "TRUE",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 10: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "false",
+      "exitCode": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 11: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "123",
+      "exitCode": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 12: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "-123",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 13: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "01",
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 14: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "0x10",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 15: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "1.0",
+      "exitCode": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 16: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "1e3",
+      "exitCode": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 17: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": ".inf",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 18: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "2025-01-01",
+      "exitCode": 0,
+      "stdout": "10\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 19: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "!!binary YWJj",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 20: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "!custom abc",
+      "exitCode": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 21: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "!custom 123",
+      "exitCode": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 22: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "!custom null",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 23: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "!custom \"\"",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 24: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "!!null [a,b]",
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 25: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "!!null {a: b}",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 26: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "!!str null",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 27: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "!!str true",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 28: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "!!int \"001\"",
+      "exitCode": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 29: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "!custom [a,b]",
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 30: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "!custom {a: b}",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 31: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "[]",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 32: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "{}",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 33: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "[a,b]",
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 34: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "{a: 1,b: 2}",
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 35: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "|\n  abc\n  def\n",
+      "exitCode": 0,
+      "stdout": "8\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 36: .r | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | length"
+      ],
+      "input": "a: &abc xxx\nr: *abc",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 37: .r |= length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r |= length"
+      ],
+      "input": "a: &abc xxx\nr: *abc",
+      "exitCode": 0,
+      "stdout": "{\"a\":\"xxx\",\"r\":0}\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 38: .r | (length | length)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | (length | length)"
+      ],
+      "input": "a: &abc xxx\nr: *abc",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 39: .r | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | length"
+      ],
+      "input": "a: &abc [x,y]\nr: *abc",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 40: .r |= length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r |= length"
+      ],
+      "input": "a: &abc [x,y]\nr: *abc",
+      "exitCode": 0,
+      "stdout": "{\"a\":[\"x\",\"y\"],\"r\":0}\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 41: .r | (length | length)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | (length | length)"
+      ],
+      "input": "a: &abc [x,y]\nr: *abc",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 42: .r | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | length"
+      ],
+      "input": "a: &abc {a: b}\nr: *abc",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 43: .r |= length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r |= length"
+      ],
+      "input": "a: &abc {a: b}\nr: *abc",
+      "exitCode": 0,
+      "stdout": "{\"a\":{\"a\":\"b\"},\"r\":0}\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 44: .r | (length | length)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | (length | length)"
+      ],
+      "input": "a: &abc {a: b}\nr: *abc",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 45: .r | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | length"
+      ],
+      "input": "a: &abc null\nr: *abc",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 46: .r |= length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r |= length"
+      ],
+      "input": "a: &abc null\nr: *abc",
+      "exitCode": 0,
+      "stdout": "{\"a\":null,\"r\":0}\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 47: .r | (length | length)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | (length | length)"
+      ],
+      "input": "a: &abc null\nr: *abc",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 48: .r | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | length"
+      ],
+      "input": "a: &123 xxx\nr: *123",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 49: .r |= length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r |= length"
+      ],
+      "input": "a: &123 xxx\nr: *123",
+      "exitCode": 0,
+      "stdout": "{\"a\":\"xxx\",\"r\":0}\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 50: .r | (length | length)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | (length | length)"
+      ],
+      "input": "a: &123 xxx\nr: *123",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 51: .r | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | length"
+      ],
+      "input": "a: &123 [x,y]\nr: *123",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 52: .r |= length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r |= length"
+      ],
+      "input": "a: &123 [x,y]\nr: *123",
+      "exitCode": 0,
+      "stdout": "{\"a\":[\"x\",\"y\"],\"r\":0}\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 53: .r | (length | length)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | (length | length)"
+      ],
+      "input": "a: &123 [x,y]\nr: *123",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 54: .r | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | length"
+      ],
+      "input": "a: &123 {a: b}\nr: *123",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 55: .r |= length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r |= length"
+      ],
+      "input": "a: &123 {a: b}\nr: *123",
+      "exitCode": 0,
+      "stdout": "{\"a\":{\"a\":\"b\"},\"r\":0}\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 56: .r | (length | length)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | (length | length)"
+      ],
+      "input": "a: &123 {a: b}\nr: *123",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 57: .r | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | length"
+      ],
+      "input": "a: &123 null\nr: *123",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 58: .r |= length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r |= length"
+      ],
+      "input": "a: &123 null\nr: *123",
+      "exitCode": 0,
+      "stdout": "{\"a\":null,\"r\":0}\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 59: .r | (length | length)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | (length | length)"
+      ],
+      "input": "a: &123 null\nr: *123",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 60: .[] | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".[] | length"
+      ],
+      "input": "[\"é😀\",true,01,1.0,null,[a,b],{x: y}]",
+      "exitCode": 0,
+      "stdout": "6\n4\n2\n3\n0\n2\n1\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 61: .[] | key | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".[] | key | length"
+      ],
+      "input": "{abc: 1,12345: 2,é: 3}",
+      "exitCode": 0,
+      "stdout": "3\n5\n2\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 62: .. | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".. | length"
+      ],
+      "input": "a: &abc [x,y]\nr: *abc",
+      "exitCode": 0,
+      "stdout": "2\n2\n1\n1\n0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 63: [123,true,1.0,\"é😀\"] | .[] | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[123,true,1.0,\"é😀\"] | .[] | length"
+      ],
+      "input": "null",
+      "exitCode": 0,
+      "stdout": "3\n4\n3\n6\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 64: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "{\"a\":1,\"a\":2}",
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 65: .a | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".a | length"
+      ],
+      "input": "{}",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 66: length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length"
+      ],
+      "input": "a: &a [x,y]\n<<: {b: 2}\nr: *a",
+      "exitCode": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 67: length | tag",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "length | tag"
+      ],
+      "input": "\"é😀\"",
+      "exitCode": 0,
+      "stdout": "\"!!int\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 68: .[0:length]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".[0:length]"
+      ],
+      "input": "[a,b,c]",
+      "exitCode": 0,
+      "stdout": "[\"a\",\"b\",\"c\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "length 69: .[] | length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".[] | length"
+      ],
+      "input": "---\n[abc,1e3]\n---\n[null,true]",
+      "exitCode": 0,
+      "stdout": "3\n3\n0\n4\n",
+      "stderr": ""
+    }
+  ]
+}

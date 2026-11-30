@@ -92,7 +92,7 @@ inputs; an empty argument selection checks the empty key. Array indices require
 nonnegative integer-tagged decimal values, and alias inputs return false.
 Use optional traversal such as `.a?`, `.a.b.c?`, or `.["a"]?` to skip incompatible
 values. Missing map keys still produce `null`; optional iteration uses `.[]?`.
-Slice bounds use the selected value: `.items[0:length]` selects all its items.
+Slice bounds use the selected value: `.items[0:length]` selects all its items. `length` counts UTF-8 bytes in scalar spellings, entries in collections, and returns zero for nulls and aliases.
 Mapping slices select alternating keys and values and retain the `!!map` tag;
 an omitted end uses the number of pairs. Slicing a YAML alias returns an empty sequence.
 Unquoted dot paths accept digit-leading and punctuated keys: `.123` and `.a+b`

@@ -4434,6 +4434,40 @@ fn evaluate(
     }
     for input in inputs {
         let yq = vars.yq.unwrap();
+        if expression == "length" {
+            let alias = input.style.as_ref().is_some_and(|style| style.alias.is_some());
+            let tag = input.style.as_ref().and_then(|style| {
+                style.custom_tag.as_deref().or_else(|| style.typed.as_ref().map(|(tag, _)| *tag))
+                    .or_else(|| style.null.as_ref().map(|_| "!!null"))
+            }).unwrap_or_else(|| super::yq_tag(&input.value));
+            let length = if alias {
+                0
+            } else {
+                match &*input.value {
+                    JVal::Array(items) => items.len(),
+                    // Parsed YAML retains duplicate mapping keys in its style metadata.
+                    JVal::Object(entries) => input.style.as_ref().map_or(entries.len(), |style| entries.len().max(style.keys.len())),
+                    _ if tag == "!!null" => 0,
+                    JVal::Str(text) => input.scalar_spelling().unwrap_or(text).len(),
+                    value => input.scalar_spelling().map_or_else(|| value.to_raw_string(true, false).len(), str::len),
+                }
+            };
+            if emit(Candidate {
+                source: None,
+                value: Rc::new(JVal::Number(length as f64, None)),
+                path: input.replacement_path(),
+                key_node: None,
+                parsed_children: false,
+                scalar_text: None,
+                style: None,
+                missing: false,
+                root: false,
+                ..input.clone()
+            })?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+            continue;
+        }
         if expression == "from_json" {
             let JVal::Str(text) = &*input.value else {
                 return Err(format!("cannot decode {}, can only decode strings", input.assignment_tag()).into());

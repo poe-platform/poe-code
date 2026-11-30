@@ -1649,9 +1649,9 @@ export class Evaluator {
       else if (name === "filename") result = input.document.filename;
       else if (name === "not") result = !truth(input.node, yaml);
       else if (name === "length") {
-        let length = yaml.isCollection(base.node) ? base.node.items.length : 0;
-        if (yaml.isScalar(base.node) && nodeTag(base.node, yaml) !== "!!null") {
-          const text = scalarText(base.node, yaml);
+        let length = yaml.isCollection(input.node) ? input.node.items.length : 0;
+        if (yaml.isScalar(input.node) && nodeTag(input.node, yaml) !== "!!null") {
+          const text = scalarText(input.node, yaml);
           { const t = this.work.tick(text.length); if (t) await t; }
           length = utf8ByteLength(text);
         }

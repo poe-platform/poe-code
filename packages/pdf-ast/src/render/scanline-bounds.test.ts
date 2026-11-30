@@ -6,10 +6,11 @@ function scene(segments: PdfPathSegment[], fillRule: "nonzero"|"evenodd" = "nonz
  const path={segments,fillRule,strokeWidth:0,fillColor:{r:1,g:0,b:0},...(clip?{clipPaths:[{segments,fillRule}]}:{})};
  return {pageIndex:0,width:8,height:8,rotation:0,glyphs:[],images:[],annotations:[],paths:[path]};
 }
-it.each([false,true])("bounds crossing scratch by window width (clip=%s)",clip=>{
+it.each([false,true])("bounds raster scratch independently of path complexity (clip=%s)",clip=>{
  const segments:PdfPathSegment[]=Array.from({length:2048},()=>({kind:"rect",x:0,y:0,width:8,height:8}));
  const Native=Float64Array;
- vi.stubGlobal("Float64Array",new Proxy(Native,{construct(target,args){if(typeof args[0]==="number"&&args[0]>1024)throw Error("edge-sized scratch");return Reflect.construct(target,args);}}));
+ // The fixed 64 KiB edge cache is shared across scanlines; oversized paths replay.
+ vi.stubGlobal("Float64Array",new Proxy(Native,{construct(target,args){if(typeof args[0]==="number"&&args[0]*8>65536)throw Error("edge-sized scratch");return Reflect.construct(target,args);}}));
  try{const work=renderDisplayListWindowSteps(scene(segments,"nonzero",clip),{x:0,y:0,width:8,height:8});let next=work.next();while(!next.done)next=work.next();expect(next.value.data[3]).toBe(255);}finally{vi.unstubAllGlobals();}
 });
 

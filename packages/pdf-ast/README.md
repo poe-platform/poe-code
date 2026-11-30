@@ -920,8 +920,8 @@ Retained mesh shading streams free-form triangles and stores lattice vertices
 and patch control points in the caller's filesystem. Fixed caches and one-patch
 tessellation preserve global subdivision density without retaining a whole mesh.
 Fill and clip rasterization replay projected edges and cubic points with
-row-sized crossing scratch; scratch is local to each render. Stroke outlines
-and their projected raster edges also stream. Retained parser paths, stroke
+row-sized crossing scratch and a fixed 64 KiB edge cache; scratch is local to each
+render. Stroke outlines and their projected raster edges also stream. Retained parser paths, stroke
 points, dash expansion and geometric clip lists use caller backing. Sampled
 functions for vector colors, masks and shading use range reads from caller storage.
 Image tint rows also read sampled tables from caller storage. PostScript

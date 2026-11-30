@@ -171,6 +171,8 @@ export function extractPageFromDisplayList(
       flushWord();
 
       if (words.length > 0) {
+        // A leading footnote marker must not raise the layout row baseline.
+        const baseline = sl.reduce((largest, glyph) => glyph.fontSize > largest.fontSize ? glyph : largest);
         let lBox: [number, number, number, number] = [...words[0]!.bbox];
         for (const w of words) {
           lBox = mergeBBox(lBox, w.bbox);
@@ -178,7 +180,7 @@ export function extractPageFromDisplayList(
         lines.push({
           text: words.map(w => w.text).join(" "),
           bbox: lBox,
-          baselineY: sl[0]!.baselineY,
+          baselineY: options.mode === "raw" ? sl[0]!.baselineY : baseline.baselineY,
           words,
         });
       }

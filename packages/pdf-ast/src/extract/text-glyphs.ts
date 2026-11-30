@@ -53,7 +53,11 @@ export function textDirection(g: PdfTextGeometry) {
 
 export function sameTextLine(reference: PdfTextGeometry, current: PdfTextGeometry, raw = false): boolean {
   const a = textDirection(reference), b = textDirection(current);
-  const tolerance = Math.max(reference.fontSize, current.fontSize) * (a.diagonal || b.diagonal ? 0.5 : 0.45);
+  // Raised, reduced-size glyphs (Word/Quartz citations use 0.66em at
+  // +0.46em) belong to the body baseline. Keep ordinary line spacing strict.
+  const superscript = reference.fontSize < current.fontSize * 0.8 && a.normal > b.normal
+    || current.fontSize < reference.fontSize * 0.8 && b.normal > a.normal;
+  const tolerance = Math.max(reference.fontSize, current.fontSize) * (a.diagonal || b.diagonal || superscript ? 0.5 : 0.45);
   return a.ux * b.ux + a.uy * b.uy > 0.85
     && (raw && (a.diagonal || b.diagonal) ? Math.abs(b.normal - a.normal) < tolerance : Math.abs(b.normal - a.normal) <= tolerance);
 }
@@ -111,10 +115,9 @@ export class PdfTextGlyphOrder {
   }
   compare(a: PdfPlacedGlyph, b: PdfPlacedGlyph): number {
     const da = textDirection(a), db = textDirection(b);
-    const tolerance = Math.max(a.fontSize, b.fontSize) * (da.diagonal || db.diagonal ? 0.5 : 0.45);
     if (da.ux * db.ux + da.uy * db.uy > 0.85) {
       const delta = db.normal - da.normal;
-      return Math.abs(delta) > tolerance ? delta : da.along - db.along;
+      return sameTextLine(a, b) ? da.along - db.along : delta;
     }
     const aa = Math.round(Math.atan2(da.uy, da.ux) / (Math.PI / 2)) & 3, ab = Math.round(Math.atan2(db.uy, db.ux) / (Math.PI / 2)) & 3;
     return (this.left.get(aa)! - this.left.get(ab)!) || aa - ab;

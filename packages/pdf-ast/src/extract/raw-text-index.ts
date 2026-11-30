@@ -191,6 +191,11 @@ export class PdfRawTextIndex {
         const geometry: PdfTextGeometry = { matrix: [...glyph.matrix], ...(glyph.vertical ? {vertical:true} : {}), bbox: [...glyph.bbox], baselineY: glyph.baselineY, fontSize: glyph.fontSize, advanceWidth: glyph.advanceWidth };
         if (!line) { lineReference = geometry; lastGlyph = geometry; }
         line ??= { vertical: glyph.vertical === true, type3Size: ordered && (glyph as PdfOrderedTextGlyph).wordStart!==undefined ? glyph.type3FontSize : undefined, baseline: glyph.baselineY, firstWord: 0, lastWord: 0, count: 0, fontSize: 12, prefix: "", prefixStarted: false };
+        // Match buffered layout: use body text, not a leading raised marker.
+        if (ordered && glyph.fontSize > lineReference!.fontSize) {
+          lineReference = geometry;
+          line.baseline = glyph.baselineY;
+        }
 
         if (!this.options.preserveSpaces && possibleSpace && next?.done) { await flushWord(); return; }
         const wordStart=ordered?(glyph as PdfOrderedTextGlyph).wordStart:undefined;

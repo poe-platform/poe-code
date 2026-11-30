@@ -682,3 +682,7 @@ mod editor_information_predicate_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_sheets_counts_tests.rs"]
 mod editor_sheets_counts_tests;
+
+#[cfg(test)]
+#[path = "spreadsheet/editor_sheets_split_tests.rs"]
+mod editor_sheets_split_tests;

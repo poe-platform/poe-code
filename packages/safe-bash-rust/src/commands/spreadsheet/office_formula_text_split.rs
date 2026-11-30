@@ -66,6 +66,78 @@ fn parts<'a>(
 }
 
 impl Calculation<'_> {
+    pub(super) fn sheets_split(
+        &mut self,
+        args: &[Expr],
+        pos: Coord,
+        depth: usize,
+    ) -> Option<Value> {
+        if !(2..=4).contains(&args.len()) {
+            return Some(Value::Error("#ERROR!"));
+        }
+        let mut values = Vec::with_capacity(args.len());
+        for arg in args {
+            let value = self.eval(arg, pos, depth + 1, true)?;
+            let value = self.scalar(value, pos, depth + 1)?;
+            if let Value::Error(e) | Value::LiteralError(e) = value {
+                return Some(Value::Error(e));
+            }
+            values.push(value);
+        }
+        let text = string(&values[0]);
+        let delimiter = string(&values[1]);
+        if text.is_empty() || delimiter.is_empty() {
+            return Some(Value::Error("#VALUE!"));
+        }
+        let mut flags = [true, true];
+        for ((flag, value), arg) in flags.iter_mut().zip(&values[2..]).zip(&args[2..]) {
+            // An omitted optional argument retains the Sheets default.
+            if matches!(arg, Expr::Value(Value::Blank)) {
+                continue;
+            }
+            let Some(value) = lookup::boolean(value) else {
+                return Some(Value::Error("#VALUE!"));
+            };
+            *flag = value;
+        }
+        let mut delimiters = Vec::new();
+        if flags[0] {
+            for character in delimiter.chars() {
+                self.work = self.work.checked_sub(
+                    std::mem::size_of::<String>().checked_add(character.len_utf8())?,
+                )?;
+                delimiters.push(character.to_string());
+            }
+        } else {
+            self.work = self
+                .work
+                .checked_sub(std::mem::size_of::<String>().checked_add(delimiter.len())?)?;
+            delimiters.push(delimiter.into_owned());
+        }
+        self.work = self.work.checked_sub(std::mem::size_of::<Vec<Value>>())?;
+        let mut cells = Vec::new();
+        for cell in parts(&text, &delimiters, false, &mut self.work)? {
+            if flags[1] && cell.is_empty() {
+                continue;
+            }
+            self.work = self
+                .work
+                .checked_sub(std::mem::size_of::<Value>().checked_add(cell.len())?)?;
+            // Sheets SPLIT recognizes numeric fragments; Excel TEXTSPLIT keeps
+            // them as text. Use the shared decimal parser, including exponents.
+            cells.push(
+                match super::decimal(cell.trim()).filter(|n| n.is_finite()) {
+                    Some(number) => Value::Number(number),
+                    None => Value::Text(cell.into()),
+                },
+            );
+        }
+        if cells.is_empty() {
+            return Some(Value::Error("#VALUE!"));
+        }
+        Some(Value::Matrix(vec![cells], Default::default()))
+    }
+
     pub(super) fn text_delimiters(
         &mut self,
         arg: &Expr,

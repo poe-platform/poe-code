@@ -298,6 +298,7 @@ impl Expr {
                             | "EXPAND"
                             | "TRIMRANGE"
                             | "TEXTSPLIT"
+                            | "SPLIT"
                             | "TEXTBEFORE"
                             | "TEXTAFTER"
                             | "LET"
@@ -2898,6 +2899,9 @@ impl<'a> Calculation<'a> {
         }
         if name == "TEXTSPLIT" {
             return self.text_split(args, pos, depth);
+        }
+        if name == "SPLIT" {
+            return self.sheets_split(args, pos, depth);
         }
         if matches!(name, "TEXTBEFORE" | "TEXTAFTER") {
             return self.text_boundary(name, args, pos, depth);

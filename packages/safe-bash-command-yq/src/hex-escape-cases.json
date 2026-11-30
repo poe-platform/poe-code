@@ -1,0 +1,422 @@
+[
+  {
+    "name": "braced Latin-1 match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{E9}\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "two-digit hex match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\xE9\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "two-digit boundary match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x41B\";\"g\")"
+    ],
+    "input": "\"aAB\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"AB\",\"offset\":1,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced astral captures match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?P<x>\\\\x{1F600})(\\\\x{E9})?\";\"g\")"
+    ],
+    "input": "\"aA😀é😀\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"😀é\",\"offset\":2,\"length\":6,\"captures\":[{\"string\":\"😀\",\"offset\":2,\"length\":4,\"name\":\"x\"},{\"string\":\"é\",\"offset\":6,\"length\":2}]}\n{\"string\":\"😀\",\"offset\":8,\"length\":4,\"captures\":[{\"string\":\"😀\",\"offset\":8,\"length\":4,\"name\":\"x\"},{\"string\":null,\"offset\":-1,\"length\":0}]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced astral captures capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\x{1F600})(\\\\x{E9})?\";\"g\")"
+    ],
+    "input": "\"aA😀é😀\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"😀\",\"\":\"é\"}\n{\"x\":\"😀\",\"\":null}\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced hex range match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[\\\\x{41}-\\\\x{43}]\";\"g\")"
+    ],
+    "input": "\"aABCé\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"B\",\"offset\":2,\"length\":1,\"captures\":[]}\n{\"string\":\"C\",\"offset\":3,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced hex class match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[^\\\\x{E9}]\";\"g\")"
+    ],
+    "input": "\"éAé\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"A\",\"offset\":2,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced hex repetition match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{E9}{2}\";\"g\")"
+    ],
+    "input": "\"aéé\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"éé\",\"offset\":1,\"length\":4,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced hex lowercase match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{e9}\";\"g\")"
+    ],
+    "input": "\"aé\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"é\",\"offset\":1,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced hex leading zeros match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{0000000000000000000000000041}\";\"g\")"
+    ],
+    "input": "\"aA\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced hex maximum match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{10FFFF}\";\"g\")"
+    ],
+    "input": "\"a􏿿\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"􏿿\",\"offset\":1,\"length\":4,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced escaped metacharacters match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{2E}\\\\x{2A}\";\"g\")"
+    ],
+    "input": "\"a.*\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\".*\",\"offset\":1,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced null match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{0}\";\"g\")"
+    ],
+    "input": "\"a\\u0000\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"\\u0000\",\"offset\":1,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "invalid hex \\x{} match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{}\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x{} capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\x{}\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x{E9 match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{E9\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x{E9 capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\x{E9\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x{G} match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{G}\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x{G} capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\x{G}\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x{E9z} match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{E9z}\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x{E9z} capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\x{E9z}\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x{110000} match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{110000}\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x{110000} capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\x{110000}\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x{FFFFFFFFFFFFFFFFFFFFFFFF} match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{FFFFFFFFFFFFFFFFFFFFFFFF}\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x{FFFFFFFFFFFFFFFFFFFFFFFF} capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\x{FFFFFFFFFFFFFFFFFFFFFFFF}\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x{100000041} match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x{100000041}\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x{100000041} capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\x{100000041}\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex [\\x{110000}] match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[\\\\x{110000}]\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex [\\x{110000}] capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"[\\\\x{110000}]\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex [\\x{}] match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[\\\\x{}]\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex [\\x{}] capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"[\\\\x{}]\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\x\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x4 match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\x4\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\x4 capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\x4\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\xGG match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\xGG\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hex \\xGG capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\xGG\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  }
+]

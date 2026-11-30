@@ -1666,6 +1666,7 @@ fn parse_rx_branches(
                             }
                             RxAtom::Backref(slot)
                         }
+                        'x' if yq => RxAtom::Char(mdq_escaped(nc, &chars, &mut idx)?),
                         other if mdq => RxAtom::Char(mdq_escaped(other, &chars, &mut idx)?),
                         other => RxAtom::Char(other),
                     }
@@ -1752,6 +1753,7 @@ fn parse_rx_branches(
                         'f' if strict_ere => '\x0c',
                         'v' if strict_ere => '\x0b',
                         'a' if strict_ere => '\x07',
+                        'x' if yq => mdq_escaped(esc, &chars, idx)?,
                         c => c,
                     })
                 };

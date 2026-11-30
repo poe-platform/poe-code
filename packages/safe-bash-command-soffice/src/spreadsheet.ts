@@ -122,11 +122,12 @@ export async function convertSpreadsheet(
   filename: string,
   target: "csv" | "xlsx" | "pdf",
   filterOptions: string | undefined,
-  signal: AbortSignal
+  signal: AbortSignal,
+  cellOnly = target === "csv"
 ): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   await convertSpreadsheetStream({ kind: "stream", filename, source: [bytes] },
-    { kind: "stream", sink: { async write(chunk) { chunks.push(chunk.slice()); } } }, target, filterOptions, signal);
+    { kind: "stream", sink: { async write(chunk) { chunks.push(chunk.slice()); } } }, target, filterOptions, signal, undefined, cellOnly);
   const output = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.byteLength, 0));
   let offset = 0;
   for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.byteLength; }
@@ -135,7 +136,7 @@ export async function convertSpreadsheet(
 
 /** Share import/export semantics while file callers supply ranges, sinks and backing storage. */
 export async function convertSpreadsheetStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx" | "pdf",
-  filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles): Promise<void> {
+  filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles, cellOnly = target === "csv"): Promise<void> {
   const csv = starCalcCsvOptions(filterOptions);
   const engine = createEngine({ formats: [target === "xlsx" ? odsFormat : calcOdsFormat, xlsxFormat, xlsFormat, { ...csvFormat,
       services: csvFormat.services.map(service => !service.writeStream ? service : { ...service,
@@ -152,6 +153,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
     ...(target === "csv" ? { formatting: csv.saveAsShown ? displayedCsvFormatting : standardCsvFormatting } : {}) });
   const operation = { signal, async diagnostic(diagnostic: Diagnostic) {
     if (diagnostic.code === "biff-chart-loss") throw new SsconvertError("unsupported-feature", diagnostic.message);
+    if (!cellOnly && diagnostic.code === "biff-activex-loss") throw new SsconvertError("unsupported-feature", diagnostic.message);
     if (target === "xlsx" && ["odf-conditional-loss", "xlsx-conditional-loss"].includes(diagnostic.code))
       throw new SsconvertError("unsupported-feature", diagnostic.message);
   } };

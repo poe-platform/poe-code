@@ -1009,7 +1009,7 @@ function* runSofficeSteps(
         }
         let lower = inputPath.toLowerCase();
         if (lower.endsWith(".xls")) {
-          bytes = (yield () => convertSpreadsheet(bytes!, inputPath, "xlsx", undefined, signal))!;
+          bytes = (yield () => convertSpreadsheet(bytes!, inputPath, "xlsx", undefined, signal, true))!;
           lower += "x";
         }
         if (lower.endsWith(".pdf")) {
@@ -1070,7 +1070,7 @@ function* runSofficeSteps(
       const stem = baseName.replace(/\.[^.]+$/, "");
       let lowerIn = baseName.toLowerCase();
       if (lowerIn.endsWith(".xls")) {
-        inputBytes = (yield () => convertSpreadsheet(inputBytes!, inputPath, "xlsx", undefined, signal))!;
+        inputBytes = (yield () => convertSpreadsheet(inputBytes!, inputPath, "xlsx", undefined, signal, targetExt !== "xlsx" && targetExt !== "pdf"))!;
         lowerIn += "x";
       }
       const outPath = resolvePath(cwd, outdir, `${stem}.${targetExt}`);

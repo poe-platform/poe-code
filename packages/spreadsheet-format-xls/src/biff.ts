@@ -258,6 +258,9 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
   const override = biffOverrideCodepage(encoding);
   let codepage = override ?? 1252, ver = revision(firstRecord), dateSystem: "1900" | "1904" = "1900";
   const decryptedProperties = await decryptBiffRecords(records, ver, context, streams, propertySources);
+  // Ctls stores embedded ActiveX controls; the workbook cell model cannot represent them.
+  if (streams?.has("Ctls")) await context.diagnostic?.({ code: "biff-activex-loss", severity: "warning",
+    message: "Unsupported BIFF ActiveX controls in Ctls stream cannot be preserved" });
   let calculationMode: "automatic" | "manual" = "automatic", maximum = 100, tolerance = 0.001, iterationEnabled = false;
   let automaticLabelLookup = false;
   let cellCount = 0, textBytes = 0, metadataBytes = 0, formulaWork = 0;

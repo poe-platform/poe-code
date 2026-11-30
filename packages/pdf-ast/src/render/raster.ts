@@ -868,7 +868,7 @@ const SUB_OFFSETS_4X4 = [0.125, 0.375, 0.625, 0.875] as const;
 /** Keep small paths on the sorted-crossing route and retain larger outlines in
  * at most 64 KiB of coordinates. Overflow still replays the bounded streaming
  * source. The larger cache preserves the streaming crossing/tie semantics. */
-function* cacheSmallEdgesSteps(edges: Iterable<Edge | undefined>): Generator<void, Iterable<Edge | undefined>, void> {
+function* cacheEdgesSteps(edges: Iterable<Edge | undefined>): Generator<void, Iterable<Edge | undefined>, void> {
   if (Array.isArray(edges)) return edges;
   const cached: Edge[] = [];
   let coordinates: Float64Array | undefined, count = 0;
@@ -901,9 +901,10 @@ function* cacheSmallEdgesSteps(edges: Iterable<Edge | undefined>): Generator<voi
 function* computeSubScanlineCountsSteps(edges: Iterable<Edge | undefined>, scanY: number,
   fillRule: "nonzero" | "evenodd", deltas: Float64Array, winding: Float64Array, rowCounts: Uint8Array): Generator<void, void, void> {
   const samples = winding.length;
-  if (Array.isArray(edges)) {
-    // Only the bounded small-path cache takes this route. Stable sorting keeps
-    // coincident crossings in path order, including inclusive interval ends.
+  if (Array.isArray(edges) && edges.length <= 128) {
+    // Preserve the original small-path threshold and crossing order even when
+    // larger outlines are cached. Stable sorting keeps coincident crossings
+    // in path order, including inclusive interval ends.
     const crossings: { x: number; direction: number }[] = [];
     for (const edge of edges as Edge[]) {
       if ((edge.y0 <= scanY && edge.y1 > scanY) || (edge.y1 <= scanY && edge.y0 > scanY)) {
@@ -972,7 +973,7 @@ function *fillEdgesScanline4x4Steps(
   thinStrokeWidths?: readonly [number, number],
   thinLineShape?: number
 ): Generator<void, void, void> {
-  edges = yield* cacheSmallEdgesSteps(edges);
+  edges = yield* cacheEdgesSteps(edges);
   if (thinStrokeWidths) {
     const outline = edges;
     // Cache coordinates, not the complete outline. Replaying on eviction keeps
@@ -1019,7 +1020,7 @@ function *fillEdgesScanline4x4Steps(
       positions.set(value, aligned);
       return aligned;
     }
-    edges = yield* cacheSmallEdgesSteps({ *[Symbol.iterator]() {
+    edges = yield* cacheEdgesSteps({ *[Symbol.iterator]() {
       for (const edge of outline) {
         if (!edge) { yield; continue; }
         yield {
@@ -1085,7 +1086,7 @@ function *fillMaskScanline4x4Steps(
   fillRule: "nonzero" | "evenodd" = "nonzero",
   intersect = false
 ): Generator<void, void, void> {
-  edges = yield* cacheSmallEdgesSteps(edges);
+  edges = yield* cacheEdgesSteps(edges);
   let work = 0;
   let minY = Infinity;
   let maxY = -Infinity;
@@ -1360,18 +1361,24 @@ function *renderDisplayListLayerSteps(
     if (original.kind === "glyph" && (original.value.renderMode === 3 || (!original.value.outline && !original.value.unicode.trim()))) continue;
     let operation = original.kind === "glyph" ? { kind: "path" as const, value: glyphPaint(original.value) } : original;
     let fillEdges: Iterable<Edge | undefined> | undefined;
-    if (operation.kind === "path" && operation.value.fillColor && !operation.value.strokeColor) {
+    let outlineEdges: Iterable<Edge | undefined> | undefined;
+    const strokeMode = options.thinLineMode === "shape" ? "none" : options.thinLineMode;
+    if (operation.kind === "path") {
       const path = operation.value;
-      fillEdges = yield* cacheSmallEdgesSteps(screenFillEdges(path.segments, toScreen, path.storedSegments, images));
-      if (Array.isArray(fillEdges)) {
-        // Use the actual flattened edges, not font metrics or control-point
-        // bounds. Strokes may extend outside these bounds and are not culled.
+      if (path.fillColor) fillEdges = yield* cacheEdgesSteps(screenFillEdges(path.segments, toScreen, path.storedSegments, images));
+      if (path.strokeColor) outlineEdges = yield* cacheEdgesSteps(strokeEdges(strokeContourPoints(path, displayList.height, scale, originX, originY, offsetX, offsetY, images, strokeMode)));
+      if ((!fillEdges || Array.isArray(fillEdges)) && (!outlineEdges || Array.isArray(outlineEdges))) {
+        // Cull using actual fill and stroke outlines, including caps and joins,
+        // before constructing clip masks. Oversized streaming paths stay visible.
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (const edge of fillEdges as Edge[]) {
+        for (const edges of [fillEdges, outlineEdges]) for (const edge of (edges ?? []) as Edge[]) {
           minX = Math.min(minX, edge.x0, edge.x1); minY = Math.min(minY, edge.y0, edge.y1);
           maxX = Math.max(maxX, edge.x0, edge.x1); maxY = Math.max(maxY, edge.y0, edge.y1);
         }
-        if (maxX < 0 || maxY < 0 || minX > width || minY > height) continue;
+        // Subpixel stroke alignment can round the lower edge and expand the
+        // upper edge to a full pixel. Leave room for that later adjustment.
+        const margin = outlineEdges ? 2 : 0;
+        if (maxX < -margin || maxY < -margin || minX > width + margin || minY > height + margin) continue;
       }
     }
     if (operation.kind === "group") {
@@ -1456,8 +1463,7 @@ function *renderDisplayListLayerSteps(
       }
       if (path.strokeColor) {
         const strokeAlpha = path.strokeAlpha ?? 1;
-        const strokeMode = options.thinLineMode === "shape" ? "none" : options.thinLineMode;
-        const edges = strokeEdges(strokeContourPoints(path, displayList.height, scale, originX, originY, offsetX, offsetY, images, strokeMode));
+        const edges = outlineEdges!;
         const clipScreen: [number, number, number, number] | undefined = path.clipRect
           ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
         (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, options.cairoSolidColors ? cairoColor(path.strokeColor) : path.strokeColor, strokeAlpha, "nonzero", clipScreen,

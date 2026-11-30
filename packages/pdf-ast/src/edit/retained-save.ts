@@ -43,7 +43,6 @@ export interface SaveRetainedDocumentOptions {
   readonly removeStructure?: boolean;
   readonly removeAcroform?: boolean;
   readonly removePageLabels?: boolean;
-  readonly removeAdobeExtension?: boolean;
   readonly maxObjects?: number;
   readonly maxPages?: number;
   readonly maxOutputBytes?: number;

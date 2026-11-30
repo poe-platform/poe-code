@@ -12,6 +12,7 @@ export function createPrintBlankStyles(sheet: Sheet, mergeRows: (row: number) =>
   const occupied = new Set<string>();
   for (const cell of sheet.cells) {tick(); occupied.add(`${cell.row}:${cell.column}`);}
   const regions: {range: Range; style: Readonly<Record<string, ImportedValue>>}[] = [];
+  const regionSources = [object(sheet.view?.xlsxInheritedStyles)];
   for (const record of sheet.unsupportedRecords ?? []) {
     tick();
     if (record.disposition !== "retained") continue;
@@ -28,7 +29,9 @@ export function createPrintBlankStyles(sheet: Sheet, mergeRows: (row: number) =>
       regions.push({range, style});
       continue;
     }
-    if (record.source !== "Gnumeric_XmlIO:sax" || record.kind !== "Styles") continue;
+    if (record.source === "Gnumeric_XmlIO:sax" && record.kind === "Styles") regionSources.push(data);
+  }
+  for (const data of regionSources) {
     for (const raw of Array.isArray(data?.children) ? data.children : []) {
       tick();
       const region = object(raw);

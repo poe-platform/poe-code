@@ -521,6 +521,16 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       const arrayGroups = new Map<string, FormulaGroup>();
       const shared = indexes?.shared ?? new Map<string, XlsxSharedFormula>();
       const columnStyles = columnStyleIndex(source, opc.charge);
+      const inheritedRegions: ImportedValue[] = [];
+      // Retain defaults as runs: the print consumer clips these to selected pages.
+      if (columnStyles) for (let start = 0; start < columnStyles.length;) {
+        opc.charge(1);
+        let end = start + 1;
+        while (end < columnStyles.length && columnStyles[end] === columnStyles[start]) { opc.charge(1); end++; }
+        const style = cellStyles[columnStyles[start]!]?.style?.gnumeric;
+        if (style) inheritedRegions.push(gnode("StyleRegion", { startCol: start, endCol: end - 1, startRow: 0, endRow: 1048575 }, [style]));
+        start = end;
+      }
       const rowState = indexes?.rows ?? new Map<number, AxisMetadata>();
       const allocatedRowHeights = indexes?.heights ?? new Map<number, number>();
       const dimensions: Record<string, ImportedValue> = {};
@@ -549,6 +559,10 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         for await (const row of storedRows ? storedRows.rows(section) : children(section, "row")) {
           const rowIndex = attr(row, "r") === undefined ? nextRow : integer(attr(row, "r")) - 1;
           if (rowIndex < 0 || rowIndex >= 1048576) invalid("invalid row"); nextRow = rowIndex + 1;
+          if (boolean(attr(row, "customFormat")) && attr(row, "s") !== undefined) {
+            const style = cellStyles[integer(attr(row, "s"))]?.style?.gnumeric;
+            if (style) inheritedRegions.push(gnode("StyleRegion", { startCol: 0, endCol: 16383, startRow: rowIndex, endRow: rowIndex }, [style]));
+          }
           const height = attr(row, "ht") === undefined ? undefined : number(attr(row, "ht"));
           if (++expandedRows > (context.limits.workbookNodes ?? Infinity)) limit("row metadata");
           opc.charge(1);
@@ -922,6 +936,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         merges: children(child(source, "mergeCells"), "mergeCell").map(node => range(attr(node, "ref"))), formulaGroups: [...completeSharedGroups, ...arrayGroups.values()],
         view: { ...dimensions, ...(child(source, "sheetFormatPr") ? { xlsxFormat: data(child(source, "sheetFormatPr")!) } : {}),
           ...(cellStyles[0]?.style ? { xlsxDefaultStyle: cellStyles[0].style } : {}),
+          ...(inheritedRegions.length ? { xlsxInheritedStyles: gnode("Styles", {}, inheritedRegions) } : {}),
           ...(protectedPasswordHash === undefined ? {} : { protectedPasswordHash }), ...(protectedAllow ? { protectedAllow } : {}), ...(child(source, "sheetViews") ? { xlsx: data(child(source, "sheetViews")!) } : {}),
           gnumeric: viewAttributes, ...(attr(sheetView, "zoomScale") === undefined ? {} : { zoom: number(attr(sheetView, "zoomScale")) / 100 }) },
         ...(records.length ? { unsupportedRecords: records } : {}) });

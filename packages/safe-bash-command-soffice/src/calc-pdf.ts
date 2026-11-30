@@ -188,6 +188,9 @@ export const calcPdf: Codec = {
           return cell.value.kind !== "blank" || !!cell.formula || paintedStyle(cell.style);
         }) || sheet.rows?.some(axis => { tick(); return paintedStyle(axis.style); })
           || sheet.columns?.some(axis => { tick(); return paintedStyle(axis.style); })
+          || odfChildren(sheet.view?.xlsxInheritedStyles).some(region => {
+            tick(); return odfChildren(region).some(style => { tick(); return paintedStyle({ gnumeric: style }); });
+          })
           || sheet.unsupportedRecords?.some(record => { tick(); return ["drawing", "wsDr", "Objects", "Styles"].includes(record.kind); })
           || book.names?.some(name => {
             tick();

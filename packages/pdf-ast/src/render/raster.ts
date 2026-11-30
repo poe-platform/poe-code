@@ -951,9 +951,30 @@ function *fillEdgesScanline4x4Steps(
   antialias = true,
   blendMode?: string,
   clipMask?: Uint8Array,
-  groupAlpha?: Float32Array
+  groupAlpha?: Float32Array,
+  adjustThinStroke = false
 ): Generator<void, void, void> {
   edges = yield* cacheSmallEdgesSteps(edges);
+  if (adjustThinStroke && Array.isArray(edges) && edges.length === 4 &&
+      edges.every((edge: Edge) => edge.x0 === edge.x1 || edge.y0 === edge.y1)) {
+    // Poppler aligns the edges of axis-aligned strokes to device pixels even
+    // in thin-line mode none. Retain at least one pixel when both edges round
+    // to the same coordinate; point sampling alone can miss the entire line.
+    const outline = edges as Edge[];
+    const minX = Math.min(...outline.map(edge => edge.x0)), maxX = Math.max(...outline.map(edge => edge.x0));
+    const minY = Math.min(...outline.map(edge => edge.y0)), maxY = Math.max(...outline.map(edge => edge.y0));
+    const thinX = maxX > minX && maxX - minX < 1, thinY = maxY > minY && maxY - minY < 1;
+    if (thinX || thinY) {
+      const left = Math.round(minX), right = Math.max(left + 1, Math.round(maxX));
+      const top = Math.round(minY), bottom = Math.max(top + 1, Math.round(maxY));
+      edges = outline.map(edge => ({
+        x0: thinX ? (edge.x0 === minX ? left : right) : edge.x0,
+        x1: thinX ? (edge.x1 === minX ? left : right) : edge.x1,
+        y0: thinY ? (edge.y0 === minY ? top : bottom) : edge.y0,
+        y1: thinY ? (edge.y1 === minY ? top : bottom) : edge.y1,
+      }));
+    }
+  }
   let work = 0;
   let minY = Infinity;
   let maxY = -Infinity;
@@ -1369,7 +1390,8 @@ function *renderDisplayListLayerSteps(
         const clipScreen: [number, number, number, number] | undefined = path.clipRect
           ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
         (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, options.cairoSolidColors ? cairoColor(path.strokeColor) : path.strokeColor, strokeAlpha, "nonzero", clipScreen,
-          original.kind === "glyph" ? aaTxt : aaVec, path.blendMode, clipMask, groupAlpha));
+          original.kind === "glyph" ? aaTxt : aaVec, path.blendMode, clipMask, groupAlpha,
+          original.kind === "path" && path.strokeWidth > 0 && options.thinLineMode === "none"));
       }
     } else if (operation.kind === "image") {
       const img = operation.value;

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {readFileSync} from "node:fs";
 import {RustWasmBash} from "./index.js";
-import cases from "../../safe-bash-command-sqlite3/src/sign-cases.json" with {type: "json"};
+const cases = JSON.parse(readFileSync(new URL("../../safe-bash-command-sqlite3/src/sign-cases.json", import.meta.url), "utf8"));
 
 for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite SIGN validates numeric storage and text`, async () => {
   let shell;

@@ -63,6 +63,8 @@ Use `-c` to count sequence markers in YAML indentation, including anchored lists
 use `-ojson -I0` for compact JSON.
 Boolean filters treat YAML aliases and custom-tagged values as truthy, including
 aliases to `false` or `null` and custom-tagged values assigned either scalar.
+Ordering comparisons infer custom scalar types and reject unsupported combinations
+with the left operand's tag. Equality continues to compare scalar spellings.
 `//` applies its fallback to each false or null result, preserving result order
 and duplicates. If the fallback emits nothing, the original result is retained.
 With `-e`, YAML aliases count as matches; JSON resolves aliases before checking

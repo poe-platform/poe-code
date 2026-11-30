@@ -10,6 +10,7 @@ use std::{
 
 mod aliases;
 mod contains;
+mod comparison;
 mod explode;
 mod map_values;
 mod merge;
@@ -340,33 +341,47 @@ impl Candidate {
             .saturating_add(style.null.as_ref().map_or(0, |scalar| scalar.text.len()));
     }
 
-    fn string_input(&self, text: &str, tag: &str) -> bool {
+    fn guessed_tag<'a>(&self, text: &str, tag: &'a str) -> Cow<'a, str> {
         let alias = self.style.as_ref().is_some_and(|style| style.alias.is_some());
         if tag.starts_with("!!") {
-            tag == "!!str"
+            Cow::Borrowed(tag)
         } else if !text.is_empty()
             && (alias || !matches!(&*self.value, JVal::Array(_) | JVal::Object(_)))
         {
+            use config_mutations_rust::value::Value;
             use config_mutations_rust::yaml::document::{self, Kind};
             let source: Vec<_> = text.encode_utf16().collect();
-            document::scan_yq_first(&source).is_ok_and(|syntax| {
-                let root = &syntax.nodes[syntax.root];
-                if root.kind != Kind::Scalar || root.scalar.is_some() {
-                    return false;
+            let Ok(syntax) = document::scan_yq_first(&source) else {
+                return Cow::Borrowed(tag);
+            };
+            let root = &syntax.nodes[syntax.root];
+            if let Some(tag) = &root.tag {
+                return Cow::Owned(String::from_utf16_lossy(tag).replace("tag:yaml.org,2002:", "!!"));
+            }
+            if root.kind == Kind::Scalar && !root.quoted && root.block.is_none() {
+                let text = String::from_utf16_lossy(&root.text);
+                if timestamp::is_timestamp(&text) {
+                    return Cow::Borrowed("!!timestamp");
                 }
-                if !root.quoted && root.block.is_none() && root.tag.is_none() {
-                    let text = String::from_utf16_lossy(&root.text);
-                    if text.is_empty()
-                        || custom_numeric_tag(&text).is_some_and(|tag| tag != "!!str")
-                        || timestamp::is_timestamp(&text)
-                    {
-                        return false;
-                    }
+                if let Some(tag) = custom_numeric_tag(&text) {
+                    return Cow::Borrowed(tag);
                 }
-                true
+                if text.is_empty() {
+                    return Cow::Borrowed("!!null");
+                }
+            }
+            Cow::Borrowed(match root.kind {
+                Kind::Mapping => "!!map",
+                Kind::Sequence => "!!seq",
+                _ => match &root.scalar {
+                    Some(Value::Null) => "!!null",
+                    Some(Value::Bool(_)) => "!!bool",
+                    Some(Value::Number(_)) => "!!float",
+                    _ => "!!str",
+                },
             })
         } else {
-            false
+            Cow::Borrowed(tag)
         }
     }
 
@@ -3383,13 +3398,7 @@ fn evaluate(
                             JVal::Bool(equal == (op == "=="))
                         }
                         "<" | "<=" | ">" | ">=" => {
-                            let order = super::compare_jval(l, r);
-                            JVal::Bool(match op {
-                                "<" => order.is_lt(),
-                                "<=" => order.is_le(),
-                                ">" => order.is_gt(),
-                                _ => order.is_ge(),
-                            })
+                            JVal::Bool(comparison::compare(first, second, op, vars)?)
                         }
                         _ => arithmetic(
                             first.arithmetic_value()?.as_ref(),
@@ -3604,7 +3613,7 @@ fn evaluate(
                     .checked_sub(text.len().max(1))
                     .ok_or(JqFault::Limit("maxSteps"))?,
             );
-            if !input.string_input(text, tag) {
+            if input.guessed_tag(text, tag) != "!!str" {
                 let verb = if name == "trim" {
                     "trim"
                 } else {
@@ -3693,7 +3702,7 @@ fn evaluate(
                 vars.remaining_loop_iterations.get().checked_sub(text.len().max(1))
                     .ok_or(JqFault::Limit("maxSteps"))?,
             );
-            if !input.string_input(text, tag) {
+            if input.guessed_tag(text, tag) != "!!str" {
                 let verb = if name == "sub" { "substitute" } else { "match" };
                 return Err(format!("cannot {verb} with {tag}, can only {verb} strings. Hint: Most often you'll want to use '|=' over '=' for this operation").into());
             }
@@ -3804,7 +3813,7 @@ fn evaluate(
                     vars.remaining_loop_iterations.get().checked_sub(text.len())
                         .ok_or(JqFault::Limit("maxSteps"))?,
                 );
-                let string = input.string_input(&text, tag);
+                let string = input.guessed_tag(&text, tag) == "!!str";
                 if !string {
                     return Err(format!("cannot split {tag}, can only split strings").into());
                 }

@@ -682,6 +682,30 @@ export class Evaluator {
       }
       return scalar(yaml, this.work, operator === "==" ? equal : !equal);
     }
+    if ([">", "<", ">=", "<="].includes(operator)) {
+      if (yaml.isMap(left)) throw new MikeError("maps not yet supported for comparison");
+      if (yaml.isSeq(left)) throw new MikeError("arrays not yet supported for comparison");
+      if (!yaml.isScalar(right)) throw new MikeError(`${nodeTag(right, yaml)} (${await path(secondCandidate)}) cannot be subtracted from ${nodeTag(left, yaml)}`);
+      const leftText = yaml.isAlias(left) ? left.source : scalarText(left, yaml);
+      const rightText = scalarText(right, yaml);
+      const leftTag = await this.stringTag(left, leftText);
+      const rightTag = await this.stringTag(right, rightText);
+      const orEqual = operator.endsWith("=");
+      const dateTime = nodeTag(left, yaml) === "!!timestamp" || leftTag === "!!str" && isTimestamp(leftText);
+      let first: number | bigint, second: number | bigint;
+      if (dateTime || leftTag === "!!str" && rightTag === "!!str") {
+        { const t = this.work.tick(leftText.length + rightText.length); if (t) await t; }
+        first = compareBytes(utf8Encoder.encode(leftText), utf8Encoder.encode(rightText));
+        second = 0;
+      } else if (leftTag === "!!int" && rightTag === "!!int") {
+        first = parseInteger(leftText); second = parseInteger(rightText);
+      } else if (["!!int", "!!float"].includes(leftTag) && ["!!int", "!!float"].includes(rightTag)) {
+        first = parseScalarFloat(leftText); second = parseScalarFloat(rightText);
+      } else if (leftTag === "!!null" || rightTag === "!!null") {
+        return scalar(yaml, this.work, orEqual && leftTag === rightTag);
+      } else throw new MikeError(`${nodeTag(left, yaml)} not yet supported for comparison`);
+      return scalar(yaml, this.work, operator === ">" ? first > second : operator === "<" ? first < second : operator === ">=" ? first >= second : first <= second);
+    }
     if (operator === "+" && (yaml.isCollection(left) || yaml.isCollection(right))) {
       throw new MikeError(`${nodeTag(right, yaml)} (${await path(secondCandidate)}) cannot be added to a ${nodeTag(left, yaml)} (${await path(firstCandidate)})`);
     }
@@ -732,10 +756,6 @@ export class Evaluator {
       }
       if (left.tag && !this.work.implicitTags.has(left)) result.tag = "tag:yaml.org,2002:str";
       return result;
-    }
-    if ([">", "<", ">=", "<="].includes(operator)) {
-      if (first === null || second === null) return scalar(yaml, this.work, false);
-      return scalar(yaml, this.work, operator === ">" ? first > second : operator === "<" ? first < second : operator === ">=" ? first >= second : first <= second);
     }
     if ((typeof first !== "number" && typeof first !== "bigint") || (typeof second !== "number" && typeof second !== "bigint")) {
       if (operator === "+" || operator === "-") throw new MikeError(`${nodeTag(left, yaml)} cannot be added to ${nodeTag(right, yaml)}`);
@@ -796,7 +816,7 @@ export class Evaluator {
     const yaml = this.yaml;
     const tag = nodeTag(node, yaml);
     let inferred = tag;
-    if ((yaml.isScalar(node) || yaml.isAlias(node)) && !tag.startsWith("!!")) {
+    if (text.length && (yaml.isScalar(node) || yaml.isAlias(node)) && !tag.startsWith("!!")) {
       try {
         const [document] = await decodeDocuments(text, "-", 0, "yaml", yaml, this.work, undefined, true);
         const parsed = document?.doc.contents;

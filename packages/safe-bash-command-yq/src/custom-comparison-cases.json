@@ -1,0 +1,1036 @@
+[
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". < \"zzz\""
+    ],
+    "input": "!custom abc",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". > \"aaa\""
+    ],
+    "input": "!custom abc",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". <= \"zzz\""
+    ],
+    "input": "!custom abc",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". >= \"aaa\""
+    ],
+    "input": "!custom abc",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". < \"zzz\""
+    ],
+    "input": "!custom 123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !custom not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". > \"aaa\""
+    ],
+    "input": "!custom 123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !custom not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". <= \"zzz\""
+    ],
+    "input": "!custom 123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !custom not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". >= \"aaa\""
+    ],
+    "input": "!custom 123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !custom not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". < \"zzz\""
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !custom not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". > \"aaa\""
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !custom not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". <= \"zzz\""
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !custom not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". >= \"aaa\""
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !custom not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". < \"zzz\""
+    ],
+    "input": "\"abc\"",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". > \"aaa\""
+    ],
+    "input": "\"abc\"",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". <= \"zzz\""
+    ],
+    "input": "\"abc\"",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". >= \"aaa\""
+    ],
+    "input": "\"abc\"",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". < \"zzz\""
+    ],
+    "input": "123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". > \"aaa\""
+    ],
+    "input": "123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". <= \"zzz\""
+    ],
+    "input": "123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". >= \"aaa\""
+    ],
+    "input": "123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: !left 2025-01-01\nb: !right 2026-01-01\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !left not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: !left 2025-01-01\nb: !right 2026-01-01\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !right not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: !left 2025-01-01\nb: !right 2026-01-01\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !left not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: !left 2025-01-01\nb: !right 2026-01-01\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !right not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: \"abc\"\nb: !right 2026-01-01\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!str not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: \"abc\"\nb: !right 2026-01-01\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !right not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: \"abc\"\nb: !right 2026-01-01\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!str not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: \"abc\"\nb: !right 2026-01-01\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !right not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: !left 2\nb: !right 10\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: !left 2\nb: !right 10\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: !left 2\nb: !right 10\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: !left 2\nb: !right 10\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: 2\nb: !right 10\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: 2\nb: !right 10\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: 2\nb: !right 10\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: 2\nb: !right 10\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: !left 2.5\nb: !!float 10.5\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: !left 2.5\nb: !!float 10.5\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: !left 2.5\nb: !!float 10.5\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: !left 2.5\nb: !!float 10.5\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: !left abc\nb: !right def\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: !left abc\nb: !right def\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: !left abc\nb: !right def\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: !left abc\nb: !right def\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: !left true\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !left not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: !left true\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: !left true\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !left not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: !left true\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: null\nb: !right 2\n",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: null\nb: !right 2\n",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: null\nb: !right 2\n",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: null\nb: !right 2\n",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: !left null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: !left null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: !left null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: !left null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: !!str 123\nb: !!str 456\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: !!str 123\nb: !!str 456\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: !!str 123\nb: !!str 456\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: !!str 123\nb: !!str 456\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: !!int 2\nb: !!float 10.5\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: !!int 2\nb: !!float 10.5\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: !!int 2\nb: !!float 10.5\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: !!int 2\nb: !!float 10.5\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: !!timestamp 2025-01-01\nb: !!timestamp 2026-01-01\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: !!timestamp 2025-01-01\nb: !!timestamp 2026-01-01\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: !!timestamp 2025-01-01\nb: !!timestamp 2026-01-01\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: !!timestamp 2025-01-01\nb: !!timestamp 2026-01-01\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: !left \"\"\nb: \"abc\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !left not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: !left \"\"\nb: \"abc\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!str not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: !left \"\"\nb: \"abc\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !left not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: !left \"\"\nb: \"abc\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!str not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: &x !custom 123\nb: *x\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be subtracted from !custom\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: &x !custom 123\nb: *x\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: &x !custom 123\nb: *x\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be subtracted from !custom\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: &x !custom 123\nb: *x\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: &x !custom abc\nb: *x\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be subtracted from !custom\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: &x !custom abc\nb: *x\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: &x !custom abc\nb: *x\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be subtracted from !custom\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: &x !custom abc\nb: *x\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a < .b"
+    ],
+    "input": "a: !left []\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: arrays not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b > .a"
+    ],
+    "input": "a: !left []\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: maps not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a <= .b"
+    ],
+    "input": "a: !left []\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: arrays not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b >= .a"
+    ],
+    "input": "a: !left []\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: maps not yet supported for comparison\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". == \"123\""
+    ],
+    "input": "!custom 123",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". != \"123\""
+    ],
+    "input": "!custom 123",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". == \"2025-01-01\""
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". != \"2025-01-01\""
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". == \"abc\""
+    ],
+    "input": "!custom abc",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". != \"abc\""
+    ],
+    "input": "!custom abc",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". == \"true\""
+    ],
+    "input": "!custom true",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". != \"true\""
+    ],
+    "input": "!custom true",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". == \"null\""
+    ],
+    "input": "!custom null",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". != \"null\""
+    ],
+    "input": "!custom null",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  }
+]

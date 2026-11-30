@@ -4,7 +4,7 @@ import type { FormatProvider } from "@poe-code/spreadsheet-engine/codecs/types";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { visitFormula } from "@poe-code/spreadsheet-engine/formulas/rewriting";
 import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
-import { odsFormat } from "@poe-code/spreadsheet-format-ods";
+import { calcOdsValues } from "./ods-values.js";
 
 /** Refresh local arithmetic dependencies without reinterpreting Calc function caches. */
 async function recalculateOds(book: Workbook, context: CapabilityContext): Promise<Workbook> {
@@ -57,7 +57,7 @@ async function recalculateOds(book: Workbook, context: CapabilityContext): Promi
 }
 
 /** Scalar sources stay retained; formula-bearing sources already require a workbook. */
-export const calcOdsFormat: FormatProvider = { ...odsFormat, services: odsFormat.services.map(service => service.direction !== "read" ? service : {
+export const calcOdsFormat: FormatProvider = { ...calcOdsValues, services: calcOdsValues.services.map(service => service.direction !== "read" ? service : {
   ...service,
   async read(bytes, context) { return recalculateOds(await service.read!(bytes, context), context); },
   async readSource(source, context) { return recalculateOds(await service.readSource!(source, context), context); },

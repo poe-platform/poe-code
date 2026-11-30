@@ -15,6 +15,7 @@ fn aggregate_argument_errors_survive_reopening_and_remain_catchable() {
     .into_iter()
     .map(|name| format!("{name}()"))
     .collect();
+    formulas.extend(["COUNTBLANK()".into(), "COUNTBLANK(A1,A2)".into()]);
     for name in [
         "SUMIF",
         "COUNTIF",
@@ -39,7 +40,14 @@ fn aggregate_argument_errors_survive_reopening_and_remain_catchable() {
         }
     }
     let excess = vec!["1"; 256].join(",");
-    for name in ["SUM", "COUNT", "COUNTA", "STDEV.S", "MULTINOMIAL"] {
+    for name in [
+        "SUM",
+        "COUNT",
+        "COUNTA",
+        "COUNTBLANK",
+        "STDEV.S",
+        "MULTINOMIAL",
+    ] {
         formulas.push(format!("{name}({excess})"));
     }
     formulas.push(format!("SUMIFS(A1,{})", vec!["A1,1"; 128].join(",")));

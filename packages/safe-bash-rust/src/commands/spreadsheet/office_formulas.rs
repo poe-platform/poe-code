@@ -1147,6 +1147,7 @@ where
                                         | "MAX.XLSX"
                                         | "PRODUCT.XLSX"
                                         | "COUNT.XLSX"
+                                        | "COUNTBLANK"
                                         | "COUNTA"
                                         | "AVERAGEA"
                                         | "MINA"
@@ -4778,6 +4779,8 @@ mod tests {
             ("PRODUCT()", "#VALUE!"),
             ("COUNT()", "0"),
             ("COUNTA()", "0"),
+            ("COUNTBLANK()", "Err:511"),
+            ("COUNTBLANK(A1,A2)", "Err:504"),
             ("SUMIF()", "#VALUE!"),
             ("COUNTIFS(A1,1,A1)", "#VALUE!"),
             ("AVERAGEIFS()", "#VALUE!"),

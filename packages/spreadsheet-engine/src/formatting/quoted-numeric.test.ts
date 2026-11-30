@@ -27,3 +27,14 @@ it("counts literals toward the output budget", () => {
     ...host, context: { ...context, limits: { ...context.limits, outputBytes: 8 } }
   })).toThrow("text limit exceeded");
 });
+
+for (const separator of ['" "', '"  "', '\\ ']) {
+  const spaces = separator === '"  "' ? "  " : " ";
+  it.each<[number, string]>([
+    [1.2, `1${spaces}1/5`], [-1.2, `-1${spaces}1/5`],
+    [.2, "1/5"], [2, `2${spaces}   `], [0, `0${spaces}   `]
+  ])(`retains fraction separator ${separator} for %s`, (value, expected) => {
+    expect(formatText({ kind: "number", value }, `#${separator}?/?`, host))
+      .toEqual({ kind: "string", value: expected });
+  });
+}

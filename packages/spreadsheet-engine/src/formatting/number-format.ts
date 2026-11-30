@@ -117,7 +117,7 @@ function fractionFormat(value: number, pattern: string, host: FormatHost): CellV
   if (slash !== pattern.lastIndexOf("/")) return error("#VALUE!");
   const left = pattern.slice(0, slash).trimEnd(), right = pattern.slice(slash + 1);
   const boundary = left.lastIndexOf(" "), mixed = boundary > 0;
-  const wholePattern = mixed ? left.slice(0, boundary) : "", numeratorPattern = mixed ? left.slice(boundary + 1) : left;
+  const wholePattern = mixed ? left.slice(0, boundary).trimEnd() : "", numeratorPattern = mixed ? left.slice(boundary + 1) : left;
   const denominatorPattern = right.trim(), separator = right.slice(0, right.length - right.trimStart().length);
   if (!numeratorPattern || !denominatorPattern || !Array.from(numeratorPattern + wholePattern).every(c => "0#?".includes(c))) unsupported(`TEXT fraction format ${pattern}`);
   const explicit = Array.from(denominatorPattern).some(c => c >= "1" && c <= "9");
@@ -162,7 +162,7 @@ function fractionFormat(value: number, pattern: string, host: FormatHost): CellV
   let fraction = numeratorText + pattern.slice(left.length, slash) + "/" + separator + (explicit ? denominatorPattern : digits(denominator, denominatorPattern, true)) + (alignment ? " " : "");
   const blank = mixed && numerator === 0 && !numeratorPattern.includes("0");
   if (blank) fraction = host.displayLayout ? " " : " ".repeat(fraction.length);
-  const wholeText = mixed && (whole || blank || wholePattern.includes("0")) ? digits(whole, wholePattern) + " " + leading : mixed ? "" : leading;
+  const wholeText = mixed && (whole || blank || wholePattern.includes("0")) ? digits(whole, wholePattern) + left.slice(wholePattern.length, boundary + 1) + leading : mixed ? "" : leading;
   return boundedText((value < 0 ? host.unicodeMinus ? "−" : "-" : "") + wholeText + fraction + right.slice(right.trimEnd().length), host);
 }
 
@@ -212,10 +212,10 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
   let start = 0, end = scanned.length;
   while (start < end && scanned[start]!.literal) start++;
   while (end > start && scanned[end - 1]!.literal) end--;
-  // Only strip surrounding literals: embedded literals must not become numeric
-  // syntax (for example a quoted slash or exponent marker).
+  // Literal spaces are fraction separators, but other embedded literals must
+  // not become numeric syntax (for example a quoted slash or digit).
   const core = scanned.slice(start, end);
-  if (core.every(token => !token.literal)) {
+  if (core.every(token => !token.literal || Array.from(token.text).every(c => c === " "))) {
     const formatted = fractionFormat(value, core.map(token => token.text).join(""), host);
     if (formatted) {
       if (formatted.kind !== "string") return formatted;

@@ -1591,12 +1591,14 @@ export function matchGlob(str: string, pattern: string): boolean {
 }
 
 // --- Date/Time Helpers ---
-function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number } | null {
+function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; hours: number } | null {
   let d: Date;
   let seconds: number | undefined;
+  let hours: number | undefined;
+  let endOfDay = false;
   const first = args[0];
   let modStart = 1;
-  if (first === undefined || first === null) {
+  if (first === undefined || args.some(value => value === null)) {
     return null;
   }
   if (typeof first === "string" && first.toLowerCase() === "now") {
@@ -1623,9 +1625,13 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number } 
       if (!parts) {
         return null;
       }
-      str = `${parts[1] ?? "2000-01-01"}T${parts[2]}${parts[3]?.toUpperCase() ?? "Z"}`;
+      if (!parts[3] || parts[3].toUpperCase() === "Z" || parts[3].slice(1) === "00:00") hours = Number(parts[2]!.slice(0, 2));
+      endOfDay = parts[2]!.startsWith("24:");
+      const time = endOfDay ? `00${parts[2]!.slice(2)}` : parts[2];
+      str = `${parts[1] ?? "2000-01-01"}T${time}${parts[3]?.toUpperCase() ?? "Z"}`;
     }
     d = new Date(str);
+    if (endOfDay) d.setUTCDate(d.getUTCDate() + 1);
     if (str[16] === ":" && str[19] === ".") {
       let fraction = 0;
       let scale = 1;
@@ -1659,6 +1665,7 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number } 
       continue;
     }
     seconds = undefined;
+    hours = undefined;
     if (modRaw === "start of day") {
       d.setUTCHours(0, 0, 0, 0);
       continue;
@@ -1722,7 +1729,7 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number } 
     }
     return null;
   }
-  return { date: d, seconds: seconds ?? d.getUTCSeconds() + d.getUTCMilliseconds() / 1000 };
+  return { date: d, seconds: seconds ?? d.getUTCSeconds() + d.getUTCMilliseconds() / 1000, hours: hours ?? d.getUTCHours() };
 }
 
 function pad2(n: number): string {
@@ -9397,7 +9404,7 @@ export class SqliteDatabase {
       }
       case "TIME": {
         const d = parseSqliteDateTime(args.length === 0 ? ["now"] : args);
-        return d ? formatStrftime("%H:%M:%S", d) : null;
+        return d ? `${pad2(d.hours)}${formatStrftime(":%M:%S", d)}` : null;
       }
       case "DATETIME": {
         const d = parseSqliteDateTime(args.length === 0 ? ["now"] : args);

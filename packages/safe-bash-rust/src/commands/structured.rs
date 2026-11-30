@@ -32680,9 +32680,10 @@ fn eval_sql_row_value(
         }
         return Ok("0".to_string());
     }
-    if (upper.starts_with("DATETIME(") || upper.starts_with("UNIXEPOCH(")) && s.ends_with(')') {
+    if (upper.starts_with("DATETIME(") || upper.starts_with("UNIXEPOCH(") || upper.starts_with("TIME(")) && s.ends_with(')') {
         let unixepoch = upper.starts_with("UNIXEPOCH(");
-        let start = if unixepoch { 10 } else { 9 };
+        let time = upper.starts_with("TIME(");
+        let start = if unixepoch { 10 } else if time { 5 } else { 9 };
         let args = split_top_level_comma(&s[start..s.len() - 1])
             .into_iter()
             .map(|arg| eval_sql_row_expr(arg, cols, metadata, row, tables))
@@ -32700,6 +32701,8 @@ fn eval_sql_row_value(
         return Ok(if unixepoch {
             let days = super::coreutils::days_from_civil(y.into(), m.into(), d.into());
             (days * 86400 + i64::from(hh * 3600 + mm * 60 + ss)).to_string()
+        } else if time {
+            format!("{SQL_TEXT_PREFIX}{hh:02}:{mm:02}:{ss:02}")
         } else {
             format!("{SQL_TEXT_PREFIX}{y:04}-{m:02}-{d:02} {hh:02}:{mm:02}:{ss:02}")
         });
@@ -33705,7 +33708,7 @@ fn eval_sql_group_expr(
         return Ok(sql_nullif(first, &second, &args, cols, metadata));
     }
     if let Some(open) = s.find('(')
-        && ["CONCAT", "CONCAT_WS", "HEX", "TYPEOF"].contains(&upper[..open].trim())
+        && ["CONCAT", "CONCAT_WS", "HEX", "TYPEOF", "TIME"].contains(&upper[..open].trim())
         && find_matching_paren(&s[open..]) == Some(s.len() - open - 1)
     {
         let values = split_top_level_comma(&s[open + 1..s.len() - 1])
@@ -34310,7 +34313,11 @@ fn apply_sql_datetime_modifiers(
             (time % 60) as i32,
         )
     } else {
-        let norm = base.replace('T', " ");
+        let norm = if base.as_bytes().get(2) == Some(&b':') {
+            format!("2000-01-01 {base}")
+        } else {
+            base.replace('T', " ")
+        };
         let mut parts = norm.split_whitespace();
         let date_part = parts.next()?;
         let time_part = parts.next().unwrap_or("00:00:00");

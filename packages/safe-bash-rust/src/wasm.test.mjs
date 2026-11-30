@@ -25812,3 +25812,4 @@ import "./sqlite-format-scientific.wasm.test.mjs";
 import "./sqlite-printf-radix.wasm.test.mjs";
 
 import "./sqlite-nullif.wasm.test.mjs";
+import "./sqlite-time.wasm.test.mjs";

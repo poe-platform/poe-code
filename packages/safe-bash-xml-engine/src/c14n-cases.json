@@ -1,0 +1,56 @@
+[
+  {
+    "name": "exclusive-root-unprefixed-attribute",
+    "xml": "<p:r xmlns=\"urn:d\" xmlns:p=\"urn:p\" a=\"1\"/>",
+    "mode": "exc-c14n",
+    "expected": "<p:r xmlns:p=\"urn:p\" a=\"1\"></p:r>"
+  },
+  {
+    "name": "exclusive-child-unprefixed-attribute",
+    "xml": "<p:r xmlns=\"urn:d\" xmlns:p=\"urn:p\"><p:s a=\"1\"/></p:r>",
+    "mode": "exc-c14n",
+    "expected": "<p:r xmlns:p=\"urn:p\"><p:s a=\"1\"></p:s></p:r>"
+  },
+  {
+    "name": "exclusive-no-attribute-control",
+    "xml": "<p:r xmlns=\"urn:d\" xmlns:p=\"urn:p\"/>",
+    "mode": "exc-c14n",
+    "expected": "<p:r xmlns:p=\"urn:p\"></p:r>"
+  },
+  {
+    "name": "exclusive-used-default-control",
+    "xml": "<r xmlns=\"urn:d\" a=\"1\"/>",
+    "mode": "exc-c14n",
+    "expected": "<r xmlns=\"urn:d\" a=\"1\"></r>"
+  },
+  {
+    "name": "inclusive-namespace-control",
+    "xml": "<p:r xmlns=\"urn:d\" xmlns:p=\"urn:p\" a=\"1\"/>",
+    "mode": "c14n",
+    "expected": "<p:r xmlns=\"urn:d\" xmlns:p=\"urn:p\" a=\"1\"></p:r>"
+  },
+  {
+    "name": "exclusive-prefixed-attribute-control",
+    "xml": "<p:r xmlns=\"urn:d\" xmlns:p=\"urn:p\" xmlns:q=\"urn:q\" q:a=\"1\"/>",
+    "mode": "exc-c14n",
+    "expected": "<p:r xmlns:p=\"urn:p\" xmlns:q=\"urn:q\" q:a=\"1\"></p:r>"
+  },
+  {
+    "name": "exclusive-xml-attribute-control",
+    "xml": "<p:r xmlns=\"urn:d\" xmlns:p=\"urn:p\" xml:lang=\"en\"/>",
+    "mode": "exc-c14n",
+    "expected": "<p:r xmlns:p=\"urn:p\" xml:lang=\"en\"></p:r>"
+  },
+  {
+    "name": "exclusive-default-undeclaration",
+    "xml": "<r xmlns=\"urn:d\"><s xmlns=\"\" a=\"1\"/><t a=\"2\"/></r>",
+    "mode": "exc-c14n",
+    "expected": "<r xmlns=\"urn:d\"><s xmlns=\"\" a=\"1\"></s><t a=\"2\"></t></r>"
+  },
+  {
+    "name": "exclusive-sibling-scope",
+    "xml": "<p:r xmlns=\"urn:d\" xmlns:p=\"urn:p\"><s xmlns=\"urn:s\" a=\"1\"/><p:t a=\"2\"/><u a=\"3\"/></p:r>",
+    "mode": "exc-c14n",
+    "expected": "<p:r xmlns:p=\"urn:p\"><s xmlns=\"urn:s\" a=\"1\"></s><p:t a=\"2\"></p:t><u xmlns=\"urn:d\" a=\"3\"></u></p:r>"
+  }
+]

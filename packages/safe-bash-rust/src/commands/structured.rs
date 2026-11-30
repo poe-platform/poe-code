@@ -18166,7 +18166,7 @@ fn serialize_xml_c14n(
                 "xml" => "http://www.w3.org/XML/1998/namespace",
                 prefix => scope[prefix],
             };
-            if exclusive {
+            if exclusive && !prefix.is_empty() {
                 prefixes.insert(prefix);
             }
             attrs.push((uri, local, name, value));

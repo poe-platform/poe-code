@@ -59,12 +59,13 @@ async function attributes(
   for await (const [prefix, uri] of namespaces instanceof StoredNamespaces ? namespaces.tokenReferences() : namespaces) {
     { const _p = budget.tick((typeof uri === "string" ? uri.length : 1) + (typeof prefix === "string" ? prefix.length : 1) + 1); if (_p) await _p; }
     if (typeof prefix === "number" ? await (namespaces as StoredNamespaces).equals(prefix, "xml") : prefix === "xml") continue;
+    const emptyPrefix = typeof prefix === "number" ? await (namespaces as StoredNamespaces).equals(prefix, "") : !prefix;
     if (exclusive) {
       const colon = element.name.indexOf(":");
       let used = stored ? await stored.prefixEquals(element, prefix) : prefix === (element.prefix ?? (colon < 0 ? "" : element.name.slice(0, colon)));
       for await (const attribute of source()) {
         const p = budget.tick(attribute.name.length + 1); if (p) await p;
-        if (attribute.namespace === xmlns) continue;
+        if (attribute.namespace === xmlns || emptyPrefix) continue;
         const at = attribute.name.indexOf(":");
         if (stored ? await stored.prefixEquals(attribute, prefix) : (attribute.prefix ?? (at > 0 ? attribute.name.slice(0, at) : "")) === prefix) used = true;
       }
@@ -74,7 +75,6 @@ async function attributes(
       const previous = inherited instanceof StoredNamespaces ? await inherited.lookup(prefix) : await inherited.get(prefix as string);
       if (await namespaces.equals(uri, previous ?? "")) continue;
     } else if (uri === ((await inherited.get(prefix as string)) ?? "")) continue;
-    const emptyPrefix = typeof prefix === "number" ? await (namespaces as StoredNamespaces).equals(prefix, "") : !prefix;
     const nameReference = typeof prefix === "number" && !emptyPrefix ? await (namespaces as StoredNamespaces).storeString((async function* () {
       yield "xmlns:"; yield* (namespaces as StoredNamespaces).valueParts(prefix);
     })()) : undefined;

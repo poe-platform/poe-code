@@ -7,6 +7,9 @@ pub use drawing_package::{Drawing, DrawingTextBox};
 pub use package::XlsxPackage;
 #[path = "spreadsheet/chart.rs"]
 pub mod chart;
+#[path = "spreadsheet/sparkline_render.rs"]
+mod sparkline_render;
+pub use sparkline_render::{Sparkline, SparklineGroup};
 #[path = "spreadsheet/drawings.rs"]
 pub(in crate::commands) mod drawings;
 pub use drawings::{

@@ -118,8 +118,9 @@ it("emits style warnings before worksheet warnings", async () => {
 
 it("exports unqualified odd header/footer text in native Left section", async () => {
   const { xml } = await load('<sheetData/><headerFooter><oddHeader>Header &amp;P</oddHeader><oddFooter>Footer</oddFooter></headerFooter>', {}, limits, true);
-  expect(xml).toContain('<gnm:Header Left="Header &amp;[PAGE]" Middle="" Right=""/>');
-  expect(xml).toContain('<gnm:Footer Left="Footer" Middle="" Right=""/>');
+  expect(xml).toContain('<gnm:Header Left="Header &amp;[PAGE]" Middle="" Right="">');
+  expect(xml).toContain('<gnm:Run Section="Left" Field="PAGE"/>');
+  expect(xml).toContain('<gnm:Footer Left="Footer" Middle="" Right="">');
 });
 
 // #4053: a consumer must not confuse a deleted reference with an unknown name.

@@ -81,7 +81,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  let next=steps.next();
  while(!next.done)next=steps.next(await reader.at(next.value));
  const {offset:ifd,pages}=next.value,count=await number(ifd,countSize);
- let width=0,height=0,bits=8,compression=1,photometric=2,samples=4,rows=0,predictor=1,xRes=72,yRes=72,resUnit=2,tileWidth=0,tileHeight=0,orientation=1;
+ let width=0,height=0,bits=8,compression=1,photometric=2,samples=1,rows=0,predictor=1,xRes=72,yRes=72,resUnit=2,tileWidth=0,tileHeight=0,orientation=1;
  let xPosition=0,yPosition=0;
  let hasResolution=false;
  let planar=false;

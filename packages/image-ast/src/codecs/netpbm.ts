@@ -646,7 +646,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
   let tileLength = 0;
   let tileOffsets: number[] = [];
   let tileByteCounts: number[] = [];
-  let samplesPerPixel = 4;
+  let samplesPerPixel = 1;
   let extraSample: number | undefined;
   let planar = false;
   let rowsPerStrip = 0;

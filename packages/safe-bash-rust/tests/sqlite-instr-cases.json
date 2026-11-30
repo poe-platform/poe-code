@@ -1,0 +1,488 @@
+[
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr('abc',NULL),typeof(instr('abc',NULL));",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES('abc',NULL); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(NULL,'a'),typeof(instr(NULL,'a'));",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(NULL,'a'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(NULL,''),typeof(instr(NULL,''));",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(NULL,''); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr('',NULL),typeof(instr('',NULL));",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES('',NULL); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(NULL,NULL),typeof(instr(NULL,NULL));",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(NULL,NULL); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr('abc',x'62'),typeof(instr('abc',x'62'));",
+    "stdout": "2|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES('abc',x'62'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "2|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(x'610062',x'62'),typeof(instr(x'610062',x'62'));",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(x'610062',x'62'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr('😀ab',x'62'),typeof(instr('😀ab',x'62'));",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES('😀ab',x'62'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(x'f09f98806162',x'62'),typeof(instr(x'f09f98806162',x'62'));",
+    "stdout": "6|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(x'f09f98806162',x'62'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "6|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(x'f09f98806162','b'),typeof(instr(x'f09f98806162','b'));",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(x'f09f98806162','b'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr('a'||char(0)||'b','b'),typeof(instr('a'||char(0)||'b','b'));",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES('a'||char(0)||'b','b'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr('a'||char(0)||'b',char(0)),typeof(instr('a'||char(0)||'b',char(0)));",
+    "stdout": "2|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES('a'||char(0)||'b',char(0)); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "2|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr('abc',''),typeof(instr('abc',''));",
+    "stdout": "1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES('abc',''); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(x'00ff62',x'ff'),typeof(instr(x'00ff62',x'ff'));",
+    "stdout": "2|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(x'00ff62',x'ff'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "2|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(x'00ff62',x'0062'),typeof(instr(x'00ff62',x'0062'));",
+    "stdout": "0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(x'00ff62',x'0062'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(x'',x''),typeof(instr(x'',x''));",
+    "stdout": "1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(x'',x''); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr('',x''),typeof(instr('',x''));",
+    "stdout": "1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES('',x''); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(12345,34),typeof(instr(12345,34));",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(12345,34); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(12.5,'.'),typeof(instr(12.5,'.'));",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(12.5,'.'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr('é😀abc','a'),typeof(instr('é😀abc','a'));",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES('é😀abc','a'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "3|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr('abc','z'),typeof(instr('abc','z'));",
+    "stdout": "0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES('abc','z'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr('abc','abcd'),typeof(instr('abc','abcd'));",
+    "stdout": "0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES('abc','abcd'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(char(0)||'SQL_NULL','NULL'),typeof(instr(char(0)||'SQL_NULL','NULL'));",
+    "stdout": "6|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(char(0)||'SQL_NULL','NULL'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "6|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(char(0)||'BLOB:62','62'),typeof(instr(char(0)||'BLOB:62','62'));",
+    "stdout": "7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(char(0)||'BLOB:62','62'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr('abc',x'00'),typeof(instr('abc',x'00'));",
+    "stdout": "0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES('abc',x'00'); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(x'610062',char(0)),typeof(instr(x'610062',char(0)));",
+    "stdout": "2|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(x'610062',char(0)); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "2|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT instr(x'61',x''),typeof(instr(x'61',x''));",
+    "stdout": "1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(x'61',x''); SELECT instr(a,b),typeof(instr(a,b)) FROM t;",
+    "stdout": "1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

@@ -32709,13 +32709,36 @@ fn eval_sql_row_value(
     if upper.starts_with("INSTR(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[6..s.len() - 1]);
         if args.len() >= 2 {
-            let hay = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
-            let needle = eval_sql_row_expr(args[1], cols, metadata, row, tables)?;
+            let hay = eval_sql_row_value(args[0], cols, metadata, row, tables)?;
+            let needle = eval_sql_row_value(args[1], cols, metadata, row, tables)?;
+            if hay == SQL_NULL || needle == SQL_NULL {
+                return Ok(SQL_NULL.to_string());
+            }
+            let hay_blob = sql_blob_bytes(&hay);
+            let needle_blob = sql_blob_bytes(&needle);
+            let binary = hay_blob.is_some() && needle_blob.is_some();
+            let hay = hay_blob.as_deref().unwrap_or(sql_value_text(&hay).as_bytes());
+            let needle = needle_blob
+                .as_deref()
+                .unwrap_or(sql_value_text(&needle).as_bytes());
             if needle.is_empty() {
                 return Ok("1".to_string());
             }
-            if let Some(byte_pos) = hay.find(&needle) {
-                return Ok((hay[..byte_pos].chars().count() + 1).to_string());
+            let mut offset = 0;
+            let mut position = 1;
+            while hay.len() - offset >= needle.len() {
+                if hay[offset..].starts_with(needle) {
+                    return Ok(position.to_string());
+                }
+                let first = hay[offset];
+                offset += 1;
+                // SQLite advances by UTF-8 characters unless both values are BLOBs.
+                if !binary && first >= 0xc0 {
+                    while offset < hay.len() && hay[offset] & 0xc0 == 0x80 {
+                        offset += 1;
+                    }
+                }
+                position += 1;
             }
             return Ok("0".to_string());
         }

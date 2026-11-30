@@ -59,8 +59,8 @@ for (const variant of ["original", "changed", "uncached", "stale", "smooth", "mi
     if (reference) assert.deepEqual(output, reference); reference = output;
     assert.ok(labels.includes(title));
     assert.ok(!labels.some(label => label.includes("Sheet1!")));
-    const connection = paths.find(([segments, options]) => segments.length === (blank && variant !== "zero" ? 3 : 4) && options?.stroke?.b === 196 / 255)!;
-    assert.ok(connection, "blue connected four-point series");
+    const connection = paths.find(([segments, options]) => segments.length === (blank && variant !== "zero" ? 3 : 4) && options?.stroke?.b === 213 / 255)!;
+    assert.ok(connection, "theme accent1 (#5B9BD5) connected four-point series");
     const points = connection[0].map(point => {
       assert.ok(point.kind === "move" || point.kind === "line");
       return point;
@@ -68,12 +68,12 @@ for (const variant of ["original", "changed", "uncached", "stale", "smooth", "mi
     if (blank && variant !== "zero") {
       assert.equal(points[1]!.kind, variant === "gap" ? "move" : "line");
       assert.ok(Math.abs((points[1]!.x - points[0]!.x) / (points[2]!.x - points[0]!.x) - 2 / 3) < 1e-10);
-      assert.equal(paths.filter(([, options]) => options?.fill?.b === 196 / 255).length, 3);
+      assert.equal(paths.filter(([, options]) => options?.fill?.b === 213 / 255).length, 3);
       continue;
     }
     assert.ok(Math.abs((points[1]!.x - points[0]!.x) / (points[3]!.x - points[0]!.x) - 1 / 3) < 1e-10);
     assert.ok(Math.abs((points[2]!.y - points[1]!.y) / (points[0]!.y - points[1]!.y) - (variant === "zero" ? 3.4 / 7.2 : (changed ? 3 : 1.5) / 5.3)) < 1e-10);
-    assert.equal(paths.filter(([, options]) => options?.fill?.b === 196 / 255).length, 4, "four circle markers");
+    assert.equal(paths.filter(([, options]) => options?.fill?.b === 213 / 255).length, 4, "four circle markers");
   }
 });
 

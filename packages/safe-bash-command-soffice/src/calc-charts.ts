@@ -1,3 +1,4 @@
+import { chartColor } from "./calc-chart-color.js";
 import { calcRegression } from "./calc-regression.js";
 import { createFormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
@@ -181,7 +182,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const points = children(series).filter(value => odfObject(value)?.name === (odf ? "data-point" : "dPt"));
     const colors = (cartesian ? data : numbers).map((_, index) => {
       const point = cartesian ? data[index]!.series : odf ? points[index] : points.find(point => Number(attributes(child(point, "idx")).val) === index);
-      const hex = odf ? attributes(child(styles.get(attributes(point)["style-name"]), "graphic-properties"))[line ? "stroke-color" : "fill-color"] : attributes(descendants(point, "srgbClr")[0]).val;
+      const hex = odf ? attributes(child(styles.get(attributes(point)["style-name"]), "graphic-properties"))[line ? "stroke-color" : "fill-color"] : chartColor(child(line || scatter ? child(child(point, "spPr"), "ln") : child(point, "spPr"), "solidFill"), book, tick);
       const color = (hex ?? palette[index % palette.length]!).split("#").join("");
       return { r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255 };
     });

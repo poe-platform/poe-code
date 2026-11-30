@@ -176,3 +176,75 @@ fn indirect_r1c1_whole_rows_save_correct_formula_caches() {
         assert_eq!(restored.display(1, row, 1, LIMIT).unwrap(), expected);
     }
 }
+
+#[test]
+fn indirect_r1c1_rejects_offsets_beyond_worksheet_edges() {
+    let mut book = Spreadsheet::new();
+    for reference in [
+        "R[-1048576]C", "R[1048576]C", "RC[-16384]", "RC[16384]",
+        "R[-2]C", "RC[-2]", "R[1048575]C", "RC[16383]",
+        "R[-1048576]", "C[16384]", "R1C1:R[1048576]C1",
+        "R[-2147483648]C", "RC[2147483648]", "R1048577C1", "R1C16385",
+    ] {
+        let formula = format!("=INDIRECT(\"{reference}\",FALSE)");
+        book.edit(&[(0, 1, 1, &formula)], LIMIT).unwrap();
+        assert_eq!(book.display(0, 1, 1, LIMIT).unwrap(), "#REF!", "{formula}");
+    }
+}
+
+#[test]
+fn indirect_r1c1_edges_recalculate_and_survive_roundtrips() {
+    let mut book = Spreadsheet::new();
+    book.edit(&[
+        (0, 0, 0, "42"),
+        (0, 1_048_575, 16_383, "99"),
+        (0, 0, 3, "R1C1"),
+        (0, 1, 1, "=INDIRECT(D1,FALSE)"),
+        (0, 2, 1, "=IFERROR(INDIRECT(D1,FALSE),\"Invalid reference\")"),
+        (0, 3, 1, "=ISREF(INDIRECT(D1,FALSE))"),
+        (0, 10, 1, "=TYPE(INDIRECT(D1,FALSE))"),
+        (0, 11, 1, "=IFNA(INDIRECT(D1,FALSE),0)"),
+        (0, 12, 1, "=ERROR.TYPE(INDIRECT(D1,FALSE))"),
+        (0, 4, 1, "=INDIRECT(\"R1048576C16384\",FALSE)"),
+        (0, 5, 1, "=SUM(INDIRECT(\"R[1048570]\",FALSE))"),
+        (0, 6, 1, "=SUM(INDIRECT(\"C[16382]\",FALSE))"),
+        (0, 8, 1, "=INDIRECT({\"R1C1\",\"RC[16384]\"},FALSE)"),
+    ], LIMIT).unwrap();
+    for mut copy in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        for (row, column, expected) in [
+            (1, 1, "42"), (2, 1, "42"), (3, 1, "TRUE"),
+            (4, 1, "99"), (5, 1, "99"), (6, 1, "99"),
+            (8, 1, "42"), (8, 2, "#REF!"),
+        ] {
+            assert_eq!(copy.display(0, row, column, LIMIT).unwrap(), expected);
+        }
+        let before = copy.to_json();
+        assert!(copy.edit(&[(0, 0, 3, "RC[16384]")], 1).is_err());
+        assert_eq!(copy.to_json(), before);
+        copy.edit(&[(0, 0, 3, "RC[16384]")], LIMIT).unwrap();
+        for (row, expected) in [(1, "#REF!"), (2, "Invalid reference"), (3, "FALSE"), (10, "16"), (11, "#REF!"), (12, "4")] {
+            assert_eq!(copy.display(0, row, 1, LIMIT).unwrap(), expected);
+        }
+        copy.edit(&[(0, 0, 3, "R1C1"), (0, 0, 0, "73")], LIMIT).unwrap();
+        assert_eq!(copy.display(0, 1, 1, LIMIT).unwrap(), "73");
+        assert_eq!(copy.display(0, 3, 1, LIMIT).unwrap(), "TRUE");
+    }
+}
+
+#[test]
+fn indirect_upstream_excel_offsets_do_not_wrap() {
+    let book = Spreadsheet::import_xlsx(include_bytes!("fixtures/indirect.xlsx"), LIMIT).unwrap();
+    for copy in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        for (row, column) in [(6, 7), (7, 7), (11, 9)] {
+            assert_eq!(copy.display(3, row, column, LIMIT).unwrap(), "#REF!");
+        }
+    }
+}

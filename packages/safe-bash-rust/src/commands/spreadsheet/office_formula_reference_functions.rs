@@ -747,7 +747,13 @@ impl Calculation<'_> {
         match expression {
             Expr::Ref(a) => Some(match self.range(a, a, pos, None) {
                 Value::Range(coord, _) => Value::Single(coord),
-                Value::Error("#REF!") | Value::InvalidRange(..) => Value::InvalidReference,
+                Value::Error("#REF!") | Value::InvalidRange(..) => {
+                    if self.dynamic.is_some() {
+                        Value::Error("#REF!")
+                    } else {
+                        Value::InvalidReference
+                    }
+                }
                 value => value,
             }),
             Expr::Range(a, b) => Some(self.range(a, b, pos, None)),

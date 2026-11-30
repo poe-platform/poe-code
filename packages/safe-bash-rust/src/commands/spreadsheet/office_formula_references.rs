@@ -221,7 +221,9 @@ where
         };
         Some(Reference {
             unknown_name: !self.editor && !self.odf && !sheet.relative && sheet.value < 0,
-            wrap: !self.xlsx,
+            // Excel/Sheets INDIRECT rejects relative R1C1 addresses outside
+            // the worksheet instead of wrapping them to another cell.
+            wrap: !self.xlsx && !(self.editor && self.r1c1),
             sheet,
             row,
             column,

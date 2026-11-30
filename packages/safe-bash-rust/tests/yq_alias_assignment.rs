@@ -87,7 +87,7 @@ fn alias_updates_obey_work_and_expanded_memory_limits() {
         ),
         (
             ShellLimits {
-                max_memory_bytes: 32768,
+                max_memory_bytes: 65536,
                 ..Default::default()
             },
             "maxMemoryBytes",

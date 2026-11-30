@@ -1,9 +1,11 @@
 const tags: Readonly<Record<number, string>> = {
+  258: "BitsPerSample",
   270: "ImageDescription", 271: "Make", 272: "Model", 274: "Orientation",
   282: "XResolution", 283: "YResolution", 296: "ResolutionUnit", 305: "Software",
-  306: "DateTime", 315: "Artist", 531: "YCbCrPositioning", 33432: "Copyright",
+  306: "DateTime", 315: "Artist", 514: "JPEGInterchangeFormatLength", 531: "YCbCrPositioning", 33432: "Copyright",
   33434: "ExposureTime", 33437: "FNumber", 34665: "ExifOffset",
   34850: "ExposureProgram", 34855: "PhotographicSensitivity", 34853: "GPSInfo",
+  34856: "OECF", 34867: "ISOSpeed",
   36864: "ExifVersion", 36867: "DateTimeOriginal", 36868: "DateTimeDigitized",
   37121: "ComponentsConfiguration", 37122: "CompressedBitsPerPixel",
   37377: "ShutterSpeedValue", 37378: "ApertureValue", 37379: "BrightnessValue",
@@ -56,7 +58,9 @@ export function readExifTextProperties(profile: Uint8Array): Record<string, stri
       if (type === 2 || type === 7 || tag === 0 && gps) {
         const bytes = profile.subarray(offset, offset + length);
         const end = type === 2 || type === 7 ? bytes.indexOf(0) : -1;
-        value = Array.from(end < 0 ? bytes : bytes.subarray(0, end), byte => byte >= 32 && byte < 127 ? String.fromCharCode(byte) : ".").join("");
+        const text = end < 0 ? bytes : bytes.subarray(0, end);
+        value = !gps && tag === 34856 ? new TextDecoder().decode(text)
+          : Array.from(text, byte => byte >= 32 && byte < 127 ? String.fromCharCode(byte) : ".").join("");
       } else {
         const values: string[] = [];
         for (let item = 0; item < count; item++) {
@@ -74,7 +78,7 @@ export function readExifTextProperties(profile: Uint8Array): Record<string, stri
             case 12: values.push(String(view.getFloat64(at, little))); break;
           }
         }
-        value = values.join(",");
+        value = values.join(!gps && tag === 258 ? ", " : ",");
       }
       properties[`exif:${name}`] = value;
     }

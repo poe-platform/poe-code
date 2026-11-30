@@ -35,6 +35,14 @@ function compatibleRowArgument(node: FormulaNode): boolean {
   return node.kind === "call" && node.name === "INDIRECT" && node.args.every(compatibleRowArgument);
 }
 
+/** Standard Sunday/Monday WEEKNUM modes agree; other modes differ in Calc. */
+function compatibleWeeknum(node: FormulaNode): boolean {
+  if (node.kind !== "call" || node.name !== "WEEKNUM" || node.args.length < 1 || node.args.length > 2
+    || !compatibleArithmetic(node.args[0]!)) return false;
+  const mode = node.args[1];
+  return !mode || mode.kind === "literal" && mode.value.kind === "number" && [1, 2].includes(mode.value.value);
+}
+
 export const calcFormulas: NonNullable<EngineConfig["formulas"]> = {
   async recalculate(book, context) {
     const preserved = new Map<string, Map<string, Cell>>();
@@ -48,7 +56,8 @@ export const calcFormulas: NonNullable<EngineConfig["formulas"]> = {
           maximumDepth: context.limits.formulaDepth });
         if (parsed.ok) {
           const root = parsed.document.root;
-          if (compatibleArithmetic(root) || root.kind === "call" && root.name === "ROW" && root.args.every(compatibleRowArgument))
+          if (compatibleArithmetic(root) || compatibleWeeknum(root)
+            || root.kind === "call" && root.name === "ROW" && root.args.every(compatibleRowArgument))
             return { ...cell, formulaDirty: true };
         }
         // Keep dialect-sensitive caches as values during calculation so dirty
@@ -138,6 +147,7 @@ export async function convertSpreadsheet(
 export async function convertSpreadsheetStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx" | "pdf",
   filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles, cellOnly = target === "csv"): Promise<void> {
   const csv = starCalcCsvOptions(filterOptions);
+  const xlsInput = "filename" in input && !!input.filename?.toLowerCase().endsWith(".xls");
   const engine = createEngine({ formats: [target === "xlsx" ? odsFormat : calcOdsFormat, xlsxFormat, xlsFormat, { ...csvFormat,
       services: csvFormat.services.map(service => !service.writeStream ? service : { ...service,
         async *writeStream(book, options, context, selection) {
@@ -162,8 +172,8 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
     const quotedOption = (value: string) => "'" + value.split("\\").join("\\\\").split("'").join("\\'") + "'";
     const encoder = starCalcCsvEncoder(csv.charset), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const transcodeCsv = target === "csv" && ["1", "12", "65535"].includes(csv.charset);
-    await (target === "pdf" ? engine.convert : engine.transcode)({ input,
-      ...("filename" in input && input.filename?.toLowerCase().endsWith(".xls") ? { importType: "Gnumeric_Excel:excel" } : {}),
+    await (target === "pdf" || target === "xlsx" && xlsInput ? engine.convert : engine.transcode)({ input,
+      ...(xlsInput ? { importType: "Gnumeric_Excel:excel" } : {}),
       destination: transcodeCsv ? { kind: "stream", sink: {
       async write(bytes) { await destination.sink.write(encoder.encode(decoder.decode(bytes, { stream: true }))); }
     } } : destination,

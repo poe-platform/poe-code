@@ -458,11 +458,14 @@ impl Candidate {
             key_node: None,
             key_parsed: self.parsed_children || matches!(&*self.value, JVal::Object(_)),
             key: None,
-            key_quote: self
-                .style
-                .as_ref()
-                .and_then(|style| style.children.get(key))
-                .and_then(|style| style.key_quote.get()),
+            key_quote: if matches!(&*self.value, JVal::Object(_)) {
+                self.style
+                    .as_ref()
+                    .and_then(|style| style.children.get(key))
+                    .and_then(|style| style.key_quote.get())
+            } else {
+                None
+            },
             style: self
                 .style
                 .as_ref()

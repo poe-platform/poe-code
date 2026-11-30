@@ -33182,10 +33182,23 @@ fn eval_sql_row_value(
         let args = split_top_level_comma(&s[5..s.len() - 1]);
         let mut bytes = Vec::new();
         for a in args {
-            let cp = eval_sql_row_expr(a, cols, metadata, row, tables)?
-                .trim()
-                .parse::<f64>()
-                .unwrap_or(0.0) as i64;
+            let value = eval_sql_row_value(a, cols, metadata, row, tables)?;
+            let cp = if let Ok(number) = value.parse::<f64>() {
+                number as i64
+            } else {
+                let bytes = sql_blob_bytes(&value);
+                let text = bytes.as_ref().map_or_else(
+                    || std::borrow::Cow::Borrowed(sql_value_text(&value)),
+                    |bytes| String::from_utf8_lossy(bytes),
+                );
+                let text = text.trim_start_matches([' ', '\t', '\n', '\u{b}', '\u{c}', '\r']);
+                let negative = text.starts_with('-');
+                let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+                let magnitude = digits.bytes().take_while(u8::is_ascii_digit).fold(0i64, |n, b| {
+                    n.saturating_mul(10).saturating_sub(i64::from(b - b'0'))
+                });
+                if negative { magnitude } else { magnitude.saturating_neg() }
+            };
             // SQLite accepts surrogate code points and stores their raw UTF-8 bytes as TEXT.
             if (0xd800..=0xdfff).contains(&cp) {
                 bytes.extend_from_slice(&[
@@ -50414,6 +50427,29 @@ mod tests {
                 assert_eq!(result.stderr, message);
                 assert_eq!(fs.read_file("/result").unwrap(), b"existing output");
             }
+        }
+    }
+
+    #[test]
+    fn sqlite_char_coercion_native_semantics() {
+        let data = parse_json_stream(include_str!(
+            "../../../safe-bash-command-sqlite3/src/char-coercion-cases.json"
+        ))
+        .unwrap();
+        let JVal::Array(cases) = &data[0] else {
+            panic!("fixture cases")
+        };
+        for item in cases {
+            let JVal::Object(fields) = item else {
+                panic!("fixture fields")
+            };
+            let text = |key: &str| match &fields.iter().find(|(name, _)| name == key).unwrap().1 {
+                JVal::Str(value) => value.as_str(),
+                _ => panic!("fixture string"),
+            };
+            let result = cmd_sqlite3(&args(&[":memory:"]), text("input"), "/", &MemoryVfs::new());
+            assert_eq!(result.exit_code, 0, "{}: {}", text("name"), result.stderr);
+            assert_eq!(result.stdout, text("stdout"), "{}", text("name"));
         }
     }
 

@@ -1,0 +1,237 @@
+[
+  {
+    "name": "direct '65e1'",
+    "input": "SELECT typeof(char('65e1')),hex(char('65e1'));\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "column '65e1'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('65e1'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "direct 65e1",
+    "input": "SELECT typeof(char(65e1)),hex(char(65e1));\n",
+    "stdout": "text|CA8A\n"
+  },
+  {
+    "name": "column 65e1",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (65e1); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|CA8A\n"
+  },
+  {
+    "name": "direct x'3635'",
+    "input": "SELECT typeof(char(x'3635')),hex(char(x'3635'));\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "column x'3635'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (x'3635'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "direct '.65e2'",
+    "input": "SELECT typeof(char('.65e2')),hex(char('.65e2'));\n",
+    "stdout": "text|00\n"
+  },
+  {
+    "name": "column '.65e2'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('.65e2'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|00\n"
+  },
+  {
+    "name": "direct '65suffix'",
+    "input": "SELECT typeof(char('65suffix')),hex(char('65suffix'));\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "column '65suffix'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('65suffix'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "direct x'3635003132'",
+    "input": "SELECT typeof(char(x'3635003132')),hex(char(x'3635003132'));\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "column x'3635003132'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (x'3635003132'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "direct NULL",
+    "input": "SELECT typeof(char(NULL)),hex(char(NULL));\n",
+    "stdout": "text|00\n"
+  },
+  {
+    "name": "column NULL",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (NULL); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|00\n"
+  },
+  {
+    "name": "direct 'nonnumeric'",
+    "input": "SELECT typeof(char('nonnumeric')),hex(char('nonnumeric'));\n",
+    "stdout": "text|00\n"
+  },
+  {
+    "name": "column 'nonnumeric'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('nonnumeric'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|00\n"
+  },
+  {
+    "name": "direct '65.9'",
+    "input": "SELECT typeof(char('65.9')),hex(char('65.9'));\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "column '65.9'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('65.9'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "direct ' +65suffix'",
+    "input": "SELECT typeof(char(' +65suffix')),hex(char(' +65suffix'));\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "column ' +65suffix'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (' +65suffix'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "direct '-0.5'",
+    "input": "SELECT typeof(char('-0.5')),hex(char('-0.5'));\n",
+    "stdout": "text|00\n"
+  },
+  {
+    "name": "column '-0.5'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('-0.5'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|00\n"
+  },
+  {
+    "name": "direct 65.9",
+    "input": "SELECT typeof(char(65.9)),hex(char(65.9));\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "column 65.9",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (65.9); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "direct char(160)||'65'",
+    "input": "SELECT typeof(char(char(160)||'65')),hex(char(char(160)||'65'));\n",
+    "stdout": "text|00\n"
+  },
+  {
+    "name": "column char(160)||'65'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (char(160)||'65'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|00\n"
+  },
+  {
+    "name": "direct char(8195)||'65'",
+    "input": "SELECT typeof(char(char(8195)||'65')),hex(char(char(8195)||'65'));\n",
+    "stdout": "text|00\n"
+  },
+  {
+    "name": "column char(8195)||'65'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (char(8195)||'65'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|00\n"
+  },
+  {
+    "name": "direct char(9,10,11,12,13,32)||'65'",
+    "input": "SELECT typeof(char(char(9,10,11,12,13,32)||'65')),hex(char(char(9,10,11,12,13,32)||'65'));\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "column char(9,10,11,12,13,32)||'65'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (char(9,10,11,12,13,32)||'65'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|41\n"
+  },
+  {
+    "name": "direct -1",
+    "input": "SELECT typeof(char(-1)),hex(char(-1));\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "column -1",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (-1); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "direct 1114111",
+    "input": "SELECT typeof(char(1114111)),hex(char(1114111));\n",
+    "stdout": "text|F48FBFBF\n"
+  },
+  {
+    "name": "column 1114111",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (1114111); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|F48FBFBF\n"
+  },
+  {
+    "name": "direct 1114112",
+    "input": "SELECT typeof(char(1114112)),hex(char(1114112));\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "column 1114112",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (1114112); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "direct 4294967361",
+    "input": "SELECT typeof(char(4294967361)),hex(char(4294967361));\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "column 4294967361",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (4294967361); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "direct '9223372036854775808'",
+    "input": "SELECT typeof(char('9223372036854775808')),hex(char('9223372036854775808'));\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "column '9223372036854775808'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('9223372036854775808'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "direct '-9223372036854775809'",
+    "input": "SELECT typeof(char('-9223372036854775809')),hex(char('-9223372036854775809'));\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "column '-9223372036854775809'",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES ('-9223372036854775809'); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "direct 1e100",
+    "input": "SELECT typeof(char(1e100)),hex(char(1e100));\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "column 1e100",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (1e100); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "direct -1e100",
+    "input": "SELECT typeof(char(-1e100)),hex(char(-1e100));\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "column -1e100",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES (-1e100); SELECT typeof(char(v)),hex(char(v)) FROM t;\n",
+    "stdout": "text|EFBFBD\n"
+  },
+  {
+    "name": "mixed arguments",
+    "input": "SELECT typeof(char('65e1',65e1,x'3635',NULL,'65suffix')),hex(char('65e1',65e1,x'3635',NULL,'65suffix'));\n",
+    "stdout": "text|41CA8A410041\n"
+  }
+]

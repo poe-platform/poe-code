@@ -1367,7 +1367,10 @@ function integerPrefix(value: SqlValue): bigint {
     if (number <= Number(INT64_MIN)) return INT64_MIN;
     return Number.isFinite(number) ? BigInt(number) : 0n;
   }
-  const text = toSqlString(value).trimStart();
+  let text = toSqlString(value);
+  let offset = 0;
+  while (offset < text.length && " \t\n\v\f\r".includes(text[offset]!)) offset += 1;
+  text = text.slice(offset);
   let end = text[0] === "+" || text[0] === "-" ? 1 : 0;
   const start = end;
   while (end < text.length && "0123456789".includes(text[end]!)) end += 1;
@@ -9076,7 +9079,7 @@ export class SqliteDatabase {
       case "CHAR":
         return args
           .map((x) => {
-            const codePoint = Math.trunc(toSqlNumber(x));
+            const codePoint = Number(integerPrefix(x));
             // SQLite encodes surrogate code points as three raw TEXT bytes.
             if (codePoint >= 0xd800 && codePoint <= 0xdfff) {
               return decodeSqlText(Uint8Array.of(0xe0 | (codePoint >> 12), 0x80 | ((codePoint >> 6) & 0x3f), 0x80 | (codePoint & 0x3f)));

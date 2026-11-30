@@ -1093,6 +1093,7 @@ where
             let fixed = match name {
                 "NORMSDIST" | "NORMSINV" | "GAMMA" | "GAMMALN" | "GAMMALN.PRECISE" | "INT"
                 | "LEN" | "TRIM" | "FORMULA" | "RAND" | "NOT" | "TODAY" | "NOW" | "FACT" | "PI"
+                | "ABS" | "SQRT" | "PHI" | "GAUSS"
                     if self.editor =>
                 {
                     None
@@ -2917,9 +2918,11 @@ impl<'a> Calculation<'a> {
         if basis_function && name.starts_with("BIT") && args.len() != 2 {
             return Some(Value::Error("#ERROR!"));
         }
+        let rounding = matches!(name, "ROUND" | "ROUNDUP" | "ROUNDDOWN" | "TRUNC");
         if self.dynamic.is_some()
-            && (name == "INT" && args.len() != 1
-                || name == "TRUNC" && !(1..=2).contains(&args.len()))
+            && (matches!(name, "ABS" | "SQRT" | "INT" | "PHI" | "GAUSS") && args.len() != 1
+                || name == "MOD" && args.len() != 2
+                || rounding && !(1..=2).contains(&args.len()))
         {
             return Some(Value::Error("#ERROR!"));
         }
@@ -2934,7 +2937,6 @@ impl<'a> Calculation<'a> {
                 return Some(Value::Error("#N/A"));
             }
         }
-        let rounding = matches!(name, "ROUND" | "ROUNDUP" | "ROUNDDOWN" | "TRUNC");
         let formatted_decimals_omitted = matches!(name, "FIXED" | "DOLLAR")
             && (args.len() < 2 || matches!(args[1], Expr::Value(Value::Blank)));
         let string_function = matches!(name, "LEN" | "LEFT" | "RIGHT" | "MID");
@@ -4657,6 +4659,24 @@ mod tests {
         let book = Workbook::default();
         let sheets = vec!["Sheet1".to_owned()];
         for (formula, native) in [
+            ("ABS()", "Err:511"),
+            ("ABS(1,2)", "Err:508"),
+            ("SQRT()", "Err:511"),
+            ("SQRT(4,4)", "Err:508"),
+            ("MOD()", "Err:511"),
+            ("MOD(5,2,1)", "Err:504"),
+            ("ROUND()", "Err:511"),
+            ("ROUND(1.234,1,2)", "Err:504"),
+            ("ROUNDUP()", "Err:511"),
+            ("ROUNDUP(1.234,1,2)", "Err:504"),
+            ("ROUNDDOWN()", "Err:511"),
+            ("ROUNDDOWN(1.234,1,2)", "Err:504"),
+            ("TRUNC()", "Err:511"),
+            ("TRUNC(1.234,1,2)", "Err:504"),
+            ("_xlfn.PHI()", "Err:511"),
+            ("_xlfn.PHI(0,1)", "Err:508"),
+            ("_xlfn.GAUSS()", "Err:511"),
+            ("_xlfn.GAUSS(0,1)", "Err:508"),
             ("DEGREES()", "Err:511"),
             ("RADIANS(180,2)", "Err:504"),
             ("FLOOR(1)", "Err:511"),

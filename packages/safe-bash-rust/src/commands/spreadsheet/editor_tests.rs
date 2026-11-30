@@ -7,6 +7,27 @@ use crate::commands::spreadsheet::Spreadsheet;
 #[test]
 fn math_argument_errors_are_catchable_after_json_and_excel_reopening() {
     let formulas = [
+        "ABS()",
+        "ABS(1,2)",
+        "SQRT()",
+        "SQRT(4,4)",
+        "MOD()",
+        "MOD(5)",
+        "MOD(5,2,1)",
+        "ROUND()",
+        "ROUND(1.234,1,2)",
+        "ROUNDUP()",
+        "ROUNDUP(1.234,1,2)",
+        "ROUNDDOWN()",
+        "ROUNDDOWN(1.234,1,2)",
+        "TRUNC()",
+        "TRUNC(1.234,1,2)",
+        "PHI()",
+        "PHI(0,1)",
+        "GAUSS()",
+        "GAUSS(0,1)",
+        "SQRT(1/0,4)",
+        "ROUND(1/0,1,2)",
         "DEGREES()",
         "RADIANS(180,2)",
         "PI(1)",
@@ -99,6 +120,56 @@ fn math_argument_errors_are_catchable_after_json_and_excel_reopening() {
             .edit(&[(0, 0, 0, "=DEGREES(PI())")], 10_000_000)
             .unwrap();
         assert_eq!(restored.display(0, 0, 0, 100_000).unwrap(), "180");
+    }
+}
+
+// Google Sheets documents places as optional, defaulting to zero:
+// https://support.google.com/docs/answer/3093440 (ROUND), 3093443
+// (ROUNDUP), 3093442 (ROUNDDOWN). Keep that dialect on Excel reopening.
+#[test]
+fn numeric_functions_keep_optional_precision_and_domain_errors() {
+    let cases = [
+        ("=ROUND(1.234)", "1"),
+        ("=ROUNDUP(1.234)", "2"),
+        ("=ROUNDDOWN(1.234)", "1"),
+        ("=TRUNC(-1.234)", "-1"),
+        ("=ROUND(1.234,)", "1"),
+        ("=ROUND(1.234,1)", "1.2"),
+        ("=ROUNDUP(1.234,1)", "1.3"),
+        ("=ROUNDDOWN(1.234,1)", "1.2"),
+        ("=ABS(-5)", "5"),
+        ("=SQRT(4)", "2"),
+        ("=SQRT(-1)", "#NUM!"),
+        ("=MOD(5,2)", "1"),
+        ("=MOD(5,0)", "#DIV/0!"),
+        ("=GAUSS(0)", "0"),
+        ("=ROUND(PHI(0),4)", "0.3989"),
+        ("=SQRT(1/0)", "#DIV/0!"),
+        ("=IFERROR(SQRT(-1),42)", "42"),
+        ("=IFNA(SQRT(),42)", "#ERROR!"),
+    ];
+    let edits: Vec<_> = cases
+        .iter()
+        .enumerate()
+        .map(|(row, (formula, _))| (0, row, 0, *formula))
+        .collect();
+    let mut book = Spreadsheet::new();
+    book.edit(&edits, 10_000_000).unwrap();
+    for mut restored in [
+        Spreadsheet::from_json(&book.to_json(), 10_000_000).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(10_000_000).unwrap(), 10_000_000).unwrap(),
+        book,
+    ] {
+        restored
+            .edit(&[(0, 0, 5, "Recalculate")], 10_000_000)
+            .unwrap();
+        for (row, (formula, expected)) in cases.iter().enumerate() {
+            assert_eq!(
+                restored.display(0, row, 0, 100_000).unwrap(),
+                *expected,
+                "{formula}"
+            );
+        }
     }
 }
 

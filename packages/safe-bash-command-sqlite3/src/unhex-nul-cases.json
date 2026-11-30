@@ -1,0 +1,47 @@
+[
+  {
+    "name": "unhex('61'||char(0)||'62')",
+    "input": "SELECT typeof(unhex('61'||char(0)||'62')),hex(unhex('61'||char(0)||'62'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('61'||char(0)||'62'));\nSELECT typeof(value),hex(value) FROM operands;\n",
+    "stdout": "blob|61\nblob|61\n"
+  },
+  {
+    "name": "unhex('61'||char(0)||'62',char(0))",
+    "input": "SELECT typeof(unhex('61'||char(0)||'62',char(0))),hex(unhex('61'||char(0)||'62',char(0)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('61'||char(0)||'62',char(0)));\nSELECT typeof(value),hex(value) FROM operands;\n",
+    "stdout": "blob|61\nblob|61\n"
+  },
+  {
+    "name": "unhex(x'3631003632')",
+    "input": "SELECT typeof(unhex(x'3631003632')),hex(unhex(x'3631003632'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex(x'3631003632'));\nSELECT typeof(value),hex(value) FROM operands;\n",
+    "stdout": "blob|61\nblob|61\n"
+  },
+  {
+    "name": "unhex(char(0)||'61')",
+    "input": "SELECT typeof(unhex(char(0)||'61')),hex(unhex(char(0)||'61'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex(char(0)||'61'));\nSELECT typeof(value),hex(value) FROM operands;\n",
+    "stdout": "blob|\nblob|\n"
+  },
+  {
+    "name": "unhex('6'||char(0)||'1')",
+    "input": "SELECT typeof(unhex('6'||char(0)||'1')),hex(unhex('6'||char(0)||'1'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('6'||char(0)||'1'));\nSELECT typeof(value),hex(value) FROM operands;\n",
+    "stdout": "null|\nnull|\n"
+  },
+  {
+    "name": "unhex('61-'||char(0)||'62','-')",
+    "input": "SELECT typeof(unhex('61-'||char(0)||'62','-')),hex(unhex('61-'||char(0)||'62','-'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('61-'||char(0)||'62','-'));\nSELECT typeof(value),hex(value) FROM operands;\n",
+    "stdout": "blob|61\nblob|61\n"
+  },
+  {
+    "name": "unhex('61'||char(0)||'--','-')",
+    "input": "SELECT typeof(unhex('61'||char(0)||'--','-')),hex(unhex('61'||char(0)||'--','-'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('61'||char(0)||'--','-'));\nSELECT typeof(value),hex(value) FROM operands;\n",
+    "stdout": "blob|61\nblob|61\n"
+  },
+  {
+    "name": "unhex('61-62',char(0)||'-')",
+    "input": "SELECT typeof(unhex('61-62',char(0)||'-')),hex(unhex('61-62',char(0)||'-'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('61-62',char(0)||'-'));\nSELECT typeof(value),hex(value) FROM operands;\n",
+    "stdout": "blob|6162\nblob|6162\n"
+  },
+  {
+    "name": "unhex('61-62','-')",
+    "input": "SELECT typeof(unhex('61-62','-')),hex(unhex('61-62','-'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('61-62','-'));\nSELECT typeof(value),hex(value) FROM operands;\n",
+    "stdout": "blob|6162\nblob|6162\n"
+  }
+]

@@ -9105,6 +9105,7 @@ export class SqliteDatabase {
         let h = "";
         for (const character of toSqlString(a0)) {
           yield;
+          if (character === "\0") break;
           if ("0123456789abcdefABCDEF".includes(character)) {
             h += character;
           } else if (h.length % 2 !== 0 || !ignored.includes(character)) {

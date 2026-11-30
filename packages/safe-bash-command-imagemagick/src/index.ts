@@ -9901,7 +9901,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 inPath = `${readerPath}[0]`;
             }
             const encoded=inspected?.bytes??bytes;
-            const bitDepth = meta.depth === "ushort" ? "16" : meta.depth === "bit" ? "1" : "8";
+            const bitDepth = String(meta.bitsPerSample ?? (meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8));
             const spaceLabel = meta.space === "b-w" || meta.space === "grey16" ? "Gray" : meta.space === "cmyk" ? "CMYK" : "sRGB";
             if (customFormat !== undefined) {
                 formattedParts.push(inspected?.formatted??(yield* formatMagickPropertyStringSteps(customFormat, meta, () => {
@@ -9976,7 +9976,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }
             }
             else {
-                const summaryDepth = meta.format === "png" && meta.depth === "bit" ? "8" : bitDepth;
+                const summaryDepth = meta.format === "png" ? meta.depth === "ushort" ? "16" : "8" : bitDepth;
                 const type = spaceLabel === "Gray" ? `${summaryDepth === "1" ? "Bilevel" : "Grayscale"} ` : "";
                 const colors = meta.paletteSize ? ` ${meta.paletteSize}c` : "";
                 const page = meta.virtualCanvas ?? { width: meta.width, height: meta.height, x: 0, y: 0 };

@@ -36,8 +36,10 @@ export type IdentifyFileReader = (path: string, page: number | undefined, verbos
 class ReadFailure extends Error {
     constructor(readonly reason: unknown) { super("Image read failed"); }
 }
-/** Native readers expose JPEG palettes and normalized HEIF orientation. */
+/** Native identify exposes source palettes and normalized HEIF orientation. */
 export function identifyDisplayMetadata(metadata: ImageMetadata): ImageMetadata {
+    if (metadata.format === "tiff" && metadata.properties?.["tiff:photometric"] === "palette")
+        return { ...metadata, isPalette: true, paletteSize: 2 ** (metadata.bitsPerSample ?? 8) };
     if (!["heic", "heif", "avif"].includes(metadata.format)) return jpegPalette(metadata);
     const swap = metadata.orientation !== undefined && metadata.orientation >= 5 && metadata.orientation <= 8;
     return { ...metadata, width: swap ? metadata.height : metadata.width, height: swap ? metadata.width : metadata.height, orientation: 1 };

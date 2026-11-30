@@ -10,6 +10,8 @@ export function parseExifBuffer(raw:Uint8Array):ExifMetadata {
 
 export function buildExifApp1Segment(options: {
   readonly exif?: Uint8Array | undefined;
+  readonly width?: number;
+  readonly height?: number;
   readonly orientation?: number | undefined;
   readonly density?: number;
   readonly resolution?: ImageMetadata["resolution"];
@@ -50,6 +52,30 @@ export function buildExifApp1Segment(options: {
         }
       } else if (tag === 0x0128 && type === 3 && view.getUint32(entry + 4, little) === 1) {
         view.setUint16(entry + 8, resolution?.unit === "meter" || resolution?.unit === "cm" ? 3 : resolution?.unit === "unknown" ? 1 : 2, little);
+      }
+    }
+    // Patch only existing scalar dimensions. Visit the primary ExifIFD once;
+    // thumbnail, interoperability and next-directory links describe other images.
+    const patchDimensions = (offset: number, widthTag: number, heightTag: number) => {
+      if (offset < 8 || offset + 2 > raw.length) return;
+      const entries = view.getUint16(offset, little), limit = offset + 2 + entries * 12;
+      if (limit + 4 > raw.length) return;
+      for (let entry = offset + 2; entry < limit; entry += 12) {
+        const tag = view.getUint16(entry, little), type = view.getUint16(entry + 2, little);
+        const value = tag === widthTag ? options.width : tag === heightTag ? options.height : undefined;
+        if (value === undefined || view.getUint32(entry + 4, little) !== 1 || (type !== 3 && type !== 4)) continue;
+        if (type === 3 && value <= 0xffff) view.setUint16(entry + 8, value, little);
+        else {
+          view.setUint16(entry + 2, 4, little);
+          view.setUint32(entry + 8, value, little);
+        }
+      }
+    };
+    patchDimensions(ifd, 0x0100, 0x0101);
+    for (let entry = ifd + 2; entry < end; entry += 12) {
+      if (source.getUint16(entry, little) === 0x8769 && source.getUint16(entry + 2, little) === 4 && source.getUint32(entry + 4, little) === 1) {
+        patchDimensions(source.getUint32(entry + 8, little), 0xa002, 0xa003);
+        break;
       }
     }
     // Relocate only the directory when adding orientation; all profile offsets stay valid.

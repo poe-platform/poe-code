@@ -23,7 +23,7 @@ export function assembleLossyWebp(
   const density = options?.density ?? image.density ?? 72;
   const orientation = options?.orientation ?? image.orientation ?? 1;
   const exif = image.exif !== undefined || (options?.synthesizeExif !== false && (density !== 72 || orientation !== 1))
-    ? buildExifApp1Segment({ exif: image.exif, resolution: image.resolution, density, orientation: options?.orientation ?? image.orientation }).subarray(6) : undefined;
+    ? buildExifApp1Segment({ exif: image.exif, width: image.width, height: image.height, resolution: image.resolution, density, orientation: options?.orientation ?? image.orientation }).subarray(6) : undefined;
   let alpha = false;
   for (let index = 0; index < frames.length; index++) {
     const bytes = frames[index]!;

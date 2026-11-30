@@ -24759,12 +24759,20 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             if views.contains_key(&name) {
                 let name = name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&name);
                 errors.push_str(&format!("Error: use DROP VIEW to delete view {name}\n"));
-                break;
+                if bail || positional.len() >= 2 {
+                    break 'statements;
+                }
+                failed_batch = Some(batch_id);
+                continue 'statements;
             }
             if !tables.tables.contains_key(&name) {
                 if !if_exists {
                     errors.push_str(&format!("Error: no such table: {name}\n"));
-                    break;
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    failed_batch = Some(batch_id);
+                    continue 'statements;
                 }
                 continue;
             }
@@ -24797,7 +24805,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 )
             {
                 errors.push_str(&error);
-                break;
+                if bail || positional.len() >= 2 {
+                    break 'statements;
+                }
+                failed_batch = Some(batch_id);
+                continue 'statements;
             }
             if let Some(table) = tables.tables.remove(&name) {
                 indexes.retain(|index| !table.index_sql.contains_key(index));
@@ -24830,7 +24842,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 .retain(|(kind, object)| kind != "trigger" || !object.eq_ignore_ascii_case(&name));
             if tables.triggers.len() == count && !if_exists {
                 errors.push_str(&format!("Error: no such trigger: {name}\n"));
-                break;
+                if bail || positional.len() >= 2 {
+                    break 'statements;
+                }
+                failed_batch = Some(batch_id);
+                continue 'statements;
             }
             continue;
         }
@@ -24897,11 +24913,19 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                     errors.push_str(&sql_unique_error(
                                         &tname, table, &idx_name, &terms,
                                     ));
-                                    break 'statements;
+                                    if bail || positional.len() >= 2 {
+                                        break 'statements;
+                                    }
+                                    failed_batch = Some(batch_id);
+                                    continue 'statements;
                                 }
                                 Err(error) => {
                                     errors.push_str(&error);
-                                    break 'statements;
+                                    if bail || positional.len() >= 2 {
+                                        break 'statements;
+                                    }
+                                    failed_batch = Some(batch_id);
+                                    continue 'statements;
                                 }
                             }
                         }
@@ -24949,11 +24973,19 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         "Error: in prepare, use DROP TABLE to delete table {}\n",
                         name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(name)
                     ));
-                    break;
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    failed_batch = Some(batch_id);
+                    continue 'statements;
                 }
                 if !if_exists {
                     errors.push_str(&format!("Error: in prepare, no such view: {name}\n"));
-                    break;
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    failed_batch = Some(batch_id);
+                    continue 'statements;
                 }
             }
             continue;
@@ -24988,7 +25020,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     let new_c = rest_rc[to_pos + 4..].trim().trim_matches('"');
                     let Some(table) = tables.tables.get(&tname) else {
                         errors.push_str(&format!("Error: in prepare, no such table: {tname}\n"));
-                        break 'statements;
+                        if bail || positional.len() >= 2 {
+                            break 'statements;
+                        }
+                        failed_batch = Some(batch_id);
+                        continue 'statements;
                     };
                     if !table
                         .columns
@@ -24997,13 +25033,21 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     {
                         errors
                             .push_str(&format!("Error: in prepare, no such column: \"{old_c}\"\n"));
-                        break 'statements;
+                        if bail || positional.len() >= 2 {
+                            break 'statements;
+                        }
+                        failed_batch = Some(batch_id);
+                        continue 'statements;
                     }
                     if table.columns.iter().any(|column| {
                         column.eq_ignore_ascii_case(new_c) && !column.eq_ignore_ascii_case(old_c)
                     }) {
                         errors.push_str(&format!("Error: duplicate column name: {new_c}\n"));
-                        break 'statements;
+                        if bail || positional.len() >= 2 {
+                            break 'statements;
+                        }
+                        failed_batch = Some(batch_id);
+                        continue 'statements;
                     }
                     for sql in views.values_mut() {
                         *sql = rename_sql_column_references(sql, &tname, old_c, new_c, &tables);
@@ -25094,15 +25138,27 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         .to_owned();
                 if !tables.tables.contains_key(&old_t) {
                     errors.push_str(&format!("Error: in prepare, no such table: {old_t}\n"));
-                    break 'statements;
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    failed_batch = Some(batch_id);
+                    continue 'statements;
                 }
                 let Some((new_t, tail)) = sql_identifier(&after_at[rt_pos + " RENAME TO ".len()..]) else {
                     errors.push_str("Error: incomplete input\n");
-                    break 'statements;
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    failed_batch = Some(batch_id);
+                    continue 'statements;
                 };
                 if !tail.trim().is_empty() {
                     errors.push_str(&format!("Error: near \"{tail}\": syntax error\n"));
-                    break 'statements;
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    failed_batch = Some(batch_id);
+                    continue 'statements;
                 }
                 let new_t = if old_t.starts_with(SQL_TEMP_PREFIX) {
                     format!("{SQL_TEMP_PREFIX}{new_t}")
@@ -25120,7 +25176,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     errors.push_str(&format!(
                         "Error: in prepare, there is already another table or index with this name: {new_t}\n"
                     ));
-                    break 'statements;
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    failed_batch = Some(batch_id);
+                    continue 'statements;
                 }
                 for sql in views.values_mut() {
                     *sql = sqlite_rename_table::references(sql, &old_t, &new_t);
@@ -25196,13 +25256,21 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             errors.push_str(&format!(
                                 "Error: in prepare, cannot drop {kind} column: \"{col_name}\"\n"
                             ));
-                            break 'statements;
+                            if bail || positional.len() >= 2 {
+                                break 'statements;
+                            }
+                            failed_batch = Some(batch_id);
+                            continue 'statements;
                         }
                         if tbl.columns.len() == 1 {
                             errors.push_str(&format!(
                                 "Error: in prepare, cannot drop column \"{col_name}\": no other columns exist\n"
                             ));
-                            break 'statements;
+                            if bail || positional.len() >= 2 {
+                                break 'statements;
+                            }
+                            failed_batch = Some(batch_id);
+                            continue 'statements;
                         }
                         for (name, sql) in &tbl.index_sql {
                             let tokens = sql_identifier_tokens(sql);
@@ -25225,7 +25293,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 errors.push_str(&format!(
                                     "Error: in prepare, error in index {name} after drop column: no such column: {col_name}\n"
                                 ));
-                                break 'statements;
+                                if bail || positional.len() >= 2 {
+                                    break 'statements;
+                                }
+                                failed_batch = Some(batch_id);
+                                continue 'statements;
                             }
                         }
                         tbl.create_sql.clear();
@@ -25242,11 +25314,19 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         errors.push_str(&format!(
                             "Error: in prepare, no such column: \"{col_name}\"\n"
                         ));
-                        break 'statements;
+                        if bail || positional.len() >= 2 {
+                            break 'statements;
+                        }
+                        failed_batch = Some(batch_id);
+                        continue 'statements;
                     }
                 } else {
                     errors.push_str(&format!("Error: in prepare, no such table: {tname}\n"));
-                    break 'statements;
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    failed_batch = Some(batch_id);
+                    continue 'statements;
                 }
             } else if let Some(ac_pos) = after_at_up.find(" ADD ") {
                 let tname =
@@ -25262,7 +25342,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     }
                     Err(error) => {
                         errors.push_str(&error);
-                        break 'statements;
+                        if bail || positional.len() >= 2 {
+                            break 'statements;
+                        }
+                        failed_batch = Some(batch_id);
+                        continue 'statements;
                     }
                 }
             }
@@ -25287,11 +25371,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             ) {
                 Ok(chunk) => chunk,
                 Err(error) => {
-                    if sqlite_dot::report_constraint(&mut errors, &error, input_line) && !bail {
+                    sqlite_dot::report_constraint(&mut errors, &error, input_line);
+                    if !bail && positional.len() < 2 {
                         failed_batch = Some(batch_id);
                         continue 'statements;
                     }
-                    break;
+                    break 'statements;
                 }
             };
             if !ret_chunk.is_empty() {
@@ -25402,7 +25487,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     temporary = true;
                 } else if !name.eq_ignore_ascii_case("main") || temporary {
                     errors.push_str("Error: invalid schema for table\n");
-                    break;
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    failed_batch = Some(batch_id);
+                    continue 'statements;
                 }
                 name_index += 2;
             }
@@ -25417,7 +25506,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             if views.keys().any(|existing| existing.eq_ignore_ascii_case(&key)) {
                 if if_not_exists { continue; }
                 errors.push_str(&format!("Error: view {name} already exists\n"));
-                break;
+                if bail || positional.len() >= 2 {
+                    break 'statements;
+                }
+                failed_batch = Some(batch_id);
+                continue 'statements;
             }
             // CREATE targets its declared schema, never the schema search path.
             if let Some(existing) = tables
@@ -25430,7 +25523,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
                 let existing = existing.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(existing);
                 errors.push_str(&format!("Error: table {existing} already exists\n"));
-                break;
+                if bail || positional.len() >= 2 {
+                    break 'statements;
+                }
+                failed_batch = Some(batch_id);
+                continue 'statements;
             }
             let body = stmt[*name_end..].trim();
             if body
@@ -25491,7 +25588,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     Ok(None) => {}
                     Err(error) => {
                         errors.push_str(&error);
-                        break;
+                        if bail || positional.len() >= 2 {
+                            break 'statements;
+                        }
+                        failed_batch = Some(batch_id);
+                        continue 'statements;
                     }
                 }
             } else if body.starts_with('(') && body.contains(')') {
@@ -25622,7 +25723,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         } else {
                             format!("Error: unknown database {schema}\n")
                         });
-                        break;
+                        if bail || positional.len() >= 2 {
+                            break 'statements;
+                        }
+                        failed_batch = Some(batch_id);
+                        continue 'statements;
                     }
                 }
                 let display_name = vname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&vname);
@@ -25647,11 +25752,19 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         continue;
                     }
                     errors.push_str(&format!("Error: {kind} {display_name} already exists\n"));
-                    break;
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    failed_batch = Some(batch_id);
+                    continue 'statements;
                 }
                 if indexes.iter().any(|name| name.eq_ignore_ascii_case(&vname)) {
                     errors.push_str(&format!("Error: there is already an index named {vname}\n"));
-                    break;
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    failed_batch = Some(batch_id);
+                    continue 'statements;
                 }
                 if let (Some(st), Some(au)) =
                     (tables.tables.get("stock"), tables.tables.get("audit_log"))
@@ -25709,7 +25822,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     }
                 }
                 Err(e) => {
-                    if sqlite_dot::report_constraint(&mut errors, &e, input_line) && !bail {
+                    sqlite_dot::report_constraint(&mut errors, &e, input_line);
+                    if !bail && positional.len() < 2 {
                         failed_batch = Some(batch_id);
                         continue 'statements;
                     }
@@ -25733,7 +25847,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             ) {
                 Ok(chunk) => chunk,
                 Err(e) => {
-                    if sqlite_dot::report_constraint(&mut errors, &e, input_line) && !bail {
+                    sqlite_dot::report_constraint(&mut errors, &e, input_line);
+                    if !bail && positional.len() < 2 {
                         failed_batch = Some(batch_id);
                         continue 'statements;
                     }
@@ -25747,7 +25862,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let (bindings, rest) = match sqlite_cte::parse(stmt) {
                 Ok(parsed) => parsed,
                 Err(error) => {
-                    if sqlite_dot::report_constraint(&mut errors, &error, input_line) && !bail {
+                    sqlite_dot::report_constraint(&mut errors, &error, input_line);
+                    if !bail && positional.len() < 2 {
                         failed_batch = Some(batch_id);
                         continue 'statements;
                     }
@@ -25771,7 +25887,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     Ok(value) => value,
                     Err(error) => {
                         tables.cte_scopes.pop();
-                        if sqlite_dot::report_constraint(&mut errors, &error, input_line) && !bail {
+                        sqlite_dot::report_constraint(&mut errors, &error, input_line);
+                        if !bail && positional.len() < 2 {
                             failed_batch = Some(batch_id);
                             continue 'statements;
                         }
@@ -25806,7 +25923,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     }
                     Err(e) => {
                         tables.cte_scopes.pop();
-                        if sqlite_dot::report_constraint(&mut errors, &e, input_line) && !bail {
+                        sqlite_dot::report_constraint(&mut errors, &e, input_line);
+                        if !bail && positional.len() < 2 {
                             failed_batch = Some(batch_id);
                             continue 'statements;
                         }
@@ -25831,7 +25949,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     Ok(chunk) => chunk,
                     Err(e) => {
                         tables.cte_scopes.pop();
-                        if sqlite_dot::report_constraint(&mut errors, &e, input_line) && !bail {
+                        sqlite_dot::report_constraint(&mut errors, &e, input_line);
+                        if !bail && positional.len() < 2 {
                             failed_batch = Some(batch_id);
                             continue 'statements;
                         }
@@ -25861,7 +25980,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     Ok(chunk) => chunk,
                     Err(error) => {
                         tables.cte_scopes.pop();
-                        if sqlite_dot::report_constraint(&mut errors, &error, input_line) && !bail {
+                        sqlite_dot::report_constraint(&mut errors, &error, input_line);
+                        if !bail && positional.len() < 2 {
                             failed_batch = Some(batch_id);
                             continue 'statements;
                         }
@@ -25898,14 +26018,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             ) {
                 Ok(value) => value,
                 Err(error) => {
-                    if sqlite_dot::report_constraint(&mut errors, &error, input_line) && !bail {
+                    sqlite_dot::report_constraint(&mut errors, &error, input_line);
+                    if !bail && positional.len() < 2 {
                         failed_batch = Some(batch_id);
                         continue 'statements;
                     }
-                    if bail || positional.len() >= 2 {
-                        break 'statements;
-                    }
-                    continue 'statements;
+                    break 'statements;
                 }
             };
             emit_chunk(chunk, &output_path, &mut out);
@@ -50079,6 +50197,52 @@ mod tests {
                 assert_eq!(fs.read_file("/result").unwrap(), b"existing output");
             }
         }
+    }
+
+    #[test]
+    fn sqlite_stdin_error_continuation() {
+        let data = parse_json_stream(include_str!(
+            "../../../safe-bash-command-sqlite3/src/stdin-error-cases.json"
+        ))
+        .unwrap();
+        let JVal::Array(cases) = &data[0] else {
+            panic!("fixture cases")
+        };
+        for item in cases {
+            let JVal::Object(fields) = item else {
+                panic!("fixture fields")
+            };
+            let get = |key: &str| &fields.iter().find(|(name, _)| name == key).unwrap().1;
+            let text = |key: &str| match get(key) {
+                JVal::Str(value) => value.as_str(),
+                _ => panic!("fixture string"),
+            };
+            let name = text("name");
+            let sql = text("sql");
+            let argument = matches!(get("argument"), JVal::Bool(true));
+            let fs = MemoryVfs::new();
+            let argv = if argument {
+                args(&["/db", sql])
+            } else {
+                args(&["/db"])
+            };
+            let result = cmd_sqlite3(&argv, if argument { "" } else { sql }, "/", &fs);
+            assert_ne!(result.exit_code, 0, "{name}");
+            assert_eq!(result.stdout, text("stdout"), "{name}");
+            assert!(!result.stderr.is_empty(), "{name}");
+            let saved = cmd_sqlite3(&args(&["/db", "SELECT n FROM t ORDER BY n;"]), "", "/", &fs);
+            assert_eq!(saved.exit_code, 0, "{name}: {}", saved.stderr);
+            assert_eq!(saved.stdout, text("rows"), "{name}");
+        }
+        let fs = MemoryVfs::new();
+        let result = cmd_sqlite3(
+            &args(&[":memory:"]),
+            "SELECT * FROM missing; SELECT 99;\nSELECT 2;\n",
+            "/",
+            &fs,
+        );
+        assert_eq!(result.exit_code, 1);
+        assert_eq!(result.stdout, "2\n");
     }
 
     #[test]

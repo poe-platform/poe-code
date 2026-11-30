@@ -168,7 +168,7 @@ pub(super) fn statements(input: &str) -> Vec<(usize, usize, String)> {
 }
 
 /// Convert constraint diagnostics from the engine to the shell's input mode.
-pub(super) fn report_constraint(errors: &mut String, error: &str, line: Option<usize>) -> bool {
+pub(super) fn report_constraint(errors: &mut String, error: &str, line: Option<usize>) {
     let message = error
         .strip_prefix(super::SQL_RAISE_FAIL_PREFIX)
         .unwrap_or(error);
@@ -190,13 +190,10 @@ pub(super) fn report_constraint(errors: &mut String, error: &str, line: Option<u
         line.filter(|_| message.starts_with("bad JSON path:") || message == "malformed JSON")
     {
         errors.push_str(&format!("Runtime error near line {line}: {message}\n"));
-        true
     } else if let Some(line) = line.filter(|_| constraint) {
         let message = message.strip_suffix(" (19)").unwrap_or(message);
         errors.push_str(&format!("Runtime error near line {line}: {message} (19)\n"));
-        true
     } else {
         errors.push_str(error);
-        false
     }
 }

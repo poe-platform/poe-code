@@ -1,0 +1,303 @@
+[
+  {
+    "name": "UPDATE temp.t SET n=9 default",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nUPDATE temp.t SET n=9;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "UPDATE temp.t SET n=9 off",
+    "sql": ".bail off\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nUPDATE temp.t SET n=9;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "UPDATE temp.t SET n=9 on",
+    "sql": ".bail on\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nUPDATE temp.t SET n=9;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "UPDATE temp.t SET n=9 argv",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nUPDATE temp.t SET n=9;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": true,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "DROP TABLE temp.t default",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nDROP TABLE temp.t;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "DROP TABLE temp.t off",
+    "sql": ".bail off\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nDROP TABLE temp.t;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "DROP TABLE temp.t on",
+    "sql": ".bail on\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nDROP TABLE temp.t;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "DROP TABLE temp.t argv",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nDROP TABLE temp.t;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": true,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "INSERT INTO missing VALUES(1) default",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nINSERT INTO missing VALUES(1);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "INSERT INTO missing VALUES(1) off",
+    "sql": ".bail off\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nINSERT INTO missing VALUES(1);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "INSERT INTO missing VALUES(1) on",
+    "sql": ".bail on\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nINSERT INTO missing VALUES(1);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "INSERT INTO missing VALUES(1) argv",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nINSERT INTO missing VALUES(1);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": true,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "CREATE TABLE t(n) default",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nCREATE TABLE t(n);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "CREATE TABLE t(n) off",
+    "sql": ".bail off\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nCREATE TABLE t(n);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "CREATE TABLE t(n) on",
+    "sql": ".bail on\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nCREATE TABLE t(n);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "CREATE TABLE t(n) argv",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nCREATE TABLE t(n);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": true,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "SELECT * FROM missing default",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nSELECT * FROM missing;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "SELECT * FROM missing off",
+    "sql": ".bail off\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nSELECT * FROM missing;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "SELECT * FROM missing on",
+    "sql": ".bail on\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nSELECT * FROM missing;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "SELECT * FROM missing argv",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nSELECT * FROM missing;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": true,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "INSERT INTO t VALUES(1) default",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nINSERT INTO t VALUES(1);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "INSERT INTO t VALUES(1) off",
+    "sql": ".bail off\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nINSERT INTO t VALUES(1);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "INSERT INTO t VALUES(1) on",
+    "sql": ".bail on\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nINSERT INTO t VALUES(1);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "INSERT INTO t VALUES(1) argv",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nINSERT INTO t VALUES(1);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": true,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "DELETE FROM missing default",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nDELETE FROM missing;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "DELETE FROM missing off",
+    "sql": ".bail off\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nDELETE FROM missing;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "DELETE FROM missing on",
+    "sql": ".bail on\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nDELETE FROM missing;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "DELETE FROM missing argv",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nDELETE FROM missing;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": true,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "ALTER TABLE missing ADD COLUMN x default",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nALTER TABLE missing ADD COLUMN x;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "ALTER TABLE missing ADD COLUMN x off",
+    "sql": ".bail off\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nALTER TABLE missing ADD COLUMN x;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "ALTER TABLE missing ADD COLUMN x on",
+    "sql": ".bail on\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nALTER TABLE missing ADD COLUMN x;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "ALTER TABLE missing ADD COLUMN x argv",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nALTER TABLE missing ADD COLUMN x;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": true,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "WITH c AS (SELECT 1) INSERT INTO missing VALUES(1) default",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nWITH c AS (SELECT 1) INSERT INTO missing VALUES(1);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "WITH c AS (SELECT 1) INSERT INTO missing VALUES(1) off",
+    "sql": ".bail off\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nWITH c AS (SELECT 1) INSERT INTO missing VALUES(1);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "WITH c AS (SELECT 1) INSERT INTO missing VALUES(1) on",
+    "sql": ".bail on\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nWITH c AS (SELECT 1) INSERT INTO missing VALUES(1);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "WITH c AS (SELECT 1) INSERT INTO missing VALUES(1) argv",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nWITH c AS (SELECT 1) INSERT INTO missing VALUES(1);\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": true,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "DROP VIEW missing default",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nDROP VIEW missing;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "DROP VIEW missing off",
+    "sql": ".bail off\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nDROP VIEW missing;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n2\n"
+  },
+  {
+    "name": "DROP VIEW missing on",
+    "sql": ".bail on\nCREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nDROP VIEW missing;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "DROP VIEW missing argv",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1);\nDROP VIEW missing;\nSELECT n FROM t;\nINSERT INTO t VALUES(2);\n",
+    "argument": true,
+    "stdout": "",
+    "rows": "1\n"
+  },
+  {
+    "name": "transaction off",
+    "sql": ".bail off\nCREATE TABLE t(n);\nBEGIN;\nINSERT INTO t VALUES(1);\nINSERT INTO missing VALUES(1);\nCOMMIT;\nSELECT n FROM t;\n",
+    "argument": false,
+    "stdout": "1\n",
+    "rows": "1\n"
+  },
+  {
+    "name": "transaction on",
+    "sql": ".bail on\nCREATE TABLE t(n);\nBEGIN;\nINSERT INTO t VALUES(1);\nINSERT INTO missing VALUES(1);\nCOMMIT;\nSELECT n FROM t;\n",
+    "argument": false,
+    "stdout": "",
+    "rows": ""
+  },
+  {
+    "name": "transaction argv",
+    "sql": "CREATE TABLE t(n);\nBEGIN;\nINSERT INTO t VALUES(1);\nINSERT INTO missing VALUES(1);\nCOMMIT;\nSELECT n FROM t;\n",
+    "argument": true,
+    "stdout": "",
+    "rows": ""
+  }
+]

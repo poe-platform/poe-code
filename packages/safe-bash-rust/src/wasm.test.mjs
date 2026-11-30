@@ -144,6 +144,7 @@ import "./sqlite-show-state.wasm.test.mjs";
 import "./sqlite-open.wasm.test.mjs";
 import "./sqlite-schema.wasm.test.mjs";
 import "./sqlite-glob.wasm.test.mjs";
+import "./sqlite-like.wasm.test.mjs";
 import "./sqlite-trigger-catalog.wasm.test.mjs";
 import "./sqlite-distinct-from.wasm.test.mjs";
 import "./sqlite-generated-metadata.wasm.test.mjs";

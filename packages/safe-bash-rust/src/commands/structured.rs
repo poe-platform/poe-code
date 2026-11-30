@@ -32444,7 +32444,11 @@ fn eval_sql_row_value(
             .to_string());
         }
     }
-    if !upper.starts_with("CASE ") && find_top_sql_bool_kw(&upper, " GLOB ").is_some() {
+    if !upper.starts_with("CASE ")
+        && [" GLOB ", " LIKE "]
+            .iter()
+            .any(|keyword| find_top_sql_bool_kw(&upper, keyword).is_some())
+    {
         return Ok(match eval_sql_predicate(s, cols, metadata, row, tables)? {
             Some(true) => "1",
             Some(false) => "0",
@@ -32952,6 +32956,28 @@ fn eval_sql_row_value(
             })
             .collect::<Result<_, String>>()?;
         return Ok(JVal::Array(items).to_json_string(true, false, 0));
+    }
+    if let Some(arguments) = upper.strip_prefix("LIKE")
+        && arguments.trim_start().starts_with('(')
+        && find_matching_paren(arguments.trim_start()) == Some(arguments.trim_start().len() - 1)
+    {
+        let arguments = s[4..].trim_start();
+        let args = split_top_level_comma(&arguments[1..arguments.len() - 1]);
+        if !(2..=3).contains(&args.len()) {
+            return Err("wrong number of arguments to function like()".to_string());
+        }
+        let pattern = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
+        let value = eval_sql_row_expr(args[1], cols, metadata, row, tables)?;
+        let escape = args
+            .get(2)
+            .map(|arg| eval_sql_row_expr(arg, cols, metadata, row, tables))
+            .transpose()?;
+        return Ok(match eval_sql_like(&value, &pattern, escape.as_deref())? {
+            Some(true) => "1",
+            Some(false) => "0",
+            None => SQL_NULL,
+        }
+        .to_string());
     }
     if let Some(arguments) = upper.strip_prefix("GLOB")
         && arguments.trim_start().starts_with('(')
@@ -34546,6 +34572,23 @@ fn eval_sql_scalar_expr(expr: &str) -> Result<String, String> {
     Err(format!("Error: no such column or function: {s}\n"))
 }
 
+fn eval_sql_like(value: &str, pattern: &str, escape: Option<&str>) -> Result<Option<bool>, String> {
+    if escape == Some(SQL_NULL) {
+        return Ok(None);
+    }
+    let escape = if let Some(escape) = escape {
+        let mut chars = escape.split('\0').next().unwrap_or_default().chars();
+        let first = chars.next();
+        if first.is_none() || chars.next().is_some() {
+            return Err("ESCAPE expression must be a single character".to_string());
+        }
+        first
+    } else {
+        None
+    };
+    Ok((value != SQL_NULL && pattern != SQL_NULL).then(|| sql_like_match(value, pattern, escape)))
+}
+
 fn sql_like_match(text: &str, pattern: &str, escape: Option<char>) -> bool {
     let mut text = text.chars().take_while(|&c| c != '\0');
     let mut pattern = pattern.chars().take_while(|&c| c != '\0');
@@ -35080,21 +35123,14 @@ fn eval_sql_predicate(
         let (pattern, escape) =
             if let Some(ep) = find_top_sql_bool_kw(&rhs.to_ascii_uppercase(), " ESCAPE ") {
                 let escape = eval_sql_row_expr(&rhs[ep + 8..], columns, metadata, row, tables)?;
-                let mut chars = escape.chars();
-                let first = chars.next();
-                if escape == SQL_NULL || first.is_none() || chars.next().is_some() {
-                    return Ok(Some(false));
-                }
-                (&rhs[..ep], first)
+                (&rhs[..ep], Some(escape))
             } else {
                 (rhs, None)
             };
         let pattern = eval_sql_row_expr(pattern, columns, metadata, row, tables)?;
-        return Ok(Some(
-            value != SQL_NULL
-                && pattern != SQL_NULL
-                && (sql_like_match(&value, &pattern, escape) != negate),
-        ));
+        return Ok(
+            eval_sql_like(&value, &pattern, escape.as_deref())?.map(|matched| matched != negate)
+        );
     }
     if let Some((position, keyword, negate)) = [(" NOT GLOB ", true), (" GLOB ", false)]
         .into_iter()

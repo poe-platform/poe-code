@@ -1,0 +1,122 @@
+[
+  {
+    "name": "SELECT 'abc' LIKE 'a%', 'abc' NOT LIKE 'a%', like('a%', 'abc');",
+    "input": "SELECT 'abc' LIKE 'a%', 'abc' NOT LIKE 'a%', like('a%', 'abc');\n",
+    "stdout": "1|0|1\n",
+    "error": ""
+  },
+  {
+    "name": "SELECT 'A' LIKE 'a', 'É' LIKE 'é', like('A','a'), like('é','É'), '😀' LIKE '_';",
+    "input": "SELECT 'A' LIKE 'a', 'É' LIKE 'é', like('A','a'), like('é','É'), '😀' LIKE '_';\n",
+    "stdout": "1|0|1|0|1\n",
+    "error": ""
+  },
+  {
+    "name": "SELECT NULL LIKE 'a', 'a' LIKE NULL, NULL NOT LIKE 'a', NOT (NULL LIKE 'a'), like(NULL,'a'), like('a',NULL);",
+    "input": "SELECT NULL LIKE 'a', 'a' LIKE NULL, NULL NOT LIKE 'a', NOT (NULL LIKE 'a'), like(NULL,'a'), like('a',NULL);\n",
+    "stdout": "|||||\n",
+    "error": ""
+  },
+  {
+    "name": "SELECT CASE WHEN NULL LIKE 'a' THEN 1 WHEN NOT (NULL LIKE 'a') THEN 2 ELSE 3 END;",
+    "input": "SELECT CASE WHEN NULL LIKE 'a' THEN 1 WHEN NOT (NULL LIKE 'a') THEN 2 ELSE 3 END;\n",
+    "stdout": "3\n",
+    "error": ""
+  },
+  {
+    "name": "SELECT 'a_c' LIKE 'a!_c' ESCAPE '!', like('a!_c','a_c','!'), like('a😀_c','a_c','😀');",
+    "input": "SELECT 'a_c' LIKE 'a!_c' ESCAPE '!', like('a!_c','a_c','!'), like('a😀_c','a_c','😀');\n",
+    "stdout": "1|1|1\n",
+    "error": ""
+  },
+  {
+    "name": "SELECT 'a' LIKE 'a' ESCAPE NULL, like('a','a',NULL), CASE WHEN 'a' LIKE 'a' ESCAPE NULL THEN 1 WHEN NOT ('a' LIKE 'a' ESCAPE NULL) THEN 2 ELSE 3 END;",
+    "input": "SELECT 'a' LIKE 'a' ESCAPE NULL, like('a','a',NULL), CASE WHEN 'a' LIKE 'a' ESCAPE NULL THEN 1 WHEN NOT ('a' LIKE 'a' ESCAPE NULL) THEN 2 ELSE 3 END;\n",
+    "stdout": "||3\n",
+    "error": ""
+  },
+  {
+    "name": "CREATE TABLE t(v,p,e); INSERT INTO t VALUES('abc','a%','!'),('def','a%','!'),(NULL,'a%','!'); SELECT v LIKE p, v NOT LIKE p, like(p,v), like(p,v,e) FROM t; SELECT v FROM t WHERE v LIKE p; SELECT v FROM t WHERE NOT (v LIKE p);",
+    "input": "CREATE TABLE t(v,p,e); INSERT INTO t VALUES('abc','a%','!'),('def','a%','!'),(NULL,'a%','!'); SELECT v LIKE p, v NOT LIKE p, like(p,v), like(p,v,e) FROM t; SELECT v FROM t WHERE v LIKE p; SELECT v FROM t WHERE NOT (v LIKE p);\n",
+    "stdout": "1|0|1|1\n0|1|0|0\n|||\nabc\ndef\n",
+    "error": ""
+  },
+  {
+    "name": "SELECT like('a!','a!','!'), 'a!' LIKE 'a!' ESCAPE '!', 'a!' LIKE 'a!!' ESCAPE '!';",
+    "input": "SELECT like('a!','a!','!'), 'a!' LIKE 'a!' ESCAPE '!', 'a!' LIKE 'a!!' ESCAPE '!';\n",
+    "stdout": "0|0|1\n",
+    "error": ""
+  },
+  {
+    "name": "SELECT 'a' LIKE 'a' ESCAPE '';",
+    "input": "SELECT 'a' LIKE 'a' ESCAPE '';\n",
+    "stdout": "",
+    "error": "ESCAPE expression must be a single character"
+  },
+  {
+    "name": "SELECT 'a' LIKE 'a' ESCAPE '!!';",
+    "input": "SELECT 'a' LIKE 'a' ESCAPE '!!';\n",
+    "stdout": "",
+    "error": "ESCAPE expression must be a single character"
+  },
+  {
+    "name": "SELECT like('a','a','');",
+    "input": "SELECT like('a','a','');\n",
+    "stdout": "",
+    "error": "ESCAPE expression must be a single character"
+  },
+  {
+    "name": "SELECT like('a','a','!!');",
+    "input": "SELECT like('a','a','!!');\n",
+    "stdout": "",
+    "error": "ESCAPE expression must be a single character"
+  },
+  {
+    "name": "SELECT like();",
+    "input": "SELECT like();\n",
+    "stdout": "",
+    "error": "wrong number of arguments to function like()"
+  },
+  {
+    "name": "SELECT like('a');",
+    "input": "SELECT like('a');\n",
+    "stdout": "",
+    "error": "wrong number of arguments to function like()"
+  },
+  {
+    "name": "SELECT like('a','a','!','x');",
+    "input": "SELECT like('a','a','!','x');\n",
+    "stdout": "",
+    "error": "wrong number of arguments to function like()"
+  },
+  {
+    "name": "SELECT NULL LIKE 'a' ESCAPE '';",
+    "input": "SELECT NULL LIKE 'a' ESCAPE '';\n",
+    "stdout": "",
+    "error": "ESCAPE expression must be a single character"
+  },
+  {
+    "name": "SELECT like('a',NULL,'!!');",
+    "input": "SELECT like('a',NULL,'!!');\n",
+    "stdout": "",
+    "error": "ESCAPE expression must be a single character"
+  },
+  {
+    "name": "SELECT like('a','a',char(0));",
+    "input": "SELECT like('a','a',char(0));\n",
+    "stdout": "",
+    "error": "ESCAPE expression must be a single character"
+  },
+  {
+    "name": "SELECT 'a_c' LIKE 'a!_c' ESCAPE '!' || char(0) || 'x';",
+    "input": "SELECT 'a_c' LIKE 'a!_c' ESCAPE '!' || char(0) || 'x';\n",
+    "stdout": "1\n",
+    "error": ""
+  },
+  {
+    "name": "SELECT LiKe ('A%', 'abc');",
+    "input": "SELECT LiKe ('A%', 'abc');\n",
+    "stdout": "1\n",
+    "error": ""
+  }
+]

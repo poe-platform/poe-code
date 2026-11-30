@@ -2066,7 +2066,7 @@ function sqlPrintf(format: string, args: SqlValue[], maxBytes: number): string {
       const integer = integerPrefix(raw);
       const clamped = integer < INT64_MIN ? INT64_MIN : integer > INT64_MAX ? INT64_MAX : integer;
       out = String(spec === "u" ? BigInt.asUintN(64, clamped) : clamped);
-      const sign = out.startsWith("-") ? "-" : spec === "u" ? "" : modifiers.includes("+") ? "+" : modifiers.includes(" ") ? " " : "";
+      const sign = out.startsWith("-") ? "-" : spec === "u" ? "" : modifiers[Math.max(modifiers.lastIndexOf("+"), modifiers.lastIndexOf(" "))] ?? "";
       if (out.startsWith("-")) out = out.slice(1);
       const precisionIndex = flags.indexOf(".");
       const precision = precisionIndex < 0 ? 0 : Number(flags.slice(precisionIndex + 1));

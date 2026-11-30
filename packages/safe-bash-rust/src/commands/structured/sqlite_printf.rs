@@ -45,11 +45,17 @@ pub(super) fn format(
         let mut left_align = false;
         let mut zero_pad = false;
         let mut characters = false;
+        let mut positive_sign = None;
+        let mut grouping = false;
         let mut alternate = false;
         while i < fmt.len() && b"-+ #0!,".contains(&fmt[i]) {
             left_align |= fmt[i] == b'-';
             zero_pad |= fmt[i] == b'0';
             characters |= fmt[i] == b'!';
+            if matches!(fmt[i], b'+' | b' ') {
+                positive_sign = Some(fmt[i]);
+            }
+            grouping |= fmt[i] == b',';
             alternate |= fmt[i] == b'#';
             i += 1;
         }
@@ -209,26 +215,56 @@ pub(super) fn format(
             if left_align {
                 out.resize(out.len() + padding, b' ');
             }
+        } else if matches!(spec, b'd' | b'i' | b'u') {
+            let number = integer(arg);
+            let sign = if spec == b'u' {
+                None
+            } else if number < 0 {
+                Some(b'-')
+            } else {
+                positive_sign
+            };
+            let digits = if spec == b'u' {
+                number as u64
+            } else {
+                number.unsigned_abs()
+            }
+            .to_string();
+            let sign_size = usize::from(sign.is_some());
+            // SQLite applies precision and zero padding before grouping the digits.
+            let length = digits.len().max(prec.unwrap_or(0)).max(if zero_pad {
+                width.saturating_sub(sign_size)
+            } else {
+                0
+            });
+            let commas = if grouping { (length - 1) / 3 } else { 0 };
+            let size = length.saturating_add(commas).saturating_add(sign_size);
+            let padding = width.saturating_sub(size);
+            check(out.len().saturating_add(size).saturating_add(padding))?;
+            if !left_align {
+                out.resize(out.len() + padding, b' ');
+            }
+            if let Some(sign) = sign {
+                out.push(sign);
+            }
+            let zeros = length - digits.len();
+            for index in 0..length {
+                if grouping && index > 0 && (length - index).is_multiple_of(3) {
+                    out.push(b',');
+                }
+                out.push(if index < zeros {
+                    b'0'
+                } else {
+                    digits.as_bytes()[index - zeros]
+                });
+            }
+            if left_align {
+                out.resize(out.len() + padding, b' ');
+            }
         } else {
             check(out.len().saturating_add(width))?;
             let raw_arg = sql_value_text(arg);
             let formatted = match spec {
-                b'd' | b'i' => {
-                    let n = raw_arg.parse::<f64>().unwrap_or(0.0) as i64;
-                    let s = n.to_string();
-                    if width > s.len() {
-                        let pad = width - s.len();
-                        if left_align {
-                            format!("{s}{}", " ".repeat(pad))
-                        } else if zero_pad {
-                            format!("{}{s}", "0".repeat(pad))
-                        } else {
-                            format!("{}{s}", " ".repeat(pad))
-                        }
-                    } else {
-                        s
-                    }
-                }
                 b'f' => {
                     let n = raw_arg.parse::<f64>().unwrap_or(0.0);
                     let p = prec.unwrap_or(6);

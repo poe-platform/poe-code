@@ -1,0 +1,482 @@
+[
+  {
+    "name": "printf decimal 1: '%d',9007199254740993",
+    "input": "SELECT printf('%d',9007199254740993);\n",
+    "stdout": "9007199254740993\n"
+  },
+  {
+    "name": "printf decimal 2: '%d',9223372036854775806",
+    "input": "SELECT printf('%d',9223372036854775806);\n",
+    "stdout": "9223372036854775806\n"
+  },
+  {
+    "name": "printf decimal 3: '%lld',9223372036854775807",
+    "input": "SELECT printf('%lld',9223372036854775807);\n",
+    "stdout": "9223372036854775807\n"
+  },
+  {
+    "name": "printf decimal 4: '%li',-9223372036854775808",
+    "input": "SELECT printf('%li',-9223372036854775808);\n",
+    "stdout": "-9223372036854775808\n"
+  },
+  {
+    "name": "printf decimal 5: '%u',-1",
+    "input": "SELECT printf('%u',-1);\n",
+    "stdout": "18446744073709551615\n"
+  },
+  {
+    "name": "printf decimal 6: '%+08d',12",
+    "input": "SELECT printf('%+08d',12);\n",
+    "stdout": "+0000012\n"
+  },
+  {
+    "name": "printf decimal 7: '%08d',-12",
+    "input": "SELECT printf('%08d',-12);\n",
+    "stdout": "-0000012\n"
+  },
+  {
+    "name": "printf decimal 8: '%,d',1234567",
+    "input": "SELECT printf('%,d',1234567);\n",
+    "stdout": "1,234,567\n"
+  },
+  {
+    "name": "printf decimal 9: '%.4d',12",
+    "input": "SELECT printf('%.4d',12);\n",
+    "stdout": "0012\n"
+  },
+  {
+    "name": "printf decimal 10: '% 8i',12",
+    "input": "SELECT printf('% 8i',12);\n",
+    "stdout": "      12\n"
+  },
+  {
+    "name": "printf decimal 11: '%-8.4d',-12",
+    "input": "SELECT printf('%-8.4d',-12);\n",
+    "stdout": "-0012   \n"
+  },
+  {
+    "name": "printf decimal 12: '%+,012.8d',1234",
+    "input": "SELECT printf('%+,012.8d',1234);\n",
+    "stdout": "+00,000,001,234\n"
+  },
+  {
+    "name": "printf decimal 13: '%-08d',12",
+    "input": "SELECT printf('%-08d',12);\n",
+    "stdout": "00000012\n"
+  },
+  {
+    "name": "printf decimal 14: '%u',-9223372036854775808",
+    "input": "SELECT printf('%u',-9223372036854775808);\n",
+    "stdout": "9223372036854775808\n"
+  },
+  {
+    "name": "printf decimal 15: '%d','  -123.9tail'",
+    "input": "SELECT printf('%d','  -123.9tail');\n",
+    "stdout": "-123\n"
+  },
+  {
+    "name": "printf decimal 16: '%d','9007199254740993tail'",
+    "input": "SELECT printf('%d','9007199254740993tail');\n",
+    "stdout": "9007199254740993\n"
+  },
+  {
+    "name": "printf decimal 17: '%d','9223372036854775808'",
+    "input": "SELECT printf('%d','9223372036854775808');\n",
+    "stdout": "9223372036854775807\n"
+  },
+  {
+    "name": "printf decimal 18: '%d','-9223372036854775809'",
+    "input": "SELECT printf('%d','-9223372036854775809');\n",
+    "stdout": "-9223372036854775808\n"
+  },
+  {
+    "name": "printf decimal 19: '%d','12e3'",
+    "input": "SELECT printf('%d','12e3');\n",
+    "stdout": "12\n"
+  },
+  {
+    "name": "printf decimal 20: '%d',12e3",
+    "input": "SELECT printf('%d',12e3);\n",
+    "stdout": "12000\n"
+  },
+  {
+    "name": "printf decimal 21: '%d',-12.9",
+    "input": "SELECT printf('%d',-12.9);\n",
+    "stdout": "-12\n"
+  },
+  {
+    "name": "printf decimal 22: '%d',NULL",
+    "input": "SELECT printf('%d',NULL);\n",
+    "stdout": "0\n"
+  },
+  {
+    "name": "printf decimal 23: '%u','junk'",
+    "input": "SELECT printf('%u','junk');\n",
+    "stdout": "0\n"
+  },
+  {
+    "name": "printf decimal 24: '%+.0d',0",
+    "input": "SELECT printf('%+.0d',0);\n",
+    "stdout": "+0\n"
+  },
+  {
+    "name": "printf decimal 25: '%d'",
+    "input": "SELECT printf('%d');\n",
+    "stdout": "0\n"
+  },
+  {
+    "name": "printf decimal 26: '%ld|%lli|%llu',12,-13,-1",
+    "input": "SELECT printf('%ld|%lli|%llu',12,-13,-1);\n",
+    "stdout": "12|-13|18446744073709551615\n"
+  },
+  {
+    "name": "printf decimal 27: '%*.*d',8,4,-12",
+    "input": "SELECT printf('%*.*d',8,4,-12);\n",
+    "stdout": "   -0012\n"
+  },
+  {
+    "name": "printf aggregate printf('%d',sum(n))",
+    "input": "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (9007199254740993),(-1); SELECT printf('%d',sum(n)) FROM t;\n",
+    "stdout": "9007199254740992\n"
+  },
+  {
+    "name": "printf aggregate printf('%u',min(n))",
+    "input": "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (9007199254740993),(-1); SELECT printf('%u',min(n)) FROM t;\n",
+    "stdout": "18446744073709551615\n"
+  },
+  {
+    "name": "printf aggregate printf('%+08.4d',count(*))",
+    "input": "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (9007199254740993),(-1); SELECT printf('%+08.4d',count(*)) FROM t;\n",
+    "stdout": "+0000002\n"
+  },
+  {
+    "name": "printf aggregate typeof(printf('%d',sum(n)))",
+    "input": "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (9007199254740993),(-1); SELECT typeof(v) FROM (SELECT printf('%d',sum(n)) AS v FROM t);\n",
+    "stdout": "text\n"
+  },
+  {
+    "name": "printf aggregate printf('%d','12e3')",
+    "input": "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (9007199254740993),(-1); SELECT printf('%d','12e3') FROM t;\n",
+    "stdout": "12\n12\n"
+  },
+  {
+    "name": "printf aggregate printf('%d',12e3)",
+    "input": "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (9007199254740993),(-1); SELECT printf('%d',12e3) FROM t;\n",
+    "stdout": "12000\n12000\n"
+  },
+  {
+    "name": "printf decimal result is text",
+    "input": "SELECT typeof(printf('%d',12)),printf('%d',12)=12;\n",
+    "stdout": "text|0\n"
+  },
+  {
+    "name": "format decimal 1: '%d',9007199254740993",
+    "input": "SELECT format('%d',9007199254740993);\n",
+    "stdout": "9007199254740993\n"
+  },
+  {
+    "name": "format decimal 2: '%d',9223372036854775806",
+    "input": "SELECT format('%d',9223372036854775806);\n",
+    "stdout": "9223372036854775806\n"
+  },
+  {
+    "name": "format decimal 3: '%lld',9223372036854775807",
+    "input": "SELECT format('%lld',9223372036854775807);\n",
+    "stdout": "9223372036854775807\n"
+  },
+  {
+    "name": "format decimal 4: '%li',-9223372036854775808",
+    "input": "SELECT format('%li',-9223372036854775808);\n",
+    "stdout": "-9223372036854775808\n"
+  },
+  {
+    "name": "format decimal 5: '%u',-1",
+    "input": "SELECT format('%u',-1);\n",
+    "stdout": "18446744073709551615\n"
+  },
+  {
+    "name": "format decimal 6: '%+08d',12",
+    "input": "SELECT format('%+08d',12);\n",
+    "stdout": "+0000012\n"
+  },
+  {
+    "name": "format decimal 7: '%08d',-12",
+    "input": "SELECT format('%08d',-12);\n",
+    "stdout": "-0000012\n"
+  },
+  {
+    "name": "format decimal 8: '%,d',1234567",
+    "input": "SELECT format('%,d',1234567);\n",
+    "stdout": "1,234,567\n"
+  },
+  {
+    "name": "format decimal 9: '%.4d',12",
+    "input": "SELECT format('%.4d',12);\n",
+    "stdout": "0012\n"
+  },
+  {
+    "name": "format decimal 10: '% 8i',12",
+    "input": "SELECT format('% 8i',12);\n",
+    "stdout": "      12\n"
+  },
+  {
+    "name": "format decimal 11: '%-8.4d',-12",
+    "input": "SELECT format('%-8.4d',-12);\n",
+    "stdout": "-0012   \n"
+  },
+  {
+    "name": "format decimal 12: '%+,012.8d',1234",
+    "input": "SELECT format('%+,012.8d',1234);\n",
+    "stdout": "+00,000,001,234\n"
+  },
+  {
+    "name": "format decimal 13: '%-08d',12",
+    "input": "SELECT format('%-08d',12);\n",
+    "stdout": "00000012\n"
+  },
+  {
+    "name": "format decimal 14: '%u',-9223372036854775808",
+    "input": "SELECT format('%u',-9223372036854775808);\n",
+    "stdout": "9223372036854775808\n"
+  },
+  {
+    "name": "format decimal 15: '%d','  -123.9tail'",
+    "input": "SELECT format('%d','  -123.9tail');\n",
+    "stdout": "-123\n"
+  },
+  {
+    "name": "format decimal 16: '%d','9007199254740993tail'",
+    "input": "SELECT format('%d','9007199254740993tail');\n",
+    "stdout": "9007199254740993\n"
+  },
+  {
+    "name": "format decimal 17: '%d','9223372036854775808'",
+    "input": "SELECT format('%d','9223372036854775808');\n",
+    "stdout": "9223372036854775807\n"
+  },
+  {
+    "name": "format decimal 18: '%d','-9223372036854775809'",
+    "input": "SELECT format('%d','-9223372036854775809');\n",
+    "stdout": "-9223372036854775808\n"
+  },
+  {
+    "name": "format decimal 19: '%d','12e3'",
+    "input": "SELECT format('%d','12e3');\n",
+    "stdout": "12\n"
+  },
+  {
+    "name": "format decimal 20: '%d',12e3",
+    "input": "SELECT format('%d',12e3);\n",
+    "stdout": "12000\n"
+  },
+  {
+    "name": "format decimal 21: '%d',-12.9",
+    "input": "SELECT format('%d',-12.9);\n",
+    "stdout": "-12\n"
+  },
+  {
+    "name": "format decimal 22: '%d',NULL",
+    "input": "SELECT format('%d',NULL);\n",
+    "stdout": "0\n"
+  },
+  {
+    "name": "format decimal 23: '%u','junk'",
+    "input": "SELECT format('%u','junk');\n",
+    "stdout": "0\n"
+  },
+  {
+    "name": "format decimal 24: '%+.0d',0",
+    "input": "SELECT format('%+.0d',0);\n",
+    "stdout": "+0\n"
+  },
+  {
+    "name": "format decimal 25: '%d'",
+    "input": "SELECT format('%d');\n",
+    "stdout": "0\n"
+  },
+  {
+    "name": "format decimal 26: '%ld|%lli|%llu',12,-13,-1",
+    "input": "SELECT format('%ld|%lli|%llu',12,-13,-1);\n",
+    "stdout": "12|-13|18446744073709551615\n"
+  },
+  {
+    "name": "format decimal 27: '%*.*d',8,4,-12",
+    "input": "SELECT format('%*.*d',8,4,-12);\n",
+    "stdout": "   -0012\n"
+  },
+  {
+    "name": "format aggregate format('%d',sum(n))",
+    "input": "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (9007199254740993),(-1); SELECT format('%d',sum(n)) FROM t;\n",
+    "stdout": "9007199254740992\n"
+  },
+  {
+    "name": "format aggregate format('%u',min(n))",
+    "input": "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (9007199254740993),(-1); SELECT format('%u',min(n)) FROM t;\n",
+    "stdout": "18446744073709551615\n"
+  },
+  {
+    "name": "format aggregate format('%+08.4d',count(*))",
+    "input": "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (9007199254740993),(-1); SELECT format('%+08.4d',count(*)) FROM t;\n",
+    "stdout": "+0000002\n"
+  },
+  {
+    "name": "format aggregate typeof(format('%d',sum(n)))",
+    "input": "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (9007199254740993),(-1); SELECT typeof(v) FROM (SELECT format('%d',sum(n)) AS v FROM t);\n",
+    "stdout": "text\n"
+  },
+  {
+    "name": "format aggregate format('%d','12e3')",
+    "input": "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (9007199254740993),(-1); SELECT format('%d','12e3') FROM t;\n",
+    "stdout": "12\n12\n"
+  },
+  {
+    "name": "format aggregate format('%d',12e3)",
+    "input": "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (9007199254740993),(-1); SELECT format('%d',12e3) FROM t;\n",
+    "stdout": "12000\n12000\n"
+  },
+  {
+    "name": "format decimal result is text",
+    "input": "SELECT typeof(format('%d',12)),format('%d',12)=12;\n",
+    "stdout": "text|0\n"
+  },
+  {
+    "name": "printf decimal coercion '%d',X'20202d3132337461696c'",
+    "input": "SELECT printf('%d',X'20202d3132337461696c');\n",
+    "stdout": "-123\n"
+  },
+  {
+    "name": "printf decimal coercion '%u','-1tail'",
+    "input": "SELECT printf('%u','-1tail');\n",
+    "stdout": "18446744073709551615\n"
+  },
+  {
+    "name": "printf decimal coercion '%d',1e999",
+    "input": "SELECT printf('%d',1e999);\n",
+    "stdout": "9223372036854775807\n"
+  },
+  {
+    "name": "printf decimal coercion '%d',-1e999",
+    "input": "SELECT printf('%d',-1e999);\n",
+    "stdout": "-9223372036854775808\n"
+  },
+  {
+    "name": "printf decimal coercion '%d','1e999'",
+    "input": "SELECT printf('%d','1e999');\n",
+    "stdout": "1\n"
+  },
+  {
+    "name": "printf decimal coercion '%d','0x123'",
+    "input": "SELECT printf('%d','0x123');\n",
+    "stdout": "0\n"
+  },
+  {
+    "name": "printf decimal coercion '%+ d',12",
+    "input": "SELECT printf('%+ d',12);\n",
+    "stdout": " 12\n"
+  },
+  {
+    "name": "printf decimal coercion '%,.12d',-1234",
+    "input": "SELECT printf('%,.12d',-1234);\n",
+    "stdout": "-000,000,001,234\n"
+  },
+  {
+    "name": "printf decimal coercion '%0,20u',-1",
+    "input": "SELECT printf('%0,20u',-1);\n",
+    "stdout": "18,446,744,073,709,551,615\n"
+  },
+  {
+    "name": "printf decimal coercion '%*.*d',-8,-4,12",
+    "input": "SELECT printf('%*.*d',-8,-4,12);\n",
+    "stdout": "0012    \n"
+  },
+  {
+    "name": "printf stored integer text and real",
+    "input": "CREATE TABLE decimal_values(i INTEGER,t TEXT,r REAL); INSERT INTO decimal_values VALUES(9007199254740993,'12e3',12e3); SELECT printf('%lld|%d|%d',i,t,r),typeof(printf('%d',i)) FROM decimal_values;\n",
+    "stdout": "9007199254740993|12|12000|text\n"
+  },
+  {
+    "name": "format decimal coercion '%d',X'20202d3132337461696c'",
+    "input": "SELECT format('%d',X'20202d3132337461696c');\n",
+    "stdout": "-123\n"
+  },
+  {
+    "name": "format decimal coercion '%u','-1tail'",
+    "input": "SELECT format('%u','-1tail');\n",
+    "stdout": "18446744073709551615\n"
+  },
+  {
+    "name": "format decimal coercion '%d',1e999",
+    "input": "SELECT format('%d',1e999);\n",
+    "stdout": "9223372036854775807\n"
+  },
+  {
+    "name": "format decimal coercion '%d',-1e999",
+    "input": "SELECT format('%d',-1e999);\n",
+    "stdout": "-9223372036854775808\n"
+  },
+  {
+    "name": "format decimal coercion '%d','1e999'",
+    "input": "SELECT format('%d','1e999');\n",
+    "stdout": "1\n"
+  },
+  {
+    "name": "format decimal coercion '%d','0x123'",
+    "input": "SELECT format('%d','0x123');\n",
+    "stdout": "0\n"
+  },
+  {
+    "name": "format decimal coercion '%+ d',12",
+    "input": "SELECT format('%+ d',12);\n",
+    "stdout": " 12\n"
+  },
+  {
+    "name": "format decimal coercion '%,.12d',-1234",
+    "input": "SELECT format('%,.12d',-1234);\n",
+    "stdout": "-000,000,001,234\n"
+  },
+  {
+    "name": "format decimal coercion '%0,20u',-1",
+    "input": "SELECT format('%0,20u',-1);\n",
+    "stdout": "18,446,744,073,709,551,615\n"
+  },
+  {
+    "name": "format decimal coercion '%*.*d',-8,-4,12",
+    "input": "SELECT format('%*.*d',-8,-4,12);\n",
+    "stdout": "0012    \n"
+  },
+  {
+    "name": "format stored integer text and real",
+    "input": "CREATE TABLE decimal_values(i INTEGER,t TEXT,r REAL); INSERT INTO decimal_values VALUES(9007199254740993,'12e3',12e3); SELECT format('%lld|%d|%d',i,t,r),typeof(format('%d',i)) FROM decimal_values;\n",
+    "stdout": "9007199254740993|12|12000|text\n"
+  },
+  {
+    "name": "printf decimal sign precedence % +d",
+    "input": "SELECT printf('% +d',12);\n",
+    "stdout": "+12\n"
+  },
+  {
+    "name": "printf decimal sign precedence %+ +d",
+    "input": "SELECT printf('%+ +d',12);\n",
+    "stdout": "+12\n"
+  },
+  {
+    "name": "printf decimal sign precedence % + d",
+    "input": "SELECT printf('% + d',12);\n",
+    "stdout": " 12\n"
+  },
+  {
+    "name": "format decimal sign precedence % +d",
+    "input": "SELECT format('% +d',12);\n",
+    "stdout": "+12\n"
+  },
+  {
+    "name": "format decimal sign precedence %+ +d",
+    "input": "SELECT format('%+ +d',12);\n",
+    "stdout": "+12\n"
+  },
+  {
+    "name": "format decimal sign precedence % + d",
+    "input": "SELECT format('% + d',12);\n",
+    "stdout": " 12\n"
+  }
+]

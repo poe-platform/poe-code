@@ -16,14 +16,14 @@ for (const [statement, remaining] of [
       [[2, 5, remaining]]);
   });
 
-  test(`RETURNING expression errors roll back rows and counters: ${statement}`, () => {
+  test(`RETURNING expression errors roll back rows but retain connection history: ${statement}`, () => {
     const db = new SqliteDatabase();
     db.exec("CREATE TABLE t(x); INSERT INTO t VALUES(1),(2),(3)");
     assert.throws(() => db.exec(`${statement} RETURNING changes(),total_changes(),abs(-9223372036854775808)`),
       { message: "stepping, integer overflow" });
     assert.deepEqual(db.exec("SELECT x FROM t ORDER BY x")[0]!.rows, [[1], [2], [3]]);
     assert.deepEqual(db.exec("SELECT changes(),total_changes(),last_insert_rowid()")[0]!.rows,
-      [[3, 3, 3]]);
+      [[0, 3, statement.startsWith("INSERT") ? 4 : 3]]);
   });
 }
 

@@ -1,3 +1,4 @@
+import "./sqlite-error-counters.wasm.test.mjs";
 import "./yq-to-number.wasm.test.mjs";
 import "./yq-omit.wasm.test.mjs";
 import "./sqlite-empty-aggregate.wasm.test.mjs";

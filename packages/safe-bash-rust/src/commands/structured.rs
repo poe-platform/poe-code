@@ -19483,7 +19483,7 @@ async fn filter_xpath_items(
 
 // SQL rows and expressions use strings; reserve a distinct internal value for SQL NULL.
 const SQL_NULL: &str = "\x00SQL_NULL";
-// RAISE(FAIL) stops execution without undoing writes already made.
+// FAIL stops execution without undoing writes already made, including in triggers.
 const SQL_RAISE_FAIL_PREFIX: &str = "\x00RAISE_FAIL:";
 // Numeric-looking text needs a tag because row cells otherwise use plain strings.
 const SQL_TEXT_PREFIX: &str = "\x00TEXT:";
@@ -19945,8 +19945,13 @@ impl SqlTable {
             if conflict_action == Some("IGNORE") {
                 return Ok(false);
             }
+            let prefix = if conflict_action == Some("FAIL") {
+                SQL_RAISE_FAIL_PREFIX
+            } else {
+                ""
+            };
             return Err(format!(
-                "Error: NOT NULL constraint failed: {table_name}.{column}\n"
+                "{prefix}Error: NOT NULL constraint failed: {table_name}.{column}\n"
             ));
         }
         Ok(true)
@@ -26198,6 +26203,34 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     }
 }
 
+fn sql_foreign_key_value(value: &str, affinity: SqlAffinity) -> SqlBtreeVal {
+    if value == SQL_NULL {
+        return SqlBtreeVal::Null;
+    }
+    if let Some(bytes) = sql_blob_bytes(value) {
+        return SqlBtreeVal::Blob(bytes);
+    }
+    let text = sql_value_text(value);
+    if affinity != SqlAffinity::Text
+        && (affinity == SqlAffinity::Numeric || !value.starts_with(SQL_TEXT_PREFIX))
+    {
+        let numeric = if affinity == SqlAffinity::Numeric {
+            text.trim_matches(|ch: char| ch.is_ascii_whitespace())
+        } else {
+            text
+        };
+        if let Ok(integer) = numeric.parse::<i64>() {
+            return SqlBtreeVal::Int(integer);
+        }
+        if let Ok(real) = numeric.parse::<f64>()
+            && real.is_finite()
+        {
+            return SqlBtreeVal::Float(real);
+        }
+    }
+    SqlBtreeVal::Text(text.to_string())
+}
+
 fn sql_foreign_key_satisfied(
     fk: &SqlForeignKey,
     columns: &[String],
@@ -26238,33 +26271,6 @@ fn sql_foreign_key_satisfied(
                 return false;
             };
             // Keep storage classes intact and apply only the parent's affinity.
-            let key_value = |value: &str, affinity: SqlAffinity| {
-                if value == SQL_NULL {
-                    return SqlBtreeVal::Null;
-                }
-                if let Some(bytes) = sql_blob_bytes(value) {
-                    return SqlBtreeVal::Blob(bytes);
-                }
-                let text = sql_value_text(value);
-                if affinity != SqlAffinity::Text
-                    && (affinity == SqlAffinity::Numeric || !value.starts_with(SQL_TEXT_PREFIX))
-                {
-                    let numeric = if affinity == SqlAffinity::Numeric {
-                        text.trim_matches(|ch: char| ch.is_ascii_whitespace())
-                    } else {
-                        text
-                    };
-                    if let Ok(integer) = numeric.parse::<i64>() {
-                        return SqlBtreeVal::Int(integer);
-                    }
-                    if let Ok(real) = numeric.parse::<f64>()
-                        && real.is_finite()
-                    {
-                        return SqlBtreeVal::Float(real);
-                    }
-                }
-                SqlBtreeVal::Text(text.to_string())
-            };
             parent_indices.len() == child_values.len()
                 && parent.rows.iter().any(|parent_row| {
                     parent_indices
@@ -26274,8 +26280,8 @@ fn sql_foreign_key_satisfied(
                             let metadata = parent.metadata.get(*index).cloned().unwrap_or_default();
                             parent_row.get(*index).is_some_and(|parent_value| {
                                 sqlite_compare_index_values(
-                                    &key_value(parent_value, SqlAffinity::None),
-                                    &key_value(value, metadata.affinity),
+                                    &sql_foreign_key_value(parent_value, SqlAffinity::None),
+                                    &sql_foreign_key_value(value, metadata.affinity),
                                     metadata.collation,
                                     tables.encoding,
                                 ) == std::cmp::Ordering::Equal
@@ -26576,8 +26582,11 @@ fn find_matching_paren(s: &str) -> Option<usize> {
     None
 }
 
-fn sql_returning_columns(rcols: &[String], t_cols: &[String]) -> Vec<(String, String)> {
-    if rcols.len() == 1 && rcols[0] == "*" {
+fn sql_returning_columns(
+    rcols: &[String],
+    t_cols: &[String],
+) -> Result<Vec<(String, String)>, String> {
+    let columns: Vec<(String, String)> = if rcols.len() == 1 && rcols[0] == "*" {
         t_cols.iter().map(|c| (c.clone(), c.clone())).collect()
     } else {
         rcols
@@ -26600,7 +26609,19 @@ fn sql_returning_columns(rcols: &[String], t_cols: &[String]) -> Vec<(String, St
                 }
             })
             .collect()
+    };
+    for (expression, _) in &columns {
+        if sql_column_reference(expression).is_some()
+            && !["NULL", "TRUE", "FALSE"]
+                .iter()
+                .any(|value| expression.eq_ignore_ascii_case(value))
+            && !expression.starts_with('"')
+            && find_sql_col(t_cols, expression).is_none()
+        {
+            return Err(format!("Error: no such column: {expression}\n"));
+        }
     }
+    Ok(columns)
 }
 
 fn eval_sql_returning_row(
@@ -26707,6 +26728,7 @@ fn exec_sql_insert<'fs>(
 ) -> Result<SqlSelectResult, String> {
     let norm = stmt.replace(['\r', '\n', '\t'], " ");
     let upper = norm.to_ascii_uppercase();
+    let is_or_fail = upper.starts_with("INSERT OR FAIL INTO ");
     let is_or_ignore = upper.starts_with("INSERT OR IGNORE INTO ");
     let is_or_replace =
         upper.starts_with("INSERT OR REPLACE INTO ") || upper.starts_with("REPLACE INTO ");
@@ -26802,7 +26824,9 @@ fn exec_sql_insert<'fs>(
         })
     {
         let name = tname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&tname);
-        return Err(format!("Error: cannot modify {name} because it is a view\n"));
+        return Err(format!(
+            "Error: cannot modify {name} because it is a view\n"
+        ));
     }
 
     if let Some(cols) = &explicit_cols
@@ -26966,144 +26990,167 @@ fn exec_sql_insert<'fs>(
     };
     let returning_columns = returning_cols
         .as_ref()
-        .map(|cols| sql_returning_columns(cols, &t_cols));
+        .map(|cols| sql_returning_columns(cols, &t_cols))
+        .transpose()?;
     let mut returning_rows = Vec::new();
     let mut affected_count = 0u64;
-    'insert_row: for vals in value_tuples {
-        let vals = if !bound && val_pos_opt.is_some() && default_values_pos.is_none() {
-            vals.iter()
-                .map(|value| eval_sql_row_value(value, &[], &[], &[], tables))
-                .collect::<Result<Vec<_>, String>>()
-                .inspect_err(|_| rollback(tables))?
-        } else {
-            vals
-        };
-        let requested_rowid = hidden_rowid_column
-            .and_then(|column| vals.get(column))
-            .filter(|value| value.as_str() != SQL_NULL)
-            .map(|value| {
-                let text = sql_value_text(value).trim();
-                text.parse::<i64>()
-                    .ok()
-                    .or_else(|| {
-                        text.parse::<f64>()
-                            .ok()
-                            .filter(|number| {
-                                number.fract() == 0.0
-                                    && *number >= i64::MIN as f64
-                                    && *number < -(i64::MIN as f64)
-                            })
-                            .map(|number| number as i64)
-                    })
-                    .ok_or_else(|| "Error: datatype mismatch\n".to_string())
-            })
-            .transpose()
-            .inspect_err(|_| rollback(tables))?;
-        let (defaults_clone, chk_clone, fk_clone, unique_idx_clone, is_fts5) = tables
-            .tables
-            .get(&tname)
-            .map(|t| {
-                (
-                    t.defaults.clone(),
-                    t.check_exprs.clone(),
-                    t.foreign_keys.clone(),
-                    t.unique_indexes.clone(),
-                    t.is_fts5,
-                )
-            })
-            .unwrap_or_default();
-        let mut row: Vec<String> = t_cols
-            .iter()
-            .enumerate()
-            .map(|(index, tc)| {
-                let supplied = explicit_cols.as_ref().map_or(index < vals.len(), |cols| {
-                    cols.iter().any(|column| column.eq_ignore_ascii_case(tc))
-                });
-                if supplied {
-                    return Ok(SQL_NULL.to_string());
-                }
-                defaults_clone.get(&tc.to_ascii_lowercase()).map_or_else(
-                    || Ok(SQL_NULL.to_string()),
-                    |default| eval_sql_row_value(default, &[], &[], &[], tables),
-                )
-            })
-            .collect::<Result<_, String>>()
-            .inspect_err(|_| rollback(tables))?;
-        if let Some(ref cols) = explicit_cols {
-            if let Some(first_tc) = t_cols.first()
-                && !cols.iter().any(|c| c.eq_ignore_ascii_case(first_tc))
-                && let Some(tbl) = tables.tables.get_mut(&tname)
-            {
-                tbl.next_seq += 1;
-                row[0] = tbl.next_seq.to_string();
-            }
-            for (c_name, val) in cols.iter().zip(vals.into_iter()) {
-                if let Some(pos) = t_cols.iter().position(|tc| tc.eq_ignore_ascii_case(c_name)) {
-                    row[pos] = val;
-                }
-            }
-        } else if is_fts5 {
-            if let Some(tbl) = tables.tables.get_mut(&tname) {
-                tbl.next_seq += 1;
-                row[0] = tbl.next_seq.to_string();
-            }
-            for (idx, val) in vals.into_iter().enumerate() {
-                if idx + 1 < row.len() {
-                    row[idx + 1] = val;
-                }
-            }
-        } else {
-            for (idx, val) in vals.into_iter().enumerate() {
-                if idx < row.len() {
-                    row[idx] = val;
-                }
-            }
-            if let Some(first_v) = row.first().and_then(|s| s.parse::<usize>().ok())
-                && let Some(tbl) = tables.tables.get_mut(&tname)
-                && first_v > tbl.next_seq
-            {
-                tbl.next_seq = first_v;
-            }
-        }
-        if let (Some(index), Some(rowid)) = (rowid_alias, requested_rowid) {
-            row[index] = rowid.to_string();
-        }
-        if let Some(table) = tables.tables.get(&tname) {
-            if let Some(index) = rowid_alias
-                && row[index] == SQL_NULL
-            {
-                let mut largest = table
-                    .rows
-                    .iter()
-                    .filter_map(|row| row[index].parse::<i64>().ok())
-                    .max()
-                    .unwrap_or(0);
-                if strip_sql_comments(&table.create_sql)
-                    .to_ascii_uppercase()
-                    .contains("AUTOINCREMENT")
+    let result = (|| {
+        'insert_row: for vals in value_tuples {
+            let vals = if !bound && val_pos_opt.is_some() && default_values_pos.is_none() {
+                vals.iter()
+                    .map(|value| eval_sql_row_value(value, &[], &[], &[], tables))
+                    .collect::<Result<Vec<_>, String>>()?
+            } else {
+                vals
+            };
+            let requested_rowid = hidden_rowid_column
+                .and_then(|column| vals.get(column))
+                .filter(|value| value.as_str() != SQL_NULL)
+                .map(|value| {
+                    let text = sql_value_text(value).trim();
+                    text.parse::<i64>()
+                        .ok()
+                        .or_else(|| {
+                            text.parse::<f64>()
+                                .ok()
+                                .filter(|number| {
+                                    number.fract() == 0.0
+                                        && *number >= i64::MIN as f64
+                                        && *number < -(i64::MIN as f64)
+                                })
+                                .map(|number| number as i64)
+                        })
+                        .ok_or_else(|| "Error: datatype mismatch\n".to_string())
+                })
+                .transpose()?;
+            let (defaults_clone, chk_clone, fk_clone, unique_idx_clone, is_fts5) = tables
+                .tables
+                .get(&tname)
+                .map(|t| {
+                    (
+                        t.defaults.clone(),
+                        t.check_exprs.clone(),
+                        t.foreign_keys.clone(),
+                        t.unique_indexes.clone(),
+                        t.is_fts5,
+                    )
+                })
+                .unwrap_or_default();
+            let mut row: Vec<String> = t_cols
+                .iter()
+                .enumerate()
+                .map(|(index, tc)| {
+                    let supplied = explicit_cols.as_ref().map_or(index < vals.len(), |cols| {
+                        cols.iter().any(|column| column.eq_ignore_ascii_case(tc))
+                    });
+                    if supplied {
+                        return Ok(SQL_NULL.to_string());
+                    }
+                    defaults_clone.get(&tc.to_ascii_lowercase()).map_or_else(
+                        || Ok(SQL_NULL.to_string()),
+                        |default| eval_sql_row_value(default, &[], &[], &[], tables),
+                    )
+                })
+                .collect::<Result<_, String>>()?;
+            if let Some(ref cols) = explicit_cols {
+                if let Some(first_tc) = t_cols.first()
+                    && !cols.iter().any(|c| c.eq_ignore_ascii_case(first_tc))
+                    && let Some(tbl) = tables.tables.get_mut(&tname)
                 {
-                    largest = largest.max(table.next_seq as i64);
+                    row[0] = (tbl.next_seq + 1).to_string();
                 }
-                row[index] = largest
-                    .checked_add(1)
-                    .ok_or_else(|| "Error: database or disk is full\n".to_string())?
-                    .to_string();
+                for (c_name, val) in cols.iter().zip(vals.into_iter()) {
+                    if let Some(pos) = t_cols.iter().position(|tc| tc.eq_ignore_ascii_case(c_name))
+                    {
+                        row[pos] = val;
+                    }
+                }
+            } else if is_fts5 {
+                if let Some(tbl) = tables.tables.get_mut(&tname) {
+                    row[0] = (tbl.next_seq + 1).to_string();
+                }
+                for (idx, val) in vals.into_iter().enumerate() {
+                    if idx + 1 < row.len() {
+                        row[idx + 1] = val;
+                    }
+                }
+            } else {
+                for (idx, val) in vals.into_iter().enumerate() {
+                    if idx < row.len() {
+                        row[idx] = val;
+                    }
+                }
             }
-        }
-        for (position, expression) in &generated {
-            row[*position] = eval_sql_row_value(expression, &t_cols, &t_metadata, &row, tables)
-                .inspect_err(|_| rollback(tables))?;
-        }
-        if let Some(table) = tables.tables.get(&tname) {
-            apply_sql_row_affinity(&mut row, &table.metadata, &t_cols, &tname)
-                .inspect_err(|_| rollback(tables))?;
-        }
-        if is_view {
+            if let (Some(index), Some(rowid)) = (rowid_alias, requested_rowid) {
+                row[index] = rowid.to_string();
+            }
+            if let Some(table) = tables.tables.get(&tname) {
+                if let Some(index) = rowid_alias
+                    && row[index] == SQL_NULL
+                {
+                    let mut largest = table
+                        .rows
+                        .iter()
+                        .filter_map(|row| row[index].parse::<i64>().ok())
+                        .max()
+                        .unwrap_or(0);
+                    if strip_sql_comments(&table.create_sql)
+                        .to_ascii_uppercase()
+                        .contains("AUTOINCREMENT")
+                    {
+                        largest = largest.max(table.next_seq as i64);
+                    }
+                    row[index] = largest
+                        .checked_add(1)
+                        .ok_or_else(|| "Error: database or disk is full\n".to_string())?
+                        .to_string();
+                }
+            }
+            for (position, expression) in &generated {
+                row[*position] =
+                    eval_sql_row_value(expression, &t_cols, &t_metadata, &row, tables)?;
+            }
+            if let Some(table) = tables.tables.get(&tname) {
+                apply_sql_row_affinity(&mut row, &table.metadata, &t_cols, &tname)?;
+            }
+            if is_view {
+                match fire_sql_triggers(
+                    &tname,
+                    SqlTriggerOp::Insert,
+                    &[],
+                    SqlTriggerTiming::InsteadOf,
+                    &t_cols,
+                    None,
+                    Some(&row),
+                    tables,
+                    views,
+                    triggers,
+                    recursive_triggers_enabled,
+                ) {
+                    Ok(true) => {
+                        if let Some(columns) = &returning_columns {
+                            returning_rows.push(eval_sql_returning_row(
+                                columns,
+                                &t_cols,
+                                &t_metadata,
+                                &row,
+                                tables,
+                            )?);
+                        }
+                        affected_count += 1;
+                    }
+                    Ok(false) => {}
+                    Err(e) => {
+                        return Err(e);
+                    }
+                }
+                continue;
+            }
             match fire_sql_triggers(
                 &tname,
                 SqlTriggerOp::Insert,
                 &[],
-                SqlTriggerTiming::InsteadOf,
+                SqlTriggerTiming::Before,
                 &t_cols,
                 None,
                 Some(&row),
@@ -27112,465 +27159,414 @@ fn exec_sql_insert<'fs>(
                 triggers,
                 recursive_triggers_enabled,
             ) {
-                Ok(true) => {
-                    if let Some(columns) = &returning_columns {
-                        returning_rows.push(
-                            eval_sql_returning_row(columns, &t_cols, &t_metadata, &row, tables)
-                                .inspect_err(|_| rollback(tables))?,
-                        );
-                    }
-                    affected_count += 1;
-                }
-                Ok(false) => {}
+                Ok(false) => continue,
+                Ok(true) => {}
                 Err(e) => {
-                    if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                        rollback(tables);
-                    }
                     return Err(e);
                 }
             }
-            continue;
-        }
-        match fire_sql_triggers(
-            &tname,
-            SqlTriggerOp::Insert,
-            &[],
-            SqlTriggerTiming::Before,
-            &t_cols,
-            None,
-            Some(&row),
-            tables,
-            views,
-            triggers,
-            recursive_triggers_enabled,
-        ) {
-            Ok(false) => continue,
-            Ok(true) => {}
-            Err(e) => {
-                if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                    rollback(tables);
-                }
-                return Err(e);
-            }
-        }
-        if !tables.tables[&tname]
-            .check_not_null(&mut row, &tname, not_null_action)
-            .inspect_err(|_| rollback(tables))?
-        {
-            continue;
-        }
-        for chk in &chk_clone {
-            if eval_sql_predicate(chk, &t_cols, &tables.tables[&tname].metadata, &row, tables)
-                .inspect_err(|_| rollback(tables))?
-                == Some(false)
-            {
-                if is_or_ignore {
-                    continue 'insert_row;
-                }
-                rollback(tables);
-                return Err(format!("Error: CHECK constraint failed: {chk}\n"));
-            }
-        }
-        if foreign_keys_enabled {
-            for fk in &fk_clone {
-                if !(in_transaction && (defer_foreign_keys || fk.initially_deferred))
-                    && !sql_foreign_key_satisfied(fk, &t_cols, &row, tables)
-                {
-                    rollback(tables);
-                    return Err("Error: FOREIGN KEY constraint failed\n".to_string());
-                }
-            }
-        }
-
-        let mut conflicts_by_index = Vec::new();
-        for (index, (name, terms, _)) in unique_idx_clone.iter().enumerate() {
-            let conflicts = sql_unique_conflicts(
-                &tables.tables[&tname],
-                terms,
-                tables.tables[&tname]
-                    .index_sql
-                    .get(name)
-                    .map(String::as_str),
-                &row,
-                None,
-                tables,
-            )
-            .inspect_err(|_| rollback(tables))?;
-            if !conflicts.is_empty() {
-                conflicts_by_index.push((index, conflicts));
-            }
-        }
-        let matching_upsert = upserts.iter().find_map(|(target, update)| {
-            conflicts_by_index
-                .iter()
-                .find(|(index, _)| target.is_none_or(|target| target == *index))
-                .map(|(_, conflicts)| (conflicts[0], *update))
-        });
-        let mut replace_conflicts = BTreeSet::new();
-        if rowid_alias.is_none()
-            && let Some(rowid) = requested_rowid
-            && let Some(index) = tables.tables[&tname]
-                .rows
-                .iter()
-                .enumerate()
-                .position(|(index, _)| {
-                    tables.tables[&tname]
-                        .rowids
-                        .get(index)
-                        .copied()
-                        .unwrap_or((index + 1) as i64)
-                        == rowid
-                })
-        {
-            if is_or_replace {
-                replace_conflicts.insert(index);
-            } else if is_or_ignore {
-                continue 'insert_row;
-            } else {
-                rollback(tables);
-                return Err(format!("Error: UNIQUE constraint failed: {tname}.rowid\n"));
-            }
-        }
-        if matching_upsert.is_none() {
-            for (index, conflicts) in &conflicts_by_index {
-                let (name, terms, declared_ignore) = &unique_idx_clone[*index];
-                if is_or_replace {
-                    replace_conflicts.extend(conflicts.iter().copied());
-                } else if is_or_ignore || (!upper.starts_with("INSERT OR ") && *declared_ignore) {
-                    break;
-                } else {
-                    let error = sql_unique_error(&tname, &tables.tables[&tname], name, terms);
-                    rollback(tables);
-                    return Err(error);
-                }
-            }
-            if !conflicts_by_index.is_empty() && !is_or_replace {
+            if !tables.tables[&tname].check_not_null(&mut row, &tname, not_null_action)? {
                 continue;
             }
-        }
+            for chk in &chk_clone {
+                if eval_sql_predicate(chk, &t_cols, &tables.tables[&tname].metadata, &row, tables)?
+                    == Some(false)
+                {
+                    if is_or_ignore {
+                        continue 'insert_row;
+                    }
+                    if is_or_fail {
+                        return Err(format!(
+                            "{SQL_RAISE_FAIL_PREFIX}Error: CHECK constraint failed: {chk}\n"
+                        ));
+                    }
 
-        if let Some((e_idx, update)) = matching_upsert {
-            if let Some(du_str) = update {
-                let old_copy = tables.tables.get(&tname).unwrap().rows[e_idx].clone();
-                let mut u_cols = Vec::new();
-                let mut u_row = Vec::new();
-                for (c, v) in t_cols.iter().zip(old_copy.iter()) {
-                    u_cols.push(c.clone());
-                    u_row.push(v.clone());
-                    u_cols.push(format!("{tname}.{c}"));
-                    u_row.push(v.clone());
+                    return Err(format!("Error: CHECK constraint failed: {chk}\n"));
                 }
-                for (c, v) in t_cols.iter().zip(row.iter()) {
-                    u_cols.push(format!("excluded.{c}"));
-                    u_row.push(v.clone());
+            }
+            if foreign_keys_enabled {
+                for fk in &fk_clone {
+                    if !(in_transaction && (defer_foreign_keys || fk.initially_deferred))
+                        && !sql_foreign_key_satisfied(fk, &t_cols, &row, tables)
+                    {
+                        return Err("Error: FOREIGN KEY constraint failed\n".to_string());
+                    }
                 }
-                let mut u_metadata = Vec::new();
-                for affinity in &tables.tables[&tname].metadata {
-                    u_metadata.extend([affinity.clone(), affinity.clone()]);
+            }
+
+            let mut conflicts_by_index = Vec::new();
+            for (index, (name, terms, _)) in unique_idx_clone.iter().enumerate() {
+                let conflicts = sql_unique_conflicts(
+                    &tables.tables[&tname],
+                    terms,
+                    tables.tables[&tname]
+                        .index_sql
+                        .get(name)
+                        .map(String::as_str),
+                    &row,
+                    None,
+                    tables,
+                )?;
+                if !conflicts.is_empty() {
+                    conflicts_by_index.push((index, conflicts));
                 }
-                u_metadata.extend_from_slice(&tables.tables[&tname].metadata);
-                let du_up = du_str.to_ascii_uppercase();
-                let (set_part, where_part) = if let Some(wp) = du_up.find(" WHERE ") {
-                    (du_str[..wp].trim(), Some(du_str[wp + 7..].trim()))
+            }
+            let matching_upsert = upserts.iter().find_map(|(target, update)| {
+                conflicts_by_index
+                    .iter()
+                    .find(|(index, _)| target.is_none_or(|target| target == *index))
+                    .map(|(_, conflicts)| (conflicts[0], *update))
+            });
+            let mut replace_conflicts = BTreeSet::new();
+            if rowid_alias.is_none()
+                && let Some(rowid) = requested_rowid
+                && let Some(index) =
+                    tables.tables[&tname]
+                        .rows
+                        .iter()
+                        .enumerate()
+                        .position(|(index, _)| {
+                            tables.tables[&tname]
+                                .rowids
+                                .get(index)
+                                .copied()
+                                .unwrap_or((index + 1) as i64)
+                                == rowid
+                        })
+            {
+                if is_or_replace {
+                    replace_conflicts.insert(index);
+                } else if is_or_ignore {
+                    continue 'insert_row;
                 } else {
-                    (du_str, None)
-                };
-                let cond_ok = match where_part {
-                    Some(wc) => eval_sql_where(wc, &u_cols, &u_metadata, &u_row, tables)
-                        .inspect_err(|_| rollback(tables))?,
-                    None => true,
-                };
-                if cond_ok {
-                    let mut updated_row = old_copy.clone();
-                    let mut updated_cols = Vec::new();
-                    for assign in split_top_level_comma(set_part) {
-                        if let Some((lhs, rhs)) = assign.split_once('=') {
-                            if let Some(c_idx) = find_sql_col(&t_cols, lhs.trim()) {
-                                updated_cols.push(c_idx);
-                                updated_row[c_idx] = eval_sql_row_value(
-                                    rhs.trim(),
-                                    &u_cols,
-                                    &u_metadata,
-                                    &u_row,
-                                    tables,
-                                )
-                                .inspect_err(|_| rollback(tables))?;
+                    if is_or_fail {
+                        return Err(format!(
+                            "{SQL_RAISE_FAIL_PREFIX}Error: UNIQUE constraint failed: {tname}.rowid\n"
+                        ));
+                    }
+
+                    return Err(format!("Error: UNIQUE constraint failed: {tname}.rowid\n"));
+                }
+            }
+            if matching_upsert.is_none() {
+                for (index, conflicts) in &conflicts_by_index {
+                    let (name, terms, declared_ignore) = &unique_idx_clone[*index];
+                    if is_or_replace {
+                        replace_conflicts.extend(conflicts.iter().copied());
+                    } else if is_or_ignore || (!upper.starts_with("INSERT OR ") && *declared_ignore)
+                    {
+                        break;
+                    } else {
+                        let error = sql_unique_error(&tname, &tables.tables[&tname], name, terms);
+                        if is_or_fail {
+                            return Err(format!("{SQL_RAISE_FAIL_PREFIX}{error}"));
+                        }
+
+                        return Err(error);
+                    }
+                }
+                if !conflicts_by_index.is_empty() && !is_or_replace {
+                    continue;
+                }
+            }
+
+            if let Some((e_idx, update)) = matching_upsert {
+                if let Some(du_str) = update {
+                    let old_copy = tables.tables.get(&tname).unwrap().rows[e_idx].clone();
+                    let mut u_cols = Vec::new();
+                    let mut u_row = Vec::new();
+                    for (c, v) in t_cols.iter().zip(old_copy.iter()) {
+                        u_cols.push(c.clone());
+                        u_row.push(v.clone());
+                        u_cols.push(format!("{tname}.{c}"));
+                        u_row.push(v.clone());
+                    }
+                    for (c, v) in t_cols.iter().zip(row.iter()) {
+                        u_cols.push(format!("excluded.{c}"));
+                        u_row.push(v.clone());
+                    }
+                    let mut u_metadata = Vec::new();
+                    for affinity in &tables.tables[&tname].metadata {
+                        u_metadata.extend([affinity.clone(), affinity.clone()]);
+                    }
+                    u_metadata.extend_from_slice(&tables.tables[&tname].metadata);
+                    let du_up = du_str.to_ascii_uppercase();
+                    let (set_part, where_part) = if let Some(wp) = du_up.find(" WHERE ") {
+                        (du_str[..wp].trim(), Some(du_str[wp + 7..].trim()))
+                    } else {
+                        (du_str, None)
+                    };
+                    let cond_ok = match where_part {
+                        Some(wc) => eval_sql_where(wc, &u_cols, &u_metadata, &u_row, tables)?,
+                        None => true,
+                    };
+                    if cond_ok {
+                        let mut updated_row = old_copy.clone();
+                        let mut updated_cols = Vec::new();
+                        for assign in split_top_level_comma(set_part) {
+                            if let Some((lhs, rhs)) = assign.split_once('=') {
+                                if let Some(c_idx) = find_sql_col(&t_cols, lhs.trim()) {
+                                    updated_cols.push(c_idx);
+                                    updated_row[c_idx] = eval_sql_row_value(
+                                        rhs.trim(),
+                                        &u_cols,
+                                        &u_metadata,
+                                        &u_row,
+                                        tables,
+                                    )?;
+                                }
                             }
                         }
-                    }
-                    for (position, expression) in &generated {
-                        updated_row[*position] = eval_sql_row_value(
-                            expression,
-                            &t_cols,
-                            &t_metadata,
-                            &updated_row,
-                            tables,
-                        )
-                        .inspect_err(|_| rollback(tables))?;
-                    }
-                    apply_sql_row_affinity(
-                        &mut updated_row,
-                        &tables.tables[&tname].metadata,
-                        &t_cols,
-                        &tname,
-                    )
-                    .inspect_err(|_| rollback(tables))?;
-                    if !fire_sql_triggers(
-                        &tname,
-                        SqlTriggerOp::Update,
-                        &updated_cols,
-                        SqlTriggerTiming::Before,
-                        &t_cols,
-                        Some(&old_copy),
-                        Some(&updated_row),
-                        tables,
-                        views,
-                        triggers,
-                        recursive_triggers_enabled,
-                    )
-                    .inspect_err(|error| {
-                        if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                            rollback(tables);
+                        for (position, expression) in &generated {
+                            updated_row[*position] = eval_sql_row_value(
+                                expression,
+                                &t_cols,
+                                &t_metadata,
+                                &updated_row,
+                                tables,
+                            )?;
                         }
-                    })? {
-                        continue;
-                    }
-                    tables.tables[&tname]
-                        .check_not_null(&mut updated_row, &tname, Some("ABORT"))
-                        .inspect_err(|_| rollback(tables))?;
-                    for check in &chk_clone {
-                        if eval_sql_predicate(
-                            check,
-                            &t_cols,
+                        apply_sql_row_affinity(
+                            &mut updated_row,
                             &tables.tables[&tname].metadata,
-                            &updated_row,
+                            &t_cols,
+                            &tname,
+                        )?;
+                        if !fire_sql_triggers(
+                            &tname,
+                            SqlTriggerOp::Update,
+                            &updated_cols,
+                            SqlTriggerTiming::Before,
+                            &t_cols,
+                            Some(&old_copy),
+                            Some(&updated_row),
                             tables,
-                        )
-                        .inspect_err(|_| rollback(tables))?
-                            == Some(false)
-                        {
-                            rollback(tables);
-                            return Err(format!(
-                                "Error: stepping, CHECK constraint failed: {check} (19)\n"
-                            ));
+                            views,
+                            triggers,
+                            recursive_triggers_enabled,
+                        )? {
+                            continue;
                         }
-                    }
-                    for (name, terms, _) in &unique_idx_clone {
-                        let conflicts = sql_unique_conflicts(
-                            &tables.tables[&tname],
-                            terms,
-                            tables.tables[&tname]
-                                .index_sql
-                                .get(name)
-                                .map(String::as_str),
-                            &updated_row,
-                            Some(e_idx),
-                            tables,
-                        )
-                        .inspect_err(|_| rollback(tables))?;
-                        if !conflicts.is_empty() {
-                            let error =
-                                sql_unique_error(&tname, &tables.tables[&tname], name, terms);
-                            rollback(tables);
-                            return Err(error);
+                        tables.tables[&tname].check_not_null(
+                            &mut updated_row,
+                            &tname,
+                            Some("ABORT"),
+                        )?;
+                        for check in &chk_clone {
+                            if eval_sql_predicate(
+                                check,
+                                &t_cols,
+                                &tables.tables[&tname].metadata,
+                                &updated_row,
+                                tables,
+                            )? == Some(false)
+                            {
+                                return Err(format!(
+                                    "Error: stepping, CHECK constraint failed: {check} (19)\n"
+                                ));
+                            }
                         }
-                    }
-                    if let Some(tbl) = tables.tables.get_mut(&tname) {
-                        tbl.rows[e_idx] = updated_row.clone();
-                    }
-                    if let Some(columns) = &returning_columns {
-                        returning_rows.push(
-                            eval_sql_returning_row(
+                        for (name, terms, _) in &unique_idx_clone {
+                            let conflicts = sql_unique_conflicts(
+                                &tables.tables[&tname],
+                                terms,
+                                tables.tables[&tname]
+                                    .index_sql
+                                    .get(name)
+                                    .map(String::as_str),
+                                &updated_row,
+                                Some(e_idx),
+                                tables,
+                            )?;
+                            if !conflicts.is_empty() {
+                                let error =
+                                    sql_unique_error(&tname, &tables.tables[&tname], name, terms);
+
+                                return Err(error);
+                            }
+                        }
+                        if let Some(tbl) = tables.tables.get_mut(&tname) {
+                            tbl.rows[e_idx] = updated_row.clone();
+                        }
+                        if let Some(columns) = &returning_columns {
+                            returning_rows.push(eval_sql_returning_row(
                                 columns,
                                 &t_cols,
                                 &t_metadata,
                                 &updated_row,
                                 tables,
-                            )
-                            .inspect_err(|_| rollback(tables))?,
-                        );
+                            )?);
+                        }
+                        affected_count += 1;
+                        fire_sql_triggers(
+                            &tname,
+                            SqlTriggerOp::Update,
+                            &updated_cols,
+                            SqlTriggerTiming::After,
+                            &t_cols,
+                            Some(&old_copy),
+                            Some(&updated_row),
+                            tables,
+                            views,
+                            triggers,
+                            recursive_triggers_enabled,
+                        )?;
                     }
-                    affected_count += 1;
-                    fire_sql_triggers(
+                }
+                continue;
+            }
+
+            // Allocate before REPLACE deletes conflicts, including the current maximum.
+            let allocated_rowid = tables.tables.get_mut(&tname).unwrap().next_rowid();
+            let allocated_rowid = requested_rowid.unwrap_or(allocated_rowid);
+            let mut replaced_rows = Vec::new();
+            let replaced_rowids: Vec<_> = replace_conflicts
+                .into_iter()
+                .map(|idx| tables.tables[&tname].rowids[idx])
+                .collect();
+            for rowid in replaced_rowids {
+                let Some(idx) = tables.tables[&tname]
+                    .rowids
+                    .iter()
+                    .position(|id| *id == rowid)
+                else {
+                    continue;
+                };
+                let old_row = tables.tables[&tname].rows[idx].clone();
+                if recursive_triggers_enabled
+                    && !fire_sql_triggers(
                         &tname,
-                        SqlTriggerOp::Update,
-                        &updated_cols,
-                        SqlTriggerTiming::After,
+                        SqlTriggerOp::Delete,
+                        &[],
+                        SqlTriggerTiming::Before,
                         &t_cols,
-                        Some(&old_copy),
-                        Some(&updated_row),
+                        Some(&old_row),
+                        None,
                         tables,
                         views,
                         triggers,
                         recursive_triggers_enabled,
-                    )
-                    .inspect_err(|error| {
-                        if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                            rollback(tables);
-                        }
-                    })?;
+                    )?
+                {
+                    continue 'insert_row;
+                }
+                let tbl = tables.tables.get_mut(&tname).unwrap();
+                let Some(idx) = tbl.rowids.iter().position(|id| *id == rowid) else {
+                    continue;
+                };
+                replaced_rows.push(tbl.rows.remove(idx));
+                tbl.rowids.remove(idx);
+                if foreign_keys_enabled {
+                    sql_foreign_key_delete_actions(
+                        &tname,
+                        &t_cols,
+                        &old_row,
+                        tables,
+                        views,
+                        triggers,
+                        recursive_triggers_enabled,
+                        in_transaction,
+                        defer_foreign_keys,
+                        true,
+                    )?;
+                }
+                if recursive_triggers_enabled {
+                    fire_sql_triggers(
+                        &tname,
+                        SqlTriggerOp::Delete,
+                        &[],
+                        SqlTriggerTiming::After,
+                        &t_cols,
+                        Some(&old_row),
+                        None,
+                        tables,
+                        views,
+                        triggers,
+                        recursive_triggers_enabled,
+                    )?;
                 }
             }
-            continue;
+            let mut inserted_rowid = None;
+            if let Some(tbl) = tables.tables.get_mut(&tname) {
+                tbl.push_row(row.clone(), allocated_rowid);
+                if !strip_sql_comments(&tbl.create_sql)
+                    .to_ascii_uppercase()
+                    .contains("WITHOUT ROWID")
+                {
+                    let rowid = rowid_alias
+                        .and_then(|index| row[index].parse().ok())
+                        .unwrap_or(allocated_rowid);
+                    tbl.next_seq = tbl.next_seq.max(rowid.max(0) as usize);
+                    inserted_rowid = Some(rowid);
+                }
+            }
+            // NO ACTION is checked after the successor exists; RESTRICT is immediate.
+            if foreign_keys_enabled && !replaced_rows.is_empty() {
+                let valid = tables.tables.values().all(|table| {
+                    table.foreign_keys.iter().all(|fk| {
+                        (in_transaction && (defer_foreign_keys || fk.initially_deferred))
+                            || table.rows.iter().all(|row| {
+                                sql_foreign_key_satisfied(fk, &table.columns, row, tables)
+                            })
+                    })
+                });
+                if !valid {
+                    return Err("Error: FOREIGN KEY constraint failed\n".to_string());
+                }
+            }
+            if let Some(rowid) = inserted_rowid {
+                tables.last_insert_rowid.set(rowid);
+            }
+            if let Some(columns) = &returning_columns {
+                returning_rows.push(eval_sql_returning_row(
+                    columns,
+                    &t_cols,
+                    &t_metadata,
+                    &row,
+                    tables,
+                )?);
+            }
+            affected_count += 1;
+            fire_sql_triggers(
+                &tname,
+                SqlTriggerOp::Insert,
+                &[],
+                SqlTriggerTiming::After,
+                &t_cols,
+                None,
+                Some(&row),
+                tables,
+                views,
+                triggers,
+                recursive_triggers_enabled,
+            )?;
         }
 
-        // Allocate before REPLACE deletes conflicts, including the current maximum.
-        let allocated_rowid = tables.tables.get_mut(&tname).unwrap().next_rowid();
-        let allocated_rowid = requested_rowid.unwrap_or(allocated_rowid);
-        let mut replaced_rows = Vec::new();
-        let replaced_rowids: Vec<_> = replace_conflicts
-            .into_iter()
-            .map(|idx| tables.tables[&tname].rowids[idx])
-            .collect();
-        for rowid in replaced_rowids {
-            let Some(idx) = tables.tables[&tname]
-                .rowids
-                .iter()
-                .position(|id| *id == rowid)
-            else {
-                continue;
-            };
-            let old_row = tables.tables[&tname].rows[idx].clone();
-            if recursive_triggers_enabled
-                && !fire_sql_triggers(
-                    &tname,
-                    SqlTriggerOp::Delete,
-                    &[],
-                    SqlTriggerTiming::Before,
-                    &t_cols,
-                    Some(&old_row),
-                    None,
-                    tables,
-                    views,
-                    triggers,
-                    recursive_triggers_enabled,
-                )
-                .inspect_err(|error| {
-                    if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                        rollback(tables);
-                    }
-                })?
-            {
-                continue 'insert_row;
-            }
-            let tbl = tables.tables.get_mut(&tname).unwrap();
-            let Some(idx) = tbl.rowids.iter().position(|id| *id == rowid) else {
-                continue;
-            };
-            replaced_rows.push(tbl.rows.remove(idx));
-            tbl.rowids.remove(idx);
-            if foreign_keys_enabled {
-                sql_foreign_key_delete_actions(
-                    &tname,
-                    &t_cols,
-                    &old_row,
-                    tables,
-                    views,
-                    triggers,
-                    recursive_triggers_enabled,
-                    in_transaction,
-                    defer_foreign_keys,
-                    true,
-                )
-                .inspect_err(|error| {
-                    if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                        rollback(tables);
-                    }
-                })?;
-            }
-            if recursive_triggers_enabled {
-                fire_sql_triggers(
-                    &tname,
-                    SqlTriggerOp::Delete,
-                    &[],
-                    SqlTriggerTiming::After,
-                    &t_cols,
-                    Some(&old_row),
-                    None,
-                    tables,
-                    views,
-                    triggers,
-                    recursive_triggers_enabled,
-                )
-                .inspect_err(|error| {
-                    if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                        rollback(tables);
-                    }
-                })?;
-            }
-        }
-        let mut inserted_rowid = None;
-        if let Some(tbl) = tables.tables.get_mut(&tname) {
-            tbl.push_row(row.clone(), allocated_rowid);
-            if !strip_sql_comments(&tbl.create_sql)
-                .to_ascii_uppercase()
-                .contains("WITHOUT ROWID")
-            {
-                let rowid = rowid_alias
-                    .and_then(|index| row[index].parse().ok())
-                    .unwrap_or(allocated_rowid);
-                tbl.next_seq = tbl.next_seq.max(rowid.max(0) as usize);
-                inserted_rowid = Some(rowid);
-            }
-        }
-        // NO ACTION is checked after the successor exists; RESTRICT is immediate.
-        if foreign_keys_enabled && !replaced_rows.is_empty() {
-            let valid = tables.tables.values().all(|table| {
-                table.foreign_keys.iter().all(|fk| {
-                    (in_transaction && (defer_foreign_keys || fk.initially_deferred))
-                        || table
-                            .rows
-                            .iter()
-                            .all(|row| sql_foreign_key_satisfied(fk, &table.columns, row, tables))
-                })
-            });
-            if !valid {
-                rollback(tables);
-                return Err("Error: FOREIGN KEY constraint failed\n".to_string());
-            }
-        }
-        if let Some(rowid) = inserted_rowid {
-            tables.last_insert_rowid.set(rowid);
-        }
-        if let Some(columns) = &returning_columns {
-            returning_rows.push(
-                eval_sql_returning_row(columns, &t_cols, &t_metadata, &row, tables)
-                    .inspect_err(|_| rollback(tables))?,
-            );
-        }
-        affected_count += 1;
-        fire_sql_triggers(
-            &tname,
-            SqlTriggerOp::Insert,
-            &[],
-            SqlTriggerTiming::After,
-            &t_cols,
-            None,
-            Some(&row),
-            tables,
-            views,
-            triggers,
-            recursive_triggers_enabled,
-        )
-        .inspect_err(|error| {
-            if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                rollback(tables);
-            }
-        })?;
+        Ok(SqlSelectResult {
+            columns: returning_columns
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(_, alias)| alias)
+                .collect(),
+            rows: returning_rows,
+            ..Default::default()
+        })
+    })();
+    let keep_changes = result
+        .as_ref()
+        .err()
+        .is_some_and(|error: &String| error.starts_with(SQL_RAISE_FAIL_PREFIX));
+    if result.is_err() && !keep_changes {
+        rollback(tables);
     }
-
-    let count = if is_view { 0 } else { affected_count };
+    let count = if is_view || result.is_err() && !keep_changes {
+        0
+    } else {
+        affected_count
+    };
     tables.changes.set(count);
     tables.total_changes.set(tables.total_changes.get() + count);
-    Ok(SqlSelectResult {
-        columns: returning_columns
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(_, alias)| alias)
-            .collect(),
-        rows: returning_rows,
-        ..Default::default()
-    })
+    result
 }
 
 fn exec_sql_update(
@@ -27588,18 +27584,13 @@ fn exec_sql_update(
     };
     let is_or_replace = upper.starts_with("UPDATE OR REPLACE ");
     let is_or_ignore = upper.starts_with("UPDATE OR IGNORE ");
-    let not_null_action = if is_or_replace {
-        Some("REPLACE")
-    } else {
-        is_or_ignore.then_some("IGNORE")
-    };
-    let table_start = if is_or_replace {
-        "UPDATE OR REPLACE ".len()
-    } else if is_or_ignore {
-        "UPDATE OR IGNORE ".len()
-    } else {
-        "UPDATE ".len()
-    };
+    let not_null_action = upper
+        .strip_prefix("UPDATE OR ")
+        .and_then(|rest| rest.split_whitespace().next());
+    let is_or_fail = not_null_action == Some("FAIL");
+    let table_start = not_null_action.map_or("UPDATE ".len(), |action| {
+        "UPDATE OR ".len() + action.len() + 1
+    });
     let target_clause = stmt_norm[table_start..set_pos].trim();
     let alias_pos = split_top_level_sql_cmp(&target_clause.to_ascii_uppercase(), " AS ")
         .map(|(name, _)| name.len());
@@ -27638,7 +27629,9 @@ fn exec_sql_update(
         })
     {
         let name = tname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&tname);
-        return Err(format!("Error: cannot modify {name} because it is a view\n"));
+        return Err(format!(
+            "Error: cannot modify {name} because it is a view\n"
+        ));
     }
     let target = if let Some(table) = tables.tables.get(&tname) {
         Some(table.clone())
@@ -27777,21 +27770,55 @@ fn exec_sql_update(
     }
     let returning_columns = returning_cols
         .as_ref()
-        .map(|cols| sql_returning_columns(cols, &t_cols));
+        .map(|cols| sql_returning_columns(cols, &t_cols))
+        .transpose()?;
     let mut returning_rows = Vec::new();
     let mut affected_count = 0u64;
-    // Keep original row positions so a replaced row is never updated later.
-    let mut surviving_rows: Vec<usize> = (0..target.rows.len()).collect();
-    'rows: for (original_idx, old_r, mut ur) in updated_pairs {
-        let Ok(mut r_idx) = surviving_rows.binary_search(&original_idx) else {
-            continue;
-        };
-        if is_view {
+    let mut result = (|| {
+        // Keep original row positions so a replaced row is never updated later.
+        let mut surviving_rows: Vec<usize> = (0..target.rows.len()).collect();
+        'rows: for (original_idx, old_r, mut ur) in updated_pairs {
+            let Ok(mut r_idx) = surviving_rows.binary_search(&original_idx) else {
+                continue;
+            };
+            if is_view {
+                match fire_sql_triggers(
+                    &tname,
+                    SqlTriggerOp::Update,
+                    &updated_cols,
+                    SqlTriggerTiming::InsteadOf,
+                    &t_cols,
+                    Some(&old_r),
+                    Some(&ur),
+                    tables,
+                    views,
+                    triggers,
+                    recursive_triggers_enabled,
+                ) {
+                    Ok(true) => {
+                        if let Some(columns) = &returning_columns {
+                            returning_rows.push(eval_sql_returning_row(
+                                columns,
+                                &t_cols,
+                                &target.metadata,
+                                &ur,
+                                tables,
+                            )?);
+                        }
+                        affected_count += 1;
+                    }
+                    Ok(false) => {}
+                    Err(e) => {
+                        return Err(e);
+                    }
+                }
+                continue;
+            }
             match fire_sql_triggers(
                 &tname,
                 SqlTriggerOp::Update,
                 &updated_cols,
-                SqlTriggerTiming::InsteadOf,
+                SqlTriggerTiming::Before,
                 &t_cols,
                 Some(&old_r),
                 Some(&ur),
@@ -27800,275 +27827,282 @@ fn exec_sql_update(
                 triggers,
                 recursive_triggers_enabled,
             ) {
-                Ok(true) => {
-                    if let Some(columns) = &returning_columns {
-                        returning_rows.push(
-                            eval_sql_returning_row(columns, &t_cols, &target.metadata, &ur, tables)
-                                .inspect_err(|_| *tables = tables_snap.clone())?,
-                        );
-                    }
-                    affected_count += 1;
-                }
-                Ok(false) => {}
+                Ok(false) => continue,
+                Ok(true) => {}
                 Err(e) => {
-                    if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                        *tables = tables_snap;
-                    }
                     return Err(e);
                 }
             }
-            continue;
-        }
-        match fire_sql_triggers(
-            &tname,
-            SqlTriggerOp::Update,
-            &updated_cols,
-            SqlTriggerTiming::Before,
-            &t_cols,
-            Some(&old_r),
-            Some(&ur),
-            tables,
-            views,
-            triggers,
-            recursive_triggers_enabled,
-        ) {
-            Ok(false) => continue,
-            Ok(true) => {}
-            Err(e) => {
-                if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                    *tables = tables_snap;
-                }
-                return Err(e);
+            if !tables_snap.tables[&tname].check_not_null(&mut ur, &tname, not_null_action)? {
+                continue 'rows;
             }
-        }
-        if !tables_snap.tables[&tname]
-            .check_not_null(&mut ur, &tname, not_null_action)
-            .inspect_err(|_| *tables = tables_snap.clone())?
-        {
-            continue 'rows;
-        }
-        for check in &checks {
-            if eval_sql_predicate(check, &t_cols, &tables.tables[&tname].metadata, &ur, tables)
-                .inspect_err(|_| *tables = tables_snap.clone())?
-                == Some(false)
-            {
-                if is_or_ignore {
-                    continue 'rows;
-                }
-                *tables = tables_snap;
-                return Err(format!("Error: CHECK constraint failed: {check}\n"));
-            }
-        }
-        let mut replace_conflicts = BTreeSet::new();
-        for (name, terms, ignore) in tables.tables[&tname].unique_indexes.clone() {
-            let conflicts = sql_unique_conflicts(
-                &tables.tables[&tname],
-                &terms,
-                tables.tables[&tname]
-                    .index_sql
-                    .get(&name)
-                    .map(String::as_str),
-                &ur,
-                Some(r_idx),
-                tables,
-            )
-            .inspect_err(|_| *tables = tables_snap.clone())?;
-            if !conflicts.is_empty() {
-                if is_or_replace {
-                    replace_conflicts.extend(conflicts);
-                    continue;
-                }
-                if is_or_ignore || ignore {
-                    continue 'rows;
-                }
-                let error = sql_unique_error(&tname, &tables.tables[&tname], &name, &terms);
-                let error = if let Some(message) =
-                    error.strip_prefix("Error: UNIQUE constraint failed: ")
+            for check in &checks {
+                if eval_sql_predicate(check, &t_cols, &tables.tables[&tname].metadata, &ur, tables)?
+                    == Some(false)
                 {
-                    format!(
-                        "Error: stepping, UNIQUE constraint failed: {} (19)\n",
-                        message.trim_end()
-                    )
-                } else {
-                    error
-                };
-                *tables = tables_snap;
-                return Err(error);
-            }
-        }
-        if let Some(tbl) = tables.tables.get_mut(&tname) {
-            for index in replace_conflicts.into_iter().rev() {
-                tbl.rows.remove(index);
-                tbl.rowids.remove(index);
-                surviving_rows.remove(index);
-                if index < r_idx {
-                    r_idx -= 1;
+                    if is_or_ignore {
+                        continue 'rows;
+                    }
+                    if is_or_fail {
+                        return Err(format!(
+                            "{SQL_RAISE_FAIL_PREFIX}Error: CHECK constraint failed: {check}\n"
+                        ));
+                    }
+
+                    return Err(format!("Error: CHECK constraint failed: {check}\n"));
                 }
             }
-        }
-        if let Some(tbl) = tables.tables.get_mut(&tname)
-            && let Some(slot) = tbl.rows.get_mut(r_idx)
-        {
-            *slot = ur.clone();
-        }
-        if foreign_keys_enabled {
-            let child_table_names: Vec<String> = tables.tables.keys().cloned().collect();
-            for ctname in child_table_names {
-                let Some((c_cols, c_fks, c_defs)) = tables.tables.get(&ctname).map(|ct| {
-                    (
-                        ct.columns.clone(),
-                        ct.foreign_keys.clone(),
-                        ct.defaults.clone(),
-                    )
-                }) else {
-                    continue;
-                };
-                for fk in c_fks {
-                    if !fk.parent_table.eq_ignore_ascii_case(&tname) {
+            let mut replace_conflicts = BTreeSet::new();
+            for (name, terms, ignore) in tables.tables[&tname].unique_indexes.clone() {
+                let conflicts = sql_unique_conflicts(
+                    &tables.tables[&tname],
+                    &terms,
+                    tables.tables[&tname]
+                        .index_sql
+                        .get(&name)
+                        .map(String::as_str),
+                    &ur,
+                    Some(r_idx),
+                    tables,
+                )?;
+                if !conflicts.is_empty() {
+                    if is_or_replace {
+                        replace_conflicts.extend(conflicts);
                         continue;
                     }
-                    let p_idx = if fk.parent_col.is_empty() {
-                        0
+                    if is_or_ignore || ignore {
+                        continue 'rows;
+                    }
+                    let error = sql_unique_error(&tname, &tables.tables[&tname], &name, &terms);
+                    let error = if let Some(message) =
+                        error.strip_prefix("Error: UNIQUE constraint failed: ")
+                    {
+                        format!(
+                            "Error: stepping, UNIQUE constraint failed: {} (19)\n",
+                            message.trim_end()
+                        )
                     } else {
-                        find_sql_col(&t_cols, &fk.parent_col).unwrap_or(0)
+                        error
                     };
-                    if old_r.get(p_idx) == ur.get(p_idx) {
-                        continue;
+                    if is_or_fail {
+                        return Err(format!("{SQL_RAISE_FAIL_PREFIX}{error}"));
                     }
-                    let old_pval = old_r.get(p_idx).cloned().unwrap_or_default();
-                    let new_pval = ur.get(p_idx).cloned().unwrap_or_default();
-                    let Some(c_idx) = find_sql_col(&c_cols, &fk.child_col) else {
+
+                    return Err(error);
+                }
+            }
+            if let Some(tbl) = tables.tables.get_mut(&tname) {
+                for index in replace_conflicts.into_iter().rev() {
+                    tbl.rows.remove(index);
+                    tbl.rowids.remove(index);
+                    surviving_rows.remove(index);
+                    if index < r_idx {
+                        r_idx -= 1;
+                    }
+                }
+            }
+            if let Some(tbl) = tables.tables.get_mut(&tname)
+                && let Some(slot) = tbl.rows.get_mut(r_idx)
+            {
+                *slot = ur.clone();
+            }
+            if foreign_keys_enabled {
+                let child_table_names: Vec<String> = tables.tables.keys().cloned().collect();
+                for ctname in child_table_names {
+                    let Some((c_cols, c_fks, c_defs)) = tables.tables.get(&ctname).map(|ct| {
+                        (
+                            ct.columns.clone(),
+                            ct.foreign_keys.clone(),
+                            ct.defaults.clone(),
+                        )
+                    }) else {
                         continue;
                     };
-                    let mut child_updates: Vec<(Vec<String>, Vec<String>)> = Vec::new();
-                    if let Some(ctbl) = tables.tables.get_mut(&ctname) {
-                        for cr in &mut ctbl.rows {
-                            if cr.get(c_idx).map(|s| sql_value_text(s))
-                                == Some(sql_value_text(&old_pval))
-                            {
-                                let old_cr = cr.clone();
-                                match fk.on_update.as_str() {
-                                    "CASCADE" => cr[c_idx] = new_pval.clone(),
-                                    "SET NULL" => cr[c_idx] = SQL_NULL.to_string(),
-                                    "SET DEFAULT" => {
-                                        cr[c_idx] = match c_defs
-                                            .get(&fk.child_col.to_ascii_lowercase())
-                                            .map_or_else(
-                                                || Ok(SQL_NULL.to_string()),
-                                                |default| {
-                                                    eval_sql_row_value(
-                                                        default,
-                                                        &[],
-                                                        &[],
-                                                        &[],
-                                                        &SqlDatabase::default(),
-                                                    )
-                                                },
-                                            ) {
-                                            Ok(value) => value,
-                                            Err(error) => {
-                                                *tables = tables_snap;
-                                                return Err(error);
+                    for fk in c_fks {
+                        if !fk.parent_table.eq_ignore_ascii_case(&tname) {
+                            continue;
+                        }
+                        let parent_columns = if fk.parent_col.is_empty() {
+                            target.primary_key_cols.clone()
+                        } else {
+                            split_top_level_comma(&fk.parent_col)
+                                .into_iter()
+                                .map(str::to_owned)
+                                .collect()
+                        };
+                        let parent_indices: Option<Vec<_>> = parent_columns
+                            .iter()
+                            .map(|col| find_sql_col(&t_cols, col))
+                            .collect();
+                        let child_indices: Option<Vec<_>> = split_top_level_comma(&fk.child_col)
+                            .into_iter()
+                            .map(|col| find_sql_col(&c_cols, col))
+                            .collect();
+                        let (Some(parent_indices), Some(child_indices)) =
+                            (parent_indices, child_indices)
+                        else {
+                            continue;
+                        };
+                        if parent_indices.len() != child_indices.len()
+                            || parent_indices
+                                .iter()
+                                .all(|&index| old_r.get(index) == ur.get(index))
+                        {
+                            continue;
+                        }
+                        let encoding = tables.encoding;
+                        let mut child_updates: Vec<(Vec<String>, Vec<String>)> = Vec::new();
+                        if let Some(ctbl) = tables.tables.get_mut(&ctname) {
+                            for cr in &mut ctbl.rows {
+                                if parent_indices.iter().zip(&child_indices).all(|(&p, &c)| {
+                                    let metadata =
+                                        target.metadata.get(p).cloned().unwrap_or_default();
+                                    old_r.get(p).zip(cr.get(c)).is_some_and(|(parent, child)| {
+                                        parent != SQL_NULL
+                                            && child != SQL_NULL
+                                            && sqlite_compare_index_values(
+                                                &sql_foreign_key_value(parent, SqlAffinity::None),
+                                                &sql_foreign_key_value(child, metadata.affinity),
+                                                metadata.collation,
+                                                encoding,
+                                            ) == std::cmp::Ordering::Equal
+                                    })
+                                }) {
+                                    let old_cr = cr.clone();
+                                    for (&p, &c) in parent_indices.iter().zip(&child_indices) {
+                                        match fk.on_update.as_str() {
+                                            "CASCADE" => cr[c] = ur[p].clone(),
+                                            "SET NULL" => cr[c] = SQL_NULL.to_string(),
+                                            "SET DEFAULT" => {
+                                                cr[c] = match c_defs
+                                                    .get(&c_cols[c].to_ascii_lowercase())
+                                                    .map_or_else(
+                                                        || Ok(SQL_NULL.to_string()),
+                                                        |default| {
+                                                            eval_sql_row_value(
+                                                                default,
+                                                                &[],
+                                                                &[],
+                                                                &[],
+                                                                &SqlDatabase::default(),
+                                                            )
+                                                        },
+                                                    ) {
+                                                    Ok(value) => value,
+                                                    Err(error) => {
+                                                        return Err(error);
+                                                    }
+                                                };
                                             }
-                                        };
+                                            _ => {}
+                                        }
                                     }
-                                    _ => {}
-                                }
-                                if let Err(error) =
-                                    apply_sql_row_affinity(cr, &ctbl.metadata, &c_cols, &ctname)
-                                {
-                                    *tables = tables_snap;
-                                    return Err(error);
-                                }
-                                if cr != &old_cr {
-                                    child_updates.push((old_cr, cr.clone()));
+                                    if let Err(error) =
+                                        apply_sql_row_affinity(cr, &ctbl.metadata, &c_cols, &ctname)
+                                    {
+                                        return Err(error);
+                                    }
+                                    if cr != &old_cr {
+                                        child_updates.push((old_cr, cr.clone()));
+                                    }
                                 }
                             }
                         }
+                        let child_count = child_updates.len() as u64;
+                        for (old_cr, new_cr) in child_updates {
+                            fire_sql_triggers(
+                                &ctname,
+                                SqlTriggerOp::Update,
+                                &child_indices,
+                                SqlTriggerTiming::Before,
+                                &c_cols,
+                                Some(&old_cr),
+                                Some(&new_cr),
+                                tables,
+                                views,
+                                triggers,
+                                recursive_triggers_enabled,
+                            )?;
+                            fire_sql_triggers(
+                                &ctname,
+                                SqlTriggerOp::Update,
+                                &child_indices,
+                                SqlTriggerTiming::After,
+                                &c_cols,
+                                Some(&old_cr),
+                                Some(&new_cr),
+                                tables,
+                                views,
+                                triggers,
+                                recursive_triggers_enabled,
+                            )?;
+                        }
+                        tables
+                            .total_changes
+                            .set(tables.total_changes.get() + child_count);
                     }
-                    let child_count = child_updates.len() as u64;
-                    for (old_cr, new_cr) in child_updates {
-                        fire_sql_triggers(
-                            &ctname,
-                            SqlTriggerOp::Update,
-                            &[c_idx],
-                            SqlTriggerTiming::Before,
-                            &c_cols,
-                            Some(&old_cr),
-                            Some(&new_cr),
-                            tables,
-                            views,
-                            triggers,
-                            recursive_triggers_enabled,
-                        )
-                        .inspect_err(|error| {
-                            if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                                *tables = tables_snap.clone();
-                            }
-                        })?;
-                        fire_sql_triggers(
-                            &ctname,
-                            SqlTriggerOp::Update,
-                            &[c_idx],
-                            SqlTriggerTiming::After,
-                            &c_cols,
-                            Some(&old_cr),
-                            Some(&new_cr),
-                            tables,
-                            views,
-                            triggers,
-                            recursive_triggers_enabled,
-                        )
-                        .inspect_err(|error| {
-                            if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                                *tables = tables_snap.clone();
-                            }
-                        })?;
-                    }
-                    tables
-                        .total_changes
-                        .set(tables.total_changes.get() + child_count);
                 }
             }
-        }
-        if let Some(columns) = &returning_columns {
-            returning_rows.push(
-                eval_sql_returning_row(columns, &t_cols, &target.metadata, &ur, tables)
-                    .inspect_err(|_| *tables = tables_snap.clone())?,
-            );
-        }
-        affected_count += 1;
-        if let Err(e) = fire_sql_triggers(
-            &tname,
-            SqlTriggerOp::Update,
-            &updated_cols,
-            SqlTriggerTiming::After,
-            &t_cols,
-            Some(&old_r),
-            Some(&ur),
-            tables,
-            views,
-            triggers,
-            recursive_triggers_enabled,
-        ) {
-            if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                *tables = tables_snap;
+            if let Some(columns) = &returning_columns {
+                returning_rows.push(eval_sql_returning_row(
+                    columns,
+                    &t_cols,
+                    &target.metadata,
+                    &ur,
+                    tables,
+                )?);
             }
-            return Err(e);
+            affected_count += 1;
+            fire_sql_triggers(
+                &tname,
+                SqlTriggerOp::Update,
+                &updated_cols,
+                SqlTriggerTiming::After,
+                &t_cols,
+                Some(&old_r),
+                Some(&ur),
+                tables,
+                views,
+                triggers,
+                recursive_triggers_enabled,
+            )?;
         }
+        Ok(SqlSelectResult {
+            columns: returning_columns
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(_, alias)| alias)
+                .collect(),
+            rows: returning_rows,
+            ..Default::default()
+        })
+    })();
+    if foreign_keys_enabled
+        && (result.is_ok()
+            || result.as_ref().err().is_some_and(|error| error.starts_with(SQL_RAISE_FAIL_PREFIX)))
+        && tables.tables[&tname].foreign_keys.iter().any(|fk| {
+            !fk.initially_deferred && tables.tables[&tname].rows.iter().any(|row| {
+                !sql_foreign_key_satisfied(fk, &t_cols, row, tables)
+            })
+        })
+    {
+        result = Err("Error: FOREIGN KEY constraint failed\n".to_string());
     }
-    let count = if is_view { 0 } else { affected_count };
+    let keep_changes = result
+        .as_ref()
+        .err()
+        .is_some_and(|error: &String| error.starts_with(SQL_RAISE_FAIL_PREFIX));
+    if result.is_err() && !keep_changes {
+        *tables = tables_snap;
+    }
+    let count = if is_view || result.is_err() && !keep_changes {
+        0
+    } else {
+        affected_count
+    };
     tables.changes.set(count);
     tables.total_changes.set(tables.total_changes.get() + count);
-    Ok(SqlSelectResult {
-        columns: returning_columns
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(_, alias)| alias)
-            .collect(),
-        rows: returning_rows,
-        ..Default::default()
-    })
+    result
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -28324,9 +28358,7 @@ fn exec_sql_delete(
     });
     let where_pos = norm_up.find(" WHERE ");
     let t_end = where_pos.or(ret_pos).unwrap_or(norm.len());
-    let tname = norm["DELETE FROM ".len()..t_end]
-        .trim()
-        .to_string();
+    let tname = norm["DELETE FROM ".len()..t_end].trim().to_string();
     let where_clause = where_pos.map(|wp| {
         let w_end = ret_pos.unwrap_or(norm.len());
         norm[wp + 7..w_end].trim()
@@ -28341,7 +28373,9 @@ fn exec_sql_delete(
         })
     {
         let name = tname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&tname);
-        return Err(format!("Error: cannot modify {name} because it is a view\n"));
+        return Err(format!(
+            "Error: cannot modify {name} because it is a view\n"
+        ));
     }
     let target = if let Some(table) = tables.tables.get(&tname) {
         Some(table.clone())
@@ -28391,17 +28425,44 @@ fn exec_sql_delete(
     }
     let returning_columns = returning_cols
         .as_ref()
-        .map(|cols| sql_returning_columns(cols, &t_cols));
+        .map(|cols| sql_returning_columns(cols, &t_cols))
+        .transpose()?;
     let mut returning_rows = Vec::new();
     let mut affected_count = 0u64;
-    for index in selected_rows {
-        let dr = &target.rows[index][..t_cols.len()];
-        if is_view {
-            if let Err(e) = fire_sql_triggers(
+    let result = (|| {
+        for index in selected_rows {
+            let dr = &target.rows[index][..t_cols.len()];
+            if is_view {
+                fire_sql_triggers(
+                    &tname,
+                    SqlTriggerOp::Delete,
+                    &[],
+                    SqlTriggerTiming::InsteadOf,
+                    &t_cols,
+                    Some(dr),
+                    None,
+                    tables,
+                    views,
+                    triggers,
+                    recursive_triggers_enabled,
+                )?;
+                if let Some(columns) = &returning_columns {
+                    returning_rows.push(eval_sql_returning_row(
+                        columns,
+                        &t_cols,
+                        &target.metadata,
+                        dr,
+                        tables,
+                    )?);
+                }
+                affected_count += 1;
+                continue;
+            }
+            if !fire_sql_triggers(
                 &tname,
                 SqlTriggerOp::Delete,
                 &[],
-                SqlTriggerTiming::InsteadOf,
+                SqlTriggerTiming::Before,
                 &t_cols,
                 Some(dr),
                 None,
@@ -28409,131 +28470,104 @@ fn exec_sql_delete(
                 views,
                 triggers,
                 recursive_triggers_enabled,
-            ) {
-                if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                    *tables = tables_snap;
+            )? {
+                continue;
+            }
+            // Delete each row only after its BEFORE triggers have completed. A
+            // later RAISE(FAIL) must leave rows we have not reached untouched.
+            if let Some(table) = tables.tables.get_mut(&tname) {
+                let rowid = target
+                    .rowids
+                    .get(index)
+                    .copied()
+                    .unwrap_or((index + 1) as i64);
+                if let Some(current) = table.rowids.iter().position(|&id| id == rowid) {
+                    table.rows.remove(current);
+                    table.rowids.remove(current);
                 }
-                return Err(e);
+            }
+            if foreign_keys_enabled {
+                let changed_references = sql_foreign_key_delete_actions(
+                    &tname,
+                    &t_cols,
+                    dr,
+                    tables,
+                    views,
+                    triggers,
+                    recursive_triggers_enabled,
+                    in_transaction,
+                    defer_foreign_keys,
+                    false,
+                )?;
+                default_references.extend(changed_references);
             }
             if let Some(columns) = &returning_columns {
-                returning_rows.push(
-                    eval_sql_returning_row(columns, &t_cols, &target.metadata, dr, tables)
-                        .inspect_err(|_| *tables = tables_snap.clone())?,
-                );
+                returning_rows.push(eval_sql_returning_row(
+                    columns,
+                    &t_cols,
+                    &target.metadata,
+                    dr,
+                    tables,
+                )?);
             }
             affected_count += 1;
-            continue;
-        }
-        if !fire_sql_triggers(
-            &tname,
-            SqlTriggerOp::Delete,
-            &[],
-            SqlTriggerTiming::Before,
-            &t_cols,
-            Some(dr),
-            None,
-            tables,
-            views,
-            triggers,
-            recursive_triggers_enabled,
-        )
-        .inspect_err(|error| {
-            if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                *tables = tables_snap.clone();
-            }
-        })? {
-            continue;
-        }
-        // Delete each row only after its BEFORE triggers have completed. A
-        // later RAISE(FAIL) must leave rows we have not reached untouched.
-        if let Some(table) = tables.tables.get_mut(&tname) {
-            let rowid = target
-                .rowids
-                .get(index)
-                .copied()
-                .unwrap_or((index + 1) as i64);
-            if let Some(current) = table.rowids.iter().position(|&id| id == rowid) {
-                table.rows.remove(current);
-                table.rowids.remove(current);
-            }
-        }
-        if foreign_keys_enabled {
-            let changed_references = sql_foreign_key_delete_actions(
+            fire_sql_triggers(
                 &tname,
+                SqlTriggerOp::Delete,
+                &[],
+                SqlTriggerTiming::After,
                 &t_cols,
-                dr,
+                Some(dr),
+                None,
                 tables,
                 views,
                 triggers,
                 recursive_triggers_enabled,
-                in_transaction,
-                defer_foreign_keys,
-                false,
-            )
-            .inspect_err(|error| {
-                if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                    *tables = tables_snap.clone();
-                }
-            })?;
-            default_references.extend(changed_references);
+            )?;
         }
-        if let Some(columns) = &returning_columns {
-            returning_rows.push(
-                eval_sql_returning_row(columns, &t_cols, &target.metadata, dr, tables)
-                    .inspect_err(|_| *tables = tables_snap.clone())?,
-            );
-        }
-        affected_count += 1;
-        fire_sql_triggers(
-            &tname,
-            SqlTriggerOp::Delete,
-            &[],
-            SqlTriggerTiming::After,
-            &t_cols,
-            Some(dr),
-            None,
-            tables,
-            views,
-            triggers,
-            recursive_triggers_enabled,
-        )
-        .inspect_err(|error| {
-            if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                *tables = tables_snap.clone();
+        // Immediate constraints are checked after all rows, cascades and AFTER
+        // triggers have run; a later action can repair or remove a changed child.
+        for (child_table, fk, rowid) in default_references {
+            if let Some(table) = tables.tables.get(&child_table)
+                && let Some(row) = table.rows.iter().enumerate().find_map(|(index, row)| {
+                    (table
+                        .rowids
+                        .get(index)
+                        .copied()
+                        .unwrap_or((index + 1) as i64)
+                        == rowid)
+                        .then_some(row)
+                })
+                && !sql_foreign_key_satisfied(&fk, &table.columns, row, tables)
+            {
+                return Err("Error: stepping, FOREIGN KEY constraint failed (19)\n".to_string());
             }
-        })?;
-    }
-    // Immediate constraints are checked after all rows, cascades and AFTER
-    // triggers have run; a later action can repair or remove a changed child.
-    for (child_table, fk, rowid) in default_references {
-        if let Some(table) = tables.tables.get(&child_table)
-            && let Some(row) = table.rows.iter().enumerate().find_map(|(index, row)| {
-                (table
-                    .rowids
-                    .get(index)
-                    .copied()
-                    .unwrap_or((index + 1) as i64)
-                    == rowid)
-                    .then_some(row)
-            })
-            && !sql_foreign_key_satisfied(&fk, &table.columns, row, tables)
-        {
-            *tables = tables_snap;
-            return Err("Error: stepping, FOREIGN KEY constraint failed (19)\n".to_string());
         }
+        Ok(SqlSelectResult {
+            columns: returning_columns
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(_, alias)| alias)
+                .collect(),
+            rows: returning_rows,
+            ..Default::default()
+        })
+    })();
+    let keep_changes = result
+        .as_ref()
+        .err()
+        .is_some_and(|error: &String| error.starts_with(SQL_RAISE_FAIL_PREFIX));
+    if result.is_err() && !keep_changes {
+        *tables = tables_snap;
     }
-    let count = if is_view { 0 } else { affected_count };
+    let count = if is_view || result.is_err() && !keep_changes {
+        0
+    } else {
+        affected_count
+    };
     tables.changes.set(count);
     tables.total_changes.set(tables.total_changes.get() + count);
-    Ok(SqlSelectResult {
-        columns: returning_columns
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(_, alias)| alias)
-            .collect(),
-        rows: returning_rows,
-        ..Default::default()
-    })
+    result
 }
 
 fn sql_derived_column_names(mut columns: Vec<String>) -> Vec<String> {

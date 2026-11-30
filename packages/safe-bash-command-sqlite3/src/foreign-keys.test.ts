@@ -72,11 +72,11 @@ for (const failure of ["constraint", "trigger"] as const) {
     assert.deepEqual(db.exec("SELECT * FROM p")[0]!.rows, [[1]]);
     assert.deepEqual(db.exec("SELECT * FROM c ORDER BY id")[0]!.rows, [[1, 1], [2, 1]]);
     assert.deepEqual(db.exec("SELECT * FROM log")[0]!.rows, []);
-    assert.deepEqual(db.exec("SELECT changes(),total_changes(),last_insert_rowid()")[0]!.rows, [[2, 3, 2]]);
+    assert.deepEqual(db.exec("SELECT changes(),total_changes(),last_insert_rowid()")[0]!.rows, [[0, 4, 2]]);
     db.exec("DELETE FROM c WHERE id=2; DELETE FROM p");
     assert.deepEqual(db.exec("SELECT * FROM c")[0]!.rows, [[1, null]]);
-    assert.deepEqual(db.exec("SELECT * FROM log")[0]!.rows, [[1, 4]]);
-    assert.deepEqual(db.exec("SELECT changes(),total_changes(),last_insert_rowid()")[0]!.rows, [[1, 7, 2]]);
+    assert.deepEqual(db.exec("SELECT * FROM log")[0]!.rows, [[1, 5]]);
+    assert.deepEqual(db.exec("SELECT changes(),total_changes(),last_insert_rowid()")[0]!.rows, [[1, 8, 2]]);
   });
 }
 

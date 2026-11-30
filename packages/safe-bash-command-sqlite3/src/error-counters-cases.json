@@ -1,0 +1,252 @@
+[
+  {
+    "name": "-trigger-false",
+    "input": "CREATE TABLE t(x CHECK(x<5));\nCREATE TABLE log(y);\nINSERT INTO t VALUES(1),(2),(3);\nINSERT  INTO t VALUES(4),(5);\nSELECT changes(),total_changes(),last_insert_rowid(),(SELECT count(*) FROM t),(SELECT count(*) FROM log);",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|3|4|3|0\n",
+    "stderr": "Runtime error near line 4: CHECK constraint failed: x<5 (19)\n"
+  },
+  {
+    "name": "OR ABORT-trigger-false",
+    "input": "CREATE TABLE t(x CHECK(x<5));\nCREATE TABLE log(y);\nINSERT INTO t VALUES(1),(2),(3);\nINSERT OR ABORT INTO t VALUES(4),(5);\nSELECT changes(),total_changes(),last_insert_rowid(),(SELECT count(*) FROM t),(SELECT count(*) FROM log);",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|3|4|3|0\n",
+    "stderr": "Runtime error near line 4: CHECK constraint failed: x<5 (19)\n"
+  },
+  {
+    "name": "OR FAIL-trigger-false",
+    "input": "CREATE TABLE t(x CHECK(x<5));\nCREATE TABLE log(y);\nINSERT INTO t VALUES(1),(2),(3);\nINSERT OR FAIL INTO t VALUES(4),(5);\nSELECT changes(),total_changes(),last_insert_rowid(),(SELECT count(*) FROM t),(SELECT count(*) FROM log);",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "1|4|4|4|0\n",
+    "stderr": "Runtime error near line 4: CHECK constraint failed: x<5 (19)\n"
+  },
+  {
+    "name": "OR ROLLBACK-trigger-false",
+    "input": "CREATE TABLE t(x CHECK(x<5));\nCREATE TABLE log(y);\nINSERT INTO t VALUES(1),(2),(3);\nINSERT OR ROLLBACK INTO t VALUES(4),(5);\nSELECT changes(),total_changes(),last_insert_rowid(),(SELECT count(*) FROM t),(SELECT count(*) FROM log);",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|3|4|3|0\n",
+    "stderr": "Runtime error near line 4: CHECK constraint failed: x<5 (19)\n"
+  },
+  {
+    "name": "-trigger-true",
+    "input": "CREATE TABLE t(x CHECK(x<5));\nCREATE TABLE log(y);\nCREATE TRIGGER a AFTER INSERT ON t BEGIN INSERT INTO log VALUES(new.x); END;\nINSERT INTO t VALUES(1),(2),(3);\nINSERT  INTO t VALUES(4),(5);\nSELECT changes(),total_changes(),last_insert_rowid(),(SELECT count(*) FROM t),(SELECT count(*) FROM log);",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|7|4|3|3\n",
+    "stderr": "Runtime error near line 5: CHECK constraint failed: x<5 (19)\n"
+  },
+  {
+    "name": "OR ABORT-trigger-true",
+    "input": "CREATE TABLE t(x CHECK(x<5));\nCREATE TABLE log(y);\nCREATE TRIGGER a AFTER INSERT ON t BEGIN INSERT INTO log VALUES(new.x); END;\nINSERT INTO t VALUES(1),(2),(3);\nINSERT OR ABORT INTO t VALUES(4),(5);\nSELECT changes(),total_changes(),last_insert_rowid(),(SELECT count(*) FROM t),(SELECT count(*) FROM log);",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|7|4|3|3\n",
+    "stderr": "Runtime error near line 5: CHECK constraint failed: x<5 (19)\n"
+  },
+  {
+    "name": "OR FAIL-trigger-true",
+    "input": "CREATE TABLE t(x CHECK(x<5));\nCREATE TABLE log(y);\nCREATE TRIGGER a AFTER INSERT ON t BEGIN INSERT INTO log VALUES(new.x); END;\nINSERT INTO t VALUES(1),(2),(3);\nINSERT OR FAIL INTO t VALUES(4),(5);\nSELECT changes(),total_changes(),last_insert_rowid(),(SELECT count(*) FROM t),(SELECT count(*) FROM log);",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "1|8|4|4|4\n",
+    "stderr": "Runtime error near line 5: CHECK constraint failed: x<5 (19)\n"
+  },
+  {
+    "name": "OR ROLLBACK-trigger-true",
+    "input": "CREATE TABLE t(x CHECK(x<5));\nCREATE TABLE log(y);\nCREATE TRIGGER a AFTER INSERT ON t BEGIN INSERT INTO log VALUES(new.x); END;\nINSERT INTO t VALUES(1),(2),(3);\nINSERT OR ROLLBACK INTO t VALUES(4),(5);\nSELECT changes(),total_changes(),last_insert_rowid(),(SELECT count(*) FROM t),(SELECT count(*) FROM log);",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|7|4|3|3\n",
+    "stderr": "Runtime error near line 5: CHECK constraint failed: x<5 (19)\n"
+  },
+  {
+    "name": "INSERT INTO t VALUES(4),(5) RETURNING abs(-9223372036854775808)",
+    "input": "CREATE TABLE t(x);\nINSERT INTO t VALUES(1),(2),(3);\nINSERT INTO t VALUES(4),(5) RETURNING abs(-9223372036854775808);\nSELECT changes(),total_changes(),last_insert_rowid(),count(*) FROM t;",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|3|4|3\n",
+    "stderr": "Runtime error near line 3: integer overflow\n"
+  },
+  {
+    "name": "UPDATE t SET x=x+10 WHERE x<3 RETURNING abs(-9223372036854775808)",
+    "input": "CREATE TABLE t(x);\nINSERT INTO t VALUES(1),(2),(3);\nUPDATE t SET x=x+10 WHERE x<3 RETURNING abs(-9223372036854775808);\nSELECT changes(),total_changes(),last_insert_rowid(),count(*) FROM t;",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|3|3|3\n",
+    "stderr": "Runtime error near line 3: integer overflow\n"
+  },
+  {
+    "name": "DELETE FROM t WHERE x<3 RETURNING abs(-9223372036854775808)",
+    "input": "CREATE TABLE t(x);\nINSERT INTO t VALUES(1),(2),(3);\nDELETE FROM t WHERE x<3 RETURNING abs(-9223372036854775808);\nSELECT changes(),total_changes(),last_insert_rowid(),count(*) FROM t;",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|3|3|3\n",
+    "stderr": "Runtime error near line 3: integer overflow\n"
+  },
+  {
+    "name": "INSERT INTO t VALUES(4) RETURNING missing",
+    "input": "CREATE TABLE t(x);\nINSERT INTO t VALUES(1),(2),(3);\nINSERT INTO t VALUES(4) RETURNING missing;\nSELECT changes(),total_changes(),last_insert_rowid(),count(*) FROM t;",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "3|3|3|3\n",
+    "stderr": "Parse error near line 3: no such column: missing\n  INSERT INTO t VALUES(4) RETURNING missing;\n                      error here ---^\n"
+  },
+  {
+    "name": "INSERT INTO absent VALUES(4)",
+    "input": "CREATE TABLE t(x);\nINSERT INTO t VALUES(1),(2),(3);\nINSERT INTO absent VALUES(4);\nSELECT changes(),total_changes(),last_insert_rowid(),count(*) FROM t;",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "3|3|3|3\n",
+    "stderr": "Parse error near line 3: no such table: absent\n"
+  },
+  {
+    "name": "update CHECK abort",
+    "input": "CREATE TABLE t(x CHECK(x<5));\nINSERT INTO t VALUES(1),(2),(3);\nUPDATE t SET x=x+2;\nSELECT changes(),total_changes(),last_insert_rowid(),group_concat(x) FROM t;",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|3|3|1,2,3\n",
+    "stderr": "Runtime error near line 3: CHECK constraint failed: x<5 (19)\n"
+  },
+  {
+    "name": "update CHECK fail",
+    "input": "CREATE TABLE t(x CHECK(x<5));\nINSERT INTO t VALUES(1),(2),(3);\nUPDATE OR FAIL t SET x=x+2;\nSELECT changes(),total_changes(),last_insert_rowid(),group_concat(x) FROM t;",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "2|5|3|3,4,3\n",
+    "stderr": "Runtime error near line 3: CHECK constraint failed: x<5 (19)\n"
+  },
+  {
+    "name": "after insert trigger abort",
+    "input": "CREATE TABLE t(x);\nCREATE TABLE log(y);\nINSERT INTO t VALUES(1),(2),(3);\nCREATE TRIGGER a AFTER INSERT ON t BEGIN INSERT INTO log VALUES(new.x); SELECT RAISE(ABORT,'stop') WHERE new.x=5; END;\nINSERT INTO t VALUES(4),(5);\nSELECT changes(),total_changes(),last_insert_rowid(),(SELECT count(*) FROM t),(SELECT count(*) FROM log);",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|5|5|3|0\n",
+    "stderr": "Runtime error near line 5: stop (19)\n"
+  },
+  {
+    "name": "after insert trigger fail",
+    "input": "CREATE TABLE t(x);\nCREATE TABLE log(y);\nINSERT INTO t VALUES(1),(2),(3);\nCREATE TRIGGER a AFTER INSERT ON t BEGIN INSERT INTO log VALUES(new.x); SELECT RAISE(FAIL,'stop') WHERE new.x=5; END;\nINSERT INTO t VALUES(4),(5);\nSELECT changes(),total_changes(),last_insert_rowid(),(SELECT count(*) FROM t),(SELECT count(*) FROM log);",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "2|7|5|5|2\n",
+    "stderr": "Runtime error near line 5: stop (19)\n"
+  },
+  {
+    "name": "after delete trigger abort",
+    "input": "CREATE TABLE t(x);\nCREATE TABLE log(y);\nINSERT INTO t VALUES(1),(2),(3);\nCREATE TRIGGER a AFTER DELETE ON t BEGIN INSERT INTO log VALUES(old.x); SELECT RAISE(ABORT,'stop') WHERE old.x=2; END;\nDELETE FROM t;\nSELECT changes(),total_changes(),last_insert_rowid(),(SELECT count(*) FROM t),(SELECT count(*) FROM log);",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|5|3|3|0\n",
+    "stderr": "Runtime error near line 5: stop (19)\n"
+  },
+  {
+    "name": "after delete trigger fail",
+    "input": "CREATE TABLE t(x);\nCREATE TABLE log(y);\nINSERT INTO t VALUES(1),(2),(3);\nCREATE TRIGGER a AFTER DELETE ON t BEGIN INSERT INTO log VALUES(old.x); SELECT RAISE(FAIL,'stop') WHERE old.x=2; END;\nDELETE FROM t;\nSELECT changes(),total_changes(),last_insert_rowid(),(SELECT count(*) FROM t),(SELECT count(*) FROM log);",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "2|7|3|1|2\n",
+    "stderr": "Runtime error near line 5: stop (19)\n"
+  },
+  {
+    "name": "failed statement then transaction rollback",
+    "input": "CREATE TABLE t(x CHECK(x<5));\nINSERT INTO t VALUES(1),(2),(3);\nBEGIN;\nINSERT INTO t VALUES(4),(5);\nROLLBACK;\nSELECT changes(),total_changes(),last_insert_rowid(),count(*) FROM t;",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|3|4|3\n",
+    "stderr": "Runtime error near line 4: CHECK constraint failed: x<5 (19)\n"
+  },
+  {
+    "name": "failed statement then savepoint rollback",
+    "input": "CREATE TABLE t(x CHECK(x<5));\nINSERT INTO t VALUES(1),(2),(3);\nSAVEPOINT s;\nINSERT INTO t VALUES(4),(5);\nROLLBACK TO s;\nRELEASE s;\nSELECT changes(),total_changes(),last_insert_rowid(),count(*) FROM t;",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|3|4|3\n",
+    "stderr": "Runtime error near line 4: CHECK constraint failed: x<5 (19)\n"
+  },
+  {
+    "name": "prepare missing update returning",
+    "input": "CREATE TABLE t(x);\nINSERT INTO t VALUES(1),(2),(3);\nUPDATE t SET x=4 RETURNING missing;\nSELECT changes(),total_changes(),last_insert_rowid(),group_concat(x) FROM t;",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "3|3|3|1,2,3\n",
+    "stderr": "Parse error near line 3: no such column: missing\n  UPDATE t SET x=4 RETURNING missing;\n               error here ---^\n"
+  },
+  {
+    "name": "prepare missing delete returning",
+    "input": "CREATE TABLE t(x);\nINSERT INTO t VALUES(1),(2),(3);\nDELETE FROM t RETURNING missing;\nSELECT changes(),total_changes(),last_insert_rowid(),group_concat(x) FROM t;",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "3|3|3|1,2,3\n",
+    "stderr": "Parse error near line 3: no such column: missing\n  DELETE FROM t RETURNING missing;\n                          ^--- error here\n"
+  },
+  {
+    "name": "upsert after trigger FAIL counts updated row",
+    "input": "CREATE TABLE t(x UNIQUE);\nINSERT INTO t VALUES(1),(2),(3);\nCREATE TRIGGER a AFTER UPDATE ON t BEGIN SELECT RAISE(FAIL,'stop'); END;\nINSERT INTO t VALUES(1) ON CONFLICT(x) DO UPDATE SET x=4;\nSELECT changes(),total_changes(),last_insert_rowid(),group_concat(x) FROM t;",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "1|4|3|4,2,3\n",
+    "stderr": "Runtime error near line 4: stop (19)\n"
+  },
+  {
+    "name": "RETURNING error on second inserted row",
+    "input": "CREATE TABLE t(x);\nINSERT INTO t VALUES(1),(2),(3);\nINSERT INTO t VALUES(4),(5) RETURNING CASE WHEN x=5 THEN abs(-9223372036854775808) ELSE x END;\nSELECT changes(),total_changes(),last_insert_rowid(),group_concat(x) FROM t;",
+    "args": [
+      ":memory:"
+    ],
+    "exitCode": 1,
+    "stdout": "0|3|5|1,2,3\n",
+    "stderr": "Runtime error near line 3: integer overflow\n"
+  }
+]

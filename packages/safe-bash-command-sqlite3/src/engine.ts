@@ -2367,6 +2367,7 @@ export class SqliteDatabase {
   public lastInsertRowid: number | bigint = 0;
   public lastChanges = 0;
   public totalChanges = 0;
+  private statementChanges: { count: number; started: boolean; published: boolean } | undefined;
   public get inTransaction(): boolean {
     return this.txSnapshot !== null || this.savepoints.size > 0;
   }
@@ -2996,7 +2997,9 @@ export class SqliteDatabase {
           for (const row of table.rows) { yield; existingRows.add(row); }
         }
       }
-      const counters = [this.lastChanges, this.totalChanges, this.lastInsertRowid];
+      const callerChanges = this.statementChanges;
+      const progress = { count: 0, started: false, published: false };
+      this.statementChanges = progress;
       this.foreignKeyDepth++;
       try {
         let result: QueryResultSet | null;
@@ -3026,10 +3029,18 @@ export class SqliteDatabase {
           this.savepoints.clear();
         } else if (snapshot && !(keepChanges && error instanceof SqliteConstraintError && error.message !== "FOREIGN KEY constraint failed")) {
           yield* this.restoreSnapshot(snapshot);
-          [this.lastChanges, this.totalChanges, this.lastInsertRowid] = counters as [number, number, number | bigint];
+        }
+        if (progress.started) {
+          const count = keepChanges && error instanceof SqliteConstraintError && error.message !== "FOREIGN KEY constraint failed" ? progress.count : 0;
+          this.lastChanges = count;
+          this.totalChanges += count - (progress.published ? progress.count : 0);
+        }
+        if (keepChanges && error instanceof SqliteConstraintError && !(error instanceof SqliteRaiseError) && error.message !== "FOREIGN KEY constraint failed") {
+          throw new SqliteRaiseError(error.message, "FAIL");
         }
         throw error;
       } finally {
+        this.statementChanges = callerChanges;
         this.foreignKeyDepth--;
       }
     }
@@ -4778,6 +4789,8 @@ export class SqliteDatabase {
     let insertedCount = 0;
     const returningTokens = returningIdx === -1 ? null : tokens.slice(returningIdx + 1);
     const returned = returningTokens ? yield* this.evaluateReturning(tbl, [], returningTokens, positionalParams, cteScope) : null;
+    const progress = this.statementChanges!;
+    progress.started = true;
 
     for (const vRow of valueRows) {
       yield;
@@ -4894,10 +4907,11 @@ export class SqliteDatabase {
             continue;
           }
           conflictRow.data = newData;
+          insertedCount += 1;
+          progress.count = insertedCount;
           yield* this.applyForeignKeyActions(tbl, oldData, newData);
           if (returningTokens) returned!.rows.push(...(yield* this.evaluateReturning(tbl, [conflictRow], returningTokens, positionalParams, cteScope)).rows);
           yield* this.fireTriggers(tbl, "AFTER", "UPDATE", oldData, newData);
-          insertedCount += 1;
           continue;
         }
         if (conflictAction === "REPLACE") {
@@ -4920,12 +4934,14 @@ export class SqliteDatabase {
       }
       if (!tbl.withoutRowId) this.lastInsertRowid = rowid;
       insertedCount += 1;
+      progress.count = insertedCount;
       if (returningTokens) returned!.rows.push(...(yield* this.evaluateReturning(tbl, [candidate], returningTokens, positionalParams, cteScope)).rows);
       yield* this.fireTriggers(tbl, "AFTER", "INSERT", undefined, candidate.data);
     }
 
     this.lastChanges = insertedCount;
     this.totalChanges += insertedCount;
+    progress.published = true;
 
     return returned;
   }
@@ -5118,6 +5134,8 @@ export class SqliteDatabase {
     yield* this.validateColumns(whereExpr, bindings, positionalParams, _cteScope);
     const returningTokens = returningIdx === -1 ? null : tokens.slice(returningIdx + 1);
     const returned = returningTokens ? yield* this.evaluateReturning(tbl, [], returningTokens, positionalParams, _cteScope) : null;
+    const progress = this.statementChanges!;
+    progress.started = true;
 
     let updated = 0;
 
@@ -5197,12 +5215,14 @@ export class SqliteDatabase {
       tbl.nextRowId = tbl.rows.length ? nextInteger(tbl.rows.reduce<number | bigint>((max, row) => maxInteger(max, row.rowid), tbl.rows[0]!.rowid)) : 1;
       tbl.maxAutoInc = maxInteger(tbl.maxAutoInc, row.rowid);
       updated += 1;
+      progress.count = updated;
       if (returningTokens) returned!.rows.push(...(yield* this.evaluateReturning(tbl, [row], returningTokens, positionalParams, _cteScope)).rows);
       yield* this.fireTriggers(tbl, "AFTER", "UPDATE", oldData, newData);
     }
 
     this.lastChanges = updated;
     this.totalChanges += updated;
+    progress.published = true;
 
     return returned;
   }
@@ -5269,6 +5289,8 @@ export class SqliteDatabase {
     );
     const returningTokens = returningIdx === -1 ? null : tokens.slice(returningIdx + 1);
     const returned = returningTokens ? yield* this.evaluateReturning(tbl, [], returningTokens, positionalParams, _cteScope) : null;
+    const progress = this.statementChanges!;
+    progress.started = true;
     let deleted = 0;
 
     for (const row of [...(targetRows ?? tbl.rows)]) {
@@ -5295,6 +5317,7 @@ export class SqliteDatabase {
       tbl.rows.splice(rowIndex, 1);
       if (nextInteger(row.rowid) === tbl.nextRowId) tbl.nextRowId = tbl.rows.length ? nextInteger(tbl.rows.reduce<number | bigint>((max, row) => maxInteger(max, row.rowid), tbl.rows[0]!.rowid)) : 1;
       deleted += 1;
+      progress.count = deleted;
       yield* this.applyForeignKeyActions(tbl, row.data);
       if (returningTokens) returned!.rows.push(...(yield* this.evaluateReturning(tbl, [row], returningTokens, positionalParams, _cteScope)).rows);
       yield* this.fireTriggers(tbl, "AFTER", "DELETE", row.data, undefined);
@@ -5302,6 +5325,7 @@ export class SqliteDatabase {
 
     this.lastChanges = deleted;
     this.totalChanges += this.lastChanges;
+    progress.published = true;
 
     return returned;
   }

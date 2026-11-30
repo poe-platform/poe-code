@@ -28817,26 +28817,85 @@ fn eval_sql_select(
     }
 
     let Some((from_pos, from_end)) = sql_from_clause(stmt) else {
-        let raw_exprs = split_top_level_comma(&stmt[6..]);
-        let mut aliases = Vec::new();
-        let mut vals = Vec::new();
-        for raw_e in raw_exprs {
-            let trimmed = raw_e.trim();
-            if let Some((expr_part, alias)) = split_sql_explicit_alias(trimmed) {
-                aliases.push(alias);
-                if !tables.preparing {
-                    vals.push(eval_sql_row_value(expr_part, &[], &[], &[], tables)?);
+        let tokens = sql_identifier_tokens(stmt);
+        let mut clauses = Vec::new();
+        let mut depth = 0;
+        for (index, (start, end, _)) in tokens.iter().enumerate() {
+            let raw = &stmt[*start..*end];
+            match raw {
+                "(" => depth += 1,
+                ")" => depth -= 1,
+                _ if depth == 0 => {
+                    if raw.eq_ignore_ascii_case("WHERE") || raw.eq_ignore_ascii_case("LIMIT") {
+                        clauses.push((raw.to_ascii_uppercase(), *start, *end));
+                    } else if raw.eq_ignore_ascii_case("ORDER")
+                        && let Some((next, end, _)) = tokens.get(index + 1)
+                        && stmt[*next..*end].eq_ignore_ascii_case("BY")
+                    {
+                        clauses.push(("ORDER BY".to_string(), *start, *end));
+                    }
                 }
-            } else {
-                aliases.push(trimmed.to_string());
-                if !tables.preparing {
-                    vals.push(eval_sql_row_value(trimmed, &[], &[], &[], tables)?);
-                }
+                _ => {}
             }
         }
+        let select_end = clauses.first().map_or(stmt.len(), |(_, start, _)| *start);
+        let targets: Vec<_> = split_top_level_comma(&stmt[6..select_end])
+            .into_iter()
+            .map(|raw| {
+                let trimmed = raw.trim();
+                split_sql_explicit_alias(trimmed).unwrap_or_else(|| (trimmed, trimmed.to_string()))
+            })
+            .collect();
+        let aliases: Vec<_> = targets.iter().map(|(_, alias)| alias.clone()).collect();
+        let values = if tables.preparing {
+            Vec::new()
+        } else {
+            targets
+                .iter()
+                .map(|(expr, _)| eval_sql_row_value(expr, &[], &[], &[], tables))
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        let mut include_row = !tables.preparing;
+        let mut limit = usize::MAX;
+        let mut offset = 0;
+        for (index, (name, _, start)) in clauses.iter().enumerate() {
+            let end = clauses
+                .get(index + 1)
+                .map_or(stmt.len(), |(_, start, _)| *start);
+            let clause = stmt[*start..end].trim();
+            if clause.is_empty() {
+                return Err("Error: incomplete input\n".to_string());
+            }
+            match name.as_str() {
+                "WHERE" if !tables.preparing => {
+                    include_row = eval_sql_where(clause, &aliases, &[], &values, tables)?;
+                }
+                "ORDER BY" => {
+                    for item in split_top_level_comma(clause) {
+                        if let Ok(position) = parse_sql_order_term(item).0.parse::<i64>()
+                            && (position < 1 || position as usize > targets.len())
+                        {
+                            return Err(format!(
+                                "Error: ORDER BY term out of range - should be between 1 and {}\n",
+                                targets.len()
+                            ));
+                        }
+                    }
+                }
+                "LIMIT" if !tables.preparing => {
+                    (limit, offset) = parse_sql_limit(clause, tables)?;
+                }
+                _ => {}
+            }
+        }
+        let rows = if include_row && limit > 0 && offset == 0 {
+            vec![values]
+        } else {
+            Vec::new()
+        };
         return Ok(SqlSelectResult {
             columns: aliases,
-            rows: if tables.preparing { Vec::new() } else { vec![vals] },
+            rows,
             ..SqlSelectResult::default()
         });
     };
@@ -33614,13 +33673,11 @@ fn eval_sql_predicate(
 ) -> Result<Option<bool>, String> {
     let trimmed = clause.trim();
     if trimmed.starts_with('(') && find_matching_paren(trimmed) == Some(trimmed.len() - 1) {
-        return eval_sql_predicate(
-            &trimmed[1..trimmed.len() - 1],
-            columns,
-            metadata,
-            row,
-            tables,
-        );
+        let inner = trimmed[1..trimmed.len() - 1].trim();
+        let upper = inner.to_ascii_uppercase();
+        if !upper.starts_with("SELECT ") && !upper.starts_with("WITH ") {
+            return eval_sql_predicate(inner, columns, metadata, row, tables);
+        }
     }
     let upper = trimmed.to_ascii_uppercase();
 

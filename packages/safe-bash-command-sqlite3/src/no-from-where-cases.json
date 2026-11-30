@@ -1,0 +1,167 @@
+[
+  {
+    "sql": "SELECT 1 WHERE 0",
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 1 WHERE 1",
+    "stdout": "1\n",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 1 WHERE NULL",
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 1 WHERE FALSE",
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 1 WHERE TRUE",
+    "stdout": "1\n",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 1 WHERE 2 > 1 AND NULL IS NULL",
+    "stdout": "1\n",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 1 WHERE (0 OR NULL)",
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 2+3 AS answer, 'ok' AS label WHERE 1",
+    "stdout": "5|ok\n",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 7 AS n WHERE n = 7",
+    "stdout": "7\n",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 7 AS n WHERE n < 7",
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 'inside WHERE text' AS \"a WHERE b\" WHERE 1",
+    "stdout": "inside WHERE text\n",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 'it''s WHERE text' AS [a WHERE b] WHERE 0",
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 'ORDER BY LIMIT WHERE' AS `a WHERE b` WHERE 1",
+    "stdout": "ORDER BY LIMIT WHERE\n",
+    "error": ""
+  },
+  {
+    "sql": "SELECT (SELECT 9 WHERE 1) WHERE (SELECT 1 WHERE 1)",
+    "stdout": "9\n",
+    "error": ""
+  },
+  {
+    "sql": "SELECT (SELECT 9 WHERE 0) WHERE 1",
+    "stdout": "\n",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 1 WHERE (SELECT 1 WHERE 0)",
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "sql": "SELECT(3)WHERE(1)",
+    "stdout": "3\n",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 1 /* WHERE 0 */ WHERE\n1 -- WHERE 0",
+    "stdout": "1\n",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 1 WHERE 1 ORDER BY 1 LIMIT 0",
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 1 WHERE 0 ORDER BY 1 LIMIT 1",
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 1 WHERE 1 LIMIT 1 OFFSET 1",
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "sql": "WITH c AS (SELECT 1 AS n WHERE 0) SELECT n FROM c",
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "sql": "WITH c AS (SELECT 1 AS n WHERE 1) SELECT n FROM c",
+    "stdout": "1\n",
+    "error": ""
+  },
+  {
+    "sql": "WITH RECURSIVE c(n) AS (SELECT 1 WHERE 0 UNION ALL SELECT n+1 FROM c WHERE n<3) SELECT n FROM c",
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "sql": "WITH RECURSIVE c(n) AS (SELECT 1 WHERE 1 UNION ALL SELECT n+1 FROM c WHERE n<3) SELECT n FROM c",
+    "stdout": "1\n2\n3\n",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 1 WHERE 0 UNION ALL SELECT 2 WHERE 1",
+    "stdout": "2\n",
+    "error": ""
+  },
+  {
+    "sql": "SELECT 1 WHERE",
+    "stdout": "",
+    "error": "incomplete input"
+  },
+  {
+    "sql": "SELECT 1 WHERE (1,2) = 1",
+    "stdout": "",
+    "error": "row value misused"
+  },
+  {
+    "sql": "SELECT 1 WHERE last_insert_rowid(1)",
+    "stdout": "",
+    "error": "wrong number of arguments"
+  },
+  {
+    "sql": "SELECT 1 WHERE (SELECT n FROM missing)",
+    "stdout": "",
+    "error": "no such table"
+  },
+  {
+    "sql": "SELECT 1 WHERE 0 ORDER BY 2",
+    "stdout": "",
+    "error": "ORDER BY term out of range"
+  },
+  {
+    "sql": "SELECT last_insert_rowid(1) WHERE 0",
+    "stdout": "",
+    "error": "wrong number of arguments"
+  },
+  {
+    "sql": "SELECT (SELECT n FROM missing) WHERE 0",
+    "stdout": "",
+    "error": "no such table"
+  }
+]

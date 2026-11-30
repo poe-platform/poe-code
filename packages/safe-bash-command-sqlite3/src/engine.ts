@@ -5570,6 +5570,7 @@ export class SqliteDatabase {
       const fromTokens = getClauseTokens("FROM");
       if (fromTokens?.length === 0) throw new Error("incomplete input");
       const whereTokens = getClauseTokens("WHERE");
+      if (whereTokens?.length === 0) throw new Error("incomplete input");
       const groupByTokens = getClauseTokens("GROUP BY");
       const havingTokens = getClauseTokens("HAVING");
       const orderByTokens = getClauseTokens("ORDER BY");

@@ -17,6 +17,8 @@ interface HeaderRun {
   readonly size: number;
   readonly bold: boolean;
   readonly italic: boolean;
+  readonly underline: boolean;
+  readonly color: string;
 }
 
 /** Project retained Gnumeric print settings without consulting host preferences. */
@@ -122,7 +124,7 @@ export function sheetPrintSettings(sheet: Sheet, context: CapabilityContext) {
             const size = Number(run.attributes.Size ?? 10);
             if (!Number.isFinite(size) || size < 1 || size > 409) unsupported("header font size");
             runs.push({ text: run.text, field: run.attributes.Field, family: run.attributes.Family ?? "Sans", size,
-              bold: run.attributes.Bold === "1", italic: run.attributes.Italic === "1" });
+              bold: run.attributes.Bold === "1", italic: run.attributes.Italic === "1", underline: run.attributes.Underline === "1", color: run.attributes.Color ?? "000000" });
           }
           // An edited plain header supersedes its imported formatting runs.
           if (runs.length && runs.map(run => run.field ? `&[${run.field}]` : run.text).join("") === target[key]) styled[key] = runs;

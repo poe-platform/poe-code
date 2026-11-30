@@ -48,3 +48,21 @@ it("retains incomplete font controls and resumes each section's formatting", () 
     ['f&"unfinished&', { Section: "Left", Size: "12", Bold: "0", Italic: "1" }]
   ]);
 });
+
+it("resolves header theme colors, tint, fields and section-local underline toggles", () => {
+  const theme = node("theme", [node("themeElements", [node("clrScheme", [
+    { ...node("dk2", [ { ...node("srgbClr"), attributes: { val: "0000FF" } } ]) },
+    { ...node("dk1", [ { ...node("sysClr"), attributes: { val: "windowText", lastClr: "123456" } } ]) }
+  ])])]);
+  const records = readXlsxMetadata(node("worksheet", [node("headerFooter", [node("oddHeader", [],
+    '&C&U&K03+000&P&U&K01+000reset&K03+100white&K03-100black&Lleft&C&&U&&KFF0000')])]), theme);
+  const print = metadataNode(records.find(record => record.kind === "PrintInformation")!.data)!;
+  expect(print.children.find(child => child.name === "Header")!.children.map(run => [run.text, run.attributes])).toEqual([
+    ["", { Section: "Middle", Underline: "1", Color: "0000FF", Field: "PAGE" }],
+    ["reset", { Section: "Middle", Underline: "0", Color: "123456" }],
+    ["white", { Section: "Middle", Underline: "0", Color: "FFFFFF" }],
+    ["black", { Section: "Middle", Underline: "0", Color: "000000" }],
+    ["left", { Section: "Left" }],
+    ["&U&KFF0000", { Section: "Middle", Underline: "0", Color: "000000" }]
+  ]);
+});

@@ -233,7 +233,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     }
     return selected;
   };
-  const text = async (page: PDFPage, value: string, x: number, y: number, size = 10, alignment: "left" | "center" | "right" = "left", cellBox?: { width: number; height: number; style: CellPrintStyle; richText?: Sheet["cells"][number]["richText"]; formattedNumber?: boolean; generalNumber?: number; zoom?: number; wrap?: boolean; fillString?: boolean; overflow?: (displayWidth: number) => {left: number; right: number} }, fontStyle?: Pick<CellPrintStyle, "family" | "bold" | "italic">) => {
+  const text = async (page: PDFPage, value: string, x: number, y: number, size = 10, alignment: "left" | "center" | "right" = "left", cellBox?: { width: number; height: number; style: CellPrintStyle; richText?: Sheet["cells"][number]["richText"]; formattedNumber?: boolean; generalNumber?: number; zoom?: number; wrap?: boolean; fillString?: boolean; overflow?: (displayWidth: number) => {left: number; right: number} }, fontStyle?: Pick<CellPrintStyle, "family" | "bold" | "italic"> & { color?: string; underline?: boolean }) => {
     tick(value.length);
     if (!value) return;
     const bold = cellBox?.style.bold ?? fontStyle?.bold ?? false, italic = cellBox?.style.italic ?? fontStyle?.italic ?? false, family = cellBox?.style.family ?? fontStyle?.family ?? "Sans";
@@ -697,7 +697,15 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       page.pushOperators(popGraphicsState());
       return;
     }
-    page.drawText(value, { x: x - (alignment === "left" ? 0 : width / (alignment === "center" ? 2 : 1)), y: baseline, size, font });
+    const color = fontStyle?.color ?? "000000";
+    const ink = rgb(...[0, 2, 4].map(offset => parseInt(color.slice(offset, offset + 2), 16) / 255) as [number, number, number]);
+    const left = x - (alignment === "left" ? 0 : width / (alignment === "center" ? 2 : 1));
+    page.drawText(value, { x: left, y: baseline, size, font, color: ink });
+    if (fontStyle?.underline) {
+      const y = baseline + (metrics.underlinePosition ?? -100) * size / metrics.unitsPerEm;
+      page.drawLine({ start: { x: left, y }, end: { x: left + width, y },
+        thickness: Math.max(0.5, (metrics.underlineThickness ?? 50) * size / metrics.unitsPerEm), color: ink });
+    }
   };
   const printedFormulaText = new WeakMap<Sheet["cells"][number], string>();
   const effectiveColumns = (sheet: Sheet): readonly AxisMetadata[] | undefined => {
@@ -984,7 +992,8 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
               const value = run.field ? renderPrintHeaderFooter(`&[${run.field}]`, headerInfo, context) : run.text;
               const previous = measured.at(-1);
               if (previous && previous.run.family === run.family && previous.run.size === run.size &&
-                previous.run.bold === run.bold && previous.run.italic === run.italic) previous.value += value;
+                previous.run.bold === run.bold && previous.run.italic === run.italic &&
+                previous.run.color === run.color && previous.run.underline === run.underline) previous.value += value;
               else measured.push({ run, value, advance: 0 });
             }
             for (const item of measured) {

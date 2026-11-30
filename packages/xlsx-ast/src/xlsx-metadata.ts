@@ -3,7 +3,7 @@ import { parseA1, formatA1, type ImportedValue, type UnsupportedRecord } from "@
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import type { MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
-import { readXlsxString } from "./xlsx-styles.js";
+import { readXlsxString, themeColors, tint } from "./xlsx-styles.js";
 import { writeGnumericRichText } from "@poe-code/spreadsheet-engine/codecs/gnumeric-rich-text";
 
 type SourceNode = XmlElement | MetadataNode;
@@ -25,7 +25,7 @@ function numeric(source: string | undefined, fallback: number): number {
 export function gnode(name: string, attributes: Readonly<Record<string, string | number>> = {}, children: readonly ImportedValue[] = [], text = ""): ImportedValue {
   return { name, namespace: gnumericNamespace, attributes: Object.entries(attributes).map(([name, value]) => ({ name, namespace: "", value: String(value) })), children, text };
 }
-function header(source: string) {
+function header(source: string, colors: readonly string[]) {
   const sections = { Left: "", Middle: "", Right: "" }; let current: keyof typeof sections = "Left";
   const runs: ImportedValue[] = [];
   const styles: Record<keyof typeof sections, Record<string, string | number>> = { Left: {}, Middle: {}, Right: {} };
@@ -67,9 +67,20 @@ function header(source: string) {
       if (size >= 1 && size <= 409) { flush(); styles[current].Size = size; }
       else literal += "&" + source.slice(at, end);
       at = end - 1;
-    } else if (next === "B" || next === "I") {
-      flush(); const key = next === "B" ? "Bold" : "Italic";
+    } else if (next === "B" || next === "I" || next === "U") {
+      flush(); const key = next === "B" ? "Bold" : next === "I" ? "Italic" : "Underline";
       styles[current][key] = styles[current][key] ? 0 : 1;
+    } else if (next === "K") {
+      const code = source.slice(at + 1, at + 7);
+      const digits = (value: string) => [...value].every(c => c >= "0" && c <= "9");
+      const themed = code.length === 6 && digits(code.slice(0, 2)) &&
+        (code[2] === "+" || code[2] === "-") && digits(code.slice(3));
+      const rgb = code.length === 6 && [...code].every(c => "0123456789abcdefABCDEF".includes(c));
+      if (themed || rgb) {
+        flush();
+        styles[current].Color = themed ? tint(colors[Number(code.slice(0, 2))] ?? "000000", Number(code.slice(2)) / 100) : code.toUpperCase();
+        at += 6;
+      } else literal += "&K";
     } else if (next !== undefined) literal += "&" + next;
     else literal += "&";
   }
@@ -77,7 +88,7 @@ function header(source: string) {
   return { sections, runs };
 }
 /** Translate measured sheet metadata into the existing workbook codec model. */
-export function readXlsxMetadata(sheet: SourceNode): readonly UnsupportedRecord[] {
+export function readXlsxMetadata(sheet: SourceNode, theme?: SourceNode): readonly UnsupportedRecord[] {
   const records: UnsupportedRecord[] = [];
   const margins = element(sheet, "pageMargins"), setup = element(sheet, "pageSetup"), hf = element(sheet, "headerFooter");
   const options = element(sheet, "printOptions");
@@ -130,7 +141,7 @@ export function readXlsxMetadata(sheet: SourceNode): readonly UnsupportedRecord[
     }
     for (const [source, target] of [["oddHeader", "Header"], ["oddFooter", "Footer"]] as const) {
       const value = element(hf, source);
-      const parsed = header(value ? decodeXlsxString(value.text) : "");
+      const parsed = header(value ? decodeXlsxString(value.text) : "", themeColors(theme));
       print.push(gnode(target, parsed.sections, parsed.runs));
     }
     for (const [source, name] of [[rowBreaks, "hPageBreaks"], [colBreaks, "vPageBreaks"]] as const) if (source) {

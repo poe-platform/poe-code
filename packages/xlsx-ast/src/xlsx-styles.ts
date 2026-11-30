@@ -46,7 +46,7 @@ function indexed(index: number): string {
   if (index === 65) return "FFFFFF"; if (index === 80) return "FFFF00";
   return palette[index - 8] ?? "000000";
 }
-function tint(rgb: string, amount: number): string {
+export function tint(rgb: string, amount: number): string {
   if (Math.abs(amount) < 0.005) return rgb;
   const r = parseInt(rgb.slice(0, 2), 16), g = parseInt(rgb.slice(2, 4), 16), b = parseInt(rgb.slice(4, 6), 16);
   const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min, sum = max + min;
@@ -68,7 +68,7 @@ function tint(rgb: string, amount: number): string {
   };
   return [channel(hue + 80), channel(hue), channel(hue - 80)].map(hex).join("");
 }
-function themeColors(theme: SourceNode | undefined): readonly string[] {
+export function themeColors(theme: SourceNode | undefined): readonly string[] {
   const scheme = theme?.children.find(c => name(c) === "themeElements")?.children.find(c => name(c) === "clrScheme");
   return ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"].map(key => {
     const c = scheme?.children.find(c => name(c) === key)?.children[0];

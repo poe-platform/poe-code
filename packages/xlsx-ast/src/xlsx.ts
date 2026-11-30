@@ -876,7 +876,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       const commentsPart = sheetRelations.find(part => !part.external && part.type === relationships + "/comments");
       let comments = commentsPart ? await opc.document(commentsPart.target) : undefined;
       if (comments) comments = await recognize(comments, "xlsx_comments_dtd", context);
-      records.push(...readXlsxMetadata(source));
+      records.push(...readXlsxMetadata(source, theme));
       for (const table of children(child(source, "tableParts"), "tablePart")) {
         const part = sheetRelations.find(part => part.id === attr(table, "id", relationships)
           && part.type === relationships + "/table" && !part.external);

@@ -344,7 +344,11 @@ impl Candidate {
                     style.as_deref(),
                     replacement.style.as_deref(),
                     &replacement.value,
-                    keep_target_style,
+                    keep_target_style
+                        && replacement
+                            .style
+                            .as_ref()
+                            .is_none_or(|style| style.alias.is_none()),
                 ),
                 ..self.clone()
             });

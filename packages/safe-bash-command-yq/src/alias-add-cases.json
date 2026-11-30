@@ -2883,5 +2883,645 @@
     "exitCode": 0,
     "stdout": "{\"a\":7,\"b\":9}\n",
     "stderr": ""
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      ".a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "*2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      "\"x\" + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!str ()\n"
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"x\" + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!str ()\n"
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      ".a + 3"
+    ],
+    "exitCode": 0,
+    "stdout": "*2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + 3"
+    ],
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      "3 + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!int ()\n"
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "3 + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!int ()\n"
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      "[] + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "- *2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[] + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "[2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      "null + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "*2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      ".a += \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "source: &2 2\na: *2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"source\":2,\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      ".result = .a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "source: &2 2\na: *2\nresult: *2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 2\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".result = .a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"source\":2,\"a\":2,\"result\":2}\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      ".a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "*2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      "\"x\" + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!str ()\n"
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"x\" + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!str ()\n"
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      ".a + 3"
+    ],
+    "exitCode": 0,
+    "stdout": "*2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + 3"
+    ],
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      "3 + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!int ()\n"
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "3 + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!int ()\n"
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      "[] + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "- *2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[] + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"same\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      "null + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "*2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      ".a += \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "source: &2 \"same\"\na: *2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"source\":\"same\",\"a\":\"same\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      ".result = .a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "source: &2 \"same\"\na: *2\nresult: *2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 \"same\"\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".result = .a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"source\":\"same\",\"a\":\"same\",\"result\":\"same\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      ".a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "*2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      "\"x\" + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!str ()\n"
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"x\" + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!str ()\n"
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      ".a + 3"
+    ],
+    "exitCode": 0,
+    "stdout": "*2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + 3"
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      "3 + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!int ()\n"
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "3 + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!int ()\n"
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      "[] + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "- *2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[] + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "[[1,2]]\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      "null + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "*2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      ".a += \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "source: &2 [1, 2]\na: *2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"source\":[1,2],\"a\":[1,2]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      ".result = .a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "source: &2 [1, 2]\na: *2\nresult: *2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 [1, 2]\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".result = .a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"source\":[1,2],\"a\":[1,2],\"result\":[1,2]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      ".a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "*2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      "\"x\" + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!str ()\n"
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"x\" + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!str ()\n"
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      ".a + 3"
+    ],
+    "exitCode": 0,
+    "stdout": "*2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + 3"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      "3 + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!int ()\n"
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "3 + .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (a) cannot be added to a !!int ()\n"
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      "[] + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "- *2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[] + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "[{\"x\":1}]\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      "null + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "*2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      ".a += \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "source: &2 {x: 1}\na: *2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"source\":{\"x\":1},\"a\":{\"x\":1}}\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      ".result = .a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "source: &2 {x: 1}\na: *2\nresult: *2\n",
+    "stderr": ""
+  },
+  {
+    "input": "source: &2 {x: 1}\na: *2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".result = .a + \"x\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"source\":{\"x\":1},\"a\":{\"x\":1},\"result\":{\"x\":1}}\n",
+    "stderr": ""
   }
 ]

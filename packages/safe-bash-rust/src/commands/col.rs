@@ -36,6 +36,7 @@ struct LineBuffer {
     output_alternate: bool,
     fine: bool,
     tabs: bool,
+    no_backspaces: bool,
 }
 
 impl LineBuffer {
@@ -62,7 +63,15 @@ impl LineBuffer {
             }
             self.output_line = Some(line_number);
             let mut output_column = 0;
+            self.retained -= line
+                .values()
+                .flatten()
+                .map(|(ch, _, _)| ch.len_utf8())
+                .sum::<usize>();
             for (position, cells) in line {
+                if self.no_backspaces && position < output_column {
+                    break;
+                }
                 while output_column < position {
                     let next_tab = output_column + 8 - output_column % 8;
                     let use_tab = self.tabs && next_tab <= position && next_tab > output_column + 1;
@@ -90,10 +99,9 @@ impl LineBuffer {
                     ) {
                         return false;
                     }
-                    self.retained -= character.len_utf8();
                     previous_width = width;
                 }
-                output_column = position + previous_width;
+                output_column += previous_width;
             }
         }
         true
@@ -230,6 +238,7 @@ pub(super) fn run(
         output_alternate: false,
         fine,
         tabs,
+        no_backspaces,
     };
     let mut flushed_half_lines = 0;
     let mut warned = false;

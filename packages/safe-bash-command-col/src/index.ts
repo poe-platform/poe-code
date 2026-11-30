@@ -60,7 +60,9 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         await advance(lineNumber - outputLine);
         outputLine = lineNumber;
         let outputColumn = 0;
+        for (const cells of line.values()) for (const cell of cells) retained -= encoder.encode(cell.text).length;
         for (const [position, cells] of [...line].sort((a, b) => a[0] - b[0])) {
+          if (noBackspaces && position < outputColumn) break;
           while (outputColumn < position) {
             const step = session.step(); if (step) await step;
             const nextTab = outputColumn + 8 - outputColumn % 8;
@@ -77,9 +79,8 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
             }
             const bytes = encoder.encode(cell.text);
             await session.output(bytes);
-            retained -= bytes.length;
           }
-          outputColumn = position + cells.at(-1)!.width;
+          outputColumn += cells.at(-1)!.width;
         }
         rows.delete(lineNumber);
       }

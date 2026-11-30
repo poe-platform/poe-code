@@ -1,0 +1,308 @@
+[
+  {
+    "args": [],
+    "input": "界\r X  Y\n",
+    "stdout": "界X Y\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [],
+    "input": "a界\r  X    Y\n",
+    "stdout": "a界X   Y\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [],
+    "input": "界\r X\rZ\n",
+    "stdout": "界\b\bZX\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [],
+    "input": "界\r X \tY\n",
+    "stdout": "界X\tY\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [],
+    "input": "界\r 界  Y\n",
+    "stdout": "界界 Y\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [],
+    "input": "界\r X\nnext\n",
+    "stdout": "界X\nnext\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [],
+    "input": "界\r X\u000eY\u000fZ\n",
+    "stdout": "界X\u000eY\u000fZ\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [],
+    "input": "界\rX Y\n",
+    "stdout": "界\b\bX Y\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [],
+    "input": "界\r ́X  Y\n",
+    "stdout": "界́X Y\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-x"
+    ],
+    "input": "界\r X  Y\n",
+    "stdout": "界X Y\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-x"
+    ],
+    "input": "a界\r  X    Y\n",
+    "stdout": "a界X   Y\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-x"
+    ],
+    "input": "界\r X\rZ\n",
+    "stdout": "界\b\bZX\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-x"
+    ],
+    "input": "界\r X \tY\n",
+    "stdout": "界X     Y\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-x"
+    ],
+    "input": "界\r 界  Y\n",
+    "stdout": "界界 Y\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-x"
+    ],
+    "input": "界\r X\nnext\n",
+    "stdout": "界X\nnext\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-x"
+    ],
+    "input": "界\r X\u000eY\u000fZ\n",
+    "stdout": "界X\u000eY\u000fZ\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-x"
+    ],
+    "input": "界\rX Y\n",
+    "stdout": "界\b\bX Y\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-x"
+    ],
+    "input": "界\r ́X  Y\n",
+    "stdout": "界́X Y\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-b"
+    ],
+    "input": "界\r X  Y\n",
+    "stdout": "界\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-b"
+    ],
+    "input": "a界\r  X    Y\n",
+    "stdout": "a界\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-b"
+    ],
+    "input": "界\r X\rZ\n",
+    "stdout": "ZX\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-b"
+    ],
+    "input": "界\r X \tY\n",
+    "stdout": "界\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-b"
+    ],
+    "input": "界\r 界  Y\n",
+    "stdout": "界\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-b"
+    ],
+    "input": "界\r X\nnext\n",
+    "stdout": "界\nnext\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-b"
+    ],
+    "input": "界\r X\u000eY\u000fZ\n",
+    "stdout": "界\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-b"
+    ],
+    "input": "界\rX Y\n",
+    "stdout": "X Y\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-b"
+    ],
+    "input": "界\r ́X  Y\n",
+    "stdout": "界\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bx"
+    ],
+    "input": "界\r X  Y\n",
+    "stdout": "界\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bx"
+    ],
+    "input": "a界\r  X    Y\n",
+    "stdout": "a界\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bx"
+    ],
+    "input": "界\r X\rZ\n",
+    "stdout": "ZX\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bx"
+    ],
+    "input": "界\r X \tY\n",
+    "stdout": "界\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bx"
+    ],
+    "input": "界\r 界  Y\n",
+    "stdout": "界\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bx"
+    ],
+    "input": "界\r X\nnext\n",
+    "stdout": "界\nnext\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bx"
+    ],
+    "input": "界\r X\u000eY\u000fZ\n",
+    "stdout": "界\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bx"
+    ],
+    "input": "界\rX Y\n",
+    "stdout": "X Y\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bx"
+    ],
+    "input": "界\r ́X  Y\n",
+    "stdout": "界\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

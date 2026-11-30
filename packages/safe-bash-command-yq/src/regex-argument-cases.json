@@ -1,0 +1,497 @@
+{
+  "native": "Mike yq 4.54.3",
+  "cases": [
+    {
+      "name": "literal map match",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match({}) | .string]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[\"{}\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal map capture",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[capture({})]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal map flags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(\"a\";{}) | .string]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: unrecognised match params '{}', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+    },
+    {
+      "name": "nonempty map match",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match({\"x\":1}) | .string]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[\"\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "nonempty map capture",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[capture({\"x\":1})]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[{}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "nonempty map flags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(\"a\";{\"x\":1}) | .string]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[\"a\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty array match",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match([]) | .string]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[\"\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty array capture",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[capture([])]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[{}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty array flags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(\"a\";[]) | .string]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[\"a\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "array match",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match([\"a\"]) | .string]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[\"\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "array capture",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[capture([\"a\"])]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[{}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "array flags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(\"a\";[\"a\"]) | .string]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[\"a\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "number match",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(12) | .string]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[\"12\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "number capture",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[capture(12)]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "name": "number flags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(\"a\";12) | .string]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: unrecognised match params '12', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+    },
+    {
+      "name": "null match",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(null) | .string]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[\"null\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "null capture",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[capture(null)]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "name": "null flags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(\"a\";null) | .string]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: unrecognised match params 'null', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+    },
+    {
+      "name": "boolean match",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(true) | .string]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[\"true\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "boolean capture",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[capture(true)]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "name": "boolean flags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(\"a\";true) | .string]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: unrecognised match params 'true', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+    },
+    {
+      "name": "literal map no match",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match({})]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "name": "assigned literal map",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".p = {} | . as $r | .text | [match($r.p) | .string]"
+      ],
+      "input": "text: abc{}\n",
+      "exitCode": 0,
+      "stdout": "[\"{}\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "selected literal map",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "{} | select(true) | . as $p | \"abc{}\" | match($p) | .string"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "\"{}\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal map nested in array",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[{}] | .[0] as $p | \"abc{}\" | match($p) | .string"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "\"{}\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "parsed empty map",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.p) | .string"
+      ],
+      "input": "p: {}\ntext: abc{}\n",
+      "exitCode": 0,
+      "stdout": "\"\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "map emptied by deletion",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".p |= del(.x) | . as $r | .text | match($r.p) | .string"
+      ],
+      "input": "p: {x: 1}\ntext: abc{}\n",
+      "exitCode": 0,
+      "stdout": "\"\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "alias pattern",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.ref) | .string"
+      ],
+      "input": "pattern: &p a\nref: *p\ntext: apple\n",
+      "exitCode": 0,
+      "stdout": "\"p\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "alias capture",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | [capture($r.ref)]"
+      ],
+      "input": "pattern: &p a\nref: *p\ntext: aaa\n",
+      "exitCode": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "name": "alias flags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | [match(\"a\";$r.ref) | .string]"
+      ],
+      "input": "flags: &g ignored\nref: *g\ntext: aaa\n",
+      "exitCode": 0,
+      "stdout": "[\"a\",\"a\",\"a\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "scalar spelling",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern) | .string"
+      ],
+      "input": "pattern: 0x10\ntext: before0x10after\n",
+      "exitCode": 0,
+      "stdout": "\"0x10\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "null spelling",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern) | .string"
+      ],
+      "input": "pattern: NULL\ntext: beforeNULLafter\n",
+      "exitCode": 0,
+      "stdout": "\"NULL\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "first literal map",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(({}, \"a\")) | .string]"
+      ],
+      "input": "abc{}\n",
+      "exitCode": 0,
+      "stdout": "[\"{}\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "first string",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match((\"a\", {})) | .string]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[\"a\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "first flags literal map",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a\";({}, \"g\"))"
+      ],
+      "input": "aaa\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: unrecognised match params '{}', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+    },
+    {
+      "name": "empty selection",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(select(false)) | .string]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[\"\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "brace string {}",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(\"{}\") | .string]"
+      ],
+      "input": "aa{}x{x}\n",
+      "exitCode": 0,
+      "stdout": "[\"{}\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "brace string a{}",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(\"a{}\") | .string]"
+      ],
+      "input": "aa{}x{x}\n",
+      "exitCode": 0,
+      "stdout": "[\"a{}\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "brace string }",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(\"}\") | .string]"
+      ],
+      "input": "aa{}x{x}\n",
+      "exitCode": 0,
+      "stdout": "[\"}\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "brace string {x}",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(\"{x}\") | .string]"
+      ],
+      "input": "aa{}x{x}\n",
+      "exitCode": 0,
+      "stdout": "[\"{x}\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "brace string a{2}",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[match(\"a{2}\") | .string]"
+      ],
+      "input": "aa{}x{x}\n",
+      "exitCode": 0,
+      "stdout": "[\"aa\"]\n",
+      "stderr": ""
+    }
+  ]
+}

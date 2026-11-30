@@ -3,13 +3,22 @@ use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_named_regex_matches_native() {
-    let Value::Array(cases) = json::parse(
+    let Value::Array(mut cases) = json::parse(
         include_bytes!("../../safe-bash-command-yq/src/named-regex-cases.json"),
         Default::default(),
     )
     .unwrap() else {
         panic!("array")
     };
+    let arguments = json::parse(
+        include_bytes!("../../safe-bash-command-yq/src/regex-argument-cases.json"),
+        Default::default(),
+    )
+    .unwrap();
+    let Value::Array(argument_cases) = arguments.get("cases").unwrap() else {
+        panic!("cases")
+    };
+    cases.extend(argument_cases.clone());
     let string = |value: &Value| {
         let Value::String(value) = value else {
             panic!("string")
@@ -46,7 +55,7 @@ fn yq_named_regex_matches_native() {
         };
         let stderr = item.get("stderr").map(string).unwrap_or_default();
         if result.exit_code != code
-            || (if code == 0 {
+            || (if code == 0 || item.get("stderr").is_some() {
                 result.stderr != stderr
             } else {
                 !result.stderr.starts_with("Error: ")
@@ -110,6 +119,18 @@ fn yq_named_regex_bounds_search_and_output() {
 #[test]
 fn jq_named_regex_keeps_its_syntax_and_offsets() {
     let (mut shell, _) = Shell::with_memory_fs();
+    for function in ["match", "capture"] {
+        for argument in ["{}", "12", "null"] {
+            let result = shell
+                .exec(&format!(
+                    "jq -nc '\"abc{{}}12null\" | {function}({argument})'"
+                ))
+                .unwrap();
+            assert_eq!(result.exit_code, 5, "{result:?}");
+            assert!(result.stdout.is_empty(), "{result:?}");
+            assert!(result.stderr.contains("string"), "{result:?}");
+        }
+    }
     let result = shell.exec(r#"jq -nc '"é😀" | match("(?<x>😀)")'"#).unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(

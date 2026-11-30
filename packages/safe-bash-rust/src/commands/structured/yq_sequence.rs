@@ -3471,6 +3471,61 @@ fn evaluate(
                 Some(expression[pos + 1..expression.len() - 1].trim()),
             )
         });
+    if matches!(name, "match" | "capture")
+        && let Some(argument) = argument
+    {
+        for input in inputs {
+            let input = input.current();
+            let mut arguments = |expression: &str| {
+                Ok(
+                    collect(expression, std::slice::from_ref(&input), vars, bindings)?
+                        .0
+                        .into_iter()
+                        .map(|candidate| {
+                            candidate
+                                .style
+                                .as_ref()
+                                .and_then(|style| {
+                                    style.alias.as_ref().map(|alias| alias.name.as_str())
+                                })
+                                .or_else(|| candidate.scalar_spelling())
+                                .map(str::to_owned)
+                                .unwrap_or_else(|| match &*candidate.value {
+                                    JVal::Array(_) | JVal::Object(_) => String::new(),
+                                    value => value.to_raw_string(true, false),
+                                })
+                        })
+                        .collect(),
+                )
+            };
+            if super::yq_regex::extract(
+                name,
+                argument,
+                &input.value,
+                vars,
+                &mut arguments,
+                &mut |value| {
+                    emit(Candidate {
+                        source: None,
+                        value: Rc::new(value),
+                        path: input.replacement_path(),
+                        key_node: None,
+                        parsed_children: false,
+                        style: None,
+                        scalar_text: None,
+                        missing: false,
+                        root: false,
+                        ..input.clone()
+                    })
+                },
+            )?
+            .is_break()
+            {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
     if name == "sort_keys" {
         let argument = argument.filter(|argument| !argument.is_empty()).ok_or("'sort_keys' expects 1 arg but received none")?;
         for input in inputs {

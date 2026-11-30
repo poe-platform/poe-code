@@ -557,9 +557,6 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         if let Some(args) = args
             && matches!(name, "scan" | "capture" | "match" | "test")
         {
-            if vars.yq.is_some() && matches!(name, "match" | "capture") {
-                return super::yq_regex::extract(name, args, input, vars, emit);
-            }
             let pair = split_jq_binary(args, ";");
             let source = pair.as_ref().map_or(args, |(p, _)| p.as_str());
             return visit_jq(source, input, vars, &mut |pat| {

@@ -1440,12 +1440,13 @@ export class Evaluator {
         if (nodeTag(base.node, yaml) !== "!!str") throw new MikeError(`cannot match with ${nodeTag(base.node, yaml)}, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation`);
         const argument = (await next(expression.args[0]!, [input], false))[0];
         const flags = expression.args[1] && (await next(expression.args[1], [input], false))[0];
-        const params = flags && yaml.isScalar(flags.node) ? scalarText(flags.node, yaml) : "";
+        const spelling = (candidate: Candidate | undefined) => !candidate ? "" : this.work.emptyMapLiterals.has(candidate.node) ? "{}" : yaml.isAlias(candidate.node) ? candidate.node.source : yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : "";
+        const params = spelling(flags);
         if (params.includes("i")) throw new MikeError("'i' is not a valid option for match. To ignore case, use an expression like match(\"(?i)cat\")");
         const remaining = params.split("g").join("");
         if (remaining) throw new MikeError(`unrecognised match params '${remaining}', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators`);
         const text = String(value(base.node, yaml));
-        const source = argument && yaml.isScalar(argument.node) ? scalarText(argument.node, yaml) : "";
+        const source = spelling(argument);
         const budget = new Budget({ ...this.work.context, signal: this.work.signal }, { maxSteps: this.work.limits.maxSteps });
         try {
           const pattern = new Pattern(source, true, false, "yq", "", { maxPatternInstructions: this.work.limits.maxSteps });

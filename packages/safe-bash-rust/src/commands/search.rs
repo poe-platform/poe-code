@@ -1698,6 +1698,12 @@ fn parse_rx_branches(
                 return Err(format!("invalid ERE: unexpected quantifier '{c}'").into());
             }
             '\\' if strict_ere => return Err("trailing backslash in regular expression".into()),
+            c @ ('{' | '}')
+                if yq && (c == '}' || parse_quantifier(&chars[idx..]).is_none()) =>
+            {
+                idx += 1;
+                RxAtom::Char(c)
+            }
             '*' | '+' | '?' | '{' | '}' if strict_ere => {
                 return Err("quantifier without an expression".into());
             }
@@ -2303,7 +2309,7 @@ fn parse_rx_branches(
                         min = m_min;
                         max = m_max;
                         idx += consumed;
-                    } else if strict_ere {
+                    } else if strict_ere && !yq {
                         return Err("invalid repetition interval".into());
                     }
                 }
@@ -2346,7 +2352,10 @@ fn parse_rx_branches(
                     "Target of repeat operator is invalid",
                 ));
             }
-            if strict_ere && matches!(chars.get(idx), Some('*' | '+' | '?' | '{')) {
+            if strict_ere
+                && matches!(chars.get(idx), Some('*' | '+' | '?' | '{'))
+                && (!yq || chars[idx] != '{' || parse_quantifier(&chars[idx..]).is_some())
+            {
                 return Err("nested quantifier is not supported".into());
             }
             let stacked = rg

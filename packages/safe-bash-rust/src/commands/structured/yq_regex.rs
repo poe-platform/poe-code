@@ -1,4 +1,4 @@
-use super::{JVal, JqFault, JqScope, ZeroRegex, eval_jq, is_matching_outer_delim, split_jq_binary};
+use super::{JVal, JqFault, JqScope, ZeroRegex, is_matching_outer_delim, split_jq_binary};
 use std::ops::ControlFlow::{self, Continue};
 
 pub(super) fn extract(
@@ -6,6 +6,7 @@ pub(super) fn extract(
     args: &str,
     input: &JVal,
     vars: &JqScope<'_>,
+    evaluate: &mut dyn FnMut(&str) -> Result<Vec<String>, JqFault>,
     emit: &mut dyn FnMut(JVal) -> Result<ControlFlow<()>, JqFault>,
 ) -> Result<ControlFlow<()>, JqFault> {
     let JVal::Str(text) = input else {
@@ -21,14 +22,13 @@ pub(super) fn extract(
             .as_ref()
             .is_none_or(|(first, _)| left.len() < first.len())
     });
-    let argument = |source: &str| {
-        let first = yq_regex_values(source, input, vars)?.into_iter().next();
-        Ok::<_, JqFault>(match first {
-            Some(value) if !matches!(value, JVal::Array(_) | JVal::Object(_)) => {
-                value.to_raw_string(true, false)
-            }
-            _ => String::new(),
-        })
+    let mut argument = |source: &str| {
+        Ok::<_, JqFault>(
+            yq_regex_values(source, vars, evaluate)?
+                .into_iter()
+                .next()
+                .unwrap_or_default(),
+        )
     };
     let pattern = argument(pair.as_ref().map_or(args, |(source, _)| source))?;
     let flags = pair
@@ -125,7 +125,11 @@ fn match_fields(text: &str, span: Option<(usize, usize)>) -> Vec<(String, JVal)>
     ]
 }
 
-fn yq_regex_values(expr: &str, input: &JVal, vars: &JqScope<'_>) -> Result<Vec<JVal>, JqFault> {
+fn yq_regex_values(
+    expr: &str,
+    vars: &JqScope<'_>,
+    evaluate: &mut dyn FnMut(&str) -> Result<Vec<String>, JqFault>,
+) -> Result<Vec<String>, JqFault> {
     vars.check_stack()?;
     let mut expr = expr.trim();
     while is_matching_outer_delim(expr, '(', ')') {
@@ -138,12 +142,12 @@ fn yq_regex_values(expr: &str, input: &JVal, vars: &JqScope<'_>) -> Result<Vec<J
             .as_ref()
             .is_none_or(|(first, _)| left.len() < first.len())
     {
-        let mut values = yq_regex_values(&left, input, vars)?;
-        values.extend(yq_regex_values(&right, input, vars)?);
+        let mut values = yq_regex_values(&left, vars, evaluate)?;
+        values.extend(yq_regex_values(&right, vars, evaluate)?);
         return Ok(values);
     }
     if block.is_some() {
         return Ok(Vec::new());
     }
-    eval_jq(expr, input, vars)
+    evaluate(expr)
 }

@@ -3,7 +3,9 @@ import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createYqCommand } from "./index.js";
-import cases from "./named-regex-cases.json" with { type: "json" };
+import namedCases from "./named-regex-cases.json" with { type: "json" };
+import argumentCases from "./regex-argument-cases.json" with { type: "json" };
+const cases = [...namedCases, ...argumentCases.cases];
 import type { MikeLimits } from "./native-work.js";
 
 async function run(args: string[], input: string, limits: Partial<MikeLimits> = {}) {
@@ -21,7 +23,8 @@ async function run(args: string[], input: string, limits: Partial<MikeLimits> = 
 for (const item of cases) test(`yq named regex: ${item.name}`, async () => {
   const result = await run(item.args, item.input);
   assert.deepEqual([result.exitCode, result.stdout], [item.exitCode, item.stdout]);
-  if (item.exitCode) assert.match(result.stderr, /^Error: /u);
+  if ("stderr" in item) assert.equal(result.stderr, item.stderr);
+  else if (item.exitCode) assert.match(result.stderr, /^Error: /u);
   else assert.equal(result.stderr, "");
 });
 

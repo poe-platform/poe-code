@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
 import {RustWasmBash} from "./index.js";
-const cases = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/named-regex-cases.json", import.meta.url), "utf8"));
+const namedCases = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/named-regex-cases.json", import.meta.url), "utf8"));
+
+const {cases: argumentCases} = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/regex-argument-cases.json", import.meta.url), "utf8"));
+const cases = [...namedCases, ...argumentCases];
 
 for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native named regex groups`, async () => {
   let shell;
@@ -16,7 +19,8 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native
       const args = item.args.map(arg => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
       const result = await shell.exec(`yq ${args}`, {stdin: item.input});
       assert.deepEqual([result.exitCode, result.stdout], [item.exitCode, item.stdout], item.name);
-      if (item.exitCode) assert.match(result.stderr, /^Error: /u, item.name);
+      if ("stderr" in item) assert.equal(result.stderr, item.stderr, item.name);
+      else if (item.exitCode) assert.match(result.stderr, /^Error: /u, item.name);
       else assert.equal(result.stderr, "", item.name);
     }
     if (runtime === "Rust") assert.equal(shell._companion, null);
@@ -35,6 +39,12 @@ test("Rust yq named regex budgets and jq compatibility", async () => {
       assert.notEqual(result.exitCode, 0);
       assert.equal(result.stdout, "");
       assert.match(result.stderr, diagnostic);
+    }
+    for (const functionName of ["match", "capture"]) for (const argument of ["{}", "12", "null"]) {
+      const result = await shell.exec(`jq -nc '"abc{}12null" | ${functionName}(${argument})'`);
+      assert.equal(result.exitCode, 5, result.stderr);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, /string/u);
     }
     const jq = await shell.exec(`jq -nc '"é😀" | match("(?<x>😀)")'`);
     assert.equal(jq.exitCode, 0, jq.stderr);

@@ -882,7 +882,9 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       printedSheets.push({ sheet, print, positions, objects, layout, hiddenRows, hiddenColumns, cells: emptyArea ? cells.filter(cell => {tick(); return !hiddenRows.has(cell.row);}) : cells, mergedCells, blankCells });
     }
     for (const { sheet, print, positions, objects, layout, hiddenRows, hiddenColumns, cells, mergedCells, blankCells } of printedSheets) {
-      printDisplayScale = sheet.view?.odf ? 1 : 72 / 96;
+      // XLSX and ODF font sizes are already points. Keep Gnumeric's screen-to-print
+      // profile separate, and use the same units for text and its layout metrics.
+      printDisplayScale = sheet.view?.odf || sheet.view?.xlsx ? 1 : 72 / 96;
       const indexedCells = new Map<string, Sheet["cells"][number]>();
       for (const cell of sheet.cells) {tick(); indexedCells.set(`${cell.row}:${cell.column}`, cell);}
       const textSpan = createPrintSpans({...sheet, cells}, positions.column, tick);

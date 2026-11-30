@@ -13,10 +13,11 @@ const context: CapabilityContext = {signal: new AbortController().signal, own() 
 const attributes = 'HAlign="GNM_HALIGN_GENERAL" VAlign="GNM_VALIGN_BOTTOM" WrapText="0" ShrinkToFit="0" Rotation="0" Shade="0" Indent="0" Locked="1" Hidden="0" Fore="0:0:0" Back="FFFF:FFFF:FFFF" PatternColor="0:0:0" Format="General"';
 const font = '<g:Font Unit="10" Bold="0" Italic="0" Underline="0" StrikeThrough="0" Script="0">Sans</g:Font>';
 it.each([
-  [45293, "yyyy-mm-dd", undefined, "#########"],
+  [45293, "yyyy-mm-dd", undefined, "#######"],
   [45293, "yyyy-mm-dd", 90, "2024-01-02"],
-  [1234.5, "#,##0.00", 20, "###"],
-  [1234.5, "#,##0.00", undefined, "1,234.50"],
+  [1234.5, "#,##0.00", 20, "##"],
+  [1234.5, "#,##0.00", undefined, "#######"],
+  [1234.5, "#,##0.00", 90, "1,234.50"],
   [42, "General", undefined, "42"]
 ])("exports XLSX number %s with format %s at column width %s", async (value, format, width, expected) => {
   const bytes = await createXlsxWriter("2006")({sheets: [{id: "S", name: "S", ...(width === undefined ? {} : {columns: [{index: 0, sizePoints: width}]}), cells: [

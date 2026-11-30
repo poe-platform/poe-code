@@ -71,7 +71,7 @@ for (const sql of [
 });
 
 test("fsdir filesystem errors leave mutation targets unchanged", async () => {
-  const result = await run("CREATE TABLE t(n); INSERT INTO t VALUES('kept'); INSERT INTO t SELECT name FROM fsdir('missing'); SELECT n FROM t;");
+  const result = await run("CREATE TABLE t(n); INSERT INTO t VALUES('kept'); INSERT INTO t SELECT name FROM fsdir('missing');\nSELECT n FROM t;");
   assert.equal(result.code, 1);
   assert.equal(result.stdout, "kept\n");
   assert.ok(result.stderr.includes("cannot stat file: missing"));

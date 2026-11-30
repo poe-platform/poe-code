@@ -101,7 +101,10 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       const keyword = yield {position:dataStart,length:Math.min(len,80)};
       const end = keyword.indexOf(0);
       if (end < 1 || end > 79) { pos = dataStart + len + 4; continue; }
-      const chunk = yield {position:dataStart,length:len};
+      const chunk = new Uint8Array(len);
+      for (let offset = 0; offset < len; offset += 4096) {
+        chunk.set(yield {position:dataStart + offset,length:Math.min(4096,len - offset)}, offset);
+      }
       let start = end + 1, compressed = type === "zTXt";
       if (type === "zTXt") {
         if (chunk[start++] !== 0) {
@@ -190,7 +193,10 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       }
     } else if (type === "iCCP") {
       if (len > 16 * 1024 * 1024) throw new Error("ICC profile exceeds 16 MiB");
-      const chunk = yield {position:dataStart,length:len};
+      const chunk = new Uint8Array(len);
+      for (let offset = 0; offset < len; offset += 4096) {
+        chunk.set(yield {position:dataStart + offset,length:Math.min(4096,len - offset)}, offset);
+      }
       const end = chunk.indexOf(0);
       if (end < 1 || end > 79 || chunk[end + 1] !== 0) {
         decodeWarnings.push("PNG iCCP: invalid profile header or compression method");

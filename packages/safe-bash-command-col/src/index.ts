@@ -40,6 +40,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
     const fine = parsed.flags.has("f");
     const rows = new Map<number, Map<number, { text: string; width: number; alternate: boolean }[]>>();
     let row = 0, column = 0, lastLine = -Infinity, firstLine = 0, maxMotion = 0, retained = 0, escape = false, hasInput = false, alternate = false;
+    let lastWidth = 1;
     let flushedHalfLines = 0, warned = false;
     const scale = fine ? 1 : 2;
     const advance = async (distance: number) => {
@@ -97,7 +98,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         if (character === "\n") { row += 2; column = 0; maxMotion = Math.max(maxMotion, row); lastLine = Math.max(lastLine, Math.ceil(row / 2)); continue; }
         if (character === "\v") { row -= 2; continue; }
         if (character === "\r") { column = 0; continue; }
-        if (character === "\b") { column = Math.max(0, column - 1); continue; }
+        if (character === "\b") { column = Math.max(0, column - lastWidth); continue; }
         if (character === "\t") { column += 8 - column % 8; continue; }
         if (character === " ") { column++; continue; }
         if (character === "\x0e" || character === "\x0f") { alternate = character === "\x0e"; continue; }
@@ -132,6 +133,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         session.check(retained, limits.maxRecordBytes, "record");
         if (noBackspaces || !previous) line.set(column, [cell]);
         else previous.push(cell);
+        lastWidth = cell.width;
         column += cell.width;
         lastLine = Math.max(lastLine, position + 1);
       }

@@ -237,6 +237,7 @@ pub(super) fn run(
     let scale = if fine { 1 } else { 2 };
     let (mut row, mut column, mut last_line) = (0i64, 0usize, i64::MIN);
     let mut max_motion = 0;
+    let mut last_width = 1;
 
     let mut escape = false;
     let mut alternate = false;
@@ -279,7 +280,7 @@ pub(super) fn run(
                     continue;
                 }
                 '\u{8}' => {
-                    column = column.saturating_sub(1);
+                    column = column.saturating_sub(last_width);
                     continue;
                 }
                 '\t' => {
@@ -358,6 +359,7 @@ pub(super) fn run(
                 return Err("record limit exceeded".into());
             }
             cells.push((character, width, alternate));
+            last_width = width;
             column += width;
             last_line = last_line.max(position + 1);
         }

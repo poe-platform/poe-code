@@ -217,6 +217,28 @@ function resolveVfsPath(cwd: string, p: string): string {
 }
 
 
+function parseSqliteBoolean(argument: string): boolean | undefined {
+  const word = argument.toLowerCase();
+  if (word === "on" || word === "yes") return true;
+  if (word === "off" || word === "no") return false;
+  if (!argument) return undefined;
+  const hexadecimal = argument.startsWith("0x");
+  const radix = hexadecimal ? 16n : 10n;
+  const maximum = hexadecimal ? 0xffffffffffffffffn : 0x7fffffffffffffffn;
+  let value = 0n;
+  let overflow = false;
+  for (let offset = hexadecimal ? 2 : 0; offset < argument.length; offset++) {
+    const digit = "0123456789abcdef".indexOf(argument[offset]!.toLowerCase());
+    if (digit < 0 || digit >= Number(radix)) return undefined;
+    if (!overflow) {
+      value = value * radix + BigInt(digit);
+      overflow = value > maximum;
+    }
+  }
+  // SQLite clamps 64-bit overflow before converting the result to 32 bits.
+  return overflow || BigInt.asUintN(32, value) !== 0n;
+}
+
 function parseSqliteExitCode(argument: string): number | undefined {
   const negative = argument.startsWith("-");
   let offset = negative || argument.startsWith("+") ? 1 : 0;
@@ -786,11 +808,20 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       const parts = splitDotCommandArgs(line);
       const cmd = (parts[0] ?? "").toLowerCase();
 
-      if ([".headers", ".header", ".bail"].includes(cmd) && parts.length !== 2) {
+      if ([".headers", ".header", ".bail", ".echo", ".changes"].includes(cmd) && parts.length !== 2) {
         await writeText(context.stderr, `Usage: ${cmd === ".header" ? ".headers" : cmd} on|off\n`);
         state.exitCode = 1;
         state.exitRequested = state.bail;
         return;
+      }
+
+      let booleanValue = false;
+      if ([".headers", ".header", ".bail", ".echo", ".changes"].includes(cmd)) {
+        const parsed = parseSqliteBoolean(parts[1]!);
+        if (parsed === undefined) {
+          await writeText(context.stderr, `ERROR: Not a boolean value: "${parts[1]}". Assuming "no".\n`);
+        }
+        booleanValue = parsed ?? false;
       }
 
       if ([".q", ".qu", ".qui", ".quit", ".ex", ".exi", ".exit"].includes(cmd)) {
@@ -807,9 +838,8 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       }
 
       if (cmd === ".headers" || cmd === ".header") {
-        const val = (parts[1] ?? "on").toLowerCase();
         state.headersExplicit = true;
-        state.showHeaders = val === "on" || val === "1" || val === "true" || val === "yes";
+        state.showHeaders = booleanValue;
         return;
       }
 
@@ -845,20 +875,17 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       }
 
       if (cmd === ".echo") {
-        const val = (parts[1] ?? "on").toLowerCase();
-        state.echo = val === "on" || val === "1" || val === "true";
+        state.echo = booleanValue;
         return;
       }
 
       if (cmd === ".bail") {
-        const val = (parts[1] ?? "on").toLowerCase();
-        state.bail = val === "on" || val === "1" || val === "true";
+        state.bail = booleanValue;
         return;
       }
 
       if (cmd === ".changes") {
-        const val = (parts[1] ?? "on").toLowerCase();
-        state.changes = val === "on" || val === "1" || val === "true";
+        state.changes = booleanValue;
         return;
       }
 
@@ -1711,7 +1738,14 @@ export function evalSyncSqlite3(
     const executeDotCommandSync = (line: string): boolean => {
       const parts = splitDotCommandArgs(line);
       const cmd = (parts[0] ?? "").toLowerCase();
-      if ([".headers", ".header", ".bail"].includes(cmd) && parts.length !== 2) return false;
+      let booleanValue = false;
+      if ([".headers", ".header", ".bail", ".echo", ".changes"].includes(cmd)) {
+        if (parts.length !== 2) return false;
+        const parsed = parseSqliteBoolean(parts[1]!);
+        // This stdout-only fast path cannot preserve boolean warnings.
+        if (parsed === undefined) return false;
+        booleanValue = parsed;
+      }
       if ([".q", ".qu", ".qui", ".quit", ".ex", ".exi", ".exit"].includes(cmd)) {
         state.exitRequested = true;
         if (cmd.startsWith(".ex") && parts[1] !== undefined) {
@@ -1724,9 +1758,8 @@ export function evalSyncSqlite3(
         return true;
       }
       if (cmd === ".headers" || cmd === ".header") {
-        const val = (parts[1] ?? "on").toLowerCase();
         state.headersExplicit = true;
-        state.showHeaders = val === "on" || val === "1" || val === "true" || val === "yes";
+        state.showHeaders = booleanValue;
         return true;
       }
       if (cmd === ".separator") {
@@ -1748,18 +1781,15 @@ export function evalSyncSqlite3(
         return true;
       }
       if (cmd === ".echo") {
-        const val = (parts[1] ?? "on").toLowerCase();
-        state.echo = val === "on" || val === "1" || val === "true";
+        state.echo = booleanValue;
         return true;
       }
       if (cmd === ".bail") {
-        const val = (parts[1] ?? "on").toLowerCase();
-        state.bail = val === "on" || val === "1" || val === "true";
+        state.bail = booleanValue;
         return true;
       }
       if (cmd === ".changes") {
-        const val = (parts[1] ?? "on").toLowerCase();
-        state.changes = val === "on" || val === "1" || val === "true";
+        state.changes = booleanValue;
         return true;
       }
       if (cmd === ".show") {

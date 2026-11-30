@@ -23134,7 +23134,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut json_mode = mode == "json";
     let mut dirty = false;
     let mut errors = String::new();
-    let mut import_errors = String::new();
+    let mut diagnostics = String::new();
     let mut requested_exit_code = None;
     let mut insert_table: Option<String> = None;
     let mut once_path: Option<String> = None;
@@ -23222,14 +23222,31 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             .as_ref()
             .and_then(|parts| parts.first())
             .map(String::as_str);
-        if let Some(cmd @ (".headers" | ".bail")) = dot_command {
-            if dot_parts.as_ref().unwrap().len() != 2 {
-                errors.push_str(&format!("Usage: {cmd} on|off\n"));
+        if let Some(cmd @ (".headers" | ".header" | ".bail" | ".echo")) = dot_command {
+            let parts = dot_parts.as_ref().unwrap();
+            if parts.len() != 2 {
+                let usage = if cmd == ".header" { ".headers" } else { cmd };
+                errors.push_str(&format!("Usage: {usage} on|off\n"));
                 if bail {
                     break;
                 }
                 continue;
             }
+            let value = sqlite_dot::boolean_value(&parts[1]).unwrap_or_else(|| {
+                diagnostics.push_str(&format!(
+                    "ERROR: Not a boolean value: \"{}\". Assuming \"no\".\n", parts[1]
+                ));
+                false
+            });
+            match cmd {
+                ".bail" => bail = value,
+                ".echo" => echo_mode = value,
+                _ => {
+                    header_mode = value;
+                    headers_explicit = true;
+                }
+            }
+            continue;
         }
         if let Some(cmd @ (".q" | ".qu" | ".qui" | ".quit" | ".ex" | ".exi" | ".exit")) = dot_command {
             if cmd.starts_with(".ex") {
@@ -23365,7 +23382,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         }
                     }
                     Err(_) => {
-                        import_errors.push_str(&format!("Error: unable to open database \"{db_filename}\": unable to open database file\nNotice: using substitute in-memory database instead of \"{db_filename}\"\n"));
+                        diagnostics.push_str(&format!("Error: unable to open database \"{db_filename}\": unable to open database file\nNotice: using substitute in-memory database instead of \"{db_filename}\"\n"));
                         db_path = ":memory:".into();
                         readonly_mode = false;
                     }
@@ -23412,10 +23429,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             continue;
         }
         dirty |= mutates && dot_command.is_none();
-        if let Some(rest) = stmt.strip_prefix(".bail") {
-            bail = matches!(rest.trim(), "on" | "1" | "true");
-            continue;
-        }
         if let Some(rest) = stmt.strip_prefix(".mode") {
             let parts: Vec<&str> = rest.split_whitespace().collect();
             let m_name = parts
@@ -23518,11 +23531,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             );
             continue;
         }
-        if let Some(rest) = stmt.strip_prefix(".echo") {
-            let v = rest.trim().to_ascii_lowercase();
-            echo_mode = matches!(v.as_str(), "on" | "1" | "true");
-            continue;
-        }
         if stmt == ".show" || stmt.starts_with(".show ") {
             let rsep_disp = if row_sep == "\n" {
                 "\\n"
@@ -23584,11 +23592,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 continue;
             }
             nullvalue = parts[1].clone();
-            continue;
-        }
-        if let Some(rest) = stmt.strip_prefix(".headers") {
-            header_mode = rest.trim().eq_ignore_ascii_case("on");
-            headers_explicit = true;
             continue;
         }
         if let Some(cmd @ (".once" | ".output")) = dot_command {
@@ -23904,7 +23907,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 &row_sep,
                                 header_mode,
                             ) {
-                                import_errors.push_str(&format!(
+                                diagnostics.push_str(&format!(
                                     "{}:{}: {}",
                                     pos_parts[0],
                                     skip_lines + row_index + 1,
@@ -25348,7 +25351,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         } else {
             i32::from(!errors.is_empty())
         },
-        stderr: format!("{import_errors}{errors}"),
+        stderr: format!("{diagnostics}{errors}"),
     }
 }
 

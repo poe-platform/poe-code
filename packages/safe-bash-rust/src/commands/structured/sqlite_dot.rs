@@ -1,3 +1,38 @@
+/// SQLite accepts unsigned integers (with 32-bit conversion), on/yes and off/no.
+/// None requests the shell's nonfatal invalid-value diagnostic.
+pub(super) fn boolean_value(argument: &str) -> Option<bool> {
+    if argument.eq_ignore_ascii_case("on") || argument.eq_ignore_ascii_case("yes") {
+        return Some(true);
+    }
+    if argument.eq_ignore_ascii_case("off") || argument.eq_ignore_ascii_case("no") {
+        return Some(false);
+    }
+    if argument.is_empty() {
+        return None;
+    }
+    let hexadecimal = argument.starts_with("0x");
+    let digits = if hexadecimal {
+        &argument[2..]
+    } else {
+        argument
+    };
+    let radix = if hexadecimal { 16 } else { 10 };
+    let maximum = if hexadecimal {
+        u64::MAX
+    } else {
+        i64::MAX as u64
+    };
+    let mut value = Some(0u64);
+    for byte in digits.bytes() {
+        let digit = char::from(byte).to_digit(radix)?;
+        value = value
+            .and_then(|v| v.checked_mul(u64::from(radix)))
+            .and_then(|v| v.checked_add(u64::from(digit)))
+            .filter(|&v| v <= maximum);
+    }
+    Some(value.is_none_or(|v| v as u32 != 0))
+}
+
 /// SQLite shell arguments quote only at the start of a word. Backslashes are
 /// decoded only inside double quotes, as bytes before interpreting UTF-8.
 /// The statement reader has already removed an optional trailing semicolon.

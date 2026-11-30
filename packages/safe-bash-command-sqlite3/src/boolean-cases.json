@@ -1,0 +1,230 @@
+[
+  {
+    "argument": "on",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "off",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": ""
+  },
+  {
+    "argument": "yes",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "no",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": ""
+  },
+  {
+    "argument": "On",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "oFF",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": ""
+  },
+  {
+    "argument": "YeS",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "nO",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": ""
+  },
+  {
+    "argument": "0",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": ""
+  },
+  {
+    "argument": "1",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "2",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "0002",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "0x0",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": ""
+  },
+  {
+    "argument": "0x2",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "0xA",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "0X2",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": "ERROR: Not a boolean value: \"0X2\". Assuming \"no\".\n"
+  },
+  {
+    "argument": "4294967296",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": ""
+  },
+  {
+    "argument": "4294967297",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "2147483648",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "0x100000000",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": ""
+  },
+  {
+    "argument": "0x100000001",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "18446744073709551616",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "9223372036854775808",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "0xffffffffffffffff",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "0x10000000000000000",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "true",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": "ERROR: Not a boolean value: \"true\". Assuming \"no\".\n"
+  },
+  {
+    "argument": "false",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": "ERROR: Not a boolean value: \"false\". Assuming \"no\".\n"
+  },
+  {
+    "argument": "x",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": "ERROR: Not a boolean value: \"x\". Assuming \"no\".\n"
+  },
+  {
+    "argument": "+1",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": "ERROR: Not a boolean value: \"+1\". Assuming \"no\".\n"
+  },
+  {
+    "argument": "-1",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": "ERROR: Not a boolean value: \"-1\". Assuming \"no\".\n"
+  },
+  {
+    "argument": "1.0",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": "ERROR: Not a boolean value: \"1.0\". Assuming \"no\".\n"
+  },
+  {
+    "argument": "1x",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": "ERROR: Not a boolean value: \"1x\". Assuming \"no\".\n"
+  },
+  {
+    "argument": "0x",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": ""
+  },
+  {
+    "argument": "\"\"",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": "ERROR: Not a boolean value: \"\". Assuming \"no\".\n"
+  },
+  {
+    "argument": "\" 2\"",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": "ERROR: Not a boolean value: \" 2\". Assuming \"no\".\n"
+  },
+  {
+    "argument": "\"2 \"",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": "ERROR: Not a boolean value: \"2 \". Assuming \"no\".\n"
+  },
+  {
+    "argument": "\"yes\"",
+    "headers": "a\n1\n",
+    "afterError": "",
+    "warning": ""
+  },
+  {
+    "argument": "\"TrUe\"",
+    "headers": "1\n",
+    "afterError": "2\n",
+    "warning": "ERROR: Not a boolean value: \"TrUe\". Assuming \"no\".\n"
+  }
+]

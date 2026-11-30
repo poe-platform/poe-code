@@ -49,6 +49,8 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
       while (pending.length) {
         tick();
         const value = pending.pop(), shape = odfObject(value);
+        if (shape?.name === "pic" && shape.namespace === odfObject(record.data)?.namespace)
+          throw new Error(`Unsupported XLSX worksheet photo in '${sheet.name}': PDF export would lose images`);
         if (shape?.name === "sp" && shape.namespace === odfObject(record.data)?.namespace)
           throw new Error(`Unsupported XLSX worksheet shape in '${sheet.name}': PDF export would lose shapes or text boxes`);
         for (const child of odfChildren(value)) { tick(); pending.push(child); }
@@ -60,6 +62,9 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
     while (pending.length) {
       tick();
       const value = pending.pop();
+      if (is(value, "draw", "frame") && odfChildren(value).some(child => is(child, "draw", "image")) &&
+        !odfChildren(value).some(child => is(child, "draw", "object")))
+        throw new Error(`Unsupported ODS worksheet photo in '${sheet.name}': PDF export would lose images`);
       if (is(value, "draw", "polygon"))
         throw new Error(`Unsupported ODS polygon in '${sheet.name}': PDF export would lose shapes`);
       for (const child of odfChildren(value)) { tick(); pending.push(child); }

@@ -7118,8 +7118,9 @@ fn jval_to_yaml(
         let (header, body) = yaml.split_once('\n').unwrap_or((&yaml, ""));
         format!("{header}{}{comment}\n{body}", if header.is_empty() { "" } else { " " })
     } else { yaml };
-    let collection_tag = style.and_then(|style| style.custom_tag.as_deref()).or_else(|| style.and_then(|style| style.typed.as_ref())
-        .filter(|(tag, _)| *tag == "!!map" && matches!(val, JVal::Array(_)))
+    let collection_tag = style.and_then(|style| style.custom_tag.as_deref()).filter(|tag| !tag.is_empty()).or_else(|| style.and_then(|style| style.typed.as_ref())
+        .filter(|(tag, _)| (*tag == "!!map" && matches!(val, JVal::Array(_)))
+            || (*tag != "!!str" && style.is_some_and(|style| style.tagged.get() && style.float.is_none() && style.null.as_ref().is_none_or(|null| !null.tagged.get()))))
         .map(|(tag, _)| *tag)).or_else(|| {
             (style.is_some_and(|style| style.tagged.get() && style.float.is_none())
                 && matches!(val, JVal::Number(_, _) | JVal::Bool(_))).then(|| yq_tag(val))

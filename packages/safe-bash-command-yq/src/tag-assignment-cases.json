@@ -1,0 +1,554 @@
+[
+  {
+    "input": "x: &a {n: 1} # keep\ny: *a\n",
+    "args": [
+      ".x tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: &a !custom {n: 1} # keep\ny: *a\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: &a {n: 1} # keep\ny: *a\n",
+    "args": [
+      ".x tag = \"!!seq\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: &a !!seq {n: 1} # keep\ny: *a\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: &a {n: 1} # keep\ny: *a\n",
+    "args": [
+      ".x tag = \"!!map\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: &a {n: 1} # keep\ny: *a\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: &a {n: 1} # keep\ny: *a\n",
+    "args": [
+      ".x tag = \"\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: &a {n: 1} # keep\ny: *a\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: &a [1, 2]\ny: *a\n",
+    "args": [
+      ".x tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: &a !custom [1, 2]\ny: *a\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: &a [1, 2]\ny: *a\n",
+    "args": [
+      ".x tag = \"!!seq\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: &a [1, 2]\ny: *a\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: &a [1, 2]\ny: *a\n",
+    "args": [
+      ".x tag = \"!!map\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: &a !!map [1, 2]\ny: *a\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: &a [1, 2]\ny: *a\n",
+    "args": [
+      ".x tag = \"\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: &a [1, 2]\ny: *a\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 12\n",
+    "args": [
+      ".x tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !custom 12\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 12\n",
+    "args": [
+      ".x tag = \"!!str\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: \"12\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 12\n",
+    "args": [
+      ".x tag = \"!!int\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: 12\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 12\n",
+    "args": [
+      ".x tag = \"\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: 12\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: \"12\"\n",
+    "args": [
+      ".x tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !custom \"12\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: \"12\"\n",
+    "args": [
+      ".x tag = \"!!str\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: \"12\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: \"12\"\n",
+    "args": [
+      ".x tag = \"!!int\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: \"12\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: \"12\"\n",
+    "args": [
+      ".x tag = \"\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: \"12\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: !old hi\n",
+    "args": [
+      ".x tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !custom hi\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: !old hi\n",
+    "args": [
+      ".x tag = \"!!str\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !!str hi\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: !old hi\n",
+    "args": [
+      ".x tag = \"!!seq\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !!seq hi\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: !old hi\n",
+    "args": [
+      ".x tag = \"!!map\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !!map hi\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: !old hi\n",
+    "args": [
+      ".x tag = \"\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: hi\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: true\n",
+    "args": [
+      ".x tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !custom true\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: true\n",
+    "args": [
+      ".x tag = \"!!str\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: \"true\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: true\n",
+    "args": [
+      ".x tag = \"!!int\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: true\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: true\n",
+    "args": [
+      ".x tag = \"\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: true\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: null\n",
+    "args": [
+      ".x tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !custom null\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: null\n",
+    "args": [
+      ".x tag = \"!!str\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: \"null\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: null\n",
+    "args": [
+      ".x tag = \"!!int\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: null\n",
+    "args": [
+      ".x tag = \"\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1.20\n",
+    "args": [
+      ".x tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !custom 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1.20\n",
+    "args": [
+      ".x tag = \"!!str\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: \"1.20\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1.20\n",
+    "args": [
+      ".x tag = \"!!int\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1.20\n",
+    "args": [
+      ".x tag = \"\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1\ny: 2\n",
+    "args": [
+      "(.x, .y) tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !custom 1\ny: !custom 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1\ny: 2\n",
+    "args": [
+      "(.[] | select(. == 1)) tag = \"!one\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !one 1\ny: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1\ny: 2\n",
+    "args": [
+      "(.x | tag) = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: 1\ny: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1\ny: 2\n",
+    "args": [
+      ".x tag |= \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !custom 1\ny: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1\ny: 2\n",
+    "args": [
+      ".x tag |= tag"
+    ],
+    "exitCode": 0,
+    "stdout": "x: 1\ny: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1\ny: 2\n",
+    "args": [
+      ".x tag = \"!custom\" | .x | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1\ny: 2\n",
+    "args": [
+      ".x tag = \"\" | .x | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1\ny: 2\n",
+    "args": [
+      ".[\"x tag\"] = \"ordinary\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: 1\ny: 2\nx tag: ordinary\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1\ny: 2\n",
+    "args": [
+      ".tag = \"ordinary\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: 1\ny: 2\ntag: ordinary\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1\ny: 2\n",
+    "args": [
+      ".x tag = \"!!str\" | .x"
+    ],
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: &a {n: 1}\ny: *a\n",
+    "args": [
+      "env(DOC) | .x tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: &a !custom {n: 1}\ny: *a\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: &a [1, 2]\ny: *a\n",
+    "args": [
+      "env(DOC) | .x tag |= \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: &a !custom [1, 2]\ny: *a\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: \"bad\"\n",
+    "args": [
+      "-o=json",
+      ".x tag = \"!!int\""
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"bad\": invalid syntax\n"
+  },
+  {
+    "input": "x: \"12\"\n",
+    "args": [
+      "-o=json",
+      ".x tag = \"!!int\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"x\": 12\n}\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 12\n",
+    "args": [
+      "-o=json",
+      ".x tag = \"!!str\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"x\": \"12\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: !old hi\n",
+    "args": [
+      ".x tag = \"\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: hi\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 12\n",
+    "args": [
+      ".x tag = \"!!float\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: 12\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: [1, 2]\n",
+    "args": [
+      ".x[] tag = \"!number\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: [!number 1, !number 2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1\ny: 2\n",
+    "args": [
+      "(.x, .y) tag |= \"!number\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !number 1\ny: !number 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1\n",
+    "args": [
+      ".x tag |= (\"!first\", \"!second\")"
+    ],
+    "exitCode": 0,
+    "stdout": "x: !first 1\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1\n",
+    "args": [
+      ".x tag = .missing"
+    ],
+    "exitCode": 0,
+    "stdout": "x: 1\n",
+    "stderr": ""
+  },
+  {
+    "input": "# header\nx: &a\n  n: 1 # value\ny: *a\n",
+    "args": [
+      ".x tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "# header\nx: &a !custom\n  n: 1 # value\ny: *a\n",
+    "stderr": ""
+  },
+  {
+    "input": "x:\n  - one\n  - two\n",
+    "args": [
+      ".x tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !custom\n  - one\n  - two\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: hello # keep\n",
+    "args": [
+      ".x tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !custom hello # keep\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: ~\n",
+    "args": [
+      ".x tag = \"!custom\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: !custom ~\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: 1.20\n",
+    "args": [
+      ".x tag = \"!!float\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: true\n",
+    "args": [
+      ".x tag = \"!!bool\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: true\n",
+    "stderr": ""
+  },
+  {
+    "input": "x: null\n",
+    "args": [
+      ".x tag = \"!!null\""
+    ],
+    "exitCode": 0,
+    "stdout": "x: null\n",
+    "stderr": ""
+  }
+]

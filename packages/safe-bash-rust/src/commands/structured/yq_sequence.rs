@@ -266,6 +266,72 @@ impl Candidate {
         })
     }
 
+    fn set_tag(&mut self, tag: &str) {
+        let text = self
+            .scalar_spelling()
+            .map(str::to_owned)
+            .unwrap_or_else(|| self.value.to_raw_string(true, false));
+        let style = self.style.get_or_insert_with(|| {
+            Rc::new(super::yq_style::Style {
+                bytes: size_of::<super::yq_style::Style>(),
+                ..Default::default()
+            })
+        });
+        let style = Rc::make_mut(style);
+        let explicit = style.tagged.get();
+        style.bytes = style
+            .bytes
+            .saturating_sub(style.custom_tag.as_ref().map_or(0, String::len))
+            .saturating_sub(style.typed.as_ref().map_or(0, |(_, text)| text.len()))
+            .saturating_sub(style.float.as_ref().map_or(0, |scalar| scalar.text.len()))
+            .saturating_sub(style.null.as_ref().map_or(0, |scalar| scalar.text.len()));
+        style.custom_tag = None;
+        style.typed = None;
+        style.float = None;
+        if let Some(null) = &style.null {
+            null.tagged.set(false);
+        }
+        style.string_tagged.set(false);
+        style.tagged.set(false);
+        let standard = match tag {
+            "!!str" | "tag:yaml.org,2002:str" => Some("!!str"),
+            "!!int" | "tag:yaml.org,2002:int" => Some("!!int"),
+            "!!float" | "tag:yaml.org,2002:float" => Some("!!float"),
+            "!!bool" | "tag:yaml.org,2002:bool" => Some("!!bool"),
+            "!!null" | "tag:yaml.org,2002:null" => Some("!!null"),
+            "!!seq" | "tag:yaml.org,2002:seq" => Some("!!seq"),
+            "!!map" | "tag:yaml.org,2002:map" => Some("!!map"),
+            _ => None,
+        };
+        if let Some(tag) = standard {
+            if !matches!(&*self.value, JVal::Array(_) | JVal::Object(_))
+                && !matches!(tag, "!!seq" | "!!map")
+            {
+                if tag == "!!str" {
+                    self.value = Rc::new(JVal::Str(text.clone()));
+                    style.string_tagged.set(explicit);
+                }
+                style.tagged.set(explicit);
+                style.typed = Some((tag, text));
+            } else if explicit || tag != super::yq_tag(&self.value) {
+                style.custom_tag = Some(tag.to_owned());
+            } else {
+                style.typed = Some((tag, String::new()));
+            }
+        } else {
+            style.custom_tag = Some(tag.to_owned());
+            // Retain the original scalar spelling when changing only its tag.
+            if !matches!(&*self.value, JVal::Array(_) | JVal::Object(_)) {
+                style.typed = Some((super::yq_tag(&self.value), text));
+            }
+        }
+        style.bytes = style
+            .bytes
+            .saturating_add(style.custom_tag.as_ref().map_or(0, String::len))
+            .saturating_add(style.typed.as_ref().map_or(0, |(_, text)| text.len()))
+            .saturating_add(style.null.as_ref().map_or(0, |scalar| scalar.text.len()));
+    }
+
     fn assignment_tag(&self) -> &str {
         if let Some(tag) = self
             .style
@@ -2680,7 +2746,40 @@ fn evaluate(
         && matches!(op, "=" | "=c" | "|=" | "+=" | "-=" | "*=" | "%=")
     {
         if matches!(op, "=" | "|=")
-            && let Some(selector) = jq_parser::yq_anchor_target(left)
+            && let Some(selector) = jq_parser::yq_metadata_target(left, "tag")
+        {
+            if left.trim() == "tag" {
+                return Err("'tag' expects 2 args but there is 1".into());
+            }
+            for input in inputs {
+                let targets = collect(selector, std::slice::from_ref(input), vars, bindings)?.0;
+                let values = if op == "=" {
+                    Some(collect(right, std::slice::from_ref(input), vars, bindings)?.0)
+                } else {
+                    None
+                };
+                for target in targets {
+                    let updates = match &values {
+                        Some(values) => values.clone(),
+                        None => collect(right, std::slice::from_ref(&target), vars, bindings)?.0,
+                    };
+                    for value in updates.into_iter().take(1) {
+                        if value.missing {
+                            continue;
+                        }
+                        let mut target = target.current();
+                        target.set_tag(&value.value.to_raw_string(true, false));
+                        target.commit(vars)?;
+                    }
+                }
+                if emit(input.current())?.is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
+            }
+            return Ok(ControlFlow::Continue(MatchingList::Fresh));
+        }
+        if matches!(op, "=" | "|=")
+            && let Some(selector) = jq_parser::yq_metadata_target(left, "anchor")
         {
             if left.trim() == "anchor" {
                 return Err("'anchor' expects 2 args but there is 1".into());
@@ -2766,7 +2865,7 @@ fn evaluate(
             yq.next
                 .set(input.document.map_or(yq.docs.len() + 1, |index| index + 1));
             let style_target = matches!(op, "=" | "=c" | "|=")
-                .then(|| jq_parser::yq_style_target(left))
+                .then(|| jq_parser::yq_metadata_target(left, "style"))
                 .flatten();
             let paths =
                 super::resolve_jq_lhs_paths(style_target.unwrap_or(left), &input.value, vars)?;

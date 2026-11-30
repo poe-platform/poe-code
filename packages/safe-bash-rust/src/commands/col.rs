@@ -29,7 +29,7 @@ fn advance_lines(
 }
 
 struct LineBuffer {
-    rows: BTreeMap<i64, BTreeMap<usize, Vec<(char, usize, bool)>>>,
+    rows: BTreeMap<i64, BTreeMap<usize, Vec<(char, i64, bool)>>>,
     retained: usize,
     first_line: i64,
     output_line: Option<i64>,
@@ -80,9 +80,9 @@ impl LineBuffer {
                     }
                     output_column = if use_tab { next_tab } else { output_column + 1 };
                 }
-                let mut previous_width = 0;
+                let mut previous_width = 0i64;
                 for (character, width, alternate) in cells {
-                    if !write(1, &"\u{8}".repeat(previous_width), outcome) {
+                    if !write(1, &"\u{8}".repeat(previous_width.max(0) as usize), outcome) {
                         return false;
                     }
                     if alternate != self.output_alternate {
@@ -101,7 +101,8 @@ impl LineBuffer {
                     }
                     previous_width = width;
                 }
-                output_column += previous_width;
+                // Preserve the column-zero boundary instead of native unsigned wraparound.
+                output_column = (output_column as i64 + previous_width).max(0) as usize;
             }
         }
         true
@@ -289,7 +290,9 @@ pub(super) fn run(
                     continue;
                 }
                 '\u{8}' => {
-                    column = column.saturating_sub(last_width);
+                    if column > 0 {
+                        column = (column as i64 - last_width).max(0) as usize;
+                    }
                     continue;
                 }
                 '\t' => {
@@ -310,10 +313,10 @@ pub(super) fn run(
             if control && !pass {
                 continue;
             }
-            let width = if control {
-                0
+            let width = if control && character != '\0' {
+                -1
             } else {
-                super::coreutils::fold_char_width(character as u32)
+                super::coreutils::fold_char_width(character as u32) as i64
             };
             if column >= record_limit {
                 return Err("column limit exceeded".into());
@@ -369,7 +372,7 @@ pub(super) fn run(
             }
             cells.push((character, width, alternate));
             last_width = width;
-            column += width;
+            column += width.max(0) as usize;
             last_line = last_line.max(position + 1);
         }
         Ok(())

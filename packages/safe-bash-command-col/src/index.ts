@@ -72,7 +72,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
           }
           for (let index = 0; index < cells.length; index++) {
             const cell = cells[index]!;
-            if (index) await session.output(encoder.encode("\b".repeat(cells[index - 1]!.width)));
+            if (index) await session.output(encoder.encode("\b".repeat(Math.max(0, cells[index - 1]!.width))));
             if (cell.alternate !== outputAlternate) {
               await session.output(Uint8Array.of(cell.alternate ? 14 : 15));
               outputAlternate = cell.alternate;
@@ -80,7 +80,9 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
             const bytes = encoder.encode(cell.text);
             await session.output(bytes);
           }
-          outputColumn += cells.at(-1)!.width;
+          // Keep the existing column-zero boundary; native unsigned wraparound
+          // can otherwise request enormous padding after a leading control.
+          outputColumn = Math.max(0, outputColumn + cells.at(-1)!.width);
         }
         rows.delete(lineNumber);
       }
@@ -99,7 +101,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         if (character === "\n") { row += 2; column = 0; maxMotion = Math.max(maxMotion, row); lastLine = Math.max(lastLine, Math.ceil(row / 2)); continue; }
         if (character === "\v") { row -= 2; continue; }
         if (character === "\r") { column = 0; continue; }
-        if (character === "\b") { column = Math.max(0, column - lastWidth); continue; }
+        if (character === "\b") { if (column > 0) column = Math.max(0, column - lastWidth); continue; }
         if (character === "\t") { column += 8 - column % 8; continue; }
         if (character === " ") { column++; continue; }
         if (character === "\x0e" || character === "\x0f") { alternate = character === "\x0e"; continue; }
@@ -125,7 +127,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         }
         let line = rows.get(position);
         if (!line) { line = new Map(); rows.set(position, line); }
-        const cell = { text: character, width: Math.max(0, width), alternate };
+        const cell = { text: character, width, alternate };
         const previous = line.get(column);
         if (noBackspaces && previous) {
           for (const old of previous) retained -= encoder.encode(old.text).length;
@@ -135,7 +137,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         if (noBackspaces || !previous) line.set(column, [cell]);
         else previous.push(cell);
         lastWidth = cell.width;
-        column += cell.width;
+        column += Math.max(0, cell.width);
         lastLine = Math.max(lastLine, position + 1);
       }
     };

@@ -1,0 +1,353 @@
+[
+  {
+    "args": [
+      "-p"
+    ],
+    "input": "a\u0007 b\n",
+    "stdout": "a\u0007  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p"
+    ],
+    "input": "a\u0007\tb\n",
+    "stdout": "a\u0007\tb\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p"
+    ],
+    "input": "a\u0007\bb\n",
+    "stdout": "a\u0007  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p"
+    ],
+    "input": "a\u0001 b\n",
+    "stdout": "a\u0001  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p"
+    ],
+    "input": "a\u0001\tb\n",
+    "stdout": "a\u0001\tb\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p"
+    ],
+    "input": "a\u0001\bb\n",
+    "stdout": "a\u0001  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p"
+    ],
+    "input": "\u0007\u0001 b\n",
+    "stdout": "\u0007\u0001 b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p"
+    ],
+    "input": "a\u0007\u0001 b\n",
+    "stdout": "a\u0007\u0001  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p"
+    ],
+    "input": "\u0007\tb\n",
+    "stdout": "\u0007\tb\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p"
+    ],
+    "input": "\u0000 a\n",
+    "stdout": "\u0000 a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p"
+    ],
+    "input": "a\u0007X b\n",
+    "stdout": "a\u0007X b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bp"
+    ],
+    "input": "a\u0007 b\n",
+    "stdout": "a\u0007  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bp"
+    ],
+    "input": "a\u0007\tb\n",
+    "stdout": "a\u0007\tb\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bp"
+    ],
+    "input": "a\u0007\bb\n",
+    "stdout": "a\u0007  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bp"
+    ],
+    "input": "a\u0001 b\n",
+    "stdout": "a\u0001  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bp"
+    ],
+    "input": "a\u0001\tb\n",
+    "stdout": "a\u0001\tb\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bp"
+    ],
+    "input": "a\u0001\bb\n",
+    "stdout": "a\u0001  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bp"
+    ],
+    "input": "\u0007\u0001 b\n",
+    "stdout": "\u0001 b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bp"
+    ],
+    "input": "a\u0007\u0001 b\n",
+    "stdout": "a\u0001  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bp"
+    ],
+    "input": "\u0007\tb\n",
+    "stdout": "\u0007\tb\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bp"
+    ],
+    "input": "\u0000 a\n",
+    "stdout": "\u0000 a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bp"
+    ],
+    "input": "a\u0007X b\n",
+    "stdout": "aX b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-px"
+    ],
+    "input": "a\u0007 b\n",
+    "stdout": "a\u0007  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-px"
+    ],
+    "input": "a\u0007\tb\n",
+    "stdout": "a\u0007        b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-px"
+    ],
+    "input": "a\u0007\bb\n",
+    "stdout": "a\u0007  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-px"
+    ],
+    "input": "a\u0001 b\n",
+    "stdout": "a\u0001  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-px"
+    ],
+    "input": "a\u0001\tb\n",
+    "stdout": "a\u0001        b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-px"
+    ],
+    "input": "a\u0001\bb\n",
+    "stdout": "a\u0001  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-px"
+    ],
+    "input": "\u0007\u0001 b\n",
+    "stdout": "\u0007\u0001 b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-px"
+    ],
+    "input": "a\u0007\u0001 b\n",
+    "stdout": "a\u0007\u0001  b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-px"
+    ],
+    "input": "\u0007\tb\n",
+    "stdout": "\u0007        b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-px"
+    ],
+    "input": "\u0000 a\n",
+    "stdout": "\u0000 a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-px"
+    ],
+    "input": "a\u0007X b\n",
+    "stdout": "a\u0007X b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p"
+    ],
+    "input": "\u0007\bb\n",
+    "stdout": "\u0007b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p"
+    ],
+    "input": "a\u0000\bb\n",
+    "stdout": "a\u0000b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bp"
+    ],
+    "input": "\u0007\bb\n",
+    "stdout": "b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-bp"
+    ],
+    "input": "a\u0000\bb\n",
+    "stdout": "ab\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-px"
+    ],
+    "input": "\u0007\bb\n",
+    "stdout": "\u0007b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-px"
+    ],
+    "input": "a\u0000\bb\n",
+    "stdout": "a\u0000b\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

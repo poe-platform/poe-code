@@ -63,7 +63,7 @@ function tint(rgb: string, amount: number): string {
   const m2 = light <= 120 ? Math.trunc((light * (240 + saturation) + 120) / 240) : light + saturation - Math.trunc((light * saturation + 120) / 240), m1 = 2 * light - m2;
   const channel = (h: number): number => {
     if (h < 0) h += 240; if (h > 240) h -= 240;
-    const value = h < 40 ? m1 + Math.trunc(((m2 - m1) * h + 20) / 40) : h < 120 ? m2 : h < 160 ? m1 + Math.trunc((m2 - m1) * (160 - h + 20) / 40) : m1;
+    const value = h < 40 ? m1 + Math.trunc(((m2 - m1) * h + 20) / 40) : h < 120 ? m2 : h < 160 ? m1 + Math.trunc(((m2 - m1) * (160 - h) + 20) / 40) : m1;
     return Math.trunc((value * 255 + 120) / 240);
   };
   return [channel(hue + 80), channel(hue), channel(hue - 80)].map(hex).join("");

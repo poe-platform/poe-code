@@ -176,45 +176,6 @@ export const calcPdf: Codec = {
           }) };
       }
       if (!sheet.view?.odf) {
-        // Calc skips unused tabs, but blank cells can still carry printable ink.
-        // Keep drawings and print ranges even when the sheet has no cell values.
-        const paintedStyle = (style: Cell["style"]) => {
-          const canonical = style?.gnumeric;
-          if (!canonical) return false;
-          const attributes = Object.fromEntries(Object.entries(odfAttributes(canonical)).filter(([name]) => ["Shade", "Back", "PatternColor"].includes(name)));
-          const borders = odfChildren(canonical).filter(child => odfObject(child)?.name === "StyleBorder");
-          const printed = cellPrintStyle({ gnumeric: node("Style", attributes, borders) }, tick);
-          return !!printed.background || !!printed.borders?.length;
-        };
-        const content = sheet.cells.some(cell => {
-          tick();
-          return cell.value.kind !== "blank" || !!cell.formula || paintedStyle(cell.style);
-        }) || sheet.rows?.some(axis => { tick(); return paintedStyle(axis.style); })
-          || sheet.columns?.some(axis => { tick(); return paintedStyle(axis.style); })
-          || odfChildren(sheet.view?.xlsxInheritedStyles).some(region => {
-            tick(); return odfChildren(region).some(style => { tick(); return paintedStyle({ gnumeric: style }); });
-          })
-          || sheet.unsupportedRecords?.some(record => { tick(); return ["drawing", "wsDr", "Objects", "Styles"].includes(record.kind); })
-          || book.names?.some(name => {
-            tick();
-            if (name.name !== "Print_Area" || name.sheet !== undefined && name.sheet !== sheet.id) return false;
-            const position = name.position ?? { sheet: sheet.id, row: 0, column: 0 };
-            const parsed = parseExpression(name.expression, { grammar: gnumericGrammar, position, workbook: book,
-              signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
-            if (!parsed.ok) return false;
-            // XLS supplies #REF! placeholders for unused tabs. Only actual local
-            // ranges (including unions) make an otherwise empty tab printable.
-            const pending = [parsed.document.root];
-            while (pending.length) {
-              tick();
-              const part = pending.pop()!;
-              if (part.kind === "parentheses") pending.push(part.child);
-              else if (part.kind === "binary" && part.op === "union") pending.push(part.left, part.right);
-              else if (part.kind === "reference" && localReferenceRange(book, part, position)?.sheets.some(target => target.id === sheet.id)) return true;
-            }
-            return false;
-          });
-        if (!content) continue;
         sheets.push({ ...sheet, unsupportedRecords: [...(sheet.unsupportedRecords ?? []), ...(await calcCharts(book, sheet, context)), ...(await calcShapes(book, sheet, context))] });
         continue;
       }
@@ -528,13 +489,65 @@ export const calcPdf: Codec = {
       sheets.push({ ...sheet, cells, unsupportedRecords: [...(sheet.unsupportedRecords ?? []),
         { source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained" as const, data: print }, ...(await calcCharts(book, sheet, context)), ...(await calcShapes(book, sheet, context))] });
     }
-    // Preserve the existing empty-workbook PDF, without one page per unused tab.
-    if (!sheets.some(sheet => !sheet.visibility || sheet.visibility === "visible")) {
-      const empty = book.sheets.find(sheet => !sheet.visibility || sheet.visibility === "visible");
-      if (empty) sheets.push(empty);
-    }
+    const firstVisible = sheets.find(sheet => !sheet.visibility || sheet.visibility === "visible");
+    const printableSheets = sheets.filter(sheet => {
+      // Calc skips unused tabs, but blank cells can still carry printable ink.
+      // Keep drawings and print ranges even when the sheet has no cell values.
+      const paintedStyle = (style: Cell["style"]) => {
+        const canonical = style?.gnumeric;
+        if (!canonical) return false;
+        const attributes = Object.fromEntries(Object.entries(odfAttributes(canonical)).filter(([name]) => ["Shade", "Back", "PatternColor"].includes(name)));
+        const borders = odfChildren(canonical).filter(child => odfObject(child)?.name === "StyleBorder");
+        const printed = cellPrintStyle({ gnumeric: node("Style", attributes, borders) }, tick);
+        return !!printed.background || !!printed.borders?.length;
+      };
+      const content = sheet.cells.some(cell => {
+        tick();
+        return cell.value.kind !== "blank" || !!cell.formula || paintedStyle(cell.style);
+      }) || sheet.rows?.some(axis => { tick(); return paintedStyle(axis.style); })
+        || sheet.columns?.some(axis => { tick(); return paintedStyle(axis.style); })
+        || odfChildren(sheet.view?.xlsxInheritedStyles).some(region => {
+          tick(); return odfChildren(region).some(style => { tick(); return paintedStyle({ gnumeric: style }); });
+        })
+        || sheet.unsupportedRecords?.some(record => {
+          tick();
+          // ODS stores styled blank cells as compact runs, outside sheet.cells.
+          if (record.source === "Gnumeric_OpenCalc:openoffice" && record.kind === "table-cell") {
+            const style = odfObject(odfObject(record.data)?.style);
+            return paintedStyle(styles.resolve(odfAttributes(style?.odf, odfNamespaces.style).name)?.style);
+          }
+          // Conditional-format definitions alone do not put ink on the page.
+          if (record.kind === "Styles") return odfChildren(record.data).some(region => {
+            tick(); return odfChildren(region).some(style => { tick(); return paintedStyle({ gnumeric: style }); });
+          });
+          return ["drawing", "wsDr", "Objects"].includes(record.kind);
+        })
+        || book.names?.some(name => {
+          tick();
+          if (name.name !== "Print_Area" || name.sheet !== undefined && name.sheet !== sheet.id) return false;
+          const position = name.position ?? { sheet: sheet.id, row: 0, column: 0 };
+          const parsed = parseExpression(name.expression, { grammar: gnumericGrammar, position, workbook: book,
+            signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
+          if (!parsed.ok) return false;
+          // XLS supplies #REF! placeholders for unused tabs. Only actual local
+          // ranges (including unions) make an otherwise empty tab printable.
+          const pending = [parsed.document.root];
+          while (pending.length) {
+            tick();
+            const part = pending.pop()!;
+            if (part.kind === "parentheses") pending.push(part.child);
+            else if (part.kind === "binary" && part.op === "union") pending.push(part.left, part.right);
+            else if (part.kind === "reference" && localReferenceRange(book, part, position)?.sheets.some(target => target.id === sheet.id)) return true;
+          }
+          return false;
+        });
+      return content;
+    });
+    // Keep the prepared page style and header/footer on the empty-workbook page.
+    if (!printableSheets.some(sheet => !sheet.visibility || sheet.visibility === "visible") && firstVisible)
+      printableSheets.push(firstVisible);
     const { needsUnicodeFont } = await import("./calc-fonts.js");
-    const paintedSheets = sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
+    const paintedSheets = printableSheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
       // Calc imports explicit, unwrapped XLSX cell styles through a single-line
       // edit engine. An omitted cell style retains hard breaks (even with style 0
       // inherited). Normalize only the PDF copy, before measurement and painting.

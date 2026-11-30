@@ -8,9 +8,10 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 
 // LibreOffice chart2/qa/extras/chart2dump/data/normal_column_chart.ods.
 const original = readFileSync(new URL("./fixtures/normal-column-chart.ods", import.meta.url));
-for (const extension of ["ods", "xlsx"]) for (const type of extension === "ods" ? ["bar", "line"] : ["bar"]) for (const [style, linked, currency] of [
+for (const exporter of ["ods", "xlsx", "libreoffice"]) for (const type of exporter === "ods" ? ["bar", "line"] : ["bar"]) for (const [style, linked, currency] of [
   ["N137", true, true], ["N0", true, true], ["N137", false, true], ["N0", false, false]
-] as const) it(`${extension} ${type} value axis uses ${style}, linked=${linked}`, async t => {
+] as const) it(`${exporter} ${type} value axis uses ${style}, linked=${linked}`, async t => {
+  const extension = exporter === "ods" ? "ods" : "xlsx";
   const entries = readZipArchiveEntries(original);
   const xml = new TextDecoder().decode(entries.get("Object 1/content.xml")!);
   const start = xml.indexOf('<style:style style:name="ch7"'), end = xml.indexOf('</style:style>', start);
@@ -19,7 +20,18 @@ for (const extension of ["ods", "xlsx"]) for (const type of extension === "ods" 
     .replace('chart:link-data-style-to-source="true"', `chart:link-data-style-to-source="${linked}"`);
   entries.set("Object 1/content.xml", new TextEncoder().encode((xml.slice(0, start) + axis + xml.slice(end)).split('chart:class="chart:bar"').join(`chart:class="chart:${type}"`)));
   let input = createStoredZipArchive(Object.fromEntries(entries));
-  if (extension === "xlsx") {
+  if (exporter === "libreoffice") {
+    // Native LibreOffice 26.8 export of the same pinned ODS fixture.
+    const native = readZipArchiveEntries(readFileSync(new URL("./fixtures/normal-column-chart-libreoffice.xlsx", import.meta.url)));
+    const path = "xl/charts/chart1.xml";
+    const chart = new TextDecoder().decode(native.get(path)!);
+    const start = chart.indexOf("<c:numFmt", chart.indexOf("<c:valAx>")), end = chart.indexOf("/>", start);
+    assert.ok(start >= 0 && end > start);
+    let numberFormat = chart.slice(start, end).replace('sourceLinked="1"', `sourceLinked="${linked ? 1 : 0}"`);
+    if (style === "N0") numberFormat = '<c:numFmt formatCode="0"' + numberFormat.slice(numberFormat.indexOf(" sourceLinked="));
+    native.set(path, new TextEncoder().encode(chart.slice(0, start) + numberFormat + chart.slice(end)));
+    input = createStoredZipArchive(Object.fromEntries(native));
+  } else if (extension === "xlsx") {
     const files = new Map([["/chart.ods", input]]);
     const result = await runSofficeCli(["--convert-to", "xlsx", "/chart.ods"], files);
     assert.equal(result.exitCode, 0, result.stderr);

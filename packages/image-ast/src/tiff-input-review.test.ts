@@ -103,6 +103,7 @@ const vectors:{spec:Spec;expected:Omit<RgbaImage,"data">;hash:string}[]=[
 for (const vector of vectors) {
  if (vector.spec.samples === 5) { Object.assign(vector.expected, { channels: 4, hasAlpha: true }); }
  vector.expected.properties = {
+  "tiff:endian": vector.spec.le === false ? "msb" : "lsb",
   "tiff:photometric": (vector.spec.samples ?? 4) < 3 ? "min-is-white" : "RGB",
   ...(vector.spec.tiles ? {} : {"tiff:rows-per-strip": "2"})
  };

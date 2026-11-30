@@ -41,5 +41,9 @@ export async function readBiffPropertyText(data: BiffPropertyRange, offset: numb
     }
     if (lead !== undefined) invalidBiff("invalid or truncated DBCS character");
     if (decoder) try { value += decoder.decode(); } catch { invalidBiff("invalid property string encoding"); }
-    return { value: accountText(value), end: width === 2 ? Math.ceil(end / 4) * 4 : end };
+    // OLE string counts can include NUL padding after the terminator. Keep the
+    // counted extent for dictionary traversal, but exclude padding from text.
+    let length = value.length;
+    while (length && value.charCodeAt(length - 1) === 0) length--;
+    return { value: accountText(value.slice(0, length)), end: width === 2 ? Math.ceil(end / 4) * 4 : end };
 }

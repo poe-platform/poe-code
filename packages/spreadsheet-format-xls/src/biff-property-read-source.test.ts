@@ -87,3 +87,19 @@ it('captures input capabilities and serializes borrowed reads with disposal chec
   expect(a).toEqual(Uint8Array.from({ length: 10 }, (_, i) => i)); expect(b).toEqual(Uint8Array.from({ length: 10 }, (_, i) => i + 10));
   for (const close of cleanups) await close(); await expect(range.read(0, 1)).rejects.toThrow('closed');
 });
+
+it.each([1252, 65001, 1200])('excludes counted terminator padding from codepage %s metadata', async codepage => {
+  for (const value of ['Administrator', '', ' café ', 'a\0b', 'a'.repeat(16383)]) {
+    const payload = new Uint8Array(Buffer.from(value + '\0\0', codepage === 1200 ? 'utf16le' : codepage === 1252 ? 'latin1' : 'utf8'));
+    const bytes = nativeProperty(codepage, payload, codepage === 1200);
+    expect(await readBiffProperties(new Map([['\u0005SummaryInformation', bytes]]), context, text => text, () => {}, undefined)).toEqual({ 'dc:title': value });
+  }
+});
+
+it.each(['truncated', 'unterminated', 'invalid-utf8'])('rejects %s metadata despite padding support', async mode => {
+  const bytes = nativeProperty(65001, new TextEncoder().encode('ok'));
+  if (mode === 'truncated') new DataView(bytes.buffer).setUint32(84, 100, true);
+  else if (mode === 'unterminated') bytes[bytes.length - 1] = 65;
+  else bytes[bytes.length - 2] = 0xc2;
+  await expect(readBiffProperties(new Map([['\u0005SummaryInformation', bytes]]), context, text => text, () => {}, undefined)).rejects.toThrow();
+});

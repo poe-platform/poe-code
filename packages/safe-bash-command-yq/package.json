@@ -108,6 +108,10 @@
     "./timestamp": {
       "types": "./dist/timestamp.d.ts",
       "import": "./dist/timestamp.js"
+    },
+    "./timestamp-arithmetic": {
+      "types": "./dist/timestamp-arithmetic.d.ts",
+      "import": "./dist/timestamp-arithmetic.js"
     }
   },
   "files": [

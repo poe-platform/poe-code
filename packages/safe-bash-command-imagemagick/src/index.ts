@@ -9601,7 +9601,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
     let locateLimit = 0;
     let optionError = "";
     const readState = createDefaultState();
-    const targets: { path: string; originalInput: string; sceneCount?: number; inlineGeom?: string | undefined; outputScene?: number; listIndex: number; ping: boolean; readState: MagickState; customFormat: string | undefined; density: string | undefined; channelSelection: MagickFormatContext["channelSelection"] }[] = [];
+    const targets: { path: string; originalInput: string; apngFrames?: RgbaImage[] | undefined; sceneCount?: number; inlineGeom?: string | undefined; outputScene?: number; listIndex: number; ping: boolean; readState: MagickState; customFormat: string | undefined; density: string | undefined; channelSelection: MagickFormatContext["channelSelection"] }[] = [];
     for (let i = 0; i < argv.length; i++) {
         if (++cooperativeWork % 64 === 0)
             yield;
@@ -9782,12 +9782,20 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         const rawCoder = (["rgb", "rgba", "rgbo", "bgr", "bgra", "bgro", "gray", "graya", "cmyk", "cmyka", "ycbcr", "ycbcra"] as const)
             .find(rawCoder => inPath.toLowerCase().startsWith(`${rawCoder}:`) || (!inPath.includes(":") && baseInPath.toLowerCase().endsWith(`.${rawCoder}`)));
         if (!requestedCoder && rawCoder && colon > 0) baseInPath = baseInPath.slice(colon + 1);
+        const readerPath = requestedCoder === "apng" ? parsed.baseToken : baseInPath;
         const inlineInput = baseInPath.toLowerCase().startsWith("xc:") || baseInPath.toLowerCase().startsWith("canvas:");
         if (target.sceneCount === undefined && (!bracketMatch || !rawCoder && !inlineInput)) {
             try {
+                if (requestedCoder === "apng" && !reader && !target.apngFrames) {
+                    const bytes = baseInPath === "-" ? stdinBytes : files.get(baseInPath);
+                    if (bytes) {
+                        const frames = yield* decodeApngSteps(bytes);
+                        target.apngFrames = frames.map(frame => ({ ...frame, format: "apng", pages: frames.length }));
+                    }
+                }
                 if (parsed.pageSpec !== undefined) {
                     let inspection: IdentifyInspection | undefined;
-                    if (reader) yield { async run() { inspection = await reader(baseInPath, undefined, false); } };
+                    if (reader) yield { async run() { inspection = await reader(readerPath, undefined, false); } };
                     const bytes = baseInPath === "-" ? stdinBytes : files.get(baseInPath);
                     if (!bytes && !inspection) {
                         errParts.push(`identify: unable to open image '${inPath}': No such file or directory\n`);
@@ -9796,7 +9804,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     }
                     else {
                         if (inspection && "error" in inspection) throw inspection.error;
-                        const metadata = inspection?.metadata ?? readImageMetadata(bytes!);
+                        const metadata = inspection?.metadata ?? target.apngFrames?.[0] ?? readImageMetadata(bytes!);
                         validateCoder(metadata);
                         // Identify numbers only zero-scene frames; decoding keeps the original page.
                         let offset = 0, zeroScene = 0;
@@ -9806,7 +9814,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                             exitCode = 1;
                         }, metadata.format)) {
                             yield;
-                            targets.splice(targetIndex + ++offset, 0, { path: `${parsed.baseToken}[${page}]`, originalInput: target.originalInput, outputScene: page === 0 ? zeroScene++ : page, listIndex: offset - 1, ping, readState, customFormat, channelSelection, density });
+                            targets.splice(targetIndex + ++offset, 0, { path: `${parsed.baseToken}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, outputScene: page === 0 ? zeroScene++ : page, listIndex: offset - 1, ping, readState, customFormat, channelSelection, density });
                         }
                         for (let index = 1; index <= offset; index++) targets[targetIndex + index]!.sceneCount = offset;
                     }
@@ -9829,9 +9837,9 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         let inlineImage: RgbaImage | undefined;
         try {
             const lower = baseInPath.toLowerCase();
-            inlineImage = lower.startsWith("xc:") || lower.startsWith("canvas:")
+            inlineImage = target.apngFrames?.[pageIdx ?? 0] ?? (lower.startsWith("xc:") || lower.startsWith("canvas:")
                 ? yield* parseInputOperandSteps(baseInPath, files, readState, stdinBytes, analysis)
-                : undefined;
+                : undefined);
         }
         catch (err) {
             errParts.push(`identify: improper image header '${inPath}': ${(err as Error).message}\n`);
@@ -9846,7 +9854,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 rawCoder === "rgb" ? 3 : rawCoder === "gray" ? 1 : rawCoder === "graya" ? 2 : rawCoder === "cmyk" ? 4 : rawCoder === "cmyka" ? 5 : rawCoder, readState.inputOffset);
         } : undefined;
         let inspected:IdentifyInspection|undefined;
-        if(reader && !inlineImage)yield {async run(){inspected=await reader(baseInPath,pageIdx,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):(metadata,size,pixels)=>formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{filePath:baseInPath,originalInput:target.originalInput,byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal),convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,inlineGeom === undefined ? undefined : (image, storage) => applyStoredInlineReadModifier(image, inlineGeom, baseInPath, readState, { storage }, signal ?? new AbortController().signal, false, analysis), async (metadata, pixels) => {
+        if(reader && !inlineImage)yield {async run(){inspected=await reader(readerPath,pageIdx,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):(metadata,size,pixels)=>formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{filePath:baseInPath,originalInput:target.originalInput,byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal),convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,inlineGeom === undefined ? undefined : (image, storage) => applyStoredInlineReadModifier(image, inlineGeom, baseInPath, readState, { storage }, signal ?? new AbortController().signal, false, analysis), async (metadata, pixels) => {
             const description = density === undefined ? metadata : applyMagickDensity(metadata, density);
             const context = { sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, sceneCount: sceneCount ?? metadata.pages ?? 1, precision };
             const attributes = await formatRetainedIdentify(identifyVerboseFormat(metadata), description, context, pixels, signal);
@@ -9874,7 +9882,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             }
             const inputOptions = { coalesce: false, ...(pageIdx !== undefined && !rawInput ? { page: pageIdx } : {}) };
             if(inspected&&"error" in inspected)throw inspected.error;
-            const size = inlineImage ? 0 : inspected?.size??byteLength!;
+            const size = inlineInput ? 0 : inspected?.size??byteLength!;
             let meta: ImageMetadata = inlineImage??inspected?.metadata??identifyDisplayMetadata(readImageMetadata(bytes!, inputOptions));
             if (!inspected && pageIdx && ["pbm", "pgm", "ppm", "pam"].includes(meta.format))
                 meta = { ...meta, format: readImageMetadata(bytes!, { page: 0 }).format };
@@ -9885,12 +9893,12 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             if (meta.format === "gif" && pageIdx !== undefined && pageIdx >= (meta.pages ?? 1)) throw new Error(`invalid image index ${pageIdx}`);
             if (density !== undefined) meta = applyMagickDensity(meta, density);
             validateCoder(meta);
-            if (pageIdx === undefined && ["tiff", "gif", "ico", "cur", "pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "txt"].includes(meta.format) && (meta.pages ?? 1) > 1) {
+            if (pageIdx === undefined && ["tiff", "gif", "apng", "ico", "cur", "pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "txt"].includes(meta.format) && (meta.pages ?? 1) > 1) {
                 for (let page = 1; page < meta.pages!; page++) {
                     yield;
-                    targets.splice(targetIndex + page, 0, { path: `${baseInPath}[${page}]`, originalInput: target.originalInput, sceneCount: meta.pages!, inlineGeom, listIndex: page, ping, readState, customFormat, channelSelection, density });
+                    targets.splice(targetIndex + page, 0, { path: `${readerPath}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, sceneCount: meta.pages!, inlineGeom, listIndex: page, ping, readState, customFormat, channelSelection, density });
                 }
-                inPath = `${baseInPath}[0]`;
+                inPath = `${readerPath}[0]`;
             }
             const encoded=inspected?.bytes??bytes;
             const bitDepth = meta.depth === "ushort" ? "16" : meta.depth === "bit" ? "1" : "8";

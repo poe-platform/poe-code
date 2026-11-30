@@ -3,7 +3,7 @@ import sharp, { decodeImage } from "@poe-code/image-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { makeChunk, PNG_SIGNATURE } from "../tests/png-chunk.js";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync, runIdentifyCli } from "./index.js";
 
 async function animation(partial = false, defaultImage = false, disposal = 2) {
   const chunks: Uint8Array[] = [PNG_SIGNATURE];
@@ -47,6 +47,7 @@ for (const retained of [false, true]) {
     await fs.writeFile("/input.apng", bytes);
     const input = retained ? { filesystem: fs, cwd: "/" } : files;
     const read = (name: string) => retained ? fs.readFile("/" + name) : files.get(name)!;
+    expect(await runIdentifyCli(["-format", "%n %T %[fx:p{0,0}.r],%[fx:p{0,0}.g],%[fx:p{0,0}.b];", "APNG:input.apng"], input)).toEqual({ exitCode: 0, stdout: "3 20 1,0,0;3 40 0,1,0;3 20 0,0,1;", stderr: "" });
     expect(await runConvertCli(["APNG:input.apng", "out.gif"], input)).toMatchObject({ exitCode: 0, stderr: "" });
     const gif = await read("out.gif");
     expect(await sharp(gif, { animated: true }).metadata()).toMatchObject({ pages: 3, delay: [200, 400, 200], loop: 2 });

@@ -1,3 +1,4 @@
+import { readApng } from "./apng-input.js";
 import type { rawRasterInput } from "./raw-rgb.js";
 import { storedHistogram, identifyHistogramColorLimit } from "./text-output.js";
 import { identifyStoredStatistics } from "./identify-statistics.js";
@@ -45,6 +46,8 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
     const { filesystem: fs, cwd } = input, io = { signal };
     return withImageInputs(input, stdinBytes, signal, async (load) => {
         const read: IdentifyFileReader = async (path, page, verbose, custom, hullPrecision, momentsPrecision, statisticsPrecision, rawInput, transform, describe) => {
+            const apng = path.toLowerCase().startsWith("apng:");
+            if (apng) path = path.slice(5);
             const storage = new PagedStorage({ fs, cwd: cwd, env: {}, signal });
             let failed = true;
             try {
@@ -72,8 +75,14 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                         }
                         {
                             try {
-                                let metadata: ImageMetadata;
-                                try {
+                                let metadata: ImageMetadata, apngImage: StoredRgbaImage | undefined;
+                                if (apng) {
+                                    await readApng(checked, storage, signal, async (image, index, pages) => {
+                                        if (index === (page ?? 0)) apngImage = { ...image, format: "apng", pages };
+                                    });
+                                    if (!apngImage) throw new Error(`invalid image index ${page ?? 0}`);
+                                    metadata = apngImage;
+                                } else try {
                                     const { storedDelay: ignoredDelay, ...result } = await readImageMetadataFromSource(checked, signal, options, storage);
                                     metadata = identifyDisplayMetadata(result);
                                     if (page && ["pbm", "pgm", "ppm", "pam"].includes(metadata.format))
@@ -87,11 +96,11 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                         throw error;
                                     metadata = pdf;
                                 }
-                                const transformed = transform ? await transform(await decodeFileImage(checked, storage, fs, cwd, signal, options), storage) : undefined;
+                                const transformed = transform ? await transform(apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage) : undefined;
                                 if (transformed) metadata = { ...transformed, format: metadata.format, ...(metadata.pages === undefined ? {} : { pages: metadata.pages }) };
                                 if (custom)
-                                    return { metadata, size, formatted: await custom(metadata, size, async () => ({ image: transformed ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage })) };
-                                const image = verbose ? transformed ?? await decodeFileImage(checked, storage, fs, cwd, signal, options) : undefined;
+                                    return { metadata, size, formatted: await custom(metadata, size, async () => ({ image: transformed ?? apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage })) };
+                                const image = verbose ? transformed ?? apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options) : undefined;
                                 const statistics = image ? await identifyStoredStatistics(image, storage, statisticsPrecision ?? 6, signal) : undefined;
                                 let histogram: string | undefined;
                                 if (image) {

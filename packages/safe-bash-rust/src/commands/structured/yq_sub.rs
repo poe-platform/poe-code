@@ -1,4 +1,5 @@
 use super::ZeroRegex;
+use mcp_protocol_rust::unicode::general_category;
 
 pub(super) fn replace(text: &str, rx: &ZeroRegex, replacement: &str) -> String {
     let mut out = String::new();
@@ -24,7 +25,13 @@ pub(super) fn replace(text: &str, rx: &ZeroRegex, replacement: &str) -> String {
                 let braced = rest.starts_with('{');
                 let key = if braced { &rest[1..] } else { rest };
                 let len = key
-                    .find(|c: char| c != '_' && !c.is_alphanumeric())
+                    .find(|c: char| {
+                        c != '_'
+                            && !matches!(
+                                general_category(c),
+                                "Lu" | "Ll" | "Lt" | "Lm" | "Lo" | "Nd"
+                            )
+                    })
                     .unwrap_or(key.len());
                 if len == 0 || (braced && !key[len..].starts_with('}')) {
                     out.push('$');

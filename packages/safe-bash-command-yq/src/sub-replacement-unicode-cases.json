@@ -1,0 +1,434 @@
+[
+  {
+    "name": "astral letter",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$𐐀\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced astral letter",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"${𐐀}\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "astral decimal digit",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$𝟙\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced astral decimal digit",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"${𝟙}\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "BMP decimal digits",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$١|$१|$１\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"||\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced BMP digits",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"${١}|${१}|${１}\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"||\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "other number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$²\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"$²\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced other number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"${²}\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"${²}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "letter number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$Ⅳ\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"$Ⅳ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced letter number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"${Ⅳ}\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"${Ⅳ}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "astral other number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$𐄇\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"$𐄇\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "astral letter number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$𐅀\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"$𐅀\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "name followed by other number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$a²\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"a²\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "name followed by letter number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$aⅣ\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"aⅣ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced name with other number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"${a²}\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"${a²}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced name with letter number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"${aⅣ}\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"${aⅣ}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "name with astral digit",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$a𝟙\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "name with astral letter",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$a𐐀\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced name with astral digit",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"${a𝟙}\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced name with astral letter",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"${a𐐀}\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "combining mark",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$á|${á}\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"á|${á}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "alphabetic combining mark",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$aͅ|${aͅ}\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"aͅ|${aͅ}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "unterminated astral name",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"${𐐀\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"${𐐀\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "unterminated number name",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"${a²\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"${a²\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "empty braces",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"${}\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"${}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "dollar escapes",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$$𐐀|$${𝟙}|$$²\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"$𐐀|${𝟙}|$²\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "adjacent names",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$𐐀$𝟙$١$a$0\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"aa\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "braced adjacent names",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"${𐐀}${𝟙}${١}${a}${0}\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"aa\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "valid capture followed by excluded numbers",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$a²|$aⅣ|${a}²|${a}Ⅳ\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"a²|aⅣ|a²|aⅣ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "valid capture followed by astral names",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$a𐐀|$a𝟙|${a}𐐀|${a}𝟙\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"||a𐐀|a𝟙\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "underscore names",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$_|${_}|$_𝟙\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"||\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "numeric index boundaries",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)\";\"$0|${1}|$01|$00|$10|$1000000000|$10000000000|$999999999999999999999\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"a|a||||||\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "duplicate name first participating capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)(?P<a>b)\";\"$a²|${a}Ⅳ\")"
+    ],
+    "input": "\"ab\"\n",
+    "exitCode": 0,
+    "stdout": "\"a²|aⅣ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "duplicate name skips unmatched capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>a)?(?P<a>b)\";\"$a²|${a}Ⅳ\")"
+    ],
+    "input": "\"b\"\n",
+    "exitCode": 0,
+    "stdout": "\"b²|bⅣ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "duplicate name keeps empty capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<a>)(?P<a>b)\";\"$a²|${a}Ⅳ\")"
+    ],
+    "input": "\"b\"\n",
+    "exitCode": 0,
+    "stdout": "\"²|Ⅳ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "numeric names and index limits",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"(?P<01>a)(?P<1000000000>b)(?P<999999999>c)(?P<10000000000>d)\";\"$01²|$1000000000Ⅳ|$999999999²|${10000000000}Ⅳ\")"
+    ],
+    "input": "\"abcd\"\n",
+    "exitCode": 0,
+    "stdout": "\"a²|bⅣ|²|dⅣ\"\n",
+    "stderr": ""
+  }
+]

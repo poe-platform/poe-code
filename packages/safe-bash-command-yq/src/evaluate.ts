@@ -72,7 +72,12 @@ export class Evaluator {
               const braced = replacement[index + 1] === "{";
               const start = index + (braced ? 2 : 1);
               let end = start;
-              while (end < replacement.length && /[\p{L}\p{N}_]/u.test(replacement[end]!)) { budget.step(); end++; }
+              while (end < replacement.length) {
+                const character = String.fromCodePoint(replacement.codePointAt(end)!);
+                if (!/[\p{L}\p{Nd}_]/u.test(character)) break;
+                budget.step(character.length);
+                end += character.length;
+              }
               if (end === start || braced && replacement[end] !== "}") append("$");
               else {
                 const name = replacement.slice(start, end);
@@ -80,7 +85,7 @@ export class Evaluator {
                 // expand to the first participating capture (including empty).
                 let group = name.length <= 9 && /^(?:0|[1-9][0-9]*)$/u.test(name) ? Number(name) : undefined;
                 if (group === undefined) for (const [captureIndex, captureName] of pattern.captureNames) {
-                  budget.step();
+                  budget.step(Math.min(captureName.length, name.length) + 1);
                   if (captureName === name && match.groups[captureIndex] != null) { group = captureIndex; break; }
                 }
                 append(group === undefined ? "" : match.groups[group] ?? "");

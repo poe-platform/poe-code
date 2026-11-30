@@ -350,26 +350,26 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const title = titleReference ? (await values(text(child(titleReference, "f")), false, true, true)).join(" ")
       : odf ? text(titleNode) : descendants(child(titleNode, "tx"), "t").map(text).join("") || (titleNode ? "Chart Title" : "");
     if (title) page.drawText(title, { x: width / 2 - title.length * 3.5, y: height - 18, size: 14 });
+    // Feed retained chart styles to the same ODF number-format reader as cells.
+    function styleXml(value: ImportedValue): XmlElement {
+      tick();
+      const source = odfObject(value)!;
+      return { kind: "element", name: String(source.name), localName: String(source.name), namespace: String(source.namespace),
+        text: String(source.text ?? ""), children: children(value).map(styleXml), content: [], namespaces: new Map(),
+        attributes: (Array.isArray(source.attributes) ? source.attributes : []).map(value => {
+          const a = odfObject(value)!;
+          return { name: String(a.name), localName: String(a.name), namespace: String(a.namespace), value: String(a.value) };
+        }) };
+    }
+    const formats = readOdfStyles([definitions, sourceDocument].filter((value): value is ImportedValue => value !== undefined)
+      .map(value => styleXml({ ...odfObject(value), children: children(value).filter(value => ["styles", "automatic-styles"].includes(String(odfObject(value)?.name))) })), tick);
+    const formatting = context.formatting ?? createFormattingCapability();
     if (scatter) {
-      // Feed retained chart styles to the same ODF number-format reader as cells.
-      function styleXml(value: ImportedValue): XmlElement {
-        tick();
-        const source = odfObject(value)!;
-        return { kind: "element", name: String(source.name), localName: String(source.name), namespace: String(source.namespace),
-          text: String(source.text ?? ""), children: children(value).map(styleXml), content: [], namespaces: new Map(),
-          attributes: (Array.isArray(source.attributes) ? source.attributes : []).map(value => {
-            const a = odfObject(value)!;
-            return { name: String(a.name), localName: String(a.name), namespace: String(a.namespace), value: String(a.value) };
-          }) };
-      }
-      const formats = readOdfStyles([definitions, sourceDocument].filter((value): value is ImportedValue => value !== undefined)
-        .map(value => styleXml({ ...odfObject(value), children: children(value).filter(value => ["styles", "automatic-styles"].includes(String(odfObject(value)?.name))) })), tick);
       const region = attributes(child(plotNode, "coordinate-region"));
       const left = length(region.x, plotX + 35), bottom = height - length(region.y, plotY + 8) - length(region.height, plotHeight - 38);
       const right = left + length(region.width, plotWidth - 43), top = height - length(region.y, plotY + 8);
       if (!(right > left && top > bottom)) throw new Error("Invalid Calc scatter plot area");
       const axes = children(plotNode).filter(value => odfObject(value)?.name === "axis");
-      const formatting = context.formatting ?? createFormattingCapability();
       async function scale(dimension: "x" | "y", start: number, end: number) {
         const axis = axes.find(value => attributes(value).dimension === dimension);
         const style = styles.get(attributes(axis)["style-name"]), properties = attributes(child(style, "chart-properties"));
@@ -519,11 +519,18 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const spacing = [1, 2, 5, 10].find(n => n * step >= (maximum - minimum) / 5)! * step;
       minimum = Math.floor(minimum / spacing) * spacing; maximum = Math.ceil(maximum / spacing) * spacing;
       const vertical = (value: number) => bottom + (value - minimum) / (maximum - minimum) * (top - bottom);
+      const valueAxis = children(plotNode).find(value => odfObject(value)?.name === "axis" && attributes(value).dimension === "y");
+      const axisStyle = styles.get(attributes(valueAxis)["style-name"]);
+      const axisProperties = attributes(child(axisStyle, "chart-properties"));
+      const format = axisProperties["link-data-style-to-source"] === "true"
+        ? cells(attributes(series)["values-cell-range-address"], true, includeHidden).find(({ cell }) => cell?.format)?.cell?.format ?? "General"
+        : formats.formats.get(attributes(axisStyle)["data-style-name"] ?? "") ?? "General";
       for (let value = minimum; value <= maximum; value += spacing) {
         tick(); const at = vertical(value);
         page.drawLine({ x1: left, y1: at, x2: right, y2: at, stroke: { r: 0.8, g: 0.8, b: 0.8 }, strokeWidth: 0.4 });
-        const label = String(Number(value.toPrecision(8)));
-        page.drawText(label, { x: left - label.length * 4 - 5, y: at - 3, size: 8 });
+        const label = odf ? await formatting.format({ kind: "number", value: Number(value.toPrecision(8)) }, format, context, { dateSystem: book.dateSystem ?? "1900" })
+          : String(Number(value.toPrecision(8)));
+        page.drawText(label, { x: left - measureStandard14TextWidth(label, "Helvetica", 8) - 5, y: at - 3, size: 8 });
       }
       page.drawLine({ x1: left, y1: bottom, x2: left, y2: top, strokeWidth: 0.5 });
       const count = Math.max(categories.length, ...data.map(item => item.numbers.length), 1);

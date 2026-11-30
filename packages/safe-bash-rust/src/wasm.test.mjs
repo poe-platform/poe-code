@@ -10,6 +10,7 @@ import "./yq-computed-style.wasm.test.mjs";
 import "./yq-computed-style.wasm.test.mjs";
 import "./yq-alias-assignment.wasm.test.mjs";
 import "./yq-assignment-results.wasm.test.mjs";
+import "./yq-tag-clobber.wasm.test.mjs";
 import "./sqlite-insert-identifiers.wasm.test.mjs";
 import "./sqlite-in-predicates.wasm.test.mjs";
 import "./sqlite-between-affinity.wasm.test.mjs";

@@ -50,6 +50,10 @@ impl<'a> Lexer<'a> {
     }
     fn next_yq(&mut self) -> Result<Token<'a>, String> {
         let mut token = self.next()?;
+        if token.text == "=" && self.source.as_bytes().get(self.pos) == Some(&b'c') {
+            self.pos += 1;
+            token.text = &self.source[token.at..self.pos];
+        }
         if token.text == "*" {
             while matches!(
                 self.source.as_bytes().get(self.pos),
@@ -224,6 +228,7 @@ fn precedence(op: &str, yq: bool) -> Option<u8> {
         "=" | "|=" | "+=" | "-=" | "*=" | "/=" | "%=" | "//=" => {
             if yq { 3 } else { 4 }
         }
+        "=c" if yq => 3,
         "or" => 5,
         "and" => 6,
         "==" | "!=" => 7,

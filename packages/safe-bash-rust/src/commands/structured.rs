@@ -119,7 +119,6 @@ struct YqDocMeta {
     anchors: BTreeMap<String, String>,
     aliases: BTreeMap<String, String>,
     styles: BTreeMap<String, String>,
-    tags: BTreeMap<Vec<String>, String>,
 }
 
 struct YqDocuments<'a> {
@@ -302,7 +301,6 @@ fn extract_yaml_doc_meta(
     let mut anchors = BTreeMap::new();
     let mut aliases = BTreeMap::new();
     let mut styles = BTreeMap::new();
-    let mut tags = BTreeMap::new();
     let mut path_stack: Vec<(usize, String)> = Vec::new();
 
     for line in raw_doc.lines() {
@@ -345,10 +343,7 @@ fn extract_yaml_doc_meta(
                 anchors.insert(full_path.clone(), aname);
                 val_s = rest[end..].trim();
             }
-            if let Some((tag, value)) = split_yaml_local_tag(val_s) {
-                let mut path: Vec<String> = path_stack.iter().map(|(_, key)| key.clone()).collect();
-                path.push(key.clone());
-                tags.insert(path, tag.to_string());
+            if let Some((_, value)) = split_yaml_local_tag(val_s) {
                 val_s = value;
             }
             if let Some(al) = val_s.strip_prefix('*') {
@@ -384,7 +379,6 @@ fn extract_yaml_doc_meta(
         anchors,
         aliases,
         styles,
-        tags,
     }
 }
 
@@ -4920,7 +4914,7 @@ fn format_yq_single_val(
                 )
             } else {
                 jval_to_yaml(
-                    v, 0, yaml_indent, None, &[], &BTreeMap::new(), "", style, false,
+                    v, 0, yaml_indent, &BTreeMap::new(), "", style, false,
                     compact_sequence, 0,
                 )
             }
@@ -5879,13 +5873,6 @@ fn cmd_yq(
                 } else {
                     BTreeMap::new()
                 };
-                let tags = if candidate.root {
-                    candidate.document.and_then(|document| doc_metas.get(document)).map(|meta| &meta.tags)
-                } else if inplace && candidates.len() == doc_metas.len() {
-                    doc_metas.get(index).map(|meta| &meta.tags)
-                } else {
-                    None
-                };
                 let head_comment: String = if candidate.root
                     && let Some(meta) = candidate.document.and_then(|document| doc_metas.get(document))
                 {
@@ -5895,8 +5882,6 @@ fn cmd_yq(
                     v,
                     0,
                     yaml_indent,
-                    tags,
-                    &[],
                     &references,
                     "",
                     style_at(index),
@@ -6854,8 +6839,6 @@ fn yq_yaml_key(key: &str, index: usize, style: Option<&yq_style::Style>, flow: b
             &key.value,
             0,
             2,
-            None,
-            &[],
             &BTreeMap::new(),
             "",
             key.style.as_deref(),
@@ -6880,8 +6863,6 @@ fn jval_to_yaml(
     val: &JVal,
     indent: usize,
     step: usize,
-    tags: Option<&BTreeMap<Vec<String>, String>>,
-    tag_path: &[String],
     references: &BTreeMap<String, String>,
     path: &str,
     style: Option<&yq_style::Style>,
@@ -6894,18 +6875,6 @@ fn jval_to_yaml(
     let flow = flow || style.is_some_and(|style| style.flow.get());
     if let Some((alias, _)) = style.and_then(|style| style.alias.as_ref()) {
         return format!("*{alias}\n");
-    }
-    if let Some(tag) = tags.and_then(|tags| tags.get(tag_path))
-        && !matches!(val, JVal::Array(_) | JVal::Object(_))
-        && style.is_none_or(|style| style.custom_tag.is_none())
-    {
-        return format!(
-            "{tag} {}",
-            jval_to_yaml(
-                val, indent, step, None, tag_path, references, path, style, flow,
-                compact_sequence, parent_indent,
-            )
-        );
     }
     let anchor = style
         .and_then(|style| style.anchor.as_ref())
@@ -6996,14 +6965,10 @@ fn jval_to_yaml(
                     let child_style = style
                         .and_then(|style| style.children.get(&key))
                         .map(Rc::as_ref);
-                    let mut child_tags = tag_path.to_vec();
-                    child_tags.push(key);
                     jval_to_yaml(
                         item,
                         indent + step,
                         step,
-                        tags,
-                        &child_tags,
                         references,
                         &format!("{path}[{index}]"),
                         child_style,
@@ -7025,14 +6990,10 @@ fn jval_to_yaml(
                     let child_style = style
                         .and_then(|style| style.children.get(key))
                         .map(Rc::as_ref);
-                    let mut child_tags = tag_path.to_vec();
-                    child_tags.push(key.clone());
                     let value = jval_to_yaml(
                         value,
                         indent + step,
                         step,
-                        tags,
-                        &child_tags,
                         references,
                         &format!("{path}.{key}"),
                         child_style,
@@ -7060,11 +7021,9 @@ fn jval_to_yaml(
                 let item_style = style
                     .and_then(|s| s.children.get(&index.to_string()))
                     .map(Rc::as_ref);
-                let mut child_tag_path = tag_path.to_vec();
-                child_tag_path.push(index.to_string());
                 let item_path = format!("{path}[{index}]");
                 let child = jval_to_yaml(
-                    item, indent + 2, step, tags, &child_tag_path,
+                    item, indent + 2, step,
                     references, &item_path, item_style, false, compact_sequence,
                     indent,
                 );
@@ -7080,8 +7039,6 @@ fn jval_to_yaml(
         JVal::Object(entries) => {
             let mut out = String::new();
             for (index, (k, v)) in entries.iter().enumerate() {
-                let mut child_tag_path = tag_path.to_vec();
-                child_tag_path.push(k.clone());
                 let child_style = style.and_then(|s| s.children.get(k)).map(Rc::as_ref);
                 let explicit = k.contains(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}']);
                 let key_quote = child_style.and_then(|style| style.key_quote.get());
@@ -7106,8 +7063,6 @@ fn jval_to_yaml(
                             0
                         },
                     step,
-                    tags,
-                    &child_tag_path,
                     references,
                     &child_path,
                     child_style,
@@ -7770,7 +7725,7 @@ fn split_yaml_local_tag(s: &str) -> Option<(&str, &str)> {
     if !s.starts_with('!') || s.starts_with("!!") || s.starts_with("!<tag:yaml.org,2002:") {
         return None;
     }
-    let (tag, value) = s.split_once(char::is_whitespace)?;
+    let (tag, value) = s.split_once(char::is_whitespace).unwrap_or((s, ""));
     Some((tag, value.trim_start()))
 }
 
@@ -8130,6 +8085,7 @@ fn parse_yaml_key_value(
     }
     if val_s.split_whitespace().all(|property| {
         property.starts_with('&')
+            || split_yaml_local_tag(property).is_some_and(|(_, value)| value.is_empty())
             || matches!(
                 property,
                 "!!seq" | "!!map" | "!<tag:yaml.org,2002:seq>" | "!<tag:yaml.org,2002:map>"

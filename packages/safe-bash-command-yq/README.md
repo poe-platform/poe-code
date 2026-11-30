@@ -71,6 +71,8 @@ Bare empty string values retain `!!str` in block output and use `!!str ''` in fl
 `-P` appends a recursive style assignment to the expression, so
 `-P '.a, .b'` clears styles on `.b`; use `-P '(.a, .b)'` to clear both.
 Repeated selections of the same node share the style change.
+Use `.a =c .b` to replace a value and its tag with the source value and tag.
+Ordinary `=` and `|=` assignments retain the target custom tag.
 `style` reports `tagged` for plain explicit tags and `<unknown>` for tags combined
 with quotes or block styles. Assigning a style replaces those presentation flags
 without changing the value's `tag`, including custom tags.

@@ -255,6 +255,33 @@ impl Candidate {
         })
     }
 
+    fn assignment_tag(&self) -> &str {
+        if let Some(tag) = self
+            .style
+            .as_ref()
+            .and_then(|style| style.custom_tag.as_deref())
+        {
+            if matches!(&*self.value, JVal::Array(_) | JVal::Object(_)) {
+                return tag;
+            }
+            let text = self.scalar_spelling().or_else(|| match &*self.value {
+                JVal::Str(text) => Some(text.as_str()),
+                _ => None,
+            });
+            if let Some(text) = text {
+                return if text.is_empty() {
+                    tag
+                } else {
+                    super::yq_tag(&super::parse_nested_yaml(text))
+                };
+            }
+        }
+        self.style
+            .as_ref()
+            .and_then(|style| style.typed.as_ref())
+            .map_or_else(|| super::yq_tag(&self.value), |(tag, _)| *tag)
+    }
+
     fn truthy(&self) -> bool {
         self.style
             .as_ref()
@@ -2467,7 +2494,7 @@ fn evaluate(
         return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if let Some(jq_parser::Binary::Pair(left, op, right)) = jq_parser::binary(expression, true)
-        && matches!(op, "=" | "|=" | "+=" | "-=" | "*=" | "%=")
+        && matches!(op, "=" | "=c" | "|=" | "+=" | "-=" | "*=" | "%=")
     {
         if let Some(selector) = left.trim().strip_suffix(" style") {
             for input in inputs {
@@ -2501,13 +2528,13 @@ fn evaluate(
             let yq = vars.yq.unwrap();
             yq.next
                 .set(input.document.map_or(yq.docs.len() + 1, |index| index + 1));
-            let style_target = matches!(op, "=" | "|=")
+            let style_target = matches!(op, "=" | "=c" | "|=")
                 .then(|| jq_parser::yq_style_target(left))
                 .flatten();
             let paths =
                 super::resolve_jq_lhs_paths(style_target.unwrap_or(left), &input.value, vars)?;
             // Plain assignment evaluates its RHS before changing any target.
-            let values = if op == "=" {
+            let values = if matches!(op, "=" | "=c") {
                 Some(collect(right, std::slice::from_ref(input), vars, bindings)?.0)
             } else {
                 None
@@ -2607,8 +2634,40 @@ fn evaluate(
                             ..old.clone()
                         }
                     };
-                    let target = updated.at_path(path)?;
-                    let assigned = target.assign(&[], &replacement, matches!(op, "=" | "|="))?;
+                    let mut target = updated.at_path(path)?;
+                    if matches!(op, "=" | "=c" | "|=")
+                        && target.assignment_tag() != replacement.assignment_tag()
+                        && let Some(style) = &mut target.style
+                    {
+                        // Native yq takes source presentation when the inferred
+                        // YAML type changes, including custom-tagged scalars.
+                        let style = Rc::make_mut(style);
+                        style.quote.set(None);
+                        style.block.set(None);
+                        style.flow.set(false);
+                        style.tagged.set(false);
+                        style.string_tagged.set(false);
+                        style.float = None;
+                        style.null = None;
+                        style.typed = None;
+                    }
+                    if op == "=c"
+                        && let Some(style) = &mut target.style
+                    {
+                        // Replace the tag without mutating a shared source style.
+                        Rc::make_mut(style).custom_tag = replacement
+                            .style
+                            .as_ref()
+                            .and_then(|style| style.custom_tag.clone());
+                        let style = Rc::make_mut(style);
+                        if style.custom_tag.is_none() && style.tagged.get()
+                            && matches!(super::yq_tag(&replacement.value), "!!bool" | "!!int")
+                        {
+                            style.typed = Some((super::yq_tag(&replacement.value), replacement.value.to_raw_string(true, false)));
+                        }
+                    }
+                    let assigned =
+                        target.assign(&[], &replacement, matches!(op, "=" | "=c" | "|="))?;
                     assigned.commit(vars)?;
                     // Slice candidates are detached; only source-backed assignments
                     // propagate through commit to the input document.
@@ -2985,8 +3044,6 @@ fn evaluate(
                                 &candidate.value,
                                 0,
                                 yq.yaml_indent,
-                                None,
-                                &[],
                                 &BTreeMap::new(),
                                 "",
                                 candidate.style.as_deref(),
@@ -3656,7 +3713,7 @@ fn evaluate(
                 charge(&input.value, &mut remaining)?;
                 charge_yaml_padding(&input.value, 0, yq.yaml_indent, &mut remaining)?;
                 super::jval_to_yaml(
-                    &input.value, 0, yq.yaml_indent, None, &[], &BTreeMap::new(), "",
+                    &input.value, 0, yq.yaml_indent, &BTreeMap::new(), "",
                     input.style.as_deref(), false, yq.compact_sequence, 0,
                 ).trim_end_matches('\n').to_owned()
             } else {

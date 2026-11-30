@@ -159,7 +159,7 @@ impl Style {
                 })
                 .filter(|_| matches!(value, JVal::Null)),
             matches!(value, JVal::Str(_))
-                && !target.is_some_and(|style| style.custom_tag.is_some())
+                && !presentation.is_some_and(|style| style.custom_tag.is_some())
                 && (presentation.is_some_and(|style| style.string_tagged.get())
                     || source.is_some_and(|style| style.string_tagged.get())),
             presentation
@@ -169,7 +169,7 @@ impl Style {
                         .and_then(|style| style.block.get())
                         .filter(|_| presentation.is_none_or(|style| style.quote.get().is_none()))
                 }),
-            target
+            presentation
                 .and_then(|style| style.custom_tag.clone())
                 .or_else(|| source.and_then(|style| style.custom_tag.clone())),
             source.and_then(|style| style.typed.clone()).or_else(|| {
@@ -180,9 +180,9 @@ impl Style {
             }),
             source.map_or_else(Vec::new, |style| style.keys.clone()),
             source.and_then(|style| style.scalar_text.clone()),
-            target
+            source
                 .and_then(|s| s.line_comment.clone())
-                .or_else(|| source.and_then(|s| s.line_comment.clone())),
+                .or_else(|| target.and_then(|s| s.line_comment.clone())),
             presentation.is_some_and(|style| style.tagged.get())
                 || source.is_some_and(|style| style.tagged.get()),
         )

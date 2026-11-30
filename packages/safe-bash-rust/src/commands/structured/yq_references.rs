@@ -11,7 +11,7 @@ pub(super) fn keeps_root(filter: &str) -> bool {
     };
     match op {
         "|" => keeps_root(left) && keeps_root(right),
-        "=" | "|=" | "+=" | "-=" | "*=" | "/=" | "%=" | "//=" => left.trim() != ".",
+        "=" | "=c" | "|=" | "+=" | "-=" | "*=" | "/=" | "%=" | "//=" => left.trim() != ".",
         _ => false,
     }
 }

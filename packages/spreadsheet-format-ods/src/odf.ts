@@ -659,7 +659,26 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
                 if (stored) await stored.cells.append(index, cell); else cells.push(cell);
               }
               maxRow = Math.max(maxRow, row + count); maxColumn = Math.max(maxColumn, cellColumn + repeat);
-            } else if (cellStyle) retain(c, { row, column: cellColumn, rows: count, columns: repeat, styleName: styleName ?? "", style: cellStyle.style });
+            } else {
+              // Repeated blanks can cross column-default style boundaries. Keep
+              // those runs compact, just as for repeated rows, without losing
+              // the styles on columns after the first one.
+              const explicitStyle = attr(c, "style-name") ?? defaultStyle;
+              const boundaries = [cellColumn, cellColumn + repeat];
+              if (explicitStyle === undefined) for (const column of columnDefaults) {
+                pkg.charge();
+                for (const edge of [column.start, column.end])
+                  if (edge > cellColumn && edge < cellColumn + repeat) boundaries.push(edge);
+              }
+              const edges = [...new Set(boundaries)].sort((a, b) => a - b);
+              for (let i = 0; i < edges.length - 1; i++) {
+                pkg.charge();
+                const column = edges[i]!;
+                const name = explicitStyle ?? columnDefaults.find(d => column >= d.start && column < d.end)?.name;
+                const resolved = styles.resolve(name) ?? styles.defaultCell;
+                if (resolved) retain(c, { row, column, rows: count, columns: edges[i + 1]! - column, styleName: name ?? "", style: resolved.style });
+              }
+            }
             if (expression) {
               const position = { sheet: id, row, column: cellColumn };
               pending.push(async book => {

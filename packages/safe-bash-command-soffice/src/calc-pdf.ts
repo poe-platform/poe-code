@@ -2,6 +2,7 @@ import { xlsxConditionalSheets } from "./xlsx-conditional.js";
 import { calcCharts } from "./calc-charts.js";
 import { calcShapes } from "./calc-shapes.js";
 import type { Codec, ImportedValue, CellValue, Sheet, Cell } from "@poe-code/spreadsheet-engine";
+import { SsconvertError } from "@poe-code/spreadsheet-engine/contracts";
 import { createOdfXml, odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { cellPrintStyle } from "@poe-code/spreadsheet-engine/rendering/print/cell-style";
@@ -77,6 +78,7 @@ export const calcPdf: Codec = {
       const value = cell.cachedResult ?? cell.value;
       let source: string;
       if (expression.startsWith("is-true-formula(") && expression.endsWith(")")) source = expression.slice(16, -1);
+      else if (expression.startsWith("formula-is(") && expression.endsWith(")")) source = expression.slice(11, -1);
       else {
         const comparison = (expression.startsWith("cell-content()") ? expression.slice(14) : expression).trim();
         const operator = ["<=", ">=", "!=", "<>", "=", "<", ">"].find(op => comparison.startsWith(op));
@@ -136,6 +138,7 @@ export const calcPdf: Codec = {
       return format ? { ...cell, format } : cell;
     }) }));
     const sheets: Sheet[] = [];
+    let materialized = book.sheets.reduce((total, sheet) => total + sheet.cells.length, 0);
     for (let sheet of await xlsxConditionalSheets({ ...book, sheets: datedSheets }, context)) {
       if (sheet.view?.xlsxDefaultStyle) {
         const defaultStyle = odfObject(sheet.view.xlsxDefaultStyle);
@@ -223,8 +226,53 @@ export const calcPdf: Codec = {
               .map((child): Record<string, string> => { const attributes = odfAttributes(child, odfNamespaces.calcext); return { ...attributes, condition: attributes.value ?? "" }; }) }];
         });
       });
-      const cells: Cell[] = [];
+      // Blank styles are retained as rectangular runs, including row/column
+      // defaults. Evaluate only their intersection with the used print extent;
+      // a whole-column default must never allocate a million blank cells.
+      let lastRow = 0, lastColumn = 0;
+      const candidates = new Map<string, Cell>();
       for (const cell of sheet.cells) {
+        tick();
+        candidates.set(`${cell.row}:${cell.column}`, cell);
+        if (cell.value.kind !== "blank" || cell.formula) {
+          lastRow = Math.max(lastRow, cell.row);
+          lastColumn = Math.max(lastColumn, cell.column);
+        }
+      }
+      for (const merge of sheet.merges ?? []) {
+        tick();
+        if (candidates.has(`${merge.startRow}:${merge.startColumn}`)) {
+          lastRow = Math.max(lastRow, merge.endRow);
+          lastColumn = Math.max(lastColumn, merge.endColumn);
+        }
+      }
+      const regions = (sheet.unsupportedRecords ?? []).flatMap(record => {
+        tick();
+        if (record.source !== "Gnumeric_OpenCalc:openoffice" || record.kind !== "table-cell" || record.disposition !== "retained") return [];
+        const data = odfObject(record.data), style = odfObject(data?.style);
+        if (!style || typeof data?.row !== "number" || typeof data.column !== "number" || typeof data.rows !== "number" || typeof data.columns !== "number") return [];
+        return [{ firstRow: data.row, lastRow: data.row + data.rows - 1,
+          firstColumn: data.column, lastColumn: data.column + data.columns - 1, style }];
+      });
+      for (const range of [...regions.filter(region => odfChildren(region.style.odf).some(child => { tick(); return odfObject(child)?.name === "map"; })), ...conditionalRanges]) {
+        tick();
+        if (range.firstRow > lastRow || range.firstColumn > lastColumn) continue;
+        for (let row = range.firstRow; row <= Math.min(lastRow, range.lastRow); row++)
+          for (let column = range.firstColumn; column <= Math.min(lastColumn, range.lastColumn); column++) {
+            tick();
+            const key = `${row}:${column}`;
+            if (candidates.has(key)) continue;
+            if (++materialized > context.limits.cells) throw new SsconvertError("resource-limit", "Calc conditional cell limit exceeded");
+            let style: Cell["style"];
+            for (const region of regions) {
+              tick();
+              if (row >= region.firstRow && row <= region.lastRow && column >= region.firstColumn && column <= region.lastColumn) style = region.style;
+            }
+            candidates.set(key, { row, column, value: { kind: "blank" }, ...(style ? { style } : {}) });
+          }
+      }
+      const cells: Cell[] = [];
+      for (const cell of candidates.values()) {
         tick();
         let display = styles.resolve(odfAttributes(cell.style?.odf, odfNamespaces.style).name);
         for (const map of odfChildren(cell.style?.odf)) {

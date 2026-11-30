@@ -1089,7 +1089,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
         const title = escapeHtmlXml(meta.title ?? inputPath);
         let metadata = `<title>${title}</title>\n<meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>\n<meta name="generator" content="pdftohtml 0.36"/>\n`;
         for (const key of ["Author", "Keywords", "CreationDate", "Subject"]) {
-            const raw = doc.cos.getInfoString(key) ?? "";
+            const raw = (key === "CreationDate" ? doc.cos.getInfoString("ModDate") ?? doc.cos.getInfoString(key) : doc.cos.getInfoString(key)) ?? "";
             const value = key === "CreationDate" ? htmlCreationDate(raw) : raw;
             if (value) metadata += `<meta name="${key === "CreationDate" ? "date" : key.toLowerCase()}" content="${escapeHtmlXml(value)}"/>\n`;
         }

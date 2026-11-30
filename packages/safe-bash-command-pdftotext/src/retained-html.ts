@@ -147,9 +147,14 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         for (const key of ["Author", "Keywords", "CreationDate", "Subject"]) {
           if (key === "CreationDate") {
             let raw = "";
-            for await (const part of doc.streamInfoValue(key)) {
-              raw += part.slice(0, 32 - raw.length);
-              if (raw.length === 32) break;
+            for (const dateKey of ["ModDate", "CreationDate"]) {
+              let present = false;
+              for await (const part of doc.streamInfoValue(dateKey)) {
+                present = true;
+                raw += part.slice(0, 32 - raw.length);
+                if (raw.length === 32) break;
+              }
+              if (present) break;
             }
             const date = htmlCreationDate(raw);
             if (date) yield `<meta name="date" content="${date}"/>\n`;

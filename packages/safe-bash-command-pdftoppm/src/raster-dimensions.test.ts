@@ -29,7 +29,7 @@ for (const run of [runPdftoppmCli, runPdftocairoCli]) {
       const files = new Map([["in.pdf", doc.save()]]);
       const result = await run(["-png", "-singlefile", "-scale-to", "100", "in.pdf", "out"], files);
       expect(result.exitCode).toBe(0);
-      expect(decodePng(files.get("out.png")!)).toMatchObject({ width: 101, height: 67 });
+      expect(decodePng(files.get("out.png")!)).toMatchObject({ width: run === runPdftoppmCli ? 100 : 101, height: 67 });
     });
   });
 }

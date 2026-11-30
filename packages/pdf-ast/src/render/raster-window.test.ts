@@ -93,3 +93,13 @@ test.each([false, true])("streamed raster observes asynchronous cancellation (tr
   expect(closed).toBe(1);
  } finally {clearTimeout(timer);}
 });
+
+for (const height of [792, 841.89]) test(`DPI windows admit the final row at ${height} points`, async () => {
+ const doc = PdfDocument.create(), page = doc.addPage([612, height]);
+ const list = page.evaluateDisplayList(), dpi = 800 * 72 / height;
+ const options = { dpiX: dpi, scale: dpi / 72 };
+ const window = { x: 0, y: 800, width: 1, height: 1 };
+ expect(drain(raster.renderDisplayListWindowSteps(list, window, options)).data).toEqual(new Uint8Array([255, 255, 255, 255]));
+ expect((await raster.renderOperationStreamWindow(list, async function* () {}, window, options)).data).toEqual(new Uint8Array([255, 255, 255, 255]));
+ expect(() => drain(raster.renderDisplayListWindowSteps(list, { ...window, y: 801 }, options))).toThrow("Invalid PDF raster window");
+});

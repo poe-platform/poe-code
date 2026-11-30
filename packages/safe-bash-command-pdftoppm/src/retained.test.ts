@@ -44,6 +44,30 @@ test("retained invoice rendering evaluates once across tiles and preserves the c
     assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 1 }); await f.clean();
   } finally { evaluate.mockRestore(); }
 });
+test.each([
+  { size: [612, 792], flags: ["-scale-to", "800"], expected: [619, 800] },
+  { size: [595.28, 841.89], flags: ["-scale-to", "800"], expected: [566, 800] },
+  { size: [612, 792], flags: [], expected: [1275, 1650] },
+  { size: [612, 792], flags: ["-r", "72"], expected: [612, 792] },
+  { size: [595.28, 841.89], flags: [], expected: [1241, 1754] },
+  { size: [595.28, 841.89], flags: ["-r", "72"], expected: [596, 842] },
+])("renders every tile of $size at $flags with native dimensions", async ({ size, flags, expected }) => {
+  const doc = PdfDocument.create();
+  const page = doc.addPage(size as [number, number]);
+  page.drawRect({ x: 0, y: 0, width: size[0]!, height: size[1]!, fill: { r: 0, g: 0, b: 0 } });
+  const input = doc.save(), args = ["-png", "-singlefile", ...flags, "in.pdf", "page"];
+  const f = await fixture(input, args);
+  assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
+  const bitmap = decodePng(await f.fs.readFile("/page.png"));
+  assert.deepEqual([bitmap.width, bitmap.height], expected);
+  // The final row must actually render, rather than merely reporting a size.
+  const lastRow = bitmap.data.subarray((bitmap.height - 1) * bitmap.width * 4);
+  assert.ok(lastRow.some((value, index) => index % 4 !== 3 && value < 255));
+  const files = new Map([["in.pdf", input]]);
+  assert.equal((await runPdftoppmCli(args, files)).exitCode, 0);
+  assert.deepEqual(decodePng(files.get("page.png")!), bitmap);
+  await f.clean();
+});
 test("Poppler resolves general and per-axis DPI after parsing every flag", async () => {
   const doc = PdfDocument.create();
   doc.addPage([288, 144]);

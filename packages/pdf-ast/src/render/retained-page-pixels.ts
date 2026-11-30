@@ -74,7 +74,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
         signal?.throwIfAborted();
         const tile = await renderOperationStreamWindow(geometry, stored ?? async function* () {
           for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes })) if (!event.captured) yield event.operation;
-        }, { x, y, width: Math.min(tileSize, width - x), height: Math.min(tileSize, height - y) }, { ...options, scale: scaleX });
+        }, { x, y, width: Math.min(tileSize, width - x), height: Math.min(tileSize, height - y) }, { ...options, scale: scaleX, dpiX });
         yield tile.data;
       }
     }

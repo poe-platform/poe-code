@@ -115,7 +115,7 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
         let effDpiX = dpiX;
         let effDpiY = dpiY;
         if (scaleTo > 0) {
-            const factor = (scaleTo * 72) / (Math.max(ptW, ptH) || 1);
+            const factor = (scaleTo * 72) / (Math.max(ptW, ptH) || 1) * (cairo ? 1 : 1 - Number.EPSILON);
             effDpiX = factor;
             effDpiY = factor;
         }

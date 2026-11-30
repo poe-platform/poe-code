@@ -63,7 +63,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
         const scaleToX = swapTargets ? plan.scaleToY : plan.scaleToX;
         const scaleToY = swapTargets ? plan.scaleToX : plan.scaleToY;
         let { dpiX, dpiY } = plan;
-        if (plan.scaleTo > 0) dpiX = dpiY = plan.scaleTo * 72 / (Math.max(ptW, ptH) || 1);
+        if (plan.scaleTo > 0) dpiX = dpiY = plan.scaleTo * 72 / (Math.max(ptW, ptH) || 1) * (cairo ? 1 : 1 - Number.EPSILON);
         else {
           // Cairo keeps the DPI round-trip rounding; Splash snaps exact pixel targets.
           const rounding = cairo ? 1 : 1 - Number.EPSILON;

@@ -37,6 +37,10 @@ export async function sameReplacement(a: PdfPlacedGlyph, b: PdfPlacedGlyph, sign
   const first = a.storedActualText, second = b.storedActualText;
   if (a.actualText === undefined && b.actualText === undefined && first && second
     && first.storage === second.storage && first.position === second.position && first.byteLength === second.byteLength) return true;
+  return sameGlyphText(a, b, signal);
+}
+
+export async function sameGlyphText(a: PdfTextGlyph, b: PdfTextGlyph, signal: AbortSignal): Promise<boolean> {
   const left = glyphText(a, signal), right = glyphText(b, signal);
   let x = "", y = "", i = 0, j = 0, leftDone = false, rightDone = false;
   try {

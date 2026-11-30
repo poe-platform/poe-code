@@ -142,9 +142,26 @@ export function textGlyphVisible(g: PdfPlacedGlyph, options: ExtractTextOptions)
   return true;
 }
 
-/** Collapse adjacent ActualText runs and filter glyphs with one pending glyph. */
+/** InDesign may restart a clipping run with a rounded position. Match within
+ * 0.01 point, checking adjacent grid cells so boundaries do not split a match. */
+export function* textGlyphKeys(g: PdfTextGeometry): Generator<string> {
+  const geometry = JSON.stringify([g.matrix.slice(0, 4).map(value => value.toFixed(6)), g.advanceWidth.toFixed(6), g.fontSize.toFixed(6), !!g.vertical]);
+  const x = Math.floor(g.matrix[4] * 100), y = Math.floor(g.matrix[5] * 100);
+  for (const dx of [0, -1, 1]) for (const dy of [0, -1, 1]) yield geometry + [x + dx, y + dy].join(",") + ":";
+}
+
+export function coincidentTextGeometry(a: PdfTextGeometry, b: PdfTextGeometry): boolean {
+  return a.matrix.every((value, i) => Math.abs(value - b.matrix[i]!) <= 0.01)
+    && a.bbox.every((value, i) => Math.abs(value - b.bbox[i]!) <= 0.01)
+    && Math.abs(a.baselineY - b.baselineY) <= 0.01
+    && Math.abs(a.advanceWidth - b.advanceWidth) <= 0.000001
+    && Math.abs(a.fontSize - b.fontSize) <= 0.000001 && !!a.vertical === !!b.vertical;
+}
+
+/** Collapse ActualText runs and coincident text; raw order keeps all paint runs. */
 export class PdfTextGlyphNormalizer {
   private pending: PdfPlacedGlyph | undefined;
+  private readonly seen = new Map<string, PdfTextGeometry[]>();
   constructor(private readonly options: ExtractTextOptions = {}) {}
   *push(g: PdfPlacedGlyph): Generator<PdfPlacedGlyph, void, void> {
     if (g.actualText === undefined && g.storedActualText) throw new TypeError("Stored ActualText requires PdfRawTextIndex or streamRawTextChunks");
@@ -155,11 +172,26 @@ export class PdfTextGlyphNormalizer {
     }
     yield* this.finish();
     if (g.actualText !== undefined) this.pending = { ...g, unicode: g.actualText, bbox: [...g.bbox] };
-    else if (textGlyphVisible(g, this.options)) yield g;
+    else if (this.accept(g)) yield g;
   }
   *finish(): Generator<PdfPlacedGlyph, void, void> {
     const value = this.pending; this.pending = undefined;
-    if (value && textGlyphVisible(value, this.options)) yield value;
+    if (value && this.accept(value)) yield value;
+  }
+  private accept(glyph: PdfPlacedGlyph): boolean {
+    if (!textGlyphVisible(glyph, this.options)) return false;
+    if (this.options.mode === "raw") return true;
+    let ownKey: string | undefined;
+    for (const geometry of textGlyphKeys(glyph)) {
+      const key = geometry + glyph.unicode;
+      ownKey ??= key;
+      if (this.seen.get(key)?.some(previous => coincidentTextGeometry(previous, glyph))) return false;
+    }
+    const previous = this.seen.get(ownKey!) ?? [];
+    previous.push({ matrix: [...glyph.matrix], bbox: [...glyph.bbox], baselineY: glyph.baselineY,
+      advanceWidth: glyph.advanceWidth, fontSize: glyph.fontSize, ...(glyph.vertical ? { vertical: true } : {}) });
+    this.seen.set(ownKey!, previous);
+    return true;
   }
 }
 

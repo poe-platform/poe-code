@@ -4,6 +4,8 @@
 
 Extract structured, layout-preserving, raw, XHTML bounding-box, HTML metadata, or TSV text from PDF documents inside `safe-bash` virtual shells or directly from TypeScript. Page rotation applies to reading order, layout, word coordinates, and crop regions; bounding-box and TSV page headers retain the unrotated page size, matching Poppler.
 
+Ordered text modes coalesce repeated text at the same position, including painted text repeated as a clipping mask. `-raw` preserves both source runs; standalone invisible OCR and clipping-only text remain extractable.
+
 ## Features
 
 | Mode / Option | CLI Flag | Description |

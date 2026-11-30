@@ -1,9 +1,10 @@
+import { IntegerTable } from "@poe-code/safe-fs/storage";
 import { TYPE3_WORD_BYTES, type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
 import type {PdfPixelStorage} from '../ast.js';
 import type {PdfIndexStorage} from '../cos/object-index.js';
 import {appendStoredRecord,readStoredRecord} from '../content/stored-record.js';
-import {textDirection,sameTextLine,textWordBreak,PdfTextWordSpacing,PdfTextGlyphOrder,mergeBBox,textGlyphVisible} from './text-glyphs.js';
-import {glyphText,glyphFontName,sameReplacement,type PdfTextGlyph} from './stored-text-glyphs.js';
+import {textDirection,sameTextLine,textWordBreak,PdfTextWordSpacing,PdfTextGlyphOrder,mergeBBox,textGlyphVisible,textGlyphKeys,coincidentTextGeometry} from './text-glyphs.js';
+import {glyphText,glyphFontName,sameReplacement,sameGlyphText,type PdfTextGlyph} from './stored-text-glyphs.js';
 import {PdfTextRecordOrder,type PdfTextRecordOrderOptions} from './text-record-order.js';
 import type {ExtractTextOptions} from './text.js';
 export type PdfOrderedTextGlyph = PdfTextGlyph & {readonly lineStart:boolean;readonly wordStart?:boolean};
@@ -17,17 +18,36 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
   let firstRecord=-1,lastRecord=-1,type3=false,horizontal=true;
   async function* records(){
     let pending:PdfTextGlyph|undefined,work=0;
+    // Store collision chains with the glyph records, using the same storage
+    // budget and fixed page cache as extraction. Hash matches are checked exactly.
+    const seen = new IntegerTable(backing, 64);
     async function* stage(glyph:PdfTextGlyph){
       let prefix='';for await(const text of glyphText(glyph,signal)){prefix+=text.slice(0,2-prefix.length);if(prefix.length===2)break;}
       if(!textGlyphVisible({...glyph,unicode:prefix},options))return;
       if(textDirection(glyph).diagonal&&(prefix===' '||prefix==='\t'))return;
+      let textHash = 0;
+      for await (const text of glyphText(glyph, signal)) for (let i = 0; i < text.length; i++) textHash = Math.imul(textHash ^ text.charCodeAt(i), 16777619) >>> 0;
+      let ownHash: number | undefined, duplicateNext = 0;
+      for (const geometry of textGlyphKeys(glyph)) {
+        let hash = textHash;
+        for (let i = 0; i < geometry.length; i++) hash = Math.imul(hash ^ geometry.charCodeAt(i), 16777619) >>> 0;
+        const head = Number(await seen.get(BigInt(hash)) ?? 0n);
+        if (ownHash === undefined) { ownHash = hash; duplicateNext = head; }
+        for (let position = head; position;) {
+          signal.throwIfAborted();
+          const previous = (await readStoredRecord<PdfTextGlyph & { duplicateNext: number }>(backing, position, signal)).value;
+          if (coincidentTextGeometry(previous, glyph) && await sameGlyphText(previous, glyph, signal)) return;
+          position = previous.duplicateNext;
+        }
+      }
       async function store(parts:AsyncIterable<string>){const position=backing.allocate(0);let byteLength=0;for await(const text of parts)for(let at=0;at<text.length;at+=2048){signal.throwIfAborted();const size=Math.min(2048,text.length-at),atByte=backing.allocate(size*2);for(let i=0;i<size;i++)view.setUint16(i*2,text.charCodeAt(at+i));await backing.write(atByte,buffer.subarray(0,size*2),{signal});byteLength+=size*2;}return {position,byteLength,storage:backing};}
       const storedUnicode=await store(glyphText(glyph,signal)),storedFontName=options.retainFontNames?await store(glyphFontName(glyph,signal)):undefined;
-      const value:PdfTextGlyph={unicode:prefix,charCode:glyph.charCode,bbox:[...glyph.bbox],baselineY:glyph.baselineY,advanceWidth:glyph.advanceWidth,matrix:[...glyph.matrix],...(glyph.vertical?{vertical:true}:{}),fontSize:glyph.fontSize,...(glyph.type3FontSize!==undefined?{type3FontSize:glyph.type3FontSize,type3AdvanceWidth:glyph.type3AdvanceWidth}:{}),fontName:'',color:{...glyph.color},storedUnicode,...(storedFontName?{storedFontName}:{})};
+      const value:PdfTextGlyph & {duplicateNext:number}={duplicateNext,unicode:prefix,charCode:glyph.charCode,bbox:[...glyph.bbox],baselineY:glyph.baselineY,advanceWidth:glyph.advanceWidth,matrix:[...glyph.matrix],...(glyph.vertical?{vertical:true}:{}),fontSize:glyph.fontSize,...(glyph.type3FontSize!==undefined?{type3FontSize:glyph.type3FontSize,type3AdvanceWidth:glyph.type3AdvanceWidth}:{}),fontName:'',color:{...glyph.color},storedUnicode,...(storedFontName?{storedFontName}:{})};
       order.observe(value);
       type3 ||= value.type3FontSize!==undefined;
       horizontal &&= !value.vertical&&value.matrix[0]>0&&value.matrix[1]===0;
       lastRecord=await appendStoredRecord(backing,value,lastRecord,signal);if(firstRecord===-1)firstRecord=lastRecord;
+      await seen.set(BigInt(ownHash!), BigInt(lastRecord));
       yield lastRecord;
     }
     for await(const original of input){signal.throwIfAborted();if(++work%64===0)await new Promise<void>(resolve=>setTimeout(resolve,0));

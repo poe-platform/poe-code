@@ -1,0 +1,75 @@
+import { expect, it } from "vitest";
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import type { PdfDisplayList, PdfPlacedGlyph } from "../ast.js";
+import { PdfRawTextIndex } from "./raw-text-index.js";
+import { extractPageFromDisplayList, formatExtractedPageText } from "./text.js";
+import { streamLogicalTextChunks } from "./logical-text-stream.js";
+
+function glyph(unicode: string, x: number, y: number, width: number): PdfPlacedGlyph {
+  return { unicode, charCode: 65, bbox: [x, y, x + width, y + 10], baselineY: y,
+    advanceWidth: width, matrix: [1, 0, 0, 1, x, y], fontSize: 10, fontName: "Helvetica", color: { r: 0, g: 0, b: 0 } };
+}
+
+for (const retained of [false, true]) {
+  async function extract(glyphs: PdfPlacedGlyph[], width = 960) {
+    if (!retained) {
+      const display: PdfDisplayList = { pageIndex: 0, width, height: 540, rotation: 0, glyphs, paths: [], images: [], operations: [], annotations: [] };
+      return formatExtractedPageText(extractPageFromDisplayList(display, { mode: "logical" }));
+    }
+    const fs = createMemoryFileSystem();
+    await fs.mkdir("/scratch");
+    const index = await PdfRawTextIndex.create(glyphs, { fs, directory: "/scratch" }, { mode: "logical", pageWidth: width });
+    let output = "";
+    try { for await (const chunk of streamLogicalTextChunks(index)) output += new TextDecoder().decode(chunk); }
+    finally { await index.close(); }
+    expect(await fs.readdir("/scratch")).toEqual([]);
+    return output;
+  }
+
+  it(`keeps asymmetric prose columns and a financial sidebar separate (retained=${retained})`, async () => {
+    const left = ["We reiterate our EUR 8.00 target price and Accumulate", "rating with returns supported by earnings", "thanks to earnings growth and the dividend."];
+    const middle = ["pressures due to the guidance and outlook", "Our forecast for 2026-", "2027 increased after the report."];
+    const glyphs: PdfPlacedGlyph[] = [];
+    for (let row = 0; row < 3; row++) glyphs.push(glyph(left[row]!, 27, 480 - row * 14, 280), glyph(middle[row]!, 335, 480 - row * 14, 280), glyph(`EUR ${row + 10}`, 670, 480 - row * 14, 50));
+    expect(await extract(glyphs)).toBe(left.join("\n") + "\n\n" + middle.join("\n") + "\n\nEUR 10\nEUR 11\nEUR 12");
+  });
+
+  it(`keeps inset table headings and wide sidebar text out of prose (retained=${retained})`, async () => {
+    const glyphs: PdfPlacedGlyph[] = [];
+    const left = ["Left first", "Left second", "Left third", "Left fourth"];
+    const middle = ["Middle first", "Middle second", "Middle third", "Middle fourth"];
+    for (let row = 0; row < 4; row++) {
+      glyphs.push(glyph(left[row]!, 27, 480 - row * 14, 280), glyph(middle[row]!, 335, 480 - row * 14, 280));
+    }
+    glyphs.push(glyph("2026e", 850, 477, 28), glyph("2027e", 890, 477, 28),
+      glyph("12.2", 853, 463, 16), glyph("12.7", 896, 463, 16),
+      glyph("3.8%", 851, 449, 22), glyph("3.8%", 893, 449, 22),
+      glyph("Sidebar outlook spans the table", 670, 435, 250), glyph("and continues below it.", 670, 421, 200));
+    const output = await extract(glyphs);
+    expect(output).toContain(left.join("\n"));
+    expect(output).toContain(middle.join("\n"));
+    for (const text of ["2026e", "2027e", "12.2", "12.7", "Sidebar outlook spans the table"]) {
+      expect(output.indexOf(text)).toBeGreaterThan(output.indexOf("Middle fourth"));
+    }
+  });
+
+  it(`does not dehyphenate a spanning line into an unrelated column (retained=${retained})`, async () => {
+    for (const [end, next] of [["2026-", "thanks to growth"], ["10-", "increased earnings"]] as const) {
+      const output = await extract([glyph(`Forecast ${end}`, 335, 480, 280), glyph(next, 27, 466, 280)]);
+      expect(output).toContain(end);
+      expect(output).not.toContain(end.slice(0, -1) + next);
+    }
+  });
+
+  it(`separates columns below a centered title (retained=${retained})`, async () => {
+    const glyphs = [glyph("Title", 250, 750, 80), glyph("Left first", 72, 720, 80),
+      glyph("Right first", 330, 720, 80), glyph("Left second", 72, 706, 80), glyph("Right second", 330, 706, 80)];
+    expect(await extract(glyphs, 612)).toBe("Title\nLeft first\nLeft second\n\nRight first\nRight second");
+  });
+
+  it(`keeps sparse asymmetric rows in geometric order (retained=${retained})`, async () => {
+    const glyphs: PdfPlacedGlyph[] = [];
+    for (let row = 0; row < 3; row++) for (const x of [27, 335, 670]) glyphs.push(glyph(`${x}:${row}`, x, 480 - row * 20, 50));
+    expect((await extract(glyphs)).split("\n").filter(Boolean)).toEqual(glyphs.map(g => g.unicode));
+  });
+}

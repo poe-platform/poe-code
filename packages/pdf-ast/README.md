@@ -276,7 +276,9 @@ text. The caller owns the document and index throughout consumption.
 geometry on caller storage. Select `mode: "layout"`, `"bbox"` or `"raw"` to change
 ordering; `page.indexRawText()` preserves raw order. Geometric and logical sorts
 keep identities and temporary arrays in caller backing, sharing storage admission
-with text records. Logical ordering detects two columns using the page width.
+with text records. Logical ordering detects aligned text columns, including
+asymmetric prose and sidebars, while preserving sparse row order. Hyphens join
+only across continuation lines in the same text flow.
 Set `retainFontNames: true` to expose each word’s `fontName()` as a repeatable,
 bounded string stream backed by the same caller storage. Names come from the
 word’s first glyph and stay available until the index closes.

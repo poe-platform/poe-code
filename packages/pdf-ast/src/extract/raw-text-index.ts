@@ -17,7 +17,7 @@ export type PdfRawTextGlyph = PdfTextGlyph;
 export interface PdfRawTextIndexOptions extends Pick<ExtractTextOptions, "discardDiagonal" | "discardInvisible" | "clipText" | "pageBounds" | "textTransform" | "mode" | "colSpacing" | "wordBreakThreshold" | "preserveSpaces"> {
   /** Page-rounded high-water allocation, including records and UTF-16 text. */
   readonly maxStorageBytes?: number;
-  /** Required page geometry for logical column classification. */
+  /** Page geometry for grouping a spanning title with the text below it. */
   readonly pageWidth?: number;
   /** Retain first-glyph font names and colours on each word for styled extraction. */
   readonly retainFontNames?:boolean;
@@ -113,7 +113,7 @@ export class PdfRawTextIndex {
       this.orderStorage=total;
     }};
     const sorted=ordered?orderedTextGlyphs(source,backing,this.storage,orderOptions):undefined;
-    const input=sorted?(this.options.mode === "logical"?logicalTextGlyphs(sorted,backing,this.storage,this.options.pageWidth??0,orderOptions):sorted):source;
+    const input=sorted?(this.options.mode === "logical"?logicalTextGlyphs(sorted,backing,this.storage,orderOptions):sorted):source;
     type Box = [number, number, number, number];
     type Line = { type3Size: number | undefined; baseline: number; firstWord: number; lastWord: number; count: number; bbox?: Box; fontSize: number; prefix: string; prefixStarted: boolean };
     type Block = { kind: number; firstLine: number; count: number; bbox: Box };
@@ -250,13 +250,18 @@ export class PdfRawTextIndex {
     this.assertOpen();
     let previous: PdfRect | undefined, previousFontSize = 0, flowIndex = 0;
     for await (const block of this.records(this.firstBlock, this.blockCount)) {
-      let fontSize = 12;
-      for await (const line of this.lines(block[1]!, 1)) {
-        for await (const word of line.words()) { fontSize = word.fontSize; break; }
+      let fontSize = 12, lastFontSize = 12, index = 0;
+      let lastBox: PdfRect = bounds(block);
+      for await (const line of this.lines(block[1]!, block[2]!)) {
+        if (index === 0 || index === block[2]! - 1) {
+          for await (const word of line.words()) { lastFontSize = word.fontSize; break; }
+          if (index === 0) fontSize = lastFontSize;
+        }
+        lastBox = line.bbox; index++;
       }
       const bbox = bounds(block);
       if (previous && !continuesTextFlow(previous, previousFontSize, bbox, fontSize)) flowIndex++;
-      previous = bbox; previousFontSize = fontSize;
+      previous = lastBox; previousFontSize = lastFontSize;
       yield {
         kind: block[7] === 1 ? "heading" : block[7] === 2 ? "list-item" : "paragraph", bbox, flowIndex,
         lines: () => this.lines(block[1]!, block[2]!),

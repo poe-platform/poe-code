@@ -1,3 +1,4 @@
+import { logicalTextOrder, type LogicalColumn, type LogicalOrderReply } from "./logical-text-order.js";
 import { continuesTextFlow } from "./text-flow.js";
 import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
 import { textDirection, sameTextLine, textWordBreak, PdfTextGlyphOrder, mergeBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
@@ -184,32 +185,19 @@ export function extractPageFromDisplayList(
   }
 
   if (!type3 && options.mode === "logical" && lines.length > 2) {
-    const midX = (options.textTransform && options.pageBounds ? options.pageBounds[2] - options.pageBounds[0] : displayList.width) * 0.5;
-    // Spanning lines divide the page into independent column regions.
-    let start = 0;
-    while (start < lines.length) {
-      if (lines[start]!.bbox[2] > midX + 18 && lines[start]!.bbox[0] < midX - 18) { start++; continue; }
-      let end = start;
-      while (end < lines.length && (lines[end]!.bbox[2] <= midX + 18 || lines[end]!.bbox[0] >= midX - 18)) end++;
-      const region = lines.slice(start, end);
-      const leftCol = region.filter(l => l.bbox[2] <= midX + 18);
-      const rightCol = region.filter(l => l.bbox[0] >= midX - 18 && !leftCol.includes(l));
-      if (leftCol.length >= 1 && rightCol.length >= 1 && leftCol.length + rightCol.length === region.length) {
-        // Isolated column blocks read across rows in Poppler. Only promote
-        // columns containing lines close enough to form a multi-line block.
-        const connected = [leftCol, rightCol].some(column => column.some((line, index) => {
-          const previous = column[index - 1];
-          const gap = previous ? previous.baselineY - line.baselineY : 0;
-          return previous && gap > 0 && gap <= (previous.words[0]?.fontSize ?? 12) * 1.5;
-        }));
-        if (connected) {
-          leftCol.sort((a, b) => b.baselineY - a.baselineY);
-          rightCol.sort((a, b) => b.baselineY - a.baselineY);
-          lines.splice(start, region.length, ...leftCol, ...rightCol);
-        }
-      }
-      start = end;
+    const columns: LogicalColumn[] = [], assignments: { region: number; column: number }[] = [], regions: boolean[] = [];
+    const program = logicalTextOrder(lines.length); let reply: LogicalOrderReply;
+    for (let step = program.next(); !step.done; step = program.next(reply)) {
+      const request = step.value; reply = undefined;
+      if (request.kind === "line") { const line = lines[request.index]!; reply = { bbox: line.bbox, baseline: line.baselineY, fontSize: line.words[0]?.fontSize ?? 12 }; }
+      else if (request.kind === "read") reply = [...columns[request.index]!];
+      else if (request.kind === "write") columns[request.index] = request.column;
+      else if (request.kind === "assign") assignments[request.index] = request;
+      else regions[request.index] = request.connected;
     }
+    const ordered = lines.map((line, index) => ({ line, ...assignments[index]! }));
+    ordered.sort((a, b) => a.region - b.region || (regions[a.region] ? a.column - b.column || b.line.baselineY - a.line.baselineY : 0));
+    lines.splice(0, lines.length, ...ordered.map(item => item.line));
   }
 
   const blocks: PdfTextBlock[] = [];
@@ -258,7 +246,7 @@ function isBulletPrefixedLine(str: string): boolean {
   let flowIndex = 0;
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i]!, previous = blocks[i - 1];
-    if (previous && !continuesTextFlow(previous.bbox, previous.lines[0]?.words[0]?.fontSize ?? 12,
+    if (previous && !continuesTextFlow(previous.lines.at(-1)!.bbox, previous.lines.at(-1)!.words[0]?.fontSize ?? 12,
       block.bbox, block.lines[0]?.words[0]?.fontSize ?? 12)) flowIndex++;
     blocks[i] = { ...block, flowIndex };
   }
@@ -375,7 +363,7 @@ export function formatExtractedPageText(
         const lineText = b.lines[i]!.text;
         if (i === 0) {
           out = lineText;
-        } else if (rejoinHyphens && (out.endsWith("\u00ad") || (rejoinHyphens !== "soft" && out.endsWith("-"))) && startsWithAsciiLower(lineText)) {
+        } else if (continuesTextFlow(b.lines[i - 1]!.bbox, b.lines[i - 1]!.words[0]?.fontSize ?? 12, b.lines[i]!.bbox, b.lines[i]!.words[0]?.fontSize ?? 12) && rejoinHyphens && (out.endsWith("\u00ad") || (rejoinHyphens !== "soft" && out.endsWith("-"))) && startsWithAsciiLower(lineText)) {
           out = out.slice(0, -1) + lineText;
         } else {
           out += "\n" + lineText;

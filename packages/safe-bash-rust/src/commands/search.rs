@@ -1776,6 +1776,11 @@ fn parse_rx_branches(
                     RxAtom::MdqClass(edges, invert)
                 } else {
                     match nc {
+                        'E' if yq => {
+                            return Err(
+                                "error parsing regexp: invalid escape sequence: `\\E`".into()
+                            );
+                        }
                         c @ ('b' | 'B' | '<' | '>') if mdq => RxAtom::MdqBoundary(c),
                         'd' => RxAtom::Digit(false),
                         'D' => RxAtom::Digit(true),
@@ -1979,6 +1984,12 @@ fn parse_rx_branches(
                         return Err("unsupported ERE '\\n' escape without --multiline (-U)".into());
                     }
                     Ok(match esc {
+                        'Q' | 'E' if yq => {
+                            return Err(format!(
+                                "error parsing regexp: invalid escape sequence: `\\{esc}`"
+                            )
+                            .into());
+                        }
                         'n' => '\n',
                         'r' => '\r',
                         't' => '\t',

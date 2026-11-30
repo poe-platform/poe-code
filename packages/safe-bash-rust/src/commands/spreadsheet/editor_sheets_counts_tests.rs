@@ -162,3 +162,19 @@ fn unique_count_allocations_are_bounded_and_failed_edits_are_atomic() {
     assert_eq!(book.to_json(), before);
     assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), "2");
 }
+
+#[test]
+fn unique_counts_treat_broken_references_as_error_values() {
+    for formula in [
+        "=COUNTUNIQUE(Missing!A1)",
+        "=COUNTUNIQUE(Sheet1!#REF!)",
+        "=COUNTUNIQUE(B1:#REF!)",
+        "=COUNTUNIQUE(Missing!A1:A2)",
+        "=COUNTUNIQUE(#REF!,Missing!A1,Missing!A1:A2)",
+        "=COUNTUNIQUE(INDIRECT(\"Missing!A1\"))",
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), "1", "{formula}");
+    }
+}

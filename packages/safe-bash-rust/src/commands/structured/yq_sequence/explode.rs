@@ -75,7 +75,9 @@ pub(super) fn expand(
                 let merge = name == "<<"
                     && key.style.as_ref().is_none_or(|s| {
                         s.custom_tag.as_deref() == Some("!!merge")
-                            || (s.quote.get().is_none() && s.custom_tag.is_none())
+                            || (s.quote.get().is_none()
+                                && s.custom_tag.is_none()
+                                && !s.string_tagged.get())
                     });
                 entries.push((
                     name.clone(),

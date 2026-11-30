@@ -21,7 +21,7 @@ pub(super) struct Key {
     pub style: Option<Rc<Style>>,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub(super) struct Style {
     pub quote: Cell<Option<Quote>>,
     pub tagged: Cell<bool>,
@@ -128,13 +128,13 @@ impl Style {
             presentation.and_then(|style| style.anchor.clone()),
             presentation.is_some_and(|style| {
                 style.flow.get()
-                    && (style.custom_tagged.is_some()
+                    && (style.custom_tag.is_some()
                         || style
                             .typed
                             .as_ref()
                             .map_or(super::yq_tag(value), |(tag, _)| *tag)
                             == source.map_or(super::yq_tag(value), |source| {
-                                source.custom_tagged.as_deref().unwrap_or_else(|| {
+                                source.custom_tag.as_deref().unwrap_or_else(|| {
                                     source
                                         .typed
                                         .as_ref()

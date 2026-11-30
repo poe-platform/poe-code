@@ -7140,8 +7140,7 @@ fn jval_to_yaml(
     } else { yaml };
     let collection_tag = style.and_then(|style| style.custom_tag.as_deref()).or_else(|| style.and_then(|style| style.typed.as_ref())
         .filter(|(tag, _)| *tag == "!!map" && matches!(val, JVal::Array(_))
-            || style.is_some_and(|style| style.tagged.get()) && matches!(*tag, "!!int" | "!!bool")
-                && matches!(val, JVal::Number(_, _) | JVal::Bool(_)))
+            || matches!(*tag, "!!int" | "!!bool") && matches!(val, JVal::Number(_, _) | JVal::Bool(_)))
         .map(|(tag, _)| *tag));
     let marker = match (reference, collection_tag) {
         (Some(anchor), Some(tag)) => Some(format!("{anchor} {tag}")),

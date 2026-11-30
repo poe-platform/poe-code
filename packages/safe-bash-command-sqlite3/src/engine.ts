@@ -9328,14 +9328,23 @@ export class SqliteDatabase {
         if (a0 === null || args[1] === null) {
           return null;
         }
-        const ignored = args.length > 1 ? toSqlString(args[1]!) : "";
+        const bytes = a0 instanceof Uint8Array ? a0 : encodeSqlText(toSqlString(a0));
+        const ignored = new Set<number>();
+        if (args.length > 1) {
+          const value = args[1]!;
+          for (const byte of value instanceof Uint8Array ? value : encodeSqlText(toSqlString(value))) {
+            yield;
+            ignored.add(byte);
+          }
+        }
         let h = "";
-        for (const character of toSqlString(a0)) {
+        for (const byte of bytes) {
           yield;
-          if (character === "\0") break;
+          if (byte === 0) break;
+          const character = String.fromCharCode(byte);
           if ("0123456789abcdefABCDEF".includes(character)) {
             h += character;
-          } else if (h.length % 2 !== 0 || !ignored.includes(character)) {
+          } else if (h.length % 2 !== 0 || !ignored.has(byte)) {
             return null;
           }
         }

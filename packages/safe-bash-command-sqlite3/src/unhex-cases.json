@@ -118,5 +118,110 @@
     "name": "column values and separators",
     "input": "CREATE TABLE t(value, ignored); INSERT INTO t VALUES('00FF','-'),('61-62','-'),(6162,''),(X'36313632',''),(NULL,''),('61',NULL); SELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM t;",
     "stdout": "blob|00FF\nblob|6162\nblob|6162\nblob|6162\nnull|\nnull|\n"
+  },
+  {
+    "name": "raw bytes 343180/80 BLOB/BLOB",
+    "input": "SELECT typeof(unhex(x'343180',x'80')),hex(unhex(x'343180',x'80'));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 343180/80 BLOB/TEXT",
+    "input": "SELECT typeof(unhex(x'343180',CAST(x'80' AS TEXT))),hex(unhex(x'343180',CAST(x'80' AS TEXT)));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 343180/80 TEXT/BLOB",
+    "input": "SELECT typeof(unhex(CAST(x'343180' AS TEXT),x'80')),hex(unhex(CAST(x'343180' AS TEXT),x'80'));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 343180/80 TEXT/TEXT",
+    "input": "SELECT typeof(unhex(CAST(x'343180' AS TEXT),CAST(x'80' AS TEXT))),hex(unhex(CAST(x'343180' AS TEXT),CAST(x'80' AS TEXT)));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 3431ff/ff BLOB/BLOB",
+    "input": "SELECT typeof(unhex(x'3431ff',x'ff')),hex(unhex(x'3431ff',x'ff'));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 3431ff/ff BLOB/TEXT",
+    "input": "SELECT typeof(unhex(x'3431ff',CAST(x'ff' AS TEXT))),hex(unhex(x'3431ff',CAST(x'ff' AS TEXT)));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 3431ff/ff TEXT/BLOB",
+    "input": "SELECT typeof(unhex(CAST(x'3431ff' AS TEXT),x'ff')),hex(unhex(CAST(x'3431ff' AS TEXT),x'ff'));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 3431ff/ff TEXT/TEXT",
+    "input": "SELECT typeof(unhex(CAST(x'3431ff' AS TEXT),CAST(x'ff' AS TEXT))),hex(unhex(CAST(x'3431ff' AS TEXT),CAST(x'ff' AS TEXT)));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 3431eda080/eda080 BLOB/BLOB",
+    "input": "SELECT typeof(unhex(x'3431eda080',x'eda080')),hex(unhex(x'3431eda080',x'eda080'));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 3431eda080/eda080 BLOB/TEXT",
+    "input": "SELECT typeof(unhex(x'3431eda080',CAST(x'eda080' AS TEXT))),hex(unhex(x'3431eda080',CAST(x'eda080' AS TEXT)));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 3431eda080/eda080 TEXT/BLOB",
+    "input": "SELECT typeof(unhex(CAST(x'3431eda080' AS TEXT),x'eda080')),hex(unhex(CAST(x'3431eda080' AS TEXT),x'eda080'));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 3431eda080/eda080 TEXT/TEXT",
+    "input": "SELECT typeof(unhex(CAST(x'3431eda080' AS TEXT),CAST(x'eda080' AS TEXT))),hex(unhex(CAST(x'3431eda080' AS TEXT),CAST(x'eda080' AS TEXT)));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 3431c280/c24180 BLOB/BLOB",
+    "input": "SELECT typeof(unhex(x'3431c280',x'c24180')),hex(unhex(x'3431c280',x'c24180'));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 3431c280/c24180 BLOB/TEXT",
+    "input": "SELECT typeof(unhex(x'3431c280',CAST(x'c24180' AS TEXT))),hex(unhex(x'3431c280',CAST(x'c24180' AS TEXT)));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 3431c280/c24180 TEXT/BLOB",
+    "input": "SELECT typeof(unhex(CAST(x'3431c280' AS TEXT),x'c24180')),hex(unhex(CAST(x'3431c280' AS TEXT),x'c24180'));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw bytes 3431c280/c24180 TEXT/TEXT",
+    "input": "SELECT typeof(unhex(CAST(x'3431c280' AS TEXT),CAST(x'c24180' AS TEXT))),hex(unhex(CAST(x'3431c280' AS TEXT),CAST(x'c24180' AS TEXT)));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw byte TEXT and BLOB columns",
+    "input": "CREATE TABLE t(value,ignored); INSERT INTO t VALUES(x'343180',x'80'),(x'343180',CAST(x'80' AS TEXT)),(CAST(x'343180' AS TEXT),x'80'),(CAST(x'343180' AS TEXT),CAST(x'80' AS TEXT)),(x'3431ff',x'ff'),(x'3431ff',CAST(x'ff' AS TEXT)),(CAST(x'3431ff' AS TEXT),x'ff'),(CAST(x'3431ff' AS TEXT),CAST(x'ff' AS TEXT)),(x'3431eda080',x'eda080'),(x'3431eda080',CAST(x'eda080' AS TEXT)),(CAST(x'3431eda080' AS TEXT),x'eda080'),(CAST(x'3431eda080' AS TEXT),CAST(x'eda080' AS TEXT)),(x'3431c280',x'c24180'),(x'3431c280',CAST(x'c24180' AS TEXT)),(CAST(x'3431c280' AS TEXT),x'c24180'),(CAST(x'3431c280' AS TEXT),CAST(x'c24180' AS TEXT)); SELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM t;",
+    "stdout": "blob|41\nblob|41\nblob|41\nblob|41\nblob|41\nblob|41\nblob|41\nblob|41\nblob|41\nblob|41\nblob|41\nblob|41\nblob|41\nblob|41\nblob|41\nblob|41\n"
+  },
+  {
+    "name": "unrecognized raw byte",
+    "input": "SELECT typeof(unhex(x'3431ff',x'80')),hex(unhex(x'3431ff',x'80'));",
+    "stdout": "null|\n"
+  },
+  {
+    "name": "raw separator inside a digit pair",
+    "input": "SELECT typeof(unhex(CAST(x'348031' AS TEXT),x'80')),hex(unhex(CAST(x'348031' AS TEXT),x'80'));",
+    "stdout": "null|\n"
+  },
+  {
+    "name": "raw bytes after input NUL",
+    "input": "SELECT typeof(unhex(CAST(x'343180003432ff' AS TEXT),x'80')),hex(unhex(CAST(x'343180003432ff' AS TEXT),x'80'));",
+    "stdout": "blob|41\n"
+  },
+  {
+    "name": "raw ignore bytes after NUL",
+    "input": "SELECT typeof(unhex(x'343180',CAST(x'0080' AS TEXT))),hex(unhex(x'343180',CAST(x'0080' AS TEXT)));",
+    "stdout": "blob|41\n"
   }
 ]

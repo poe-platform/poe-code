@@ -33147,9 +33147,7 @@ fn eval_sql_row_value(
             if value == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
-            values.push(
-                sql_blob_bytes(&value).unwrap_or_else(|| sql_value_text(&value).as_bytes().to_vec()),
-            );
+            values.push(sql_text_bytes(&value));
         }
         let ignored = values.get(1).map(Vec::as_slice).unwrap_or_default();
         let mut bytes = Vec::with_capacity(values[0].len() / 2);

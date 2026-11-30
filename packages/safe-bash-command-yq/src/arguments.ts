@@ -124,7 +124,7 @@ export function parseMikeArguments(context: CommandContext): MikeArguments {
     let remaining = argument.slice(long ? 2 : 1);
     while (remaining) {
       const equal = remaining.indexOf("=");
-      const name = long ? (equal < 0 ? remaining : remaining.slice(0, equal)) : remaining[0]!;
+      const name = long ? (equal < 0 ? remaining : remaining.slice(0, equal)) : String.fromCodePoint(remaining.codePointAt(0)!);
       let attached = long ? (equal < 0 ? undefined : remaining.slice(equal + 1)) : remaining.slice(1) || undefined;
       if (!long && attached?.startsWith("=")) attached = attached.slice(1);
       const boolean = Object.hasOwn(booleans, name) ? booleans[name] : undefined;

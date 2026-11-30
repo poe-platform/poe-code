@@ -1,3 +1,4 @@
+import "./yq-shorthand-unicode.wasm.test.mjs";
 import "./yq-security.wasm.test.mjs";
 import "./yq-env-document.wasm.test.mjs";
 import "./sqlite-parameter-limits.wasm.test.mjs";

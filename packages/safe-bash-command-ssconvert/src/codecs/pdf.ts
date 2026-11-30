@@ -920,6 +920,10 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       // XLSX and ODF font sizes are already points. Keep Gnumeric's screen-to-print
       // profile separate, and use the same units for text and its layout metrics.
       printDisplayScale = sheet.view?.odf || sheet.view?.xlsx ? 1 : 72 / 96;
+      // Calc's XLSX solid strokes are measured in points, independently of the
+      // Gnumeric junction geometry and dash patterns retained by the painter.
+      const borderWidths = printBorderStrokes.map((stroke, style) => sheet.view?.xlsx
+        ? (style === 1 ? 0.75 : style === 2 ? 1.75 : style === 5 ? 2.5 : stroke.width) : stroke.width);
       const indexedCells = new Map<string, Sheet["cells"][number]>();
       for (const cell of sheet.cells) {tick(); indexedCells.set(`${cell.row}:${cell.column}`, cell);}
       const odfMerges = sheet.view?.odf ? createPrintMerges(sheet.merges ?? [], tick) : undefined;
@@ -1020,7 +1024,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           for (const line of printDiagonalBorders(style.borders ?? [], width, height, tick)) {
             tick();
             page.drawLine({start: {x: x + 2 + line.x1, y: page.getHeight() - y - line.y1},
-              end: {x: x + 2 + line.x2, y: page.getHeight() - y - line.y2}, thickness: line.width,
+              end: {x: x + 2 + line.x2, y: page.getHeight() - y - line.y2}, thickness: borderWidths[line.border.style]!,
               color: rgb(...line.border.color), opacity: line.border.alpha,
               ...("dash" in line ? {dashArray: [...line.dash]} : {}), ...("phase" in line ? {dashPhase: line.phase} : {})});
           }
@@ -1097,7 +1101,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           tick(); const stroke = printBorderStrokes[line.border.style]!;
           page.drawLine({start: {x: geometry.originX + 2 + line.x1, y: page.getHeight() - geometry.originY - line.y1},
             end: {x: geometry.originX + 2 + line.x2, y: page.getHeight() - geometry.originY - line.y2},
-            thickness: stroke.width, color: rgb(...line.border.color), opacity: line.border.alpha,
+            thickness: borderWidths[line.border.style]!, color: rgb(...line.border.color), opacity: line.border.alpha,
             ...("dash" in stroke ? {dashArray: [...stroke.dash]} : {}), ...("phase" in stroke ? {dashPhase: stroke.phase} : {})});
         }
         for (const { object, rectangle } of objects) {

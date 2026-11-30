@@ -6,6 +6,8 @@ import { createOdfXml, odfAttributes, odfChildren, odfObject, odfNamespaces } fr
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { cellPrintStyle } from "@poe-code/spreadsheet-engine/rendering/print/cell-style";
 import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/pagination";
+import { formatText } from "@poe-code/spreadsheet-engine/formatting/number-format";
+import { dateSerial } from "@poe-code/spreadsheet-engine/formulas/functions/dates";
 import { parseFormatSections, selectFormatSection } from "@poe-code/spreadsheet-engine/formatting/sections";
 import { scanFormat } from "@poe-code/spreadsheet-engine/formatting/numeric";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
@@ -61,6 +63,7 @@ export const calcPdf: Codec = {
   async write(book, options, context) {
     const { readOdfStyles } = await import("@poe-code/spreadsheet-format-ods/odf");
     const tick = printWork(context), xml = createOdfXml(context, true);
+    const printTime = context.clock?.now() ?? Date.now();
     const definitions = (book.unsupportedRecords ?? []).flatMap(record => {
       tick();
       return ["styles", "automatic-styles", "master-styles"].includes(record.kind) ? [odfObject(record.data)?.xml] : [];
@@ -227,6 +230,16 @@ export const calcPdf: Codec = {
           if (element.name === "sheet-name") return "&[TAB]";
           if (element.name === "page-number") return "&[PAGE]";
           if (element.name === "page-count") return "&[PAGES]";
+          if ((element.name === "date" || element.name === "time") && !["true", "1"].includes(odfAttributes(value, odfNamespaces.text).fixed ?? "")) {
+            const parts = new Intl.DateTimeFormat("en-US", { timeZone: context.environment.timezone, year: "numeric", month: "numeric", day: "numeric",
+              hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" }).formatToParts(printTime);
+            const part = (kind: string) => Number(parts.find(part => part.type === kind)?.value);
+            const date = Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"), part("second"));
+            const pattern = styles.formats.get(odfAttributes(value, odfNamespaces.style)["data-style-name"] ?? "")
+              ?? (element.name === "date" ? "mm/dd/yyyy" : "hh:mm:ss");
+            const formatted = formatText({ kind: "number", value: dateSerial(date, { book }) }, pattern, { book, context, tick });
+            return formatted.kind === "string" ? formatted.value : "";
+          }
           if (element.name === "s") return " ";
           if (Array.isArray(element.content)) return element.content.map(part => {
             const item = odfObject(part);

@@ -885,7 +885,7 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     }
     return undefined;
   }
-  return { resolve, axisSize, defaultCell: defaultNode ? { style: { odf: data(defaultNode), gnumeric: odfCellStyle(defaultNode, undefined, charge) }, format: formats.get(attr(defaultNode, "data-style-name", style) ?? "") } : undefined };
+  return { resolve, axisSize, formats, defaultCell: defaultNode ? { style: { odf: data(defaultNode), gnumeric: odfCellStyle(defaultNode, undefined, charge) }, format: formats.get(attr(defaultNode, "data-style-name", style) ?? "") } : undefined };
 }
 function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
   const color = attr(children(node, "text-properties", style)[0], "color",

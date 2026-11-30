@@ -4,6 +4,7 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createYqCommand } from "./index.js";
 import cases from "./match-argument-cases.json" with { type: "json" };
+import flagCases from "./regex-flag-cases.json" with { type: "json" };
 import type { MikeLimits } from "./native-work.js";
 
 async function run(args: string[], input: string, limits: Partial<MikeLimits> = {}) {
@@ -83,6 +84,12 @@ test('yq regex extraction enforces work and node budgets', async () => {
 
 // Expected output captured from Mike yq 4.54.3; shared with the Rust runtime.
 for (const item of cases) test(`yq match arguments: ${item.args.at(-1)}`, async () => {
+  assert.deepEqual(await run(item.args, item.input), {
+    exitCode: item.exitCode, stdout: item.stdout, stderr: item.stderr,
+  });
+});
+
+for (const item of flagCases.cases) test(`yq regex flags: ${item.name}`, async () => {
   assert.deepEqual(await run(item.args, item.input), {
     exitCode: item.exitCode, stdout: item.stdout, stderr: item.stderr,
   });

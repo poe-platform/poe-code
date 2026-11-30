@@ -701,3 +701,7 @@ mod editor_weighted_average_compat_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_join_tests.rs"]
 mod editor_join_tests;
+
+#[cfg(test)]
+#[path = "spreadsheet/editor_sortn_tests.rs"]
+mod editor_sortn_tests;

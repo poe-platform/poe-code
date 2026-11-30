@@ -1,6 +1,12 @@
 // SEQUENCE, FILTER, SORT and SORTBY follow IronCalc's sequence.rs and spill_functions.rs,
 // MIT, LICENSE.IronCalc, f93662006b8fb1c401dc870bbda26c5d60ac6037.
+// SORTN grouping follows https://support.google.com/docs/answer/7354624.
 use super::{Calculation, Coord, Expr, Value};
+
+enum SortKey {
+    Column(usize),
+    Values(Vec<Value>),
+}
 
 impl Calculation<'_> {
     // Reuse one bounded entropy batch across RAND, RANDBETWEEN and RANDARRAY
@@ -147,7 +153,10 @@ impl Calculation<'_> {
         depth: usize,
     ) -> Option<Value> {
         let by = name == "SORTBY";
-        if if by {
+        let sheets = name == "SORTN";
+        if if sheets {
+            args.is_empty() || args.len() > 3 && args.len().is_multiple_of(2)
+        } else if by {
             args.len() < 2 || args.len() > 3 && args.len() % 2 == 0
         } else {
             args.is_empty() || args.len() > 4
@@ -155,6 +164,9 @@ impl Calculation<'_> {
             return Some(Value::Error("#ERROR!"));
         }
         let mut value = self.eval(&args[0], pos, depth + 1, true)?;
+        if sheets && matches!(value, Value::Range(a, b) if a.0 != b.0) {
+            return Some(Value::Error("#VALUE!"));
+        }
         if let Value::Error(e) | Value::LiteralError(e) = value {
             return Some(Value::Error(e));
         }
@@ -164,10 +176,93 @@ impl Calculation<'_> {
         };
         let mut rows = self.matrix(value, depth + 1)?;
         let mut columns = false;
-        let mut index = 0usize;
         let mut directions = Vec::new();
-        let mut external = Vec::new();
-        if by {
+        let mut sort_keys = Vec::new();
+        let (mut take, mut ties) = (1usize, 0u8);
+        if sheets {
+            // Sheets compares only the requested keys when identifying ties.
+            // Without explicit keys, every column participates in ascending order.
+            for (i, arg) in args.iter().enumerate().take(3).skip(1) {
+                if matches!(arg, Expr::Value(Value::Blank)) {
+                    continue;
+                }
+                let value = self.eval(arg, pos, depth + 1, true)?;
+                let value = self.scalar(value, pos, depth + 1)?;
+                if let Value::Error(e) | Value::LiteralError(e) = value {
+                    return Some(Value::Error(e));
+                }
+                let Some(n) = value.numeric().filter(|n| n.is_finite()).map(f64::floor) else {
+                    return Some(Value::Error("#VALUE!"));
+                };
+                if i == 1 {
+                    if n < 1. {
+                        return Some(Value::Error("#VALUE!"));
+                    }
+                    take = n.min(rows.len() as f64) as usize;
+                } else {
+                    if !(0. ..=3.).contains(&n) {
+                        return Some(Value::Error("#VALUE!"));
+                    }
+                    ties = n as u8;
+                }
+            }
+            let width = rows.first().map_or(0, Vec::len);
+            if args.len() <= 3 {
+                self.work = self.work.checked_sub(width.checked_mul(64)?)?;
+                sort_keys.extend((0..width).map(SortKey::Column));
+                directions.resize(width, true);
+            } else {
+                for pair in args[3..].chunks_exact(2) {
+                    self.work = self.work.checked_sub(64)?;
+                    let value = self.eval(&pair[0], pos, depth + 1, true)?;
+                    if let Value::Error(e) | Value::LiteralError(e) = value {
+                        return Some(Value::Error(e));
+                    }
+                    let key = match value {
+                        Value::Range(..) | Value::Single(_) | Value::Matrix(..) => {
+                            if matches!(value, Value::Range(a, b) if a.0 != b.0)
+                                || super::lookup::dimensions(&value) != (rows.len(), 1)
+                            {
+                                return Some(Value::Error("#VALUE!"));
+                            }
+                            let values = self.matrix(value, depth + 1)?;
+                            if values.len() != rows.len() || values.iter().any(|row| row.len() != 1)
+                            {
+                                return Some(Value::Error("#VALUE!"));
+                            }
+                            SortKey::Values(
+                                values.into_iter().map(|mut row| row.remove(0)).collect(),
+                            )
+                        }
+                        value => {
+                            let value = self.scalar(value, pos, depth + 1)?;
+                            if let Value::Error(e) | Value::LiteralError(e) = value {
+                                return Some(Value::Error(e));
+                            }
+                            let Some(index) =
+                                value.numeric().filter(|n| n.is_finite()).map(f64::floor)
+                            else {
+                                return Some(Value::Error("#VALUE!"));
+                            };
+                            if index < 1. || index > width as f64 {
+                                return Some(Value::Error("#VALUE!"));
+                            }
+                            SortKey::Column(index as usize - 1)
+                        }
+                    };
+                    let value = self.eval(&pair[1], pos, depth + 1, true)?;
+                    let value = self.scalar(value, pos, depth + 1)?;
+                    if let Value::Error(e) | Value::LiteralError(e) = value {
+                        return Some(Value::Error(e));
+                    }
+                    let Some(ascending) = super::lookup::boolean(&value) else {
+                        return Some(Value::Error("#VALUE!"));
+                    };
+                    sort_keys.push(key);
+                    directions.push(ascending);
+                }
+            }
+        } else if by {
             for i in (1..args.len()).step_by(2) {
                 let value = self.eval(&args[i], pos, depth + 1, true)?;
                 if let Value::Error(e) | Value::LiteralError(e) = value {
@@ -215,7 +310,7 @@ impl Calculation<'_> {
                     };
                 }
                 self.work = self.work.checked_sub(64)?;
-                external.push(keys);
+                sort_keys.push(SortKey::Values(keys));
                 directions.push(ascending);
             }
         } else {
@@ -257,7 +352,7 @@ impl Calculation<'_> {
             {
                 return Some(Value::Error("#VALUE!"));
             }
-            index = column as usize - 1;
+            sort_keys.push(SortKey::Column(column as usize - 1));
             directions.push(order == 1.);
         }
         let count = rows.len();
@@ -266,11 +361,13 @@ impl Calculation<'_> {
                 .checked_mul(directions.len())?
                 .checked_mul(128 + (count.max(1).ilog2() as usize + 1) * 2)?,
         )?;
-        let sources: Vec<Vec<&Value>> = if by {
-            external.iter().map(|key| key.iter().collect()).collect()
-        } else {
-            vec![rows.iter().map(|row| &row[index]).collect()]
-        };
+        let sources: Vec<Vec<&Value>> = sort_keys
+            .iter()
+            .map(|key| match key {
+                SortKey::Column(index) => rows.iter().map(|row| &row[*index]).collect(),
+                SortKey::Values(values) => values.iter().collect(),
+            })
+            .collect();
         let mut text_keys = Vec::new();
         for values in &sources {
             let mut keys = Vec::with_capacity(count);
@@ -292,7 +389,7 @@ impl Calculation<'_> {
             _ => 4,
         };
         let mut order: Vec<_> = (0..count).collect();
-        order.sort_by(|&left, &right| {
+        let compare = |left: usize, right: usize| {
             for ((values, keys), ascending) in sources.iter().zip(&text_keys).zip(&directions) {
                 let (a, b) = (values[left], values[right]);
                 let (ar, br) = (rank(a), rank(b));
@@ -337,29 +434,72 @@ impl Calculation<'_> {
                 }
             }
             std::cmp::Ordering::Equal
-        });
+        };
+        order.sort_by(|&left, &right| compare(left, right));
+        if sheets {
+            if ties <= 1 {
+                let mut end = take.min(order.len());
+                if ties == 1 && end > 0 {
+                    while end < order.len() && compare(order[end - 1], order[end]).is_eq() {
+                        end += 1;
+                    }
+                }
+                order.truncate(end);
+            } else {
+                let (mut groups, mut previous) = (0, None);
+                order.retain(|&row| {
+                    let equal = previous.is_some_and(|last| compare(last, row).is_eq());
+                    if !equal {
+                        groups += 1;
+                        previous = Some(row);
+                    }
+                    groups <= take && (ties == 3 || !equal)
+                });
+            }
+        }
         drop(sources);
         let formats = if formats.is_empty() {
             formats
         } else {
-            self.work = self.work.checked_sub(count.checked_mul(std::mem::size_of::<usize>())?
-                .checked_add(formats.len().checked_mul(96)?)?)?;
-            let mut destination = vec![0; count];
-            for (target, &source) in order.iter().enumerate() { destination[source] = target; }
-            formats.into_iter().map(|((r,c), format)| {
-                ((if columns { r } else { destination[r] }, if columns { destination[c] } else { c }), format)
-            }).collect()
+            self.work = self.work.checked_sub(
+                count
+                    .checked_mul(std::mem::size_of::<Option<usize>>())?
+                    .checked_add(formats.len().checked_mul(96)?)?,
+            )?;
+            let mut destination = vec![None; count];
+            for (target, &source) in order.iter().enumerate() {
+                destination[source] = Some(target);
+            }
+            formats
+                .into_iter()
+                .filter_map(|((r, c), format)| {
+                    let target = destination
+                        .get(if columns { c } else { r })
+                        .copied()
+                        .flatten()?;
+                    Some((
+                        (
+                            if columns { r } else { target },
+                            if columns { target } else { c },
+                        ),
+                        format,
+                    ))
+                })
+                .collect()
         };
         // The permutation moves complete records; no cell strings are cloned.
         let rows = order
             .into_iter()
             .map(|i| std::mem::take(&mut rows[i]))
             .collect();
-        Some(Value::Matrix(if columns {
-            self.transpose(rows, depth + 1)?
-        } else {
-            rows
-        }, formats))
+        Some(Value::Matrix(
+            if columns {
+                self.transpose(rows, depth + 1)?
+            } else {
+                rows
+            },
+            formats,
+        ))
     }
 
     pub(super) fn dynamic_function(
@@ -502,11 +642,14 @@ mod random_tests {
     #[test]
     fn univer_randbetween_array() {
         case(
-            Value::Matrix(vec![vec![
-                Value::Number(1.),
-                Value::Number(2.),
-                Value::Number(3.),
-            ]], Default::default()),
+            Value::Matrix(
+                vec![vec![
+                    Value::Number(1.),
+                    Value::Number(2.),
+                    Value::Number(3.),
+                ]],
+                Default::default(),
+            ),
             Value::Number(3.),
             Value::Error("#VALUE!"),
         );

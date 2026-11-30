@@ -2925,8 +2925,12 @@ impl<'a> Calculation<'a> {
         ) {
             return self.shape_function(name, args, pos, depth);
         }
-        if matches!(name, "SORT" | "SORTBY") && self.dynamic.is_some() {
-            return self.sort_dynamic(name, args, pos, depth);
+        if matches!(name, "SORT" | "SORTBY" | "SORTN") && self.dynamic.is_some() {
+            let array = self.array;
+            if name == "SORTN" { self.array = true; }
+            let result = self.sort_dynamic(name, args, pos, depth);
+            self.array = array;
+            return result;
         }
         if name == "RAND" && self.dynamic.is_some() {
             if !args.is_empty() {

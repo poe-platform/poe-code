@@ -425,3 +425,11 @@ https://raw.githubusercontent.com/openpreserve/format-corpus/366f068cec399d0cdfd
 SHA-256: `57b482018e9b9d136d0e5c3f9f3c43a8938670938cfb879ec2805e307dfbaf96`.
 It covers numeric tables embedded in single-column prose, including multiline
 labels and headers, on pages 4, 8, and 11.
+
+`libreoffice-justified-paragraph.pdf` is the unmodified LibreOffice fixture
+`sd/qa/unit/tiledrendering/data/PDFSearch.pdf` at revision
+`8d2c7f9d472e7445b58f10df5fb1a365ebbb5573`:
+https://raw.githubusercontent.com/LibreOffice/core/8d2c7f9d472e7445b58f10df5fb1a365ebbb5573/sd/qa/unit/tiledrendering/data/PDFSearch.pdf
+SHA-256: `34fc8df95a83449a29784553a75fb1f3fff58e38a03fd13b657ed07e42c64694`.
+It covers two justified paragraphs whose widened word spaces exceed the default
+column split threshold, while adjacent lines establish a continuous prose flow.

@@ -63,7 +63,7 @@ interface ParsedArgs {
   linespacing?: number;
   eol: "unix" | "dos" | "mac";
   invalidEolWarning: boolean;
-  colspacing: number;
+  colspacing?: number;
   encoding: string;
   listenc: boolean;
   upw?: string;
@@ -138,7 +138,6 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     removeHyphens: true,
     eol: "unix",
     invalidEolWarning: false,
-    colspacing: 0.7,
     encoding: "UTF-8",
     listenc: false,
     quiet: false,

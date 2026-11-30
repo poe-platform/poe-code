@@ -185,16 +185,24 @@ export function extractPageFromDisplayList(
   }
 
   if (!type3 && options.mode === "logical" && lines.length > 2) {
-    const assignments: number[] = [];
-    const program = logicalTextOrder(lines.length); let reply: LogicalOrderReply;
+    const assignments: number[] = [], joins: boolean[] = [];
+    const program = logicalTextOrder(lines.length, options.colSpacing); let reply: LogicalOrderReply;
     for (let step = program.next(); !step.done; step = program.next(reply)) {
       const request = step.value; reply = undefined;
       if (request.kind === "line") { const line = lines[request.index]!; reply = { bbox: line.bbox, baseline: line.baselineY, numeric: numericTextPart(line.text), fontSize: line.words[0]?.fontSize ?? 12 }; }
-      else assignments[request.index] = request.region;
+      else { assignments[request.index] = request.region; joins[request.index] = request.join; }
     }
-    const ordered = lines.map((line, index) => ({ line, region: assignments[index]! }));
+    const ordered = lines.map((line, index) => ({ line, region: assignments[index]!, join: joins[index]! }));
     ordered.sort((a, b) => a.region - b.region);
-    lines.splice(0, lines.length, ...ordered.map(item => item.line));
+    lines.length = 0;
+    for (const { line, join } of ordered) {
+      const previous = lines.at(-1);
+      if (join && previous) lines[lines.length - 1] = {
+        text: previous.text + " " + line.text, bbox: mergeBBox(previous.bbox, line.bbox),
+        baselineY: previous.baselineY, words: [...previous.words, ...line.words],
+      };
+      else lines.push(line);
+    }
   }
 
   const blocks: PdfTextBlock[] = [];

@@ -8,7 +8,7 @@ import {numericTextPart,logicalTextOrder,type LogicalOrderReply} from './logical
 import type {PdfOrderedTextGlyph} from './ordered-text-glyphs.js';
 interface Line {first:number;bbox:PdfRect;baseline:number;fontSize:number;numeric:boolean}
 /** Glyph chains, learned columns and region assignments all use caller backing. */
-export async function* logicalTextGlyphs(input:AsyncIterable<PdfOrderedTextGlyph>,backing:PdfPixelStorage,storage:PdfIndexStorage,options:PdfTextRecordOrderOptions={}):AsyncGenerator<PdfOrderedTextGlyph,void,void>{
+export async function* logicalTextGlyphs(input:AsyncIterable<PdfOrderedTextGlyph>,backing:PdfPixelStorage,storage:PdfIndexStorage,options:PdfTextRecordOrderOptions&{readonly colSpacing?:number|undefined}={}):AsyncGenerator<PdfOrderedTextGlyph,void,void>{
   const signal=options.signal??new AbortController().signal;
   let firstLine=-1,lastLine=-1,count=0;
   let first=-1,last=-1,box:PdfRect|undefined,baseline=0,fontSize=0,numeric=true;
@@ -21,28 +21,28 @@ export async function* logicalTextGlyphs(input:AsyncIterable<PdfOrderedTextGlyph
     if(glyph.unicode!==' '&&glyph.unicode!=='\t')box=box?mergeBBox(box,glyph.bbox):[...glyph.bbox];
   }
   await finish();
-  const buffer=new Uint8Array(16),view=new DataView(buffer.buffer),io=options.signal?{signal:options.signal}:undefined;
+  const buffer=new Uint8Array(24),view=new DataView(buffer.buffer),io=options.signal?{signal:options.signal}:undefined;
   async function write(position:number,values:readonly number[]){values.forEach((value,i)=>view.setFloat64(i*8,value));await backing.write(position,buffer.subarray(0,values.length*8),io);}
   async function read(position:number,length:number){const bytes=await backing.read(position,length*8,io),data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);return Array.from({length},(_,i)=>data.getFloat64(i*8));}
-  const lines=backing.allocate(count*16);
+  const lines=backing.allocate(count*24);
   let position=firstLine;
-  for(let i=0;i<count;i++){await write(lines+i*16,[position,0]);position=(await readStoredRecord<Line>(backing,position,options.signal)).next;}
-  const program=logicalTextOrder(count);let reply:LogicalOrderReply,work=0;
+  for(let i=0;i<count;i++){await write(lines+i*24,[position,0,0]);position=(await readStoredRecord<Line>(backing,position,options.signal)).next;}
+  const program=logicalTextOrder(count,options.colSpacing);let reply:LogicalOrderReply,work=0;
   for(let step=program.next();!step.done;step=program.next(reply)){
     options.signal?.throwIfAborted();if(++work%256===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
     const request=step.value;reply=undefined;
-    if(request.kind==='line'){const [position]=await read(lines+request.index*16,1);reply=(await readStoredRecord<Line>(backing,position!,options.signal)).value;}
-    else await write(lines+request.index*16+8,[request.region]);
+    if(request.kind==='line'){const [position]=await read(lines+request.index*24,1);reply=(await readStoredRecord<Line>(backing,position!,options.signal)).value;}
+    else await write(lines+request.index*24+8,[request.region,Number(request.join)]);
   }
-  async function* identities(){for(let i=0;i<count;i++)yield lines+i*16;}
+  async function* identities(){for(let i=0;i<count;i++)yield lines+i*24;}
   const order=await PdfTextRecordOrder.create(identities(),async(a,b)=>{
     const x=await read(a,2),y=await read(b,2);
     return x[1]!-y[1]! || a-b;
   },storage,options);
   let failed=false;
   try{for await(const identity of order.values()){
-    const [position]=await read(identity,1),line=(await readStoredRecord<Line>(backing,position!,options.signal)).value;
+    const [position,,join]=await read(identity,3),line=(await readStoredRecord<Line>(backing,position!,options.signal)).value;
     let at=line.first,work=0;
-    while(at!==-1){if(++work%64===0)await new Promise<void>(resolve=>setTimeout(resolve,0));options.signal?.throwIfAborted();const record=await readStoredRecord<PdfOrderedTextGlyph>(backing,at,options.signal);yield record.value;at=record.next;}
+    while(at!==-1){if(++work%64===0)await new Promise<void>(resolve=>setTimeout(resolve,0));options.signal?.throwIfAborted();const record=await readStoredRecord<PdfOrderedTextGlyph>(backing,at,options.signal);yield join&&at===line.first?{...record.value,lineStart:false}:record.value;at=record.next;}
   }}catch(error){failed=true;throw error;}finally{await order.close().catch(error=>{if(!failed)throw error;});}
 }

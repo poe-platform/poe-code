@@ -3,7 +3,7 @@ import type { PdfRect } from '../ast.js';
 export interface LogicalLine { bbox: PdfRect; baseline: number; fontSize: number; numeric?: boolean }
 export type LogicalOrderRequest =
   | { kind: 'line'; index: number }
-  | { kind: 'assign'; index: number; region: number };
+  | { kind: 'assign'; index: number; region: number; join: boolean };
 export type LogicalOrderReply = LogicalLine | undefined;
 
 export function numericTextPart(text: string): boolean {
@@ -13,7 +13,7 @@ export function numericTextPart(text: string): boolean {
 
 /** Partition local whitespace before ordering columns. Geometry stays on the
  * driver's storage; only the pending spatial partitions live in memory. */
-export function* logicalTextOrder(count: number): Generator<LogicalOrderRequest, void, LogicalOrderReply> {
+export function* logicalTextOrder(count: number, colSpacing?: number): Generator<LogicalOrderRequest, void, LogicalOrderReply> {
   let region = 0;
   const pending = [{ first: 0, end: count, left: -Infinity, right: Infinity }];
   while (pending.length) {
@@ -107,9 +107,32 @@ export function* logicalTextOrder(count: number): Generator<LogicalOrderRequest,
       pending.push({ ...area, first: rowEnd }, { ...area, end: rowEnd });
       continue;
     }
+    let previous: LogicalLine | undefined;
     for (let index = area.first; index < area.end; index++) {
       const line = (yield { kind: 'line', index }) as LogicalLine;
-      if (line.bbox[0] >= area.left && line.bbox[0] < area.right) yield { kind: 'assign', index, region };
+      if (line.bbox[0] < area.left || line.bbox[0] >= area.right) continue;
+      let join = false;
+      // A recurring gutter already separates regions. Within a region, a
+      // nearby prose line crossing a modest word gap identifies justification.
+      // Explicit column spacing remains authoritative.
+      if (!table && colSpacing === undefined && previous && Math.abs(previous.baseline - line.baseline) <= 4
+        && Math.abs(previous.fontSize - line.fontSize) < 0.1
+        && line.bbox[0] >= previous.bbox[2] && line.bbox[0] - previous.bbox[2] <= line.fontSize * 1.5) {
+        for (const direction of [-1, 1]) {
+          for (let neighbor = index + direction; neighbor >= 0 && neighbor < count; neighbor += direction) {
+            const span = (yield { kind: 'line', index: neighbor }) as LogicalLine;
+            const distance = Math.abs(span.baseline - line.baseline);
+            if (distance > line.fontSize * 1.9) break;
+            if (distance > 4 && !span.numeric && Math.abs(span.fontSize - line.fontSize) < 0.1
+              && span.bbox[0] <= previous.bbox[0] + line.fontSize * 0.2 && span.bbox[2] >= line.bbox[2] - line.fontSize * 0.2) {
+              join = true; break;
+            }
+          }
+          if (join) break;
+        }
+      }
+      yield { kind: 'assign', index, region, join };
+      previous = line;
     }
     region++;
   }

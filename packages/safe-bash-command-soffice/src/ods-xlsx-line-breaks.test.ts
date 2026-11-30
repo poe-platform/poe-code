@@ -5,13 +5,13 @@ import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
-for (const wrap of [undefined, "no-wrap"]) it(`preserves ODS hard line breaks through XLSX (wrap=${wrap})`, async () => {
+for (const optimal of [undefined, "false", "0", "true", "1"]) for (const wrap of [undefined, "no-wrap"]) it(`preserves ODS hard line breaks through XLSX (wrap=${wrap}, optimal=${optimal})`, async () => {
   const input = createStoredZipArchive({ "content.xml": new TextEncoder().encode(`<office:document-content
     xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
     xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
     xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0">
     <office:automatic-styles>
-      <style:style style:name="row" style:family="table-row"><style:table-row-properties style:row-height="10mm" style:use-optimal-row-height="false"/></style:style>
+      <style:style style:name="row" style:family="table-row"><style:table-row-properties style:row-height="10mm" ${optimal === undefined ? "" : `style:use-optimal-row-height="${optimal}"`}/></style:style>
       <style:style style:name="cell" style:family="table-cell"><style:text-properties fo:font-weight="bold"/><style:table-cell-properties fo:background-color="#ffcc00" ${wrap ? `fo:wrap-option="${wrap}"` : ""}/></style:style>
     </office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Sheet1">
       ${["<text:p>first<text:line-break/>second</text:p>", "<text:p>first</text:p><text:p>second</text:p>"].map(text => `<table:table-row table:style-name="row">
@@ -41,7 +41,7 @@ for (const wrap of [undefined, "no-wrap"]) it(`preserves ODS hard line breaks th
   const rows = xml("xl/worksheets/sheet1.xml").children.find(n => n.localName === "sheetData")!.children;
   for (const row of rows) {
     assert.deepEqual(row.children.map(cell => strings[Number(cell.children.find(n => n.localName === "v")!.text)]), ["neighbor", "first\nsecond", "first\nsecond"]);
-    assert.equal(row.attributes.find(a => a.localName === "customHeight")?.value, "1");
+    assert.equal(row.attributes.find(a => a.localName === "customHeight")?.value, optimal === "true" || optimal === "1" ? undefined : "1");
     assert.ok(Math.abs(Number(row.attributes.find(a => a.localName === "ht")?.value) - 72 / 2.54) < 0.001);
     const styles = row.children.map(cell => xfs[Number(cell.attributes.find(a => a.localName === "s")?.value ?? 0)]!);
     assert.deepEqual(styles.map(style => style.children.find(n => n.localName === "alignment")!.attributes.find(a => a.localName === "wrapText")?.value), ["0", "1", "1"]);

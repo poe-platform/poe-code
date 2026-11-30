@@ -2,7 +2,7 @@ import { odfDatabaseTables } from "./odf-database-tables.js";
 import {odfBorderExtent} from "@poe-code/spreadsheet-engine/codecs/odf-border-extent";
 import { excelColumnWidthPoints } from "@poe-code/spreadsheet-engine/codecs/excel-column-width";
 import { writeOdfCharts } from "./odf-chart.js";
-import { odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
+import { odfAttributes, odfChildren, odfNamespaces, odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { expandAxes } from "@poe-code/spreadsheet-ast";
 import { readXlsxPivots, createXlsxPivots, type PivotPart } from "./xlsx-pivots.js";
 import { readXlsxControls } from "./xlsx-controls.js";
@@ -1474,9 +1474,14 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
               }
             }
             const importedRow = metadataNode(info?.style?.gnumeric, charge);
+            const optimal = odfChildren(info?.style?.odf).some(property => {
+              charge();
+              return odfObject(property)?.name === "table-row-properties" &&
+                ["true", "1"].includes(odfAttributes(property, odfNamespaces.style)["use-optimal-row-height"] ?? "");
+            });
             const rowStyle = info && hasRowStyle(info) ? styles.register({ style: info.style! }) : undefined;
             yield* xmlStream("row", { r: row + 1, s: rowStyle, customFormat: rowStyle === undefined ? undefined : 1, spans: `${startColumn + 1}:${endColumn + 1}`,
-              customHeight: info?.sizePoints === undefined || importedRow?.name === "RowInfo" && !Number(importedRow.attributes.HardSize) ? undefined : 1, ht: info?.sizePoints,
+              customHeight: info?.sizePoints === undefined || optimal || importedRow?.name === "RowInfo" && !Number(importedRow.attributes.HardSize) ? undefined : 1, ht: info?.sizePoints,
               collapsed: info?.collapsed ? 1 : undefined, hidden: info?.hidden ? 1 : undefined, outlineLevel: info?.outlineLevel || (info?.collapsed ? 0 : undefined) }, content());
           }
         } finally { await Promise.all([cursor.return(undefined), axisCursor.return(undefined)]); }

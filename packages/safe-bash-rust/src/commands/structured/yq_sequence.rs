@@ -468,6 +468,15 @@ impl Candidate {
         selected
     }
 
+    fn lookup(&self, index: &JVal, vars: &JqScope<'_>) -> Result<Self, JqFault> {
+        let mut candidate = self.current();
+        if matches!(&*candidate.value, JVal::Null) {
+            candidate = candidate.assign(std::slice::from_ref(index), &candidate, false)?;
+            candidate.commit(vars)?;
+        }
+        candidate.indexed(index)
+    }
+
     fn indexed(&self, index: &JVal) -> Result<Self, JqFault> {
         if let JVal::Object(entries) = &*self.value {
             let name = index.to_raw_string(true, false);
@@ -2251,10 +2260,12 @@ fn evaluate(
                     } else {
                         collect(right, group, vars, bindings)?.0
                     };
-                    if values.is_empty()
-                        && let Some(candidate) = candidate
-                    {
-                        values.push(candidate.clone());
+                    // RHS lookup may have promoted the shared null LHS to a map.
+                    if let Some(candidate) = candidate {
+                        let candidate = candidate.current();
+                        if candidate.truthy() || values.is_empty() {
+                            values = vec![candidate];
+                        }
                     }
                     for value in values {
                         charge(&value.value, &mut remaining_alternatives)?;
@@ -2851,7 +2862,7 @@ fn evaluate(
                         ) {
                             return Ok(ControlFlow::Continue(()));
                         }
-                        emit(candidate.indexed(&JVal::Str(key.into()))?)
+                        emit(candidate.lookup(&JVal::Str(key.into()), vars)?)
                     },
                 ),
                 Subscript::Iterate => evaluate(
@@ -2945,7 +2956,7 @@ fn evaluate(
                                             ..candidate
                                         }
                                     }
-                                    _ => candidate.indexed(&key.value)?,
+                                    _ => candidate.lookup(&key.value, vars)?,
                                 };
                                 emit(selected)
                             },

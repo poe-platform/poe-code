@@ -417,9 +417,10 @@ export class Evaluator {
 
   async field(input: Candidate, key: string | number | bigint | boolean | null, create: boolean, omitMissing = false, optional = false): Promise<Candidate[]> {
     let base = dereference(input, this.yaml, this.work);
-    if (this.yaml.isScalar(base.node) && base.node.value == null && create) {
+    if (this.yaml.isScalar(base.node) && base.node.value == null && (create || !omitMissing)) {
       const collection = typeof key === "string" ? new this.yaml.YAMLMap() : new this.yaml.YAMLSeq();
       await replace(base, collection, this.yaml, this.work);
+      create = true;
     }
     base = dereference(base, this.yaml, this.work);
     const node = base.node;
@@ -951,7 +952,8 @@ export class Evaluator {
           for (const candidate of left.length ? left : [undefined]) {
             { const t = this.work.tick(); if (t) await t; }
             let values = candidate && truth(candidate.node, yaml) ? [candidate] : await next(expression.right, group, false);
-            if (!values.length && candidate) values = [candidate];
+            // Lookup on the RHS can turn the shared null LHS into a map.
+            if (candidate && (truth(candidate.node, yaml) || !values.length)) values = [candidate];
             this.work.node(values.length);
             output.push(...values);
           }

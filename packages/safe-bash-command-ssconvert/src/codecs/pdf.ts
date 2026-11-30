@@ -234,9 +234,9 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     }
     return selected;
   };
-  const text = async (page: PDFPage, value: string, x: number, y: number, size = 10, alignment: "left" | "center" | "right" = "left", cellBox?: { width: number; height: number; style: CellPrintStyle; richText?: Sheet["cells"][number]["richText"]; formattedNumber?: boolean; generalNumber?: number; zoom?: number; wrap?: boolean; fillString?: boolean; overflow?: (displayWidth: number) => {left: number; right: number} }, fontStyle?: Pick<CellPrintStyle, "family" | "bold" | "italic"> & { color?: string; underline?: boolean }) => {
+  const text = async (page: PDFPage, value: string, x: number, y: number, size = 10, alignment: "left" | "center" | "right" = "left", cellBox?: { width: number; height: number; style: CellPrintStyle; richText?: Sheet["cells"][number]["richText"]; formattedNumber?: boolean; numberFormat?: {value: number; pattern: string; dateSystem: "1900" | "1904"}; generalNumber?: number; zoom?: number; wrap?: boolean; fillString?: boolean; overflow?: (displayWidth: number) => {left: number; right: number} }, fontStyle?: Pick<CellPrintStyle, "family" | "bold" | "italic"> & { color?: string; underline?: boolean }) => {
     tick(value.length);
-    if (!value) return;
+    if (!value && !cellBox?.numberFormat) return;
     const bold = cellBox?.style.bold ?? fontStyle?.bold ?? false, italic = cellBox?.style.italic ?? fontStyle?.italic ?? false, family = cellBox?.style.family ?? fontStyle?.family ?? "Sans";
     const selected = await selectFont(family, bold, italic);
     const {font, metrics, shear, supported, ascentRatio, descentRatio} = selected;
@@ -549,6 +549,12 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       }
       const wraps = cellBox.wrap === true && (!rotation || bordered);
       const wrapWidth = rotation ? Math.max(0, cellBox.width - 5 - indent) * Math.cos(rotation * Math.PI / 180) + (cellBox.height - 1) * Math.abs(Math.sin(rotation * Math.PI / 180)) : Math.max(0, cellBox.width - 5 - indent);
+      if (cellBox.numberFormat && shapedLines.length === 1) {
+        const {value: number, pattern, dateSystem} = cellBox.numberFormat;
+        value = await formatting.format({kind: "number", value: number}, pattern, context,
+          {dateSystem, unicodeMinus: true, fillLayout: {width: wrapWidth, measure: text => shapeLine(normalizeFontText(text, supported, tick)).width}});
+        shapedLines[0] = normalizeFontText(value, supported, tick);
+      }
       if (cellBox.formattedNumber && !shrink && !rotation && !fill && !wraps && shapedLines.some(line => shapeLine(line).width > wrapWidth)) {
         // Never print a clipped number: missing leading digits can change its meaning.
         if (!supported.has(35)) unsupported("font coverage");
@@ -1231,6 +1237,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           if (merge) page.pushOperators(...mergedClip);
           await text(page, value, x, y, style.size * (cell.style?.xlsx ? 1 : printDisplayScale), alignment,
             {width, height, style, wrap, ...(cell.richText ? {richText: cell.richText} : {}), formattedNumber: !formula && cell.value.kind === "number" && generalNumber === undefined, fillString: !formula && cell.value.kind === "string",
+              ...(!formula && cell.value.kind === "number" && cell.format?.includes("*") ? {numberFormat: {value: cell.value.value, pattern: cell.format, dateSystem: book.dateSystem ?? "1900"}} : {}),
               ...(generalNumber === undefined ? {} : {generalNumber, zoom: Number(sheet.view?.zoom ?? 1)}),
               ...(merge ? {overflow: () => ({left: 0, right: 0})} : overflow === undefined ? {} : {overflow})});
           if (merge) page.pushOperators(popGraphicsState());

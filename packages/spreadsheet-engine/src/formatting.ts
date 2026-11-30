@@ -6,6 +6,8 @@ export interface FormatOptions {
   /** Preserve the alignment spaces inserted by cell display rendering. */
   readonly displayLayout?: boolean;
   /** Available display width and font measurement for General numeric layout. */
+  /** Repeat the selected number-format fill glyph within the measured cell width. */
+  readonly fillLayout?: { readonly width: number; readonly measure: (text: string) => number };
   readonly generalLayout?: { readonly width: number; readonly measure: (text: string) => number };
 }
 export type TextFormatMode = "automatic" | "raw" | "preserve";

@@ -21,7 +21,7 @@ function admitPattern(pattern: string, context: CapabilityContext): void {
 }
 function formatHost(context: CapabilityContext, options: FormatOptions): FormatHost {
   let work = 0;
-  return { context, locale: formattingLocale(context.environment.locale), book: options.dateSystem === undefined ? {} : { dateSystem: options.dateSystem },
+  return { context, ...(options.fillLayout ? {fillLayout: options.fillLayout} : {}), locale: formattingLocale(context.environment.locale), book: options.dateSystem === undefined ? {} : { dateSystem: options.dateSystem },
     ...(options.displayLayout === undefined ? {} : { displayLayout: options.displayLayout }),
     ...(options.unicodeMinus === undefined ? {} : { unicodeMinus: options.unicodeMinus }),
     tick() {

@@ -1,5 +1,5 @@
 import type { CellValue } from "@poe-code/spreadsheet-ast";
-import type { CapabilityContext } from "../contracts.js";
+import { SsconvertError, type CapabilityContext } from "../contracts.js";
 import { error, numeric } from "../formulas/values.js";
 import { boundedText, unsupported } from "../formulas/functions/common.js";
 import { FormatSyntaxError, parseFormatSections, selectFormatSection } from "./sections.js";
@@ -11,6 +11,7 @@ export interface FormatHost {
   readonly context: CapabilityContext;
   readonly unicodeMinus?: boolean;
   readonly displayLayout?: boolean;
+  readonly fillLayout?: { readonly width: number; readonly measure: (text: string) => number };
   readonly rounding?: "decimal";
   readonly locale?: FormattingLocaleProfile;
   tick(): void;
@@ -357,6 +358,27 @@ export function formatText(value: CellValue, pattern: string, host: FormatHost):
   }
   const selected = selectFormatSection(sections, n), section = selected.section.pattern;
   const amount = selected.magnitude ? Math.abs(n) : n;
+  const result = formatNumberSection(amount, section, host);
+  const fill = selected.section.fill, layout = host.fillLayout;
+  if (!fill || !layout || result.kind !== "string") return result;
+  const advance = layout.measure(fill.character);
+  const remaining = layout.width - layout.measure(result.value);
+  if (!(advance > 0) || !Number.isFinite(advance) || !(remaining > 0) || !Number.isFinite(remaining)) return result;
+  let count = Math.floor(remaining / advance);
+  // Charge before allocating repeated text, including escaped format syntax.
+  if (count > host.context.limits.outputBytes || count > (host.context.limits.workbookWork ?? host.context.limits.inputBytes))
+    throw new SsconvertError("resource-limit", "ssconvert formatting fill limit exceeded");
+  for (let index = 0; index < count; index++) host.tick();
+  while (count > 0) {
+    const pattern = section.slice(0, fill.offset) + ("\\" + fill.character).repeat(count) + section.slice(fill.offset);
+    const filled = formatNumberSection(amount, pattern, host);
+    if (filled.kind !== "string" || layout.measure(filled.value) <= layout.width) return filled;
+    host.tick(); count--;
+  }
+  return result;
+}
+
+function formatNumberSection(amount: number, section: string, host: FormatHost): CellValue {
   const sectionTokens = scanFormat(section, host);
   if (sectionTokens.some(token => !token.literal && token.text === "@")
     && !sectionTokens.some(token => !token.literal && "0#?".includes(token.text)))

@@ -4,6 +4,7 @@ import type { FormatHost } from "./number-format.js";
 
 export interface FormatSection {
   readonly pattern: string;
+  readonly fill?: { readonly offset: number; readonly character: string };
   readonly color?: string;
   readonly condition?: { readonly operator: string; readonly value: number };
 }
@@ -13,11 +14,11 @@ export class FormatSyntaxError extends Error {}
 export function parseFormatSections(pattern: string, host: FormatHost): readonly FormatSection[] {
   const sections: FormatSection[] = [];
   let output = "", quoted = false, color: string | undefined;
-  let condition: FormatSection["condition"];
+  let condition: FormatSection["condition"], fill: FormatSection["fill"];
   const finish = () => {
-    sections.push({ pattern: output, ...(color === undefined ? {} : { color }),
+    sections.push({ pattern: output, ...(fill ? {fill} : {}), ...(color === undefined ? {} : { color }),
       ...(condition === undefined ? {} : { condition }) });
-    output = ""; color = undefined; condition = undefined;
+    output = ""; color = undefined; condition = undefined; fill = undefined;
   };
   for (let index = 0; index < pattern.length; index++) {
     host.tick(); const c = pattern[index]!;
@@ -27,9 +28,10 @@ export function parseFormatSections(pattern: string, host: FormatHost): readonly
     if (c === ";") { finish(); continue; }
     if (c === "_" || c === "*") {
       if (++index >= pattern.length) throw new FormatSyntaxError("Incomplete spacing token");
-      // Unlimited-width string output has no fill repetitions. Underscore
-      // reserves one character; exact font-width layout is a separate concern.
+      // Keep the last fill instruction for width-aware layout. Text exports
+      // still omit repetitions; underscore reserves one character.
       if (c === "_") output += '" "';
+      else fill = {offset: output.length, character: pattern[index]!};
       continue;
     }
     if (c !== "[") { output += c; continue; }

@@ -28507,9 +28507,7 @@ fn resolve_sql_from_table(
         let previous_indirect = view_tables.indirect_sql.replace(true);
         let result = eval_sql_select(query, view_tables, views);
         view_tables.indirect_sql.set(previous_indirect);
-        if tables.preparing {
-            tables.preparing_views.borrow_mut().remove(raw_tname);
-        }
+        tables.preparing_views.borrow_mut().remove(raw_tname);
         let result = result?;
         SqlTable {
             columns: sql_derived_column_names(if columns.is_empty() {

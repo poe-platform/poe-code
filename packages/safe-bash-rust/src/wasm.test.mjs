@@ -1,4 +1,5 @@
 import "./sqlite-calendar-normalization.wasm.test.mjs";
+import "./sqlite-numeric-dates.wasm.test.mjs";
 import "./sqlite-strftime.wasm.test.mjs";
 import "./sqlite-iif-condition-pairs.wasm.test.mjs";
 import "./sqlite-iif.wasm.test.mjs";

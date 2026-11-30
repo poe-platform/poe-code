@@ -1,3 +1,4 @@
+import {tiffSgiLogSteps,tiffLogLuvToRgb} from "./tiff-logluv.js";
 import {tiffExifSteps} from "./tiff-exif.js";
 import {NetpbmAscii} from "./netpbm-ascii.js";
 import { bmpProfileRange } from "./bmp-profile.js";
@@ -726,7 +727,8 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     }
   }
 
-  if (![1, 3, 4, 5, 6, 7, 8, 32773, 32946].includes(compression)) throw new Error(`Unsupported TIFF compression: ${compression}`);
+  if (![1, 3, 4, 5, 6, 7, 8, 32773, 32946, 34676].includes(compression)) throw new Error(`Unsupported TIFF compression: ${compression}`);
+  if (compression === 34676 && (photometric !== 32845 || bitsPerSample !== 16 || sampleFormat !== 2 || samplesPerPixel !== 3 || planar || predictor !== 1 || fillOrder !== 1)) throw new Error("Unsupported TIFF SGILog sample layout");
   if (predictor !== 1 && (predictor !== 2 || ![8, 16, 32, 64].includes(bitsPerSample))) throw new Error(`Unsupported TIFF predictor ${predictor} for ${bitsPerSample}-bit samples`);
 
   const palette = photometric === 3, paletteSize = 2 ** bitsPerSample;
@@ -738,6 +740,11 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
   const rowByteWidth = width * bytesPerPixel;
   const planeBytes = height * rowByteWidth;
   const totalExpectedBytes = planeBytes * (planar ? samplesPerPixel : 1);
+  if (compression === 34676) {
+    const tiled = tileWidth > 0 && tileLength > 0 && tileOffsets.length > 0;
+    const chunks = tiled ? Math.ceil(width / tileWidth) * Math.ceil(height / tileLength) : Math.ceil(height / (rowsPerStrip || height));
+    if ((tiled ? tileOffsets : stripOffsets).length !== chunks || (tiled ? tileByteCounts : stripByteCounts).length !== chunks) throw new Error("Invalid TIFF SGILog strip or tile counts");
+  }
   const combined = new Uint8Array(totalExpectedBytes);
 
   const decompressChunk = (off: number, rawLen: number, expectedBytes: number, rowSamples: number): Uint8Array => {
@@ -746,6 +753,16 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     // JPEG keeps its own bit order, independently of the TIFF FillOrder tag.
     const rawSlice = fillOrder === 2 && compression !== 6 && compression !== 7
       ? encoded.map(byte => tiffReversedBytes[byte]!) : encoded;
+    if (compression === 34676) {
+      const decoded = new Uint8Array(expectedBytes), steps = tiffSgiLogSteps(rawLen, rowSamples, expectedBytes);
+      let next = steps.next();
+      while (!next.done) {
+        const step = next.value;
+        if ("read" in step) next = steps.next(rawSlice[step.read]!);
+        else { decoded[step.write] = step.value; next = steps.next(0); }
+      }
+      return decoded;
+    }
     if (compression === 3 || compression === 4) {
       if (bitsPerSample !== 1 || samplesPerPixel !== 1 || (faxOptions & 2)) throw new Error("Unsupported TIFF CCITT options");
       const packed = decodeCcittFax(rawSlice, { Columns: rowSamples, Rows: expectedBytes / rowSamples, K: compression === 4 ? -1 : faxOptions & 1, EndOfLine: compression === 3, BlackIs1: true });
@@ -924,6 +941,10 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
           target[i * 4 + c] = evaluateSamples ? value : Math.round(value);
         }
         target[i * 4 + 3] = alpha;
+      } else if (compression === 34676) {
+        const base = i * 6;
+        target.set(tiffLogLuvToRgb(combined[base]! * 256 + combined[base + 1]!, combined[base + 2]!, combined[base + 3]!, max), i * 4);
+        target[i * 4 + 3] = max;
       } else if (photometric === 6 && samplesPerPixel >= 3 && compression !== 6 && compression !== 7) {
         // Embedded JPEG decoding already returns RGB samples.
         target.set(tiffYCbCrToRgb(readSample(i, 0, high), readSample(i, 1, high), readSample(i, 2, high), max), i * 4);

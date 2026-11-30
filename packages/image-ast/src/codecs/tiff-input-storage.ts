@@ -1,3 +1,4 @@
+import {tiffSgiLogSteps,tiffLogLuvToRgb} from "./tiff-logluv.js";
 import {tiffExifSteps} from "./tiff-exif.js";
 import {tiffReversedBytes} from "./tiff-compression.js";
 import {normalizeTiffIptc} from "./iptc.js";
@@ -145,7 +146,8 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
   else if(tag===339)sampleFormat=first;
   else if(tag===347){const offset=n<=offsetSize?p+valueOffset:await number(p+valueOffset,offsetSize);if(offset+n<=source.size)jpegTables={start:offset,length:n};}
  }
- if(![1,3,4,5,6,7,8,32773,32946].includes(compression))throw new Error(`Unsupported TIFF compression: ${compression}`);
+ if(![1,3,4,5,6,7,8,32773,32946,34676].includes(compression))throw new Error(`Unsupported TIFF compression: ${compression}`);
+ if(compression===34676&&(photometric!==32845||bits!==16||sampleFormat!==2||samples!==3||planar||predictor!==1||fillOrder!==1))throw new Error("Unsupported TIFF SGILog sample layout");
  if(predictor!==1&&(predictor!==2||![8,16,32,64].includes(bits)))throw new Error(`Unsupported TIFF predictor ${predictor} for ${bits}-bit samples`);
  const palette=photometric===3,paletteSize=2**bits;
  if(palette&&(colorMap.count!==paletteSize*3||![1,2,4,8,16].includes(bits)))throw new Error("Invalid or unsupported TIFF ColorMap");
@@ -157,6 +159,10 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  const write=async(position:number,bytes:Uint8Array)=>{signal.throwIfAborted();await storage.write(position,bytes,{signal});signal.throwIfAborted();};
  const read=async(position:number,length:number)=>{signal.throwIfAborted();const bytes=await storage.read(position,length,{signal});signal.throwIfAborted();if(!(bytes instanceof Uint8Array)||bytes.length!==length)throw new Error("Truncated TIFF backing storage");return new Uint8Array(bytes);};
  const tiled=tileWidth>0&&tileHeight>0&&tileOffsets.count>0,tileStride=tileWidth*pixelBytes,tileBytes=tileHeight*tileStride;
+ if(compression===34676){
+  const chunks=tiled?Math.ceil(width/tileWidth)*Math.ceil(height/tileHeight):Math.ceil(height/(rows||height));
+  if((tiled?tileOffsets:offsets).count!==chunks||(tiled?tileCounts:counts).count!==chunks)throw new Error("Invalid TIFF SGILog strip or tile counts");
+ }
  if(tiled&&(!Number.isSafeInteger(tileWidth)||!Number.isSafeInteger(tileHeight)||!Number.isSafeInteger(tileBytes)))throw new RangeError("Invalid TIFF tile dimensions");
  const combined=allocate(total),scratch=allocate(tiled?tileBytes:total),zeros=new Uint8Array(4096);
  for(let at=0;at<total;at+=4096){await write(combined+at,zeros.subarray(0,Math.min(4096,total-at)));if(at%65536===0)await defaultRuntime.yieldTurn(signal);}
@@ -181,6 +187,17 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
    }
    const size=Math.min(bytes.length,max-length);if(size>0){await write(position+length,bytes.subarray(0,size));length+=size;}
   };
+  if(compression===34676){
+   const raster=new Raster(position,expected,storage,signal),steps=tiffSgiLogSteps(rawLength,rowSamples,expected);
+   let next=steps.next(),work=0;
+   while(!next.done){
+    if(++work%4096===0)await defaultRuntime.yieldTurn(signal);
+    const step=next.value;
+    if("read" in step)next=steps.next(await byte(start+step.read));
+    else {await raster.set(step.write,step.value);next=steps.next(0);}
+   }
+   await raster.flush();return {position,length:expected};
+  }
   if(compression===3||compression===4){
    if(bits!==1||samples!==1||(faxOptions&2))throw new Error("Unsupported TIFF CCITT options");
    const open=async function*(){
@@ -369,6 +386,11 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
     const black=straight(await readSample(base+channelStep*3,high));
     const rgb=(ink:number)=>{const value=(max-straight(ink))*(max-black)/max;return sampleFormat===3?value:Math.round(value);};
     await pixel(rgb(r),rgb(await readSample(base+channelStep,high)),rgb(await readSample(base+channelStep*2,high)),alpha);
+   }
+   else if(compression===34676){
+    const logL=(await raster.at(base))*256+await raster.at(base+1);
+    const rgb=tiffLogLuvToRgb(logL,await raster.at(base+2),await raster.at(base+3),max);
+    await pixel(rgb[0],rgb[1],rgb[2],max);
    }
    else if(colorSamples===1){const gray=straight(photometric===0?max-r:r);await pixel(gray,gray,gray,alpha);}
    else if(photometric===6&&compression!==6&&compression!==7){const rgb=tiffYCbCrToRgb(r,await readSample(base+channelStep,high),await readSample(base+channelStep*2,high),max);await pixel(straight(rgb[0]),straight(rgb[1]),straight(rgb[2]),alpha);}

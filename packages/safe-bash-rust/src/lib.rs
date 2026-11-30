@@ -24,6 +24,7 @@
     clippy::needless_late_init,
     clippy::needless_lifetimes,
     clippy::needless_range_loop,
+    clippy::nonminimal_bool,
     clippy::op_ref,
     clippy::ptr_arg,
     clippy::question_mark,

@@ -26,3 +26,10 @@ Source license: [LibTIFF](LICENSE.libtiff.md). SHA-256:
 `70bbe67a6d1db0e562690505578ef798f61969b8c609c8886bd8545b4f9c1126`.
 Used to verify IFD/LONG EXIF and GPS pointers, exact ASCII properties, and metadata
 preservation through PNG conversion without changing pixels or resolution.
+
+`16bit.MM.cropped.tif` is the big-endian 16-bit grayscale sample from Pillow:
+https://raw.githubusercontent.com/python-pillow/Pillow/9990410f002fe8e8667511e53f7454d71cb8fbda/Tests/images/16bit.MM.cropped.tif
+
+Source project license: HPND. SHA-256:
+`29fa0986fd81ccf61d715a7303cfbc9a52fc081e0a4e4bfd269e8976beea0d20`.
+Used to verify TIFF DocumentName metadata and lossless 16-bit PNG conversion.

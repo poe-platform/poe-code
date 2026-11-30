@@ -1,4 +1,5 @@
 export const tiffTextProperties: Readonly<Record<number, string>> = {
+  269: "tiff:document",
   270: "comment",
   271: "tiff:make",
   272: "tiff:model",

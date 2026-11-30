@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 // LibreOffice chart2/qa/extras/chart2dump/data/normal_column_chart.ods.
 const original = readFileSync(new URL("./fixtures/normal-column-chart.ods", import.meta.url));
-for (const type of ["bar", "line"]) for (const [style, linked, currency] of [
+for (const extension of ["ods", "xlsx"]) for (const type of extension === "ods" ? ["bar", "line"] : ["bar"]) for (const [style, linked, currency] of [
   ["N137", true, true], ["N0", true, true], ["N137", false, true], ["N0", false, false]
-] as const) it(`${type} value axis uses ${style}, linked=${linked}`, async t => {
+] as const) it(`${extension} ${type} value axis uses ${style}, linked=${linked}`, async t => {
   const entries = readZipArchiveEntries(original);
   const xml = new TextDecoder().decode(entries.get("Object 1/content.xml")!);
   const start = xml.indexOf('<style:style style:name="ch7"'), end = xml.indexOf('</style:style>', start);
@@ -17,18 +18,37 @@ for (const type of ["bar", "line"]) for (const [style, linked, currency] of [
   const axis = xml.slice(start, end).replace('style:data-style-name="N137"', `style:data-style-name="${style}"`)
     .replace('chart:link-data-style-to-source="true"', `chart:link-data-style-to-source="${linked}"`);
   entries.set("Object 1/content.xml", new TextEncoder().encode((xml.slice(0, start) + axis + xml.slice(end)).split('chart:class="chart:bar"').join(`chart:class="chart:${type}"`)));
-  const input = createStoredZipArchive(Object.fromEntries(entries));
+  let input = createStoredZipArchive(Object.fromEntries(entries));
+  if (extension === "xlsx") {
+    const files = new Map([["/chart.ods", input]]);
+    const result = await runSofficeCli(["--convert-to", "xlsx", "/chart.ods"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    input = files.get("/chart.xlsx")!;
+    if (style === "N0" && linked) {
+      // A linked axis must use the live cells even when its saved format differs.
+      const exported = readZipArchiveEntries(input);
+      const path = "xl/charts/odf1-1.xml";
+      const chart = new TextDecoder().decode(exported.get(path)!);
+      const start = chart.indexOf("<c:numFmt", chart.indexOf("<c:valAx>")), end = chart.indexOf("/>", start);
+      assert.ok(start >= 0 && end > start);
+      exported.set(path, new TextEncoder().encode(chart.slice(0, start) + '<c:numFmt formatCode="0" sourceLinked="true"/>' + chart.slice(end + 2)));
+      input = createStoredZipArchive(Object.fromEntries(exported));
+    }
+  }
   const drawText = t.mock.method(Object.getPrototypeOf(PdfDocument.create().addPage()) as ReturnType<PdfDocument["addPage"]>, "drawText");
   let reference: Uint8Array | undefined;
-  for (const route of ["bytes", "file"]) {
+  for (const route of ["bytes", "file", "command"]) {
     drawText.mock.resetCalls();
-    const files = new Map([["/chart.ods", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/chart.ods", input);
-    const args = ["--headless", "--convert-to", "pdf", "/chart.ods"];
-    const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem, stdout: { async write() {} }, stderr: { async write() {} }
-    });
-    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : route);
+    const files = new Map([[`/chart.${extension}`, input]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile(`/chart.${extension}`, input);
+    const args = ["--headless", "--convert-to", "pdf", `/chart.${extension}`];
+    let stderr = "";
+    const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
+    const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {
+      filesystem, ...io
+    }) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs: filesystem,
+      ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const labels = drawText.mock.calls.map(call => String(call.arguments[0]).trim());
     assert.ok(labels.includes(currency ? "2,000,000 Ft" : "2000000"), JSON.stringify(labels));
     assert.ok(labels.includes(currency ? "- Ft" : "0"), JSON.stringify(labels));

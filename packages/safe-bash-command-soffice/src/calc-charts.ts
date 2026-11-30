@@ -528,17 +528,19 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const spacing = [1, 2, 5, 10].find(n => n * step >= (maximum - minimum) / 5)! * step;
       minimum = Math.floor(minimum / spacing) * spacing; maximum = Math.ceil(maximum / spacing) * spacing;
       const vertical = (value: number) => bottom + (value - minimum) / (maximum - minimum) * (top - bottom);
-      const valueAxis = children(plotNode).find(value => odfObject(value)?.name === "axis" && attributes(value).dimension === "y");
+      const valueAxis = odf ? children(plotNode).find(value => odfObject(value)?.name === "axis" && attributes(value).dimension === "y") : child(plotNode, "valAx");
       const axisStyle = styles.get(attributes(valueAxis)["style-name"]);
       const axisProperties = attributes(child(axisStyle, "chart-properties"));
-      const format = axisProperties["link-data-style-to-source"] === "true"
-        ? cells(attributes(series)["values-cell-range-address"], true, includeHidden).find(({ cell }) => cell?.format)?.cell?.format ?? "General"
-        : formats.formats.get(attributes(axisStyle)["data-style-name"] ?? "") ?? "General";
+      const numberFormat = attributes(child(valueAxis, "numFmt"));
+      const linked = odf ? axisProperties["link-data-style-to-source"] === "true" : ["1", "true"].includes(numberFormat.sourceLinked ?? "");
+      const explicitFormat = odf ? formats.formats.get(attributes(axisStyle)["data-style-name"] ?? "") : numberFormat.formatCode;
+      const reference = odf ? attributes(series)["values-cell-range-address"] : text(child(child(child(series, "val"), "numRef"), "f"));
+      const format = (linked ? cells(reference, odf, includeHidden).find(({ cell }) => cell?.format)?.cell?.format : undefined)
+        ?? explicitFormat ?? "General";
       for (let value = minimum; value <= maximum; value += spacing) {
         tick(); const at = vertical(value);
         page.drawLine({ x1: left, y1: at, x2: right, y2: at, stroke: { r: 0.8, g: 0.8, b: 0.8 }, strokeWidth: 0.4 });
-        const label = odf ? await formatting.format({ kind: "number", value: Number(value.toPrecision(8)) }, format, context, { dateSystem: book.dateSystem ?? "1900" })
-          : String(Number(value.toPrecision(8)));
+        const label = await formatting.format({ kind: "number", value: Number(value.toPrecision(8)) }, format, context, { dateSystem: book.dateSystem ?? "1900" });
         page.drawText(label, { x: left - measureStandard14TextWidth(label, "Helvetica", 8) - 5, y: at - 3, size: 8 });
       }
       page.drawLine({ x1: left, y1: bottom, x2: left, y2: top, strokeWidth: 0.5 });

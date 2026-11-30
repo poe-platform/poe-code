@@ -72,7 +72,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
   };
   const charts: { xml: ImportedValue; x: number; y: number; width: number; height: number; odf: boolean; document: ImportedValue; definitions?: ImportedValue | undefined }[] = [];
   for (const record of sheet.unsupportedRecords ?? []) {
-    if (record.source === "Gnumeric_OpenCalc:openoffice") for (const frame of descendants(odfObject(record.data)?.xml, "frame")) {
+    // Cell children are also retained inside whole-cell and print-range records.
+    if (record.source === "Gnumeric_OpenCalc:openoffice" && !["table", "table-cell"].includes(record.kind)) for (const frame of descendants(odfObject(record.data)?.xml, "frame")) {
       const href = attributes(child(frame, "object")).href;
       if (!href) continue;
       const path = decodeURIComponent(href.startsWith("./") ? href.slice(2) : href) + "/content.xml";
@@ -80,8 +81,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const document = odfObject(embedded?.data)?.xml;
       const chart = descendants(document, "chart").find(value => attributes(value).class);
       if (!chart) continue;
-      const a = attributes(frame);
-      charts.push({ xml: chart, x: length(a.x), y: length(a.y), width: length(a.width), height: length(a.height), odf: true, document: document!, definitions: odfObject(book.unsupportedRecords?.find(r => r.kind === "embedded-document" && odfObject(r.data)?.path === path.slice(0, -11) + "styles.xml")?.data)?.xml });
+      const a = attributes(frame), anchor = odfObject(record.data);
+      charts.push({ xml: chart, x: axis("column", Number(anchor?.column ?? 0)) + length(a.x), y: axis("row", Number(anchor?.row ?? 0)) + length(a.y), width: length(a.width), height: length(a.height), odf: true, document: document!, definitions: odfObject(book.unsupportedRecords?.find(r => r.kind === "embedded-document" && odfObject(r.data)?.path === path.slice(0, -11) + "styles.xml")?.data)?.xml });
     }
     if (record.kind === "wsDr") for (const anchor of children(record.data)) {
       const reference = descendants(anchor, "chart")[0];
@@ -105,13 +106,16 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const pie = odf ? attributes(xml).class === "chart:circle" : descendants(xml, "pieChart").length > 0;
     const line = odf && attributes(xml).class === "chart:line", bar = odf && attributes(xml).class === "chart:bar";
     const scatter = odf && attributes(xml).class === "chart:scatter";
-    const cartesian = line || bar || scatter;
+    const area = odf && attributes(xml).class === "chart:area";
+    const cartesian = line || bar || scatter || area;
     if (!(pie || cartesian) || !series) throw new Error("Unsupported Calc chart type");
     const styles = new Map([...descendants(definitions, "style"), ...descendants(sourceDocument, "style")].map(style => [attributes(style).name, style]));
     const gradients = new Map([...descendants(definitions, "gradient"), ...descendants(sourceDocument, "gradient")].map(value => [attributes(value).name, attributes(value)]));
     const hatches = new Map([...descendants(definitions, "hatch"), ...descendants(sourceDocument, "hatch")].map(value => [attributes(value).name, attributes(value)]));
     const plotNode = descendants(xml, odf ? "plot-area" : "plotArea")[0];
-    const includeHidden = attributes(child(styles.get(attributes(plotNode)["style-name"]), "chart-properties"))["include-hidden-cells"] === "true";
+    const plotProperties = attributes(child(styles.get(attributes(plotNode)["style-name"]), "chart-properties"));
+    const includeHidden = plotProperties["include-hidden-cells"] === "true";
+    if (area && plotProperties.percentage !== "true") throw new Error("Unsupported Calc area chart stacking");
     const data: { series: ImportedValue; numbers: number[]; domain: number[]; label: string }[] = [];
     for (const current of cartesian ? allSeries : [series]) {
       const numbers = (await values(odf ? attributes(current)["values-cell-range-address"] : text(descendants(child(current, "val"), "f")[0]), odf, includeHidden)).map(Number);
@@ -143,9 +147,9 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         throw new Error("Invalid Calc chart fill color");
       return { r: Number.parseInt(hex.slice(1, 3), 16) / 255, g: Number.parseInt(hex.slice(3, 5), 16) / 255, b: Number.parseInt(hex.slice(5, 7), 16) / 255 };
     }
-    function drawFill(x: number, y: number, width: number, height: number, paint: Record<string, string>, color: { r: number; g: number; b: number }) {
+    function drawFill(x: number, y: number, width: number, height: number, paint: Record<string, string>, color: { r: number; g: number; b: number }, polygon?: { x: number; y: number }[]) {
       if (paint.fill === "none") return;
-      if (paint.fill !== "gradient" && paint.fill !== "hatch" && paint.opacity === undefined) {
+      if (!polygon && paint.fill !== "gradient" && paint.fill !== "hatch" && paint.opacity === undefined) {
         page.drawRect({ x, y, width, height, fill: color });
         return;
       }
@@ -198,7 +202,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         }
         operation = `${paint["fill-hatch-solid"] === "true" ? operation : ""} ${x} ${y} ${width} ${height} re W n ${stroke.r} ${stroke.g} ${stroke.b} RG 0.5 w ${lines.join(" ")} S`;
       }
-      const existing = page.getRawContentStream(), drawing = new TextEncoder().encode(`\nq /${resourceName} gs ${operation} Q\n`);
+      const clip = polygon ? polygon.map((point, index) => `${point.x} ${point.y} ${index ? "l" : "m"}`).join(" ") + " h W n" : "";
+      const existing = page.getRawContentStream(), drawing = new TextEncoder().encode(`\nq ${clip} /${resourceName} gs ${operation} Q\n`);
       const content = new Uint8Array(existing.length + drawing.length);
       content.set(existing); content.set(drawing, existing.length);
       page.setRawContentStream(content);
@@ -288,6 +293,47 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           page.drawRect({ x: horizontal(item.domain[i]!) - markerWidth / 2, y: vertical(value) - markerHeight / 2,
             width: markerWidth, height: markerHeight, fill: colors[index]! });
         }
+      }
+    } else if (area) {
+      const region = attributes(child(plotNode, "coordinate-region"));
+      const left = length(region.x, plotX + 35), top = height - length(region.y, plotY + 8);
+      const right = left + length(region.width, plotWidth - 43), bottom = top - length(region.height, plotHeight - 38);
+      if (!(right > left && top > bottom)) throw new Error("Invalid Calc area plot region");
+      const count = Math.max(...data.map(item => item.numbers.length), 0);
+      const totals = Array<number>(count).fill(0), cumulative = Array<number>(count).fill(0);
+      for (const item of data) {
+        if (attributes(item.series).class && attributes(item.series).class !== "chart:area") throw new Error("Unsupported Calc chart type");
+        for (const [index, value] of item.numbers.entries()) {
+          tick();
+          if (value < 0) throw new Error("Unsupported negative Calc percentage area value");
+          totals[index]! += value;
+          if (!Number.isFinite(totals[index])) throw new Error("Invalid Calc area total");
+        }
+      }
+      const horizontal = (index: number) => left + (count > 1 ? index / (count - 1) : 0.5) * (right - left);
+      const vertical = (value: number, index: number) => bottom + (totals[index] ? value / totals[index]! : 0) * (top - bottom);
+      for (const [index, item] of data.entries()) {
+        const lower = cumulative.map((value, i) => ({ x: horizontal(i), y: vertical(value, i) }));
+        const upper = cumulative.map((value, i) => {
+          tick(); cumulative[i] = value + (item.numbers[i] ?? 0);
+          return { x: horizontal(i), y: vertical(cumulative[i]!, i) };
+        });
+        const polygon = [...upper, ...lower.reverse()];
+        let low = top, high = bottom;
+        for (const point of polygon) { tick(); low = Math.min(low, point.y); high = Math.max(high, point.y); }
+        if (high > low) drawFill(left, low, right - left, high - low, paints[index] ?? {}, colors[index]!, polygon);
+      }
+      for (let percent = 0; percent <= 100; percent += 20) {
+        tick(); const at = bottom + percent / 100 * (top - bottom), label = `${percent}%`;
+        page.drawLine({ x1: left, y1: at, x2: right, y2: at, stroke: { r: 0.5, g: 0.5, b: 0.5 }, strokeWidth: 0.4 });
+        page.drawText(label, { x: left - measureStandard14TextWidth(label, "Helvetica", 8) - 5, y: at - 3, size: 8 });
+      }
+      page.drawLine({ x1: left, y1: bottom, x2: left, y2: top, strokeWidth: 0.5 });
+      // A multi-level category range stores the leaf labels in its final row.
+      const categoryLabels = categories.slice(-count);
+      for (let index = 0; index < count; index++) {
+        tick(); const label = categoryLabels[index] || String(index + 1);
+        page.drawText(label, { x: horizontal(index) - measureStandard14TextWidth(label, "Helvetica", 8) / 2, y: bottom - 14, size: 8 });
       }
     } else if (cartesian) {
       const left = plotX + 35, bottom = height - plotY - plotHeight + 30;
@@ -386,9 +432,9 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
             paint, rgb(paint["fill-color"] ?? "#ffffff"));
         }
       }
-      for (const [index, color] of colors.entries()) {
-        const row = height - top - index * 12;
-        if (bar) drawFill(left, row - 5, 6, 6, paints[index] ?? {}, color);
+      for (const [index, color] of area ? [...colors.entries()].reverse() : colors.entries()) {
+        const row = height - top - (area ? colors.length - index - 1 : index) * 12;
+        if (bar || area) drawFill(left, row - 5, 6, 6, paints[index] ?? {}, color);
         else if (scatter) {
           const paint = paints[index]!;
           const properties = attributes(child(styles.get(attributes(data[index]!.series)["style-name"]), "chart-properties"));

@@ -222,7 +222,7 @@ export async function readJpegMetadataFromSource(source:ImageByteSource,signal:A
       marker === 0xdb ||
       marker === 0xda ||
       marker === 0xe0 ||
-      marker === 0xe2 || marker === 0xe1 ||
+      marker === 0xed || marker === 0xe2 || marker === 0xe1 ||
       marker === 0xc0 ||
       marker === 0xc1 ||
       marker === 0xc2
@@ -230,7 +230,7 @@ export async function readJpegMetadataFromSource(source:ImageByteSource,signal:A
       const payload = await payloadBytes(
         reader,
         position + 2,
-        Math.min(length - 2, marker === 0xe0 ? 12 : marker === 0xe2 || marker === 0xe1 || marker === 0xdb ? 65533 : 6 + 255 * 3)
+        Math.min(length - 2, marker === 0xe0 ? 12 : marker === 0xed || marker === 0xe2 || marker === 0xe1 || marker === 0xdb ? 65533 : 6 + 255 * 3)
       );
       if (applyJpegMetadata(state, marker, payload)) break;
     }
@@ -242,6 +242,7 @@ export async function readJpegMetadataFromSource(source:ImageByteSource,signal:A
   return {
     ...(state.properties === undefined ? {} : {properties: state.properties}),
     ...(state.icc === undefined ? {} : {icc: state.icc}),
+    ...(state.iptc === undefined ? {} : {iptc: state.iptc}),
     ...(state.exif === undefined ? {} : {exif: state.exif}),
     format: "jpeg",
     ...(state.jpegSamplingFactor === undefined ? {} : { jpegSamplingFactor: state.jpegSamplingFactor }),
@@ -587,6 +588,7 @@ export async function decodeJpegToStorage(
       hasAlpha: false,
       ...(meta.properties === undefined ? {} : {properties: meta.properties}),
       ...(meta.icc === undefined ? {} : {icc: meta.icc}),
+      ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
       ...(meta.exif === undefined ? {} : {exif: meta.exif}),
       ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
       ...(meta.isProgressive !== undefined ? { isProgressive: meta.isProgressive } : {})
@@ -710,6 +712,7 @@ export async function decodeJpegToStorage(
     hasAlpha: false,
     ...(meta.properties === undefined ? {} : {properties: meta.properties}),
     ...(meta.icc === undefined ? {} : {icc: meta.icc}),
+    ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
     ...(meta.exif === undefined ? {} : {exif: meta.exif}),
     ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
     ...(meta.isProgressive !== undefined ? { isProgressive: meta.isProgressive } : {})

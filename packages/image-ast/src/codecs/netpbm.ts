@@ -1,6 +1,7 @@
 import {NetpbmAscii} from "./netpbm-ascii.js";
 import { bmpProfileRange } from "./bmp-profile.js";
 import { decodePngImage } from "./png.js";
+import {normalizeTiffIptc} from "./iptc.js";
 import {tiffTextProperties,tiffPhotometricNames} from "./tiff-properties.js";
 import {decodeCcittFax} from "@poe-code/pdf-ast";
 import {tiffPageSteps} from "./tiff-pages.js";
@@ -659,17 +660,20 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
   const properties: Record<string,string> = {"tiff:endian": le ? "lsb" : "msb"};
   let jpegTables: Uint8Array | undefined;
   let icc: Uint8Array | undefined;
+  let iptc: Uint8Array | undefined;
   for (let i = 0; i < numEntries; i++) {
     const p = ifdOffset + (big ? 8 : 2) + i * (big ? 20 : 12);
     const tag = view.getUint16(p, le);
-    if (tag === 34675) {
+    if (tag === 34675 || tag === 33723) {
       const type = view.getUint16(p + 2, le);
-      if (type !== 1 && type !== 7) continue;
-      const length = big ? readTiffUint64(view, p + 4, le) : view.getUint32(p + 4, le);
+      if (type !== 1 && type !== 7 && !(tag === 33723 && type === 4)) continue;
+      const length = (big ? readTiffUint64(view, p + 4, le) : view.getUint32(p + 4, le)) * (type === 4 ? 4 : 1);
       if (length === 0 || length > 16 * 1024 * 1024) continue;
       const start = big ? (length <= 8 ? p + 12 : readTiffUint64(view, p + 12, le)) : (length <= 4 ? p + 8 : view.getUint32(p + 8, le));
       if (start > bytes.length - length) continue;
-      icc = new Uint8Array(bytes.subarray(start, start + length));
+      const profile = new Uint8Array(bytes.subarray(start, start + length));
+      if (tag === 33723) iptc = normalizeTiffIptc(profile, type);
+      else icc = profile;
       continue;
     }
     const vals = readTiffTagValues(view, p, le, big);
@@ -969,6 +973,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
     height,
     data: rgba,
     ...(icc === undefined ? {} : { icc }),
+    ...(iptc === undefined ? {} : { iptc }),
     ...(hueSamples ? { hueSamples } : {}),
     ...(evaluateSamples ? { evaluateSamples } : {}),
     ...(metaChannels.length ? { metaChannels } : {}),

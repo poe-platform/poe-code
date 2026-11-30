@@ -17,4 +17,4 @@ https://raw.githubusercontent.com/exiftool/exiftool/3d7a0538324e9b04aa8930201b00
 
 Source project license: Artistic License or GPL (same terms as Perl). SHA-256:
 `ba7bd9a71eb2bb5a93ceaf851d4616d5df24f4cff752183045b679dd7ce65bce`.
-Used to verify TIFF camera metadata, byte order, ICC, resolution, and pixels through PNG conversion.
+Used to verify TIFF camera metadata, byte order, ICC, resolution, and pixels through PNG conversion, and exact IPTC author, copyright and keyword retention in JPEG APP13.

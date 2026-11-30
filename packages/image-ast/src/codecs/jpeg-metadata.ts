@@ -1,9 +1,11 @@
+import { readJpegIptc } from "./iptc.js";
 import type { ImageMetadata } from "../ast.js";
 import { JpegTables } from "./jpeg-tables.js";
 import { parseExifBuffer } from "./exif.js";
 export interface JpegMetadataState {
   properties?: Record<string, string>;
   icc?: Uint8Array;
+  iptc?: Uint8Array;
   exif?: Uint8Array;
   iccParts?: Map<number, Uint8Array>;
   iccCount?: number;
@@ -25,6 +27,10 @@ export function applyJpegMetadata(
   marker: number,
   payload: Uint8Array
 ): boolean {
+  if (marker === 0xed) {
+    const iptc = readJpegIptc(payload);
+    if (iptc) state.iptc = iptc;
+  }
   if (marker === 0xfe) {
     state.properties ??= {};
     state.properties.comment = (state.properties.comment ?? "") + new TextDecoder().decode(payload);

@@ -1,3 +1,4 @@
+import { jpegIptcPayload } from "./iptc.js";
 import { jpegSourceHash } from "./jpeg-source.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { createJpegArithmeticEncoder } from "./jpeg-arithmetic.js";
@@ -130,6 +131,7 @@ export function readJpegMetadata(bytes: Uint8Array): ImageMetadata {
   return {
     ...(state.properties === undefined ? {} : {properties: state.properties}),
     ...(state.icc === undefined ? {} : {icc: state.icc}),
+    ...(state.iptc === undefined ? {} : {iptc: state.iptc}),
     ...(state.exif === undefined ? {} : {exif: state.exif}),
     format: "jpeg",
     ...(state.jpegSamplingFactor === undefined ? {} : { jpegSamplingFactor: state.jpegSamplingFactor }),
@@ -624,6 +626,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
       hasAlpha: false,
       ...(meta.properties === undefined ? {} : {properties: meta.properties}),
       ...(meta.icc === undefined ? {} : {icc: meta.icc}),
+      ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
       ...(meta.exif === undefined ? {} : {exif: meta.exif}),
       ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
       ...(meta.isProgressive !== undefined ? { isProgressive: meta.isProgressive } : {})
@@ -735,6 +738,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
     hasAlpha: false,
     ...(meta.properties === undefined ? {} : {properties: meta.properties}),
     ...(meta.icc === undefined ? {} : {icc: meta.icc}),
+    ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
     ...(meta.exif === undefined ? {} : {exif: meta.exif}),
     ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
     ...(meta.isProgressive !== undefined ? { isProgressive: meta.isProgressive } : {})
@@ -933,7 +937,7 @@ function scaleQuantTable(base: Uint8Array, quality: number): Uint8Array {
 }
 
 export function createJpegEncoder(
-  img: Pick<RgbaImage,"space"|"width"|"height"|"density"|"resolution"|"orientation"|"exif"|"icc"|"properties">,
+  img: Pick<RgbaImage,"space"|"width"|"height"|"density"|"resolution"|"orientation"|"exif"|"icc"|"iptc"|"properties">,
   options?: {
     readonly synthesizeExif?: boolean;
     readonly jpegProgressive?: boolean;
@@ -1035,6 +1039,8 @@ export function createJpegEncoder(
       writeSegment(0xe2, payload);
     }
   }
+
+  if (img.iptc?.length) writeSegment(0xed, jpegIptcPayload(img.iptc));
 
   // Optional APP1 Exif
   if (img.exif || (options?.synthesizeExif !== false && orientation !== undefined && orientation >= 1 && orientation <= 8)) {

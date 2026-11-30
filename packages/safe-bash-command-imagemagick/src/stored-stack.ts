@@ -47,7 +47,7 @@ export interface MagickFormatContext {
 }
 export type StoredMagickImage = StoredRgbaImage & MetaChannels & { [magickInput]?: MagickFormatContext; alphaBlend?: boolean | undefined; alphaSeparate?: boolean | undefined };
 interface DelayRegion { position: number; length: number }
-interface FrameRecord { image: Omit<StoredMagickImage, "delay" | "storedDelay" | "icc" | "gifApplications">; source?: MagickFormatContext; delays?: DelayRegion; icc?: DelayRegion; gifApplications?: Record<string, DelayRegion> }
+interface FrameRecord { image: Omit<StoredMagickImage, "delay" | "storedDelay" | "icc" | "iptc" | "gifApplications">; source?: MagickFormatContext; delays?: DelayRegion; profiles?: Partial<Record<"icc" | "iptc", DelayRegion>>; gifApplications?: Record<string, DelayRegion> }
 
 /** Immutable frame records and frame indices live in caller backing. */
 export class StoredImageStack {
@@ -55,13 +55,13 @@ export class StoredImageStack {
     private readonly frames: Map<number, StoredMagickImage>;
     private readonly records: WeakMap<StoredMagickImage, number>;
     private readonly delayRegions: WeakMap<object, DelayRegion>;
-    private readonly iccRegions: WeakMap<Uint8Array, DelayRegion>;
+    private readonly profileRegions: WeakMap<Uint8Array, DelayRegion>;
     length = 0;
     constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal, parent?: StoredImageStack) {
         this.frames = parent?.frames ?? new Map();
         this.records = parent?.records ?? new WeakMap();
         this.delayRegions = parent?.delayRegions ?? new WeakMap();
-        this.iccRegions = parent?.iccRegions ?? new WeakMap();
+        this.profileRegions = parent?.profileRegions ?? new WeakMap();
         this.indices = new IntegerTable(storage, 128);
     }
     private cache(position: number, image: StoredMagickImage): void {
@@ -72,7 +72,7 @@ export class StoredImageStack {
     private async retain(image: StoredMagickImage): Promise<number> {
         const known = this.records.get(image);
         if (known !== undefined) return known;
-        const { delay, storedDelay, icc, gifApplications, ...metadata } = image, source = storedDelay ?? delay;
+        const { delay, storedDelay, icc, iptc, gifApplications, ...metadata } = image, source = storedDelay ?? delay;
         let delays = source ? this.delayRegions.get(source) : undefined;
         if (source && !delays) {
             delays = { position: this.storage.allocate(source.length * 9), length: source.length };
@@ -87,14 +87,19 @@ export class StoredImageStack {
             }
             this.delayRegions.set(source, delays);
         }
-        let profile = icc ? this.iccRegions.get(icc) : undefined;
-        if (icc && !profile) {
-            profile = {position:this.storage.allocate(icc.length),length:icc.length};
-            for (let offset=0;offset<icc.length;offset+=4096) {
-                await yieldTurn(this.signal);
-                await this.storage.write(profile.position+offset,icc.subarray(offset,offset+4096));
+        const profiles: Partial<Record<"icc" | "iptc", DelayRegion>> = {};
+        for (const [name, bytes] of Object.entries({ icc, iptc })) {
+            if (!bytes) continue;
+            let region = this.profileRegions.get(bytes);
+            if (!region) {
+                region = { position: this.storage.allocate(bytes.length), length: bytes.length };
+                for (let offset = 0; offset < bytes.length; offset += 4096) {
+                    await yieldTurn(this.signal);
+                    await this.storage.write(region.position + offset, bytes.subarray(offset, offset + 4096));
+                }
+                this.profileRegions.set(bytes, region);
             }
-            this.iccRegions.set(icc,profile);
+            profiles[name as "icc" | "iptc"] = region;
         }
         const applications: Record<string, DelayRegion> = {};
         for (const [name, bytes] of Object.entries(gifApplications ?? {})) {
@@ -105,7 +110,7 @@ export class StoredImageStack {
             }
             applications[name] = region;
         }
-        const record: FrameRecord = { image: metadata, ...(gifApplications ? { gifApplications: applications } : {}), ...(profile ? {icc:profile} : {}), ...(image[magickInput] ? { source: image[magickInput] } : {}), ...(delays ? { delays } : {}) };
+        const record: FrameRecord = { image: metadata, ...(gifApplications ? { gifApplications: applications } : {}), profiles, ...(image[magickInput] ? { source: image[magickInput] } : {}), ...(delays ? { delays } : {}) };
         const text = JSON.stringify(record), encoder = new TextEncoder(), position = this.storage.allocate(8);
         let size = 0;
         for (let offset = 0; offset < text.length;) {
@@ -144,13 +149,13 @@ export class StoredImageStack {
             }
             Object.assign(image, { gifApplications });
         }
-        if (record.icc) {
-            const icc = new Uint8Array(record.icc.length);
-            for (let offset=0;offset<icc.length;offset+=4096) {
+        for (const [name, region] of Object.entries(record.profiles ?? {})) {
+            const bytes = new Uint8Array(region.length);
+            for (let offset = 0; offset < bytes.length; offset += 4096) {
                 await yieldTurn(this.signal);
-                icc.set(await this.storage.read(record.icc.position+offset,Math.min(4096,icc.length-offset)),offset);
+                bytes.set(await this.storage.read(region.position + offset, Math.min(4096, bytes.length - offset)), offset);
             }
-            Object.assign(image,{icc}); this.iccRegions.set(icc,record.icc);
+            Object.assign(image, { [name]: bytes }); this.profileRegions.set(bytes, region);
         }
         if (record.delays) {
             const region = record.delays, storage = this.storage, signal = this.signal;

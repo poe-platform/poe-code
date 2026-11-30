@@ -1,4 +1,5 @@
 import { odsPdf } from "./ods-pdf.js";
+import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
 import { createFormattingCapability, type FormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { xlsxDisplayText } from "./xlsx-dates.js";
 import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
@@ -83,7 +84,16 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
   const csv = starCalcCsvOptions(filterOptions);
   const engine = createEngine({ formats: [odsFormat, xlsxFormat, xlsFormat, csvFormat],
     codecs: target === "pdf" ? [odsPdf] : [],
-    ...(target === "pdf" ? { fonts: (await import("./calc-fonts.js")).calcFonts } : {}),
+    ...(target === "pdf" ? { fonts: (await import("./calc-fonts.js")).calcFonts,
+      formulas: { async recalculate(book, context) {
+        // Imported Calc caches use their source dialect and date epoch. Only
+        // calculate missing results; even supported functions can differ.
+        return recalculateWorkbook({ ...book, sheets: book.sheets.map(sheet => ({ ...sheet,
+          cells: sheet.cells.map(cell => cell.cachedResult
+            ? { ...cell, formulaDirty: false } : cell)
+        })) }, context, { force: false, queueVolatile: false });
+      } }
+    } : {}),
     ...(workingFiles ? { workingFiles } : {}),
     ...(target === "csv" ? { formatting: csv.saveAsShown ? displayedCsvFormatting : standardCsvFormatting } : {}) });
   const operation = { signal };

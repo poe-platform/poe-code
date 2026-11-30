@@ -1110,7 +1110,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     const differentialNode = metadataNode(differentialRecord?.data, charge);
     if (differentialNode && (differentialNode.name !== "dxfs" || Object.keys(differentialNode.attributes).some(key => key !== "count") || differentialNode.children.some(node => node.name !== "dxf")))
       throw new SsconvertError("unsupported-feature", "Unsupported XLSX differential style table");
-    const styles = createXlsxStyles(xml, edition, namespace, charge, differentialNode?.children, metadataNode(book.view?.xlsxNormalStyle, charge));
+    const styles = createXlsxStyles(xml, edition, namespace, charge, differentialNode?.children, metadataNode(book.view?.xlsxNormalStyle ?? book.view?.defaultStyle, charge));
     const zip = createZipCodec(); const bounds = { ...zipLimits(context), maxArchiveBytes: context.limits.outputBytes,
       maxEntryBytes: context.limits.outputBytes, maxTotalBytes: context.limits.outputBytes, maxTextBytes: context.limits.outputBytes };
     if (closed) throw new SsconvertError("invalid-request", "XLSX writer is closed");

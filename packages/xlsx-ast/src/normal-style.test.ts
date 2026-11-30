@@ -21,7 +21,8 @@ for (const edition of ["2006", "2008"] as const) it(`preserves the named Normal 
   const entry = await zip.makeZipEntry("xl/styles.xml", new TextEncoder().encode(source), { modified: new Date("2000-01-01Z"), mode: 0o644, directory: false, symlink: false, compression: "store" }, limits, context.signal);
   let bytes = await zip.writeZipArchive({ ...archive, entries: archive.entries.map(old => old.name === entry.name ? entry : old) }, limits, context.signal);
   for (let pass = 0; pass < 2; pass++) {
-    bytes = await createXlsxWriter(edition)(await readXlsx(bytes, context), [], context);
+    const imported = await readXlsx(bytes, context);
+    bytes = await createXlsxWriter(edition)({ ...imported, view: { ...imported.view, defaultStyle: { name: "Style", attributes: {}, children: [{ name: "Font", attributes: { Unit: "14" }, children: [], text: "Times New Roman" }], text: "" } } }, [], context);
     const root = await styles(bytes);
     const normal = root.children.find(n => n.localName === "cellStyleXfs")!.children[0]!;
     const fontId = Number(normal.attributes.find(a => a.localName === "fontId")!.value);
@@ -40,4 +41,13 @@ it("uses deterministic Sans 10 Normal for newly authored workbooks", async () =>
   const font = root.children.find(n => n.localName === "fonts")!.children[0]!;
   expect(font.children.find(n => n.localName === "name")!.attributes[0]!.value).toBe("Sans");
   expect(font.children.find(n => n.localName === "sz")!.attributes[0]!.value).toBe("10");
+});
+
+for (const edition of ["2006", "2008"] as const) for (const name of ["Arial", "Times New Roman"]) it(`uses the imported default font (${edition}, ${name})`, async () => {
+  const defaultStyle = { name: "Style", attributes: {}, children: [{ name: "Font", attributes: { Unit: "12" }, children: [], text: name }], text: "" };
+  const bytes = await createXlsxWriter(edition)({ view: { defaultStyle }, sheets: [{ id: "s", name: "Data", cells: [] }] }, [], context);
+  const root = await styles(bytes);
+  const font = root.children.find(n => n.localName === "fonts")!.children[0]!;
+  expect(font.children.find(n => n.localName === "name")!.attributes[0]!.value).toBe(name);
+  expect(font.children.find(n => n.localName === "sz")!.attributes[0]!.value).toBe("12");
 });

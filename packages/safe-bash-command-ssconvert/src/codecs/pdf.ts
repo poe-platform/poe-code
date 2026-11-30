@@ -971,6 +971,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         for (const {cell, merge, width, height, style, x, y} of paintedCells) {
           tick();
           const formula = showFormulas ? printedFormulaText.get(cell) ?? cell.formula : undefined;
+          if (!formula && cell.value.kind === "blank") continue;
           // gnm_cell_is_zero includes booleans and a strict 64-epsilon numeric tolerance.
           if (!formula && hideZero && (cell.value.kind === "number" ? Math.abs(cell.value.value) < 64 * Number.EPSILON :
             cell.value.kind === "boolean" && !cell.value.value)) continue;

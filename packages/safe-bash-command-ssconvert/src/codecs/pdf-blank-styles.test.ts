@@ -87,3 +87,27 @@ it("keeps the earlier bottom edge when the next cell requests a thicker top edge
     expect(lines.mock.calls[0]![0]).toMatchObject({thickness:1,color:{red:1,green:0,blue:0}});
   } finally {lines.mockRestore();}
 });
+it.each(["@", "0.00", "dd-mm-yy"])("leaves allocated %s blanks empty while retaining their paint and real zeroes", async format => {
+  const styles = region(`Format="${format}" Shade="1" Back="FFFF:0:0"`, 1, 1)
+    .replace('/></g:StyleRegion>', '><g:StyleBorder><g:Bottom Style="1" Color="0:0:FFFF"/></g:StyleBorder></g:Style></g:StyleRegion>');
+  const absent = await fixture(styles);
+  const sheet = absent.sheets[0]!;
+  const allocated = await fixture(styles, "", '<g:Cell Row="0" Col="0" ValueType="60">start</g:Cell><g:Cell Row="1" Col="1" ValueType="10"/><g:Cell Row="3" Col="3" ValueType="60">end</g:Cell>');
+  const rectangles = vi.spyOn(PDFPage.prototype, "drawRectangle"), lines = vi.spyOn(PDFPage.prototype, "drawLine");
+  try {
+    const baseline = await pdfText(await writePdf(absent, [], context));
+    const backgrounds = [...rectangles.mock.calls], borders = [...lines.mock.calls];
+    rectangles.mockClear(); lines.mockClear();
+    const result = await pdfText(await writePdf(allocated, [], context));
+    expect(result.runs).toEqual(baseline.runs);
+    expect(rectangles.mock.calls).toEqual(backgrounds);
+    expect(lines.mock.calls).toEqual(borders);
+    expect(backgrounds).toHaveLength(1);
+    expect(borders).toHaveLength(1);
+    const zero = {...absent, sheets: [{...sheet, cells: [...sheet.cells,
+      {row: 1, column: 1, value: {kind: "number" as const, value: 0}, format}]}]};
+    const printed = await pdfText(await writePdf(zero, [], context));
+    expect(printed.runs.map(run => run.text)).toContain(await context.formatting!.format(
+      {kind: "number", value: 0}, format, context, {dateSystem: "1900", unicodeMinus: true}));
+  } finally {rectangles.mockRestore(); lines.mockRestore();}
+});

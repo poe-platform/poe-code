@@ -268,7 +268,9 @@ and keeps ownership of the index.
 
 `streamHtmlPageText(document, page, index, storage, options)` streams styled HTML
 or XML text from an index created with `retainFontNames: true` and
-`preserveSpaces: true` to retain literal space runs. XML font IDs use
+`preserveSpaces: true` to retain literal space runs. Font, size and colour changes
+produce separate text runs with their own geometry, including changes inside a
+word. Word text and spacing remain intact. XML font IDs use
 caller storage; an optional `images` iterator runs between font definitions and
 text. The caller owns the document and index throughout consumption.
 

@@ -365,3 +365,13 @@ PDFium or Poppler profile.
 from Mozilla PDF.js revision `9e2f31c8438ce32e38c4ef686c4698778315e708`
 (Apache-2.0), SHA-256 `e51c73c89e82e0f715a6404d783809d2c459bd75cc1885c5b1974955a78ad1bf`.
 It covers four UniJIS-UTF16-V columns with differing default horizontal widths.
+
+## Mixed-font table of contents
+
+`pdfjs-basicapi.pdf` is the unmodified Mozilla PDF.js `basicapi.pdf` fixture at
+revision `9e2f31c8438ce32e38c4ef686c4698778315e708` (Apache-2.0):
+https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/basicapi.pdf
+
+SHA256: `925853d98d67d5dae7473c635f932958e1695ce1029d23b2ecd2531cb65f1f14`.
+The TCPDF document covers DejaVuSans headings followed by Courier dotted leaders,
+internal page links and nested outlines in HTML/XML extraction.

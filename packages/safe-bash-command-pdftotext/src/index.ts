@@ -1,3 +1,4 @@
+import { htmlTextRuns } from "./html-style-runs.js";
 import { htmlCreationDate } from "./html-metadata.js";
 import { textPageGeometry } from "./text-geometry.js";
 import { htmlNavigation } from "./complex-html.js";
@@ -1021,16 +1022,15 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             for (const block of extracted.blocks) {
                 if (++cooperativeWork % 64 === 0)
                     yield;
-                for (const line of block.lines) {
+                for (const line of block.lines) for (const run of htmlTextRuns(line)) {
                     if (++cooperativeWork % 64 === 0)
                         yield;
-                    const [x0, y0, x1, y1] = line.bbox;
+                    const [x0, y0, x1, y1] = run.bbox;
                     const top = noRoundCoord ? ((height - y1) * zoom).toFixed(6) : Math.max(0, Math.round((height - y1) * zoom));
                     const left = noRoundCoord ? (x0 * zoom).toFixed(6) : Math.max(0, Math.round(x0 * zoom));
                     const w = noRoundCoord ? ((x1 - x0) * zoom).toFixed(6) : Math.max(1, Math.round((x1 - x0) * zoom));
                     const h = noRoundCoord ? ((y1 - y0) * zoom).toFixed(6) : Math.max(1, Math.round((y1 - y0) * zoom));
-                    const firstWord = line.words[0];
-                    const rawFontName = firstWord?.fontName ?? firstWord?.glyphs[0]?.fontName ?? "Helvetica";
+                    const rawFontName = run.fontName;
                     const fullFamily = fontKeyToBaseFont.get(rawFontName) ?? rawFontName;
                     let family = fullFamily;
                     if (!parsed.fontFullName) {
@@ -1039,19 +1039,20 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                             if (position >= 0) { family = family.slice(0, position); break; }
                         }
                     }
-                    const rawFontSize = firstWord?.fontSize ?? firstWord?.glyphs[0]?.fontSize ?? 12;
+                    const rawFontSize = run.fontSize;
                     const scaledSize = Math.max(1, Math.round(rawFontSize * zoom));
-                    const specKey = `${fullFamily}:${scaledSize}`;
+                    const color = "#" + [run.color.r, run.color.g, run.color.b].map(value => Math.max(0, Math.min(255, Math.round(value * 255))).toString(16).padStart(2, "0")).join("");
+                    const specKey = `${fullFamily}:${scaledSize}${color}`;
                     let specId = fontSpecIdByKey.get(specKey);
                     if (specId === undefined) {
                         specId = fontSpecIdByKey.size;
                         fontSpecIdByKey.set(specKey, specId);
-                        fontSpecLines.push(`    <fontspec id="${specId}" size="${scaledSize}" family="${escapeHtmlXml(family)}" color="#000000"/>`);
+                        fontSpecLines.push(`    <fontspec id="${specId}" size="${scaledSize}" family="${escapeHtmlXml(family)}" color="${color}"/>`);
                     }
                     const matchingLink = annots.find(a => a.uri &&
                         Math.min(x1, Math.max(a.rect[0], a.rect[2])) > Math.max(x0, Math.min(a.rect[0], a.rect[2])) &&
                         Math.min(y1, Math.max(a.rect[1], a.rect[3])) > Math.max(y0, Math.min(a.rect[1], a.rect[3])));
-                    let styledText = escapeHtmlXml(line.text);
+                    let styledText = escapeHtmlXml(run.text);
                     const lowerFam = fullFamily.toLowerCase();
                     if (lowerFam.includes("italic") || lowerFam.includes("oblique")) {
                         styledText = `<i>${styledText}</i>`;
@@ -1133,56 +1134,64 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 if (++cooperativeWork % 64 === 0)
                     yield;
                 for (const line of block.lines) {
-                    if (++cooperativeWork % 64 === 0)
-                        yield;
-                    const [x0, y0, x1, y1] = line.bbox;
-                    const top = Math.max(0, Math.round((height - y1) * zoom));
-                    const left = Math.max(0, Math.round(x0 * zoom));
-                    const matchingLink = annots.find(a => a.uri &&
-                        Math.min(x1, Math.max(a.rect[0], a.rect[2])) > Math.max(x0, Math.min(a.rect[0], a.rect[2])) &&
-                        Math.min(y1, Math.max(a.rect[1], a.rect[3])) > Math.max(y0, Math.min(a.rect[1], a.rect[3])));
-                    const firstWord = line.words[0];
-                    const rawFontName = firstWord?.fontName ?? firstWord?.glyphs[0]?.fontName ?? "Helvetica";
-                    const cleanFontKey = rawFontName.startsWith("/") ? rawFontName.slice(1) : rawFontName;
-                    const resDict = page.getResourcesDict();
-                    const fontSubDict = resDict ? doc.cos.resolveDict(dictGet(resDict, "Font")) : undefined;
-                    const fDict = fontSubDict ? doc.cos.resolveDict(dictGet(fontSubDict, cleanFontKey)) : undefined;
-                    const bfNode = fDict ? doc.cos.resolve(dictGet(fDict, "BaseFont") ?? dictGet(fDict, "Name")) : undefined;
-                    const family = bfNode?.kind === "name"
-                        ? bfNode.decoded
-                        : bfNode?.kind === "string"
-                            ? decodePdfString(bfNode)
-                            : cleanFontKey;
-                    const lowerFont = family.toLowerCase();
-                    let styledHtmlText = escapeHtmlXml(line.text).replaceAll("  ", " &#160;");
-                    if (lowerFont.includes("italic") || lowerFont.includes("oblique")) {
-                        styledHtmlText = `<i>${styledHtmlText}</i>`;
-                    }
-                    if (lowerFont.includes("bold")) {
-                        styledHtmlText = `<b>${styledHtmlText}</b>`;
-                    }
-                    const innerText = matchingLink?.uri
-                        ? `<a href="${escapeHtmlXml(matchingLink.uri)}">${styledHtmlText}</a>`
-                        : styledHtmlText;
-                    if (!parsed.singleDocument) lines.push(`${innerText}<br/>`);
-                    else {
-                        const size = Math.max(1, Math.round((firstWord?.fontSize ?? firstWord?.glyphs[0]?.fontSize ?? 12) * zoom));
-                        const rgb = firstWord?.glyphs[0]?.color;
-                        const color = "#" + [rgb?.r ?? 0, rgb?.g ?? 0, rgb?.b ?? 0].map(value => Math.max(0, Math.min(255, Math.round(value * 255))).toString(16).padStart(2, "0")).join("");
-                        const key = `${family}:${size}${color}`;
-                        let id = fontStyles.get(key);
-                        if (id === undefined) {
-                            id = fontStyles.size; fontStyles.set(key, id);
-                            let cssFamily = family;
-                            if (!parsed.fontFullName) for (const suffix of ["-Regular", "-Bold", "-BoldOblique", "-BoldItalic", "-Oblique", "-Italic", "-Roman"]) {
-                                const position = cssFamily.lastIndexOf(suffix);
-                                if (position >= 0) { cssFamily = cssFamily.slice(0, position); break; }
-                            }
-                            cssFamily = cssFamily.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\a ").replaceAll("\r", "\\d ").replaceAll("\f", "\\c ").replaceAll("<", "\\3c ");
-                            fontRules.push(`.ft${p - 1}${id}{font-size:${size}px;font-family:"${cssFamily}";color:${color};}`);
+                    let flowingText = "", previousSpace = false;
+                    for (const run of htmlTextRuns(line)) {
+                        if (++cooperativeWork % 64 === 0)
+                            yield;
+                        const [x0, y0, x1, y1] = run.bbox;
+                        const top = Math.max(0, Math.round((height - y1) * zoom));
+                        const left = Math.max(0, Math.round(x0 * zoom));
+                        const matchingLink = annots.find(a => a.uri &&
+                            Math.min(x1, Math.max(a.rect[0], a.rect[2])) > Math.max(x0, Math.min(a.rect[0], a.rect[2])) &&
+                            Math.min(y1, Math.max(a.rect[1], a.rect[3])) > Math.max(y0, Math.min(a.rect[1], a.rect[3])));
+                        const rawFontName = run.fontName;
+                        const cleanFontKey = rawFontName.startsWith("/") ? rawFontName.slice(1) : rawFontName;
+                        const resDict = page.getResourcesDict();
+                        const fontSubDict = resDict ? doc.cos.resolveDict(dictGet(resDict, "Font")) : undefined;
+                        const fDict = fontSubDict ? doc.cos.resolveDict(dictGet(fontSubDict, cleanFontKey)) : undefined;
+                        const bfNode = fDict ? doc.cos.resolve(dictGet(fDict, "BaseFont") ?? dictGet(fDict, "Name")) : undefined;
+                        const family = bfNode?.kind === "name"
+                            ? bfNode.decoded
+                            : bfNode?.kind === "string"
+                                ? decodePdfString(bfNode)
+                                : cleanFontKey;
+                        const lowerFont = family.toLowerCase();
+                        const separator = run.spaceBefore ? (previousSpace ? "&#160;" : " ") : "";
+                        if (run.spaceBefore) previousSpace = true;
+                        let styledHtmlText = escapeHtmlXml(run.text);
+                        if (!parsed.singleDocument && previousSpace && styledHtmlText.startsWith(" ")) styledHtmlText = "&#160;" + styledHtmlText.slice(1);
+                        styledHtmlText = styledHtmlText.replaceAll("  ", " &#160;");
+                        if (styledHtmlText) previousSpace = styledHtmlText.endsWith(" ");
+                        if (lowerFont.includes("italic") || lowerFont.includes("oblique")) {
+                            styledHtmlText = `<i>${styledHtmlText}</i>`;
                         }
-                        lines.push(`  <p style="position:absolute;top:${top}px;left:${left}px;white-space:nowrap;margin:0;" class="ft${p - 1}${id}">${innerText}</p>`);
+                        if (lowerFont.includes("bold")) {
+                            styledHtmlText = `<b>${styledHtmlText}</b>`;
+                        }
+                        const innerText = matchingLink?.uri
+                            ? `<a href="${escapeHtmlXml(matchingLink.uri)}">${styledHtmlText}</a>`
+                            : styledHtmlText;
+                        if (!parsed.singleDocument) flowingText += separator + innerText;
+                        else {
+                            const size = Math.max(1, Math.round(run.fontSize * zoom));
+                            const rgb = run.color;
+                            const color = "#" + [rgb?.r ?? 0, rgb?.g ?? 0, rgb?.b ?? 0].map(value => Math.max(0, Math.min(255, Math.round(value * 255))).toString(16).padStart(2, "0")).join("");
+                            const key = `${family}:${size}${color}`;
+                            let id = fontStyles.get(key);
+                            if (id === undefined) {
+                                id = fontStyles.size; fontStyles.set(key, id);
+                                let cssFamily = family;
+                                if (!parsed.fontFullName) for (const suffix of ["-Regular", "-Bold", "-BoldOblique", "-BoldItalic", "-Oblique", "-Italic", "-Roman"]) {
+                                    const position = cssFamily.lastIndexOf(suffix);
+                                    if (position >= 0) { cssFamily = cssFamily.slice(0, position); break; }
+                                }
+                                cssFamily = cssFamily.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\a ").replaceAll("\r", "\\d ").replaceAll("\f", "\\c ").replaceAll("<", "\\3c ");
+                                fontRules.push(`.ft${p - 1}${id}{font-size:${size}px;font-family:"${cssFamily}";color:${color};}`);
+                            }
+                            lines.push(`  <p style="position:absolute;top:${top}px;left:${left}px;white-space:nowrap;margin:0;" class="ft${p - 1}${id}">${innerText}</p>`);
+                        }
                     }
+                    if (!parsed.singleDocument) lines.push(`${flowingText}<br/>`);
                 }
             }
             if (parsed.singleDocument) lines.splice(stylePosition, 0, '<style type="text/css">', 'p {margin: 0; padding: 0;}', ...fontRules, '</style>');

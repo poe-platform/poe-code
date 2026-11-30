@@ -19,7 +19,7 @@ export interface PdfRawTextIndexOptions extends Pick<ExtractTextOptions, "discar
   readonly maxStorageBytes?: number;
   /** Page geometry for grouping a spanning title with the text below it. */
   readonly pageWidth?: number;
-  /** Retain first-glyph font names and colours on each word for styled extraction. */
+  /** Retain font names, colours and style runs within each word for styled extraction. */
   readonly retainFontNames?:boolean;
   /** Fixed scratch: 81920 bytes for string inputs, 131072 when decoding stored
    * replacements, 327680 for geometric order, 409600 for logical column order (three caches and normalization). Caller-owned glyph strings are not included. */
@@ -30,6 +30,8 @@ export interface PdfRawTextIndexOptions extends Pick<ExtractTextOptions, "discar
   readonly signal?: AbortSignal;
 }
 export interface PdfStoredTextWord {
+  /** Style runs preserve word text without inserting spaces at font changes. */
+  runs?(): AsyncGenerator<PdfStoredTextWord, void, void>;
   fontName?():AsyncGenerator<string,void,void>;
   readonly bbox: PdfRect;
   readonly fontSize: number;
@@ -118,13 +120,34 @@ export class PdfRawTextIndex {
     type Line = { type3Size: number | undefined; baseline: number; firstWord: number; lastWord: number; count: number; bbox?: Box; fontSize: number; prefix: string; prefixStarted: boolean };
     type Block = { kind: number; firstLine: number; count: number; bbox: Box };
     let line: Line | undefined, block: Block | undefined, previousLine: { bbox: Box; baseline: number; fontSize: number } | undefined;
-    let word: { position: number; start: number; units: number; bbox: Box; fontSize: number; fontPosition:number; fontUnits:number; color: PdfRgbColor } | undefined;
+    let word: { position: number; start: number; units: number; bbox: Box; fontSize: number; fontPosition:number; fontUnits:number; color: PdfRgbColor; firstRun: number; lastRun: number; runCount: number } | undefined;
+    let run: { start: number; units: number; bbox: Box; fontSize: number; fontPosition: number; fontUnits: number; color: PdfRgbColor } | undefined;
     let previousGlyph: PdfTextGeometry | undefined;
     let lineReference: PdfTextGeometry | undefined, lastGlyph: PdfTextGeometry | undefined;
     let wordCount = 0, lineCount = 0, lastLine = 0, lastBlock = 0, work = 0;
+    const flushRun = async () => {
+      if (!run || !word) return;
+      const position = this.allocate(104);
+      await this.writeRecord(position, [0, run.start, run.units, ...run.bbox, run.fontSize, run.fontPosition, run.fontUnits, run.color.r, run.color.g, run.color.b]);
+      await this.link(word.lastRun, position); word.firstRun ||= position; word.lastRun = position; word.runCount++;
+      run = undefined;
+    };
+    const sameFont = async (glyph: PdfRawTextGlyph) => {
+      if (!run || run.fontSize !== glyph.fontSize || run.color.r !== glyph.color.r || run.color.g !== glyph.color.g || run.color.b !== glyph.color.b) return false;
+      let units = 0;
+      for await (const part of glyphFontName(glyph, this.signal)) {
+        if (units + part.length > run.fontUnits) return false;
+        const bytes = await this.backing.read(run.fontPosition + units * 2, part.length * 2);
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        for (let i = 0; i < part.length; i++) if (view.getUint16(i * 2) !== part.charCodeAt(i)) return false;
+        units += part.length;
+      }
+      return units === run.fontUnits;
+    };
     const flushWord = async () => {
       if (!word || !line) return;
-      await this.writeRecord(word.position, [0, word.start, word.units, ...word.bbox, word.fontSize,...(this.options.retainFontNames?[word.fontPosition,word.fontUnits,word.color.r,word.color.g,word.color.b]:[])]);
+      await flushRun();
+      await this.writeRecord(word.position, [0, this.options.retainFontNames ? word.firstRun : word.start, this.options.retainFontNames ? word.runCount : word.units, ...word.bbox, word.fontSize,...(this.options.retainFontNames?[word.fontPosition,word.fontUnits,word.color.r,word.color.g,word.color.b]:[])]);
       await this.link(line.lastWord, word.position); line.firstWord ||= word.position; line.lastWord = word.position;
       if (!line.count++) line.fontSize = word.fontSize;
       line.bbox = line.bbox ? mergeBBox(line.bbox, word.bbox) : word.bbox; word = undefined; previousGlyph = undefined;
@@ -174,14 +197,22 @@ export class PdfRawTextIndex {
         };
         if (!word) {
           if (wordCount >= maximum(this.options.maxWords)) throw new PdfError("E_LIMIT", "PDF text word limit exceeded");
-          let fontPosition=0,fontUnits=0;
-          if(this.options.retainFontNames){fontPosition=this.allocate(0);for await(const part of glyphFontName(glyph,this.signal)){await this.appendText(part);fontUnits+=part.length;}}
-          const recordBytes=this.options.retainFontNames?104:64,position = this.allocate(recordBytes); word = { position, start: position + recordBytes, units: 0, bbox: [...glyph.bbox], fontSize: glyph.fontSize,fontPosition,fontUnits,color:{...glyph.color} }; wordCount++;
+          const recordBytes=this.options.retainFontNames?104:64,position = this.allocate(recordBytes); word = { position, start: position + recordBytes, units: 0, bbox: [...glyph.bbox], fontSize: glyph.fontSize,fontPosition:0,fontUnits:0,color:{...glyph.color},firstRun:0,lastRun:0,runCount:0 }; wordCount++;
           if (line.count) observe(" ");
+        }
+        if (this.options.retainFontNames) {
+          if (run && !await sameFont(glyph)) await flushRun();
+          if (!run) {
+            const fontPosition = this.allocate(0); let fontUnits = 0;
+            for await (const part of glyphFontName(glyph, this.signal)) { await this.appendText(part); fontUnits += part.length; }
+            run = { start: this.allocate(0), units: 0, bbox: [...glyph.bbox], fontSize: glyph.fontSize, fontPosition, fontUnits, color: {...glyph.color} };
+            if (!word.runCount) { word.fontPosition = fontPosition; word.fontUnits = fontUnits; }
+          }
+          run.bbox = mergeBBox(run.bbox, glyph.bbox);
         }
         let lookahead = next;
         while (!part.done) {
-          observe(part.value); await this.appendText(part.value); word.units += part.value.length;
+          observe(part.value); await this.appendText(part.value); word.units += part.value.length; if (run) run.units += part.value.length;
           part = lookahead ?? await text.next(); lookahead = undefined;
         }
         word.bbox = mergeBBox(word.bbox, glyph.bbox);
@@ -240,8 +271,19 @@ export class PdfRawTextIndex {
     }
     if (high) yield high;
   }
+  private async *wordText(word: readonly number[]): AsyncGenerator<string, void, void> {
+    if (this.options.retainFontNames) {
+      for await (const run of this.records(word[1]!, word[2]!, 104)) yield* this.text(run[1]!, run[2]!);
+    } else yield* this.text(word[1]!, word[2]!);
+  }
+  private async *runs(position: number, count: number): AsyncGenerator<PdfStoredTextWord, void, void> {
+    for await (const run of this.records(position, count, 104)) yield {
+      fontName: () => this.text(run[8]!, run[9]!), color: {r:run[10]!,g:run[11]!,b:run[12]!},
+      bbox: bounds(run), fontSize: run[7]!, text: () => this.text(run[1]!, run[2]!)
+    };
+  }
   private async *words(position: number, count: number): AsyncGenerator<PdfStoredTextWord, void, void> {
-    for await (const word of this.records(position, count,this.options.retainFontNames?104:64)) yield {...(this.options.retainFontNames?{fontName:()=>this.text(word[8]!,word[9]!),color:{r:word[10]!,g:word[11]!,b:word[12]!}}:{}), bbox: bounds(word), fontSize: word[7]!, text: () => this.text(word[1]!, word[2]!) };
+    for await (const word of this.records(position, count,this.options.retainFontNames?104:64)) yield {...(this.options.retainFontNames?{fontName:()=>this.text(word[8]!,word[9]!),color:{r:word[10]!,g:word[11]!,b:word[12]!},runs:()=>this.runs(word[1]!,word[2]!)}:{}), bbox: bounds(word), fontSize: word[7]!, text: () => this.wordText(word) };
   }
   private async *lines(position: number, count: number): AsyncGenerator<PdfStoredTextLine, void, void> {
     for await (const line of this.records(position, count)) yield { bbox: bounds(line), baselineY: line[7]!, words: () => this.words(line[1]!, line[2]!) };
@@ -275,7 +317,7 @@ export class PdfRawTextIndex {
     this.assertOpen();
     if(maximum(this.options.maxWorkingBytes)<409600)throw new PdfError("E_LIMIT","PDF layout working byte limit exceeded");
     const crop=options.crop,{backing,storage,firstBlock,blockCount}=this;
-    const assertOpen=this.assertOpen.bind(this),records=this.records.bind(this),allocate=this.allocate.bind(this),writeRecord=this.writeRecord.bind(this),text=this.text.bind(this);
+    const assertOpen=this.assertOpen.bind(this),records=this.records.bind(this),allocate=this.allocate.bind(this),writeRecord=this.writeRecord.bind(this),wordText=this.wordText.bind(this);
     const selected=(box:PdfRect)=>!crop||((box[0]+box[2])/2>=crop[0]&&(box[0]+box[2])/2<=crop[2]&&(box[1]+box[3])/2>=crop[1]&&(box[1]+box[3])/2<=crop[3]);
     const read=async(position:number)=>{assertOpen();const bytes=await backing.read(position,64),view=new DataView(bytes.buffer,bytes.byteOffset,64);return Array.from({length:8},(_,i)=>view.getFloat64(i*8));};
     async function* positions(position:number,count:number){for(let i=0;i<count;i++){assertOpen();if(i&&i%64===0)await new Promise<void>(resolve=>setTimeout(resolve,0));yield position;position=(await read(position))[0]!;}}
@@ -345,8 +387,8 @@ export class PdfRawTextIndex {
           let wordsFailed=false;
           try{
             async function* content(){let length=0;
-              if(wordOrder){for await(const position of wordOrder.values()){const word=await read(position),spaces=Math.min(80,Math.max(length>0?1:0,Math.round(word[3]!/pitch)-length));if(spaces){length+=spaces;yield " ".repeat(spaces);}for await(const part of text(word[1]!,word[2]!)){length+=part.length;yield part;}}}
-              else for await(const position of row.values()){const line=await read(position),bytes=await backing.read(position+72,8),column=new DataView(bytes.buffer,bytes.byteOffset,8).getFloat64(0),spaces=Math.min(40,Math.max(length>0?1:0,column-length));if(spaces){length+=spaces;yield " ".repeat(spaces);}let seen=false;for await(const word of records(line[1]!,line[2]!)){if(!selected(bounds(word)))continue;if(seen){length++;yield " ";}seen=true;for await(const part of text(word[1]!,word[2]!)){length+=part.length;yield part;}}}
+              if(wordOrder){for await(const position of wordOrder.values()){const word=await read(position),spaces=Math.min(80,Math.max(length>0?1:0,Math.round(word[3]!/pitch)-length));if(spaces){length+=spaces;yield " ".repeat(spaces);}for await(const part of wordText(word)){length+=part.length;yield part;}}}
+              else for await(const position of row.values()){const line=await read(position),bytes=await backing.read(position+72,8),column=new DataView(bytes.buffer,bytes.byteOffset,8).getFloat64(0),spaces=Math.min(40,Math.max(length>0?1:0,column-length));if(spaces){length+=spaces;yield " ".repeat(spaces);}let seen=false;for await(const word of records(line[1]!,line[2]!)){if(!selected(bounds(word)))continue;if(seen){length++;yield " ";}seen=true;for await(const part of wordText(word)){length+=part.length;yield part;}}}
             }
             let length=0,end=0;for await(const part of content()){const kept=part.trimEnd().length;if(kept)end=length+kept;length+=part.length;}
             let emitted=0;for await(const part of content()){assertOpen();const count=Math.min(part.length,end-emitted);if(count>0)yield part.slice(0,count);emitted+=count;if(emitted>=end)break;}

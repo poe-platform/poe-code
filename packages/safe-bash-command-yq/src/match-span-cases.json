@@ -1,0 +1,134 @@
+[
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "match(\"a\")"
+    ],
+    "input": "é😀a\n",
+    "stdout": "{\"string\":\"a\",\"offset\":6,\"length\":1,\"captures\":[]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "match(\"😀\")"
+    ],
+    "input": "é😀\n",
+    "stdout": "{\"string\":\"😀\",\"offset\":2,\"length\":4,\"captures\":[]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "match(\"é😀\")"
+    ],
+    "input": "é😀a\n",
+    "stdout": "{\"string\":\"é😀\",\"offset\":0,\"length\":6,\"captures\":[]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "match(\"(?P<face>😀)(a)?\")"
+    ],
+    "input": "é😀\n",
+    "stdout": "{\"string\":\"😀\",\"offset\":2,\"length\":4,\"captures\":[{\"string\":\"😀\",\"offset\":2,\"length\":4,\"name\":\"face\"},{\"string\":null,\"offset\":-1,\"length\":0}]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "match(\"(é)(😀)(a)\")"
+    ],
+    "input": "é😀a\n",
+    "stdout": "{\"string\":\"é😀a\",\"offset\":0,\"length\":7,\"captures\":[{\"string\":\"é\",\"offset\":0,\"length\":2},{\"string\":\"😀\",\"offset\":2,\"length\":4},{\"string\":\"a\",\"offset\":6,\"length\":1}]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "match(\"(?P<missing>a)?(?P<face>😀)\")"
+    ],
+    "input": "é😀\n",
+    "stdout": "{\"string\":\"😀\",\"offset\":2,\"length\":4,\"captures\":[{\"string\":null,\"offset\":-1,\"length\":0,\"name\":\"missing\"},{\"string\":\"😀\",\"offset\":2,\"length\":4,\"name\":\"face\"}]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"(😀)(a)?\"; \"g\")]"
+    ],
+    "input": "é😀a é😀\n",
+    "stdout": "[{\"string\":\"😀a\",\"offset\":2,\"length\":5,\"captures\":[{\"string\":\"😀\",\"offset\":2,\"length\":4},{\"string\":\"a\",\"offset\":6,\"length\":1}]},{\"string\":\"😀\",\"offset\":10,\"length\":4,\"captures\":[{\"string\":\"😀\",\"offset\":10,\"length\":4},{\"string\":null,\"offset\":-1,\"length\":0}]}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"a\"; \"g\")]"
+    ],
+    "input": "éa😀a\n",
+    "stdout": "[{\"string\":\"a\",\"offset\":2,\"length\":1,\"captures\":[]},{\"string\":\"a\",\"offset\":7,\"length\":1,\"captures\":[]}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"\"; \"g\")]"
+    ],
+    "input": "é😀\n",
+    "stdout": "[{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[]},{\"string\":\"\",\"offset\":2,\"length\":0,\"captures\":[]},{\"string\":\"\",\"offset\":6,\"length\":0,\"captures\":[]}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"a*\"; \"g\")]"
+    ],
+    "input": "aab\n",
+    "stdout": "[{\"string\":\"aa\",\"offset\":0,\"length\":2,\"captures\":[]},{\"string\":\"\",\"offset\":3,\"length\":0,\"captures\":[]}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"missing\")]"
+    ],
+    "input": "é😀\n",
+    "stdout": "[]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "match(\"(a)(b)\")"
+    ],
+    "input": "abc\n",
+    "stdout": "{\"string\":\"ab\",\"offset\":0,\"length\":2,\"captures\":[{\"string\":\"a\",\"offset\":0,\"length\":1},{\"string\":\"b\",\"offset\":1,\"length\":1}]}\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

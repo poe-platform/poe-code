@@ -83,6 +83,7 @@ import "./yq-quoted-scalars.wasm.test.mjs";
 import "./yq-scientific-tokens.wasm.test.mjs";
 import "./yq-short-circuit.wasm.test.mjs";
 import "./yq-sub-arguments.wasm.test.mjs";
+import "./yq-match-spans.wasm.test.mjs";
 import "./yq-match-arguments.wasm.test.mjs";
 import "./yq-capture-groups.wasm.test.mjs";
 import "./yq-variable-results.wasm.test.mjs";

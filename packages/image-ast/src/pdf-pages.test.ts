@@ -36,8 +36,8 @@ it("streams PDF pages and cross-references through borrowed caller storage", asy
     expect(PdfDocument.load(bytes).pageCount).toBe(3);
     const xrefOffset = Number(text.split("startxref\n")[1]!.split("\n")[0]);
     expect(text.slice(xrefOffset, xrefOffset + 4)).toBe("xref");
-    const entries = text.slice(xrefOffset).split("\n").slice(3, 23);
-    expect(entries).toHaveLength(20);
+    const entries = text.slice(xrefOffset).split("\n").slice(3, 26);
+    expect(entries).toHaveLength(23);
     for (const [index, entry] of entries.entries()) expect(text.slice(Number(entry.slice(0, 10))).startsWith(`${index + 1} 0 obj\n`)).toBe(true);
     for (const [index, color] of [[255, 0, 0], [127, 127, 127], [0, 0, 255]].entries()) {
         const image = decodeImage(bytes, { page: index });

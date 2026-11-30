@@ -1,0 +1,818 @@
+[
+  {
+    "name": "match class \\p{L} 'aAé'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\p{L}\" ; \"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\p{L} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\p{L}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n{\"string\":\"K\",\"offset\":14,\"length\":3,\"captures\":[]}\n{\"string\":\"ſ\",\"offset\":17,\"length\":2,\"captures\":[]}\n{\"string\":\"ı\",\"offset\":19,\"length\":2,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\p{L} 'aAé'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\p{L})\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\p{L} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\p{L})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\pL 'aAé'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\pL\" ; \"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\pL 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\pL\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n{\"string\":\"K\",\"offset\":14,\"length\":3,\"captures\":[]}\n{\"string\":\"ſ\",\"offset\":17,\"length\":2,\"captures\":[]}\n{\"string\":\"ı\",\"offset\":19,\"length\":2,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\pL 'aAé'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\pL)\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\pL 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\pL)\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\p{Greek} 'aAé'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\p{Greek}\" ; \"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\p{Greek} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\p{Greek}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\p{Greek} 'aAé'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\p{Greek})\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\p{Greek} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\p{Greek})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"β\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class [[:ascii:]] 'aAé'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[[:ascii:]]\" ; \"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class [[:ascii:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[[:ascii:]]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n{\"string\":\"_\",\"offset\":12,\"length\":1,\"captures\":[]}\n{\"string\":\"!\",\"offset\":13,\"length\":1,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":27,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class [[:ascii:]] 'aAé'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>[[:ascii:]])\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class [[:ascii:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>[[:ascii:]])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\P{L} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\P{L}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n{\"string\":\"_\",\"offset\":12,\"length\":1,\"captures\":[]}\n{\"string\":\"!\",\"offset\":13,\"length\":1,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":23,\"length\":4,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":27,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\P{L} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\P{L})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"1\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\PL 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\PL\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n{\"string\":\"_\",\"offset\":12,\"length\":1,\"captures\":[]}\n{\"string\":\"!\",\"offset\":13,\"length\":1,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":23,\"length\":4,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":27,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\PL 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\PL)\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"1\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\P{Greek} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\P{Greek}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n{\"string\":\"_\",\"offset\":12,\"length\":1,\"captures\":[]}\n{\"string\":\"!\",\"offset\":13,\"length\":1,\"captures\":[]}\n{\"string\":\"K\",\"offset\":14,\"length\":3,\"captures\":[]}\n{\"string\":\"ſ\",\"offset\":17,\"length\":2,\"captures\":[]}\n{\"string\":\"ı\",\"offset\":19,\"length\":2,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":23,\"length\":4,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":27,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\P{Greek} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\P{Greek})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class [\\p{L}] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[\\\\p{L}]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n{\"string\":\"K\",\"offset\":14,\"length\":3,\"captures\":[]}\n{\"string\":\"ſ\",\"offset\":17,\"length\":2,\"captures\":[]}\n{\"string\":\"ı\",\"offset\":19,\"length\":2,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class [\\p{L}] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>[\\\\p{L}])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class [\\PL] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[\\\\PL]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n{\"string\":\"_\",\"offset\":12,\"length\":1,\"captures\":[]}\n{\"string\":\"!\",\"offset\":13,\"length\":1,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":23,\"length\":4,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":27,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class [\\PL] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>[\\\\PL])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"1\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class [^\\pL] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[^\\\\pL]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n{\"string\":\"_\",\"offset\":12,\"length\":1,\"captures\":[]}\n{\"string\":\"!\",\"offset\":13,\"length\":1,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":23,\"length\":4,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":27,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class [^\\pL] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>[^\\\\pL])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"1\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class [0-9\\p{Greek}] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[0-9\\\\p{Greek}]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class [0-9\\p{Greek}] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>[0-9\\\\p{Greek}])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"β\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class [[:^ascii:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[[:^ascii:]]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n{\"string\":\"K\",\"offset\":14,\"length\":3,\"captures\":[]}\n{\"string\":\"ſ\",\"offset\":17,\"length\":2,\"captures\":[]}\n{\"string\":\"ı\",\"offset\":19,\"length\":2,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":23,\"length\":4,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class [[:^ascii:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>[[:^ascii:]])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"é\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class [[:word:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[[:word:]]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n{\"string\":\"_\",\"offset\":12,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class [[:word:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>[[:word:]])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class [[:^word:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[[:^word:]]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n{\"string\":\"!\",\"offset\":13,\"length\":1,\"captures\":[]}\n{\"string\":\"K\",\"offset\":14,\"length\":3,\"captures\":[]}\n{\"string\":\"ſ\",\"offset\":17,\"length\":2,\"captures\":[]}\n{\"string\":\"ı\",\"offset\":19,\"length\":2,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":23,\"length\":4,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":27,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class [[:^word:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>[[:^word:]])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"é\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\p{Lu} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\p{Lu}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"K\",\"offset\":14,\"length\":3,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\p{Lu} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\p{Lu})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"A\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\p{Nd} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\p{Nd}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\p{Nd} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\p{Nd})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"1\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\p{Han} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\p{Han}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\p{Han} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\p{Han})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"中\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\p{Any} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\p{Any}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n{\"string\":\"_\",\"offset\":12,\"length\":1,\"captures\":[]}\n{\"string\":\"!\",\"offset\":13,\"length\":1,\"captures\":[]}\n{\"string\":\"K\",\"offset\":14,\"length\":3,\"captures\":[]}\n{\"string\":\"ſ\",\"offset\":17,\"length\":2,\"captures\":[]}\n{\"string\":\"ı\",\"offset\":19,\"length\":2,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":23,\"length\":4,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":27,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\p{Any} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\p{Any})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\p{^L} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\p{^L}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n{\"string\":\"_\",\"offset\":12,\"length\":1,\"captures\":[]}\n{\"string\":\"!\",\"offset\":13,\"length\":1,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":23,\"length\":4,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":27,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\p{^L} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\p{^L})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"1\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\P{^L} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\P{^L}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n{\"string\":\"K\",\"offset\":14,\"length\":3,\"captures\":[]}\n{\"string\":\"ſ\",\"offset\":17,\"length\":2,\"captures\":[]}\n{\"string\":\"ı\",\"offset\":19,\"length\":2,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\P{^L} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\P{^L})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class (?i)\\p{Lu} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?i)\\\\p{Lu}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"K\",\"offset\":14,\"length\":3,\"captures\":[]}\n{\"string\":\"ſ\",\"offset\":17,\"length\":2,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class (?i)\\p{Lu} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>(?i)\\\\p{Lu})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class (?i)\\P{Lu} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?i)\\\\P{Lu}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n{\"string\":\"_\",\"offset\":12,\"length\":1,\"captures\":[]}\n{\"string\":\"!\",\"offset\":13,\"length\":1,\"captures\":[]}\n{\"string\":\"ı\",\"offset\":19,\"length\":2,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":23,\"length\":4,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":27,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class (?i)\\P{Lu} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>(?i)\\\\P{Lu})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"中\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class (?i)[\\P{Lu}] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?i)[\\\\P{Lu}]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n{\"string\":\"_\",\"offset\":12,\"length\":1,\"captures\":[]}\n{\"string\":\"!\",\"offset\":13,\"length\":1,\"captures\":[]}\n{\"string\":\"ı\",\"offset\":19,\"length\":2,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":23,\"length\":4,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":27,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class (?i)[\\P{Lu}] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>(?i)[\\\\P{Lu}])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"中\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class (?i)[\\p{Lu}0] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?i)[\\\\p{Lu}0]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"K\",\"offset\":14,\"length\":3,\"captures\":[]}\n{\"string\":\"ſ\",\"offset\":17,\"length\":2,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class (?i)[\\p{Lu}0] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>(?i)[\\\\p{Lu}0])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class (?i)[[:ascii:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?i)[[:ascii:]]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"1\",\"offset\":11,\"length\":1,\"captures\":[]}\n{\"string\":\"_\",\"offset\":12,\"length\":1,\"captures\":[]}\n{\"string\":\"!\",\"offset\":13,\"length\":1,\"captures\":[]}\n{\"string\":\"K\",\"offset\":14,\"length\":3,\"captures\":[]}\n{\"string\":\"ſ\",\"offset\":17,\"length\":2,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":27,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class (?i)[[:ascii:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>(?i)[[:ascii:]])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class (?i)[[:^ascii:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?i)[[:^ascii:]]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n{\"string\":\"ı\",\"offset\":19,\"length\":2,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":23,\"length\":4,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class (?i)[[:^ascii:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>(?i)[[:^ascii:]])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"é\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class (?i)[[:^word:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?i)[[:^word:]]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n{\"string\":\"!\",\"offset\":13,\"length\":1,\"captures\":[]}\n{\"string\":\"ı\",\"offset\":19,\"length\":2,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n{\"string\":\"😀\",\"offset\":23,\"length\":4,\"captures\":[]}\n{\"string\":\"\\n\",\"offset\":27,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class (?i)[[:^word:]] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>(?i)[[:^word:]])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"é\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class [\\pL-a] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[\\\\pL-a]\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"A\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n{\"string\":\"β\",\"offset\":4,\"length\":2,\"captures\":[]}\n{\"string\":\"Β\",\"offset\":6,\"length\":2,\"captures\":[]}\n{\"string\":\"中\",\"offset\":8,\"length\":3,\"captures\":[]}\n{\"string\":\"K\",\"offset\":14,\"length\":3,\"captures\":[]}\n{\"string\":\"ſ\",\"offset\":17,\"length\":2,\"captures\":[]}\n{\"string\":\"ı\",\"offset\":19,\"length\":2,\"captures\":[]}\n{\"string\":\"İ\",\"offset\":21,\"length\":2,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture class [\\pL-a] 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>[\\\\pL-a])\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\p{Cs} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\p{Cs}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\p{Cs} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\p{Cs})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "match class \\p{Cn} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\p{Cn}\" ; \"g\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "capture class \\p{Cn} 'aAéβΒ中1_!Kſıİ😀\\n'",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>\\\\p{Cn})\")"
+    ],
+    "input": "\"aAéβΒ中1_!Kſıİ😀\\n\"\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  }
+]

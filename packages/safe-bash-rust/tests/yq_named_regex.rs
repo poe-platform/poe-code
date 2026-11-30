@@ -19,6 +19,14 @@ fn yq_named_regex_matches_native() {
         panic!("cases")
     };
     cases.extend(argument_cases.clone());
+    let Value::Array(class_cases) = json::parse(
+        include_bytes!("../../safe-bash-command-yq/src/character-class-cases.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!("class cases")
+    };
+    cases.extend(class_cases);
     let string = |value: &Value| {
         let Value::String(value) = value else {
             panic!("string")
@@ -92,6 +100,20 @@ fn yq_named_regex_bounds_search_and_output() {
             10_000,
             100_000,
             "maxSteps",
+        ),
+        (
+            "é".repeat(100),
+            r#"match("[\\pL]"; "g")"#,
+            100,
+            100_000,
+            "maxSteps",
+        ),
+        (
+            "é".repeat(20),
+            r#"[match("\\pL"; "g")]"#,
+            100_000,
+            4096,
+            "maxMemoryBytes",
         ),
     ] {
         let (mut shell, _) = Shell::with_memory_fs();

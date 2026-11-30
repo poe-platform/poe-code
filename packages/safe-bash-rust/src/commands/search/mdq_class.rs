@@ -5,7 +5,7 @@ use std::borrow::Cow;
 #[path = "mdq_property_data.rs"]
 mod data;
 
-fn lookup(name: &str, insensitive: bool) -> Option<Vec<u32>> {
+pub(super) fn lookup(name: &str, insensitive: bool) -> Option<Vec<u32>> {
     let i = data::NAMES
         .binary_search_by_key(&name, |&(key, _, _)| key)
         .ok()?;
@@ -206,6 +206,54 @@ impl Bracket {
         }
         self.left
     }
+}
+
+pub(super) fn yq_ascii(name: &str, insensitive: bool) -> Result<Vec<u32>, RxParseError> {
+    let plain = name.strip_prefix('^').unwrap_or(name);
+    let ranges = match plain {
+        "ascii" => &[('\0', '\x7f')][..],
+        "word" => super::bracket_shorthand(&['\\', 'w']).unwrap(),
+        _ => super::posix_class_ranges(plain).ok_or("invalid ASCII character class")?,
+    };
+    Ok(Bracket {
+        ranges: ranges
+            .iter()
+            .map(|&(lo, hi)| (lo as u32, hi as u32 + 1))
+            .collect(),
+        negate: plain != name,
+        ..Default::default()
+    }
+    .finish(insensitive))
+}
+
+// Fold literal ranges before unioning properties: a negated property must not
+// be case-folded a second time after its complement has been taken.
+pub(super) fn yq_bracket(
+    literals: Vec<(char, char)>,
+    properties: Vec<(u32, u32)>,
+    negate: bool,
+    insensitive: bool,
+) -> super::RxAtom {
+    let edges = Bracket {
+        ranges: literals
+            .into_iter()
+            .map(|(lo, hi)| (lo as u32, hi as u32 + 1))
+            .collect(),
+        ..Default::default()
+    }
+    .finish(insensitive);
+    let mut ranges: Vec<_> = edges
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[lo, hi]| (lo, hi))
+        .collect();
+    ranges.extend(properties);
+    let mut edges = union(&mut ranges);
+    if negate {
+        complement(&mut edges);
+    }
+    super::RxAtom::MdqClass(edges.into(), false)
 }
 
 pub(super) fn bracket(

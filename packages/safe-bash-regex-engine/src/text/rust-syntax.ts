@@ -72,10 +72,12 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
         if (end < 0) throw new ProgramError("Unicode escape not closed");
         name = source.slice(at, end); at = end + 1;
       } else name = scalar();
+      let inverse = char === "P";
+      if (dialect === "yq" && name.startsWith("^")) { name = name.slice(1); inverse = !inverse; }
       let accepts: (char: string) => boolean;
       try { accepts = unicodeProperty(name, flags.has("i")); }
       catch { return fail("Regex error: error parsing pattern 0", at, true); }
-      return char === "p" ? accepts : value => !accepts(value);
+      return inverse ? value => !accepts(value) : accepts;
     }
     if (char === undefined || !"dDsSwWhH".includes(char)) return;
     at++;
@@ -127,7 +129,8 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
           };
           const negative = name.startsWith("^"), accepts = classes[negative ? name.slice(1) : name];
           if (end < 0 || !accepts) throw new ProgramError("invalid ASCII character class");
-          at = end + 2; return { accepts: negative ? c => !accepts(c) : accepts };
+          const folded = dialect === "yq" && insensitive ? (c: string): boolean => accepts(c) || accepts(simpleCaseFold(c)) || c !== "ı" && [...c.toUpperCase()].length === 1 && accepts(c.toUpperCase()) : accepts;
+          at = end + 2; return { accepts: negative ? c => !folded(c) : folded };
         }
         at++; const nested = bracket() as Extract<Node, { type: "character" }>; return { accepts: nested.accepts };
       }

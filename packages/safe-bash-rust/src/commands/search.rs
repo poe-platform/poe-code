@@ -1359,6 +1359,127 @@ impl RxParseError {
     }
 }
 
+// Go accepts category abbreviations and full script names, not Unicode aliases.
+fn yq_unicode_class(
+    chars: &[char],
+    at: &mut usize,
+    insensitive: bool,
+) -> Result<(Vec<u32>, bool), RxParseError> {
+    let start = *at - 2;
+    let mut invert = chars[*at - 1] == 'P';
+    let name = if chars.get(*at) == Some(&'{') {
+        *at += 1;
+        let begin = *at;
+        let end = chars[begin..]
+            .iter()
+            .position(|&c| c == '}')
+            .ok_or("invalid Unicode character class")?;
+        *at += end + 1;
+        chars[begin..begin + end].iter().collect::<String>()
+    } else {
+        let c = chars.get(*at).ok_or("invalid Unicode character class")?;
+        *at += 1;
+        c.to_string()
+    };
+    let name = if let Some(name) = name.strip_prefix('^') {
+        invert = !invert;
+        name
+    } else {
+        &name
+    };
+    let category = matches!(
+        name,
+        "C" | "Cc"
+            | "Cn"
+            | "Cf"
+            | "Co"
+            | "Cs"
+            | "L"
+            | "Ll"
+            | "Lm"
+            | "Lo"
+            | "Lt"
+            | "Lu"
+            | "M"
+            | "Mc"
+            | "Me"
+            | "Mn"
+            | "N"
+            | "Nd"
+            | "Nl"
+            | "No"
+            | "P"
+            | "Pc"
+            | "Pd"
+            | "Pe"
+            | "Pf"
+            | "Pi"
+            | "Po"
+            | "Ps"
+            | "S"
+            | "Sc"
+            | "Sk"
+            | "Sm"
+            | "So"
+            | "Z"
+            | "Zl"
+            | "Zp"
+            | "Zs"
+            | "Any"
+    );
+    let edges = if category {
+        mdq_class::lookup(name, insensitive)
+    } else if name.len() > 4
+        || matches!(
+            name,
+            "Ahom"
+                | "Cham"
+                | "Lisu"
+                | "Miao"
+                | "Modi"
+                | "Newa"
+                | "Thai"
+                | "Toto"
+                | "Vai"
+                | "Han"
+                | "Yi"
+                | "Nko"
+        )
+    {
+        mdq_class::lookup(&format!("Script={name}"), insensitive)
+    } else {
+        None
+    };
+    let edges = edges.ok_or_else(|| {
+        let source: String = chars[start..*at].iter().collect();
+        RxParseError::from(format!(
+            "error parsing regexp: invalid character class range: `{source}`"
+        ))
+    })?;
+    Ok((edges, invert))
+}
+
+fn yq_class_ranges(mut edges: Vec<u32>, invert: bool) -> Vec<(u32, u32)> {
+    if invert {
+        if edges.first() == Some(&0) {
+            edges.remove(0);
+        } else {
+            edges.insert(0, 0);
+        }
+        if edges.last() == Some(&0x110000) {
+            edges.pop();
+        } else {
+            edges.push(0x110000);
+        }
+    }
+    edges
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[lo, hi]| (lo, hi))
+        .collect()
+}
+
 fn yq_escape(chars: &[char], at: &mut usize) -> Result<Option<char>, RxParseError> {
     let c = chars[*at - 1];
     let invalid = || {
@@ -1590,7 +1711,11 @@ fn parse_rx_branches(
             '\\' if idx + 1 < chars.len() => {
                 let nc = chars[idx + 1];
                 idx += 2;
-                if yq && let Some(c) = yq_escape(&chars, &mut idx)? {
+                if yq && matches!(nc, 'p' | 'P') {
+                    let (edges, invert) = yq_unicode_class(&chars, &mut idx, mode.icase)?;
+                    parsed.cross_line = true;
+                    RxAtom::MdqClass(edges.into(), invert)
+                } else if yq && let Some(c) = yq_escape(&chars, &mut idx)? {
                     RxAtom::Char(c)
                 } else if mdq
                     && let Some((edges, invert)) =
@@ -1767,6 +1892,7 @@ fn parse_rx_branches(
                 }
                 parsed.cross_line |= negate;
                 let mut ranges = Vec::new();
+                let mut properties = Vec::new();
                 let scalar = |idx: &mut usize| -> Result<char, RxParseError> {
                     let c = chars[*idx];
                     *idx += 1;
@@ -1814,7 +1940,13 @@ fn parse_rx_branches(
                         {
                             let name: String = chars[idx + 2..idx + 2 + end].iter().collect();
                             parsed.cross_line |= name == "space";
-                            if let Some(class) = posix_class_ranges(&name) {
+                            if yq {
+                                properties.extend(yq_class_ranges(
+                                    mdq_class::yq_ascii(&name, mode.icase)?,
+                                    false,
+                                ));
+                                parsed.cross_line = true;
+                            } else if let Some(class) = posix_class_ranges(&name) {
                                 ranges.extend_from_slice(class);
                             } else if rg {
                                 return Err(
@@ -1848,6 +1980,13 @@ fn parse_rx_branches(
                     if chars[idx..].starts_with(&['\\', 'n']) {
                         parsed.cross_line = true;
                     }
+                    if yq && matches!(&chars[idx..], ['\\', 'p' | 'P', ..]) {
+                        idx += 2;
+                        let (edges, invert) = yq_unicode_class(&chars, &mut idx, mode.icase)?;
+                        properties.extend(yq_class_ranges(edges, invert));
+                        parsed.cross_line = true;
+                        continue;
+                    }
                     if let Some(class) = bracket_shorthand(&chars[idx..]) {
                         parsed.requires_vm |= matches!(chars[idx + 1], 'S' | 'W' | 'D');
                         parsed.cross_line |= matches!(chars[idx + 1], 's' | 'S' | 'W' | 'D');
@@ -1874,6 +2013,9 @@ fn parse_rx_branches(
                                 || chars[idx..].starts_with(&['[', ':']))
                         {
                             return Err("invalid ERE character range".into());
+                        }
+                        if yq && matches!(&chars[idx..], ['\\', 'p' | 'P', ..]) {
+                            return Err("character class cannot be a range endpoint".into());
                         }
                         if strict_ere && bracket_shorthand(&chars[idx..]).is_some() {
                             return Err("character class cannot be a range endpoint".into());
@@ -1922,9 +2064,13 @@ fn parse_rx_branches(
                 } else if strict_ere {
                     return Err("unterminated bracket expression".into());
                 }
-                RxAtom::Class {
-                    negate,
-                    chars: ranges,
+                if yq {
+                    mdq_class::yq_bracket(ranges, properties, negate, mode.icase)
+                } else {
+                    RxAtom::Class {
+                        negate,
+                        chars: ranges,
+                    }
                 }
             }
             '(' if mdq && chars[idx..].starts_with(&['(', '?', '#']) => {

@@ -5,7 +5,8 @@ import {RustWasmBash} from "./index.js";
 const namedCases = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/named-regex-cases.json", import.meta.url), "utf8"));
 
 const {cases: argumentCases} = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/regex-argument-cases.json", import.meta.url), "utf8"));
-const cases = [...namedCases, ...argumentCases];
+const classCases = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/character-class-cases.json", import.meta.url), "utf8"));
+const cases = [...namedCases, ...argumentCases, ...classCases];
 
 for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native named regex groups`, async () => {
   let shell;
@@ -23,6 +24,11 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native
       else if (item.exitCode) assert.match(result.stderr, /^Error: /u, item.name);
       else assert.equal(result.stderr, "", item.name);
     }
+    const controller = new AbortController();
+    const reason = new Error("cancel character class match");
+    controller.abort(reason);
+    const args = classCases[0].args.map(arg => `'${arg}'`).join(" ");
+    await assert.rejects(shell.exec(`yq ${args}`, {stdin: classCases[0].input, signal: controller.signal}), error => error === reason);
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });
@@ -34,6 +40,8 @@ test("Rust yq named regex budgets and jq compatibility", async () => {
       ['match("(?P<x>a)"; "g")', "a".repeat(100), {maxLoopIterations: 100}, /maxSteps/u],
       ['[match("(?P<x>a)"; "g")]', "a".repeat(20), {maxMemoryBytes: 4096}, /maxMemoryBytes/u],
       ['match("(?P<x>a+)+b")', "a".repeat(20), {maxLoopIterations: 10000}, /maxSteps/u],
+      ['match("[\\\\pL]"; "g")', "é".repeat(100), {maxLoopIterations: 100}, /maxSteps/u],
+      ['[match("\\\\pL"; "g")]', "é".repeat(20), {maxMemoryBytes: 4096}, /maxMemoryBytes/u],
     ]) {
       const result = await shell.exec(`yq '${expression}'`, {stdin: input, limits});
       assert.notEqual(result.exitCode, 0);

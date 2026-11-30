@@ -30555,24 +30555,11 @@ fn eval_sql_having(
             source_row,
         )?);
     }
-    for op in [">=", "<=", "!=", "<>", "=", ">", "<"] {
-        if let Some((lhs, rhs)) = split_top_level_sql_cmp(trimmed, op) {
-            let lv = eval_sql_group_expr(lhs.trim(), cols, metadata, grp, tables, source_row)?;
-            let rv = eval_sql_group_expr(rhs.trim(), cols, metadata, grp, tables, source_row)?;
-            let ord = match (lv.parse::<f64>(), rv.parse::<f64>()) {
-                (Ok(na), Ok(nb)) => na.partial_cmp(&nb).unwrap_or(std::cmp::Ordering::Equal),
-                _ => lv.cmp(&rv),
-            };
-            return Ok(match op {
-                ">=" => ord != std::cmp::Ordering::Less,
-                "<=" => ord != std::cmp::Ordering::Greater,
-                "!=" | "<>" => ord != std::cmp::Ordering::Equal,
-                "=" => ord == std::cmp::Ordering::Equal,
-                ">" => ord == std::cmp::Ordering::Greater,
-                "<" => ord == std::cmp::Ordering::Less,
-                _ => true,
-            });
-        }
+    if find_sql_binary_operator(trimmed)
+        .is_some_and(|(_, op)| matches!(op, "=" | "==" | "!=" | "<>" | "<" | "<=" | ">" | ">="))
+    {
+        let value = eval_sql_group_expr(trimmed, cols, metadata, grp, tables, source_row)?;
+        return Ok(value == "1");
     }
     if let Some(first_row) = grp.get(source_row) {
         return eval_sql_where(trimmed, cols, metadata, first_row, tables);
@@ -30999,6 +30986,8 @@ fn find_sql_binary_operator(s: &str) -> Option<(usize, &str)> {
     let mut depth = 0usize;
     let mut case_depth = 0usize;
     let mut quote = None;
+    let mut equality = None;
+    let mut relational = None;
     let mut bitwise = None;
     let mut additive = None;
     let mut multiplicative = None;
@@ -31048,6 +31037,29 @@ fn find_sql_binary_operator(s: &str) -> Option<(usize, &str)> {
                 case_depth = case_depth.saturating_sub(1);
             }
             continue;
+        } else if b == b'-' && bytes.get(i + 1) == Some(&b'>') {
+            i += if bytes.get(i + 2) == Some(&b'>') { 3 } else { 2 };
+            continue;
+        } else if depth == 0 && case_depth == 0 && matches!(b, b'=' | b'!' | b'<' | b'>') {
+            if matches!(b, b'<' | b'>') && bytes.get(i + 1) == Some(&b) {
+                i += 2;
+                continue;
+            }
+            let length = if bytes.get(i + 1) == Some(&b'=')
+                || (b == b'<' && bytes.get(i + 1) == Some(&b'>'))
+            {
+                2
+            } else {
+                1
+            };
+            let operator = &s[i..i + length];
+            if matches!(operator, "=" | "==" | "!=" | "<>") {
+                equality = Some((i, operator));
+            } else if b != b'!' {
+                relational = Some((i, operator));
+            }
+            i += length;
+            continue;
         } else if depth == 0 && case_depth == 0 && b == b'&' {
             bitwise = Some((i, &s[i..i + 1]));
         } else if depth == 0 && case_depth == 0 && b == b'|' && bytes.get(i + 1) == Some(&b'|') {
@@ -31071,7 +31083,12 @@ fn find_sql_binary_operator(s: &str) -> Option<(usize, &str)> {
         }
         i += 1;
     }
-    bitwise.or(additive).or(multiplicative).or(concat)
+    equality
+        .or(relational)
+        .or(bitwise)
+        .or(additive)
+        .or(multiplicative)
+        .or(concat)
 }
 
 fn sql_bitwise_and(left: &str, right: &str) -> String {
@@ -31183,6 +31200,14 @@ fn eval_sql_row_value(
     }
     // Split the lowest-precedence operator; concatenation binds above arithmetic.
     if let Some((sp, op)) = find_sql_binary_operator(s) {
+        if matches!(op, "=" | "==" | "!=" | "<>" | "<" | "<=" | ">" | ">=") {
+            return Ok(match eval_sql_predicate(s, cols, metadata, row, tables)? {
+                Some(true) => "1",
+                Some(false) => "0",
+                None => SQL_NULL,
+            }
+            .to_string());
+        }
         let lv_s = eval_sql_row_expr(&s[..sp], cols, metadata, row, tables)?;
         let rv_s = eval_sql_row_expr(&s[sp + op.len()..], cols, metadata, row, tables)?;
         if lv_s == SQL_NULL || rv_s == SQL_NULL {
@@ -32431,19 +32456,87 @@ fn eval_sql_group_expr(
     source_row: usize,
 ) -> Result<String, String> {
     let s = expr.trim();
+    let upper = s.to_ascii_uppercase();
+    if !upper.starts_with("CASE ") {
+        for (keyword, decisive) in [(" OR ", true), (" AND ", false)] {
+            if let Some((lhs, _)) = split_top_level_sql_cmp(&upper, keyword) {
+                let position = lhs.len();
+                // BETWEEN owns its first AND; it is not a boolean operator.
+                if keyword == " AND " && upper[..position].contains(" BETWEEN ") {
+                    continue;
+                }
+                let lhs =
+                    eval_sql_group_expr(&s[..position], cols, metadata, grp, tables, source_row)?;
+                let rhs = eval_sql_group_expr(
+                    &s[position + keyword.len()..], cols, metadata, grp, tables, source_row,
+                )?;
+                let truth = |value: &str| {
+                    (value != SQL_NULL).then(|| {
+                        sql_value_text(value).trim().parse::<f64>().unwrap_or(0.0) != 0.0
+                    })
+                };
+                let lhs = truth(&lhs);
+                let rhs = truth(&rhs);
+                return Ok(if lhs == Some(decisive) || rhs == Some(decisive) {
+                    if decisive { "1" } else { "0" }
+                } else if lhs.is_none() || rhs.is_none() {
+                    SQL_NULL
+                } else if decisive {
+                    "0"
+                } else {
+                    "1"
+                }
+                .to_string());
+            }
+        }
+        if upper.starts_with("NOT ") {
+            let value = eval_sql_group_expr(&s[4..], cols, metadata, grp, tables, source_row)?;
+            return Ok(if value == SQL_NULL {
+                SQL_NULL
+            } else if sql_value_text(&value).trim().parse::<f64>().unwrap_or(0.0) == 0.0 {
+                "1"
+            } else {
+                "0"
+            }
+            .to_string());
+        }
+    }
     // Split the lowest-precedence operator; concatenation binds above arithmetic.
     if let Some((sp, op)) = find_sql_binary_operator(s) {
         let lv_s = eval_sql_group_expr(&s[..sp], cols, metadata, grp, tables, source_row)?;
         let rv_s =
             eval_sql_group_expr(&s[sp + op.len()..], cols, metadata, grp, tables, source_row)?;
+        if matches!(op, "=" | "==" | "!=" | "<>" | "<" | "<=" | ">" | ">=") {
+            if lv_s == SQL_NULL || rv_s == SQL_NULL {
+                return Ok(SQL_NULL.to_string());
+            }
+            let order = compare_sql_values(
+                (&s[..sp], &lv_s),
+                (&s[sp + op.len()..], &rv_s),
+                cols,
+                metadata,
+            );
+            let result = match op {
+                "=" | "==" => order.is_eq(),
+                "!=" | "<>" => !order.is_eq(),
+                "<" => order.is_lt(),
+                "<=" => !order.is_gt(),
+                ">" => order.is_gt(),
+                ">=" => !order.is_lt(),
+                _ => unreachable!(),
+            };
+            return Ok(if result { "1" } else { "0" }.to_string());
+        }
+        let lv_s = sql_value_text(&lv_s);
+        let rv_s = sql_value_text(&rv_s);
         if op == "&" {
-            return Ok(sql_bitwise_and(&lv_s, &rv_s));
+            return Ok(sql_bitwise_and(lv_s, rv_s));
         }
         if op == "||" {
             if lv_s == SQL_NULL || rv_s == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
-            return Ok(format!("{lv_s}{rv_s}"));
+            return Ok(sql_text_value(&format!("{lv_s}{rv_s}")));
         }
         if op == "+"
             && let (Ok(lv), Ok(rv)) = (lv_s.parse::<i64>(), rv_s.parse::<i64>())
@@ -32496,12 +32589,11 @@ fn eval_sql_group_expr(
         return Ok(res.to_string());
     }
     if (s.starts_with('\'') && s.ends_with('\'')) || (s.starts_with('"') && s.ends_with('"')) {
-        return Ok(s[1..s.len() - 1].to_string());
+        return Ok(sql_text_value(&s[1..s.len() - 1].replace("''", "'")));
     }
     if s.parse::<f64>().is_ok() {
         return Ok(s.to_string());
     }
-    let upper = s.to_ascii_uppercase();
     if (upper.starts_with("JSON_EXTRACT(") || upper.starts_with("JSON_TYPE(")) && s.ends_with(')') {
         let is_type = upper.starts_with("JSON_TYPE(");
         let prefix_len = if is_type { 10 } else { 13 };
@@ -32516,7 +32608,7 @@ fn eval_sql_group_expr(
             if let Ok(mut parsed) = sqlite_json::parse(sql_value_text(&doc_s))
                 && let Some(jval) = parsed.pop()
             {
-                let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
+                let Some(segs) = parse_sql_json_path(sql_value_text(&path_s), &jval) else {
                     return Ok(SQL_NULL.to_string());
                 };
                 let Some(found) = get_sql_json_path(&jval, &segs) else {
@@ -32556,7 +32648,10 @@ fn eval_sql_group_expr(
                     let when_val =
                         eval_sql_group_expr(cond_s, cols, metadata, grp, tables, source_row)?;
                     let matches = if let (Ok(bn), Ok(wn)) =
-                        (base_val.parse::<f64>(), when_val.parse::<f64>())
+                        (
+                            sql_value_text(&base_val).parse::<f64>(),
+                            sql_value_text(&when_val).parse::<f64>(),
+                        )
                     {
                         (bn - wn).abs() < 1e-12
                     } else {
@@ -32619,9 +32714,12 @@ fn eval_sql_group_expr(
             let fmt_s = args[0].trim().trim_matches('\'').trim_matches('"');
             let eval_args: Vec<String> = args[1..]
                 .iter()
-                .map(|a| eval_sql_group_expr(a, cols, metadata, grp, tables, source_row))
+                .map(|a| {
+                    eval_sql_group_expr(a, cols, metadata, grp, tables, source_row)
+                        .map(|value| sql_value_text(&value).to_string())
+                })
                 .collect::<Result<_, String>>()?;
-            return Ok(eval_sql_printf(fmt_s, &eval_args));
+            return Ok(sql_text_value(&eval_sql_printf(fmt_s, &eval_args)));
         }
     }
     if upper.starts_with("CAST(") && upper.ends_with(')') {
@@ -32629,7 +32727,7 @@ fn eval_sql_group_expr(
         if let Some(as_pos) = inner.to_ascii_uppercase().rfind(" AS ") {
             let sub = inner[..as_pos].trim();
             let val = eval_sql_group_expr(sub, cols, metadata, grp, tables, source_row)?;
-            if let Ok(n) = val.parse::<f64>() {
+            if let Ok(n) = sql_value_text(&val).parse::<f64>() {
                 return Ok((n as i64).to_string());
             }
             return Ok(val);
@@ -32642,12 +32740,12 @@ fn eval_sql_group_expr(
             if raw_v == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
-            let n = raw_v.parse::<f64>().unwrap_or(0.0);
+            let n = sql_value_text(&raw_v).parse::<f64>().unwrap_or(0.0);
             let digits = args
                 .get(1)
                 .map(|d| eval_sql_group_expr(d, cols, metadata, grp, tables, source_row))
                 .transpose()?
-                .and_then(|value| value.parse::<i32>().ok())
+                .and_then(|value| sql_value_text(&value).parse::<i32>().ok())
                 .unwrap_or(0);
             if digits <= 0 {
                 return Ok(format!("{:.1}", n.round()));
@@ -33416,8 +33514,10 @@ fn compare_sql_typed_values(
     let (left, la) = lhs;
     let (right, ra) = rhs;
     // Affinity may convert numeric TEXT, but never a BLOB.
-    if left.starts_with(SQL_BLOB_PREFIX) || right.starts_with(SQL_BLOB_PREFIX) {
-        return left.cmp(right);
+    let left_blob = left.starts_with(SQL_BLOB_PREFIX);
+    let right_blob = right.starts_with(SQL_BLOB_PREFIX);
+    if left_blob || right_blob {
+        return left_blob.cmp(&right_blob).then_with(|| left.cmp(right));
     }
     let (left, right) = if la != SqlAffinity::None || ra != SqlAffinity::None {
         (sql_value_text(left), sql_value_text(right))
@@ -33435,7 +33535,9 @@ fn compare_sql_typed_values(
     }
     match (left.parse::<f64>(), right.parse::<f64>()) {
         (Ok(a), Ok(b)) => a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal),
-        _ => collation.compare(left, right),
+        (Ok(_), Err(_)) => std::cmp::Ordering::Less,
+        (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
+        _ => collation.compare(sql_value_text(left), sql_value_text(right)),
     }
 }
 
@@ -33801,47 +33903,49 @@ fn eval_sql_predicate(
         return Ok(Some(lv.contains(&pat)));
     }
 
-    for op in ["!=", "<>", ">=", "<=", "=", ">", "<"] {
-        if let Some((lhs, rhs)) = split_top_level_sql_cmp(trimmed, op) {
-            let left = sql_row_components(lhs);
-            let right = sql_row_components(rhs);
-            if left.len() != right.len() {
-                return Err("row value misused".into());
-            }
-            let equality = matches!(op, "=" | "!=" | "<>");
-            let mut unknown = false;
-            let mut ord = std::cmp::Ordering::Equal;
-            for (lhs, rhs) in left.into_iter().zip(right) {
-                let lv = eval_sql_row_expr(lhs.trim(), columns, metadata, row, tables)?;
-                let rv = eval_sql_row_expr(rhs.trim(), columns, metadata, row, tables)?;
-                if lv == SQL_NULL || rv == SQL_NULL {
-                    if !equality {
-                        return Ok(None);
-                    }
-                    unknown = true;
-                    continue;
-                }
-                ord = compare_sql_values((lhs, &lv), (rhs, &rv), columns, metadata);
-                if ord != std::cmp::Ordering::Equal {
-                    // An unequal pair decides ordering and disproves equality,
-                    // even if another pair was NULL.
-                    unknown = false;
-                    break;
-                }
-            }
-            if unknown {
-                return Ok(None);
-            }
-            return Ok(Some(match op {
-                "=" => ord == std::cmp::Ordering::Equal,
-                "!=" | "<>" => ord != std::cmp::Ordering::Equal,
-                ">=" => ord != std::cmp::Ordering::Less,
-                "<=" => ord != std::cmp::Ordering::Greater,
-                ">" => ord == std::cmp::Ordering::Greater,
-                "<" => ord == std::cmp::Ordering::Less,
-                _ => false,
-            }));
+    if let Some((position, op)) = find_sql_binary_operator(trimmed)
+        .filter(|(_, op)| matches!(*op, "=" | "==" | "!=" | "<>" | "<" | "<=" | ">" | ">="))
+    {
+        let lhs = &trimmed[..position];
+        let rhs = &trimmed[position + op.len()..];
+        let left = sql_row_components(lhs);
+        let right = sql_row_components(rhs);
+        if left.len() != right.len() {
+            return Err("row value misused".into());
         }
+        let equality = matches!(op, "=" | "==" | "!=" | "<>");
+        let mut unknown = false;
+        let mut ord = std::cmp::Ordering::Equal;
+        for (lhs, rhs) in left.into_iter().zip(right) {
+            let lv = eval_sql_row_value(lhs.trim(), columns, metadata, row, tables)?;
+            let rv = eval_sql_row_value(rhs.trim(), columns, metadata, row, tables)?;
+            if lv == SQL_NULL || rv == SQL_NULL {
+                if !equality {
+                    return Ok(None);
+                }
+                unknown = true;
+                continue;
+            }
+            ord = compare_sql_values((lhs, &lv), (rhs, &rv), columns, metadata);
+            if ord != std::cmp::Ordering::Equal {
+                // An unequal pair decides ordering and disproves equality,
+                // even if another pair was NULL.
+                unknown = false;
+                break;
+            }
+        }
+        if unknown {
+            return Ok(None);
+        }
+        return Ok(Some(match op {
+            "=" | "==" => ord == std::cmp::Ordering::Equal,
+            "!=" | "<>" => ord != std::cmp::Ordering::Equal,
+            ">=" => ord != std::cmp::Ordering::Less,
+            "<=" => ord != std::cmp::Ordering::Greater,
+            ">" => ord == std::cmp::Ordering::Greater,
+            "<" => ord == std::cmp::Ordering::Less,
+            _ => false,
+        }));
     }
     if trimmed.is_empty() {
         return Ok(Some(true));

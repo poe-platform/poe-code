@@ -118,6 +118,8 @@ mod lookup;
 mod order_statistics;
 #[path = "office_formula_paired_statistics.rs"]
 mod paired_statistics;
+#[path = "office_formula_weighted_average.rs"]
+mod weighted_average;
 #[path = "office_formula_pivot.rs"]
 mod pivot;
 #[path = "office_formula_reference_functions.rs"]
@@ -1141,7 +1143,7 @@ where
                         if fixed.is_some_and(|count| args.len() >= count) {
                             self.error.get_or_insert("Err:508");
                         } else if args.len() >= 255
-                            && name != "COUNTUNIQUE"
+                            && !matches!(name, "COUNTUNIQUE" | "AVERAGE.WEIGHTED")
                             && !(self.editor
                                 && (descriptive::minimum(name).is_some() || matches!(
                                     name,
@@ -2785,6 +2787,12 @@ impl<'a> Calculation<'a> {
         }
         if matches!(name, "IFS" | "SWITCH") {
             return self.logical_cases(name, args, pos, depth);
+        }
+        if name == "AVERAGE.WEIGHTED" {
+            let array = std::mem::replace(&mut self.array, true);
+            let result = self.weighted_average(args, pos, depth);
+            self.array = array;
+            return result;
         }
         if name == "PROB" {
             return self.probability(args, pos, depth);

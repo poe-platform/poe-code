@@ -21,6 +21,7 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
   try {
     for await (const page of document.pages()) {
       const annotations = await array(dictGet(page.dict, "Annots")); if (!annotations) continue;
+      let appearancesIsolated = false;
       const survivorStorage = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
       const survivorBase = survivorStorage.allocate(0); let pageFailed = false;
       try {
@@ -94,6 +95,16 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
             let appearanceFailed = false, count = 0;
             try {
               if (content.size) {
+                if (!appearancesIsolated) {
+                  // Restore all page graphics state before painting annotation appearances.
+                  async function* isolatedContents() {
+                    yield new TextEncoder().encode("q\n");
+                    yield* page.streamContents();
+                    yield new TextEncoder().encode("\nQ\n");
+                  }
+                  await editor.replace(page, isolatedContents());
+                  appearancesIsolated = true;
+                }
                 const bbox = await array(dictGet(normal.value, "BBox"));
                 const bx0 = await number(bbox?.items[0], 0), by0 = await number(bbox?.items[1], 0);
                 const bx1 = await number(bbox?.items[2], Math.max(1, rx1 - rx0)), by1 = await number(bbox?.items[3], Math.max(1, ry1 - ry0));

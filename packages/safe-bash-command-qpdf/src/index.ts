@@ -2047,6 +2047,7 @@ function* executeQpdfCli(
       const annotsNode = workingDoc.cos.resolve(dictGet(page.dict, "Annots"));
       const annotsArr = asArray(annotsNode);
       if (!annotsArr) continue;
+      let appearancesIsolated = false;
       const survivingAnnots: PdfCosNode[] = [];
       for (const item of annotsArr.items) {
         const annotDict = asDict(workingDoc.cos.resolve(item));
@@ -2085,6 +2086,16 @@ function* executeQpdfCli(
         if (apStreamNode?.kind === "stream") {
           let apBytes = workingDoc.cos.decodeStream(apStreamNode);
           if (apBytes.byteLength > 0) {
+            if (!appearancesIsolated) {
+              // Appearances start in the page's initial graphics state, including its clip.
+              const original = page.getRawContentStream();
+              const isolated = new Uint8Array(original.length + 5);
+              isolated.set(enc.encode("q\n"));
+              isolated.set(original, 2);
+              isolated.set(enc.encode("\nQ\n"), original.length + 2);
+              page.setRawContentStream(isolated);
+              appearancesIsolated = true;
+            }
             const bboxArr = asArray(workingDoc.cos.resolve(dictGet(apStreamNode.dict, "BBox")));
             const bx0 = asNumber(workingDoc.cos.resolve(bboxArr?.items[0]))?.value ?? 0;
             const by0 = asNumber(workingDoc.cos.resolve(bboxArr?.items[1]))?.value ?? 0;

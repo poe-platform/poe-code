@@ -1185,6 +1185,14 @@ export function flattenDocumentFormFields(doc: ParsedCosDocument): void {
 
   const bakedDicts = new Set<PdfCosDict>();
   for (const pageDict of pages) {
+    // Content arrays share state. Restore the initial state before any fields.
+    const contents = dictGet(pageDict, "Contents");
+    if (contents) {
+      const resolved = doc.resolve(contents);
+      const save = doc.allocateObject(cosStream(new TextEncoder().encode("q\n"), { compress: false }));
+      const restore = doc.allocateObject(cosStream(new TextEncoder().encode("\nQ\n"), { compress: false }));
+      dictSet(pageDict, "Contents", cosArray([save, ...(resolved?.kind === "array" ? resolved.items : [contents]), restore]));
+    }
     const annotsArr = doc.resolveArray(dictGet(pageDict, "Annots"));
     if (!annotsArr) continue;
     const remainingAnnots: PdfCosNode[] = [];

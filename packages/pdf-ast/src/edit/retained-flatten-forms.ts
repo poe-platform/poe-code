@@ -99,6 +99,14 @@ export async function flattenRetainedForms(document:PdfRetainedDocument,store:Pd
    await checkpoint();if(!page.reference)throw new PdfError("E_PARSE","Expected retained form page reference");
    const pageLocation:Location={reference:page.reference,path:[]};if(!firstPage)firstPage=pageLocation;
    if(await pagesSeen.get(BigInt(page.reference.objectNumber)))continue;await pagesSeen.set(BigInt(page.reference.objectNumber),1n);
+   // Contents streams share state; restore the initial state before any fields.
+   const contents=dictGet(page.dict,"Contents");
+   if(contents){
+    const resolved=await resolve(contents);
+    const save=await stream(cosDict({}),[encoder.encode("q\n")]);
+    const restore=await stream(cosDict({}),[encoder.encode("\nQ\n")]);
+    await set(pageLocation,"Contents",cosArray([save,...(resolved?.kind==="array"?resolved.items:[contents]),restore]));
+   }
    const annotations=await locate(child(pageLocation,"Annots"));if(annotations?.value.kind!=="array")continue;const survivors:PdfCosNode[]=[];
    for(let i=0;i<annotations.value.items.length;i++){
     await checkpoint();const annotation=await locate(child(annotations.location,i));

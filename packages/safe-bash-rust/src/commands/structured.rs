@@ -24809,6 +24809,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 {
                     let open = after_on.len() - rest.len();
                     let tname = resolve_sql_table_name(&tables, &owner).to_owned();
+                    if owner.eq_ignore_ascii_case("sqlite_parameters") {
+                        errors.push_str("Error: table sqlite_parameters may not be indexed\n");
+                        if bail || positional.len() >= 2 {
+                            break 'statements;
+                        }
+                        continue;
+                    }
                     let terms: Vec<String> =
                         split_top_level_comma(&after_on[open + 1..open + close])
                             .into_iter()
@@ -24892,6 +24899,20 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let norm_up = norm.to_ascii_uppercase();
             let after_at = norm["ALTER TABLE ".len()..].trim();
             let after_at_up = norm_up["ALTER TABLE ".len()..].trim();
+            if let Some((mut name, rest)) = sql_identifier(after_at) {
+                if let Some(rest) = rest.strip_prefix('.')
+                    && let Some((table, _)) = sql_identifier(rest)
+                {
+                    name = table;
+                }
+                if name.eq_ignore_ascii_case("sqlite_parameters") {
+                    errors.push_str("Error: table sqlite_parameters may not be altered\n");
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    continue;
+                }
+            }
             if let Some(rc_pos) = after_at_up.find(" RENAME COLUMN ") {
                 let tname =
                     resolve_sql_table_name(&tables, after_at[..rc_pos].trim().trim_matches('"'))
@@ -25450,6 +25471,20 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 if let Some(on_p) = hdr_up.find(" ON ") {
                     let after_on = hdr[on_p + 4..].trim();
                     let tname = sql_trigger_name(after_on);
+                    if let Some((mut name, rest)) = sql_identifier(after_on) {
+                        if let Some(rest) = rest.strip_prefix('.')
+                            && let Some((table, _)) = sql_identifier(rest)
+                        {
+                            name = table;
+                        }
+                        if name.eq_ignore_ascii_case("sqlite_parameters") {
+                            errors.push_str("Error: cannot create trigger on system table\n");
+                            if bail || positional.len() >= 2 {
+                                break 'statements;
+                            }
+                            continue;
+                        }
+                    }
                     let after_on_up = after_on.to_ascii_uppercase();
                     let when_expr = after_on_up
                         .find(" WHEN ")

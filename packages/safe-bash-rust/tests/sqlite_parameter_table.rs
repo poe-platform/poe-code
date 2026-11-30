@@ -29,9 +29,9 @@ fn sqlite_parameter_table_shares_sql_and_transaction_state() {
                 },
             )
             .unwrap();
-        if result.exit_code != 0
+        if item.get("exitCode") != Some(&Value::Number(f64::from(result.exit_code)))
             || result.stdout != string(item.get("stdout").unwrap())
-            || !result.stderr.is_empty()
+            || result.stderr != string(item.get("stderr").unwrap())
         {
             failures.push(format!(
                 "{sql:?}: {result:?}, expected {:?}",

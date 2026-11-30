@@ -16,5 +16,5 @@ for (const item of cases) test(`sqlite parameter table: ${JSON.stringify(item.sq
   });
   assert.deepEqual({exitCode: result.exitCode, stdout, stderr}, {exitCode: item.exitCode, stdout: item.stdout, stderr: item.stderr});
   // .open is handled by the asynchronous command after the sync fast path declines it.
-  assert.equal(evalSyncSqlite3(new TextEncoder().encode(item.sql), [":memory:"]), item.sql.includes(".open") ? undefined : item.stdout);
+  assert.equal(evalSyncSqlite3(new TextEncoder().encode(item.sql), [":memory:"]), (item.exitCode !== 0 || item.sql.includes(".open")) ? undefined : item.stdout);
 });

@@ -3308,6 +3308,7 @@ export class SqliteDatabase {
       const tableName = tokens[onIdx + 1]?.value ?? "";
       const tbl = this.findTable(tableName);
       if (!tbl) throw new Error(`no such table: ${tableName}`);
+      if (tbl.name.toLowerCase() === "sqlite_parameters") throw new Error("table sqlite_parameters may not be indexed");
       const cols: string[] = [];
       const collations: string[] = [];
       let p = onIdx + 2;
@@ -3428,7 +3429,9 @@ export class SqliteDatabase {
       if (tokens[idx]?.value.toUpperCase() === "ON") {
         idx += 1;
       }
+      if (tokens[idx + 1]?.value === ".") idx += 2;
       const tableName = tokens[idx]?.value ?? "";
+      if (tableName.toLowerCase() === "sqlite_parameters") throw new Error("cannot create trigger on system table");
       idx += 1;
       if (
         tokens[idx]?.value.toUpperCase() === "FOR" &&
@@ -3709,6 +3712,7 @@ export class SqliteDatabase {
     if (!tbl) {
       throw new Error(`no such table: ${tblName}`);
     }
+    if (tbl.name.toLowerCase() === "sqlite_parameters") throw new Error("table sqlite_parameters may not be altered");
     idx += 1;
     const action = (tokens[idx]?.value ?? "").toUpperCase();
     idx += 1;

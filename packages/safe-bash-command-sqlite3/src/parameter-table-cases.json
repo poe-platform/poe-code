@@ -110,5 +110,82 @@
     "stdout": "null\n9\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "name": "clear drops triggers",
+    "sql": "CREATE TABLE log(v);\n.parameter init\nCREATE TEMP TRIGGER p AFTER INSERT ON sqlite_parameters BEGIN INSERT INTO log VALUES(new.value); END;\n.parameter set @x 1\n.parameter clear\n.parameter init\n.parameter set @x 2\nSELECT * FROM log;\nSELECT name FROM sqlite_temp_master WHERE type='trigger';\n",
+    "stdout": "",
+    "stderr": "Error: cannot create trigger on system table\n",
+    "exitCode": 1
+  },
+  {
+    "name": "uppercase columns",
+    "sql": ".parameter init\nALTER TABLE temp.sqlite_parameters RENAME COLUMN key TO KEY;\nALTER TABLE temp.sqlite_parameters RENAME COLUMN value TO VALUE;\n.parameter set @x 7\nSELECT @x,typeof(@x);\n.parameter list\n",
+    "stdout": "7|integer\n@x 7\n",
+    "stderr": "Error: table sqlite_parameters may not be altered\nError: table sqlite_parameters may not be altered\n",
+    "exitCode": 1
+  },
+  {
+    "name": "clear removes indexes",
+    "sql": ".parameter init\nCREATE INDEX temp.param_value ON sqlite_parameters(value);\n.parameter clear\nSELECT name FROM sqlite_temp_master;\n.parameter init\nCREATE INDEX temp.param_value ON sqlite_parameters(value);\nSELECT name FROM sqlite_temp_master ORDER BY name;\n",
+    "stdout": "sqlite_parameters\n",
+    "stderr": "Error: table sqlite_parameters may not be indexed\nError: table sqlite_parameters may not be indexed\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject RENAME TO renamed",
+    "sql": ".parameter set @x 7\nALTER TABLE temp.sqlite_parameters RENAME TO renamed;\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "Error: table sqlite_parameters may not be altered\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject ADD COLUMN extra",
+    "sql": ".parameter set @x 7\nALTER TABLE temp.sqlite_parameters ADD COLUMN extra;\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "Error: table sqlite_parameters may not be altered\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject DROP COLUMN value",
+    "sql": ".parameter set @x 7\nALTER TABLE temp.sqlite_parameters DROP COLUMN value;\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "Error: table sqlite_parameters may not be altered\n",
+    "exitCode": 1
+  },
+  {
+    "name": "ordinary table schema operations",
+    "sql": "CREATE TABLE user_params(key,value);\nALTER TABLE user_params RENAME COLUMN value TO val;\nALTER TABLE user_params ADD COLUMN extra;\nALTER TABLE user_params DROP COLUMN extra;\nALTER TABLE user_params RENAME TO bindings;\nCREATE INDEX user_value ON bindings(val);\nCREATE TABLE log(v);\nCREATE TEMP TRIGGER p AFTER INSERT ON bindings BEGIN INSERT INTO log VALUES(new.val); END;\nINSERT INTO bindings VALUES(1,7);\nSELECT * FROM log;\n",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "quoted system table: ALTER TABLE \"temp\".\"SQLITE_PARAMETERS\" RENAME TO renamed",
+    "sql": ".parameter set @x 7\nALTER TABLE \"temp\".\"SQLITE_PARAMETERS\" RENAME TO renamed;\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "Error: table sqlite_parameters may not be altered\n",
+    "exitCode": 1
+  },
+  {
+    "name": "quoted system table: CREATE UNIQUE INDEX temp.p ON \"SQLITE_PARAMETERS\"(value)",
+    "sql": ".parameter set @x 7\nCREATE UNIQUE INDEX temp.p ON \"SQLITE_PARAMETERS\"(value);\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "Error: table sqlite_parameters may not be indexed\n",
+    "exitCode": 1
+  },
+  {
+    "name": "quoted system table: CREATE TEMP TRIGGER p AFTER INSERT ON \"temp\".\"SQLITE_PARAMETERS\" BEGIN SELECT 1; END",
+    "sql": ".parameter set @x 7\nCREATE TEMP TRIGGER p AFTER INSERT ON \"temp\".\"SQLITE_PARAMETERS\" BEGIN SELECT 1; END;\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "Error: cannot create trigger on system table\n",
+    "exitCode": 1
+  },
+  {
+    "name": "bail after rejected schema change",
+    "sql": ".bail on\n.parameter set @x 7\nALTER TABLE sqlite_parameters ADD COLUMN extra;\nSELECT @x;\n",
+    "stdout": "",
+    "stderr": "Error: table sqlite_parameters may not be altered\n",
+    "exitCode": 1
   }
 ]

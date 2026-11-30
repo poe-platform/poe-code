@@ -13,6 +13,7 @@ mod sheet_name_fold;
 mod sqlite_add_column;
 mod sqlite_cte;
 mod sqlite_dot;
+mod sqlite_dump;
 mod sqlite_parameters;
 mod sqlite_implicit_indexes;
 mod sqlite_json;
@@ -24103,77 +24104,26 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             continue;
         }
-        if stmt.starts_with(".dump") {
-            let mut dump_s = String::from("BEGIN TRANSACTION;\n");
-            for (tname, tbl) in &tables.tables {
-                if tname.starts_with(SQL_TEMP_PREFIX) {
-                    continue;
-                }
-                dump_s.push_str(&synthesize_table_create_sql(tname, tbl));
-                dump_s.push_str(";\n");
-                let writable_columns: Vec<_> = tbl
-                    .columns
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, name)| !tbl.generated.contains_key(&name.to_ascii_lowercase()))
-                    .collect();
-                let column_list = writable_columns
-                    .iter()
-                    .map(|(_, name)| format!("\"{}\"", name.replace('"', "\"\"")))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                for r in &tbl.rows {
-                    let vals: Vec<String> = writable_columns
-                        .iter()
-                        .map(|(position, _)| &r[*position])
-                        .map(|c| {
-                            if c == SQL_NULL {
-                                "NULL".to_string()
-                            } else if let Some(hex) = c.strip_prefix(SQL_BLOB_PREFIX) {
-                                format!("X'{hex}'")
-                            } else if !tbl.imported_csv
-                                && let Ok(number) = c.parse::<f64>()
-                            {
-                                if number == f64::INFINITY {
-                                    "9.0e+999".to_string()
-                                } else if number == f64::NEG_INFINITY {
-                                    "-9.0e+999".to_string()
-                                } else {
-                                    c.clone()
-                                }
-                            } else {
-                                format!("'{}'", sql_output_text(c).replace('\'', "''"))
-                            }
-                        })
-                        .collect();
-                    dump_s.push_str(&format!(
-                        "INSERT INTO \"{}\" ({column_list}) VALUES ({});\n",
-                        tname.replace('"', "\"\""),
-                        vals.join(", ")
-                    ));
-                }
-            }
-            // Schema objects follow all rows so restoring data does not fire triggers.
-            for (name, table) in &tables.tables {
-                if !name.starts_with(SQL_TEMP_PREFIX) {
-                    for sql in table.index_sql.values() {
-                        dump_s.push_str(sql.trim_end_matches(';'));
-                        dump_s.push_str(";\n");
+        if dot_command == Some(".dump") {
+            match sqlite_dump::render(dot_parts.as_ref().unwrap(), &tables, &views) {
+                Ok(dump) => emit_chunk(dump, &output_path, &mut out),
+                Err(error) => {
+                    errors.push_str(&error);
+                    if bail {
+                        break;
                     }
                 }
             }
-            for sql in views.values() {
-                dump_s.push_str(sql.trim_end_matches(';'));
-                dump_s.push_str(";\n");
+            continue;
+        }
+        if let Some(command) = dot_command.filter(|command| command.starts_with(".dump")) {
+            errors.push_str(&format!(
+                "Error: unknown command or invalid arguments:  \"{}\". Enter \".help\" for help\n",
+                &command[1..]
+            ));
+            if bail {
+                break;
             }
-            for trigger in &tables.triggers {
-                if !trigger.temporary && !trigger.table.starts_with(SQL_TEMP_PREFIX) {
-                    dump_s.push_str(&sql_trigger_create_statement(trigger));
-                    dump_s.push_str(";\n");
-                }
-            }
-            dump_s.push_str("COMMIT;\n");
-            emit_chunk(dump_s, &output_path, &mut out);
             continue;
         }
         if let Some(rest) = stmt.strip_prefix(".backup") {
@@ -26668,6 +26618,18 @@ fn exec_sql_insert<'fs>(
         .tables
         .get(&tname)
         .and_then(|table| parse_create_table_metadata(&table.create_sql).1);
+    let hidden_rowid_column = explicit_cols.as_ref().and_then(|columns| {
+        tables
+            .tables
+            .get(&tname)
+            .filter(|table| sqlite_without_rowid_key(table).is_empty())?;
+        columns.iter().rposition(|column| {
+            ["rowid", "_rowid_", "oid"]
+                .iter()
+                .any(|alias| column.eq_ignore_ascii_case(alias))
+                && !t_cols.iter().any(|name| name.eq_ignore_ascii_case(column))
+        })
+    });
     // A bound import without triggers or conflict updates can only append one row.
     // Keep its rollback state independent of the number of rows already imported.
     // Rowid exhaustion can insert into a gap instead, so retain the full snapshot.
@@ -26704,6 +26666,27 @@ fn exec_sql_insert<'fs>(
         } else {
             vals
         };
+        let requested_rowid = hidden_rowid_column
+            .and_then(|column| vals.get(column))
+            .filter(|value| value.as_str() != SQL_NULL)
+            .map(|value| {
+                let text = sql_value_text(value).trim();
+                text.parse::<i64>()
+                    .ok()
+                    .or_else(|| {
+                        text.parse::<f64>()
+                            .ok()
+                            .filter(|number| {
+                                number.fract() == 0.0
+                                    && *number >= i64::MIN as f64
+                                    && *number < -(i64::MIN as f64)
+                            })
+                            .map(|number| number as i64)
+                    })
+                    .ok_or_else(|| "Error: datatype mismatch\n".to_string())
+            })
+            .transpose()
+            .inspect_err(|_| rollback(tables))?;
         let (defaults_clone, chk_clone, fk_clone, unique_idx_clone, is_fts5) = tables
             .tables
             .get(&tname)
@@ -26769,6 +26752,9 @@ fn exec_sql_insert<'fs>(
             {
                 tbl.next_seq = first_v;
             }
+        }
+        if let (Some(index), Some(rowid)) = (rowid_alias, requested_rowid) {
+            row[index] = rowid.to_string();
         }
         if let Some(table) = tables.tables.get(&tname) {
             if let Some(index) = rowid_alias
@@ -26901,6 +26887,30 @@ fn exec_sql_insert<'fs>(
                 .map(|(_, conflicts)| (conflicts[0], *update))
         });
         let mut replace_conflicts = BTreeSet::new();
+        if rowid_alias.is_none()
+            && let Some(rowid) = requested_rowid
+            && let Some(index) = tables.tables[&tname]
+                .rows
+                .iter()
+                .enumerate()
+                .position(|(index, _)| {
+                    tables.tables[&tname]
+                        .rowids
+                        .get(index)
+                        .copied()
+                        .unwrap_or((index + 1) as i64)
+                        == rowid
+                })
+        {
+            if is_or_replace {
+                replace_conflicts.insert(index);
+            } else if is_or_ignore {
+                continue 'insert_row;
+            } else {
+                rollback(tables);
+                return Err(format!("Error: UNIQUE constraint failed: {tname}.rowid\n"));
+            }
+        }
         if matching_upsert.is_none() {
             for (index, conflicts) in &conflicts_by_index {
                 let (name, terms, declared_ignore) = &unique_idx_clone[*index];
@@ -27074,6 +27084,7 @@ fn exec_sql_insert<'fs>(
 
         // Allocate before REPLACE deletes conflicts, including the current maximum.
         let allocated_rowid = tables.tables.get_mut(&tname).unwrap().next_rowid();
+        let allocated_rowid = requested_rowid.unwrap_or(allocated_rowid);
         let mut replaced_rows = Vec::new();
         let replaced_rowids: Vec<_> = replace_conflicts
             .into_iter()

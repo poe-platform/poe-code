@@ -1,0 +1,324 @@
+[
+  {
+    "name": "pattern missing",
+    "source": "CREATE TABLE a(v); INSERT INTO a VALUES(42); CREATE TABLE b(v); INSERT INTO b VALUES(43); CREATE TABLE pkg_a(v); INSERT INTO pkg_a VALUES(44); CREATE VIEW pkg_v AS SELECT * FROM pkg_a; CREATE INDEX ix ON pkg_a(v); CREATE TRIGGER tr AFTER INSERT ON pkg_a BEGIN SELECT 1; END;\n",
+    "args": "missing",
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", "rows": []},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": []}
+    ]
+  },
+  {
+    "name": "pattern a b",
+    "source": "CREATE TABLE a(v); INSERT INTO a VALUES(42); CREATE TABLE b(v); INSERT INTO b VALUES(43); CREATE TABLE pkg_a(v); INSERT INTO pkg_a VALUES(44); CREATE VIEW pkg_v AS SELECT * FROM pkg_a; CREATE INDEX ix ON pkg_a(v); CREATE TRIGGER tr AFTER INSERT ON pkg_a BEGIN SELECT 1; END;\n",
+    "args": "a b",
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", "rows": [["a"], ["b"]]},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": []},
+      {"sql": "SELECT * FROM a", "rows": [[42]]},
+      {"sql": "SELECT * FROM b", "rows": [[43]]}
+    ]
+  },
+  {
+    "name": "pattern PKG__",
+    "source": "CREATE TABLE a(v); INSERT INTO a VALUES(42); CREATE TABLE b(v); INSERT INTO b VALUES(43); CREATE TABLE pkg_a(v); INSERT INTO pkg_a VALUES(44); CREATE VIEW pkg_v AS SELECT * FROM pkg_a; CREATE INDEX ix ON pkg_a(v); CREATE TRIGGER tr AFTER INSERT ON pkg_a BEGIN SELECT 1; END;\n",
+    "args": "PKG__",
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", "rows": [["pkg_a"]]},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": [["pkg_v"]]},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": []},
+      {"sql": "SELECT * FROM pkg_a", "rows": [[44]]}
+    ]
+  },
+  {
+    "name": "pattern a*",
+    "source": "CREATE TABLE a(v); INSERT INTO a VALUES(42); CREATE TABLE b(v); INSERT INTO b VALUES(43); CREATE TABLE pkg_a(v); INSERT INTO pkg_a VALUES(44); CREATE VIEW pkg_v AS SELECT * FROM pkg_a; CREATE INDEX ix ON pkg_a(v); CREATE TRIGGER tr AFTER INSERT ON pkg_a BEGIN SELECT 1; END;\n",
+    "args": "a*",
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", "rows": []},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": []}
+    ]
+  },
+  {
+    "name": "pattern a% a a",
+    "source": "CREATE TABLE a(v); INSERT INTO a VALUES(42); CREATE TABLE b(v); INSERT INTO b VALUES(43); CREATE TABLE pkg_a(v); INSERT INTO pkg_a VALUES(44); CREATE VIEW pkg_v AS SELECT * FROM pkg_a; CREATE INDEX ix ON pkg_a(v); CREATE TRIGGER tr AFTER INSERT ON pkg_a BEGIN SELECT 1; END;\n",
+    "args": "a% a a",
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", "rows": [["a"]]},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": []},
+      {"sql": "SELECT * FROM a", "rows": [[42]]}
+    ]
+  },
+  {
+    "name": "pattern \"\"",
+    "source": "CREATE TABLE a(v); INSERT INTO a VALUES(42); CREATE TABLE b(v); INSERT INTO b VALUES(43); CREATE TABLE pkg_a(v); INSERT INTO pkg_a VALUES(44); CREATE VIEW pkg_v AS SELECT * FROM pkg_a; CREATE INDEX ix ON pkg_a(v); CREATE TRIGGER tr AFTER INSERT ON pkg_a BEGIN SELECT 1; END;\n",
+    "args": "\"\"",
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", "rows": []},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": []}
+    ]
+  },
+  {
+    "name": "pattern pkg_a ix tr",
+    "source": "CREATE TABLE a(v); INSERT INTO a VALUES(42); CREATE TABLE b(v); INSERT INTO b VALUES(43); CREATE TABLE pkg_a(v); INSERT INTO pkg_a VALUES(44); CREATE VIEW pkg_v AS SELECT * FROM pkg_a; CREATE INDEX ix ON pkg_a(v); CREATE TRIGGER tr AFTER INSERT ON pkg_a BEGIN SELECT 1; END;\n",
+    "args": "pkg_a ix tr",
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", "rows": [["pkg_a"]]},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": [["ix"], ["tr"]]},
+      {"sql": "SELECT * FROM pkg_a", "rows": [[44]]}
+    ]
+  },
+  {
+    "name": "pattern ix",
+    "source": "CREATE TABLE a(v); INSERT INTO a VALUES(42); CREATE TABLE b(v); INSERT INTO b VALUES(43); CREATE TABLE pkg_a(v); INSERT INTO pkg_a VALUES(44); CREATE VIEW pkg_v AS SELECT * FROM pkg_a; CREATE INDEX ix ON pkg_a(v); CREATE TRIGGER tr AFTER INSERT ON pkg_a BEGIN SELECT 1; END;\n",
+    "args": "ix",
+    "restore": "CREATE TABLE pkg_a(v);",
+    "checks": [
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", "rows": [["pkg_a"]]},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": [["ix"]]},
+      {"sql": "SELECT * FROM pkg_a", "rows": []}
+    ]
+  },
+  {
+    "name": "pattern tr",
+    "source": "CREATE TABLE a(v); INSERT INTO a VALUES(42); CREATE TABLE b(v); INSERT INTO b VALUES(43); CREATE TABLE pkg_a(v); INSERT INTO pkg_a VALUES(44); CREATE VIEW pkg_v AS SELECT * FROM pkg_a; CREATE INDEX ix ON pkg_a(v); CREATE TRIGGER tr AFTER INSERT ON pkg_a BEGIN SELECT 1; END;\n",
+    "args": "tr",
+    "restore": "CREATE TABLE pkg_a(v);",
+    "checks": [
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", "rows": [["pkg_a"]]},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
+      {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": [["tr"]]},
+      {"sql": "SELECT * FROM pkg_a", "rows": []}
+    ]
+  },
+  {
+    "name": "--data-only",
+    "source": "CREATE TABLE t(v); CREATE TABLE shadow(rowid TEXT,v); CREATE TABLE keyed(id INTEGER PRIMARY KEY,v); CREATE TABLE no_rowid(k TEXT PRIMARY KEY,v) WITHOUT ROWID; CREATE TABLE hidden(rowid,_rowid_,oid);INSERT INTO t(rowid,v) VALUES(7,42); INSERT INTO shadow(_rowid_,rowid,v) VALUES(33,'named',8); INSERT INTO keyed VALUES(51,9); INSERT INTO no_rowid VALUES('key',6); INSERT INTO hidden VALUES('r','u','o');\n",
+    "args": "--data-only",
+    "restore": "CREATE TABLE t(v); CREATE TABLE shadow(rowid TEXT,v); CREATE TABLE keyed(id INTEGER PRIMARY KEY,v); CREATE TABLE no_rowid(k TEXT PRIMARY KEY,v) WITHOUT ROWID; CREATE TABLE hidden(rowid,_rowid_,oid);",
+    "checks": [
+      {"sql": "SELECT * FROM t", "rows": [[42]]},
+      {"sql": "SELECT * FROM shadow", "rows": [["named", 8]]},
+      {"sql": "SELECT * FROM keyed", "rows": [[51, 9]]},
+      {"sql": "SELECT * FROM no_rowid", "rows": [["key", 6]]},
+      {"sql": "SELECT * FROM hidden", "rows": [["r", "u", "o"]]}
+    ]
+  },
+  {
+    "name": "--preserve-rowids",
+    "source": "CREATE TABLE t(v); CREATE TABLE shadow(rowid TEXT,v); CREATE TABLE keyed(id INTEGER PRIMARY KEY,v); CREATE TABLE no_rowid(k TEXT PRIMARY KEY,v) WITHOUT ROWID; CREATE TABLE hidden(rowid,_rowid_,oid);INSERT INTO t(rowid,v) VALUES(7,42); INSERT INTO shadow(_rowid_,rowid,v) VALUES(33,'named',8); INSERT INTO keyed VALUES(51,9); INSERT INTO no_rowid VALUES('key',6); INSERT INTO hidden VALUES('r','u','o');\n",
+    "args": "--preserve-rowids",
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT * FROM t", "rows": [[42]]},
+      {"sql": "SELECT * FROM shadow", "rows": [["named", 8]]},
+      {"sql": "SELECT * FROM keyed", "rows": [[51, 9]]},
+      {"sql": "SELECT * FROM no_rowid", "rows": [["key", 6]]},
+      {"sql": "SELECT * FROM hidden", "rows": [["r", "u", "o"]]},
+      {"sql": "SELECT rowid FROM t", "rows": [[7]]},
+      {"sql": "SELECT _rowid_ FROM shadow", "rows": [[33]]}
+    ]
+  },
+  {
+    "name": "-preserve-rowids -data-only",
+    "source": "CREATE TABLE t(v); CREATE TABLE shadow(rowid TEXT,v); CREATE TABLE keyed(id INTEGER PRIMARY KEY,v); CREATE TABLE no_rowid(k TEXT PRIMARY KEY,v) WITHOUT ROWID; CREATE TABLE hidden(rowid,_rowid_,oid);INSERT INTO t(rowid,v) VALUES(7,42); INSERT INTO shadow(_rowid_,rowid,v) VALUES(33,'named',8); INSERT INTO keyed VALUES(51,9); INSERT INTO no_rowid VALUES('key',6); INSERT INTO hidden VALUES('r','u','o');\n",
+    "args": "-preserve-rowids -data-only",
+    "restore": "CREATE TABLE t(v); CREATE TABLE shadow(rowid TEXT,v); CREATE TABLE keyed(id INTEGER PRIMARY KEY,v); CREATE TABLE no_rowid(k TEXT PRIMARY KEY,v) WITHOUT ROWID; CREATE TABLE hidden(rowid,_rowid_,oid);",
+    "checks": [
+      {"sql": "SELECT * FROM t", "rows": [[42]]},
+      {"sql": "SELECT * FROM shadow", "rows": [["named", 8]]},
+      {"sql": "SELECT * FROM keyed", "rows": [[51, 9]]},
+      {"sql": "SELECT * FROM no_rowid", "rows": [["key", 6]]},
+      {"sql": "SELECT * FROM hidden", "rows": [["r", "u", "o"]]},
+      {"sql": "SELECT rowid FROM t", "rows": [[7]]},
+      {"sql": "SELECT _rowid_ FROM shadow", "rows": [[33]]}
+    ]
+  },
+  {
+    "name": "--data-only --preserve-rowids --nosys",
+    "source": "CREATE TABLE t(v); CREATE TABLE shadow(rowid TEXT,v); CREATE TABLE keyed(id INTEGER PRIMARY KEY,v); CREATE TABLE no_rowid(k TEXT PRIMARY KEY,v) WITHOUT ROWID; CREATE TABLE hidden(rowid,_rowid_,oid);INSERT INTO t(rowid,v) VALUES(7,42); INSERT INTO shadow(_rowid_,rowid,v) VALUES(33,'named',8); INSERT INTO keyed VALUES(51,9); INSERT INTO no_rowid VALUES('key',6); INSERT INTO hidden VALUES('r','u','o');\n",
+    "args": "--data-only --preserve-rowids --nosys",
+    "restore": "CREATE TABLE t(v); CREATE TABLE shadow(rowid TEXT,v); CREATE TABLE keyed(id INTEGER PRIMARY KEY,v); CREATE TABLE no_rowid(k TEXT PRIMARY KEY,v) WITHOUT ROWID; CREATE TABLE hidden(rowid,_rowid_,oid);",
+    "checks": [
+      {"sql": "SELECT * FROM t", "rows": [[42]]},
+      {"sql": "SELECT * FROM shadow", "rows": [["named", 8]]},
+      {"sql": "SELECT * FROM keyed", "rows": [[51, 9]]},
+      {"sql": "SELECT * FROM no_rowid", "rows": [["key", 6]]},
+      {"sql": "SELECT * FROM hidden", "rows": [["r", "u", "o"]]},
+      {"sql": "SELECT rowid FROM t", "rows": [[7]]},
+      {"sql": "SELECT _rowid_ FROM shadow", "rows": [[33]]}
+    ]
+  },
+  {
+    "name": "newlines ",
+    "source": "CREATE TABLE lines(v); INSERT INTO lines VALUES('\\n\\012(\\n0)'||char(10)||'.quit'||char(13)||'\\r\\015(\\r0)''end');\n",
+    "args": "",
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT * FROM lines", "rows": [["\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end"]]}
+    ],
+    "literal": "\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end"
+  },
+  {
+    "name": "newlines --newlines",
+    "source": "CREATE TABLE lines(v); INSERT INTO lines VALUES('\\n\\012(\\n0)'||char(10)||'.quit'||char(13)||'\\r\\015(\\r0)''end');\n",
+    "args": "--newlines",
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT * FROM lines", "rows": [["\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end"]]}
+    ],
+    "literal": "\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end"
+  },
+  {
+    "name": "newlines --data-only --newlines",
+    "source": "CREATE TABLE lines(v); INSERT INTO lines VALUES('\\n\\012(\\n0)'||char(10)||'.quit'||char(13)||'\\r\\015(\\r0)''end');\n",
+    "args": "--data-only --newlines",
+    "restore": "CREATE TABLE lines(v);",
+    "checks": [
+      {"sql": "SELECT * FROM lines", "rows": [["\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end"]]}
+    ],
+    "literal": "\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end"
+  },
+  {
+    "name": "foreign key restoration",
+    "source": "CREATE TABLE z_parent(id INTEGER PRIMARY KEY); CREATE TABLE a_child(id REFERENCES z_parent(id)); INSERT INTO z_parent VALUES(5); INSERT INTO a_child VALUES(5);\n",
+    "args": "",
+    "restore": "PRAGMA foreign_keys=ON;",
+    "checks": [
+      {"sql": "SELECT * FROM a_child", "rows": [[5]]},
+      {"sql": "PRAGMA foreign_key_check", "rows": []}
+    ]
+  },
+  {
+    "name": "statistics ",
+    "source": "CREATE TABLE stats(v); INSERT INTO stats VALUES(42); ANALYZE;\n",
+    "args": "",
+    "imported": true,
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT * FROM stats", "rows": [[42]]},
+      {"sql": "SELECT tbl,stat FROM sqlite_stat1", "rows": [["stats", "1"]]}
+    ],
+    "absent": []
+  },
+  {
+    "name": "statistics --nosys",
+    "source": "CREATE TABLE stats(v); INSERT INTO stats VALUES(42); ANALYZE;\n",
+    "args": "--nosys",
+    "imported": true,
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT * FROM stats", "rows": [[42]]}
+    ],
+    "absent": ["sqlite_stat1"]
+  },
+  {
+    "name": "statistics --data-only --nosys",
+    "source": "CREATE TABLE stats(v); INSERT INTO stats VALUES(42); ANALYZE;\n",
+    "args": "--data-only --nosys",
+    "imported": true,
+    "restore": "CREATE TABLE stats(v);",
+    "checks": [
+      {"sql": "SELECT * FROM stats", "rows": [[42]]}
+    ],
+    "absent": ["sqlite_stat1"]
+  },
+  {
+    "name": ".dump --invalid",
+    "source": "CREATE TABLE t(v); INSERT INTO t VALUES(42);\n",
+    "command": ".dump --invalid",
+    "error": "unknown option: --invalid"
+  },
+  {
+    "name": ".dump --data-only --invalid",
+    "source": "CREATE TABLE t(v); INSERT INTO t VALUES(42);\n",
+    "command": ".dump --data-only --invalid",
+    "error": "unknown option: --invalid"
+  },
+  {
+    "name": ".dumpster",
+    "source": "CREATE TABLE t(v); INSERT INTO t VALUES(42);\n",
+    "command": ".dumpster",
+    "error": "dumpster"
+  },
+  {
+    "name": "imported rowids",
+    "source": "CREATE TABLE t(v); CREATE TABLE shadow(rowid TEXT,v); CREATE TABLE keyed(id INTEGER PRIMARY KEY,v); CREATE TABLE no_rowid(k TEXT PRIMARY KEY,v) WITHOUT ROWID; CREATE TABLE hidden(rowid,_rowid_,oid);INSERT INTO t(rowid,v) VALUES(7,42); INSERT INTO shadow(_rowid_,rowid,v) VALUES(33,'named',8); INSERT INTO keyed VALUES(51,9); INSERT INTO no_rowid VALUES('key',6); INSERT INTO hidden VALUES('r','u','o');\n",
+    "args": "--preserve-rowids",
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT * FROM t", "rows": [[42]]},
+      {"sql": "SELECT * FROM shadow", "rows": [["named", 8]]},
+      {"sql": "SELECT * FROM keyed", "rows": [[51, 9]]},
+      {"sql": "SELECT * FROM no_rowid", "rows": [["key", 6]]},
+      {"sql": "SELECT * FROM hidden", "rows": [["r", "u", "o"]]},
+      {"sql": "SELECT rowid FROM t", "rows": [[7]]},
+      {"sql": "SELECT _rowid_ FROM shadow", "rows": [[33]]}
+    ],
+    "imported": true
+  },
+  {
+    "name": "quoted Unicode patterns",
+    "source": "CREATE TABLE \"a space\"(v); CREATE TABLE \"é_one\"(v); CREATE TABLE \"É_two\"(v); INSERT INTO \"a space\" VALUES(1); INSERT INTO \"é_one\" VALUES(2); INSERT INTO \"É_two\" VALUES(3);\n",
+    "args": "\"a space\" é%",
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", "rows": [["a space"], ["é_one"]]},
+      {"sql": "SELECT * FROM \"a space\"", "rows": [[1]]},
+      {"sql": "SELECT * FROM \"é_one\"", "rows": [[2]]}
+    ],
+    "imported": true
+  },
+  {
+    "name": "temporary exclusion --data-only --preserve-rowids --nosys",
+    "source": "CREATE TABLE kept(id INTEGER PRIMARY KEY, value TEXT);\nINSERT INTO kept VALUES(7,'saved');\nCREATE INDEX kept_idx ON kept(value);\nCREATE TRIGGER kept_tr AFTER INSERT ON kept BEGIN SELECT 1; END;\nCREATE TEMP TABLE Hidden_Temp(id INTEGER PRIMARY KEY AUTOINCREMENT, value TEXT);\nINSERT INTO Hidden_Temp VALUES(99,'private');\nCREATE INDEX hidden_idx ON Hidden_Temp(value);\nCREATE TEMP TRIGGER hidden_tr AFTER INSERT ON kept BEGIN SELECT 2; END;\nCREATE TEMP TRIGGER hidden_temp_tr AFTER INSERT ON Hidden_Temp BEGIN SELECT 3; END;\n.parameter set @hidden 42\n",
+    "args": "--data-only --preserve-rowids --nosys",
+    "restore": "CREATE TABLE kept(id INTEGER PRIMARY KEY,value TEXT);",
+    "absent": ["hidden", "private", "sqlite_parameters"],
+    "checks": [
+      {"sql": "SELECT rowid,id,value FROM kept", "rows": [[7, 7, "saved"]]}
+    ]
+  },
+  {
+    "name": "temporary exclusion hidden% sqlite_parameters",
+    "source": "CREATE TABLE kept(id INTEGER PRIMARY KEY, value TEXT);\nINSERT INTO kept VALUES(7,'saved');\nCREATE INDEX kept_idx ON kept(value);\nCREATE TRIGGER kept_tr AFTER INSERT ON kept BEGIN SELECT 1; END;\nCREATE TEMP TABLE Hidden_Temp(id INTEGER PRIMARY KEY AUTOINCREMENT, value TEXT);\nINSERT INTO Hidden_Temp VALUES(99,'private');\nCREATE INDEX hidden_idx ON Hidden_Temp(value);\nCREATE TEMP TRIGGER hidden_tr AFTER INSERT ON kept BEGIN SELECT 2; END;\nCREATE TEMP TRIGGER hidden_temp_tr AFTER INSERT ON Hidden_Temp BEGIN SELECT 3; END;\n.parameter set @hidden 42\n",
+    "args": "hidden% sqlite_parameters",
+    "restore": "",
+    "absent": ["hidden", "private", "sqlite_parameters"],
+    "checks": [
+    ]
+  },
+  {
+    "name": "temporary exclusion --preserve-rowids",
+    "source": "CREATE TABLE kept(id INTEGER PRIMARY KEY, value TEXT);\nINSERT INTO kept VALUES(7,'saved');\nCREATE INDEX kept_idx ON kept(value);\nCREATE TRIGGER kept_tr AFTER INSERT ON kept BEGIN SELECT 1; END;\nCREATE TEMP TABLE Hidden_Temp(id INTEGER PRIMARY KEY AUTOINCREMENT, value TEXT);\nINSERT INTO Hidden_Temp VALUES(99,'private');\nCREATE INDEX hidden_idx ON Hidden_Temp(value);\nCREATE TEMP TRIGGER hidden_tr AFTER INSERT ON kept BEGIN SELECT 2; END;\nCREATE TEMP TRIGGER hidden_temp_tr AFTER INSERT ON Hidden_Temp BEGIN SELECT 3; END;\n.parameter set @hidden 42\n",
+    "args": "--preserve-rowids",
+    "restore": "",
+    "absent": ["hidden", "private", "sqlite_parameters"],
+    "checks": [
+      {"sql": "SELECT rowid,id,value FROM kept", "rows": [[7, 7, "saved"]]}
+    ]
+  },
+  {
+    "name": "explicit rowid conflicts and allocation",
+    "source": "CREATE TABLE t(v); INSERT INTO t(rowid,v) VALUES(7,42); INSERT OR IGNORE INTO t(_rowid_,v) VALUES(7,99); INSERT OR REPLACE INTO t(oid,v) VALUES(7,43); INSERT INTO t(rowid,v) VALUES(NULL,44); INSERT INTO t(rowid,v) VALUES(-2,45);\n",
+    "args": "--preserve-rowids",
+    "restore": "",
+    "checks": [
+      {"sql": "SELECT rowid,v FROM t ORDER BY rowid", "rows": [[-2, 45], [7, 43], [8, 44]]}
+    ]
+  }
+]

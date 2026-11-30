@@ -128,7 +128,7 @@ impl Candidate {
             None,
             false,
             None,
-            None,
+            self.style.as_ref().and_then(|style| style.custom_tagged.clone()),
             None,
             Vec::new(),
             None,
@@ -458,7 +458,7 @@ impl Candidate {
                 None,
                 false,
                 None,
-                None,
+                style.as_ref().and_then(|style| style.custom_tagged.clone()),
                 None,
                 style
                     .as_ref()
@@ -764,7 +764,7 @@ impl Candidate {
                 None,
                 false,
                 None,
-                None,
+                style.custom_tagged.clone(),
                 style.typed.clone(),
                 Vec::new(),
                 None,
@@ -942,7 +942,7 @@ fn arithmetic_style(
             None,
             false,
             None,
-            None,
+            source.and_then(|style| style.custom_tagged.clone()),
             None,
             Vec::new(),
             None,
@@ -982,7 +982,9 @@ fn arithmetic_style(
             None,
             false,
             None,
-            None,
+            left.style
+                .as_ref()
+                .and_then(|style| style.custom_tagged.clone()),
             None,
             Vec::new(),
             None,
@@ -2925,6 +2927,53 @@ fn evaluate(
                 Some(expression[pos + 1..expression.len() - 1].trim()),
             )
         });
+    if matches!(name, ".." | "recurse") && argument.is_none() {
+        for input in inputs {
+            if emit(input.clone())?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+            if input
+                .style
+                .as_ref()
+                .is_some_and(|style| style.alias.is_some())
+            {
+                continue;
+            }
+            if matches!(&*input.value, JVal::Array(_) | JVal::Object(_))
+                && evaluate(
+                    ".[] | ..",
+                    std::slice::from_ref(input),
+                    vars,
+                    bindings,
+                    emit,
+                )?
+                .is_break()
+            {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
+    if name == "to_entries" && argument.is_none() {
+        return evaluate(
+            r#"[.[] | {"key": key, "value": .}]"#,
+            inputs,
+            vars,
+            bindings,
+            emit,
+        );
+    }
+    if name == "with_entries"
+        && let Some(argument) = argument
+    {
+        return evaluate(
+            &format!("to_entries | map({argument}) | from_entries"),
+            inputs,
+            vars,
+            bindings,
+            emit,
+        );
+    }
     if matches!(name, "keys" | "keys_unsorted") && argument.is_none() {
         for input in inputs {
             if let JVal::Object(entries) = &*input.value {
@@ -3435,18 +3484,16 @@ fn evaluate(
     for input in inputs {
         let yq = vars.yq.unwrap();
         if matches!(expression, "tag" | "type")
-            && let Some(tag) = input
-                .style
-                .as_ref()
-                .filter(|style| style.alias.is_none())
-                .and_then(|style| {
-                    style
-                        .typed
-                        .as_ref()
-                        .map(|(tag, _)| *tag)
-                        .or(style.custom_tagged.as_deref())
-                        .or_else(|| style.float.as_ref().map(|_| "!!float"))
-                })
+            && let Some(tag) = input.style.as_ref().and_then(|style| {
+                if style.alias.is_some() {
+                    return Some("");
+                }
+                style
+                    .custom_tagged
+                    .as_deref()
+                    .or_else(|| style.typed.as_ref().map(|(tag, _)| *tag))
+                    .or_else(|| style.float.as_ref().map(|_| "!!float"))
+            })
         {
             if emit(Candidate {
                 source: None,
@@ -3488,7 +3535,79 @@ fn evaluate(
             .and_then(|rest| rest.strip_suffix(')'))
             .is_some_and(|argument| argument.trim() == ".");
         if visit_jq(expression, &input.value, vars, &mut |value| {
-            let style = if explodes_input {
+            let style = if expression == "reverse" && matches!(&*input.value, JVal::Array(_)) {
+                let JVal::Array(items) = &*input.value else {
+                    unreachable!()
+                };
+                super::yq_style::Style::new(
+                    None,
+                    None,
+                    None,
+                    None,
+                    false,
+                    input.style.as_ref().map_or_else(BTreeMap::new, |style| {
+                        (0..items.len())
+                            .filter_map(|index| {
+                                style
+                                    .children
+                                    .get(&(items.len() - index - 1).to_string())
+                                    .map(|child| (index.to_string(), child.clone()))
+                            })
+                            .collect()
+                    }),
+                    None,
+                    None,
+                    false,
+                    None,
+                    None,
+                    None,
+                    Vec::new(),
+                    None,
+                    None,
+                    false,
+                )
+            } else if expression == "from_entries" {
+                let mut children = BTreeMap::new();
+                let mut keys = Vec::new();
+                if let (JVal::Array(entries), JVal::Object(output)) = (&*input.value, &value) {
+                    let entries = entries.iter().enumerate().filter_map(|(index, entry)| {
+                        if let JVal::Object(fields) = entry {
+                            Some((index, fields))
+                        } else {
+                            None
+                        }
+                    });
+                    for ((index, fields), (name, _)) in entries.zip(output) {
+                        let style = input
+                            .style
+                            .as_ref()
+                            .and_then(|style| style.children.get(&index.to_string()));
+                        let key_field = ["key", "Key", "name", "Name"].into_iter().find(|alias| {
+                            fields.iter().any(|(name, value)| {
+                                name == alias && (*alias == "Name" || value.is_truthy())
+                            })
+                        });
+                        keys.push(super::yq_style::Key {
+                            value: JVal::Str(name.clone()),
+                            style: key_field.and_then(|key| {
+                                style.and_then(|style| style.children.get(key)).cloned()
+                            }),
+                        });
+                        let value_field = ["value", "Value"]
+                            .into_iter()
+                            .find(|alias| fields.iter().any(|(name, _)| name == alias));
+                        if let Some(child) = value_field
+                            .and_then(|key| style.and_then(|style| style.children.get(key)))
+                        {
+                            children.insert(name.clone(), child.clone());
+                        }
+                    }
+                }
+                super::yq_style::Style::new(
+                    None, None, None, None, false, children, None, None, false, None, None, None,
+                    keys, None, None, false,
+                )
+            } else if explodes_input {
                 input.style.as_ref().and_then(|style| style.exploded())
             } else if preserves_input || name == "del" {
                 input

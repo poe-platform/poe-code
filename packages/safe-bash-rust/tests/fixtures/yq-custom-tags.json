@@ -1,0 +1,470 @@
+[
+  {
+    "input": "!custom hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "type"
+    ],
+    "stdout": "\"!custom\"\n"
+  },
+  {
+    "input": "!custom hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "tag"
+    ],
+    "stdout": "\"!custom\"\n"
+  },
+  {
+    "input": "!custom hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ". | tag"
+    ],
+    "stdout": "\"!custom\"\n"
+  },
+  {
+    "input": "!custom hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.] | .[0] | type"
+    ],
+    "stdout": "\"!custom\"\n"
+  },
+  {
+    "input": "!custom hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $v | $v | tag"
+    ],
+    "stdout": "\"!custom\"\n"
+  },
+  {
+    "input": "a: !custom hello\nb: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "stdout": "\"!custom\"\n"
+  },
+  {
+    "input": "a: !custom hello\nb: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | type"
+    ],
+    "stdout": "\"!custom\"\n"
+  },
+  {
+    "input": "a: !custom hello\nb: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, .b] | map(tag)"
+    ],
+    "stdout": "[\"!custom\",\"!!str\"]\n"
+  },
+  {
+    "input": "a: !custom hello\nb: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, .b] | .[] | type"
+    ],
+    "stdout": "\"!custom\"\n\"!!str\"\n"
+  },
+  {
+    "input": "a: !custom hello\nb: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a as $v | $v | tag"
+    ],
+    "stdout": "\"!custom\"\n"
+  },
+  {
+    "input": "a: !custom hello\nb: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "with_entries(.value |= tag)"
+    ],
+    "stdout": "{\"a\":\"!custom\",\"b\":\"!!str\"}\n"
+  },
+  {
+    "input": "\"a\": !custom hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "stdout": "\"!custom\"\n"
+  },
+  {
+    "input": "[!first hello, !second 42, true, 1, 1.5, null, {}, []]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "map(tag)"
+    ],
+    "stdout": "[\"!first\",\"!second\",\"!!bool\",\"!!int\",\"!!float\",\"!!null\",\"!!map\",\"!!seq\"]\n"
+  },
+  {
+    "input": "[!first hello, !second 42, true, 1, 1.5, null, {}, []]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".[0:2] | map(type)"
+    ],
+    "stdout": "[\"!first\",\"!second\"]\n"
+  },
+  {
+    "input": "[!first hello, !second 42, true, 1, 1.5, null, {}, []]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "reverse | map(tag)"
+    ],
+    "stdout": "[\"!!seq\",\"!!map\",\"!!null\",\"!!float\",\"!!int\",\"!!bool\",\"!second\",\"!first\"]\n"
+  },
+  {
+    "input": "a: !map {v: !inner hello}\nb: !seq [!item 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a | tag, .a.v | tag, .b | type, .b[0] | tag]"
+    ],
+    "stdout": "[\"!map\",\"!inner\",\"!seq\",\"!item\"]\n"
+  },
+  {
+    "input": "a: !map {v: !inner hello}\nb: !seq [!item 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a.v = \"changed\" | [.a | tag, .a.v | tag]"
+    ],
+    "stdout": "[\"!map\",\"!inner\"]\n"
+  },
+  {
+    "input": "a: !map {v: !inner hello}\nb: !seq [!item 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b[0] = 9 | [.b | tag, .b[0] | tag]"
+    ],
+    "stdout": "[\"!seq\",\"!item\"]\n"
+  },
+  {
+    "input": "a: &x !custom hello\nb: *x\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a | tag, .b | tag]"
+    ],
+    "stdout": "[\"!custom\",\"\"]\n"
+  },
+  {
+    "input": "a: &x !custom hello\nb: *x\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "explode(.) | .b | tag"
+    ],
+    "stdout": "\"!custom\"\n"
+  },
+  {
+    "input": "a: &x !custom hello\nb: *x\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.b] | .[0] | tag"
+    ],
+    "stdout": "\"\"\n"
+  },
+  {
+    "input": "a: &x !custom hello\nb: *x\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "explode(.) | [.a, .b] | map(tag)"
+    ],
+    "stdout": "[\"!custom\",\"!custom\"]\n"
+  },
+  {
+    "input": "a: &x !map {v: !inner hello}\nb: *x\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b.v | tag"
+    ],
+    "stdout": "\"!inner\"\n"
+  },
+  {
+    "input": "a: &x !map {v: !inner hello}\nb: *x\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b.v = \"changed\" | [.a.v | tag, .b.v | tag]"
+    ],
+    "stdout": "[\"!inner\",\"!inner\"]\n"
+  },
+  {
+    "input": "a: &x !map {v: !inner hello}\nb: *x\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "explode(.) | .b | type"
+    ],
+    "stdout": "\"!map\"\n"
+  },
+  {
+    "input": "a: !old hello\nb: !new bye\nc: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = .b | .a | tag"
+    ],
+    "stdout": "\"!old\"\n"
+  },
+  {
+    "input": "a: !old hello\nb: !new bye\nc: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".c = .b | .c | tag"
+    ],
+    "stdout": "\"!new\"\n"
+  },
+  {
+    "input": "a: !old hello\nb: !new bye\nc: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".missing = .b | .missing | tag"
+    ],
+    "stdout": "\"!new\"\n"
+  },
+  {
+    "input": "a: !old hello\nb: !new bye\nc: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = 42 | .a | tag"
+    ],
+    "stdout": "\"!old\"\n"
+  },
+  {
+    "input": "a: !old hello\nb: !new bye\nc: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = null | .a | tag"
+    ],
+    "stdout": "\"!old\"\n"
+  },
+  {
+    "input": "a: !old hello\nb: !new bye\nc: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = [] | .a | tag"
+    ],
+    "stdout": "\"!old\"\n"
+  },
+  {
+    "input": "a: !old hello\nb: !new bye\nc: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a |= . + \"!\" | .a | tag"
+    ],
+    "stdout": "\"!old\"\n"
+  },
+  {
+    "input": "a: !old hello\nb: !new bye\nc: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(.a, .c) = .b | [.a, .b, .c] | map(tag)"
+    ],
+    "stdout": "[\"!old\",\"!new\",\"!new\"]\n"
+  },
+  {
+    "input": "a: !old hello\nb: !new bye\nc: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a] | .[0] = 1 | .[0] | tag"
+    ],
+    "stdout": "\"!old\"\n"
+  },
+  {
+    "input": "!<tag:example.com,2026:custom> hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "tag"
+    ],
+    "stdout": "\"tag:example.com,2026:custom\"\n"
+  },
+  {
+    "input": "!<tag:example.com,2026:custom> hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "type"
+    ],
+    "stdout": "\"tag:example.com,2026:custom\"\n"
+  },
+  {
+    "input": "a: !!str 42\nb: !!int 2\nc: !!float 3\nd: !!bool true\ne: !!null null\nf: ordinary\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "map(tag)"
+    ],
+    "stdout": "[\"!!str\",\"!!int\",\"!!float\",\"!!bool\",\"!!null\",\"!!str\"]\n"
+  },
+  {
+    "input": "!seq [!first a, !second b]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".[0:1] | tag"
+    ],
+    "stdout": "\"!seq\"\n"
+  },
+  {
+    "input": "!map {v: !inner hello}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".v = \"changed\" | tag"
+    ],
+    "stdout": "\"!map\"\n"
+  },
+  {
+    "input": "a: !custom hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, .a] | map(tag)"
+    ],
+    "stdout": "[\"!custom\",\"!custom\"]\n"
+  },
+  {
+    "input": "a: !custom hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".. | tag"
+    ],
+    "stdout": "\"!!map\"\n\"!custom\"\n"
+  },
+  {
+    "input": "!key a: !value hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "keys | .[0] | tag"
+    ],
+    "stdout": "\"!key\"\n"
+  },
+  {
+    "input": "!custom hello\n---\nplain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "tag"
+    ],
+    "stdout": "\"!custom\"\n\"!!str\"\n"
+  },
+  {
+    "input": "a: !left [1, 2]\nb: !right [3]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = .b | .a | tag"
+    ],
+    "stdout": "\"!left\"\n"
+  },
+  {
+    "input": "a: !left [1, 2]\nb: !right [3]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a *= .b | .a | tag"
+    ],
+    "stdout": "\"!left\"\n"
+  },
+  {
+    "input": "a: !left [1, 2]\nb: !right [3]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * .b | tag"
+    ],
+    "stdout": "\"!left\"\n"
+  },
+  {
+    "input": "a: !left [1, 2]\nb: !right [3]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + .b | tag"
+    ],
+    "stdout": "\"!left\"\n"
+  },
+  {
+    "input": "a: !custom hello\nb: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "with_entries(.value |= . + \"!\") | .a | tag"
+    ],
+    "stdout": "\"!custom\"\n"
+  },
+  {
+    "input": "a: !custom hello\nb: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "to_entries | .[0].value | type"
+    ],
+    "stdout": "\"!custom\"\n"
+  },
+  {
+    "input": "a: !custom hello\nb: plain\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "to_entries | from_entries | .a | tag"
+    ],
+    "stdout": "\"!custom\"\n"
+  },
+  {
+    "input": "a: !seq [1]\nb: &x !item 2\nc: *x\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + .c | tag"
+    ],
+    "stdout": "\"!seq\"\n"
+  },
+  {
+    "input": "a: !seq [1]\nb: &x !item 2\nc: *x\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += .c | .a | tag"
+    ],
+    "stdout": "\"!seq\"\n"
+  }
+]

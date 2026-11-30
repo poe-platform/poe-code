@@ -25692,3 +25692,4 @@ import "./zgrep-zero-pattern.wasm.test.mjs";
 
 import "./yq-anchor-replacement.wasm.test.mjs";
 import "./sqlite-parameter-init.wasm.test.mjs";
+import "./yq-custom-tags.wasm.test.mjs";

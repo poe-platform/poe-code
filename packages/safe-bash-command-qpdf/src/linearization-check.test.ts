@@ -39,7 +39,7 @@ const cases = [
   ["valid native output", valid, false], ["malformed hints", malformed, true],
   ["xref offset", replace("/T 1885", "/T 1884"), true],
   ["first page end", replace("/E 1046", "/E 1000"), true],
-  ["file length", replace("/L 2183", "/L 2182"), true],
+  ["file length", replace("/L 2183", "/L 2182"), false],
   ["page count", replace("/N 3", "/N 2"), true],
   ["first page object", replace("/O 12", "/O 13"), true],
   ["missing hint stream", replace("/H [ 564", "/H [ 565"), true],
@@ -70,6 +70,7 @@ for (const retained of [false, true]) for (const flag of ["--check", "--check-li
         assert.equal(result.exitCode, warning && !warningExit0 ? 3 : 0, result.stderr);
         if (warning) { if (noWarn) assert.equal(result.stderr, ""); else assert.ok(result.stderr.startsWith("WARNING:")); assert.doesNotMatch(result.stdout, /no linearization errors|No syntax or stream encoding errors/); }
         else assert.equal(result.stderr, "");
+        if (name === "file length") assert.ok(result.stdout.includes("is not linearized"));
         if (name === "malformed hints" && !noWarn) assert.equal(result.stderr, [
           "space before first xref item (/T) mismatch (computed = 1505; file = 1495",
           "end of first page section (/E) mismatch: /E = 420; computed = 772..774",

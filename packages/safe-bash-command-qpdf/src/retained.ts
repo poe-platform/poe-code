@@ -208,7 +208,6 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         for await (const object of retainedCosObjects(document, storage, { signal })) {
           highest = Math.max(highest, object.objectNumber);
           if (object.objectNumber === objectNumber && object.generationNumber === generationNumber) { selectedValue = object.value; selectedLength = object.stream?.length; }
-          if (!object.stream && object.value.kind === "dict" && dictGet(object.value, "Linearized") !== undefined) linearized = true;
           // Loading a buffered document authenticates every encrypted stream.
           if (object.stream) for await (const ignored of object.stream.chunks) void ignored;
         }
@@ -223,7 +222,13 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       const linearizationWarnings: string[] = [];
       if (options.showLinearization || options.check) {
         const parts = linearizationParts(document, source, storage, inputName, count, signal, options.showLinearization || "inspect", linearizationWarnings);
-        await publishInspection((async function* () { for await (const part of parts) yield* encodeDisplayParts([part], signal); })());
+        await publishInspection((async function* () {
+          try {
+            let step = await parts.next();
+            while (!step.done) { yield* encodeDisplayParts([step.value], signal); step = await parts.next(); }
+            linearized = step.value;
+          } finally { await parts.return(false); }
+        })());
         for (const message of linearizationWarnings) warnings.add(message);
         if (options.showLinearization) return await success();
       }

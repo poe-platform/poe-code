@@ -67,10 +67,15 @@ async function firstDictionary(document: PdfRetainedDocument, source: PdfFileSou
 }
 
 export async function* linearizationParts(document: PdfRetainedDocument, source: PdfFileSource, storage: PdfIndexStorage,
-  filename: string | undefined, pageCount: number, signal: AbortSignal, mode: "show" | "check" | "both" | "inspect", warnings: string[]): AsyncGenerator<string> {
+  filename: string | undefined, pageCount: number, signal: AbortSignal, mode: "show" | "check" | "both" | "inspect", warnings: string[]): AsyncGenerator<string, boolean> {
   const { offset: headerOffset } = await readPdfHeader(source, signal);
   const dict = await firstDictionary(document, source, storage, signal, headerOffset);
-  if (!dict) { if (mode === "inspect") return; yield `${filename ?? "empty"} is not linearized\n`.repeat(mode === "both" ? 2 : 1); return; }
+  const declaredLength = dict && (await document.lookup(dictGet(dict, "L")))?.value;
+  // A length from an earlier revision is no longer an active declaration.
+  if (!dict || declaredLength?.kind !== "number" || declaredLength.value !== source.size - headerOffset) {
+    if (mode !== "inspect") yield `${filename ?? "empty"} is not linearized\n`.repeat(mode === "both" ? 2 : 1);
+    return false;
+  }
   async function number(key: string, fallback = 0) {
     const node = (await document.lookup(dictGet(dict!, key)))?.value; return node?.kind === "number" ? node.value : fallback;
   }
@@ -146,7 +151,7 @@ export async function* linearizationParts(document: PdfRetainedDocument, source:
     } finally { await pages.return(undefined); }
     if (validationStep.value.length) warnings.push(...validationStep.value);
     else if (mode === "check" || mode === "both") yield `${filename ?? "empty"}: no linearization errors\n`;
-    if (mode === "check" || mode === "inspect") return;
+    if (mode === "check" || mode === "inspect") return true;
     const report = linearizationReport(filename ?? "empty", values, decoded?.size ?? 0, sharedOffset, outlineOffset);
     let step = report.next();
     while (!step.done) {
@@ -169,4 +174,5 @@ export async function* linearizationParts(document: PdfRetainedDocument, source:
       }
     }
   } finally { await decoded?.close(); }
+  return true;
 }

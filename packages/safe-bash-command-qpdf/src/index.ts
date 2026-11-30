@@ -1355,6 +1355,7 @@ function* executeQpdfCli(
 
   // Inspection modes
   let linearizationWarning: string | undefined;
+  let isLin = false;
   if (showLinearization || check) {
     const cos = baseDoc.cos;
     let linDict: PdfCosDict | undefined;
@@ -1365,11 +1366,15 @@ function* executeQpdfCli(
         break;
       }
     }
+    const headerOffset = Math.max(0, new TextDecoder("latin1").decode(cos.bytes.subarray(0, 1024)).indexOf("%PDF-"));
+    const declaredLength = cos.resolve(linDict && dictGet(linDict, "L"));
+    // Incremental saves leave the old linearization dictionary in the file.
+    if (declaredLength?.kind !== "number" || declaredLength.value !== cos.bytes.length - headerOffset) linDict = undefined;
+    isLin = linDict !== undefined;
     if (!linDict && showLinearization) {
       return { exitCode: 0, stdout: `${inputFile ?? "empty"} is not linearized\n`.repeat(showLinearization === "both" ? 2 : 1), stderr: "" };
     }
     if (linDict) {
-      const headerOffset = new TextDecoder("latin1").decode(cos.bytes.subarray(0, 1024)).indexOf("%PDF-");
       const numVal = (k: string, fb = 0) => {
         const n = cos.resolve(dictGet(linDict!, k));
         return n?.kind === "number" ? n.value : fb;
@@ -1494,14 +1499,6 @@ function* executeQpdfCli(
       }
     }
     const cos = baseDoc.cos;
-    let isLin = false;
-    for (const obj of cos.objects.values()) {
-      const d = asDict(obj.value);
-      if (d && dictGet(d, "Linearized") !== undefined) {
-        isLin = true;
-        break;
-      }
-    }
     const linStatus = baseDoc.getPageCount() === 0 ? "empty" : isLin ? "linearized" : "not linearized";
     const catalog = cos.resolveDict(cos.rootRef);
     const extensions = cos.resolveDict(catalog && dictGet(catalog, "Extensions"));

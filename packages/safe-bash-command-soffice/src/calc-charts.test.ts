@@ -59,3 +59,30 @@ it("prints XLSX chart data and positioned cell styles through both APIs", async 
     reference = picture;
   }
 });
+
+for (const visibility of ["filter", "collapse"]) it(`excludes ${visibility} rows from the sheet and line chart`, async () => {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const namespaces = 'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"';
+  let reference: Uint8Array | undefined;
+  for (const secret of [17, 9999]) for (const route of ["bytes", "file"]) {
+    const bytes = createStoredZipArchive({
+      mimetype: encode("application/vnd.oasis.opendocument.spreadsheet"),
+      "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="col" style:family="table-column"><style:table-column-properties style:column-width="60pt"/></style:style></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Data"><table:table-column table:number-columns-repeated="3" table:style-name="col"/><table:shapes><draw:frame svg:x="0pt" svg:y="50pt" svg:width="300pt" svg:height="180pt"><draw:object xlink:href="./Object 1"/></draw:frame></table:shapes><table:table-row><table:table-cell office:value-type="string"><text:p>Visible</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="1"/><table:table-cell office:value-type="float" office:value="3"/></table:table-row><table:table-row table:visibility="${visibility}"><table:table-cell office:value-type="string"><text:p>Secret${secret}</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="${secret}"/><table:table-cell office:value-type="float" office:value="${secret}"/></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`),
+      "Object 1/content.xml": encode(`<office:document-content ${namespaces}><office:body><office:chart><chart:chart chart:class="chart:line"><chart:plot-area svg:x="10pt" svg:y="10pt" svg:width="210pt" svg:height="150pt"><chart:series chart:values-cell-range-address="Data.B1:Data.C1" chart:label-cell-address="Data.A1"/><chart:series chart:values-cell-range-address="Data.B2:Data.C2" chart:label-cell-address="Data.A2"/></chart:plot-area><chart:legend svg:x="230pt" svg:y="30pt"/></chart:chart></office:chart></office:body></office:document-content>`)
+    });
+    const files = new Map([["/chart.ods", bytes]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/chart.ods", bytes);
+    let stderr = "";
+    const result = route === "bytes" ? await runSofficeCli(["--convert-to", "pdf", "/chart.ods"], files)
+      : await runSofficeFileCli(["--convert-to", "pdf", "/chart.ods"], { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
+    assert.equal(pdf.pageCount, 1);
+    assert.ok(pdf.extractText().includes("Visible"));
+    assert.ok(!pdf.extractText().includes("Secret"));
+    assert.equal(pdf.getPage(0).evaluateDisplayList().images.length, 1, "line chart is painted");
+    const picture = pdf.renderPageToPng(0, { scale: 0.5 });
+    if (reference) assert.deepEqual(picture, reference, `hidden values cannot affect chart pixels or the sheet (${secret}, ${route})`);
+    reference = picture;
+  }
+});

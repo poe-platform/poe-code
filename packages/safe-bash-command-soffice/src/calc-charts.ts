@@ -1,3 +1,4 @@
+import { createFormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { odfGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
@@ -30,7 +31,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     tick();
     return [...(odfObject(value)?.name === name ? [value!] : []), ...children(value).flatMap(value => descendants(value, name))];
   }
-  function values(reference: string | undefined, odf: boolean): string[] {
+  async function values(reference: string | undefined, odf: boolean, includeHidden = false, formatted = false): Promise<string[]> {
     if (!reference) return [];
     const parsed = parseExpression(odf ? `=[${reference}]` : `=${reference}`, { grammar: odf ? odfGrammar : gnumericGrammar,
       position: { sheet: sheet.id, row: 0, column: 0 }, workbook: book, signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
@@ -40,11 +41,17 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     if (!source || first.workbook !== undefined || last.sheet && last.sheet !== first.sheet || !first.row || !first.column || !last.row || !last.column)
       throw new Error("Unsupported Calc chart data range");
     const start = { row: first.row.value, column: first.column.value }, end = { row: last.row.value, column: last.column.value };
-    const cells = new Map(source.cells.map(cell => [`${cell.row}:${cell.column}`, cell.cachedResult ?? cell.value]));
+    const cells = new Map(source.cells.map(cell => [`${cell.row}:${cell.column}`, cell]));
+    const hiddenRows = new Set(source.rows?.filter(row => row.hidden).map(row => row.index));
+    const hiddenColumns = new Set(source.columns?.filter(column => column.hidden).map(column => column.index));
     const result: string[] = [];
     for (let row = start.row; row <= end.row; row++) for (let column = start.column; column <= end.column; column++) {
-      tick(); const value = cells.get(`${row}:${column}`);
-      result.push(value && value.kind !== "blank" ? String(value.value) : "");
+      tick();
+      if (!includeHidden && (hiddenRows.has(row) || hiddenColumns.has(column))) continue;
+      const cell = cells.get(`${row}:${column}`), value = cell?.cachedResult ?? cell?.value;
+      result.push(value && value.kind !== "blank" ? formatted
+        ? await (context.formatting ?? createFormattingCapability()).format(value, cell?.format ?? "General", context, { dateSystem: book.dateSystem ?? "1900" })
+        : String(value.value) : "");
     }
     return result;
   }
@@ -85,18 +92,27 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
   for (const { xml, x, y, width, height, odf, document: sourceDocument } of charts) {
     if (!(width > 0 && height > 0)) throw new Error("Invalid Calc chart dimensions");
     tick(Math.ceil(width * height * 16));
-    const series = descendants(xml, odf ? "series" : "ser")[0];
+    const allSeries = descendants(xml, odf ? "series" : "ser"), series = allSeries[0];
     const pie = odf ? attributes(xml).class === "chart:circle" : descendants(xml, "pieChart").length > 0;
-    if (!pie || !series) throw new Error("Unsupported Calc chart type");
-    const numbers = values(odf ? attributes(series)["values-cell-range-address"] : text(descendants(child(series, "val"), "f")[0]), odf).map(Number);
-    if (!numbers.length || numbers.some(n => !Number.isFinite(n))) throw new Error("Invalid Calc chart data");
-    const labels = values(odf ? attributes(descendants(xml, "categories")[0])["cell-range-address"] : text(descendants(child(series, "cat"), "f")[0]), odf);
-    const palette = odf ? ["004586", "ff420e", "ffd320", "579d1c", "7e0021", "83caff"] : ["4472c4", "ed7d31", "a5a5a5", "ffc000", "5b9bd5", "70ad47"];
+    const line = odf && attributes(xml).class === "chart:line";
+    if (!(pie || line) || !series) throw new Error("Unsupported Calc chart type");
     const styles = new Map(descendants(sourceDocument, "style").map(style => [attributes(style).name, style]));
+    const plotNode = descendants(xml, odf ? "plot-area" : "plotArea")[0];
+    const includeHidden = attributes(child(styles.get(attributes(plotNode)["style-name"]), "chart-properties"))["include-hidden-cells"] === "true";
+    const data: { series: ImportedValue; numbers: number[]; label: string }[] = [];
+    for (const current of line ? allSeries : [series]) {
+      const numbers = (await values(odf ? attributes(current)["values-cell-range-address"] : text(descendants(child(current, "val"), "f")[0]), odf, includeHidden)).map(Number);
+      if (numbers.some(n => !Number.isFinite(n))) throw new Error("Invalid Calc chart data");
+      if (numbers.length) data.push({ series: current, numbers, label: line ? (await values(attributes(current)["label-cell-address"], true, includeHidden, true)).filter(Boolean).join(" ") : "" });
+    }
+    const numbers = data[0]?.numbers ?? [];
+    const categories = await values(odf ? attributes(descendants(xml, "categories")[0])["cell-range-address"] : text(descendants(child(series, "cat"), "f")[0]), odf, includeHidden, true);
+    const labels = line ? data.map(item => item.label) : categories;
+    const palette = odf ? ["004586", "ff420e", "ffd320", "579d1c", "7e0021", "83caff"] : ["4472c4", "ed7d31", "a5a5a5", "ffc000", "5b9bd5", "70ad47"];
     const points = children(series).filter(value => odfObject(value)?.name === (odf ? "data-point" : "dPt"));
-    const colors = numbers.map((_, index) => {
-      const point = odf ? points[index] : points.find(point => Number(attributes(child(point, "idx")).val) === index);
-      const hex = odf ? attributes(child(styles.get(attributes(point)["style-name"]), "graphic-properties"))["fill-color"] : attributes(descendants(point, "srgbClr")[0]).val;
+    const colors = (line ? data : numbers).map((_, index) => {
+      const point = line ? data[index]!.series : odf ? points[index] : points.find(point => Number(attributes(child(point, "idx")).val) === index);
+      const hex = odf ? attributes(child(styles.get(attributes(point)["style-name"]), "graphic-properties"))[line ? "stroke-color" : "fill-color"] : attributes(descendants(point, "srgbClr")[0]).val;
       const color = (hex ?? palette[index % palette.length]!).split("#").join("");
       return { r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255 };
     });
@@ -108,34 +124,66 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     page.drawRect({ x: 0, y: 0, width, height, fill: { r: 1, g: 1, b: 1 } });
     const titleNode = descendants(xml, "title")[0], title = text(titleNode) || (!odf && titleNode ? "Chart Title" : "");
     if (title) page.drawText(title, { x: width / 2 - title.length * 3.5, y: height - 18, size: 14 });
-    const total = numbers.reduce((sum, n) => sum + Math.abs(n), 0);
-    if (!(total > 0)) throw new Error("Empty Calc pie chart");
-    const subBar = attributes(xml)["sub-bar"] === "true";
-    const radius = Math.min(plotWidth * (subBar ? 0.32 : 0.5), plotHeight / 2);
-    const cx = plotX + (subBar ? plotWidth * 0.35 : plotWidth / 2), cy = height - plotY - plotHeight / 2;
-    const pieNumbers = subBar ? [...numbers.slice(0, -2), numbers.slice(-2).reduce((sum, n) => sum + Math.abs(n), 0)] : numbers;
-    let angle = Math.PI / 2 - Number(attributes(descendants(xml, "firstSliceAng")[0]).val ?? 0) * Math.PI / 180;
-    for (const [index, number] of pieNumbers.entries()) {
-      const end = angle + (odf ? 1 : -1) * Math.abs(number) / total * Math.PI * 2, segments: PdfPathSegment[] = [{ kind: "move", x: cx, y: cy }];
-      const count = Math.max(2, Math.ceil(Math.abs(end - angle) * 32));
-      for (let step = 0; step <= count; step++) { tick(); const at = angle + (end - angle) * step / count; segments.push({ kind: "line", x: cx + Math.cos(at) * radius, y: cy + Math.sin(at) * radius }); }
-      segments.push({ kind: "close" }); page.drawPath(segments, { fill: colors[index]! });
-      if (!odf) {
-        const defaults = child(series, "dLbls") ?? descendants(xml, "dLbls")[0];
-        const specific = children(defaults).find(value => odfObject(value)?.name === "dLbl" && Number(attributes(child(value, "idx")).val) === index);
-        const flag = (name: string) => attributes(child(specific, name) ?? child(defaults, name)).val === "1";
-        const label = [flag("showCatName") ? labels[index] ?? String(index + 1) : "", flag("showVal") ? String(number) : ""].filter(Boolean).join("; ");
-        const at = (angle + end) / 2;
-        if (label) page.drawText(label, { x: cx + Math.cos(at) * radius * 0.55 - label.length * 2, y: cy + Math.sin(at) * radius * 0.55, size: 8 });
+    if (line) {
+      const left = plotX + 35, bottom = height - plotY - plotHeight + 30;
+      const right = plotX + plotWidth - 8, top = height - plotY - 8;
+      if (!(right > left && top > bottom)) throw new Error("Invalid Calc line chart plot area");
+      let minimum = Infinity, maximum = -Infinity;
+      for (const item of data) for (const value of item.numbers) { tick(); minimum = Math.min(minimum, value); maximum = Math.max(maximum, value); }
+      if (!data.length) { minimum = 0; maximum = 1; }
+      const padding = (maximum - minimum || Math.abs(maximum) || 1) * 0.1;
+      minimum -= padding; maximum += padding;
+      const step = 10 ** Math.floor(Math.log10((maximum - minimum) / 5));
+      const spacing = [1, 2, 5, 10].find(n => n * step >= (maximum - minimum) / 5)! * step;
+      minimum = Math.floor(minimum / spacing) * spacing; maximum = Math.ceil(maximum / spacing) * spacing;
+      const vertical = (value: number) => bottom + (value - minimum) / (maximum - minimum) * (top - bottom);
+      for (let value = minimum; value <= maximum; value += spacing) {
+        tick(); const at = vertical(value);
+        page.drawLine({ x1: left, y1: at, x2: right, y2: at, stroke: { r: 0.8, g: 0.8, b: 0.8 }, strokeWidth: 0.4 });
+        const label = String(Number(value.toPrecision(8)));
+        page.drawText(label, { x: left - label.length * 4 - 5, y: at - 3, size: 8 });
       }
-      angle = end;
-    }
-    if (subBar) {
-      const left = plotX + plotWidth * 0.8, barWidth = plotWidth * 0.1, barHeight = radius * 1.6;
-      let bottom = cy - barHeight / 2;
-      const sum = numbers.slice(-2).reduce((sum, n) => sum + Math.abs(n), 0);
-      for (let index = numbers.length - 2; index < numbers.length; index++) { const h = Math.abs(numbers[index]!) / sum * barHeight; page.drawRect({ x: left, y: bottom, width: barWidth, height: h, fill: colors[index]! }); bottom += h; }
-      for (const sign of [-1, 1]) page.drawLine({ x1: cx + radius * 0.7, y1: cy + sign * radius * 0.7, x2: left, y2: cy + sign * barHeight / 2, strokeWidth: 0.5 });
+      page.drawLine({ x1: left, y1: bottom, x2: left, y2: top, strokeWidth: 0.5 });
+      const count = Math.max(categories.length, ...data.map(item => item.numbers.length), 1);
+      const horizontal = (index: number) => left + (index + 0.5) / count * (right - left);
+      for (let index = 0; index < count; index++) {
+        tick(); const label = categories[index] ?? String(index + 1);
+        page.drawText(label, { x: horizontal(index) - label.length * 2, y: bottom - 14, size: 8 });
+      }
+      for (const [index, item] of data.entries()) {
+        const segments: PdfPathSegment[] = item.numbers.map((value, i) => { tick(); return { kind: i ? "line" : "move", x: horizontal(i), y: vertical(value) }; });
+        page.drawPath(segments, { stroke: colors[index]!, strokeWidth: 1.5 });
+      }
+    } else if (numbers.length) {
+      const total = numbers.reduce((sum, n) => sum + Math.abs(n), 0);
+      if (!(total > 0)) throw new Error("Empty Calc pie chart");
+      const subBar = attributes(xml)["sub-bar"] === "true";
+      const radius = Math.min(plotWidth * (subBar ? 0.32 : 0.5), plotHeight / 2);
+      const cx = plotX + (subBar ? plotWidth * 0.35 : plotWidth / 2), cy = height - plotY - plotHeight / 2;
+      const pieNumbers = subBar ? [...numbers.slice(0, -2), numbers.slice(-2).reduce((sum, n) => sum + Math.abs(n), 0)] : numbers;
+      let angle = Math.PI / 2 - Number(attributes(descendants(xml, "firstSliceAng")[0]).val ?? 0) * Math.PI / 180;
+      for (const [index, number] of pieNumbers.entries()) {
+        const end = angle + (odf ? 1 : -1) * Math.abs(number) / total * Math.PI * 2, segments: PdfPathSegment[] = [{ kind: "move", x: cx, y: cy }];
+        const count = Math.max(2, Math.ceil(Math.abs(end - angle) * 32));
+        for (let step = 0; step <= count; step++) { tick(); const at = angle + (end - angle) * step / count; segments.push({ kind: "line", x: cx + Math.cos(at) * radius, y: cy + Math.sin(at) * radius }); }
+        segments.push({ kind: "close" }); page.drawPath(segments, { fill: colors[index]! });
+        if (!odf) {
+          const defaults = child(series, "dLbls") ?? descendants(xml, "dLbls")[0];
+          const specific = children(defaults).find(value => odfObject(value)?.name === "dLbl" && Number(attributes(child(value, "idx")).val) === index);
+          const flag = (name: string) => attributes(child(specific, name) ?? child(defaults, name)).val === "1";
+          const label = [flag("showCatName") ? labels[index] ?? String(index + 1) : "", flag("showVal") ? String(number) : ""].filter(Boolean).join("; ");
+          const at = (angle + end) / 2;
+          if (label) page.drawText(label, { x: cx + Math.cos(at) * radius * 0.55 - label.length * 2, y: cy + Math.sin(at) * radius * 0.55, size: 8 });
+        }
+        angle = end;
+      }
+      if (subBar) {
+        const left = plotX + plotWidth * 0.8, barWidth = plotWidth * 0.1, barHeight = radius * 1.6;
+        let bottom = cy - barHeight / 2;
+        const sum = numbers.slice(-2).reduce((sum, n) => sum + Math.abs(n), 0);
+        for (let index = numbers.length - 2; index < numbers.length; index++) { const h = Math.abs(numbers[index]!) / sum * barHeight; page.drawRect({ x: left, y: bottom, width: barWidth, height: h, fill: colors[index]! }); bottom += h; }
+        for (const sign of [-1, 1]) page.drawLine({ x1: cx + radius * 0.7, y1: cy + sign * radius * 0.7, x2: left, y2: cy + sign * barHeight / 2, strokeWidth: 0.5 });
+      }
     }
     if (legend) {
       const a = attributes(legend), left = odf ? length(a.x, width - 40) : 12, top = odf ? length(a.y, 20) : height - colors.length * 12 - 8;

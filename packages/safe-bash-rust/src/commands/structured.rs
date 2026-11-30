@@ -19830,6 +19830,8 @@ struct SqlDatabase<'fs> {
     encoding: u32,
     // Snapshots restore database contents, but SQLite retains connection state.
     last_insert_rowid: std::rc::Rc<std::cell::Cell<i64>>,
+    changes: std::rc::Rc<std::cell::Cell<u64>>,
+    total_changes: std::rc::Rc<std::cell::Cell<u64>>,
     temp_schema_opened: std::rc::Rc<std::cell::Cell<bool>>,
 }
 
@@ -26397,6 +26399,7 @@ fn fire_sql_triggers(
 ) -> Result<bool, String> {
     let previous_indirect = tables.indirect_sql.replace(true);
     let previous_rowid = tables.last_insert_rowid.get();
+    let previous_changes = tables.changes.get();
     let caller_ctes = std::mem::take(&mut tables.cte_scopes);
     let result = (|| {
         let matching = triggers.iter().filter(|tr| {
@@ -26412,6 +26415,7 @@ fn fire_sql_triggers(
         });
         for tr in matching {
             tables.last_insert_rowid.set(previous_rowid);
+            tables.changes.set(previous_changes);
             let mut trig_cols = Vec::new();
             let mut trig_metadata = Vec::new();
             let mut trig_row = Vec::new();
@@ -26581,6 +26585,7 @@ fn fire_sql_triggers(
     })();
     tables.cte_scopes = caller_ctes;
     tables.last_insert_rowid.set(previous_rowid);
+    tables.changes.set(previous_changes);
     tables.indirect_sql.set(previous_indirect);
     result
 }
@@ -27600,8 +27605,8 @@ fn exec_sql_insert<'fs>(
         })?;
     }
 
-    if let Some(rcols) = returning_cols {
-        return format_sql_returning(
+    let output = if let Some(rcols) = returning_cols {
+        format_sql_returning(
             &rcols,
             &t_cols,
             &t_metadata,
@@ -27613,9 +27618,18 @@ fn exec_sql_insert<'fs>(
             row_sep,
             header_mode,
         )
-        .inspect_err(|_| rollback(tables));
-    }
-    Ok(String::new())
+        .inspect_err(|_| rollback(tables))?
+    } else {
+        String::new()
+    };
+    let count = if is_view {
+        0
+    } else {
+        affected_rows.len() as u64
+    };
+    tables.changes.set(count);
+    tables.total_changes.set(tables.total_changes.get() + count);
+    Ok(output)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -28025,6 +28039,7 @@ fn exec_sql_update(
                             }
                         }
                     }
+                    let child_count = child_updates.len() as u64;
                     for (old_cr, new_cr) in child_updates {
                         fire_sql_triggers(
                             &ctname,
@@ -28063,6 +28078,9 @@ fn exec_sql_update(
                             }
                         })?;
                     }
+                    tables
+                        .total_changes
+                        .set(tables.total_changes.get() + child_count);
                 }
             }
         }
@@ -28086,8 +28104,8 @@ fn exec_sql_update(
             return Err(e);
         }
     }
-    if let Some(rcols) = returning_cols {
-        return format_sql_returning(
+    let output = if let Some(rcols) = returning_cols {
+        format_sql_returning(
             &rcols,
             &t_cols,
             &target.metadata,
@@ -28099,9 +28117,18 @@ fn exec_sql_update(
             row_sep,
             header_mode,
         )
-        .inspect_err(|_| *tables = tables_snap);
-    }
-    Ok(String::new())
+        .inspect_err(|_| *tables = tables_snap)?
+    } else {
+        String::new()
+    };
+    let count = if is_view {
+        0
+    } else {
+        affected_rows.len() as u64
+    };
+    tables.changes.set(count);
+    tables.total_changes.set(tables.total_changes.get() + count);
+    Ok(output)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -28167,6 +28194,7 @@ fn sql_foreign_key_delete_actions(
                     })
                 };
                 let mut cascaded_rows = Vec::new();
+                let mut child_count = 0;
                 if let Some(ctbl) = tables.tables.get_mut(&ctname) {
                     match fk.on_delete.as_str() {
                         "NO ACTION" | "RESTRICT" => {
@@ -28184,6 +28212,7 @@ fn sql_foreign_key_delete_actions(
                                 let keep = !matches_parent(cr);
                                 if !keep {
                                     cascaded_rows.push(cr.clone());
+                                    child_count += 1;
                                 }
                                 keep
                             });
@@ -28191,6 +28220,7 @@ fn sql_foreign_key_delete_actions(
                         "SET NULL" => {
                             for cr in &mut ctbl.rows {
                                 if matches_parent(cr) {
+                                    child_count += 1;
                                     for &index in &child_indices {
                                         cr[index] = SQL_NULL.to_string();
                                     }
@@ -28217,6 +28247,7 @@ fn sql_foreign_key_delete_actions(
                                 .collect::<Result<Vec<_>, String>>()?;
                             for (row_index, cr) in ctbl.rows.iter_mut().enumerate() {
                                 if matches_parent(cr) {
+                                    child_count += 1;
                                     if !(in_transaction
                                         && (defer_foreign_keys || fk.initially_deferred))
                                     {
@@ -28259,6 +28290,9 @@ fn sql_foreign_key_delete_actions(
                     )?;
                     pending_deletes.push((ctname.clone(), c_cols.clone(), row));
                 }
+                tables
+                    .total_changes
+                    .set(tables.total_changes.get() + child_count);
             }
         }
     }
@@ -28474,8 +28508,8 @@ fn exec_sql_delete(
             return Err("Error: stepping, FOREIGN KEY constraint failed (19)\n".to_string());
         }
     }
-    if let Some(rcols) = returning_cols {
-        return format_sql_returning(
+    let output = if let Some(rcols) = returning_cols {
+        format_sql_returning(
             &rcols,
             &t_cols,
             &target.metadata,
@@ -28487,9 +28521,18 @@ fn exec_sql_delete(
             row_sep,
             header_mode,
         )
-        .inspect_err(|_| *tables = tables_snap);
-    }
-    Ok(String::new())
+        .inspect_err(|_| *tables = tables_snap)?
+    } else {
+        String::new()
+    };
+    let count = if is_view {
+        0
+    } else {
+        deleted_rows.len() as u64
+    };
+    tables.changes.set(count);
+    tables.total_changes.set(tables.total_changes.get() + count);
+    Ok(output)
 }
 
 fn sql_derived_column_names(mut columns: Vec<String>) -> Vec<String> {
@@ -32300,6 +32343,24 @@ fn eval_sql_row_value(
             .unwrap_or_else(|| SQL_NULL.to_string()));
     }
     let upper = s.to_ascii_uppercase();
+    for (name, value) in [
+        ("CHANGES", tables.changes.get()),
+        ("TOTAL_CHANGES", tables.total_changes.get()),
+    ] {
+        if let Some(arguments) = upper.strip_prefix(name)
+            && arguments.trim_start().starts_with('(')
+            && find_matching_paren(arguments.trim_start()) == Some(arguments.trim_start().len() - 1)
+        {
+            let arguments = arguments.trim_start();
+            if !arguments[1..arguments.len() - 1].trim().is_empty() {
+                return Err(format!(
+                    "Error: in prepare, wrong number of arguments to function {}()\n",
+                    name.to_ascii_lowercase()
+                ));
+            }
+            return Ok(value.to_string());
+        }
+    }
     if let Some(arguments) = upper.strip_prefix("LAST_INSERT_ROWID")
         && arguments.trim_start().starts_with('(')
         && find_matching_paren(arguments.trim_start()) == Some(arguments.trim_start().len() - 1)

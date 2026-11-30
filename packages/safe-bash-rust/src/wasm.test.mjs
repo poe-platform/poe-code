@@ -25841,3 +25841,5 @@ import "./yq-plain-colon.wasm.test.mjs";
 import "./yq-contains.wasm.test.mjs";
 
 import "./yq-regex-input.wasm.test.mjs";
+
+import "./sqlite-change-counters.wasm.test.mjs";

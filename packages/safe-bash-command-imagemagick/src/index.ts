@@ -15,7 +15,7 @@ import { parseSparseColor, sparseColorPixels } from "./sparse-color-operator.js"
 import { imageDescriptionOutput, imageDescription, type ImageDescriptionOutput } from "./json-output.js";
 import { jsonStatisticsSteps } from "./json-statistics.js";
 import { createIccConversion } from "./icc-conversion.js";
-import { readIccDescription } from "./icc-description.js";
+import { readIccText } from "./icc-text.js";
 import { readExifTextProperties } from "./exif-text.js";
 import { readXmpTextPropertiesSteps } from "./xmp-text.js";
 import { discardDisassociatedAlpha } from "./alpha-state.js";
@@ -2073,8 +2073,8 @@ function* formatMagickPropertyStringSteps<Step=never>(
         parts.push(properties[`artifact:${key}`]!);
       } else if (Object.hasOwn(context.optionProperties ?? {}, optionKey)) {
         parts.push(context.optionProperties![optionKey]!);
-      } else if (key === "icc:description") {
-        const value = meta.icc ? readIccDescription(meta.icc) : undefined;
+      } else if (key === "icc:description" || key === "icc:copyright") {
+        const value = meta.icc ? readIccText(meta.icc, key === "icc:description" ? "desc" : "cprt") : undefined;
         if (value !== undefined) parts.push(value);
         else if (context.analysis) warnUnknownMagickProperty(token, context.analysis);
       } else if (key.startsWith("exif:")) {

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readIccDescription } from "./icc-description.js";
+import { readIccText } from "./icc-text.js";
 
 function profile(type: "desc" | "mluc", text: string): Uint8Array {
   const encoded = type === "desc" ? new TextEncoder().encode(text + "\0")
@@ -28,12 +28,12 @@ it.each(["desc", "mluc"] as const)("reads the ICC %s description from a byte vie
   const bytes = profile(type, type === "desc" ? "sRGB IEC61966-2.1" : "Profil été 日本語");
   const padded = new Uint8Array(bytes.length + 7);
   padded.set(bytes, 7);
-  expect(readIccDescription(padded.subarray(7))).toBe(type === "desc" ? "sRGB IEC61966-2.1" : "Profil été 日本語");
+  expect(readIccText(padded.subarray(7), "desc")).toBe(type === "desc" ? "sRGB IEC61966-2.1" : "Profil été 日本語");
 });
 
 it.each(["desc", "mluc"] as const)("ignores every truncated %s profile", type => {
   const bytes = profile(type, "sRGB");
-  for (let length = 0; length < bytes.length; length++) expect(readIccDescription(bytes.subarray(0, length))).toBeUndefined();
+  for (let length = 0; length < bytes.length; length++) expect(readIccText(bytes.subarray(0, length), "desc")).toBeUndefined();
 });
 
 it.each([
@@ -42,14 +42,14 @@ it.each([
 ])("ignores malformed localized ICC field at %s", (offset, value) => {
   const bytes = profile("mluc", "sRGB");
   new DataView(bytes.buffer).setUint32(offset, value);
-  expect(readIccDescription(bytes)).toBeUndefined();
+  expect(readIccText(bytes, "desc")).toBeUndefined();
 });
 
 it("ignores profiles without the description tag or with an unsupported tag type", () => {
   for (const offset of [132, 144]) {
     const bytes = profile("desc", "sRGB");
-    bytes.set(new TextEncoder().encode("text"), offset);
-    expect(readIccDescription(bytes)).toBeUndefined();
+    bytes.set(new TextEncoder().encode("nope"), offset);
+    expect(readIccText(bytes, "desc")).toBeUndefined();
   }
 });
 
@@ -70,5 +70,5 @@ it.each([
     view.setUint32(entry + 8, 52 + index * 4);
     bytes.set([0, locale.charCodeAt(2), 0, locale.charCodeAt(3)], 196 + index * 4);
   });
-  expect(readIccDescription(bytes)).toBe(expected);
+  expect(readIccText(bytes, "desc")).toBe(expected);
 });

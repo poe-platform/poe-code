@@ -1,16 +1,22 @@
-/** Read the profile description tag (ICC v2 textDescription or v4 multiLocalizedUnicode). */
-export function readIccDescription(profile: Uint8Array): string | undefined {
+/** Read bounded ICC text, textDescription, or multiLocalizedUnicode tags. */
+export function readIccText(profile: Uint8Array, tag: "desc" | "cprt"): string | undefined {
   if (profile.length < 132) return undefined;
   const view = new DataView(profile.buffer, profile.byteOffset, profile.byteLength);
   const size = view.getUint32(0), count = view.getUint32(128);
   if (size < 132 || size > profile.length || view.getUint32(36) !== 0x61637370 || count > (size - 132) / 12) return undefined;
   for (let index = 0; index < count; index++) {
     const entry = 132 + index * 12;
-    if (view.getUint32(entry) !== 0x64657363) continue; // desc tag
+    if (view.getUint32(entry) !== (tag === "desc" ? 0x64657363 : 0x63707274)) continue;
     const offset = view.getUint32(entry + 4), length = view.getUint32(entry + 8);
-    if (offset < 132 + count * 12 || length < 12 || offset + length > size) return undefined;
+    if (offset < 132 + count * 12 || length < 8 || offset + length > size) return undefined;
     const type = view.getUint32(offset);
+    if (type === 0x74657874) { // text type
+      const text = profile.subarray(offset + 8, offset + length);
+      const nul = text.indexOf(0);
+      return new TextDecoder().decode(nul < 0 ? text : text.subarray(0, nul));
+    }
     if (type === 0x64657363) {
+      if (length < 12) return undefined;
       const textLength = view.getUint32(offset + 8);
       if (textLength === 0 || textLength > length - 12) return undefined;
       const text = profile.subarray(offset + 12, offset + 12 + textLength);

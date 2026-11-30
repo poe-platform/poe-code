@@ -810,7 +810,7 @@ impl Calculation<'_> {
                 value = match value {
                     Value::Number(n) => Value::Text(super::super::number_format::text(
                         n,
-                        self.formats.get(&coord).map_or("General", |f| f.pattern),
+                        self.formats.get(&coord).map_or("General", |f| &*f.pattern),
                         self.book.date1904,
                         super::super::number_format::Mode::Filter,
                         &mut self.work,
@@ -818,7 +818,7 @@ impl Calculation<'_> {
                     Value::Bool(b) if self.formats.contains_key(&coord) => {
                         Value::Text(super::super::number_format::text(
                             f64::from(u8::from(b)),
-                            self.formats[&coord].pattern,
+                            &self.formats[&coord].pattern,
                             self.book.date1904,
                             super::super::number_format::Mode::Filter,
                             &mut self.work,

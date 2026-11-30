@@ -14,16 +14,34 @@ pub(in crate::commands) enum Kind {
     Fraction,
 }
 
-#[derive(Clone, Copy)]
+// Imported formats borrow workbook storage. Computed QUERY formats retain the
+// existing shared string when an array becomes a scalar, without copying it.
+#[derive(Clone)]
+pub(super) enum Pattern<'a> {
+    Borrowed(&'a str),
+    Shared(std::sync::Arc<str>),
+}
+
+impl std::ops::Deref for Pattern<'_> {
+    type Target = str;
+    fn deref(&self) -> &str {
+        match self {
+            Self::Borrowed(pattern) => pattern,
+            Self::Shared(pattern) => pattern,
+        }
+    }
+}
+
+#[derive(Clone)]
 pub(super) struct Format<'a> {
-    pub(super) pattern: &'a str,
+    pub(super) pattern: Pattern<'a>,
     pub(super) kind: Kind,
 }
 
 impl Kind {
     pub(super) fn standard(self) -> Option<Format<'static>> {
         Some(Format {
-            pattern: match self {
+            pattern: Pattern::Borrowed(match self {
                 Self::Number => return None,
                 Self::Logical => "BOOLEAN",
                 Self::Date => "mm/dd/yy",
@@ -34,7 +52,7 @@ impl Kind {
                 Self::Currency => r"[$$-409]#,##0.00;[RED]\-[$$-409]#,##0.00",
                 Self::Scientific => "0.00E+00",
                 Self::Fraction => "# ?/?",
-            },
+            }),
             kind: self,
         })
     }
@@ -45,7 +63,7 @@ impl<'a> Format<'a> {
         use number_format::FormatKind;
         if pattern.eq_ignore_ascii_case("General") {
             return Some(Self {
-                pattern,
+                pattern: Pattern::Borrowed(pattern),
                 kind: Kind::Number,
             });
         }
@@ -81,7 +99,10 @@ impl<'a> Format<'a> {
         } else {
             Kind::Number
         };
-        Some(Self { pattern, kind })
+        Some(Self {
+            pattern: Pattern::Borrowed(pattern),
+            kind,
+        })
     }
 
     pub(super) fn aggregate(self) -> Option<Self> {
@@ -105,22 +126,23 @@ pub(super) fn arithmetic<'a>(
     if !matches!(op, "+" | "-" | "*" | "/") {
         return None;
     }
-    let currency_a = a.filter(|f| f.kind == Kind::Currency);
-    let currency_b = b.filter(|f| f.kind == Kind::Currency);
+    let currency_a = a.as_ref().filter(|f| f.kind == Kind::Currency);
+    let currency_b = b.as_ref().filter(|f| f.kind == Kind::Currency);
     if op == "/" {
-        return currency_a.filter(|_| currency_b.is_none());
+        return currency_a.filter(|_| currency_b.is_none()).cloned();
     }
     if let Some(currency) = currency_a.or(currency_b) {
-        return Some(currency);
+        return Some(currency.clone());
     }
     if op == "*" {
         return None;
     }
-    let date = |f: Option<Format<'_>>| {
-        f.map(|f| f.kind)
+    let date = |f: &Option<Format<'_>>| {
+        f.as_ref()
+            .map(|f| f.kind)
             .filter(|k| matches!(k, Kind::Date | Kind::Time | Kind::DateTime | Kind::Duration))
     };
-    let result = match (date(a), date(b)) {
+    let result = match (date(&a), date(&b)) {
         (a, None) | (None, a) => a,
         (Some(a), Some(b)) if a == b && a != Kind::Date => Some(Kind::Duration),
         (Some(Kind::Time), Some(Kind::Date | Kind::DateTime))
@@ -129,22 +151,23 @@ pub(super) fn arithmetic<'a>(
     };
     if let Some(kind) = result
         && let Some(number) = a
-            .or(b)
+            .as_ref()
+            .or(b.as_ref())
             .filter(|f| f.kind == Kind::Number)
-            .or_else(|| b.filter(|f| f.kind == Kind::Number))
+            .or_else(|| b.as_ref().filter(|f| f.kind == Kind::Number))
         && !number.pattern.eq_ignore_ascii_case("General")
     {
         // Calc reads operands as numbers before choosing the result type. A
         // numeric reference's format index survives a date/time result type.
         return Some(Format {
-            pattern: number.pattern,
+            pattern: number.pattern.clone(),
             kind,
         });
     }
     result
         .or_else(|| {
-            (a.is_some_and(|f| f.kind == Kind::Percent)
-                || b.is_some_and(|f| f.kind == Kind::Percent))
+            (a.as_ref().is_some_and(|f| f.kind == Kind::Percent)
+                || b.as_ref().is_some_and(|f| f.kind == Kind::Percent))
             .then_some(Kind::Percent)
         })
         .and_then(Kind::standard)

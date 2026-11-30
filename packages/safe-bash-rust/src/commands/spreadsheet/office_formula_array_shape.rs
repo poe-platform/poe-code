@@ -136,6 +136,7 @@ impl Calculation<'_> {
             return Some(Value::Matrix(output, formats));
         }
         let mut source = self.eval(&args[0], pos, depth + 1, true)?.into_range();
+        let source_format = self.result_format.take();
         match &source {
             Value::Error(e) | Value::LiteralError(e) => return Some(Value::Error(e)),
             Value::InvalidReference | Value::InvalidRange(..) => {
@@ -223,6 +224,20 @@ impl Calculation<'_> {
             if let Value::Range(a, b) = source {
                 let r = a.1.min(b.1);
                 let c = a.2.min(b.2);
+                if constrain && rr.len() == 1 && cc.len() == 1 {
+                    let coord = (a.0, r + rr.start, c + cc.start);
+                    let value = self.scalar(Value::Single(coord), pos, depth + 1)?;
+                    if self.result_format.is_none() {
+                        self.result_format =
+                            self.spill_formats
+                                .get(&coord)
+                                .map(|(pattern, kind)| super::Format {
+                                    pattern: super::FormatPattern::Shared(pattern.clone()),
+                                    kind: *kind,
+                                });
+                    }
+                    return Some(value);
+                }
                 return Some(Value::Matrix(
                     self.matrix(
                         Value::Range(
@@ -239,7 +254,20 @@ impl Calculation<'_> {
                     .checked_mul(cc.len())?
                     .checked_mul(std::mem::size_of::<Value>())?,
             )?;
-            let data = self.matrix(source, depth + 1)?;
+            let mut data = self.matrix(source, depth + 1)?;
+            if constrain && rr.len() == 1 && cc.len() == 1 {
+                self.result_format = source_formats
+                    .remove(&(rr.start, cc.start))
+                    .map(|(pattern, kind)| super::Format {
+                        pattern: super::FormatPattern::Shared(pattern),
+                        kind,
+                    })
+                    .or(source_format);
+                return Some(std::mem::replace(
+                    &mut data[rr.start][cc.start],
+                    Value::Blank,
+                ));
+            }
             self.work = self
                 .work
                 .checked_sub(source_formats.len().checked_mul(96)?)?;

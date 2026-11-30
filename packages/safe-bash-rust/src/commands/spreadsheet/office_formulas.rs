@@ -136,7 +136,7 @@ mod subtotal;
 mod summation;
 #[path = "office_formula_workdays.rs"]
 mod workdays;
-use result_format::{Format, Kind as FormatKind};
+use result_format::{Format, Kind as FormatKind, Pattern as FormatPattern};
 #[path = "office_formula_spill.rs"]
 mod spill;
 #[path = "office_formula_validation.rs"]
@@ -1721,7 +1721,7 @@ impl<'a> Calculation<'a> {
             && let Some(format) = self.formats.get(&coord)
         {
             return Some(Value::Number(super::number_format::precision_as_displayed(
-                n, format.pattern, &mut self.work,
+                n, &format.pattern, &mut self.work,
             )?));
         }
         Some(value)
@@ -1889,7 +1889,7 @@ impl<'a> Calculation<'a> {
             }
             if self.automatic_formats.contains(&coord) {
                 if let Some(format) = self
-                    .result_format
+                    .result_format.clone()
                     .filter(|_| matches!(value, Value::Number(_) | Value::Bool(_)))
                 {
                     self.formats.insert(coord, format);
@@ -1939,7 +1939,7 @@ impl<'a> Calculation<'a> {
         }
         if let Value::Single(coord) = value {
             let value = self.cell(coord, depth + 1)?;
-            self.result_format = self.formats.get(&coord).filter(|_| !self.spill_formats.contains_key(&coord)).copied();
+            self.result_format = self.formats.get(&coord).filter(|_| !self.spill_formats.contains_key(&coord)).cloned();
             return Some(value);
         }
         if matches!(value, Value::Set(_)) {
@@ -1963,7 +1963,7 @@ impl<'a> Calculation<'a> {
         match self.intersect_range(a, b, position) {
             Value::Single(coord) => {
                 let value = self.cell(coord, depth + 1)?;
-                self.result_format = self.formats.get(&coord).filter(|_| !self.spill_formats.contains_key(&coord)).copied();
+                self.result_format = self.formats.get(&coord).filter(|_| !self.spill_formats.contains_key(&coord)).cloned();
                 Some(value)
             }
             value => Some(value),
@@ -2252,7 +2252,7 @@ impl<'a> Calculation<'a> {
                 self.charge_value(value)?;
                 if matches!(value, Value::Bool(_)) {
                     self.result_format = FormatKind::Logical.standard();
-                    self.previous_format = self.result_format;
+                    self.previous_format = self.result_format.clone();
                 }
                 Some(value.clone())
             }
@@ -2331,9 +2331,9 @@ impl<'a> Calculation<'a> {
                     return Some(Value::Matrix(rows, Default::default()));
                 }
                 let format = match op {
-                    b'-' => self.previous_format.and_then(|f| f.kind.standard()),
+                    b'-' => self.previous_format.clone().and_then(|f| f.kind.standard()),
                     b'%' => FormatKind::Percent.standard(),
-                    _ => self.result_format,
+                    _ => self.result_format.clone(),
                 };
                 let value = self.implicit_invalid_range(child, value, pos)?;
                 let value = self.scalar(value, pos, depth + 1)?;
@@ -2342,8 +2342,8 @@ impl<'a> Calculation<'a> {
                 } else {
                     self.monetary_operand(value)?
                 };
+                self.previous_format = format.clone();
                 self.result_format = format;
-                self.previous_format = self.result_format;
                 Some(unary(*op, value))
             }
             Expr::Binary(op, left, right) => {
@@ -2496,7 +2496,7 @@ impl<'a> Calculation<'a> {
                     } else {
                         self.scalar(a, pos, depth + 1)?
                     };
-                    let format_a = self.result_format;
+                    let format_a = self.result_format.clone();
                     let mut b = self.eval(right, pos, depth + 1, true)?;
                     if !matches!(a, Value::Matrix(..)) {
                         b = self.implicit_invalid_range(right, b, pos)?;
@@ -2583,8 +2583,8 @@ impl<'a> Calculation<'a> {
                     } else {
                         let scalar_a = self.scalar(a, pos, depth + 1)?;
                         let b = self.scalar(b, pos, depth + 1)?;
-                        let format = result_format::arithmetic(op, format_a, self.result_format);
-                        self.result_format = format;
+                        let format = result_format::arithmetic(op, format_a, self.result_format.clone());
+                        self.result_format = format.clone();
                         self.previous_format = format;
                         match self.binary(op, scalar_a, b)? {
                             Value::Bool(b) if self.array && self.dynamic.is_none() => {
@@ -2638,7 +2638,7 @@ impl<'a> Calculation<'a> {
                         _ => {}
                     }
                     self.result_format =
-                        self.result_format.filter(|f| f.kind != FormatKind::Logical);
+                        self.result_format.take().filter(|f| f.kind != FormatKind::Logical);
                 }
                 self.result_format = match name.as_str() {
                     "DATE" | "TODAY" => FormatKind::Date.standard(),
@@ -2652,11 +2652,11 @@ impl<'a> Calculation<'a> {
                         if self.dynamic.is_some() => FormatKind::Currency.standard(),
                     "LET" | "IF" | "IFERROR" | "IFNA" | "CHOOSE" | "SUM" | "AVERAGE" | "MIN"
                     | "MAX" | "PRODUCT" | "SUM.XLSX" | "AVERAGE.XLSX" | "MIN.XLSX" | "MAX.XLSX"
-                    | "PRODUCT.XLSX" | "AVERAGEA" | "MINA" | "MAXA" => self.result_format,
+                    | "PRODUCT.XLSX" | "AVERAGEA" | "MINA" | "MAXA" | "ARRAY_CONSTRAIN" => self.result_format.take(),
                     _ if matches!(value, Value::Bool(_)) => FormatKind::Logical.standard(),
                     _ => None,
                 };
-                self.previous_format = self.result_format;
+                self.previous_format = self.result_format.clone();
                 if !matches!(name.as_str(), "IF" | "IFERROR" | "IFNA" | "SUM" | "PRODUCT")
                     && matches!(value, Value::Blank)
                 {
@@ -3999,13 +3999,13 @@ impl<'a> Calculation<'a> {
             if aggregate_format.is_none() && formats_argument {
                 aggregate_format =
                     Some(format_position.filter(|coord| !self.spill_formats.contains_key(coord))
-                        .and_then(|coord| self.formats.get(&coord).copied()));
+                        .and_then(|coord| self.formats.get(&coord).cloned()));
             }
         }
         self.result_format = aggregate_format.flatten().and_then(Format::aggregate);
         if !matches!(name, "MIN" | "MAX")
             && self
-                .result_format
+                .result_format.as_ref()
                 .is_some_and(|f| f.kind == FormatKind::Logical)
         {
             self.result_format = None;
@@ -4336,7 +4336,7 @@ pub(super) fn calculate(
                 calc.formats.insert(
                     position,
                     Format {
-                        pattern: "General",
+                        pattern: FormatPattern::Borrowed("General"),
                         kind: FormatKind::Number,
                     },
                 );

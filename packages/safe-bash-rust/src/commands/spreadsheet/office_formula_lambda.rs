@@ -182,7 +182,7 @@ impl<'a> Calculation<'a> {
         let mut values = Vec::with_capacity(args.len());
         for arg in args {
             let value = self.eval(arg, pos, depth + 1, true)?;
-            values.push((value, self.result_format));
+            values.push((value, self.result_format.clone()));
         }
         self.invoke_values(index, values, pos, depth + 1)
     }

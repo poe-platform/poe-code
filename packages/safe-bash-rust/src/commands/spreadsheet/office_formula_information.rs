@@ -76,7 +76,7 @@ impl Calculation<'_> {
                         let pattern = self
                             .formats
                             .get(&coord)
-                            .map(|f| f.pattern)
+                            .map(|f| &*f.pattern)
                             .or_else(|| self.spill_formats.get(&coord).map(|f| f.0.as_ref()))
                             .unwrap_or("General");
                         self.work = self
@@ -479,7 +479,7 @@ impl Calculation<'_> {
                 logical = self.array_sizes.contains_key(&coord).then_some(false);
                 if let Some(format) = self.formats.get(&coord) {
                     self.work = self.work.checked_sub(format.pattern.len())?;
-                    logical = Some(super::super::number_format::logical(format.pattern));
+                    logical = Some(super::super::number_format::logical(&format.pattern));
                 }
             }
             if matches!(
@@ -692,7 +692,7 @@ mod tests {
             calc.formats.insert(
                 (0, 0, 0),
                 super::super::Format {
-                    pattern: &format,
+                    pattern: super::super::FormatPattern::Borrowed(&format),
                     kind: super::super::FormatKind::Number,
                 },
             );

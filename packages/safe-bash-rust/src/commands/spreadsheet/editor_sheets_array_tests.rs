@@ -641,3 +641,73 @@ fn sheets_arrays_bound_allocations_and_leave_failed_edits_unchanged() {
         );
     }
 }
+
+// Preserve Univer's scalar-versus-array assertion, exposed through TYPE.
+#[test]
+fn sheets_constrain_singletons_are_scalars_in_nested_expressions() {
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, "7"), (0, 1, 0, "8")], LIMIT).unwrap();
+    for (source, rows, columns, expected) in [
+        ("{7}", 2, 2, "1"),
+        ("{TRUE}", 1, 1, "4"),
+        ("{\"word\"}", 1, 1, "2"),
+        ("{#N/A}", 1, 1, "16"),
+        ("{7,8;9,10}", 1, 1, "1"),
+        ("A1:A2", 1, 1, "1"),
+        ("A1", 2, 2, "1"),
+        ("{7,8}", 1, 2, "64"),
+    ] {
+        let formula = format!("=TYPE(ARRAY_CONSTRAIN({source},{rows},{columns}))");
+        book.edit(&[(0, 0, 3, &formula)], LIMIT).unwrap();
+        assert_eq!(book.display(0, 0, 3, LIMIT).unwrap(), expected, "{formula}");
+    }
+}
+
+#[test]
+fn sheets_constrain_scalar_formats_survive_let_references_and_reopening() {
+    let mut book = Spreadsheet::new();
+    let expression = r#"ARRAY_CONSTRAIN(DROP(QUERY(A1:A2,"select A format A '0.0000'",1),1),1,1)"#;
+    book.edit(
+        &[
+            (0, 0, 0, "Amount"),
+            (0, 1, 0, "7"),
+            (0, 0, 3, &format!("={expression}")),
+            (0, 1, 3, &format!("=TYPE({expression})")),
+            (0, 2, 3, &format!("=LET(amount,{expression},amount)")),
+            (0, 3, 3, &format!("=IF(TRUE,{expression},0)")),
+            (0, 4, 3, "=D1"),
+            (0, 0, 5, r#"=QUERY(A1:A2,"select A format A '0.0000'",1)"#),
+            (0, 5, 3, "=ARRAY_CONSTRAIN(F2:F3,1,1)"),
+            (0, 6, 3, &format!("=LAMBDA(amount,amount)({expression})")),
+            (
+                0,
+                7,
+                3,
+                &format!("=LET(amount,{expression},ARRAY_CONSTRAIN(amount,2,2))"),
+            ),
+            (0, 8, 3, &format!("=IFERROR({expression},0)")),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    for mut copy in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        for row in 0..9 {
+            assert_eq!(
+                copy.display(0, row, 3, LIMIT).unwrap(),
+                if row == 1 { "1" } else { "7.0000" },
+                "row {row}"
+            );
+        }
+        let before = copy.to_json();
+        assert!(copy.edit(&[(0, 1, 0, "8")], 1).is_err());
+        assert_eq!(copy.to_json(), before);
+        copy.edit(&[(0, 1, 0, "8")], LIMIT).unwrap();
+        for row in [0, 2, 3, 4, 5, 6, 7, 8] {
+            assert_eq!(copy.display(0, row, 3, LIMIT).unwrap(), "8.0000");
+        }
+    }
+}

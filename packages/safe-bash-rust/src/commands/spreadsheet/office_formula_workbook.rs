@@ -562,7 +562,7 @@ pub(in crate::commands) fn cache(
             && !matches!(calc.results.get(coord), Some(Value::Bool(_)))
         {
             calc.work = calc.work.checked_sub(format.pattern.len())?;
-            inferred.insert(*coord, format.pattern.to_owned());
+            inferred.insert(*coord, format.pattern.to_string());
         }
     }
     // Validate the result destinations before publishing any cache values.

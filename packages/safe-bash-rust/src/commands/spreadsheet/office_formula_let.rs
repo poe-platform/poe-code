@@ -153,7 +153,7 @@ impl Calculation<'_> {
         let result = (|| {
             let (value, format) = locals.get(index)?.as_ref();
             self.charge_value(value)?;
-            self.result_format = *format;
+            self.result_format = format.clone();
             Some(value.clone())
         })();
         self.locals = locals;
@@ -171,11 +171,11 @@ impl Calculation<'_> {
         let frame = self.locals.len();
         let result = (|| {
             for pair in args[..args.len() - 1].as_chunks::<2>().0 {
-                self.work = self.work.checked_sub(std::mem::size_of::<Value>() + 32)?;
+                self.work = self.work.checked_sub(std::mem::size_of::<(Value, Option<super::Format>)>() + 32)?;
                 self.result_format = None;
                 let value = self.eval(&pair[1], pos, depth + 1, true)?;
                 self.locals
-                    .push(std::sync::Arc::new((value, self.result_format)));
+                    .push(std::sync::Arc::new((value, self.result_format.clone())));
             }
             self.result_format = None;
             self.eval(args.last()?, pos, depth + 1, true)

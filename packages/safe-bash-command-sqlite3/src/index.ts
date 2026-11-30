@@ -905,6 +905,12 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         return;
       }
 
+      if ([".output", ".out", ".once"].includes(cmd) && parts[1] === "") {
+        state.outputFile = null;
+        state.onceFile = null;
+        throw new Error('cannot open ""\nError: cannot write to ""');
+      }
+
       if (cmd === ".output" || cmd === ".out") {
         const target = parts[1] ?? "stdout";
         state.outputFile = target === "stdout" ? null : target;
@@ -916,7 +922,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       }
 
       if (cmd === ".once") {
-        state.onceFile = parts[1] ?? null;
+        state.onceFile = parts[1] === "stdout" ? null : parts[1] ?? null;
         if (state.onceFile && state.onceFile !== "stdout") {
           await publishSqliteOutput(context, resolveVfsPath(context.cwd, state.onceFile), (async function* () {})());
         }

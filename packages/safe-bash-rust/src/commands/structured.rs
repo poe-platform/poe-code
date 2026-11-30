@@ -23594,13 +23594,22 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             nullvalue = parts[1].clone();
             continue;
         }
-        if let Some(cmd @ (".once" | ".output")) = dot_command {
+        if let Some(cmd @ (".once" | ".output" | ".out")) = dot_command {
             let target = dot_parts
                 .as_ref()
                 .unwrap()
                 .get(1)
                 .map(String::as_str)
                 .unwrap_or("stdout");
+            if target.is_empty() {
+                once_path = None;
+                output_path = None;
+                errors.push_str("Error: cannot open \"\"\nError: cannot write to \"\"\n");
+                if bail {
+                    break 'statements;
+                }
+                continue;
+            }
             let path = if target == "stdout" {
                 None
             } else {

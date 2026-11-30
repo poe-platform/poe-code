@@ -890,6 +890,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       printDisplayScale = sheet.view?.odf || sheet.view?.xlsx ? 1 : 72 / 96;
       const indexedCells = new Map<string, Sheet["cells"][number]>();
       for (const cell of sheet.cells) {tick(); indexedCells.set(`${cell.row}:${cell.column}`, cell);}
+      const odfMerges = sheet.view?.odf ? createPrintMerges(sheet.merges ?? [], tick) : undefined;
       const textSpan = createPrintSpans({...sheet, cells}, positions.column, tick);
       const showFormulas = sheetViewFlag(sheet, "displayFormulas"), hideZero = sheetViewFlag(sheet, "hideZero");
       for (const pageGeometry of layout.pages) {
@@ -1044,6 +1045,18 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             return column <= geometry.area.endColumn && !cellPrintStyle(cell ? normalizePdfCellStyle(cell) : blankCells.styleAt(row, column), tick).background;
           }} : {}),
           borders(row, column) {
+            // ODF styles the merged rectangle at its anchor, including when
+            // covered cells have no style or the anchor is on an earlier page.
+            const merge = odfMerges?.(row).find(range => {tick(); return column >= range.startColumn && column <= range.endColumn;});
+            if (merge) {
+              const anchor = indexedCells.get(`${merge.startRow}:${merge.startColumn}`);
+              const style = anchor ? normalizePdfCellStyle(anchor) : blankCells.styleAt(merge.startRow, merge.startColumn);
+              return (cellPrintStyle(style, tick).borders ?? []).filter(border => {
+                tick();
+                return border.side === "Top" && row === merge.startRow || border.side === "Bottom" && row === merge.endRow
+                  || border.side === "Left" && column === merge.startColumn || border.side === "Right" && column === merge.endColumn;
+              });
+            }
             tick(); const cell = indexedCells.get(`${row}:${column}`);
             return cellPrintStyle(cell ? normalizePdfCellStyle(cell) : blankCells.styleAt(row, column), tick).borders ?? [];
           }, column: positions.column, row: positions.row, hiddenRows, hiddenColumns,

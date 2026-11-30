@@ -109,6 +109,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     if (!(pie || cartesian) || !series) throw new Error("Unsupported Calc chart type");
     const styles = new Map([...descendants(definitions, "style"), ...descendants(sourceDocument, "style")].map(style => [attributes(style).name, style]));
     const gradients = new Map([...descendants(definitions, "gradient"), ...descendants(sourceDocument, "gradient")].map(value => [attributes(value).name, attributes(value)]));
+    const hatches = new Map([...descendants(definitions, "hatch"), ...descendants(sourceDocument, "hatch")].map(value => [attributes(value).name, attributes(value)]));
     const plotNode = descendants(xml, odf ? "plot-area" : "plotArea")[0];
     const includeHidden = attributes(child(styles.get(attributes(plotNode)["style-name"]), "chart-properties"))["include-hidden-cells"] === "true";
     const data: { series: ImportedValue; numbers: number[]; domain: number[]; label: string }[] = [];
@@ -137,10 +138,14 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const plotWidth = odf ? length(plot.width, width - (legend ? 50 : 16)) : width - 16;
     const plotHeight = odf ? length(plot.height, height - 16) : height - (legend ? numbers.length * 12 + 48 : 40);
     const document = PdfDocument.create(), page = document.addPage([width, height]);
-    function drawBar(x: number, y: number, width: number, height: number, index: number) {
-      const paint = paints[index] ?? {}, color = colors[index]!;
+    function rgb(hex: string) {
+      if (hex.length !== 7 || hex[0] !== "#" || !Array.from(hex.slice(1)).every(c => "0123456789abcdefABCDEF".includes(c)))
+        throw new Error("Invalid Calc chart fill color");
+      return { r: Number.parseInt(hex.slice(1, 3), 16) / 255, g: Number.parseInt(hex.slice(3, 5), 16) / 255, b: Number.parseInt(hex.slice(5, 7), 16) / 255 };
+    }
+    function drawFill(x: number, y: number, width: number, height: number, paint: Record<string, string>, color: { r: number; g: number; b: number }) {
       if (paint.fill === "none") return;
-      if (paint.fill !== "gradient" && paint.opacity === undefined) {
+      if (paint.fill !== "gradient" && paint.fill !== "hatch" && paint.opacity === undefined) {
         page.drawRect({ x, y, width, height, fill: color });
         return;
       }
@@ -152,8 +157,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const resources = page.getResourcesDict(), numbers = (values: number[]) => cosArray(values.map(value => cosNumber(value)));
       const key = `ChartFill${shadingResources.entries.length}`;
       // Each rectangle needs its own gradient coordinates; preserve existing page resources.
-      const resourceName = `ChartAlpha${index}`;
-      dictSet(alphaResources, resourceName, cosDict({ ca: cosNumber(percent(paint.opacity, 1)) }));
+      const resourceName = `ChartAlpha${alphaResources.entries.length}`;
+      dictSet(alphaResources, resourceName, cosDict({ ca: cosNumber(percent(paint.opacity, 1)), CA: cosNumber(percent(paint.opacity, 1)) }));
       dictSet(resources, "ExtGState", alphaResources);
       let operation = `${color.r} ${color.g} ${color.b} rg ${x} ${y} ${width} ${height} re f`;
       if (paint.fill === "gradient") {
@@ -176,6 +181,23 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         dictSet(resources, "Shading", shadingResources);
         operation = `${x} ${y} ${width} ${height} re W n /${key} sh`;
       }
+      if (paint.fill === "hatch") {
+        const a = hatches.get(paint["fill-hatch-name"] ?? "");
+        if (!a || a.style !== "single") throw new Error("Unsupported Calc chart hatch");
+        const spacing = length(a.distance), angle = Number(a.rotation ?? 0) * Math.PI / 1800;
+        if (!(spacing > 0) || !Number.isFinite(angle)) throw new Error("Invalid Calc chart hatch geometry");
+        const stroke = rgb(a.color ?? "#000000"), dx = Math.cos(angle), dy = Math.sin(angle);
+        const radius = Math.hypot(width, height) / 2, count = Math.ceil(radius / spacing);
+        tick(count * 2 + 1);
+        // Space lines along their normal, then clip them to the chart rectangle.
+        const lines: string[] = [];
+        for (let index = -count; index <= count; index++) {
+          tick();
+          const cx = x + width / 2 - dy * index * spacing, cy = y + height / 2 + dx * index * spacing;
+          lines.push(`${cx - dx * radius} ${cy - dy * radius} m ${cx + dx * radius} ${cy + dy * radius} l`);
+        }
+        operation = `${paint["fill-hatch-solid"] === "true" ? operation : ""} ${x} ${y} ${width} ${height} re W n ${stroke.r} ${stroke.g} ${stroke.b} RG 0.5 w ${lines.join(" ")} S`;
+      }
       const existing = page.getRawContentStream(), drawing = new TextEncoder().encode(`\nq /${resourceName} gs ${operation} Q\n`);
       const content = new Uint8Array(existing.length + drawing.length);
       content.set(existing); content.set(drawing, existing.length);
@@ -183,6 +205,13 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     }
     const alphaResources = cosDict({}), shadingResources = cosDict({});
     page.drawRect({ x: 0, y: 0, width, height, fill: { r: 1, g: 1, b: 1 } });
+    if (odf) {
+      const paint = attributes(child(styles.get(attributes(xml)["style-name"]), "graphic-properties"));
+      if (paint.fill !== undefined) {
+        if (!["none", "solid", "gradient", "hatch"].includes(paint.fill)) throw new Error("Unsupported Calc chart background fill");
+        drawFill(0, 0, width, height, paint, rgb(paint["fill-color"] ?? "#ffffff"));
+      }
+    }
     const titleNode = descendants(xml, "title")[0], title = text(titleNode) || (!odf && titleNode ? "Chart Title" : "");
     if (title) page.drawText(title, { x: width / 2 - title.length * 3.5, y: height - 18, size: 14 });
     if (scatter) {
@@ -283,8 +312,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           const groupWidth = (right - left) / count * 0.6, barWidth = groupWidth / data.length;
           for (const [i, value] of item.numbers.entries()) {
             tick();
-            drawBar(horizontal(i) - groupWidth / 2 + index * barWidth, vertical(Math.min(0, value)),
-              barWidth, Math.abs(vertical(value) - vertical(0)), index);
+            drawFill(horizontal(i) - groupWidth / 2 + index * barWidth, vertical(Math.min(0, value)),
+              barWidth, Math.abs(vertical(value) - vertical(0)), paints[index] ?? {}, colors[index]!);
           }
         } else {
           const segments: PdfPathSegment[] = item.numbers.map((value, i) => { tick(); return { kind: i ? "line" : "move", x: horizontal(i), y: vertical(value) }; });
@@ -326,7 +355,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const a = attributes(legend), left = odf ? length(a.x, width - 40) : 12, top = odf ? length(a.y, 20) : height - colors.length * 12 - 8;
       for (const [index, color] of colors.entries()) {
         const row = height - top - index * 12;
-        if (bar) drawBar(left, row - 5, 6, 6, index);
+        if (bar) drawFill(left, row - 5, 6, 6, paints[index] ?? {}, color);
         else page.drawRect({ x: left, y: row - 5, width: 6, height: 6, fill: color });
         page.drawText(labels[index] || String(index + 1), { x: left + 9, y: row - 5, size: 8 });
       }

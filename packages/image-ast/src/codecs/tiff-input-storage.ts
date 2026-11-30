@@ -135,7 +135,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  if(predictor!==1&&(predictor!==2||![8,16,32,64].includes(bits)))throw new Error(`Unsupported TIFF predictor ${predictor} for ${bits}-bit samples`);
  const palette=photometric===3,paletteSize=2**bits;
  if(palette&&(colorMap.count!==paletteSize*3||![1,2,4,8,16].includes(bits)))throw new Error("Invalid or unsupported TIFF ColorMap");
- const packedPalette=palette&&bits<8;
+ const packedSamples=palette&&bits<8||(photometric===0||photometric===1)&&(bits===2||bits===4);
  const sampleBytes=Math.max(1,bits>>>3),chunkSamples=planar?1:samples,pixelBytes=chunkSamples*sampleBytes,stride=width*pixelBytes,planeBytes=height*stride,total=planeBytes*(planar?samples:1);
  if(!Number.isSafeInteger(width)||width<=0||!Number.isSafeInteger(height)||height<=0||!Number.isSafeInteger(samples)||samples<=0||!Number.isSafeInteger(total)||!Number.isSafeInteger(width*height*4))throw new RangeError("Invalid TIFF dimensions");
  checkLimitInputPixels(width,height,options);
@@ -154,14 +154,14 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  const decompress=async(off:number,rawLength:number,expected:number,max:number,rowSamples:number)=>{
   if(!Number.isSafeInteger(off)||off<0||!Number.isSafeInteger(rawLength)||rawLength<0||off>source.size-rawLength)throw new Error("Truncated TIFF strip or tile range");
   const start=off,end=off+rawLength,position=scratch;
-  const packedStride=Math.ceil(rowSamples*bits/8),expectedInput=packedPalette?packedStride*(expected/rowSamples):expected;
+  const packedStride=Math.ceil(rowSamples*bits/8),expectedInput=packedSamples?packedStride*(expected/rowSamples):expected;
   let length=0,packedAt=0;
   const append=async(bytes:Uint8Array)=>{
-   if(packedPalette){
+   if(packedSamples){
     const unpacked=new Uint8Array(Math.min(expected-length,bytes.length*(8/bits)));let used=0;
     for(const byte of bytes){
      const x=(packedAt++%packedStride)*(8/bits);
-     for(let sample=0;sample<Math.min(8/bits,rowSamples-x)&&used<unpacked.length;sample++)unpacked[used++]=(byte>>>(8-bits-sample*bits))&(paletteSize-1);
+     for(let sample=0;sample<Math.min(8/bits,rowSamples-x)&&used<unpacked.length;sample++)unpacked[used++]=((byte>>>(8-bits-sample*bits))&(paletteSize-1))*(palette?1:255/(paletteSize-1));
     }
     bytes=unpacked.subarray(0,used);
    }
@@ -179,7 +179,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
    const packedStride=Math.ceil(rowSamples/8),rowCount=expected/rowSamples,buffer=new Uint8Array(4096);
    let packedAt=0,used=0;
    for await(const chunk of decodeCcittFaxChunks(open,{Columns:rowSamples,Rows:rowCount,K:compression===4?-1:faxOptions&1,EndOfLine:compression===3,BlackIs1:true},{signal,chunkBytes:4096,maxRowBytes:packedStride,maxDecodedBytes:packedStride*rowCount})){
-    if(packedPalette){await append(chunk);continue;}
+    if(packedSamples){await append(chunk);continue;}
     for(const byte of chunk){
      const x=(packedAt++%packedStride)*8;
      for(let bit=0;bit<Math.min(8,rowSamples-x);bit++){
@@ -274,7 +274,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  };
  const copy=async(from:number,to:number,length:number)=>{for(let at=0;at<length;at+=4096){await write(to+at,await read(from+at,Math.min(4096,length-at)));if(at%65536===0)await defaultRuntime.yieldTurn(signal);}};
  if(tiled){const across=Math.max(1,Math.ceil(width/tileWidth)),expected=tileBytes,tilesPerPlane=across*Math.ceil(height/tileHeight);
-  for(let i=0;i<tileOffsets.count;i++){const off=(await tileOffsets.at(i))!,raw=await tileCounts.at(i)??Math.max(0,source.size-off),tile=await decompress(off,raw,expected,expected,tileStride);if(packedPalette&&tile.length<expected)throw new Error("Truncated TIFF tile pixels");await predict(tile.position,tile.length,tileHeight,tileStride);
+  for(let i=0;i<tileOffsets.count;i++){const off=(await tileOffsets.at(i))!,raw=await tileCounts.at(i)??Math.max(0,source.size-off),tile=await decompress(off,raw,expected,expected,tileStride);if(packedSamples&&tile.length<expected)throw new Error("Truncated TIFF tile pixels");await predict(tile.position,tile.length,tileHeight,tileStride);
    const x=i%across*tileWidth,y=Math.floor((planar?i%tilesPerPlane:i)/across)*tileHeight,planeOffset=planar?Math.floor(i/tilesPerPlane)*planeBytes:0,validWidth=Math.max(0,Math.min(tileWidth,width-x)),validHeight=Math.max(0,Math.min(tileHeight,height-y)),rowBytes=validWidth*pixelBytes;
    for(let row=0;row<validHeight;row++){const from=row*tileStride,to=planeOffset+(y+row)*stride+x*pixelBytes;if(from+rowBytes<=tile.length&&to+rowBytes<=total)await copy(tile.position+from,combined+to,rowBytes);}
   }

@@ -1,3 +1,5 @@
+import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
 import {deflateSync} from "node:zlib";
 import {expect, it} from "vitest";
 import {MemoryFileSystem} from "@poe-code/safe-fs/core";
@@ -5,12 +7,13 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {decodeTiffImage} from "./codecs/netpbm.js";
 import {decodeTiffToStorage} from "./codecs/tiff-input-storage.js";
 
-function fixture(bits: number, little: boolean, fillOrder: number, compression: number, tiled: boolean, width = tiled ? 19 : 11) {
+function fixture(bits: number, little: boolean, fillOrder: number, compression: number, tiled: boolean, width = tiled ? 19 : 11, photometric = 3) {
   const height = 3, colors = 2 ** bits;
   const chunkWidth = tiled ? 16 : width, chunkHeight = tiled ? 16 : 2;
   const stride = Math.ceil(chunkWidth * bits / 8);
   const indexAt = (x: number, y: number) => (x + y * 3) % colors;
-  const rgb = (index: number) => [index * 17, 255 - index * 13, 32 + index * 7];
+  const rgb = (index: number) => photometric === 3 ? [index * 17, 255 - index * 13, 32 + index * 7]
+    : Array(3).fill((photometric === 0 ? colors - 1 - index : index) * 255 / (colors - 1));
   const chunks = [0, 1].map(chunk => {
     const rows = tiled ? chunkHeight : Math.min(chunkHeight, height - chunk * chunkHeight);
     const packed = new Uint8Array(stride * rows);
@@ -36,7 +39,7 @@ function fixture(bits: number, little: boolean, fillOrder: number, compression: 
     return encoded;
   });
   const tags = [[256, 4, [width]], [257, 4, [height]], [258, 3, [bits]], [259, 3, [compression]],
-    [262, 3, [3]], [266, 3, [fillOrder]], [277, 3, [1]],
+    [262, 3, [photometric]], [266, 3, [fillOrder]], [277, 3, [1]],
     [tiled ? 322 : 278, 4, [tiled ? chunkWidth : chunkHeight]],
     [tiled ? 324 : 273, 4, [0, 0]], [tiled ? 325 : 279, 4, chunks.map(chunk => chunk.length)],
     [320, 3, [0, 1, 2].flatMap(channel => Array.from({length: colors}, (_, index) => rgb(index)[channel]! * 257))]] as [number, number, number[]][];
@@ -103,4 +106,64 @@ for (const retained of [false, true]) {
       } finally {await storage.close();}
     });
   }
+}
+
+for (const retained of [false, true]) {
+  for (const bits of [1, 2, 4]) for (const photometric of [0, 1]) for (const fillOrder of [1, 2]) for (const compression of [1, 5, 8, 32773]) {
+    // The existing bilevel branch supports uncompressed and CCITT input.
+    if (bits === 1 && compression !== 1) continue;
+    it(`decodes packed gray bits=${bits} photo=${photometric} fill=${fillOrder} compression=${compression} retained=${retained}`, async () => {
+      const {bytes, expected, width, height} = fixture(bits, true, fillOrder, compression, false, 11, photometric);
+      const signal = new AbortController().signal;
+      const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+      try {
+        const image = retained ? await decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal) : decodeTiffImage(bytes);
+        expect(image).toMatchObject({width, height, channels: 1, bitsPerSample: bits});
+        expect(Array.from("position" in image ? await storage.read(image.position, expected.length) : image.data)).toEqual(expected);
+      } finally {await storage.close();}
+    });
+  }
+  for (const bits of [2, 4]) for (const compression of [1, 8]) for (const truncated of [false, true]) {
+    it(`handles gray chunk boundaries and truncation bits=${bits} compression=${compression} truncated=${truncated} retained=${retained}`, async () => {
+      const {bytes, expected, countsAt} = fixture(bits, true, 2, compression, false, 8201, 1);
+      if (truncated) {
+        const view = new DataView(bytes.buffer);
+        view.setUint32(countsAt, view.getUint32(countsAt, true) - 1, true);
+      }
+      const signal = new AbortController().signal;
+      const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+      try {
+        const decode = async () => retained ? decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal) : decodeTiffImage(bytes);
+        if (truncated) await expect(decode()).rejects.toThrow();
+        else {
+          const image = await decode();
+          for (let at = 0; at < expected.length; at += 4096) {
+            const length = Math.min(4096, expected.length - at);
+            const data = "position" in image ? await storage.read(image.position + at, length) : image.data.subarray(at, at + length);
+            expect(Array.from(data)).toEqual(expected.slice(at, at + length));
+          }
+        }
+      } finally {await storage.close();}
+    });
+  }
+  it(`decodes Pillow hopper2I with RowsPerStrip exceeding height, retained=${retained}`, async () => {
+    // Pillow 9990410f002fe8e8667511e53f7454d71cb8fbda, Tests/images/tiff_gray_2_4_bpp/hopper2I.tif.
+    const bytes = readFileSync(new URL("./fixtures/tiff/hopper2I.tif", import.meta.url));
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe("4e63ca72b613a259e6c25db60ebcd78fec1999b140e5ae026f2f1daf2f16b198");
+    const signal = new AbortController().signal;
+    const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+    try {
+      const image = retained ? await decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal) : decodeTiffImage(bytes);
+      expect(image).toMatchObject({width: 128, height: 128, bitsPerSample: 2, channels: 1});
+      const expected = Array.from(bytes.subarray(8, 4104)).flatMap(byte => [6, 4, 2, 0].flatMap(shift => {
+        const gray = 255 - ((byte >>> shift) & 3) * 85;
+        return [gray, gray, gray, 255];
+      }));
+      for (let at = 0; at < expected.length; at += 4096) {
+        const length = Math.min(4096, expected.length - at);
+        const data = "position" in image ? await storage.read(image.position + at, length) : image.data.subarray(at, at + length);
+        expect(Array.from(data)).toEqual(expected.slice(at, at + length));
+      }
+    } finally {await storage.close();}
+  });
 }

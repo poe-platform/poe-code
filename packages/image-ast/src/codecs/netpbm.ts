@@ -720,7 +720,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
 
   const palette = photometric === 3, paletteSize = 2 ** bitsPerSample;
   if (palette && (colorMap.length !== paletteSize * 3 || ![1, 2, 4, 8, 16].includes(bitsPerSample))) throw new Error("Invalid or unsupported TIFF ColorMap");
-  const packedPalette = palette && bitsPerSample < 8;
+  const packedSamples = palette && bitsPerSample < 8 || (photometric === 0 || photometric === 1) && (bitsPerSample === 2 || bitsPerSample === 4);
   const bytesPerSample = Math.max(1, bitsPerSample >>> 3);
   const chunkSamples = planar ? 1 : samplesPerPixel;
   const bytesPerPixel = chunkSamples * bytesPerSample;
@@ -785,18 +785,18 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
       return outChunk;
     }
     const packedStride = Math.ceil(rowSamples * bitsPerSample / 8);
-    const expected = packedPalette ? packedStride * (expectedBytes / rowSamples) : expectedBytes;
+    const expected = packedSamples ? packedStride * (expectedBytes / rowSamples) : expectedBytes;
     let decoded = rawSlice;
     if (compression === 8 || compression === 32946) decoded = transformBytes(rawSlice, { direction: "decode", format: "zlib-or-gzip" });
     else if (compression === 5) decoded = decodeTiffLzw(rawSlice, expected);
     else if (compression === 32773) decoded = decodePackBits(rawSlice, expected);
-    if (!packedPalette) return decoded;
+    if (!packedSamples) return decoded;
     if (decoded.length < expected) throw new Error("Truncated TIFF strip or tile pixels");
     const unpacked = new Uint8Array(expectedBytes);
     for (let i = 0; i < unpacked.length; i++) {
       const bit = i % rowSamples * bitsPerSample;
       const byte = decoded[Math.floor(i / rowSamples) * packedStride + Math.floor(bit / 8)]!;
-      unpacked[i] = (byte >>> (8 - bitsPerSample - bit % 8)) & (paletteSize - 1);
+      unpacked[i] = ((byte >>> (8 - bitsPerSample - bit % 8)) & (paletteSize - 1)) * (palette ? 1 : 255 / (paletteSize - 1));
     }
     return unpacked;
   };

@@ -1497,6 +1497,14 @@ function sqlEquals(a: SqlValue, b: SqlValue, collation = "BINARY"): boolean | nu
   return compareSqlValues(a, b, collation) === 0;
 }
 
+function likeEscape(value: SqlValue): string {
+  const escape = toSqlString(value).split("\0")[0]!;
+  if ([...escape].length !== 1) {
+    throw new Error("stepping, ESCAPE expression must be a single character");
+  }
+  return escape;
+}
+
 export function matchLike(str: string, pattern: string, caseInsensitive: boolean, escapeChar = ""): boolean {
   const characters = [...pattern];
   let regexStr = "^";
@@ -8416,13 +8424,11 @@ export class SqliteDatabase {
             cteScope,
             evaluation
           );
-          if (l === null || pat === null || esc === null) {
+          if (esc === null) {
             return null;
           }
-          const escapeChar = toSqlString(esc);
-          if ([...escapeChar].length !== 1) {
-            throw new Error("stepping, ESCAPE expression must be a single character");
-          }
+          const escapeChar = likeEscape(esc);
+          if (l === null || pat === null) return null;
           return matchLike(toSqlString(l), toSqlString(pat), expr.op === "LIKE", escapeChar)
             ? 1
             : 0;
@@ -9258,12 +9264,12 @@ export class SqliteDatabase {
           : matchGlob(toSqlString(a1), toSqlString(a0))
             ? 1
             : 0;
-      case "LIKE":
-        return a0 === null || a1 === null
-          ? null
-          : matchLike(toSqlString(a1), toSqlString(a0), true, args[2] ? toSqlString(args[2]) : "")
-            ? 1
-            : 0;
+      case "LIKE": {
+        if (args[2] === null) return null;
+        const escape = args.length === 3 ? likeEscape(args[2]!) : "";
+        if (a0 === null || a1 === null) return null;
+        return matchLike(toSqlString(a1), toSqlString(a0), true, escape) ? 1 : 0;
+      }
       case "DATE": {
         const d = parseSqliteDateTime(args.length === 0 ? ["now"] : args);
         return d ? formatStrftime("%Y-%m-%d", d) : null;

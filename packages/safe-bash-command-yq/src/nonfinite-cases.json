@@ -1,0 +1,1979 @@
+[
+  {
+    "name": ".inf .",
+    "input": ".inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".inf\n",
+    "stderr": ""
+  },
+  {
+    "name": ".inf type",
+    "input": ".inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": ".inf tag",
+    "input": ".inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": ".inf . + 1",
+    "input": ".inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": ".inf JSON",
+    "input": ".inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "!!float .inf .",
+    "input": "!!float .inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float .inf type",
+    "input": "!!float .inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float .inf tag",
+    "input": "!!float .inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float .inf . + 1",
+    "input": "!!float .inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "!!float .inf JSON",
+    "input": "!!float .inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "&value .inf .",
+    "input": "&value .inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "&value .inf type",
+    "input": "&value .inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "&value .inf tag",
+    "input": "&value .inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "&value .inf . + 1",
+    "input": "&value .inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "&value .inf JSON",
+    "input": "&value .inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "!!float &value .inf .",
+    "input": "!!float &value .inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float &value .inf type",
+    "input": "!!float &value .inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float &value .inf tag",
+    "input": "!!float &value .inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float &value .inf . + 1",
+    "input": "!!float &value .inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "!!float &value .inf JSON",
+    "input": "!!float &value .inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": ".Inf .",
+    "input": ".Inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".Inf\n",
+    "stderr": ""
+  },
+  {
+    "name": ".Inf type",
+    "input": ".Inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": ".Inf tag",
+    "input": ".Inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": ".Inf . + 1",
+    "input": ".Inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".Inf\": invalid syntax\n"
+  },
+  {
+    "name": ".Inf JSON",
+    "input": ".Inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".Inf\": invalid syntax\n"
+  },
+  {
+    "name": ".INF .",
+    "input": ".INF\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".INF\n",
+    "stderr": ""
+  },
+  {
+    "name": ".INF type",
+    "input": ".INF\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": ".INF tag",
+    "input": ".INF\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": ".INF . + 1",
+    "input": ".INF\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".INF\": invalid syntax\n"
+  },
+  {
+    "name": ".INF JSON",
+    "input": ".INF\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".INF\": invalid syntax\n"
+  },
+  {
+    "name": "+.inf .",
+    "input": "+.inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "+.inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "+.inf type",
+    "input": "+.inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "+.inf tag",
+    "input": "+.inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "+.inf . + 1",
+    "input": "+.inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+.inf\": invalid syntax\n"
+  },
+  {
+    "name": "+.inf JSON",
+    "input": "+.inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"+.inf\": invalid syntax\n"
+  },
+  {
+    "name": "!!float +.inf .",
+    "input": "!!float +.inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "+.inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float +.inf type",
+    "input": "!!float +.inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float +.inf tag",
+    "input": "!!float +.inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float +.inf . + 1",
+    "input": "!!float +.inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+.inf\": invalid syntax\n"
+  },
+  {
+    "name": "!!float +.inf JSON",
+    "input": "!!float +.inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"+.inf\": invalid syntax\n"
+  },
+  {
+    "name": "&value +.inf .",
+    "input": "&value +.inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "+.inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "&value +.inf type",
+    "input": "&value +.inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "&value +.inf tag",
+    "input": "&value +.inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "&value +.inf . + 1",
+    "input": "&value +.inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+.inf\": invalid syntax\n"
+  },
+  {
+    "name": "&value +.inf JSON",
+    "input": "&value +.inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"+.inf\": invalid syntax\n"
+  },
+  {
+    "name": "!!float &value +.inf .",
+    "input": "!!float &value +.inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "+.inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float &value +.inf type",
+    "input": "!!float &value +.inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float &value +.inf tag",
+    "input": "!!float &value +.inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float &value +.inf . + 1",
+    "input": "!!float &value +.inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+.inf\": invalid syntax\n"
+  },
+  {
+    "name": "!!float &value +.inf JSON",
+    "input": "!!float &value +.inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"+.inf\": invalid syntax\n"
+  },
+  {
+    "name": "+.Inf .",
+    "input": "+.Inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "+.Inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "+.Inf type",
+    "input": "+.Inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "+.Inf tag",
+    "input": "+.Inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "+.Inf . + 1",
+    "input": "+.Inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+.Inf\": invalid syntax\n"
+  },
+  {
+    "name": "+.Inf JSON",
+    "input": "+.Inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"+.Inf\": invalid syntax\n"
+  },
+  {
+    "name": "+.INF .",
+    "input": "+.INF\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "+.INF\n",
+    "stderr": ""
+  },
+  {
+    "name": "+.INF type",
+    "input": "+.INF\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "+.INF tag",
+    "input": "+.INF\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "+.INF . + 1",
+    "input": "+.INF\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+.INF\": invalid syntax\n"
+  },
+  {
+    "name": "+.INF JSON",
+    "input": "+.INF\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"+.INF\": invalid syntax\n"
+  },
+  {
+    "name": "-.inf .",
+    "input": "-.inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "-.inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "-.inf type",
+    "input": "-.inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "-.inf tag",
+    "input": "-.inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "-.inf . + 1",
+    "input": "-.inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-.inf\": invalid syntax\n"
+  },
+  {
+    "name": "-.inf JSON",
+    "input": "-.inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"-.inf\": invalid syntax\n"
+  },
+  {
+    "name": "!!float -.inf .",
+    "input": "!!float -.inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "-.inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float -.inf type",
+    "input": "!!float -.inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float -.inf tag",
+    "input": "!!float -.inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float -.inf . + 1",
+    "input": "!!float -.inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-.inf\": invalid syntax\n"
+  },
+  {
+    "name": "!!float -.inf JSON",
+    "input": "!!float -.inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"-.inf\": invalid syntax\n"
+  },
+  {
+    "name": "&value -.inf .",
+    "input": "&value -.inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "-.inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "&value -.inf type",
+    "input": "&value -.inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "&value -.inf tag",
+    "input": "&value -.inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "&value -.inf . + 1",
+    "input": "&value -.inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-.inf\": invalid syntax\n"
+  },
+  {
+    "name": "&value -.inf JSON",
+    "input": "&value -.inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"-.inf\": invalid syntax\n"
+  },
+  {
+    "name": "!!float &value -.inf .",
+    "input": "!!float &value -.inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "-.inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float &value -.inf type",
+    "input": "!!float &value -.inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float &value -.inf tag",
+    "input": "!!float &value -.inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float &value -.inf . + 1",
+    "input": "!!float &value -.inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-.inf\": invalid syntax\n"
+  },
+  {
+    "name": "!!float &value -.inf JSON",
+    "input": "!!float &value -.inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"-.inf\": invalid syntax\n"
+  },
+  {
+    "name": "-.Inf .",
+    "input": "-.Inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "-.Inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "-.Inf type",
+    "input": "-.Inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "-.Inf tag",
+    "input": "-.Inf\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "-.Inf . + 1",
+    "input": "-.Inf\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-.Inf\": invalid syntax\n"
+  },
+  {
+    "name": "-.Inf JSON",
+    "input": "-.Inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"-.Inf\": invalid syntax\n"
+  },
+  {
+    "name": "-.INF .",
+    "input": "-.INF\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "-.INF\n",
+    "stderr": ""
+  },
+  {
+    "name": "-.INF type",
+    "input": "-.INF\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "-.INF tag",
+    "input": "-.INF\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "-.INF . + 1",
+    "input": "-.INF\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-.INF\": invalid syntax\n"
+  },
+  {
+    "name": "-.INF JSON",
+    "input": "-.INF\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"-.INF\": invalid syntax\n"
+  },
+  {
+    "name": ".nan .",
+    "input": ".nan\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".nan\n",
+    "stderr": ""
+  },
+  {
+    "name": ".nan type",
+    "input": ".nan\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": ".nan tag",
+    "input": ".nan\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": ".nan . + 1",
+    "input": ".nan\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".nan\": invalid syntax\n"
+  },
+  {
+    "name": ".nan JSON",
+    "input": ".nan\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".nan\": invalid syntax\n"
+  },
+  {
+    "name": "!!float .nan .",
+    "input": "!!float .nan\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".nan\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float .nan type",
+    "input": "!!float .nan\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float .nan tag",
+    "input": "!!float .nan\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float .nan . + 1",
+    "input": "!!float .nan\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".nan\": invalid syntax\n"
+  },
+  {
+    "name": "!!float .nan JSON",
+    "input": "!!float .nan\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".nan\": invalid syntax\n"
+  },
+  {
+    "name": "&value .nan .",
+    "input": "&value .nan\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".nan\n",
+    "stderr": ""
+  },
+  {
+    "name": "&value .nan type",
+    "input": "&value .nan\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "&value .nan tag",
+    "input": "&value .nan\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "&value .nan . + 1",
+    "input": "&value .nan\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".nan\": invalid syntax\n"
+  },
+  {
+    "name": "&value .nan JSON",
+    "input": "&value .nan\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".nan\": invalid syntax\n"
+  },
+  {
+    "name": "!!float &value .nan .",
+    "input": "!!float &value .nan\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".nan\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float &value .nan type",
+    "input": "!!float &value .nan\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float &value .nan tag",
+    "input": "!!float &value .nan\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "!!float &value .nan . + 1",
+    "input": "!!float &value .nan\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".nan\": invalid syntax\n"
+  },
+  {
+    "name": "!!float &value .nan JSON",
+    "input": "!!float &value .nan\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".nan\": invalid syntax\n"
+  },
+  {
+    "name": ".NaN .",
+    "input": ".NaN\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".NaN\n",
+    "stderr": ""
+  },
+  {
+    "name": ".NaN type",
+    "input": ".NaN\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": ".NaN tag",
+    "input": ".NaN\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": ".NaN . + 1",
+    "input": ".NaN\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".NaN\": invalid syntax\n"
+  },
+  {
+    "name": ".NaN JSON",
+    "input": ".NaN\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".NaN\": invalid syntax\n"
+  },
+  {
+    "name": ".NAN .",
+    "input": ".NAN\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".NAN\n",
+    "stderr": ""
+  },
+  {
+    "name": ".NAN type",
+    "input": ".NAN\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": ".NAN tag",
+    "input": ".NAN\n",
+    "args": [
+      "tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": ".NAN . + 1",
+    "input": ".NAN\n",
+    "args": [
+      ". + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".NAN\": invalid syntax\n"
+  },
+  {
+    "name": ".NAN JSON",
+    "input": ".NAN\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".NAN\": invalid syntax\n"
+  },
+  {
+    "name": "a: .inf\nb: [.nan, -.inf] .",
+    "input": "a: .inf\nb: [.nan, -.inf]\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: .inf\nb: [.nan, -.inf]\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: .inf\nb: [.nan, -.inf] .a",
+    "input": "a: .inf\nb: [.nan, -.inf]\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": ".inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: .inf\nb: [.nan, -.inf] .a | type",
+    "input": "a: .inf\nb: [.nan, -.inf]\n",
+    "args": [
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: .inf\nb: [.nan, -.inf] .b | type",
+    "input": "a: .inf\nb: [.nan, -.inf]\n",
+    "args": [
+      ".b | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!seq\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: .inf\nb: [.nan, -.inf] .b = 3",
+    "input": "a: .inf\nb: [.nan, -.inf]\n",
+    "args": [
+      ".b = 3"
+    ],
+    "exitCode": 0,
+    "stdout": "a: .inf\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: .inf\nb: [.nan, -.inf] [.a]",
+    "input": "a: .inf\nb: [.nan, -.inf]\n",
+    "args": [
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "- .inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: .inf\nb: [.nan, -.inf] JSON .",
+    "input": "a: .inf\nb: [.nan, -.inf]\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "a: .inf\nb: [.nan, -.inf] JSON .a",
+    "input": "a: .inf\nb: [.nan, -.inf]\n",
+    "args": [
+      "-ojson",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "a: .inf\nb: [.nan, -.inf] JSON [.a]",
+    "input": "a: .inf\nb: [.nan, -.inf]\n",
+    "args": [
+      "-ojson",
+      "[.a]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "a: &value .inf\nb: *value .",
+    "input": "a: &value .inf\nb: *value\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: &value .inf\nb: *value\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: &value .inf\nb: *value .a",
+    "input": "a: &value .inf\nb: *value\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": ".inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: &value .inf\nb: *value .a | type",
+    "input": "a: &value .inf\nb: *value\n",
+    "args": [
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: &value .inf\nb: *value .b = 3",
+    "input": "a: &value .inf\nb: *value\n",
+    "args": [
+      ".b = 3"
+    ],
+    "exitCode": 0,
+    "stdout": "a: &value .inf\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: &value .inf\nb: *value [.a]",
+    "input": "a: &value .inf\nb: *value\n",
+    "args": [
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "- &value .inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: &value .inf\nb: *value JSON .",
+    "input": "a: &value .inf\nb: *value\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "a: &value .inf\nb: *value JSON .a",
+    "input": "a: &value .inf\nb: *value\n",
+    "args": [
+      "-ojson",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "a: &value .inf\nb: *value JSON [.a]",
+    "input": "a: &value .inf\nb: *value\n",
+    "args": [
+      "-ojson",
+      "[.a]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "a: !!float '.NaN'\nb: 2 .",
+    "input": "a: !!float '.NaN'\nb: 2\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!float '.NaN'\nb: 2\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: !!float '.NaN'\nb: 2 .a",
+    "input": "a: !!float '.NaN'\nb: 2\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": ".NaN\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: !!float '.NaN'\nb: 2 .a | type",
+    "input": "a: !!float '.NaN'\nb: 2\n",
+    "args": [
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: !!float '.NaN'\nb: 2 .b | type",
+    "input": "a: !!float '.NaN'\nb: 2\n",
+    "args": [
+      ".b | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: !!float '.NaN'\nb: 2 .b = 3",
+    "input": "a: !!float '.NaN'\nb: 2\n",
+    "args": [
+      ".b = 3"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!float '.NaN'\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: !!float '.NaN'\nb: 2 [.a]",
+    "input": "a: !!float '.NaN'\nb: 2\n",
+    "args": [
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "- !!float '.NaN'\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: !!float '.NaN'\nb: 2 JSON .",
+    "input": "a: !!float '.NaN'\nb: 2\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".NaN\": invalid syntax\n"
+  },
+  {
+    "name": "a: !!float '.NaN'\nb: 2 JSON .a",
+    "input": "a: !!float '.NaN'\nb: 2\n",
+    "args": [
+      "-ojson",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".NaN\": invalid syntax\n"
+  },
+  {
+    "name": "a: !!float '.NaN'\nb: 2 JSON [.a]",
+    "input": "a: !!float '.NaN'\nb: 2\n",
+    "args": [
+      "-ojson",
+      "[.a]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".NaN\": invalid syntax\n"
+  },
+  {
+    "name": "a: !!float &value -.inf\nb: *value .",
+    "input": "a: !!float &value -.inf\nb: *value\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: &value !!float -.inf\nb: *value\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: !!float &value -.inf\nb: *value .a",
+    "input": "a: !!float &value -.inf\nb: *value\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "-.inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: !!float &value -.inf\nb: *value .a | type",
+    "input": "a: !!float &value -.inf\nb: *value\n",
+    "args": [
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: !!float &value -.inf\nb: *value .b = 3",
+    "input": "a: !!float &value -.inf\nb: *value\n",
+    "args": [
+      ".b = 3"
+    ],
+    "exitCode": 0,
+    "stdout": "a: &value !!float -.inf\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: !!float &value -.inf\nb: *value [.a]",
+    "input": "a: !!float &value -.inf\nb: *value\n",
+    "args": [
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "- &value !!float -.inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "a: !!float &value -.inf\nb: *value JSON .",
+    "input": "a: !!float &value -.inf\nb: *value\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"-.inf\": invalid syntax\n"
+  },
+  {
+    "name": "a: !!float &value -.inf\nb: *value JSON .a",
+    "input": "a: !!float &value -.inf\nb: *value\n",
+    "args": [
+      "-ojson",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"-.inf\": invalid syntax\n"
+  },
+  {
+    "name": "a: !!float &value -.inf\nb: *value JSON [.a]",
+    "input": "a: !!float &value -.inf\nb: *value\n",
+    "args": [
+      "-ojson",
+      "[.a]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"-.inf\": invalid syntax\n"
+  },
+  {
+    "name": "control 1.25 .",
+    "input": "1.25\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1.25\n",
+    "stderr": ""
+  },
+  {
+    "name": "control 1.25 type",
+    "input": "1.25\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "control \".inf\" .",
+    "input": "\".inf\"\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "control \".inf\" type",
+    "input": "\".inf\"\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "name": "control '.nan' .",
+    "input": "'.nan'\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".nan\n",
+    "stderr": ""
+  },
+  {
+    "name": "control '.nan' type",
+    "input": "'.nan'\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "name": "control !!str -.inf .",
+    "input": "!!str -.inf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "-.inf\n",
+    "stderr": ""
+  },
+  {
+    "name": "control !!str -.inf type",
+    "input": "!!str -.inf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "name": "control .iNf .",
+    "input": ".iNf\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".iNf\n",
+    "stderr": ""
+  },
+  {
+    "name": "control .iNf type",
+    "input": ".iNf\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "name": "control .nAn .",
+    "input": ".nAn\n",
+    "args": [
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".nAn\n",
+    "stderr": ""
+  },
+  {
+    "name": "control .nAn type",
+    "input": ".nAn\n",
+    "args": [
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "name": "control JSON 1.25",
+    "input": "1.25\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1.25\n",
+    "stderr": ""
+  },
+  {
+    "name": "control JSON \".inf\"",
+    "input": "\".inf\"\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\".inf\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "control JSON '.nan'",
+    "input": "'.nan'\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\".nan\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "control JSON !!str -.inf",
+    "input": "!!str -.inf\n",
+    "args": [
+      "-ojson",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"-.inf\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "arithmetic . - 1",
+    "input": ".inf\n",
+    "args": [
+      ". - 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "arithmetic . * 2",
+    "input": ".inf\n",
+    "args": [
+      ". * 2"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "arithmetic . / 2",
+    "input": ".inf\n",
+    "args": [
+      ". / 2"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "arithmetic 1 + .",
+    "input": ".inf\n",
+    "args": [
+      "1 + ."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "name": "saved inplace .inf",
+    "input": "",
+    "args": [
+      "-ojson",
+      "-i",
+      ".",
+      "/data.yaml"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n",
+    "files": [
+      {
+        "path": "/data.yaml",
+        "before": ".inf\n",
+        "after": ".inf\n"
+      },
+      {
+        "path": "/piece.json",
+        "before": "unchanged\n",
+        "after": "unchanged\n"
+      }
+    ]
+  },
+  {
+    "name": "saved split .inf",
+    "input": "",
+    "args": [
+      "-ojson",
+      "-s",
+      "\"piece\"",
+      ".",
+      "/data.yaml"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n",
+    "files": [
+      {
+        "path": "/data.yaml",
+        "before": ".inf\n",
+        "after": ".inf\n"
+      },
+      {
+        "path": "/piece.json",
+        "before": "unchanged\n",
+        "after": "unchanged\n"
+      }
+    ]
+  },
+  {
+    "name": "saved inplace a: &value -.inf\nb: *value",
+    "input": "",
+    "args": [
+      "-ojson",
+      "-i",
+      ".",
+      "/data.yaml"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"-.inf\": invalid syntax\n",
+    "files": [
+      {
+        "path": "/data.yaml",
+        "before": "a: &value -.inf\nb: *value\n",
+        "after": "a: &value -.inf\nb: *value\n"
+      },
+      {
+        "path": "/piece.json",
+        "before": "unchanged\n",
+        "after": "unchanged\n"
+      }
+    ]
+  },
+  {
+    "name": "saved split a: &value -.inf\nb: *value",
+    "input": "",
+    "args": [
+      "-ojson",
+      "-s",
+      "\"piece\"",
+      ".",
+      "/data.yaml"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"-.inf\": invalid syntax\n",
+    "files": [
+      {
+        "path": "/data.yaml",
+        "before": "a: &value -.inf\nb: *value\n",
+        "after": "a: &value -.inf\nb: *value\n"
+      },
+      {
+        "path": "/piece.json",
+        "before": "unchanged\n",
+        "after": "unchanged\n"
+      }
+    ]
+  },
+  {
+    "name": "saved inplace a: !!float '.NaN'",
+    "input": "",
+    "args": [
+      "-ojson",
+      "-i",
+      ".",
+      "/data.yaml"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".NaN\": invalid syntax\n",
+    "files": [
+      {
+        "path": "/data.yaml",
+        "before": "a: !!float '.NaN'\n",
+        "after": "a: !!float '.NaN'\n"
+      },
+      {
+        "path": "/piece.json",
+        "before": "unchanged\n",
+        "after": "unchanged\n"
+      }
+    ]
+  },
+  {
+    "name": "saved split a: !!float '.NaN'",
+    "input": "",
+    "args": [
+      "-ojson",
+      "-s",
+      "\"piece\"",
+      ".",
+      "/data.yaml"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".NaN\": invalid syntax\n",
+    "files": [
+      {
+        "path": "/data.yaml",
+        "before": "a: !!float '.NaN'\n",
+        "after": "a: !!float '.NaN'\n"
+      },
+      {
+        "path": "/piece.json",
+        "before": "unchanged\n",
+        "after": "unchanged\n"
+      }
+    ]
+  },
+  {
+    "name": "saved YAML inplace",
+    "input": "",
+    "args": [
+      "-i",
+      ".d = 2",
+      "/data.yaml"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": [
+      {
+        "path": "/data.yaml",
+        "before": "a: &value .Inf\nb: *value\nc: !!float '.NaN'\nd: 1\n",
+        "after": "a: &value .Inf\nb: *value\nc: !!float '.NaN'\nd: 2\n"
+      }
+    ]
+  },
+  {
+    "name": "saved YAML split",
+    "input": "",
+    "args": [
+      "-s",
+      "\"piece\"",
+      ".d = 2",
+      "/data.yaml"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": [
+      {
+        "path": "/data.yaml",
+        "before": "a: &value .Inf\nb: *value\nc: !!float '.NaN'\nd: 1\n",
+        "after": "a: &value .Inf\nb: *value\nc: !!float '.NaN'\nd: 1\n"
+      },
+      {
+        "path": "/piece.yml",
+        "before": "unchanged\n",
+        "after": "a: &value .Inf\nb: *value\nc: !!float '.NaN'\nd: 2\n"
+      }
+    ]
+  }
+]

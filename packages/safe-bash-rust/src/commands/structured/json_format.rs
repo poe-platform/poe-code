@@ -107,7 +107,11 @@ impl JsonFormat<'_> {
                 if n.is_nan() {
                     color(out, "\x1b[0;90m")?;
                 }
-                if let Some(text) = decimal {
+                // yq retains YAML non-finite spelling in candidate metadata;
+                // its internal JSON transport still needs valid number tokens.
+                if let Some(text) = decimal
+                    && (n.is_finite() || !matches!(text.as_ref(), super::NumberText::YqFloat(_)))
+                {
                     out.write_str(text.text())?;
                     if n.is_finite() && matches!(text.as_ref(), super::NumberText::YqFloat(_)) && !text.text().contains(['.', 'e', 'E']) {
                         out.write_str(".0")?;

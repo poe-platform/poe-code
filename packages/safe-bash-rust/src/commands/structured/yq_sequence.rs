@@ -1065,7 +1065,12 @@ pub(super) fn arithmetic(
     if let (JVal::Number(a, a_text), JVal::Number(b, b_text)) = (left, right) {
         if op == "/" || super::yq_tag(left) == "!!float" || super::yq_tag(right) == "!!float" {
             for text in [a_text, b_text].into_iter().flatten() {
-                if let super::NumberText::YqHex { source, .. } = text.as_ref() {
+                let source = match text.as_ref() {
+                    super::NumberText::YqHex { source, .. } => Some(source),
+                    super::NumberText::YqFloat(source) if source.parse::<f64>().is_err() => Some(source),
+                    _ => None,
+                };
+                if let Some(source) = source {
                     return Err(format!(
                         "strconv.ParseFloat: parsing \"{source}\": invalid syntax"
                     )
@@ -1761,11 +1766,7 @@ fn json_number_error(value: &JVal, depth: usize) -> Option<String> {
         JVal::Number(number, Some(text))
             if !number.is_finite() && matches!(text.as_ref(), super::NumberText::YqFloat(_)) =>
         {
-            Some(format!(
-                "{}json: unsupported value: {}",
-                "json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1),
-                text.text()
-            ))
+            scalar_json(text.text(), "!!float", depth, false).err()
         }
         JVal::Number(_, Some(text)) => hex_integer_error(text).map(|error| {
             format!(

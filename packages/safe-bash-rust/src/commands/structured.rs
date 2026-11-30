@@ -7817,7 +7817,13 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
             string_tag.is_none() && (rest.is_empty() || rest.starts_with(char::is_whitespace))
         });
     if let Some(value) = float_tag {
-        s = value.trim().trim_matches(['\'', '"']);
+        s = value.trim();
+        if let Some(rest) = s.strip_prefix('&') {
+            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            anchor_name = Some(rest[..end].to_string());
+            s = rest[end..].trim();
+        }
+        s = s.trim_matches(['\'', '"']);
     }
     let typed = s.split_whitespace().next().filter(|tag| matches!(*tag,
         "!!int" | "!!bool" | "!<tag:yaml.org,2002:int>" | "!<tag:yaml.org,2002:bool>"
@@ -7900,6 +7906,17 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
                 NumberText::Literal(decimal)
             };
             JVal::Number(n as f64, Some(std::sync::Arc::new(text)))
+        } else if matches!(clean, ".inf" | ".Inf" | ".INF" | "+.inf" | "+.Inf" | "+.INF"
+            | "-.inf" | "-.Inf" | "-.INF" | ".nan" | ".NaN" | ".NAN")
+        {
+            let number = if clean.starts_with('-') {
+                f64::NEG_INFINITY
+            } else if clean[1..].eq_ignore_ascii_case("nan") {
+                f64::NAN
+            } else {
+                f64::INFINITY
+            };
+            JVal::Number(number, Some(std::sync::Arc::new(NumberText::YqFloat(clean.into()))))
         } else if !s.starts_with('"')
             && !s.starts_with('\'')
             && let Ok(n) = clean.parse::<f64>()

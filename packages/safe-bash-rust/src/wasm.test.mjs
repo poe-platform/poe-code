@@ -26,6 +26,7 @@ import "./yq-eval-all.wasm.test.mjs";
 import "./yq-collection-identity.wasm.test.mjs";
 import "./yq-expression-escapes.wasm.test.mjs";
 import "./yq-float-tags.wasm.test.mjs";
+import "./yq-nonfinite.wasm.test.mjs";
 import "./yq-indent.wasm.test.mjs";
 import "./yq-integer-ranges.wasm.test.mjs";
 import "./yq-lexer-excerpts.wasm.test.mjs";

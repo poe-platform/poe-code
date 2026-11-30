@@ -683,7 +683,7 @@ export class Evaluator {
       for (const node of [left, right]) {
         const text = scalarText(node, yaml);
         const unsigned = text.startsWith("-") || text.startsWith("+") ? text.slice(1) : text;
-        if (unsigned.startsWith("0x") || unsigned.startsWith("0X")) throw new MikeError(`strconv.ParseFloat: parsing ${JSON.stringify(text)}: invalid syntax`);
+        if (unsigned.startsWith("0x") || unsigned.startsWith("0X") || [".inf", ".nan"].includes(unsigned.toLowerCase())) throw new MikeError(`strconv.ParseFloat: parsing ${JSON.stringify(text)}: invalid syntax`);
       }
     }
     const firstNumber = Number(first);

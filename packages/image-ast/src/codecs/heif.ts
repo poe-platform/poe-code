@@ -33,6 +33,7 @@ interface IsoProp {
   readonly depth?: "uchar" | "ushort";
   readonly transformValue?: number;
   readonly isAlphaAux?: boolean;
+  readonly icc?: Uint8Array;
 }
 
 /** Dimensions describe stored pixels; orientation composes the primary item's irot/imir properties. */
@@ -119,6 +120,9 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
                   const w = view.getUint32(coff + 12, false);
                   const h = view.getUint32(coff + 16, false);
                   props.push({ type: "ispe", width: w, height: h });
+                } else if (ctype === "colr" && csize > 12 &&
+                  ["prof", "rICC"].includes(readAscii(bytes, coff + 8, 4))) {
+                  props.push({ type: ctype, icc: bytes.subarray(coff + 12, coff + csize) });
                 } else if (ctype === "pixi" && csize >= 14) {
                   const numCh = bytes[coff + 12]!;
                   const bpc = bytes[coff + 13]!;
@@ -235,10 +239,8 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
   }
 
   // Resolve properties for primary item (pitm), falling back to all ipco properties
-  const candidateIndices =
-    pitmId !== undefined && itemProps.has(pitmId)
-      ? itemProps.get(pitmId)!
-      : props.map((_, i) => i + 1);
+  const primaryAssociations = pitmId === undefined ? undefined : itemProps.get(pitmId);
+  const candidateIndices = primaryAssociations ?? props.map((_, i) => i + 1);
 
   let width = 0;
   let height = 0;
@@ -246,6 +248,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
   let depth: "uchar" | "ushort" = "uchar";
   let hasAlpha = false;
   let orientation: number | undefined;
+  let icc: Uint8Array | undefined;
 
   for (const idx of candidateIndices) {
     const p = props[idx - 1];
@@ -255,6 +258,8 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
         width = p.width;
         height = p.height;
       }
+    } else if (p.icc && primaryAssociations !== undefined) {
+      icc = p.icc;
     } else if (p.type === "pixi") {
       if (p.channels) channels = p.channels;
       if (p.depth) depth = p.depth;
@@ -329,6 +334,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
     pages: 1,
     pagePrimary: 0,
     ...(orientation !== undefined ? { orientation } : {}),
+    ...(icc === undefined ? {} : { icc }),
     size: bytes.byteLength
   };
 }

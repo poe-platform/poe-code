@@ -269,6 +269,7 @@ export function readImageMetadata(
     case "tiff": {
       const decoded = decodeTiffImage(bytes, options?.page);
       meta = {
+        ...(decoded.icc === undefined ? {} : { icc: decoded.icc }),
         ...(decoded.properties ? {properties:decoded.properties} : {}),
         format: "tiff",
         tiffCompression: decoded.tiffCompression,

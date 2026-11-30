@@ -102,9 +102,8 @@ class HeifSource {
           }
     return result;
   }
-  async *selectedProperties(primary: number | undefined): AsyncGenerator<Box> {
+  async *selectedProperties(indices: number[] | undefined): AsyncGenerator<Box> {
     // The on-wire association count is one byte, so at most 255 indices are retained.
-    const indices = await this.associations(primary);
     if (indices === undefined) {
       yield* this.properties();
       return;
@@ -146,6 +145,8 @@ export async function readHeifMetadataFromSource(
     anyAlpha = false,
     orientation: number | undefined,
     density = 72;
+  let icc: Uint8Array | undefined;
+  const primaryAssociations = await reader.associations(primary);
   for await (const box of reader.properties()) {
     const size = box.end - box.start;
     if (box.type === "ispe" && size >= 20) {
@@ -164,7 +165,7 @@ export async function readHeifMetadataFromSource(
     } else if (box.type === "av1C") compression = "av1";
     else if (box.type === "hvcC") compression = "hevc";
   }
-  for await (const box of reader.selectedProperties(primary)) {
+  for await (const box of reader.selectedProperties(primaryAssociations)) {
     const size = box.end - box.start;
     if (box.type === "ispe" && size >= 20) {
       const w = await reader.uint(box.start + 12, 4),
@@ -173,6 +174,11 @@ export async function readHeifMetadataFromSource(
         width = w;
         height = h;
       }
+    } else if (box.type === "colr" && size > 12 && primaryAssociations !== undefined &&
+      ["prof", "rICC"].includes(await reader.ascii(box.start + 8, 4))) {
+      icc = new Uint8Array(size - 12);
+      for (let offset = 0; offset < icc.length; offset += windowSize)
+        icc.set(await reader.range(box.start + 12 + offset, Math.min(windowSize, icc.length - offset)), offset);
     } else if (box.type === "pixi" && size >= 14) {
       const n = await reader.uint(box.start + 12, 1);
       channels = n >= 4 ? 4 : n === 3 ? 3 : n === 2 ? 2 : 1;
@@ -282,6 +288,7 @@ export async function readHeifMetadataFromSource(
     pages: 1,
     pagePrimary: 0,
     size: source.size,
+    ...(icc === undefined ? {} : { icc }),
     ...(orientation === undefined ? {} : { orientation })
   };
 }

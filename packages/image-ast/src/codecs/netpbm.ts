@@ -658,9 +658,18 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
   let orientation = 1;
   let properties: Record<string,string> | undefined;
   let jpegTables: Uint8Array | undefined;
+  let icc: Uint8Array | undefined;
   for (let i = 0; i < numEntries; i++) {
     const p = ifdOffset + (big ? 8 : 2) + i * (big ? 20 : 12);
     const tag = view.getUint16(p, le);
+    if (tag === 34675) {
+      const type = view.getUint16(p + 2, le);
+      const count = big ? readTiffUint64(view, p + 4, le) : view.getUint32(p + 4, le);
+      const offset = big ? (count <= 8 ? p + 12 : readTiffUint64(view, p + 12, le)) : (count <= 4 ? p + 8 : view.getUint32(p + 8, le));
+      if ((type === 1 || type === 7) && count > 0 && count <= bytes.length - offset)
+        icc = bytes.subarray(offset, offset + count);
+      continue;
+    }
     const vals = readTiffTagValues(view, p, le, big);
     const first = vals[0] ?? 0;
     const property = tiffTextProperties[tag];
@@ -957,6 +966,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
     width,
     height,
     data: rgba,
+    ...(icc === undefined ? {} : { icc }),
     ...(hueSamples ? { hueSamples } : {}),
     ...(evaluateSamples ? { evaluateSamples } : {}),
     ...(metaChannels.length ? { metaChannels } : {}),

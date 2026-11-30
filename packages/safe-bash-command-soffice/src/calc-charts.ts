@@ -437,15 +437,22 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           return { name: String(a.name), localName: String(a.name), namespace: String(a.namespace), value: String(a.value) };
         }) };
     }
-    const formats = readOdfStyles([definitions, sourceDocument].filter((value): value is ImportedValue => value !== undefined)
+    const formats = readOdfStyles((scatter || odf && (bar || line) ? [definitions, sourceDocument] : []).filter((value): value is ImportedValue => value !== undefined)
       .map(value => styleXml({ ...odfObject(value), children: children(value).filter(value => ["styles", "automatic-styles"].includes(String(odfObject(value)?.name))) })), tick);
+    const axes = children(plotNode).filter(value => odfObject(value)?.name === "axis");
     const formatting = context.formatting ?? createFormattingCapability();
+    function axisFormat(dimension: "x" | "y") {
+      const axis = axes.find(value => attributes(value).dimension === dimension);
+      const style = styles.get(attributes(axis)["style-name"]), properties = attributes(child(style, "chart-properties"));
+      const reference = dimension === "x" ? attributes(child(series, "domain"))["cell-range-address"] : attributes(series)["values-cell-range-address"];
+      return properties["link-data-style-to-source"] === "true" ? cells(reference, true, includeHidden).find(({ cell }) => cell?.format)?.cell?.format ?? "General"
+        : formats.formats.get(attributes(style)["data-style-name"] ?? "") ?? "General";
+    }
     if (scatter) {
       const region = attributes(child(plotNode, "coordinate-region"));
       const left = length(region.x, plotX + 35), bottom = height - length(region.y, plotY + 8) - length(region.height, plotHeight - 38);
       const right = left + length(region.width, plotWidth - 43), top = height - length(region.y, plotY + 8);
       if (!(right > left && top > bottom)) throw new Error("Invalid Calc scatter plot area");
-      const axes = children(plotNode).filter(value => odfObject(value)?.name === "axis");
       async function scale(dimension: "x" | "y", start: number, end: number) {
         const axis = axes.find(value => attributes(value).dimension === dimension);
         const style = styles.get(attributes(axis)["style-name"]), properties = attributes(child(style, "chart-properties"));
@@ -463,9 +470,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         const spacing = [1, 2, 5, 10].find(n => n * step >= (maximum - minimum) / 5)! * step;
         minimum = Math.floor(minimum / spacing) * spacing; maximum = Math.ceil(maximum / spacing) * spacing;
         const position = (value: number) => start + (value - minimum) / (maximum - minimum) * (end - start);
-        const reference = dimension === "x" ? attributes(child(series, "domain"))["cell-range-address"] : attributes(series)["values-cell-range-address"];
-        const format = properties["link-data-style-to-source"] === "true" ? cells(reference, true, includeHidden).find(({ cell }) => cell?.format)?.cell?.format ?? "General"
-          : formats.formats.get(attributes(style)["data-style-name"] ?? "") ?? "General";
+        const format = axisFormat(dimension);
         const count = Math.round((maximum - minimum) / spacing);
         if (!Number.isFinite(count) || count > 100 || !(maximum > minimum)) throw new Error("Invalid Calc scatter axis scale");
         for (let index = 0; index <= count; index++) {

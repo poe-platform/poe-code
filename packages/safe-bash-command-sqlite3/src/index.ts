@@ -133,7 +133,7 @@ export interface SqliteEngineInstance {
   exec?(sql: string, positionalParams?: SqlValue[]): Promise<QueryResultSet[]> | QueryResultSet[];
   loadFromBytes?(bytes: Uint8Array): Promise<void> | void;
   serializeToBytes?(): Promise<Uint8Array> | Uint8Array;
-  readonly tables?: Map<string, { name: string; sql: string; temporary?: boolean; columns: { name: string; generatedExpr?: string | undefined }[]; rows: { data: Record<string, SqlValue>; rowid?: number }[] }> | undefined;
+  readonly tables?: Map<string, { name: string; sql: string; temporary?: boolean; columns: { name: string; generatedExpr?: string | undefined }[]; rows: { data: Record<string, SqlValue>; rowid?: number | bigint }[] }> | undefined;
   readonly indexes?: Map<string, { name: string; tableName: string; sql: string; temporary?: boolean }> | undefined;
   readonly views?: Map<string, { name: string; sql: string; temporary?: boolean }> | undefined;
   readonly triggers?: Map<string, { name: string; tableName: string; sql: string; temporary?: boolean }> | undefined;
@@ -141,7 +141,7 @@ export interface SqliteEngineInstance {
   readonly inTransaction?: boolean | undefined;
   readonly lastChanges?: number | undefined;
   readonly totalChanges?: number | undefined;
-  findTable?(name: string): { name: string; sql: string; temporary?: boolean; columns: { name: string; generatedExpr?: string | undefined }[]; rows: { data: Record<string, SqlValue>; rowid?: number }[] } | undefined;
+  findTable?(name: string): { name: string; sql: string; temporary?: boolean; columns: { name: string; generatedExpr?: string | undefined }[]; rows: { data: Record<string, SqlValue>; rowid?: number | bigint }[] } | undefined;
 }
 
 export interface CloudflareSqlStorageCursor {

@@ -100,7 +100,7 @@ export interface TriggerDef {
 }
 
 export interface TableRow {
-  rowid: number;
+  rowid: number | bigint;
   data: Record<string, SqlValue>;
 }
 
@@ -118,8 +118,8 @@ export interface TableDef {
   sql: string;
   columns: ColumnDef[];
   rows: TableRow[];
-  nextRowId: number;
-  maxAutoInc: number;
+  nextRowId: number | bigint;
+  maxAutoInc: number | bigint;
   withoutRowId: boolean;
   strict: boolean;
   primaryKeyCols: string[];
@@ -1367,6 +1367,18 @@ function toMathNumber(value: SqlValue): number {
 const INT64_MIN = -9223372036854775808n;
 const INT64_MAX = 9223372036854775807n;
 
+function compactInteger(value: bigint): number | bigint {
+  return Number.isSafeInteger(Number(value)) ? Number(value) : value;
+}
+
+function nextInteger(value: number | bigint): number | bigint {
+  return compactInteger(BigInt(value) + 1n);
+}
+
+function maxInteger(a: number | bigint, b: number | bigint): number | bigint {
+  return a > b ? a : b;
+}
+
 function integerResult(value: bigint): SqlValue {
   if (value < INT64_MIN || value > INT64_MAX) return new Number(Number(value));
   return Number.isSafeInteger(Number(value)) ? Number(value) : value;
@@ -2352,7 +2364,7 @@ export class SqliteDatabase {
   public foreignKeys = false;
   public journalMode = "memory";
   public synchronous = 2;
-  public lastInsertRowid = 0;
+  public lastInsertRowid: number | bigint = 0;
   public lastChanges = 0;
   public totalChanges = 0;
   public get inTransaction(): boolean {
@@ -2454,7 +2466,7 @@ export class SqliteDatabase {
         continue;
       }
       tbl.rows = [];
-      let maxRowid = 0;
+      let maxRowid: number | bigint = rawRows[0]?.rowid ?? 0;
       const storageColumns = tableStorageColumns(tbl);
       for (const r of rawRows) {
         yield;
@@ -2489,8 +2501,8 @@ export class SqliteDatabase {
           maxRowid = r.rowid;
         }
       }
-      tbl.nextRowId = maxRowid + 1;
-      tbl.maxAutoInc = Math.max(tbl.maxAutoInc, maxRowid);
+      tbl.nextRowId = nextInteger(maxRowid);
+      tbl.maxAutoInc = maxInteger(tbl.maxAutoInc, maxRowid);
     }
 
     const seqRows = image.tableRows.get("sqlite_sequence");
@@ -2498,11 +2510,11 @@ export class SqliteDatabase {
       for (const r of seqRows) {
         yield;
         const tName = String(r.values[0] ?? "");
-        const seqVal = Number(r.values[1] ?? 0);
+        const seqVal = r.values[1] ?? 0;
         const tbl = this.findTable(tName, "main");
-        if (tbl && Number.isFinite(seqVal)) {
-          tbl.maxAutoInc = Math.max(tbl.maxAutoInc, seqVal);
-          tbl.nextRowId = Math.max(tbl.nextRowId, seqVal + 1);
+        if (tbl && (typeof seqVal === "bigint" || typeof seqVal === "number" && Number.isInteger(seqVal))) {
+          tbl.maxAutoInc = maxInteger(tbl.maxAutoInc, seqVal);
+          tbl.nextRowId = maxInteger(tbl.nextRowId, nextInteger(seqVal));
         }
       }
     }
@@ -2517,8 +2529,8 @@ export class SqliteDatabase {
             yield;
             const tbl = this.findTable(k, "main");
             if (tbl) {
-              tbl.maxAutoInc = Math.max(tbl.maxAutoInc, v);
-              tbl.nextRowId = Math.max(tbl.nextRowId, v + 1);
+              tbl.maxAutoInc = maxInteger(tbl.maxAutoInc, v);
+              tbl.nextRowId = maxInteger(tbl.nextRowId, nextInteger(v));
             }
           }
         }
@@ -2537,9 +2549,9 @@ export class SqliteDatabase {
       throw new Error("unsupported FTS5 binary persistence; use a SQL dump");
     }
     const master: StoredTableMeta[] = [];
-    const tableRows = new Map<string, { rowid: number; values: SqlValue[] }[]>();
+    const tableRows = new Map<string, { rowid: number | bigint; values: SqlValue[] }[]>();
     const indexRows = new Map<string, SqlValue[][]>();
-    const seqRows: { rowid: number; values: SqlValue[] }[] = [];
+    const seqRows: { rowid: number | bigint; values: SqlValue[] }[] = [];
     let hasAutoIncTable = false;
 
     let rootPageCounter = 2;
@@ -2729,7 +2741,7 @@ export class SqliteDatabase {
           }
           data[col.name] = val;
         }
-        const rowid = tbl.nextRowId;
+        const rowid = this.allocateRowid(tbl);
         const candidate: TableRow = { rowid, data };
         const conflict = yield* this.checkConstraintsAndConflicts(tbl, candidate);
         if (conflict) {
@@ -2737,7 +2749,7 @@ export class SqliteDatabase {
         }
         this.checkRowCount(tbl.rows.length + 1);
         tbl.rows.push(candidate);
-        tbl.nextRowId = rowid + 1;
+        tbl.nextRowId = maxInteger(tbl.nextRowId, nextInteger(rowid));
         if (rowid > tbl.maxAutoInc) tbl.maxAutoInc = rowid;
         if (!tbl.withoutRowId) this.lastInsertRowid = rowid;
         this.lastChanges = 1;
@@ -3013,7 +3025,7 @@ export class SqliteDatabase {
           this.savepoints.clear();
         } else if (snapshot && !(keepChanges && error instanceof SqliteConstraintError && error.message !== "FOREIGN KEY constraint failed")) {
           yield* this.restoreSnapshot(snapshot);
-          [this.lastChanges, this.totalChanges, this.lastInsertRowid] = counters as [number, number, number];
+          [this.lastChanges, this.totalChanges, this.lastInsertRowid] = counters as [number, number, number | bigint];
         }
         throw error;
       } finally {
@@ -4336,7 +4348,7 @@ export class SqliteDatabase {
   private *checkConstraintsAndConflicts(
     tbl: TableDef,
     candidate: TableRow,
-    excludeRowid?: number,
+    excludeRowid?: number | bigint,
     replaceNotNull = false
   ): SqlSteps<{ row: TableRow; columns: string[] } | null> {
     // NOT NULL and CHECK constraints
@@ -4398,7 +4410,7 @@ export class SqliteDatabase {
       type FastIndex = {
         len: number;
         lastRow: TableRow | undefined;
-        byRowid: Map<number, TableRow>;
+        byRowid: Map<number | bigint, TableRow>;
         byKeySets: Map<string, TableRow>[];
       };
       const encodeKey = (row: TableRow, ks: { cKey: string }[]): string | null => {
@@ -4487,6 +4499,18 @@ export class SqliteDatabase {
     return null;
   }
 
+  private allocateRowid(tbl: TableDef): number | bigint {
+    const next = tbl.columns.some(col => col.autoIncrement) ? maxInteger(tbl.nextRowId, nextInteger(tbl.maxAutoInc)) : tbl.nextRowId;
+    if (next <= INT64_MAX) return next;
+    if (tbl.columns.some(col => col.autoIncrement)) throw new Error("database or disk is full");
+    // SQLite chooses a positive unused random rowid after reaching INT64_MAX.
+    for (let attempts = 0; attempts < 100; attempts++) {
+      const rowid = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER) + 1;
+      if (!tbl.rows.some(row => row.rowid === rowid)) return rowid;
+    }
+    throw new Error("database or disk is full");
+  }
+
   private synchronizeRowid(tbl: TableDef, candidate: TableRow, assigned: string[]): void {
     if (tbl.withoutRowId) return;
     const primary = tbl.columns.find(col => col.primaryKey && col.type.toUpperCase() === "INTEGER" && tbl.primaryKeyCols.length === 1);
@@ -4496,9 +4520,12 @@ export class SqliteDatabase {
       const key = column?.name ?? name;
       const value = candidate.data[key];
       if (value !== null && value !== undefined) {
-        const number = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
-        if (typeof number !== "number" || !Number.isSafeInteger(number)) throw new Error("datatype mismatch");
-        candidate.rowid = number;
+        const numeric = applyColumnAffinity(value, "INTEGER", false);
+        const number = numeric instanceof Number ? numeric.valueOf() : numeric;
+        if (typeof number !== "bigint" && (typeof number !== "number" || !Number.isInteger(number) || number <= Number(INT64_MIN))) throw new Error("datatype mismatch");
+        const exact = BigInt(number);
+        if (exact < INT64_MIN || exact > INT64_MAX) throw new Error("datatype mismatch");
+        candidate.rowid = compactInteger(exact);
       }
       if (!column) delete candidate.data[key];
     }
@@ -4784,7 +4811,7 @@ export class SqliteDatabase {
       for (const col of tbl.columns) {
         yield;
         if (col.autoIncrement) {
-          rowid = Math.max(rowid, tbl.maxAutoInc + 1);
+          rowid = maxInteger(rowid, nextInteger(tbl.maxAutoInc));
         }
         if (
           col.primaryKey &&
@@ -4793,14 +4820,21 @@ export class SqliteDatabase {
           tbl.primaryKeyCols.length === 1
         ) {
           const explicit = data[col.name];
-          if (typeof explicit === "number" && Number.isInteger(explicit)) {
+          if (typeof explicit === "bigint" || typeof explicit === "number" && Number.isInteger(explicit)) {
             rowid = explicit;
-          } else if (explicit === null || explicit === undefined) {
-            data[col.name] = rowid;
           }
         }
       }
 
+      const candidate: TableRow = { rowid, data };
+      this.synchronizeRowid(tbl, candidate, targetCols);
+      rowid = candidate.rowid;
+      if (rowid > INT64_MAX) {
+        rowid = this.allocateRowid(tbl);
+        candidate.rowid = rowid;
+        const primary = tbl.columns.find(col => col.primaryKey && col.type.toUpperCase() === "INTEGER" && tbl.primaryKeyCols.length === 1);
+        if (primary) candidate.data[primary.name] = rowid;
+      }
       for (const col of tbl.columns) {
         yield;
         if (col.generatedExpr) {
@@ -4812,9 +4846,6 @@ export class SqliteDatabase {
         }
       }
 
-      const candidate: TableRow = { rowid, data };
-      this.synchronizeRowid(tbl, candidate, targetCols);
-      rowid = candidate.rowid;
       if (!(yield* this.fireTriggers(tbl, "BEFORE", "INSERT", undefined, candidate.data))) {
         continue;
       }
@@ -4878,8 +4909,8 @@ export class SqliteDatabase {
       }
 
       tbl.rows.push(candidate);
-      if (rowid >= tbl.nextRowId) {
-        tbl.nextRowId = rowid + 1;
+      if (tbl.rows.length === 1 || rowid >= tbl.nextRowId) {
+        tbl.nextRowId = nextInteger(rowid);
       }
       if (rowid > tbl.maxAutoInc) {
         tbl.maxAutoInc = rowid;
@@ -5175,8 +5206,8 @@ export class SqliteDatabase {
       row.data = newData;
       row.rowid = candidate.rowid;
       yield* this.applyForeignKeyActions(tbl, oldData, newData);
-      tbl.nextRowId = Math.max(tbl.nextRowId, row.rowid + 1);
-      tbl.maxAutoInc = Math.max(tbl.maxAutoInc, row.rowid);
+      tbl.nextRowId = tbl.rows.length ? nextInteger(tbl.rows.reduce<number | bigint>((max, row) => maxInteger(max, row.rowid), tbl.rows[0]!.rowid)) : 1;
+      tbl.maxAutoInc = maxInteger(tbl.maxAutoInc, row.rowid);
       updated += 1;
       affectedRows.push(row);
       yield* this.fireTriggers(tbl, "AFTER", "UPDATE", oldData, newData);
@@ -5289,6 +5320,7 @@ export class SqliteDatabase {
       const rowIndex = tbl.rows.indexOf(row);
       if (rowIndex === -1) continue;
       tbl.rows.splice(rowIndex, 1);
+      if (nextInteger(row.rowid) === tbl.nextRowId) tbl.nextRowId = tbl.rows.length ? nextInteger(tbl.rows.reduce<number | bigint>((max, row) => maxInteger(max, row.rowid), tbl.rows[0]!.rowid)) : 1;
       deletedRows.push(row);
       yield* this.applyForeignKeyActions(tbl, row.data);
       yield* this.fireTriggers(tbl, "AFTER", "DELETE", row.data, undefined);

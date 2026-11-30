@@ -1,0 +1,332 @@
+[
+  {
+    "name": "id 9007199254740991",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(id,x) VALUES(9007199254740991,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9007199254740991\n9007199254740991|1|9007199254740991|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "id 9007199254740992",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(id,x) VALUES(9007199254740992,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9007199254740992\n9007199254740992|1|9007199254740992|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "id 9007199254740993",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(id,x) VALUES(9007199254740993,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9007199254740993\n9007199254740993|1|9007199254740993|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "id -9007199254740993",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(id,x) VALUES(-9007199254740993,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "-9007199254740993\n-9007199254740993|1|-9007199254740993|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "id 9223372036854775807",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(id,x) VALUES(9223372036854775807,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9223372036854775807\n9223372036854775807|1|9223372036854775807|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "id -9223372036854775808",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(id,x) VALUES(-9223372036854775808,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "-9223372036854775808\n-9223372036854775808|1|-9223372036854775808|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "rowid 9007199254740991",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(rowid,x) VALUES(9007199254740991,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9007199254740991\n9007199254740991|1|9007199254740991|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "rowid 9007199254740992",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(rowid,x) VALUES(9007199254740992,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9007199254740992\n9007199254740992|1|9007199254740992|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "rowid 9007199254740993",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(rowid,x) VALUES(9007199254740993,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9007199254740993\n9007199254740993|1|9007199254740993|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "rowid -9007199254740993",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(rowid,x) VALUES(-9007199254740993,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "-9007199254740993\n-9007199254740993|1|-9007199254740993|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "rowid 9223372036854775807",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(rowid,x) VALUES(9223372036854775807,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9223372036854775807\n9223372036854775807|1|9223372036854775807|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "rowid -9223372036854775808",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(rowid,x) VALUES(-9223372036854775808,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "-9223372036854775808\n-9223372036854775808|1|-9223372036854775808|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "_rowid_ 9007199254740991",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(_rowid_,x) VALUES(9007199254740991,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9007199254740991\n9007199254740991|1|9007199254740991|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "_rowid_ 9007199254740992",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(_rowid_,x) VALUES(9007199254740992,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9007199254740992\n9007199254740992|1|9007199254740992|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "_rowid_ 9007199254740993",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(_rowid_,x) VALUES(9007199254740993,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9007199254740993\n9007199254740993|1|9007199254740993|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "_rowid_ -9007199254740993",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(_rowid_,x) VALUES(-9007199254740993,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "-9007199254740993\n-9007199254740993|1|-9007199254740993|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "_rowid_ 9223372036854775807",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(_rowid_,x) VALUES(9223372036854775807,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9223372036854775807\n9223372036854775807|1|9223372036854775807|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "_rowid_ -9223372036854775808",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(_rowid_,x) VALUES(-9223372036854775808,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "-9223372036854775808\n-9223372036854775808|1|-9223372036854775808|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "oid 9007199254740991",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(oid,x) VALUES(9007199254740991,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9007199254740991\n9007199254740991|1|9007199254740991|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "oid 9007199254740992",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(oid,x) VALUES(9007199254740992,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9007199254740992\n9007199254740992|1|9007199254740992|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "oid 9007199254740993",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(oid,x) VALUES(9007199254740993,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9007199254740993\n9007199254740993|1|9007199254740993|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "oid -9007199254740993",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(oid,x) VALUES(-9007199254740993,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "-9007199254740993\n-9007199254740993|1|-9007199254740993|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "oid 9223372036854775807",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(oid,x) VALUES(9223372036854775807,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "9223372036854775807\n9223372036854775807|1|9223372036854775807|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "oid -9223372036854775808",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t(oid,x) VALUES(-9223372036854775808,1) RETURNING id; SELECT rowid,x,last_insert_rowid(),typeof(rowid) FROM t;",
+    "stdout": "-9223372036854775808\n-9223372036854775808|1|-9223372036854775808|integer\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "update-order",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY); INSERT INTO t VALUES(9007199254740993),(9007199254740992); UPDATE t SET id=9223372036854775807 WHERE rowid=9007199254740993 RETURNING id; SELECT id FROM t ORDER BY id;",
+    "stdout": "9223372036854775807\n9007199254740992\n9223372036854775807\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "allocation",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY); INSERT INTO t VALUES(9007199254740993); INSERT INTO t DEFAULT VALUES; SELECT id FROM t ORDER BY id; DELETE FROM t WHERE id=9007199254740994; INSERT INTO t DEFAULT VALUES; SELECT last_insert_rowid();",
+    "stdout": "9007199254740993\n9007199254740994\n9007199254740994\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "negative-allocation",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY); INSERT INTO t VALUES(-9223372036854775808); INSERT INTO t DEFAULT VALUES; SELECT id FROM t ORDER BY id;",
+    "stdout": "-9223372036854775808\n-9223372036854775807\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "autoincrement",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT); INSERT INTO t VALUES(9007199254740993); DELETE FROM t; INSERT INTO t DEFAULT VALUES; SELECT id,last_insert_rowid() FROM t;",
+    "stdout": "9007199254740994|9007199254740994\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "text",
+    "input": "CREATE TABLE t(x); INSERT INTO t(rowid) VALUES('9007199254740993'); SELECT rowid FROM t;",
+    "stdout": "9007199254740993\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "alias-update",
+    "input": "CREATE TABLE t(x); INSERT INTO t(rowid,x) VALUES(9007199254740993,1),(9007199254740992,2); UPDATE t SET _rowid_=9223372036854775807 WHERE oid=9007199254740993 RETURNING x; SELECT rowid,x FROM t WHERE rowid>=9007199254740992 ORDER BY rowid;",
+    "stdout": "1\n9007199254740992|2\n9223372036854775807|1\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "maximum-allocation",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT); INSERT INTO t VALUES(9223372036854775806); INSERT INTO t DEFAULT VALUES; SELECT id,last_insert_rowid() FROM t ORDER BY id;",
+    "stdout": "9223372036854775806|9223372036854775807\n9223372036854775807|9223372036854775807\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "sequence-delete",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT); INSERT INTO t VALUES(9007199254740993); DELETE FROM t; INSERT INTO t DEFAULT VALUES; SELECT seq,last_insert_rowid() FROM sqlite_sequence;",
+    "stdout": "9007199254740994|9007199254740994\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  },
+  {
+    "name": "update-lower-maximum",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY); INSERT INTO t VALUES(9223372036854775807); UPDATE t SET id=9007199254740993; INSERT INTO t DEFAULT VALUES; SELECT id FROM t ORDER BY id;",
+    "stdout": "9007199254740993\n9007199254740994\n",
+    "stderr": "",
+    "exitCode": 0,
+    "args": [
+      ":memory:"
+    ]
+  }
+]

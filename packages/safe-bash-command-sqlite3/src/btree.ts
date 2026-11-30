@@ -20,7 +20,7 @@ export interface StoredDatabaseImage {
   applicationId: number;
   schemaCookie: number;
   master: StoredTableMeta[];
-  tableRows: Map<string, { rowid: number; values: SqlValue[] }[]>;
+  tableRows: Map<string, { rowid: number | bigint; values: SqlValue[] }[]>;
   indexRows?: Map<string, SqlValue[][]> | undefined;
   metaJson?: string | undefined;
 }
@@ -86,9 +86,9 @@ export function readVarint(buf: Uint8Array, offset: number): { value: number; le
   return { value, length: 9 };
 }
 
-export function encodeVarint(value: number): Uint8Array {
-  if (!Number.isFinite(value) || value < 0) {
-    const big = BigInt(Math.trunc(value || 0));
+export function encodeVarint(value: number | bigint): Uint8Array {
+  if (typeof value === "bigint" && (value < 0n || value >= (1n << 56n)) || typeof value === "number" && (!Number.isFinite(value) || value < 0)) {
+    const big = typeof value === "bigint" ? value : BigInt(Math.trunc(value || 0));
     const bytes = new Uint8Array(9);
     let rem = big & ((1n << 64n) - 1n);
     bytes[8] = Number(rem & 0xffn);
@@ -99,17 +99,17 @@ export function encodeVarint(value: number): Uint8Array {
     }
     return bytes;
   }
-  const n = Math.trunc(value);
-  if (n <= 0x7f) {
-    return new Uint8Array([n]);
+  const n = typeof value === "bigint" ? value : BigInt(Math.trunc(value));
+  if (n <= 0x7fn) {
+    return new Uint8Array([Number(n)]);
   }
   const parts: number[] = [];
   let rem = n;
-  parts.push(rem & 0x7f);
-  rem = Math.floor(rem / 128);
+  parts.push(Number(rem & 0x7fn));
+  rem >>= 7n;
   while (rem > 0) {
-    parts.push((rem & 0x7f) | 0x80);
-    rem = Math.floor(rem / 128);
+    parts.push(Number(rem & 0x7fn) | 0x80);
+    rem >>= 7n;
   }
   parts.reverse();
   return new Uint8Array(parts);
@@ -318,7 +318,7 @@ function parseTableBTreeRows(
   pageSize: number,
   pageNumber: number,
   visited = new Set<number>()
-): { rowid: number; values: SqlValue[] }[] {
+): { rowid: number | bigint; values: SqlValue[] }[] {
   if (pageNumber < 1 || visited.has(pageNumber)) {
     return [];
   }
@@ -330,7 +330,7 @@ function parseTableBTreeRows(
   const headerOffset = pageNumber === 1 ? 100 : 0;
   const pageType = dbBytes[pageStart + headerOffset] ?? 0;
   const cellCount = readU16BE(dbBytes, pageStart + headerOffset + 3);
-  const rows: { rowid: number; values: SqlValue[] }[] = [];
+  const rows: { rowid: number | bigint; values: SqlValue[] }[] = [];
 
   if (pageType === 0x0a || pageType === 0x02) {
     const interior = pageType === 0x02;
@@ -362,11 +362,10 @@ function parseTableBTreeRows(
         dbBytes.subarray(dataStart, pageStart + pageSize),
         pSize.value
       );
+      const exact = BigInt.asIntN(64, Array.from(dbBytes.subarray(absOffset + pSize.length, absOffset + pSize.length + rId.length))
+        .reduce((value, byte, i) => (value << BigInt(i === 8 ? 8 : 7)) | BigInt(i === 8 ? byte : byte & 0x7f), 0n));
       rows.push({
-        rowid: rId.length === 9
-          ? Number(BigInt.asIntN(64, Array.from(dbBytes.subarray(absOffset + pSize.length, absOffset + pSize.length + 9))
-            .reduce((value, byte, i) => (value << BigInt(i === 8 ? 8 : 7)) | BigInt(i === 8 ? byte : byte & 0x7f), 0n)))
-          : rId.value,
+        rowid: Number.isSafeInteger(Number(exact)) ? Number(exact) : exact,
         values: decodeRecord(payload)
       });
     }
@@ -401,7 +400,7 @@ export function readSqliteDatabaseBytes(bytes: Uint8Array): StoredDatabaseImage 
 
   const masterRaw = parseTableBTreeRows(bytes, pageSize, 1);
   const master: StoredTableMeta[] = [];
-  const tableRows = new Map<string, { rowid: number; values: SqlValue[] }[]>();
+  const tableRows = new Map<string, { rowid: number | bigint; values: SqlValue[] }[]>();
   let metaJson: string | undefined;
 
   for (const row of masterRaw) {
@@ -431,7 +430,7 @@ export function readSqliteDatabaseBytes(bytes: Uint8Array): StoredDatabaseImage 
 }
 
 function buildTablePages(
-  rows: { rowid: number; values: SqlValue[] }[],
+  rows: { rowid: number | bigint; values: SqlValue[] }[],
   startPageNumber: number,
   isPageOne: boolean
 ): { rootPage: number; pages: Uint8Array[] } {
@@ -446,7 +445,7 @@ function buildTablePages(
     return { pageNum: startPageNumber + pages.length - 1, buf };
   };
 
-  const encodeCellWithOverflow = (rowid: number, values: SqlValue[]): Uint8Array => {
+  const encodeCellWithOverflow = (rowid: number | bigint, values: SqlValue[]): Uint8Array => {
     const payload = encodeRecord(values);
     const payloadSize = payload.byteLength;
     const pSizeVar = encodeVarint(payloadSize);
@@ -491,7 +490,7 @@ function buildTablePages(
     return cell;
   };
 
-  const encodedCells = [...rows].sort((a, b) => a.rowid - b.rowid).map((r) => ({
+  const encodedCells = [...rows].sort((a, b) => a.rowid < b.rowid ? -1 : a.rowid > b.rowid ? 1 : 0).map((r) => ({
     rowid: r.rowid,
     cell: encodeCellWithOverflow(r.rowid, r.values)
   }));
@@ -517,14 +516,14 @@ function buildTablePages(
   }
 
   // Multi-leaf interior table B-tree
-  const leafPages: { pageNum: number; maxRowid: number }[] = [];
+  const leafPages: { pageNum: number; maxRowid: number | bigint }[] = [];
   let idx = 0;
   while (idx < encodedCells.length) {
     const { pageNum, buf } = allocatePage();
     buf[0] = 0x0d;
     let contentOffset = pageSize;
     let count = 0;
-    let maxRowid = 0;
+    let maxRowid: number | bigint = 0;
     while (idx < encodedCells.length) {
       const entry = encodedCells[idx]!;
       const needed = entry.cell.byteLength + 2;
@@ -745,7 +744,7 @@ export function writeSqliteDatabaseBytes(image: StoredDatabaseImage): Uint8Array
     }
   }
 
-  const masterRows: { rowid: number; values: SqlValue[] }[] = masterEntries.map((m, i) => ({
+  const masterRows: { rowid: number | bigint; values: SqlValue[] }[] = masterEntries.map((m, i) => ({
     rowid: i + 1,
     values: [m.type, m.name, m.tbl_name, m.rootpage, m.sql]
   }));
@@ -784,7 +783,7 @@ export function writeSqliteDatabaseBytes(image: StoredDatabaseImage): Uint8Array
         reMasterEntries.push({ ...item, rootpage: item.rootpage || 0 });
       }
     }
-    const reMasterRows: { rowid: number; values: SqlValue[] }[] = reMasterEntries.map((m, i) => ({
+    const reMasterRows: { rowid: number | bigint; values: SqlValue[] }[] = reMasterEntries.map((m, i) => ({
       rowid: i + 1,
       values: [m.type, m.name, m.tbl_name, m.rootpage, m.sql]
     }));

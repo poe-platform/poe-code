@@ -1,0 +1,332 @@
+[
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | test(.)"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 0,
+    "stdout": "true\nfalse\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | match(.)"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | capture(\"(?P<letter>\" + . + \")\")"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 0,
+    "stdout": "{\"letter\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | sub(.;\"x\")"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 0,
+    "stdout": "\"x\"\n\"b\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | sub(\".\";.)"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 0,
+    "stdout": "\"a\"\n\"a\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | test(\"a\";.)"
+    ],
+    "input": "[\"g\",\"i\"]",
+    "exitCode": 0,
+    "stdout": "false\nfalse\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | capture(\"(?P<a>a)\";.)"
+    ],
+    "input": "[\"g\",\"i\"]",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "select(false) | test(error(\"late\"))"
+    ],
+    "input": "a",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: late\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "select(false) | sub(error(\"late\");\"x\")"
+    ],
+    "input": "a",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: late\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | test((select(. == \"b\"), \"a\"))"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 0,
+    "stdout": "false\ntrue\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | test(select(false))"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 0,
+    "stdout": "true\ntrue\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | test((\"a\", error(\"late\")))"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: late\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | test(\"a\"; (select(. == \"g\"), \"i\"))"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 'i' is not a valid option for match. To ignore case, use an expression like match(\"(?i)cat\")\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | sub(\".\"; (select(. == \"b\"), \"a\"))"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 0,
+    "stdout": "\"b\"\n\"b\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | sub(., \"x\")"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 0,
+    "stdout": "\"x\"\n\"b\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | test(\"a\", .)"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 0,
+    "stdout": "true\nfalse\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | test(\"a\"; ., \"i\")"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unrecognised match params 'a', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "select(false) | test(\"[\";\"i\")"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 'i' is not a valid option for match. To ignore case, use an expression like match(\"(?i)cat\")\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "select(false) | sub(\"[\";error(\"replacement\"))"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: replacement\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(error(\"pattern\");error(\"flags\"))"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: flags\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"[\"; error(\"flags\"))"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: flags\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(error(\"pattern\");error(\"replacement\"))"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: pattern\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(error(\"pattern\"))"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: pattern\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(error(\"pattern\");\"x\")"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: pattern\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "select(false) | test(\"(?=a)\")"
+    ],
+    "input": "a",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?=`\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "select(false) | sub(\"(?=a)\";\"x\")"
+    ],
+    "input": "a",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?=`\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(error(\"pattern\");\"i\")"
+    ],
+    "input": "a",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 'i' is not a valid option for match. To ignore case, use an expression like match(\"(?i)cat\")\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | sub(\"a\";.)"
+    ],
+    "input": "[!!str 012, \"a\"]",
+    "exitCode": 0,
+    "stdout": "\"012\"\n\"012\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | test(.)"
+    ],
+    "input": "[!!str 012, \"012\"]",
+    "exitCode": 0,
+    "stdout": "true\ntrue\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] | test(\"a\";select(false))"
+    ],
+    "input": "[\"a\",\"b\"]",
+    "exitCode": 0,
+    "stdout": "true\nfalse\n",
+    "stderr": ""
+  }
+]

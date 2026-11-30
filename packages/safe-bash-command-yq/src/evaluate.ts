@@ -37,12 +37,11 @@ export class Evaluator {
   #warnedMerge = false;
   constructor(readonly yaml: YamlModule, readonly work: NativeWork, readonly mergeSpec = false, readonly indent = 2, readonly compactSequence = false) {}
 
-  async substitute(text: string, source: string, replacement: string): Promise<string> {
+  async substitute(text: string, pattern: Pattern, replacement: string): Promise<string> {
     const budget = new Budget({ ...this.work.context, signal: this.work.signal }, {
       maxSteps: this.work.limits.maxSteps,
     });
     try {
-      const pattern = new Pattern(source, true, false, "yq", "", { maxPatternInstructions: this.work.limits.maxSteps });
       const parts: string[] = [];
       let bytes = 0, copied = 0, cursor = 0, previousEnd = -1;
       const append = (part: string) => {
@@ -1127,6 +1126,25 @@ export class Evaluator {
       const candidate = dereference(first, yaml, this.work);
       throw new MikeError(this.work.emptyMapLiterals.has(candidate.node) ? "{}" : yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : "");
     }
+    const spelling = (candidate: Candidate | undefined) => !candidate ? "" : this.work.emptyMapLiterals.has(candidate.node) ? "{}" : yaml.isAlias(candidate.node) ? candidate.node.source : yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : "";
+    let regexPattern: Pattern | undefined;
+    let regexOption = "";
+    if (["match", "capture", "test", "sub"].includes(expression.name)) {
+      if (expression.name !== "sub") {
+        regexOption = spelling(expression.args[1] && (await next(expression.args[1], inputs, false))[0]);
+        if (regexOption.includes("i")) throw new MikeError("'i' is not a valid option for match. To ignore case, use an expression like match(\"(?i)cat\")");
+        const remaining = regexOption.split("g").join("");
+        if (remaining) throw new MikeError(`unrecognised match params '${remaining}', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators`);
+      }
+      const source = spelling((await next(expression.args[0]!, inputs, false))[0]);
+      if (expression.name === "sub") regexOption = spelling((await next(expression.args[1]!, inputs, false))[0]);
+      try {
+        regexPattern = new Pattern(source, true, false, "yq", "", { maxPatternInstructions: this.work.limits.maxSteps });
+      } catch (error) {
+        if (error instanceof ProgramError) throw new MikeError(error.message);
+        throw error;
+      }
+    }
     const output: Candidate[] = [];
     for (const input of inputs) {
       const name = expression.name;
@@ -1477,21 +1495,14 @@ export class Evaluator {
         }
         continue;
       }
-      const spelling = (candidate: Candidate | undefined) => !candidate ? "" : this.work.emptyMapLiterals.has(candidate.node) ? "{}" : yaml.isAlias(candidate.node) ? candidate.node.source : yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : "";
       let result: unknown;
       if (name === "match" || name === "capture" || name === "test") {
         if (nodeTag(base.node, yaml) !== "!!str") throw new MikeError(`cannot match with ${nodeTag(base.node, yaml)}, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation`);
-        const argument = (await next(expression.args[0]!, [input], false))[0];
-        const flags = expression.args[1] && (await next(expression.args[1], [input], false))[0];
-        const params = spelling(flags);
-        if (params.includes("i")) throw new MikeError("'i' is not a valid option for match. To ignore case, use an expression like match(\"(?i)cat\")");
-        const remaining = params.split("g").join("");
-        if (remaining) throw new MikeError(`unrecognised match params '${remaining}', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators`);
+        const params = regexOption;
         const text = String(value(base.node, yaml));
-        const source = spelling(argument);
         const budget = new Budget({ ...this.work.context, signal: this.work.signal }, { maxSteps: this.work.limits.maxSteps });
         try {
-          const pattern = new Pattern(source, true, false, "yq", "", { maxPatternInstructions: this.work.limits.maxSteps });
+          const pattern = regexPattern!;
           if (name === "test") {
             const matched = await pattern.find(text, budget, 0);
             output.push(this.child(scalar(yaml, this.work, matched !== undefined), input));
@@ -1544,10 +1555,8 @@ export class Evaluator {
       }
       if (name === "sub") {
         if (nodeTag(base.node, yaml) !== "!!str") throw new MikeError(`cannot substitute with ${nodeTag(base.node, yaml)}, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation`);
-        const pattern = (await next(expression.args[0]!, [input], false))[0];
-        const replacement = (await next(expression.args[1]!, [input], false))[0];
         const text = await this.substitute(String(value(base.node, yaml)),
-          spelling(pattern), spelling(replacement));
+          regexPattern!, regexOption);
         const node = await cloneNode(base.node, yaml, this.work);
         if (yaml.isScalar(node)) { node.value = text; node.source = text; }
         output.push(this.child(node, input));

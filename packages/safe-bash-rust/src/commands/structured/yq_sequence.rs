@@ -3484,30 +3484,41 @@ fn evaluate(
     if matches!(name, "match" | "capture" | "test" | "sub")
         && let Some(argument) = argument
     {
+        let mut arguments = |expression: &str| {
+            Ok(collect(expression, inputs, vars, bindings)?
+                .0
+                .into_iter()
+                .map(|candidate| {
+                    candidate
+                        .style
+                        .as_ref()
+                        .and_then(|style| style.alias.as_ref().map(|alias| alias.name.as_str()))
+                        .or_else(|| candidate.scalar_spelling())
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| match &*candidate.value {
+                            JVal::Array(_) | JVal::Object(_) => String::new(),
+                            value => value.to_raw_string(true, false),
+                        })
+                })
+                .collect())
+        };
+        let (pattern, option) = if name == "sub" {
+            super::yq_sub::arguments(argument, &mut arguments)?
+        } else {
+            super::yq_regex::arguments(argument, vars, &mut arguments)?
+        };
+        vars.remaining_loop_iterations.set(
+            vars.remaining_loop_iterations
+                .get()
+                .checked_sub(pattern.len().max(1))
+                .ok_or(JqFault::Limit("maxSteps"))?,
+        );
+        if pattern.len().saturating_mul(32) > vars.max_value_bytes {
+            return Err(JqFault::Limit("maxMemoryBytes"));
+        }
+        let rx = super::ZeroRegex::yq(&pattern)?;
         for input in inputs {
             let input = input.current();
-            let mut arguments = |expression: &str| {
-                Ok(
-                    collect(expression, std::slice::from_ref(&input), vars, bindings)?
-                        .0
-                        .into_iter()
-                        .map(|candidate| {
-                            candidate
-                                .style
-                                .as_ref()
-                                .and_then(|style| {
-                                    style.alias.as_ref().map(|alias| alias.name.as_str())
-                                })
-                                .or_else(|| candidate.scalar_spelling())
-                                .map(str::to_owned)
-                                .unwrap_or_else(|| match &*candidate.value {
-                                    JVal::Array(_) | JVal::Object(_) => String::new(),
-                                    value => value.to_raw_string(true, false),
-                                })
-                        })
-                        .collect(),
-                )
-            };
             let mut output = |value: JVal| {
                 let style = if name == "sub" {
                     input
@@ -3531,19 +3542,20 @@ fn evaluate(
                 })
             };
             let flow = if name == "sub" {
-                output(super::yq_sub::evaluate(
-                    argument,
-                    &input.value,
-                    vars,
-                    &mut arguments,
-                )?)?
+                let JVal::Str(text) = &*input.value else {
+                    return Err("can only substitute strings".into());
+                };
+                output(JVal::Str(super::yq_sub::replace(
+                    text, &pattern, &rx, &option, vars,
+                )?))?
             } else {
                 super::yq_regex::extract(
                     name,
-                    argument,
+                    &pattern,
+                    &rx,
+                    &option,
                     &input.value,
                     vars,
-                    &mut arguments,
                     &mut output,
                 )?
             };

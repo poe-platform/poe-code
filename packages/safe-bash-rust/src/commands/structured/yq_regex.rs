@@ -1,17 +1,11 @@
 use super::{JVal, JqFault, JqScope, ZeroRegex, is_matching_outer_delim, split_jq_binary};
 use std::ops::ControlFlow::{self, Continue};
 
-pub(super) fn extract(
-    name: &str,
+pub(super) fn arguments(
     args: &str,
-    input: &JVal,
     vars: &JqScope<'_>,
     evaluate: &mut dyn FnMut(&str) -> Result<Vec<String>, JqFault>,
-    emit: &mut dyn FnMut(JVal) -> Result<ControlFlow<()>, JqFault>,
-) -> Result<ControlFlow<()>, JqFault> {
-    let JVal::Str(text) = input else {
-        return Err("can only match strings".into());
-    };
+) -> Result<(String, String), JqFault> {
     let mut args = args.trim();
     while is_matching_outer_delim(args, '(', ')') {
         args = args[1..args.len() - 1].trim();
@@ -30,7 +24,6 @@ pub(super) fn extract(
                 .unwrap_or_default(),
         )
     };
-    let pattern = argument(pair.as_ref().map_or(args, |(source, _)| source))?;
     let flags = pair
         .as_ref()
         .map(|(_, flags)| argument(flags))
@@ -43,6 +36,22 @@ pub(super) fn extract(
     if !remaining.is_empty() {
         return Err(format!("unrecognised match params '{remaining}', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators").into());
     }
+    let pattern = argument(pair.as_ref().map_or(args, |(source, _)| source))?;
+    Ok((pattern, flags))
+}
+
+pub(super) fn extract(
+    name: &str,
+    pattern: &str,
+    rx: &ZeroRegex,
+    flags: &str,
+    input: &JVal,
+    vars: &JqScope<'_>,
+    emit: &mut dyn FnMut(JVal) -> Result<ControlFlow<()>, JqFault>,
+) -> Result<ControlFlow<()>, JqFault> {
+    let JVal::Str(text) = input else {
+        return Err("can only match strings".into());
+    };
     let charge = |bytes: usize| {
         let left = vars
             .remaining_loop_iterations
@@ -51,11 +60,9 @@ pub(super) fn extract(
         vars.remaining_loop_iterations.set(left);
         Some(())
     };
-    charge(pattern.len()).ok_or(JqFault::Limit("maxSteps"))?;
     if text.len().saturating_add(pattern.len()).saturating_mul(32) > vars.max_value_bytes {
         return Err(JqFault::Limit("maxMemoryBytes"));
     }
-    let rx = ZeroRegex::yq(&pattern)?;
     if name == "test" {
         let mut matched = false;
         rx.scan_bounded(text.as_bytes(), true, charge, |_, _, _| {

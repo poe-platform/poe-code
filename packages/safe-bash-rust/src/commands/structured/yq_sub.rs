@@ -1,15 +1,10 @@
-use super::{JVal, JqFault, JqScope, ZeroRegex, split_jq_top};
+use super::{JqFault, JqScope, ZeroRegex, split_jq_top};
 use mcp_protocol_rust::unicode::general_category;
 
-pub(super) fn evaluate(
+pub(super) fn arguments(
     args: &str,
-    input: &JVal,
-    vars: &JqScope<'_>,
     evaluate: &mut dyn FnMut(&str) -> Result<Vec<String>, JqFault>,
-) -> Result<JVal, JqFault> {
-    let JVal::Str(text) = input else {
-        return Err("can only substitute strings".into());
-    };
+) -> Result<(String, String), JqFault> {
     let parts = split_jq_top(args, ';')
         .or_else(|| split_jq_top(args, ','))
         .filter(|parts| parts.len() == 2)
@@ -22,12 +17,13 @@ pub(super) fn evaluate(
         .into_iter()
         .next()
         .unwrap_or_default();
-    replace(text, &pattern, &replacement, vars).map(JVal::Str)
+    Ok((pattern, replacement))
 }
 
-fn replace(
+pub(super) fn replace(
     text: &str,
     pattern: &str,
+    rx: &ZeroRegex,
     replacement: &str,
     vars: &JqScope<'_>,
 ) -> Result<String, JqFault> {
@@ -39,11 +35,9 @@ fn replace(
         vars.remaining_loop_iterations.set(remaining);
         Some(())
     };
-    charge(pattern.len()).ok_or(JqFault::Limit("maxSteps"))?;
     if text.len().saturating_add(pattern.len()).saturating_mul(32) > vars.max_value_bytes {
         return Err(JqFault::Limit("maxMemoryBytes"));
     }
-    let rx = ZeroRegex::yq(pattern)?;
     charge(replacement.len()).ok_or(JqFault::Limit("maxSteps"))?;
     let mut out = String::new();
     let mut append = |value: &str| {

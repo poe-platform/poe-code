@@ -865,17 +865,34 @@ function strokeEdges(contours: Iterable<StrokePoint | undefined | null>): Iterab
 }
 
 const SUB_OFFSETS_4X4 = [0.125, 0.375, 0.625, 0.875] as const;
-/** Flatten ordinary paths once, including stored geometry. Stop at a fixed
- * bound so complex paths retain the streaming renderer's memory contract. */
+/** Keep small paths on the sorted-crossing route and retain larger outlines in
+ * at most 64 KiB of coordinates. Overflow still replays the bounded streaming
+ * source. The larger cache preserves the streaming crossing/tie semantics. */
 function* cacheSmallEdgesSteps(edges: Iterable<Edge | undefined>): Generator<void, Iterable<Edge | undefined>, void> {
   if (Array.isArray(edges)) return edges;
   const cached: Edge[] = [];
+  let coordinates: Float64Array | undefined, count = 0;
   for (const edge of edges) {
     if (!edge) { yield; continue; }
-    if (cached.length === 128) return edges;
-    cached.push(edge);
+    if (count === 2048) return edges;
+    if (count === 128) {
+      coordinates = new Float64Array(2048 * 4);
+      for (let i = 0; i < cached.length; i++) {
+        const e = cached[i]!;
+        coordinates.set([e.x0, e.y0, e.x1, e.y1], i * 4);
+      }
+      cached.length = 0;
+    }
+    if (coordinates) coordinates.set([edge.x0, edge.y0, edge.x1, edge.y1], count * 4);
+    else cached.push(edge);
+    if (++count % 128 === 0) yield;
   }
-  return cached;
+  if (!coordinates) return cached;
+  return { *[Symbol.iterator]() {
+    for (let i = 0; i < count * 4; i += 4) {
+      yield { x0: coordinates![i]!, y0: coordinates![i + 1]!, x1: coordinates![i + 2]!, y1: coordinates![i + 3]! };
+    }
+  }};
 }
 
 /** Small cached paths use bounded sorted intersections. Complex paths count

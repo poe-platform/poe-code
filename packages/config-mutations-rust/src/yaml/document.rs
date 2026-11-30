@@ -35,6 +35,8 @@ pub struct Node {
 pub struct Document {
     pub root: usize,
     pub nodes: Vec<Node>,
+    /// Document boundary, including layout after the root collection.
+    pub end: usize,
 }
 fn line_start<const UNICODE: bool>(source: &[u16], offset: usize) -> usize {
     source[..offset.min(source.len())]
@@ -241,8 +243,10 @@ fn scan_impl<const UNICODE: bool, const FIRST: bool>(source: &[u16]) -> Result<D
                 .max(nodes[index].start);
         }
     }
-    nodes[root].end = source.len();
-    Ok(Document { root, nodes })
+    if !nodes[root].flow {
+        nodes[root].end = source.len();
+    }
+    Ok(Document { root, nodes, end })
 }
 
 /// Find the colon and following entry delimiter for a scalar key in the selected mapping.

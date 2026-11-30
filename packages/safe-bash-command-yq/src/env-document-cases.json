@@ -642,5 +642,221 @@
     "stdout": "---\n1\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "# lead\n{x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "x: {x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "[env(YQ_PARITY_VALUE)]"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "- {x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "{\"x\": env(YQ_PARITY_VALUE)}"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "x: {x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | {\"x\": .}"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "x: {x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "[env(YQ_PARITY_VALUE), env(YQ_PARITY_VALUE)]"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "- {x: 1} # tail\n- {x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE) | .x"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "{x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[one, two] # end\n"
+    },
+    "stdout": "[one, two] # end\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[one, two] # end\n"
+    },
+    "stdout": "x: [one, two] # end\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "[env(YQ_PARITY_VALUE)]"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[one, two] # end\n"
+    },
+    "stdout": "- [one, two] # end\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "{\"x\": env(YQ_PARITY_VALUE)}"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[one, two] # end\n"
+    },
+    "stdout": "x: [one, two] # end\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | {\"x\": .}"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[one, two] # end\n"
+    },
+    "stdout": "x: [one, two] # end\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "[env(YQ_PARITY_VALUE), env(YQ_PARITY_VALUE)]"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[one, two] # end\n"
+    },
+    "stdout": "- [one, two] # end\n- [one, two] # end\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE) | .x"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[one, two] # end\n"
+    },
+    "stdout": "[one, two] # end\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[one, two] # end"
+    },
+    "stdout": "[one, two] # end\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "[one, two] # end\n---\n[broken"
+    },
+    "stdout": "[one, two] # end\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "{x: 1} # tail"
+    },
+    "stdout": "{x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "{x: 1} # tail\n---\n[broken"
+    },
+    "stdout": "{x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]

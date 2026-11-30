@@ -476,6 +476,11 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     work.document();
     if (firstOnly && !doc.contents && !text.trim()) doc.comment = ` ${text}`;
     if (!doc.contents) { const empty = new yaml.Scalar(null); empty.source = ""; work.node(); doc.contents = empty; }
+    // env() headers belong to the document, not to an embedded flow value.
+    if (firstOnly && yaml.isCollection(doc.contents) && doc.contents.flow && doc.contents.commentBefore) {
+      doc.commentBefore = (doc.commentBefore ?? "") + doc.contents.commentBefore;
+      delete doc.contents.commentBefore;
+    }
     await inspectNode(doc.contents, yaml, work, true);
     const source = sources.shift();
     if (format === "yaml") await recordHeadComments(doc.contents, source ? [...source.prefix, ...source.token.start] : [], documentCount === 0 ? text : undefined, yaml, work);

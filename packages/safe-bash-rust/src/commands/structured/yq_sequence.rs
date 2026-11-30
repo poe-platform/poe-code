@@ -2244,7 +2244,7 @@ fn evaluate(
         let source: Vec<_> = text.encode_utf16().collect();
         let document = config_mutations_rust::yaml::document::scan_yq_first(&source)
             .map_err(|error| JqFault::from(format!("yaml: {}", error.reason)))?;
-        let text = String::from_utf16_lossy(&source[..document.nodes[document.root].end]);
+        let text = String::from_utf16_lossy(&source[..document.end]);
         fn decode(
             id: usize,
             doc: &config_mutations_rust::yaml::document::Document,

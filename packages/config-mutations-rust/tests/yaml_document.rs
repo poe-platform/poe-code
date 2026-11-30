@@ -176,3 +176,28 @@ fn block_scalar_spans_include_headers_and_comments() {
         assert!(String::from_utf16_lossy(&source[node.start..node.end]).contains("# header"));
     }
 }
+
+#[test]
+fn root_flow_spans_stop_at_the_closing_delimiter() {
+    use config_mutations_rust::yaml::document::{mapping_slot, scan_yq, scan_yq_first};
+    for collection in ["{x: 1}", "[one, two]"] {
+        let source = text(&format!("{collection} # tail\n"));
+        for doc in [scan(&source).unwrap(), scan_yq(&source).unwrap()] {
+            assert_eq!(doc.nodes[doc.root].end, collection.len());
+            assert_eq!(doc.end, source.len());
+            if collection.starts_with('{') {
+                let (colon, end) = mapping_slot(&source, &doc, doc.root, &text("x"));
+                assert_eq!(&source[colon.unwrap()..end], text(": 1"));
+                assert_eq!(
+                    mapping_slot(&source, &doc, doc.root, &text("new")),
+                    (None, collection.len() - 1)
+                );
+            }
+        }
+        let end = source.len();
+        let multiple = [source, text("---\n[broken")].concat();
+        let doc = scan_yq_first(&multiple).unwrap();
+        assert_eq!(doc.nodes[doc.root].end, collection.len());
+        assert_eq!(doc.end, end);
+    }
+}

@@ -1,7 +1,7 @@
 import { PdfFontAllocation, type PdfFontAllocationOptions } from "./memory.js";
 import { createCffGlyphRenderer } from "./cff.js";
 import type { PdfPathSegment } from "../ast.js";
-import { CFFParser, Stream, getGlyphsUnicode, getDingbatsGlyphsUnicode, SymbolSetEncoding, ZapfDingbatsEncoding } from "../vendor/pdfjs-fonts.mjs";
+import { CFFParser, Stream, getGlyphsUnicode, getDingbatsGlyphsUnicode, getEncoding, SymbolSetEncoding, ZapfDingbatsEncoding } from "../vendor/pdfjs-fonts.mjs";
 import { decodeFlate } from "../cos/filters.js";
 import { parseTrueTypeFont, type ParsedTrueTypeFont } from "./truetype.js";
 import { CJK_FONT_BLOCKS } from "./cjk-font-data.js";
@@ -9,6 +9,7 @@ import { STANDARD_FONT_CFF_BASE64 } from "./standard-font-data.js";
 import { normalizeStandard14FontName, type Standard14FontName } from "./standard14.js";
 
 export interface StandardFontOutlines {
+  readonly encoding: readonly string[];
   readonly defaultUnicode: ReadonlyMap<number, string>;
   getGlyphOutline(codePoint: number, vertical?: boolean): PdfPathSegment[];
 }
@@ -64,13 +65,14 @@ export function getStandardFontOutlines(name: string, options: Pick<PdfFontAlloc
   let dingbatsFallback: StandardFontOutlines | undefined;
   const cjkFallbacks = new Map<number, ParsedTrueTypeFont>();
   const defaultUnicode = new Map<number, string>();
-  const encoding = standardName === "Symbol" ? SymbolSetEncoding : standardName === "ZapfDingbats" ? ZapfDingbatsEncoding : undefined;
-  encoding?.forEach((glyphName, code) => {
+  const encoding = standardName === "Symbol" ? SymbolSetEncoding : standardName === "ZapfDingbats" ? ZapfDingbatsEncoding : getEncoding("StandardEncoding")!;
+  encoding.forEach((glyphName, code) => {
     const cp = unicodeByName[glyphName];
     // Undefined built-in codes must not fall back to WinAnsi text or outlines.
     defaultUnicode.set(code, cp === undefined ? "" : String.fromCodePoint(cp));
   });
   const font: StandardFontOutlines = {
+    encoding,
     defaultUnicode,
     getGlyphOutline(codePoint, vertical = false) {
       const gid = glyphIds.get(codePoint);

@@ -7,9 +7,9 @@ const standardFonts = [
   "Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique", "Symbol", "ZapfDingbats",
 ];
 
-function pageWithText(font: string, content = "BT /F1 30 Tf 10 50 Td (aBg) Tj ET") {
+function pageWithText(font: string, content = "BT /F1 30 Tf 10 50 Td (aBg) Tj ET", encoding?: string) {
   const doc = PdfDocument.create(); const page = doc.addPage([180, 90]);
-  dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F1: cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName(font) }) }) }));
+  dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F1: cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName(font), ...(encoding ? { Encoding: cosName(encoding) } : {}) }) }) }));
   page.setRawContentStream(content);
   return page;
 }
@@ -52,7 +52,7 @@ it("preserves Symbol/Dingbats Unicode and accented Latin outlines", () => {
   const symbol = pageWithText("Symbol", "BT /F1 30 Tf 10 50 Td (abW) Tj ET").evaluateDisplayList();
   expect(symbol.glyphs.map(glyph => glyph.unicode).join("")).toBe("αβΩ");
   expect(symbol.glyphs.every(glyph => glyph.outline?.segments.length)).toBe(true);
-  const accents = pageWithText("Helvetica", "BT /F1 30 Tf 10 50 Td <e980> Tj ET").evaluateDisplayList();
+  const accents = pageWithText("Helvetica", "BT /F1 30 Tf 10 50 Td <e980> Tj ET", "WinAnsiEncoding").evaluateDisplayList();
   expect(accents.glyphs.map(glyph => glyph.unicode).join("")).toBe("é€");
   expect(accents.glyphs.every(glyph => glyph.outline?.segments.length)).toBe(true);
 });

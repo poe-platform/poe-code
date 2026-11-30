@@ -18,7 +18,7 @@ it.each(["WinAnsiEncoding", "Differences", "implicit"])("separates %s standard-f
   page.setRawContentStream("BT /F 14 Tf 10 20 Td <414243559b58c1c27071> Tj ET");
   const reference = page.renderToBitmap({ scale: 1 });
   const originalGlyphs = page.evaluateDisplayList().glyphs;
-  expect(originalGlyphs.map(g => g.unicode).join("")).toBe(encoding === "Differences" ? "ZBCU›XÁÂpq" : "ABCU›XÁÂpq");
+  expect(originalGlyphs.map(g => g.unicode).join("")).toBe(encoding === "Differences" ? "ZBCU›XÁÂpq" : encoding === "implicit" ? "ABCUX`´pq" : "ABCU›XÁÂpq");
   expect(reference.data.some(value => value !== 255)).toBe(true);
   for (const firstLabel of ["00f3", "005a"]) {
     dictSet(font, "ToUnicode", doc.cos.allocateObject(cosStream(new TextEncoder().encode(

@@ -8,7 +8,7 @@ import type {StoredCMap} from "./stored-cmap.js";
 import type { StoredCidMap } from "./stored-cid-map.js";
 import { FontWidths } from "./widths.js";
 import { PdfFontAllocation, type PdfFontAllocationOptions } from "./memory.js";
-import { getEncoding, getGlyphsUnicode, type Type1Properties, type CMap } from "../vendor/pdfjs-fonts.mjs";
+import { getEncoding, getGlyphsUnicode, getMetrics, type Type1Properties, type CMap } from "../vendor/pdfjs-fonts.mjs";
 import { parseEmbeddedType1Font } from "./type1.js";
 import { parseEmbeddedCffFont, type EmbeddedCffFont } from "./cff.js";
 import { getStandardFontOutlines, type StandardFontOutlines } from "./standard-outlines.js";
@@ -490,9 +490,21 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
             }
         }
         const standardOutlines = !embeddedTrueType && !storedTrueType && !embeddedCff && subtype !== "Type3" ? getStandardFontOutlines(baseFont, options.onAllocation ? allocationOptions : {}) : undefined;
-        for (const [code, unicode] of standardOutlines?.defaultUnicode ?? []) {
+        const usesBuiltInEncoding = subtype === "Type1" || subtype === "MMType1" ||
+            baseFont === "Symbol" || baseFont === "ZapfDingbats";
+        for (const [code, unicode] of usesBuiltInEncoding ? standardOutlines?.defaultUnicode ?? [] : []) {
             if (!differences.has(code))
                 differences.set(code, unicode);
+        }
+        if (standardOutlines && usesBuiltInEncoding && !(yield* field(fObj, "Widths"))) {
+            const metrics = getMetrics()[normalizeStandard14FontName(baseFont)]!;
+            const byGlyph = typeof metrics === "number" ? undefined : metrics();
+            const widthEncoding = encoding ?? standardOutlines.encoding;
+            for (let code = 0; code < widthEncoding.length; code++) {
+                const name = (yield* glyphName(code)) ?? widthEncoding[code]!;
+                const width = typeof metrics === "number" ? metrics : byGlyph?.[name];
+                yield* setWidth(code, width ?? 0);
+            }
         }
         fonts.set(fName, {
             name: fName,

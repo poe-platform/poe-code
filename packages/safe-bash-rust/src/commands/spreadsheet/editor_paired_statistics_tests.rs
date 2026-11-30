@@ -361,3 +361,18 @@ fn paired_statistics_errors_follow_pair_order_in_arrays_and_sparse_ranges() {
         assert_eq!(b.display(0, r, 0, LIMIT).unwrap(), e);
     }
 }
+
+#[test]
+fn paired_statistics_preserve_circular_errors_before_a_cache_exists() {
+    for formula in [
+        "=SLOPE(A1,B1)",
+        "=CORREL(A1:A2,B1:B2)",
+        "=SUMXMY2(A1,B1)",
+        "=PROB(A1,B1,1)",
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, formula), (0, 0, 1, "1")], LIMIT)
+            .unwrap();
+        assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), "#CIRC!", "{formula}");
+    }
+}

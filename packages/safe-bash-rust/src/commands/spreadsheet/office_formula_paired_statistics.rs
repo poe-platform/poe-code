@@ -80,10 +80,12 @@ impl Calculation<'_> {
                     let value = self.cell(coord, depth + 1)?;
                     // Referencing an empty cell displays zero, but statistics
                     // must distinguish that from an actual numeric zero.
-                    if matches!(
-                        self.results.get(&coord).or_else(|| self.values.get(&coord)),
-                        Some(Value::Blank | Value::Empty)
-                    ) {
+                    if matches!(value, Value::Number(0.))
+                        && matches!(
+                            self.results.get(&coord).or_else(|| self.values.get(&coord)),
+                            Some(Value::Blank | Value::Empty)
+                        )
+                    {
                         continue;
                     }
                     add(coord.1 - start.1, coord.2 - start.2, value, &mut self.work)?;

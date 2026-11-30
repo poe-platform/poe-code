@@ -958,18 +958,22 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
 
       if (cmd === ".tables") {
         const pattern = parts[1];
-        let names: string[];
+        const selected = (name: string) => !name.toLowerCase().startsWith("sqlite_") && (!pattern || matchLike(name, pattern, true));
+        const names: string[] = [];
         if (db.tables && db.views) {
-          names = [...db.tables.values(), ...db.views.values()].map(object => object.name)
-            .filter((n) => !n.toLowerCase().startsWith("sqlite_"))
-            .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+          for (const object of [...db.tables.values(), ...db.views.values()]) {
+            if (selected(object.name)) names.push(object.temporary ? `temp.${object.name}` : object.name);
+          }
         } else {
-          const res = await execSingleStmt("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name;");
-          names = (res?.rows ?? []).map((r) => String(r[0] ?? ""));
+          for (const schema of ["main", "temp"]) {
+            const res = await execSingleStmt(`SELECT name FROM ${schema === "main" ? "sqlite_master" : "sqlite_temp_master"} WHERE type IN ('table','view');`);
+            for (const row of res?.rows ?? []) {
+              const name = String(row[0] ?? "");
+              if (selected(name)) names.push(schema === "temp" ? `temp.${name}` : name);
+            }
+          }
         }
-        const filtered = pattern
-          ? names.filter((n) => matchLike(n, pattern, true))
-          : names;
+        const filtered = names.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
         if (filtered.length > 0) {
           const maxLen = Math.max(...filtered.map((s) => s.length));
           const nCol = Math.max(1, Math.floor(79 / (maxLen + 2)));
@@ -1876,12 +1880,12 @@ export function evalSyncSqlite3(
       }
       if (cmd === ".tables") {
         const pattern = parts[1];
-        const names = [...db.tables.values(), ...db.views.values()].map(object => object.name)
-          .filter((n) => !n.toLowerCase().startsWith("sqlite_"))
-          .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-        const filtered = pattern
-          ? names.filter((n) => matchLike(n, pattern, true))
-          : names;
+        const selected = (name: string) => !name.toLowerCase().startsWith("sqlite_") && (!pattern || matchLike(name, pattern, true));
+        const names: string[] = [];
+        for (const object of [...db.tables.values(), ...db.views.values()]) {
+          if (selected(object.name)) names.push(object.temporary ? `temp.${object.name}` : object.name);
+        }
+        const filtered = names.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
         if (filtered.length > 0) {
           const maxLen = Math.max(...filtered.map((s) => s.length));
           const nCol = Math.max(1, Math.floor(79 / (maxLen + 2)));

@@ -62,3 +62,23 @@ test("injected SQLite schema preserves temp objects and replays their ownership"
     restored.close();
   }
 });
+
+test("injected SQLite lists qualified temporary tables using bare-name patterns", async () => {
+  const db = new sqlite.oo1.DB();
+  try {
+    let stdout = "", stderr = "";
+    const result = await createSqlite3Command({engine: {exec(sql: string) {
+      const rows: (string | number | bigint | Uint8Array | null)[][] = [];
+      const columns: string[] = [];
+      db.exec({sql, rowMode: "array", resultRows: rows, columnNames: columns});
+      return [{rows, columns}];
+    }}}).execute({
+      command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
+      fs: createMemoryFileSystem(), stdin: toByteSource("CREATE TABLE scratch(v); CREATE TEMP TABLE scratch(v);\n.tables scr%\n"),
+      signal: new AbortController().signal,
+      stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
+      stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
+    });
+    assert.deepEqual([result.exitCode, stdout, stderr], [0, "scratch       temp.scratch\n", ""]);
+  } finally {db.close();}
+});

@@ -24238,15 +24238,23 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 .tables
                 .keys()
                 .chain(views.keys())
-                .map(|name| name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(name))
-                .filter(|n| !n.to_ascii_lowercase().starts_with("sqlite_"))
-                .map(str::to_string)
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .filter_map(|name| {
+                    let bare = name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(name);
+                    if bare.to_ascii_lowercase().starts_with("sqlite_")
+                        || (!pat.is_empty() && !sql_like_match(bare, &pat, None))
+                    {
+                        return None;
+                    }
+                    Some(if name.starts_with(SQL_TEMP_PREFIX) {
+                        format!("temp.{bare}")
+                    } else {
+                        name.clone()
+                    })
+                })
                 .collect();
             names.sort();
-            names.dedup();
-            if !pat.is_empty() {
-                names.retain(|n| sql_like_match(n, &pat, None));
-            }
             if !names.is_empty() {
                 let max_len = names.iter().map(|s| s.len()).max().unwrap_or(1);
                 let n_col = (79 / (max_len + 2)).max(1);

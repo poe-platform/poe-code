@@ -1,0 +1,116 @@
+[
+  {
+    "sql": "CREATE TEMP TABLE scratch(v);\n.tables\n",
+    "stdout": "temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TEMP TABLE scratch(v);\n.tables scratch\n",
+    "stdout": "temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TEMP TABLE scratch(v);\n.tables scr%\n",
+    "stdout": "temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TEMP TABLE scratch(v);\n.tables temp.%\n",
+    "stdout": "",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TABLE scratch(v);\nCREATE TEMP TABLE scratch(v);\n.tables\n",
+    "stdout": "scratch       temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TABLE scratch(v);\nCREATE TEMP TABLE scratch(v);\n.tables scratch\n",
+    "stdout": "scratch       temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TABLE scratch(v);\nCREATE TEMP TABLE scratch(v);\n.tables scr%\n",
+    "stdout": "scratch       temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TABLE scratch(v);\nCREATE TEMP TABLE scratch(v);\n.tables temp.%\n",
+    "stdout": "",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TABLE keep(v);\nCREATE TEMP TABLE scratch(v);\n.parameter set @hidden 42\n.tables\n",
+    "stdout": "keep          temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TABLE keep(v);\nCREATE TEMP TABLE scratch(v);\n.parameter set @hidden 42\n.tables scratch\n",
+    "stdout": "temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TABLE keep(v);\nCREATE TEMP TABLE scratch(v);\n.parameter set @hidden 42\n.tables scr%\n",
+    "stdout": "temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TABLE keep(v);\nCREATE TEMP TABLE scratch(v);\n.parameter set @hidden 42\n.tables temp.%\n",
+    "stdout": "",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TABLE \"temp.scratch\"(v);\nCREATE TEMP TABLE scratch(v);\n.tables\n",
+    "stdout": "temp.scratch  temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE VIEW v AS SELECT 1;\nCREATE TEMP TABLE scratch(v);\n.tables\n",
+    "stdout": "temp.scratch  v           \n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TEMP VIEW scratch AS SELECT 1;\n.tables\n",
+    "stdout": "temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE VIEW scratch AS SELECT 1;\nCREATE TEMP VIEW scratch AS SELECT 2;\n.tables scr%\n",
+    "stdout": "scratch       temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TABLE scratch(v);\nCREATE TEMP VIEW scratch AS SELECT 1;\n.tables scratch\n",
+    "stdout": "scratch       temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE VIEW scratch AS SELECT 1;\nCREATE TEMP TABLE scratch(v);\n.tables scratch\n",
+    "stdout": "scratch       temp.scratch\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "sql": "CREATE TEMP VIEW scratch AS SELECT 1;\n.tables temp.%\n",
+    "stdout": "",
+    "exitCode": 0,
+    "stderr": ""
+  }
+]

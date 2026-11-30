@@ -18,7 +18,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} temporary views s
       else assert.equal(result.stderr, "", item.name);
     }
     const schema = await shell.exec("sqlite3 :memory:", {stdin: "CREATE TEMP VIEW hidden AS SELECT 42 AS x;\n.schema temp.hidden\n.tables\n"});
-    assert.deepEqual([schema.exitCode, schema.stdout.trimEnd(), schema.stderr], [0, "CREATE VIEW temp.hidden AS SELECT 42 AS x\n/* hidden(x) */;\nhidden", ""]);
+    assert.deepEqual([schema.exitCode, schema.stdout.trimEnd(), schema.stderr], [0, "CREATE VIEW temp.hidden AS SELECT 42 AS x\n/* hidden(x) */;\ntemp.hidden", ""]);
     const setup = "CREATE VIEW kept AS SELECT 7 AS x; CREATE TEMP VIEW hidden AS SELECT 42 AS x;\n";
     const dump = await shell.exec("sqlite3 /db", {stdin: setup + ".save /saved\n.backup /backup\n.dump\n"});
     assert.deepEqual([dump.exitCode, dump.stderr], [0, ""]);

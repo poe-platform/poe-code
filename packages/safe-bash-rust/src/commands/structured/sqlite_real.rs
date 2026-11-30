@@ -101,3 +101,84 @@ pub(super) fn decode(value: f64) -> (String, i32) {
     let digits = ((high.trunc() as i128) + (low.trunc() as i128)).to_string();
     (digits, exponent)
 }
+
+// SQL printf's e/E/g/G share SQLite's decimal decoding and rounding above.
+pub(super) fn scientific(
+    value: f64,
+    spec: char,
+    precision: usize,
+    alternate: bool,
+    alternate_float: bool,
+    zero_pad: bool,
+) -> String {
+    if !value.is_finite() && !zero_pad {
+        return if value.is_nan() { "NaN" } else { "Inf" }.into();
+    }
+    let general = matches!(spec, 'g' | 'G');
+    let significant = if general {
+        precision.max(1)
+    } else {
+        precision + 1
+    };
+    let magnitude = if value.is_infinite() {
+        9.0
+    } else if value.is_nan() {
+        0.0
+    } else {
+        value.abs()
+    };
+    let decoded = format(
+        magnitude,
+        significant.min(if alternate_float { 26 } else { 16 }),
+    );
+    let (coefficient, power) = decoded.split_once('e').unwrap_or((&decoded, "0"));
+    let mut exponent = power.parse::<i32>().unwrap()
+        + coefficient.find('.').unwrap_or(coefficient.len()) as i32
+        - 1;
+    let mut digits = coefficient.replace('.', "");
+    let leading = digits.bytes().take_while(|&b| b == b'0').count();
+    if leading == digits.len() {
+        digits = "0".into();
+        exponent = 0;
+    } else {
+        digits.drain(..leading);
+        exponent -= leading as i32;
+        while digits.len() > 1 && digits.ends_with('0') {
+            digits.pop();
+        }
+    }
+    if value.is_infinite() {
+        exponent = 999;
+    }
+    let scientific = !general || exponent < -4 || exponent >= significant as i32;
+    if (!general && !alternate_float) || (general && alternate) {
+        digits.extend(std::iter::repeat_n(
+            '0',
+            significant.saturating_sub(digits.len()),
+        ));
+    }
+    let point = if scientific { 1 } else { exponent + 1 };
+    let mut result = if point <= 0 {
+        format!("0.{}{digits}", "0".repeat(-point as usize))
+    } else if point as usize >= digits.len() {
+        format!("{digits}{}", "0".repeat(point as usize - digits.len()))
+    } else {
+        format!(
+            "{}.{}",
+            &digits[..point as usize],
+            &digits[point as usize..]
+        )
+    };
+    if !result.contains('.') {
+        if alternate_float {
+            result.push_str(".0");
+        } else if alternate {
+            result.push('.');
+        }
+    }
+    if scientific {
+        let marker = if matches!(spec, 'E' | 'G') { 'E' } else { 'e' };
+        result.push_str(&format!("{marker}{exponent:+03}"));
+    }
+    result
+}

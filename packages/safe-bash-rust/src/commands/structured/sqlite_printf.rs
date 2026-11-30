@@ -261,6 +261,41 @@ pub(super) fn format(
             if left_align {
                 out.resize(out.len() + padding, b' ');
             }
+        } else if b"eEgG".contains(&spec) {
+            let precision = prec.unwrap_or(6);
+            check(out.len().saturating_add(width.max(precision)))?;
+            let value = real(arg);
+            let formatted = super::sqlite_real::scientific(
+                value,
+                spec as char,
+                precision,
+                alternate,
+                characters,
+                zero_pad,
+            );
+            let sign = if value.is_nan() {
+                None
+            } else if value < 0.0 {
+                Some(b'-')
+            } else {
+                positive_sign
+            };
+            let size = formatted.len().saturating_add(usize::from(sign.is_some()));
+            let padding = width.saturating_sub(size);
+            check(out.len().saturating_add(size).saturating_add(padding))?;
+            if !left_align && !zero_pad {
+                out.resize(out.len() + padding, b' ');
+            }
+            if let Some(sign) = sign {
+                out.push(sign);
+            }
+            if !left_align && zero_pad {
+                out.resize(out.len() + padding, b'0');
+            }
+            out.extend_from_slice(formatted.as_bytes());
+            if left_align {
+                out.resize(out.len() + padding, b' ');
+            }
         } else if spec == b'f' {
             let precision = prec.unwrap_or(6);
             check(out.len().saturating_add(width.max(precision)))?;

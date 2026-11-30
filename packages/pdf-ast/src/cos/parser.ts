@@ -337,7 +337,7 @@ function* parseObjectAtOffsetSteps(bytes: Uint8Array, offset: number, maxRecursi
   };
 }
 
-function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDecompressedBytes: number, maxRecursionDepth: number, maxObjects: number, onWarning?: ParseCosOptions["onWarning"], xrefMode?: ParseCosOptions["xrefMode"], headerOffset = 0): Generator<void, PdfRevision, void> {
+function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDecompressedBytes: number, maxRecursionDepth: number, maxObjects: number, onWarning?: ParseCosOptions["onWarning"], xrefMode?: ParseCosOptions["xrefMode"], headerOffset = 0, previousRevision = false): Generator<void, PdfRevision, void> {
   yield;
   let work = 0;
 
@@ -512,7 +512,7 @@ function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDec
     }
   }
 
-  if (!entries.has(xrefObj.objectNumber)) onWarning?.("xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications");
+  if (!previousRevision && !entries.has(xrefObj.objectNumber)) onWarning?.("xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications");
   const prevNode = dictGet(dict, "Prev");
   return {
     xrefOffset,
@@ -709,7 +709,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
       if (++work % 16 === 0) yield;
 
           visitedOffsets.add(currentXrefOffset);
-          const rev: PdfRevision = (yield* parseXrefRevisionAtSteps(bytes, currentXrefOffset, maxDecompressedBytes, maxRecursionDepth, maxObjects, options.onWarning, options.xrefMode, headerOffset));
+          const rev: PdfRevision = (yield* parseXrefRevisionAtSteps(bytes, currentXrefOffset, maxDecompressedBytes, maxRecursionDepth, maxObjects, options.onWarning, options.xrefMode, headerOffset, revisions.length > 0));
           revisions.push(rev);
           for (const [num, entry] of rev.entries.entries()) {
       if (++work % 16 === 0) yield;

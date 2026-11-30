@@ -523,3 +523,9 @@ The document declares CC0. Its page-four columns have baselines offset by 5.2pt
 at 16pt font size. `ibooks-layout-baselines.txt` is Poppler's page-four `-layout`
 output; the regression ignores absolute leading indentation while checking rows
 and inter-column spacing. Reduced controls retain the embedded Georgia font.
+
+Incremental cross-reference warning regression (the prior revision omits its own xref-stream entry):
+
+| File | Source | SHA-256 |
+| --- | --- | --- |
+| verapdf-ua-incremental-xref.pdf | https://raw.githubusercontent.com/veraPDF/veraPDF-corpus/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t11-fail-a.pdf | b785fdf02882de8118332e05f64143ac2b6e37a801c6ceedb74ea88d0f5ab2dc |

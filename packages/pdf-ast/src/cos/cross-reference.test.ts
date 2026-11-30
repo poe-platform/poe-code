@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { FileSystem } from "@poe-code/safe-fs/contracts";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -5,6 +6,7 @@ import { createByteCodec } from "@poe-code/compression";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { dictGet } from "../ast.js";
+import { parseCosDocument } from "./parser.js";
 import { openPdfCrossReference } from "./cross-reference.js";
 
 const text = (value: string) => new TextEncoder().encode(value);
@@ -171,3 +173,22 @@ it("keeps numeric spellings bounded through startxref, table rows and trailer pa
   expect(longest).toBeLessThanOrEqual(2048);
  }finally{spy.mockRestore();await opened?.index.close();await f.source.close();expect(await f.storage.fs.readdir("/scratch")).toEqual([]);}
 });
+
+for (const historical of [false, true]) {
+  it(`matches buffered and retained warnings for historical=${historical} xref streams`, async () => {
+    const original = readFileSync(new URL("../fixtures/verapdf-ua-incremental-xref.pdf", import.meta.url));
+    const bytes = historical ? original : Buffer.concat([original.subarray(0, original.indexOf("%%EOF") + 5), Buffer.from("\n")]);
+    const expected = historical ? [] : ["xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications"];
+    const buffered: string[] = [];
+    parseCosDocument(bytes, { onWarning: warning => buffered.push(warning) });
+    expect(buffered).toEqual(expected);
+    const retained: string[] = [];
+    const { source, storage } = await fixture(bytes, 1024);
+    try {
+      const result = await openPdfCrossReference(source, storage, { onWarning: warning => retained.push(warning) });
+      await result.index.close();
+      expect(retained).toEqual(expected);
+      expect(await storage.fs.readdir("/scratch")).toEqual([]);
+    } finally { await source.close(); }
+  });
+}

@@ -10,6 +10,8 @@ import { parseCosRangeObject, parseCosRangeValue, type ParseCosRangeOptions, typ
 export interface ReadCosXrefOptions extends ParseCosRangeOptions {
   /** Match qpdf: unknown xref entry types are null, and cannot supply a root. */
   readonly xrefMode?: "qpdf";
+  /** Historical /Prev sections do not require their own xref-stream entry. */
+  readonly previousRevision?: boolean;
   /** Maximum rows in this revision, including free entries. */
   readonly maxEntries?: number;
   readonly maxDecodedBytes?: number;
@@ -184,7 +186,7 @@ export async function* readCosXrefRevision(source: PdfFileSource, offset: number
       }
     }
     await reader.finish();
-    if (!foundSelf) options.onWarning?.("xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications");
+    if (!options.previousRevision && !foundSelf) options.onWarning?.("xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications");
     signal?.throwIfAborted();
     return dict;
   } catch (error) { failed = true; throw error; }

@@ -132,11 +132,11 @@ export async function openPdfCrossReference(source: PdfFileSource, storage: PdfI
 
         let trailer: PdfCosDict | undefined;
         async function* rows(): AsyncGenerator<PdfXRefEntry> {
-          trailer = yield* readCosXrefRevision(source, current, options);
+          trailer = yield* readCosXrefRevision(source, current, { ...options, previousRevision: revisionCount > 1 });
           metadata(trailer);
           const hybrid = link(trailer, "XRefStm", source.size, headerOffset);
           if (hybrid !== undefined && hybrid !== current) {
-            const supplement = yield* readCosXrefRevision(source, hybrid, options);
+            const supplement = yield* readCosXrefRevision(source, hybrid, { ...options, previousRevision: revisionCount > 1 });
             metadata(supplement);
           }
         }

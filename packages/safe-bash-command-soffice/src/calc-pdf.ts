@@ -571,10 +571,10 @@ export const calcPdf: Codec = {
       printableSheets.push(firstVisible);
     const { needsUnicodeFont } = await import("./calc-fonts.js");
     const paintedSheets = printableSheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
-      // Calc imports explicit, unwrapped XLSX cell styles through a single-line
-      // edit engine. An omitted cell style retains hard breaks (even with style 0
+      // Calc imports unwrapped BIFF and explicit XLSX cell styles through a single-line
+      // edit engine. An omitted XLSX cell style retains hard breaks (even with style 0
       // inherited). Normalize only the PDF copy, before measurement and painting.
-      if (!cell.formula && cell.style?.xlsxCellStyle !== undefined && cell.value.kind === "string" &&
+      if (!cell.formula && (cell.style?.xlsxCellStyle !== undefined || cell.style?.biff !== undefined) && cell.value.kind === "string" &&
         odfAttributes(cell.style.gnumeric).WrapText !== "1" && (cell.value.value.includes("\n") || cell.value.value.includes("\r"))) {
         let value = "", offset = 0;
         const richText: NonNullable<Cell["richText"]>[number][] = [];

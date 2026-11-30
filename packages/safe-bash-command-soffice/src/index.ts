@@ -1069,15 +1069,15 @@ function* runSofficeSteps(
       const baseName = inputPath.split("/").pop() ?? "document";
       const stem = baseName.replace(/\.[^.]+$/, "");
       let lowerIn = baseName.toLowerCase();
-      if (lowerIn.endsWith(".xls")) {
-        inputBytes = (yield () => convertSpreadsheet(inputBytes!, inputPath, "xlsx", undefined, signal, targetExt !== "xlsx" && targetExt !== "pdf"))!;
+      if (lowerIn.endsWith(".xls") && targetExt !== "pdf") {
+        inputBytes = (yield () => convertSpreadsheet(inputBytes!, inputPath, "xlsx", undefined, signal, targetExt !== "xlsx"))!;
         lowerIn += "x";
       }
       const outPath = resolvePath(cwd, outdir, `${stem}.${targetExt}`);
 
       const defaultFilter =
         targetExt === "pdf"
-          ? [".xlsx", ".csv", ".ods"].some(ext => lowerIn.endsWith(ext))
+          ? [".xls", ".xlsx", ".csv", ".ods"].some(ext => lowerIn.endsWith(ext))
             ? "calc_pdf_Export"
             : [".pptx", ".odp"].some(ext => lowerIn.endsWith(ext))
               ? "impress_pdf_Export"
@@ -1107,7 +1107,7 @@ function* runSofficeSteps(
         }
         continue;
       }
-      if ((lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || spreadsheetPdf && targetExt === "pdf"))) {
+      if ((lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || spreadsheetPdf && targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if ([".docx", ".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
         const docx = lowerIn.endsWith(".docx") ? parseDocxBlocks(inputBytes, targetExt === "pdf") : undefined;

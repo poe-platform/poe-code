@@ -83,10 +83,18 @@ for (const variant of ["original", "edited", "dirty", "uncached"]) for (const fo
           assert.equal(cell.children.find(n => n.localName === "v")!.text, String(value), address);
         }
       } else {
-        const lines = PdfDocument.load(output).extractPages().flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text)));
-        const formula = lines.indexOf("Formula"), literal = lines.indexOf("Expected Result");
-        assert.deepEqual(lines.slice(formula + 1, formula + 3), expected.map(String));
-        assert.deepEqual(lines.slice(literal + 1, literal + 3), ["11", "10"]);
+        const pdf = PdfDocument.load(output), pages = pdf.extractPages();
+        for (const [heading, values] of [["Formula", expected.map(String)], ["Expected Result", ["11", "10"]]] as const) {
+          const pageIndex = pages.findIndex(page => page.blocks.some(block => block.lines.some(line => line.text === heading)));
+          assert.ok(pageIndex >= 0);
+          const lines = pages[pageIndex]!.blocks.flatMap(block => block.lines);
+          const header = lines.find(line => line.text === heading)!;
+          const right = Math.min(...lines.filter(line => line.bbox[0] > header.bbox[0] && line.bbox[1] === header.bbox[1]).map(line => line.bbox[0]));
+          const glyphs = pdf.getPage(pageIndex).evaluateDisplayList().glyphs.filter(glyph =>
+            glyph.bbox[0] >= header.bbox[0] && glyph.bbox[0] < right && glyph.bbox[3] < header.bbox[1]);
+          const rows = [...new Set(glyphs.map(glyph => glyph.baselineY))].sort((a, b) => b - a).slice(0, 2);
+          assert.deepEqual(rows.map(y => glyphs.filter(glyph => glyph.baselineY === y).map(glyph => glyph.unicode).join("")), values, heading);
+        }
       }
     }
   });

@@ -3,13 +3,21 @@ use safe_bash_rust::{SafeBashFs, Shell};
 
 #[test]
 fn zgrep_zero_count_reports_source_errors() {
-    let Value::Array(cases) = json::parse(
+    let Value::Array(mut cases) = json::parse(
         include_bytes!("../../safe-bash-command-zgrep/src/zero-count-cases.json"),
         Default::default(),
     )
     .unwrap() else {
         panic!("array")
     };
+    let Value::Array(empty_cases) = json::parse(
+        include_bytes!("../../safe-bash-command-zgrep/src/inverted-empty-cases.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!("array")
+    };
+    cases.extend(empty_cases);
     let string = |value: &Value| {
         let Value::String(value) = value else {
             panic!("string")

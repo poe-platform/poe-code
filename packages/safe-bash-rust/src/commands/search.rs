@@ -4045,13 +4045,23 @@ fn cmd_grep(
                 .map(|row| row.strip_suffix(b"\n").unwrap_or(row).to_vec()),
         );
     }
-    let max_count = match count_arg {
+    let mut max_count = match count_arg {
         Some(value) => match number(value) {
             Some(n) => Some(n),
             None => return error(format!("invalid number '{value}'")),
         },
         None => None,
     };
+    // GNU grep skips input for a sole inverted empty pattern, except with -L.
+    if raw_patterns.len() == 1
+        && raw_patterns[0].is_empty()
+        && invert
+        && !word_regexp
+        && !line_regexp
+        && (invoked_as == "zgrep" || !files_without_match || quiet)
+    {
+        max_count = Some(0);
+    }
     if max_count == Some(0) && (invoked_as == "zgrep" || !files_without_match || quiet) {
         raw_patterns.clear();
     }

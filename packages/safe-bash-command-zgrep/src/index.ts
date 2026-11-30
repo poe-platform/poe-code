@@ -111,8 +111,8 @@ Regular expression support depends on the configured regex executor.
         if (parsed.flags.has("l") ? result === 0 : parsed.flags.has("L") && result === 1) {
           await output(context, file + "\n");
         }
-        if (zeroCount && result < 2) {
-          // grep does not pull input at -m0, but gzip must still open and decode it.
+        if (result < 2) {
+          // grep can exit without pulling input; gzip must still open and decode it.
           for await (const ignoredChunk of stdin) break;
         }
         if (result > 1) status = 2;

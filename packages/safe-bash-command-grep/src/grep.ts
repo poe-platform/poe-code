@@ -742,7 +742,11 @@ inspect the resulting state before repeating the action.
       }
       if (positionalPattern !== undefined) addArgument(positionalPattern);
       const maxCountArgument = value(parsed, "m");
-      const maxCount = maxCountArgument === undefined || maxCountArgument === "-1" ? Infinity : integer(maxCountArgument);
+      let maxCount = maxCountArgument === undefined || maxCountArgument === "-1" ? Infinity : integer(maxCountArgument);
+      // GNU grep skips input for a sole inverted empty pattern, except with -L.
+      if (patterns.length === 1 && patterns[0] === "" && parsed.flags.has("v") &&
+          !parsed.flags.has("w") && !parsed.flags.has("x") &&
+          (!parsed.flags.has("L") || parsed.flags.has("q"))) maxCount = 0;
       const needsMatcher = maxCount > 0 || parsed.flags.has("L") && !parsed.flags.has("q");
       let vmMatcher: ErgonomicVmMatcher | undefined;
       let effectivePatterns = patterns;

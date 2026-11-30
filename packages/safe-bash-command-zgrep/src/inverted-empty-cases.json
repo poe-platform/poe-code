@@ -1,0 +1,895 @@
+[
+  {
+    "command": "grep",
+    "args": [
+      "-c",
+      "-v",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-c",
+      "-v",
+      "-H",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-c",
+      "-v",
+      "-m1",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-c",
+      "-v",
+      "-w",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "2\n",
+    "error": "",
+    "exitCode": 0
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-c",
+      "-v",
+      "-x",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "2\n",
+    "error": "",
+    "exitCode": 0
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-c",
+      "-v",
+      "-e",
+      "\nhit"
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "0\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-c",
+      "-v",
+      "-q",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-c",
+      "-v",
+      "-l",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-c",
+      "-v",
+      "-L",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "(standard input)\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-H",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-m1",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-w",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "2\n",
+    "error": "",
+    "exitCode": 0
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-x",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "2\n",
+    "error": "",
+    "exitCode": 0
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-e",
+      "\nhit"
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "0\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-q",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-l",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-L",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "(standard input)\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-e",
+      "",
+      "-e",
+      "["
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "0\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-c",
+      "absent"
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "0\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-c",
+      "-v",
+      "-e",
+      "",
+      "/missing-zgrep-parity-input"
+    ],
+    "inputHex": "",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-H",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-m1",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-w",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "2\n",
+    "error": "",
+    "exitCode": 0
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-x",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "2\n",
+    "error": "",
+    "exitCode": 0
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-e",
+      "\nhit"
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "0\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-q",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-l",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-L",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "-\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-H",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-m1",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-w",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "2\n",
+    "error": "",
+    "exitCode": 0
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-x",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "2\n",
+    "error": "",
+    "exitCode": 0
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-e",
+      "\nhit"
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "0\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-q",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-l",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-L",
+      "-e",
+      ""
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "-\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-e",
+      "",
+      "-e",
+      "["
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "0\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "absent"
+    ],
+    "inputHex": "6869740a6d6973730a",
+    "stdout": "0\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-H",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-m1",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-w",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "2\n",
+    "error": "",
+    "exitCode": 0
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-x",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "2\n",
+    "error": "",
+    "exitCode": 0
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-e",
+      "\nhit"
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "0\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-q",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-l",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-L",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "-\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-H",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-m1",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-w",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "2\n",
+    "error": "",
+    "exitCode": 0
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-x",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "2\n",
+    "error": "",
+    "exitCode": 0
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-e",
+      "\nhit"
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "0\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-q",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-l",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-L",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "-\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-F",
+      "-c",
+      "-v",
+      "-e",
+      "",
+      "-e",
+      "["
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "0\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "absent"
+    ],
+    "inputHex": "1f8b08000000000002ffcbc82ce1cacd2c2ee602008b4556e209000000",
+    "stdout": "0\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-e",
+      "",
+      "/missing-zgrep-parity-input"
+    ],
+    "inputHex": "",
+    "stdout": "",
+    "error": "no such file or directory",
+    "exitCode": 2
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-v",
+      "-e",
+      ""
+    ],
+    "inputHex": "1f8b",
+    "stdout": "",
+    "error": "unexpected end of file",
+    "exitCode": 2
+  }
+]

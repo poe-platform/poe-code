@@ -5941,7 +5941,7 @@ fn cmd_yq(
 
     if exit_status && input_error.is_none() && !candidates.iter().enumerate().any(|(index, candidate)| {
         let value = &*candidate.value;
-        style_at(index).is_some_and(|style| style.custom_tagged)
+        style_at(index).is_some_and(|style| style.custom_tagged.is_some())
             || style_at(index).and_then(|style| style.typed.as_ref())
             .filter(|(tag, _)| *tag == "!!bool")
             .map_or_else(|| value.is_truthy(), |(_, text)| text != "false")
@@ -6886,6 +6886,7 @@ fn jval_to_yaml(
     }
     if let Some(tag) = tags.and_then(|tags| tags.get(tag_path))
         && !matches!(val, JVal::Array(_) | JVal::Object(_))
+        && style.is_none_or(|style| style.custom_tagged.is_none())
     {
         return format!(
             "{tag} {}",
@@ -6918,7 +6919,10 @@ fn jval_to_yaml(
                 "null\n".into()
             }
         }
-        JVal::Bool(b) => format!("{b}\n"),
+        JVal::Bool(b) => match style.and_then(|style| style.quote.get()) {
+            Some(quote) => format!("{}\n", yq_yaml_string(&b.to_string(), Some(quote), flow)),
+            None => format!("{b}\n"),
+        },
         JVal::Number(_, _) => {
             if let Some((style, float)) =
                 style.and_then(|style| style.float.as_ref().map(|float| (style, float)))
@@ -6932,7 +6936,11 @@ fn jval_to_yaml(
                 };
                 format!("{}{text}\n", if float.tagged.get() { "!!float " } else { "" })
             } else {
-                format!("{}\n", val.to_raw_string(true, false))
+                let text = val.to_raw_string(true, false);
+                match style.and_then(|style| style.quote.get()) {
+                    Some(quote) => format!("{}\n", yq_yaml_string(&text, Some(quote), flow)),
+                    None => format!("{text}\n"),
+                }
             }
         }
         JVal::Str(s) => {
@@ -7095,6 +7103,7 @@ fn jval_to_yaml(
                     && child_style.is_none_or(|style| {
                         style.alias.is_none() && style.anchor.is_none() && !style.flow.get()
                             && style.typed.is_none()
+                            && style.custom_tagged.is_none()
                     })
                 {
                     out.push_str(&format!("{pad}{k_fmt}:\n{child}"));
@@ -7110,9 +7119,10 @@ fn jval_to_yaml(
     let yaml = if !flow && let Some(comment) = style.and_then(|style| style.line_comment.as_ref()) {
         format!("{} {comment}\n", yaml.trim_end_matches('\n'))
     } else { yaml };
-    let collection_tag = style.and_then(|style| style.typed.as_ref())
-        .filter(|(tag, _)| *tag == "!!map" && matches!(val, JVal::Array(_)))
-        .map(|(tag, _)| *tag);
+    let collection_tag = style.and_then(|style| style.custom_tagged.as_deref()).or_else(|| style.and_then(|style| style.typed.as_ref())
+        .filter(|(tag, _)| *tag == "!!map" && matches!(val, JVal::Array(_))
+            || matches!(*tag, "!!int" | "!!bool") && matches!(val, JVal::Number(_, _) | JVal::Bool(_)))
+        .map(|(tag, _)| *tag));
     let marker = match (reference, collection_tag) {
         (Some(anchor), Some(tag)) => Some(format!("{anchor} {tag}")),
         (Some(anchor), None) => Some(anchor.clone()),

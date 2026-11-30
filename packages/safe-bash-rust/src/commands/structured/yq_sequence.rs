@@ -128,7 +128,7 @@ impl Candidate {
             None,
             false,
             None,
-            false,
+            None,
             None,
             Vec::new(),
             None,
@@ -217,7 +217,7 @@ impl Candidate {
     fn truthy(&self) -> bool {
         self.style
             .as_ref()
-            .is_some_and(|style| style.custom_tagged || style.alias.is_some())
+            .is_some_and(|style| style.custom_tagged.is_some() || style.alias.is_some())
             || self.value.is_truthy()
     }
 
@@ -353,7 +353,7 @@ impl Candidate {
                 None,
                 false,
                 None,
-                false,
+                None,
                 None,
                 style
                     .as_ref()
@@ -580,7 +580,7 @@ impl Candidate {
                         None,
                         false,
                         None,
-                        false,
+                        None,
                         None,
                         Vec::new(), None,
                     )
@@ -606,7 +606,7 @@ impl Candidate {
                     None,
                     false,
                     None,
-                    false,
+                    None,
                     Some((if alias { "" } else { "!!map" }, String::new())),
                     Vec::new(), None,
                 ),
@@ -647,7 +647,7 @@ impl Candidate {
                 None,
                 false,
                 None,
-                false,
+                None,
                 style.typed.clone(),
                 Vec::new(), None,
             )
@@ -735,6 +735,63 @@ fn arithmetic_style(
     op: &str,
     value: &JVal,
 ) -> Result<Option<Rc<super::yq_style::Style>>, JqFault> {
+    if op == "+" && let JVal::Array(items) = &*left.value {
+        let source = left.style.as_deref();
+        let mut children = source.map_or_else(BTreeMap::new, |style| style.children.clone());
+        match &*right.value {
+            JVal::Array(_) => {
+                if let Some(style) = &right.style {
+                    for (index, child) in &style.children {
+                        if let Ok(index) = index.parse::<usize>() {
+                            children.insert((items.len() + index).to_string(), child.clone());
+                        }
+                    }
+                }
+            }
+            JVal::Null => {}
+            _ => {
+                let mut child = right.style.clone();
+                if !items.is_empty() {
+                    let first = source.and_then(|style| style.children.get("0")).map(Rc::as_ref);
+                    let rhs = right.style.as_deref();
+                    let tagged = first.is_some_and(|style| style.string_tagged.get()
+                        || style.typed.is_some()
+                        || style.float.as_ref().is_some_and(|scalar| scalar.tagged.get()));
+                    let float = rhs.and_then(|style| style.float.clone()).or_else(|| {
+                        (tagged && super::yq_tag(&right.value) == "!!float").then(|| super::yq_style::ScalarStyle {
+                            tagged: std::cell::Cell::new(true),
+                            text: right.scalar_spelling().map_or_else(|| right.value.to_raw_string(true, false), str::to_owned),
+                        })
+                    }).inspect(|scalar| scalar.tagged.set(tagged));
+                    child = super::yq_style::Style::new(
+                        first.and_then(|style| style.quote.get()),
+                        None,
+                        rhs.and_then(|style| style.alias.clone()),
+                        rhs.and_then(|style| style.anchor.clone()),
+                        first.is_some_and(|style| style.flow.get()),
+                        rhs.map_or_else(BTreeMap::new, |style| style.children.clone()),
+                        float,
+                        None,
+                        tagged && matches!(&*right.value, JVal::Str(_)),
+                        first.and_then(|style| style.block.get()),
+                        rhs.and_then(|style| style.custom_tagged.clone()),
+                        (tagged && matches!(super::yq_tag(&right.value), "!!int" | "!!bool"))
+                            .then(|| (super::yq_tag(&right.value), right.value.to_raw_string(true, false))),
+                        rhs.map_or_else(Vec::new, |style| style.keys.clone()),
+                        rhs.and_then(|style| style.line_comment.clone()),
+                    );
+                }
+                if let Some(child) = child {
+                    children.insert(items.len().to_string(), child);
+                }
+            }
+        }
+        return Ok(super::yq_style::Style::new(
+            None, None, None, source.and_then(|style| style.anchor.clone()),
+            !items.is_empty() && source.is_some_and(|style| style.flow.get()),
+            children, None, None, false, None, None, None, Vec::new(), None,
+        ));
+    }
     if op == "*"
         && matches!(
             (&*left.value, &*right.value),
@@ -767,7 +824,7 @@ fn arithmetic_style(
             None,
             false,
             None,
-            false,
+            None,
             None,
             Vec::new(), None,
         ));
@@ -789,7 +846,7 @@ fn arithmetic_style(
             None,
             source.is_some_and(|style| {
                 style.string_tagged.get()
-                    || style.custom_tagged
+                    || style.custom_tagged.is_some()
                     || style.typed.is_some()
                     || style
                         .float
@@ -797,7 +854,7 @@ fn arithmetic_style(
                         .is_some_and(|scalar| scalar.tagged.get())
             }),
             source.and_then(|style| style.block.get()),
-            false,
+            None,
             None,
             Vec::new(), None,
         ));
@@ -831,6 +888,21 @@ pub(super) fn arithmetic(
     paths: (&str, &str),
     spelling: (Option<&str>, Option<&str>),
 ) -> Result<JVal, JqFault> {
+    if op == "+" && let JVal::Array(items) = left {
+        let members = match right {
+            JVal::Array(items) => items.as_slice(),
+            JVal::Null => &[],
+            other => std::slice::from_ref(other),
+        };
+        let mut remaining = limit;
+        charge(left, &mut remaining)?;
+        for member in members {
+            charge(member, &mut remaining)?;
+        }
+        let mut result = items.clone();
+        result.extend_from_slice(members);
+        return Ok(JVal::Array(result));
+    }
     let left_collection = matches!(left, JVal::Array(_) | JVal::Object(_));
     let right_collection = matches!(right, JVal::Array(_) | JVal::Object(_));
     if op == "+"
@@ -1152,7 +1224,7 @@ pub(super) fn visit(
             let qualified = candidate
                 .style
                 .as_ref()
-                .is_some_and(|style| style.custom_tagged)
+                .is_some_and(|style| style.custom_tagged.is_some())
                 || candidate
                     .style
                     .as_ref()
@@ -1569,7 +1641,7 @@ pub(super) fn json_value(
                 })
         });
         if !matches!(value, JVal::Array(_) | JVal::Object(_)) {
-            if style.is_some_and(|style| style.custom_tagged) {
+            if style.is_some_and(|style| style.custom_tagged.is_some()) {
                 // Assignment keeps the target custom tag and the source scalar text.
                 *value = JVal::Str(
                     typed
@@ -1588,7 +1660,7 @@ pub(super) fn json_value(
         }
         match value {
             JVal::Str(text)
-                if style.is_some_and(|style| style.custom_tagged) && !text.is_empty() =>
+                if style.is_some_and(|style| style.custom_tagged.is_some()) && !text.is_empty() =>
             {
                 use config_mutations_rust::{
                     value::Value,
@@ -1996,7 +2068,7 @@ fn evaluate(
                     None,
                     false,
                     None,
-                    false,
+                    None,
                     None,
                     Vec::new(), None,
                 ),
@@ -2102,7 +2174,7 @@ fn evaluate(
                             }
                             let children = updated.style.as_ref().map_or_else(BTreeMap::new, |style| style.children.clone());
                             updated.style = super::yq_style::Style::new(
-                                None, None, None, None, false, children, None, None, false, None, false, None, mapping_keys, None,
+                                None, None, None, None, false, children, None, None, false, None, None, None, mapping_keys, None,
                             );
                             charge(&updated.value, &mut remaining)?;
                             remaining = remaining
@@ -2585,7 +2657,7 @@ fn evaluate(
                         None,
                         false,
                         None,
-                        false,
+                        None,
                         None,
                         Vec::new(), None,
                     ),
@@ -2663,7 +2735,7 @@ fn evaluate(
                                 None,
                                 false,
                                 None,
-                                false,
+                                None,
                                 None,
                                 Vec::new(), None,
                             )

@@ -32,7 +32,7 @@ pub(super) struct Style {
     pub float: Option<ScalarStyle>,
     pub null: Option<ScalarStyle>,
     pub string_tagged: Cell<bool>,
-    pub custom_tagged: bool,
+    pub custom_tagged: Option<String>,
     pub typed: Option<(&'static str, String)>,
     pub children: BTreeMap<String, Rc<Style>>,
     pub bytes: usize,
@@ -81,7 +81,7 @@ impl Style {
                 })
                 .filter(|_| matches!(value, JVal::Null)),
             matches!(value, JVal::Str(_))
-                && !target.is_some_and(|style| style.custom_tagged)
+                && !target.is_some_and(|style| style.custom_tagged.is_some())
                 && (presentation.is_some_and(|style| style.string_tagged.get())
                     || source.is_some_and(|style| style.string_tagged.get())),
             presentation
@@ -91,8 +91,8 @@ impl Style {
                         .and_then(|style| style.block.get())
                         .filter(|_| presentation.is_none_or(|style| style.quote.get().is_none()))
                 }),
-            target.is_some_and(|style| style.custom_tagged)
-                || source.is_some_and(|style| style.custom_tagged),
+            target.and_then(|style| style.custom_tagged.clone())
+                .or_else(|| source.and_then(|style| style.custom_tagged.clone())),
             source.and_then(|style| style.typed.clone()).or_else(|| {
                 presentation
                     .and_then(|style| style.typed.as_ref())
@@ -115,7 +115,7 @@ impl Style {
         null: Option<ScalarStyle>,
         string_tagged: bool,
         block: Option<char>,
-        custom_tagged: bool,
+        custom_tagged: Option<String>,
         typed: Option<(&'static str, String)>,
         keys: Vec<Key>,
         line_comment: Option<String>,
@@ -130,7 +130,7 @@ impl Style {
             && null.is_none()
             && !string_tagged
             && block.is_none()
-            && !custom_tagged
+            && custom_tagged.is_none()
             && typed.is_none()
             && keys.is_empty()
             && line_comment.is_none()
@@ -163,6 +163,7 @@ impl Style {
         );
         let bytes = bytes.saturating_add(float.as_ref().map_or(0, |float| float.text.len()));
         let bytes = bytes.saturating_add(null.as_ref().map_or(0, |null| null.text.len()));
+        let bytes = bytes.saturating_add(custom_tagged.as_ref().map_or(0, String::len));
         let bytes = bytes.saturating_add(typed.as_ref().map_or(0, |(_, text)| text.len()));
         let bytes = keys.iter().fold(bytes, |bytes, key| {
             bytes
@@ -209,7 +210,7 @@ impl Style {
             self.null.clone(),
             self.string_tagged.get(),
             self.block.get(),
-            self.custom_tagged,
+            self.custom_tagged.clone(),
             self.typed.clone(),
             self.keys.clone(),
             self.line_comment.clone(),
@@ -241,7 +242,7 @@ impl Style {
             None,
             false,
             None,
-            self.custom_tagged,
+            self.custom_tagged.clone(),
             self.typed.clone(),
             self.keys.clone(),
             self.line_comment.clone(),
@@ -399,7 +400,7 @@ impl Style {
             } else {
                 None
             },
-            self.custom_tagged,
+            self.custom_tagged.clone(),
             self.typed
                 .as_ref()
                 .filter(|(tag, _)| *tag == super::yq_tag(after))
@@ -446,7 +447,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
         id: usize,
         doc: &document::Document,
         quoted: &impl Fn(usize) -> Option<Quote>,
-        line_comment: &impl Fn(usize) -> Option<String>,
+        line_comment: &dyn Fn(usize) -> Option<String>,
         anchors: &mut BTreeMap<String, (usize, Vec<JVal>, Option<Rc<Style>>)>,
         path: &mut Vec<JVal>,
     ) -> Option<Rc<Style>> {
@@ -485,7 +486,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     };
                     keys.push(Key {
                         value,
-                        style: build(pair[0], doc, quoted, line_comment, anchors, path),
+                        style: build(pair[0], doc, quoted, &|_| None, anchors, path),
                     });
                     path.push(JVal::Str(text));
                     let value = build(pair[1], doc, quoted, line_comment, anchors, path);
@@ -505,7 +506,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                             value.as_ref().and_then(|v| v.null.clone()),
                             value.as_ref().is_some_and(|v| v.string_tagged.get()),
                             value.as_ref().and_then(|v| v.block.get()),
-                            value.as_ref().is_some_and(|v| v.custom_tagged),
+                            value.as_ref().and_then(|v| v.custom_tagged.clone()),
                             value.as_ref().and_then(|v| v.typed.clone()),
                             value
                                 .as_ref()
@@ -548,7 +549,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     target.and_then(|style| style.null.clone()),
                     target.is_some_and(|style| style.string_tagged.get()),
                     target.and_then(|style| style.block.get()),
-                    target.is_some_and(|style| style.custom_tagged),
+                    target.and_then(|style| style.custom_tagged.clone()),
                     target.and_then(|style| style.typed.clone()),
                     target.map_or_else(Vec::new, |style| style.keys.clone()),
                     line_comment(id),
@@ -599,9 +600,9 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     .eq("tag:yaml.org,2002:str".encode_utf16())
             }),
             node.block,
-            node.tag.as_ref().is_some_and(|tag| {
+            node.tag.as_ref().filter(|tag| {
                 !tag.starts_with(&"tag:yaml.org,2002:".encode_utf16().collect::<Vec<_>>())
-            }),
+            }).map(|tag| String::from_utf16_lossy(tag)),
             node.tag
                 .as_ref()
                 .and_then(|tag| {

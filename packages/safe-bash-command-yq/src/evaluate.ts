@@ -566,7 +566,20 @@ export class Evaluator {
       const result = await cloneNode(left, yaml, this.work) as YAMLSeq;
       if (!result.items.length) result.flow = false;
       const members = yaml.isSeq(right) ? right.items : nodeTag(right, yaml) === "!!null" ? [] : [right];
-      for (const node of members) result.items.push(await cloneNode(node as Node, yaml, this.work));
+      for (const node of members) {
+        const member = await cloneNode(node as Node, yaml, this.work);
+        const first = left.items[0];
+        if (!yaml.isSeq(right) && yaml.isNode(first)) {
+          if (yaml.isScalar(member)) member.type = yaml.isScalar(first) ? first.type ?? "PLAIN" : "PLAIN";
+          if (yaml.isCollection(member)) member.flow = yaml.isCollection(first) && first.flow === true;
+          if (!first.tag || this.work.implicitTags.has(first)) this.work.implicitTags.add(member);
+          else {
+            member.tag = `tag:yaml.org,2002:${nodeTag(member, yaml).slice(2)}`;
+            this.work.implicitTags.delete(member);
+          }
+        }
+        result.items.push(member);
+      }
       return result;
     }
     if (operator === "-" && yaml.isSeq(left) && yaml.isSeq(right)) {
@@ -912,6 +925,7 @@ export class Evaluator {
               for (const candidate of candidates) values.push(await this.binary(operator[0]!, original, candidate));
               for (const updated of values) {
                 await replace(target, updated, yaml, this.work);
+                if (operator === "+=" && yaml.isSeq(updated) && updated.items.length > 0 && yaml.isSeq(target.node)) target.node.flow = updated.flow === true;
                 if ("anchor" in updated && "anchor" in target.node) target.node.anchor = updated.anchor;
               }
             }

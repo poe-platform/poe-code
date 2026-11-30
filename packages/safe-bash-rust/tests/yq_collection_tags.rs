@@ -33,7 +33,8 @@ fn yq_inplace_preserves_explicit_collection_children() {
         assert_eq!(result.stderr, "");
         assert!(!result.used_typescript_bridge);
         let saved = String::from_utf8(fs.read_file("/report.yaml").unwrap()).unwrap();
-        let parsed = yaml::parse(&saved.encode_utf16().collect::<Vec<_>>(), None).unwrap();
+        let parsed = yaml::parse(&saved.encode_utf16().collect::<Vec<_>>(), None)
+            .unwrap_or_else(|error| panic!("{error:?}: {saved}"));
         let Value::Object(mut expected) = original.value else {
             panic!("expected a YAML mapping");
         };

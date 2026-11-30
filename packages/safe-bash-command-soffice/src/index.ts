@@ -995,11 +995,15 @@ function* runSofficeSteps(
       for (const inputPath of inputs) {
       yield undefined;
       signal.throwIfAborted();
-        const bytes = files.get(inputPath) ?? files.get(resolvePath(cwd, inputPath));
+        let bytes = files.get(inputPath) ?? files.get(resolvePath(cwd, inputPath));
         if (!bytes) {
           return { exitCode: 1, stdout: "", stderr: `Error: source file could not be loaded: ${inputPath}\n` };
         }
-        const lower = inputPath.toLowerCase();
+        let lower = inputPath.toLowerCase();
+        if (lower.endsWith(".xls")) {
+          bytes = (yield () => convertSpreadsheet(bytes!, inputPath, "xlsx", undefined, signal))!;
+          lower += "x";
+        }
         if (lower.endsWith(".pdf")) {
           chunks.push(PdfDocument.load(bytes).extractText());
         } else if (lower.endsWith(".docx")) {
@@ -1045,7 +1049,7 @@ function* runSofficeSteps(
     for (const inputPath of inputs) {
       yield undefined;
       signal.throwIfAborted();
-      const inputBytes = files.get(inputPath) ?? files.get(resolvePath(cwd, inputPath));
+      let inputBytes = files.get(inputPath) ?? files.get(resolvePath(cwd, inputPath));
       if (!inputBytes) {
         return {
           exitCode: 1,
@@ -1056,7 +1060,11 @@ function* runSofficeSteps(
 
       const baseName = inputPath.split("/").pop() ?? "document";
       const stem = baseName.replace(/\.[^.]+$/, "");
-      const lowerIn = baseName.toLowerCase();
+      let lowerIn = baseName.toLowerCase();
+      if (lowerIn.endsWith(".xls")) {
+        inputBytes = (yield () => convertSpreadsheet(inputBytes!, inputPath, "xlsx", undefined, signal))!;
+        lowerIn += "x";
+      }
       const outPath = resolvePath(cwd, outdir, `${stem}.${targetExt}`);
 
       const defaultFilter =
@@ -1075,7 +1083,7 @@ function* runSofficeSteps(
 
       if (targetExt === "csv" && starCalcCsvOptions(filterOpts).sheet !== 0 && [".xlsx", ".ods"].some(extension => lowerIn.endsWith(extension))) {
         const outputs: { name: string; chunks: Uint8Array[] }[] = [];
-        yield () => convertCsvSheets({ kind: "range", filename: inputPath, source: { size: inputBytes.length, async read(offset, maximum) { return inputBytes.subarray(offset, offset + maximum); } } }, filterOpts, signal, name => {
+        yield () => convertCsvSheets({ kind: "range", filename: lowerIn, source: { size: inputBytes.length, async read(offset, maximum) { return inputBytes.subarray(offset, offset + maximum); } } }, filterOpts, signal, name => {
           const chunks: Uint8Array[] = [];
           outputs.push({ name, chunks });
           return { async write(bytes) { chunks.push(bytes.slice()); } };
@@ -1092,7 +1100,7 @@ function* runSofficeSteps(
         continue;
       }
       if ((lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx")) || (lowerIn.endsWith(".xlsx") && targetExt === "xlsx")) {
-        outBytes = (yield () => convertSpreadsheet(inputBytes, inputPath, targetExt, filterOpts, signal))!;
+        outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if ([".docx", ".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
         const docx = lowerIn.endsWith(".docx") ? parseDocxBlocks(inputBytes, targetExt === "pdf") : undefined;
         const blocks = docx
@@ -1387,7 +1395,7 @@ export async function runSofficeFileCli(argv: readonly string[], options: Soffic
 
     const vfsFiles = new Map<string, Uint8Array>();
     const parsed = parseSofficeArguments(argv, context.cwd);
-    const structured = [".pdf", ".html", ".htm"];
+    const structured = [".pdf", ".html", ".htm", ".xls"];
     if ((context.fs.readStream || context.fs.openReadFile) && !("exitCode" in parsed) && parsed.catMode && !parsed.convertSpec && parsed.inputs.length &&
         parsed.inputs.every(path => !structured.some(extension => path.toLowerCase().endsWith(extension)))) {
       const stdout = invocation.child(context.stdout);

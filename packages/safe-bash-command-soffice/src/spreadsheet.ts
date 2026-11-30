@@ -2,6 +2,7 @@ import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
 import { createEngine, type Input, type Destination, type WorkingFiles } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { odsFormat } from "@poe-code/spreadsheet-format-ods";
+import { xlsFormat } from "@poe-code/spreadsheet-format-xls";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 
 export function starCalcCsvOptions(filterOptions?: string): { separator: string; quote: string; quoteAll: boolean; exportFormulas: boolean; saveAsShown: boolean; charset: string; sheet: number } {
@@ -61,7 +62,7 @@ export async function convertSpreadsheet(
 /** Share import/export semantics while file callers supply ranges, sinks and backing storage. */
 export async function convertSpreadsheetStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx",
   filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles): Promise<void> {
-  const engine = createEngine({ formats: [odsFormat, xlsxFormat, csvFormat],
+  const engine = createEngine({ formats: [odsFormat, xlsxFormat, xlsFormat, csvFormat],
     ...(workingFiles ? { workingFiles } : {}) });
   const operation = { signal };
   let failed = true;
@@ -70,7 +71,9 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
     const quotedOption = (value: string) => "'" + value.split("\\").join("\\\\").split("'").join("\\'") + "'";
     const encoder = starCalcCsvEncoder(csv.charset), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const transcodeCsv = target === "csv" && ["1", "12", "65535"].includes(csv.charset);
-    await engine.transcode({ input, destination: transcodeCsv ? { kind: "stream", sink: {
+    await engine.transcode({ input,
+      ...("filename" in input && input.filename?.toLowerCase().endsWith(".xls") ? { importType: "Gnumeric_Excel:excel" } : {}),
+      destination: transcodeCsv ? { kind: "stream", sink: {
       async write(bytes) { await destination.sink.write(encoder.encode(decoder.decode(bytes, { stream: true }))); }
     } } : destination,
       exportType: target === "csv" ? "Gnumeric_stf:stf_assistant" : "Gnumeric_Excel:xlsx2",

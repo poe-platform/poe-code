@@ -1,4 +1,5 @@
 import { createEngine, type Input, type WorkingFiles } from "@poe-code/spreadsheet-engine";
+import type { Codec } from "@poe-code/spreadsheet-engine/codecs/types";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { odsFormat } from "@poe-code/spreadsheet-format-ods";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
@@ -11,21 +12,27 @@ export async function convertCsvSheets(input: Input, filter: string | undefined,
   const csv = starCalcCsvOptions(filter);
   const exporter = csvFormat.services.find(service => service.direction === "write" && service.id === "stf_assistant")!;
   let sink: ByteSink;
+  const writeSheets: NonNullable<Codec["writeWorkbookSource"]> = async function* (source, options, context) {
+    const sheets = csv.sheet === -1 ? source.metadata.sheets : source.metadata.sheets.slice(csv.sheet - 1, csv.sheet);
+    if (!sheets.length) throw new RangeError(`Worksheet ${csv.sheet} does not exist`);
+    for (const sheet of sheets) {
+      context.signal.throwIfAborted();
+      // Sheet names are filenames here, never paths supplied by the workbook.
+      if (sheet.name.includes("/") || sheet.name.includes("\\") || sheet.name.includes("\0"))
+        throw new Error(`Invalid worksheet filename: ${sheet.name}`);
+      sink = openSheet(sheet.name);
+      const encoder = starCalcCsvEncoder(csv.charset), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+      for await (const bytes of exporter.writeWorkbookSource!(source, options, context, { sheets: [sheet.id] }))
+        yield encoder.encode(decoder.decode(bytes, { stream: true }));
+      yield encoder.encode(decoder.decode());
+    }
+  };
   const engine = createEngine({ formats: [odsFormat, xlsxFormat, { ...csvFormat, services: [{ ...exporter,
-    async *writeWorkbookSource(source, options, context) {
-      const sheets = csv.sheet === -1 ? source.metadata.sheets : source.metadata.sheets.slice(csv.sheet - 1, csv.sheet);
-      if (!sheets.length) throw new RangeError(`Worksheet ${csv.sheet} does not exist`);
-      for (const sheet of sheets) {
-        context.signal.throwIfAborted();
-        // Sheet names are filenames here, never paths supplied by the workbook.
-        if (sheet.name.includes("/") || sheet.name.includes("\\") || sheet.name.includes("\0"))
-          throw new Error(`Invalid worksheet filename: ${sheet.name}`);
-        sink = openSheet(sheet.name);
-        const encoder = starCalcCsvEncoder(csv.charset), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-        for await (const bytes of exporter.writeWorkbookSource!(source, options, context, { sheets: [sheet.id] }))
-          yield encoder.encode(decoder.decode(bytes, { stream: true }));
-        yield encoder.encode(decoder.decode());
-      }
+    writeWorkbookSource: writeSheets,
+    writeStream(book, options, context) {
+      return writeSheets({ metadata: book, async *cells(id) {
+        yield* book.sheets.find(sheet => sheet.id === id)!.cells;
+      } }, options, context);
     }
   }] }], workingFiles });
   const quoted = (value: string) => "'" + value.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'";

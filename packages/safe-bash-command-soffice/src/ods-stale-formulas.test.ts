@@ -66,7 +66,8 @@ for (const route of ["bytes", "file"]) it(`refreshes arithmetic chains without r
     const output = route === "bytes" ? files.get(path)! : await filesystem.readFile(path);
     if (target === "pdf") {
       const text = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("");
-      assert.equal(text, "DataPage 15424cached text5");
+      // This ODS declares no header or footer; only cell content should print.
+      assert.equal(text, "5424cached text5");
     } else assert.deepEqual(parseSimpleSeparatedRows(new TextDecoder().decode(output), ","), [["5", "4", "2", "4", "cached text", "5"]]);
   }
 });

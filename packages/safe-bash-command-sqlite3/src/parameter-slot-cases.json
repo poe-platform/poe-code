@@ -117,5 +117,250 @@
     "stdout": "?|:__sqlite_slot_1\n7|99\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 4",
+    "sql": ".parameter set ?1 7\nSELECT ?1,?01;\n",
+    "stdout": "7|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 5",
+    "sql": ".parameter set @x 7\nSELECT @x,?1;\n",
+    "stdout": "7|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 6",
+    "sql": ".parameter set @x 7\n.parameter set ?1 8\nSELECT @x,?1;\n",
+    "stdout": "7|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 7",
+    "sql": ".parameter set @x 7\n.parameter set ?1 8\nSELECT ?1,@x;\n",
+    "stdout": "8|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 8",
+    "sql": ".parameter set ?2 8\nSELECT ?,?2,?;\n",
+    "stdout": "|8|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 9",
+    "sql": ".parameter set ?2 8\nSELECT ?2,?,?3;\n",
+    "stdout": "8||\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 10",
+    "sql": ".parameter set ?2 8\nSELECT ?,?,?2;\n",
+    "stdout": "|8|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 12",
+    "sql": ".parameter set @x 7\n.parameter set ?2 8\nSELECT @x,@x,?,?2;\n",
+    "stdout": "7|7|8|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 13",
+    "sql": ".parameter set ?01 7\n.parameter set ?1 8\nSELECT ?01,?1; SELECT ?1,?01;\n",
+    "stdout": "7|7\n8|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 14",
+    "sql": ".parameter set ?1 7\n.parameter set ?2 8\nSELECT ?1, (SELECT ?2);\n",
+    "stdout": "7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 15",
+    "sql": ".parameter set ?1 7\n.parameter set ?2 8\nSELECT ?, (SELECT ?);\n",
+    "stdout": "7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 16",
+    "sql": ".parameter set ?1 7\n.parameter set ?2 8\nSELECT ?, (SELECT ?),?2;\n",
+    "stdout": "7|8|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 17",
+    "sql": ".parameter set ?1 7\n.parameter set ?2 8\nWITH t(v) AS (SELECT ?) SELECT ?,v,?1,?2 FROM t;\n",
+    "stdout": "8|7|7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 18",
+    "sql": ".parameter set ?1 7\n.parameter set ?2 8\nSELECT ? UNION ALL SELECT ?;\n",
+    "stdout": "7\n8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 19",
+    "sql": ".parameter set ?1 7\n.parameter set ?2 8\nSELECT ?1,'?2',?2;\n",
+    "stdout": "7|?2|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 20",
+    "sql": ".parameter set ?1 7\n.parameter set ?2 8\nCREATE TABLE t(a,b); INSERT INTO t VALUES(?,?); SELECT * FROM t;\n",
+    "stdout": "7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 21",
+    "sql": ".parameter set ?1 7\n.parameter set ?2 8\nCREATE TABLE t(a,b); INSERT INTO t VALUES(1,2); UPDATE t SET a=?,b=?; SELECT * FROM t;\n",
+    "stdout": "7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 22",
+    "sql": ".parameter set ?1 7\n.parameter set ?2 8\nSELECT ?; SELECT ?;\n",
+    "stdout": "7\n7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 23",
+    "sql": ".parameter set @x 7\n.parameter set ?2 8\nSELECT @x,@x,?;\n",
+    "stdout": "7|7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 24",
+    "sql": ".parameter set ?1 1\n.parameter set ?2 3\n.parameter set ?3 2\nSELECT ? UNION ALL SELECT ? LIMIT ?;\n",
+    "stdout": "1\n3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 25",
+    "sql": ".parameter set ?1 1\n.parameter set ?2 3\n.parameter set ?3 2\nWITH RECURSIVE t(n) AS (SELECT ? UNION ALL SELECT n+1 FROM t WHERE n<? LIMIT ?) SELECT n FROM t;\n",
+    "stdout": "1\n2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 26",
+    "sql": ".parameter set ?1 1\n.parameter set ?2 3\n.parameter set ?3 2\nSELECT ? WHERE ? > ?;\n",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 27",
+    "sql": ".parameter set ?1 1\n.parameter set ?2 3\n.parameter set ?3 2\nSELECT * FROM (SELECT ? AS n) WHERE n < ?;\n",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 28",
+    "sql": ".parameter set ?1 1\n.parameter set ?2 3\n.parameter set ?3 2\nSELECT ?, ? IN (SELECT ?);\n",
+    "stdout": "1|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 29",
+    "sql": ".parameter set ?1 1\n.parameter set ?2 3\n.parameter set ?3 2\nSELECT ? + (SELECT ?) AS total;\n",
+    "stdout": "4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 30",
+    "sql": ".parameter set ?32767 7\nSELECT ?32767;\n",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 31",
+    "sql": ".headers on\n.parameter set ?1 7\n.parameter set ?2 8\nSELECT ?,?;\n",
+    "stdout": "?|?\n7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 32",
+    "sql": ".headers on\n.parameter set ?1 7\n.parameter set ?2 8\nSELECT ?, (SELECT ?);\n",
+    "stdout": "?|(SELECT ?)\n7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 33",
+    "sql": ".headers on\n.parameter set ?1 7\nSELECT * FROM (SELECT ?);\n",
+    "stdout": "?\n7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 34",
+    "sql": ".headers on\n.parameter set ?01 7\nSELECT ?01,?1;\n",
+    "stdout": "?01|?1\n7|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 35",
+    "sql": ".headers on\n.parameter set ?1 7\n.parameter set ?2 8\nSELECT ?, '?2147483655';\n",
+    "stdout": "?|'?2147483655'\n7|?2147483655\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 36",
+    "sql": ".headers on\n.parameter set ?1 7\n.parameter set ?2 8\nSELECT ?, \"?2147483655\" FROM (SELECT 9 AS \"?2147483655\");\n",
+    "stdout": "?|?2147483655\n7|9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 37",
+    "sql": ".headers on\n.parameter set ?1 7\n.parameter set ?2 8\nSELECT ? AS \"?2147483655\";\n",
+    "stdout": "?2147483655\n7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 38",
+    "sql": ".headers on\n.parameter set ?1 7\n.parameter set ?2 8\nSELECT count(?), max(?) FROM (SELECT 1);\n",
+    "stdout": "count(?)|max(?)\n1|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "statement scope reference 39",
+    "sql": ".headers on\n.parameter set ?1 7\n.parameter set ?2 8\nSELECT * FROM (SELECT ?, ?);\n",
+    "stdout": "?|?:1\n7|8\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]

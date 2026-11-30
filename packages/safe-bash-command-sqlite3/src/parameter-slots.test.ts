@@ -61,3 +61,14 @@ test("SDK mutation expressions share slots across rows and clauses", () => {
 test("SDK parameter headers retain their source spelling", () => {
   assert.deepEqual(new SqliteDatabase().exec("SELECT ?01,?1", [8]), [{columns:["?01","?1"],rows:[[8,8]]}]);
 });
+
+
+test("SDK parameter slots retain nested expression column names", () => {
+  const db = new SqliteDatabase();
+  assert.deepEqual(db.exec("SELECT ?, (SELECT ?)", [7,8])[0], {
+    columns: ["?", "(SELECT ?)"], rows: [[7,8]]
+  });
+  assert.deepEqual(db.exec("SELECT * FROM (SELECT ?)", [7])[0], {
+    columns: ["?"], rows: [[7]]
+  });
+});

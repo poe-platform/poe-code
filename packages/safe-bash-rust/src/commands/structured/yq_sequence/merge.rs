@@ -218,6 +218,12 @@ fn merge(
                         };
                         merge(&lhs, &rhs, flags, vars, remaining, depth + 1)?
                     } else {
+                        vars.remaining_loop_iterations.set(
+                            vars.remaining_loop_iterations
+                                .get()
+                                .checked_sub(1)
+                                .ok_or(JqFault::Limit("maxSteps"))?,
+                        );
                         rhs
                     };
                     if index < items.len() {

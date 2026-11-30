@@ -84,6 +84,14 @@ fn merge_flags_preserve_saved_files_on_errors_and_limits() {
             "maxSteps",
         ),
         (
+            ".a = [] *d .b",
+            safe_bash_rust::ShellLimits {
+                max_loop_iterations: 30,
+                ..Default::default()
+            },
+            "maxSteps",
+        ),
+        (
             ".a = .a *+ .b",
             safe_bash_rust::ShellLimits {
                 max_memory_bytes: 4096,

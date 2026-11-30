@@ -61,3 +61,19 @@ test("Rust yq bounds flagged merge memory and member work", async () => {
     assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });
+
+
+test("Rust deep merges charge new array elements before saving files", async () => {
+  const input = JSON.stringify({a: [], b: Array(40).fill(1)}) + "\n";
+  const shell = new RustWasmBash({cwd: "/", forceNative: true, files: {"/data.json": input}});
+  try {
+    shell.setLimits({maxLoopIterations: 30});
+    const result = await shell.exec("yq -i '.a = .a *d .b' /data.json");
+    assert.notEqual(result.exitCode, 0);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /maxSteps/);
+    shell.setLimits({});
+    assert.equal((await shell.exec("cat /data.json")).stdout, input);
+    assert.equal(shell._companion, null);
+  } finally { await shell.dispose(); }
+});

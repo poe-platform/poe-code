@@ -1327,7 +1327,13 @@ fn arithmetic_style(
         if op == "*" && matches!(&*left.value, JVal::Null) {
             style.merged_into_null(value)
         } else {
-            style.updated(&source.value, value)
+            style.updated(&source.value, value).inspect(|updated| {
+                if style.typed.as_ref().is_some_and(|(tag, _)| *tag == "!!int")
+                    && super::yq_tag(value) == "!!int"
+                {
+                    updated.quote.set(style.quote.get());
+                }
+            })
         }
     }))
 }

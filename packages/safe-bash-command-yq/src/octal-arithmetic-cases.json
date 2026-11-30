@@ -1330,5 +1330,205 @@
     "exitCode": 1,
     "stdout": "",
     "stderr": "Error: cannot convert node value [0b101] at path  of tag !!str to number\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ". + 1"
+    ],
+    "input": "!!int -0o12",
+    "exitCode": 0,
+    "stdout": "!!int 0o-11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "[. + 1]"
+    ],
+    "input": "!!int -0o12",
+    "exitCode": 0,
+    "stdout": "- !!int 0o-11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "(. + 1) | style"
+    ],
+    "input": "!!int -0o12",
+    "exitCode": 0,
+    "stdout": "tagged\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "(. + 1) | tag"
+    ],
+    "input": "!!int -0o12",
+    "exitCode": 0,
+    "stdout": "'!!int'\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ". + 1"
+    ],
+    "input": "!!int +0o12",
+    "exitCode": 0,
+    "stdout": "!!int 0o13\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "[. + 1]"
+    ],
+    "input": "!!int +0o12",
+    "exitCode": 0,
+    "stdout": "- !!int 0o13\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "(. + 1) | style"
+    ],
+    "input": "!!int +0o12",
+    "exitCode": 0,
+    "stdout": "tagged\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "(. + 1) | tag"
+    ],
+    "input": "!!int +0o12",
+    "exitCode": 0,
+    "stdout": "'!!int'\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ". + 1"
+    ],
+    "input": "!!int \"0o12\"",
+    "exitCode": 0,
+    "stdout": "!!int \"0o13\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "[. + 1]"
+    ],
+    "input": "!!int \"0o12\"",
+    "exitCode": 0,
+    "stdout": "- !!int \"0o13\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "(. + 1) | style"
+    ],
+    "input": "!!int \"0o12\"",
+    "exitCode": 0,
+    "stdout": "<unknown>\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "(. + 1) | tag"
+    ],
+    "input": "!!int \"0o12\"",
+    "exitCode": 0,
+    "stdout": "'!!int'\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ". + 1"
+    ],
+    "input": "!!int \"-0o12\"",
+    "exitCode": 0,
+    "stdout": "!!int \"0o-11\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "[. + 1]"
+    ],
+    "input": "!!int \"-0o12\"",
+    "exitCode": 0,
+    "stdout": "- !!int \"0o-11\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "(. + 1) | style"
+    ],
+    "input": "!!int \"-0o12\"",
+    "exitCode": 0,
+    "stdout": "<unknown>\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "(. + 1) | tag"
+    ],
+    "input": "!!int \"-0o12\"",
+    "exitCode": 0,
+    "stdout": "'!!int'\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a += 1"
+    ],
+    "input": "a: 0o12",
+    "exitCode": 0,
+    "stdout": "a: 0o13\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a |= . * 2"
+    ],
+    "input": "a: 0o12",
+    "exitCode": 0,
+    "stdout": "a: 0o24\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a += 1"
+    ],
+    "input": "a: -0o12",
+    "exitCode": 0,
+    "stdout": "a: 0o-11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a |= . * 2"
+    ],
+    "input": "a: -0o12",
+    "exitCode": 0,
+    "stdout": "a: 0o-24\n",
+    "stderr": ""
   }
 ]

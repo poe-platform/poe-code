@@ -21,13 +21,31 @@ import {
 } from "safe-bash-contracts";
 import {
   SqliteDatabase, SqliteConstraintError,
-  matchGlob, matchLike,
+  matchLike,
   splitSqlStatements, isSqlComplete, tokenizeSql,
   type QueryResultSet,
   type SqlValue
 } from "./engine.js";
 
 const parameterUsage = ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n";
+
+function formatCatalogNames(names: string[]): string {
+  const filtered = names.sort();
+  if (filtered.length === 0) return "";
+  const maxLen = Math.max(...filtered.map(name => name.length));
+  const nCol = Math.max(1, Math.floor(79 / (maxLen + 2)));
+  const nRow = Math.ceil(filtered.length / nCol);
+  const rows: string[] = [];
+  for (let r = 0; r < nRow; r += 1) {
+    const cells: string[] = [];
+    for (let c = 0; c < nCol; c += 1) {
+      const name = filtered[c * nRow + r];
+      if (name !== undefined) cells.push(name.padEnd(maxLen, " "));
+    }
+    rows.push(cells.join("  "));
+  }
+  return `${rows.join("\n")}\n`;
+}
 
 // SQLite prepares VALUES(key, value), stopping at the first statement. Validate
 // that tuple boundary before evaluating the value without modifying user tables.
@@ -973,24 +991,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
             }
           }
         }
-        const filtered = names.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-        if (filtered.length > 0) {
-          const maxLen = Math.max(...filtered.map((s) => s.length));
-          const nCol = Math.max(1, Math.floor(79 / (maxLen + 2)));
-          const nRow = Math.ceil(filtered.length / nCol);
-          const rows: string[] = [];
-          for (let r = 0; r < nRow; r += 1) {
-            const cells: string[] = [];
-            for (let c = 0; c < nCol; c += 1) {
-              const idx = c * nRow + r;
-              if (idx < filtered.length) {
-                cells.push(filtered[idx]!.padEnd(maxLen, " "));
-              }
-            }
-            rows.push(cells.join("  "));
-          }
-          await emitOutput(`${rows.join("\n")}\n`);
-        }
+        await emitOutput(formatCatalogNames(names));
         return;
       }
 
@@ -1029,27 +1030,24 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
 
       if (cmd === ".indexes" || cmd === ".indices") {
         const pattern = parts[1];
-        let idxList: { name: string; tableName: string }[];
+        let idxList: { name: string; tableName: string; temporary?: boolean }[];
         if (db.indexes) {
           idxList = [...db.indexes.values()];
         } else {
-          const res = await execSingleStmt(
-            "SELECT name, tbl_name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%' ORDER BY name;"
-          );
-          idxList = (res?.rows ?? []).map((r) => ({ name: String(r[0] ?? ""), tableName: String(r[1] ?? "") }));
+          idxList = [];
+          for (const schema of ["main", "temp"]) {
+            const res = await execSingleStmt(
+              `SELECT name, tbl_name FROM ${schema === "main" ? "sqlite_master" : "sqlite_temp_master"} WHERE type='index' AND name NOT LIKE 'sqlite_%' ORDER BY name;`
+            );
+            for (const row of res?.rows ?? []) {
+              idxList.push({name: String(row[0] ?? ""), tableName: String(row[1] ?? ""), temporary: schema === "temp"});
+            }
+          }
         }
         const names = idxList
-          .filter(
-            (idx) =>
-              !pattern ||
-              idx.tableName.toLowerCase() === pattern.toLowerCase() ||
-              matchGlob(idx.name.toLowerCase(), pattern.toLowerCase())
-          )
-          .map((idx) => idx.name)
-          .sort();
-        if (names.length > 0) {
-          await emitOutput(`${names.join("  ")}\n`);
-        }
+          .filter(idx => !pattern || matchLike(idx.tableName, pattern, true))
+          .map(idx => idx.temporary ? `temp.${idx.name}` : idx.name);
+        await emitOutput(formatCatalogNames(names));
         return;
       }
 
@@ -1885,22 +1883,7 @@ export function evalSyncSqlite3(
         for (const object of [...db.tables.values(), ...db.views.values()]) {
           if (selected(object.name)) names.push(object.temporary ? `temp.${object.name}` : object.name);
         }
-        const filtered = names.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-        if (filtered.length > 0) {
-          const maxLen = Math.max(...filtered.map((s) => s.length));
-          const nCol = Math.max(1, Math.floor(79 / (maxLen + 2)));
-          const nRow = Math.ceil(filtered.length / nCol);
-          const rows: string[] = [];
-          for (let r = 0; r < nRow; r += 1) {
-            const cells: string[] = [];
-            for (let c = 0; c < nCol; c += 1) {
-              const idx = c * nRow + r;
-              if (idx < filtered.length) cells.push(filtered[idx]!.padEnd(maxLen, " "));
-            }
-            rows.push(cells.join("  "));
-          }
-          emitOutput(`${rows.join("\n")}\n`);
-        }
+        emitOutput(formatCatalogNames(names));
         return true;
       }
       if (cmd === ".schema" || cmd === ".fullschema") {
@@ -1928,10 +1911,9 @@ export function evalSyncSqlite3(
       if (cmd === ".indexes" || cmd === ".indices") {
         const pattern = parts[1];
         const names = [...db.indexes.values()]
-          .filter((idx) => !pattern || idx.tableName.toLowerCase() === pattern.toLowerCase() || matchGlob(idx.name.toLowerCase(), pattern.toLowerCase()))
-          .map((idx) => idx.name)
-          .sort();
-        if (names.length > 0) emitOutput(`${names.join("  ")}\n`);
+          .filter(idx => !pattern || matchLike(idx.tableName, pattern, true))
+          .map(idx => idx.temporary ? `temp.${idx.name}` : idx.name);
+        emitOutput(formatCatalogNames(names));
         return true;
       }
       if (cmd === ".databases") {

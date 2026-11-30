@@ -1,0 +1,127 @@
+[
+  {
+    "name": "table pattern alpha",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TABLE beta(v); CREATE INDEX ix_beta ON beta(v);\n.indexes alpha\n",
+    "stdout": "ix_alpha\n"
+  },
+  {
+    "name": "table pattern alp%",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TABLE beta(v); CREATE INDEX ix_beta ON beta(v);\n.indexes alp%\n",
+    "stdout": "ix_alpha\n"
+  },
+  {
+    "name": "table pattern a_ph_",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TABLE beta(v); CREATE INDEX ix_beta ON beta(v);\n.indexes a_ph_\n",
+    "stdout": "ix_alpha\n"
+  },
+  {
+    "name": "table pattern ALP%",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TABLE beta(v); CREATE INDEX ix_beta ON beta(v);\n.indexes ALP%\n",
+    "stdout": "ix_alpha\n"
+  },
+  {
+    "name": "nonmatching pattern alp",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TABLE beta(v); CREATE INDEX ix_beta ON beta(v);\n.indexes alp\n",
+    "stdout": ""
+  },
+  {
+    "name": "nonmatching pattern temp.%",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TABLE beta(v); CREATE INDEX ix_beta ON beta(v);\n.indexes temp.%\n",
+    "stdout": ""
+  },
+  {
+    "name": "nonmatching pattern main.%",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TABLE beta(v); CREATE INDEX ix_beta ON beta(v);\n.indexes main.%\n",
+    "stdout": ""
+  },
+  {
+    "name": "nonmatching pattern ix_alpha",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TABLE beta(v); CREATE INDEX ix_beta ON beta(v);\n.indexes ix_alpha\n",
+    "stdout": ""
+  },
+  {
+    "name": "nonmatching pattern ix_*",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TABLE beta(v); CREATE INDEX ix_beta ON beta(v);\n.indexes ix_*\n",
+    "stdout": ""
+  },
+  {
+    "name": "temporary exact table",
+    "sql": "CREATE TEMP TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v);\n.indexes alpha\n",
+    "stdout": "temp.ix_alpha\n"
+  },
+  {
+    "name": "temporary LIKE table",
+    "sql": "CREATE TEMP TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v);\n.indexes alp%\n",
+    "stdout": "temp.ix_alpha\n"
+  },
+  {
+    "name": "temporary prefix is not table name",
+    "sql": "CREATE TEMP TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v);\n.indexes temp.%\n",
+    "stdout": ""
+  },
+  {
+    "name": "main and temp index collisions",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v);\nCREATE TEMP TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v);\n.indexes alp%\n",
+    "stdout": "ix_alpha       temp.ix_alpha\n"
+  },
+  {
+    "name": "identical display names",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX \"temp.ix_alpha\" ON alpha(v);\nCREATE TEMP TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v);\n.indexes alpha\n",
+    "stdout": "temp.ix_alpha  temp.ix_alpha\n"
+  },
+  {
+    "name": "unfiltered sorted layout",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TABLE beta(v); CREATE INDEX ix_beta ON beta(v);\n.indexes\n",
+    "stdout": "ix_alpha  ix_beta \n"
+  },
+  {
+    "name": "indices alias",
+    "sql": "CREATE TEMP TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v);\n.indices alp%\n",
+    "stdout": "temp.ix_alpha\n"
+  },
+  {
+    "name": "quoted table pattern",
+    "sql": "CREATE TEMP TABLE \"two words\"(v); CREATE INDEX ix ON \"two words\"(v);\n.indexes \"two %\"\n",
+    "stdout": "temp.ix\n"
+  },
+  {
+    "name": "literal dotted table",
+    "sql": "CREATE TABLE \"temp.alpha\"(v); CREATE INDEX ix ON \"temp.alpha\"(v);\nCREATE TEMP TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v);\n.indexes temp.%\n",
+    "stdout": "ix\n"
+  },
+  {
+    "name": "rollback restores both catalogs",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v);\nCREATE TEMP TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v);\nBEGIN; CREATE INDEX second ON alpha(v); ROLLBACK;\n.indexes alpha\n",
+    "stdout": "ix_alpha       temp.ix_alpha\n"
+  },
+  {
+    "name": "dropping temporary index preserves main",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TEMP TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v);\nDROP INDEX ix_alpha;\n.indexes alpha\n",
+    "stdout": "ix_alpha\n"
+  },
+  {
+    "name": "dropping main index preserves temporary",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TEMP TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v);\nDROP INDEX main.ix_alpha;\n.indexes alpha\n",
+    "stdout": "temp.ix_alpha\n"
+  },
+  {
+    "name": "dropping temporary table preserves main",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TEMP TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v);\nDROP TABLE alpha;\n.indexes alpha\n",
+    "stdout": "ix_alpha\n"
+  },
+  {
+    "name": "create main index after temporary collision",
+    "sql": "CREATE TEMP TABLE alpha(v); CREATE INDEX ix_alpha ON alpha(v); CREATE TABLE alpha(v); CREATE INDEX main.ix_alpha ON alpha(v);\n.indexes alpha\n",
+    "stdout": "ix_alpha       temp.ix_alpha\n"
+  },
+  {
+    "name": "multirow columns",
+    "sql": "CREATE TABLE alpha(v); CREATE INDEX a_very_long_index_name ON alpha(v); CREATE INDEX b_very_long_index_name ON alpha(v); CREATE INDEX c_very_long_index_name ON alpha(v); CREATE INDEX d_very_long_index_name ON alpha(v);\n.indexes alp%\n",
+    "stdout": "a_very_long_index_name  c_very_long_index_name\nb_very_long_index_name  d_very_long_index_name\n"
+  },
+  {
+    "name": "literal dotted owner with temporary shadow",
+    "sql": "CREATE TEMP TABLE alpha(v); CREATE INDEX ix_temp ON alpha(v); CREATE TABLE \"temp.alpha\"(v); CREATE INDEX ix_main ON \"temp.alpha\"(v);\n.indexes temp.%\n.indexes alpha\n",
+    "stdout": "ix_main\ntemp.ix_temp\n"
+  }
+]

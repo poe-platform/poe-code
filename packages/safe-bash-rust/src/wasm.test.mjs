@@ -1,5 +1,6 @@
 import "./yq-inherited-properties.wasm.test.mjs";
 import "./sqlite-tables.wasm.test.mjs";
+import "./sqlite-indexes.wasm.test.mjs";
 import "./sqlite-stdin-error.wasm.test.mjs";
 import "./yq-to-json.wasm.test.mjs";
 import "./sqlite-temporary-views.wasm.test.mjs";

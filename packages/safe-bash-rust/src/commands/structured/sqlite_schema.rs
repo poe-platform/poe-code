@@ -220,7 +220,7 @@ pub(super) fn render(
             entries.push((
                 name.starts_with(SQL_TEMP_PREFIX),
                 "index",
-                index.clone(),
+                if name.starts_with(SQL_TEMP_PREFIX) { format!("{SQL_TEMP_PREFIX}{index}") } else { index.clone() },
                 name.clone(),
                 sql.clone(),
             ));

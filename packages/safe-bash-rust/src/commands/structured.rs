@@ -23077,6 +23077,28 @@ fn deserialize_sql_db(
     Ok(())
 }
 
+fn format_sql_catalog_names(mut names: Vec<String>) -> String {
+    names.sort();
+    if names.is_empty() {
+        return String::new();
+    }
+    let max_len = names.iter().map(|s| s.len()).max().unwrap_or(1);
+    let n_col = (79 / (max_len + 2)).max(1);
+    let n_row = names.len().div_ceil(n_col);
+    let mut rows_out = Vec::new();
+    for r in 0..n_row {
+        let mut cells = Vec::new();
+        for c in 0..n_col {
+            let idx = c * n_row + r;
+            if let Some(nm) = names.get(idx) {
+                cells.push(format!("{nm:<max_len$}"));
+            }
+        }
+        rows_out.push(cells.join("  "));
+    }
+    format!("{}\n", rows_out.join("\n"))
+}
+
 // A NUL cannot occur in a SQL identifier, keeping temporary storage keys distinct
 // from permanent names (including quoted names containing a dot).
 const SQL_TEMP_PREFIX: &str = "\0temp.";
@@ -24264,7 +24286,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 .trim_matches('\'')
                 .trim_matches('"')
                 .to_ascii_lowercase();
-            let mut names: Vec<String> = tables
+            let names: Vec<String> = tables
                 .tables
                 .keys()
                 .chain(views.keys())
@@ -24284,37 +24306,27 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     })
                 })
                 .collect();
-            names.sort();
-            if !names.is_empty() {
-                let max_len = names.iter().map(|s| s.len()).max().unwrap_or(1);
-                let n_col = (79 / (max_len + 2)).max(1);
-                let n_row = names.len().div_ceil(n_col);
-                let mut rows_out = Vec::new();
-                for r in 0..n_row {
-                    let mut cells = Vec::new();
-                    for c in 0..n_col {
-                        let idx = c * n_row + r;
-                        if let Some(nm) = names.get(idx) {
-                            cells.push(format!("{nm:<max_len$}"));
-                        }
-                    }
-                    rows_out.push(cells.join("  "));
-                }
-                emit_chunk(
-                    format!("{}\n", rows_out.join("\n")),
-                    &output_path,
-                    &mut out,
-                );
-            }
+            emit_chunk(format_sql_catalog_names(names), &output_path, &mut out);
             continue;
         }
-        if stmt.starts_with(".indexes") {
-            let chunk = if indexes.is_empty() {
-                String::new()
-            } else {
-                format!("{}\n", indexes.join(" "))
-            };
-            emit_chunk(chunk, &output_path, &mut out);
+        if matches!(dot_command, Some(".indexes" | ".indices")) {
+            let pattern = dot_parts.as_ref().and_then(|parts| parts.get(1));
+            let mut names = Vec::new();
+            for (table_name, table) in &tables.tables {
+                let bare = table_name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(table_name);
+                if pattern.is_some_and(|pattern| !sql_like_match(bare, pattern, None)) {
+                    continue;
+                }
+                for (name, sql) in &table.index_sql {
+                    if sql.is_empty() { continue; }
+                    names.push(if table_name.starts_with(SQL_TEMP_PREFIX) {
+                        format!("temp.{name}")
+                    } else {
+                        name.clone()
+                    });
+                }
+            }
+            emit_chunk(format_sql_catalog_names(names), &output_path, &mut out);
             continue;
         }
         if dot_command == Some(".import") {
@@ -24812,12 +24824,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 continue 'statements;
             }
             if let Some(table) = tables.tables.remove(&name) {
-                indexes.retain(|index| !table.index_sql.contains_key(index));
+                let owns_index = |index: &str| {
+                    index.starts_with(SQL_TEMP_PREFIX) == name.starts_with(SQL_TEMP_PREFIX)
+                        && table.index_sql.contains_key(index.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(index))
+                };
+                indexes.retain(|index| !owns_index(index));
                 tables
                     .schema_order
                     .retain(|(kind, object)| match kind.as_str() {
                         "table" => object != &name,
-                        "index" => !table.index_sql.contains_key(object),
+                        "index" => !owns_index(object),
                         "trigger" => remaining_triggers
                             .iter()
                             .any(|trigger| &trigger.name == object),
@@ -24851,20 +24867,27 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             continue;
         }
         if upper.starts_with("DROP INDEX ") {
-            let idx_name = stmt
-                .split_whitespace()
-                .last()
-                .unwrap_or("")
-                .trim_matches('"');
-            indexes.retain(|i| !i.eq_ignore_ascii_case(idx_name));
-            tables
-                .schema_order
-                .retain(|(kind, object)| kind != "index" || !object.eq_ignore_ascii_case(idx_name));
-            for tbl in tables.tables.values_mut() {
-                tbl.index_sql
-                    .retain(|n, _| !n.eq_ignore_ascii_case(idx_name));
-                tbl.unique_indexes
-                    .retain(|(n, _, _)| !n.eq_ignore_ascii_case(idx_name));
+            let rest = stmt["DROP INDEX ".len()..].trim();
+            let rest = if rest.to_ascii_uppercase().starts_with("IF EXISTS ") {
+                rest["IF EXISTS ".len()..].trim()
+            } else { rest };
+            let Some((mut name, rest)) = sql_identifier(rest) else { continue; };
+            let schema = if let Some(rest) = rest.strip_prefix('.') {
+                let schema = name;
+                name = sql_identifier(rest).map(|(name, _)| name).unwrap_or_default();
+                Some(schema)
+            } else { None };
+            let temporary = schema.as_ref().map_or_else(
+                || indexes.iter().any(|index| index.eq_ignore_ascii_case(&format!("{SQL_TEMP_PREFIX}{name}"))),
+                |schema| schema.eq_ignore_ascii_case("temp"),
+            );
+            let key = if temporary { format!("{SQL_TEMP_PREFIX}{name}") } else { name.clone() };
+            indexes.retain(|index| !index.eq_ignore_ascii_case(&key));
+            tables.schema_order.retain(|(kind, object)| kind != "index" || !object.eq_ignore_ascii_case(&key));
+            for (table_name, table) in &mut tables.tables {
+                if table_name.starts_with(SQL_TEMP_PREFIX) != temporary { continue; }
+                table.index_sql.retain(|index, _| !index.eq_ignore_ascii_case(&name));
+                table.unique_indexes.retain(|(index, _, _)| !index.eq_ignore_ascii_case(&name));
             }
             continue;
         }
@@ -24877,15 +24900,32 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 let idx_name = sql_identifier(&declaration["CREATE INDEX ".len()..])
                     .map(|(name, _)| name)
                     .unwrap_or_default();
+                let header = norm[norm_up.find("INDEX ").unwrap() + "INDEX ".len()..on_p].trim();
+                let header = if header.to_ascii_uppercase().starts_with("IF NOT EXISTS ") {
+                    header["IF NOT EXISTS ".len()..].trim()
+                } else { header };
+                let schema = sql_identifier(header).and_then(|(name, rest)| rest.starts_with('.').then_some(name));
                 let after_on = norm[on_p + 4..].trim();
                 if !idx_name.is_empty()
-                    && !indexes.contains(&idx_name)
                     && let Some((owner, rest)) = sql_identifier(after_on)
                     && rest.starts_with('(')
                     && let Some(close) = find_matching_paren(rest)
                 {
                     let open = after_on.len() - rest.len();
-                    let tname = resolve_sql_table_name(&tables, &owner).to_owned();
+                    let temporary = format!("{SQL_TEMP_PREFIX}{owner}");
+                    let tname = tables.tables.keys().find(|name| {
+                        schema.as_ref().is_none_or(|schema| schema.eq_ignore_ascii_case("temp"))
+                            && name.eq_ignore_ascii_case(&temporary)
+                    }).or_else(|| tables.tables.keys().find(|name| {
+                        schema.as_ref().is_none_or(|schema| schema.eq_ignore_ascii_case("main"))
+                            && name.eq_ignore_ascii_case(&owner)
+                    })).cloned().unwrap_or(owner.clone());
+                    if tables.tables.iter().any(|(name, table)| {
+                        name.starts_with(SQL_TEMP_PREFIX) == tname.starts_with(SQL_TEMP_PREFIX)
+                            && table.index_sql.keys().any(|name| name.eq_ignore_ascii_case(&idx_name))
+                    }) {
+                        continue;
+                    }
                     if owner.eq_ignore_ascii_case("sqlite_parameters") {
                         errors.push_str("Error: table sqlite_parameters may not be indexed\n");
                         if bail || positional.len() >= 2 {
@@ -24930,8 +24970,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             }
                         }
                     }
-                    tables.schema_order.push(("index".into(), idx_name.clone()));
-                    indexes.push(idx_name.clone());
+                    let key = if tname.starts_with(SQL_TEMP_PREFIX) { format!("{SQL_TEMP_PREFIX}{idx_name}") } else { idx_name.clone() };
+                    tables.schema_order.push(("index".into(), key.clone()));
+                    indexes.push(key);
                     if let Some(table) = tables.tables.get_mut(&tname) {
                         table.index_sql.insert(
                             idx_name.clone(),

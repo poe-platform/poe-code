@@ -2005,24 +2005,20 @@ fn evaluate(
         }
         return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
-    if let Some(jq_parser::Binary::Pair(left, op, right)) = jq_parser::binary(expression, true)
-        && matches!(
-            op,
-            "+" | "-"
-                | "*"
-                | "/"
-                | "%"
-                | "=="
-                | "!="
-                | "<"
-                | "<="
-                | ">"
-                | ">="
-                | "and"
-                | "or"
-                | "//"
-        )
-    {
+    if let Some((left, op, right)) = match jq_parser::binary(expression, true) {
+        Some(jq_parser::Binary::Pair(left, op, right)) => Some((left, op, right)),
+        Some(jq_parser::Binary::LiteralChain { left, suffix })
+            if inputs.len() > 1 && inputs.iter().all(|candidate| candidate.root) =>
+        {
+            // Each literal yields once per root. Keep yq's right-associative
+            // cross products instead of folding the single-byte arithmetic ops.
+            Some((left, &suffix[..1], &suffix[1..]))
+        }
+        _ => None,
+    } && matches!(
+        op,
+        "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "and" | "or" | "//"
+    ) {
         let width = if inputs.iter().all(|candidate| candidate.root) {
             inputs.len().max(1)
         } else {

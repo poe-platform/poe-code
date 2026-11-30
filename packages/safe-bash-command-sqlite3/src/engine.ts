@@ -1786,6 +1786,7 @@ function parseJsonPathSegments(path: string): JsonPathSegment[] {
 }
 
 function resolveJsonPathSegment(cur: unknown, segment: JsonPathSegment, path: string): string | number | undefined {
+  if (cur === undefined) return undefined;
   // SQLite only validates an array subscript after reaching an array.
   if (typeof segment === "object" && "invalid" in segment) {
     if (segment.invalid === "array" && !Array.isArray(cur)) return undefined;
@@ -9289,7 +9290,7 @@ export class SqliteDatabase {
           if (args.length > 1 && a1 === null) return null;
           const target =
             a1 !== null && a1 !== undefined ? extractByJsonPath(parsed, toSqlString(a1)) : parsed;
-          return Array.isArray(target) ? target.length : 0;
+          return target === undefined ? null : Array.isArray(target) ? target.length : 0;
         } catch (error) {
           if (error instanceof SyntaxError) {
             throw new Error("stepping, malformed JSON");

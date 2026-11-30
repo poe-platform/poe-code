@@ -38,18 +38,9 @@ pub(super) fn table(
                 .map(|arg| eval_sql_row_expr(arg, &left.columns, &left.metadata, row, tables))
                 .transpose()?
                 .unwrap_or_else(|| SQL_NULL.to_string());
-            if document == SQL_NULL {
+            let Some(document) = sqlite_json::document(&document)? else {
                 continue;
-            }
-            let document = sqlite_json::parse(sql_value_text(&document))
-                .and_then(|mut values| {
-                    if values.len() == 1 {
-                        Ok(values.pop().unwrap())
-                    } else {
-                        Err("expected single JSON value".into())
-                    }
-                })
-                .map_err(|_| "Error: stepping, malformed JSON\n".to_string())?;
+            };
             let root = args
                 .get(1)
                 .map(|arg| eval_sql_row_expr(arg, &left.columns, &left.metadata, row, tables))
@@ -58,7 +49,7 @@ pub(super) fn table(
             if root == SQL_NULL {
                 continue;
             }
-            let Some(segments) = parse_sql_json_path(sql_value_text(&root), &document) else {
+            let Some(segments) = parse_sql_json_path(&root, &document, false)? else {
                 continue;
             };
             let Some(target) = get_sql_json_path(&document, &segments) else {

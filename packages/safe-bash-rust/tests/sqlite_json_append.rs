@@ -7,7 +7,7 @@ fn sqlite_json_set_appends_to_arrays() {
         ("SELECT json_set('[1,2]','$[#]',3);", "[1,2,3]\n"),
         ("SELECT json_set('[]','$[#]',3);", "[3]\n"),
         ("SELECT json_set('null','$[#]',3);", "null\n"),
-        ("SELECT json_set('{}','$.items[#]',3);", "{}\n"),
+        ("SELECT json_set('{}','$.items[#]',3);", "{\"items\":[3]}\n"),
         ("SELECT json_set('[1]','$[#].a',2);", "[1,{\"a\":2}]\n"),
         ("SELECT json_extract('[1,2]','$[#]');", "\n"),
         ("SELECT json_remove('[1,2]','$[#]');", "[1,2]\n"),

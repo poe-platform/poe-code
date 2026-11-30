@@ -31179,64 +31179,108 @@ fn eval_sql_printf(fmt: &str, args: &[String]) -> String {
     out
 }
 
-fn parse_sql_json_path(path_s: &str, document: &JVal) -> Option<Vec<JVal>> {
+fn parse_sql_json_path(
+    path: &str,
+    document: &JVal,
+    create: bool,
+) -> Result<Option<Vec<JVal>>, String> {
+    if path == SQL_NULL {
+        return Ok(None);
+    }
+    let path = sql_value_text(path);
+    let invalid = || format!("Error: stepping, bad JSON path: '{path}'\n");
+    if !path.starts_with('$') {
+        return Err(invalid());
+    }
     let mut segs = Vec::new();
-    let path = path_s.trim();
     let bytes = path.as_bytes();
-    let mut offset = usize::from(path.starts_with('$'));
+    let mut offset = 1;
+    let mut current = Some(document);
     while offset < bytes.len() {
+        if current.is_none() && !create {
+            return Ok(None);
+        }
         match bytes[offset] {
-            b'.' => offset += 1,
-            b'"' => {
-                let start = offset;
+            b'.' => {
                 offset += 1;
-                while offset < bytes.len() && bytes[offset] != b'"' {
-                    offset += if bytes[offset] == b'\\' { 2 } else { 1 };
-                }
-                if offset >= bytes.len() {
-                    return None;
-                }
-                let label = &path[start..=offset];
-                let key = match parse_single_json_strict(label) {
-                    Ok(JVal::Str(key)) => key,
-                    _ => path[start + 1..offset].to_string(),
+                let key = if bytes.get(offset) == Some(&b'"') {
+                    let start = offset;
+                    offset += 1;
+                    while offset < bytes.len() && bytes[offset] != b'"' {
+                        offset += if bytes[offset] == b'\\' { 2 } else { 1 };
+                    }
+                    if offset >= bytes.len() {
+                        return Err(invalid());
+                    }
+                    let label = &path[start..=offset];
+                    let key = match parse_single_json_strict(label) {
+                        Ok(JVal::Str(key)) => key,
+                        _ => path[start + 1..offset].to_string(),
+                    };
+                    offset += 1;
+                    key
+                } else {
+                    let start = offset;
+                    while offset < bytes.len() && !matches!(bytes[offset], b'.' | b'[') {
+                        offset += 1;
+                    }
+                    if start == offset {
+                        return Err(invalid());
+                    }
+                    path[start..offset].to_string()
                 };
-                segs.push(JVal::Str(key));
-                offset += 1;
-                if offset < bytes.len() && !matches!(bytes[offset], b'.' | b'[') {
-                    return None;
+                if current.is_some_and(|value| !matches!(value, JVal::Object(_))) {
+                    return Ok(None);
                 }
+                segs.push(JVal::Str(key));
             }
             b'[' => {
-                let close = offset + path[offset..].find(']')?;
-                let subscript = &path[offset + 1..close];
-                if let Some(from_end) = subscript.strip_prefix('#') {
-                    let JVal::Array(items) = get_jq_jval_path(document, &segs) else {
-                        return None;
-                    };
-                    let index = if from_end.is_empty() {
-                        items.len()
-                    } else {
-                        items
-                            .len()
-                            .checked_sub(from_end.strip_prefix('-')?.parse().ok()?)?
-                    };
-                    segs.push(JVal::Number(index as f64, None));
-                } else {
-                    segs.push(JVal::Number(subscript.parse().ok()?, None));
+                if current.is_some_and(|value| !matches!(value, JVal::Array(_))) {
+                    return Ok(None);
                 }
+                let close = offset + path[offset..].find(']').ok_or_else(invalid)?;
+                let subscript = &path[offset + 1..close];
+                let digits = subscript.strip_prefix("#-").unwrap_or(subscript);
+                let index = if subscript == "#" {
+                    match current {
+                        Some(JVal::Array(items)) => items.len(),
+                        _ => 0,
+                    }
+                } else {
+                    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+                        return Err(invalid());
+                    }
+                    let Ok(index) = digits.parse::<usize>() else {
+                        return Ok(None);
+                    };
+                    if subscript.starts_with("#-") {
+                        let length = match current {
+                            Some(JVal::Array(items)) => items.len(),
+                            _ => 0,
+                        };
+                        let Some(index) = length.checked_sub(index) else {
+                            return Ok(None);
+                        };
+                        index
+                    } else {
+                        index
+                    }
+                };
+                let length = match current {
+                    Some(JVal::Array(items)) => items.len(),
+                    _ => 0,
+                };
+                if index > length {
+                    return Ok(None);
+                }
+                segs.push(JVal::Number(index as f64, None));
                 offset = close + 1;
             }
-            _ => {
-                let start = offset;
-                while offset < bytes.len() && !matches!(bytes[offset], b'.' | b'[') {
-                    offset += 1;
-                }
-                segs.push(JVal::Str(path[start..offset].to_string()));
-            }
+            _ => return Err(invalid()),
         }
+        current = current.and_then(|value| get_sql_json_path(value, &segs[segs.len() - 1..]));
     }
-    Some(segs)
+    Ok(Some(segs))
 }
 
 fn get_sql_json_path<'a>(value: &'a JVal, segments: &[JVal]) -> Option<&'a JVal> {
@@ -31271,9 +31315,7 @@ fn eval_sql_json_extract(
         return Ok(JVal::Null);
     };
     let doc = eval_sql_row_expr(doc_arg, cols, metadata, row, tables)?;
-    let Some(value) = sqlite_json::parse(&doc)
-        .ok()
-        .and_then(|mut values| values.pop())
+    let Some(value) = sqlite_json::document(&doc)?
     else {
         return Ok(JVal::Null);
     };
@@ -31281,7 +31323,7 @@ fn eval_sql_json_extract(
     for path in &args[1..] {
         let path = eval_sql_row_expr(path, cols, metadata, row, tables)?;
         values.push(
-            parse_sql_json_path(&path, &value)
+            parse_sql_json_path(&path, &value, false)?
                 .map(|segs| get_jq_jval_path(&value, &segs))
                 .unwrap_or(JVal::Null),
         );
@@ -32089,20 +32131,20 @@ fn eval_sql_row_value(
                 .map(|a| eval_sql_row_expr(a, cols, metadata, row, tables))
                 .transpose()?
                 .unwrap_or_else(|| "$".to_string());
-            if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
-                && let Some(jval) = parsed.pop()
-            {
-                let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
+            if let Some(jval) = sqlite_json::document(&doc_s)? {
+                let Some(segs) = parse_sql_json_path(&path_s, &jval, false)? else {
                     return Ok(SQL_NULL.to_string());
                 };
-                let found = get_jq_jval_path(&jval, &segs);
+                let Some(found) = get_sql_json_path(&jval, &segs) else {
+                    return Ok(SQL_NULL.to_string());
+                };
                 return Ok(match found {
                     JVal::Array(items) => items.len().to_string(),
                     _ => "0".to_string(),
                 });
             }
         }
-        return Ok("0".to_string());
+        return Ok(SQL_NULL.to_string());
     }
     if upper.starts_with("ABS(") && s.ends_with(')') {
         let v = eval_sql_row_value(&s[4..s.len() - 1], cols, metadata, row, tables)?;
@@ -32671,15 +32713,13 @@ fn eval_sql_row_value(
         let args = split_top_level_comma(&s[10..s.len() - 1]);
         if let Some(doc_arg) = args.first() {
             let doc_s = eval_sql_row_expr(doc_arg, cols, metadata, row, tables)?;
-            if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
-                && let Some(jval) = parsed.pop()
-            {
+            if let Some(jval) = sqlite_json::document(&doc_s)? {
                 let path_s = args
                     .get(1)
                     .map(|a| eval_sql_row_expr(a, cols, metadata, row, tables))
                     .transpose()?
                     .unwrap_or_else(|| "$".to_string());
-                let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
+                let Some(segs) = parse_sql_json_path(&path_s, &jval, false)? else {
                     return Ok(SQL_NULL.to_string());
                 };
                 let Some(found) = get_sql_json_path(&jval, &segs) else {
@@ -32724,14 +32764,14 @@ fn eval_sql_row_value(
         let args = split_top_level_comma(&s[open_p + 1..s.len() - 1]);
         if let Some(doc_arg) = args.first() {
             let doc_s = eval_sql_row_expr(doc_arg, cols, metadata, row, tables)?;
-            if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
-                && let Some(mut jval) = parsed.pop()
-            {
+            if let Some(mut jval) = sqlite_json::document(&doc_s)? {
                 let mut ai = 1usize;
                 while ai + 1 < args.len() {
                     let path_s = eval_sql_row_expr(args[ai], cols, metadata, row, tables)?;
                     let val_s = eval_sql_row_expr(args[ai + 1], cols, metadata, row, tables)?;
-                    let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
+                    let Some(segs) =
+                        parse_sql_json_path(&path_s, &jval, !upper.starts_with("JSON_REPLACE("))?
+                    else {
                         ai += 2;
                         continue;
                     };
@@ -32764,9 +32804,7 @@ fn eval_sql_row_value(
         let args = split_top_level_comma(&s[12..s.len() - 1]);
         if let Some(doc_arg) = args.first() {
             let doc_s = eval_sql_row_expr(doc_arg, cols, metadata, row, tables)?;
-            if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
-                && let Some(mut jval) = parsed.pop()
-            {
+            if let Some(mut jval) = sqlite_json::document(&doc_s)? {
                 let paths = args[1..].iter()
                     .map(|arg| eval_sql_row_expr(arg, cols, metadata, row, tables))
                     .collect::<Result<Vec<_>, _>>()?;
@@ -32774,7 +32812,7 @@ fn eval_sql_row_value(
                     if path_s == SQL_NULL || path_s == "$" {
                         return Ok(SQL_NULL.to_string());
                     }
-                    let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
+                    let Some(segs) = parse_sql_json_path(&path_s, &jval, false)? else {
                         continue;
                     };
                     delete_jq_jval_path(&mut jval, &segs);
@@ -32802,10 +32840,19 @@ fn eval_sql_row_value(
     if let Some((lhs, rhs)) = s.split_once("->>") {
         let doc_s = eval_sql_row_expr(lhs, cols, metadata, row, tables)?;
         let path_s = eval_sql_row_expr(rhs, cols, metadata, row, tables)?;
-        if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
-            && let Some(jval) = parsed.pop()
-        {
-            let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
+        let path_s = if path_s == SQL_NULL || path_s.starts_with('$') {
+            path_s
+        } else if let Ok(index) = path_s.parse::<i64>() {
+            if index < 0 {
+                format!("$[#-{}]", index.unsigned_abs())
+            } else {
+                format!("$[{index}]")
+            }
+        } else {
+            format!("$.{path_s}")
+        };
+        if let Some(jval) = sqlite_json::document(&doc_s)? {
+            let Some(segs) = parse_sql_json_path(&path_s, &jval, false)? else {
                 return Ok(SQL_NULL.to_string());
             };
             let found = get_jq_jval_path(&jval, &segs);
@@ -32821,10 +32868,19 @@ fn eval_sql_row_value(
     if let Some((lhs, rhs)) = s.split_once("->") {
         let doc_s = eval_sql_row_expr(lhs, cols, metadata, row, tables)?;
         let path_s = eval_sql_row_expr(rhs, cols, metadata, row, tables)?;
-        if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
-            && let Some(jval) = parsed.pop()
-        {
-            let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
+        let path_s = if path_s == SQL_NULL || path_s.starts_with('$') {
+            path_s
+        } else if let Ok(index) = path_s.parse::<i64>() {
+            if index < 0 {
+                format!("$[#-{}]", index.unsigned_abs())
+            } else {
+                format!("$[{index}]")
+            }
+        } else {
+            format!("$.{path_s}")
+        };
+        if let Some(jval) = sqlite_json::document(&doc_s)? {
+            let Some(segs) = parse_sql_json_path(&path_s, &jval, false)? else {
                 return Ok(SQL_NULL.to_string());
             };
             let found = get_jq_jval_path(&jval, &segs);
@@ -33177,10 +33233,8 @@ fn eval_sql_group_expr(
                 .map(|a| eval_sql_group_expr(a, cols, metadata, grp, tables, source_row))
                 .transpose()?
                 .unwrap_or_else(|| "$".to_string());
-            if let Ok(mut parsed) = sqlite_json::parse(sql_value_text(&doc_s))
-                && let Some(jval) = parsed.pop()
-            {
-                let Some(segs) = parse_sql_json_path(sql_value_text(&path_s), &jval) else {
+            if let Some(jval) = sqlite_json::document(&doc_s)? {
+                let Some(segs) = parse_sql_json_path(&path_s, &jval, false)? else {
                     return Ok(SQL_NULL.to_string());
                 };
                 let Some(found) = get_sql_json_path(&jval, &segs) else {

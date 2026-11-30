@@ -186,7 +186,12 @@ pub(super) fn report_constraint(errors: &mut String, error: &str, line: Option<u
         ]
         .iter()
         .any(|prefix| message.starts_with(prefix));
-    if let Some(line) = line.filter(|_| constraint) {
+    if let Some(line) =
+        line.filter(|_| message.starts_with("bad JSON path:") || message == "malformed JSON")
+    {
+        errors.push_str(&format!("Runtime error near line {line}: {message}\n"));
+        true
+    } else if let Some(line) = line.filter(|_| constraint) {
         let message = message.strip_suffix(" (19)").unwrap_or(message);
         errors.push_str(&format!("Runtime error near line {line}: {message} (19)\n"));
         true

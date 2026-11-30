@@ -21,6 +21,18 @@ pub(super) fn parse(input: &str) -> Result<Vec<JVal>, String> {
     Ok(values)
 }
 
+pub(super) fn document(input: &str) -> Result<Option<JVal>, String> {
+    if input == SQL_NULL {
+        return Ok(None);
+    }
+    let mut values = parse(sql_value_text(input))
+        .map_err(|_| "Error: stepping, malformed JSON\n".to_string())?;
+    if values.len() != 1 {
+        return Err("Error: stepping, malformed JSON\n".to_string());
+    }
+    Ok(values.pop())
+}
+
 pub(super) fn number_type(value: &JVal) -> &'static str {
     match value {
         JVal::Number(_, Some(token)) if !token.text().contains(['.', 'e', 'E']) => "integer",

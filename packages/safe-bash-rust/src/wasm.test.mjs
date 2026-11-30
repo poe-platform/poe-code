@@ -115,6 +115,7 @@ import "./sqlite-json-tree.wasm.test.mjs";
 import "./sqlite-fsdir.wasm.test.mjs";
 import "./sqlite-wildcard.wasm.test.mjs";
 import "./sqlite-json-quoted-path.wasm.test.mjs";
+import "./sqlite-json-invalid-path.wasm.test.mjs";
 import "./sqlite-header-state.wasm.test.mjs";
 import "./sqlite-show-state.wasm.test.mjs";
 import "./sqlite-open.wasm.test.mjs";

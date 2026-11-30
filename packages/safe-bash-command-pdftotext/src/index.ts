@@ -1021,7 +1021,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             for (const block of extracted.blocks) {
                 if (++cooperativeWork % 64 === 0)
                     yield;
-                for (const line of block.lines) for (const run of htmlTextRuns(line)) {
+                for (const line of block.lines) for (const run of htmlTextRuns(line, annots)) {
                     if (++cooperativeWork % 64 === 0)
                         yield;
                     const [x0, y0, x1, y1] = run.bbox;
@@ -1048,9 +1048,6 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                         fontSpecIdByKey.set(specKey, specId);
                         fontSpecLines.push(`    <fontspec id="${specId}" size="${scaledSize}" family="${escapeHtmlXml(family)}" color="${color}"/>`);
                     }
-                    const matchingLink = annots.find(a => a.uri &&
-                        Math.min(x1, Math.max(a.rect[0], a.rect[2])) > Math.max(x0, Math.min(a.rect[0], a.rect[2])) &&
-                        Math.min(y1, Math.max(a.rect[1], a.rect[3])) > Math.max(y0, Math.min(a.rect[1], a.rect[3])));
                     let styledText = escapeHtmlXml(run.text);
                     const lowerFam = fullFamily.toLowerCase();
                     if (lowerFam.includes("italic") || lowerFam.includes("oblique")) {
@@ -1059,8 +1056,8 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                     if (lowerFam.includes("bold")) {
                         styledText = `<b>${styledText}</b>`;
                     }
-                    const innerXmlText = matchingLink?.uri
-                        ? `<a href="${escapeHtmlXml(matchingLink.uri)}">${styledText}</a>`
+                    const innerXmlText = run.uri
+                        ? `<a href="${escapeHtmlXml(run.uri)}">${styledText}</a>`
                         : styledText;
                     textLines.push(`    <text top="${top}" left="${left}" width="${w}" height="${h}" font="${specId}">${innerXmlText}</text>`);
                 }
@@ -1134,15 +1131,12 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                     yield;
                 for (const line of block.lines) {
                     let flowingText = "", previousSpace = false;
-                    for (const run of htmlTextRuns(line)) {
+                    for (const run of htmlTextRuns(line, annots)) {
                         if (++cooperativeWork % 64 === 0)
                             yield;
-                        const [x0, y0, x1, y1] = run.bbox;
+                        const [x0, , , y1] = run.bbox;
                         const top = Math.max(0, Math.round((height - y1) * zoom));
                         const left = Math.max(0, Math.round(x0 * zoom));
-                        const matchingLink = annots.find(a => a.uri &&
-                            Math.min(x1, Math.max(a.rect[0], a.rect[2])) > Math.max(x0, Math.min(a.rect[0], a.rect[2])) &&
-                            Math.min(y1, Math.max(a.rect[1], a.rect[3])) > Math.max(y0, Math.min(a.rect[1], a.rect[3])));
                         const rawFontName = run.fontName;
                         const cleanFontKey = rawFontName.startsWith("/") ? rawFontName.slice(1) : rawFontName;
                         const resDict = page.getResourcesDict();
@@ -1167,8 +1161,8 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                         if (lowerFont.includes("bold")) {
                             styledHtmlText = `<b>${styledHtmlText}</b>`;
                         }
-                        const innerText = matchingLink?.uri
-                            ? `<a href="${escapeHtmlXml(matchingLink.uri)}">${styledHtmlText}</a>`
+                        const innerText = run.uri
+                            ? `<a href="${escapeHtmlXml(run.uri)}">${styledHtmlText}</a>`
                             : styledHtmlText;
                         if (!parsed.singleDocument) flowingText += separator + innerText;
                         else {

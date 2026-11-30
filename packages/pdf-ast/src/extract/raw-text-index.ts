@@ -19,7 +19,7 @@ export interface PdfRawTextIndexOptions extends Pick<ExtractTextOptions, "discar
   readonly maxStorageBytes?: number;
   /** Page geometry for grouping a spanning title with the text below it. */
   readonly pageWidth?: number;
-  /** Retain font names, colours and style runs within each word for styled extraction. */
+  /** Retain font names, colours and glyph boundaries within each word for styled extraction. */
   readonly retainFontNames?:boolean;
   /** Fixed scratch: 81920 bytes for string inputs, 131072 when decoding stored
    * replacements, 327680 for geometric order, 409600 for logical column order (three caches and normalization). Caller-owned glyph strings are not included. */
@@ -30,7 +30,7 @@ export interface PdfRawTextIndexOptions extends Pick<ExtractTextOptions, "discar
   readonly signal?: AbortSignal;
 }
 export interface PdfStoredTextWord {
-  /** Style runs preserve word text without inserting spaces at font changes. */
+  /** Glyph fragments preserve word text and geometry without inserting spaces. */
   runs?(): AsyncGenerator<PdfStoredTextWord, void, void>;
   fontName?():AsyncGenerator<string,void,void>;
   readonly bbox: PdfRect;
@@ -201,14 +201,17 @@ export class PdfRawTextIndex {
           if (line.count) observe(" ");
         }
         if (this.options.retainFontNames) {
-          if (run && !await sameFont(glyph)) await flushRun();
-          if (!run) {
-            const fontPosition = this.allocate(0); let fontUnits = 0;
+          // HTML link boundaries can fall inside a same-font word. Keep each
+          // glyph's geometry, while sharing the font name with its predecessor.
+          const previousRun = run, reuseFont = await sameFont(glyph);
+          await flushRun();
+          const fontPosition = previousRun && reuseFont ? previousRun.fontPosition : this.allocate(0);
+          let fontUnits = previousRun && reuseFont ? previousRun.fontUnits : 0;
+          if (!reuseFont) {
             for await (const part of glyphFontName(glyph, this.signal)) { await this.appendText(part); fontUnits += part.length; }
-            run = { start: this.allocate(0), units: 0, bbox: [...glyph.bbox], fontSize: glyph.fontSize, fontPosition, fontUnits, color: {...glyph.color} };
-            if (!word.runCount) { word.fontPosition = fontPosition; word.fontUnits = fontUnits; }
           }
-          run.bbox = mergeBBox(run.bbox, glyph.bbox);
+          run = { start: this.allocate(0), units: 0, bbox: [...glyph.bbox], fontSize: glyph.fontSize, fontPosition, fontUnits, color: {...glyph.color} };
+          if (!word.runCount) { word.fontPosition = fontPosition; word.fontUnits = fontUnits; }
         }
         let lookahead = next;
         while (!part.done) {

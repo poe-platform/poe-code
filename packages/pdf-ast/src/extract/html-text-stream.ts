@@ -111,7 +111,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
     for (const char of `:${size}${color(word)}`) yield char.charCodeAt(0);
   }
   async function link(word: PdfStoredTextWord) {
-    const [x0, y0, x1, y1] = word.bbox;
+    const [x0, y0, x1, y1] = word.bbox, x = (x0 + x1) / 2, y = (y0 + y1) / 2;
     let uri: string | undefined;
     for await (const annotation of page.annotations()) {
       let rect = annotation.rect;
@@ -119,8 +119,8 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
         const [a, b, c, d, e, f] = options.textTransform, [x0, y0, x1, y1] = rect;
         rect = [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f];
       }
-      if (annotation.uri && Math.min(x1, Math.max(rect[0], rect[2])) > Math.max(x0, Math.min(rect[0], rect[2]))
-        && Math.min(y1, Math.max(rect[1], rect[3])) > Math.max(y0, Math.min(rect[1], rect[3]))) { uri = annotation.uri; break; }
+      if (annotation.uri && x >= Math.min(rect[0], rect[2]) && x < Math.max(rect[0], rect[2])
+        && y >= Math.min(rect[1], rect[3]) && y < Math.max(rect[1], rect[3])) { uri = annotation.uri; break; }
     }
     return uri;
   }
@@ -136,7 +136,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
   // Both cursors keep fixed state even for arbitrarily long mixed-style lines.
   async function* runs(line: PdfStoredTextLine) {
     const replay = fragments(line);
-    let group: { word: PdfStoredTextWord; identity: number; spaceBefore: boolean } | undefined, count = 0;
+    let group: { word: PdfStoredTextWord; identity: number; spaceBefore: boolean; uri: string | undefined } | undefined, count = 0;
     async function* text() {
       for (let i = 0; i < count; i++) {
         const next = await replay.next(); if (next.done) return;
@@ -148,10 +148,11 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
       for await (const fragment of fragments(line)) {
         const { word } = fragment, size = Math.max(1, Math.round(word.fontSize * zoom));
         const identity = (await names.intern(fontKey(word, size))).index;
-        if (group && (group.identity !== identity || group.word.fontSize !== word.fontSize)) {
+        const uri = await link(word);
+        if (group && (group.identity !== identity || group.word.fontSize !== word.fontSize || group.uri !== uri)) {
           yield { ...group, text }; group = undefined; count = 0;
         }
-        if (!group) group = { ...fragment, identity };
+        if (!group) group = { ...fragment, identity, uri };
         else group = { ...group, word: { ...group.word, bbox: mergeBBox(group.word.bbox, word.bbox) } };
         count++;
       }
@@ -183,7 +184,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
       signal?.throwIfAborted();
       let previousSpace = false;
       for await (const run of runs(line)) {
-        const { word } = run, uri = await link(word);
+        const { word, uri } = run;
         const [x0, y0, x1, y1] = word.bbox, top = xml && options.noRoundCoord ? ((height - y1) * zoom).toFixed(6) : Math.max(0, Math.round((height - y1) * zoom)), left = xml && options.noRoundCoord ? (x0 * zoom).toFixed(6) : Math.max(0, Math.round(x0 * zoom));
         let bold = false, italic = false, tail = "";
         for await (const part of family(word)) {

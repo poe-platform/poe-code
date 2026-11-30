@@ -18,3 +18,11 @@ https://raw.githubusercontent.com/exiftool/exiftool/3d7a0538324e9b04aa8930201b00
 Source project license: Artistic License or GPL (same terms as Perl). SHA-256:
 `ba7bd9a71eb2bb5a93ceaf851d4616d5df24f4cff752183045b679dd7ce65bce`.
 Used to verify TIFF camera metadata, byte order, ICC, resolution, and pixels through PNG conversion, and exact IPTC author, copyright and keyword retention in JPEG APP13.
+
+`custom-dir-exif-gps.tiff` is the EXIF/GPS custom-directory fixture from LibTIFF:
+https://raw.githubusercontent.com/ArtifexSoftware/ghostpdl/aa5e4d93b223eb4193e3d846a53cf0182aa8752e/tiff/test/images/custom_dir_EXIF_GPS.tiff
+
+Source license: [LibTIFF](LICENSE.libtiff.md). SHA-256:
+`70bbe67a6d1db0e562690505578ef798f61969b8c609c8886bd8545b4f9c1126`.
+Used to verify IFD/LONG EXIF and GPS pointers, exact ASCII properties, and metadata
+preservation through PNG conversion without changing pixels or resolution.

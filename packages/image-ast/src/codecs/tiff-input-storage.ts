@@ -1,3 +1,4 @@
+import {tiffExifSteps} from "./tiff-exif.js";
 import {tiffReversedBytes} from "./tiff-compression.js";
 import {normalizeTiffIptc} from "./iptc.js";
 import {tiffTextProperties,tiffPhotometricNames} from "./tiff-properties.js";
@@ -82,6 +83,16 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  let next=steps.next();
  while(!next.done)next=steps.next(await reader.at(next.value));
  const {offset:ifd,pages}=next.value,count=await number(ifd,countSize);
+ const exifSteps=tiffExifSteps(source.size,ifd,le,big);
+ let exifNext=exifSteps.next();
+ while(!exifNext.done){
+  const {position,length}=exifNext.value;
+  const bytes=await source.read(position,length,{signal});
+  signal.throwIfAborted();
+  if(!(bytes instanceof Uint8Array)||bytes.length!==length)throw new Error("Truncated TIFF EXIF metadata");
+  exifNext=exifSteps.next(bytes);
+ }
+ const exif=exifNext.value;
  let width=0,height=0,bits=8,compression=1,photometric=2,samples=1,rows=0,predictor=1,xRes=72,yRes=72,resUnit=2,tileWidth=0,tileHeight=0,orientation=1;
  let xPosition=0,yPosition=0;
  let hasResolution=false;
@@ -301,7 +312,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  const colorSamples=cmyk?4:photometric===0||photometric===1||palette?1:3;
  const hasAlpha=samples>colorSamples&&(extraSample===undefined||extraSample===1||extraSample===2);
  if(sampleFormat===3)properties["quantum:format"]="floating-point";
- const metadata:StoredRgbaImage={...(icc===undefined?{}:{icc}),...(iptc===undefined?{}:{iptc}),...(xPosition||yPosition?{virtualCanvas:{width,height,x:Math.round(xPosition*xRes),y:Math.round(yPosition*yRes)}}:{}),...(pages>1?{pages}:{}),properties,width,height,position:combined,format:"tiff",tiffCompression:compression,space:cmyk?"cmyk":!palette&&colorSamples===1?bits===16?"grey16":"b-w":bits===16?"rgb16":"srgb",channels:cmyk?hasAlpha?5:4:!palette&&colorSamples===1?hasAlpha?2:1:hasAlpha?4:3,depth:bits===16?"ushort":"uchar",bitsPerSample:bits,density:Math.max(1,Math.round(xRes*(resUnit===3?2.54:1))),...(hasResolution?{resolution:{x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}}:{}),hasAlpha,orientation};
+ const metadata:StoredRgbaImage={...(exif===undefined?{}:{exif}),...(icc===undefined?{}:{icc}),...(iptc===undefined?{}:{iptc}),...(xPosition||yPosition?{virtualCanvas:{width,height,x:Math.round(xPosition*xRes),y:Math.round(yPosition*yRes)}}:{}),...(pages>1?{pages}:{}),properties,width,height,position:combined,format:"tiff",tiffCompression:compression,space:cmyk?"cmyk":!palette&&colorSamples===1?bits===16?"grey16":"b-w":bits===16?"rgb16":"srgb",channels:cmyk?hasAlpha?5:4:!palette&&colorSamples===1?hasAlpha?2:1:hasAlpha?4:3,depth:bits===16?"ushort":"uchar",bitsPerSample:bits,density:Math.max(1,Math.round(xRes*(resUnit===3?2.54:1))),...(hasResolution?{resolution:{x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}}:{}),hasAlpha,orientation};
  const raster=new Raster(combined,total,storage,signal);
  const sampleBuffer=new Uint8Array(8),sampleView=new DataView(sampleBuffer.buffer);
  const readSample=async(at:number,high:boolean)=>{

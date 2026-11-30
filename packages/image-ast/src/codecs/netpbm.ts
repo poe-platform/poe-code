@@ -1,3 +1,4 @@
+import {tiffExifSteps} from "./tiff-exif.js";
 import {NetpbmAscii} from "./netpbm-ascii.js";
 import { bmpProfileRange } from "./bmp-profile.js";
 import { decodePngImage } from "./png.js";
@@ -633,6 +634,10 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
   while (!next.done) next = steps.next(bytes[next.value]);
   const {offset: ifdOffset, pages} = next.value;
   const big = view.getUint16(2, le) === 43;
+  const exifSteps = tiffExifSteps(bytes.length, ifdOffset, le, big);
+  let exifNext = exifSteps.next();
+  while (!exifNext.done) exifNext = exifSteps.next(bytes.subarray(exifNext.value.position, exifNext.value.position + exifNext.value.length));
+  const exif = exifNext.value;
   const numEntries = big ? readTiffUint64(view, ifdOffset, le) : view.getUint16(ifdOffset, le);
   let width = 0;
   let height = 0;
@@ -980,6 +985,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     data: rgba,
     ...(icc === undefined ? {} : { icc }),
     ...(iptc === undefined ? {} : { iptc }),
+    ...(exif === undefined ? {} : { exif }),
     ...(hueSamples ? { hueSamples } : {}),
     ...(photometric === 8 ? { magickColorspace: "CIELab" as const } : {}),
     ...(evaluateSamples ? { evaluateSamples } : {}),

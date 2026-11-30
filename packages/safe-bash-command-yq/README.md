@@ -34,6 +34,8 @@ await shell.dispose();
 
 The default factories support `-i`, `-n`, `-e`, `ea`, `-P`, `-c`, and `-I`. Both profiles
 accept attached format flags such as `-p=yaml`, `-p=toml`, and `-o=json`.
+TOML-to-JSON conversion preserves float spelling (such as `1e3`, `1.20`, and
+`-0.0`) and exact signed 64-bit integers, including nested arrays and tables.
 YAML uses at least two spaces for `-I0` and `-I1`; larger values set the
 indentation width, including nested collections and in-place or split-file output.
 Use `-c` to count sequence markers in YAML indentation, including anchored lists;

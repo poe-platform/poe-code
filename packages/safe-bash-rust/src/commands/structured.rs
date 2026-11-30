@@ -7418,8 +7418,9 @@ fn parse_toml_value(s: &str) -> Result<JVal, String> {
     if unsigned
         .split('_')
         .all(|part| !part.is_empty() && part.chars().all(|c| c.is_digit(radix)))
-        && let Ok(n) = i64::from_str_radix(&digits.replace('_', ""), radix)
     {
+        let n = i64::from_str_radix(&digits.replace('_', ""), radix)
+            .map_err(|_| "TOML integer out of range")?;
         return Ok(JVal::Number(n as f64, Some(std::sync::Arc::new(NumberText::Literal(n.to_string().into_boxed_str())))));
     }
     if !s.contains(['.', 'e', 'E'])
@@ -7427,8 +7428,22 @@ fn parse_toml_value(s: &str) -> Result<JVal, String> {
     {
         return Ok(value);
     }
-    if let Ok(n) = s.parse::<f64>() {
-        return Ok(JVal::Number(n, None));
+    if let Ok(n) = s.replace('_', "").parse::<f64>() {
+        if !n.is_finite() {
+            return Err("TOML float out of range".into());
+        }
+        // TOML separators require normalization; JSON-compatible source keeps
+        // its exponent spelling, trailing zeros, and float type through yq.
+        let normalized;
+        let source = if s.contains('_') {
+            normalized = if n.fract() == 0.0 { format!("{n:.1}") } else { n.to_string() };
+            normalized.as_str()
+        } else {
+            s
+        };
+        if let Some(value) = yq_sequence::number(source) {
+            return Ok(value);
+        }
     }
     Ok(JVal::Str(s.to_string()))
 }

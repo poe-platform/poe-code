@@ -375,7 +375,7 @@ class TomlParser {
     else if (unsigned.startsWith("0b")) base = 2;
     if (base !== 10) {
       if (start) this.#syntax();
-      let value = 0;
+      let value = 0n;
       let previousDigit = false;
       if (raw.length <= 2) this.#syntax();
       for (let index = 2; index < raw.length; index++) {
@@ -384,12 +384,13 @@ class TomlParser {
         else {
           const digit = this.#digit(character, base);
           if (digit < 0) this.#syntax();
-          if (value > Math.floor((Number.MAX_SAFE_INTEGER - digit) / base)) this.#schema("SCHEMA_UNSAFE_INTEGER");
-          value = value * base + digit; previousDigit = true;
+          value = value * BigInt(base) + BigInt(digit);
+          if (value > 9223372036854775807n) this.#schema("SCHEMA_UNSAFE_INTEGER");
+          previousDigit = true;
         }
         if (index % 256 === 0) { await this.work.charge(256); this.work.assertOpen(); }
       }
-      return value;
+      return new Decimal(value.toString(), 0, false, value.toString(), Number(value));
     }
     let clean = "";
     let integerDigits = 0;
@@ -414,7 +415,7 @@ class TomlParser {
       } else if (character === "." && state === "integer" && previousDigit) {
         state = "fraction"; previousDigit = false; clean += character;
       } else if ((character === "e" || character === "E") && state !== "exponent" && previousDigit) {
-        state = "exponent"; previousDigit = false; clean += "e";
+        state = "exponent"; previousDigit = false; clean += character;
         if (raw[index + 1] === "+" || raw[index + 1] === "-") { exponentNegative = raw[index + 1] === "-"; clean += raw[++index]; }
       } else this.#syntax();
       if ((index - start + 1) % 256 === 0) { await this.work.charge(256); this.work.assertOpen(); }
@@ -423,8 +424,11 @@ class TomlParser {
     const signed = (negative ? "-" : "") + clean;
     const value = Number(signed);
     if (!Number.isFinite(value)) this.#schema("SCHEMA_NONFINITE_NUMBER");
-    if (Number.isInteger(value) && !Number.isSafeInteger(value)) this.#schema("SCHEMA_UNSAFE_INTEGER");
-    if (state === "integer") return value;
+    if (state === "integer") {
+      const integer = BigInt(signed);
+      if (integer < -9223372036854775808n || integer > 9223372036854775807n) this.#schema("SCHEMA_UNSAFE_INTEGER");
+      return new Decimal(clean, 0, negative, integer.toString(), value);
+    }
     let exponent = (exponentNegative ? -exponentValue : exponentValue) - fractionDigits;
     if (exponent < -1_147_483_646 || exponent > 999_999_999) this.#schema("SCHEMA_DECIMAL_RANGE");
     let first = 0;
@@ -436,8 +440,21 @@ class TomlParser {
       last--; exponent++; if ((coefficient.length - last) % 256 === 0) { await this.work.charge(256); this.work.assertOpen(); }
     }
     const digits = coefficient.slice(first, last);
-    if (digits !== "0" && exponent >= 0 && (digits.length + exponent > 16 || !Number.isSafeInteger(Number(`${digits}e${exponent}`)))) this.#schema("SCHEMA_UNSAFE_INTEGER");
-    return new Decimal(digits, exponent, negative, signed, value);
+    // JSON-compatible float tokens retain their spelling. TOML-only signs and
+    // separators follow yq's floating-point normalization before JSON encoding.
+    let text = signed;
+    if (raw.startsWith("+") || raw.includes("_")) {
+      text = Object.is(value, -0) ? "-0" : String(value);
+      if (text.includes("e")) {
+        const [coefficient, exponent] = text.split("e");
+        const unsigned = coefficient!.startsWith("-") ? coefficient!.slice(1) : coefficient!;
+        const digits = unsigned.replace(".", "");
+        const point = (unsigned.includes(".") ? unsigned.indexOf(".") : unsigned.length) + Number(exponent);
+        text = (negative ? "-" : "") + (point <= 0 ? `0.${"0".repeat(-point)}${digits}` : point >= digits.length ? digits + "0".repeat(point - digits.length) : `${digits.slice(0, point)}.${digits.slice(point)}`);
+      }
+      if (!text.includes(".")) text += ".0";
+    }
+    return new Decimal(digits, exponent, negative, text, value);
   }
   async #date(raw: string): Promise<void> {
     const digits = (offset: number, length: number): number => {

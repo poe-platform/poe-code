@@ -1,6 +1,6 @@
 import { utf8ByteLength, utf8Encoder, encodeBase64, decodeBase64 } from "safe-bash-query-engine/bytes";
 import { parseXmlSteps, type XmlElement } from "@poe-code/safe-fs/core";
-import { decodeDocuments, type Candidate, type NativeDocument, type YamlModule } from "./nodes.js";
+import { decodeDocuments, inspectNode, type Candidate, type NativeDocument, type YamlModule } from "./nodes.js";
 import { encodeNative } from "./native-encoder.js";
 import { MikeError, type NativeWork } from "./native-work.js";
 import { parseTomlDocument } from "./toml.js";
@@ -117,7 +117,8 @@ async function xmlValue(element: XmlElement, work: NativeWork, depth = 0): Promi
 export async function decodeFormat(text: string, filename: string, fileIndex: number, format: MikeFormat, yaml: YamlModule, work: NativeWork, accept: (document: NativeDocument) => Promise<void>): Promise<void> {
   if (format === "yaml" || format === "json") { await decodeDocuments(text, filename, fileIndex, format, yaml, work, accept); return; }
   if (utf8ByteLength(text) > work.limits.maxDocumentBytes) throw new MikeError("yq limit exceeded: maxDocumentBytes");
-  let value: Value;
+  let value!: Value;
+  let document: NativeDocument | undefined;
   try {
     if (format === "csv" || format === "tsv") value = await table(text, format === "csv" ? "," : "\t", yaml, work);
     else if (format === "base64") {
@@ -135,13 +136,19 @@ export async function decodeFormat(text: string, filename: string, fileIndex: nu
       value = { [step.value.name]: await xmlValue(step.value, work) };
     } else if (format === "toml") {
       const parsed = await parseTomlDocument(text, { charge: async units => { const t = work.tick(units); if (t) await t; }, assertOpen: () => work.assertOpen() }, new YqLedger(), utf8ByteLength(text));
-      const convert = (item: unknown): Value => {
-        if (item instanceof Decimal) return Number(numberText(item));
-        if (Array.isArray(item)) return item.map(convert);
-        if (item && typeof item === "object") return Object.fromEntries(Object.entries(item).map(([key, child]) => [key, convert(child)]));
-        return item as Value;
-      };
-      value = convert(parsed);
+      const doc = new yaml.Document(parsed, (_key, item: unknown) => {
+        if (!(item instanceof Decimal)) return item;
+        const source = numberText(item);
+        if (utf8ByteLength(source) > work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
+        const float = source.includes(".") || source.includes("e") || source.includes("E");
+        const node = new yaml.Scalar(float ? item.double : BigInt(source));
+        node.source = source;
+        if (float) node.minFractionDigits = 0;
+        return node;
+      });
+      await inspectNode(doc.contents!, yaml, work, true);
+      work.document();
+      document = { doc, filename, fileIndex, documentIndex: 0, format: "json" };
     } else if (format === "props") value = await properties(text, work);
     else if (format === "ini") {
       value = Object.create(null) as { [key: string]: Value };
@@ -158,7 +165,8 @@ export async function decodeFormat(text: string, filename: string, fileIndex: nu
     } else throw new MikeError(`format '${format}' does not support decoding`);
   } catch (error) { if (error instanceof MikeError) throw error; throw new MikeError(`bad ${format} input: ${error instanceof Error ? error.message : String(error)}`); }
   // Use the native node admission path so every codec shares its quotas.
-  await decodeDocuments(JSON.stringify(value), filename, fileIndex, "json", yaml, work, accept);
+  if (document) await accept(document);
+  else await decodeDocuments(JSON.stringify(value), filename, fileIndex, "json", yaml, work, accept);
 }
 
 export async function encodeFormat(candidate: Candidate, format: MikeFormat, yaml: YamlModule, work: NativeWork): Promise<string> {

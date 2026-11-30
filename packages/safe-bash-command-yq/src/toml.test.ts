@@ -35,7 +35,7 @@ for (const source of [
   await assert.rejects(parse(source), { status: 5 });
 });
 
-for (const source of ['a=9007199254740992', 'a=inf', 'a=nan', 'a=1e9999']) test(`bounded TOML numeric profile refuses ${source}`, async () => {
+for (const source of ['a=9223372036854775808', 'a=inf', 'a=nan', 'a=1e9999']) test(`bounded TOML numeric profile refuses ${source}`, async () => {
   await assert.rejects(parse(source), { status: 5 });
 });
 

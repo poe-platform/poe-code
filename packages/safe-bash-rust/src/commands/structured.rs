@@ -23824,7 +23824,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             .as_ref()
             .and_then(|parts| parts.first())
             .map(String::as_str);
-        if let Some(cmd @ (".headers" | ".header" | ".bail" | ".echo")) = dot_command {
+        if let Some(cmd @ (".headers" | ".header" | ".bail" | ".echo" | ".changes")) = dot_command {
             let parts = dot_parts.as_ref().unwrap();
             if parts.len() != 2 {
                 let usage = if cmd == ".header" { ".headers" } else { cmd };

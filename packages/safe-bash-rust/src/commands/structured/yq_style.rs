@@ -613,7 +613,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                             value
                                 .as_ref()
                                 .map_or_else(Vec::new, |style| style.keys.clone()),
-                            None,
+                            value.as_ref().and_then(|v| v.scalar_text.clone()),
                             value.as_ref().and_then(|v| v.line_comment.clone()),
                             value.as_ref().is_some_and(|style| style.tagged.get()),
                         )
@@ -656,7 +656,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     target.and_then(|style| style.custom_tagged.clone()),
                     target.and_then(|style| style.typed.clone()),
                     target.map_or_else(Vec::new, |style| style.keys.clone()),
-                    None,
+                    target.and_then(|style| style.scalar_text.clone()),
                     line_comment(id),
                     target.is_some_and(|style| style.tagged.get()),
                 );
@@ -728,7 +728,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     )
                 }),
             keys,
-            None,
+            (node.kind == Kind::Scalar).then(|| String::from_utf16_lossy(&node.text).into()),
             line_comment(id),
             node.tag.is_some(),
         );

@@ -1,3 +1,4 @@
+import "./yq-scalar-equality.wasm.test.mjs";
 import "./yq-computed-style.wasm.test.mjs";
 import "./yq-slice-assignment.wasm.test.mjs";
 import "./col-overlap.wasm.test.mjs";

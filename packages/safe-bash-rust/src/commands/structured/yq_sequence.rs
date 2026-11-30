@@ -2800,22 +2800,32 @@ fn evaluate(
                                     .style
                                     .as_ref()
                                     .is_some_and(|style| style.alias.is_some());
+                            let is_null = |candidate: &Candidate| {
+                                candidate
+                                    .style
+                                    .as_ref()
+                                    .is_some_and(|style| style.null.is_some())
+                                    || matches!(&*candidate.value, JVal::Null)
+                                        && candidate
+                                            .style
+                                            .as_ref()
+                                            .is_none_or(|style| style.custom_tagged.is_none())
+                            };
                             let equal = !aliases
                                 && match (l, r) {
                                     (JVal::Array(_) | JVal::Object(_), _)
                                     | (_, JVal::Array(_) | JVal::Object(_)) => false,
-                                    (JVal::Str(a), JVal::Str(b)) => super::yq_glob_match(a, b),
-                                    _ if matches!(l, JVal::Number(_, Some(text)) if matches!(text.as_ref(), super::NumberText::YqHex { .. }))
-                                        || matches!(r, JVal::Number(_, Some(text)) if matches!(text.as_ref(), super::NumberText::YqHex { .. })) =>
-                                    {
-                                        !matches!(l, JVal::Null)
-                                            && !matches!(r, JVal::Null)
-                                            && super::yq_glob_match(
-                                                &l.to_raw_string(true, false),
-                                                &r.to_raw_string(true, false),
-                                            )
-                                    }
-                                    _ => super::jval_eq(l, r),
+                                    _ if is_null(first) => is_null(second),
+                                    _ => super::yq_glob_match(
+                                        &first.scalar_spelling().map_or_else(
+                                            || l.to_raw_string(true, false),
+                                            str::to_owned,
+                                        ),
+                                        &second.scalar_spelling().map_or_else(
+                                            || r.to_raw_string(true, false),
+                                            str::to_owned,
+                                        ),
+                                    ),
                                 };
                             JVal::Bool(equal == (op == "=="))
                         }

@@ -1,0 +1,71 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::sql_identifier_tokens;
+
+pub(super) fn bind(
+    sql: &mut String,
+    values: &BTreeMap<String, String>,
+) -> (BTreeMap<String, String>, BTreeSet<String>) {
+    let tokens = sql_identifier_tokens(sql);
+    let names: BTreeSet<_> = tokens.iter().map(|(_, _, name)| name.as_str()).collect();
+    let mut largest_slot: usize = 0;
+    let mut named_slots = BTreeMap::new();
+    let mut slot_names = BTreeMap::new();
+    let mut parameters = Vec::new();
+    for (start, end, _) in &tokens {
+        let token = &sql[*start..*end];
+        if !token.starts_with(['@', ':', '$', '?']) {
+            continue;
+        }
+        let slot = if let Some(number) = token.strip_prefix('?').filter(|n| !n.is_empty()) {
+            number.parse::<usize>().unwrap_or(0)
+        } else {
+            named_slots
+                .get(token)
+                .copied()
+                .unwrap_or(largest_slot.saturating_add(1))
+        };
+        largest_slot = largest_slot.max(slot);
+        if token != "?" {
+            named_slots.insert(token.to_owned(), slot);
+            slot_names.entry(slot).or_insert_with(|| token.to_owned());
+        }
+        parameters.push((*start, *end, slot));
+    }
+    let mut bindings = BTreeMap::new();
+    let mut anonymous = BTreeSet::new();
+    for (start, end, slot) in parameters.into_iter().rev() {
+        let lookup = slot_names
+            .get(&slot)
+            .cloned()
+            .unwrap_or_else(|| format!("?{slot}"));
+        let token = if &sql[start..end] == "?" {
+            // Each anonymous occurrence needs its own key through copied subqueries.
+            let mut name = format!(":__sqlite_slot_{slot}");
+            while names.contains(name.as_str()) {
+                name.push('_');
+            }
+            sql.replace_range(start..end, &name);
+            anonymous.insert(name.clone());
+            name
+        } else {
+            sql[start..end].to_owned()
+        };
+        if let Some(value) = values.get(&lookup) {
+            bindings.insert(token, value.clone());
+        }
+    }
+    (bindings, anonymous)
+}
+
+pub(super) fn label(expression: &str, anonymous: &BTreeSet<String>) -> String {
+    let mut label = expression.to_owned();
+    if !anonymous.is_empty() {
+        for (start, end, _) in sql_identifier_tokens(expression).into_iter().rev() {
+            if anonymous.contains(&expression[start..end]) {
+                label.replace_range(start..end, "?");
+            }
+        }
+    }
+    label
+}

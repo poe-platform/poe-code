@@ -1,0 +1,121 @@
+[
+  {
+    "name": "first leading-zero spelling",
+    "sql": ".parameter set ?01 8\nSELECT ?01,?1;\n",
+    "stdout": "8|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "different spelling stays unbound",
+    "sql": ".parameter set ?1 7\nSELECT ?01,?1;\n",
+    "stdout": "|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "first canonical spelling",
+    "sql": ".parameter set ?1 7\n.parameter set ?01 8\nSELECT ?1,?01;\n",
+    "stdout": "7|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "number names earlier anonymous slot",
+    "sql": ".parameter set ?1 7\nSELECT ?,?1;\n",
+    "stdout": "7|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "anonymous CLI fallback",
+    "sql": ".parameter set ?1 7\n.parameter set ?2 8\nSELECT ?,?;\n",
+    "stdout": "7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "number after anonymous keeps first spelling",
+    "sql": ".parameter set ?01 8\n.parameter set ?1 7\nSELECT ?,?01,?1;\n",
+    "stdout": "8|8|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "named slot wins over numbered alias",
+    "sql": ".parameter set :x 11\n.parameter set ?1 7\nSELECT :x,?1,:x,?01;\n",
+    "stdout": "11|11|11|11\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "repeated names do not allocate slots",
+    "sql": ".parameter set :x 11\n.parameter set ?2 22\nSELECT :x,:x,?,?2;\n",
+    "stdout": "11|11|22|22\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "gaps and mixed slots",
+    "sql": ".parameter set ?3 30\n.parameter set ?4 40\n.parameter set :x 50\n.parameter set ?6 60\nSELECT ?3,?,:x,:x,?5,?,?6;\n",
+    "stdout": "30|40|50|50|50|60|60\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "prefixes distinguish names",
+    "sql": ".parameter set :x 11\n.parameter set @x 22\n.parameter set $x 33\nSELECT :x,@x,$x,?1,?2,?3;\n",
+    "stdout": "11|22|33|11|22|33\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "slots reset per statement",
+    "sql": ".parameter set ?01 8\n.parameter set ?1 7\nSELECT ?01,?1; SELECT ?1,?01; SELECT ?,?1;\n",
+    "stdout": "8|8\n7|7\n7|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "subqueries share slots",
+    "sql": ".parameter set ?1 7\n.parameter set ?2 8\nSELECT ?, (SELECT ?), ?1, ?2;\n",
+    "stdout": "7|8|7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "CTE shares slots",
+    "sql": ".parameter set ?1 7\n.parameter set ?2 8\nWITH t AS (SELECT ? AS v) SELECT ?,v,?1,?2 FROM t;\n",
+    "stdout": "8|7|7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literals identifiers comments untouched",
+    "sql": ".parameter set ?01 8\n.parameter set ?1 7\nCREATE TABLE t(\"?1\",[?01],`?2`); INSERT INTO t VALUES(1,2,3);\nSELECT '?01',\"?1\",[?01],`?2`,?01 /* ?9 */,?1 -- ?8\nFROM t;\n",
+    "stdout": "?01|1|2|3|8|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "anonymous headers retain spelling",
+    "sql": ".parameter set ?1 7\n.parameter set ?2 8\n.headers on\nSELECT ?,?; SELECT ?,?1;\n",
+    "stdout": "?|?\n7|8\n?|?1\n7|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "anonymous derived column name",
+    "sql": ".parameter set ?1 7\nSELECT \"?\" FROM (SELECT ?);\n",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "internal key cannot collide with user parameter",
+    "sql": ".parameter set ?1 7\n.parameter set :__sqlite_slot_1 99\n.headers on\nSELECT ?, :__sqlite_slot_1;\n",
+    "stdout": "?|:__sqlite_slot_1\n7|99\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

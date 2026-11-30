@@ -215,6 +215,7 @@ export interface Token {
   value: string;
   raw: string;
   leading?: string;
+  parameter?: { index: number; name: string };
 }
 
 export function splitSqlStatements(sql: string): string[] {
@@ -320,6 +321,9 @@ export function tokenizeSql(sql: string): Token[] {
   const tokens: Token[] = [];
   let i = 0;
   let previousEnd = 0;
+  let largestSlot = 0;
+  const namedSlots = new Map<string, number>();
+  const slots = new Map<number, { index: number; name: string }>();
   const appendToken = (token: Token): void => {
     token.leading = sql.slice(previousEnd, i);
     previousEnd = i + token.raw.length;
@@ -422,7 +426,21 @@ export function tokenizeSql(sql: string): Token[] {
           break;
         }
       }
-      appendToken({ type: "param", value: sql.slice(i, j), raw: sql.slice(i, j) });
+      const name = sql.slice(i, j);
+      const index = ch === "?" && name.length > 1
+        ? Number(name.slice(1))
+        : namedSlots.get(name) ?? largestSlot + 1;
+      largestSlot = Math.max(largestSlot, index);
+      let slot = slots.get(index);
+      if (!slot) {
+        slot = { index, name };
+        slots.set(index, slot);
+      } else if (slot.name === "?" && name !== "?") {
+        // A later numbered alias supplies the CLI lookup name of an anonymous slot.
+        slot.name = name;
+      }
+      if (name !== "?") namedSlots.set(name, index);
+      appendToken({ type: "param", value: name, raw: name, parameter: slot });
       i = j;
       continue;
     }
@@ -531,7 +549,7 @@ export type ExprNode =
   | { kind: "collate"; expr: ExprNode; collation: string }
   | { kind: "between"; expr: ExprNode; low: ExprNode; high: ExprNode; not: boolean }
   | { kind: "in_list"; expr: ExprNode; list: ExprNode[]; not: boolean }
-  | { kind: "in_subquery"; expr: ExprNode; subquerySql: string; not: boolean }
+  | { kind: "in_subquery"; expr: ExprNode; subquerySql: string; tokens?: Token[]; not: boolean }
   | { kind: "is_null"; expr: ExprNode; not: boolean }
   | { kind: "case"; base?: ExprNode | undefined; branches: { when: ExprNode; then: ExprNode }[]; elseExpr?: ExprNode | undefined }
   | { kind: "cast"; expr: ExprNode; targetType: string }
@@ -549,7 +567,7 @@ export type ExprNode =
         frameBounds?: { type: "ROWS" | "RANGE" | "GROUPS"; start: WindowBound; end: WindowBound; exclude?: "CURRENT ROW" | "GROUP" | "TIES" | "NO OTHERS" } | undefined;
       } | undefined;
     }
-  | { kind: "subquery"; sql: string; exists?: boolean; notExists?: boolean };
+  | { kind: "subquery"; sql: string; tokens?: Token[]; exists?: boolean; notExists?: boolean };
 
 type WindowBound = number | { expr: ExprNode; direction: -1 | 1 };
 
@@ -628,7 +646,6 @@ function isFromClause(tokens: Token[], index: number): boolean {
 
 class ExprParser {
   public pos = 0;
-  private paramCounter = 0;
   constructor(public tokens: Token[], private windows = new Map<string, WindowSpec>()) {}
 
   parseWindow(): WindowSpec {
@@ -785,8 +802,9 @@ class ExprParser {
     if (this.matchWord("NOT")) {
       if (this.isWord("EXISTS")) {
         this.pos += 1;
-        const subSql = this.consumeParenthesizedSql();
-        return { kind: "subquery", sql: subSql, exists: true, notExists: true };
+        const tokens = this.consumeParenthesizedTokens();
+        const subSql = reconstructTokensSql(tokens);
+        return { kind: "subquery", sql: subSql, tokens, exists: true, notExists: true };
       }
       return { kind: "unary", op: "NOT", expr: this.parseNot() };
     }
@@ -815,8 +833,9 @@ class ExprParser {
         if (this.matchValue("(")) {
           if (this.isWord("SELECT") || this.isWord("WITH") || this.isWord("VALUES")) {
             this.pos -= 1;
-            const subSql = this.consumeParenthesizedSql();
-            left = { kind: "in_subquery", expr: left, subquerySql: subSql, not: negated };
+            const tokens = this.consumeParenthesizedTokens();
+            const subSql = reconstructTokensSql(tokens);
+            left = { kind: "in_subquery", expr: left, subquerySql: subSql, tokens, not: negated };
           } else {
             const list: ExprNode[] = [];
             if (!this.matchValue(")")) {
@@ -963,7 +982,7 @@ class ExprParser {
     return expr;
   }
 
-  private consumeParenthesizedSql(): string {
+  private consumeParenthesizedTokens(): Token[] {
     this.matchValue("(");
     let depth = 1;
     const inner: Token[] = [];
@@ -979,7 +998,7 @@ class ExprParser {
       }
       inner.push(t);
     }
-    return reconstructTokensSql(inner);
+    return inner;
   }
 
   private parsePrimary(): ExprNode {
@@ -989,8 +1008,9 @@ class ExprParser {
     }
 
     if (this.matchWord("EXISTS")) {
-      const subSql = this.consumeParenthesizedSql();
-      return { kind: "subquery", sql: subSql, exists: true };
+      const tokens = this.consumeParenthesizedTokens();
+      const subSql = reconstructTokensSql(tokens);
+      return { kind: "subquery", sql: subSql, tokens, exists: true };
     }
 
     if (this.matchWord("CASE")) {
@@ -1035,8 +1055,9 @@ class ExprParser {
 
     if (tok.value === "(") {
       if (this.isWord("SELECT", 1) || this.isWord("WITH", 1) || this.isWord("VALUES", 1)) {
-        const subSql = this.consumeParenthesizedSql();
-        return { kind: "subquery", sql: subSql };
+        const tokens = this.consumeParenthesizedTokens();
+        const subSql = reconstructTokensSql(tokens);
+        return { kind: "subquery", sql: subSql, tokens };
       }
       this.pos += 1;
       const expr = this.parseExpression();
@@ -1081,8 +1102,7 @@ class ExprParser {
 
     if (tok.type === "param") {
       this.pos += 1;
-      this.paramCounter += 1;
-      return { kind: "param", name: tok.value, index: this.paramCounter };
+      return { kind: "param", ...tok.parameter! };
     }
 
     if (tok.type === "op" && tok.value === "*") {
@@ -2576,13 +2596,14 @@ export class SqliteDatabase {
   private *executeStatementSteps(
     rawSql: string,
     positionalParams: SqlValue[] = [],
-    cteScope: CteScope = new Map()
+    cteScope: CteScope = new Map(),
+    preparedTokens?: Token[]
   ): SqlSteps<QueryResultSet | null> {
     const sql = rawSql.trim().replace(/;+\s*$/, "");
     if (!sql) {
       return null;
     }
-    const tokens = tokenizeSql(sql);
+    const tokens = preparedTokens ?? tokenizeSql(sql);
     if (tokens.length === 0) {
       return null;
     }
@@ -5103,7 +5124,7 @@ export class SqliteDatabase {
       outerDemand = yield* this.recursiveOuterDemand(mainTokens, positionalParams);
     }
     const mainSql = reconstructTokensSql(mainTokens);
-    return yield* this.executeStatementSteps(mainSql, positionalParams, cteMap);
+    return yield* this.executeStatementSteps(mainSql, positionalParams, cteMap, mainTokens);
   }
 
   private *recursiveOuterDemand(
@@ -5234,7 +5255,7 @@ export class SqliteDatabase {
     }
     const recTokens = recursiveBody.slice(0, orderIdx >= 0 ? orderIdx : limitIdx >= 0 ? limitIdx : undefined);
     const orderTokens = orderIdx >= 0
-      ? tokenizeSql(`SELECT * FROM __recursive_queue__ ${reconstructTokensSql(recursiveBody.slice(orderIdx, limitIdx >= 0 ? limitIdx : undefined))}`)
+      ? [...tokenizeSql("SELECT * FROM __recursive_queue__"), ...recursiveBody.slice(orderIdx, limitIdx >= 0 ? limitIdx : undefined)]
       : undefined;
     const limitTokens = limitIdx >= 0 ? recursiveBody.slice(limitIdx + 1) : undefined;
 
@@ -5262,7 +5283,7 @@ export class SqliteDatabase {
       }
       if (limitTokens) {
         yield* this.executeSingleSelect(
-          tokenizeSql(`SELECT 1 LIMIT ${reconstructTokensSql(limitTokens)}`),
+          [...tokenizeSql("SELECT 1 LIMIT"), ...limitTokens],
           positionalParams, scope
         );
       }
@@ -5454,9 +5475,7 @@ export class SqliteDatabase {
       // Apply ORDER BY / LIMIT on `acc` by wrapping in a temp CTE
       const tmpScope = new Map(cteScope);
       tmpScope.set("__compound_res__", acc);
-      const wrapToks = tokenizeSql(
-        `SELECT * FROM __compound_res__ ${reconstructTokensSql(tailClauses)}`
-      );
+      const wrapToks = [...tokenizeSql("SELECT * FROM __compound_res__"), ...tailClauses];
       return yield* this.executeSingleSelect(wrapToks, positionalParams, tmpScope);
     }
 
@@ -6931,7 +6950,8 @@ export class SqliteDatabase {
       const res = (yield* this.executeStatementSteps(
         reconstructTokensSql(inner),
         positionalParams,
-        cteScope
+        cteScope,
+        inner
       )) ?? {
         columns: [],
         rows: []
@@ -7926,7 +7946,8 @@ export class SqliteDatabase {
         const result = yield* this.executeStatementSteps(
           subquery.kind === "subquery" ? subquery.sql : subquery.subquerySql,
           positionalParams,
-          cteScope
+          cteScope,
+          subquery.tokens
         );
         if (subquery.kind === "subquery" && !subquery.exists && result) {
           this.subqueryTypes.set(subquery, this.resultMetadata.get(result)?.columns[0]?.type ?? "");
@@ -8194,21 +8215,10 @@ export class SqliteDatabase {
       case "star":
         return null;
       case "param": {
-        if (expr.name === "?") {
-          return (
-            positionalParams[expr.index - 1] ?? this.parameters.get(String(expr.index)) ?? null
-          );
-        }
-        if (/^\?\d+$/.test(expr.name)) {
-          const n = Number(expr.name.slice(1));
-          return positionalParams[n - 1] ?? this.parameters.get(expr.name) ?? this.parameters.get(String(n)) ?? null;
-        }
-        return (
-          this.parameters.get(expr.name) ??
-          this.parameters.get(expr.name.slice(1)) ??
-          positionalParams[expr.index - 1] ??
-          null
-        );
+        if (expr.index - 1 in positionalParams) return positionalParams[expr.index - 1] ?? null;
+        const name = expr.name === "?" ? `?${expr.index}` : expr.name;
+        return this.parameters.get(name) ??
+          this.parameters.get(name.startsWith("?") ? String(expr.index) : name.slice(1)) ?? null;
       }
       case "collate":
         return yield* this.evalExprSteps(expr.expr, row, positionalParams, cteScope, evaluation);
@@ -8383,7 +8393,8 @@ export class SqliteDatabase {
           res = (yield* this.executeStatementSteps(
             expr.subquerySql,
             positionalParams,
-            cteScope
+            cteScope,
+            expr.tokens
           )) ?? { columns: [], rows: [] };
         } finally {
           this.outerRows.pop();
@@ -8451,7 +8462,7 @@ export class SqliteDatabase {
         this.outerRows.push(row);
         let res: QueryResultSet;
         try {
-          res = (yield* this.executeStatementSteps(expr.sql, positionalParams, cteScope)) ?? {
+          res = (yield* this.executeStatementSteps(expr.sql, positionalParams, cteScope, expr.tokens)) ?? {
             columns: [],
             rows: []
           };

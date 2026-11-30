@@ -13,6 +13,7 @@ mod sheet_name_fold;
 mod sqlite_add_column;
 mod sqlite_cte;
 mod sqlite_dot;
+mod sqlite_parameters;
 mod sqlite_implicit_indexes;
 mod sqlite_json;
 mod sqlite_json_table;
@@ -19722,6 +19723,7 @@ struct SqlDatabase<'fs> {
     triggers: Vec<SqlTrigger>,
     cte_scopes: Vec<BTreeMap<String, sqlite_cte::Binding>>,
     parameters: BTreeMap<String, String>,
+    parameter_names: BTreeSet<String>,
     preparing: bool,
     preparing_views: std::cell::RefCell<BTreeSet<String>>,
     schema_order: Vec<(String, String)>,
@@ -19737,6 +19739,7 @@ impl SqlDatabase<'_> {
         Self {
             preparing: true,
             parameters: self.parameters.clone(),
+            parameter_names: self.parameter_names.clone(),
             indirect_sql: self.indirect_sql.clone(),
             tables: self
                 .tables
@@ -23536,7 +23539,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             batch = Some(batch_id);
         }
-        let stmt_owned = if raw_stmt.trim_start().starts_with('.') {
+        let mut stmt_owned = if raw_stmt.trim_start().starts_with('.') {
             raw_stmt.clone()
         } else {
             strip_sql_comments(&raw_stmt)
@@ -23546,7 +23549,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         if stmt_owned.is_empty() {
             continue;
         }
-        tables.parameters.clone_from(&params);
+        tables.parameters.clear();
+        tables.parameter_names.clear();
+        if !stmt_owned.starts_with('.') {
+            (tables.parameters, tables.parameter_names) = sqlite_parameters::bind(&mut stmt_owned, &params);
+        }
         let stmt = stmt_owned.as_str();
         let emit_chunk = |chunk: String, output_path: &Option<String>, out: &mut String| {
             let file_bytes = || {
@@ -29335,7 +29342,7 @@ fn eval_sql_select(
             .into_iter()
             .map(|raw| {
                 let trimmed = raw.trim();
-                split_sql_explicit_alias(trimmed).unwrap_or_else(|| (trimmed, trimmed.to_string()))
+                split_sql_explicit_alias(trimmed).unwrap_or_else(|| (trimmed, sqlite_parameters::label(trimmed, &tables.parameter_names)))
             })
             .collect();
         let aliases: Vec<_> = targets.iter().map(|(_, alias)| alias.clone()).collect();
@@ -29508,7 +29515,7 @@ fn eval_sql_select(
                 } else {
                     let def_alias = sql_column_reference(trimmed)
                         .and_then(|parts| parts.last().cloned())
-                        .unwrap_or_else(|| trimmed.to_string());
+                        .unwrap_or_else(|| sqlite_parameters::label(trimmed, &tables.parameter_names));
                     (trimmed, def_alias)
                 };
                 let expr_up = expr_s.to_ascii_uppercase();
@@ -30568,7 +30575,7 @@ fn exec_sql_aggregate_select(
                 .next_back()
                 .unwrap_or(trimmed)
                 .to_string();
-            exprs.push((trimmed.to_string(), def_alias));
+            exprs.push((trimmed.to_string(), sqlite_parameters::label(&def_alias, &tables.parameter_names)));
         }
     }
     if tables.preparing {

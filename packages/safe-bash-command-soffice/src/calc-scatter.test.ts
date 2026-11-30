@@ -183,6 +183,13 @@ const asterisks = readFileSync(new URL("./fixtures/trendline.ods", import.meta.u
 for (const curves of [true, false]) for (const lastX of [7, 10]) {
   it(`prints seven asterisks and their legend through both APIs (curves=${curves}, last X=${lastX})`, async () => {
     const entries = readZipArchiveEntries(asterisks);
+    if (curves) {
+      // Keep the linear curve distinct from the blue marker pixels counted below.
+      const xml = new TextDecoder().decode(entries.get("Object 1/content.xml")!);
+      const start = xml.indexOf('style:name="ch9"'), end = xml.indexOf("</style:style>", start);
+      entries.set("Object 1/content.xml", new TextEncoder().encode(xml.slice(0, start)
+        + xml.slice(start, end).replace('svg:stroke-color="#004586"', 'svg:stroke-color="#ff00ff"') + xml.slice(end)));
+    }
     if (!curves) {
       let xml = new TextDecoder().decode(entries.get("Object 1/content.xml")!);
       while (xml.includes("<chart:regression-curve")) {

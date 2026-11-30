@@ -1,3 +1,4 @@
+import { calcRegression } from "./calc-regression.js";
 import { createFormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
@@ -137,6 +138,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const color = (hex ?? palette[index % palette.length]!).split("#").join("");
       return { r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255 };
     });
+    const regressionLegends: { label: string; color: { r: number; g: number; b: number }; strokeWidth: number }[] = [];
     const paints = data.map(item => attributes(child(styles.get(attributes(item.series)["style-name"]), "graphic-properties")));
     const plot = attributes(descendants(xml, odf ? "plot-area" : "plotArea")[0]), legend = descendants(xml, "legend")[0];
     const plotX = odf ? length(plot.x, 8) : 8, plotY = odf ? length(plot.y, 8) : 30;
@@ -350,6 +352,41 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           page.drawPath(segments, { stroke: paint["stroke-color"] ? rgb(paint["stroke-color"]) : colors[index]!,
             strokeWidth: length(paint["stroke-width"], 1.5) });
         }
+        for (const curve of children(item.series).filter(value => odfObject(value)?.name === "regression-curve")) {
+          tick();
+          const style = styles.get(attributes(curve)["style-name"]);
+          const properties = attributes(child(style, "chart-properties")), paint = attributes(child(style, "graphic-properties"));
+          if (!["solid", "none"].includes(paint.stroke ?? "solid")) throw new Error("Unsupported Calc regression stroke");
+          const fit = calcRegression(item.domain, item.numbers, properties, tick);
+          const color = paint["stroke-color"] ? rgb(paint["stroke-color"]) : colors[index]!, strokeWidth = length(paint["stroke-width"], 1.5);
+          if (paint.stroke !== "none") {
+            // Clip extrapolated curves to the stored coordinate region.
+            page.drawPath(fit.points.map((point, i) => ({ kind: i ? "line" : "move", x: horizontal(point.x), y: vertical(point.y) })), { stroke: color, strokeWidth });
+            const content = page.getContentAst(), drawing = content.pop()!;
+            content.push({ kind: "graphics-group", ops: [
+              { kind: "path-op", segments: [{ kind: "rect", x: left, y: bottom, width: right - left, height: top - bottom }], paint: "n", clip: "W" }, drawing
+            ] });
+            page.setContentAst(content);
+          }
+          regressionLegends.push({ label: properties["regression-name"] || properties["regression-type"]!, color, strokeWidth: paint.stroke === "none" ? 0 : strokeWidth });
+          const equation = attributes(child(curve, "equation")), equationStyle = styles.get(equation["style-name"]);
+          const format = formats.formats.get(attributes(equationStyle)["data-style-name"] ?? "") ?? "General";
+          const size = length(attributes(child(equationStyle, "text-properties"))["font-size"], 10);
+          const labels: string[] = [];
+          if (equation["display-equation"] === "true" && fit.coefficients) {
+            let expression = "";
+            for (let power = fit.coefficients.length - 1; power >= 0; power--) {
+              const coefficient = fit.coefficients[power]!;
+              const sign = coefficient < 0 ? (expression ? " - " : "-") : (expression ? " + " : "");
+              expression += sign + await formatting.format({ kind: "number", value: Math.abs(coefficient) }, format, context, { dateSystem: book.dateSystem ?? "1900" }) + (power ? `x${power > 1 ? `^${power}` : ""}` : "");
+            }
+            labels.push(`f(x) = ${expression}`);
+          }
+          if (equation["display-r-square"] === "true" && fit.rSquared !== undefined) labels.push(`R^2 = ${await formatting.format({ kind: "number", value: fit.rSquared }, format, context, { dateSystem: book.dateSystem ?? "1900" })}`);
+          for (const [row, label] of labels.entries()) page.drawText(label, {
+            x: length(equation.x, left), y: height - length(equation.y, height - top) - size * (1 + row * 1.2), size
+          });
+        }
         for (const [i, value] of item.numbers.entries()) {
           tick();
           drawMarker(horizontal(item.domain[i]!), vertical(value), properties, colors[index]!);
@@ -480,7 +517,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     }
     if (legend) {
       const a = attributes(legend), left = odf ? length(a.x, width - 40) : 12, top = odf ? length(a.y, 20) : height - colors.length * 12 - 8;
-      const legendLabels = colors.map((_, index) => labels[index] || String(index + 1));
+      const legendColors = [...colors, ...regressionLegends.map(entry => entry.color)];
+      const legendLabels = [...colors.map((_, index) => labels[index] || String(index + 1)), ...regressionLegends.map(entry => entry.label)];
       const swatchWidth = scatter ? 18 : 6;
       if (odf && colors.length) {
         const paint = attributes(child(styles.get(a["style-name"]), "graphic-properties"));
@@ -489,13 +527,16 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           let labelWidth = 0;
           for (const label of legendLabels) { tick(); labelWidth = Math.max(labelWidth, measureStandard14TextWidth(label, "Helvetica", 8)); }
           // Include the swatches, text, and 3pt of padding around all entries.
-          drawFill(left - 3, height - top - (colors.length - 1) * 12 - 8, labelWidth + swatchWidth + 9, colors.length * 12,
+          drawFill(left - 3, height - top - (legendColors.length - 1) * 12 - 8, labelWidth + swatchWidth + 9, legendColors.length * 12,
             paint, rgb(paint["fill-color"] ?? "#ffffff"));
         }
       }
-      for (const [index, color] of area ? [...colors.entries()].reverse() : colors.entries()) {
+      for (const [index, color] of area ? [...legendColors.entries()].reverse() : legendColors.entries()) {
         const row = height - top - (area ? colors.length - index - 1 : index) * 12;
-        if (bar || area) drawFill(left, row - 5, 6, 6, paints[index] ?? {}, color);
+        const regression = regressionLegends[index - colors.length];
+        if (regression) {
+          if (regression.strokeWidth) page.drawLine({ x1: left, y1: row - 2, x2: left + swatchWidth, y2: row - 2, stroke: color, strokeWidth: regression.strokeWidth });
+        } else if (bar || area) drawFill(left, row - 5, 6, 6, paints[index] ?? {}, color);
         else if (scatter) {
           const paint = paints[index]!;
           const properties = attributes(child(styles.get(attributes(data[index]!.series)["style-name"]), "chart-properties"));

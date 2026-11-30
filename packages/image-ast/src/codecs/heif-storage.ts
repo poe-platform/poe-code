@@ -146,6 +146,7 @@ export async function readHeifMetadataFromSource(
     orientation: number | undefined,
     density = 72;
   let icc: Uint8Array | undefined;
+  let properties: Record<string, string> | undefined;
   const primaryAssociations = await reader.associations(primary);
   for await (const box of reader.properties()) {
     const size = box.end - box.start;
@@ -179,6 +180,11 @@ export async function readHeifMetadataFromSource(
       icc = new Uint8Array(size - 12);
       for (let offset = 0; offset < icc.length; offset += windowSize)
         icc.set(await reader.range(box.start + 12 + offset, Math.min(windowSize, icc.length - offset)), offset);
+    } else if (box.type === "colr" && size >= 19 && primaryAssociations !== undefined &&
+      await reader.ascii(box.start + 8, 4) === "nclx") {
+      (properties ??= {})["heic:cicp"] = `${await reader.uint(box.start + 12, 2)}/${await reader.uint(box.start + 14, 2)}/${await reader.uint(box.start + 16, 2)}/${(await reader.uint(box.start + 18, 1)) >>> 7}`;
+    } else if (box.type === "clli" && size >= 12 && primaryAssociations !== undefined) {
+      (properties ??= {})["heic:clli"] = `${await reader.uint(box.start + 8, 2)},${await reader.uint(box.start + 10, 2)}`;
     } else if (box.type === "pixi" && size >= 14) {
       const n = await reader.uint(box.start + 12, 1);
       channels = n >= 4 ? 4 : n === 3 ? 3 : n === 2 ? 2 : 1;
@@ -289,6 +295,7 @@ export async function readHeifMetadataFromSource(
     pagePrimary: 0,
     size: source.size,
     ...(icc === undefined ? {} : { icc }),
+    ...(properties === undefined ? {} : { properties }),
     ...(orientation === undefined ? {} : { orientation })
   };
 }

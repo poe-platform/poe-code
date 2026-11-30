@@ -34,6 +34,7 @@ interface IsoProp {
   readonly transformValue?: number;
   readonly isAlphaAux?: boolean;
   readonly icc?: Uint8Array;
+  readonly properties?: Record<string, string>;
 }
 
 /** Dimensions describe stored pixels; orientation composes the primary item's irot/imir properties. */
@@ -123,6 +124,14 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
                 } else if (ctype === "colr" && csize > 12 &&
                   ["prof", "rICC"].includes(readAscii(bytes, coff + 8, 4))) {
                   props.push({ type: ctype, icc: bytes.subarray(coff + 12, coff + csize) });
+                } else if (ctype === "colr" && csize >= 19 && readAscii(bytes, coff + 8, 4) === "nclx") {
+                  props.push({ type: ctype, properties: {
+                    "heic:cicp": `${view.getUint16(coff + 12)}/${view.getUint16(coff + 14)}/${view.getUint16(coff + 16)}/${bytes[coff + 18]! >>> 7}`
+                  } });
+                } else if (ctype === "clli" && csize >= 12) {
+                  props.push({ type: ctype, properties: {
+                    "heic:clli": `${view.getUint16(coff + 8)},${view.getUint16(coff + 10)}`
+                  } });
                 } else if (ctype === "pixi" && csize >= 14) {
                   const numCh = bytes[coff + 12]!;
                   const bpc = bytes[coff + 13]!;
@@ -249,6 +258,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
   let hasAlpha = false;
   let orientation: number | undefined;
   let icc: Uint8Array | undefined;
+  let properties: Record<string, string> | undefined;
 
   for (const idx of candidateIndices) {
     const p = props[idx - 1];
@@ -260,6 +270,8 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
       }
     } else if (p.icc && primaryAssociations !== undefined) {
       icc = p.icc;
+    } else if (p.properties && primaryAssociations !== undefined) {
+      properties = { ...properties, ...p.properties };
     } else if (p.type === "pixi") {
       if (p.channels) channels = p.channels;
       if (p.depth) depth = p.depth;
@@ -335,6 +347,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
     pagePrimary: 0,
     ...(orientation !== undefined ? { orientation } : {}),
     ...(icc === undefined ? {} : { icc }),
+    ...(properties === undefined ? {} : { properties }),
     size: bytes.byteLength
   };
 }

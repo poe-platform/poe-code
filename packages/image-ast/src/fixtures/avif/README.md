@@ -10,3 +10,8 @@ Its 57×57 primary item associates both an ICC `prof` color property and `nclx`.
 The 3144-byte ICC payload has SHA-256 `2b3aa1645779a9e634744faf9b01e9102b0c9b88fd6deced7934df86b949af7e` and description `sRGB IEC61966-2.1`.
 
 `icc_profile.tif` is the native ImageMagick TIFF control generated with `magick icc_profile.avif icc_profile.tif`. It retains the exact same 3144-byte ICC profile.
+
+`cicp-car-small.avif` is the [libvips HDR fixture](https://github.com/libvips/libvips/blob/eef6e64bb3d956be6c3757873fa3e0631b65cd3e/doc/images/cicp-car-small.avif), from HDRFrame, distributed with [libvips](https://github.com/libvips/libvips/blob/eef6e64bb3d956be6c3757873fa3e0631b65cd3e/COPYING).
+
+SHA-256: `722ae067125be270fe783a998a243358fb54f9d2b962495e8bb1d7beeb8efafe`.
+Its 640×360 primary item associates an ICC `rICC` profile, `nclx` CICP 9/16/0/1 and `clli` content-light levels 769,75.

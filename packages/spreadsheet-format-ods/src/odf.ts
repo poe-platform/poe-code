@@ -874,6 +874,8 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     const format = [...mapped, sections.get(name)!].join(";");
     charge(format.length); formats.set(name, format);
   }
+  const defaultFormat = formats.get(attr(defaultNode, "data-style-name", style) ?? "");
+  const defaultCell: OdfStyle | undefined = defaultNode ? { style: { odf: data(defaultNode), gnumeric: odfCellStyle(defaultNode, undefined, charge) }, ...(defaultFormat !== undefined ? { format: defaultFormat } : {}) } : undefined;
   const cache = new Map<string, OdfStyle>();
   function resolve(name: string | undefined, family = "table-cell", ancestors = new Set<string>()): OdfStyle | undefined {
     if (!name) return undefined;
@@ -881,7 +883,8 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     const node = nodes.get(key); if (!node) return undefined; charge();
     if (ancestors.has(key)) invalid("cyclic style inheritance");
     const next = new Set(ancestors); next.add(key);
-    const parent = resolve(attr(node, "parent-style-name", style), family, next), format = formats.get(attr(node, "data-style-name", style) ?? "") ?? parent?.format;
+    const parent = resolve(attr(node, "parent-style-name", style), family, next) ?? (family === "table-cell" ? defaultCell : undefined);
+    const format = formats.get(attr(node, "data-style-name", style) ?? "") ?? parent?.format;
     const display = node.children.map(n => attr(n, "display", table)).find(v => v !== undefined) ?? parent?.display;
     const result = { ...(format ? { format } : {}), style: { ...parent?.style, odf: data(node), gnumeric: odfCellStyle(node, parent?.style.gnumeric, charge) }, ...(display ? { display } : {}) };
     cache.set(key, result); return result;
@@ -902,7 +905,7 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     }
     return undefined;
   }
-  return { resolve, axisSize, formats, defaultCell: defaultNode ? { style: { odf: data(defaultNode), gnumeric: odfCellStyle(defaultNode, undefined, charge) }, format: formats.get(attr(defaultNode, "data-style-name", style) ?? "") } : undefined };
+  return { resolve, axisSize, formats, defaultCell };
 }
 function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
   const color = attr(children(node, "text-properties", style)[0], "color",

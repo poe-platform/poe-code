@@ -152,8 +152,8 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
     ...(workingFiles ? { workingFiles } : {}),
     ...(target === "csv" ? { formatting: csv.saveAsShown ? displayedCsvFormatting : standardCsvFormatting } : {}) });
   const operation = { signal, async diagnostic(diagnostic: Diagnostic) {
-    if (diagnostic.code === "biff-chart-loss") throw new SsconvertError("unsupported-feature", diagnostic.message);
-    if (!cellOnly && diagnostic.code === "biff-activex-loss") throw new SsconvertError("unsupported-feature", diagnostic.message);
+    if (!cellOnly && ["biff-chart-loss", "biff-activex-loss"].includes(diagnostic.code))
+      throw new SsconvertError("unsupported-feature", diagnostic.message);
     if (target === "xlsx" && ["odf-conditional-loss", "xlsx-conditional-loss"].includes(diagnostic.code))
       throw new SsconvertError("unsupported-feature", diagnostic.message);
   } };

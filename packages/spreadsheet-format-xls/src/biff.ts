@@ -1,3 +1,4 @@
+import { readBiffHyperlink } from "./biff-hyperlinks.js";
 import { readBiffChart } from "./biff-chart.js";
 import { propertyRange } from "./biff-property-range.js";
 import { BiffStagedOutput } from "./biff-staged-output.js";
@@ -151,6 +152,7 @@ interface PendingExternalName { name: string; sheetIndex: number; tokens: Formul
 interface LegacyExternalLink { workbook?: string; sheet?: string; addin: boolean; names: PendingExternalName[]; }
 interface PendingSheet {
   chart: boolean; ordinal: number; id: string; name: string; offset: number; visibility: "visible" | "hidden" | "very-hidden";
+  hyperlinks: NonNullable<ReturnType<typeof readBiffHyperlink>>[];
   modernCells?: boolean; cells: PendingCell[]; merges: Range[]; rows: Map<number, AxisMetadata & { hardSize?: boolean }> | ReturnType<ReturnType<typeof createBiffCellSource>["rows"]>; columns: AxisMetadata[] | ReturnType<ReturnType<typeof createBiffCellSource>["columns"]>; labelRanges: LabelRange[];
   unsupportedRecords: UnsupportedRecord[]; view: Record<string, ImportedValue>;
   records: BiffRecord[] | BiffRecordSelection; revision: number; codepage: number;
@@ -388,7 +390,7 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
         const name = accountText(bound?.name ?? (sheets.length ? `Worksheet${sheets.length + 1}` : "Worksheet"));
         if (sheets.some(sheet => sheet.name === name)) invalidBiff("duplicate worksheet name");
         sheet = { chart: type === 0x20, ordinal: sheets.length, id: name, name, offset: record.offset, visibility: bound?.visibility ?? "visible", cells: [],
-          merges: [], rows: source ? source.store.rows(sheets.length) : new Map(), columns: source ? source.store.columns() : [], labelRanges: [], unsupportedRecords: [], view: { biff: true }, records: selection ? selection() : [], revision: ver, codepage, groups: [], legacyExternalSheets: [], legacyExternalLinks: new Map() }; sheets.push(sheet);
+          hyperlinks: [], merges: [], rows: source ? source.store.rows(sheets.length) : new Map(), columns: source ? source.store.columns() : [], labelRanges: [], unsupportedRecords: [], view: { biff: true }, records: selection ? selection() : [], revision: ver, codepage, groups: [], legacyExternalSheets: [], legacyExternalLinks: new Map() }; sheets.push(sheet);
       }
       scopes.push({ type, ...(sheet ? { sheet } : {}), revision: ver }); lastFormula = undefined;
       if (![5, 0x10, 0x40, 0x100].includes(type)) await retain(record, sheet?.unsupportedRecords ?? unsupported);
@@ -590,6 +592,12 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
       await retain(record, unsupported, false); continue;
     }
     if (!sheet) { await retain(record, unsupported); continue; }
+    if (opcode === 0x1b8 && ver === 8) {
+      const link = readBiffHyperlink(data);
+      if (link) { accountText(link.target); accountFormulaWork(data.bytes.length); sheet.hyperlinks.push(link); }
+      else await retain(record, sheet.unsupportedRecords);
+      continue;
+    }
     if ([1, 0x201, 2, 3, 0x203, 4, 0x204, 5, 0x205, 0x27e, 0xfd, 0xd6].includes(opcode)) {
       const start = ver === 2 ? 7 : 6;
       if (opcode === 1 || opcode === 0x201) await addCell(sheet, data, { kind: "blank" });
@@ -1003,7 +1011,17 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
             await context.diagnostic?.({ code: "biff-loss-warning", severity: "warning", message: error.message });
           }
         }
-        yield { ...cell, ...await style(pending.xf) };
+        const formatted = { ...cell, ...await style(pending.xf) };
+        for (const link of sheet.hyperlinks) {
+          accountFormulaWork(1);
+          const r = link.range;
+          if (cell.row < r.startRow || cell.row > r.endRow || cell.column < r.startColumn || cell.column > r.endColumn) continue;
+          const current = formatted.style?.gnumeric as ReturnType<typeof node> | undefined;
+          formatted.style = { ...formatted.style, gnumeric: { ...(current ?? node("Style", {})),
+            children: [...(current?.children ?? []).filter(child => !child || typeof child !== "object" || !("name" in child) || child.name !== "HyperLink"),
+              node("HyperLink", { type: link.type, target: link.target })] } };
+        }
+        yield formatted;
       }
     }
     if (source) source.readers.set(sheet.id, renderCells);

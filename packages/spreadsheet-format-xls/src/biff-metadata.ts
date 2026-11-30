@@ -4,7 +4,7 @@ import { formatA1, type ImportedValue, type UnsupportedRecord } from "@poe-code/
 import { Binary, invalidBiff, type BiffRecord } from "./biff-binary.js";
 import { BiffStrings, biffDecode } from "./biff-strings.js";
 
-export function biffNode(name: string, attributes: Readonly<Record<string, ImportedValue>>, text = "", children: readonly ImportedValue[] = []): ImportedValue {
+export function biffNode(name: string, attributes: Readonly<Record<string, ImportedValue>>, text = "", children: readonly ImportedValue[] = []) {
   return { name, namespace: "http://www.gnumeric.org/v10.dtd", attributes: Object.entries(attributes).map(([name, value]) =>
     ({ name, namespace: "", value: String(value) })), text, children };
 }

@@ -18,6 +18,8 @@ try {
 ```
 
 Compose additional format modules explicitly to convert between file types.
+BIFF8 URL hyperlinks retain their destinations, labels and cell formatting when
+converted to XLSX; literal URL text stays ordinary cell text.
 Explicit and default BIFF column widths use the Normal font consistently through
 XLSX export and PDF printing, including Calibri workbooks.
 BIFF8 standard line-chart sheets retain their source ranges, titles and series

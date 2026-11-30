@@ -32974,12 +32974,14 @@ fn eval_sql_row_value(
         if args.len() >= 2 {
             let doc_s = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
             let patch_s = eval_sql_row_expr(args[1], cols, metadata, row, tables)?;
-            if let (Some(mut jdoc), Some(jpatch)) =
-                (sqlite_json::document(&doc_s)?, sqlite_json::document(&patch_s)?)
-            {
-                apply_json_merge_patch(&mut jdoc, jpatch);
-                return Ok(sql_text_value(&jdoc.to_json_string(true, false, 0)));
-            }
+            let Some(mut jdoc) = sqlite_json::document(&doc_s)? else {
+                return Ok(SQL_NULL.to_string());
+            };
+            let Some(jpatch) = sqlite_json::document(&patch_s)? else {
+                return Ok(SQL_NULL.to_string());
+            };
+            apply_json_merge_patch(&mut jdoc, jpatch);
+            return Ok(sql_text_value(&jdoc.to_json_string(true, false, 0)));
         }
         return Ok(SQL_NULL.to_string());
     }

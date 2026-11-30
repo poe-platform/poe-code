@@ -9385,11 +9385,14 @@ export class SqliteDatabase {
         }
       }
       case "JSON_PATCH": {
-        if (a0 === null || a1 === null) {
+        if (a0 === null) {
           return null;
         }
         try {
           const target = parseSqlJson(toSqlString(a0));
+          if (a1 === null) {
+            return null;
+          }
           const patch = parseSqlJson(toSqlString(a1));
           const applyMergePatch = (t: any, p: any): any => {
             if (p === null || typeof p !== "object" || p instanceof JsonNumber || Array.isArray(p)) {

@@ -239,6 +239,24 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     const bold = cellBox?.style.bold ?? fontStyle?.bold ?? false, italic = cellBox?.style.italic ?? fontStyle?.italic ?? false, family = cellBox?.style.family ?? fontStyle?.family ?? "Sans";
     const selected = await selectFont(family, bold, italic);
     const {font, metrics, shear, supported, ascentRatio, descentRatio} = selected;
+    // Imported rich-text ranges use UTF-8 byte offsets, sizes use 1/1024pt.
+    const richStyles: {start: number; end: number; selected: typeof selected; size: number; underline: boolean}[] = [];
+    if (cellBox?.richText?.some(span => span.attributes.family !== undefined || span.attributes.size !== undefined)) {
+      let byteOffset = 0, offset = 0;
+      const boundaries = new Map<number, number>([[0, 0]]);
+      for (const scalar of value) {
+        tick(); byteOffset += new TextEncoder().encode(scalar).length; offset += scalar.length;
+        boundaries.set(byteOffset, offset);
+      }
+      for (const span of cellBox.richText) {
+        tick();
+        const start = boundaries.get(span.start), end = boundaries.get(span.end);
+        const runSize = span.attributes.size === undefined ? size : Number(span.attributes.size) / 1024 * size / cellBox.style.size;
+        if (start === undefined || end === undefined || !Number.isFinite(runSize) || runSize <= 0) unsupported("rich-text range or size");
+        richStyles.push({start, end, selected: await selectFont(String(span.attributes.family ?? family), bold, italic), size: runSize,
+          underline: span.attributes.underline !== undefined && span.attributes.underline !== "none"});
+      }
+    }
     const rotation = cellBox?.style.rotation ?? 0;
     const shrink = rendering?.shrinkToFit && cellBox?.style.shrinkToFit && !cellBox.wrap && !rotation && cellBox.style.alignment !== "fill";
     // Glyph positions are rounded on the display grid, then converted to points.
@@ -266,13 +284,14 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       value = fillPrintNewlines(value, shaper.shape(metrics, value).direction === "rtl", tick);
     }
     const singleParagraph = cellBox?.style.alignment === "fill";
+    if (richStyles.length && singleParagraph) unsupported("rich-text fill layout");
     const tabbedFill = singleParagraph && value.includes("\t");
     const separatorFill = singleParagraph && (value.includes("\u2028") || value.includes("\r"));
     const vectorFill = tabbedFill || separatorFill;
     const markerOnly = separatorFill && value.split("\u2028").join("").split("\u2029").join("").split("\r").join("") === "";
     const paragraphs = cellBox && !singleParagraph ? splitPrintLines(value, tick) : [{text: value, forced: false}];
-    const shapedLines = paragraphs.map(line => cellBox ? normalizeFontText(line.text, supported, tick) : line.text);
-    for (const line of shapedLines) for (const scalar of line) {
+    const shapedLines = paragraphs.map(line => cellBox && !richStyles.length ? normalizeFontText(line.text, supported, tick) : line.text);
+    for (const line of richStyles.length ? [] : shapedLines) for (const scalar of line) {
       tick();
       if (!(singleParagraph && (scalar === "\u2029" || scalar === "\u2028" || scalar === "\r" || scalar === "\t")) && !supported.has(scalar.codePointAt(0)!)) unsupported("font coverage");
     }
@@ -289,7 +308,12 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           unsupported("supplied font parsing");
         }
       }
-      let ascent = ascentRatio * size, lineHeight = ascent + descentRatio * size;
+      let ascent = ascentRatio * size, descent = descentRatio * size;
+      for (const style of richStyles) {
+        ascent = Math.max(ascent, style.selected.ascentRatio * style.size);
+        descent = Math.max(descent, style.selected.descentRatio * style.size);
+      }
+      let lineHeight = ascent + descent;
       let tabWidth = 0, displayTabWidth = 0;
       if (tabbedFill) {
         if (!supported.has(32)) unsupported("font coverage");
@@ -346,12 +370,58 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             [x+length-halfLine,y+height],[x+length+halfLine,y+height],[x+length+halfLine,y-halfLine],
             [x+tip,y-halfLine],[x+tip,y-halfTip]]};
       }
-      const shapeLine = (shapedValue: string) => {
-        const glyphs: {x: number; y: number}[] = [];
+      const shapeLine = (shapedValue: string, offset = 0) => {
+        const glyphs: {x: number; y: number; paint?: {selected: typeof selected; size: number; encoded: string; advance: number; underline: boolean}}[] = [];
         const markers: {x: number; carriageReturn: boolean}[] = [];
         let width = 0, displayWidth = 0;
         const advances: number[] = [];
         const runs: ReturnType<typeof shaper.shape>[] = [];
+        if (richStyles.length) {
+          const pieces: {text: string; selected: typeof selected; size: number; underline: boolean}[] = [];
+          for (const scalar of shapedValue) {
+            tick();
+            const style = richStyles.find(style => {tick(); return style.start <= offset && offset < style.end;});
+            const face = style?.selected ?? selected, pointSize = style?.size ?? size, underline = style?.underline ?? false;
+            const previous = pieces.at(-1);
+            if (previous && previous.selected === face && previous.size === pointSize && previous.underline === underline) previous.text += scalar;
+            else pieces.push({text: scalar, selected: face, size: pointSize, underline});
+            offset += scalar.length;
+          }
+          // Pure RTL runs paint in reverse font-run order. Mixed-direction
+          // font boundaries require bidi itemization rather than concatenation.
+          const direction = shaper.shape(metrics, shapedValue).direction ?? "ltr";
+          if (printBidiRuns(shapedValue, direction, tick).some(run => run.direction !== direction)) unsupported("bidirectional rich-text layout");
+          if (direction === "rtl") pieces.reverse();
+          for (const piece of pieces) {
+            const face = piece.selected;
+            piece.text = normalizeFontText(piece.text, face.supported, tick);
+            for (const character of piece.text) {tick(); if (!face.supported.has(character.codePointAt(0)!)) unsupported("font coverage");}
+            const run = shaper.shape(face.metrics, piece.text);
+            runs.push(run);
+            const layout = face.metrics.layout;
+            let encoded: string;
+            try { face.metrics.layout = () => run; encoded = face.font.encodeText(piece.text).asString(); }
+            finally { face.metrics.layout = layout; }
+            if (encoded.length !== run.glyphs.length * 4) unsupported("supplied font glyph mapping");
+            const scale = piece.size / printDisplayScale / face.metrics.unitsPerEm;
+            for (const [index, position] of run.positions.entries()) {
+              tick();
+              const advance = position.xAdvance * scale;
+              if (!Number.isFinite(advance) || advance < 0 || !Number.isFinite(position.xOffset) || !Number.isFinite(position.yOffset) || position.yAdvance !== 0) unsupported("supplied font advances");
+              glyphs.push({x: width + Math.round(position.xOffset * scale) * printDisplayScale,
+                y: Math.round(position.yOffset * scale) * printDisplayScale,
+                paint: {selected: face, size: piece.size, encoded: encoded.slice(index * 4, index * 4 + 4),
+                  advance: Math.round(advance) * printDisplayScale, underline: piece.underline}});
+              advances.push(Math.round(advance));
+              width += Math.round(advance) * printDisplayScale;
+              displayWidth += Math.round(position.xAdvance * piece.size / size * cellBox.style.size / face.metrics.unitsPerEm / printDisplayScale) * printDisplayScale;
+            }
+          }
+          const run = runs.length < 2 ? runs[0] : Object.create(runs[0]!, {
+            glyphs: {value: runs.flatMap(run => run.glyphs)}, positions: {value: runs.flatMap(run => run.positions)}
+          }) as NonNullable<typeof runs[0]>;
+          return {shapedValue, run, glyphs, width, displayWidth, advances, markers};
+        }
         // Native Fill itemization separates paragraph boundaries and tabs.
         // Tabs use shared stops across the entire repeated line.
         const rtlFill = singleParagraph && shaper.shape(metrics, shapedValue).direction === "rtl";
@@ -487,14 +557,27 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         value = "#".repeat(count);
         shapedLines.splice(0, shapedLines.length, value);
       }
-      const lines = (wraps ? paragraphs.flatMap(line => wrapPrintLine(line.text, wrapWidth,
-        candidate => shapeLine(normalizeFontText(candidate, supported, tick)).width, tick).map((part, index, parts) => ({...part, justify: line.forced || index < parts.length - 1}))) : shapedLines.map(text => ({text, hyphen: false, justify: false})))
-        .map(line => {
+      let paragraphOffset = 0;
+      const sourceLines = paragraphs.flatMap((paragraph, index) => {
+        const start = value.indexOf(paragraph.text, paragraphOffset);
+        paragraphOffset = start + paragraph.text.length;
+        if (!wraps) return [{text: shapedLines[index]!, hyphen: false, justify: false, offset: start}];
+        let partOffset = 0;
+        return wrapPrintLine(paragraph.text, wrapWidth,
+          (candidate, offset) => shapeLine(richStyles.length ? candidate : normalizeFontText(candidate, supported, tick), start + offset).width, tick)
+          .map((part, index, parts) => {
+            const offset = paragraph.text.indexOf(part.text, partOffset);
+            partOffset = offset + part.text.length;
+            return {...part, offset: start + offset, justify: paragraph.forced || index < parts.length - 1};
+          });
+      });
+      const lines = sourceLines.map(line => {
           if (line.hyphen && !supported.has(0x2010)) unsupported("font coverage");
           const paintText = line.hyphen && line.text.endsWith("­") ? line.text.slice(0, -1) : line.text;
-          const shaped = normalizeFontText(paintText + (line.hyphen ? "‐" : ""), supported, tick);
+          const raw = paintText + (line.hyphen ? "‐" : "");
+          const shaped = richStyles.length ? raw : normalizeFontText(raw, supported, tick);
           const logicalText = line.text.split("​").join("").split("⁠").join("");
-          const result = shapeLine(shaped);
+          const result = shapeLine(shaped, line.offset);
           if (line.justify && result.run && (cellBox.style.alignment === "justify" || cellBox.style.alignment === "distributed")) {
             const expanded = justifyPrintLine(shaped, result.run, result.advances, (wrapWidth - result.width) / printDisplayScale, tick);
             for (const [index, glyph] of result.glyphs.entries()) {tick(); glyph.x += expanded.offsets[index]! * printDisplayScale;}
@@ -516,7 +599,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             tick();
             line.width *= scale;
             line.displayWidth *= scale;
-            for (const glyph of line.glyphs) { tick(); glyph.x *= scale; glyph.y *= scale; }
+            for (const glyph of line.glyphs) { tick(); glyph.x *= scale; glyph.y *= scale; if (glyph.paint) {glyph.paint.size *= scale; glyph.paint.advance *= scale;} }
           }
         }
       }
@@ -557,6 +640,10 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       if (cellBox.style.foregroundAlpha === 0) return;
       const blockX = x, firstBaseline = baseline;
       const resource = page.node.newFontDictionary(font.name, font.ref);
+      const richResources = new Map<PDFFont, PDFName>([[font, resource]]);
+      for (const style of richStyles) if (!richResources.has(style.selected.font)) {
+        richResources.set(style.selected.font, page.node.newFontDictionary(style.selected.font.name, style.selected.font.ref));
+      }
       // Positioned marks can be reordered by text extractors; retain the logical cell string.
       page.pushOperators(pushGraphicsState());
       if (cellBox.style.foregroundAlpha !== 1) {
@@ -589,18 +676,31 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         const layout = metrics.layout;
         let encoded = "";
         try {
-          if (run) {
+          if (run && !richStyles.length) {
             metrics.layout = () => run;
             encoded = font.encodeText(shapedValue).asString();
           }
         } finally { metrics.layout = layout; }
-        if (encoded.length !== glyphs.length * 4) unsupported("supplied font glyph mapping");
+        if (!richStyles.length && encoded.length !== glyphs.length * 4) unsupported("supplied font glyph mapping");
         page.pushOperators(beginText(), setFontAndSize(resource, size), setFillingRgbColor(...cellBox.style.foreground));
         let glyphOffset = value.indexOf(line.logicalText, textOffset);
         if (glyphOffset < 0) glyphOffset = textOffset;
         textOffset = glyphOffset + line.logicalText.length;
         for (const [index, glyph] of glyphs.entries()) {
           tick();
+          if (glyph.paint) {
+            const {selected: face, size: pointSize, encoded, advance, underline} = glyph.paint;
+            const resource = richResources.get(face.font)!;
+            page.pushOperators(setFontAndSize(resource, pointSize), setTextMatrix(1, 0, face.shear, 1, x + glyph.x, baseline + glyph.y), showText(PDFHexString.of(encoded)));
+            if (underline) {
+              const underlineY = baseline + (face.metrics.underlinePosition ?? -100) * pointSize / face.metrics.unitsPerEm;
+              page.pushOperators(endText());
+              page.drawLine({start: {x: x + glyph.x, y: underlineY}, end: {x: x + glyph.x + advance, y: underlineY},
+                thickness: Math.max(0.5, (face.metrics.underlineThickness ?? 50) * pointSize / face.metrics.unitsPerEm), color: rgb(...cellBox.style.foreground)});
+              page.pushOperators(beginText(), setFillingRgbColor(...cellBox.style.foreground));
+            }
+            continue;
+          }
           const points = run!.glyphs[index]!.codePoints;
           if (vectorFill && !rotation && overflows) {
             // Cairo omits wholly clipped glyphs; emitting them would expose
@@ -836,7 +936,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       if (chosen && !chosen.includes(sheet.id) || sheet.visibility && sheet.visibility !== "visible") continue;
       const print = sheetPrintSettings(sheet, context);
       if (!chosen && print.doNotPrint) continue;
-      if (sheet.cells.some(cell => cell.richText?.some(run => Object.keys(run.attributes).some(key => key !== "underline")))) unsupported("styled or merged cells");
+      if (sheet.cells.some(cell => cell.richText?.some(run => Object.keys(run.attributes).some(key => !["underline", "family", "size"].includes(key))))) unsupported("styled or merged cells");
       const mergeRows = createPrintMerges(sheet.merges ?? [], tick);
       const mergedCells = new Map<Sheet["cells"][number], Range>();
       const blankCells = createPrintBlankStyles(sheet, mergeRows, tick);

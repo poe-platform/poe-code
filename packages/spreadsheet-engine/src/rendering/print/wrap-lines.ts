@@ -2,10 +2,10 @@ import LineBreaker from "linebreak";
 import {unhyphenatedScripts} from "./hyphen-scripts.js";
 
 /** Word wrapping with grapheme fallback, matching Pango's WORD_CHAR policy. */
-export function wrapPrintLine(value: string, width: number, measure: (text: string) => number,
+export function wrapPrintLine(value: string, width: number, measure: (text: string, offset: number) => number,
   tick: (amount?: number) => void): readonly {text: string; hyphen: boolean}[] {
   tick(value.length);
-  if (!value || measure(value) <= width) return [{text: value, hyphen: false}];
+  if (!value || measure(value, 0) <= width) return [{text: value, hyphen: false}];
   const legal = new Set<number>(), breaker = new LineBreaker(value);
   for (let boundary = breaker.nextBreak(); boundary; boundary = breaker.nextBreak()) {
     tick();
@@ -51,14 +51,14 @@ export function wrapPrintLine(value: string, width: number, measure: (text: stri
       const end = boundaries[at]!;
       const candidate = value.slice(boundaries[start], trim(end));
       const measured = end < value.length && candidate.endsWith("­") ? candidate.slice(0, -1) + "‐" : candidate;
-      if (measure(measured) > width) break;
+      if (measure(measured, boundaries[start]!) > width) break;
       fit = at;
       if (legal.has(end)) word = at;
     }
     let end = fit === boundaries.length - 1 ? fit : word > start ? word : Math.max(start + 1, fit);
     const soft = value[boundaries[end]! - 1] === "­";
     const hyphen = end < boundaries.length - 1 && (soft || !legal.has(boundaries[end]!) && hyphenPositions.has(boundaries[end]!));
-    if (hyphen && !soft) while (end > start + 1 && measure(value.slice(boundaries[start], boundaries[end]) + "‐") > width) {tick(); end--;}
+    if (hyphen && !soft) while (end > start + 1 && measure(value.slice(boundaries[start], boundaries[end]) + "‐", boundaries[start]!) > width) {tick(); end--;}
     lines.push({text: value.slice(boundaries[start], trim(boundaries[end]!)), hyphen});
     start = end;
     while (start < boundaries.length - 1 && value.slice(boundaries[start], boundaries[start + 1]) === " ") {tick(); start++;}

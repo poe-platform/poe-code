@@ -103,7 +103,7 @@ uses a native spreadsheet converter as a fallback. PDF exports can use an explic
 TrueType font bytes, which the engine copies. The default request is Sans, regular; missing supplied
 fonts refuse without substitution. With no binding, the packaged JetBrains Mono
 font remains the default. Cells without explicit styles use native default sizes
-and alignment. XLSX cell fonts retain their point sizes in PDF, including text measurement and wrapping; print scaling applies once to the whole page. PDF export uses JavaScript fontkit shaping when the runtime
+and alignment. XLSX rich-text runs retain explicit font families, point sizes and underlines alongside unformatted text. XLSX cell fonts retain their point sizes in PDF, including text measurement and wrapping; print scaling applies once to the whole page. PDF export uses JavaScript fontkit shaping when the runtime
 cannot compile WebAssembly (including Cloudflare Workers). Font bytes and character-map work are bounded before parsing.
 Formula-display mode prints parsed expressions with native number spelling and
 known function names, preserving unknown function spelling. It doubles column widths, including
@@ -125,7 +125,7 @@ strikethrough, and RGB/RGBA text and solid backgrounds, including transparency. 
 Wrapped strings and displayed formulas use Unicode word boundaries with grapheme fallback and discretionary hyphens; numeric cells ignore wrapping and General numbers reduce precision to fit. Single-line Fill alignment repeats text without kerning between copies and ignores wrapping and indentation; LF characters in left-to-right filled strings print as return arrows; U+2028 prints as a vector return marker and CR as a hexadecimal box. Mixed Hebrew/Latin tabbed Fill supports both base directions, repetition, rotation and U+2028 return markers using Unicode 13 bidi run resolution. Mixed Hebrew/Latin tabbed Fill also supports paragraph separators and carriage-return boxes, including repeated rotated strings. Wider weak/neutral/explicit bidi combinations and runs requiring a shaping-direction override remain unsupported. Horizontal Justify forces wrapping; Distributed expands wrapped lines and centers paragraph endings. U+2028 forces a justified break when wrapping is active. Merged cells use their corner value and style across the merged rectangle, including hidden-axis geometry and clipping across pages; covered values remain stored but are not printed. Oversized text is clipped at row or merged-box boundaries. Font selections
 share one invocation byte budget. This profile uses the captured native 96-DPI
 scale and print insets, so size 10 paints at 7.5 points. Cell alignment, fit and glyph placement
-use shaped advances and offsets. Exact native rendering remains unqualified. Other styles and text layouts, including rich text and rotation, retain explicit refusals. BIFF7/8 imports preserve external
+use shaped advances and offsets. Exact native rendering remains unqualified. Other styles and text layouts, including additional rich-text attributes, rich-text Fill and mixed-direction rich-text font boundaries, retain explicit refusals. BIFF7/8 imports preserve external
 workbook, sheet, cell/range and defined-name identities, cached values and raw link records.
 Recalculation uses the explicit `externalReferences` host binding and otherwise
 returns `#REF!`; linked workbooks are never fetched automatically. External names

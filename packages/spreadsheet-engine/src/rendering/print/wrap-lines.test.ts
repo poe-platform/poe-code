@@ -31,3 +31,9 @@ it("does not insert hyphens after Common-script digits", () => {
     {text: "1234", hyphen: false}, {text: "5678", hyphen: false}, {text: "9", hyphen: false}
   ]);
 });
+
+it("measures repeated words with their source offsets for rich-text sizes", () => {
+  const value = "word word word";
+  expect(wrapPrintLine(value, 9, (text, offset) => [...text].reduce((width, _, index) => width + (offset + index >= 5 && offset + index < 9 ? 2 : 1), 0), () => {}).map(line => line.text))
+    .toEqual(["word", "word", "word"]);
+});

@@ -38,3 +38,31 @@ for (const extension of ["ods", "xlsx"] as const) for (const route of ["bytes", 
     });
   }
 }
+
+for (const extension of ["ods", "xlsx"] as const) for (const selector of [undefined, 2, -1]) {
+  it(`truncates standard date seconds in ${extension}, selector=${selector}`, async () => {
+    const book = XLSX.utils.book_new();
+    for (const name of ["First", "Second"]) {
+      const sheet = XLSX.utils.aoa_to_sheet([
+        [42796.284856015031, 42536.515057493059, 42796 + 11.3 / 86400, 42796.99999652778],
+        [42796.284856015031, 42536.515057493059, 42796 + 11.3 / 86400, 42796.99999652778]
+      ]);
+      for (const column of ["A", "B", "C", "D"]) {
+        sheet[`${column}1`]!.z = "m/d/yy";
+        sheet[`${column}2`]!.z = 'm/d/yy" "h:mm';
+      }
+      XLSX.utils.book_append_sheet(book, sheet, name);
+    }
+    const input = `/dates.${extension}`;
+    const files = new Map([[input, new Uint8Array(XLSX.write(book, { type: "array", bookType: extension }))]]);
+    const spec = selector === undefined ? "csv" : `csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,${selector}`;
+    const result = await runSofficeCli(["--convert-to", spec, input], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const names = selector === -1 ? ["dates-First.csv", "dates-Second.csv"] : selector === 2 ? ["dates-Second.csv"] : ["dates.csv"];
+    const row = ["03/02/2017 06:50:11", "06/15/2016 12:21:40", "03/02/2017 00:00:11", "03/02/2017 23:59:59"];
+    for (const name of names) {
+      const output = XLSX.read(files.get(`/${name}`)!, { type: "array", raw: true });
+      assert.deepEqual(XLSX.utils.sheet_to_json(output.Sheets[output.SheetNames[0]!]!, { header: 1 }), [row, row]);
+    }
+  });
+}

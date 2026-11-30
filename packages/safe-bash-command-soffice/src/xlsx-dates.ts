@@ -48,10 +48,14 @@ export function xlsxDisplayText(raw: string, format: string | number | undefined
     // binary noise from the date serial before extracting the fractional seconds.
     const decimals = Math.abs(value) < 1 ? 9 : Math.max(2, Math.min(9, 10 - Math.ceil(Math.log10(Math.abs(value)))));
     const seconds = Number((Math.abs(value % 1) * 86400).toFixed(decimals));
-    if (time && Math.abs(seconds - Math.round(seconds)) > 0.00001) {
+    if (date) {
+      // Standard date/date-time CSV truncates fractional seconds, even when
+      // the source format shows only a date. Never round into the next day.
+      value = Math.sign(value) * (Math.floor(Math.abs(value)) + Math.floor(seconds) / 86400);
+    } else if (time && Math.abs(seconds - Math.round(seconds)) > 0.00001) {
       let fraction = Math.round((seconds % 1) * 1e7).toString().padStart(7, "0");
       while (fraction.length > 2 && fraction.endsWith("0")) fraction = fraction.slice(0, -1);
-      pattern = date ? pattern : (tokens.includes("[") || value < 0 || value >= 1 ? "[hh]" : "hh") + ":mm:ss";
+      pattern = (tokens.includes("[") || value < 0 || value >= 1 ? "[hh]" : "hh") + ":mm:ss";
       // The display formatter supports milliseconds; emit the CSV fraction as
       // a literal and format whole seconds so it cannot round into the next second.
       pattern += `".${fraction}"`;

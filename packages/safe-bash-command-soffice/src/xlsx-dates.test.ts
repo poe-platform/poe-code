@@ -91,11 +91,28 @@ for (const [value, format, expected] of [
   [20191.9876543 / 86400, "h:mm:ss", "05:36:31.9876543"],
   [1 + 20191.06656 / 86400, "[h]:mm:ss", "29:36:31.06656"],
   [-20191.06656 / 86400, "[h]:mm:ss", "-05:36:31.06656"],
-  [45306 + 20191.06656 / 86400, "yyyy-mm-dd hh:mm:ss", "2024-01-15 05:36:31.06656"],
+  [45306 + 20191.06656 / 86400, "yyyy-mm-dd hh:mm:ss", "2024-01-15 05:36:31"],
   [20191.2 / 86400, "h:mm:ss", "05:36:31.20"],
   [20191 / 86400, "h:mm:ss", "05:36:31 AM"]
 ] as const) {
   it(`preserves standard CSV time precision for ${value} (${format})`, () => {
     assert.equal(xlsxDisplayText(String(value), format, false, false), expected);
   });
+}
+
+for (const date1904 of [false, true]) for (const format of [14, 22, "yyyy-mm-dd hh:mm:ss"]) {
+  for (const [serial, expected] of [
+    [42796.284856015031, "03/02/2017 06:50:11"],
+    [42536.515057493059, "06/15/2016 12:21:40"],
+    [42796 + 11.3 / 86400, "03/02/2017 00:00:11"],
+    [42796.99999652778, "03/02/2017 23:59:59"]
+  ] as const) {
+    it(`truncates standard CSV date seconds (${serial}, ${format}, 1904=${date1904})`, () => {
+      const value = serial - (date1904 ? 1462 : 0);
+      const [date, time] = expected.split(" ");
+      const [month, day, year] = date!.split("/");
+      assert.equal(xlsxDisplayText(String(value), format, date1904, false),
+        typeof format === "string" ? `${year}-${month}-${day} ${time}` : expected);
+    });
+  }
 }

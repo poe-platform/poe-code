@@ -1,0 +1,114 @@
+[
+  {
+    "name": "read binding table",
+    "sql": ".parameter set @x 7\nSELECT key,value,typeof(value) FROM temp.sqlite_parameters;\n",
+    "stdout": "@x|7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "insert binding through SQL",
+    "sql": ".parameter init\nINSERT INTO temp.sqlite_parameters VALUES('@x',7);\nSELECT @x,typeof(@x);\n",
+    "stdout": "7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "update binding through SQL",
+    "sql": ".parameter set @x 7\nUPDATE temp.sqlite_parameters SET value=8 WHERE key='@x';\nSELECT @x;\n",
+    "stdout": "8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "delete binding through SQL",
+    "sql": ".parameter set @x 7\nDELETE FROM temp.sqlite_parameters WHERE key='@x';\nSELECT @x,typeof(@x);\n",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "rollback assignment",
+    "sql": ".parameter set @x 7\nBEGIN;\n.parameter set @x 8\nROLLBACK;\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "rollback clearing",
+    "sql": ".parameter set @x 7\nBEGIN;\n.parameter clear\nROLLBACK;\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "rollback unset",
+    "sql": ".parameter set @x 7\nSAVEPOINT p;\n.parameter unset @x\nROLLBACK TO p;\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reopen resets bindings",
+    "sql": ".parameter set @x 7\n.open :memory:\nSELECT @x,typeof(@x);\n",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "init preserves SQL values",
+    "sql": ".parameter init\nINSERT INTO temp.sqlite_parameters VALUES('@x',7);\n.parameter init\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "clear drops table",
+    "sql": ".parameter set @x 7\n.parameter clear\nSELECT count(*) FROM sqlite_temp_master WHERE name='sqlite_parameters';\n",
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "rollback initialization",
+    "sql": "BEGIN;\n.parameter init\nROLLBACK;\nSELECT count(*) FROM sqlite_temp_master WHERE name='sqlite_parameters';\n",
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "rollback retains temporary schema",
+    "sql": ".parameter set @x 7\nBEGIN;\n.parameter set @x 8\nROLLBACK;\nSELECT name FROM sqlite_temp_master WHERE name='sqlite_parameters';\nSELECT count(*) FROM sqlite_master WHERE name='sqlite_parameters';\n",
+    "stdout": "sqlite_parameters\n0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SQL types and slots",
+    "sql": ".parameter init\nINSERT INTO temp.sqlite_parameters VALUES('@text','007'),('@real',7.0),('@blob',X'00ff'),('@int',9223372036854775807),('@nil',NULL),('?1',42);\nSELECT @text,typeof(@text),@real,typeof(@real),hex(@blob),typeof(@blob),@int,typeof(@int),typeof(@nil);\nSELECT ?01,?1,?;\n",
+    "stdout": "007|text|7.0|real|00FF|blob|9223372036854775807|integer|null\n||\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SQL writes followed by assignment and list",
+    "sql": ".parameter init\nINSERT INTO temp.sqlite_parameters VALUES('@x',7);\n.parameter set @y @x+1\n.parameter list\n",
+    "stdout": "@x 7\n@y 8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "binding snapshots survive modifying their rows",
+    "sql": ".parameter set @x 7\nUPDATE temp.sqlite_parameters SET value=8 RETURNING @x,value;\nSELECT @x;\n",
+    "stdout": "7|8\n8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SQL drop resets bindings",
+    "sql": ".parameter set @x 7\nDROP TABLE temp.sqlite_parameters;\nSELECT typeof(@x);\n.parameter set @x 9\nSELECT @x;\n",
+    "stdout": "null\n9\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

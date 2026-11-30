@@ -1,6 +1,52 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{split_sql_stmts, sql_identifier_tokens, strip_sql_comments};
+use super::{
+    SQL_TEMP_PREFIX, SqlDatabase, parse_create_table_metadata, resolve_sql_table_name,
+    split_sql_stmts, sql_identifier_tokens, sql_value_text, strip_sql_comments,
+};
+
+pub(super) fn initialize(tables: &mut SqlDatabase<'_>) {
+    let name = format!("{SQL_TEMP_PREFIX}sqlite_parameters");
+    if tables
+        .tables
+        .contains_key(resolve_sql_table_name(tables, "temp.sqlite_parameters"))
+    {
+        return;
+    }
+    let (table, _, _) = parse_create_table_metadata(
+        "CREATE TABLE sqlite_parameters(key TEXT PRIMARY KEY, value) WITHOUT ROWID",
+    );
+    tables.schema_order.push(("table".into(), name.clone()));
+    tables.tables.insert(name, table);
+}
+
+pub(super) fn values(tables: &SqlDatabase<'_>) -> BTreeMap<String, String> {
+    let Some(table) = tables
+        .tables
+        .get(resolve_sql_table_name(tables, "temp.sqlite_parameters"))
+    else {
+        return BTreeMap::new();
+    };
+    let Some(key) = table
+        .columns
+        .iter()
+        .position(|name| name.eq_ignore_ascii_case("key"))
+    else {
+        return BTreeMap::new();
+    };
+    let Some(value) = table
+        .columns
+        .iter()
+        .position(|name| name.eq_ignore_ascii_case("value"))
+    else {
+        return BTreeMap::new();
+    };
+    table
+        .rows
+        .iter()
+        .map(|row| (sql_value_text(&row[key]).to_owned(), row[value].clone()))
+        .collect()
+}
 
 // Sparse slots use SQLite's signed 32-bit ceiling, independent of build-specific limits.
 const MAX_PARAMETER_INDEX: usize = i32::MAX as usize;

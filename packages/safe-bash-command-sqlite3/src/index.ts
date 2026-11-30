@@ -109,7 +109,7 @@ export interface Sqlite3Limits {
 }
 
 export interface SqliteEngineInstance {
-  executeStatementAsync?(sql: string, signal: AbortSignal): Promise<QueryResultSet | null>;
+  executeStatementAsync?(sql: string, signal: AbortSignal, positionalParams?: SqlValue[]): Promise<QueryResultSet | null>;
   executeStatement?(sql: string, positionalParams?: SqlValue[]): Promise<QueryResultSet | null> | QueryResultSet | null;
   exec?(sql: string, positionalParams?: SqlValue[]): Promise<QueryResultSet[]> | QueryResultSet[];
   loadFromBytes?(bytes: Uint8Array): Promise<void> | void;
@@ -682,18 +682,18 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
     let db: SqliteEngineInstance = await createDbInstance(state.dbPath, state.readonly);
     let dbLoadError: unknown;
 
-    const execSingleStmt = async (stmt: string): Promise<QueryResultSet | null> => {
+    const execSingleStmt = async (stmt: string, positionalParams: SqlValue[] = []): Promise<QueryResultSet | null> => {
       if (dbLoadError) throw dbLoadError;
       await yieldTurn(context.signal);
       let sets: QueryResultSet[] = [];
       try {
         if (typeof db.executeStatement === "function") {
           const result = await (db.executeStatementAsync
-            ? db.executeStatementAsync(stmt, context.signal)
-            : db.executeStatement(stmt));
+            ? db.executeStatementAsync(stmt, context.signal, positionalParams)
+            : db.executeStatement(stmt, positionalParams));
           if (result) sets = [result];
         } else if (typeof db.exec === "function") {
-          sets = await db.exec(stmt);
+          sets = await db.exec(stmt, positionalParams);
         }
       } catch (error) {
         context.signal.throwIfAborted();
@@ -1407,6 +1407,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         if (sub === "set" && parts.length === 4) {
           const key = parts[2]!;
           const valRaw = parts[3]!;
+          await execSingleStmt("CREATE TABLE IF NOT EXISTS temp.sqlite_parameters(key TEXT PRIMARY KEY, value) WITHOUT ROWID");
           let val: SqlValue = valRaw;
           try {
             val = (await execSingleStmt(parameterExpression(valRaw)))?.rows[0]?.[0] ?? null;
@@ -1414,16 +1415,26 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
             context.signal.throwIfAborted();
             if (limitExceeded) throw error;
           }
-          db.parameters?.set(key, val);
+          await execSingleStmt("INSERT OR REPLACE INTO temp.sqlite_parameters(key,value) VALUES(?1,?2)", [key, val]);
         } else if (sub === "unset" && parts.length === 3) {
-          db.parameters?.delete(parts[2]!);
+          if ((await execSingleStmt("SELECT name FROM sqlite_temp_master WHERE name='sqlite_parameters'"))?.rows.length) {
+            await execSingleStmt("DELETE FROM temp.sqlite_parameters WHERE key=?1", [parts[2]!]);
+          }
         } else if (sub === "clear" && parts.length === 2) {
-          db.parameters?.clear();
+          await execSingleStmt("DROP TABLE IF EXISTS temp.sqlite_parameters");
         } else if (sub === "list" && parts.length === 2) {
-          for (const line of parameterList(db.parameters)) {
+          const parameters = new Map<string, SqlValue>();
+          if ((await execSingleStmt("SELECT name FROM sqlite_temp_master WHERE name='sqlite_parameters'"))?.rows.length) {
+            for (const [key, value] of (await execSingleStmt("SELECT key,value FROM temp.sqlite_parameters"))?.rows ?? []) {
+              parameters.set(String(key), value ?? null);
+            }
+          }
+          for (const line of parameterList(parameters)) {
             await emitOutput(line);
           }
-        } else if (sub !== "init" || parts.length !== 2) {
+        } else if (sub === "init" && parts.length === 2) {
+          await execSingleStmt("CREATE TABLE IF NOT EXISTS temp.sqlite_parameters(key TEXT PRIMARY KEY, value) WITHOUT ROWID");
+        } else {
           await emitOutput(parameterUsage);
         }
         return;
@@ -1967,22 +1978,33 @@ export function evalSyncSqlite3(
         if (sub === "set" && parts.length === 4) {
           const key = parts[2]!;
           const valRaw = parts[3]!;
+          db.executeStatement("CREATE TABLE IF NOT EXISTS temp.sqlite_parameters(key TEXT PRIMARY KEY, value) WITHOUT ROWID");
           let val: SqlValue = valRaw;
           try {
             val = db.executeStatement(parameterExpression(valRaw))?.rows[0]?.[0] ?? null;
           } catch (error) {
             if (error instanceof RangeError) throw error;
           }
-          db.parameters?.set(key, val);
+          db.executeStatement("INSERT OR REPLACE INTO temp.sqlite_parameters(key,value) VALUES(?1,?2)", [key, val]);
         } else if (sub === "unset" && parts.length === 3) {
-          db.parameters?.delete(parts[2]!);
+          if ((db.executeStatement("SELECT name FROM sqlite_temp_master WHERE name='sqlite_parameters'"))?.rows.length) {
+            db.executeStatement("DELETE FROM temp.sqlite_parameters WHERE key=?1", [parts[2]!]);
+          }
         } else if (sub === "clear" && parts.length === 2) {
-          db.parameters?.clear();
+          db.executeStatement("DROP TABLE IF EXISTS temp.sqlite_parameters");
         } else if (sub === "list" && parts.length === 2) {
-          for (const line of parameterList(db.parameters)) {
+          const parameters = new Map<string, SqlValue>();
+          if ((db.executeStatement("SELECT name FROM sqlite_temp_master WHERE name='sqlite_parameters'"))?.rows.length) {
+            for (const [key, value] of (db.executeStatement("SELECT key,value FROM temp.sqlite_parameters"))?.rows ?? []) {
+              parameters.set(String(key), value ?? null);
+            }
+          }
+          for (const line of parameterList(parameters)) {
             emitOutput(line);
           }
-        } else if (sub !== "init" || parts.length !== 2) {
+        } else if (sub === "init" && parts.length === 2) {
+          db.executeStatement("CREATE TABLE IF NOT EXISTS temp.sqlite_parameters(key TEXT PRIMARY KEY, value) WITHOUT ROWID");
+        } else {
           emitOutput(parameterUsage);
         }
         return true;

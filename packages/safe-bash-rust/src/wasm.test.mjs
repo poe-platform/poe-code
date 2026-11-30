@@ -25739,3 +25739,5 @@ import "./sqlite-json5.wasm.test.mjs";
 import "./zgrep-binary.wasm.test.mjs";
 
 import "./sqlite-parameter-usage.wasm.test.mjs";
+
+import "./sqlite-parameter-table.wasm.test.mjs";

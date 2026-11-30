@@ -186,6 +186,7 @@ function cloneSqlValue(v: SqlValue): SqlValue {
 
 function cloneTableDef(t: TableDef): TableDef {
   return {
+    temporary: t.temporary ?? false,
     fts5: t.fts5,
     foreignKeys: t.foreignKeys?.map(key => ({ ...key, columns: [...key.columns], target: [...key.target] })),
     name: t.name,
@@ -2108,9 +2109,10 @@ export class SqliteDatabase {
 
   public async executeStatementAsync(
     sql: string,
-    signal: AbortSignal
+    signal: AbortSignal,
+    positionalParams: SqlValue[] = []
   ): Promise<QueryResultSet | null> {
-    return runCooperatively(this.executeStatementSteps(sql), signal);
+    return runCooperatively(this.executeStatementSteps(sql, positionalParams), signal);
   }
 
   private readonly rowTables = new WeakMap<Record<string, SqlValue>, SourceMetadata>();
@@ -2622,6 +2624,18 @@ export class SqliteDatabase {
         throw new Error(token.value.startsWith("?") && token.value.length > 1
           ? `in prepare, variable number must be between ?1 and ?${maxParameterIndex}`
           : "in prepare, too many SQL variables");
+      }
+    }
+    const bindingTable = this.findTable("sqlite_parameters");
+    if (bindingTable?.temporary && tokens.some(token => token.parameter)) {
+      // Capture shell bindings before mutation; RETURNING and nested queries use
+      // the same values that were bound when the statement was prepared.
+      positionalParams = Object.assign([], positionalParams);
+      const bindings = new Map(bindingTable.rows.map(row => [row.data.key, row.data.value]));
+      for (const {parameter} of tokens) {
+        if (!parameter || parameter.index - 1 in positionalParams) continue;
+        const name = parameter.name === "?" ? `?${parameter.index}` : parameter.name;
+        positionalParams[parameter.index - 1] = bindings.get(name) ?? null;
       }
     }
     if (tokens.length === 0) {

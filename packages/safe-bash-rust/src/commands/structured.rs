@@ -23494,7 +23494,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut once_batch = None;
     let mut batch = None;
     let mut output_path: Option<String> = None;
-    let mut params: BTreeMap<String, String> = BTreeMap::new();
     let mut db_load_error = None;
     let mut tx_snapshot = None;
     let mut savepoints = Vec::new();
@@ -23562,6 +23561,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         if stmt_owned.is_empty() {
             continue;
         }
+        let params = sqlite_parameters::values(&tables);
         tables.parameters.clear();
         tables.parameter_names.clear();
         if !stmt_owned.starts_with('.') {
@@ -23720,7 +23720,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             tables = SqlDatabase { budget: Some(budget), fsdir: Some(fsdir.clone()), ..SqlDatabase::default() };
             views.clear();
             indexes.clear();
-            params.clear();
             user_version = 0;
             application_id = 0;
             foreign_keys_enabled = false;
@@ -24000,6 +23999,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let parts = dot_parts.as_ref().unwrap();
             match parts.get(1).map(String::as_str) {
                 Some("set") if parts.len() == 4 => {
+                    sqlite_parameters::initialize(&mut tables);
                     let value = sqlite_parameters::assignment_expression(&parts[3])
                         .and_then(|mut expression| {
                             let (bindings, anonymous) =
@@ -24008,23 +24008,47 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             tables.parameter_names = anonymous;
                             eval_sql_row_value(&expression, &[], &[], &[], &tables)
                         });
-                    match value {
-                        Ok(value) => {
-                            params.insert(parts[2].clone(), value);
-                        }
+                    let value = match value {
+                        Ok(value) => value,
                         Err(error) if error.contains("limit exceeded") => {
                             errors.push_str(&error);
                             break 'statements;
                         }
-                        Err(_) => {
-                            params.insert(parts[2].clone(), sql_text_value(&parts[3]));
-                        }
+                        Err(_) => sql_text_value(&parts[3]),
+                    };
+                    let statement_triggers = tables.triggers.clone();
+                    if let Err(error) = exec_sql_insert(
+                        "INSERT OR REPLACE INTO temp.sqlite_parameters(key,value) VALUES(?,?)",
+                        Some(vec![sql_text_value(&parts[2]), value]),
+                        &mut tables, &views, &statement_triggers,
+                        recursive_triggers_enabled, foreign_keys_enabled,
+                        tx_snapshot.is_some() || !savepoints.is_empty(), defer_foreign_keys,
+                        false, false, &sep, &row_sep, false,
+                    ) {
+                        errors.push_str(&error);
+                        break 'statements;
                     }
                 }
                 Some("unset") if parts.len() == 3 => {
-                    params.remove(&parts[2]);
+                    if tables.tables.contains_key(resolve_sql_table_name(&tables, "temp.sqlite_parameters")) {
+                        let statement_triggers = tables.triggers.clone();
+                        if let Err(error) = exec_sql_delete(
+                            &format!("DELETE FROM temp.sqlite_parameters WHERE key={}", sql_value_literal(&sql_text_value(&parts[2]))),
+                            &mut tables, &views, &statement_triggers,
+                            recursive_triggers_enabled, foreign_keys_enabled,
+                            tx_snapshot.is_some() || !savepoints.is_empty(), defer_foreign_keys,
+                            false, false, &sep, &row_sep, false,
+                        ) {
+                            errors.push_str(&error);
+                            break 'statements;
+                        }
+                    }
                 }
-                Some("clear") if parts.len() == 2 => params.clear(),
+                Some("clear") if parts.len() == 2 => {
+                    let name = resolve_sql_table_name(&tables, "temp.sqlite_parameters").to_owned();
+                    tables.tables.remove(&name);
+                    tables.schema_order.retain(|(_, object)| object != &name);
+                }
                 Some("list") if parts.len() == 2 => {
                     let width = params
                         .keys()
@@ -24041,7 +24065,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         );
                     }
                 }
-                Some("init") if parts.len() == 2 => {}
+                Some("init") if parts.len() == 2 => sqlite_parameters::initialize(&mut tables),
                 _ => emit_chunk(
                     ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n".to_string(),
                     &output_path,

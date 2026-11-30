@@ -52,6 +52,7 @@ pub(super) struct Style {
     // Entry order preserves distinct YAML keys with the same JSON spelling.
     pub keys: Vec<Key>,
     pub line_comment: Option<String>,
+    pub head_comment: String,
     pub document_header: String,
     pub empty_document: bool,
 }
@@ -314,6 +315,7 @@ impl Style {
             custom_tag,
             typed,
             line_comment,
+            head_comment: String::new(),
             document_header: String::new(),
             empty_document: false,
             children,
@@ -612,11 +614,31 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
         let comment = line[content.len()..].trim_start();
         comment.starts_with('#').then(|| comment.to_owned())
     };
+    let head_comment = |id: usize| {
+        let start = doc.nodes[id].start;
+        let line_start = source[..start].iter().rposition(|unit| *unit == 10).map_or(0, |offset| offset + 1);
+        if source[line_start..start].iter().any(|unit| !matches!(*unit, 9 | 13 | 32)) {
+            return String::new();
+        }
+        let mut end = line_start;
+        let mut lines = Vec::new();
+        while end > 0 {
+            let start = source[..end - 1].iter().rposition(|unit| *unit == 10).map_or(0, |offset| offset + 1);
+            let line = String::from_utf16_lossy(&source[start..end]);
+            let text = line.trim();
+            if text.starts_with('#') { lines.push(text.to_owned()); }
+            else if !text.is_empty() { break; }
+            end = start;
+        }
+        lines.reverse();
+        lines.join("\n")
+    };
     fn build(
         id: usize,
         doc: &document::Document,
         quoted: &impl Fn(usize) -> Option<Quote>,
         line_comment: &dyn Fn(usize) -> Option<String>,
+        head_comment: &dyn Fn(usize) -> String,
         anchors: &mut BTreeMap<String, (usize, Vec<JVal>, Option<Rc<Style>>)>,
         path: &mut Vec<JVal>,
     ) -> Option<Rc<Style>> {
@@ -653,12 +675,15 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                         }
                         _ => JVal::Str(text.clone()),
                     };
-                    keys.push(Key {
-                        value,
-                        style: build(pair[0], doc, quoted, &|_| None, anchors, path),
-                    });
+                    let mut key_style = build(pair[0], doc, quoted, &|_| None, head_comment, anchors, path);
+                    if !node.flow && (id != doc.root || !keys.is_empty()) && let Some(style) = &mut key_style {
+                        let style = Rc::make_mut(style);
+                        style.head_comment = head_comment(pair[0]);
+                        style.bytes = style.bytes.saturating_add(style.head_comment.len());
+                    }
+                    keys.push(Key { value, style: key_style });
                     path.push(JVal::Str(text));
-                    let value = build(pair[1], doc, quoted, line_comment, anchors, path);
+                    let value = build(pair[1], doc, quoted, line_comment, head_comment, anchors, path);
                     path.pop();
                     let key_quote = quoted(pair[0]);
                     let value = if key_quote.is_some() {
@@ -695,7 +720,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             Kind::Sequence => {
                 for (index, child) in node.children.iter().enumerate() {
                     path.push(JVal::Number(index as f64, None));
-                    if let Some(style) = build(*child, doc, quoted, line_comment, anchors, path) {
+                    if let Some(style) = build(*child, doc, quoted, line_comment, head_comment, anchors, path) {
                         children.insert(index.to_string(), style);
                     }
                     path.pop();
@@ -817,6 +842,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
         &doc,
         &quoted,
         &line_comment,
+        &head_comment,
         &mut BTreeMap::new(),
         &mut Vec::new(),
     )

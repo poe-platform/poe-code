@@ -10,6 +10,7 @@ use std::{
 
 mod aliases;
 mod merge;
+mod sort_keys;
 
 pub(super) const PRETTY_PRINT: &str = r#"(... | (select(tag != "!!str"), select(tag == "!!str") | select(test("^([yY]|[yY][eE][sS]|[nN]|[nN][oO]|[oO][nN]|[oO][fF][fF])$") | not))) style = """#;
 
@@ -3458,6 +3459,20 @@ fn evaluate(
                 Some(expression[pos + 1..expression.len() - 1].trim()),
             )
         });
+    if name == "sort_keys" {
+        let argument = argument.filter(|argument| !argument.is_empty()).ok_or("'sort_keys' expects 1 arg but received none")?;
+        for input in inputs {
+            let input = input.current();
+            // Update descendants before their parents so commits retain selected sources.
+            for selected in collect(argument, std::slice::from_ref(&input), vars, bindings)?.0.into_iter().rev() {
+                sort_keys::sort(&selected.current(), vars)?;
+            }
+            if emit(input.current())?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Input));
+    }
     if matches!(name, ".." | "recurse") && argument.is_none() {
         for input in inputs {
             if emit(input.clone())?.is_break() {

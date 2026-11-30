@@ -373,9 +373,21 @@ fn extract_yaml_doc_meta(
         }
     }
 
+    let mut node_styles = yq_style::parse(raw_doc);
+    if doc_index > 0 && let Some(style) = &mut node_styles
+        && !style.flow.get() && !style.keys.is_empty()
+        && let Some(key_style) = &mut Rc::make_mut(style).keys[0].style
+    {
+        let key_style = Rc::make_mut(key_style);
+        key_style.head_comment = head_comments.iter().map(|line| format!("# {line}")).collect::<Vec<_>>().join("\n");
+        let bytes = key_style.head_comment.len();
+        key_style.bytes = key_style.bytes.saturating_add(bytes);
+        Rc::make_mut(style).bytes = style.bytes.saturating_add(bytes);
+        head_comments.clear();
+    }
     YqDocMeta {
         value: None,
-        node_styles: yq_style::parse(raw_doc),
+        node_styles,
         file_index,
         doc_index,
         filename: filename.to_string(),
@@ -6943,8 +6955,9 @@ fn jval_to_yaml(
                 format!("{}{text}\n", if float.tagged.get() { "!!float " } else { "" })
             } else {
                 let text = style
-                    .and_then(|style| style.typed.as_ref())
-                    .map_or_else(|| val.to_raw_string(true, false), |(_, text)| text.clone());
+                    .and_then(|style| style.typed.as_ref().map(|(_, text)| text.as_str())
+                        .or(style.scalar_text.as_deref()))
+                    .map_or_else(|| val.to_raw_string(true, false), str::to_owned);
                 match style.and_then(|style| style.quote.get()) {
                     Some(quote) => format!("{}\n", yq_yaml_string(&text, Some(quote), flow)),
                     None => format!("{text}\n"),
@@ -7062,6 +7075,11 @@ fn jval_to_yaml(
         JVal::Object(entries) => {
             let mut out = String::new();
             for (index, (k, v)) in entries.iter().enumerate() {
+                if let Some(key_style) = style.and_then(|s| s.keys.get(index)).and_then(|key| key.style.as_ref()) {
+                    for line in key_style.head_comment.lines() {
+                        out.push_str(&format!("{pad}{line}\n"));
+                    }
+                }
                 let child_style = style.and_then(|s| s.children.get(k)).map(Rc::as_ref);
                 let explicit = k.contains(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}']);
                 let key_quote = child_style.and_then(|style| style.key_quote.get());

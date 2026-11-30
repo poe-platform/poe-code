@@ -54,6 +54,9 @@ aliases to `false` or `null` and custom-tagged values assigned either scalar.
 and duplicates. If the fallback emits nothing, the original result is retained.
 With `-e`, YAML aliases count as matches; JSON resolves aliases before checking
 whether any result is neither `false` nor `null`.
+Use `sort_keys(.)` to sort the current mapping's keys by their text, `sort_keys(.a)`
+to sort a selected mapping, or `sort_keys(..)` to sort every nested mapping.
+Nonmapping nodes are unchanged; comments, key types, styles, anchors and aliases are retained.
 Selected YAML collections retain anchors and flow style. Replacing an anchored value keeps
 its anchor and updates aliases to that value; copying it into another field keeps
 the destination anchor. Use `explode(.)` to expand aliases and remove anchors, or

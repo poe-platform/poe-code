@@ -379,6 +379,7 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
                     | "filename"
                     | "parent"
                     | "key"
+                    | "sort_keys"
                     | "strenv"
                     | "envsubst"
                     | "any_c"

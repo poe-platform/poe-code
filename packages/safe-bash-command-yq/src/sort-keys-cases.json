@@ -1,0 +1,384 @@
+[
+  {
+    "args": [
+      "sort_keys(.)"
+    ],
+    "input": "z: 2\na: 1\n",
+    "expected": [
+      0,
+      "a: 1\nz: 2\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(..)"
+    ],
+    "input": "z: {b: 2, a: 1}\na: 0\n",
+    "expected": [
+      0,
+      "a: 0\nz: {a: 1, b: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.z)"
+    ],
+    "input": "z: {b: 2, a: 1}\na: 0\n",
+    "expected": [
+      0,
+      "z: {a: 1, b: 2}\na: 0\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.items[])"
+    ],
+    "input": "items:\n  - {z: 1, a: 2}\n  - {d: 3, c: 4}\n",
+    "expected": [
+      0,
+      "items:\n  - {a: 2, z: 1}\n  - {c: 4, d: 3}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(..)"
+    ],
+    "input": "z: [{b: 2, a: 1}, 4, null]\na: 0\n",
+    "expected": [
+      0,
+      "a: 0\nz: [{a: 1, b: 2}, 4, null]\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.)"
+    ],
+    "input": "a: 1\nz: 2\n",
+    "expected": [
+      0,
+      "a: 1\nz: 2\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.)"
+    ],
+    "input": "[3, 1, {z: 2, a: 1}]\n",
+    "expected": [
+      0,
+      "[3, 1, {z: 2, a: 1}]\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.)"
+    ],
+    "input": "hello\n",
+    "expected": [
+      0,
+      "hello\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.)"
+    ],
+    "input": "null\n",
+    "expected": [
+      0,
+      "null\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.)"
+    ],
+    "input": "{}\n",
+    "expected": [
+      0,
+      "{}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.missing)"
+    ],
+    "input": "z: 1\n",
+    "expected": [
+      0,
+      "z: 1\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.[] | select(tag == \"!!map\"))"
+    ],
+    "input": "z: {b: 2, a: 1}\na: 0\n",
+    "expected": [
+      0,
+      "z: {a: 1, b: 2}\na: 0\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.z, .a)"
+    ],
+    "input": "z: {b: 2, a: 1}\na: {d: 4, c: 3}\n",
+    "expected": [
+      0,
+      "z: {a: 1, b: 2}\na: {c: 3, d: 4}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.) | keys"
+    ],
+    "input": "10: ten\n2: two\n01: one\ntrue: t\nfalse: f\nnull: nil\nz: z\n",
+    "expected": [
+      0,
+      "- 01\n- 10\n- 2\n- false\n- null\n- true\n- z\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.)"
+    ],
+    "input": "10: ten\n2: two\n01: one\ntrue: t\nfalse: f\nnull: nil\nz: z\n",
+    "expected": [
+      0,
+      "01: one\n10: ten\n2: two\nfalse: f\nnull: nil\ntrue: t\nz: z\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.)"
+    ],
+    "input": "z: first\na: 1\nz: second\n",
+    "expected": [
+      0,
+      "a: 1\nz: second\nz: second\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.)"
+    ],
+    "input": "1: first\n\"1\": second\na: 1\n",
+    "expected": [
+      0,
+      "\"1\": second\n\"1\": second\na: 1\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.)"
+    ],
+    "input": "Z: upper\nz: lower\n😀: emoji\n: private\n",
+    "expected": [
+      0,
+      "Z: upper\nz: lower\n: private\n\"\\U0001F600\": emoji\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.)"
+    ],
+    "input": "# head\nz: 2 # zee\n# ay\na: 1\n",
+    "expected": [
+      0,
+      "# head\n# ay\na: 1\nz: 2 # zee\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(..)"
+    ],
+    "input": "z: {b: \"two\", a: 'one'} # flow\na: |\n  text\n",
+    "expected": [
+      0,
+      "a: |\n  text\nz: {a: 'one', b: \"two\"} # flow\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.)"
+    ],
+    "input": "z: !!str 2\na: !custom one\n",
+    "expected": [
+      0,
+      "a: !custom one\nz: !!str 2\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(..)"
+    ],
+    "input": "x: &a {n: 1}\ny: &b {z: *a}\nw: *b\n",
+    "expected": [
+      0,
+      "w: *b\nx: &a {n: 1}\ny: &b {z: *a}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.y)"
+    ],
+    "input": "x: &a {z: 2, a: 1}\ny: *a\n",
+    "expected": [
+      0,
+      "x: &a {z: 2, a: 1}\ny: *a\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.) | .x.z = 4 | .y.z"
+    ],
+    "input": "x: &a {z: 2, a: 1}\ny: *a\na: 0\n",
+    "expected": [
+      0,
+      "4\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(..) | .x.z = 4 | .y.z"
+    ],
+    "input": "x: &a {z: 2, a: 1}\ny: *a\na: 0\n",
+    "expected": [
+      0,
+      "4\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(..) | .z.a = 9"
+    ],
+    "input": "z: {b: 2, a: 1}\na: 0\n",
+    "expected": [
+      0,
+      "a: 0\nz: {a: 9, b: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(.)"
+    ],
+    "input": "z: 2\na: 1\n---\nb: 4\na: 3\n",
+    "expected": [
+      0,
+      "a: 1\nz: 2\n---\na: 3\nb: 4\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys"
+    ],
+    "input": "z: 1\n",
+    "expected": [
+      1,
+      "",
+      "Error: 'sort_keys' expects 1 arg but received none\n"
+    ]
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | sort_keys(..)"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: &b {z: *a}\nw: *b\n"
+    },
+    "expected": [
+      0,
+      "w: *b\nx: &a {n: 1}\ny: &b {z: *a}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | sort_keys(..)"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "z: &a {b: 2, a: 1}\nx: *a\n"
+    },
+    "expected": [
+      0,
+      "x: *a\nz: &a {a: 1, b: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(..)"
+    ],
+    "input": "# head\nz: 2\na: 1\n---\n# second\nz: 4\na: 3\n",
+    "expected": [
+      0,
+      "# head\na: 1\nz: 2\n---\na: 3\n# second\nz: 4\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(..)"
+    ],
+    "input": "root:\n  # zee\n  z: 2 # line\n  # ay\n  a: 1\n",
+    "expected": [
+      0,
+      "root:\n  # ay\n  a: 1\n  # zee\n  z: 2 # line\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys(..) | sort_keys(..)"
+    ],
+    "input": "z: {b: 2, a: 1}\na: 0\n",
+    "expected": [
+      0,
+      "a: 0\nz: {a: 1, b: 2}\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "sort_keys()"
+    ],
+    "input": "z: 1\n",
+    "expected": [
+      1,
+      "",
+      "Error: 'sort_keys' expects 1 arg but received none\n"
+    ]
+  }
+]

@@ -1087,6 +1087,60 @@ export class Evaluator {
     const output: Candidate[] = [];
     for (const input of inputs) {
       const name = expression.name;
+      if (name === "sort_keys") {
+        for (const target of await next(expression.args[0]!, [input], false)) {
+          if (!yaml.isMap(target.node)) continue;
+          const node = target.node;
+          const firstKey = node.items[0]?.key;
+          const firstDocumentRoot = node === target.document.doc.contents && target.document.documentIndex === 0;
+          if (!firstDocumentRoot && !node.flow && node.commentBefore && yaml.isNode(firstKey)) {
+            firstKey.commentBefore = node.commentBefore + (firstKey.commentBefore ? `\n${firstKey.commentBefore}` : "");
+            delete node.commentBefore;
+          }
+          if (firstDocumentRoot && this.work.headComments.has(node)
+            && yaml.isNode(firstKey) && firstKey.commentBefore) {
+            this.work.documentContentComments.set(target.document.doc, firstKey.commentBefore);
+            delete firstKey.commentBefore;
+          }
+          const pairs = new Map<string, Pair>();
+          const keys: { text: string; bytes: Uint8Array }[] = [];
+          this.work.node(node.items.length * 2);
+          for (const pair of node.items) {
+            const text = yaml.isScalar(pair.key) ? scalarText(pair.key, yaml) : yaml.isAlias(pair.key) ? pair.key.source : "";
+            { const t = this.work.tick(text.length + 1); if (t) await t; }
+            pairs.set(text, pair);
+            keys.push({ text, bytes: utf8Encoder.encode(text) });
+          }
+          // Native yq orders key text and repeats the last pair for duplicate text.
+          for (let width = 1; width < keys.length; width *= 2) {
+            for (let start = 0; start < keys.length; start += width * 2) {
+              const end = Math.min(start + width * 2, keys.length);
+              const middle = Math.min(start + width, end);
+              const merged: typeof keys = [];
+              this.work.node(end - start);
+              let left = start, right = middle;
+              while (left < middle || right < end) {
+                const a = left < middle ? keys[left] : undefined;
+                const b = right < end ? keys[right] : undefined;
+                { const t = this.work.tick(1 + (a?.bytes.length ?? 0) + (b?.bytes.length ?? 0)); if (t) await t; }
+                merged.push(!b || a && compareBytes(a.bytes, b.bytes) <= 0 ? keys[left++]! : keys[right++]!);
+              }
+              for (let index = 0; index < merged.length; index++) {
+                { const t = this.work.tick(); if (t) await t; }
+                keys[start + index] = merged[index]!;
+              }
+            }
+          }
+          node.items = keys.map(key => pairs.get(key.text)!);
+          for (let slot = 0; slot < node.items.length; slot++) {
+            const pair = node.items[slot]!;
+            { const t = this.work.tick(); if (t) await t; }
+            if (yaml.isNode(pair.value)) this.work.sourceParents.set(pair.value, { parent: node, slot, key: pair.key as Node });
+          }
+        }
+        output.push(input);
+        continue;
+      }
       if (name === "explode") {
         const targets = await next(expression.args[0]!, [input], false, true);
         const expanded: Node[] = [];

@@ -40,7 +40,7 @@ impl Calculation<'_> {
         source: Value,
         transposed: bool,
         depth: usize,
-    ) -> Option<Result<BTreeMap<usize, Result<f64, &'static str>>, &'static str>> {
+    ) -> Option<Result<BTreeMap<u64, Result<f64, &'static str>>, &'static str>> {
         let (_, width) = match shape(&source, transposed) {
             Ok(s) => s,
             Err(e) => return Some(Err(e)),
@@ -55,7 +55,8 @@ impl Calculation<'_> {
             };
             *work = work.checked_sub(64)?;
             let (r, c) = if transposed { (c, r) } else { (r, c) };
-            entries.insert(r * width + c, value);
+            // A full worksheet has 2^34 positions, even on 32-bit Wasm.
+            entries.insert(r as u64 * width as u64 + c as u64, value);
             Some(())
         };
         match source {

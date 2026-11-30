@@ -125,8 +125,8 @@ pub(in super::super) fn calculate(
 }
 
 fn sample_statistic(
-    first: &BTreeMap<usize, Result<f64, &'static str>>,
-    second: &BTreeMap<usize, Result<f64, &'static str>>,
+    first: &BTreeMap<u64, Result<f64, &'static str>>,
+    second: &BTreeMap<u64, Result<f64, &'static str>>,
     same_size: bool,
     kind: usize,
     work: &mut usize,

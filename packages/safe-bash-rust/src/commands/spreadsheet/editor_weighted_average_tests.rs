@@ -189,3 +189,33 @@ fn weighted_average_bounds_work_and_preserves_failed_edits() {
         assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected);
     }
 }
+
+#[test]
+fn weighted_average_full_sheet_ranges_keep_distant_cells_distinct() {
+    let mut book = Spreadsheet::new();
+    book.add_sheet("Values").unwrap();
+    book.add_sheet("Weights").unwrap();
+    book.edit(
+        &[
+            (1, 0, 0, "2"),
+            (2, 0, 0, "1"),
+            (1, 262144, 0, "4"),
+            (2, 262144, 0, "3"),
+            (1, 1048575, 16383, "6"),
+            (2, 1048575, 16383, "4"),
+            (1, 0, 4096, "8"),
+            (2, 0, 4096, "8"),
+            (0, 0, 0, "=AVERAGE.WEIGHTED(Values!A:XFD,Weights!A:XFD)"),
+            (
+                0,
+                1,
+                0,
+                "=AVERAGE.WEIGHTED(TRANSPOSE(Values!A:XFD),TRANSPOSE(Weights!A:XFD))",
+            ),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    number(&book, 0, 0, 6.375);
+    number(&book, 1, 0, 6.375);
+}

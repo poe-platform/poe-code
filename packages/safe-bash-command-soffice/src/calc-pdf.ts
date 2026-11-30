@@ -53,6 +53,15 @@ const node = (name: string, attributes: Record<string, string | number> = {}, ch
   attributes: Object.entries(attributes).map(([name, value]) => ({ name, namespace: "", value: String(value) }))
 });
 
+function numberSectionStyle(style: Cell["style"], sectionColor: string | undefined): Cell["style"] {
+  const colors: Record<string, string> = { black: "0:0:0", blue: "0:0:FFFF", cyan: "0:FFFF:FFFF", green: "0:FFFF:0",
+    magenta: "FFFF:0:FFFF", red: "FFFF:0:0", white: "FFFF:FFFF:FFFF", yellow: "FFFF:FFFF:0" };
+  const color = colors[sectionColor?.toLowerCase() ?? ""];
+  if (!color) return style;
+  const canonical = style?.gnumeric;
+  return { ...style, gnumeric: node("Style", { ...odfAttributes(canonical), Fore: color }, [...odfChildren(canonical)]) };
+}
+
 /** Project Calc presentation, charts and shapes onto the shared spreadsheet PDF painter. */
 export const calcPdf: Codec = {
   id: "soffice:calc-pdf", description: "Calc PDF export", extensions: ["pdf"],
@@ -176,6 +185,15 @@ export const calcPdf: Codec = {
           }) };
       }
       if (!sheet.view?.odf) {
+        sheet = { ...sheet, cells: sheet.cells.map(cell => {
+          tick();
+          const value = cell.cachedResult ?? cell.value;
+          const format = cell.format ?? (value.kind === "number" ? value.format : undefined);
+          if (value.kind !== "number" || !format) return cell;
+          const section = selectFormatSection(parseFormatSections(format, { book, context, tick }), value.value).section;
+          const style = numberSectionStyle(cell.style, section.color);
+          return !style || style === cell.style ? cell : { ...cell, style };
+        }) };
         sheets.push({ ...sheet, unsupportedRecords: [...(sheet.unsupportedRecords ?? []), ...(await calcCharts(book, sheet, context)), ...(await calcShapes(book, sheet, context))] });
         continue;
       }
@@ -350,14 +368,7 @@ export const calcPdf: Codec = {
         if (value.kind === "number" && format) {
           const host = { book, context, tick };
           const section = selectFormatSection(parseFormatSections(format, host), value.value).section;
-          const colors: Record<string, string> = { black: "0:0:0", blue: "0:0:FFFF", cyan: "0:FFFF:FFFF", green: "0:FFFF:0",
-            magenta: "FFFF:0:FFFF", red: "FFFF:0:0", white: "FFFF:FFFF:FFFF", yellow: "FFFF:FFFF:0" };
-          const color = colors[section.color?.toLowerCase() ?? ""];
-          if (color) {
-            const canonical = odfObject(style.gnumeric)!;
-            const attributes = odfAttributes(canonical);
-            style = { ...style, gnumeric: node("Style", { ...attributes, Fore: color }, [...odfChildren(canonical)]) };
-          }
+          style = numberSectionStyle(style, section.color)!;
           // Calc's numeric dates start at 1899-12-30; typed dates were already
           // normalized by the importer to the engine's Excel serial system.
           if (book.dateSystem !== "1904" && !value.format && value.value < 61 && scanFormat(section.pattern, host).some(token =>

@@ -1,0 +1,137 @@
+[
+  {
+    "name": "quote 1e999",
+    "input": "SELECT quote(1e999),typeof(quote(1e999));\nCREATE TABLE t(v); INSERT INTO t VALUES(1e999); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (9.0e+999) IS (1e999),typeof(9.0e+999)=typeof(1e999);\n",
+    "stdout": "9.0e+999|text\n9.0e+999|text\n1|1\n"
+  },
+  {
+    "name": "quote -1e999",
+    "input": "SELECT quote(-1e999),typeof(quote(-1e999));\nCREATE TABLE t(v); INSERT INTO t VALUES(-1e999); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (-9.0e+999) IS (-1e999),typeof(-9.0e+999)=typeof(-1e999);\n",
+    "stdout": "-9.0e+999|text\n-9.0e+999|text\n1|1\n"
+  },
+  {
+    "name": "quote 1e-9",
+    "input": "SELECT quote(1e-9),typeof(quote(1e-9));\nCREATE TABLE t(v); INSERT INTO t VALUES(1e-9); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (1.0e-09) IS (1e-9),typeof(1.0e-09)=typeof(1e-9);\n",
+    "stdout": "1.0e-09|text\n1.0e-09|text\n1|1\n"
+  },
+  {
+    "name": "quote 1e20",
+    "input": "SELECT quote(1e20),typeof(quote(1e20));\nCREATE TABLE t(v); INSERT INTO t VALUES(1e20); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (1.0e+20) IS (1e20),typeof(1.0e+20)=typeof(1e20);\n",
+    "stdout": "1.0e+20|text\n1.0e+20|text\n1|1\n"
+  },
+  {
+    "name": "quote 0.1e-322",
+    "input": "SELECT quote(0.1e-322),typeof(quote(0.1e-322));\nCREATE TABLE t(v); INSERT INTO t VALUES(0.1e-322); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (9.88131291682493e-324) IS (0.1e-322),typeof(9.88131291682493e-324)=typeof(0.1e-322);\n",
+    "stdout": "9.88131291682493e-324|text\n9.88131291682493e-324|text\n1|1\n"
+  },
+  {
+    "name": "quote 1.234567890123456",
+    "input": "SELECT quote(1.234567890123456),typeof(quote(1.234567890123456));\nCREATE TABLE t(v); INSERT INTO t VALUES(1.234567890123456); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (1.234567890123456024e+00) IS (1.234567890123456),typeof(1.234567890123456024e+00)=typeof(1.234567890123456);\n",
+    "stdout": "1.234567890123456024e+00|text\n1.234567890123456024e+00|text\n1|1\n"
+  },
+  {
+    "name": "quote -1.234567890123456",
+    "input": "SELECT quote(-1.234567890123456),typeof(quote(-1.234567890123456));\nCREATE TABLE t(v); INSERT INTO t VALUES(-1.234567890123456); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (-1.234567890123456024e+00) IS (-1.234567890123456),typeof(-1.234567890123456024e+00)=typeof(-1.234567890123456);\n",
+    "stdout": "-1.234567890123456024e+00|text\n-1.234567890123456024e+00|text\n1|1\n"
+  },
+  {
+    "name": "quote -0.0",
+    "input": "SELECT quote(-0.0),typeof(quote(-0.0));\nCREATE TABLE t(v); INSERT INTO t VALUES(-0.0); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (0.0) IS (-0.0),typeof(0.0)=typeof(-0.0);\n",
+    "stdout": "0.0|text\n0.0|text\n1|1\n"
+  },
+  {
+    "name": "quote 0.0",
+    "input": "SELECT quote(0.0),typeof(quote(0.0));\nCREATE TABLE t(v); INSERT INTO t VALUES(0.0); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (0.0) IS (0.0),typeof(0.0)=typeof(0.0);\n",
+    "stdout": "0.0|text\n0.0|text\n1|1\n"
+  },
+  {
+    "name": "quote 1.0",
+    "input": "SELECT quote(1.0),typeof(quote(1.0));\nCREATE TABLE t(v); INSERT INTO t VALUES(1.0); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (1.0) IS (1.0),typeof(1.0)=typeof(1.0);\n",
+    "stdout": "1.0|text\n1.0|text\n1|1\n"
+  },
+  {
+    "name": "quote 3.14",
+    "input": "SELECT quote(3.14),typeof(quote(3.14));\nCREATE TABLE t(v); INSERT INTO t VALUES(3.14); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (3.14) IS (3.14),typeof(3.14)=typeof(3.14);\n",
+    "stdout": "3.14|text\n3.14|text\n1|1\n"
+  },
+  {
+    "name": "quote 1e-4",
+    "input": "SELECT quote(1e-4),typeof(quote(1e-4));\nCREATE TABLE t(v); INSERT INTO t VALUES(1e-4); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (0.0001) IS (1e-4),typeof(0.0001)=typeof(1e-4);\n",
+    "stdout": "0.0001|text\n0.0001|text\n1|1\n"
+  },
+  {
+    "name": "quote 1e-5",
+    "input": "SELECT quote(1e-5),typeof(quote(1e-5));\nCREATE TABLE t(v); INSERT INTO t VALUES(1e-5); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (1.0e-05) IS (1e-5),typeof(1.0e-05)=typeof(1e-5);\n",
+    "stdout": "1.0e-05|text\n1.0e-05|text\n1|1\n"
+  },
+  {
+    "name": "quote 1e14",
+    "input": "SELECT quote(1e14),typeof(quote(1e14));\nCREATE TABLE t(v); INSERT INTO t VALUES(1e14); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (100000000000000.0) IS (1e14),typeof(100000000000000.0)=typeof(1e14);\n",
+    "stdout": "100000000000000.0|text\n100000000000000.0|text\n1|1\n"
+  },
+  {
+    "name": "quote 1e15",
+    "input": "SELECT quote(1e15),typeof(quote(1e15));\nCREATE TABLE t(v); INSERT INTO t VALUES(1e15); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (1.0e+15) IS (1e15),typeof(1.0e+15)=typeof(1e15);\n",
+    "stdout": "1.0e+15|text\n1.0e+15|text\n1|1\n"
+  },
+  {
+    "name": "quote 1.7976931348623157e308",
+    "input": "SELECT quote(1.7976931348623157e308),typeof(quote(1.7976931348623157e308));\nCREATE TABLE t(v); INSERT INTO t VALUES(1.7976931348623157e308); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (1.797693134862315692e+308) IS (1.7976931348623157e308),typeof(1.797693134862315692e+308)=typeof(1.7976931348623157e308);\n",
+    "stdout": "1.797693134862315692e+308|text\n1.797693134862315692e+308|text\n1|1\n"
+  },
+  {
+    "name": "quote 2.2250738585072014e-308",
+    "input": "SELECT quote(2.2250738585072014e-308),typeof(quote(2.2250738585072014e-308));\nCREATE TABLE t(v); INSERT INTO t VALUES(2.2250738585072014e-308); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (2.225073858507201383e-308) IS (2.2250738585072014e-308),typeof(2.225073858507201383e-308)=typeof(2.2250738585072014e-308);\n",
+    "stdout": "2.225073858507201383e-308|text\n2.225073858507201383e-308|text\n1|1\n"
+  },
+  {
+    "name": "quote 5e-324",
+    "input": "SELECT quote(5e-324),typeof(quote(5e-324));\nCREATE TABLE t(v); INSERT INTO t VALUES(5e-324); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (4.94065645841247e-324) IS (5e-324),typeof(4.94065645841247e-324)=typeof(5e-324);\n",
+    "stdout": "4.94065645841247e-324|text\n4.94065645841247e-324|text\n1|1\n"
+  },
+  {
+    "name": "quote 9007199254740992.0",
+    "input": "SELECT quote(9007199254740992.0),typeof(quote(9007199254740992.0));\nCREATE TABLE t(v); INSERT INTO t VALUES(9007199254740992.0); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (9.007199254740992e+15) IS (9007199254740992.0),typeof(9.007199254740992e+15)=typeof(9007199254740992.0);\n",
+    "stdout": "9.007199254740992e+15|text\n9.007199254740992e+15|text\n1|1\n"
+  },
+  {
+    "name": "quote 9223372036854775807",
+    "input": "SELECT quote(9223372036854775807),typeof(quote(9223372036854775807));\nCREATE TABLE t(v); INSERT INTO t VALUES(9223372036854775807); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (9223372036854775807) IS (9223372036854775807),typeof(9223372036854775807)=typeof(9223372036854775807);\n",
+    "stdout": "9223372036854775807|text\n9223372036854775807|text\n1|1\n"
+  },
+  {
+    "name": "quote -9223372036854775808",
+    "input": "SELECT quote(-9223372036854775808),typeof(quote(-9223372036854775808));\nCREATE TABLE t(v); INSERT INTO t VALUES(-9223372036854775808); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (-9223372036854775808) IS (-9223372036854775808),typeof(-9223372036854775808)=typeof(-9223372036854775808);\n",
+    "stdout": "-9223372036854775808|text\n-9223372036854775808|text\n1|1\n"
+  },
+  {
+    "name": "quote NULL",
+    "input": "SELECT quote(NULL),typeof(quote(NULL));\nCREATE TABLE t(v); INSERT INTO t VALUES(NULL); SELECT quote(v),typeof(quote(v)) FROM t;\nSELECT (NULL) IS (NULL),typeof(NULL)=typeof(NULL);\n",
+    "stdout": "NULL|text\nNULL|text\n1|1\n"
+  },
+  {
+    "name": "quote 'it''s'",
+    "input": "SELECT quote('it''s'),typeof(quote('it''s'));\nCREATE TABLE t(v); INSERT INTO t VALUES('it''s'); SELECT quote(v),typeof(quote(v)) FROM t;\n",
+    "stdout": "'it''s'|text\n'it''s'|text\n"
+  },
+  {
+    "name": "quote '12'",
+    "input": "SELECT quote('12'),typeof(quote('12'));\nCREATE TABLE t(v); INSERT INTO t VALUES('12'); SELECT quote(v),typeof(quote(v)) FROM t;\n",
+    "stdout": "'12'|text\n'12'|text\n"
+  },
+  {
+    "name": "quote 'a'||char(0)||'b'",
+    "input": "SELECT quote('a'||char(0)||'b'),typeof(quote('a'||char(0)||'b'));\nCREATE TABLE t(v); INSERT INTO t VALUES('a'||char(0)||'b'); SELECT quote(v),typeof(quote(v)) FROM t;\n",
+    "stdout": "'a'|text\n'a'|text\n"
+  },
+  {
+    "name": "quote X'00ff2780'",
+    "input": "SELECT quote(X'00ff2780'),typeof(quote(X'00ff2780'));\nCREATE TABLE t(v); INSERT INTO t VALUES(X'00ff2780'); SELECT quote(v),typeof(quote(v)) FROM t;\n",
+    "stdout": "X'00FF2780'|text\nX'00FF2780'|text\n"
+  },
+  {
+    "name": "quote X''",
+    "input": "SELECT quote(X''),typeof(quote(X''));\nCREATE TABLE t(v); INSERT INTO t VALUES(X''); SELECT quote(v),typeof(quote(v)) FROM t;\n",
+    "stdout": "X''|text\nX''|text\n"
+  }
+]

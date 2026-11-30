@@ -25822,3 +25822,5 @@ import "./sqlite-iif.wasm.test.mjs";
 import "./sqlite-datetime-subsec.wasm.test.mjs";
 
 import "./sqlite-date-arguments.wasm.test.mjs";
+
+import "./sqlite-quote-real.wasm.test.mjs";

@@ -1,4 +1,24 @@
 // SQLite 3.43.2 sqlite3FpDecode's double-double path and %!g rendering.
+pub(super) fn quote(value: f64) -> String {
+    if !value.is_finite() {
+        return if value.is_nan() {
+            "NULL"
+        } else if value < 0.0 {
+            "-9.0e+999"
+        } else {
+            "9.0e+999"
+        }
+        .into();
+    }
+    let short = format(value, 15);
+    if short.parse::<f64>().ok() == Some(value) {
+        return short;
+    }
+    // QUOTE retries with %!.20e when %!.15g does not recover the value.
+    let sign = if value < 0.0 { "-" } else { "" };
+    format!("{sign}{}", scientific(value, 'e', 20, false, true, false))
+}
+
 pub(super) fn format(value: f64, precision: usize) -> String {
     if !value.is_finite() {
         return if value.is_nan() {

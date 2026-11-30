@@ -1,6 +1,17 @@
 /** SQLite 3.43.2 sqlite3FpDecode's double-double path and %!g rendering.
  * Text uses 15 significant digits; the CLI's JSON mode requests 20.
  */
+export function quoteReal(value: number): string {
+  if (!Number.isFinite(value)) return Number.isNaN(value) ? 'NULL' : value < 0 ? '-9.0e+999' : '9.0e+999';
+  const short = formatReal(value, 15);
+  if (Number(short) === value) return short;
+  // QUOTE retries with %!.20e when %!.15g does not recover the value.
+  let { digits, exponent } = decodeReal(value);
+  exponent += digits.length - 1;
+  while (digits.endsWith('0')) digits = digits.slice(0, -1);
+  return `${value < 0 ? '-' : ''}${digits[0]}.${digits.slice(1) || '0'}e${exponent < 0 ? '-' : '+'}${String(Math.abs(exponent)).padStart(2, '0')}`;
+}
+
 export function formatReal(value: number, precision: number): string {
   if (!Number.isFinite(value)) return Number.isNaN(value) ? 'NaN' : value < 0 ? '-Inf' : 'Inf';
   if (value === 0) return '0.0';

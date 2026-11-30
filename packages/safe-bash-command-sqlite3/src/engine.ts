@@ -3,7 +3,7 @@ import { decodeSqlText, encodeSqlText } from "./text-bytes.js";
 import { renameSqlTableReferences } from "./rename-table-references.js";
 import { canonicalizeJson, JsonNumber, parseSqlJson } from "./json.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { decodeReal, formatReal } from "./real-output.js";
+import { decodeReal, formatReal, quoteReal } from "./real-output.js";
 import { runSynchronously, runCooperatively, stepMap, stepFlatMap, stepFilter, stepSort, stepReduce, type SqlSteps, type StepResult } from "./execution.js";
 import {
   type SqlValue,
@@ -9359,6 +9359,9 @@ export class SqliteDatabase {
         return out;
       }
       case "QUOTE":
+        if (a0 instanceof Number || (typeof a0 === "number" && !Number.isInteger(a0))) {
+          return quoteReal(Number(a0));
+        }
         if (typeof a0 === "string") {
           const nul = a0.indexOf("\0");
           if (nul >= 0) return this.toSqlLiteral(a0.slice(0, nul));

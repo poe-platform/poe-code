@@ -32778,8 +32778,12 @@ fn eval_sql_row_value(
         if v == SQL_NULL {
             return Ok("NULL".to_string());
         }
-        if v.parse::<f64>().is_ok() {
-            return Ok(sql_text_value(&v));
+        if let Ok(number) = v.parse::<f64>() {
+            return Ok(sql_text_value(&if v.parse::<i64>().is_ok() {
+                v
+            } else {
+                sqlite_real::quote(number)
+            }));
         }
         let mut quoted = vec![b'\''];
         for byte in sql_text_bytes(&v).into_iter().take_while(|&byte| byte != 0) {

@@ -118,8 +118,8 @@ fn indirect_r1c1_whole_axes_inherit_the_source_sheet() {
         ("Orders!R[-4]:R[-3]", "150"),
         ("Orders!C[-3]:C[-2]", "150"),
         ("Orders!R1C1:R2C2", "150"),
-        ("Orders!R1:R2C2", "150"),
-        ("Orders!R1C1:R2", "150"),
+        ("Orders!R1:R2C2", "#REF!"),
+        ("Orders!R1C1:R2", "#REF!"),
         ("Orders!R1:Sheet1!R2", "850"),
         ("Orders!C1:Sheet1!C2", "850"),
         ("Orders!R1:Orders!R2", "150"),
@@ -178,11 +178,10 @@ fn indirect_r1c1_whole_rows_save_correct_formula_caches() {
 }
 
 #[test]
-fn indirect_r1c1_rejects_offsets_beyond_worksheet_edges() {
+fn indirect_r1c1_rejects_offsets_exceeding_sheet_dimensions() {
     let mut book = Spreadsheet::new();
     for reference in [
         "R[-1048576]C", "R[1048576]C", "RC[-16384]", "RC[16384]",
-        "R[-2]C", "RC[-2]", "R[1048575]C", "RC[16383]",
         "R[-1048576]", "C[16384]", "R1C1:R[1048576]C1",
         "R[-2147483648]C", "RC[2147483648]", "R1048577C1", "R1C16385",
     ] {
@@ -236,15 +235,33 @@ fn indirect_r1c1_edges_recalculate_and_survive_roundtrips() {
 }
 
 #[test]
-fn indirect_upstream_excel_offsets_do_not_wrap() {
+fn indirect_upstream_excel_offsets_keep_bounds_and_wrapping() {
     let book = Spreadsheet::import_xlsx(include_bytes!("fixtures/indirect.xlsx"), LIMIT).unwrap();
     for copy in [
         Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
         Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
         book,
     ] {
-        for (row, column) in [(6, 7), (7, 7), (11, 9)] {
-            assert_eq!(copy.display(3, row, column, LIMIT).unwrap(), "#REF!");
+        for (sheet, row, column, expected) in [
+            (3, 6, 7, "#REF!"), (3, 7, 7, "#REF!"), (3, 11, 9, "#REF!"),
+            (2, 5, 5, "0"), (2, 7, 11, "0"), (3, 1, 4, "7"),
+            (3, 2, 7, "41"), (3, 4, 7, "4"), (3, 5, 5, "42"),
+            (3, 5, 6, "41"), (3, 1_048_575, 0, "2"),
+            (8, 4, 4, "#REF!"), (8, 5, 11, "#REF!"),
+        ] {
+            assert_eq!(copy.display(sheet, row, column, LIMIT).unwrap(), expected, "{sheet}:{row},{column}");
         }
+    }
+}
+
+#[test]
+fn indirect_argument_errors_are_catchable() {
+    let mut book = Spreadsheet::new();
+    for formula in ["=INDIRECT()", "=INDIRECT(\"R1C1\",FALSE,1)"] {
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), "#ERROR!");
+        let caught = format!("=IFERROR({},42)", &formula[1..]);
+        book.edit(&[(0, 0, 0, &caught)], LIMIT).unwrap();
+        assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), "42");
     }
 }

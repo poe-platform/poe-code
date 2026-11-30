@@ -159,6 +159,14 @@ where
     pub(super) fn reference(&self, sheet: Option<&str>, cell: &str) -> Option<Reference> {
         let (row, column) = if self.r1c1 {
             let (row, column) = r1c1(cell, self.position)?;
+            // IronCalc utils.rs::parse_r1c1_number (f936620, MIT): smaller
+            // relative offsets wrap, but a whole dimension is out of bounds.
+            if self.editor
+                && (row.is_some_and(|a| a.relative && a.value.unsigned_abs() >= 1_048_576)
+                    || column.is_some_and(|a| a.relative && a.value.unsigned_abs() >= 16_384))
+            {
+                return None;
+            }
             (
                 row.unwrap_or(Axis {
                     value: 0,
@@ -221,9 +229,7 @@ where
         };
         Some(Reference {
             unknown_name: !self.editor && !self.odf && !sheet.relative && sheet.value < 0,
-            // Excel/Sheets INDIRECT rejects relative R1C1 addresses outside
-            // the worksheet instead of wrapping them to another cell.
-            wrap: !self.xlsx && !(self.editor && self.r1c1),
+            wrap: !self.xlsx,
             sheet,
             row,
             column,

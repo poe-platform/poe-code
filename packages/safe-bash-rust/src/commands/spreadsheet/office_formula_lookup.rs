@@ -81,7 +81,7 @@ impl Calculation<'_> {
             _ => return None,
         };
         if nodes.len() < minimum || nodes.len() > types.len() {
-            if matches!(name, "ADDRESS" | "XMATCH" | "XLOOKUP" | "ROW" | "COLUMN" | "TRANSPOSE" | "OFFSET")
+            if matches!(name, "ADDRESS" | "XMATCH" | "XLOOKUP" | "ROW" | "COLUMN" | "TRANSPOSE" | "OFFSET" | "INDIRECT")
                 && self.dynamic.is_some()
             {
                 return Some(Value::Error("#ERROR!"));

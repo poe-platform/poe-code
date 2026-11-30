@@ -584,6 +584,14 @@ impl Calculation<'_> {
                         || matches!(expression, Expr::Name(_)) && !text.contains('!'))
                     && !matches!(expression, Expr::Group(_))
                 {
+                    // R1C1 ranges require matching endpoint kinds. A cell
+                    // paired with a whole row/column is not a valid range.
+                    if self.dynamic.is_some() && r1c1
+                        && matches!(&expression, Expr::Binary(":", a, b)
+                            if matches!(a.as_ref(), Expr::Ref(_)) != matches!(b.as_ref(), Expr::Ref(_)))
+                    {
+                        return Some(Value::Error("#REF!"));
+                    }
                     let value = self.indirect_range(&expression, pos, depth + 1)?;
                     if calc && matches!(value, Value::InvalidReference) {
                         continue;

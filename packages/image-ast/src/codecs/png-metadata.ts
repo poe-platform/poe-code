@@ -84,7 +84,10 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
     } else if (type === "gAMA" && len === 4) {
       const chunk = yield {position:dataStart,length:4};
       const value = new DataView(chunk.buffer,chunk.byteOffset,4).getUint32(0);
-      if (value > 0) gamma = value / 100000;
+      if (value > 0) {
+        gamma = value / 100000;
+        properties["png:gAMA"] = `gamma=${Number(gamma.toPrecision(6))} (See Gamma, above)`;
+      }
     } else if (type === "tEXt" || type === "zTXt" || type === "iTXt") {
       if (len > 16 * 1024 * 1024) throw new Error("PNG text exceeds 16 MiB");
       const keyword = yield {position:dataStart,length:Math.min(len,80)};
@@ -246,6 +249,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
         continue;
       }
       const unit = chunk[8]!;
+      if (unit === 0 || unit === 1) properties["png:pHYs"] = `x_res=${ppuX}, y_res=${ppuY}, units=${unit}`;
       resolution = { x: ppuX, y: ppuY, unit: unit === 1 ? "meter" : "unknown" };
       if (unit === 1 && ppuX > 0) {
         density = Math.max(1, Math.round(ppuX * 0.0254));

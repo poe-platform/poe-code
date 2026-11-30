@@ -180,7 +180,7 @@ export function extractPageFromDisplayList(
         lines.push({
           text: words.map(w => w.text).join(" "),
           bbox: lBox,
-          baselineY: options.mode === "raw" ? sl[0]!.baselineY : baseline.baselineY,
+          baselineY: options.mode === "layout" ? baseline.baselineY : sl[0]!.baselineY,
           words,
         });
       }

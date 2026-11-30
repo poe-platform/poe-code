@@ -1,0 +1,77 @@
+[
+  {
+    "name": "numeric text remains a separate later group",
+    "sql": "CREATE TABLE t(v); INSERT INTO t VALUES(\"1\"),(1);SELECT typeof(v),count(*) FROM t GROUP BY v;",
+    "stdout": "integer|1\ntext|1\n"
+  },
+  {
+    "name": "numeric order and stable source rows",
+    "sql": "CREATE TABLE t(v,label); INSERT INTO t VALUES(10,\"ten\"),(2,\"first\"),(-2,\"negative\"),(2.0,\"second\"),(0,\"zero\"),(10.0,\"last\");SELECT v,count(*),group_concat(label) FROM t GROUP BY v;",
+    "stdout": "-2|1|negative\n0|1|zero\n2|2|first,second\n10|2|ten,last\n"
+  },
+  {
+    "name": "storage class order",
+    "sql": "CREATE TABLE t(v,label); INSERT INTO t VALUES(x'32',\"blob2\"),(\"2\",\"text2\"),(10,\"ten\"),(NULL,\"null1\"),(\"10\",\"text10\"),(2,\"two\"),(x'3130',\"blob10\"),(NULL,\"null2\"),(\"\",\"empty\"),(x'',\"emptyblob\");SELECT typeof(v),count(*),group_concat(label) FROM t GROUP BY v;",
+    "stdout": "null|2|null1,null2\ninteger|1|two\ninteger|1|ten\ntext|1|empty\ntext|1|text10\ntext|1|text2\nblob|1|emptyblob\nblob|1|blob10\nblob|1|blob2\n"
+  },
+  {
+    "name": "integers remain exact",
+    "sql": "CREATE TABLE t(v); INSERT INTO t VALUES(9007199254740993),(9007199254740992),(9223372036854775807),(-9223372036854775808);SELECT v,count(*) FROM t GROUP BY v;",
+    "stdout": "-9223372036854775808|1\n9007199254740992|1\n9007199254740993|1\n9223372036854775807|1\n"
+  },
+  {
+    "name": "binary",
+    "sql": "CREATE TABLE t(v TEXT,label); INSERT INTO t VALUES(\"b\",\"b1\"),(\"A\",\"a1\"),(\"a\",\"a2\"),(\"B\",\"b2\"),(\"a \",\"space\"),(\"a  \",\"spaces\");SELECT v,count(*),group_concat(label) FROM t GROUP BY v;",
+    "stdout": "A|1|a1\nB|1|b2\na|1|a2\na |1|space\na  |1|spaces\nb|1|b1\n"
+  },
+  {
+    "name": "declared nocase",
+    "sql": "CREATE TABLE t(v TEXT COLLATE NOCASE,label); INSERT INTO t VALUES(\"b\",\"b1\"),(\"A\",\"a1\"),(\"a\",\"a2\"),(\"B\",\"b2\"),(\"a \",\"space\"),(\"a  \",\"spaces\");SELECT v,count(*),group_concat(label) FROM t GROUP BY v;",
+    "stdout": "A|2|a1,a2\na |1|space\na  |1|spaces\nb|2|b1,b2\n"
+  },
+  {
+    "name": "explicit nocase",
+    "sql": "CREATE TABLE t(v TEXT,label); INSERT INTO t VALUES(\"b\",\"b1\"),(\"A\",\"a1\"),(\"a\",\"a2\"),(\"B\",\"b2\"),(\"a \",\"space\"),(\"a  \",\"spaces\");SELECT v,count(*),group_concat(label) FROM t GROUP BY v COLLATE NOCASE;",
+    "stdout": "A|2|a1,a2\na |1|space\na  |1|spaces\nb|2|b1,b2\n"
+  },
+  {
+    "name": "explicit binary overrides nocase",
+    "sql": "CREATE TABLE t(v TEXT COLLATE NOCASE,label); INSERT INTO t VALUES(\"b\",\"b1\"),(\"A\",\"a1\"),(\"a\",\"a2\"),(\"B\",\"b2\"),(\"a \",\"space\"),(\"a  \",\"spaces\");SELECT v,count(*),group_concat(label) FROM t GROUP BY v COLLATE BINARY;",
+    "stdout": "A|1|a1\nB|1|b2\na|1|a2\na |1|space\na  |1|spaces\nb|1|b1\n"
+  },
+  {
+    "name": "declared rtrim",
+    "sql": "CREATE TABLE t(v TEXT COLLATE RTRIM,label); INSERT INTO t VALUES(\"b\",\"b1\"),(\"A\",\"a1\"),(\"a\",\"a2\"),(\"B\",\"b2\"),(\"a \",\"space\"),(\"a  \",\"spaces\");SELECT v,count(*),group_concat(label) FROM t GROUP BY v;",
+    "stdout": "A|1|a1\nB|1|b2\na|3|a2,space,spaces\nb|1|b1\n"
+  },
+  {
+    "name": "explicit rtrim",
+    "sql": "CREATE TABLE t(v TEXT,label); INSERT INTO t VALUES(\"b\",\"b1\"),(\"A\",\"a1\"),(\"a\",\"a2\"),(\"B\",\"b2\"),(\"a \",\"space\"),(\"a  \",\"spaces\");SELECT v,count(*),group_concat(label) FROM t GROUP BY v COLLATE RTRIM;",
+    "stdout": "A|1|a1\nB|1|b2\na|3|a2,space,spaces\nb|1|b1\n"
+  },
+  {
+    "name": "multiple keys",
+    "sql": "CREATE TABLE t(a COLLATE NOCASE,b,label); INSERT INTO t VALUES(\"b\",2,\"b2\"),(\"A\",10,\"a10\"),(\"a\",2,\"a2\"),(\"A\",2.0,\"a2real\"),(\"a\",\"2\",\"a2text\"),(\"B\",NULL,\"bnull\");SELECT a,b,count(*),group_concat(label) FROM t GROUP BY a,b;",
+    "stdout": "a|2|2|a2,a2real\nA|10|1|a10\na|2|1|a2text\nB||1|bnull\nb|2|1|b2\n"
+  },
+  {
+    "name": "aliased keys",
+    "sql": "CREATE TABLE t(a COLLATE NOCASE,b,label); INSERT INTO t VALUES(\"b\",2,\"b2\"),(\"A\",10,\"a10\"),(\"a\",2,\"a2\"),(\"A\",2.0,\"a2real\"),(\"a\",\"2\",\"a2text\"),(\"B\",NULL,\"bnull\");SELECT a AS x,b AS y,count(*),group_concat(label) FROM t GROUP BY x,y;",
+    "stdout": "a|2|2|a2,a2real\nA|10|1|a10\na|2|1|a2text\nB||1|bnull\nb|2|1|b2\n"
+  },
+  {
+    "name": "positional keys",
+    "sql": "CREATE TABLE t(a COLLATE NOCASE,b,label); INSERT INTO t VALUES(\"b\",2,\"b2\"),(\"A\",10,\"a10\"),(\"a\",2,\"a2\"),(\"A\",2.0,\"a2real\"),(\"a\",\"2\",\"a2text\"),(\"B\",NULL,\"bnull\");SELECT a,b,count(*),group_concat(label) FROM t GROUP BY 1,2;",
+    "stdout": "a|2|2|a2,a2real\nA|10|1|a10\na|2|1|a2text\nB||1|bnull\nb|2|1|b2\n"
+  },
+  {
+    "name": "having and limit see numeric group order",
+    "sql": "CREATE TABLE t(v); INSERT INTO t VALUES(10),(2),(2),(3),(3),(10),(1);SELECT v,count(*) FROM t GROUP BY v HAVING count(*)>1 LIMIT 1 OFFSET 1;",
+    "stdout": "3|2\n"
+  },
+  {
+    "name": "outer order overrides group traversal",
+    "sql": "CREATE TABLE t(v); INSERT INTO t VALUES(10),(2),(2),(3);SELECT v,count(*) FROM t GROUP BY v ORDER BY count(*) DESC,v DESC;",
+    "stdout": "2|2\n10|1\n3|1\n"
+  }
+]

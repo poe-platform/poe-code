@@ -1,3 +1,4 @@
+import "./sqlite-group-order.wasm.test.mjs";
 import "./sqlite-integer-literals.wasm.test.mjs";
 import "./sqlite-json-constructor-number.wasm.test.mjs";
 import "./yq-tostring.wasm.test.mjs";

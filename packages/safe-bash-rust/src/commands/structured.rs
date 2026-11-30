@@ -19614,6 +19614,9 @@ fn split_sql_collation(expression: &str) -> Option<(&str, SqlCollation)> {
 }
 
 fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
+    let collation = split_sql_collation(declaration)
+        .map(|(_, collation)| collation)
+        .unwrap_or_default();
     let declaration = sql_identifier(declaration).map_or("", |(_, rest)| rest);
     let mut end = declaration.len();
     let mut depth = 0usize;
@@ -19687,9 +19690,7 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
         },
         declared_type,
         affinity,
-        collation: split_sql_collation(declaration)
-            .map(|(_, collation)| collation)
-            .unwrap_or_default(),
+        collation,
     }
 }
 
@@ -30555,38 +30556,67 @@ fn exec_sql_aggregate_select(
             ..SqlSelectResult::default()
         });
     }
-    let empty_tables = tables;
     let groups: Vec<Vec<&Vec<String>>> = if let Some(gc) = group_clause {
-        let g_specs: Vec<&str> = split_top_level_comma(gc)
+        let g_specs: Vec<(&str, SqlCollation)> = split_top_level_comma(gc)
             .into_iter()
-            .map(|s| s.trim())
+            .map(str::trim)
             .filter(|s| !s.is_empty())
+            .map(|spec| {
+                let expression = if find_sql_col(cols, spec).is_some() {
+                    spec
+                } else if let Some((expression, _)) = exprs
+                    .iter()
+                    .find(|(_, alias)| alias.eq_ignore_ascii_case(spec))
+                {
+                    expression
+                } else if let Ok(position) = spec.parse::<usize>()
+                    && position >= 1
+                    && position <= exprs.len()
+                {
+                    &exprs[position - 1].0
+                } else {
+                    spec
+                };
+                let (column, explicit) = sql_expression_metadata(expression, cols, metadata);
+                let collation = explicit
+                    .or_else(|| column.map(|column| column.collation))
+                    .unwrap_or_default();
+                (expression, collation)
+            })
             .collect();
-        let mut map: BTreeMap<Vec<String>, Vec<&Vec<String>>> = BTreeMap::new();
-        for r in rows {
-            let key: Vec<String> = g_specs
+        let compare_keys = |a: &[String], b: &[String]| {
+            for ((a, b), (_, collation)) in a.iter().zip(b).zip(&g_specs) {
+                let order = match (a == SQL_NULL, b == SQL_NULL) {
+                    (true, true) => std::cmp::Ordering::Equal,
+                    (true, false) => std::cmp::Ordering::Less,
+                    (false, true) => std::cmp::Ordering::Greater,
+                    // GROUP BY compares storage classes without applying affinity.
+                    (false, false) => compare_sql_typed_values(
+                        (a, SqlAffinity::None),
+                        (b, SqlAffinity::None),
+                        *collation,
+                    ),
+                };
+                if !order.is_eq() {
+                    return order;
+                }
+            }
+            std::cmp::Ordering::Equal
+        };
+        let mut keyed_rows = Vec::with_capacity(rows.len());
+        for row in rows {
+            let key = g_specs
                 .iter()
-                .map(|&gspec| {
-                    Ok(if let Some(gi) = find_sql_col(cols, gspec) {
-                        r.get(gi).cloned().unwrap_or_default()
-                    } else if let Some((e, _)) = exprs
-                        .iter()
-                        .find(|(_, alias)| alias.eq_ignore_ascii_case(gspec))
-                    {
-                        eval_sql_row_expr(e, cols, metadata, r, &empty_tables)?
-                    } else if let Ok(pos) = gspec.parse::<usize>()
-                        && pos >= 1
-                        && pos <= exprs.len()
-                    {
-                        eval_sql_row_expr(&exprs[pos - 1].0, cols, metadata, r, &empty_tables)?
-                    } else {
-                        eval_sql_row_expr(gspec, cols, metadata, r, &empty_tables)?
-                    })
-                })
-                .collect::<Result<_, String>>()?;
-            map.entry(key).or_default().push(*r);
+                .map(|(expression, _)| eval_sql_row_value(expression, cols, metadata, row, tables))
+                .collect::<Result<Vec<_>, _>>()?;
+            keyed_rows.push((key, *row));
         }
-        map.into_values().collect()
+        // Stable sorting preserves input order inside each SQL-equivalent group.
+        keyed_rows.sort_by(|(a, _), (b, _)| compare_keys(a, b));
+        keyed_rows
+            .chunk_by(|(a, _), (b, _)| compare_keys(a, b).is_eq())
+            .map(|group| group.iter().map(|(_, row)| *row).collect())
+            .collect()
     } else {
         vec![rows.to_vec()]
     };

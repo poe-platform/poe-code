@@ -5902,7 +5902,7 @@ export class SqliteDatabase {
           }, this);
           const keyStr = serializeSqlJson(
             keyVals.map((v) => {
-              return [typeof v, v];
+              return [typeRank(v), v];
             }),
             false
           );

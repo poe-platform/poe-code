@@ -1,0 +1,52 @@
+[
+  {
+    "name": "insert",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t VALUES(1,'a'),(2,'b'); CREATE VIEW v AS SELECT id,x FROM t; CREATE TRIGGER vi INSTEAD OF INSERT ON v BEGIN INSERT INTO t VALUES(new.id,new.x); END; INSERT INTO v VALUES(3,'c'),(4,'d'); SELECT * FROM t ORDER BY id; SELECT changes(),total_changes(),last_insert_rowid();\n",
+    "stdout": "1|a\n2|b\n3|c\n4|d\n0|4|2\n"
+  },
+  {
+    "name": "update",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t VALUES(1,'a'),(2,'b'); CREATE VIEW v AS SELECT id,x FROM t; CREATE TRIGGER vu INSTEAD OF UPDATE ON v BEGIN UPDATE t SET x=new.x WHERE id=old.id; END; UPDATE v SET x=x||'!' WHERE id=1; SELECT * FROM t ORDER BY id; SELECT changes(),total_changes(),last_insert_rowid();\n",
+    "stdout": "1|a!\n2|b\n0|3|2\n"
+  },
+  {
+    "name": "delete",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t VALUES(1,'a'),(2,'b'); CREATE VIEW v AS SELECT id,x FROM t; CREATE TRIGGER vd INSTEAD OF DELETE ON v BEGIN DELETE FROM t WHERE id=old.id; END; DELETE FROM v WHERE id=1; SELECT * FROM t; SELECT changes(),total_changes(),last_insert_rowid();\n",
+    "stdout": "2|b\n0|3|2\n"
+  },
+  {
+    "name": "projection and when",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); CREATE VIEW v(k,label) AS SELECT id,x||'!' FROM t; CREATE TRIGGER vi INSTEAD OF INSERT ON v WHEN new.k>0 BEGIN INSERT INTO t VALUES(new.k,new.label); END; CREATE TRIGGER vu INSTEAD OF UPDATE ON v WHEN old.k=1 BEGIN UPDATE t SET x=new.label WHERE id=old.k; END; CREATE TRIGGER vd INSTEAD OF DELETE ON v WHEN old.k=2 BEGIN DELETE FROM t WHERE id=old.k; END; INSERT INTO v(label,k) VALUES('a',1),('skip',0),('b',2); UPDATE v SET label=label||'?'; SELECT * FROM t ORDER BY id; DELETE FROM v WHERE label='b!'; SELECT * FROM t; SELECT changes(),total_changes(),last_insert_rowid();\n",
+    "stdout": "1|a!?\n2|b\n1|a!?\n0|4|0\n"
+  },
+  {
+    "name": "nested and ignored rows",
+    "input": "CREATE TABLE t(n); CREATE VIEW v AS SELECT n FROM t; CREATE VIEW w AS SELECT n FROM v; CREATE TRIGGER vi INSTEAD OF INSERT ON v BEGIN SELECT CASE WHEN new.n=0 THEN RAISE(IGNORE) END; INSERT INTO t VALUES(new.n); END; CREATE TRIGGER wi INSTEAD OF INSERT ON w BEGIN INSERT INTO v VALUES(new.n); END; INSERT INTO w VALUES(0),(6),(7); SELECT * FROM t; SELECT changes(),total_changes(),last_insert_rowid();\n",
+    "stdout": "6\n7\n0|2|0\n"
+  },
+  {
+    "name": "caller counters",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t VALUES(1,'a'),(2,'b'); CREATE VIEW v AS SELECT id,x FROM t; CREATE TABLE log(c,r); CREATE TRIGGER vi INSTEAD OF INSERT ON v BEGIN INSERT INTO log VALUES(changes(),last_insert_rowid()); INSERT INTO t VALUES(new.id,new.x); INSERT INTO log VALUES(changes(),last_insert_rowid()); END; INSERT INTO v VALUES(3,'c'),(4,'d'); SELECT * FROM log; SELECT changes(),total_changes(),last_insert_rowid();\n",
+    "stdout": "2|2\n1|3\n2|2\n1|4\n0|8|2\n"
+  },
+  {
+    "name": "insert select and omitted columns",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); CREATE VIEW v AS SELECT id,x FROM t; CREATE TRIGGER vi INSTEAD OF INSERT ON v BEGIN INSERT INTO t VALUES(new.id,new.x); END; INSERT INTO v(id) SELECT 1 UNION ALL SELECT 2; INSERT INTO v DEFAULT VALUES; SELECT * FROM t; SELECT changes(),total_changes(),last_insert_rowid();\n",
+    "stdout": "1|\n2|\n3|\n0|3|0\n"
+  },
+  {
+    "name": "snapshot update and delete",
+    "input": "CREATE TABLE t(n); INSERT INTO t VALUES(1),(2),(3); CREATE VIEW v AS SELECT n FROM t; CREATE TABLE log(n); CREATE TRIGGER vu INSTEAD OF UPDATE ON v BEGIN INSERT INTO log VALUES(old.n); UPDATE t SET n=new.n; END; UPDATE v SET n=n+10 WHERE n<3; SELECT * FROM log; SELECT * FROM t; CREATE TRIGGER vd INSTEAD OF DELETE ON v BEGIN INSERT INTO log VALUES(old.n); DELETE FROM t; END; DELETE FROM v; SELECT * FROM log; SELECT changes(),total_changes(),last_insert_rowid();\n",
+    "stdout": "1\n2\n12\n12\n12\n1\n2\n12\n12\n12\n0|17|3\n"
+  },
+  {
+    "name": "temporary view",
+    "input": "CREATE TEMP TABLE t(n); CREATE TEMP VIEW v(k) AS SELECT n FROM t; CREATE TEMP TRIGGER vi INSTEAD OF INSERT ON v BEGIN INSERT INTO t VALUES(new.k); END; INSERT INTO temp.v VALUES(5),(6); SELECT * FROM t; SELECT changes(),total_changes(),last_insert_rowid();\n",
+    "stdout": "5\n6\n0|2|0\n"
+  },
+  {
+    "name": "transaction rollback",
+    "input": "CREATE TABLE t(n); INSERT INTO t VALUES(9); CREATE VIEW v AS SELECT n FROM t; CREATE TRIGGER vi INSTEAD OF INSERT ON v BEGIN INSERT INTO t VALUES(new.n); END; BEGIN; INSERT INTO v VALUES(1),(2); ROLLBACK; SELECT * FROM t; SELECT changes(),total_changes(),last_insert_rowid();\n",
+    "stdout": "9\n0|3|1\n"
+  }
+]

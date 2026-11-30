@@ -3667,8 +3667,10 @@ export class SqliteDatabase {
       if (tokens[idx + 1]?.value === ".") idx += 2;
       const tableName = tokens[idx]?.value ?? "";
       const table = this.findTable(tableName, tableSchema);
-      if (!table && !this.findView(tableName)) throw new Error(`no such table: ${tableName}`);
-      temporary ||= !!table?.temporary;
+      const view = this.findView(tableName, tableSchema);
+      const target = view && (view.temporary || !table?.temporary) ? view : table;
+      if (!target) throw new Error(`no such table: ${tableName}`);
+      temporary ||= !!target.temporary;
       if ([...this.triggers.values()].some(trigger => trigger.name.toLowerCase() === objName.toLowerCase() && !!trigger.temporary === temporary)) {
         if (ifNotExists) return;
         throw new Error(`trigger ${objName} already exists`);
@@ -3697,7 +3699,7 @@ export class SqliteDatabase {
       const bodySql = beginMatch ? beginMatch[1]!.trim() : "";
       this.schemaOrder.push(`trigger:${schemaKey(objName, temporary)}`);
       this.triggers.set(schemaKey(objName, temporary), {
-        tableTemporary: !!table?.temporary,
+        tableTemporary: !!target.temporary,
         temporary,
         name: objName,
         timing,
@@ -4503,6 +4505,33 @@ export class SqliteDatabase {
     if (primary) candidate.data[primary.name] = candidate.rowid;
   }
 
+  private *viewWriteTarget(view: ViewDef, event: TriggerDef["event"]): SqlSteps<TableDef> {
+    if (![...this.triggers.values()].some(trigger =>
+      trigger.tableName.toLowerCase() === view.name.toLowerCase() &&
+      !!trigger.tableTemporary === !!view.temporary &&
+      trigger.timing === "INSTEAD OF" && trigger.event === event
+    )) throw new Error(`cannot modify ${view.name} because it is a view`);
+
+    // Snapshot the projection before any trigger changes its backing tables.
+    const name = `"${view.name.replaceAll('"', '""')}"`;
+    const result = (yield* this.executeStatementSteps(
+      `SELECT * FROM ${view.temporary ? "temp" : "main"}.${name}${event === "INSERT" ? " LIMIT 0" : ""}`,
+      [], new Map()
+    ))!;
+    return {
+      name: view.name, temporary: !!view.temporary, sql: view.sql,
+      columns: result.columns.map(name => ({
+        name, type: "", notNull: false, primaryKey: false, autoIncrement: false, unique: false
+      })),
+      rows: yield* stepMap(result.rows, function* (values, index) {
+        yield;
+        return {rowid: index + 1, data: Object.fromEntries(result.columns.map((name, i) => [name, values[i] ?? null]))};
+      }, this),
+      nextRowId: 1, maxAutoInc: 0, withoutRowId: true, strict: false,
+      primaryKeyCols: [], uniqueColSets: []
+    };
+  }
+
   private *executeInsert(
     _sql: string,
     tokens: Token[],
@@ -4534,11 +4563,10 @@ export class SqliteDatabase {
     const tableName = tokens[idx]?.value ?? "";
     idx += 1;
 
-    const tbl = this.findTable(tableName, schema);
+    let tbl = this.findTable(tableName, schema);
     const view = this.findView(tableName, schema);
-    if (view && (view.temporary || !tbl?.temporary)) {
-      throw new Error(`cannot modify ${tableName} because it is a view`);
-    }
+    const isView = view && (view.temporary || !tbl?.temporary);
+    if (isView) tbl = yield* this.viewWriteTarget(view, "INSERT");
     if (!tbl) {
       throw new Error(`no such table: ${schema ? schema + "." : ""}${tableName}`);
     }
@@ -4742,6 +4770,13 @@ export class SqliteDatabase {
       for (const col of tbl.columns) {
         yield;
         data[col.name] = applyColumnAffinity(data[col.name] ?? null, col.type, tbl.strict);
+      }
+
+      if (isView) {
+        if (yield* this.fireTriggers(tbl, "INSTEAD OF", "INSERT", undefined, data)) {
+          affectedRows.push({rowid: -1, data});
+        }
+        continue;
       }
 
       // Determine rowid
@@ -4982,11 +5017,10 @@ export class SqliteDatabase {
     if (schema !== undefined) idx += 2;
     const tableName = tokens[idx]?.value ?? "";
     idx += 1;
-    const tbl = this.findTable(tableName, schema);
+    let tbl = this.findTable(tableName, schema);
     const view = this.findView(tableName, schema);
-    if (view && (view.temporary || !tbl?.temporary)) {
-      throw new Error(`cannot modify ${tableName} because it is a view`);
-    }
+    const isView = view && (view.temporary || !tbl?.temporary);
+    if (isView) tbl = yield* this.viewWriteTarget(view, "UPDATE");
     if (!tbl) {
       throw new Error(`no such table: ${schema ? schema + "." : ""}${tableName}`);
     }
@@ -5112,6 +5146,12 @@ export class SqliteDatabase {
           );
         }
       }
+      if (isView) {
+        if (yield* this.fireTriggers(tbl, "INSTEAD OF", "UPDATE", oldData, newData)) {
+          affectedRows.push({rowid: row.rowid, data: newData});
+        }
+        continue;
+      }
       if (!(yield* this.fireTriggers(tbl, "BEFORE", "UPDATE", oldData, newData))) {
         continue;
       }
@@ -5170,11 +5210,10 @@ export class SqliteDatabase {
     if (schema !== undefined) idx += 2;
     const tableName = tokens[idx]?.value ?? "";
     idx += 1;
-    const tbl = this.findTable(tableName, schema);
+    let tbl = this.findTable(tableName, schema);
     const view = this.findView(tableName, schema);
-    if (view && (view.temporary || !tbl?.temporary)) {
-      throw new Error(`cannot modify ${tableName} because it is a view`);
-    }
+    const isView = view && (view.temporary || !tbl?.temporary);
+    if (isView) tbl = yield* this.viewWriteTarget(view, "DELETE");
     if (!tbl) {
       throw new Error(`no such table: ${schema ? schema + "." : ""}${tableName}`);
     }
@@ -5238,6 +5277,12 @@ export class SqliteDatabase {
           continue;
         }
       }
+      if (isView) {
+        if (yield* this.fireTriggers(tbl, "INSTEAD OF", "DELETE", row.data, undefined)) {
+          deletedRows.push(row);
+        }
+        continue;
+      }
       if (!(yield* this.fireTriggers(tbl, "BEFORE", "DELETE", row.data, undefined))) {
         continue;
       }
@@ -5249,8 +5294,8 @@ export class SqliteDatabase {
       yield* this.fireTriggers(tbl, "AFTER", "DELETE", row.data, undefined);
     }
 
-    this.lastChanges = deletedRows.length;
-    this.totalChanges += deletedRows.length;
+    this.lastChanges = isView ? 0 : deletedRows.length;
+    this.totalChanges += this.lastChanges;
 
     if (returningIdx !== -1) {
       return yield* this.evaluateReturning(

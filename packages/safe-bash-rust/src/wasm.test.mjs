@@ -87,6 +87,7 @@ import "./sqlite-subquery-metadata.wasm.test.mjs";
 import "./yq-alias-add.wasm.test.mjs";
 import "./sqlite-once.wasm.test.mjs";
 import "./sqlite-view-columns.wasm.test.mjs";
+import "./sqlite-view-triggers.wasm.test.mjs";
 import "./yq-object-keys.wasm.test.mjs";
 import "./xpath-document-nodes.wasm.test.mjs";
 import "./sqlite-json-quote-text.wasm.test.mjs";

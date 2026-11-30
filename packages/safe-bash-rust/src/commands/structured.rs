@@ -33201,31 +33201,37 @@ fn eval_sql_row_value(
             return eval_sql_printf(&fmt_s, &eval_args, tables);
         }
     }
-    if upper.starts_with("CONCAT(") && s.ends_with(')') {
-        let args = split_top_level_comma(&s[7..s.len() - 1]);
-        let mut out_s = String::new();
-        for a in args {
-            let v = eval_sql_row_expr(a, cols, metadata, row, tables)?;
-            if v != SQL_NULL {
-                out_s.push_str(&v);
+    if (upper.starts_with("CONCAT(") || upper.starts_with("CONCAT_WS(")) && s.ends_with(')') {
+        let with_separator = upper.starts_with("CONCAT_WS(");
+        let start = if with_separator { 10 } else { 7 };
+        let args = split_top_level_comma(&s[start..s.len() - 1]);
+        let values = args
+            .iter()
+            .map(|arg| eval_sql_row_value(arg, cols, metadata, row, tables))
+            .collect::<Result<Vec<_>, _>>()?;
+        let text_bytes = |value: &str| {
+            if is_sql_numeric_text(value) && value.parse::<i64>().is_err() {
+                sqlite_real::format(value.parse().unwrap(), 15).into_bytes()
+            } else {
+                sql_text_bytes(value)
             }
-        }
-        return Ok(out_s);
-    }
-    if upper.starts_with("CONCAT_WS(") && s.ends_with(')') {
-        let args = split_top_level_comma(&s[10..s.len() - 1]);
-        if let Some(sep_arg) = args.first() {
-            let sep_s = eval_sql_row_expr(sep_arg, cols, metadata, row, tables)?;
-            let mut parts_v = Vec::new();
-            for a in &args[1..] {
-                let v = eval_sql_row_expr(a, cols, metadata, row, tables)?;
-                if v != SQL_NULL {
-                    parts_v.push(v);
-                }
+        };
+        let mut values = values.into_iter();
+        let separator = if with_separator {
+            let value = values.next().unwrap_or_else(|| SQL_NULL.to_string());
+            if value == SQL_NULL {
+                return Ok(SQL_NULL.to_string());
             }
-            return Ok(parts_v.join(&sep_s));
-        }
-        return Ok(SQL_NULL.to_string());
+            text_bytes(&value)
+        } else {
+            Vec::new()
+        };
+        let parts: Vec<_> = values
+            .filter(|value| value != SQL_NULL)
+            .map(|value| text_bytes(&value))
+            .collect();
+        let bytes = parts.join(separator.as_slice());
+        return Ok(sql_text_value(&crate::vfs::bytes_to_stream_string(&bytes)));
     }
     if (upper.starts_with("LPAD(") || upper.starts_with("RPAD(")) && s.ends_with(')') {
         let is_left = upper.starts_with("LPAD(");
@@ -33887,6 +33893,20 @@ fn eval_sql_group_expr(
 ) -> Result<String, String> {
     let s = expr.trim();
     let upper = s.to_ascii_uppercase();
+    if let Some(open) = s.find('(')
+        && ["CONCAT", "CONCAT_WS", "HEX", "TYPEOF"].contains(&upper[..open].trim())
+        && find_matching_paren(&s[open..]) == Some(s.len() - open - 1)
+    {
+        let values = split_top_level_comma(&s[open + 1..s.len() - 1])
+            .iter()
+            .map(|arg| eval_sql_group_expr(arg, cols, metadata, grp, tables, source_row))
+            .collect::<Result<Vec<_>, _>>()?;
+        // Pass typed group results as columns so the scalar evaluator does not
+        // re-evaluate aggregate calls against a single row or lose raw bytes.
+        let columns: Vec<_> = (0..values.len()).map(|i| format!("arg{i}")).collect();
+        let call = format!("{}({})", upper[..open].trim(), columns.join(","));
+        return eval_sql_row_value(&call, &columns, &[], &values, tables);
+    }
     if !upper.starts_with("CASE ") {
         for (keyword, decisive) in [(" OR ", true), (" AND ", false)] {
             if let Some((lhs, _)) = split_top_level_sql_cmp(&upper, keyword) {

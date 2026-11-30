@@ -1,0 +1,157 @@
+[
+  {
+    "name": "ordinary text",
+    "input": "SELECT hex(concat('a','b')),typeof(concat('a','b')),octet_length(concat('a','b'));\n",
+    "stdout": "6162|text|2\n"
+  },
+  {
+    "name": "numeric text result",
+    "input": "SELECT hex(concat(1,2.0,NULL)),typeof(concat(1,2.0,NULL)),octet_length(concat(1,2.0,NULL));\n",
+    "stdout": "31322E30|text|4\n"
+  },
+  {
+    "name": "numeric strings",
+    "input": "SELECT hex(concat('1','2')),typeof(concat('1','2')),octet_length(concat('1','2'));\n",
+    "stdout": "3132|text|2\n"
+  },
+  {
+    "name": "all null",
+    "input": "SELECT hex(concat(NULL,NULL)),typeof(concat(NULL,NULL)),octet_length(concat(NULL,NULL));\n",
+    "stdout": "|text|0\n"
+  },
+  {
+    "name": "empty text",
+    "input": "SELECT hex(concat('')),typeof(concat('')),octet_length(concat(''));\n",
+    "stdout": "|text|0\n"
+  },
+  {
+    "name": "embedded nul",
+    "input": "SELECT hex(concat('a',char(0),'b')),typeof(concat('a',char(0),'b')),octet_length(concat('a',char(0),'b'));\n",
+    "stdout": "610062|text|3\n"
+  },
+  {
+    "name": "malformed text",
+    "input": "SELECT hex(concat(CAST(x'ff' AS TEXT),'b')),typeof(concat(CAST(x'ff' AS TEXT),'b')),octet_length(concat(CAST(x'ff' AS TEXT),'b'));\n",
+    "stdout": "FF62|text|2\n"
+  },
+  {
+    "name": "blob bytes",
+    "input": "SELECT hex(concat(x'6162',x'ff')),typeof(concat(x'6162',x'ff')),octet_length(concat(x'6162',x'ff'));\n",
+    "stdout": "6162FF|text|3\n"
+  },
+  {
+    "name": "blob numeric text",
+    "input": "SELECT hex(concat(x'31',x'32')),typeof(concat(x'31',x'32')),octet_length(concat(x'31',x'32'));\n",
+    "stdout": "3132|text|2\n"
+  },
+  {
+    "name": "null separator",
+    "input": "SELECT hex(concat_ws(NULL,'a','b')),typeof(concat_ws(NULL,'a','b')),octet_length(concat_ws(NULL,'a','b'));\n",
+    "stdout": "|null|\n"
+  },
+  {
+    "name": "null separator one value",
+    "input": "SELECT hex(concat_ws(NULL,'a')),typeof(concat_ws(NULL,'a')),octet_length(concat_ws(NULL,'a'));\n",
+    "stdout": "|null|\n"
+  },
+  {
+    "name": "null separator all null",
+    "input": "SELECT hex(concat_ws(NULL,NULL,NULL)),typeof(concat_ws(NULL,NULL,NULL)),octet_length(concat_ws(NULL,NULL,NULL));\n",
+    "stdout": "|null|\n"
+  },
+  {
+    "name": "ignored null values",
+    "input": "SELECT hex(concat_ws(':','',NULL,'b')),typeof(concat_ws(':','',NULL,'b')),octet_length(concat_ws(':','',NULL,'b'));\n",
+    "stdout": "3A62|text|2\n"
+  },
+  {
+    "name": "all null values",
+    "input": "SELECT hex(concat_ws(':',NULL,NULL)),typeof(concat_ws(':',NULL,NULL)),octet_length(concat_ws(':',NULL,NULL));\n",
+    "stdout": "|text|0\n"
+  },
+  {
+    "name": "nul separator",
+    "input": "SELECT hex(concat_ws(char(0),'a','b')),typeof(concat_ws(char(0),'a','b')),octet_length(concat_ws(char(0),'a','b'));\n",
+    "stdout": "610062|text|3\n"
+  },
+  {
+    "name": "malformed value",
+    "input": "SELECT hex(concat_ws(':',CAST(x'ff' AS TEXT),'b')),typeof(concat_ws(':',CAST(x'ff' AS TEXT),'b')),octet_length(concat_ws(':',CAST(x'ff' AS TEXT),'b'));\n",
+    "stdout": "FF3A62|text|3\n"
+  },
+  {
+    "name": "malformed separator",
+    "input": "SELECT hex(concat_ws(CAST(x'ff' AS TEXT),'a','b')),typeof(concat_ws(CAST(x'ff' AS TEXT),'a','b')),octet_length(concat_ws(CAST(x'ff' AS TEXT),'a','b'));\n",
+    "stdout": "61FF62|text|3\n"
+  },
+  {
+    "name": "blob separator",
+    "input": "SELECT hex(concat_ws(x'ff',x'61',x'62')),typeof(concat_ws(x'ff',x'61',x'62')),octet_length(concat_ws(x'ff',x'61',x'62'));\n",
+    "stdout": "61FF62|text|3\n"
+  },
+  {
+    "name": "empty separator numeric strings",
+    "input": "SELECT hex(concat_ws('','1','2')),typeof(concat_ws('','1','2')),octet_length(concat_ws('','1','2'));\n",
+    "stdout": "3132|text|2\n"
+  },
+  {
+    "name": "exact integer",
+    "input": "SELECT hex(concat(9007199254740993,9223372036854775807)),typeof(concat(9007199254740993,9223372036854775807)),octet_length(concat(9007199254740993,9223372036854775807));\n",
+    "stdout": "3930303731393932353437343039393339323233333732303336383534373735383037|text|35\n"
+  },
+  {
+    "name": "real spelling",
+    "input": "SELECT hex(concat_ws(':',1.0,1e20,1e-8)),typeof(concat_ws(':',1.0,1e20,1e-8)),octet_length(concat_ws(':',1.0,1e20,1e-8));\n",
+    "stdout": "312E303A312E30652B32303A312E30652D3038|text|19\n"
+  },
+  {
+    "name": "nul marker text",
+    "input": "SELECT hex(concat(char(0)||'SQL_NULL','x')),typeof(concat(char(0)||'SQL_NULL','x')),octet_length(concat(char(0)||'SQL_NULL','x'));\n",
+    "stdout": "0053514C5F4E554C4C78|text|10\n"
+  },
+  {
+    "name": "nul marker separator",
+    "input": "SELECT hex(concat_ws(char(0)||'SQL_NULL','a','b')),typeof(concat_ws(char(0)||'SQL_NULL','a','b')),octet_length(concat_ws(char(0)||'SQL_NULL','a','b'));\n",
+    "stdout": "610053514C5F4E554C4C62|text|11\n"
+  },
+  {
+    "name": "nested values",
+    "input": "SELECT hex(concat(concat_ws('-',1,NULL,2),concat(x'ff','3'))),typeof(concat(concat_ws('-',1,NULL,2),concat(x'ff','3'))),octet_length(concat(concat_ws('-',1,NULL,2),concat(x'ff','3')));\n",
+    "stdout": "312D32FF33|text|5\n"
+  },
+  {
+    "name": "row values",
+    "input": "CREATE TABLE t(a,b,c); INSERT INTO t VALUES(1,2.0,NULL),(x'61',x'ff',3),(NULL,NULL,NULL); SELECT hex(concat(a,b,c)),typeof(concat(a,b,c)),hex(concat_ws(':',a,b,c)),typeof(concat_ws(':',a,b,c)) FROM t;\n",
+    "stdout": "31322E30|text|313A322E30|text\n61FF33|text|613AFF3A33|text\n|text||text\n"
+  },
+  {
+    "name": "aggregate values",
+    "input": "CREATE TABLE t(a); INSERT INTO t VALUES(1),(2),(NULL); SELECT hex(concat(min(a),max(a))),typeof(concat(min(a),max(a))),hex(concat_ws(':',min(a),max(a))),typeof(concat_ws(':',min(a),max(a))) FROM t;\n",
+    "stdout": "3132|text|313A32|text\n"
+  },
+  {
+    "name": "stored result types",
+    "input": "CREATE TABLE t AS SELECT concat(1,2) AS a,concat_ws('',3,4) AS b,concat(x'61',x'ff') AS c; SELECT hex(a),typeof(a),hex(b),typeof(b),hex(c),typeof(c) FROM t;\n",
+    "stdout": "3132|text|3334|text|61FF|text\n"
+  },
+  {
+    "name": "text comparisons",
+    "input": "SELECT concat(1,2)=12,concat(1,2)='12',concat_ws('',1,2)=12,concat_ws('',1,2)='12';\n",
+    "stdout": "0|1|0|1\n"
+  },
+  {
+    "name": "joined UTF-8 text bytes",
+    "input": "SELECT hex(concat(CAST(x'c3' AS TEXT),CAST(x'a9' AS TEXT))),typeof(concat(CAST(x'c3' AS TEXT),CAST(x'a9' AS TEXT))),octet_length(concat(CAST(x'c3' AS TEXT),CAST(x'a9' AS TEXT)));\n",
+    "stdout": "C3A9|text|2\n"
+  },
+  {
+    "name": "joined UTF-8 blob bytes",
+    "input": "SELECT hex(concat(x'c3',x'a9')),typeof(concat(x'c3',x'a9')),octet_length(concat(x'c3',x'a9'));\n",
+    "stdout": "C3A9|text|2\n"
+  },
+  {
+    "name": "empty aggregate values",
+    "input": "CREATE TABLE t(a); SELECT hex(concat(min(a),max(a))),typeof(concat(min(a),max(a))),hex(concat_ws(':',min(a),max(a))),typeof(concat_ws(':',min(a),max(a))) FROM t;\n",
+    "stdout": "|text||text\n"
+  }
+]

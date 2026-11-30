@@ -44,3 +44,15 @@ for (const separator of ['" "', '"  "', '\\ ']) {
       .toEqual({ kind: "string", value: expected });
   });
 }
+
+it.each<[number, string, string]>([
+  [0, '"-"#" Ft"', '- Ft'],
+  [0, '#', ''],
+  [0, '?', ' '],
+  [0, '#,##0" Ft"', '0 Ft'],
+  [0.4, '"-"#" Ft"', '- Ft'],
+  [1234, '#,###" Ft"', '1,234 Ft'],
+  [-1234, '#,###" Ft"', '-1,234 Ft']
+])('omits zero only for optional integer placeholders: %s with %s', (value, pattern, expected) => {
+  expect(formatText({ kind: "number", value }, pattern, host)).toEqual({ kind: "string", value: expected });
+});

@@ -55,7 +55,7 @@ export async function* encodePdfFromStorage(image:StoredRgbaImage,storage:ImageB
  for(const alpha of pixels.alpha?[false,true]:[false]){
   signal.throwIfAborted();
   const number=first+(alpha?4:2);offsets[alpha?7:5]=offset;
-  yield text(`${number} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace ${alpha?"/DeviceGray":colorSpace} /BitsPerComponent 8 /Filter /${!alpha&&jpeg?"DCTDecode":"FlateDecode"} /Length ${number+1} 0 R${alpha||!pixels.alpha?"":` /SMask ${first+4} 0 R`} >>\nstream\n`);
+  yield text(`${number} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace ${alpha?"/DeviceGray":colorSpace} /BitsPerComponent ${!alpha&&!jpeg&&pixels.bilevel?1:8} /Filter /${!alpha&&jpeg?"DCTDecode":"FlateDecode"} /Length ${number+1} 0 R${alpha||!pixels.alpha?"":` /SMask ${first+4} 0 R`} >>\nstream\n`);
   const start=offset;
   if(!alpha&&jpeg){
    for(let start=0;start<jpeg.length;start+=4096){
@@ -67,11 +67,12 @@ export async function* encodePdfFromStorage(image:StoredRgbaImage,storage:ImageB
   }else{
   const codec=createByteCodec({direction:"encode",format:"zlib",chunkSize:4096,level:6});
   try{
-   for(let index=0;index<count;index+=1024){
-    signal.throwIfAborted();if(index%65536===0)await defaultRuntime.yieldTurn(signal);
-    const pixelCount=Math.min(1024,count-index),input=await storage.read(position+index*4,pixelCount*4,{signal});signal.throwIfAborted();
+   for(let index=0,nextYield=0;index<count;){
+    signal.throwIfAborted();if(index>=nextYield){await defaultRuntime.yieldTurn(signal);nextYield=index+65536;}
+    const pixelCount=Math.min(1024,count-index,pixels.bilevel?width-index%width:1024),input=await storage.read(position+index*4,pixelCount*4,{signal});signal.throwIfAborted();
     if(input.length!==pixelCount*4)throw new Error("Truncated PDF image backing");
     const raw=pixels.samples(input,alpha);
+    index+=pixelCount;
     for(const bytes of codec.push(raw)){signal.throwIfAborted();offset+=bytes.length;yield new Uint8Array(bytes);}
    }
    for(const bytes of codec.push(new Uint8Array(),true)){signal.throwIfAborted();offset+=bytes.length;yield new Uint8Array(bytes);}

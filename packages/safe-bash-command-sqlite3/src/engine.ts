@@ -8994,14 +8994,20 @@ export class SqliteDatabase {
         const result = chars.slice(startIdx, endIdx);
         return result instanceof Uint8Array ? result : result.join("");
       }
-      case "REPLACE":
-        if (a0 === null || a1 === null || args[2] === null || args[2] === undefined) {
+      case "REPLACE": {
+        if (a0 === null || a1 === null) {
           return null;
         }
-        if (toSqlString(a1) === "") {
+        const pattern = toSqlString(a1);
+        // SQLite returns the input before inspecting the replacement for these patterns.
+        if (pattern === "" || pattern.startsWith("\0")) {
           return toSqlString(a0);
         }
-        return toSqlString(a0).split(toSqlString(a1)).join(toSqlString(args[2]));
+        if (args[2] === null || args[2] === undefined) {
+          return null;
+        }
+        return toSqlString(a0).split(pattern).join(toSqlString(args[2]));
+      }
       case "INSTR": {
         if (a0 === null || a1 === null) {
           return null;

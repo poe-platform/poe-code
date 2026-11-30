@@ -1,0 +1,202 @@
+[
+  {
+    "name": "text / empty / text",
+    "input": "SELECT typeof(replace('a'||char(0)||'b','','c')),hex(replace('a'||char(0)||'b','','c')),replace('a'||char(0)||'b','','c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b','','c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "text / empty / nul",
+    "input": "SELECT typeof(replace('a'||char(0)||'b','',char(0))),hex(replace('a'||char(0)||'b','',char(0))),replace('a'||char(0)||'b','',char(0)) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b','',char(0));\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "text / null / text",
+    "input": "SELECT typeof(replace('a'||char(0)||'b',NULL,'c')),hex(replace('a'||char(0)||'b',NULL,'c')),replace('a'||char(0)||'b',NULL,'c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b',NULL,'c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "null||1\nnull||1\n"
+  },
+  {
+    "name": "text / null / nul",
+    "input": "SELECT typeof(replace('a'||char(0)||'b',NULL,char(0))),hex(replace('a'||char(0)||'b',NULL,char(0))),replace('a'||char(0)||'b',NULL,char(0)) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b',NULL,char(0));\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "null||1\nnull||1\n"
+  },
+  {
+    "name": "text / nul / text",
+    "input": "SELECT typeof(replace('a'||char(0)||'b',char(0),'c')),hex(replace('a'||char(0)||'b',char(0),'c')),replace('a'||char(0)||'b',char(0),'c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b',char(0),'c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "text / nul / nul",
+    "input": "SELECT typeof(replace('a'||char(0)||'b',char(0),char(0))),hex(replace('a'||char(0)||'b',char(0),char(0))),replace('a'||char(0)||'b',char(0),char(0)) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b',char(0),char(0));\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "text / nul-leading / text",
+    "input": "SELECT typeof(replace('a'||char(0)||'b',char(0)||'b','c')),hex(replace('a'||char(0)||'b',char(0)||'b','c')),replace('a'||char(0)||'b',char(0)||'b','c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b',char(0)||'b','c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "text / nul-leading / nul",
+    "input": "SELECT typeof(replace('a'||char(0)||'b',char(0)||'b',char(0))),hex(replace('a'||char(0)||'b',char(0)||'b',char(0))),replace('a'||char(0)||'b',char(0)||'b',char(0)) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b',char(0)||'b',char(0));\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "text / interior-nul / text",
+    "input": "SELECT typeof(replace('a'||char(0)||'b','a'||char(0),'c')),hex(replace('a'||char(0)||'b','a'||char(0),'c')),replace('a'||char(0)||'b','a'||char(0),'c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b','a'||char(0),'c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|6362|0\ntext|6362|0\n"
+  },
+  {
+    "name": "text / interior-nul / nul",
+    "input": "SELECT typeof(replace('a'||char(0)||'b','a'||char(0),char(0))),hex(replace('a'||char(0)||'b','a'||char(0),char(0))),replace('a'||char(0)||'b','a'||char(0),char(0)) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b','a'||char(0),char(0));\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|0062|0\ntext|0062|0\n"
+  },
+  {
+    "name": "text / ordinary / text",
+    "input": "SELECT typeof(replace('a'||char(0)||'b','b','c')),hex(replace('a'||char(0)||'b','b','c')),replace('a'||char(0)||'b','b','c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b','b','c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610063|0\ntext|610063|0\n"
+  },
+  {
+    "name": "text / ordinary / nul",
+    "input": "SELECT typeof(replace('a'||char(0)||'b','b',char(0))),hex(replace('a'||char(0)||'b','b',char(0))),replace('a'||char(0)||'b','b',char(0)) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b','b',char(0));\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610000|0\ntext|610000|0\n"
+  },
+  {
+    "name": "blob / empty / text",
+    "input": "SELECT typeof(replace(x'610062','','c')),hex(replace(x'610062','','c')),replace(x'610062','','c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062','','c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "blob / empty / nul",
+    "input": "SELECT typeof(replace(x'610062','',char(0))),hex(replace(x'610062','',char(0))),replace(x'610062','',char(0)) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062','',char(0));\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "blob / null / text",
+    "input": "SELECT typeof(replace(x'610062',NULL,'c')),hex(replace(x'610062',NULL,'c')),replace(x'610062',NULL,'c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062',NULL,'c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "null||1\nnull||1\n"
+  },
+  {
+    "name": "blob / null / nul",
+    "input": "SELECT typeof(replace(x'610062',NULL,char(0))),hex(replace(x'610062',NULL,char(0))),replace(x'610062',NULL,char(0)) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062',NULL,char(0));\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "null||1\nnull||1\n"
+  },
+  {
+    "name": "blob / nul / text",
+    "input": "SELECT typeof(replace(x'610062',char(0),'c')),hex(replace(x'610062',char(0),'c')),replace(x'610062',char(0),'c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062',char(0),'c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "blob / nul / nul",
+    "input": "SELECT typeof(replace(x'610062',char(0),char(0))),hex(replace(x'610062',char(0),char(0))),replace(x'610062',char(0),char(0)) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062',char(0),char(0));\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "blob / nul-leading / text",
+    "input": "SELECT typeof(replace(x'610062',char(0)||'b','c')),hex(replace(x'610062',char(0)||'b','c')),replace(x'610062',char(0)||'b','c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062',char(0)||'b','c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "blob / nul-leading / nul",
+    "input": "SELECT typeof(replace(x'610062',char(0)||'b',char(0))),hex(replace(x'610062',char(0)||'b',char(0))),replace(x'610062',char(0)||'b',char(0)) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062',char(0)||'b',char(0));\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "blob / interior-nul / text",
+    "input": "SELECT typeof(replace(x'610062','a'||char(0),'c')),hex(replace(x'610062','a'||char(0),'c')),replace(x'610062','a'||char(0),'c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062','a'||char(0),'c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|6362|0\ntext|6362|0\n"
+  },
+  {
+    "name": "blob / interior-nul / nul",
+    "input": "SELECT typeof(replace(x'610062','a'||char(0),char(0))),hex(replace(x'610062','a'||char(0),char(0))),replace(x'610062','a'||char(0),char(0)) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062','a'||char(0),char(0));\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|0062|0\ntext|0062|0\n"
+  },
+  {
+    "name": "blob / ordinary / text",
+    "input": "SELECT typeof(replace(x'610062','b','c')),hex(replace(x'610062','b','c')),replace(x'610062','b','c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062','b','c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610063|0\ntext|610063|0\n"
+  },
+  {
+    "name": "blob / ordinary / nul",
+    "input": "SELECT typeof(replace(x'610062','b',char(0))),hex(replace(x'610062','b',char(0))),replace(x'610062','b',char(0)) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062','b',char(0));\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610000|0\ntext|610000|0\n"
+  },
+  {
+    "name": "NULL input",
+    "input": "SELECT typeof(replace(NULL,'a','c')),hex(replace(NULL,'a','c')),replace(NULL,'a','c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(NULL,'a','c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "null||1\nnull||1\n"
+  },
+  {
+    "name": "NULL replacement",
+    "input": "SELECT typeof(replace('abc','a',NULL)),hex(replace('abc','a',NULL)),replace('abc','a',NULL) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('abc','a',NULL);\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "null||1\nnull||1\n"
+  },
+  {
+    "name": "empty pattern with NULL replacement",
+    "input": "SELECT typeof(replace('abc','',NULL)),hex(replace('abc','',NULL)),replace('abc','',NULL) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('abc','',NULL);\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|616263|0\ntext|616263|0\n"
+  },
+  {
+    "name": "NUL-leading pattern with NULL replacement",
+    "input": "SELECT typeof(replace(x'610062',x'0062',NULL)),hex(replace(x'610062',x'0062',NULL)),replace(x'610062',x'0062',NULL) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062',x'0062',NULL);\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "BLOB pattern and replacement",
+    "input": "SELECT typeof(replace(x'610062',x'6100',x'6300')),hex(replace(x'610062',x'6100',x'6300')),replace(x'610062',x'6100',x'6300') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062',x'6100',x'6300');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|630062|0\ntext|630062|0\n"
+  },
+  {
+    "name": "empty BLOB pattern",
+    "input": "SELECT typeof(replace(x'610062',x'',x'63')),hex(replace(x'610062',x'',x'63')),replace(x'610062',x'',x'63') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'610062',x'',x'63');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "empty input",
+    "input": "SELECT typeof(replace('','b','c')),hex(replace('','b','c')),replace('','b','c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('','b','c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text||0\ntext||0\n"
+  },
+  {
+    "name": "empty BLOB input",
+    "input": "SELECT typeof(replace(x'','b','c')),hex(replace(x'','b','c')),replace(x'','b','c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(x'','b','c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text||0\ntext||0\n"
+  },
+  {
+    "name": "numeric operands",
+    "input": "SELECT typeof(replace(121,1,3)),hex(replace(121,1,3)),replace(121,1,3) IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(121,1,3);\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|333233|0\ntext|333233|0\n"
+  },
+  {
+    "name": "numeric input with empty pattern",
+    "input": "SELECT typeof(replace(121,'','c')),hex(replace(121,'','c')),replace(121,'','c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES(121,'','c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|313231|0\ntext|313231|0\n"
+  },
+  {
+    "name": "numeric text replacement",
+    "input": "SELECT typeof(replace('a','a','123')),hex(replace('a','a','123')),replace('a','a','123') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a','a','123');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|313233|0\ntext|313233|0\n"
+  },
+  {
+    "name": "deletion after NUL",
+    "input": "SELECT typeof(replace('a'||char(0)||'b','b','')),hex(replace('a'||char(0)||'b','b','')),replace('a'||char(0)||'b','b','') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b','b','');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|6100|0\ntext|6100|0\n"
+  },
+  {
+    "name": "matches after NUL",
+    "input": "SELECT typeof(replace('b'||char(0)||'bb','b','c')),hex(replace('b'||char(0)||'bb','b','c')),replace('b'||char(0)||'bb','b','c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('b'||char(0)||'bb','b','c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|63006363|0\ntext|63006363|0\n"
+  },
+  {
+    "name": "full interior-NUL pattern",
+    "input": "SELECT typeof(replace('a'||char(0)||'b','a'||char(0)||'c','c')),hex(replace('a'||char(0)||'b','a'||char(0)||'c','c')),replace('a'||char(0)||'b','a'||char(0)||'c','c') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('a'||char(0)||'b','a'||char(0)||'c','c');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|610062|0\ntext|610062|0\n"
+  },
+  {
+    "name": "non-overlapping matches",
+    "input": "SELECT typeof(replace('aaa','aa','b')),hex(replace('aaa','aa','b')),replace('aaa','aa','b') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('aaa','aa','b');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|6261|0\ntext|6261|0\n"
+  },
+  {
+    "name": "Unicode bytes",
+    "input": "SELECT typeof(replace('é'||char(0)||'é','é','界')),hex(replace('é'||char(0)||'é','é','界')),replace('é'||char(0)||'é','é','界') IS NULL;\nCREATE TABLE operands(value, pattern, replacement); INSERT INTO operands VALUES('é'||char(0)||'é','é','界');\nSELECT typeof(replace(value,pattern,replacement)),hex(replace(value,pattern,replacement)),replace(value,pattern,replacement) IS NULL FROM operands;\n",
+    "stdout": "text|E7958C00E7958C|0\ntext|E7958C00E7958C|0\n"
+  }
+]

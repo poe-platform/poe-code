@@ -1,3 +1,4 @@
+import "./sqlite-replace.wasm.test.mjs";
 import "./sqlite-trim.wasm.test.mjs";
 import "./sqlite-substr.wasm.test.mjs";
 import "./sqlite-databases.wasm.test.mjs";

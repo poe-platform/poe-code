@@ -33050,13 +33050,29 @@ fn eval_sql_row_value(
     if upper.starts_with("REPLACE(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[8..s.len() - 1]);
         if args.len() >= 3 {
-            let base = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
-            if base == SQL_NULL {
+            let base = eval_sql_row_value(args[0], cols, metadata, row, tables)?;
+            let from_s = eval_sql_row_value(args[1], cols, metadata, row, tables)?;
+            let to_s = eval_sql_row_value(args[2], cols, metadata, row, tables)?;
+            if base == SQL_NULL || from_s == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
-            let from_s = eval_sql_row_expr(args[1], cols, metadata, row, tables)?;
-            let to_s = eval_sql_row_expr(args[2], cols, metadata, row, tables)?;
-            return Ok(base.replace(&from_s, &to_s));
+            let text = |value: &str| {
+                if let Some(bytes) = sql_blob_bytes(value) {
+                    String::from_utf8_lossy(&bytes).into_owned()
+                } else {
+                    sql_value_text(value).to_string()
+                }
+            };
+            let base = text(&base);
+            let from_s = text(&from_s);
+            // SQLite returns the input before inspecting the replacement for these patterns.
+            if from_s.is_empty() || from_s.starts_with('\0') {
+                return Ok(sql_text_value(&base));
+            }
+            if to_s == SQL_NULL {
+                return Ok(SQL_NULL.to_string());
+            }
+            return Ok(sql_text_value(&base.replace(&from_s, &text(&to_s))));
         }
     }
     if (upper.starts_with("PRINTF(") || upper.starts_with("FORMAT(")) && s.ends_with(')') {

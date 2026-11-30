@@ -135,6 +135,7 @@ struct YqDocuments<'a> {
     yaml_indent: usize,
     compact_sequence: bool,
     merge_spec: bool,
+    merge_warning: Cell<bool>,
     output_candidates: RefCell<Vec<yq_sequence::Candidate>>,
     remaining_output_bytes: Cell<usize>,
     any_truthy: Cell<bool>,
@@ -5679,10 +5680,12 @@ fn cmd_yq(
         yaml_indent,
         compact_sequence,
         merge_spec,
+        merge_warning: Cell::new(false),
         output_candidates: RefCell::new(Vec::new()),
         remaining_output_bytes: Cell::new(fs.shell_limits().max_memory_bytes),
         any_truthy: Cell::new(false),
     };
+    let mut result = (|| {
     let mut outcome = cmd_jq_core(
         &jq_args,
         jq_input::Source::Json(Some(&docs.join("\n"))),
@@ -5987,6 +5990,11 @@ fn cmd_yq(
         return ok_out("");
     }
     finish_output(final_out)
+    })();
+    if yq.merge_warning.get() {
+        result.stderr.insert_str(0, "[WARNING] --yaml-fix-merge-anchor-to-spec is false; causing merge anchors to override the existing values which isn't to the yaml spec. This flag will default to true in late 2025. See https://mikefarah.gitbook.io/yq/operators/traverse-read for more details.\n");
+    }
+    result
 }
 
 fn utf8_output(mut out: BuiltinOutcome) -> BuiltinOutcome {

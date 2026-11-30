@@ -11,6 +11,7 @@ use std::{
 mod aliases;
 mod explode;
 mod merge;
+mod properties;
 mod sort_keys;
 
 pub(super) const PRETTY_PRINT: &str = r#"(... | (select(tag != "!!str"), select(tag == "!!str") | select(test("^([yY]|[yY][eE][sS]|[nN]|[nN][oO]|[oO][nN]|[oO][fF][fF])$") | not))) style = """#;
@@ -652,6 +653,11 @@ impl Candidate {
             };
             candidate = candidate.assign(std::slice::from_ref(index), &child, false)?;
             candidate.commit(vars)?;
+        }
+        if matches!(&*candidate.value, JVal::Object(_))
+            && let Some(selected) = candidate.property(&index.to_raw_string(true, false), vars, 0)?
+        {
+            return Ok(selected);
         }
         candidate.indexed(index)
     }
@@ -2884,7 +2890,7 @@ fn evaluate(
             };
             let mut updated = input.current();
             for path in &paths {
-                let old = updated.at_path(path)?;
+                let old = updated.property_path(path, vars)?;
                 let replacements = if let Some(values) = &values {
                     values.clone()
                 } else if op == "|=" {
@@ -2944,7 +2950,7 @@ fn evaluate(
                             ..old.clone()
                         }
                     };
-                    let mut target = updated.current().at_path(path)?.current();
+                    let mut target = updated.current().property_path(path, vars)?.current();
                     if matches!(op, "=" | "=c" | "|=")
                         && target.assignment_tag() != replacement.assignment_tag()
                         && let Some(style) = &mut target.style
@@ -3003,8 +3009,8 @@ fn evaluate(
                     matched = true;
                 }
                 if !matched {
-                    updated = updated.assign(path, &old, true)?;
-                    updated.commit(vars)?;
+                    old.commit(vars)?;
+                    updated = updated.current();
                 }
             }
             updated.root = input.root && super::yq_references::keeps_root(expression);

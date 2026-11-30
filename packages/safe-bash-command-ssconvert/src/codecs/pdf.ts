@@ -29,6 +29,9 @@ import { cellPrintStyle, type CellPrintStyle } from "../rendering/print/cell-sty
 import { sheetPrintSettings } from "../rendering/print/settings.js";
 import { normalizeFontText } from "../rendering/print/font-normalization.js";
 import { createFontShaper } from "../rendering/print/font-shaping.js";
+import { parseExpression } from "../formulas/parser.js";
+import { gnumericGrammar } from "../formulas/conventions.js";
+import { localReferenceRange } from "../formulas/local-references.js";
 
 function sheetViewFlag(sheet: Sheet, name: "displayFormulas" | "hideZero"): boolean {
   const retained = sheet.view?.gnumeric;
@@ -841,14 +844,16 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       const hiddenRows = new Set<number>(), hiddenColumns = new Set<number>();
       for (const row of sheet.rows ?? []) { tick(); if (row.hidden) hiddenRows.add(row.index); }
       for (const column of sheet.columns ?? []) { tick(); if (column.hidden) hiddenColumns.add(column.index); }
-      // Native print areas exclude hidden and empty-valued allocated cells.
-      // Empty strings still count; stored VALUE_EMPTY cells do not.
+      // XLSX borders on allocated blank cells contribute printable ink. Do not
+      // extend this to whole-axis style regions or Gnumeric VALUE_EMPTY cells.
+      const hasPrintContent = (cell: Sheet["cells"][number]) => cell.value.kind !== "blank" ||
+        !!sheet.view?.xlsx && !!cellPrintStyle(normalizePdfCellStyle(cell), tick).borders?.length;
       let area = getCellsExtent({...sheet, cells: cells.filter(cell => {
-        tick(); return cell.value.kind !== "blank" && !hiddenRows.has(cell.row) && !hiddenColumns.has(cell.column);
+        tick(); return !hiddenRows.has(cell.row) && !hiddenColumns.has(cell.column) && hasPrintContent(cell);
       })});
       for (const [cell, range] of mergedCells) {
         tick();
-        if (cell.value.kind === "blank" || hiddenRows.has(cell.row) || hiddenColumns.has(cell.column)) continue;
+        if (hiddenRows.has(cell.row) || hiddenColumns.has(cell.column) || !hasPrintContent(cell)) continue;
         area = {...area, endRow: Math.max(area.endRow, range.endRow), endColumn: Math.max(area.endColumn, range.endColumn)};
       }
       for (const { rectangle } of objects) {
@@ -870,19 +875,43 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       const emptyArea = area.endRow < area.startRow || area.endColumn < area.startColumn;
       if (emptyArea)
         area = {startRow: 0, startColumn: 0, endRow: 0, endColumn: 0};
-      const startPage = print.firstPageNumber ?? nextPageNumber;
-      const layout = layoutPrintPages({ area, startPage, defaultRowPoints: typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75,
-        defaultColumnPoints: typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48,
-        ...(sheet.rows ? { rows: sheet.rows } : {}), ...(effectiveColumns(sheet) ? { columns: effectiveColumns(sheet)! } : {}),
-        paper: { widthPoints: paper[0], heightPoints: paper[1] }, margins: print.margins, displayFormulas: sheetViewFlag(sheet, "displayFormulas"),
-        headings: print.headings, rowBreaks: print.rowBreaks, columnBreaks: print.columnBreaks,
-        orientation: settings.orientation ?? print.orientation, scale: settings.scale ?? print.scale, centerHorizontally: print.centerHorizontally,
-        centerVertically: print.centerVertically, acrossThenDown: print.acrossThenDown }, context);
-      tick(layout.pages.length);
-      nextPageNumber = startPage + layout.pages.length;
-      pageCount += layout.pages.length;
-      if (!Number.isSafeInteger(pageCount)) throw new SsconvertError("resource-limit", "ssconvert PDF page count limit exceeded");
-      printedSheets.push({ sheet, print, positions, objects, layout, hiddenRows, hiddenColumns, cells: emptyArea ? cells.filter(cell => {tick(); return !hiddenRows.has(cell.row);}) : cells, mergedCells, blankCells });
+      const printAreas: Range[] = [];
+      if (sheet.view?.xlsx) for (const name of book.names ?? []) {
+        tick();
+        if (name.name !== "Print_Area" || name.sheet !== undefined && name.sheet !== sheet.id) continue;
+        const position = name.position ?? {sheet: sheet.id, row: 0, column: 0};
+        const parsed = parseExpression(name.expression, {grammar: gnumericGrammar, position, workbook: book,
+          signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth});
+        if (!parsed.ok) continue;
+        const pending = [parsed.document.root];
+        while (pending.length) {
+          tick();
+          const node = pending.pop()!;
+          if (node.kind === "parentheses") pending.push(node.child);
+          else if (node.kind === "binary" && node.op === "union") pending.push(node.right, node.left);
+          else if (node.kind === "reference") {
+            const range = localReferenceRange(book, node, position);
+            if (range?.sheets.some(target => target.id === sheet.id)) printAreas.push({
+              startRow: range.firstRow, endRow: range.lastRow, startColumn: range.firstColumn, endColumn: range.lastColumn});
+          }
+        }
+      }
+      let startPage = print.firstPageNumber ?? nextPageNumber;
+      for (const printArea of printAreas.length ? printAreas : [area]) {
+        const layout = layoutPrintPages({ area: printArea, startPage, defaultRowPoints: typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75,
+          defaultColumnPoints: typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48,
+          ...(sheet.rows ? { rows: sheet.rows } : {}), ...(effectiveColumns(sheet) ? { columns: effectiveColumns(sheet)! } : {}),
+          paper: { widthPoints: paper[0], heightPoints: paper[1] }, margins: print.margins, displayFormulas: sheetViewFlag(sheet, "displayFormulas"),
+          headings: print.headings, rowBreaks: print.rowBreaks, columnBreaks: print.columnBreaks,
+          orientation: settings.orientation ?? print.orientation, scale: settings.scale ?? print.scale, centerHorizontally: print.centerHorizontally,
+          centerVertically: print.centerVertically, acrossThenDown: print.acrossThenDown }, context);
+        tick(layout.pages.length);
+        nextPageNumber = startPage + layout.pages.length;
+        startPage = nextPageNumber;
+        pageCount += layout.pages.length;
+        if (!Number.isSafeInteger(pageCount)) throw new SsconvertError("resource-limit", "ssconvert PDF page count limit exceeded");
+        printedSheets.push({ sheet, print, positions, objects, layout, hiddenRows, hiddenColumns, cells: emptyArea ? cells.filter(cell => {tick(); return !hiddenRows.has(cell.row);}) : cells, mergedCells, blankCells });
+      }
     }
     for (const { sheet, print, positions, objects, layout, hiddenRows, hiddenColumns, cells, mergedCells, blankCells } of printedSheets) {
       // XLSX and ODF font sizes are already points. Keep Gnumeric's screen-to-print

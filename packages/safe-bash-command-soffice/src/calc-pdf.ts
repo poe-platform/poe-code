@@ -85,12 +85,16 @@ export const calcPdf: Codec = {
         if (!operator || value.kind !== "number") return matches(expression, value);
         source = String(value.value) + (operator === "!=" ? "<>" : operator) + comparison.slice(operator.length);
       }
+      const evaluated = await evaluate(source, properties, sheet, cell);
+      return evaluated.kind === "boolean" ? evaluated.value : evaluated.kind === "number" && evaluated.value !== 0;
+    }
+    async function evaluate(source: string, properties: Record<string, string>, sheet: Sheet, cell: Cell): Promise<CellValue> {
       const position = { sheet: sheet.id, row: cell.row, column: cell.column };
       const base = properties["base-cell-address"] ? parseExpression("=[" + properties["base-cell-address"] + "]", {
         grammar: odfGrammar, position: { sheet: sheet.id, row: 0, column: 0 }, workbook: calculation, signal: context.signal, onWork: tick
       }) : undefined;
       const reference = base?.ok && base.document.root.kind === "reference" ? base.document.root.first : undefined;
-      const parsed = parseExpression("=" + source, { grammar: odfGrammar, workbook: calculation,
+      const parsed = parseExpression(source.startsWith("=") ? source : "=" + source, { grammar: odfGrammar, workbook: calculation,
         position: { sheet: sheet.id, row: reference?.row?.value ?? cell.row, column: reference?.column?.value ?? cell.column },
         signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
       if (!parsed.ok) throw new Error("Invalid Calc conditional formula");
@@ -100,8 +104,7 @@ export const calcPdf: Codec = {
       });
       const result = await recalculateWorkbook({ ...calculation, sheets: [...calculation.sheets,
         { id: helper, name: helper, cells: [{ row: cell.row, column: cell.column, value: { kind: "blank" }, formula, formulaDirty: true }] }] }, context);
-      const evaluated = result.sheets.at(-1)!.cells[0]!.value;
-      return evaluated.kind === "boolean" ? evaluated.value : evaluated.kind === "number" && evaluated.value !== 0;
+      return result.sheets.at(-1)!.cells[0]!.value;
     }
     let printerPaper: string | undefined;
     const settings = (book.unsupportedRecords ?? []).filter(record => record.kind === "document-settings").map(record => odfObject(record.data)?.xml);
@@ -222,10 +225,60 @@ export const calcPdf: Codec = {
           if (first.workbook || last.workbook || (first.sheet ?? sheet.name) !== sheet.name || (last.sheet ?? first.sheet ?? sheet.name) !== sheet.name
             || !first.row || !first.column || !last.row || !last.column) return [];
           return [{ firstRow: first.row.value, lastRow: last.row.value, firstColumn: first.column.value, lastColumn: last.column.value,
+            scales: odfChildren(group).filter(child => odfObject(child)?.name === "color-scale" && odfObject(child)?.namespace === odfNamespaces.calcext),
+            stops: [] as { value: number; color: number[]; type: string }[][],
             conditions: odfChildren(group).filter(child => odfObject(child)?.name === "condition" && odfObject(child)?.namespace === odfNamespaces.calcext)
               .map((child): Record<string, string> => { const attributes = odfAttributes(child, odfNamespaces.calcext); return { ...attributes, condition: attributes.value ?? "" }; }) }];
         });
       });
+      for (const range of conditionalRanges) {
+        if (!range.scales.length) continue;
+        // Visit stored cells, never expand a scale's potentially whole-sheet range.
+        const values: number[] = [];
+        for (const cell of sheet.cells) {
+          tick();
+          const value = cell.cachedResult ?? cell.value;
+          if (cell.row >= range.firstRow && cell.row <= range.lastRow && cell.column >= range.firstColumn && cell.column <= range.lastColumn
+            && value.kind === "number" && Number.isFinite(value.value)) values.push(value.value);
+        }
+        if (!values.length) continue;
+        values.sort((a, b) => { tick(); return a - b; });
+        for (const scale of range.scales) {
+          const entries = [];
+          for (const entry of odfChildren(scale)) {
+            tick();
+            if (odfObject(entry)?.name !== "color-scale-entry" || odfObject(entry)?.namespace !== odfNamespaces.calcext) continue;
+            const attributes = odfAttributes(entry, odfNamespaces.calcext);
+            let value = Number(attributes.value);
+            if (attributes.type === "formula") {
+              const result = await evaluate(attributes.value ?? "", {}, sheet,
+                { row: range.firstRow, column: range.firstColumn, value: { kind: "blank" } });
+              value = result.kind === "number" ? result.value : NaN;
+            }
+            const color = attributes.color ?? "";
+            if (color.length !== 7 || color[0] !== "#" || ![...color.slice(1)].every(char => "0123456789abcdef".includes(char.toLowerCase()))) continue;
+            entries.push({ type: attributes.type ?? "", value, color: [1, 3, 5].map(index => Number.parseInt(color.slice(index, index + 2), 16)) });
+          }
+          if (entries.length < 2) continue;
+          const first = entries[0]!, last = entries.at(-1)!;
+          const min = ["number", "formula"].includes(first.type) ? first.value : values[0]!;
+          const max = ["number", "formula"].includes(last.type) ? last.value : values.at(-1)!;
+          if (min > max) continue;
+          const stops = entries.map(entry => {
+            tick();
+            let value = entry.value;
+            if (entry.type === "minimum") value = min;
+            else if (entry.type === "maximum") value = max;
+            else if (entry.type === "percent") value = min + (max - min) * value / 100;
+            else if (entry.type === "percentile") {
+              const rank = Math.max(0, Math.min(1, value / 100)) * (values.length - 1), index = Math.floor(rank);
+              value = values[index]! + (rank - index) * ((values[index + 1] ?? values[index]!) - values[index]!);
+            } else if (!["number", "formula"].includes(entry.type)) value = NaN;
+            return { ...entry, value };
+          });
+          if (stops.every(stop => Number.isFinite(stop.value))) range.stops.push(stops);
+        }
+      }
       // Blank styles are retained as rectangular runs, including row/column
       // defaults. Evaluate only their intersection with the used print extent;
       // a whole-column default must never allocate a million blank cells.
@@ -254,7 +307,7 @@ export const calcPdf: Codec = {
         return [{ firstRow: data.row, lastRow: data.row + data.rows - 1,
           firstColumn: data.column, lastColumn: data.column + data.columns - 1, style }];
       });
-      for (const range of [...regions.filter(region => odfChildren(region.style.odf).some(child => { tick(); return odfObject(child)?.name === "map"; })), ...conditionalRanges]) {
+      for (const range of [...regions.filter(region => odfChildren(region.style.odf).some(child => { tick(); return odfObject(child)?.name === "map"; })), ...conditionalRanges.filter(range => range.conditions.length)]) {
         tick();
         if (range.firstRow > lastRow || range.firstColumn > lastColumn) continue;
         for (let row = range.firstRow; row <= Math.min(lastRow, range.lastRow); row++)
@@ -282,13 +335,31 @@ export const calcPdf: Codec = {
             break;
           }
         }
+        let background: string | undefined;
         for (const range of conditionalRanges) {
           tick();
           if (cell.row < range.firstRow || cell.row > range.lastRow || cell.column < range.firstColumn || cell.column > range.lastColumn) continue;
+          const value = cell.cachedResult ?? cell.value;
+          if (value.kind === "number") for (const stops of range.stops) {
+            let index = 1;
+            const equal = stops[1]!.type === "percentile" && value.value === stops.at(-1)!.value && value.value === stops[1]!.value;
+            while (index < stops.length - 1 && (value.value > stops[index]!.value || equal)) { tick(); index++; }
+            const low = stops[index - 1]!, high = stops[index]!;
+            const lowValue = equal && index > 1 ? low.value - 1 : low.value;
+            const fraction = value.value <= lowValue ? 0 : value.value >= high.value ? 1 : (value.value - lowValue) / (high.value - lowValue);
+            // Calc truncates the channel delta before adding the starting color.
+            background = low.color.map((channel, i) => ((channel + Math.trunc(fraction * (high.color[i]! - channel))) * 257).toString(16)).join(":");
+            break;
+          }
           for (const properties of range.conditions) if (await condition(properties, sheet, cell)) {
             display = styles.resolve(properties["apply-style-name"]) ?? display;
             break;
           }
+        }
+        if (background) {
+          const style = display?.style ?? cell.style ?? {};
+          display = { ...display, style: { ...style, gnumeric: node("Style",
+            { ...odfAttributes(style.gnumeric), Shade: 1, Back: background }, [...odfChildren(style.gnumeric)]) } };
         }
         if (!display) { cells.push(cell); continue; }
         const format = display.format ?? cell.format;

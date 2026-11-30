@@ -128,8 +128,8 @@ fn regex_broadcast_arrays_tables_and_map_recalculate() {
             (2, 5, "TRUE"),
             (6, 0, "a!"),
             (7, 0, "b!"),
-            (9, 0, "#CALC!"),
-            (10, 0, "#CALC!"),
+            (9, 0, "a"),
+            (10, 0, "b"),
         ] {
             assert_eq!(restored.display(0, r, c, LIMIT).unwrap(), e, "{r},{c}");
         }
@@ -361,8 +361,8 @@ fn sheets_regexextract_updates_ranges_spills_and_preserves_array_errors() {
             (2, 3, "12"),
             (3, 3, "34"),
             (4, 3, "#N/A"),
-            (6, 3, "#CALC!"),
-            (7, 3, "#CALC!"),
+            (6, 3, "a"),
+            (7, 3, "b"),
         ] {
             assert_eq!(current.display(0, r, c, LIMIT).unwrap(), text, "{r},{c}");
         }
@@ -478,8 +478,8 @@ fn sheets_array_captures_preserve_errors_optional_groups_and_clear_old_spills() 
             (2, 4, "003"),
             (3, 3, "#N/A"),
             (3, 4, ""),
-            (1, 6, "#CALC!"),
-            (2, 6, "#CALC!"),
+            (1, 6, "a"),
+            (2, 6, "b"),
             (6, 0, ""),
             (6, 1, "b"),
             (7, 0, "a"),
@@ -531,5 +531,117 @@ fn sheets_array_captures_use_bounded_linear_output_and_roll_back_limited_edits()
             .is_err()
         );
         assert_eq!(book.to_json(), before);
+    }
+}
+
+// Excel 365's captured result for a spilled range is one capture per source.
+// Example and screenshots: https://superuser.com/questions/1869746/
+#[test]
+fn excel_regexextract_capture_arrays_keep_the_input_shape() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 1, r"(\d+).(\d+)"),
+            (0, 1, 1, "100x110\n200x220\n300x330"),
+            (0, 4, 1, "=TRANSPOSE(_xlfn.REGEXEXTRACT(B2,B1,1,1))"),
+            (0, 4, 2, "=_xlfn.REGEXEXTRACT(B5#,$B$1,2,1)"),
+            (0, 4, 5, "=ARRAYFORMULA(REGEXEXTRACT(B5#,$B$1))"),
+            (0, 4, 8, "=_xlfn.REGEXEXTRACT(B5,$B$1,2,1)"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    for mut current in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        for (row, first, second) in [(4, "100", "110"), (5, "200", "220"), (6, "300", "330")] {
+            assert_eq!(current.display(0, row, 2, LIMIT).unwrap(), first);
+            assert_eq!(current.display(0, row, 3, LIMIT).unwrap(), "");
+            assert_eq!(current.display(0, row, 5, LIMIT).unwrap(), first);
+            assert_eq!(current.display(0, row, 6, LIMIT).unwrap(), second);
+        }
+        assert_eq!(current.display(0, 4, 8, LIMIT).unwrap(), "100");
+        assert_eq!(current.display(0, 4, 9, LIMIT).unwrap(), "110");
+        current
+            .edit(&[(0, 1, 1, "007x009\n012x015")], LIMIT)
+            .unwrap();
+        assert_eq!(current.display(0, 4, 2, LIMIT).unwrap(), "007");
+        assert_eq!(current.display(0, 5, 2, LIMIT).unwrap(), "012");
+        assert_eq!(current.display(0, 6, 2, LIMIT).unwrap(), "");
+        assert_eq!(current.display(0, 5, 6, LIMIT).unwrap(), "015");
+        current.edit(&[(0, 5, 2, "occupied")], LIMIT).unwrap();
+        assert_eq!(current.display(0, 4, 2, LIMIT).unwrap(), "#SPILL!");
+        assert_eq!(current.display(0, 5, 2, LIMIT).unwrap(), "occupied");
+    }
+}
+
+#[test]
+fn excel_capture_arrays_preserve_first_optional_capture_and_element_errors() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (
+                0,
+                0,
+                0,
+                r#"=_xlfn.REGEXEXTRACT({"b","ab";"no",#REF!},"(a)?(b)",2)"#,
+            ),
+            (
+                0,
+                4,
+                0,
+                r#"=_xlfn.REGEXEXTRACT({"a12";"b34"},{"(.)(\d+)","["},2)"#,
+            ),
+            (
+                0,
+                8,
+                0,
+                r#"=_xlfn.REGEXEXTRACT({"a12";"b34"},"(.)(\d+)",{0,2})"#,
+            ),
+            (
+                0,
+                12,
+                0,
+                r#"=ARRAYFORMULA(REGEXEXTRACT({"a12","b34"},"(.)(\d+)"))"#,
+            ),
+            (0, 15, 0, r#"=REGEXEXTRACT({"a12";"b34"},"[0-9]",1)"#),
+            (
+                0,
+                18,
+                0,
+                r#"=TEXTJOIN("|",FALSE,_xlfn.REGEXEXTRACT({"a12";"b34"},"(.)(\d+)",2))"#,
+            ),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    for current in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        for (r, c, text) in [
+            (0, 0, ""),
+            (0, 1, "a"),
+            (1, 0, "#N/A"),
+            (1, 1, "#REF!"),
+            (4, 0, "a"),
+            (4, 1, "#VALUE!"),
+            (5, 0, "b"),
+            (5, 1, "#VALUE!"),
+            (8, 0, "a12"),
+            (8, 1, "a"),
+            (9, 0, "b34"),
+            (9, 1, "b"),
+            (12, 0, "#CALC!"),
+            (12, 1, "#CALC!"),
+            (15, 0, "#CALC!"),
+            (16, 0, "#CALC!"),
+            (18, 0, "a|b"),
+        ] {
+            assert_eq!(current.display(0, r, c, LIMIT).unwrap(), text, "{r},{c}");
+        }
     }
 }

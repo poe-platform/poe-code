@@ -69,8 +69,7 @@ impl Calculation<'_> {
                     // Sheets ARRAYFORMULA lays a column's capture groups out
                     // horizontally for each input row. Move the capture vector
                     // instead of cloning the growing result or rerunning the
-                    // pattern for every capture. Other nested arrays keep their
-                    // existing explicit error.
+                    // pattern for every capture.
                     if self.sheets_array
                         && name == "REGEXEXTRACT"
                         && width == 1
@@ -81,11 +80,20 @@ impl Calculation<'_> {
                         output_width = output_width.max(row.len());
                         continue;
                     }
-                    row.push(if rows.len() == 1 && rows[0].len() == 1 {
-                        rows.pop()?.pop()?
-                    } else {
-                        Value::Error("#CALC!")
-                    });
+                    // Excel lifts capture-mode calls over the input cells,
+                    // keeping only the first capture of each nested result.
+                    row.push(
+                        if rows.len() == 1
+                            && (rows[0].len() == 1
+                                || !self.sheets_array
+                                    && name == "REGEXEXTRACT"
+                                    && items[2].numeric().is_some_and(|n| n.trunc() == 2.))
+                        {
+                            rows.into_iter().next()?.into_iter().next()?
+                        } else {
+                            Value::Error("#CALC!")
+                        },
+                    );
                 } else {
                     row.push(result);
                 }

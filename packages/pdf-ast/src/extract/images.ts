@@ -29,6 +29,8 @@ export interface PdfExtractedImage {
   readonly type: "image" | "stencil" | "smask" | "mask";
   readonly objectId?: { readonly objNum: number; readonly genNum: number } | undefined;
   readonly inline: boolean;
+  /** Current image unit-square transform in PDF page coordinates. */
+  readonly matrix: Readonly<Matrix6>;
   readonly width: number;
   readonly height: number;
   readonly colorSpace: "rgb" | "gray" | "cmyk" | "index";
@@ -1207,6 +1209,7 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
                 type: maskType ?? (isMask ? "stencil" : "image"),
                 objectId,
                 inline: false,
+                matrix: [...ctm],
                 width,
                 height,
                 colorSpace: csInfo.colorSpace,
@@ -1342,6 +1345,7 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
                             type: isInlineMask ? "stencil" : "image",
                             objectId: undefined,
                             inline: true,
+                            matrix: [...currentCtm()],
                             width,
                             height,
                             colorSpace: csInfo.colorSpace,

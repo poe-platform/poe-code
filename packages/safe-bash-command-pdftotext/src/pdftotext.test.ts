@@ -547,7 +547,7 @@ describe("safe-bash-command-pdftotext", () => {
     const files = new Map<string, Uint8Array>([["img.pdf", doc.save()]]);
     const xmlRes = await runPdftohtmlCli(["-xml", "-stdout", "img.pdf"], files);
     assert.equal(xmlRes.exitCode, 0);
-    assert.match(xmlRes.stdout, /<image top="0" left="0" width="2" height="2" src="img-1_1\.png"\/>/);
+    assert.match(xmlRes.stdout, /<image top="120" left="15" width="15" height="15" src="img-1_1\.png"\/>/);
     assert.equal(files.has("img-1_1.png"), false);
     assert.equal((await runPdftohtmlCli(["-xml", "img.pdf", "img.xml"], files)).exitCode, 0);
     assert.ok(files.has("img-1_1.png"));

@@ -214,7 +214,7 @@ function formatPopplerPpi(ppi: number): string {
   return ppi.toFixed(digits);
 }
 
-type ImageListing = Omit<import("@poe-code/pdf-ast").PdfExtractedImage, "bitmap">;
+type ImageListing = Omit<import("@poe-code/pdf-ast").PdfExtractedImage, "bitmap" | "matrix">;
 function formatImageRow(img: ImageListing, idx: number): string {
         const objField = img.inline ? "[inline]  " : !img.objectId ? "[none]    "
             : ` ${String(img.objectId.objNum).padStart(6)} ${String(img.objectId.genNum).padStart(2)}`;

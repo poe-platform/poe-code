@@ -1,3 +1,4 @@
+import { htmlImageGeometry } from "./html-image-geometry.js";
 import { htmlCreationDate } from "./html-metadata.js";
 import { PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfRetainedDecodedImage, PdfStagingStorage, PdfStagedOutputs, PdfError,
   getPdfEncryptionInfo, encodeRetainedPng, encodeJpegChunks, streamHtmlPageText, type PdfOutputEntry, type PdfRetainedPage } from "@poe-code/pdf-ast";
@@ -84,15 +85,16 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         try {
           const chunks = () => plan.imageFmt === "jpg" ? encodeJpegChunks(decoded.width, decoded.height, decoded.rows(), { signal })
             : encodeRetainedPng(decoded.width, decoded.height, decoded.rows(), storage, { signal });
-          yield { name, width: decoded.width, height: decoded.height, chunks };
+          yield { name, matrix: occurrence.matrix, chunks };
         } catch (failure) { imageFailed = true; throw failure; }
         finally { await decoded.close().catch(failure => { if (!imageFailed) throw failure; }); }
       }
     }
-    async function* imageMarkup(page: number) {
+    async function* imageMarkup(page: number, geometry: ReturnType<typeof textPageGeometry>) {
       if (plan.ignoreImages) return;
       for await (const image of images(page, page)) {
-        if (plan.xmlMode) yield `    <image top="0" left="0" width="${Math.round(image.width * plan.zoom)}" height="${Math.round(image.height * plan.zoom)}" src="`;
+        const { left, top, width, height, style } = htmlImageGeometry(image.matrix, geometry, plan.zoom);
+        if (plan.xmlMode) yield `    <image top="${top}" left="${left}" width="${width}" height="${height}" src="`;
         else yield '  <img src="';
         if (plan.dataUrls) {
           yield `data:image/${plan.imageFmt === "jpg" ? "jpeg" : "png"};base64,`;
@@ -103,7 +105,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
           if (plan.stdoutOutput) for await (const ignored of image.chunks()) void ignored;
           yield escape(image.name);
         }
-        yield plan.xmlMode ? '"/>\n' : `" width="${Math.round(image.width * plan.zoom)}" height="${Math.round(image.height * plan.zoom)}"/>\n`;
+        yield plan.xmlMode ? '"/>\n' : `" width="${width}" height="${height}"${plan.singleDocument ? ` style="${style}"` : ""}/>\n`;
       }
     }
     async function* indent(level: number) {
@@ -168,11 +170,12 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         const number = page.index + 1;
         if (number < plan.firstPage) continue; if (number > endPage) break;
         const { mediaBox, rotation } = await page.attributes();
-        const { width, height, textTransform, pageBounds } = textPageGeometry(mediaBox, rotation);
+        const geometry = textPageGeometry(mediaBox, rotation);
+        const { width, height, textTransform, pageBounds } = geometry;
         yield plan.xmlMode ? `  <page number="${number}" position="absolute" top="0" left="0" height="${Math.trunc(height * plan.zoom)}" width="${Math.trunc(width * plan.zoom)}">\n`
           : !plan.singleDocument ? `<a name=${number}></a><a id="page${number}"></a>\n` : `<a name=${number}></a><a id="page${number}"></a>\n<div class="page" id="page${number}-div" style="position:relative;width:${Math.trunc(width * plan.zoom)}px;height:${Math.trunc(height * plan.zoom)}px;">\n`;
         const index = await page.indexText(storage, { textTransform, pageBounds, mode: "logical", preserveSpaces: true, discardInvisible: !plan.hidden, wordBreakThreshold: plan.wordBreakThreshold, retainFontNames: true, signal }); let pageFailed = false;
-        try { yield* streamHtmlPageText(doc, page, index, storage, { xml: plan.xmlMode, ...(fontIndex ? { fontIndex } : {}), flowing: !plan.singleDocument, fontFullName: plan.fontFullName, noRoundCoord: plan.noRoundCoord, zoom: plan.zoom, height, textTransform, signal, images: () => imageMarkup(number) }); }
+        try { yield* streamHtmlPageText(doc, page, index, storage, { xml: plan.xmlMode, ...(fontIndex ? { fontIndex } : {}), flowing: !plan.singleDocument, fontFullName: plan.fontFullName, noRoundCoord: plan.noRoundCoord, zoom: plan.zoom, height, textTransform, signal, images: () => imageMarkup(number, geometry) }); }
         catch (failure) { pageFailed = true; throw failure; }
         finally { await index.close().catch(failure => { if (!pageFailed) throw failure; }); }
         yield plan.xmlMode ? "  </page>\n" : plan.singleDocument ? "</div>\n" : "<hr/>\n";

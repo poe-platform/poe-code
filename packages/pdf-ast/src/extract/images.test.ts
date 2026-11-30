@@ -41,6 +41,7 @@ describe("extractDocumentImages", () => {
     expect(img.pageNumber).toBe(1);
     expect(img.imageIndex).toBe(0);
     expect(img.inline).toBe(false);
+    expect(img.matrix).toEqual([50, 0, 0, 25, 72, 500]);
     expect(img.objectId?.objNum).toBeGreaterThan(0);
     expect(img.width).toBe(100);
     expect(img.height).toBe(50);
@@ -122,6 +123,7 @@ describe("extractDocumentImages", () => {
 
     const extracted = extractDocumentImages(doc.cos);
     expect(extracted).toHaveLength(1);
+    expect(extracted[0]!.matrix).toEqual([10, 0, 0, 5, 5, 10]);
     expect(extracted[0]!.colorSpace).toBe("gray");
     expect(extracted[0]!.components).toBe(1);
     expect(extracted[0]!.width).toBe(20);
@@ -165,6 +167,7 @@ describe("extractDocumentImages", () => {
     const all = extractDocumentImages(doc.cos);
     expect(all).toHaveLength(2);
     expect(all[0]!.inline).toBe(true);
+    expect(all[0]!.matrix).toEqual([72, 0, 0, 72, 10, 10]);
     expect(all[0]!.pageNumber).toBe(1);
     expect(all[0]!.width).toBe(2);
     expect(all[0]!.height).toBe(2);

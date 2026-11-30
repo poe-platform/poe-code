@@ -1,3 +1,4 @@
+import { htmlImageGeometry } from "./html-image-geometry.js";
 import { htmlTextRuns } from "./html-style-runs.js";
 import { htmlCreationDate } from "./html-metadata.js";
 import { textPageGeometry } from "./text-geometry.js";
@@ -978,7 +979,8 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
         for (let p = firstPage; p <= endPage; p++) {
             yield;
             const page = doc.getPage(p - 1);
-            const { width, height, textTransform, pageBounds } = textPageGeometry(page.getMediaBox(), page.getRotation());
+            const geometry = textPageGeometry(page.getMediaBox(), page.getRotation());
+            const { width, height, textTransform, pageBounds } = geometry;
             const extracted = page.extractPage({ textTransform, pageBounds, mode: "logical", preserveSpaces: true, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
             const annots = extractPageAnnotations(doc.cos, page.pageDict).map(annotation => {
                 const [a, b, c, d, e, f] = textTransform, [x0, y0, x1, y1] = annotation.rect;
@@ -1015,7 +1017,8 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 }
                 const mime = imageFmt === "jpg" ? "image/jpeg" : "image/png";
                 const src = dataUrls ? `data:${mime};base64,${bytesToBase64(imgBytes)}` : escapeHtmlXml(imgFile);
-                imageLines.push(`    <image top="0" left="0" width="${Math.round(img.width * zoom)}" height="${Math.round(img.height * zoom)}" src="${src}"/>`);
+                const bounds = htmlImageGeometry(img.matrix, geometry, zoom);
+                imageLines.push(`    <image top="${bounds.top}" left="${bounds.left}" width="${bounds.width}" height="${bounds.height}" src="${src}"/>`);
             }
             const textLines: string[] = [];
             for (const block of extracted.blocks) {
@@ -1102,7 +1105,8 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
         for (let p = firstPage; p <= endPage; p++) {
             yield;
             const page = doc.getPage(p - 1);
-            const { width, height, textTransform, pageBounds } = textPageGeometry(page.getMediaBox(), page.getRotation());
+            const geometry = textPageGeometry(page.getMediaBox(), page.getRotation());
+            const { width, height, textTransform, pageBounds } = geometry;
             const extracted = page.extractPage({ textTransform, pageBounds, mode: "logical", preserveSpaces: true, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
             const annots = extractPageAnnotations(doc.cos, page.pageDict).map(annotation => {
                 const [a, b, c, d, e, f] = textTransform, [x0, y0, x1, y1] = annotation.rect;
@@ -1124,7 +1128,8 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 const src = dataUrls
                     ? `data:${mime};base64,${bytesToBase64(imgBytes)}`
                     : escapeHtmlXml(imgFile);
-                lines.push(`  <img src="${src}" width="${Math.round(img.width * zoom)}" height="${Math.round(img.height * zoom)}"/>`);
+                const bounds = htmlImageGeometry(img.matrix, geometry, zoom);
+                lines.push(`  <img src="${src}" width="${bounds.width}" height="${bounds.height}"${parsed.singleDocument ? ` style="${bounds.style}"` : ""}/>`);
             }
             for (const block of extracted.blocks) {
                 if (++cooperativeWork % 64 === 0)

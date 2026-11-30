@@ -589,3 +589,26 @@ test("retained text reuses a page-wide clip across tiles without leaking a chang
   assert.deepEqual(decodePng(await f.fs.readFile("/out.png")), decodePng(files.get("out.png")!));
   await f.clean();
 });
+
+test.each([72, 144])("retained compound thin strokes match buffered rendering at %s DPI", async dpi => {
+  const doc = PdfDocument.create(), page = doc.addPage([48, 88]);
+  const rows = Array.from({ length: 40 }, (_, index) => 4.05 + index * 2);
+  page.setRawContentStream(`0 G .06 w 1 J 1 j ${rows.map(y => `4 ${y} m 44 ${y} l`).join(" ")} S`);
+  const input = doc.save();
+  let defaultPixels: Uint8Array | undefined;
+  for (const mode of [undefined, "none", "solid", "shape"] as const) {
+    const args = ["-png", "-singlefile", "-r", String(dpi), ...(mode ? ["-thinlinemode", mode] : []), "in.pdf", "out"];
+    const files = new Map([["in.pdf", input]]), f = await fixture(input, args);
+    assert.equal((await runPdftoppmCli(args, files)).exitCode, 0);
+    assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
+    const image = decodePng(await f.fs.readFile("/out.png"));
+    assert.deepEqual(image.data, decodePng(files.get("out.png")!).data);
+    if (!mode) defaultPixels = image.data;
+    if (mode === "none") assert.deepEqual(image.data, defaultPixels);
+    if (!mode || mode === "none") for (const y of rows) {
+      const row = Math.round((88 - y - .03) * dpi / 72);
+      assert.equal(image.data[(row * image.width + 20 * dpi / 72) * 4], 0);
+    }
+    await f.clean();
+  }
+});

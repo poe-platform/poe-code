@@ -955,43 +955,55 @@ function *fillEdgesScanline4x4Steps(
   thinStrokeWidths?: readonly [number, number]
 ): Generator<void, void, void> {
   edges = yield* cacheSmallEdgesSteps(edges);
-  if (thinStrokeWidths && Array.isArray(edges)) {
-    // Poppler keeps at least one device pixel between opposing stroke edges,
-    // including the inner/outer contours of a closed border. Match parallel
-    // edges locally: the complete outline need not have a narrow bounding box.
-    const outline = edges as Edge[];
+  if (thinStrokeWidths) {
+    const outline = edges;
+    // Cache coordinates, not the complete outline. Replaying on eviction keeps
+    // correction independent of path size, including stored/streamed geometry.
     const xs = new Map<number, number>(), ys = new Map<number, number>();
-    for (const horizontal of [false, true]) {
-      const strokeWidth = thinStrokeWidths[horizontal ? 1 : 0];
-      if (strokeWidth >= 1) continue;
+    let comparisons = 0;
+    function* align(value: number, horizontal: boolean): Generator<undefined, number, void> {
+      const strokeWidth = thinStrokeWidths![horizontal ? 1 : 0];
+      if (strokeWidth >= 1) return value;
       const positions = horizontal ? ys : xs;
-      for (let i = 0; i < outline.length; i++) {
-        const a = outline[i]!;
+      const cached = positions.get(value);
+      if (cached !== undefined) return cached;
+      let aligned = value;
+      search: for (const a of outline) {
+        if (!a) { yield; continue; }
+        if (++comparisons % 16384 === 0) yield;
         const position = horizontal ? a.y0 : a.x0;
-        if (Math.abs(position - (horizontal ? a.y1 : a.x1)) > 1e-7) continue;
+        if (Math.abs(value - position) >= 1e-7 ||
+            Math.abs(position - (horizontal ? a.y1 : a.x1)) > 1e-7) continue;
         const start = horizontal ? a.x0 : a.y0, end = horizontal ? a.x1 : a.y1;
-        for (let j = i + 1; j < outline.length; j++) {
-          const b = outline[j]!;
+        for (const b of outline) {
+          if (!b) { yield; continue; }
+          if (++comparisons % 16384 === 0) yield;
           const other = horizontal ? b.y0 : b.x0;
           if (Math.abs(other - (horizontal ? b.y1 : b.x1)) > 1e-7 ||
               Math.abs(Math.abs(position - other) - strokeWidth) > 1e-7) continue;
           const otherStart = horizontal ? b.x0 : b.y0, otherEnd = horizontal ? b.x1 : b.y1;
           if ((end - start) * (otherEnd - otherStart) >= 0 ||
               Math.max(Math.min(start, end), Math.min(otherStart, otherEnd)) >= Math.min(Math.max(start, end), Math.max(otherStart, otherEnd))) continue;
+          // Poppler keeps at least one device pixel between opposing stroke
+          // edges, including the inner/outer contours of a closed border.
           const lower = Math.min(position, other), upper = Math.max(position, other);
-          positions.set(lower, Math.round(lower));
-          positions.set(upper, Math.max(Math.round(lower) + 1, Math.round(upper)));
+          aligned = position < other ? Math.round(lower) : Math.max(Math.round(lower) + 1, Math.round(upper));
+          break search;
         }
       }
+      if (positions.size === 1024) positions.delete(positions.keys().next().value!);
+      positions.set(value, aligned);
+      return aligned;
     }
-    const align = (value: number, positions: Map<number, number>): number => {
-      for (const [position, aligned] of positions) if (Math.abs(value - position) < 1e-7) return aligned;
-      return value;
-    };
-    edges = outline.map(edge => ({
-      x0: align(edge.x0, xs), x1: align(edge.x1, xs),
-      y0: align(edge.y0, ys), y1: align(edge.y1, ys),
-    }));
+    edges = yield* cacheSmallEdgesSteps({ *[Symbol.iterator]() {
+      for (const edge of outline) {
+        if (!edge) { yield; continue; }
+        yield {
+          x0: yield* align(edge.x0, false), x1: yield* align(edge.x1, false),
+          y0: yield* align(edge.y0, true), y1: yield* align(edge.y1, true),
+        };
+      }
+    }});
   }
   let work = 0;
   let minY = Infinity;

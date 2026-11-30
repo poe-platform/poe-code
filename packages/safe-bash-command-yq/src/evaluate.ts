@@ -540,6 +540,14 @@ export class Evaluator {
       throw new MikeError(` (${await path(secondCandidate)}) cannot be added to a ${nodeTag(left, yaml)} (${await path(firstCandidate)})`);
     }
     if (operator === "+" && nodeTag(right, yaml) === "!!null") {
+      if (yaml.isScalar(left) && left.tag && !left.tag.startsWith("tag:yaml.org,2002:")) {
+        const source = scalarText(left, yaml);
+        const tag = customNumericTag(source)
+          ?? (["true", "True", "TRUE", "false", "False", "FALSE"].includes(source) ? "!!bool"
+            : ["", "~", "null", "Null", "NULL"].includes(source) ? "!!null" : "!!str");
+        if (tag !== "!!str") throw new MikeError(`${tag} cannot be added to !!null`);
+        return cloneNode(left, yaml, this.work);
+      }
       if (yaml.isMap(left)) {
         throw new MikeError(`!!null (${await path(secondCandidate)}) cannot be added to a ${nodeTag(left, yaml)} (${await path(firstCandidate)})`);
       }

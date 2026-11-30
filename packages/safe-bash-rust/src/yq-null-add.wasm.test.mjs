@@ -19,13 +19,18 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native
     }
     for (const [value, error] of [
       ["2", "!!int cannot be added to !!null"],
+      ["!custom 2", "!!int cannot be added to !!null"],
+      ['!custom "2"', "!!int cannot be added to !!null"],
+      ["!custom 1.20", "!!float cannot be added to !!null"],
+      ["!custom true", "!!bool cannot be added to !!null"],
+      ["!custom null", "!!null cannot be added to !!null"],
       ["1.20", "!!float cannot be added to !!null"],
       ["true", "!!bool cannot be added to !!null"],
       ["{x: 1}", "!!null (b) cannot be added to a !!map (a)"],
     ]) {
       const input = `a: ${value}\nb: null\n`;
       assert.equal((await shell.exec(`printf '%s' '${input}' > /data.yaml; printf 'keep\\n' > /result.yml`)).exitCode, 0);
-      for (const args of ["-i", `-s '"result"'`]) {
+      for (const args of ["-i", "-i -ojson -I0", `-s '"result"'`]) {
         const result = await shell.exec(`yq ${args} '.a += .b' /data.yaml`);
         assert.deepEqual([result.exitCode, result.stdout, result.stderr], [1, "", `Error: ${error}\n`]);
         assert.equal((await shell.exec("cat /data.yaml")).stdout, input);

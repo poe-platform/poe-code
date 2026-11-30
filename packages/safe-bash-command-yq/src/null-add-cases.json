@@ -939,5 +939,605 @@
     "exitCode": 1,
     "stdout": "",
     "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom 2\n",
+    "args": [
+      "[.a + null]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom 2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a + null]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom 2\n",
+    "args": [
+      "[null + .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "- !custom 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom 2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[null + .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom 2\n",
+    "args": [
+      ".a += null"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom 2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += null"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom 2\n",
+    "args": [
+      ".b += .a"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom 2\nb: !custom 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom 2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += .a"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":2,\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom 2\n",
+    "args": [
+      "[(.a | tag), (.a | type)]"
+    ],
+    "exitCode": 0,
+    "stdout": "- '!custom'\n- '!custom'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom 2\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[(.a | tag), (.a | type)]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"!custom\",\"!custom\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom 1.20\n",
+    "args": [
+      "[.a + null]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom 1.20\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a + null]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom 1.20\n",
+    "args": [
+      "[null + .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "- !custom 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom 1.20\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[null + .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[1.20]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom 1.20\n",
+    "args": [
+      ".a += null"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom 1.20\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += null"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom 1.20\n",
+    "args": [
+      ".b += .a"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom 1.20\nb: !custom 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom 1.20\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += .a"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.20,\"b\":1.20}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom 1.20\n",
+    "args": [
+      "[(.a | tag), (.a | type)]"
+    ],
+    "exitCode": 0,
+    "stdout": "- '!custom'\n- '!custom'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom 1.20\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[(.a | tag), (.a | type)]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"!custom\",\"!custom\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom true\n",
+    "args": [
+      "[.a + null]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom true\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a + null]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom true\n",
+    "args": [
+      "[null + .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "- !custom true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom true\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[null + .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[true]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom true\n",
+    "args": [
+      ".a += null"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom true\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += null"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom true\n",
+    "args": [
+      ".b += .a"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom true\nb: !custom true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom true\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += .a"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":true,\"b\":true}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom true\n",
+    "args": [
+      "[(.a | tag), (.a | type)]"
+    ],
+    "exitCode": 0,
+    "stdout": "- '!custom'\n- '!custom'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom true\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[(.a | tag), (.a | type)]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"!custom\",\"!custom\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom hello\n",
+    "args": [
+      "[.a + null]"
+    ],
+    "exitCode": 0,
+    "stdout": "- !custom hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a + null]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"hello\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom hello\n",
+    "args": [
+      "[null + .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "- !custom hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[null + .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"hello\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom hello\n",
+    "args": [
+      ".a += null"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += null"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"hello\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom hello\n",
+    "args": [
+      ".b += .a"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom hello\nb: !custom hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += .a"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"hello\",\"b\":\"hello\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom hello\n",
+    "args": [
+      "[(.a | tag), (.a | type)]"
+    ],
+    "exitCode": 0,
+    "stdout": "- '!custom'\n- '!custom'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom hello\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[(.a | tag), (.a | type)]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"!custom\",\"!custom\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom null\n",
+    "args": [
+      "[.a + null]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a + null]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom null\n",
+    "args": [
+      "[null + .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "- !custom null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[null + .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom null\n",
+    "args": [
+      ".a += null"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += null"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom null\n",
+    "args": [
+      ".b += .a"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom null\nb: !custom null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += .a"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null,\"b\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom null\n",
+    "args": [
+      "[(.a | tag), (.a | type)]"
+    ],
+    "exitCode": 0,
+    "stdout": "- '!custom'\n- '!custom'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[(.a | tag), (.a | type)]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"!custom\",\"!custom\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom \"2\"\n",
+    "args": [
+      "[.a + null]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom \"2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a + null]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom \"2\"\n",
+    "args": [
+      "[null + .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "- !custom \"2\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom \"2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[null + .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom \"2\"\n",
+    "args": [
+      ".a += null"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom \"2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += null"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "input": "a: !custom \"2\"\n",
+    "args": [
+      ".b += .a"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom \"2\"\nb: !custom \"2\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom \"2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += .a"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":2,\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom \"2\"\n",
+    "args": [
+      "[(.a | tag), (.a | type)]"
+    ],
+    "exitCode": 0,
+    "stdout": "- '!custom'\n- '!custom'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom \"2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[(.a | tag), (.a | type)]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"!custom\",\"!custom\"]\n",
+    "stderr": ""
   }
 ]

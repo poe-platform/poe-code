@@ -76,8 +76,8 @@ struct Source {
 }
 
 impl Candidate {
-    // Addition dispatches on the alias node, not the referenced value's kind.
-    fn add_alias(&self, right: &Self, limit: usize) -> Result<Option<Self>, JqFault> {
+    // Addition preserves aliases and infers custom scalar kinds for null errors.
+    fn add_node(&self, right: &Self, limit: usize) -> Result<Option<Self>, JqFault> {
         if self
             .style
             .as_ref()
@@ -90,6 +90,22 @@ impl Candidate {
             .as_ref()
             .is_some_and(|style| style.alias.is_some())
         {
+            if matches!(&*right.value, JVal::Null)
+                && let JVal::Str(text) = &*self.value
+                && self
+                    .style
+                    .as_ref()
+                    .is_some_and(|style| style.custom_tagged.is_some())
+            {
+                let tag = custom_numeric_tag(text).unwrap_or(match text.as_str() {
+                    "true" | "True" | "TRUE" | "false" | "False" | "FALSE" => "!!bool",
+                    "" | "~" | "null" | "Null" | "NULL" => "!!null",
+                    _ => "!!str",
+                });
+                if tag != "!!str" {
+                    return Err(format!("{tag} cannot be added to !!null").into());
+                }
+            }
             return Ok(None);
         }
         if matches!(&*self.value, JVal::Null) {
@@ -2511,7 +2527,7 @@ fn evaluate(
                         if op == "=" {
                             rhs.clone()
                         } else if op == "+="
-                            && let Some(alias) = old.add_alias(rhs, vars.max_value_bytes)?
+                            && let Some(alias) = old.add_node(rhs, vars.max_value_bytes)?
                         {
                             alias
                         } else if op == "*="
@@ -2778,7 +2794,7 @@ fn evaluate(
                     );
                     let (l, r) = (&*first.value, &*second.value);
                     if op == "+"
-                        && let Some(alias) = first.add_alias(second, vars.max_value_bytes)?
+                        && let Some(alias) = first.add_node(second, vars.max_value_bytes)?
                     {
                         if emit(alias)?.is_break() {
                             return Ok(ControlFlow::Break(()));

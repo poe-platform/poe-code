@@ -22,6 +22,8 @@ Number formats preserve percentage scaling, currency symbols, conditional
 positive/negative sections, standard format colors and fractions when converting to XLSX.
 ODS headers and footers keep their left, center and right text and dynamic sheet-name,
 page-number and page-count fields when converting to XLSX. Hidden headers and footers stay blank.
+Explicit print ranges become sheet-scoped print areas, including disjoint ranges,
+quoted sheet names and blank selections outside populated cells.
 XLSX-to-ODS exports preserve multi-section number formats, including red
 negatives, accounting formats and separate zero/text sections.
 ODS exports retain scientific notation and mixed, improper and fixed-denominator

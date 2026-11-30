@@ -123,11 +123,11 @@ for (const expression of ["#REF!", "#NAME?", "42", "Sheet1!$A$1:$B$2", "Missing!
   });
 }
 
-for (const expression of ["Sheet2!$A$1:$B$2", "(Sheet2!$A$1:$B$2,Sheet2!$D$1:$E$2)"]) {
+for (const [expression, pages] of [["Sheet2!$A$1:$B$2", 2], ["(Sheet2!$A$1:$B$2,Sheet2!$D$1:$E$2)", 3]] as const) {
   it(`retains usable explicit print areas: ${expression}`, async () => {
     const pdf = await convert(workbook([{ cells: numbers }, {}, {}], {},
       `<definedNames><definedName name="_xlnm.Print_Area" localSheetId="1">${expression}</definedName></definedNames>`));
-    assert.equal(pdf.pageCount, 2);
+    assert.equal(pdf.pageCount, pages);
   });
 }
 

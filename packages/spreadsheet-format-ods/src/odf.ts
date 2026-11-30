@@ -1,3 +1,4 @@
+import { odfRangeAddresses } from "./odf-statistical.js";
 import { createOdfXmlStorage } from "./odf-xml-storage.js";
 import { createOdfSource } from "./odf-source.js";
 import { createAxisStorage } from "@poe-code/spreadsheet-engine/workbook/axis-storage";
@@ -724,7 +725,31 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
       if (translatedMetadata.length > (context.limits.workbookNodes ?? Infinity) - metadata) limit("metadata");
       metadata += translatedMetadata.length; records.push(...translatedMetadata);
       for await (const n of childNodes(node)) if (!["table-column", "table-row", "table-column-group", "table-row-group", "table-header-rows", "table-header-columns", "table-columns", "table-rows", "named-expressions"].includes(n.localName)) retain(n);
-      if (attr(node, "print-ranges")) retain(xmlStorage ? await xmlStorage.materialize(node) : node, { printRanges: attr(node, "print-ranges")! });
+      const printRanges = attr(node, "print-ranges");
+      if (printRanges?.trim()) {
+        const addresses = odfRangeAddresses(printRanges, pkg.charge), areas: string[] = [];
+        if (!addresses.length) invalid("invalid print range");
+        for (const address of addresses) {
+          if (++metadata > (context.limits.workbookNodes ?? Infinity)) limit("metadata");
+          const parsed = parseExpression("=[" + address + "]", { grammar: odfGrammar, position: { sheet: id, row: 0, column: 0 },
+            signal: context.signal, onWork: pkg.charge, maximumDepth: context.limits.formulaDepth,
+            maximumLength: context.limits.workbookTextBytes ?? context.limits.inputBytes, maximumNodes: context.limits.workbookNodes ?? Infinity });
+          if (!parsed.ok || parsed.document.root.kind !== "reference") invalid("invalid print range");
+          const first = parsed.document.root.first, last = parsed.document.root.last ?? first;
+          if (first.workbook !== undefined || last.workbook !== undefined ||
+            foldSheetName(first.sheet ?? name) !== foldSheetName(name) || foldSheetName(last.sheet ?? first.sheet ?? name) !== foldSheetName(name) ||
+            !first.row || !first.column || !last.row || !last.column) invalid("invalid print range");
+          for (const endpoint of [first, last]) {
+            const row = endpoint.row!.value, column = endpoint.column!.value;
+            if (!Number.isSafeInteger(row) || !Number.isSafeInteger(column) || row < 0 || column < 0 ||
+              row >= MAX_SHEET_SIZE.rows || column >= MAX_SHEET_SIZE.columns) invalid("invalid print range");
+            maxRow = Math.max(maxRow, row + 1); maxColumn = Math.max(maxColumn, column + 1);
+          }
+          areas.push(quoteNativeSheet(name) + "!" + formatA1(first.row.value, first.column.value) + ":" + formatA1(last.row.value, last.column.value));
+        }
+        names.push({ name: "Print_Area", sheet: id, expression: areas.join(","), position: { sheet: id, row: 0, column: 0 } });
+        retain(xmlStorage ? await xmlStorage.materialize(node) : node, { printRanges });
+      }
       const sheetProperties = odfChildren(sheetStyle?.style.odf).find(n => odfObject(n)?.name === "table-properties" && odfObject(n)?.namespace === odfNamespaces.style), sheetAttributes = odfAttributes(sheetProperties, odfNamespaces.gnm);
       const viewAttributes: Record<string,string> = { RTL_Layout: odfAttributes(sheetProperties, odfNamespaces.style)["writing-mode"] === "rl-tb" ? "1" : "0" };
       for (const [source,target,invert] of [["display-formulas", "DisplayFormulas",false], ["display-col-header","HideColHeader",true], ["display-row-header","HideRowHeader",true]] as const) {

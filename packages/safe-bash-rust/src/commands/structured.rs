@@ -23580,13 +23580,15 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         if stmt_owned.is_empty() {
             continue;
         }
-        if !params.is_empty() && !stmt_owned.starts_with('.') {
+        if !stmt_owned.starts_with('.') {
             for (start, end, _) in sql_identifier_tokens(&stmt_owned).into_iter().rev() {
                 let token = &stmt_owned[start..end];
-                if token.starts_with(['@', ':', '$', '?'])
-                    && let Some(value) = params.get(token)
-                {
-                    stmt_owned.replace_range(start..end, &format!("'{}'", value.replace('\'', "''")));
+                if token.starts_with(['@', ':', '$', '?']) {
+                    if let Some(value) = params.get(token) {
+                        stmt_owned.replace_range(start..end, &format!("'{}'", value.replace('\'', "''")));
+                    } else {
+                        stmt_owned.replace_range(start..end, "NULL");
+                    }
                 }
             }
         }

@@ -1,0 +1,74 @@
+[
+  {
+    "sql": "SELECT @x,typeof(@x),quote(@x);\n",
+    "stdout": "|null|NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": "SELECT :x,typeof(:x),quote(:x);\n",
+    "stdout": "|null|NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": "SELECT $x,typeof($x),quote($x);\n",
+    "stdout": "|null|NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": "SELECT ?1,typeof(?1),quote(?1);\n",
+    "stdout": "|null|NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": "SELECT ?,typeof(?),quote(?);\n",
+    "stdout": "|null|NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\n.parameter clear\nSELECT @x,typeof(@x),'@x';\n",
+    "stdout": "|null|@x\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @y 9\nSELECT @x,typeof(@x),'@x';\n",
+    "stdout": "|null|@x\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": "SELECT '@x',\"@x\";\n",
+    "stdout": "@x|@x\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": "CREATE TABLE t(v); INSERT INTO t VALUES(@x); SELECT v,typeof(v) FROM t;\n",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": "CREATE TABLE t(\"@x\"); INSERT INTO t VALUES(12); SELECT \"@x\",@x FROM t;\n",
+    "stdout": "12|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": "SELECT @x IS NULL, @x=1, COALESCE(@x,42);\n",
+    "stdout": "1||42\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": "CREATE TABLE t(v); INSERT INTO t VALUES(1),(2); SELECT count(*) FROM t WHERE v=@x; SELECT count(*) FROM t WHERE @x IS NULL;\n",
+    "stdout": "0\n2\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

@@ -123,6 +123,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
   else if(tag===347){const offset=n<=offsetSize?p+valueOffset:await number(p+valueOffset,offsetSize);if(offset+n<=source.size)jpegTables={start:offset,length:n};}
  }
  if(![1,3,4,5,6,7,8,32773,32946].includes(compression))throw new Error(`Unsupported TIFF compression: ${compression}`);
+ if(predictor!==1&&(predictor!==2||![8,16,32,64].includes(bits)))throw new Error(`Unsupported TIFF predictor ${predictor} for ${bits}-bit samples`);
  const sampleBytes=Math.max(1,bits>>>3),chunkSamples=planar?1:samples,pixelBytes=chunkSamples*sampleBytes,stride=width*pixelBytes,planeBytes=height*stride,total=planeBytes*(planar?samples:1);
  if(!Number.isSafeInteger(width)||width<=0||!Number.isSafeInteger(height)||height<=0||!Number.isSafeInteger(samples)||samples<=0||!Number.isSafeInteger(total)||!Number.isSafeInteger(width*height*4))throw new RangeError("Invalid TIFF dimensions");
  checkLimitInputPixels(width,height,options);
@@ -223,7 +224,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
   return {position,length};
  };
  const predict=async(position:number,length:number,rowCount:number,rowStride:number)=>{
-  if(predictor!==2||(sampleBytes!==1&&sampleBytes!==2&&sampleBytes!==4))return;
+  if(predictor!==2)return;
   const step=chunkSamples*sampleBytes;if(rowStride<=step)return;
   const raster=new Raster(position,length,storage,signal);let work=0;
   for(let y=0;y<rowCount&&y*rowStride<length;y++)for(let x=step;x+sampleBytes<=rowStride&&y*rowStride+x+sampleBytes<=length;x+=sampleBytes){

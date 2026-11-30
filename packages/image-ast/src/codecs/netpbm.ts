@@ -705,6 +705,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
   }
 
   if (![1, 3, 4, 5, 6, 7, 8, 32773, 32946].includes(compression)) throw new Error(`Unsupported TIFF compression: ${compression}`);
+  if (predictor !== 1 && (predictor !== 2 || ![8, 16, 32, 64].includes(bitsPerSample))) throw new Error(`Unsupported TIFF predictor ${predictor} for ${bitsPerSample}-bit samples`);
 
   const bytesPerSample = Math.max(1, bitsPerSample >>> 3);
   const chunkSamples = planar ? 1 : samplesPerPixel;
@@ -783,14 +784,15 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
           buf[rStart + rx] = ((buf[rStart + rx] ?? 0) + (buf[rStart + rx - chunkSamples] ?? 0)) & 0xff;
         }
       }
-    } else if (bytesPerSample === 2 || bytesPerSample === 4) {
+    } else {
       const step = chunkSamples * bytesPerSample, view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
       for (let row = 0; row < rows; row++) {
         const start = row * strideBytes;
         for (let x = step; x + bytesPerSample <= strideBytes && start + x + bytesPerSample <= buf.length; x += bytesPerSample) {
           const at = start + x;
           if (bytesPerSample === 2) view.setUint16(at, view.getUint16(at, le) + view.getUint16(at - step, le), le);
-          else view.setUint32(at, view.getUint32(at, le) + view.getUint32(at - step, le), le);
+          else if (bytesPerSample === 4) view.setUint32(at, view.getUint32(at, le) + view.getUint32(at - step, le), le);
+          else view.setBigUint64(at, view.getBigUint64(at, le) + view.getBigUint64(at - step, le), le);
         }
       }
     }

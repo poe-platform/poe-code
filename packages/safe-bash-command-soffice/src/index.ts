@@ -247,6 +247,7 @@ function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats
     if (Number.isSafeInteger(number) && number > 0 && number <= 1048576)
       while (rows.length < number - 1) rows.push([""]);
     const rowCells: string[] = [];
+    let contentColumns = 0;
     for (const cell of row.children) {
       if (cell.localName !== "c") continue;
       const ref = cell.attributes.find(attr => attr.localName === "r")?.value ?? "";
@@ -259,7 +260,7 @@ function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats
       while (rowCells.length < column - 1) rowCells.push("");
       if (!cell.children.length) { rowCells.push(""); continue; }
       const formula = exportFormulas ? cell.children.find(node => node.localName === "f")?.text : undefined;
-      if (formula) { textCells?.add(`${rows.length}:${rowCells.length}`); rowCells.push("=" + formula); continue; }
+      if (formula) { textCells?.add(`${rows.length}:${rowCells.length}`); rowCells.push("=" + formula); contentColumns = rowCells.length; continue; }
       const result = calculated.get(`${rows.length}:${rowCells.length}`);
       const type = result ? result.kind === "string" ? "str" : result.kind === "boolean" ? "b" : result.kind === "error" ? "e" : "n" : cell.attributes.find(attr => attr.localName === "t")?.value ?? "n";
       if (["s", "inlineStr", "str"].includes(type)) textCells?.add(`${rows.length}:${rowCells.length}`);
@@ -273,7 +274,12 @@ function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats
         const format = style === undefined ? undefined : styles[style];
         rowCells.push(displayFormats && type === "n" ? xlsxDisplayText(raw, format === undefined ? undefined : formats.get(format) ?? format, date1904, displayFormats !== "standard") : raw);
       }
+      // Formulas occupy cells even when their result is empty; formatting alone does not.
+      if (cell.children.some(node => node.localName === "f") ||
+        (["s", "inlineStr", "str"].includes(type) ? rowCells.at(-1) !== "" : raw !== ""))
+        contentColumns = rowCells.length;
     }
+    if (textCells) rowCells.length = contentColumns;
     rows.push(rowCells.length ? rowCells : [""]);
   }
   return rows;

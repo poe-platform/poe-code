@@ -61,8 +61,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     await this.cells.set(BigInt(this.cellCount * 3 + 1), BigInt(span.size));
     await this.cells.set(BigInt(this.cellCount * 3 + 2), numeric ? 1n : text ? 0n : 2n); this.cellCount++;
   }
-  async endRow(): Promise<void> {
-    const count = this.cellCount - this.rowFirst;
+  async endRow(count = this.cellCount - this.rowFirst): Promise<void> {
     if (!count) return;
     await this.rows.set(BigInt(this.rowCount * 2), BigInt(this.rowFirst));
     await this.rows.set(BigInt(this.rowCount * 2 + 1), BigInt(count)); this.rowCount++;

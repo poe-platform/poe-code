@@ -36,7 +36,7 @@ async function elementName(xml: RetainedXmlDocument, node: RetainedXmlNode, rela
 }
 
 /** XLSX cat keeps shared strings, cells and output spans in caller-owned storage. */
-export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[]): Promise<SofficeSnapshot> {
+export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   let shared: SofficeSnapshot | undefined, sheet: SofficeSnapshot | undefined, fallback: SofficeSnapshot | undefined, fallbackName: string | undefined;
   let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined, relationshipsXml: SofficeSnapshot | undefined;
@@ -208,7 +208,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           await document?.cell(empty, false, false); await document?.endRow();
         }
         if (rows++) await output.add(newline);
-        let columns = 0;
+        let columns = 0, contentColumns = 0;
         for await (const cell of xml.children(row)) {
           if (await elementName(xml, cell) !== "c") continue;
           let style = 0;
@@ -219,6 +219,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
             if (name === "t" && !typed) { type = await shortText(xml.text(attribute)); typed = !!type; }
             else if (name.toLowerCase() === "r" && column === undefined) column = await columnIndex(xml.text(attribute));
           }
+          let hasFormula = false;
           let value: SofficeSnapshot | undefined, inline: SofficeSnapshot | undefined, formula: SofficeSnapshot | undefined;
           for await (const child of xml.elements(cell)) {
             const name = await elementName(xml, child);
@@ -227,7 +228,10 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
               for await (const attribute of xml.attributes(child)) { void attribute; attributes = true; break; }
               if (!attributes) value = await retain(xml.text(child));
             } else if (name === "t" && !inline) inline = await retain(xml.text(child));
-            else if (exportFormulas && name === "f") formula = await retain(xml.text(child));
+            else if (name === "f") {
+              hasFormula = true;
+              if (exportFormulas) formula = await retain(xml.text(child));
+            }
           }
           while (column !== undefined && columns < column) { if (columns++) await output.add(tab); await document?.cell(empty, false, false); signal.throwIfAborted(); }
           if (columns++) await output.add(tab);
@@ -249,6 +253,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
             const bytes = new TextEncoder().encode(result.kind === "blank" ? "" : String(result.kind === "boolean" ? Number(result.value) : result.value));
             value = { position: await storage.append(bytes), size: bytes.length };
           }
+          if (hasFormula || (value?.size ?? 0) > 0) contentColumns = columns;
           if (displayFormats && value && (type === "" || type === "n") && value.size <= 64 && Number.isSafeInteger(style) && style >= 0) {
             const id = await styles.get(BigInt(style)) ?? 0n, size = Number(await formats.get(id * 2n + 1n) ?? 0n);
             let format: string | number = Number(id);
@@ -274,7 +279,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           await document?.cell(value ?? empty, false, ["s", "inlineStr", "str"].includes(type));
         }
         if (!columns) await document?.cell(empty, false, false);
-        await document?.endRow();
+        await document?.endRow(contentExtent ? Math.max(1, contentColumns) : undefined);
       }
       await document?.endTable(true);
     });

@@ -202,20 +202,22 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     });
     const paints = data.map(item => {
       if (!odf && bar) {
-        const fill = child(child(item.series, "spPr"), "blipFill");
-        if (!fill) return {};
-        const blip = child(fill, "blip"), namespaces = odfObject(odfObject(blip)?.attributeNamespaces);
+        const shape = child(item.series, "spPr"), fill = child(shape, "blipFill");
+        if (!fill) return { fill: child(shape, "noFill") ? "none" : "solid" };
+        const blip = child(fill, "blip"), tile = child(fill, "tile"), a = attributes(tile);
+        if (!tile || children(fill).some(value => !["blip", "tile", "srcRect"].includes(String(odfObject(value)?.name)))
+          || children(blip).length || attributes(blip)["r:link"]
+          || Object.values(attributes(child(fill, "srcRect"))).some(value => Number(value) !== 0)
+          || Number(attributes(fill).dpi ?? 0) !== 0 || Number(a.tx ?? 0) !== 0 || Number(a.ty ?? 0) !== 0
+          || ![undefined, "none"].includes(a.flip)) throw new Error("Unsupported Calc chart bitmap fill");
+        const anchor = { tl: "top-left", t: "top", tr: "top-right", l: "left", ctr: "center", r: "right", bl: "bottom-left", b: "bottom", br: "bottom-right" }[a.algn ?? "tl"];
+        if (!anchor || ![a.sx ?? "100000", a.sy ?? "100000"].every(value => Number.isSafeInteger(Number(value)) && Number(value) > 0))
+          throw new Error("Invalid Calc chart bitmap tile");
+        const namespaces = odfObject(odfObject(blip)?.attributeNamespaces);
         const id = Object.entries(attributes(blip)).find(([name]) => name.slice(name.indexOf(":") + 1) === "embed"
           && namespaces?.[name] === "http://schemas.openxmlformats.org/officeDocument/2006/relationships")?.[1];
-        const bytes = id && odfObject(images)?.[id];
-        if (typeof bytes !== "string") throw new Error("Missing Calc chart bitmap resource");
-        const tile = child(fill, "tile"), a = attributes(tile);
-        if (!tile || children(fill).some(value => !["blip", "tile"].includes(String(odfObject(value)?.name)))
-          || children(blip).length || ![undefined, "0"].includes(attributes(fill).dpi)
-          || Object.entries(a).some(([name, value]) => !({ tx: ["0"], ty: ["0"], sx: ["100000"], sy: ["100000"], algn: ["ctr"], flip: ["none"] } as Record<string, string[]>)[name]?.includes(value)))
-          throw new Error("Unsupported Calc chart bitmap tile");
-        bitmaps.set(id!, { bytes });
-        return { fill: "bitmap", "fill-image-name": id!, "fill-image-ref-point": a.algn === undefined ? "top-left" : "center" };
+        if (!id || typeof odfObject(images)?.[id] !== "string") throw new Error("Missing Calc chart bitmap resource");
+        return { fill: "bitmap", "fill-image-name": id, "fill-image-ref-point": anchor, sx: a.sx ?? "100000", sy: a.sy ?? "100000" };
       }
       if (odf || !(scatter || line)) return attributes(child(styles.get(attributes(item.series)["style-name"]), "graphic-properties"));
       const stroke = child(child(item.series, "spPr"), "ln");
@@ -254,6 +256,15 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       if (hex.length !== 7 || hex[0] !== "#" || !Array.from(hex.slice(1)).every(c => "0123456789abcdefABCDEF".includes(c)))
         throw new Error("Invalid Calc chart fill color");
       return { r: Number.parseInt(hex.slice(1, 3), 16) / 255, g: Number.parseInt(hex.slice(3, 5), 16) / 255, b: Number.parseInt(hex.slice(5, 7), 16) / 255 };
+    }
+    const bitmapImages = new Map<string, ReturnType<PdfDocument["embedPng"]>>();
+    let bitmapPixels = 0, bitmapTiles = 0;
+    function admitBitmap(pixels: number) {
+      // Bound decoded allocations even when the host leaves workbook work unlimited.
+      bitmapPixels += pixels;
+      if (!Number.isSafeInteger(bitmapPixels) || bitmapPixels > 16 * 1024 * 1024)
+        throw new Error("Calc chart bitmap pixel limit exceeded");
+      tick(pixels * 8);
     }
     function drawFill(x: number, y: number, width: number, height: number, paint: Record<string, string>, color: { r: number; g: number; b: number }, polygon?: { x: number; y: number }[]) {
       if (paint.fill === "none" || width === 0 || height === 0) return;
@@ -312,10 +323,10 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         operation = `${paint["fill-hatch-solid"] === "true" ? operation : ""} ${x} ${y} ${width} ${height} re W n ${stroke.r} ${stroke.g} ${stroke.b} RG 0.5 w ${lines.join(" ")} S`;
       }
       if (paint.fill === "bitmap") {
-        const definition = bitmaps.get(paint["fill-image-name"] ?? "");
-        const href = definition?.href;
-        let hex = definition?.bytes;
-        if (hex === undefined) {
+        let hex = odfObject(images)?.[paint["fill-image-name"] ?? ""];
+        if (odf) {
+          const definition = bitmaps.get(paint["fill-image-name"] ?? "");
+          const href = definition?.href;
           if (!href || !base) throw new Error("Missing Calc chart bitmap definition");
           const decoded = decodeURIComponent(href);
           if (decoded.includes(":") || decoded.includes("\\") || decoded.startsWith("/")) throw new Error("Unsupported Calc chart bitmap URI");
@@ -330,10 +341,20 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           if (resource?.encoding !== "hex" || typeof resource.bytes !== "string") throw new Error("Missing Calc chart bitmap resource");
           hex = resource.bytes;
         }
-        tick(hex.length);
-        const bytes = Uint8Array.from({ length: hex.length / 2 }, (_, i) => Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16));
-        const image = bytes[0] === 137 ? document.embedPng(bytes) : bytes[0] === 255 ? document.embedJpg(bytes) : undefined;
-        if (!image) throw new Error("Unsupported Calc chart bitmap format");
+        if (typeof hex !== "string") throw new Error("Missing Calc chart bitmap resource");
+        let image = bitmapImages.get(paint["fill-image-name"]!);
+        if (!image) {
+          tick(hex.length);
+          const bytes = Uint8Array.from({ length: hex.length / 2 }, (_, i) => Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16));
+          if (bytes[0] === 137 && bytes.length >= 24) {
+            const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            admitBitmap(view.getUint32(16) * view.getUint32(20));
+          }
+          image = bytes[0] === 137 ? document.embedPng(bytes) : bytes[0] === 255 ? document.embedJpg(bytes) : undefined;
+          if (!image) throw new Error("Unsupported Calc chart bitmap format");
+          if (bytes[0] === 255) admitBitmap(image.width * image.height);
+          bitmapImages.set(paint["fill-image-name"]!, image);
+        }
         const repeat = paint.repeat ?? "repeat";
         if (!["repeat", "stretch", "no-repeat"].includes(repeat)) throw new Error("Unsupported Calc chart bitmap repeat");
         for (const name of ["fill-image-ref-point-x", "fill-image-ref-point-y", "tile-repeat-offset"]) {
@@ -344,9 +365,14 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           if (!Number.isFinite(result) || result < 0) throw new Error("Invalid Calc chart bitmap size");
           return result || natural;
         };
-        const tileWidth = repeat === "stretch" ? width : size(paint["fill-image-width"], image.width * 0.75, width);
-        const tileHeight = repeat === "stretch" ? height : size(paint["fill-image-height"], image.height * 0.75, height);
-        if (repeat === "repeat") tick((Math.ceil(width / tileWidth) + 1) * (Math.ceil(height / tileHeight) + 1));
+        const tileWidth = repeat === "stretch" ? width : size(paint["fill-image-width"], image.width * 0.75 * Number(paint.sx ?? 100000) / 100000, width);
+        const tileHeight = repeat === "stretch" ? height : size(paint["fill-image-height"], image.height * 0.75 * Number(paint.sy ?? 100000) / 100000, height);
+        if (repeat === "repeat") {
+          const tiles = (Math.ceil(width / tileWidth) + 1) * (Math.ceil(height / tileHeight) + 1);
+          bitmapTiles += tiles;
+          if (!Number.isSafeInteger(bitmapTiles) || bitmapTiles > 1000000) throw new Error("Calc chart bitmap tile limit exceeded");
+          tick(tiles);
+        }
         const anchors = ["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"];
         const anchor = anchors.indexOf(paint["fill-image-ref-point"] ?? "center");
         if (anchor < 0) throw new Error("Unsupported Calc chart bitmap anchor");

@@ -265,7 +265,7 @@ async function openPackage(bytes: Uint8Array | RangeSource, context: CapabilityC
     for (const entry of archive.entries) if (admit(entry)) retained.set(entry.name, entry);
     entries = retained;
   }
-  let decodedBytes = 0, nodes = 0, textBytes = 0;
+  let decodedBytes = 0, nodes = 0, textBytes = 0, chartImageBytes = 0;
   let packageWork = 0;
   const maximumWork = context.limits.workbookWork ?? Infinity;
   function charge(amount: number): void {
@@ -337,18 +337,47 @@ async function openPackage(bytes: Uint8Array | RangeSource, context: CapabilityC
     }
     return result;
   }
-  async function image(name: string): Promise<string> {
-    const entry = await entries.get(name); if (!entry) return invalid(`missing part '${name}'`);
-    let hex = "";
-    for await (const bytes of zip.decodeZipEntry(entry, bounds, context.signal)) {
-      if (bytes.length > bounds.maxTotalBytes - decodedBytes) limit("decoded bytes");
-      decodedBytes += bytes.length;
-      charge(bytes.length * 2);
-      for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
+  async function chartImages(base: string, root: XmlElement): Promise<Record<string, string>> {
+    const images: Record<string, string> = Object.create(null);
+    const pending = [root], ids = new Set<string>();
+    while (pending.length) {
+      charge(1);
+      const node = pending.pop()!;
+      if (node.localName === "blip") {
+        const id = attr(node, "embed", relationships) ?? attr(node, "embed", strictRelationships);
+        if (id) ids.add(id);
+      }
+      pending.push(...node.children);
     }
-    return hex;
+    if (!ids.size) return images;
+    const related = new Map((await relations(base)).map(relation => [relation.id, relation]));
+    const retained = new Map<string, string>();
+    for (const id of ids) {
+      charge(1);
+      const relation = related.get(id);
+      if (!relation || relation.external || relation.type !== relationships + "/image") continue;
+      let hex = retained.get(relation.target);
+      if (hex === undefined) {
+        const entry = await entries.get(relation.target);
+        if (!entry) continue;
+        hex = "";
+        for await (const bytes of zip.decodeZipEntry(entry, bounds, context.signal)) {
+          chartImageBytes += bytes.length;
+          if (chartImageBytes > 16 * 1024 * 1024) limit("chart image bytes");
+          if (bytes.length > bounds.maxTotalBytes - decodedBytes) limit("decoded bytes");
+          decodedBytes += bytes.length;
+          if (bytes.length * 2 > (context.limits.workbookTextBytes ?? bounds.maxTotalBytes) - textBytes) limit("chart images");
+          textBytes += bytes.length * 2;
+          charge(bytes.length * 2);
+          for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
+        }
+        retained.set(relation.target, hex);
+      }
+      images[id] = hex;
+    }
+    return images;
   }
-  return { entries, document, relations, image, charge, close };
+  return { entries, document, relations, chartImages, charge, close };
 }
 function translateFailure(error: unknown, context: CapabilityContext): never {
   context.signal.throwIfAborted();
@@ -950,12 +979,8 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
           if (part.type === relationships + "/drawing") for (const related of await opc.relations(part.target)) {
             if (related.external || related.type !== relationships + "/chart") continue;
             const chart = await opc.document(related.target);
-            const images: Record<string, ImportedValue> = {};
-            for (const image of await opc.relations(related.target)) {
-              if (!image.external && image.type === relationships + "/image") images[image.id] = await opc.image(image.target);
-            }
             records.push({ source: related.target, kind: "chart", disposition: "retained", data: {
-              drawing: part.target, id: related.id, xml: record(chart, related.target).data!, images
+              drawing: part.target, id: related.id, xml: record(chart, related.target).data!, images: await opc.chartImages(related.target, chart)
             } });
           }
           if (part.type === relationships + "/vmlDrawing" && children(source, "legacyDrawing").some(node => attr(node, "id", relationships) === part.id)) noteDrawings.push(document);

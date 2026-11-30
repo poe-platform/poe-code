@@ -20,7 +20,7 @@ for (const anchor of ["oneCellAnchor", "twoCellAnchor"]) it(`prints exported clu
       .replace('<xdr:ext cx="8027280" cy="3162240"/>', '<xdr:to><xdr:col>0</xdr:col><xdr:colOff>8086320</xdr:colOff><xdr:row>15</xdr:row><xdr:rowOff>3276720</xdr:rowOff></xdr:to>')));
   }
   const prototype = Object.getPrototypeOf(PdfDocument.create().addPage()) as ReturnType<PdfDocument["addPage"]>;
-  const rectangles = t.mock.method(prototype, "drawRect"), texts = t.mock.method(prototype, "drawText");
+  const rectangles = t.mock.method(prototype, "drawRect"), texts = t.mock.method(prototype, "drawText"), contents = t.mock.method(prototype, "setRawContentStream");
   let originalHeight = 0;
   for (const changed of [false, true]) {
     if (changed) {
@@ -32,7 +32,7 @@ for (const anchor of ["oneCellAnchor", "twoCellAnchor"]) it(`prints exported clu
     }
     let reference: Uint8Array | undefined;
     for (const route of ["async", "command"]) {
-      rectangles.mock.resetCalls(); texts.mock.resetCalls();
+      rectangles.mock.resetCalls(); texts.mock.resetCalls(); contents.mock.resetCalls();
       const input = createStoredZipArchive(Object.fromEntries(entries));
       files.set("/chart.xlsx", input);
       const fs = new MemoryFileSystem();
@@ -53,7 +53,12 @@ for (const anchor of ["oneCellAnchor", "twoCellAnchor"]) it(`prints exported clu
       for (const label of ["Annaul Revenue", "Inkjet", "Leser", "Multifunction", "Picture", "1. quarter", "2. quarter", "3. quarter"]) assert.ok(labels.includes(label), label);
       assert.equal(labels.filter(label => label.endsWith(". quarter")).length, 3);
       const bars = rectangles.mock.calls.map(call => call.arguments[0]).filter(rect => rect.width > 10 && rect.width < 80 && rect.height > 10);
-      assert.equal(bars.length, 3, "the solid series retains three live bars; bitmap series use pattern fills");
+      assert.equal(bars.length, 3, "solid series has three live categories");
+      const fills = contents.mock.calls.filter(call => {
+        const value = call.arguments[0];
+        return typeof value !== "string" && new TextDecoder().decode(value).trimEnd().endsWith("re f Q");
+      });
+      assert.equal(fills.length, 12, "three bitmap series have three bars and a legend swatch each");
       if (!changed) originalHeight = bars[0]!.height;
       else assert.ok(Math.abs(bars[0]!.height / originalHeight - 2000000 / 4399120) < 0.001, "E11 changes the first bar height");
       if (reference) assert.deepEqual(output, reference);

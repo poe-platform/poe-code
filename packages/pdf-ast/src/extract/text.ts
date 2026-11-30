@@ -162,7 +162,7 @@ export function extractPageFromDisplayList(
         }
         if (curWordGlyphs.length > 0) {
           const prev = curWordGlyphs[curWordGlyphs.length - 1]!;
-          if (textWordBreak(prev, g, options.mode === "raw", options.wordBreakThreshold, spacing.gap)) {
+          if (textWordBreak(prev, g, options.mode === "raw", options.wordBreakThreshold, spacing.gap, words.length === 0 ? sl[0] : undefined)) {
             flushWord();
           }
         }

@@ -19,6 +19,10 @@ function citationPdf(lowered: boolean): Uint8Array {
   page.drawText("Column", { x: 300, y: 143.1, size: 9.84 });
   page.drawText("next", { x: 77.88, y: 131.58, size: 9.84 });
   page.drawText("right", { x: 300, y: 131.58, size: 9.84 });
+  // Page 7 footnote 14 overlaps the following M by 0.12pt: no horizontal gap.
+  page.drawText("1", { x: 72.12, y: 124.86, size: 6.48 });
+  page.drawText("4", { x: 75.48, y: 124.86, size: 6.48 });
+  page.drawText("Many states", { x: 78.6, y: 120.3, size: 9.84 });
   return doc.save();
 }
 
@@ -50,6 +54,7 @@ for (const api of ["buffered", "retained"]) {
       assert.equal(lines.filter(line => line.includes("above")).length, 1);
       assert.ok(lines.includes("above"), output);
       assert.ok(lines.includes("below"), output);
+      assert.ok(lines.includes("14 Many states"), output);
       assert.ok(lines.some(line => line.startsWith("2 Note") && line.endsWith("Column")), output);
       assert.ok(lines.some(line => line.startsWith("next") && line.endsWith("right")), output);
     }

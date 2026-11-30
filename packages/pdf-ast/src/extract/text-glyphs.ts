@@ -62,7 +62,7 @@ export function sameTextLine(reference: PdfTextGeometry, current: PdfTextGeometr
     && (raw && (a.diagonal || b.diagonal) ? Math.abs(b.normal - a.normal) < tolerance : Math.abs(b.normal - a.normal) <= tolerance);
 }
 
-export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometry, raw = false, wordBreakThreshold?: number, minWordGap = 0): boolean {
+export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometry, raw = false, wordBreakThreshold?: number, minWordGap = 0, lineStart?: PdfTextGeometry): boolean {
   const a = textDirection(previous), b = textDirection(current);
   if (wordBreakThreshold !== undefined) return b.along - a.along - a.advance > wordBreakThreshold * (previous.bbox[3] - previous.bbox[1]);
   if (raw && (a.diagonal || b.diagonal) && Math.abs(b.normal - a.normal) > 0.5) {
@@ -73,6 +73,11 @@ export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometr
       : current.matrix[4] - previous.matrix[4] - a.advance * a.ux;
     return Math.abs(gap) > previous.fontSize * 0.2;
   }
+  // A leading raised marker ends before the full-size footnote text even
+  // when their horizontal bounds overlap. Interior citations stay attached.
+  if (!raw && lineStart && lineStart.fontSize === previous.fontSize
+    && previous.fontSize < current.fontSize * 0.8 && a.normal > b.normal
+    && Math.abs(textDirection(lineStart).normal - a.normal) < previous.fontSize * 0.1) return true;
   // Poppler starts a word at gaps above 0.1em. Font bounding-box height
   // varies independently of word spacing, so tall fonts must not raise this
   // cutoff; small TJ/Td kerning adjustments still stay within the word.

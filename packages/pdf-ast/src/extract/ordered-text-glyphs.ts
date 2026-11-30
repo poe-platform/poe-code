@@ -101,13 +101,15 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       try {
         let previous: PdfTextGlyph | undefined, count = 0, spacing = new PdfTextWordSpacing();
         async function* emit(): AsyncGenerator<PdfOrderedTextGlyph> {
-          let prior: PdfTextGlyph | undefined;
+          let prior: PdfTextGlyph | undefined, first: PdfTextGlyph | undefined;
           for (let i = 0; i < count; i++) {
             const position = await output.next();
             if (position.done) throw new Error("Missing ordered text glyph");
             const glyph = await read(position.value), space = glyph.unicode === ' ' || glyph.unicode === '\t';
-            yield { ...glyph, lineStart: !prior,
-              wordStart: !prior || textWordBreak(prior, glyph, false, options.wordBreakThreshold, spacing.gap) };
+            if (i === 0) first = glyph;
+            const wordStart = !prior || textWordBreak(prior, glyph, false, options.wordBreakThreshold, spacing.gap, first);
+            if (prior && (wordStart || space)) first = undefined;
+            yield { ...glyph, lineStart: !prior, wordStart };
             if (!space || options.preserveSpaces) prior = glyph;
           }
         }

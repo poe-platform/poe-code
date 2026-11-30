@@ -19,6 +19,7 @@ mod omit;
 mod properties;
 mod sort_keys;
 pub(super) mod timestamp;
+mod timestamp_arithmetic;
 
 pub(super) const PRETTY_PRINT: &str = r#"(... | (select(tag != "!!str"), select(tag == "!!str") | select(test("^([yY]|[yY][eE][sS]|[nN]|[nN][oO]|[oO][nN]|[oO][fF][fF])$") | not))) style = """#;
 
@@ -307,6 +308,7 @@ impl Candidate {
             "!!int" | "tag:yaml.org,2002:int" => Some("!!int"),
             "!!float" | "tag:yaml.org,2002:float" => Some("!!float"),
             "!!bool" | "tag:yaml.org,2002:bool" => Some("!!bool"),
+            "!!timestamp" | "tag:yaml.org,2002:timestamp" => Some("!!timestamp"),
             "!!null" | "tag:yaml.org,2002:null" => Some("!!null"),
             "!!seq" | "tag:yaml.org,2002:seq" => Some("!!seq"),
             "!!map" | "tag:yaml.org,2002:map" => Some("!!map"),
@@ -3089,6 +3091,10 @@ fn evaluate(
                         && let Some(result) = alias_addition(&old, &rhs, vars.max_value_bytes)?
                     {
                         result
+                    } else if let Some(result) = timestamp_arithmetic::arithmetic(
+                        &old, &rhs, &op[..1], vars.max_value_bytes,
+                    )? {
+                        result
                     } else if op == "*="
                         && let Some(result) = old.multiply_alias(&rhs, vars.max_value_bytes)?
                     {
@@ -3346,6 +3352,14 @@ fn evaluate(
                     if op == "+"
                         && let Some(result) = alias_addition(first, second, vars.max_value_bytes)?
                     {
+                        if emit(result)?.is_break() {
+                            return Ok(ControlFlow::Break(()));
+                        }
+                        continue;
+                    }
+                    if let Some(result) = timestamp_arithmetic::arithmetic(
+                        first, second, op, vars.max_value_bytes,
+                    )? {
                         if emit(result)?.is_break() {
                             return Ok(ControlFlow::Break(()));
                         }

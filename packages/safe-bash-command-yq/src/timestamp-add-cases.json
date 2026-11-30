@@ -1,0 +1,958 @@
+[
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"24h\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-02T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"90m\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T01:30:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"-24h\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2024-12-31T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"x\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [x]: time: invalid duration \"x\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [1]: time: missing unit in duration \"1\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - \"24h\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2024-12-31T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"24h\""
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "\"2025-01-02T12:30:45Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"90m\""
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T14:00:45Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"-24h\""
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "\"2024-12-31T12:30:45Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"x\""
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [x]: time: invalid duration \"x\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [1]: time: missing unit in duration \"1\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - \"24h\""
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "\"2024-12-31T12:30:45Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"24h\""
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-02T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"90m\""
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T01:30:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"-24h\""
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2024-12-31T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"x\""
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [x]: time: invalid duration \"x\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [1]: time: missing unit in duration \"1\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - \"24h\""
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2024-12-31T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"24h\""
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"2025-01-0124h\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"90m\""
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"2025-01-0190m\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"-24h\""
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01-24h\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"x\""
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01x\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"2025-01-011\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - \"24h\""
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strings cannot be subtracted\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1ns\""
+    ],
+    "input": "2025-01-01T23:59:59.999999999+05:30",
+    "exitCode": 0,
+    "stdout": "\"2025-01-02T00:00:00+05:30\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"-1ns\""
+    ],
+    "input": "2025-01-01T00:00:00Z",
+    "exitCode": 0,
+    "stdout": "\"2024-12-31T23:59:59Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1ms\""
+    ],
+    "input": "2025-01-01T00:00:00.999Z",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T00:00:01Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1h30m\""
+    ],
+    "input": "2025-01-01T00:00:00-03:30",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T01:30:00-03:30\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"0\""
+    ],
+    "input": "2025-01-01T00:00:00+00:00",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1.5h\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T01:30:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \".5s\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1.s\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T00:00:01Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1\u00b5s\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1\u03bcs\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1us\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1d\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [1d]: time: unknown unit \"d\" in duration \"1d\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1h2\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [1h2]: time: missing unit in duration \"1h2\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration []: time: invalid duration \"\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - \"x\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [x]: time: invalid duration \"-x\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - \"+1h\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [+1h]: time: invalid duration \"-+1h\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - \"-1h\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T01:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 0"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + null"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [null]: time: invalid duration \"null\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + true"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [true]: time: invalid duration \"true\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"9223372036854775807ns\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2317-04-12T23:47:16Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"9223372036854775808ns\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [9223372036854775808ns]: time: invalid duration \"9223372036854775808ns\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"-9223372036854775808ns\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"1732-09-22T00:12:43Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - \"-9223372036854775808ns\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [-9223372036854775808ns]: time: invalid duration \"9223372036854775808ns\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1h\""
+    ],
+    "input": "2025-01-01 12:30:00",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: parsing time \"2025-01-01 12:30:00\": extra text: \" 12:30:00\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1h\""
+    ],
+    "input": "2025-01-01t12:30:00Z",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: parsing time \"2025-01-01t12:30:00Z\": extra text: \"t12:30:00Z\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1h\""
+    ],
+    "input": "2025-1-1",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: parsing time \"2025-1-1\" as \"2006-01-02\": cannot parse \"1-1\" as \"01\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1h\""
+    ],
+    "input": "2025-01-01T1:02:03Z",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T02:02:03Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". += \"24h\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-02T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".when -= \"24h\""
+    ],
+    "input": "when: 2025-01-01",
+    "exitCode": 0,
+    "stdout": "{\"when\":\"2024-12-31T00:00:00Z\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. + \"24h\") | tag"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. + \"24h\") + \"24h\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-03T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $date | $date + \"1h\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T01:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1h\""
+    ],
+    "input": "!!str 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-011h\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + \"24h\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "2025-01-02T00:00:00Z\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + \"24h\""
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "2025-01-02T00:00:00Z\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + \"24h\""
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "2025-01-02T00:00:00Z\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".when += \"24h\""
+    ],
+    "input": "when: 2025-01-01",
+    "exitCode": 0,
+    "stdout": "when: 2025-01-02T00:00:00Z\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + []"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq () cannot be added to a !!timestamp ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - {}"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map () cannot be subtracted from !!timestamp\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[. + \"24h\", . - \"24h\"]"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "[\"2025-01-02T00:00:00Z\",\"2024-12-31T00:00:00Z\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. + \"24h\") | style"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-r=false",
+      ". + \"1h\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "2025-01-01T01:00:00Z\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-r=false",
+      ". + \"1h\""
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "!!timestamp \"2025-01-01T01:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".a += \"1h\""
+    ],
+    "input": "a: 2025-01-01 # date",
+    "exitCode": 0,
+    "stdout": "a: 2025-01-01T01:00:00Z # date\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1ns\""
+    ],
+    "input": "1969-12-31T23:59:59.999999999Z",
+    "exitCode": 0,
+    "stdout": "\"1970-01-01T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - \"1ns\""
+    ],
+    "input": "0000-01-01",
+    "exitCode": 0,
+    "stdout": "\"-0001-12-31T23:59:59Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"24h\""
+    ],
+    "input": "9999-12-31",
+    "exitCode": 0,
+    "stdout": "\"10000-01-01T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1h\""
+    ],
+    "input": "2025-01-01T00:00:00+24:60",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T01:00:00+25:00\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"0.000000000000000001h\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T00:00:00Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1h-2m\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [1h-2m]: time: unknown unit \"h-\" in duration \"1h-2m\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"1e3s\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [1e3s]: time: unknown unit \"e\" in duration \"1e3s\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \".s\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [.s]: time: invalid duration \".s\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"92233720368547758080ns\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [92233720368547758080ns]: time: invalid duration \"92233720368547758080ns\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"2562047h47m16.854775807s\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2317-04-12T23:47:16Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + \"2562047h47m16.854775808s\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: unable to parse duration [2562047h47m16.854775808s]: time: invalid duration \"2562047h47m16.854775808s\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. tag = \"!!timestamp\") | . + \"1h\""
+    ],
+    "input": "\"abc\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: parsing time \"abc\" as \"2006-01-02\": cannot parse \"abc\" as \"2006\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. tag = \"!!timestamp\") | . + \"1h\""
+    ],
+    "input": "\"2025-13-01\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: parsing time \"2025-13-01\": month out of range\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. tag = \"!!timestamp\") | . + \"1h\""
+    ],
+    "input": "\"2025-02-30\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: parsing time \"2025-02-30\": day out of range\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. tag = \"!!timestamp\") | . + \"1h\""
+    ],
+    "input": "\"2025-01-00\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: parsing time \"2025-01-00\": day out of range\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. tag = \"!!timestamp\") | . + \"1h\""
+    ],
+    "input": "\"2025-01-01x\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: parsing time \"2025-01-01x\": extra text: \"x\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. tag = \"!!timestamp\") | . + \"1h\""
+    ],
+    "input": "\"2025/01/01\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: parsing time \"2025/01/01\" as \"2006-01-02\": cannot parse \"/01/01\" as \"-\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. tag = \"!!timestamp\") | . + \"1h\""
+    ],
+    "input": "\"2025-1-01\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: parsing time \"2025-1-01\" as \"2006-01-02\": cannot parse \"1-01\" as \"01\"\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. tag = \"!!timestamp\") | . + \"1h\""
+    ],
+    "input": "\"2025-01-1\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: parsing time \"2025-01-1\" as \"2006-01-02\": cannot parse \"1\" as \"02\"\n"
+  }
+]

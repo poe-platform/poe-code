@@ -174,6 +174,10 @@ Explicit `null` expressions print `null`; empty input documents retain their bla
 JSON output preserves numeric spellings such as `1.20`, `1e+03`, and `-0.0`
 from YAML input and expression literals. Arithmetic retains float types: `1.0 + 1`
 and `1 / 1` produce JSON `2.0` and `1.0`, while YAML uses `2` and `1`.
+Timestamp scalars support Go durations with `+`, `-`, `+=`, and `-=` (for example,
+`2025-01-01` plus `"24h"` becomes `2025-01-02T00:00:00Z`). Results retain timestamp
+tags and timezone offsets, print whole seconds, and reject invalid durations.
+Quoted date strings retain ordinary string concatenation.
 Custom-tagged scalars follow native yq's JSON type inference; raw scalar output
 keeps their text. Invalid numeric conversions leave in-place input files intact.
 Explicit scalar tags also control JSON conversion: `!!int "12"` becomes `12`,

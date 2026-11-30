@@ -5,6 +5,7 @@ import { cloneNode, decodeDocuments, dereference, hexIntegerError, nodeTag, repl
 import { customNumericTag, encodeNative, parseInteger, parseScalarFloat } from "./native-encoder.js";
 import { MikeError, type NativeWork } from "./native-work.js";
 import { isTimestamp } from "./timestamp.js";
+import { timestampArithmetic } from "./timestamp-arithmetic.js";
 import { Pattern } from "safe-bash-regex-engine";
 import { Budget, ProgramError } from "safe-bash-regex-engine/text/budget";
 
@@ -718,6 +719,15 @@ export class Evaluator {
     }
     if (operator === "*" && (yaml.isCollection(left) || yaml.isCollection(right))) {
       throw new MikeError(`cannot multiply ${nodeTag(left, yaml)} with ${nodeTag(right, yaml)}`);
+    }
+    if ((operator === "+" || operator === "-") && nodeTag(left, yaml) === "!!timestamp") {
+      const source = scalarText(left, yaml), duration = scalarText(right, yaml);
+      { const t = this.work.tick(source.length + duration.length); if (t) await t; }
+      const text = timestampArithmetic(source, duration, operator === "-");
+      if (utf8ByteLength(text) > this.work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
+      const result = await cloneNode(left, yaml, this.work);
+      if (yaml.isScalar(result)) { result.value = text; result.source = text; }
+      return result;
     }
     const first = value(left, yaml);
     const second = operator === "*" && yaml.isAlias(right) ? right.source : value(right, yaml);

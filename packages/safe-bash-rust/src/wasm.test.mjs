@@ -1,4 +1,5 @@
 import "./sqlite-error-counters.wasm.test.mjs";
+import "./yq-timestamp-add.wasm.test.mjs";
 import "./yq-custom-comparison.wasm.test.mjs";
 import "./yq-to-number.wasm.test.mjs";
 import "./yq-pick-duplicates.wasm.test.mjs";

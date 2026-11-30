@@ -1,8 +1,8 @@
 const tags: Readonly<Record<number, string>> = {
-  258: "BitsPerSample",
+  258: "BitsPerSample", 259: "Compression",
   270: "ImageDescription", 271: "Make", 272: "Model", 274: "Orientation",
   282: "XResolution", 283: "YResolution", 296: "ResolutionUnit", 305: "Software",
-  306: "DateTime", 315: "Artist", 514: "JPEGInterchangeFormatLength", 531: "YCbCrPositioning", 33432: "Copyright",
+  306: "DateTime", 315: "Artist", 513: "JPEGInterchangeFormat", 514: "JPEGInterchangeFormatLength", 531: "YCbCrPositioning", 33432: "Copyright",
   33434: "ExposureTime", 33437: "FNumber", 34665: "ExifOffset",
   34850: "ExposureProgram", 34855: "PhotographicSensitivity", 34853: "GPSInfo",
   34856: "OECF", 34867: "ISOSpeed",
@@ -33,10 +33,10 @@ export function readExifTextProperties(profile: Uint8Array): Record<string, stri
   if (!little && !(profile[0] === 77 && profile[1] === 77)) return properties;
   const view = new DataView(profile.buffer, profile.byteOffset, profile.byteLength);
   if (view.getUint16(2, little) !== 42) return properties;
-  const directories = [{ offset: view.getUint32(4, little), gps: false }];
+  const directories = [{ offset: view.getUint32(4, little), gps: false, thumbnail: false }];
   const visited = new Set<number>();
   for (let directory = 0; directory < directories.length; directory++) {
-    const { offset: ifd, gps } = directories[directory]!;
+    const { offset: ifd, gps, thumbnail } = directories[directory]!;
     if (visited.has(ifd) || ifd < 8 || ifd + 2 > profile.length) continue;
     visited.add(ifd);
     const count = view.getUint16(ifd, little);
@@ -53,7 +53,7 @@ export function readExifTextProperties(profile: Uint8Array): Record<string, stri
       const offset = length <= 4 ? entry + 8 : view.getUint32(entry + 8, little);
       if (offset + length > profile.length) continue;
       if (!gps && (tag === 34665 || tag === 34853) && type === 4 && count === 1) {
-        directories.push({ offset: view.getUint32(offset, little), gps: tag === 34853 });
+        directories.push({ offset: view.getUint32(offset, little), gps: tag === 34853, thumbnail });
       }
       let value: string;
       if (type === 2 || type === 7 || tag === 0 && gps) {
@@ -81,7 +81,12 @@ export function readExifTextProperties(profile: Uint8Array): Record<string, stri
         }
         value = values.join(!gps && tag === 258 ? ", " : ",");
       }
-      properties[`exif:${name}`] = value;
+      properties[`exif:${thumbnail ? "Thumbnail." : ""}${name}`] = value;
+    }
+    // Only IFD0's next directory is the standard EXIF thumbnail (IFD1).
+    const next = ifd + 2 + count * 12;
+    if (directory === 0 && next + 4 <= profile.length) {
+      directories.push({ offset: view.getUint32(next, little), gps: false, thumbnail: true });
     }
   }
   return properties;

@@ -10,6 +10,7 @@ import "./sqlite-in-predicates.wasm.test.mjs";
 import "./sqlite-between-affinity.wasm.test.mjs";
 import "./sqlite-empty-where.wasm.test.mjs";
 import "./sqlite-subquery-metadata.wasm.test.mjs";
+import "./yq-alias-add.wasm.test.mjs";
 import "./sqlite-once.wasm.test.mjs";
 import "./sqlite-view-columns.wasm.test.mjs";
 import "./yq-object-keys.wasm.test.mjs";

@@ -77,94 +77,6 @@ struct Source {
 }
 
 impl Candidate {
-    // Addition preserves aliases and infers custom scalar kinds for null errors.
-    fn add_node(&self, right: &Self, limit: usize) -> Result<Option<Self>, JqFault> {
-        if self
-            .style
-            .as_ref()
-            .is_some_and(|style| style.alias.is_some())
-        {
-            return Ok(Some(self.clone()));
-        }
-        if !right
-            .style
-            .as_ref()
-            .is_some_and(|style| style.alias.is_some())
-        {
-            if matches!(&*right.value, JVal::Null)
-                && let JVal::Str(text) = &*self.value
-                && self
-                    .style
-                    .as_ref()
-                    .is_some_and(|style| style.custom_tagged.is_some())
-            {
-                let tag = custom_numeric_tag(text).unwrap_or(match text.as_str() {
-                    "true" | "True" | "TRUE" | "false" | "False" | "FALSE" => "!!bool",
-                    "" | "~" | "null" | "Null" | "NULL" => "!!null",
-                    _ => "!!str",
-                });
-                if tag != "!!str" {
-                    return Err(format!("{tag} cannot be added to !!null").into());
-                }
-            }
-            return Ok(None);
-        }
-        if matches!(&*self.value, JVal::Null) {
-            return Ok(Some(right.clone()));
-        }
-        let JVal::Array(items) = &*self.value else {
-            return Err(format!(
-                " ({}) cannot be added to a {} ({})",
-                right.nice_path(),
-                super::yq_tag(&self.value),
-                self.nice_path(),
-            )
-            .into());
-        };
-        let mut remaining = limit;
-        charge(&self.value, &mut remaining)?;
-        charge(&right.value, &mut remaining)?;
-        for candidate in [self, right] {
-            remaining = remaining
-                .checked_sub(candidate.style.as_ref().map_or(0, |style| style.bytes))
-                .ok_or(JqFault::Limit("maxMemoryBytes"))?;
-        }
-        let mut children = self
-            .style
-            .as_ref()
-            .map_or_else(BTreeMap::new, |style| style.children.clone());
-        children.insert(items.len().to_string(), right.style.clone().unwrap());
-        let style = super::yq_style::Style::new(
-            None,
-            None,
-            None,
-            self.style.as_ref().and_then(|style| style.anchor.clone()),
-            !items.is_empty() && self.style.as_ref().is_some_and(|style| style.flow.get()),
-            children,
-            None,
-            None,
-            false,
-            None,
-            self.style.as_ref().and_then(|style| style.custom_tagged.clone()),
-            None,
-            Vec::new(),
-            None,
-            None,
-            self.style.as_ref().is_some_and(|style| style.tagged.get()),
-        );
-        let mut items = items.clone();
-        items.push((*right.value).clone());
-        Ok(Some(Self {
-            source: None,
-            value: Rc::new(JVal::Array(items)),
-            style,
-            scalar_text: None,
-            parsed_children: false,
-            root: false,
-            ..self.clone()
-        }))
-    }
-
     fn current(&self) -> Self {
         let Some(source) = &self.source else {
             let mut candidate = self.clone();
@@ -860,6 +772,84 @@ pub(super) fn number(text: &str) -> Option<JVal> {
             spelling.into_boxed_str(),
         ))),
     ))
+}
+
+// Addition dispatches on the YAML node kind, not an alias's resolved value.
+fn alias_addition(
+    left: &Candidate,
+    right: &Candidate,
+    limit: usize,
+) -> Result<Option<Candidate>, JqFault> {
+    let mut result = if left
+        .style
+        .as_ref()
+        .is_some_and(|style| style.alias.is_some())
+    {
+        left.clone()
+    } else if right
+        .style
+        .as_ref()
+        .is_some_and(|style| style.alias.is_some())
+    {
+        match &*left.value {
+            JVal::Null => Candidate {
+                value: right.value.clone(),
+                style: right.style.clone(),
+                scalar_text: right.scalar_text.clone(),
+                ..left.clone()
+            },
+            JVal::Array(items) => {
+                let mut remaining = limit;
+                charge(&left.value, &mut remaining)?;
+                charge(&right.value, &mut remaining)?;
+                let result =
+                    left.assign(&[JVal::Number(items.len() as f64, None)], right, false)?;
+                if items.is_empty()
+                    && let Some(style) = &result.style
+                {
+                    style.flow.set(false);
+                }
+                result
+            }
+            _ => {
+                return Err(format!(
+                    " ({}) cannot be added to a {} ({})",
+                    right.nice_path(),
+                    super::yq_tag(&left.value),
+                    left.nice_path(),
+                )
+                .into());
+            }
+        }
+    } else {
+        if matches!(&*right.value, JVal::Null)
+            && let JVal::Str(text) = &*left.value
+            && left.style.as_ref().is_some_and(|style| style.custom_tagged.is_some())
+        {
+            let tag = custom_numeric_tag(text).unwrap_or(match text.as_str() {
+                "true" | "True" | "TRUE" | "false" | "False" | "FALSE" => "!!bool",
+                "" | "~" | "null" | "Null" | "NULL" => "!!null",
+                _ => "!!str",
+            });
+            if tag != "!!str" {
+                return Err(format!("{tag} cannot be added to !!null").into());
+            }
+        }
+        return Ok(None);
+    };
+    result.source = None;
+    result.root = false;
+    result.missing = false;
+    let mut remaining = limit;
+    charge(&result.value, &mut remaining)?;
+    if result
+        .style
+        .as_ref()
+        .is_some_and(|style| style.bytes > remaining)
+    {
+        return Err(JqFault::Limit("maxMemoryBytes"));
+    }
+    Ok(Some(result))
 }
 
 fn arithmetic_style(
@@ -2528,9 +2518,9 @@ fn evaluate(
                         if op == "=" {
                             rhs.clone()
                         } else if op == "+="
-                            && let Some(alias) = old.add_node(rhs, vars.max_value_bytes)?
+                            && let Some(result) = alias_addition(&old, rhs, vars.max_value_bytes)?
                         {
-                            alias
+                            result
                         } else if op == "*="
                             && let Some(alias) = old.multiply_alias(rhs, vars.max_value_bytes)?
                         {
@@ -2793,11 +2783,10 @@ fn evaluate(
                             .checked_sub(1)
                             .ok_or(JqFault::Limit("maxSteps"))?,
                     );
-                    let (l, r) = (&*first.value, &*second.value);
                     if op == "+"
-                        && let Some(alias) = first.add_node(second, vars.max_value_bytes)?
+                        && let Some(result) = alias_addition(first, second, vars.max_value_bytes)?
                     {
-                        if emit(alias)?.is_break() {
+                        if emit(result)?.is_break() {
                             return Ok(ControlFlow::Break(()));
                         }
                         continue;
@@ -2817,6 +2806,7 @@ fn evaluate(
                         }
                         continue;
                     }
+                    let (l, r) = (&*first.value, &*second.value);
                     let value = match op {
                         "==" | "!=" => {
                             let aliases = first

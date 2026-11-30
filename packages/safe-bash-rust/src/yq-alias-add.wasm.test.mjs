@@ -17,6 +17,28 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native
       const result = await shell.exec(`yq ${args}`, {stdin: item.input});
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [item.exitCode, item.stdout, item.stderr], `${item.args.join(" ")} on ${item.input}`);
     }
+    const input = 'a: &v "same"\nb: *v\n';
+    assert.equal((await shell.exec("cat > /aliases.yaml", {stdin: input})).exitCode, 0);
+    const updated = await shell.exec(`yq -i '.b += "tail"' /aliases.yaml`);
+    assert.deepEqual([updated.exitCode, updated.stdout, updated.stderr], [0, "", ""]);
+    assert.equal((await shell.exec("cat /aliases.yaml")).stdout, input);
+    const rejected = await shell.exec("yq -i '.a += .b' /aliases.yaml");
+    assert.deepEqual([rejected.exitCode, rejected.stdout, rejected.stderr], [1, "", "Error:  (b) cannot be added to a !!str (a)\n"]);
+    assert.equal((await shell.exec("cat /aliases.yaml")).stdout, input);
     if (runtime === "Rust") assert.equal(shell._companion, null);
+  } finally {await shell.dispose();}
+});
+
+test("Rust yq bounds sequence addition with an alias operand", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
+  const stdin = `a: &v "${"x".repeat(800)}"\nb: *v\n`;
+  try {
+    const options = {stdin, limits: {maxMemoryBytes: 4096}};
+    assert.equal((await shell.exec("yq -ojson .b", options)).exitCode, 0);
+    const result = await shell.exec("yq -ojson '[.b, .b, .b, .b] + .b'", options);
+    assert.notEqual(result.exitCode, 0);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /maxMemoryBytes/u);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

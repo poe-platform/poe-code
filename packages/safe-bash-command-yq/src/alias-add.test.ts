@@ -5,14 +5,13 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createYqCommand} from "./index.js";
 import cases from "./alias-add-cases.json" with {type: "json"};
 
-// Expected values and presentation captured from Mike yq 4.54.3.
-for (const item of cases) test(`yq alias addition: ${item.args.at(-1)} on ${item.input.trim()}`, async () => {
+for (const c of cases) test(`yq alias addition: ${c.args.join(" ")} ${c.input.split("\n")[0]}`, async () => {
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
-    command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
+    command: "yq", ...createCommandArguments(c.args), cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    stdin: toByteSource(c.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
-  assert.deepEqual([result.exitCode, stdout, stderr], [item.exitCode, item.stdout, item.stderr]);
+  assert.deepEqual([result.exitCode, stdout, stderr], [c.exitCode, c.stdout, c.stderr]);
 });

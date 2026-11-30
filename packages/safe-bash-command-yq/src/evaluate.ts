@@ -524,7 +524,8 @@ export class Evaluator {
     { const t = this.work.tick(); if (t) await t; }
     const yaml = this.yaml;
     let left = firstCandidate.node, right = secondCandidate.node;
-    if (operator === "+" && yaml.isAlias(left)) return cloneNode(left, yaml, this.work);
+    if (operator === "+" && yaml.isAlias(left)) return left;
+    if (operator === "+" && nodeTag(left, yaml) === "!!null" && yaml.isAlias(right)) return right;
     if ((operator === "+" || operator === "-") && nodeTag(left, yaml) === "!!null") return cloneNode(right, yaml, this.work);
     const path = async (candidate: Candidate) => {
       const keys: (string | number)[] = [];
@@ -602,7 +603,7 @@ export class Evaluator {
       if (!result.items.length) result.flow = false;
       const members = yaml.isSeq(right) ? right.items : nodeTag(right, yaml) === "!!null" ? [] : [right];
       for (const node of members) {
-        const member = await cloneNode(node as Node, yaml, this.work);
+        const member = yaml.isAlias(node) ? node : await cloneNode(node as Node, yaml, this.work);
         const first = left.items[0];
         if (!yaml.isSeq(right) && yaml.isNode(first)) {
           if (yaml.isScalar(member)) member.type = yaml.isScalar(first) ? first.type ?? "PLAIN" : "PLAIN";
@@ -884,7 +885,7 @@ export class Evaluator {
         this.work.node();
         const node = new yaml.YAMLSeq();
         if (expression.body) for (const input of group) {
-          for (const candidate of await next(expression.body, [input], false)) node.items.push(await cloneNode(candidate.node, yaml, this.work));
+          for (const candidate of await next(expression.body, [input], false)) node.items.push(yaml.isAlias(candidate.node) ? candidate.node : await cloneNode(candidate.node, yaml, this.work));
         }
         const candidate = this.child(node, group[0]!);
         if (group[0]!.isDocumentRoot) candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };
@@ -1055,7 +1056,7 @@ export class Evaluator {
         for (const first of left) for (const second of right) {
           const node = await this.binary(operator, first, second);
           const result = this.child(node, first);
-          if (operator === "+" && yaml.isAlias(node) && !yaml.isAlias(first.node)) result.document = second.document;
+          if (operator === "+" && node === second.node && yaml.isAlias(node)) result.document = second.document;
           if (["==", "!=", "<", "<=", ">", ">="].includes(operator) && !result.ancestry) {
             this.work.node();
             result.document = { doc: new yaml.Document(node), filename: "", fileIndex: 0, documentIndex: 0, format: "yaml" };

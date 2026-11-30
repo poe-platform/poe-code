@@ -2018,5 +2018,870 @@
     "exitCode": 0,
     "stdout": "\"first\"\n\"second\"\n",
     "stderr": ""
+  },
+  {
+    "input": "a: &v \"same\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v \"same\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + [3]"
+    ],
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v \"same\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + {\"y\": 2}"
+    ],
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v \"same\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v \"same\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v \"same\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[3] + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "[3,\"same\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v \"same\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b |= . + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"same\",\"b\":\"same\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v \"same\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"same\",\"b\":\"same\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + [3]"
+    ],
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + {\"y\": 2}"
+    ],
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[3] + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "[3,7]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b |= . + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":7,\"b\":7}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":7,\"b\":7}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 1.5\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 1.5\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + [3]"
+    ],
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 1.5\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + {\"y\": 2}"
+    ],
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 1.5\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 1.5\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 1.5\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[3] + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "[3,1.5]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 1.5\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b |= . + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.5,\"b\":1.5}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 1.5\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.5,\"b\":1.5}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v true\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v true\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + [3]"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v true\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + {\"y\": 2}"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v true\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v true\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v true\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[3] + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "[3,true]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v true\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b |= . + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":true,\"b\":true}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v true\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":true,\"b\":true}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v null\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v null\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + [3]"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v null\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + {\"y\": 2}"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v null\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v null\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v null\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[3] + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "[3,null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v null\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b |= . + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null,\"b\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v null\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null,\"b\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + [3]"
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + {\"y\": 2}"
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[3] + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "[3,[1,2]]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b |= . + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":[1,2],\"b\":[1,2]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":[1,2],\"b\":[1,2]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + [3]"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + {\"y\": 2}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[3] + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "[3,{\"x\":1}]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b |= . + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":1},\"b\":{\"x\":1}}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":1},\"b\":{\"x\":1}}\n",
+    "stderr": ""
+  },
+  {
+    "input": "left: 2\na: &v 7\nnested: [{b: *v}]\n",
+    "args": [
+      ".left + .nested[0].b"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (nested[0].b) cannot be added to a !!int (left)\n"
+  },
+  {
+    "input": "left: 2\na: &v 7\nnested: [{b: *v}]\n",
+    "args": [
+      ".left += .nested[0].b"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (nested[0].b) cannot be added to a !!int (left)\n"
+  },
+  {
+    "input": "a: &v \"same\"\nb: *v\n---\na: &v \"other\"\nb: *v\n",
+    "args": [
+      ".b + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "*v\n---\n*v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v \"same\"\nb: *v\n---\na: &v \"other\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"same\"\n\"other\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v same\nb: *v\nc: &v other\nd: *v\n",
+    "args": [
+      "[.b + \"tail\", .d + \"tail\"]"
+    ],
+    "exitCode": 0,
+    "stdout": "- *v\n- *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v same\nb: *v\nc: &v other\nd: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.b + \"tail\", .d + \"tail\"]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"same\",\"other\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      ".b + (2 + 3)"
+    ],
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + (2 + 3)"
+    ],
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      ".b + error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: &v same\nb: *v\n",
+    "args": [
+      "[.b + \"tail\", .a + \"tail\"]"
+    ],
+    "exitCode": 0,
+    "stdout": "- *v\n- &v sametail\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v same\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.b + \"tail\", .a + \"tail\"]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"same\",\"sametail\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "[.b + 2, .a + 2]"
+    ],
+    "exitCode": 0,
+    "stdout": "- *v\n- &v 9\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.b + 2, .a + 2]"
+    ],
+    "exitCode": 0,
+    "stdout": "[7,9]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v same\nb: *v\n",
+    "args": [
+      "explode(.) | .b + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "sametail\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v same\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "explode(.) | .b + \"tail\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"sametail\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "explode(.) | .b + 2"
+    ],
+    "exitCode": 0,
+    "stdout": "9\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "explode(.) | .b + 2"
+    ],
+    "exitCode": 0,
+    "stdout": "9\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v null\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b + null"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "args": [
+      "[] + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "- *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[] + .b"
+    ],
+    "exitCode": 0,
+    "stdout": "[[1,2]]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "args": [
+      ".b += {\"y\": 2}"
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v {x: 1}\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b += {\"y\": 2}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":1},\"b\":{\"x\":1}}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      ".b = 9"
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v 7\nb: 9\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 7\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b = 9"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":7,\"b\":9}\n",
+    "stderr": ""
   }
 ]

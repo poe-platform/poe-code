@@ -222,6 +222,9 @@ fn query<'a>(
         loop {
             let descendant = c.take(b'/') && c.take(b'/');
             c.skip();
+            if absolute && steps.is_empty() && !descendant && matches!(c.byte(), 0 | b'|') {
+                break;
+            }
             let attr = c.take(b'@');
             let mut axis = if attr { "attribute" } else { "child" };
             let mut explicit_axis = false;

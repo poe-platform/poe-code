@@ -18497,10 +18497,9 @@ impl<'a> XPathDocument<'a> {
                 XmlNode::Cdata(t) => {
                     self.add(parent, XPathItem::Cdata(t));
                 }
-                XmlNode::Markup(m) if parent != 0 => {
+                XmlNode::Markup(m) => {
                     self.add(parent, XPathItem::Markup(m));
                 }
-                XmlNode::Markup(_) => {}
             }
         }
     }
@@ -18555,18 +18554,20 @@ fn eval_xmllint_xpath(
                     XPathItem::Document(nodes) => {
                         let mut text = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
                         for node in *nodes {
-                            if let XmlNode::Element(el) = node {
-                                serialize_xml_pretty(
+                            match node {
+                                XmlNode::Element(el) => serialize_xml_pretty(
                                     el,
                                     false,
                                     false,
                                     xml::Escaping::Unicode,
                                     &mut text,
                                 )
-                                .unwrap();
+                                .unwrap(),
+                                XmlNode::Markup(markup) => text.push_str(markup),
+                                _ => continue,
                             }
+                            text.push('\n');
                         }
-                        text.push('\n');
                         text
                     }
                     XPathItem::Node(el, _) => {

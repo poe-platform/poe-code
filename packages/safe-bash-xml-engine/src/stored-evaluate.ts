@@ -85,12 +85,6 @@ export class StoredXPath {
     return { kind: value.kind, value, stored };
   }
 
-  private async *children(reference: number, attributes = false): AsyncGenerator<number> {
-    if (reference === this.document.document) {
-      if (!attributes) yield this.document.root;
-    } else yield* this.document.children(reference, attributes);
-  }
-
   private async *candidates(reference: number, axis: Axis): AsyncGenerator<number> {
     const document = this.document;
     if (axis === "self") { yield reference; return; }
@@ -111,8 +105,11 @@ export class StoredXPath {
     if (axis === "descendant" || axis === "descendant-or-self") {
       if (axis === "descendant-or-self") yield reference;
       if (reference !== document.document && (await document.metadata(reference)).kind !== "element") return;
-      for await (const event of document.walk(reference === document.document ? document.root : reference))
-        if (!event.closing && event.reference !== reference) yield event.reference;
+      for await (const event of document.walk(reference)) {
+        if (event.closing || event.reference === reference) continue;
+        if (reference === document.document && await document.parent(event.reference) === document.document && (await document.metadata(event.reference)).kind === "text") continue;
+        yield event.reference;
+      }
       return;
     }
     if (axis === "following" || axis === "preceding" || axis === "following-sibling" || axis === "preceding-sibling") {
@@ -125,7 +122,8 @@ export class StoredXPath {
       while (current !== document.document) {
         const owner = await document.parent(current);
         let after = false;
-        for await (const sibling of this.children(owner)) {
+        for await (const sibling of document.children(owner)) {
+          if (owner === document.document && (await document.metadata(sibling)).kind === "text") continue;
           if (sibling === current) { after = true; continue; }
           if (after !== axis.startsWith("following")) continue;
           if (axis.endsWith("-sibling")) yield sibling;
@@ -137,7 +135,10 @@ export class StoredXPath {
       return;
     }
     if (axis === "namespace") yield* document.namespaceNodes(reference);
-    else yield* this.children(reference, axis === "attribute");
+    else for await (const child of document.children(reference, axis === "attribute")) {
+      if (reference === document.document && (await document.metadata(child)).kind === "text") continue;
+      yield child;
+    }
   }
 
   private async filter(matched: StoredSelection, predicates: QueryStep["predicates"], reverse = false): Promise<StoredSelection> {
@@ -198,9 +199,7 @@ export class StoredXPath {
         for await (const reference of contexts.references()) {
           await parents.add(reference);
           if (!step.descendant) continue;
-          for await (const event of this.document.walk(reference === this.document.document ? this.document.root : reference)) {
-            if (!event.closing) await parents.add(event.reference);
-          }
+          for await (const descendant of this.candidates(reference, "descendant")) await parents.add(descendant);
         }
         const selected = new StoredSelection(this);
         for await (const parent of parents.references()) {

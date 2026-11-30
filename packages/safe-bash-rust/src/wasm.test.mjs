@@ -1,3 +1,4 @@
+import "./xpath-document-nodes.wasm.test.mjs";
 import "./xpath-markup-string.wasm.test.mjs";
 import "./yq-split-filenames.wasm.test.mjs";
 import "./yq-hex-literals.wasm.test.mjs";

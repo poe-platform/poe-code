@@ -40,9 +40,12 @@ async function indexTree(
   const document: Container = { kind: "document", children: [] };
   const order: Node[] = [document];
   const parentOf = new Map<Node, Container>();
-  const pending: { parent: Container; content: XmlContent }[] = [
-    { parent: document, content: root }
-  ];
+  const pending: { parent: Container; content: XmlContent }[] = [];
+  for (const content of [...root.prolog ?? [], root, ...root.epilog ?? []].reverse()) {
+    const checkpoint = budget.tick(); if (checkpoint) await checkpoint;
+    if (content.kind === "text") continue;
+    pending.push({ parent: document, content });
+  }
   while (pending.length) {
     { const _p = budget.tick(); if (_p) await _p; }
     const { parent, content } = pending.pop()!;
@@ -374,8 +377,20 @@ export async function* serialize(node: Node, budget: XmlBudget): AsyncGenerator<
   }
   if (node.stored) {
     const { document, reference } = node.stored;
-    if (node.kind === "document") yield '<?xml version="1.0" encoding="UTF-8"?>\n';
-    for await (const event of document.walk(node.kind === "document" ? document.root : reference)) {
+    if (node.kind === "document") {
+      yield '<?xml version="1.0" encoding="UTF-8"?>\n';
+      for await (const child of document.children(reference)) {
+        const value = await document.metadata(child);
+        if (value.kind === "attribute" || value.kind === "text") continue;
+        const selected: Node = value.kind === "element"
+          ? { kind: "element", value, children: [], attributes: [], stored: { document, reference: child } }
+          : { kind: value.kind, value, stored: { document, reference: child } };
+        yield* serialize(selected, budget);
+        yield "\n";
+      }
+      return;
+    }
+    for await (const event of document.walk(reference)) {
       const value = await document.metadata(event.reference);
       if (value.kind === "element") {
         let hasChildren = false;
@@ -407,7 +422,6 @@ export async function* serialize(node: Node, budget: XmlBudget): AsyncGenerator<
         }
       }
     }
-    if (node.kind === "document") yield "\n";
     return;
   }
   if (node.kind === "document") {

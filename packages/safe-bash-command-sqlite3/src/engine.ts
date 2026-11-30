@@ -7188,17 +7188,17 @@ export class SqliteDatabase {
     // Check Views
     const view = this.findView(name);
     if (view) {
-      if (this.preparing && this.preparingViews.has(view.name)) {
+      if (this.preparingViews.has(view.name)) {
         throw new Error(`view ${view.name} is circularly defined`);
       }
-      if (this.preparing) this.preparingViews.add(view.name);
+      this.preparingViews.add(view.name);
       let res: QueryResultSet;
       this.indirectSqlDepth++;
       try {
         res = (yield* this.executeStatementSteps(view.selectSql, positionalParams, new Map())) ?? {columns: [], rows: []};
       } finally {
         this.indirectSqlDepth--;
-        if (this.preparing) this.preparingViews.delete(view.name);
+        this.preparingViews.delete(view.name);
       }
       const cols = view.columns && view.columns.length > 0 ? view.columns : res.columns;
       return { ...(yield* this.bindQuerySource(res, alias, cols)), qualifiedAlias: `${schemaName ?? "main"}.${alias}` };

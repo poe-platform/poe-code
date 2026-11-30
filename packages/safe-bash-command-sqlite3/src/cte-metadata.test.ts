@@ -56,3 +56,23 @@ test("empty CTE schemas retain collation for compound comparisons", () => {
   db.exec("CREATE VIEW v AS WITH c(x) AS (SELECT n FROM source) SELECT x FROM c;");
   assert.deepEqual(db.exec("SELECT x FROM v UNION SELECT 'Ada' UNION SELECT 'ADA'")[0]!.rows, [["ADA"]]);
 });
+
+test("view guards allow repeated reads and recover after errors", () => {
+  const db = new SqliteDatabase();
+  db.exec("CREATE VIEW v AS SELECT n FROM t");
+  assert.throws(() => db.exec("SELECT * FROM v"), /no such table/);
+  db.exec("CREATE TABLE t(n); INSERT INTO t VALUES(7)");
+  assert.deepEqual(db.exec("SELECT * FROM v; SELECT * FROM v").map(result => result.rows), [[[7]], [[7]]]);
+  assert.deepEqual(db.exec("SELECT a.n,b.n FROM v a JOIN v b")[0]!.rows, [[7,7]]);
+});
+
+for (const definition of [
+  "CREATE VIEW v AS SELECT * FROM v",
+  "CREATE VIEW v AS SELECT * FROM w; CREATE VIEW w AS SELECT * FROM v",
+]) test(`view cycles fail without overflowing the stack: ${definition}`, () => {
+  const db = new SqliteDatabase();
+  db.exec(definition);
+  assert.throws(() => db.exec("SELECT * FROM v"), /circularly defined/);
+  db.exec("DROP VIEW v; CREATE VIEW v AS SELECT 7 AS n");
+  assert.deepEqual(db.exec("SELECT * FROM v")[0]!.rows, [[7]]);
+});

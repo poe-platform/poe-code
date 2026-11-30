@@ -899,7 +899,7 @@ fn arithmetic_style(
             Vec::new(),
             None,
             None,
-            source.is_some_and(|style| style.tagged.get()),
+            left.style.as_ref().is_some_and(|style| style.tagged.get()),
         ));
     }
     if op == "+"

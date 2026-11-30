@@ -1,0 +1,132 @@
+[
+  {
+    "args": [
+      ":memory:",
+      "SELECT '[1,2]' ->> -1, '[1,2]' ->> 0, '[1,2]' ->> '-1';"
+    ],
+    "input": "",
+    "stdout": "2|1|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '[10,20,30]' -> 0, '[10,20,30]' -> 1, '[10,20,30]' -> -1, '[10,20,30]' -> -3, '[10,20,30]' -> -4, '[10,20,30]' -> 3;"
+    ],
+    "input": "",
+    "stdout": "10|20|30|10||\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"0\":\"zero\",\"-1\":\"minus\",\"1\":\"one\"}' ->> '0', '{\"0\":\"zero\",\"-1\":\"minus\",\"1\":\"one\"}' ->> '-1', '[10,20]' ->> '0', '[10,20]' ->> 1;"
+    ],
+    "input": "",
+    "stdout": "zero|minus||20\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"a\":[10,20]}' -> 'a' ->> -1, '{\"a\":[10,20]}' ->> '$.a[0]', '[10,20]' -> '$[#-1]';"
+    ],
+    "input": "",
+    "stdout": "20|10|20\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '[10,20]' ->> 0 + 1, '[10,20]' ->> (0 + 1), '[10,20]' ->> -1 * 2, '[10,20]' ->> 0 || 'x';"
+    ],
+    "input": "",
+    "stdout": "11|20|40|10x\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof('[1]' -> 0), typeof('[1]' ->> 0), typeof('[1.5]' ->> 0), typeof('[\"12\"]' ->> 0), '[true]' ->> 0, '[false]' ->> 0, '[null]' -> 0, typeof('[null]' ->> 0), typeof('[]' -> 0);"
+    ],
+    "input": "",
+    "stdout": "text|integer|real|text|1|0|null|null|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array('[1,2]' -> -1), abs('[1,2]' ->> -1), 'literal ->> text', NULL -> 0, '[1]' -> NULL;"
+    ],
+    "input": "",
+    "stdout": "[2]|2|literal ->> text||\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE docs(body TEXT, idx INTEGER, label TEXT, result); INSERT INTO docs VALUES('[10,20]',-1,'0',NULL); SELECT body ->> idx, body ->> label, body ->> (idx+1) FROM docs; UPDATE docs SET result=body ->> idx; SELECT result,typeof(result) FROM docs; UPDATE docs SET result=body -> idx; SELECT result,typeof(result) FROM docs;"
+    ],
+    "input": "",
+    "stdout": "20||10\n20|integer\n20|text\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE docs(body TEXT, idx INTEGER); INSERT INTO docs VALUES('[10,20]',0),('[30,40]',1); SELECT '[30,40]' ->> max(idx) FROM docs;"
+    ],
+    "input": "",
+    "stdout": "40\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"a.b\":[7,8]}' ->> '$.\"a.b\"[0]', '{\"a\":{\"b\":9}}' ->> 'a.b', '[10,20]' ->> -9223372036854775808, '[10,20]' ->> 9223372036854775807;"
+    ],
+    "input": "",
+    "stdout": "7|||\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '[10,20,30]' ->> +1, '[10,20,30]' ->> -(1), '[10,20,30]' ->> 2, '[10,20,30]' ->> 3, '[10,20,30]' ->> -4, '[10,20,30]' -> '-1';"
+    ],
+    "input": "",
+    "stdout": "20|30|30|||\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array('[true]' -> 0, '[null]' -> 0, '[\"12\"]' -> 0), json_array('[true]' ->> 0, '[\"12\"]' ->> 0);"
+    ],
+    "input": "",
+    "stdout": "[true,null,\"12\"]|[1,\"12\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array(('{\"a\":2}' -> 'a')), json_array('{}' -> 'missing', '{}' ->> 'missing'), json_array('{\"a\":2}' ->> 'a');"
+    ],
+    "input": "",
+    "stdout": "[2]|[null,null]|[2]\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

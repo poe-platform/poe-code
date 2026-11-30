@@ -914,7 +914,7 @@ class ExprParser {
     let left = this.parseAdditive();
     while (true) {
       const tok = this.peek();
-      if (tok && tok.type === "op" && ["<<", ">>", "&", "|", "->", "->>"].includes(tok.value)) {
+      if (tok && tok.type === "op" && ["<<", ">>", "&", "|"].includes(tok.value)) {
         this.pos += 1;
         const right = this.parseAdditive();
         left = { kind: "binary", op: tok.value, left, right };
@@ -929,7 +929,7 @@ class ExprParser {
     let left = this.parseMultiplicative();
     while (true) {
       const tok = this.peek();
-      if (tok && tok.type === "op" && ["+", "-", "||"].includes(tok.value)) {
+      if (tok && tok.type === "op" && ["+", "-"].includes(tok.value)) {
         this.pos += 1;
         const right = this.parseMultiplicative();
         left = { kind: "binary", op: tok.value, left, right };
@@ -941,16 +941,28 @@ class ExprParser {
   }
 
   private parseMultiplicative(): ExprNode {
-    let left = this.parseUnary();
+    let left = this.parseConcatenation();
     while (true) {
       const tok = this.peek();
       if (tok && tok.type === "op" && ["*", "/", "%"].includes(tok.value)) {
         this.pos += 1;
-        const right = this.parseUnary();
+        const right = this.parseConcatenation();
         left = { kind: "binary", op: tok.value, left, right };
       } else {
         break;
       }
+    }
+    return left;
+  }
+
+  private parseConcatenation(): ExprNode {
+    let left = this.parseUnary();
+    while (true) {
+      const tok = this.peek();
+      if (!tok || tok.type !== "op" || !["||", "->", "->>"].includes(tok.value)) break;
+      this.pos += 1;
+      const right = this.parseUnary();
+      left = { kind: "binary", op: tok.value, left, right };
     }
     return left;
   }
@@ -8652,10 +8664,12 @@ export class SqliteDatabase {
         const parsed = parseSqlJson(toSqlString(l));
         const path =
           typeof r === "number"
-            ? `$[${r}]`
+            ? r < 0
+              ? `$[#${r}]`
+              : `$[${r}]`
             : toSqlString(r).startsWith("$")
               ? toSqlString(r)
-              : `$.${toSqlString(r)}`;
+              : `$.${JSON.stringify(toSqlString(r))}`;
         const extracted = extractByJsonPath(parsed, path);
         const value = jsonValueToSql(extracted, op === "->>");
         return op === "->" && typeof value === "string" ? new JsonText(value) : value;

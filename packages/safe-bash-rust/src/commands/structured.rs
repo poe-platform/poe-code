@@ -31434,10 +31434,17 @@ fn eval_sql_json_extract(
 }
 
 fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str, text_constructor: bool) -> JVal {
-    let rt = raw_expr.trim();
+    let mut rt = raw_expr.trim();
+    while rt.starts_with('(') && find_matching_paren(rt) == Some(rt.len() - 1) {
+        rt = rt[1..rt.len() - 1].trim();
+    }
+    if val_s == SQL_NULL {
+        return JVal::Null;
+    }
     let upper = rt.to_ascii_uppercase();
-    if (upper.starts_with("JSON(") || upper.starts_with("JSON_QUOTE("))
+    if ((upper.starts_with("JSON(") || upper.starts_with("JSON_QUOTE("))
         && rt.ends_with(')')
+        || find_sql_binary_operator(rt).is_some_and(|(_, op)| op == "->"))
         && let Ok(mut p) = sqlite_json::parse(sql_value_text(val_s))
         && let Some(jv) = p.pop()
     {
@@ -31449,11 +31456,10 @@ fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str, text_constructor: bool) ->
     if rt.eq_ignore_ascii_case("NULL") {
         return JVal::Null;
     }
-    if (rt.starts_with('\'') && rt.ends_with('\'')) || (rt.starts_with('"') && rt.ends_with('"')) {
+    if ((rt.starts_with('\'') && rt.ends_with('\'')) || (rt.starts_with('"') && rt.ends_with('"')))
+        && find_sql_binary_operator(rt).is_none()
+    {
         return JVal::Str(val_s.to_string());
-    }
-    if val_s == SQL_NULL {
-        return JVal::Null;
     }
     if is_sql_numeric_text(val_s)
         && let Ok(n) = val_s.parse::<f64>()
@@ -31701,7 +31707,11 @@ fn find_sql_binary_operator(s: &str) -> Option<(usize, &str)> {
             }
             continue;
         } else if b == b'-' && bytes.get(i + 1) == Some(&b'>') {
-            i += if bytes.get(i + 2) == Some(&b'>') { 3 } else { 2 };
+            let length = if bytes.get(i + 2) == Some(&b'>') { 3 } else { 2 };
+            if depth == 0 && case_depth == 0 {
+                concat = Some((i, &s[i..i + length]));
+            }
+            i += length;
             continue;
         } else if depth == 0 && case_depth == 0 && matches!(b, b'=' | b'!' | b'<' | b'>') {
             if matches!(b, b'<' | b'>') && bytes.get(i + 1) == Some(&b) {
@@ -31733,7 +31743,7 @@ fn find_sql_binary_operator(s: &str) -> Option<(usize, &str)> {
             if matches!(b, b'+' | b'-') {
                 if matches!(
                     prev,
-                    None | Some(b'+' | b'-' | b'*' | b'/' | b'%' | b'(' | b'|' | b'&')
+                    None | Some(b'+' | b'-' | b'*' | b'/' | b'%' | b'(' | b'|' | b'&' | b'>' | b'<' | b'=' | b'!')
                 ) || (b == b'-' && bytes.get(i + 1) == Some(&b'>'))
                 {
                     i += 1;
@@ -31945,6 +31955,11 @@ fn eval_sql_row_value(
                 None => SQL_NULL,
             }
             .to_string());
+        }
+        if matches!(op, "->" | "->>") {
+            let left = eval_sql_row_value(&s[..sp], cols, metadata, row, tables)?;
+            let right = eval_sql_row_value(&s[sp + op.len()..], cols, metadata, row, tables)?;
+            return sqlite_json::arrow(&left, &right, op == "->");
         }
         let lv_s = eval_sql_row_expr(&s[..sp], cols, metadata, row, tables)?;
         let rv_s = eval_sql_row_expr(&s[sp + op.len()..], cols, metadata, row, tables)?;
@@ -32940,60 +32955,6 @@ fn eval_sql_row_value(
         }
         return Ok(SQL_NULL.to_string());
     }
-    if let Some((lhs, rhs)) = s.split_once("->>") {
-        let doc_s = eval_sql_row_expr(lhs, cols, metadata, row, tables)?;
-        let path_s = eval_sql_row_expr(rhs, cols, metadata, row, tables)?;
-        let path_s = if path_s == SQL_NULL || path_s.starts_with('$') {
-            path_s
-        } else if let Ok(index) = path_s.parse::<i64>() {
-            if index < 0 {
-                format!("$[#-{}]", index.unsigned_abs())
-            } else {
-                format!("$[{index}]")
-            }
-        } else {
-            format!("$.{path_s}")
-        };
-        if let Some(jval) = sqlite_json::document(&doc_s)? {
-            let Some(segs) = parse_sql_json_path(&path_s, &jval, false)? else {
-                return Ok(SQL_NULL.to_string());
-            };
-            let found = get_jq_jval_path(&jval, &segs);
-            return Ok(match found {
-                JVal::Null => SQL_NULL.to_string(),
-                JVal::Number(_, _) => sqlite_json::number_value(&found),
-                JVal::Array(_) | JVal::Object(_) => found.to_json_string(true, false, 0),
-                _ => found.to_raw_string(true, false),
-            });
-        }
-        return Ok(SQL_NULL.to_string());
-    }
-    if let Some((lhs, rhs)) = s.split_once("->") {
-        let doc_s = eval_sql_row_expr(lhs, cols, metadata, row, tables)?;
-        let path_s = eval_sql_row_expr(rhs, cols, metadata, row, tables)?;
-        let path_s = if path_s == SQL_NULL || path_s.starts_with('$') {
-            path_s
-        } else if let Ok(index) = path_s.parse::<i64>() {
-            if index < 0 {
-                format!("$[#-{}]", index.unsigned_abs())
-            } else {
-                format!("$[{index}]")
-            }
-        } else {
-            format!("$.{path_s}")
-        };
-        if let Some(jval) = sqlite_json::document(&doc_s)? {
-            let Some(segs) = parse_sql_json_path(&path_s, &jval, false)? else {
-                return Ok(SQL_NULL.to_string());
-            };
-            let found = get_jq_jval_path(&jval, &segs);
-            return Ok(match found {
-                JVal::Null => SQL_NULL.to_string(),
-                _ => found.to_json_string(true, false, 0),
-            });
-        }
-        return Ok(SQL_NULL.to_string());
-    }
     if let Some(rest) = s.strip_prefix('-') {
         let mut literal = rest.trim();
         loop {
@@ -33277,6 +33238,9 @@ fn eval_sql_group_expr(
                 _ => unreachable!(),
             };
             return Ok(if result { "1" } else { "0" }.to_string());
+        }
+        if matches!(op, "->" | "->>") {
+            return sqlite_json::arrow(&lv_s, &rv_s, op == "->");
         }
         let lv_s = sql_value_text(&lv_s);
         let rv_s = sql_value_text(&rv_s);

@@ -18,6 +18,7 @@ import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recal
 import { writePdf } from "safe-bash-command-ssconvert/codecs/pdf";
 import fontkit from "@pdf-lib/fontkit";
 import { calcFonts } from "./calc-fonts.js";
+import { calcRowHeights } from "./calc-row-heights.js";
 
 function length(value: string | undefined, fallback: number): number {
   if (!value) return fallback;
@@ -343,6 +344,8 @@ export const calcPdf: Codec = {
         ...odfChildren(canonical).filter(child => child !== font), node("Font", odfAttributes(font), [], "DejaVu Sans")
       ]) } };
     }) }));
-    return writePdf({ ...book, sheets: paintedSheets }, options, context);
+    const laidOutSheets: Sheet[] = [];
+    for (const sheet of paintedSheets) laidOutSheets.push(await calcRowHeights(sheet, context));
+    return writePdf({ ...book, sheets: laidOutSheets }, options, context);
   }
 };

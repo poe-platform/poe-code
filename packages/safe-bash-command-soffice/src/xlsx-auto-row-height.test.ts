@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
+
+function workbook(height: string, count = 1, width = 17, size = 12): Uint8Array {
+  const entries = {
+    "[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+    "_rels/.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml": `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Flags" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    "xl/styles.xml": `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="${size}"/><name val="Arial"/></font></fonts><cellXfs count="2"><xf fontId="0"><alignment vertical="top" wrapText="1"/></xf><xf fontId="0"><alignment vertical="top"/></xf></cellXfs></styleSheet>`,
+    "xl/worksheets/sheet1.xml": `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="13" defaultColWidth="${width}"/><sheetData>${Array.from({length: count}, (_, i) =>
+      `<row r="${2 * i + 1}" ${height}><c t="inlineStr"><is><t>Approximate Number Format Tests</t></is></c></row><row r="${2 * i + 2}"><c s="1" t="inlineStr"><is><t>Next</t></is></c></row>`).join("")}</sheetData></worksheet>`
+  };
+  return createStoredZipArchive(Object.fromEntries(Object.entries(entries).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
+}
+
+async function convert(input: Uint8Array, retained: boolean) {
+  const args = ["--headless", "--convert-to", "pdf", "/input.xlsx"];
+  if (retained) {
+    const filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/input.xlsx", input);
+    let stderr = "";
+    const result = await runSofficeFileCli(args, {filesystem, stdout: {async write() {}},
+      stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}});
+    assert.equal(result.exitCode, 0, stderr);
+    assert.deepEqual(await filesystem.readFile("/input.xlsx"), input);
+    return PdfDocument.load(await filesystem.readFile("/input.pdf"));
+  }
+  const files = new Map([["/input.xlsx", input]]);
+  const result = await runSofficeCli(args, files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/input.xlsx"), input);
+  return PdfDocument.load(files.get("/input.pdf")!);
+}
+
+for (const retained of [false, true]) for (const height of ["", 'ht="26"', 'ht="26" customHeight="1"']) {
+  it(`lays out wrapped XLSX rows before painting (retained=${retained}, ${height || "default"})`, async () => {
+    const pdf = await convert(workbook(height), retained);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    const next = glyphs.findIndex((glyph, index) => glyph.unicode === "N" && glyphs.slice(index, index + 4).map(g => g.unicode).join("") === "Next");
+    assert.ok(next > 0);
+    const text = glyphs.slice(0, next);
+    const fixed = height.includes("customHeight");
+    const distance = text[0]!.baselineY - glyphs[next]!.baselineY;
+    if (fixed) {
+      assert.ok(Math.abs(distance - 26) < 0.01, `fixed row changed: ${distance}`);
+      assert.ok(text.some(glyph => glyph.clipRect), "fixed row must retain clipping");
+    } else {
+      assert.ok(distance > 39, `automatic row is only ${distance} points tall`);
+      assert.ok(text.every(glyph => !glyph.clipRect || glyph.bbox[1] >= glyph.clipRect[1] && glyph.bbox[3] <= glyph.clipRect[3]), "wrapped text must fit inside its clip");
+      assert.ok(Math.min(...text.map(glyph => glyph.bbox[1])) > glyphs[next]!.bbox[3], "next row must not overlap wrapped text");
+    }
+  });
+}
+
+it("paginates using expanded automatic row heights", async () => {
+  const automatic = await convert(workbook('ht="26"', 12), false);
+  const fixed = await convert(workbook('ht="26" customHeight="1"', 12), false);
+  assert.ok(automatic.pageCount > fixed.pageCount, `${automatic.pageCount} automatic pages, ${fixed.pageCount} fixed pages`);
+});
+
+it("measures the selected font and column width without expanding unwrapped rows", async () => {
+  const distances: number[] = [];
+  for (const [width, size] of [[17, 12], [40, 12], [17, 20]]) {
+    const pdf = await convert(workbook("", 2, width, size), false);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    const starts = glyphs.filter(glyph => glyph.unicode === "A");
+    const next = glyphs.find((glyph, index) => glyph.unicode === "N" && glyphs[index + 1]?.unicode === "e")!;
+    assert.equal(starts.length, 2);
+    distances.push(starts[0]!.baselineY - next.baselineY);
+    assert.ok(Math.abs(next.baselineY - starts[1]!.baselineY - 13) < 0.01, "unwrapped row must keep its default height");
+  }
+  assert.ok(distances[0]! > distances[1]!, "wider columns should need fewer wrapped lines");
+  assert.ok(distances[2]! > distances[0]!, "larger fonts should need taller rows");
+});

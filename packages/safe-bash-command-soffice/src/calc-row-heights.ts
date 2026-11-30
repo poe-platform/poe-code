@@ -1,0 +1,80 @@
+import fontkit, { type Font } from "@pdf-lib/fontkit";
+import type { CapabilityContext, Sheet } from "@poe-code/spreadsheet-engine";
+import { odfAttributes, odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
+import { cellPrintStyle } from "@poe-code/spreadsheet-engine/rendering/print/cell-style";
+import { createFontShaper } from "@poe-code/spreadsheet-engine/rendering/print/font-shaping";
+import { normalizeFontText } from "@poe-code/spreadsheet-engine/rendering/print/font-normalization";
+import { createPrintMerges } from "@poe-code/spreadsheet-engine/rendering/print/merges";
+import { axisPaginator, printWork } from "@poe-code/spreadsheet-engine/rendering/print/pagination";
+import { splitPrintLines } from "@poe-code/spreadsheet-engine/rendering/print/text-lines";
+import { wrapPrintLine } from "@poe-code/spreadsheet-engine/rendering/print/wrap-lines";
+import { calcFonts } from "./calc-fonts.js";
+
+/** XLSX automatic heights are cached hints; resolve wrapped text before pagination. */
+export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): Promise<Sheet> {
+  if (!sheet.view?.xlsx && !sheet.view?.xlsxDefaultStyle && !sheet.view?.xlsxFormat) return sheet;
+  const displayScale = sheet.view.xlsx ? 1 : 72 / 96;
+  const tick = printWork(context), shaper = createFontShaper(context, tick);
+  const fonts = new Map<string, { metrics: Font; supported: ReadonlySet<number> }>();
+  let fontBytes = 0;
+  const rows = new Map((sheet.rows ?? []).map(row => { tick(); return [row.index, row] as const; }));
+  const merges = createPrintMerges(sheet.merges ?? [], tick);
+  const columns = axisPaginator({ start: 0, end: 16383, usablePoints: 1,
+    defaultSizePoints: typeof sheet.view.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48,
+    ...(sheet.columns ? { items: sheet.columns } : {}) }, tick);
+  try {
+    for (const cell of sheet.cells) {
+      tick();
+      const row = rows.get(cell.row);
+      if (row?.hidden || odfAttributes(row?.style?.gnumeric).HardSize === "1" || cell.value.kind !== "string") continue;
+      // Excel does not auto-fit merged cells. Leave their explicit geometry intact.
+      if (merges(cell.row).some(merge => { tick(); return cell.column >= merge.startColumn && cell.column <= merge.endColumn; })) continue;
+      const canonical = odfObject(cell.style?.gnumeric);
+      const style = cellPrintStyle(canonical ? { gnumeric: { ...canonical,
+        attributes: (Array.isArray(canonical.attributes) ? canonical.attributes : []).filter(attribute => odfObject(attribute)?.name !== "Format") } } : undefined, tick);
+      if (style.rotation || style.alignment === "fill" || !(style.wrap || style.alignment === "justify" ||
+        style.verticalAlignment === "justify" || style.verticalAlignment === "distributed")) continue;
+      const width = columns.distance(cell.column, cell.column);
+      if (!width) continue;
+      const key = JSON.stringify([style.family, style.bold, style.italic]);
+      let selected = fonts.get(key);
+      if (!selected) {
+        const bytes = await (context.fonts ?? calcFonts).resolve({ family: style.family, bold: style.bold, italic: style.italic,
+          maxBytes: context.limits.inputBytes - fontBytes, signal: context.signal });
+        if (!bytes) throw new Error("Calc row font unavailable");
+        fontBytes += bytes.length;
+        tick(bytes.length);
+        const metrics = fontkit.create(bytes);
+        await shaper.addFont(bytes, metrics);
+        selected = { metrics, supported: new Set(metrics.characterSet) };
+        fonts.set(key, selected);
+      }
+      const { metrics, supported } = selected;
+      const measure = (value: string) => {
+        let width = 0;
+        for (const position of shaper.shape(metrics, normalizeFontText(value, supported, tick)).positions) {
+          tick();
+          // Use the painter’s hinted advances and display units.
+          width += Math.round(position.xAdvance * style.size / metrics.unitsPerEm) * displayScale;
+        }
+        return width;
+      };
+      let indent = 0;
+      if (style.indent && !["center", "justify", "distributed"].includes(style.alignment)) {
+        let digits = 0;
+        for (const digit of "0123456789") digits += Math.max(1, measure(digit) / displayScale);
+        indent = Math.min(65535, Math.round(style.indent * Math.floor((digits * 1024 + 5) / 10) / 1024)) * displayScale;
+      }
+      const value = context.formatting ? await context.formatting.format(cell.value, cell.format ?? "General", context) : cell.value.value;
+      let lines = 0;
+      for (const line of splitPrintLines(value, tick)) lines += wrapPrintLine(line.text, Math.max(0, width - 5 - indent), measure, tick).length;
+      // Match the painter's ascent/descent and reserve its one-point grid margin.
+      const height = Math.ceil((metrics.ascent - metrics.descent) / metrics.unitsPerEm * style.size * displayScale * lines + 1);
+      const current = row?.sizePoints ?? (typeof sheet.view.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75);
+      if (height > current) rows.set(cell.row, { ...row, index: cell.row, sizePoints: height });
+    }
+    return { ...sheet, rows: [...rows.values()].sort((a, b) => { tick(); return a.index - b.index; }) };
+  } finally {
+    shaper.dispose();
+  }
+}

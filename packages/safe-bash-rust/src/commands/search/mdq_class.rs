@@ -179,14 +179,6 @@ impl Bracket {
     }
 }
 
-pub(super) fn class_edges(
-    mut ranges: Vec<(u32, u32)>,
-    negate: bool,
-    insensitive: bool,
-) -> Vec<u32> {
-    finish_edges(union(&mut ranges), negate, insensitive)
-}
-
 fn finish_edges(mut edges: Vec<u32>, negate: bool, insensitive: bool) -> Vec<u32> {
     let mut ranges = Vec::new();
     if insensitive {

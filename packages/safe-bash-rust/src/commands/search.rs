@@ -1753,7 +1753,6 @@ fn parse_rx_branches(
             '\\' if idx + 1 < chars.len() => {
                 let nc = chars[idx + 1];
                 idx += 2;
-<<<<<<< HEAD
                 if yq && matches!(nc, 'p' | 'P') {
                     let (edges, invert) = yq_unicode_class(&chars, &mut idx, mode.icase)?;
                     parsed.cross_line = true;
@@ -1761,15 +1760,6 @@ fn parse_rx_branches(
                 } else if yq && let Some(c) = yq_escape(nc, &chars, &mut idx, false)? {
                     RxAtom::Char(c)
                 } else if mdq
-||||||| parent of b4a992f536 (fix(yq): support Unicode and ASCII regex character classes)
-                if yq && let Some(value) = yq_escape(nc, &chars, &mut idx, false)? {
-                    RxAtom::Char(value)
-                } else if mdq
-=======
-                if yq && let Some(value) = yq_escape(nc, &chars, &mut idx, false)? {
-                    RxAtom::Char(value)
-                } else if (mdq || yq && matches!(nc, 'p' | 'P'))
->>>>>>> b4a992f536 (fix(yq): support Unicode and ASCII regex character classes)
                     && let Some((edges, invert)) =
                         mdq_class::escape(nc, &chars, &mut idx, mode.icase)?
                 {
@@ -1949,12 +1939,7 @@ fn parse_rx_branches(
                 }
                 parsed.cross_line |= negate;
                 let mut ranges = Vec::new();
-<<<<<<< HEAD
                 let mut properties = Vec::new();
-||||||| parent of b4a992f536 (fix(yq): support Unicode and ASCII regex character classes)
-=======
-                let mut unicode_ranges = Vec::new();
->>>>>>> b4a992f536 (fix(yq): support Unicode and ASCII regex character classes)
                 let scalar = |idx: &mut usize| -> Result<char, RxParseError> {
                     let c = chars[*idx];
                     *idx += 1;
@@ -2003,25 +1988,11 @@ fn parse_rx_branches(
                 let mut first = true;
                 while idx < chars.len() && (first || chars[idx] != ']') {
                     first = false;
-                    if yq && matches!(&chars[idx..], ['\\', 'p' | 'P', ..]) {
-                        let escape = chars[idx + 1];
-                        idx += 2;
-                        let (edges, invert) =
-                            mdq_class::escape(escape, &chars, &mut idx, mode.icase)?.unwrap();
-                        let mut edges = edges.into_owned();
-                        if invert {
-                            mdq_class::complement(&mut edges);
-                        }
-                        unicode_ranges
-                            .extend(edges.as_chunks::<2>().0.iter().map(|r| (r[0], r[1])));
-                        continue;
-                    }
                     if chars[idx..].starts_with(&['[', ':']) {
                         if let Some(end) = chars[idx + 2..].windows(2).position(|w| w == [':', ']'])
                         {
                             let name: String = chars[idx + 2..idx + 2 + end].iter().collect();
                             parsed.cross_line |= name == "space";
-<<<<<<< HEAD
                             if yq {
                                 properties.extend(yq_class_ranges(
                                     mdq_class::yq_ascii(&name, mode.icase)?,
@@ -2029,30 +2000,6 @@ fn parse_rx_branches(
                                 ));
                                 parsed.cross_line = true;
                             } else if let Some(class) = posix_class_ranges(&name) {
-||||||| parent of b4a992f536 (fix(yq): support Unicode and ASCII regex character classes)
-                            if let Some(class) = posix_class_ranges(&name) {
-=======
-                            if yq {
-                                let positive = name.strip_prefix('^').unwrap_or(&name);
-                                let class = match positive {
-                                    "ascii" => &[('\0', '\x7f')][..],
-                                    "word" => &[('0', '9'), ('A', 'Z'), ('_', '_'), ('a', 'z')][..],
-                                    _ => posix_class_ranges(positive).ok_or_else(|| {
-                                        format!("unsupported character class '{name}'")
-                                    })?,
-                                };
-                                let edges = mdq_class::class_edges(
-                                    class
-                                        .iter()
-                                        .map(|&(lo, hi)| (lo as u32, hi as u32 + 1))
-                                        .collect(),
-                                    name != positive,
-                                    mode.icase,
-                                );
-                                unicode_ranges
-                                    .extend(edges.as_chunks::<2>().0.iter().map(|r| (r[0], r[1])));
-                            } else if let Some(class) = posix_class_ranges(&name) {
->>>>>>> b4a992f536 (fix(yq): support Unicode and ASCII regex character classes)
                                 ranges.extend_from_slice(class);
                             } else if rg {
                                 return Err(
@@ -2120,19 +2067,10 @@ fn parse_rx_branches(
                         {
                             return Err("invalid ERE character range".into());
                         }
-<<<<<<< HEAD
                         if yq && matches!(&chars[idx..], ['\\', 'p' | 'P', ..]) {
                             return Err("character class cannot be a range endpoint".into());
                         }
                         if strict_ere && bracket_shorthand(&chars[idx..]).is_some() {
-||||||| parent of b4a992f536 (fix(yq): support Unicode and ASCII regex character classes)
-                        if strict_ere && bracket_shorthand(&chars[idx..]).is_some() {
-=======
-                        if strict_ere
-                            && (bracket_shorthand(&chars[idx..]).is_some()
-                                || yq && matches!(&chars[idx..], ['\\', 'p' | 'P', ..]))
-                        {
->>>>>>> b4a992f536 (fix(yq): support Unicode and ASCII regex character classes)
                             return Err("character class cannot be a range endpoint".into());
                         }
                         scalar(&mut idx)?
@@ -2179,7 +2117,6 @@ fn parse_rx_branches(
                 } else if strict_ere {
                     return Err("unterminated bracket expression".into());
                 }
-<<<<<<< HEAD
                 if yq {
                     mdq_class::yq_bracket(ranges, properties, negate, mode.icase)
                 } else {
@@ -2187,24 +2124,6 @@ fn parse_rx_branches(
                         negate,
                         chars: ranges,
                     }
-||||||| parent of b4a992f536 (fix(yq): support Unicode and ASCII regex character classes)
-                RxAtom::Class {
-                    negate,
-                    chars: ranges,
-=======
-                if yq {
-                    unicode_ranges
-                        .extend(ranges.iter().map(|&(lo, hi)| (lo as u32, hi as u32 + 1)));
-                    RxAtom::MdqClass(
-                        mdq_class::class_edges(unicode_ranges, negate, mode.icase).into(),
-                        false,
-                    )
-                } else {
-                    RxAtom::Class {
-                        negate,
-                        chars: ranges,
-                    }
->>>>>>> b4a992f536 (fix(yq): support Unicode and ASCII regex character classes)
                 }
             }
             '(' if mdq && chars[idx..].starts_with(&['(', '?', '#']) => {

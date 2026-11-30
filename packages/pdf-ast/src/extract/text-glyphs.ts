@@ -1,5 +1,6 @@
 import type { PdfPlacedGlyph } from "../ast.js";
 import type { ExtractTextOptions } from "./text.js";
+import type { PdfTextGlyph } from "./stored-text-glyphs.js";
 
 export type PdfTextGeometry = Pick<PdfPlacedGlyph, "vertical" | "matrix" | "bbox" | "baselineY" | "advanceWidth" | "fontSize">;
 
@@ -57,7 +58,7 @@ export function sameTextLine(reference: PdfTextGeometry, current: PdfTextGeometr
     && (raw && (a.diagonal || b.diagonal) ? Math.abs(b.normal - a.normal) < tolerance : Math.abs(b.normal - a.normal) <= tolerance);
 }
 
-export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometry, raw = false, wordBreakThreshold?: number): boolean {
+export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometry, raw = false, wordBreakThreshold?: number, minWordGap = 0): boolean {
   const a = textDirection(previous), b = textDirection(current);
   if (wordBreakThreshold !== undefined) return b.along - a.along - a.advance > wordBreakThreshold * (previous.bbox[3] - previous.bbox[1]);
   if (raw && (a.diagonal || b.diagonal) && Math.abs(b.normal - a.normal) > 0.5) {
@@ -68,10 +69,33 @@ export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometr
       : current.matrix[4] - previous.matrix[4] - a.advance * a.ux;
     return Math.abs(gap) > previous.fontSize * 0.2;
   }
-  // Measure the gap against the font's actual height, as explicit thresholds
-  // do, rather than its em size. Compact fonts can have word spaces below
-  // 0.22em while still keeping small TJ kerning adjustments inside a word.
-  return b.along - a.along - a.advance > Math.max(previous.bbox[3] - previous.bbox[1], current.bbox[3] - current.bbox[1]) * 0.22;
+  // Poppler starts a word at gaps above 0.1em. Font bounding-box height
+  // varies independently of word spacing, so tall fonts must not raise this
+  // cutoff; small TJ/Td kerning adjustments still stay within the word.
+  return b.along - a.along - a.advance > Math.max(Math.max(previous.fontSize, current.fontSize) * 0.1, minWordGap);
+}
+
+/** Poppler coalesces uniformly spaced single-character words. A line with
+ * any multi-character word instead keeps the ordinary 0.1em gap cutoff. */
+export class PdfTextWordSpacing {
+  private previous: PdfTextGeometry | undefined;
+  private minimum = Infinity;
+  private fontSize = 0;
+  observe(glyph: PdfTextGlyph): void {
+    if (glyph.unicode === " " || glyph.unicode === "\t") { this.previous = undefined; return; }
+    this.fontSize ||= glyph.fontSize;
+    const units = glyph.storedUnicode ? glyph.storedUnicode.byteLength / 2 : glyph.unicode.length;
+    if (units > (glyph.unicode.codePointAt(0)! > 0xffff ? 2 : 1)) this.minimum = 0;
+    if (this.previous) {
+      const a = textDirection(this.previous), b = textDirection(glyph);
+      this.minimum = textWordBreak(this.previous, glyph)
+        ? Math.min(this.minimum, b.along - a.along - a.advance) : 0;
+    }
+    this.previous = glyph;
+  }
+  get gap(): number {
+    return this.minimum === Infinity ? 0 : Math.min(this.minimum * 1.3, this.fontSize * 0.4);
+  }
 }
 
 /** Keep orientation pools together, ordered by their left edge when diagonal

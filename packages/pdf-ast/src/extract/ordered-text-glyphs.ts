@@ -2,7 +2,7 @@ import { TYPE3_WORD_BYTES, type3WordOrder, type Type3Word, type Type3OrderReply 
 import type {PdfPixelStorage} from '../ast.js';
 import type {PdfIndexStorage} from '../cos/object-index.js';
 import {appendStoredRecord,readStoredRecord} from '../content/stored-record.js';
-import {textDirection,sameTextLine,PdfTextGlyphOrder,mergeBBox,textGlyphVisible} from './text-glyphs.js';
+import {textDirection,sameTextLine,textWordBreak,PdfTextWordSpacing,PdfTextGlyphOrder,mergeBBox,textGlyphVisible} from './text-glyphs.js';
 import {glyphText,glyphFontName,sameReplacement,type PdfTextGlyph} from './stored-text-glyphs.js';
 import {PdfTextRecordOrder,type PdfTextRecordOrderOptions} from './text-record-order.js';
 import type {ExtractTextOptions} from './text.js';
@@ -77,11 +77,34 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
     while(pending){const reference=pending.glyph;
       async function* group(){while(pending){if(!sameTextLine(reference,pending.glyph))break;yield pending.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,glyph:await read(next.value)};}}
       const line=await PdfTextRecordOrder.create(group(),async(left,right)=>textDirection(await read(left)).along-textDirection(await read(right)).along,storage,options);let lineFailed=false;
-      try{let previous:PdfTextGlyph|undefined;for await(const position of line.values()){const glyph=await read(position),gap=previous?textDirection(glyph).along-textDirection(previous).along-textDirection(previous).advance:0;
-        const space=glyph.unicode===' '||glyph.unicode==='\t';
-        const split=previous&&!space&&options.mode!=='bbox'&&gap>Math.max(previous.fontSize,glyph.fontSize)*(options.colSpacing??0.7);
-        yield {...glyph,lineStart:!previous||!!split};if(!space||options.preserveSpaces)previous=glyph;
-      }}catch(error){lineFailed=true;throw error;}finally{await line.close().catch(error=>{if(!lineFailed)throw error;});}
+      const output = line.values();
+      try {
+        let previous: PdfTextGlyph | undefined, count = 0, spacing = new PdfTextWordSpacing();
+        async function* emit(): AsyncGenerator<PdfOrderedTextGlyph> {
+          let prior: PdfTextGlyph | undefined;
+          for (let i = 0; i < count; i++) {
+            const position = await output.next();
+            if (position.done) throw new Error("Missing ordered text glyph");
+            const glyph = await read(position.value), space = glyph.unicode === ' ' || glyph.unicode === '\t';
+            yield { ...glyph, lineStart: !prior,
+              wordStart: !prior || textWordBreak(prior, glyph, false, options.wordBreakThreshold, spacing.gap) };
+            if (!space || options.preserveSpaces) prior = glyph;
+          }
+        }
+        // Two cursors over the immutable order measure each subline before
+        // emission without collecting its glyphs or allocating more storage.
+        for await (const position of line.values()) {
+          const glyph = await read(position), space = glyph.unicode === ' ' || glyph.unicode === '\t';
+          const gap = previous ? textDirection(glyph).along - textDirection(previous).along - textDirection(previous).advance : 0;
+          if (previous && !space && options.mode !== 'bbox' && gap > Math.max(previous.fontSize, glyph.fontSize) * (options.colSpacing ?? 0.7)) {
+            yield* emit(); count = 0; spacing = new PdfTextWordSpacing();
+          }
+          count++;
+          if (options.wordBreakThreshold === undefined) spacing.observe(glyph);
+          if (!space || options.preserveSpaces) previous = glyph;
+        }
+        yield* emit();
+      }catch(error){lineFailed=true;throw error;}finally{await output.return();await line.close().catch(error=>{if(!lineFailed)throw error;});}
     }
   }catch(error){failed=true;throw error;}finally{const results=await Promise.allSettled([cursor.return(),global.close()]);if(!failed)for(const result of results)if(result.status==='rejected')await Promise.reject(result.reason);}
 }

@@ -1,7 +1,7 @@
 import { numericTextPart, logicalTextOrder, type LogicalOrderReply } from "./logical-text-order.js";
 import { continuesTextFlow } from "./text-flow.js";
 import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
-import { textDirection, sameTextLine, textWordBreak, PdfTextGlyphOrder, mergeBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
+import { textDirection, sameTextLine, textWordBreak, PdfTextWordSpacing, PdfTextGlyphOrder, mergeBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
 import type {
   PdfDisplayList,
   PdfExtractedPage,
@@ -131,6 +131,8 @@ export function extractPageFromDisplayList(
     }
 
     for (const sl of subLines) {
+      const spacing = new PdfTextWordSpacing();
+      if (options.mode !== "raw" && options.wordBreakThreshold === undefined) for (const glyph of sl) spacing.observe(glyph);
       const words: PdfTextWord[] = [];
       let curWordGlyphs: PdfPlacedGlyph[] = [];
 
@@ -159,7 +161,7 @@ export function extractPageFromDisplayList(
         }
         if (curWordGlyphs.length > 0) {
           const prev = curWordGlyphs[curWordGlyphs.length - 1]!;
-          if (textWordBreak(prev, g, options.mode === "raw", options.wordBreakThreshold)) {
+          if (textWordBreak(prev, g, options.mode === "raw", options.wordBreakThreshold, spacing.gap)) {
             flushWord();
           }
         }

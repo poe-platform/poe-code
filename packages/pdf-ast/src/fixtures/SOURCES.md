@@ -453,3 +453,12 @@ SHA-256: `5942f1d91f51c41671bf11c6d513a53e7bf18657f1ae5fd0b26328b4a1314b5d`.
 It covers a Separation spot color with a CMYK/Lab lut16 ICC alternate in four
 pattern tiles. References use color-managed Poppler and LittleCMS 2 perceptual
 conversion; the DeviceCMYK control changes only the ICCBased color-space array.
+
+`pdfbox-3044-ligatures.pdf` is the unmodified Apache PDFBox regression fixture
+`PDFBOX-3044-010197-p5-ligatures.pdf` at revision
+`289a0b2c5bb15f5657ec8caa12da34532bf72cb9`:
+https://raw.githubusercontent.com/apache/pdfbox/289a0b2c5bb15f5657ec8caa12da34532bf72cb9/pdfbox/src/test/resources/input/PDFBOX-3044-010197-p5-ligatures.pdf
+SHA-256: `79f6d8bf755e3d39409f50b62b7de3b0e3592ba2b6904fd60e06e340554cc7b5`.
+It covers word gaps smaller than 0.22 times the font's bounding-box height,
+including a gap below 0.22em, with kerning inside Heavy, Large, provide, and
+expansion. Tests retain the embedded font in an isolated first body line.

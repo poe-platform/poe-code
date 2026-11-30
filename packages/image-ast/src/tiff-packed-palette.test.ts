@@ -110,8 +110,6 @@ for (const retained of [false, true]) {
 
 for (const retained of [false, true]) {
   for (const bits of [1, 2, 4]) for (const photometric of [0, 1]) for (const fillOrder of [1, 2]) for (const compression of [1, 5, 8, 32773]) {
-    // The existing bilevel branch supports uncompressed and CCITT input.
-    if (bits === 1 && compression !== 1) continue;
     it(`decodes packed gray bits=${bits} photo=${photometric} fill=${fillOrder} compression=${compression} retained=${retained}`, async () => {
       const {bytes, expected, width, height} = fixture(bits, true, fillOrder, compression, false, 11, photometric);
       const signal = new AbortController().signal;
@@ -123,7 +121,7 @@ for (const retained of [false, true]) {
       } finally {await storage.close();}
     });
   }
-  for (const bits of [2, 4]) for (const compression of [1, 8]) for (const truncated of [false, true]) {
+  for (const bits of [1, 2, 4]) for (const compression of [1, 8]) for (const truncated of [false, true]) {
     it(`handles gray chunk boundaries and truncation bits=${bits} compression=${compression} truncated=${truncated} retained=${retained}`, async () => {
       const {bytes, expected, countsAt} = fixture(bits, true, 2, compression, false, 8201, 1);
       if (truncated) {
@@ -143,6 +141,17 @@ for (const retained of [false, true]) {
             expect(Array.from(data)).toEqual(expected.slice(at, at + length));
           }
         }
+      } finally {await storage.close();}
+    });
+  }
+  for (const compression of [5, 8, 32773]) {
+    it(`rejects truncated compressed bilevel strips compression=${compression} retained=${retained}`, async () => {
+      const {bytes, countsAt} = fixture(1, true, 1, compression, false, 11, 0);
+      new DataView(bytes.buffer).setUint32(countsAt, 1, true);
+      const signal = new AbortController().signal;
+      const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+      try {
+        await expect((async () => retained ? decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal) : decodeTiffImage(bytes))()).rejects.toThrow();
       } finally {await storage.close();}
     });
   }

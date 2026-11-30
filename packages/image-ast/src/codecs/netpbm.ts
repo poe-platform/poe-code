@@ -735,7 +735,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
 
   const palette = photometric === 3, paletteSize = 2 ** bitsPerSample;
   if (palette && (colorMap.length !== paletteSize * 3 || ![1, 2, 4, 8, 16].includes(bitsPerSample))) throw new Error("Invalid or unsupported TIFF ColorMap");
-  const packedSamples = palette && bitsPerSample < 8 || (photometric === 0 || photometric === 1) && (bitsPerSample === 2 || bitsPerSample === 4);
+  const packedSamples = palette && bitsPerSample < 8 || (photometric === 0 || photometric === 1) && (bitsPerSample === 1 || bitsPerSample === 2 || bitsPerSample === 4);
   const bytesPerSample = Math.max(1, bitsPerSample >>> 3);
   const chunkSamples = planar ? 1 : samplesPerPixel;
   const bytesPerPixel = chunkSamples * bytesPerSample;
@@ -772,15 +772,6 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
       for (let i = 0; i < unpacked.length; i++) {
         const x = i % rowSamples;
         unpacked[i] = (((packed[Math.floor(i / rowSamples) * packedStride + (x >>> 3)] ?? 0) >>> (7 - x % 8)) & 1) * (palette ? 1 : 255);
-      }
-      return unpacked;
-    }
-    if (compression === 1 && bitsPerSample === 1 && !palette) {
-      const unpacked = new Uint8Array(expectedBytes), packedStride = Math.ceil(rowSamples / 8);
-      if (rawLen < packedStride * (expectedBytes / rowSamples)) throw new Error("Truncated TIFF strip or tile pixels");
-      for (let i = 0; i < unpacked.length; i++) {
-        const x = i % rowSamples, byte = rawSlice[Math.floor(i / rowSamples) * packedStride + (x >>> 3)] ?? 0;
-        unpacked[i] = ((byte >>> (7 - x % 8)) & 1) * 255;
       }
       return unpacked;
     }

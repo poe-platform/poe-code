@@ -151,7 +151,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  if(predictor!==1&&(predictor!==2||![8,16,32,64].includes(bits)))throw new Error(`Unsupported TIFF predictor ${predictor} for ${bits}-bit samples`);
  const palette=photometric===3,paletteSize=2**bits;
  if(palette&&(colorMap.count!==paletteSize*3||![1,2,4,8,16].includes(bits)))throw new Error("Invalid or unsupported TIFF ColorMap");
- const packedSamples=palette&&bits<8||(photometric===0||photometric===1)&&(bits===2||bits===4);
+ const packedSamples=palette&&bits<8||(photometric===0||photometric===1)&&(bits===1||bits===2||bits===4);
  const sampleBytes=Math.max(1,bits>>>3),chunkSamples=planar?1:samples,pixelBytes=chunkSamples*sampleBytes,stride=width*pixelBytes,planeBytes=height*stride,total=planeBytes*(planar?samples:1);
  if(!Number.isSafeInteger(width)||width<=0||!Number.isSafeInteger(height)||height<=0||!Number.isSafeInteger(samples)||samples<=0||!Number.isSafeInteger(total)||!Number.isSafeInteger(width*height*4))throw new RangeError("Invalid TIFF dimensions");
  checkLimitInputPixels(width,height,options);
@@ -220,20 +220,6 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
     }
    }
    if(used)await append(buffer.subarray(0,used));
-   return {position,length};
-  }
-  if(compression===1&&bits===1&&!palette){
-   const packedStride=Math.ceil(rowSamples/8);
-   if(rawLength<packedStride*(expected/rowSamples))throw new Error("Truncated TIFF strip or tile pixels");
-   for(let at=0;at<expected;at+=4096){
-    const bytes=new Uint8Array(Math.min(4096,expected-at));
-    for(let i=0;i<bytes.length;i++){
-     const index=at+i,x=index%rowSamples,offset=start+Math.floor(index/rowSamples)*packedStride+(x>>>3);
-     const value=offset<end?await stripByte(offset):0;
-     bytes[i]=((value>>>(7-x%8))&1)*255;
-    }
-    await append(bytes);await defaultRuntime.yieldTurn(signal);
-   }
    return {position,length};
   }
   if(compression===6||compression===7){

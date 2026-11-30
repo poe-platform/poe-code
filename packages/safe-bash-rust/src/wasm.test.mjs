@@ -1,3 +1,4 @@
+import "./sqlite-date-modifiers.wasm.test.mjs";
 import "./sqlite-calendar-normalization.wasm.test.mjs";
 import "./sqlite-implicit-aliases.wasm.test.mjs";
 import "./sqlite-printf-fixed.wasm.test.mjs";

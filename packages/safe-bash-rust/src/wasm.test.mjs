@@ -170,6 +170,7 @@ import "./yq-quote-style.wasm.test.mjs";
 import "./yq-alias-selection.wasm.test.mjs";
 import "./yq-alias-equality.wasm.test.mjs";
 import "./yq-alias-exit.wasm.test.mjs";
+import "./yq-alias-metadata.wasm.test.mjs";
 import "./yq-anchors.wasm.test.mjs";
 import "./yq-branch-mutations.wasm.test.mjs";
 import "./yq-automatic-quotes.wasm.test.mjs";

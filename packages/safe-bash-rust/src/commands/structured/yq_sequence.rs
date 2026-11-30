@@ -4645,10 +4645,13 @@ fn evaluate(
             }
             continue;
         }
-        if matches!(expression, "tag" | "type")
+        if matches!(expression, "tag" | "type" | "kind")
             && let Some(tag) = input.style.as_ref().and_then(|style| {
                 if style.alias.is_some() {
-                    return Some("");
+                    return Some(if expression == "kind" { "alias" } else { "" });
+                }
+                if expression == "kind" {
+                    return None;
                 }
                 style
                     .custom_tag

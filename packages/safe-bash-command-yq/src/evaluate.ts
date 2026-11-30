@@ -1642,8 +1642,8 @@ export class Evaluator {
         output.push(this.child(node, input));
         continue;
       }
-      if (name === "tag" || name === "type") result = nodeTag(base.node, yaml);
-      else if (name === "kind") result = yaml.isMap(base.node) ? "map" : yaml.isSeq(base.node) ? "seq" : "scalar";
+      if (name === "tag" || name === "type") result = nodeTag(input.node, yaml);
+      else if (name === "kind") result = yaml.isAlias(input.node) ? "alias" : yaml.isMap(input.node) ? "map" : yaml.isSeq(input.node) ? "seq" : "scalar";
       else if (name === "documentIndex" || name === "document_index" || name === "di") result = BigInt(input.document.documentIndex);
       else if (name === "fileIndex" || name === "file_index" || name === "fi") result = BigInt(input.document.fileIndex);
       else if (name === "filename") result = input.document.filename;
@@ -1670,8 +1670,8 @@ export class Evaluator {
         else if (yaml.isSeq(base.node)) base.node.items.forEach((_, index) => node.items.push(scalar(yaml, this.work, BigInt(index))));
         output.push(this.child(node, input)); continue;
       } else if (name === "style") {
-        result = yaml.isScalar(base.node) ? base.node.type === "QUOTE_SINGLE" ? "single" : base.node.type === "QUOTE_DOUBLE" ? "double" : base.node.type === "BLOCK_FOLDED" ? "folded" : base.node.type === "BLOCK_LITERAL" ? "literal" : "" : yaml.isCollection(base.node) && base.node.flow ? "flow" : "";
-        if (base.node.tag && !this.work.implicitTags.has(base.node)) result = result ? "<unknown>" : "tagged";
+        result = yaml.isScalar(input.node) ? input.node.type === "QUOTE_SINGLE" ? "single" : input.node.type === "QUOTE_DOUBLE" ? "double" : input.node.type === "BLOCK_FOLDED" ? "folded" : input.node.type === "BLOCK_LITERAL" ? "literal" : "" : yaml.isCollection(input.node) && input.node.flow ? "flow" : "";
+        if (input.node.tag && !this.work.implicitTags.has(input.node)) result = result ? "<unknown>" : "tagged";
       }
       const candidate = this.child(scalar(yaml, this.work, result), input);
       if (["documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename"].includes(name)) candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };

@@ -17,6 +17,7 @@ mod sqlite_parameters;
 mod sqlite_implicit_indexes;
 mod sqlite_json;
 mod sqlite_json5;
+mod sqlite_json_arrow;
 mod sqlite_json_table;
 mod sqlite_fsdir;
 mod sqlite_real;
@@ -31456,9 +31457,10 @@ fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str, text_constructor: bool) ->
         return JVal::Null;
     }
     let upper = rt.to_ascii_uppercase();
+    let operator = find_sql_binary_operator(rt).map(|(_, operator)| operator);
     if ((upper.starts_with("JSON(") || upper.starts_with("JSON_QUOTE("))
         && rt.ends_with(')')
-        || find_sql_binary_operator(rt).is_some_and(|(_, op)| op == "->"))
+        || operator == Some("->"))
         && let Ok(jv) = sqlite_json5::parse(sql_value_text(val_s), true)
     {
         return jv;
@@ -31469,8 +31471,8 @@ fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str, text_constructor: bool) ->
     if rt.eq_ignore_ascii_case("NULL") {
         return JVal::Null;
     }
-    if ((rt.starts_with('\'') && rt.ends_with('\'')) || (rt.starts_with('"') && rt.ends_with('"')))
-        && find_sql_binary_operator(rt).is_none()
+    if operator.is_none()
+        && ((rt.starts_with('\'') && rt.ends_with('\'')) || (rt.starts_with('"') && rt.ends_with('"')))
     {
         return JVal::Str(val_s.to_string());
     }
@@ -31504,7 +31506,7 @@ fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str, text_constructor: bool) ->
             ))),
         );
     }
-    if (val_s.starts_with('{') || val_s.starts_with('['))
+    if operator != Some("->>") && (val_s.starts_with('{') || val_s.starts_with('['))
         && let Ok(jv) = sqlite_json5::parse(val_s, true)
     {
         return jv;
@@ -31969,9 +31971,9 @@ fn eval_sql_row_value(
             .to_string());
         }
         if matches!(op, "->" | "->>") {
-            let left = eval_sql_row_value(&s[..sp], cols, metadata, row, tables)?;
-            let right = eval_sql_row_value(&s[sp + op.len()..], cols, metadata, row, tables)?;
-            return sqlite_json::arrow(&left, &right, op == "->");
+            let document = eval_sql_row_value(&s[..sp], cols, metadata, row, tables)?;
+            let operand = eval_sql_row_value(&s[sp + op.len()..], cols, metadata, row, tables)?;
+            return sqlite_json_arrow::evaluate(&document, &operand, op == "->");
         }
         let lv_s = eval_sql_row_expr(&s[..sp], cols, metadata, row, tables)?;
         let rv_s = eval_sql_row_expr(&s[sp + op.len()..], cols, metadata, row, tables)?;
@@ -32358,11 +32360,6 @@ fn eval_sql_row_value(
     }
     if upper.starts_with("TYPEOF(") && s.ends_with(')') {
         let inner_raw = s[7..s.len() - 1].trim();
-        if (inner_raw.starts_with('\'') && inner_raw.ends_with('\''))
-            || (inner_raw.starts_with('"') && inner_raw.ends_with('"'))
-        {
-            return Ok("text".to_string());
-        }
         let mut inner = inner_raw;
         while inner.starts_with('(') && find_matching_paren(inner) == Some(inner.len() - 1) {
             inner = inner[1..inner.len() - 1].trim();
@@ -32408,13 +32405,11 @@ fn eval_sql_row_value(
     }
     if upper.starts_with("QUOTE(") && s.ends_with(')') {
         let inner_raw = s[6..s.len() - 1].trim();
-        let is_str_lit = (inner_raw.starts_with('\'') && inner_raw.ends_with('\''))
-            || (inner_raw.starts_with('"') && inner_raw.ends_with('"'));
         let v = eval_sql_row_value(inner_raw, cols, metadata, row, tables)?;
         if let Some(hex) = v.strip_prefix(SQL_BLOB_PREFIX) {
             return Ok(format!("X'{hex}'"));
         }
-        if v.starts_with(SQL_TEXT_PREFIX) || is_str_lit {
+        if v.starts_with(SQL_TEXT_PREFIX) {
             return Ok(format!("'{}'", sql_output_text(&v).replace('\'', "''")));
         }
         if v == "\x00LIT_NULL" {
@@ -33266,7 +33261,7 @@ fn eval_sql_group_expr(
             return Ok(if result { "1" } else { "0" }.to_string());
         }
         if matches!(op, "->" | "->>") {
-            return sqlite_json::arrow(&lv_s, &rv_s, op == "->");
+            return sqlite_json_arrow::evaluate(&lv_s, &rv_s, op == "->");
         }
         let lv_s = sql_value_text(&lv_s);
         let rv_s = sql_value_text(&rv_s);

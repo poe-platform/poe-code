@@ -961,8 +961,7 @@ class ExprParser {
       const tok = this.peek();
       if (!tok || tok.type !== "op" || !["||", "->", "->>"].includes(tok.value)) break;
       this.pos += 1;
-      const right = this.parseUnary();
-      left = { kind: "binary", op: tok.value, left, right };
+      left = { kind: "binary", op: tok.value, left, right: this.parseUnary() };
     }
     return left;
   }
@@ -8660,20 +8659,23 @@ export class SqliteDatabase {
       if (l === null || r === null) {
         return null;
       }
+      const parsed = parseSqlJson(toSqlString(l));
       try {
-        const parsed = parseSqlJson(toSqlString(l));
-        const path =
-          typeof r === "number"
-            ? r < 0
-              ? `$[#${r}]`
-              : `$[${r}]`
-            : toSqlString(r).startsWith("$")
-              ? toSqlString(r)
-              : `$.${JSON.stringify(toSqlString(r))}`;
-        const extracted = extractByJsonPath(parsed, path);
+        let extracted: unknown;
+        if (typeof r === "bigint" || (typeof r === "number" && Number.isInteger(r))) {
+          extracted = extractByJsonPath(parsed, r < 0 ? `$[#${r}]` : `$[${r}]`);
+        } else {
+          const label = toSqlString(r);
+          extracted = label.startsWith("$")
+            ? extractByJsonPath(parsed, label)
+            : parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) && Object.hasOwn(parsed, label)
+              ? (parsed as Record<string, unknown>)[label]
+              : undefined;
+        }
         const value = jsonValueToSql(extracted, op === "->>");
         return op === "->" && typeof value === "string" ? new JsonText(value) : value;
-      } catch {
+      } catch (error) {
+        if (error instanceof Error && error.message.startsWith("stepping, bad JSON path:")) throw error;
         return null;
       }
     }

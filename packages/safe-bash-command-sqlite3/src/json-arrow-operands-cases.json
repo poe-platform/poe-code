@@ -1,132 +1,128 @@
 [
   {
-    "args": [
-      ":memory:",
-      "SELECT '[1,2]' ->> -1, '[1,2]' ->> 0, '[1,2]' ->> '-1';"
-    ],
-    "input": "",
-    "stdout": "2|1|\n",
-    "stderr": "",
-    "exitCode": 0
+    "name": "integer indexes",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT '[10,20,30]' -> 0, '[10,20,30]' -> 1, '[10,20,30]' -> -1, '[10,20,30]' -> -3, '[10,20,30]' ->> 0, '[10,20,30]' ->> 1, '[10,20,30]' ->> -1, '[10,20,30]' ->> -3;",
+    "stdout": "10|20|30|10|10|20|30|10\n"
   },
   {
-    "args": [
-      ":memory:",
-      "SELECT '[10,20,30]' -> 0, '[10,20,30]' -> 1, '[10,20,30]' -> -1, '[10,20,30]' -> -3, '[10,20,30]' -> -4, '[10,20,30]' -> 3;"
-    ],
-    "input": "",
-    "stdout": "10|20|30|10||\n",
-    "stderr": "",
-    "exitCode": 0
+    "name": "out of range indexes",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT typeof('[1,2]' -> 2), typeof('[1,2]' -> -3), typeof('[1,2]' ->> 2), typeof('[1,2]' ->> -3), typeof('[]' -> -1), typeof('[]' ->> 0), typeof('[1]' ->> 9223372036854775807), typeof('[1]' ->> -9223372036854775808);",
+    "stdout": "null|null|null|null|null|null|null|null\n"
   },
   {
-    "args": [
-      ":memory:",
-      "SELECT '{\"0\":\"zero\",\"-1\":\"minus\",\"1\":\"one\"}' ->> '0', '{\"0\":\"zero\",\"-1\":\"minus\",\"1\":\"one\"}' ->> '-1', '[10,20]' ->> '0', '[10,20]' ->> 1;"
-    ],
-    "input": "",
-    "stdout": "zero|minus||20\n",
-    "stderr": "",
-    "exitCode": 0
+    "name": "text indexes on arrays",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT typeof('[1,2]' -> '0'), typeof('[1,2]' ->> '-1'), typeof('[1,2]' ->> '1'), typeof('[1,2]' ->> 0.0), typeof('[1,2]' ->> 1.5);",
+    "stdout": "null|null|null|null|null\n"
   },
   {
-    "args": [
-      ":memory:",
-      "SELECT '{\"a\":[10,20]}' -> 'a' ->> -1, '{\"a\":[10,20]}' ->> '$.a[0]', '[10,20]' -> '$[#-1]';"
-    ],
-    "input": "",
-    "stdout": "20|10|20\n",
-    "stderr": "",
-    "exitCode": 0
+    "name": "numeric object labels",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT '{\"0\":\"zero\",\"1\":2,\"-1\":\"last\"}' -> '0', '{\"0\":\"zero\",\"1\":2,\"-1\":\"last\"}' ->> '1', '{\"-1\":\"last\"}' ->> '-1', typeof('{\"0\":\"zero\"}' ->> 0);",
+    "stdout": "\"zero\"|2|last|null\n"
   },
   {
-    "args": [
-      ":memory:",
-      "SELECT '[10,20]' ->> 0 + 1, '[10,20]' ->> (0 + 1), '[10,20]' ->> -1 * 2, '[10,20]' ->> 0 || 'x';"
-    ],
-    "input": "",
-    "stdout": "11|20|40|10x\n",
-    "stderr": "",
-    "exitCode": 0
+    "name": "paths and labels",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT '{\"a\":{\"b\":[3,4]},\"a.b\":5}' -> 'a', '{\"a\":{\"b\":[3,4]},\"a.b\":5}' ->> '$.\"a.b\"', '{\"a\":{\"b\":[3,4]}}' ->> '$.a.b[#-1]', '[1,2]' ->> '$[0]', '{\"a\":{\"b\":6}}' ->> 'a.b';",
+    "stdout": "{\"b\":[3,4]}|5|4|1|\n"
   },
   {
-    "args": [
-      ":memory:",
-      "SELECT typeof('[1]' -> 0), typeof('[1]' ->> 0), typeof('[1.5]' ->> 0), typeof('[\"12\"]' ->> 0), '[true]' ->> 0, '[false]' ->> 0, '[null]' -> 0, typeof('[null]' ->> 0), typeof('[]' -> 0);"
-    ],
-    "input": "",
-    "stdout": "text|integer|real|text|1|0|null|null|null\n",
-    "stderr": "",
-    "exitCode": 0
+    "name": "left associative chains",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT '{\"a\":[{\"b\":7},{\"b\":8}]}' -> 'a' -> -1 ->> 'b', '{\"a\":[1,2]}' -> 'a' -> 0, '[\"[9]\"]' ->> 0 ->> 0;",
+    "stdout": "8|1|9\n"
   },
   {
-    "args": [
-      ":memory:",
-      "SELECT json_array('[1,2]' -> -1), abs('[1,2]' ->> -1), 'literal ->> text', NULL -> 0, '[1]' -> NULL;"
-    ],
-    "input": "",
-    "stdout": "[2]|2|literal ->> text||\n",
-    "stderr": "",
-    "exitCode": 0
+    "name": "arithmetic binding",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT '[10,20]' ->> 0 + 1, '[10,20]' ->> (0 + 1), '[10,20]' ->> -1 + 1, 2 * '[10,20]' ->> 0, '[10,20]' ->> 0 * 2, '[10,20]' ->> +1;",
+    "stdout": "11|20|21|20|20|20\n"
   },
   {
-    "args": [
-      ":memory:",
-      "CREATE TABLE docs(body TEXT, idx INTEGER, label TEXT, result); INSERT INTO docs VALUES('[10,20]',-1,'0',NULL); SELECT body ->> idx, body ->> label, body ->> (idx+1) FROM docs; UPDATE docs SET result=body ->> idx; SELECT result,typeof(result) FROM docs; UPDATE docs SET result=body -> idx; SELECT result,typeof(result) FROM docs;"
-    ],
-    "input": "",
-    "stdout": "20||10\n20|integer\n20|text\n",
-    "stderr": "",
-    "exitCode": 0
+    "name": "concatenation binding",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT '[' || '10,20]' ->> 1, '[\"x\",\"y\"]' ->> 0 || 'z', '[10,20]' ->> ('0' || ''), '[10,20]' ->> 0 = 10;",
+    "stdout": "20|xz||1\n"
   },
   {
-    "args": [
-      ":memory:",
-      "CREATE TABLE docs(body TEXT, idx INTEGER); INSERT INTO docs VALUES('[10,20]',0),('[30,40]',1); SELECT '[30,40]' ->> max(idx) FROM docs;"
-    ],
-    "input": "",
-    "stdout": "40\n",
-    "stderr": "",
-    "exitCode": 0
+    "name": "operators inside strings",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT '{\"->>\":\"a -> b\",\"it''s\":9}' ->> '->>', '{\"it''s\":9}' ->> 'it''s', 'text ->> 0';",
+    "stdout": "a -> b|9|text ->> 0\n"
   },
   {
-    "args": [
-      ":memory:",
-      "SELECT '{\"a.b\":[7,8]}' ->> '$.\"a.b\"[0]', '{\"a\":{\"b\":9}}' ->> 'a.b', '[10,20]' ->> -9223372036854775808, '[10,20]' ->> 9223372036854775807;"
-    ],
-    "input": "",
-    "stdout": "7|||\n",
-    "stderr": "",
-    "exitCode": 0
+    "name": "nested functions and expressions",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT coalesce('[1,2]' ->> -1, 9), abs('[1,2]' ->> -1), ('[1,2]' ->> 0) + ('[3,4]' ->> -1), CASE WHEN '[1,2]' ->> 0 = 1 THEN '[3,4]' ->> -1 ELSE 0 END;",
+    "stdout": "2|2|5|4\n"
   },
   {
-    "args": [
-      ":memory:",
-      "SELECT '[10,20,30]' ->> +1, '[10,20,30]' ->> -(1), '[10,20,30]' ->> 2, '[10,20,30]' ->> 3, '[10,20,30]' ->> -4, '[10,20,30]' -> '-1';"
-    ],
-    "input": "",
-    "stdout": "20|30|30|||\n",
-    "stderr": "",
-    "exitCode": 0
+    "name": "JSON result storage types",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT typeof('[1,1.5,true,false,null,\"12\",[],{}]' -> 0), typeof('[1.5]' -> 0), typeof('[true]' -> 0), typeof('[null]' -> 0), '[null]' -> 0, '[\"12\"]' -> 0, '[[]]' -> 0, '[{}]' -> 0;",
+    "stdout": "text|text|text|text|null|\"12\"|[]|{}\n"
   },
   {
-    "args": [
-      ":memory:",
-      "SELECT json_array('[true]' -> 0, '[null]' -> 0, '[\"12\"]' -> 0), json_array('[true]' ->> 0, '[\"12\"]' ->> 0);"
-    ],
-    "input": "",
-    "stdout": "[true,null,\"12\"]|[1,\"12\"]\n",
-    "stderr": "",
-    "exitCode": 0
+    "name": "SQL result storage types",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT typeof('[1]' ->> 0), typeof('[1.5]' ->> 0), typeof('[true]' ->> 0), typeof('[false]' ->> 0), typeof('[null]' ->> 0), typeof('[\"12\"]' ->> 0), typeof('[[]]' ->> 0), '[true]' ->> 0, '[false]' ->> 0, '[\"12\"]' ->> 0;",
+    "stdout": "integer|real|integer|integer|null|text|text|1|0|12\n"
   },
   {
-    "args": [
-      ":memory:",
-      "SELECT json_array(('{\"a\":2}' -> 'a')), json_array('{}' -> 'missing', '{}' ->> 'missing'), json_array('{\"a\":2}' ->> 'a');"
-    ],
-    "input": "",
-    "stdout": "[2]|[null,null]|[2]\n",
-    "stderr": "",
-    "exitCode": 0
+    "name": "JSON constructors",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT json_array('[1]' -> 0, '[true]' -> 0, '[false]' -> 0, '[null]' -> 0, '[\"12\"]' -> 0, '[[]]' -> 0), json_object('v', '{\"a\":[1]}' -> 'a');",
+    "stdout": "[1,true,false,null,\"12\",[]]|{\"v\":[1]}\n"
+  },
+  {
+    "name": "SQL extraction in JSON constructors",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT json_array('{\"a\":1}' ->> 'a', '[true]' ->> 0, '[null]' ->> 0, '[\"12\"]' ->> 0, '[[]]' ->> 0, '[{}]' ->> 0), json_array(('[1]' -> 0));",
+    "stdout": "[1,1,null,\"12\",\"[]\",\"{}\"]|[1]\n"
+  },
+  {
+    "name": "quoted result storage",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT quote('{\"a\":1}' -> 'a'), quote('{\"a\":1}' ->> 'a'), quote('{}' ->> 'a'), quote('[null]' -> 0), json_quote(('[1]' -> 0)), json_quote('[[]]' ->> 0);",
+    "stdout": "'1'|1|NULL|'null'|1|\"[]\"\n"
+  },
+  {
+    "name": "aggregate operands",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(1),(2);",
+    "query": "SELECT json_group_array(n) ->> -1, '[10,20,30]' ->> (count(*) - 1) FROM source;",
+    "stdout": "2|20\n"
+  },
+  {
+    "name": "cast operands",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT '[10,20]' ->> CAST('-1' AS INTEGER), '[10,20]' ->> CAST(0 AS TEXT), '{\"-1\":7}' ->> CAST(-1 AS TEXT);",
+    "stdout": "20||7\n"
+  },
+  {
+    "name": "SQL null operands",
+    "setup": "SELECT 1 WHERE 0;",
+    "query": "SELECT typeof(NULL -> 0), typeof(NULL ->> 0), typeof('[1]' -> NULL), typeof('[1]' ->> NULL), typeof('{}' -> 'missing'), typeof('{}' ->> 'missing');",
+    "stdout": "null|null|null|null|null|null\n"
+  },
+  {
+    "name": "column and expression operands",
+    "setup": "CREATE TABLE source(doc TEXT, idx INTEGER, label TEXT, path TEXT); INSERT INTO source VALUES('[10,20,30]',-2,'0','$[#-1]');",
+    "query": "SELECT doc -> idx, doc ->> idx, doc ->> (idx + 1), doc ->> label, doc ->> path FROM source;",
+    "stdout": "20|20|30||30\n"
+  },
+  {
+    "name": "text column labels",
+    "setup": "CREATE TABLE source(doc TEXT, idx INTEGER, label TEXT); INSERT INTO source VALUES('{\"-1\":\"12\"}',-1,'-1');",
+    "query": "SELECT doc -> label, doc ->> label, doc ->> idx FROM source;",
+    "stdout": "\"12\"|12|\n"
+  },
+  {
+    "name": "persisted update types",
+    "setup": "CREATE TABLE source(doc TEXT,j,s,n,b,missing); INSERT INTO source(doc) VALUES('[\"12\",1.5,true,null]'); UPDATE source SET j=doc -> 0, s=doc ->> 0, n=doc ->> 1, b=doc ->> 2, missing=doc ->> -1;",
+    "query": "SELECT j,s,typeof(j),typeof(s),n,typeof(n),b,typeof(b),missing,typeof(missing) FROM source;",
+    "stdout": "\"12\"|12|text|text|1.5|real|1|integer||null\n"
   }
 ]

@@ -1591,13 +1591,14 @@ export function matchGlob(str: string, pattern: string): boolean {
 }
 
 // --- Date/Time Helpers ---
-function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; hours: number } | null {
+function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; hours: number; subsec: boolean } | null {
   let d: Date;
   let seconds: number | undefined;
   let calendar: [number, number, number] | undefined;
   let floorDays = 0;
   let hours: number | undefined;
   let endOfDay = false;
+  let subsec = false;
   const first = args[0];
   let modStart = 1;
   if (first === undefined || args.some(value => value === null)) {
@@ -1609,11 +1610,11 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
     const num = Number(first);
     const secondArg = typeof args[1] === "string" ? args[1].toLowerCase().trim() : "";
     if (secondArg === "unixepoch") {
-      d = new Date(num * 1000);
+      d = new Date(Math.round(num * 1000));
       modStart = 2;
     } else if (num >= 0 && num < 5373484.5) {
       // Julian day
-      d = new Date((num - 2440587.5) * 86400000);
+      d = new Date(Math.round(num * 86400000) - 210866760000000);
     } else {
       return null;
     }
@@ -1669,7 +1670,11 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
 
   for (let i = modStart; i < args.length; i += 1) {
     const modRaw = String(args[i] ?? "").trim().toLowerCase();
-    if (!modRaw || modRaw === "utc" || modRaw === "localtime" || modRaw === "subsec") {
+    if (modRaw === "subsec" || modRaw === "subsecond") {
+      subsec = true;
+      continue;
+    }
+    if (!modRaw || modRaw === "utc" || modRaw === "localtime") {
       continue;
     }
     if (modRaw === "unixepoch") {
@@ -1754,7 +1759,7 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
     }
     return null;
   }
-  return { date: d, seconds: seconds ?? d.getUTCSeconds() + d.getUTCMilliseconds() / 1000, hours: hours ?? d.getUTCHours() };
+  return { date: d, seconds: seconds ?? d.getUTCSeconds() + d.getUTCMilliseconds() / 1000, hours: hours ?? d.getUTCHours(), subsec };
 }
 
 function pad2(n: number): string {
@@ -9431,11 +9436,11 @@ export class SqliteDatabase {
       }
       case "TIME": {
         const d = parseSqliteDateTime(args.length === 0 ? ["now"] : args);
-        return d ? `${pad2(d.hours)}${formatStrftime(":%M:%S", d)}` : null;
+        return d ? `${pad2(d.hours)}${formatStrftime(":%M:%S", d)}` + (d.subsec ? `.${String(d.date.getUTCMilliseconds()).padStart(3, "0")}` : "") : null;
       }
       case "DATETIME": {
         const d = parseSqliteDateTime(args.length === 0 ? ["now"] : args);
-        return d ? formatStrftime("%Y-%m-%d %H:%M:%S", d) : null;
+        return d ? formatStrftime("%Y-%m-%d %H:%M:%S", d) + (d.subsec ? `.${String(d.date.getUTCMilliseconds()).padStart(3, "0")}` : "") : null;
       }
       case "JULIANDAY": {
         const d = parseSqliteDateTime(args.length === 0 ? ["now"] : args);
@@ -9443,7 +9448,7 @@ export class SqliteDatabase {
       }
       case "UNIXEPOCH": {
         const d = parseSqliteDateTime(args.length === 0 ? ["now"] : args);
-        return d ? Math.floor(d.date.getTime() / 1000) : null;
+        return d ? (d.subsec ? new Number(d.date.getTime() / 1000) : Math.floor(d.date.getTime() / 1000)) : null;
       }
       case "STRFTIME": {
         if (a0 === null) {

@@ -32713,9 +32713,16 @@ fn eval_sql_row_value(
             return Ok(SQL_NULL.to_string());
         }
         let modifiers: Vec<_> = args[base_index + 1..].iter().map(String::as_str).collect();
-        let Some((y, m, d, hh, mm, ss)) = apply_sql_datetime_modifiers(base, &modifiers) else {
+        let Some((y, m, d, hh, mm, ss, millis)) = apply_sql_datetime_modifiers(base, &modifiers)
+        else {
             return Ok(SQL_NULL.to_string());
         };
+        let subsec = modifiers.iter().any(|modifier| {
+            matches!(
+                modifier.trim().to_ascii_lowercase().as_str(),
+                "subsec" | "subsecond"
+            )
+        });
         let days = super::coreutils::days_from_civil(y.into(), m.into(), d.into());
         let epoch = days * 86400 + i64::from(hh * 3600 + mm * 60 + ss);
         return Ok(if upper.starts_with("DATE(") {
@@ -32743,21 +32750,30 @@ fn eval_sql_row_value(
                     .replace("%S", &format!("{ss:02}"))
             )
         } else if upper.starts_with("UNIXEPOCH(") {
-            epoch.to_string()
+            if subsec {
+                format!("{:.3}", epoch as f64 + f64::from(millis) / 1000.0)
+            } else {
+                epoch.to_string()
+            }
         } else if upper.starts_with("JULIANDAY(") {
-            let julian = days as f64 + 2_440_587.5 + f64::from(hh * 3600 + mm * 60 + ss) / 86400.0;
+            let julian = (epoch * 1000 + i64::from(millis)) as f64 / 86_400_000.0 + 2_440_587.5;
             if julian.fract() == 0.0 {
                 format!("{julian:.1}")
             } else {
                 julian.to_string()
             }
         } else {
+            let fraction = if subsec {
+                format!(".{millis:03}")
+            } else {
+                String::new()
+            };
             let date = if upper.starts_with("DATETIME(") {
                 format!("{y:04}-{m:02}-{d:02} ")
             } else {
                 String::new()
             };
-            format!("{SQL_TEXT_PREFIX}{date}{hh:02}:{mm:02}:{ss:02}")
+            format!("{SQL_TEXT_PREFIX}{date}{hh:02}:{mm:02}:{ss:02}{fraction}")
         });
     }
     if upper.starts_with("ROUND(") && s.ends_with(')') {
@@ -33750,10 +33766,13 @@ fn eval_sql_group_expr(
             "HEX",
             "TYPEOF",
             "TIME",
+            "DATETIME",
+            "UNIXEPOCH",
             "DATE",
             "STRFTIME",
             "JULIANDAY",
-        ].contains(&upper[..open].trim())
+        ]
+        .contains(&upper[..open].trim())
         && find_matching_paren(&s[open..]) == Some(s.len() - open - 1)
     {
         let values = split_top_level_comma(&s[open + 1..s.len() - 1])
@@ -34321,7 +34340,7 @@ fn days_in_month(y: i32, m: i32) -> i32 {
 fn apply_sql_datetime_modifiers(
     base: &str,
     modifiers: &[&str],
-) -> Option<(i32, i32, i32, i32, i32, i32)> {
+) -> Option<(i32, i32, i32, i32, i32, i32, i32)> {
     let mut modifiers = modifiers
         .iter()
         .map(|modifier| {
@@ -34335,112 +34354,125 @@ fn apply_sql_datetime_modifiers(
     let interpretation =
         modifiers.next_if(|modifier| modifier == "unixepoch" || modifier == "auto");
     let numeric = base.trim().parse::<f64>().ok();
-    let (mut y, mut m, mut d, mut hh, mut mm, ss) = if interpretation.as_deref()
-        == Some("unixepoch")
-        || (interpretation.as_deref() == Some("auto") && numeric.is_some())
-    {
-        let value = numeric?;
-        // Auto prefers Julian days in SQLite's date range, then Unix seconds.
-        // SQLite rounds to milliseconds from the Julian epoch before formatting.
-        let millis =
-            if interpretation.as_deref() == Some("auto") && (0.0..5_373_484.5).contains(&value) {
-                value * 86_400_000.0
-            } else {
-                value * 1000.0 + 210_866_760_000_000.0
-            };
-        if !(0.0..464_269_060_800_000.0).contains(&millis) {
-            return None;
-        }
-        let seconds = (millis + 0.5) as i64 / 1000 - 210_866_760_000;
-        let (year, month, day) = super::coreutils::civil_from_days(seconds.div_euclid(86400));
-        if year > 9999 {
-            return None;
-        }
-        let time = seconds.rem_euclid(86400);
-        (
-            year as i32,
-            month as i32,
-            day as i32,
-            (time / 3600) as i32,
-            (time / 60 % 60) as i32,
-            (time % 60) as i32,
-        )
-    } else {
-        let norm = if base.as_bytes().get(2) == Some(&b':') {
-            format!("2000-01-01 {base}")
-        } else {
-            base.replace('T', " ")
-        };
-        let mut parts = norm.split_whitespace();
-        let date_part = parts.next()?;
-        let time_part = parts.next().unwrap_or("00:00:00");
-        let mut ymd = date_part.split('-');
-        let y = ymd.next()?.parse::<i32>().ok()?;
-        let m = ymd.next()?.parse::<i32>().ok()?;
-        let d = ymd.next()?.parse::<i32>().ok()?;
-        if ymd.next().is_some()
-            || !(0..=9999).contains(&y)
-            || !(1..=12).contains(&m)
-            || !(1..=31).contains(&d)
-        {
-            return None;
-        }
-        let (time_part, offset) = if let Some(index) = time_part.find(['+', '-']) {
-            let (time, zone) = time_part.split_at(index);
-            let bytes = zone.as_bytes();
-            if bytes.len() != 6
-                || bytes[3] != b':'
-                || !bytes[1..3].iter().all(u8::is_ascii_digit)
-                || !bytes[4..6].iter().all(u8::is_ascii_digit)
+    let (mut y, mut m, mut d, mut hh, mut mm, mut ss, mut millis) =
+        if interpretation.as_deref() == Some("unixepoch") || numeric.is_some() {
+            let value = numeric?;
+            // Auto prefers Julian days in SQLite's date range, then Unix seconds.
+            // SQLite rounds to milliseconds from the Julian epoch before formatting.
+            let millis = if interpretation.as_deref() != Some("unixepoch")
+                && (0.0..5_373_484.5).contains(&value)
             {
+                value * 86_400_000.0
+            } else if interpretation.is_some() {
+                value * 1000.0 + 210_866_760_000_000.0
+            } else {
+                return None;
+            };
+            if !(0.0..464_269_060_800_000.0).contains(&millis) {
                 return None;
             }
-            let hours = zone[1..3].parse::<i32>().ok()?;
-            let minutes = zone[4..6].parse::<i32>().ok()?;
-            if hours > 14 || minutes > 59 {
+            let millis = (millis + 0.5) as i64;
+            let seconds = millis / 1000 - 210_866_760_000;
+            let (year, month, day) = super::coreutils::civil_from_days(seconds.div_euclid(86400));
+            if year > 9999 {
                 return None;
             }
-            let sign = if bytes[0] == b'-' { -1 } else { 1 };
-            (time, sign * (hours * 60 + minutes))
-        } else {
-            (time_part.trim_end_matches(['Z', 'z']), 0)
-        };
-        let mut hms = time_part.split(':');
-        let hh = hms.next()?.parse::<i32>().ok()?;
-        let mm = hms.next()?.parse::<i32>().ok()?;
-        let seconds = hms.next().unwrap_or("0");
-        let ss = seconds.split('.').next()?.parse::<i32>().ok()?;
-        if hms.next().is_some()
-            || !(0..=24).contains(&hh)
-            || !(0..=59).contains(&mm)
-            || !(0..=59).contains(&ss)
-        {
-            return None;
-        }
-        if offset == 0 {
-            (y, m, d, hh, mm, ss)
-        } else {
-            // Normalize to UTC before modifiers can truncate or shift the date.
-            let minutes = hh * 60 + mm - offset;
-            let days = super::coreutils::days_from_civil(y.into(), m.into(), d.into())
-                + i64::from(minutes.div_euclid(1440));
-            let (year, month, day) = super::coreutils::civil_from_days(days);
-            if !(0..=9999).contains(&year) {
-                return None;
-            }
+            let time = seconds.rem_euclid(86400);
             (
                 year as i32,
                 month as i32,
                 day as i32,
-                minutes.rem_euclid(1440) / 60,
-                minutes.rem_euclid(60),
-                ss,
+                (time / 3600) as i32,
+                (time / 60 % 60) as i32,
+                (time % 60) as i32,
+                (millis % 1000) as i32,
             )
-        }
-    };
+        } else {
+            let norm = base.replace('T', " ");
+            let mut parts = norm.split_whitespace();
+            let first = parts.next()?;
+            let (date_part, time_part) = if first.contains(':') {
+                ("2000-01-01", first)
+            } else {
+                (first, parts.next().unwrap_or("00:00:00"))
+            };
+            let mut ymd = date_part.split('-');
+            let y = ymd.next()?.parse::<i32>().ok()?;
+            let m = ymd.next()?.parse::<i32>().ok()?;
+            let d = ymd.next()?.parse::<i32>().ok()?;
+            if ymd.next().is_some()
+                || !(0..=9999).contains(&y)
+                || !(1..=12).contains(&m)
+                || !(1..=31).contains(&d)
+            {
+                return None;
+            }
+            let (time_part, offset) = if let Some(index) = time_part.find(['+', '-']) {
+                let (time, zone) = time_part.split_at(index);
+                let bytes = zone.as_bytes();
+                if bytes.len() != 6
+                    || bytes[3] != b':'
+                    || !bytes[1..3].iter().all(u8::is_ascii_digit)
+                    || !bytes[4..6].iter().all(u8::is_ascii_digit)
+                {
+                    return None;
+                }
+                let hours = zone[1..3].parse::<i32>().ok()?;
+                let minutes = zone[4..6].parse::<i32>().ok()?;
+                if hours > 14 || minutes > 59 {
+                    return None;
+                }
+                let sign = if bytes[0] == b'-' { -1 } else { 1 };
+                (time, sign * (hours * 60 + minutes))
+            } else {
+                (time_part.trim_end_matches(['Z', 'z']), 0)
+            };
+            let mut hms = time_part.split(':');
+            let hh = hms.next()?.parse::<i32>().ok()?;
+            let mm = hms.next()?.parse::<i32>().ok()?;
+            let seconds = hms.next().unwrap_or("0");
+            let seconds = seconds.parse::<f64>().ok()?;
+            if !seconds.is_finite() || !(0.0..60.0).contains(&seconds) {
+                return None;
+            }
+            let ss = seconds as i32;
+            let millis =
+                ((f64::from(ss) + seconds.fract().min(0.999)) * 1000.0 + 0.5) as i32 - ss * 1000;
+            if hms.next().is_some()
+                || !(0..=24).contains(&hh)
+                || !(0..=59).contains(&mm)
+                || !(0..=59).contains(&ss)
+            {
+                return None;
+            }
+            if offset == 0 {
+                (y, m, d, hh, mm, ss, millis)
+            } else {
+                // Normalize to UTC before modifiers can truncate or shift the date.
+                let minutes = hh * 60 + mm - offset;
+                let days = super::coreutils::days_from_civil(y.into(), m.into(), d.into())
+                    + i64::from(minutes.div_euclid(1440));
+                let (year, month, day) = super::coreutils::civil_from_days(days);
+                if !(0..=9999).contains(&year) {
+                    return None;
+                }
+                (
+                    year as i32,
+                    month as i32,
+                    day as i32,
+                    minutes.rem_euclid(1440) / 60,
+                    minutes.rem_euclid(60),
+                    ss,
+                    millis,
+                )
+            }
+        };
 
     let mut floor_days = (d - days_in_month(y, m)).max(0);
     for md in modifiers {
+        if md == "subsec" || md == "subsecond" {
+            continue;
+        }
         if md == "unixepoch" || md == "auto" {
             return None;
         }
@@ -34448,9 +34480,22 @@ fn apply_sql_datetime_modifiers(
             d -= floor_days;
         } else if md == "ceiling" {
             floor_days = 0;
+        } else if md == "start of day" {
+            hh = 0;
+            mm = 0;
+            ss = 0;
+            millis = 0;
         } else if md == "start of month" {
+            hh = 0;
+            mm = 0;
+            ss = 0;
+            millis = 0;
             d = 1;
         } else if md == "start of year" {
+            hh = 0;
+            mm = 0;
+            ss = 0;
+            millis = 0;
             m = 1;
             d = 1;
         } else if let Some(v) = md.strip_prefix("weekday ") {
@@ -34498,6 +34543,19 @@ fn apply_sql_datetime_modifiers(
             floor_days = 0;
             mm += v.trim().parse::<i32>().unwrap_or(0);
         }
+        if let Some(value) = md
+            .strip_suffix(" seconds")
+            .or_else(|| md.strip_suffix(" second"))
+        {
+            let shift = value.trim().parse::<f64>().ok()?;
+            if !shift.is_finite() {
+                return None;
+            }
+            let total = i64::from(ss * 1000 + millis) + (shift * 1000.0).round() as i64;
+            mm += i32::try_from(total.div_euclid(60000)).ok()?;
+            ss = (total.rem_euclid(60000) / 1000) as i32;
+            millis = total.rem_euclid(1000) as i32;
+        }
         while mm >= 60 {
             mm -= 60;
             hh += 1;
@@ -34542,7 +34600,7 @@ fn apply_sql_datetime_modifiers(
         d -= dim;
         m += 1;
     }
-    Some((y, m, d, hh, mm, ss))
+    Some((y, m, d, hh, mm, ss, millis))
 }
 
 fn sql_substr(value: &str, position: &str, length: Option<&str>) -> String {

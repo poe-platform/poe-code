@@ -1,0 +1,343 @@
+[
+  {
+    "name": "2024-01-05 12:34:56.789 subsec",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:56.789','subsec'),time('2024-01-05 12:34:56.789','subsec'),unixepoch('2024-01-05 12:34:56.789','subsec'),typeof(unixepoch('2024-01-05 12:34:56.789','subsec')),printf('%.8f',julianday('2024-01-05 12:34:56.789')),datetime('2024-01-05 12:34:56.789'),unixepoch('2024-01-05 12:34:56.789');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 12:34:56.789|12:34:56.789|1704458096.789|real|2460315.02426839|2024-01-05 12:34:56|1704458096\n",
+    "stderr": ""
+  },
+  {
+    "name": "2024-01-05 12:34:56.789 subsecond",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:56.789','subsecond'),time('2024-01-05 12:34:56.789','subsecond'),unixepoch('2024-01-05 12:34:56.789','subsecond'),typeof(unixepoch('2024-01-05 12:34:56.789','subsecond')),printf('%.8f',julianday('2024-01-05 12:34:56.789')),datetime('2024-01-05 12:34:56.789'),unixepoch('2024-01-05 12:34:56.789');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 12:34:56.789|12:34:56.789|1704458096.789|real|2460315.02426839|2024-01-05 12:34:56|1704458096\n",
+    "stderr": ""
+  },
+  {
+    "name": "2024-01-05 12:34:56.000 subsec",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:56.000','subsec'),time('2024-01-05 12:34:56.000','subsec'),unixepoch('2024-01-05 12:34:56.000','subsec'),typeof(unixepoch('2024-01-05 12:34:56.000','subsec')),printf('%.8f',julianday('2024-01-05 12:34:56.000')),datetime('2024-01-05 12:34:56.000'),unixepoch('2024-01-05 12:34:56.000');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 12:34:56.000|12:34:56.000|1704458096.0|real|2460315.02425926|2024-01-05 12:34:56|1704458096\n",
+    "stderr": ""
+  },
+  {
+    "name": "2024-01-05 12:34:56.000 subsecond",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:56.000','subsecond'),time('2024-01-05 12:34:56.000','subsecond'),unixepoch('2024-01-05 12:34:56.000','subsecond'),typeof(unixepoch('2024-01-05 12:34:56.000','subsecond')),printf('%.8f',julianday('2024-01-05 12:34:56.000')),datetime('2024-01-05 12:34:56.000'),unixepoch('2024-01-05 12:34:56.000');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 12:34:56.000|12:34:56.000|1704458096.0|real|2460315.02425926|2024-01-05 12:34:56|1704458096\n",
+    "stderr": ""
+  },
+  {
+    "name": "2024-01-05 12:34:05.6784 subsec",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:05.6784','subsec'),time('2024-01-05 12:34:05.6784','subsec'),unixepoch('2024-01-05 12:34:05.6784','subsec'),typeof(unixepoch('2024-01-05 12:34:05.6784','subsec')),printf('%.8f',julianday('2024-01-05 12:34:05.6784')),datetime('2024-01-05 12:34:05.6784'),unixepoch('2024-01-05 12:34:05.6784');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 12:34:05.678|12:34:05.678|1704458045.678|real|2460315.02367683|2024-01-05 12:34:05|1704458045\n",
+    "stderr": ""
+  },
+  {
+    "name": "2024-01-05 12:34:05.6784 subsecond",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:05.6784','subsecond'),time('2024-01-05 12:34:05.6784','subsecond'),unixepoch('2024-01-05 12:34:05.6784','subsecond'),typeof(unixepoch('2024-01-05 12:34:05.6784','subsecond')),printf('%.8f',julianday('2024-01-05 12:34:05.6784')),datetime('2024-01-05 12:34:05.6784'),unixepoch('2024-01-05 12:34:05.6784');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 12:34:05.678|12:34:05.678|1704458045.678|real|2460315.02367683|2024-01-05 12:34:05|1704458045\n",
+    "stderr": ""
+  },
+  {
+    "name": "2024-01-05 12:34:05.6785 subsec",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:05.6785','subsec'),time('2024-01-05 12:34:05.6785','subsec'),unixepoch('2024-01-05 12:34:05.6785','subsec'),typeof(unixepoch('2024-01-05 12:34:05.6785','subsec')),printf('%.8f',julianday('2024-01-05 12:34:05.6785')),datetime('2024-01-05 12:34:05.6785'),unixepoch('2024-01-05 12:34:05.6785');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 12:34:05.679|12:34:05.679|1704458045.679|real|2460315.02367684|2024-01-05 12:34:05|1704458045\n",
+    "stderr": ""
+  },
+  {
+    "name": "2024-01-05 12:34:05.6785 subsecond",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:05.6785','subsecond'),time('2024-01-05 12:34:05.6785','subsecond'),unixepoch('2024-01-05 12:34:05.6785','subsecond'),typeof(unixepoch('2024-01-05 12:34:05.6785','subsecond')),printf('%.8f',julianday('2024-01-05 12:34:05.6785')),datetime('2024-01-05 12:34:05.6785'),unixepoch('2024-01-05 12:34:05.6785');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 12:34:05.679|12:34:05.679|1704458045.679|real|2460315.02367684|2024-01-05 12:34:05|1704458045\n",
+    "stderr": ""
+  },
+  {
+    "name": "2024-12-31 23:59:59.9999 subsec",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-12-31 23:59:59.9999','subsec'),time('2024-12-31 23:59:59.9999','subsec'),unixepoch('2024-12-31 23:59:59.9999','subsec'),typeof(unixepoch('2024-12-31 23:59:59.9999','subsec')),printf('%.8f',julianday('2024-12-31 23:59:59.9999')),datetime('2024-12-31 23:59:59.9999'),unixepoch('2024-12-31 23:59:59.9999');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-12-31 23:59:59.999|23:59:59.999|1735689599.999|real|2460676.49999999|2024-12-31 23:59:59|1735689599\n",
+    "stderr": ""
+  },
+  {
+    "name": "2024-12-31 23:59:59.9999 subsecond",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-12-31 23:59:59.9999','subsecond'),time('2024-12-31 23:59:59.9999','subsecond'),unixepoch('2024-12-31 23:59:59.9999','subsecond'),typeof(unixepoch('2024-12-31 23:59:59.9999','subsecond')),printf('%.8f',julianday('2024-12-31 23:59:59.9999')),datetime('2024-12-31 23:59:59.9999'),unixepoch('2024-12-31 23:59:59.9999');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-12-31 23:59:59.999|23:59:59.999|1735689599.999|real|2460676.49999999|2024-12-31 23:59:59|1735689599\n",
+    "stderr": ""
+  },
+  {
+    "name": "1969-12-31 23:59:59.789 subsec",
+    "args": [
+      ":memory:",
+      "SELECT datetime('1969-12-31 23:59:59.789','subsec'),time('1969-12-31 23:59:59.789','subsec'),unixepoch('1969-12-31 23:59:59.789','subsec'),typeof(unixepoch('1969-12-31 23:59:59.789','subsec')),printf('%.8f',julianday('1969-12-31 23:59:59.789')),datetime('1969-12-31 23:59:59.789'),unixepoch('1969-12-31 23:59:59.789');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1969-12-31 23:59:59.789|23:59:59.789|-0.211|real|2440587.49999756|1969-12-31 23:59:59|-1\n",
+    "stderr": ""
+  },
+  {
+    "name": "1969-12-31 23:59:59.789 subsecond",
+    "args": [
+      ":memory:",
+      "SELECT datetime('1969-12-31 23:59:59.789','subsecond'),time('1969-12-31 23:59:59.789','subsecond'),unixepoch('1969-12-31 23:59:59.789','subsecond'),typeof(unixepoch('1969-12-31 23:59:59.789','subsecond')),printf('%.8f',julianday('1969-12-31 23:59:59.789')),datetime('1969-12-31 23:59:59.789'),unixepoch('1969-12-31 23:59:59.789');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1969-12-31 23:59:59.789|23:59:59.789|-0.211|real|2440587.49999756|1969-12-31 23:59:59|-1\n",
+    "stderr": ""
+  },
+  {
+    "name": "2024-01-05 00:00:00.789+02:30 subsec",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 00:00:00.789+02:30','subsec'),time('2024-01-05 00:00:00.789+02:30','subsec'),unixepoch('2024-01-05 00:00:00.789+02:30','subsec'),typeof(unixepoch('2024-01-05 00:00:00.789+02:30','subsec')),printf('%.8f',julianday('2024-01-05 00:00:00.789+02:30')),datetime('2024-01-05 00:00:00.789+02:30'),unixepoch('2024-01-05 00:00:00.789+02:30');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-04 21:30:00.789|21:30:00.789|1704403800.789|real|2460314.39584247|2024-01-04 21:30:00|1704403800\n",
+    "stderr": ""
+  },
+  {
+    "name": "2024-01-05 00:00:00.789+02:30 subsecond",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 00:00:00.789+02:30','subsecond'),time('2024-01-05 00:00:00.789+02:30','subsecond'),unixepoch('2024-01-05 00:00:00.789+02:30','subsecond'),typeof(unixepoch('2024-01-05 00:00:00.789+02:30','subsecond')),printf('%.8f',julianday('2024-01-05 00:00:00.789+02:30')),datetime('2024-01-05 00:00:00.789+02:30'),unixepoch('2024-01-05 00:00:00.789+02:30');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-04 21:30:00.789|21:30:00.789|1704403800.789|real|2460314.39584247|2024-01-04 21:30:00|1704403800\n",
+    "stderr": ""
+  },
+  {
+    "name": "12:34:56.789 subsec",
+    "args": [
+      ":memory:",
+      "SELECT datetime('12:34:56.789','subsec'),time('12:34:56.789','subsec'),unixepoch('12:34:56.789','subsec'),typeof(unixepoch('12:34:56.789','subsec')),printf('%.8f',julianday('12:34:56.789')),datetime('12:34:56.789'),unixepoch('12:34:56.789');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2000-01-01 12:34:56.789|12:34:56.789|946730096.789|real|2451545.02426839|2000-01-01 12:34:56|946730096\n",
+    "stderr": ""
+  },
+  {
+    "name": "12:34:56.789 subsecond",
+    "args": [
+      ":memory:",
+      "SELECT datetime('12:34:56.789','subsecond'),time('12:34:56.789','subsecond'),unixepoch('12:34:56.789','subsecond'),typeof(unixepoch('12:34:56.789','subsecond')),printf('%.8f',julianday('12:34:56.789')),datetime('12:34:56.789'),unixepoch('12:34:56.789');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2000-01-01 12:34:56.789|12:34:56.789|946730096.789|real|2451545.02426839|2000-01-01 12:34:56|946730096\n",
+    "stderr": ""
+  },
+  {
+    "name": "'+0.321 seconds','subsec'",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:56.789','+0.321 seconds','subsec'),unixepoch('2024-01-05 12:34:56.789','+0.321 seconds','subsec');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 12:34:57.110|1704458097.11\n",
+    "stderr": ""
+  },
+  {
+    "name": "'subsec','-1.234 seconds'",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:56.789','subsec','-1.234 seconds'),unixepoch('2024-01-05 12:34:56.789','subsec','-1.234 seconds');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 12:34:55.555|1704458095.555\n",
+    "stderr": ""
+  },
+  {
+    "name": "'start of day','subsec'",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:56.789','start of day','subsec'),unixepoch('2024-01-05 12:34:56.789','start of day','subsec');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 00:00:00.000|1704412800.0\n",
+    "stderr": ""
+  },
+  {
+    "name": "'+1 day','subsec'",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:56.789','+1 day','subsec'),unixepoch('2024-01-05 12:34:56.789','+1 day','subsec');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-06 12:34:56.789|1704544496.789\n",
+    "stderr": ""
+  },
+  {
+    "name": "'start of month','subsec'",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:56.789','start of month','subsec'),unixepoch('2024-01-05 12:34:56.789','start of month','subsec');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-01 00:00:00.000|1704067200.0\n",
+    "stderr": ""
+  },
+  {
+    "name": "'start of year','subsec'",
+    "args": [
+      ":memory:",
+      "SELECT datetime('2024-01-05 12:34:56.789','start of year','subsec'),unixepoch('2024-01-05 12:34:56.789','start of year','subsec');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-01 00:00:00.000|1704067200.0\n",
+    "stderr": ""
+  },
+  {
+    "name": "-0.211",
+    "args": [
+      ":memory:",
+      "SELECT datetime(-0.211,'unixepoch','subsecond'),unixepoch(-0.211,'unixepoch','subsecond'),typeof(unixepoch(-0.211,'unixepoch','subsecond'));"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1969-12-31 23:59:59.789|-0.211|real\n",
+    "stderr": ""
+  },
+  {
+    "name": "0",
+    "args": [
+      ":memory:",
+      "SELECT datetime(0,'unixepoch','subsecond'),unixepoch(0,'unixepoch','subsecond'),typeof(unixepoch(0,'unixepoch','subsecond'));"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1970-01-01 00:00:00.000|0.0|real\n",
+    "stderr": ""
+  },
+  {
+    "name": "1704458096.789",
+    "args": [
+      ":memory:",
+      "SELECT datetime(1704458096.789,'unixepoch','subsecond'),unixepoch(1704458096.789,'unixepoch','subsecond'),typeof(unixepoch(1704458096.789,'unixepoch','subsecond'));"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 12:34:56.789|1704458096.789|real\n",
+    "stderr": ""
+  },
+  {
+    "name": "2460315.024268391",
+    "args": [
+      ":memory:",
+      "SELECT datetime(2460315.024268391,'subsecond'),unixepoch(2460315.024268391,'subsecond'),typeof(unixepoch(2460315.024268391,'subsecond'));"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 12:34:56.789|1704458096.789|real\n",
+    "stderr": ""
+  },
+  {
+    "name": "columns",
+    "args": [
+      ":memory:",
+      "CREATE TABLE times(t TEXT,m TEXT); INSERT INTO times VALUES('2024-01-05 12:34:56.789','subsec'),('1969-12-31 23:59:59.789','subsecond'); SELECT t,datetime(t,m),time(t,m),unixepoch(t,m),typeof(unixepoch(t,m)),printf('%.8f',julianday(t,m)) FROM times ORDER BY t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1969-12-31 23:59:59.789|1969-12-31 23:59:59.789|23:59:59.789|-0.211|real|2440587.49999756\n2024-01-05 12:34:56.789|2024-01-05 12:34:56.789|12:34:56.789|1704458096.789|real|2460315.02426839\n",
+    "stderr": ""
+  },
+  {
+    "name": "columns GROUP BY t,m",
+    "args": [
+      ":memory:",
+      "CREATE TABLE times(t TEXT,m TEXT); INSERT INTO times VALUES('2024-01-05 12:34:56.789','subsec'),('1969-12-31 23:59:59.789','subsecond'); SELECT t,datetime(t,m),time(t,m),unixepoch(t,m),typeof(unixepoch(t,m)),printf('%.8f',julianday(t,m)) FROM times GROUP BY t,m ORDER BY t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1969-12-31 23:59:59.789|1969-12-31 23:59:59.789|23:59:59.789|-0.211|real|2440587.49999756\n2024-01-05 12:34:56.789|2024-01-05 12:34:56.789|12:34:56.789|1704458096.789|real|2460315.02426839\n",
+    "stderr": ""
+  },
+  {
+    "name": "grouped aggregate dates",
+    "args": [
+      ":memory:",
+      "CREATE TABLE times(t TEXT,m TEXT); INSERT INTO times VALUES('2024-01-05 12:34:56.789','subsec'),('2024-01-05 12:34:57.123','subsec'); SELECT datetime(max(t),m),time(max(t),m),unixepoch(max(t),m),typeof(unixepoch(max(t),m)),printf('%.8f',julianday(max(t),m)) FROM times GROUP BY m;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2024-01-05 12:34:57.123|12:34:57.123|1704458097.123|real|2460315.02427226\n",
+    "stderr": ""
+  },
+  {
+    "name": "24-hour clock subsec",
+    "args": [
+      ":memory:",
+      "SELECT time('2024-01-05 24:34:56.789','subsec');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "24:34:56.789\n",
+    "stderr": ""
+  },
+  {
+    "name": "24-hour clock subsecond",
+    "args": [
+      ":memory:",
+      "SELECT time('2024-01-05 24:34:56.789','subsecond');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "24:34:56.789\n",
+    "stderr": ""
+  }
+]

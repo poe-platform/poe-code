@@ -6,14 +6,14 @@ import { createStoredZipArchive, runSofficeCli } from "./index.js";
 
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 
-async function convert(paint: string, hatch = "", common = false) {
-  const style = `<style:style style:name="canvas" style:family="chart"><style:graphic-properties ${paint}/></style:style>`;
+async function convert(paint: string, hatch = "", common = false, legendPaint = "") {
+  const style = `<style:style style:name="canvas" style:family="chart"><style:graphic-properties ${paint}/></style:style><style:style style:name="legend" style:family="chart"><style:graphic-properties ${legendPaint}/></style:style>`;
   const xml = {
     mimetype: "application/vnd.oasis.opendocument.spreadsheet",
     "styles.xml": `<office:document-styles ${namespaces}><office:automatic-styles><style:page-layout style:name="page"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="0.5in"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="page"/></office:master-styles></office:document-styles>`,
     "content.xml": `<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="sheet" style:family="table" style:master-page-name="Default"/></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Data" table:style-name="sheet"><table:shapes><draw:frame svg:x="0pt" svg:y="680pt" svg:width="120pt" svg:height="80pt"><draw:object xlink:href="./Object 1"/></draw:frame></table:shapes><table:table-row><table:table-cell office:value-type="float" office:value="1"/></table:table-row><table:table-row><table:table-cell office:value-type="float" office:value="3"/></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`,
     "Object 1/styles.xml": `<office:document-styles ${namespaces}><office:styles>${common ? style : ""}${hatch}</office:styles></office:document-styles>`,
-    "Object 1/content.xml": `<office:document-content ${namespaces}><office:automatic-styles>${common ? "" : style}</office:automatic-styles><office:body><office:chart><chart:chart chart:class="chart:circle" chart:style-name="canvas"><chart:plot-area svg:x="30pt" svg:y="20pt" svg:width="40pt" svg:height="40pt"><chart:series chart:values-cell-range-address="Data.A1:Data.A2"/></chart:plot-area><chart:legend svg:x="90pt" svg:y="50pt"/></chart:chart></office:chart></office:body></office:document-content>`
+    "Object 1/content.xml": `<office:document-content ${namespaces}><office:automatic-styles>${common ? "" : style}</office:automatic-styles><office:body><office:chart><chart:chart chart:class="chart:circle" chart:style-name="canvas"><chart:plot-area svg:x="30pt" svg:y="20pt" svg:width="40pt" svg:height="40pt"><chart:series chart:values-cell-range-address="Data.A1:Data.A2"/></chart:plot-area><chart:legend chart:style-name="legend" svg:x="90pt" svg:y="50pt"/></chart:chart></office:chart></office:body></office:document-content>`
   };
   const files = new Map([["/chart.ods", createStoredZipArchive(Object.fromEntries(Object.entries(xml).map(([path, value]) => [path, new TextEncoder().encode(value)])))]]);
   const result = await runSofficeCli(["--convert-to", "pdf", "/chart.ods"], files);
@@ -67,4 +67,27 @@ for (const hatch of ['', '<draw:hatch draw:name="lines" draw:style="single" draw
   const { result, bytes } = await convert('draw:fill="hatch" draw:fill-hatch-name="lines"', hatch);
   assert.notEqual(result.exitCode, 0);
   assert.equal(bytes, undefined);
+});
+
+for (const common of [false, true]) for (const background of ["solid", "hatch"]) it(`paints the ${common ? "common" : "automatic"} legend fill above the ${background} canvas on page two`, async () => {
+  const { result, bytes } = await convert(`draw:fill="${background}" draw:fill-color="#ff00ff" draw:fill-hatch-name="lines"`,
+    '<draw:hatch draw:name="lines" draw:style="single" draw:color="#000000" draw:distance="0.102cm" draw:rotation="450"/>',
+    common, 'draw:fill="solid" draw:fill-color="#ffffff"');
+  assert.equal(result.exitCode, 0, result.stderr);
+  const pdf = PdfDocument.load(bytes!);
+  assert.equal(pdf.pageCount, 2);
+  const page = pdf.getPage(1), image = page.evaluateDisplayList().images[0]!;
+  const raster = decodePngImage(pdf.renderPageToPng(1, { scale: 2 }));
+  // Sample the panel's left padding on the rendered second page, accounting
+  // for the spreadsheet's cell inset and the chart's position across the break.
+  const left = Math.round((image.matrix[4] + 88) * 2);
+  const top = Math.round((page.getSize().height - image.matrix[5] - 80 + 52) * 2);
+  for (let y = top; y < top + 6; y++) for (let x = left; x < left + 2; x++) {
+    const offset = (y * raster.width + x) * 4;
+    assert.deepEqual([...raster.data.slice(offset, offset + 4)], [255, 255, 255, 255], "white panel behind legend entries");
+  }
+  const pixel = (x: number, y: number) => [...image.decodedRgba!.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 3)];
+  assert.deepEqual(pixel(184, 102), [0, 69, 134], "first legend swatch remains visible");
+  assert.deepEqual(pixel(184, 126), [255, 66, 14], "last legend swatch remains visible");
+  if (background === "solid") assert.deepEqual(pixel(172, 110), [255, 0, 255], "canvas outside the panel retains its fill");
 });

@@ -353,11 +353,23 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     }
     if (legend) {
       const a = attributes(legend), left = odf ? length(a.x, width - 40) : 12, top = odf ? length(a.y, 20) : height - colors.length * 12 - 8;
+      const legendLabels = colors.map((_, index) => labels[index] || String(index + 1));
+      if (odf && colors.length) {
+        const paint = attributes(child(styles.get(a["style-name"]), "graphic-properties"));
+        if (paint.fill !== undefined) {
+          if (!["none", "solid", "gradient", "hatch"].includes(paint.fill)) throw new Error("Unsupported Calc legend fill");
+          let labelWidth = 0;
+          for (const label of legendLabels) { tick(); labelWidth = Math.max(labelWidth, measureStandard14TextWidth(label, "Helvetica", 8)); }
+          // Include the swatches, text, and 3pt of padding around all entries.
+          drawFill(left - 3, height - top - (colors.length - 1) * 12 - 8, labelWidth + 15, colors.length * 12,
+            paint, rgb(paint["fill-color"] ?? "#ffffff"));
+        }
+      }
       for (const [index, color] of colors.entries()) {
         const row = height - top - index * 12;
         if (bar) drawFill(left, row - 5, 6, 6, paints[index] ?? {}, color);
         else page.drawRect({ x: left, y: row - 5, width: 6, height: 6, fill: color });
-        page.drawText(labels[index] || String(index + 1), { x: left + 9, y: row - 5, size: 8 });
+        page.drawText(legendLabels[index]!, { x: left + 9, y: row - 5, size: 8 });
       }
     }
     context.signal.throwIfAborted();

@@ -21,7 +21,7 @@ pub(super) struct Key {
     pub style: Option<Rc<Style>>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(super) struct Style {
     pub quote: Cell<Option<Quote>>,
     pub tagged: Cell<bool>,
@@ -44,6 +44,45 @@ pub(super) struct Style {
 }
 
 impl Style {
+    pub fn with_name(
+        source: Option<&Self>,
+        value: &JVal,
+        name: &str,
+    ) -> Result<Self, super::JqFault> {
+        if ![
+            "", "single", "double", "literal", "folded", "flow", "tagged",
+        ]
+        .contains(&name)
+        {
+            return Err(format!("unknown style {name}").into());
+        }
+        let style = source.cloned().unwrap_or(Self {
+            bytes: size_of::<Self>(),
+            ..Self::default()
+        });
+        style.tagged.set(name == "tagged");
+        style.quote.set(match name {
+            "single" => Some(Quote::Single),
+            "double" => Some(Quote::Double),
+            _ => None,
+        });
+        style.block.set(match name {
+            "literal" => Some('|'),
+            "folded" => Some('>'),
+            _ => None,
+        });
+        style.flow.set(name == "flow");
+        style
+            .string_tagged
+            .set(name == "tagged" && matches!(value, JVal::Str(_)));
+        if let Some(float) = &style.float {
+            float.tagged.set(name == "tagged");
+        }
+        if let Some(null) = &style.null {
+            null.tagged.set(name == "tagged");
+        }
+        Ok(style)
+    }
     pub fn name(&self) -> &'static str {
         if self.alias.is_some() {
             return "";

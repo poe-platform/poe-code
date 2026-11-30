@@ -2360,6 +2360,34 @@ fn evaluate(
     if let Some(jq_parser::Binary::Pair(left, op, right)) = jq_parser::binary(expression, true)
         && matches!(op, "=" | "|=" | "+=" | "-=" | "*=" | "%=")
     {
+        if let Some(selector) = left.trim().strip_suffix(" style") {
+            for input in inputs {
+                let (targets, _) =
+                    collect(selector.trim(), std::slice::from_ref(input), vars, bindings)?;
+                for target in targets {
+                    let (values, _) = collect(
+                        right,
+                        std::slice::from_ref(if op == "|=" { &target } else { input }),
+                        vars,
+                        bindings,
+                    )?;
+                    for value in values {
+                        let name = value.value.to_raw_string(true, false);
+                        let mut updated = target.current();
+                        updated.style = Some(Rc::new(super::yq_style::Style::with_name(
+                            updated.style.as_deref(),
+                            &updated.value,
+                            &name,
+                        )?));
+                        updated.commit(vars)?;
+                    }
+                }
+                if emit(input.current())?.is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
+            }
+            return Ok(ControlFlow::Continue(MatchingList::Fresh));
+        }
         for input in inputs {
             let yq = vars.yq.unwrap();
             yq.next
@@ -3306,6 +3334,7 @@ fn evaluate(
                         .typed
                         .as_ref()
                         .map(|(tag, _)| *tag)
+                        .or(style.custom_tagged.as_deref())
                         .or_else(|| style.float.as_ref().map(|_| "!!float"))
                 })
         {

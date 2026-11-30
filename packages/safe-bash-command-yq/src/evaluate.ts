@@ -949,10 +949,11 @@ export class Evaluator {
                 if (yaml.isScalar(target.node) && text === "!!str") target.node.value = scalarText(target.node, yaml);
               } else {
                 if (!["", "single", "double", "literal", "folded", "flow", "tagged"].includes(text)) throw new MikeError(`unknown style ${text}`);
-                if (target.node.tag === "tag:yaml.org,2002:float" || target.node.tag === "tag:yaml.org,2002:null" || target.node.tag === "tag:yaml.org,2002:str") {
-                  if (text === "tagged") this.work.implicitTags.delete(target.node);
-                  else this.work.implicitTags.add(target.node);
-                }
+                if (text === "tagged") {
+                  const tag = nodeTag(target.node, yaml);
+                  target.node.tag ??= tag.startsWith("!!") ? `tag:yaml.org,2002:${tag.slice(2)}` : tag;
+                  this.work.implicitTags.delete(target.node);
+                } else this.work.implicitTags.add(target.node);
                 if (yaml.isScalar(target.node)) target.node.type = text === "single" ? "QUOTE_SINGLE" : text === "double" ? "QUOTE_DOUBLE" : text === "literal" ? "BLOCK_LITERAL" : text === "folded" ? "BLOCK_FOLDED" : "PLAIN";
                 else if (yaml.isCollection(target.node)) target.node.flow = text === "flow";
               }

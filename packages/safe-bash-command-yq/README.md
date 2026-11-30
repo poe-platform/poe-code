@@ -63,6 +63,9 @@ Bare empty string values retain `!!str` in block output and use `!!str ''` in fl
 `-P` appends a recursive style assignment to the expression, so
 `-P '.a, .b'` clears styles on `.b`; use `-P '(.a, .b)'` to clear both.
 Repeated selections of the same node share the style change.
+`style` reports `tagged` for plain explicit tags and `<unknown>` for tags combined
+with quotes or block styles. Assigning a style replaces those presentation flags
+without changing the value's `tag`, including custom tags.
 The profile also supports maps with quoted keys (`{"name": .name, "count": 5}`).
 Use optional traversal such as `.a?`, `.a.b.c?`, or `.["a"]?` to skip incompatible
 values. Missing map keys still produce `null`; optional iteration uses `.[]?`.

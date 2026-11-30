@@ -9785,7 +9785,9 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 throw new Error("must specify image size");
             }
             const netpbm = ["pnm", "ppm", "pgm", "pbm", "pam"];
-            if (requestedCoder !== metadata.format && !(netpbm.includes(requestedCoder) && netpbm.includes(metadata.format))) {
+            const heif = ["heic", "heif", "avif"];
+            if (requestedCoder !== metadata.format && !(netpbm.includes(requestedCoder) && netpbm.includes(metadata.format))
+                && !(heif.includes(requestedCoder) && heif.includes(metadata.format))) {
                 throw new Error(`improper image header for ${requestedCoder.toUpperCase()} input`);
             }
         };
@@ -9793,7 +9795,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         const rawCoder = (["rgb", "rgba", "rgbo", "bgr", "bgra", "bgro", "gray", "graya", "cmyk", "cmyka", "ycbcr", "ycbcra"] as const)
             .find(rawCoder => inPath.toLowerCase().startsWith(`${rawCoder}:`) || (!inPath.includes(":") && baseInPath.toLowerCase().endsWith(`.${rawCoder}`)));
         if (!requestedCoder && rawCoder && colon > 0) baseInPath = baseInPath.slice(colon + 1);
-        const readerPath = requestedCoder === "apng" ? parsed.baseToken : baseInPath;
+        const readerPath = requestedCoder && ["apng", "heic", "heif", "avif"].includes(requestedCoder) ? parsed.baseToken : baseInPath;
         const inlineInput = baseInPath.toLowerCase().startsWith("xc:") || baseInPath.toLowerCase().startsWith("canvas:");
         if (target.sceneCount === undefined && (!bracketMatch || !rawCoder && !inlineInput)) {
             try {
@@ -9894,7 +9896,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             const inputOptions = { coalesce: false, ...(pageIdx !== undefined && !rawInput ? { page: pageIdx } : {}) };
             if(inspected&&"error" in inspected)throw inspected.error;
             const size = inlineInput ? 0 : inspected?.size??byteLength!;
-            let meta: ImageMetadata = inlineImage??inspected?.metadata??identifyDisplayMetadata(readImageMetadata(bytes!, inputOptions));
+            let meta: ImageMetadata = inlineImage??inspected?.metadata??identifyDisplayMetadata(readImageMetadata(bytes!, inputOptions), requestedCoder, bytes);
             if (!inspected && pageIdx && ["pbm", "pgm", "ppm", "pam"].includes(meta.format))
                 meta = { ...meta, format: readImageMetadata(bytes!, { page: 0 }).format };
             if (inlineGeom !== undefined && (!inspected || inspected.bytes)) {

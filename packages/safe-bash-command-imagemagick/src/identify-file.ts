@@ -37,10 +37,13 @@ class ReadFailure extends Error {
     constructor(readonly reason: unknown) { super("Image read failed"); }
 }
 /** Native identify exposes source palettes and normalized HEIF orientation. */
-export function identifyDisplayMetadata(metadata: ImageMetadata): ImageMetadata {
+export function identifyDisplayMetadata(metadata: ImageMetadata, coder?: string, header?: Uint8Array): ImageMetadata {
     if (metadata.format === "tiff" && metadata.properties?.["tiff:photometric"] === "palette")
         return { ...metadata, isPalette: true, paletteSize: 2 ** (metadata.bitsPerSample ?? 8) };
     if (!["heic", "heif", "avif"].includes(metadata.format)) return jpegPalette(metadata);
+    // Native HEIF keeps the selected coder for compact mif3 containers.
+    if ((coder === "heic" || coder === "heif" || coder === "avif") && header
+        && String.fromCharCode(...header.subarray(4, 12)) === "ftypmif3") metadata = { ...metadata, format: coder };
     const swap = metadata.orientation !== undefined && metadata.orientation >= 5 && metadata.orientation <= 8;
     return { ...metadata, width: swap ? metadata.height : metadata.width, height: swap ? metadata.width : metadata.height, orientation: 1 };
 }
@@ -49,7 +52,8 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
     return withImageInputs(input, stdinBytes, signal, async (load) => {
         const read: IdentifyFileReader = async (path, page, verbose, custom, hullPrecision, momentsPrecision, statisticsPrecision, rawInput, transform, describe) => {
             const apng = path.toLowerCase().startsWith("apng:");
-            if (apng) path = path.slice(5);
+            const heifCoder = (["heic", "heif", "avif"] as const).find(coder => path.toLowerCase().startsWith(`${coder}:`));
+            if (apng || heifCoder) path = path.slice(5);
             const storage = new PagedStorage({ fs, cwd: cwd, env: {}, signal });
             let failed = true;
             try {
@@ -86,7 +90,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     metadata = apngImage;
                                 } else try {
                                     const { storedDelay: ignoredDelay, ...result } = await readImageMetadataFromSource(checked, signal, options, storage);
-                                    metadata = identifyDisplayMetadata(result);
+                                    metadata = identifyDisplayMetadata(result, heifCoder, heifCoder ? await checked.read(0, Math.min(16, size), io) : undefined);
                                     if (page && ["pbm", "pgm", "ppm", "pam"].includes(metadata.format))
                                         metadata = { ...metadata, format: (await readImageMetadataFromSource(checked, signal, { page: 0 }, storage)).format };
                                 }
@@ -124,7 +128,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                             signal.throwIfAborted();
                             bytes.set(await checked.read(position, Math.min(16384, source.size - position), io), position);
                         }
-                        const metadata = identifyDisplayMetadata(readImageMetadata(bytes, options));
+                        const metadata = identifyDisplayMetadata(readImageMetadata(bytes, options), heifCoder, bytes);
                         return { metadata: dates ? { ...metadata, properties: { ...dates, ...metadata.properties } } : metadata, size, bytes };
                     }
                     catch (error) {

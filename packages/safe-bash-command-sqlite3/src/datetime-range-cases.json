@@ -1,0 +1,347 @@
+[
+  {
+    "name": "+120000 months",
+    "input": "SELECT datetime('2024-01-05 12:34:56','+120000 months'),date('2024-01-05 12:34:56','+120000 months'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+120000 months'),unixepoch('2024-01-05 12:34:56','+120000 months'),time('2024-01-05 12:34:56','+120000 months'),typeof(julianday('2024-01-05 12:34:56','+120000 months')), typeof(datetime('2024-01-05 12:34:56','+120000 months')),typeof(date('2024-01-05 12:34:56','+120000 months')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+120000 months')),typeof(unixepoch('2024-01-05 12:34:56','+120000 months')),typeof(time('2024-01-05 12:34:56','+120000 months'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "inverse +120000 months",
+    "input": "SELECT datetime('2024-01-05 12:34:56','+120000 months','-120000 months'),date('2024-01-05 12:34:56','+120000 months','-120000 months'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+120000 months','-120000 months'),unixepoch('2024-01-05 12:34:56','+120000 months','-120000 months'),time('2024-01-05 12:34:56','+120000 months','-120000 months'),typeof(julianday('2024-01-05 12:34:56','+120000 months','-120000 months')), typeof(datetime('2024-01-05 12:34:56','+120000 months','-120000 months')),typeof(date('2024-01-05 12:34:56','+120000 months','-120000 months')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+120000 months','-120000 months')),typeof(unixepoch('2024-01-05 12:34:56','+120000 months','-120000 months')),typeof(time('2024-01-05 12:34:56','+120000 months','-120000 months'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "-120000 months",
+    "input": "SELECT datetime('2024-01-05 12:34:56','-120000 months'),date('2024-01-05 12:34:56','-120000 months'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-120000 months'),unixepoch('2024-01-05 12:34:56','-120000 months'),time('2024-01-05 12:34:56','-120000 months'),typeof(julianday('2024-01-05 12:34:56','-120000 months')), typeof(datetime('2024-01-05 12:34:56','-120000 months')),typeof(date('2024-01-05 12:34:56','-120000 months')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-120000 months')),typeof(unixepoch('2024-01-05 12:34:56','-120000 months')),typeof(time('2024-01-05 12:34:56','-120000 months'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "inverse -120000 months",
+    "input": "SELECT datetime('2024-01-05 12:34:56','-120000 months','+120000 months'),date('2024-01-05 12:34:56','-120000 months','+120000 months'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-120000 months','+120000 months'),unixepoch('2024-01-05 12:34:56','-120000 months','+120000 months'),time('2024-01-05 12:34:56','-120000 months','+120000 months'),typeof(julianday('2024-01-05 12:34:56','-120000 months','+120000 months')), typeof(datetime('2024-01-05 12:34:56','-120000 months','+120000 months')),typeof(date('2024-01-05 12:34:56','-120000 months','+120000 months')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-120000 months','+120000 months')),typeof(unixepoch('2024-01-05 12:34:56','-120000 months','+120000 months')),typeof(time('2024-01-05 12:34:56','-120000 months','+120000 months'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "+10000 years",
+    "input": "SELECT datetime('2024-01-05 12:34:56','+10000 years'),date('2024-01-05 12:34:56','+10000 years'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+10000 years'),unixepoch('2024-01-05 12:34:56','+10000 years'),time('2024-01-05 12:34:56','+10000 years'),typeof(julianday('2024-01-05 12:34:56','+10000 years')), typeof(datetime('2024-01-05 12:34:56','+10000 years')),typeof(date('2024-01-05 12:34:56','+10000 years')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+10000 years')),typeof(unixepoch('2024-01-05 12:34:56','+10000 years')),typeof(time('2024-01-05 12:34:56','+10000 years'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "inverse +10000 years",
+    "input": "SELECT datetime('2024-01-05 12:34:56','+10000 years','-10000 years'),date('2024-01-05 12:34:56','+10000 years','-10000 years'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+10000 years','-10000 years'),unixepoch('2024-01-05 12:34:56','+10000 years','-10000 years'),time('2024-01-05 12:34:56','+10000 years','-10000 years'),typeof(julianday('2024-01-05 12:34:56','+10000 years','-10000 years')), typeof(datetime('2024-01-05 12:34:56','+10000 years','-10000 years')),typeof(date('2024-01-05 12:34:56','+10000 years','-10000 years')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+10000 years','-10000 years')),typeof(unixepoch('2024-01-05 12:34:56','+10000 years','-10000 years')),typeof(time('2024-01-05 12:34:56','+10000 years','-10000 years'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "-10000 years",
+    "input": "SELECT datetime('2024-01-05 12:34:56','-10000 years'),date('2024-01-05 12:34:56','-10000 years'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-10000 years'),unixepoch('2024-01-05 12:34:56','-10000 years'),time('2024-01-05 12:34:56','-10000 years'),typeof(julianday('2024-01-05 12:34:56','-10000 years')), typeof(datetime('2024-01-05 12:34:56','-10000 years')),typeof(date('2024-01-05 12:34:56','-10000 years')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-10000 years')),typeof(unixepoch('2024-01-05 12:34:56','-10000 years')),typeof(time('2024-01-05 12:34:56','-10000 years'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "inverse -10000 years",
+    "input": "SELECT datetime('2024-01-05 12:34:56','-10000 years','+10000 years'),date('2024-01-05 12:34:56','-10000 years','+10000 years'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-10000 years','+10000 years'),unixepoch('2024-01-05 12:34:56','-10000 years','+10000 years'),time('2024-01-05 12:34:56','-10000 years','+10000 years'),typeof(julianday('2024-01-05 12:34:56','-10000 years','+10000 years')), typeof(datetime('2024-01-05 12:34:56','-10000 years','+10000 years')),typeof(date('2024-01-05 12:34:56','-10000 years','+10000 years')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-10000 years','+10000 years')),typeof(unixepoch('2024-01-05 12:34:56','-10000 years','+10000 years')),typeof(time('2024-01-05 12:34:56','-10000 years','+10000 years'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "+3652500 days",
+    "input": "SELECT datetime('2024-01-05 12:34:56','+3652500 days'),date('2024-01-05 12:34:56','+3652500 days'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+3652500 days'),unixepoch('2024-01-05 12:34:56','+3652500 days'),time('2024-01-05 12:34:56','+3652500 days'),typeof(julianday('2024-01-05 12:34:56','+3652500 days')), typeof(datetime('2024-01-05 12:34:56','+3652500 days')),typeof(date('2024-01-05 12:34:56','+3652500 days')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+3652500 days')),typeof(unixepoch('2024-01-05 12:34:56','+3652500 days')),typeof(time('2024-01-05 12:34:56','+3652500 days'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "inverse +3652500 days",
+    "input": "SELECT datetime('2024-01-05 12:34:56','+3652500 days','-3652500 days'),date('2024-01-05 12:34:56','+3652500 days','-3652500 days'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+3652500 days','-3652500 days'),unixepoch('2024-01-05 12:34:56','+3652500 days','-3652500 days'),time('2024-01-05 12:34:56','+3652500 days','-3652500 days'),typeof(julianday('2024-01-05 12:34:56','+3652500 days','-3652500 days')), typeof(datetime('2024-01-05 12:34:56','+3652500 days','-3652500 days')),typeof(date('2024-01-05 12:34:56','+3652500 days','-3652500 days')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+3652500 days','-3652500 days')),typeof(unixepoch('2024-01-05 12:34:56','+3652500 days','-3652500 days')),typeof(time('2024-01-05 12:34:56','+3652500 days','-3652500 days'));\n",
+    "stdout": "2024-01-05 12:34:56|2024-01-05|2024-01-05 12:34:56|1704458096|12:34:56|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "-3652500 days",
+    "input": "SELECT datetime('2024-01-05 12:34:56','-3652500 days'),date('2024-01-05 12:34:56','-3652500 days'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-3652500 days'),unixepoch('2024-01-05 12:34:56','-3652500 days'),time('2024-01-05 12:34:56','-3652500 days'),typeof(julianday('2024-01-05 12:34:56','-3652500 days')), typeof(datetime('2024-01-05 12:34:56','-3652500 days')),typeof(date('2024-01-05 12:34:56','-3652500 days')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-3652500 days')),typeof(unixepoch('2024-01-05 12:34:56','-3652500 days')),typeof(time('2024-01-05 12:34:56','-3652500 days'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "inverse -3652500 days",
+    "input": "SELECT datetime('2024-01-05 12:34:56','-3652500 days','+3652500 days'),date('2024-01-05 12:34:56','-3652500 days','+3652500 days'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-3652500 days','+3652500 days'),unixepoch('2024-01-05 12:34:56','-3652500 days','+3652500 days'),time('2024-01-05 12:34:56','-3652500 days','+3652500 days'),typeof(julianday('2024-01-05 12:34:56','-3652500 days','+3652500 days')), typeof(datetime('2024-01-05 12:34:56','-3652500 days','+3652500 days')),typeof(date('2024-01-05 12:34:56','-3652500 days','+3652500 days')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-3652500 days','+3652500 days')),typeof(unixepoch('2024-01-05 12:34:56','-3652500 days','+3652500 days')),typeof(time('2024-01-05 12:34:56','-3652500 days','+3652500 days'));\n",
+    "stdout": "2024-01-05 12:34:56|2024-01-05|2024-01-05 12:34:56|1704458096|12:34:56|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "0000-01-01 -1 day",
+    "input": "SELECT datetime('0000-01-01','-1 day'),date('0000-01-01','-1 day'),strftime('%Y-%m-%d %H:%M:%S','0000-01-01','-1 day'),unixepoch('0000-01-01','-1 day'),time('0000-01-01','-1 day'),typeof(julianday('0000-01-01','-1 day')), typeof(datetime('0000-01-01','-1 day')),typeof(date('0000-01-01','-1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S','0000-01-01','-1 day')),typeof(unixepoch('0000-01-01','-1 day')),typeof(time('0000-01-01','-1 day'));\n",
+    "stdout": "-0001-12-31 00:00:00|-0001-12-31|-001-12-31 00:00:00|-62167305600|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "0000-01-01 +1 day",
+    "input": "SELECT datetime('0000-01-01','+1 day'),date('0000-01-01','+1 day'),strftime('%Y-%m-%d %H:%M:%S','0000-01-01','+1 day'),unixepoch('0000-01-01','+1 day'),time('0000-01-01','+1 day'),typeof(julianday('0000-01-01','+1 day')), typeof(datetime('0000-01-01','+1 day')),typeof(date('0000-01-01','+1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S','0000-01-01','+1 day')),typeof(unixepoch('0000-01-01','+1 day')),typeof(time('0000-01-01','+1 day'));\n",
+    "stdout": "0000-01-02 00:00:00|0000-01-02|0000-01-02 00:00:00|-62167132800|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "0000-01-01 -1 month",
+    "input": "SELECT datetime('0000-01-01','-1 month'),date('0000-01-01','-1 month'),strftime('%Y-%m-%d %H:%M:%S','0000-01-01','-1 month'),unixepoch('0000-01-01','-1 month'),time('0000-01-01','-1 month'),typeof(julianday('0000-01-01','-1 month')), typeof(datetime('0000-01-01','-1 month')),typeof(date('0000-01-01','-1 month')),typeof(strftime('%Y-%m-%d %H:%M:%S','0000-01-01','-1 month')),typeof(unixepoch('0000-01-01','-1 month')),typeof(time('0000-01-01','-1 month'));\n",
+    "stdout": "-0001-12-01 00:00:00|-0001-12-01|-001-12-01 00:00:00|-62169897600|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "0000-01-01 +1 month",
+    "input": "SELECT datetime('0000-01-01','+1 month'),date('0000-01-01','+1 month'),strftime('%Y-%m-%d %H:%M:%S','0000-01-01','+1 month'),unixepoch('0000-01-01','+1 month'),time('0000-01-01','+1 month'),typeof(julianday('0000-01-01','+1 month')), typeof(datetime('0000-01-01','+1 month')),typeof(date('0000-01-01','+1 month')),typeof(strftime('%Y-%m-%d %H:%M:%S','0000-01-01','+1 month')),typeof(unixepoch('0000-01-01','+1 month')),typeof(time('0000-01-01','+1 month'));\n",
+    "stdout": "0000-02-01 00:00:00|0000-02-01|0000-02-01 00:00:00|-62164540800|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "0000-01-01 -1 year",
+    "input": "SELECT datetime('0000-01-01','-1 year'),date('0000-01-01','-1 year'),strftime('%Y-%m-%d %H:%M:%S','0000-01-01','-1 year'),unixepoch('0000-01-01','-1 year'),time('0000-01-01','-1 year'),typeof(julianday('0000-01-01','-1 year')), typeof(datetime('0000-01-01','-1 year')),typeof(date('0000-01-01','-1 year')),typeof(strftime('%Y-%m-%d %H:%M:%S','0000-01-01','-1 year')),typeof(unixepoch('0000-01-01','-1 year')),typeof(time('0000-01-01','-1 year'));\n",
+    "stdout": "-0001-01-01 00:00:00|-0001-01-01|-001-01-01 00:00:00|-62198755200|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "0000-01-01 +1 year",
+    "input": "SELECT datetime('0000-01-01','+1 year'),date('0000-01-01','+1 year'),strftime('%Y-%m-%d %H:%M:%S','0000-01-01','+1 year'),unixepoch('0000-01-01','+1 year'),time('0000-01-01','+1 year'),typeof(julianday('0000-01-01','+1 year')), typeof(datetime('0000-01-01','+1 year')),typeof(date('0000-01-01','+1 year')),typeof(strftime('%Y-%m-%d %H:%M:%S','0000-01-01','+1 year')),typeof(unixepoch('0000-01-01','+1 year')),typeof(time('0000-01-01','+1 year'));\n",
+    "stdout": "0001-01-01 00:00:00|0001-01-01|0001-01-01 00:00:00|-62135596800|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "9999-12-31 -1 day",
+    "input": "SELECT datetime('9999-12-31','-1 day'),date('9999-12-31','-1 day'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31','-1 day'),unixepoch('9999-12-31','-1 day'),time('9999-12-31','-1 day'),typeof(julianday('9999-12-31','-1 day')), typeof(datetime('9999-12-31','-1 day')),typeof(date('9999-12-31','-1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31','-1 day')),typeof(unixepoch('9999-12-31','-1 day')),typeof(time('9999-12-31','-1 day'));\n",
+    "stdout": "9999-12-30 00:00:00|9999-12-30|9999-12-30 00:00:00|253402128000|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "9999-12-31 +1 day",
+    "input": "SELECT datetime('9999-12-31','+1 day'),date('9999-12-31','+1 day'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 day'),unixepoch('9999-12-31','+1 day'),time('9999-12-31','+1 day'),typeof(julianday('9999-12-31','+1 day')), typeof(datetime('9999-12-31','+1 day')),typeof(date('9999-12-31','+1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 day')),typeof(unixepoch('9999-12-31','+1 day')),typeof(time('9999-12-31','+1 day'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "9999-12-31 -1 month",
+    "input": "SELECT datetime('9999-12-31','-1 month'),date('9999-12-31','-1 month'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31','-1 month'),unixepoch('9999-12-31','-1 month'),time('9999-12-31','-1 month'),typeof(julianday('9999-12-31','-1 month')), typeof(datetime('9999-12-31','-1 month')),typeof(date('9999-12-31','-1 month')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31','-1 month')),typeof(unixepoch('9999-12-31','-1 month')),typeof(time('9999-12-31','-1 month'));\n",
+    "stdout": "9999-12-01 00:00:00|9999-12-01|9999-12-01 00:00:00|253399622400|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "9999-12-31 +1 month",
+    "input": "SELECT datetime('9999-12-31','+1 month'),date('9999-12-31','+1 month'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 month'),unixepoch('9999-12-31','+1 month'),time('9999-12-31','+1 month'),typeof(julianday('9999-12-31','+1 month')), typeof(datetime('9999-12-31','+1 month')),typeof(date('9999-12-31','+1 month')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 month')),typeof(unixepoch('9999-12-31','+1 month')),typeof(time('9999-12-31','+1 month'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "9999-12-31 -1 year",
+    "input": "SELECT datetime('9999-12-31','-1 year'),date('9999-12-31','-1 year'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31','-1 year'),unixepoch('9999-12-31','-1 year'),time('9999-12-31','-1 year'),typeof(julianday('9999-12-31','-1 year')), typeof(datetime('9999-12-31','-1 year')),typeof(date('9999-12-31','-1 year')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31','-1 year')),typeof(unixepoch('9999-12-31','-1 year')),typeof(time('9999-12-31','-1 year'));\n",
+    "stdout": "9998-12-31 00:00:00|9998-12-31|9998-12-31 00:00:00|253370678400|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "9999-12-31 +1 year",
+    "input": "SELECT datetime('9999-12-31','+1 year'),date('9999-12-31','+1 year'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 year'),unixepoch('9999-12-31','+1 year'),time('9999-12-31','+1 year'),typeof(julianday('9999-12-31','+1 year')), typeof(datetime('9999-12-31','+1 year')),typeof(date('9999-12-31','+1 year')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 year')),typeof(unixepoch('9999-12-31','+1 year')),typeof(time('9999-12-31','+1 year'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "upper midnight",
+    "input": "SELECT datetime('9999-12-31 23:59:59'),date('9999-12-31 23:59:59'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31 23:59:59'),unixepoch('9999-12-31 23:59:59'),time('9999-12-31 23:59:59'),typeof(julianday('9999-12-31 23:59:59')), typeof(datetime('9999-12-31 23:59:59')),typeof(date('9999-12-31 23:59:59')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31 23:59:59')),typeof(unixepoch('9999-12-31 23:59:59')),typeof(time('9999-12-31 23:59:59'));\n",
+    "stdout": "9999-12-31 23:59:59|9999-12-31|9999-12-31 23:59:59|253402300799|23:59:59|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "day inverse at upper bound",
+    "input": "SELECT datetime('9999-12-31','+1 day','-1 day'),date('9999-12-31','+1 day','-1 day'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 day','-1 day'),unixepoch('9999-12-31','+1 day','-1 day'),time('9999-12-31','+1 day','-1 day'),typeof(julianday('9999-12-31','+1 day','-1 day')), typeof(datetime('9999-12-31','+1 day','-1 day')),typeof(date('9999-12-31','+1 day','-1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 day','-1 day')),typeof(unixepoch('9999-12-31','+1 day','-1 day')),typeof(time('9999-12-31','+1 day','-1 day'));\n",
+    "stdout": "9999-12-31 00:00:00|9999-12-31|9999-12-31 00:00:00|253402214400|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "calendar shift after invalid day",
+    "input": "SELECT datetime('9999-12-31','+1 day','-1 month'),date('9999-12-31','+1 day','-1 month'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 day','-1 month'),unixepoch('9999-12-31','+1 day','-1 month'),time('9999-12-31','+1 day','-1 month'),typeof(julianday('9999-12-31','+1 day','-1 month')), typeof(datetime('9999-12-31','+1 day','-1 month')),typeof(date('9999-12-31','+1 day','-1 month')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 day','-1 month')),typeof(unixepoch('9999-12-31','+1 day','-1 month')),typeof(time('9999-12-31','+1 day','-1 month'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "start after invalid day",
+    "input": "SELECT datetime('9999-12-31','+1 day','start of year','-1 day'),date('9999-12-31','+1 day','start of year','-1 day'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 day','start of year','-1 day'),unixepoch('9999-12-31','+1 day','start of year','-1 day'),time('9999-12-31','+1 day','start of year','-1 day'),typeof(julianday('9999-12-31','+1 day','start of year','-1 day')), typeof(datetime('9999-12-31','+1 day','start of year','-1 day')),typeof(date('9999-12-31','+1 day','start of year','-1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 day','start of year','-1 day')),typeof(unixepoch('9999-12-31','+1 day','start of year','-1 day')),typeof(time('9999-12-31','+1 day','start of year','-1 day'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "timezone overflow",
+    "input": "SELECT datetime('9999-12-31 23:00:00-02:00'),date('9999-12-31 23:00:00-02:00'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31 23:00:00-02:00'),unixepoch('9999-12-31 23:00:00-02:00'),time('9999-12-31 23:00:00-02:00'),typeof(julianday('9999-12-31 23:00:00-02:00')), typeof(datetime('9999-12-31 23:00:00-02:00')),typeof(date('9999-12-31 23:00:00-02:00')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31 23:00:00-02:00')),typeof(unixepoch('9999-12-31 23:00:00-02:00')),typeof(time('9999-12-31 23:00:00-02:00'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "timezone inverse",
+    "input": "SELECT datetime('9999-12-31 23:00:00-02:00','-1 day'),date('9999-12-31 23:00:00-02:00','-1 day'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31 23:00:00-02:00','-1 day'),unixepoch('9999-12-31 23:00:00-02:00','-1 day'),time('9999-12-31 23:00:00-02:00','-1 day'),typeof(julianday('9999-12-31 23:00:00-02:00','-1 day')), typeof(datetime('9999-12-31 23:00:00-02:00','-1 day')),typeof(date('9999-12-31 23:00:00-02:00','-1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31 23:00:00-02:00','-1 day')),typeof(unixepoch('9999-12-31 23:00:00-02:00','-1 day')),typeof(time('9999-12-31 23:00:00-02:00','-1 day'));\n",
+    "stdout": "9999-12-31 01:00:00|9999-12-31|9999-12-31 01:00:00|253402218000|01:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "timezone under year zero",
+    "input": "SELECT datetime('0000-01-01 01:00:00+02:00'),date('0000-01-01 01:00:00+02:00'),strftime('%Y-%m-%d %H:%M:%S','0000-01-01 01:00:00+02:00'),unixepoch('0000-01-01 01:00:00+02:00'),time('0000-01-01 01:00:00+02:00'),typeof(julianday('0000-01-01 01:00:00+02:00')), typeof(datetime('0000-01-01 01:00:00+02:00')),typeof(date('0000-01-01 01:00:00+02:00')),typeof(strftime('%Y-%m-%d %H:%M:%S','0000-01-01 01:00:00+02:00')),typeof(unixepoch('0000-01-01 01:00:00+02:00')),typeof(time('0000-01-01 01:00:00+02:00'));\n",
+    "stdout": "-0001-12-31 23:00:00|-0001-12-31|-001-12-31 23:00:00|-62167222800|23:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "julian epoch",
+    "input": "SELECT datetime(0),date(0),strftime('%Y-%m-%d %H:%M:%S',0),unixepoch(0),time(0),typeof(julianday(0)), typeof(datetime(0)),typeof(date(0)),typeof(strftime('%Y-%m-%d %H:%M:%S',0)),typeof(unixepoch(0)),typeof(time(0));\n",
+    "stdout": "-4713-11-24 12:00:00|-4713-11-24|-4713-11-24 12:00:00|-210866760000|12:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "julian overflow",
+    "input": "SELECT datetime(5373484.5,'-1 day'),date(5373484.5,'-1 day'),strftime('%Y-%m-%d %H:%M:%S',5373484.5,'-1 day'),unixepoch(5373484.5,'-1 day'),time(5373484.5,'-1 day'),typeof(julianday(5373484.5,'-1 day')), typeof(datetime(5373484.5,'-1 day')),typeof(date(5373484.5,'-1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S',5373484.5,'-1 day')),typeof(unixepoch(5373484.5,'-1 day')),typeof(time(5373484.5,'-1 day'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "unix epoch lower",
+    "input": "SELECT datetime(-210866760000,'unixepoch'),date(-210866760000,'unixepoch'),strftime('%Y-%m-%d %H:%M:%S',-210866760000,'unixepoch'),unixepoch(-210866760000,'unixepoch'),time(-210866760000,'unixepoch'),typeof(julianday(-210866760000,'unixepoch')), typeof(datetime(-210866760000,'unixepoch')),typeof(date(-210866760000,'unixepoch')),typeof(strftime('%Y-%m-%d %H:%M:%S',-210866760000,'unixepoch')),typeof(unixepoch(-210866760000,'unixepoch')),typeof(time(-210866760000,'unixepoch'));\n",
+    "stdout": "-4713-11-24 12:00:00|-4713-11-24|-4713-11-24 12:00:00|-210866760000|12:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "unix epoch upper",
+    "input": "SELECT datetime(253402300799,'unixepoch'),date(253402300799,'unixepoch'),strftime('%Y-%m-%d %H:%M:%S',253402300799,'unixepoch'),unixepoch(253402300799,'unixepoch'),time(253402300799,'unixepoch'),typeof(julianday(253402300799,'unixepoch')), typeof(datetime(253402300799,'unixepoch')),typeof(date(253402300799,'unixepoch')),typeof(strftime('%Y-%m-%d %H:%M:%S',253402300799,'unixepoch')),typeof(unixepoch(253402300799,'unixepoch')),typeof(time(253402300799,'unixepoch'));\n",
+    "stdout": "9999-12-31 23:59:59|9999-12-31|9999-12-31 23:59:59|253402300799|23:59:59|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "unix epoch overflow",
+    "input": "SELECT datetime(253402300800,'unixepoch','-1 day'),date(253402300800,'unixepoch','-1 day'),strftime('%Y-%m-%d %H:%M:%S',253402300800,'unixepoch','-1 day'),unixepoch(253402300800,'unixepoch','-1 day'),time(253402300800,'unixepoch','-1 day'),typeof(julianday(253402300800,'unixepoch','-1 day')), typeof(datetime(253402300800,'unixepoch','-1 day')),typeof(date(253402300800,'unixepoch','-1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S',253402300800,'unixepoch','-1 day')),typeof(unixepoch(253402300800,'unixepoch','-1 day')),typeof(time(253402300800,'unixepoch','-1 day'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "julian lower day overflow",
+    "input": "SELECT datetime(0,'-1 day'),date(0,'-1 day'),strftime('%Y-%m-%d %H:%M:%S',0,'-1 day'),unixepoch(0,'-1 day'),time(0,'-1 day'),typeof(julianday(0,'-1 day')), typeof(datetime(0,'-1 day')),typeof(date(0,'-1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S',0,'-1 day')),typeof(unixepoch(0,'-1 day')),typeof(time(0,'-1 day'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "julian lower inverse",
+    "input": "SELECT datetime(0,'-1 day','+1 day'),date(0,'-1 day','+1 day'),strftime('%Y-%m-%d %H:%M:%S',0,'-1 day','+1 day'),unixepoch(0,'-1 day','+1 day'),time(0,'-1 day','+1 day'),typeof(julianday(0,'-1 day','+1 day')), typeof(datetime(0,'-1 day','+1 day')),typeof(date(0,'-1 day','+1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S',0,'-1 day','+1 day')),typeof(unixepoch(0,'-1 day','+1 day')),typeof(time(0,'-1 day','+1 day'));\n",
+    "stdout": "-4713-11-24 12:00:00|-4713-11-24|-4713-11-24 12:00:00|-210866760000|12:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "year conversion below lower bound",
+    "input": "SELECT datetime('0000-01-01','-4713 years'),date('0000-01-01','-4713 years'),strftime('%Y-%m-%d %H:%M:%S','0000-01-01','-4713 years'),unixepoch('0000-01-01','-4713 years'),time('0000-01-01','-4713 years'),typeof(julianday('0000-01-01','-4713 years')), typeof(datetime('0000-01-01','-4713 years')),typeof(date('0000-01-01','-4713 years')),typeof(strftime('%Y-%m-%d %H:%M:%S','0000-01-01','-4713 years')),typeof(unixepoch('0000-01-01','-4713 years')),typeof(time('0000-01-01','-4713 years'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "year conversion recovered by days",
+    "input": "SELECT datetime('0000-01-01','-4713 years','+365 days'),date('0000-01-01','-4713 years','+365 days'),strftime('%Y-%m-%d %H:%M:%S','0000-01-01','-4713 years','+365 days'),unixepoch('0000-01-01','-4713 years','+365 days'),time('0000-01-01','-4713 years','+365 days'),typeof(julianday('0000-01-01','-4713 years','+365 days')), typeof(datetime('0000-01-01','-4713 years','+365 days')),typeof(date('0000-01-01','-4713 years','+365 days')),typeof(strftime('%Y-%m-%d %H:%M:%S','0000-01-01','-4713 years','+365 days')),typeof(unixepoch('0000-01-01','-4713 years','+365 days')),typeof(time('0000-01-01','-4713 years','+365 days'));\n",
+    "stdout": "-4712-01-01 00:00:00|-4712-01-01|-4712-01-01 00:00:00|-210863520000|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "invalid year cannot recover",
+    "input": "SELECT datetime('0000-01-01','-4714 years','+365 days'),date('0000-01-01','-4714 years','+365 days'),strftime('%Y-%m-%d %H:%M:%S','0000-01-01','-4714 years','+365 days'),unixepoch('0000-01-01','-4714 years','+365 days'),time('0000-01-01','-4714 years','+365 days'),typeof(julianday('0000-01-01','-4714 years','+365 days')), typeof(datetime('0000-01-01','-4714 years','+365 days')),typeof(date('0000-01-01','-4714 years','+365 days')),typeof(strftime('%Y-%m-%d %H:%M:%S','0000-01-01','-4714 years','+365 days')),typeof(unixepoch('0000-01-01','-4714 years','+365 days')),typeof(time('0000-01-01','-4714 years','+365 days'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "last accepted day shift inverse",
+    "input": "SELECT datetime('2024-01-05','+5373484 days','-5373484 days'),date('2024-01-05','+5373484 days','-5373484 days'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+5373484 days','-5373484 days'),unixepoch('2024-01-05','+5373484 days','-5373484 days'),time('2024-01-05','+5373484 days','-5373484 days'),typeof(julianday('2024-01-05','+5373484 days','-5373484 days')), typeof(datetime('2024-01-05','+5373484 days','-5373484 days')),typeof(date('2024-01-05','+5373484 days','-5373484 days')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+5373484 days','-5373484 days')),typeof(unixepoch('2024-01-05','+5373484 days','-5373484 days')),typeof(time('2024-01-05','+5373484 days','-5373484 days'));\n",
+    "stdout": "2024-01-05 00:00:00|2024-01-05|2024-01-05 00:00:00|1704412800|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "leap day normalization",
+    "input": "SELECT datetime('2024-02-29','+1 year','-1 month'),date('2024-02-29','+1 year','-1 month'),strftime('%Y-%m-%d %H:%M:%S','2024-02-29','+1 year','-1 month'),unixepoch('2024-02-29','+1 year','-1 month'),time('2024-02-29','+1 year','-1 month'),typeof(julianday('2024-02-29','+1 year','-1 month')), typeof(datetime('2024-02-29','+1 year','-1 month')),typeof(date('2024-02-29','+1 year','-1 month')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-02-29','+1 year','-1 month')),typeof(unixepoch('2024-02-29','+1 year','-1 month')),typeof(time('2024-02-29','+1 year','-1 month'));\n",
+    "stdout": "2025-02-01 00:00:00|2025-02-01|2025-02-01 00:00:00|1738368000|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "negative month normalization",
+    "input": "SELECT datetime('2024-03-31','-1 month'),date('2024-03-31','-1 month'),strftime('%Y-%m-%d %H:%M:%S','2024-03-31','-1 month'),unixepoch('2024-03-31','-1 month'),time('2024-03-31','-1 month'),typeof(julianday('2024-03-31','-1 month')), typeof(datetime('2024-03-31','-1 month')),typeof(date('2024-03-31','-1 month')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-03-31','-1 month')),typeof(unixepoch('2024-03-31','-1 month')),typeof(time('2024-03-31','-1 month'));\n",
+    "stdout": "2024-03-02 00:00:00|2024-03-02|2024-03-02 00:00:00|1709337600|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "huge + years",
+    "input": "SELECT datetime('2024-01-05','+999999999999999999999999 years'),date('2024-01-05','+999999999999999999999999 years'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+999999999999999999999999 years'),unixepoch('2024-01-05','+999999999999999999999999 years'),time('2024-01-05','+999999999999999999999999 years'),typeof(julianday('2024-01-05','+999999999999999999999999 years')), typeof(datetime('2024-01-05','+999999999999999999999999 years')),typeof(date('2024-01-05','+999999999999999999999999 years')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+999999999999999999999999 years')),typeof(unixepoch('2024-01-05','+999999999999999999999999 years')),typeof(time('2024-01-05','+999999999999999999999999 years'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "huge - years",
+    "input": "SELECT datetime('2024-01-05','-999999999999999999999999 years'),date('2024-01-05','-999999999999999999999999 years'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','-999999999999999999999999 years'),unixepoch('2024-01-05','-999999999999999999999999 years'),time('2024-01-05','-999999999999999999999999 years'),typeof(julianday('2024-01-05','-999999999999999999999999 years')), typeof(datetime('2024-01-05','-999999999999999999999999 years')),typeof(date('2024-01-05','-999999999999999999999999 years')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','-999999999999999999999999 years')),typeof(unixepoch('2024-01-05','-999999999999999999999999 years')),typeof(time('2024-01-05','-999999999999999999999999 years'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "huge + months",
+    "input": "SELECT datetime('2024-01-05','+999999999999999999999999 months'),date('2024-01-05','+999999999999999999999999 months'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+999999999999999999999999 months'),unixepoch('2024-01-05','+999999999999999999999999 months'),time('2024-01-05','+999999999999999999999999 months'),typeof(julianday('2024-01-05','+999999999999999999999999 months')), typeof(datetime('2024-01-05','+999999999999999999999999 months')),typeof(date('2024-01-05','+999999999999999999999999 months')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+999999999999999999999999 months')),typeof(unixepoch('2024-01-05','+999999999999999999999999 months')),typeof(time('2024-01-05','+999999999999999999999999 months'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "huge - months",
+    "input": "SELECT datetime('2024-01-05','-999999999999999999999999 months'),date('2024-01-05','-999999999999999999999999 months'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','-999999999999999999999999 months'),unixepoch('2024-01-05','-999999999999999999999999 months'),time('2024-01-05','-999999999999999999999999 months'),typeof(julianday('2024-01-05','-999999999999999999999999 months')), typeof(datetime('2024-01-05','-999999999999999999999999 months')),typeof(date('2024-01-05','-999999999999999999999999 months')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','-999999999999999999999999 months')),typeof(unixepoch('2024-01-05','-999999999999999999999999 months')),typeof(time('2024-01-05','-999999999999999999999999 months'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "huge + days",
+    "input": "SELECT datetime('2024-01-05','+999999999999999999999999 days'),date('2024-01-05','+999999999999999999999999 days'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+999999999999999999999999 days'),unixepoch('2024-01-05','+999999999999999999999999 days'),time('2024-01-05','+999999999999999999999999 days'),typeof(julianday('2024-01-05','+999999999999999999999999 days')), typeof(datetime('2024-01-05','+999999999999999999999999 days')),typeof(date('2024-01-05','+999999999999999999999999 days')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+999999999999999999999999 days')),typeof(unixepoch('2024-01-05','+999999999999999999999999 days')),typeof(time('2024-01-05','+999999999999999999999999 days'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "huge - days",
+    "input": "SELECT datetime('2024-01-05','-999999999999999999999999 days'),date('2024-01-05','-999999999999999999999999 days'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','-999999999999999999999999 days'),unixepoch('2024-01-05','-999999999999999999999999 days'),time('2024-01-05','-999999999999999999999999 days'),typeof(julianday('2024-01-05','-999999999999999999999999 days')), typeof(datetime('2024-01-05','-999999999999999999999999 days')),typeof(date('2024-01-05','-999999999999999999999999 days')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','-999999999999999999999999 days')),typeof(unixepoch('2024-01-05','-999999999999999999999999 days')),typeof(time('2024-01-05','-999999999999999999999999 days'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "huge + hours",
+    "input": "SELECT datetime('2024-01-05','+999999999999999999999999 hours'),date('2024-01-05','+999999999999999999999999 hours'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+999999999999999999999999 hours'),unixepoch('2024-01-05','+999999999999999999999999 hours'),time('2024-01-05','+999999999999999999999999 hours'),typeof(julianday('2024-01-05','+999999999999999999999999 hours')), typeof(datetime('2024-01-05','+999999999999999999999999 hours')),typeof(date('2024-01-05','+999999999999999999999999 hours')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+999999999999999999999999 hours')),typeof(unixepoch('2024-01-05','+999999999999999999999999 hours')),typeof(time('2024-01-05','+999999999999999999999999 hours'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "huge - hours",
+    "input": "SELECT datetime('2024-01-05','-999999999999999999999999 hours'),date('2024-01-05','-999999999999999999999999 hours'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','-999999999999999999999999 hours'),unixepoch('2024-01-05','-999999999999999999999999 hours'),time('2024-01-05','-999999999999999999999999 hours'),typeof(julianday('2024-01-05','-999999999999999999999999 hours')), typeof(datetime('2024-01-05','-999999999999999999999999 hours')),typeof(date('2024-01-05','-999999999999999999999999 hours')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','-999999999999999999999999 hours')),typeof(unixepoch('2024-01-05','-999999999999999999999999 hours')),typeof(time('2024-01-05','-999999999999999999999999 hours'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "huge + minutes",
+    "input": "SELECT datetime('2024-01-05','+999999999999999999999999 minutes'),date('2024-01-05','+999999999999999999999999 minutes'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+999999999999999999999999 minutes'),unixepoch('2024-01-05','+999999999999999999999999 minutes'),time('2024-01-05','+999999999999999999999999 minutes'),typeof(julianday('2024-01-05','+999999999999999999999999 minutes')), typeof(datetime('2024-01-05','+999999999999999999999999 minutes')),typeof(date('2024-01-05','+999999999999999999999999 minutes')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+999999999999999999999999 minutes')),typeof(unixepoch('2024-01-05','+999999999999999999999999 minutes')),typeof(time('2024-01-05','+999999999999999999999999 minutes'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "huge - minutes",
+    "input": "SELECT datetime('2024-01-05','-999999999999999999999999 minutes'),date('2024-01-05','-999999999999999999999999 minutes'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','-999999999999999999999999 minutes'),unixepoch('2024-01-05','-999999999999999999999999 minutes'),time('2024-01-05','-999999999999999999999999 minutes'),typeof(julianday('2024-01-05','-999999999999999999999999 minutes')), typeof(datetime('2024-01-05','-999999999999999999999999 minutes')),typeof(date('2024-01-05','-999999999999999999999999 minutes')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','-999999999999999999999999 minutes')),typeof(unixepoch('2024-01-05','-999999999999999999999999 minutes')),typeof(time('2024-01-05','-999999999999999999999999 minutes'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "huge + seconds",
+    "input": "SELECT datetime('2024-01-05','+999999999999999999999999 seconds'),date('2024-01-05','+999999999999999999999999 seconds'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+999999999999999999999999 seconds'),unixepoch('2024-01-05','+999999999999999999999999 seconds'),time('2024-01-05','+999999999999999999999999 seconds'),typeof(julianday('2024-01-05','+999999999999999999999999 seconds')), typeof(datetime('2024-01-05','+999999999999999999999999 seconds')),typeof(date('2024-01-05','+999999999999999999999999 seconds')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+999999999999999999999999 seconds')),typeof(unixepoch('2024-01-05','+999999999999999999999999 seconds')),typeof(time('2024-01-05','+999999999999999999999999 seconds'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "huge - seconds",
+    "input": "SELECT datetime('2024-01-05','-999999999999999999999999 seconds'),date('2024-01-05','-999999999999999999999999 seconds'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','-999999999999999999999999 seconds'),unixepoch('2024-01-05','-999999999999999999999999 seconds'),time('2024-01-05','-999999999999999999999999 seconds'),typeof(julianday('2024-01-05','-999999999999999999999999 seconds')), typeof(datetime('2024-01-05','-999999999999999999999999 seconds')),typeof(date('2024-01-05','-999999999999999999999999 seconds')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','-999999999999999999999999 seconds')),typeof(unixepoch('2024-01-05','-999999999999999999999999 seconds')),typeof(time('2024-01-05','-999999999999999999999999 seconds'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "rejected years cannot recover",
+    "input": "SELECT datetime('2024-01-05','+14713 years','-14713 years'),date('2024-01-05','+14713 years','-14713 years'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+14713 years','-14713 years'),unixepoch('2024-01-05','+14713 years','-14713 years'),time('2024-01-05','+14713 years','-14713 years'),typeof(julianday('2024-01-05','+14713 years','-14713 years')), typeof(datetime('2024-01-05','+14713 years','-14713 years')),typeof(date('2024-01-05','+14713 years','-14713 years')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+14713 years','-14713 years')),typeof(unixepoch('2024-01-05','+14713 years','-14713 years')),typeof(time('2024-01-05','+14713 years','-14713 years'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "rejected months cannot recover",
+    "input": "SELECT datetime('2024-01-05','+176546 months','-176546 months'),date('2024-01-05','+176546 months','-176546 months'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+176546 months','-176546 months'),unixepoch('2024-01-05','+176546 months','-176546 months'),time('2024-01-05','+176546 months','-176546 months'),typeof(julianday('2024-01-05','+176546 months','-176546 months')), typeof(datetime('2024-01-05','+176546 months','-176546 months')),typeof(date('2024-01-05','+176546 months','-176546 months')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+176546 months','-176546 months')),typeof(unixepoch('2024-01-05','+176546 months','-176546 months')),typeof(time('2024-01-05','+176546 months','-176546 months'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "rejected days cannot recover",
+    "input": "SELECT datetime('2024-01-05','+5373485 days','-5373485 days'),date('2024-01-05','+5373485 days','-5373485 days'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+5373485 days','-5373485 days'),unixepoch('2024-01-05','+5373485 days','-5373485 days'),time('2024-01-05','+5373485 days','-5373485 days'),typeof(julianday('2024-01-05','+5373485 days','-5373485 days')), typeof(datetime('2024-01-05','+5373485 days','-5373485 days')),typeof(date('2024-01-05','+5373485 days','-5373485 days')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+5373485 days','-5373485 days')),typeof(unixepoch('2024-01-05','+5373485 days','-5373485 days')),typeof(time('2024-01-05','+5373485 days','-5373485 days'));\n",
+    "stdout": "|||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "extreme inverse + seconds",
+    "input": "SELECT datetime('2024-01-05 12:34:56','+100000000000000 seconds','-100000000000000 seconds'),date('2024-01-05 12:34:56','+100000000000000 seconds','-100000000000000 seconds'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+100000000000000 seconds','-100000000000000 seconds'),unixepoch('2024-01-05 12:34:56','+100000000000000 seconds','-100000000000000 seconds'),time('2024-01-05 12:34:56','+100000000000000 seconds','-100000000000000 seconds'),typeof(julianday('2024-01-05 12:34:56','+100000000000000 seconds','-100000000000000 seconds')), typeof(datetime('2024-01-05 12:34:56','+100000000000000 seconds','-100000000000000 seconds')),typeof(date('2024-01-05 12:34:56','+100000000000000 seconds','-100000000000000 seconds')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+100000000000000 seconds','-100000000000000 seconds')),typeof(unixepoch('2024-01-05 12:34:56','+100000000000000 seconds','-100000000000000 seconds')),typeof(time('2024-01-05 12:34:56','+100000000000000 seconds','-100000000000000 seconds'));\n",
+    "stdout": "2024-01-05 12:34:56|2024-01-05|2024-01-05 12:34:56|1704458096|12:34:56|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "extreme inverse - seconds",
+    "input": "SELECT datetime('2024-01-05 12:34:56','-100000000000000 seconds','+100000000000000 seconds'),date('2024-01-05 12:34:56','-100000000000000 seconds','+100000000000000 seconds'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-100000000000000 seconds','+100000000000000 seconds'),unixepoch('2024-01-05 12:34:56','-100000000000000 seconds','+100000000000000 seconds'),time('2024-01-05 12:34:56','-100000000000000 seconds','+100000000000000 seconds'),typeof(julianday('2024-01-05 12:34:56','-100000000000000 seconds','+100000000000000 seconds')), typeof(datetime('2024-01-05 12:34:56','-100000000000000 seconds','+100000000000000 seconds')),typeof(date('2024-01-05 12:34:56','-100000000000000 seconds','+100000000000000 seconds')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-100000000000000 seconds','+100000000000000 seconds')),typeof(unixepoch('2024-01-05 12:34:56','-100000000000000 seconds','+100000000000000 seconds')),typeof(time('2024-01-05 12:34:56','-100000000000000 seconds','+100000000000000 seconds'));\n",
+    "stdout": "2024-01-05 12:34:56|2024-01-05|2024-01-05 12:34:56|1704458096|12:34:56|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "extreme inverse + minutes",
+    "input": "SELECT datetime('2024-01-05 12:34:56','+1000000000000 minutes','-1000000000000 minutes'),date('2024-01-05 12:34:56','+1000000000000 minutes','-1000000000000 minutes'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+1000000000000 minutes','-1000000000000 minutes'),unixepoch('2024-01-05 12:34:56','+1000000000000 minutes','-1000000000000 minutes'),time('2024-01-05 12:34:56','+1000000000000 minutes','-1000000000000 minutes'),typeof(julianday('2024-01-05 12:34:56','+1000000000000 minutes','-1000000000000 minutes')), typeof(datetime('2024-01-05 12:34:56','+1000000000000 minutes','-1000000000000 minutes')),typeof(date('2024-01-05 12:34:56','+1000000000000 minutes','-1000000000000 minutes')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+1000000000000 minutes','-1000000000000 minutes')),typeof(unixepoch('2024-01-05 12:34:56','+1000000000000 minutes','-1000000000000 minutes')),typeof(time('2024-01-05 12:34:56','+1000000000000 minutes','-1000000000000 minutes'));\n",
+    "stdout": "2024-01-05 12:34:56|2024-01-05|2024-01-05 12:34:56|1704458096|12:34:56|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "extreme inverse - minutes",
+    "input": "SELECT datetime('2024-01-05 12:34:56','-1000000000000 minutes','+1000000000000 minutes'),date('2024-01-05 12:34:56','-1000000000000 minutes','+1000000000000 minutes'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-1000000000000 minutes','+1000000000000 minutes'),unixepoch('2024-01-05 12:34:56','-1000000000000 minutes','+1000000000000 minutes'),time('2024-01-05 12:34:56','-1000000000000 minutes','+1000000000000 minutes'),typeof(julianday('2024-01-05 12:34:56','-1000000000000 minutes','+1000000000000 minutes')), typeof(datetime('2024-01-05 12:34:56','-1000000000000 minutes','+1000000000000 minutes')),typeof(date('2024-01-05 12:34:56','-1000000000000 minutes','+1000000000000 minutes')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-1000000000000 minutes','+1000000000000 minutes')),typeof(unixepoch('2024-01-05 12:34:56','-1000000000000 minutes','+1000000000000 minutes')),typeof(time('2024-01-05 12:34:56','-1000000000000 minutes','+1000000000000 minutes'));\n",
+    "stdout": "2024-01-05 12:34:56|2024-01-05|2024-01-05 12:34:56|1704458096|12:34:56|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "extreme inverse + hours",
+    "input": "SELECT datetime('2024-01-05 12:34:56','+100000000000 hours','-100000000000 hours'),date('2024-01-05 12:34:56','+100000000000 hours','-100000000000 hours'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+100000000000 hours','-100000000000 hours'),unixepoch('2024-01-05 12:34:56','+100000000000 hours','-100000000000 hours'),time('2024-01-05 12:34:56','+100000000000 hours','-100000000000 hours'),typeof(julianday('2024-01-05 12:34:56','+100000000000 hours','-100000000000 hours')), typeof(datetime('2024-01-05 12:34:56','+100000000000 hours','-100000000000 hours')),typeof(date('2024-01-05 12:34:56','+100000000000 hours','-100000000000 hours')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+100000000000 hours','-100000000000 hours')),typeof(unixepoch('2024-01-05 12:34:56','+100000000000 hours','-100000000000 hours')),typeof(time('2024-01-05 12:34:56','+100000000000 hours','-100000000000 hours'));\n",
+    "stdout": "2024-01-05 12:34:56|2024-01-05|2024-01-05 12:34:56|1704458096|12:34:56|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "extreme inverse - hours",
+    "input": "SELECT datetime('2024-01-05 12:34:56','-100000000000 hours','+100000000000 hours'),date('2024-01-05 12:34:56','-100000000000 hours','+100000000000 hours'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-100000000000 hours','+100000000000 hours'),unixepoch('2024-01-05 12:34:56','-100000000000 hours','+100000000000 hours'),time('2024-01-05 12:34:56','-100000000000 hours','+100000000000 hours'),typeof(julianday('2024-01-05 12:34:56','-100000000000 hours','+100000000000 hours')), typeof(datetime('2024-01-05 12:34:56','-100000000000 hours','+100000000000 hours')),typeof(date('2024-01-05 12:34:56','-100000000000 hours','+100000000000 hours')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','-100000000000 hours','+100000000000 hours')),typeof(unixepoch('2024-01-05 12:34:56','-100000000000 hours','+100000000000 hours')),typeof(time('2024-01-05 12:34:56','-100000000000 hours','+100000000000 hours'));\n",
+    "stdout": "2024-01-05 12:34:56|2024-01-05|2024-01-05 12:34:56|1704458096|12:34:56|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "floor after upper range crossing",
+    "input": "SELECT datetime('9999-12-31','+1 day','floor','-1 day'),date('9999-12-31','+1 day','floor','-1 day'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 day','floor','-1 day'),unixepoch('9999-12-31','+1 day','floor','-1 day'),time('9999-12-31','+1 day','floor','-1 day'),typeof(julianday('9999-12-31','+1 day','floor','-1 day')), typeof(datetime('9999-12-31','+1 day','floor','-1 day')),typeof(date('9999-12-31','+1 day','floor','-1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 day','floor','-1 day')),typeof(unixepoch('9999-12-31','+1 day','floor','-1 day')),typeof(time('9999-12-31','+1 day','floor','-1 day'));\n",
+    "stdout": "9999-12-31 00:00:00|9999-12-31|9999-12-31 00:00:00|253402214400|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "floor after extreme shift",
+    "input": "SELECT datetime('2024-01-05','+100000000000000 seconds','floor','-100000000000000 seconds'),date('2024-01-05','+100000000000000 seconds','floor','-100000000000000 seconds'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+100000000000000 seconds','floor','-100000000000000 seconds'),unixepoch('2024-01-05','+100000000000000 seconds','floor','-100000000000000 seconds'),time('2024-01-05','+100000000000000 seconds','floor','-100000000000000 seconds'),typeof(julianday('2024-01-05','+100000000000000 seconds','floor','-100000000000000 seconds')), typeof(datetime('2024-01-05','+100000000000000 seconds','floor','-100000000000000 seconds')),typeof(date('2024-01-05','+100000000000000 seconds','floor','-100000000000000 seconds')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+100000000000000 seconds','floor','-100000000000000 seconds')),typeof(unixepoch('2024-01-05','+100000000000000 seconds','floor','-100000000000000 seconds')),typeof(time('2024-01-05','+100000000000000 seconds','floor','-100000000000000 seconds'));\n",
+    "stdout": "2024-01-05 00:00:00|2024-01-05|2024-01-05 00:00:00|1704412800|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "ceiling after upper range crossing",
+    "input": "SELECT datetime('9999-12-31','+1 day','ceiling','-1 day'),date('9999-12-31','+1 day','ceiling','-1 day'),strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 day','ceiling','-1 day'),unixepoch('9999-12-31','+1 day','ceiling','-1 day'),time('9999-12-31','+1 day','ceiling','-1 day'),typeof(julianday('9999-12-31','+1 day','ceiling','-1 day')), typeof(datetime('9999-12-31','+1 day','ceiling','-1 day')),typeof(date('9999-12-31','+1 day','ceiling','-1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S','9999-12-31','+1 day','ceiling','-1 day')),typeof(unixepoch('9999-12-31','+1 day','ceiling','-1 day')),typeof(time('9999-12-31','+1 day','ceiling','-1 day'));\n",
+    "stdout": "9999-12-31 00:00:00|9999-12-31|9999-12-31 00:00:00|253402214400|00:00:00|real|text|text|text|integer|text\n"
+  },
+  {
+    "name": "ceiling after extreme shift",
+    "input": "SELECT datetime('2024-01-05','+100000000000000 seconds','ceiling','-100000000000000 seconds'),date('2024-01-05','+100000000000000 seconds','ceiling','-100000000000000 seconds'),strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+100000000000000 seconds','ceiling','-100000000000000 seconds'),unixepoch('2024-01-05','+100000000000000 seconds','ceiling','-100000000000000 seconds'),time('2024-01-05','+100000000000000 seconds','ceiling','-100000000000000 seconds'),typeof(julianday('2024-01-05','+100000000000000 seconds','ceiling','-100000000000000 seconds')), typeof(datetime('2024-01-05','+100000000000000 seconds','ceiling','-100000000000000 seconds')),typeof(date('2024-01-05','+100000000000000 seconds','ceiling','-100000000000000 seconds')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05','+100000000000000 seconds','ceiling','-100000000000000 seconds')),typeof(unixepoch('2024-01-05','+100000000000000 seconds','ceiling','-100000000000000 seconds')),typeof(time('2024-01-05','+100000000000000 seconds','ceiling','-100000000000000 seconds'));\n",
+    "stdout": "2024-01-05 00:00:00|2024-01-05|2024-01-05 00:00:00|1704412800|00:00:00|real|text|text|text|integer|text\n"
+  }
+]

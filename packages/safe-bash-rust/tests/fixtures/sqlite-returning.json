@@ -161,5 +161,906 @@
     "stdout": "value,id\n1,1\n2,2\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode list",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL) RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x|y\n1|a\n2|NULL\n",
+    "stderr": "",
+    "name": "returning-format-list-insert"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode list",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); UPDATE t SET x=x+1 RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x|y\n2|a\n3|NULL\n",
+    "stderr": "",
+    "name": "returning-format-list-update"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode list",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); DELETE FROM t RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x|y\n1|a\n2|NULL\n",
+    "stderr": "",
+    "name": "returning-format-list-delete"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode csv",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL) RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x,y\r\n1,a\r\n2,NULL\r\n",
+    "stderr": "",
+    "name": "returning-format-csv-insert"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode csv",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); UPDATE t SET x=x+1 RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x,y\r\n2,a\r\n3,NULL\r\n",
+    "stderr": "",
+    "name": "returning-format-csv-update"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode csv",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); DELETE FROM t RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x,y\r\n1,a\r\n2,NULL\r\n",
+    "stderr": "",
+    "name": "returning-format-csv-delete"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode json",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL) RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1,\"y\":\"a\"},\n{\"x\":2,\"y\":null}]\n",
+    "stderr": "",
+    "name": "returning-format-json-insert"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode json",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); UPDATE t SET x=x+1 RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":2,\"y\":\"a\"},\n{\"x\":3,\"y\":null}]\n",
+    "stderr": "",
+    "name": "returning-format-json-update"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode json",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); DELETE FROM t RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1,\"y\":\"a\"},\n{\"x\":2,\"y\":null}]\n",
+    "stderr": "",
+    "name": "returning-format-json-delete"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode column",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL) RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x  y   \n-  ----\n1  a   \n2  NULL\n",
+    "stderr": "",
+    "name": "returning-format-column-insert"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode column",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); UPDATE t SET x=x+1 RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x  y   \n-  ----\n2  a   \n3  NULL\n",
+    "stderr": "",
+    "name": "returning-format-column-update"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode column",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); DELETE FROM t RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x  y   \n-  ----\n1  a   \n2  NULL\n",
+    "stderr": "",
+    "name": "returning-format-column-delete"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode line",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL) RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "    x = 1\n    y = a\n\n    x = 2\n    y = NULL\n",
+    "stderr": "",
+    "name": "returning-format-line-insert"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode line",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); UPDATE t SET x=x+1 RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "    x = 2\n    y = a\n\n    x = 3\n    y = NULL\n",
+    "stderr": "",
+    "name": "returning-format-line-update"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode line",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); DELETE FROM t RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "    x = 1\n    y = a\n\n    x = 2\n    y = NULL\n",
+    "stderr": "",
+    "name": "returning-format-line-delete"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode table",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL) RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "+---+------+\n| x |  y   |\n+---+------+\n| 1 | a    |\n| 2 | NULL |\n+---+------+\n",
+    "stderr": "",
+    "name": "returning-format-table-insert"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode table",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); UPDATE t SET x=x+1 RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "+---+------+\n| x |  y   |\n+---+------+\n| 2 | a    |\n| 3 | NULL |\n+---+------+\n",
+    "stderr": "",
+    "name": "returning-format-table-update"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode table",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); DELETE FROM t RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "+---+------+\n| x |  y   |\n+---+------+\n| 1 | a    |\n| 2 | NULL |\n+---+------+\n",
+    "stderr": "",
+    "name": "returning-format-table-delete"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode box",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL) RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "┌───┬──────┐\n│ x │  y   │\n├───┼──────┤\n│ 1 │ a    │\n│ 2 │ NULL │\n└───┴──────┘\n",
+    "stderr": "",
+    "name": "returning-format-box-insert"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode box",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); UPDATE t SET x=x+1 RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "┌───┬──────┐\n│ x │  y   │\n├───┼──────┤\n│ 2 │ a    │\n│ 3 │ NULL │\n└───┴──────┘\n",
+    "stderr": "",
+    "name": "returning-format-box-update"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode box",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); DELETE FROM t RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "┌───┬──────┐\n│ x │  y   │\n├───┼──────┤\n│ 1 │ a    │\n│ 2 │ NULL │\n└───┴──────┘\n",
+    "stderr": "",
+    "name": "returning-format-box-delete"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode markdown",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL) RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "| x |  y   |\n|---|------|\n| 1 | a    |\n| 2 | NULL |\n",
+    "stderr": "",
+    "name": "returning-format-markdown-insert"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode markdown",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); UPDATE t SET x=x+1 RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "| x |  y   |\n|---|------|\n| 2 | a    |\n| 3 | NULL |\n",
+    "stderr": "",
+    "name": "returning-format-markdown-update"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode markdown",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); DELETE FROM t RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "| x |  y   |\n|---|------|\n| 1 | a    |\n| 2 | NULL |\n",
+    "stderr": "",
+    "name": "returning-format-markdown-delete"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode quote",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL) RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "'x','y'\n1,'a'\n2,NULL\n",
+    "stderr": "",
+    "name": "returning-format-quote-insert"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode quote",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); UPDATE t SET x=x+1 RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "'x','y'\n2,'a'\n3,NULL\n",
+    "stderr": "",
+    "name": "returning-format-quote-update"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode quote",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); DELETE FROM t RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "'x','y'\n1,'a'\n2,NULL\n",
+    "stderr": "",
+    "name": "returning-format-quote-delete"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode html",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL) RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "<TR><TH>x</TH>\n<TH>y</TH>\n</TR>\n<TR><TD>1</TD>\n<TD>a</TD>\n</TR>\n<TR><TD>2</TD>\n<TD>NULL</TD>\n</TR>\n",
+    "stderr": "",
+    "name": "returning-format-html-insert"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode html",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); UPDATE t SET x=x+1 RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "<TR><TH>x</TH>\n<TH>y</TH>\n</TR>\n<TR><TD>2</TD>\n<TD>a</TD>\n</TR>\n<TR><TD>3</TD>\n<TD>NULL</TD>\n</TR>\n",
+    "stderr": "",
+    "name": "returning-format-html-update"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode html",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); DELETE FROM t RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "<TR><TH>x</TH>\n<TH>y</TH>\n</TR>\n<TR><TD>1</TD>\n<TD>a</TD>\n</TR>\n<TR><TD>2</TD>\n<TD>NULL</TD>\n</TR>\n",
+    "stderr": "",
+    "name": "returning-format-html-delete"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode ascii",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL) RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x\u001fy\u001e1\u001fa\u001e2\u001fNULL\u001e",
+    "stderr": "",
+    "name": "returning-format-ascii-insert"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode ascii",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); UPDATE t SET x=x+1 RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x\u001fy\u001e2\u001fa\u001e3\u001fNULL\u001e",
+    "stderr": "",
+    "name": "returning-format-ascii-update"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode ascii",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); DELETE FROM t RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x\u001fy\u001e1\u001fa\u001e2\u001fNULL\u001e",
+    "stderr": "",
+    "name": "returning-format-ascii-delete"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode tabs",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL) RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x\ty\n1\ta\n2\tNULL\n",
+    "stderr": "",
+    "name": "returning-format-tabs-insert"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode tabs",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); UPDATE t SET x=x+1 RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x\ty\n2\ta\n3\tNULL\n",
+    "stderr": "",
+    "name": "returning-format-tabs-update"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode tabs",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); DELETE FROM t RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x\ty\n1\ta\n2\tNULL\n",
+    "stderr": "",
+    "name": "returning-format-tabs-delete"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode insert",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL) RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "INSERT INTO \"table\"(\"x\",\"y\") VALUES(1,'a');\nINSERT INTO \"table\"(\"x\",\"y\") VALUES(2,NULL);\n",
+    "stderr": "",
+    "name": "returning-format-insert-insert"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode insert",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); UPDATE t SET x=x+1 RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "INSERT INTO \"table\"(\"x\",\"y\") VALUES(2,'a');\nINSERT INTO \"table\"(\"x\",\"y\") VALUES(3,NULL);\n",
+    "stderr": "",
+    "name": "returning-format-insert-update"
+  },
+  {
+    "args": [
+      "-header",
+      "-nullvalue",
+      "NULL",
+      "-cmd",
+      ".mode insert",
+      ":memory:",
+      "CREATE TABLE t(x,y);INSERT INTO t VALUES(1,'a'),(2,NULL); DELETE FROM t RETURNING x,y;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "INSERT INTO \"table\"(\"x\",\"y\") VALUES(1,'a');\nINSERT INTO \"table\"(\"x\",\"y\") VALUES(2,NULL);\n",
+    "stderr": "",
+    "name": "returning-format-insert-delete"
+  },
+  {
+    "name": "empty-column-insert",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode column",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); INSERT INTO t SELECT 3,NULL WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-box-insert",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode box",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); INSERT INTO t SELECT 3,NULL WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-json-insert",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode json",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); INSERT INTO t SELECT 3,NULL WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-csv-insert",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode csv",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); INSERT INTO t SELECT 3,NULL WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-insert-insert",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode insert",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); INSERT INTO t SELECT 3,NULL WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-column-update",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode column",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); UPDATE t SET x=3 WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-box-update",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode box",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); UPDATE t SET x=3 WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-json-update",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode json",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); UPDATE t SET x=3 WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-csv-update",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode csv",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); UPDATE t SET x=3 WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-insert-update",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode insert",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); UPDATE t SET x=3 WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-column-delete",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode column",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); DELETE FROM t WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-box-delete",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode box",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); DELETE FROM t WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-json-delete",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode json",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); DELETE FROM t WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-csv-delete",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode csv",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); DELETE FROM t WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty-insert-delete",
+    "args": [
+      "-header",
+      "-cmd",
+      ".mode insert",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); DELETE FROM t WHERE 0 RETURNING x,y;",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "returning-format-switches",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y);\n.headers on\n.mode column\n.nullvalue MISSING\n.width 4 -8\nINSERT INTO t VALUES(1,NULL),(22,'a') RETURNING x,y;\n.headers off\n.mode list\n.separator : !\n.nullvalue nil\nUPDATE t SET y=NULL RETURNING x,y;\n.headers on\n.mode insert archive\nDELETE FROM t RETURNING x,y;\n",
+    "stdout": "x            y\n----  --------\n1      MISSING\n22           a\n1:nil!22:nil!INSERT INTO archive(\"x\",\"y\") VALUES(1,NULL);\nINSERT INTO archive(\"x\",\"y\") VALUES(22,NULL);\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "returning-format-cte-insert",
+    "args": [
+      "-header",
+      "-column",
+      "-nullvalue",
+      "NULL",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); WITH s AS (SELECT 1 x,NULL y) INSERT INTO t SELECT x,y FROM s RETURNING x,y;",
+    "stdout": "x  y   \n-  ----\n1  NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "returning-format-cte-update",
+    "args": [
+      "-header",
+      "-column",
+      "-nullvalue",
+      "NULL",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); WITH s AS (SELECT 1 x,NULL y) UPDATE t SET y=(SELECT y FROM s) RETURNING x,y;",
+    "stdout": "x  y   \n-  ----\n1  NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "returning-format-cte-delete",
+    "args": [
+      "-header",
+      "-column",
+      "-nullvalue",
+      "NULL",
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x,y); INSERT INTO t VALUES(1,NULL); WITH s AS (SELECT 1 x,NULL y) DELETE FROM t WHERE x IN (SELECT x FROM s) RETURNING x,y;",
+    "stdout": "x  y   \n-  ----\n1  NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "select-insert-format-True-default",
+    "args": [
+      ":memory:"
+    ],
+    "input": ".headers on\n.mode insert \nSELECT 1 x,NULL y;",
+    "stdout": "INSERT INTO \"table\"(\"x\",\"y\") VALUES(1,NULL);\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "select-insert-format-False-default",
+    "args": [
+      ":memory:"
+    ],
+    "input": ".headers off\n.mode insert \nSELECT 1 x,NULL y;",
+    "stdout": "INSERT INTO \"table\" VALUES(1,NULL);\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "select-insert-format-True-archive",
+    "args": [
+      ":memory:"
+    ],
+    "input": ".headers on\n.mode insert archive\nSELECT 1 x,NULL y;",
+    "stdout": "INSERT INTO archive(\"x\",\"y\") VALUES(1,NULL);\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]

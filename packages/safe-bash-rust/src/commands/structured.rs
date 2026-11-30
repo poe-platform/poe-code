@@ -23673,8 +23673,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
 
     let mut out = String::new();
     let mut cleaned_sql = String::new();
-    let mut csv_mode = mode == "csv";
-    let mut json_mode = mode == "json";
     let mut dirty = false;
     let mut errors = String::new();
     let mut diagnostics = String::new();
@@ -24033,8 +24031,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             let m_arg = parts.get(1).copied();
             mode = m_name.clone();
-            csv_mode = false;
-            json_mode = false;
             insert_table = None;
             match m_name.as_str() {
                 "tcl" => {
@@ -24042,7 +24038,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     row_sep = "\n".to_string();
                 }
                 "csv" => {
-                    csv_mode = true;
                     sep = ",".to_string();
                     row_sep = "\r\n".to_string();
                 }
@@ -24059,9 +24054,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 "ascii" => {
                     sep = "\x1f".to_string();
                     row_sep = "\x1e".to_string();
-                }
-                "json" => {
-                    json_mode = true;
                 }
                 "column" => {
                     if !headers_explicit {
@@ -24222,7 +24214,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         &mut tables, &views, &statement_triggers,
                         recursive_triggers_enabled, foreign_keys_enabled,
                         tx_snapshot.is_some() || !savepoints.is_empty(), defer_foreign_keys,
-                        false, false, &sep, &row_sep, false,
                     ) {
                         errors.push_str(&error);
                         break 'statements;
@@ -24236,7 +24227,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             &mut tables, &views, &statement_triggers,
                             recursive_triggers_enabled, foreign_keys_enabled,
                             tx_snapshot.is_some() || !savepoints.is_empty(), defer_foreign_keys,
-                            false, false, &sep, &row_sep, false,
                         ) {
                             errors.push_str(&error);
                             break 'statements;
@@ -24461,11 +24451,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 foreign_keys_enabled,
                                 tx_snapshot.is_some() || !savepoints.is_empty(),
                                 defer_foreign_keys,
-                                false,
-                                false,
-                                &sep,
-                                &row_sep,
-                                header_mode,
                             ) {
                                 diagnostics.push_str(&format!(
                                     "{}:{}: {}",
@@ -24502,6 +24487,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             continue;
         }
+        let format_result = |result: SqlSelectResult| {
+            format_sql_result_rows(
+                &result.columns, &result.rows, result.numeric_columns.as_deref(),
+                &mode, insert_table.as_deref(), header_mode,
+                &sep, &row_sep, &nullvalue, &widths,
+            )
+        };
         if upper.starts_with("BEGIN") {
             if tx_snapshot.is_some() || !savepoints.is_empty() {
                 errors
@@ -24904,11 +24896,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     true,
                     tx_snapshot.is_some() || !savepoints.is_empty(),
                     defer_foreign_keys,
-                    json_mode,
-                    csv_mode,
-                    &sep,
-                    &row_sep,
-                    header_mode,
                 )
             {
                 errors.push_str(&error);
@@ -25493,11 +25480,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 foreign_keys_enabled,
                 tx_snapshot.is_some() || !savepoints.is_empty(),
                 defer_foreign_keys,
-                json_mode,
-                csv_mode,
-                &sep,
-                &row_sep,
-                header_mode,
             ) {
                 Ok(chunk) => chunk,
                 Err(error) => {
@@ -25509,8 +25491,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     break 'statements;
                 }
             };
-            if !ret_chunk.is_empty() {
-                emit_chunk(ret_chunk, &output_path, &mut out);
+            if !ret_chunk.rows.is_empty() {
+                emit_chunk(format_result(ret_chunk), &output_path, &mut out);
             }
             continue;
         }
@@ -25949,15 +25931,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 foreign_keys_enabled,
                 tx_snapshot.is_some() || !savepoints.is_empty(),
                 defer_foreign_keys,
-                json_mode,
-                csv_mode,
-                &sep,
-                &row_sep,
-                header_mode,
             ) {
                 Ok(ret_chunk) => {
-                    if !ret_chunk.is_empty() {
-                        emit_chunk(ret_chunk, &output_path, &mut out);
+                    if !ret_chunk.rows.is_empty() {
+                        emit_chunk(format_result(ret_chunk), &output_path, &mut out);
                     }
                 }
                 Err(e) => {
@@ -25978,11 +25955,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &statement_triggers,
                 recursive_triggers_enabled,
                 foreign_keys_enabled,
-                json_mode,
-                csv_mode,
-                &sep,
-                &row_sep,
-                header_mode,
             ) {
                 Ok(chunk) => chunk,
                 Err(e) => {
@@ -25994,8 +25966,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     break 'statements;
                 }
             };
-            if !ret_chunk.is_empty() {
-                emit_chunk(ret_chunk, &output_path, &mut out);
+            if !ret_chunk.rows.is_empty() {
+                emit_chunk(format_result(ret_chunk), &output_path, &mut out);
             }
         } else if upper.starts_with("WITH") {
             let (bindings, rest) = match sqlite_cte::parse(stmt) {
@@ -26049,15 +26021,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     foreign_keys_enabled,
                     tx_snapshot.is_some() || !savepoints.is_empty(),
                     defer_foreign_keys,
-                    json_mode,
-                    csv_mode,
-                    &sep,
-                    &row_sep,
-                    header_mode,
                 ) {
                     Ok(ret_chunk) => {
-                        if !ret_chunk.is_empty() {
-                            emit_chunk(ret_chunk, &output_path, &mut out);
+                        if !ret_chunk.rows.is_empty() {
+                            emit_chunk(format_result(ret_chunk), &output_path, &mut out);
                         }
                     }
                     Err(e) => {
@@ -26079,11 +26046,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &statement_triggers,
                     recursive_triggers_enabled,
                     foreign_keys_enabled,
-                    json_mode,
-                    csv_mode,
-                    &sep,
-                    &row_sep,
-                    header_mode,
                 ) {
                     Ok(chunk) => chunk,
                     Err(e) => {
@@ -26096,8 +26058,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         break 'statements;
                     }
                 };
-                if !ret_chunk.is_empty() {
-                    emit_chunk(ret_chunk, &output_path, &mut out);
+                if !ret_chunk.rows.is_empty() {
+                    emit_chunk(format_result(ret_chunk), &output_path, &mut out);
                 }
             } else if rest.to_ascii_uppercase().starts_with("DELETE ") {
                 let statement_triggers = tables.triggers.clone();
@@ -26110,11 +26072,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     foreign_keys_enabled,
                     tx_snapshot.is_some() || !savepoints.is_empty(),
                     defer_foreign_keys,
-                    json_mode,
-                    csv_mode,
-                    &sep,
-                    &row_sep,
-                    header_mode,
                 ) {
                     Ok(chunk) => chunk,
                     Err(error) => {
@@ -26127,8 +26084,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         break;
                     }
                 };
-                if !ret_chunk.is_empty() {
-                    emit_chunk(ret_chunk, &output_path, &mut out);
+                if !ret_chunk.rows.is_empty() {
+                    emit_chunk(format_result(ret_chunk), &output_path, &mut out);
                 }
             } else {
                 tables.cte_scopes.pop();
@@ -26536,11 +26493,6 @@ fn fire_sql_triggers(
                         false,
                         false,
                         false,
-                        false,
-                        false,
-                        "|",
-                        "\n",
-                        false,
                     )?;
                 } else if sub_up.starts_with("DELETE FROM ") {
                     exec_sql_delete(
@@ -26552,11 +26504,6 @@ fn fire_sql_triggers(
                         false,
                         false,
                         false,
-                        false,
-                        false,
-                        "|",
-                        "\n",
-                        false,
                     )?;
                 } else if sub_up.starts_with("UPDATE ") {
                     exec_sql_update(
@@ -26565,11 +26512,6 @@ fn fire_sql_triggers(
                         views,
                         triggers,
                         recursive_triggers_enabled,
-                        false,
-                        false,
-                        false,
-                        "|",
-                        "\n",
                         false,
                     )?;
                 } else if sub_up.starts_with("SELECT ") {
@@ -26670,34 +26612,6 @@ fn eval_sql_returning_row(
         .collect()
 }
 
-#[allow(clippy::too_many_arguments)]
-fn format_sql_returning(
-    columns: &[(String, String)],
-    values: &[Vec<String>],
-    json_mode: bool,
-    csv_mode: bool,
-    sep: &str,
-    row_sep: &str,
-    header_mode: bool,
-) -> String {
-    let headers = columns
-        .iter()
-        .map(|(_, alias)| alias.clone())
-        .collect::<Vec<_>>();
-    format_sql_result_rows(
-        &headers,
-        values,
-        None,
-        if json_mode { "json" } else if csv_mode { "csv" } else { "list" },
-        None,
-        header_mode,
-        sep,
-        row_sep,
-        "",
-        &[],
-    )
-}
-
 fn sql_generated_columns(table: &SqlTable) -> Result<Vec<(usize, String)>, String> {
     let mut pending = BTreeMap::new();
     for (column, expression) in &table.generated {
@@ -26786,12 +26700,7 @@ fn exec_sql_insert<'fs>(
     foreign_keys_enabled: bool,
     in_transaction: bool,
     defer_foreign_keys: bool,
-    json_mode: bool,
-    csv_mode: bool,
-    sep: &str,
-    row_sep: &str,
-    header_mode: bool,
-) -> Result<String, String> {
+) -> Result<SqlSelectResult, String> {
     let norm = stmt.replace(['\r', '\n', '\t'], " ");
     let upper = norm.to_ascii_uppercase();
     let is_or_ignore = upper.starts_with("INSERT OR IGNORE INTO ");
@@ -26874,7 +26783,7 @@ fn exec_sql_insert<'fs>(
                 .collect()
         })
     }) else {
-        return Ok(String::new());
+        return Ok(SqlSelectResult::default());
     };
     let t_metadata = tables
         .tables
@@ -27006,7 +26915,7 @@ fn exec_sql_insert<'fs>(
         let sel_sql = norm[sel_pos..val_end].trim();
         value_tuples = eval_sql_select(sel_sql, tables, views)?.rows;
     } else {
-        return Ok(String::new());
+        return Ok(SqlSelectResult::default());
     }
 
     let rowid_alias = tables
@@ -27646,26 +27555,20 @@ fn exec_sql_insert<'fs>(
         })?;
     }
 
-    let output = if let Some(columns) = returning_columns {
-        format_sql_returning(
-            &columns,
-            &returning_rows,
-            json_mode,
-            csv_mode,
-            sep,
-            row_sep,
-            header_mode,
-        )
-    } else {
-        String::new()
-    };
     let count = if is_view { 0 } else { affected_count };
     tables.changes.set(count);
     tables.total_changes.set(tables.total_changes.get() + count);
-    Ok(output)
+    Ok(SqlSelectResult {
+        columns: returning_columns
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(_, alias)| alias)
+            .collect(),
+        rows: returning_rows,
+        ..Default::default()
+    })
 }
 
-#[allow(clippy::too_many_arguments)]
 fn exec_sql_update(
     stmt: &str,
     tables: &mut SqlDatabase,
@@ -27673,16 +27576,11 @@ fn exec_sql_update(
     triggers: &[SqlTrigger],
     recursive_triggers_enabled: bool,
     foreign_keys_enabled: bool,
-    json_mode: bool,
-    csv_mode: bool,
-    sep: &str,
-    row_sep: &str,
-    header_mode: bool,
-) -> Result<String, String> {
+) -> Result<SqlSelectResult, String> {
     let stmt_norm = stmt.replace(['\r', '\n', '\t'], " ");
     let upper = stmt_norm.to_ascii_uppercase();
     let Some(set_pos) = upper.find(" SET ") else {
-        return Ok(String::new());
+        return Ok(SqlSelectResult::default());
     };
     let is_or_replace = upper.starts_with("UPDATE OR REPLACE ");
     let is_or_ignore = upper.starts_with("UPDATE OR IGNORE ");
@@ -27744,7 +27642,7 @@ fn exec_sql_update(
         resolve_sql_from_table(&tname, tables, views)?
     };
     let Some(mut target) = target else {
-        return Ok(String::new());
+        return Ok(SqlSelectResult::default());
     };
     let t_cols: Vec<String> = target
         .columns
@@ -28155,23 +28053,18 @@ fn exec_sql_update(
             return Err(e);
         }
     }
-    let output = if let Some(columns) = returning_columns {
-        format_sql_returning(
-            &columns,
-            &returning_rows,
-            json_mode,
-            csv_mode,
-            sep,
-            row_sep,
-            header_mode,
-        )
-    } else {
-        String::new()
-    };
     let count = if is_view { 0 } else { affected_count };
     tables.changes.set(count);
     tables.total_changes.set(tables.total_changes.get() + count);
-    Ok(output)
+    Ok(SqlSelectResult {
+        columns: returning_columns
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(_, alias)| alias)
+            .collect(),
+        rows: returning_rows,
+        ..Default::default()
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -28415,12 +28308,7 @@ fn exec_sql_delete(
     foreign_keys_enabled: bool,
     in_transaction: bool,
     defer_foreign_keys: bool,
-    json_mode: bool,
-    csv_mode: bool,
-    sep: &str,
-    row_sep: &str,
-    header_mode: bool,
-) -> Result<String, String> {
+) -> Result<SqlSelectResult, String> {
     let norm = stmt.replace(['\r', '\n', '\t'], " ");
     let norm_up = norm.to_ascii_uppercase();
     let ret_pos = norm_up.rfind(" RETURNING ");
@@ -28457,7 +28345,7 @@ fn exec_sql_delete(
         resolve_sql_from_table(&tname, tables, views)?
     };
     let Some(mut target) = target else {
-        return Ok(String::new());
+        return Ok(SqlSelectResult::default());
     };
     let t_cols: Vec<String> = target
         .columns
@@ -28630,23 +28518,18 @@ fn exec_sql_delete(
             return Err("Error: stepping, FOREIGN KEY constraint failed (19)\n".to_string());
         }
     }
-    let output = if let Some(columns) = returning_columns {
-        format_sql_returning(
-            &columns,
-            &returning_rows,
-            json_mode,
-            csv_mode,
-            sep,
-            row_sep,
-            header_mode,
-        )
-    } else {
-        String::new()
-    };
     let count = if is_view { 0 } else { affected_count };
     tables.changes.set(count);
     tables.total_changes.set(tables.total_changes.get() + count);
-    Ok(output)
+    Ok(SqlSelectResult {
+        columns: returning_columns
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(_, alias)| alias)
+            .collect(),
+        rows: returning_rows,
+        ..Default::default()
+    })
 }
 
 fn sql_derived_column_names(mut columns: Vec<String>) -> Vec<String> {
@@ -29583,7 +29466,14 @@ fn format_sql_result_rows(
         return out;
     }
     if mode == "insert" || insert_table.is_some() {
-        let ins_tbl = insert_table.unwrap_or("table");
+        let mut target = sqlite_schema::identifier(insert_table.unwrap_or("table"));
+        if header_mode {
+            target.push('(');
+            target.push_str(&headers.iter()
+                .map(|name| format!("\"{}\"", name.replace('"', "\"\"")))
+                .collect::<Vec<_>>().join(","));
+            target.push(')');
+        }
         let mut out = String::new();
         for vals in rows {
             let quoted: Vec<String> = vals
@@ -29605,7 +29495,7 @@ fn format_sql_result_rows(
                 })
                 .collect();
             out.push_str(&format!(
-                "INSERT INTO {ins_tbl} VALUES({});\n",
+                "INSERT INTO {target} VALUES({});\n",
                 quoted.join(",")
             ));
         }
@@ -51017,14 +50907,9 @@ mod tests {
             &[],
             false,
             false,
-            false,
-            false,
-            "|",
-            "\n",
-            false,
         );
         assert_eq!(
-            result.unwrap_err(),
+            result.err().unwrap(),
             "Error: stepping, UNIQUE constraint failed: t.id (19)\n"
         );
         assert_eq!(tables.tables["t"].rows, before);
@@ -51055,14 +50940,9 @@ mod tests {
             &[],
             false,
             false,
-            false,
-            false,
-            "|",
-            "\n",
-            false,
         );
         assert_eq!(
-            result.unwrap_err(),
+            result.err().unwrap(),
             "Error: NOT NULL constraint failed: t.k\n"
         );
         assert_eq!(tables.tables["t"].rows, before);
@@ -51090,13 +50970,8 @@ mod tests {
             &[],
             false,
             false,
-            false,
-            false,
-            "|",
-            "\n",
-            false,
         );
-        assert_eq!(result.unwrap_err(), "Error: CHECK constraint failed: n>0\n");
+        assert_eq!(result.err().unwrap(), "Error: CHECK constraint failed: n>0\n");
         assert_eq!(tables.tables["t"].rows, before);
     }
 
@@ -51166,13 +51041,8 @@ mod tests {
                 false,
                 false,
                 false,
-                false,
-                false,
-                "|",
-                "\n",
-                false,
             );
-            assert!(result.unwrap_err().contains("wrong number of arguments"));
+            assert!(result.err().unwrap().contains("wrong number of arguments"));
             let table = &tables.tables["t"];
             assert_eq!(table.rows, vec![vec!["original"]]);
             assert_eq!(table.rowids, rowids);

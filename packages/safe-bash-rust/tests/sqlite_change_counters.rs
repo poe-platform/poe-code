@@ -91,7 +91,7 @@ fn sqlite_returning_does_not_publish_rows_from_failed_statements() {
         let mut run = |sql: &str| {
             shell
                 .exec_with_options(
-                    "sqlite3 /test.db",
+                    "sqlite3 -header -box -nullvalue NULL /test.db",
                     ExecOptions {
                         stdin: Some(sql.to_owned()),
                         ..Default::default()
@@ -108,7 +108,7 @@ fn sqlite_returning_does_not_publish_rows_from_failed_statements() {
         assert_eq!(result.stdout, "", "{statement}");
         assert!(!result.used_typescript_bridge);
         assert_eq!(
-            run("SELECT x FROM t ORDER BY x;").stdout,
+            run(".mode list\n.headers off\nSELECT x FROM t ORDER BY x;").stdout,
             "1\n2\n",
             "{statement}"
         );

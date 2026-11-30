@@ -1,0 +1,132 @@
+[
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[0:2] = [null]",
+    "stdout": "- ~\n- null\n-\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[0:2] |= [null]",
+    "stdout": "- ~\n- null\n-\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[0:2][] = null",
+    "stdout": "- ~\n- null\n-\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[0:2][0:1] = [9]",
+    "stdout": "- ~\n- null\n-\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[0:0] = [9]",
+    "stdout": "- ~\n- null\n-\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[10:20] = [9]",
+    "stdout": "- ~\n- null\n-\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[-2:] = [9]",
+    "stdout": "- ~\n- null\n-\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[0] = null",
+    "stdout": "- null\n- null\n-\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[] = null",
+    "stdout": "- null\n- null\n- null\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[0] |= 7",
+    "stdout": "- 7\n- null\n-\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[] |= 7",
+    "stdout": "- 7\n- 7\n- 7\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[0:2] += [9]",
+    "stdout": "- ~\n- null\n-\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": "(.[0:2], .[2]) = [9]",
+    "stdout": "- ~\n- null\n- - 9\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[0:2] |= (.[0] = 9)",
+    "stdout": "- ~\n- null\n-\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[0:2] | .[0] = 9",
+    "stdout": "- 9\n- null\n"
+  },
+  {
+    "input": "items: [{x: 1}, {x: 2}, {x: 3}]\n",
+    "expression": ".items[0:2] = [9]",
+    "stdout": "items: [{x: 1}, {x: 2}, {x: 3}]\n"
+  },
+  {
+    "input": "items: [{x: 1}, {x: 2}, {x: 3}]\n",
+    "expression": ".items[0:2][] = 9",
+    "stdout": "items: [{x: 1}, {x: 2}, {x: 3}]\n"
+  },
+  {
+    "input": "items: [{x: 1}, {x: 2}, {x: 3}]\n",
+    "expression": ".items[0:2][0:1] |= [9]",
+    "stdout": "items: [{x: 1}, {x: 2}, {x: 3}]\n"
+  },
+  {
+    "input": "items: [{x: 1}, {x: 2}, {x: 3}]\n",
+    "expression": ".items[0].x = 9",
+    "stdout": "items: [{x: 9}, {x: 2}, {x: 3}]\n"
+  },
+  {
+    "input": "items: [{x: 1}, {x: 2}, {x: 3}]\n",
+    "expression": ".items[].x |= 9",
+    "stdout": "items: [{x: 9}, {x: 9}, {x: 9}]\n"
+  },
+  {
+    "input": "items: [{x: 1}, {x: 2}, {x: 3}]\n",
+    "expression": ".items[0:2][].x = 9",
+    "stdout": "items: [{x: 1}, {x: 2}, {x: 3}]\n"
+  },
+  {
+    "input": "[]\n",
+    "expression": ".[0:2] = [9]",
+    "stdout": "[]\n"
+  },
+  {
+    "input": "[]\n",
+    "expression": ".[0:2][] = 9",
+    "stdout": "[]\n"
+  },
+  {
+    "input": "- ~\n- null\n-\n",
+    "expression": ".[0:2] = 9",
+    "stdout": "- ~\n- null\n-\n"
+  },
+  {
+    "input": "[1, 2, 3]\n",
+    "expression": ".[0:2] = [9]",
+    "stdout": "[1, 2, 3]\n"
+  },
+  {
+    "input": "[1, 2, 3]\n",
+    "expression": ". = [9]",
+    "stdout": "[9]\n"
+  }
+]

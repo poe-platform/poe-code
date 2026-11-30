@@ -2256,11 +2256,9 @@ fn evaluate(
                     };
                     let assigned = old.assign(&[], &replacement, matches!(op, "=" | "|="))?;
                     assigned.commit(vars)?;
-                    updated = if assigned.source.is_some() {
-                        updated.current()
-                    } else {
-                        updated.assign(path, &replacement, matches!(op, "=" | "|="))?
-                    };
+                    // Slice candidates are detached; only source-backed assignments
+                    // propagate through commit to the input document.
+                    updated = updated.current();
                     let mut remaining = vars.max_value_bytes;
                     charge(&updated.value, &mut remaining)?;
                     if updated

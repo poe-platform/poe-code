@@ -86,3 +86,46 @@ for (const visibility of ["filter", "collapse"]) it(`excludes ${visibility} rows
     reference = picture;
   }
 });
+
+it("prints ODS column charts across the sheet's Letter page boundary", async () => {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"';
+  const bytes = createStoredZipArchive({
+    mimetype: encode("application/vnd.oasis.opendocument.spreadsheet"),
+    "styles.xml": encode(`<office:document-styles ${namespaces}><office:automatic-styles><style:page-layout style:name="page"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="0.5in"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="page"/></office:master-styles></office:document-styles>`),
+    "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="sheet" style:family="table" style:master-page-name="Default"/></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Data" table:style-name="sheet"><table:shapes><draw:frame svg:x="0pt" svg:y="650pt" svg:width="300pt" svg:height="180pt"><draw:object xlink:href="./Object 1"/></draw:frame></table:shapes>${[1, 2, 3].map(value => `<table:table-row><table:table-cell office:value-type="float" office:value="${value}"/></table:table-row>`).join("")}</table:table></office:spreadsheet></office:body></office:document-content>`),
+    "Object 1/content.xml": encode(`<office:document-content ${namespaces}><office:body><office:chart><chart:chart chart:class="chart:bar" svg:width="300pt" svg:height="180pt"><chart:title><text:p>Columns</text:p></chart:title><chart:plot-area><chart:series chart:values-cell-range-address="Data.A1:Data.A3" chart:class="chart:bar"/></chart:plot-area></chart:chart></office:chart></office:body></office:document-content>`)
+  });
+  let reference: Uint8Array | undefined;
+  for (const route of ["bytes", "file"]) {
+    const files = new Map([["/columns.ods", bytes]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/columns.ods", bytes);
+    const args = ["--convert-to", "pdf", "/columns.ods"];
+    const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
+      filesystem, stdout: { async write() {} }, stderr: { async write() {} }
+    });
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "retained conversion");
+    const output = route === "bytes" ? files.get("/columns.pdf")! : await filesystem.readFile("/columns.pdf");
+    const pdf = PdfDocument.load(output);
+    assert.equal(pdf.pageCount, 2);
+    for (let page = 0; page < 2; page++) {
+      const display = pdf.getPage(page).evaluateDisplayList();
+      assert.deepEqual([display.width, display.height], [612, 792]);
+      assert.equal(display.images.length, 1, "chart is clipped into both pages");
+      const image = display.images[0]!, pixels = image.decodedRgba!;
+      const blueHeights = Array.from({ length: image.width }, (_, x) => {
+        let count = 0;
+        for (let y = 0; y < image.height; y++) {
+          const offset = (y * image.width + x) * 4;
+          if (pixels[offset] === 0 && pixels[offset + 1] === 69 && pixels[offset + 2] === 134) count++;
+        }
+        return count;
+      });
+      const bars = blueHeights.filter((height, index) => height > 0 && !blueHeights[index - 1]);
+      assert.equal(bars.length, 3, "three separate columns retain the series color");
+      assert.ok(bars[0]! < bars[1]! && bars[1]! < bars[2]!, "column heights preserve the three values");
+    }
+    if (reference) assert.deepEqual(output, reference);
+    reference = output;
+  }
+});

@@ -94,24 +94,25 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     tick(Math.ceil(width * height * 16));
     const allSeries = descendants(xml, odf ? "series" : "ser"), series = allSeries[0];
     const pie = odf ? attributes(xml).class === "chart:circle" : descendants(xml, "pieChart").length > 0;
-    const line = odf && attributes(xml).class === "chart:line";
-    if (!(pie || line) || !series) throw new Error("Unsupported Calc chart type");
+    const line = odf && attributes(xml).class === "chart:line", bar = odf && attributes(xml).class === "chart:bar";
+    const cartesian = line || bar;
+    if (!(pie || cartesian) || !series) throw new Error("Unsupported Calc chart type");
     const styles = new Map(descendants(sourceDocument, "style").map(style => [attributes(style).name, style]));
     const plotNode = descendants(xml, odf ? "plot-area" : "plotArea")[0];
     const includeHidden = attributes(child(styles.get(attributes(plotNode)["style-name"]), "chart-properties"))["include-hidden-cells"] === "true";
     const data: { series: ImportedValue; numbers: number[]; label: string }[] = [];
-    for (const current of line ? allSeries : [series]) {
+    for (const current of cartesian ? allSeries : [series]) {
       const numbers = (await values(odf ? attributes(current)["values-cell-range-address"] : text(descendants(child(current, "val"), "f")[0]), odf, includeHidden)).map(Number);
       if (numbers.some(n => !Number.isFinite(n))) throw new Error("Invalid Calc chart data");
-      if (numbers.length) data.push({ series: current, numbers, label: line ? (await values(attributes(current)["label-cell-address"], true, includeHidden, true)).filter(Boolean).join(" ") : "" });
+      if (numbers.length) data.push({ series: current, numbers, label: cartesian ? (await values(attributes(current)["label-cell-address"], true, includeHidden, true)).filter(Boolean).join(" ") : "" });
     }
     const numbers = data[0]?.numbers ?? [];
     const categories = await values(odf ? attributes(descendants(xml, "categories")[0])["cell-range-address"] : text(descendants(child(series, "cat"), "f")[0]), odf, includeHidden, true);
-    const labels = line ? data.map(item => item.label) : categories;
+    const labels = cartesian ? data.map(item => item.label) : categories;
     const palette = odf ? ["004586", "ff420e", "ffd320", "579d1c", "7e0021", "83caff"] : ["4472c4", "ed7d31", "a5a5a5", "ffc000", "5b9bd5", "70ad47"];
     const points = children(series).filter(value => odfObject(value)?.name === (odf ? "data-point" : "dPt"));
-    const colors = (line ? data : numbers).map((_, index) => {
-      const point = line ? data[index]!.series : odf ? points[index] : points.find(point => Number(attributes(child(point, "idx")).val) === index);
+    const colors = (cartesian ? data : numbers).map((_, index) => {
+      const point = cartesian ? data[index]!.series : odf ? points[index] : points.find(point => Number(attributes(child(point, "idx")).val) === index);
       const hex = odf ? attributes(child(styles.get(attributes(point)["style-name"]), "graphic-properties"))[line ? "stroke-color" : "fill-color"] : attributes(descendants(point, "srgbClr")[0]).val;
       const color = (hex ?? palette[index % palette.length]!).split("#").join("");
       return { r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255 };
@@ -124,7 +125,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     page.drawRect({ x: 0, y: 0, width, height, fill: { r: 1, g: 1, b: 1 } });
     const titleNode = descendants(xml, "title")[0], title = text(titleNode) || (!odf && titleNode ? "Chart Title" : "");
     if (title) page.drawText(title, { x: width / 2 - title.length * 3.5, y: height - 18, size: 14 });
-    if (line) {
+    if (cartesian) {
       const left = plotX + 35, bottom = height - plotY - plotHeight + 30;
       const right = plotX + plotWidth - 8, top = height - plotY - 8;
       if (!(right > left && top > bottom)) throw new Error("Invalid Calc line chart plot area");
@@ -132,7 +133,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       for (const item of data) for (const value of item.numbers) { tick(); minimum = Math.min(minimum, value); maximum = Math.max(maximum, value); }
       if (!data.length) { minimum = 0; maximum = 1; }
       const padding = (maximum - minimum || Math.abs(maximum) || 1) * 0.1;
-      minimum -= padding; maximum += padding;
+      minimum = bar && minimum >= 0 ? 0 : minimum - padding; maximum = bar && maximum <= 0 ? 0 : maximum + padding;
       const step = 10 ** Math.floor(Math.log10((maximum - minimum) / 5));
       const spacing = [1, 2, 5, 10].find(n => n * step >= (maximum - minimum) / 5)! * step;
       minimum = Math.floor(minimum / spacing) * spacing; maximum = Math.ceil(maximum / spacing) * spacing;
@@ -151,8 +152,17 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         page.drawText(label, { x: horizontal(index) - label.length * 2, y: bottom - 14, size: 8 });
       }
       for (const [index, item] of data.entries()) {
-        const segments: PdfPathSegment[] = item.numbers.map((value, i) => { tick(); return { kind: i ? "line" : "move", x: horizontal(i), y: vertical(value) }; });
-        page.drawPath(segments, { stroke: colors[index]!, strokeWidth: 1.5 });
+        if (bar) {
+          const groupWidth = (right - left) / count * 0.6, barWidth = groupWidth / data.length;
+          for (const [i, value] of item.numbers.entries()) {
+            tick();
+            page.drawRect({ x: horizontal(i) - groupWidth / 2 + index * barWidth, y: vertical(Math.min(0, value)),
+              width: barWidth, height: Math.abs(vertical(value) - vertical(0)), fill: colors[index]! });
+          }
+        } else {
+          const segments: PdfPathSegment[] = item.numbers.map((value, i) => { tick(); return { kind: i ? "line" : "move", x: horizontal(i), y: vertical(value) }; });
+          page.drawPath(segments, { stroke: colors[index]!, strokeWidth: 1.5 });
+        }
       }
     } else if (numbers.length) {
       const total = numbers.reduce((sum, n) => sum + Math.abs(n), 0);

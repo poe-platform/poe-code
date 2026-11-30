@@ -1,0 +1,658 @@
+[
+  {
+    "name": "column wrapped",
+    "mode": "column",
+    "widths": [
+      2,
+      3
+    ],
+    "columns": [
+      "label",
+      "other"
+    ],
+    "rows": [
+      [
+        "abcdef",
+        "xy"
+      ],
+      [
+        "q",
+        "1234567"
+      ]
+    ],
+    "stdin": ".headers on\n.mode column\n.width 2 3\nSELECT 'abcdef' AS 'label', 'xy' AS 'other' UNION ALL SELECT 'q', '1234567';\n",
+    "stdout": "la  oth\n--  ---\nab  xy \ncd     \nef     \n\nq   123\n    456\n    7  \n"
+  },
+  {
+    "name": "column negative",
+    "mode": "column",
+    "widths": [
+      -2,
+      3
+    ],
+    "columns": [
+      "label",
+      "other"
+    ],
+    "rows": [
+      [
+        "abc",
+        "x"
+      ],
+      [
+        "z",
+        "1234"
+      ]
+    ],
+    "stdin": ".headers on\n.mode column\n.width -2 3\nSELECT 'abc' AS 'label', 'x' AS 'other' UNION ALL SELECT 'z', '1234';\n",
+    "stdout": "la  oth\n--  ---\nab  x  \n c     \n\n z  123\n    4  \n"
+  },
+  {
+    "name": "column newlines",
+    "mode": "column",
+    "widths": [
+      2,
+      3
+    ],
+    "columns": [
+      "label",
+      "other"
+    ],
+    "rows": [
+      [
+        "ab\ncd\n",
+        "\nx\n\n"
+      ],
+      [
+        "z",
+        "q"
+      ]
+    ],
+    "stdin": ".headers on\n.mode column\n.width 2 3\nSELECT 'ab\ncd\n' AS 'label', '\nx\n\n' AS 'other' UNION ALL SELECT 'z', 'q';\n",
+    "stdout": "la  oth\n--  ---\nab     \ncd  x  \n       \n\nz   q  \n"
+  },
+  {
+    "name": "column unicode",
+    "mode": "column",
+    "widths": [
+      2,
+      1
+    ],
+    "columns": [
+      "界name",
+      "😀name"
+    ],
+    "rows": [
+      [
+        "界a界",
+        "😀😀x"
+      ],
+      [
+        "ábc",
+        "界z"
+      ]
+    ],
+    "stdin": ".headers on\n.mode column\n.width 2 1\nSELECT '界a界' AS '界name', '😀😀x' AS '😀name' UNION ALL SELECT 'ábc', '界z';\n",
+    "stdout": "界   😀 \n---  --\n界   😀 \na界  😀 \n     x \n\náb   界\nc    z \n"
+  },
+  {
+    "name": "column automatic",
+    "mode": "column",
+    "widths": [
+      0,
+      2
+    ],
+    "columns": [
+      "first",
+      "label"
+    ],
+    "rows": [
+      [
+        "a\nb",
+        "abcdef"
+      ],
+      [
+        "z",
+        "q"
+      ]
+    ],
+    "stdin": ".headers on\n.mode column\n.width 0 2\nSELECT 'a\nb' AS 'first', 'abcdef' AS 'label' UNION ALL SELECT 'z', 'q';\n",
+    "stdout": "first  la\n-----  --\na      ab\nb      cd\n       ef\n\nz      q \n"
+  },
+  {
+    "name": "column heading-newline",
+    "mode": "column",
+    "widths": [
+      2,
+      2
+    ],
+    "columns": [
+      "a\nb",
+      "label"
+    ],
+    "rows": [
+      [
+        "xy",
+        "z"
+      ],
+      [
+        "q",
+        "t"
+      ]
+    ],
+    "stdin": ".headers on\n.mode column\n.width 2 2\nSELECT 'xy' AS 'a\nb', 'z' AS 'label' UNION ALL SELECT 'q', 't';\n",
+    "stdout": "a   la\n--  --\nxy  z \nq   t \n"
+  },
+  {
+    "name": "column single",
+    "mode": "column",
+    "widths": [
+      2
+    ],
+    "columns": [
+      "label"
+    ],
+    "rows": [
+      [
+        "ab\n"
+      ],
+      [
+        "z"
+      ]
+    ],
+    "stdin": ".headers on\n.mode column\n.width 2\nSELECT 'ab\n' AS 'label' UNION ALL SELECT 'z';\n",
+    "stdout": "la\n--\nab\nz \n"
+  },
+  {
+    "name": "table wrapped",
+    "mode": "table",
+    "widths": [
+      2,
+      3
+    ],
+    "columns": [
+      "label",
+      "other"
+    ],
+    "rows": [
+      [
+        "abcdef",
+        "xy"
+      ],
+      [
+        "q",
+        "1234567"
+      ]
+    ],
+    "stdin": ".headers on\n.mode table\n.width 2 3\nSELECT 'abcdef' AS 'label', 'xy' AS 'other' UNION ALL SELECT 'q', '1234567';\n",
+    "stdout": "+----+-----+\n| la | oth |\n+----+-----+\n| ab | xy  |\n| cd |     |\n| ef |     |\n+----+-----+\n| q  | 123 |\n|    | 456 |\n|    | 7   |\n+----+-----+\n"
+  },
+  {
+    "name": "table negative",
+    "mode": "table",
+    "widths": [
+      -2,
+      3
+    ],
+    "columns": [
+      "label",
+      "other"
+    ],
+    "rows": [
+      [
+        "abc",
+        "x"
+      ],
+      [
+        "z",
+        "1234"
+      ]
+    ],
+    "stdin": ".headers on\n.mode table\n.width -2 3\nSELECT 'abc' AS 'label', 'x' AS 'other' UNION ALL SELECT 'z', '1234';\n",
+    "stdout": "+----+-----+\n| la | oth |\n+----+-----+\n| ab | x   |\n|  c |     |\n+----+-----+\n|  z | 123 |\n|    | 4   |\n+----+-----+\n"
+  },
+  {
+    "name": "table newlines",
+    "mode": "table",
+    "widths": [
+      2,
+      3
+    ],
+    "columns": [
+      "label",
+      "other"
+    ],
+    "rows": [
+      [
+        "ab\ncd\n",
+        "\nx\n\n"
+      ],
+      [
+        "z",
+        "q"
+      ]
+    ],
+    "stdin": ".headers on\n.mode table\n.width 2 3\nSELECT 'ab\ncd\n' AS 'label', '\nx\n\n' AS 'other' UNION ALL SELECT 'z', 'q';\n",
+    "stdout": "+----+-----+\n| la | oth |\n+----+-----+\n| ab |     |\n| cd | x   |\n|    |     |\n+----+-----+\n| z  | q   |\n+----+-----+\n"
+  },
+  {
+    "name": "table unicode",
+    "mode": "table",
+    "widths": [
+      2,
+      1
+    ],
+    "columns": [
+      "界name",
+      "😀name"
+    ],
+    "rows": [
+      [
+        "界a界",
+        "😀😀x"
+      ],
+      [
+        "ábc",
+        "界z"
+      ]
+    ],
+    "stdin": ".headers on\n.mode table\n.width 2 1\nSELECT '界a界' AS '界name', '😀😀x' AS '😀name' UNION ALL SELECT 'ábc', '界z';\n",
+    "stdout": "+-----+----+\n| 界  | 😀  |\n+-----+----+\n| 界  | 😀  |\n| a界 | 😀  |\n|     | x  |\n+-----+----+\n| áb  | 界 |\n| c   | z  |\n+-----+----+\n"
+  },
+  {
+    "name": "table automatic",
+    "mode": "table",
+    "widths": [
+      0,
+      2
+    ],
+    "columns": [
+      "first",
+      "label"
+    ],
+    "rows": [
+      [
+        "a\nb",
+        "abcdef"
+      ],
+      [
+        "z",
+        "q"
+      ]
+    ],
+    "stdin": ".headers on\n.mode table\n.width 0 2\nSELECT 'a\nb' AS 'first', 'abcdef' AS 'label' UNION ALL SELECT 'z', 'q';\n",
+    "stdout": "+-------+----+\n| first | la |\n+-------+----+\n| a     | ab |\n| b     | cd |\n|       | ef |\n+-------+----+\n| z     | q  |\n+-------+----+\n"
+  },
+  {
+    "name": "table heading-newline",
+    "mode": "table",
+    "widths": [
+      2,
+      2
+    ],
+    "columns": [
+      "a\nb",
+      "label"
+    ],
+    "rows": [
+      [
+        "xy",
+        "z"
+      ],
+      [
+        "q",
+        "t"
+      ]
+    ],
+    "stdin": ".headers on\n.mode table\n.width 2 2\nSELECT 'xy' AS 'a\nb', 'z' AS 'label' UNION ALL SELECT 'q', 't';\n",
+    "stdout": "+----+----+\n| a  | la |\n+----+----+\n| xy | z  |\n| q  | t  |\n+----+----+\n"
+  },
+  {
+    "name": "table single",
+    "mode": "table",
+    "widths": [
+      2
+    ],
+    "columns": [
+      "label"
+    ],
+    "rows": [
+      [
+        "ab\n"
+      ],
+      [
+        "z"
+      ]
+    ],
+    "stdin": ".headers on\n.mode table\n.width 2\nSELECT 'ab\n' AS 'label' UNION ALL SELECT 'z';\n",
+    "stdout": "+----+\n| la |\n+----+\n| ab |\n| z  |\n+----+\n"
+  },
+  {
+    "name": "box wrapped",
+    "mode": "box",
+    "widths": [
+      2,
+      3
+    ],
+    "columns": [
+      "label",
+      "other"
+    ],
+    "rows": [
+      [
+        "abcdef",
+        "xy"
+      ],
+      [
+        "q",
+        "1234567"
+      ]
+    ],
+    "stdin": ".headers on\n.mode box\n.width 2 3\nSELECT 'abcdef' AS 'label', 'xy' AS 'other' UNION ALL SELECT 'q', '1234567';\n",
+    "stdout": "┌────┬─────┐\n│ la │ oth │\n├────┼─────┤\n│ ab │ xy  │\n│ cd │     │\n│ ef │     │\n├────┼─────┤\n│ q  │ 123 │\n│    │ 456 │\n│    │ 7   │\n└────┴─────┘\n"
+  },
+  {
+    "name": "box negative",
+    "mode": "box",
+    "widths": [
+      -2,
+      3
+    ],
+    "columns": [
+      "label",
+      "other"
+    ],
+    "rows": [
+      [
+        "abc",
+        "x"
+      ],
+      [
+        "z",
+        "1234"
+      ]
+    ],
+    "stdin": ".headers on\n.mode box\n.width -2 3\nSELECT 'abc' AS 'label', 'x' AS 'other' UNION ALL SELECT 'z', '1234';\n",
+    "stdout": "┌────┬─────┐\n│ la │ oth │\n├────┼─────┤\n│ ab │ x   │\n│  c │     │\n├────┼─────┤\n│  z │ 123 │\n│    │ 4   │\n└────┴─────┘\n"
+  },
+  {
+    "name": "box newlines",
+    "mode": "box",
+    "widths": [
+      2,
+      3
+    ],
+    "columns": [
+      "label",
+      "other"
+    ],
+    "rows": [
+      [
+        "ab\ncd\n",
+        "\nx\n\n"
+      ],
+      [
+        "z",
+        "q"
+      ]
+    ],
+    "stdin": ".headers on\n.mode box\n.width 2 3\nSELECT 'ab\ncd\n' AS 'label', '\nx\n\n' AS 'other' UNION ALL SELECT 'z', 'q';\n",
+    "stdout": "┌────┬─────┐\n│ la │ oth │\n├────┼─────┤\n│ ab │     │\n│ cd │ x   │\n│    │     │\n├────┼─────┤\n│ z  │ q   │\n└────┴─────┘\n"
+  },
+  {
+    "name": "box unicode",
+    "mode": "box",
+    "widths": [
+      2,
+      1
+    ],
+    "columns": [
+      "界name",
+      "😀name"
+    ],
+    "rows": [
+      [
+        "界a界",
+        "😀😀x"
+      ],
+      [
+        "ábc",
+        "界z"
+      ]
+    ],
+    "stdin": ".headers on\n.mode box\n.width 2 1\nSELECT '界a界' AS '界name', '😀😀x' AS '😀name' UNION ALL SELECT 'ábc', '界z';\n",
+    "stdout": "┌─────┬────┐\n│ 界  │ 😀  │\n├─────┼────┤\n│ 界  │ 😀  │\n│ a界 │ 😀  │\n│     │ x  │\n├─────┼────┤\n│ áb  │ 界 │\n│ c   │ z  │\n└─────┴────┘\n"
+  },
+  {
+    "name": "box automatic",
+    "mode": "box",
+    "widths": [
+      0,
+      2
+    ],
+    "columns": [
+      "first",
+      "label"
+    ],
+    "rows": [
+      [
+        "a\nb",
+        "abcdef"
+      ],
+      [
+        "z",
+        "q"
+      ]
+    ],
+    "stdin": ".headers on\n.mode box\n.width 0 2\nSELECT 'a\nb' AS 'first', 'abcdef' AS 'label' UNION ALL SELECT 'z', 'q';\n",
+    "stdout": "┌───────┬────┐\n│ first │ la │\n├───────┼────┤\n│ a     │ ab │\n│ b     │ cd │\n│       │ ef │\n├───────┼────┤\n│ z     │ q  │\n└───────┴────┘\n"
+  },
+  {
+    "name": "box heading-newline",
+    "mode": "box",
+    "widths": [
+      2,
+      2
+    ],
+    "columns": [
+      "a\nb",
+      "label"
+    ],
+    "rows": [
+      [
+        "xy",
+        "z"
+      ],
+      [
+        "q",
+        "t"
+      ]
+    ],
+    "stdin": ".headers on\n.mode box\n.width 2 2\nSELECT 'xy' AS 'a\nb', 'z' AS 'label' UNION ALL SELECT 'q', 't';\n",
+    "stdout": "┌────┬────┐\n│ a  │ la │\n├────┼────┤\n│ xy │ z  │\n│ q  │ t  │\n└────┴────┘\n"
+  },
+  {
+    "name": "box single",
+    "mode": "box",
+    "widths": [
+      2
+    ],
+    "columns": [
+      "label"
+    ],
+    "rows": [
+      [
+        "ab\n"
+      ],
+      [
+        "z"
+      ]
+    ],
+    "stdin": ".headers on\n.mode box\n.width 2\nSELECT 'ab\n' AS 'label' UNION ALL SELECT 'z';\n",
+    "stdout": "┌────┐\n│ la │\n├────┤\n│ ab │\n│ z  │\n└────┘\n"
+  },
+  {
+    "name": "markdown wrapped",
+    "mode": "markdown",
+    "widths": [
+      2,
+      3
+    ],
+    "columns": [
+      "label",
+      "other"
+    ],
+    "rows": [
+      [
+        "abcdef",
+        "xy"
+      ],
+      [
+        "q",
+        "1234567"
+      ]
+    ],
+    "stdin": ".headers on\n.mode markdown\n.width 2 3\nSELECT 'abcdef' AS 'label', 'xy' AS 'other' UNION ALL SELECT 'q', '1234567';\n",
+    "stdout": "| la | oth |\n|----|-----|\n| ab | xy  |\n| cd |     |\n| ef |     |\n| q  | 123 |\n|    | 456 |\n|    | 7   |\n"
+  },
+  {
+    "name": "markdown negative",
+    "mode": "markdown",
+    "widths": [
+      -2,
+      3
+    ],
+    "columns": [
+      "label",
+      "other"
+    ],
+    "rows": [
+      [
+        "abc",
+        "x"
+      ],
+      [
+        "z",
+        "1234"
+      ]
+    ],
+    "stdin": ".headers on\n.mode markdown\n.width -2 3\nSELECT 'abc' AS 'label', 'x' AS 'other' UNION ALL SELECT 'z', '1234';\n",
+    "stdout": "| la | oth |\n|----|-----|\n| ab | x   |\n|  c |     |\n|  z | 123 |\n|    | 4   |\n"
+  },
+  {
+    "name": "markdown newlines",
+    "mode": "markdown",
+    "widths": [
+      2,
+      3
+    ],
+    "columns": [
+      "label",
+      "other"
+    ],
+    "rows": [
+      [
+        "ab\ncd\n",
+        "\nx\n\n"
+      ],
+      [
+        "z",
+        "q"
+      ]
+    ],
+    "stdin": ".headers on\n.mode markdown\n.width 2 3\nSELECT 'ab\ncd\n' AS 'label', '\nx\n\n' AS 'other' UNION ALL SELECT 'z', 'q';\n",
+    "stdout": "| la | oth |\n|----|-----|\n| ab |     |\n| cd | x   |\n|    |     |\n| z  | q   |\n"
+  },
+  {
+    "name": "markdown unicode",
+    "mode": "markdown",
+    "widths": [
+      2,
+      1
+    ],
+    "columns": [
+      "界name",
+      "😀name"
+    ],
+    "rows": [
+      [
+        "界a界",
+        "😀😀x"
+      ],
+      [
+        "ábc",
+        "界z"
+      ]
+    ],
+    "stdin": ".headers on\n.mode markdown\n.width 2 1\nSELECT '界a界' AS '界name', '😀😀x' AS '😀name' UNION ALL SELECT 'ábc', '界z';\n",
+    "stdout": "| 界  | 😀  |\n|-----|----|\n| 界  | 😀  |\n| a界 | 😀  |\n|     | x  |\n| áb  | 界 |\n| c   | z  |\n"
+  },
+  {
+    "name": "markdown automatic",
+    "mode": "markdown",
+    "widths": [
+      0,
+      2
+    ],
+    "columns": [
+      "first",
+      "label"
+    ],
+    "rows": [
+      [
+        "a\nb",
+        "abcdef"
+      ],
+      [
+        "z",
+        "q"
+      ]
+    ],
+    "stdin": ".headers on\n.mode markdown\n.width 0 2\nSELECT 'a\nb' AS 'first', 'abcdef' AS 'label' UNION ALL SELECT 'z', 'q';\n",
+    "stdout": "| first | la |\n|-------|----|\n| a     | ab |\n| b     | cd |\n|       | ef |\n| z     | q  |\n"
+  },
+  {
+    "name": "markdown heading-newline",
+    "mode": "markdown",
+    "widths": [
+      2,
+      2
+    ],
+    "columns": [
+      "a\nb",
+      "label"
+    ],
+    "rows": [
+      [
+        "xy",
+        "z"
+      ],
+      [
+        "q",
+        "t"
+      ]
+    ],
+    "stdin": ".headers on\n.mode markdown\n.width 2 2\nSELECT 'xy' AS 'a\nb', 'z' AS 'label' UNION ALL SELECT 'q', 't';\n",
+    "stdout": "| a  | la |\n|----|----|\n| xy | z  |\n| q  | t  |\n"
+  },
+  {
+    "name": "markdown single",
+    "mode": "markdown",
+    "widths": [
+      2
+    ],
+    "columns": [
+      "label"
+    ],
+    "rows": [
+      [
+        "ab\n"
+      ],
+      [
+        "z"
+      ]
+    ],
+    "stdin": ".headers on\n.mode markdown\n.width 2\nSELECT 'ab\n' AS 'label' UNION ALL SELECT 'z';\n",
+    "stdout": "| la |\n|----|\n| ab |\n| z  |\n"
+  }
+]

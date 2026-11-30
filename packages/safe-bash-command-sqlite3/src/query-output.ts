@@ -51,15 +51,30 @@ function* cellParts(value: SqlValue, nullValue: string): Generator<string> {
 }
 
 /** Null marks a physical line boundary; text fragments remain bounded. */
-function* cellSegments(value: SqlValue, nullValue: string): Generator<string | null> {
+function* cellSegments(value: SqlValue, nullValue: string, width: number, header: boolean): Generator<string | null> {
+  let length = 0, pendingBreak = false;
   for (const part of cellParts(value, nullValue)) {
-    let start = 0;
-    for (let end = part.indexOf('\n'); end >= 0; end = part.indexOf('\n', start)) {
-      if (end > start) yield part.slice(start, end);
-      yield null;
-      start = end + 1;
+    let fragment = '';
+    for (const character of part) {
+      if (character === '\n') {
+        if (fragment) { yield fragment; fragment = ''; }
+        if (header) return;
+        yield null;
+        length = 0;
+        pendingBreak = false;
+        continue;
+      }
+      if (pendingBreak) {
+        if (fragment) { yield fragment; fragment = ''; }
+        if (header) return;
+        yield null;
+        length = 0;
+      }
+      fragment += character;
+      length += sqliteDisplayWidth(character);
+      pendingBreak = length >= width;
     }
-    if (start < part.length) yield part.slice(start);
+    if (fragment) yield fragment;
   }
 }
 
@@ -167,11 +182,12 @@ export function* formatQueryParts({columns, rows}: QueryResultSet, state: QueryO
     const widths: number[] = [];
     let multiline = false;
     for (let col = 0; col < columns.length; col++) {
-      let width = 1;
+      const explicitWidth = Math.abs(state.widths[col] ?? 0);
+      let width = Math.max(1, explicitWidth);
       for (let row = -1; row < rows.length; row++) {
         const value = row < 0 ? columns[col]! : (col < rows[row]!.length ? rows[row]![col]! : '');
         let length = 0, lines = 0;
-        for (const part of cellSegments(value, state.nullValue)) {
+        for (const part of cellSegments(value, state.nullValue, explicitWidth || Infinity, row < 0)) {
           if (part === null) { width = Math.max(width, length); length = 0; lines++; }
           else { length += sqliteDisplayWidth(part); }
           if (lines > 1 || (lines > 0 && length > 0)) multiline = true;
@@ -179,8 +195,7 @@ export function* formatQueryParts({columns, rows}: QueryResultSet, state: QueryO
         }
         width = Math.max(width, length);
       }
-      const explicitWidth = Math.abs(state.widths[col] ?? 0);
-      widths.push(explicitWidth > 0 ? explicitWidth : width);
+      widths.push(width);
     }
     function* border(left: string, middle: string, right: string, line: string, padding: number): Generator<string> {
       yield left;
@@ -189,9 +204,10 @@ export function* formatQueryParts({columns, rows}: QueryResultSet, state: QueryO
     }
     function* rowParts(values: SqlValue[], header = false): Generator<string> {
       const framed = mode !== 'column', bar = mode === 'box' ? '│' : '|';
-      const cells = values.map(value => {
-        const parts = cellSegments(value, state.nullValue);
-        return {parts, lengths: cellSegments(value, state.nullValue), next: parts.next()};
+      const cells = values.map((value, col) => {
+        const width = Math.abs(state.widths[col] ?? 0) || Infinity;
+        const parts = cellSegments(value, state.nullValue, width, header);
+        return {parts, lengths: cellSegments(value, state.nullValue, width, header), next: parts.next()};
       });
       do {
         if (framed) yield bar + ' ';

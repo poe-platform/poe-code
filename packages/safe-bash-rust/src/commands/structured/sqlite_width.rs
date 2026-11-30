@@ -78,3 +78,27 @@ pub(super) fn display_width(text: &str) -> usize {
         })
         .sum()
 }
+
+/// Borrow physical lines, dropping a final newline and wrapping at display widths.
+/// A wide character may cross the boundary, as in SQLite 3.51.
+pub(super) fn lines(text: &str, width: usize) -> impl Iterator<Item = &str> {
+    let mut remaining = Some(text);
+    std::iter::from_fn(move || {
+        let text = remaining.take()?;
+        let mut length = 0;
+        let mut end = 0;
+        for (offset, character) in text.char_indices() {
+            if character == '\n' || (width > 0 && length >= width) {
+                end = offset;
+                break;
+            }
+            end = offset + character.len_utf8();
+            length += display_width(&text[offset..end]);
+        }
+        let tail = text[end..].strip_prefix('\n').unwrap_or(&text[end..]);
+        if !tail.is_empty() {
+            remaining = Some(tail);
+        }
+        Some(&text[..end])
+    })
+}

@@ -109,6 +109,7 @@ import "./sqlite-rename-collision.wasm.test.mjs";
 import "./sqlite-rename-index.wasm.test.mjs";
 import "./sqlite-rename-trigger.wasm.test.mjs";
 import "./sqlite-negative-width.wasm.test.mjs";
+import "./sqlite-wrapped-output.wasm.test.mjs";
 import "./sqlite-unicode-width.wasm.test.mjs";
 import "./sqlite-empty-alias.wasm.test.mjs";
 import "./sqlite-quoted-aliases.wasm.test.mjs";

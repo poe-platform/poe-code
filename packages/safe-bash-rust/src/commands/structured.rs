@@ -28489,23 +28489,23 @@ fn format_sql_result_rows(
             return String::new();
         }
         let mut col_widths = Vec::with_capacity(headers.len());
-        for col in 0..headers.len() {
-            let w = if let Some(&ew) = widths.get(col)
-                && ew != 0
-            {
-                ew.unsigned_abs()
-            } else {
-                let mut max_w = sqlite_width::display_width(&headers[col]).max(1);
-                for r in rows {
-                    let cell = r
-                        .get(col)
-                        .map(|s| display_cell(s, nullvalue))
-                        .unwrap_or_else(|| nullvalue.into());
-                    max_w = max_w.max(sqlite_width::display_width(&cell));
+        let mut multiline = false;
+        for (col, header) in headers.iter().enumerate() {
+            let width = widths.get(col).copied().unwrap_or(0).unsigned_abs();
+            let mut max_width = width.max(1).max(sqlite_width::display_width(
+                sqlite_width::lines(header, width).next().unwrap_or(""),
+            ));
+            for row in rows {
+                let cell = row
+                    .get(col)
+                    .map(|s| display_cell(s, nullvalue))
+                    .unwrap_or_else(|| nullvalue.into());
+                for (line, text) in sqlite_width::lines(&cell, width).enumerate() {
+                    multiline |= line > 0;
+                    max_width = max_width.max(sqlite_width::display_width(text));
                 }
-                max_w
-            };
-            col_widths.push(w);
+            }
+            col_widths.push(max_width);
         }
         let render_border =
             |left: &str, middle: &str, right: &str, line_ch: &str, padding: usize| -> String {
@@ -28524,44 +28524,67 @@ fn format_sql_result_rows(
             let framed = mode != "column";
             let bar = if mode == "box" { "│" } else { "|" };
             let mut s = String::new();
-            if framed {
-                s.push_str(bar);
-                s.push(' ');
-            }
-            for (col, raw_v) in vals.iter().enumerate() {
-                if col > 0 {
-                    if framed {
-                        s.push(' ');
-                        s.push_str(bar);
-                        s.push(' ');
+            let cells: Vec<_> = vals
+                .iter()
+                .map(|value| {
+                    if is_header {
+                        value.as_str().into()
                     } else {
-                        s.push_str("  ");
+                        display_cell(value, nullvalue)
                     }
+                })
+                .collect();
+            let mut lines: Vec<_> = cells
+                .iter()
+                .enumerate()
+                .map(|(col, cell)| {
+                    sqlite_width::lines(cell, widths.get(col).copied().unwrap_or(0).unsigned_abs())
+                })
+                .collect();
+            let mut next: Vec<_> = lines.iter_mut().map(Iterator::next).collect();
+            loop {
+                if framed {
+                    s.push_str(bar);
+                    s.push(' ');
                 }
-                let cell = if is_header {
-                    raw_v.as_str().into()
-                } else {
-                    display_cell(raw_v, nullvalue)
-                };
-                let len = sqlite_width::display_width(&cell);
-                let w = col_widths.get(col).copied().unwrap_or(0);
-                let padding = w.saturating_sub(len);
-                let left = if is_header && framed {
-                    padding / 2
-                } else if widths.get(col).is_some_and(|width| *width < 0) {
-                    padding
-                } else {
-                    0
-                };
-                s.push_str(&" ".repeat(left));
-                s.push_str(&cell);
-                s.push_str(&" ".repeat(padding - left));
+                for (col, cell) in next.iter().enumerate() {
+                    if col > 0 {
+                        if framed {
+                            s.push(' ');
+                            s.push_str(bar);
+                            s.push(' ');
+                        } else {
+                            s.push_str("  ");
+                        }
+                    }
+                    let cell = cell.unwrap_or("");
+                    let padding = col_widths[col].saturating_sub(sqlite_width::display_width(cell));
+                    let left = if is_header && framed {
+                        padding / 2
+                    } else if widths.get(col).is_some_and(|width| *width < 0) {
+                        padding
+                    } else {
+                        0
+                    };
+                    s.push_str(&" ".repeat(left));
+                    s.push_str(cell);
+                    s.push_str(&" ".repeat(padding - left));
+                }
+                if framed {
+                    s.push(' ');
+                    s.push_str(bar);
+                }
+                s.push('\n');
+                if is_header {
+                    break;
+                }
+                for (next, lines) in next.iter_mut().zip(&mut lines) {
+                    *next = lines.next();
+                }
+                if next.iter().all(Option::is_none) {
+                    break;
+                }
             }
-            if framed {
-                s.push(' ');
-                s.push_str(bar);
-            }
-            s.push('\n');
             s
         };
         let mut out = String::new();
@@ -28580,8 +28603,16 @@ fn format_sql_result_rows(
                 _ => {}
             }
         }
-        for r in rows {
-            out.push_str(&render_row(r, false));
+        for (index, row) in rows.iter().enumerate() {
+            if index > 0 && multiline {
+                match mode {
+                    "column" => out.push('\n'),
+                    "table" => out.push_str(&render_border("+", "+", "+", "-", 2)),
+                    "box" => out.push_str(&render_border("├", "┼", "┤", "─", 2)),
+                    _ => {}
+                }
+            }
+            out.push_str(&render_row(row, false));
         }
         if mode == "table" {
             out.push_str(&render_border("+", "+", "+", "-", 2));
@@ -28909,7 +28940,14 @@ fn eval_sql_select(
     tables: &SqlDatabase,
     views: &BTreeMap<String, String>,
 ) -> Result<SqlSelectResult, String> {
-    let stmt_norm = strip_sql_comments(stmt).replace(['\r', '\n', '\t'], " ");
+    let uncommented = strip_sql_comments(stmt);
+    let mut stmt_norm = String::with_capacity(uncommented.len());
+    let mut previous = 0;
+    for (start, end, _) in sql_identifier_tokens(&uncommented) {
+        stmt_norm.push_str(&uncommented[previous..start].replace(['\r', '\n', '\t'], " "));
+        stmt_norm.push_str(&uncommented[start..end]);
+        previous = end;
+    }
     let stmt = stmt_norm.as_str();
     let upper = stmt.to_ascii_uppercase();
 

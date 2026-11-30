@@ -427,6 +427,8 @@ pub(super) fn run(
         } else {
             distance
         }
+    } else if output_line < 0 {
+        last_line.max(1)
     } else {
         last_line - output_line
     };

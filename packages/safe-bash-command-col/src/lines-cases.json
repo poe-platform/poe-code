@@ -297,5 +297,126 @@
     "input": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
     "stdout": "A\bC\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\n",
     "stderr": ""
+  },
+  {
+    "name": "return to origin then reverse default",
+    "args": [],
+    "input": "\u000b\n\u000b\u000bA",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "return to origin then reverse -f",
+    "args": [
+      "-f"
+    ],
+    "input": "\u000b\n\u000b\u000bA",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "forward then reverse above origin default",
+    "args": [],
+    "input": "\n\u000b\u000b\u000bA",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "forward then reverse above origin -f",
+    "args": [
+      "-f"
+    ],
+    "input": "\n\u000b\u000b\u000bA",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "two forward lines then reverse default",
+    "args": [],
+    "input": "\n\n\u000b\u000b\u000b\u000bA",
+    "stdout": "A\n\n",
+    "stderr": ""
+  },
+  {
+    "name": "two forward lines then reverse -f",
+    "args": [
+      "-f"
+    ],
+    "input": "\n\n\u000b\u000b\u000b\u000bA",
+    "stdout": "A\n\n",
+    "stderr": ""
+  },
+  {
+    "name": "reverse without forward motion default",
+    "args": [],
+    "input": "\u000b\u000bA",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "reverse without forward motion -f",
+    "args": [
+      "-f"
+    ],
+    "input": "\u000b\u000bA",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "negative row then forward motion default",
+    "args": [],
+    "input": "\u000bA\n\n",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "negative row then forward motion -f",
+    "args": [
+      "-f"
+    ],
+    "input": "\u000bA\n\n",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "negative and positive stored rows default",
+    "args": [],
+    "input": "\n\u000b\u000bA\nB",
+    "stdout": "A\nB\n",
+    "stderr": ""
+  },
+  {
+    "name": "negative and positive stored rows -f",
+    "args": [
+      "-f"
+    ],
+    "input": "\n\u000b\u000bA\nB",
+    "stdout": "A\nB\n",
+    "stderr": ""
+  },
+  {
+    "name": "control-byte reverse motion default",
+    "args": [],
+    "input": "\n\u001b\u0007\u001b\u0007\u001b\u0007界́",
+    "stdout": "界́\n",
+    "stderr": ""
+  },
+  {
+    "name": "control-byte reverse motion -bx",
+    "args": [
+      "-bx"
+    ],
+    "input": "\n\u001b\u0007\u001b\u0007\u001b\u0007界́",
+    "stdout": "界́\n",
+    "stderr": ""
+  },
+  {
+    "name": "control-byte reverse motion -f",
+    "args": [
+      "-f"
+    ],
+    "input": "\n\u001b\u0007\u001b\u0007\u001b\u0007界́",
+    "stdout": "界́\n",
+    "stderr": ""
   }
 ]

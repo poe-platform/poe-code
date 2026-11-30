@@ -155,7 +155,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
       if (maxMotion % 2) trailing++;
       else if (!trailing && hasInput) trailing = 2;
       await advance(trailing);
-    } else await advance(lastLine - outputLine);
+    } else await advance(outputLine < 0 ? Math.max(1, lastLine) : lastLine - outputLine);
   });
 }
 

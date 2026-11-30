@@ -176,7 +176,7 @@ var PasswordResponses = {
   NEED_PASSWORD: 1,
   INCORRECT_PASSWORD: 2
 };
-var verbosity = VerbosityLevel.WARNINGS;
+var verbosity = VerbosityLevel.ERRORS;
 function info(msg) {
   if (verbosity >= VerbosityLevel.INFOS) {
     console.info(`Info: ${msg}`);

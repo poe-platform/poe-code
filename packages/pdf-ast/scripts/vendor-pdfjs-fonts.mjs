@@ -225,8 +225,13 @@ const result = await build({
   }],
 });
 
-// Preserve authentication details for encryption inspection without changing authentication.
 let bundled = result.outputFiles[0].text;
+// Library calls must not send recoverable PDF.js repair messages to the host
+// console. Command diagnostics are produced by our adapters, independently.
+const defaultVerbosity = "var verbosity = VerbosityLevel.WARNINGS;";
+if (!bundled.includes(defaultVerbosity)) throw new Error("PDF.js verbosity source marker changed");
+bundled = bundled.replace(defaultVerbosity, "var verbosity = VerbosityLevel.ERRORS;");
+// Preserve authentication details for encryption inspection without changing authentication.
 const encryptionInspectionPatches = [
   [`  #fileId;
   static get _defaultPasswordBytes() {

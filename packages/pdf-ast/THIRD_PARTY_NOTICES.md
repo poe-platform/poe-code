@@ -90,7 +90,13 @@ code converts its path commands to PDF AST segments without evaluating generated
 JavaScript. `src/fonts/pdfjs-cff.test.ts` ports eight cases from
 `test/unit/cff_parser_spec.js` to Vitest, retaining the Adobe CFF specification
 example bytes and the upstream expectations. The JavaScript bundle can be
-regenerated with `scripts/vendor-pdfjs-fonts.mjs <PDF.js checkout>`.
+regenerated with `scripts/vendor-pdfjs-fonts.mjs <PDF.js checkout>`. The bundle
+uses errors-only verbosity so recoverable repairs do not write to the host console.
+
+`src/fixtures/pdfjs-issue10084_reduced.pdf` is the CFF stem-repair regression
+fixture from Mozilla PDF.js revision `9e2f31c8438ce32e38c4ef686c4698778315e708`,
+`test/pdfs/issue10084_reduced.pdf` (Apache-2.0). SHA256:
+`7920065ec84e4b2fa3224736ce9f1dd35623be1d147a0204512a65a1ac78fb5e`.
 
 # PDFium/Foxit standard fonts
 

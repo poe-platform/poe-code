@@ -4,6 +4,7 @@ import { calcShapes } from "./calc-shapes.js";
 import type { Codec, ImportedValue, CellValue, Sheet, Cell } from "@poe-code/spreadsheet-engine";
 import { createOdfXml, odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { parseXml } from "@poe-code/safe-fs/xml";
+import { cellPrintStyle } from "@poe-code/spreadsheet-engine/rendering/print/cell-style";
 import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/pagination";
 import { parseFormatSections, selectFormatSection } from "@poe-code/spreadsheet-engine/formatting/sections";
 import { scanFormat } from "@poe-code/spreadsheet-engine/formatting/numeric";
@@ -122,6 +123,24 @@ export const calcPdf: Codec = {
     const sheets: Sheet[] = [];
     for (const sheet of await xlsxConditionalSheets(book, context)) {
       if (!sheet.view?.odf) {
+        // Calc skips unused tabs, but blank cells can still carry printable ink.
+        // Keep drawings and print ranges even when the sheet has no cell values.
+        const paintedStyle = (style: Cell["style"]) => {
+          const canonical = style?.gnumeric;
+          if (!canonical) return false;
+          const attributes = Object.fromEntries(Object.entries(odfAttributes(canonical)).filter(([name]) => ["Shade", "Back", "PatternColor"].includes(name)));
+          const borders = odfChildren(canonical).filter(child => odfObject(child)?.name === "StyleBorder");
+          const printed = cellPrintStyle({ gnumeric: node("Style", attributes, borders) }, tick);
+          return !!printed.background || !!printed.borders?.length;
+        };
+        const content = sheet.cells.some(cell => {
+          tick();
+          return cell.value.kind !== "blank" || !!cell.formula || paintedStyle(cell.style);
+        }) || sheet.rows?.some(axis => { tick(); return paintedStyle(axis.style); })
+          || sheet.columns?.some(axis => { tick(); return paintedStyle(axis.style); })
+          || sheet.unsupportedRecords?.some(record => { tick(); return ["drawing", "wsDr", "Objects", "Styles"].includes(record.kind); })
+          || book.names?.some(name => { tick(); return name.name === "Print_Area" && (name.sheet === undefined || name.sheet === sheet.id); });
+        if (!content) continue;
         sheets.push({ ...sheet, unsupportedRecords: [...(sheet.unsupportedRecords ?? []), ...(await calcCharts(book, sheet, context)), ...(await calcShapes(book, sheet, context))] });
         continue;
       }
@@ -206,6 +225,11 @@ export const calcPdf: Codec = {
           : node("paper", { width: landscape ? height : width, height: landscape ? width : height })]);
       sheets.push({ ...sheet, cells, unsupportedRecords: [...(sheet.unsupportedRecords ?? []),
         { source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained" as const, data: print }, ...(await calcCharts(book, sheet, context)), ...(await calcShapes(book, sheet, context))] });
+    }
+    // Preserve the existing empty-workbook PDF, without one page per unused tab.
+    if (!sheets.some(sheet => !sheet.visibility || sheet.visibility === "visible")) {
+      const empty = book.sheets.find(sheet => !sheet.visibility || sheet.visibility === "visible");
+      if (empty) sheets.push(empty);
     }
     const { needsUnicodeFont } = await import("./calc-fonts.js");
     const paintedSheets = sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {

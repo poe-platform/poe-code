@@ -44,6 +44,19 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
   const output: NonNullable<Sheet["unsupportedRecords"]>[number][] = [];
   for (const record of sheet.unsupportedRecords ?? []) {
     tick();
+    if (record.kind === "wsDr") {
+      const pending = [record.data];
+      while (pending.length) {
+        tick();
+        const value = pending.pop()!;
+        const shape = odfObject(value);
+        if (shape?.namespace === "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
+          && shape.name === "sp") {
+          throw new Error(`Unsupported XLSX worksheet shape in '${sheet.name}': PDF export would lose shapes or text boxes`);
+        }
+        pending.push(...odfChildren(value));
+      }
+    }
     if (record.source !== "Gnumeric_OpenCalc:openoffice") continue;
     const root = odfObject(record.data)?.xml;
     if (!is(root, "table", "shapes")) continue;

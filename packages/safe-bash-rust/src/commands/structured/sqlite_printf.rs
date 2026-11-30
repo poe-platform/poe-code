@@ -413,6 +413,45 @@ pub(super) fn format(
             if left_align {
                 out.resize(out.len() + padding, b' ');
             }
+        } else if matches!(spec, b'e' | b'E' | b'g' | b'G') {
+            let precision = prec.unwrap_or(6);
+            check(
+                out.len()
+                    .saturating_add(width.max(precision))
+                    .saturating_add(32),
+            )?;
+            let value = arg
+                .parse::<f64>()
+                .unwrap_or_else(|_| super::sqlite_real::parse_prefix(sql_value_text(arg)));
+            let sign = if value < 0.0 {
+                "-"
+            } else {
+                match positive_sign {
+                    Some(b'+') => "+",
+                    Some(_) => " ",
+                    None => "",
+                }
+            };
+            let number = super::sqlite_real::scientific(
+                value,
+                spec as char,
+                precision,
+                alternate,
+                characters,
+                zero_pad,
+            );
+            let padding = width.saturating_sub(sign.len() + number.len());
+            if !left_align && !zero_pad {
+                out.resize(out.len() + padding, b' ');
+            }
+            out.extend_from_slice(sign.as_bytes());
+            if !left_align && zero_pad {
+                out.resize(out.len() + padding, b'0');
+            }
+            out.extend_from_slice(number.as_bytes());
+            if left_align {
+                out.resize(out.len() + padding, b' ');
+            }
         } else {
             check(out.len().saturating_add(width))?;
             let text = sql_value_text(arg);

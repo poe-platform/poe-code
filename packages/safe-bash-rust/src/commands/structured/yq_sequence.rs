@@ -869,7 +869,7 @@ fn alias_addition(
     } else {
         if matches!(&*right.value, JVal::Null)
             && let JVal::Str(text) = &*left.value
-            && left.style.as_ref().is_some_and(|style| style.custom_tagged.is_some())
+            && left.style.as_ref().is_some_and(|style| style.custom_tag.is_some())
         {
             let tag = custom_numeric_tag(text).unwrap_or(match text.as_str() {
                 "true" | "True" | "TRUE" | "false" | "False" | "FALSE" => "!!bool",

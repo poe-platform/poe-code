@@ -23534,8 +23534,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         if stmt_owned.is_empty() {
             continue;
         }
-        for (pk, pv) in &params {
-            stmt_owned = stmt_owned.replace(pk, &format!("'{}'", pv.replace('\'', "''")));
+        if !stmt_owned.starts_with('.') {
+            for (pk, pv) in &params {
+                stmt_owned = stmt_owned.replace(pk, &format!("'{}'", pv.replace('\'', "''")));
+            }
         }
         let stmt = stmt_owned.as_str();
         let emit_chunk = |chunk: String, output_path: &Option<String>, out: &mut String| {
@@ -23967,7 +23969,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         v.trim().trim_matches('\'').trim_matches('"').to_string(),
                     );
                 }
-            } else if r.eq_ignore_ascii_case("init") || r.eq_ignore_ascii_case("clear") {
+            } else if r.eq_ignore_ascii_case("clear") {
                 params.clear();
             }
             continue;

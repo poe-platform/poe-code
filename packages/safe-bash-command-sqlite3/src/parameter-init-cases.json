@@ -1,0 +1,62 @@
+[
+  {
+    "sql": ".parameter set @x 7\n.parameter init\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter init\n.parameter set @x 7\n.parameter init\n.parameter init\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set :x 3\n.parameter set @y 8\n.parameter init\nSELECT :x,@y,:x+@y;\n",
+    "stdout": "3|8|11\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\n.parameter clear\n.parameter init\n.parameter set @x 9\nSELECT @x;\n",
+    "stdout": "9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\n.param init\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x abc\n.parameter init\nSELECT @x;\n",
+    "stdout": "abc\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\n.parameter init\n.parameter set @x 9\nSELECT @x;\n",
+    "stdout": "9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter init\n.parameter init\nSELECT 1;\n",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\n.parameter set @x 9\nSELECT @x;\n",
+    "stdout": "9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\n.print @x\n",
+    "stdout": "@x\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

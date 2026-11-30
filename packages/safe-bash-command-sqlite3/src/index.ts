@@ -1422,7 +1422,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
           db.parameters?.set(key, val);
         } else if (sub === "unset") {
           db.parameters?.delete(parts[2] ?? "");
-        } else if (sub === "clear" || sub === "init") {
+        } else if (sub === "clear") {
           db.parameters?.clear();
         } else if (sub === "list") {
           for (const [k, v] of (db.parameters?.entries() ?? [])) {
@@ -1977,7 +1977,7 @@ export function evalSyncSqlite3(
           db.parameters?.set(key, val);
         } else if (sub === "unset") {
           db.parameters?.delete(parts[2] ?? "");
-        } else if (sub === "clear" || sub === "init") {
+        } else if (sub === "clear") {
           db.parameters?.clear();
         } else if (sub === "list") {
           for (const [k, v] of (db.parameters?.entries() ?? [])) {

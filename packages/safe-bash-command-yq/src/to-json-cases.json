@@ -1,0 +1,513 @@
+[
+  {
+    "name": "to_json",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\n  \"n\": 1\n}\n\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_json(0)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(0)"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"n\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "@json",
+    "args": [
+      "-n",
+      "{\"n\": 1} | @json"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"n\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_json(1)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(1)"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\n \"n\": 1\n}\n\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_json(4)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(4)"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\n    \"n\": 1\n}\n\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_json()",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json()"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\n  \"n\": 1\n}\n\n",
+    "stderr": ""
+  },
+  {
+    "name": "@json()",
+    "args": [
+      "-n",
+      "{\"n\": 1} | @json()"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"n\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_json(02)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(02)"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\n  \"n\": 1\n}\n\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_json(10)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(10)"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\n          \"n\": 1\n}\n\n",
+    "stderr": ""
+  },
+  {
+    "name": "reject to_json(-1)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(-1)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject to_json(1.5)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(1.5)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject to_json(\"2\")",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(\"2\")"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject to_json(true)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(true)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject to_json(null)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(null)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject to_json(.n)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(.n)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject to_json(1 + 1)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(1 + 1)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject to_json(0, 2)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(0, 2)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject @json(2)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | @json(2)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject to_json (2)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json (2)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject to_json( 2 )",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json( 2 )"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject to_json(0x2)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(0x2)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject to_json(2.0)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(2.0)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject to_json(2e0)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(2e0)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "name": "reject to_json(999999999999999999999999)",
+    "args": [
+      "-n",
+      "{\"n\": 1} | to_json(999999999999999999999999)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"999999999999999999999999\": value out of range\n"
+  },
+  {
+    "name": "JSON scalar output",
+    "args": [
+      "-o=json",
+      "-I0",
+      "to_json"
+    ],
+    "input": "a: 1\n",
+    "exitCode": 0,
+    "stdout": "\"{\\n  \\\"a\\\": 1\\n}\\n\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "outer indent independent",
+    "args": [
+      "-I4",
+      "to_json"
+    ],
+    "input": "a: 1\n",
+    "exitCode": 0,
+    "stdout": "{\n  \"a\": 1\n}\n\n",
+    "stderr": ""
+  },
+  {
+    "name": "embedded strings",
+    "args": [
+      "-o=json",
+      "-I0",
+      "{\"pretty\": to_json, \"compact\": @json, \"list\": [to_json(0)]}"
+    ],
+    "input": "a: [1, {b: true}]\n",
+    "exitCode": 0,
+    "stdout": "{\"pretty\":\"{\\n  \\\"a\\\": [\\n    1,\\n    {\\n      \\\"b\\\": true\\n    }\\n  ]\\n}\\n\",\"compact\":\"{\\\"a\\\":[1,{\\\"b\\\":true}]}\",\"list\":[\"{\\\"a\\\":[1,{\\\"b\\\":true}]}\"]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "YAML embedded strings",
+    "args": [
+      "{\"pretty\": to_json, \"compact\": @json}"
+    ],
+    "input": "a: 1\n",
+    "exitCode": 0,
+    "stdout": "pretty: |\n  {\n    \"a\": 1\n  }\ncompact: '{\"a\":1}'\n",
+    "stderr": ""
+  },
+  {
+    "name": "scalar null",
+    "args": [
+      "-n",
+      "[null | to_json, null | @json]",
+      "-o=json",
+      "-I0"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[\"null\\n\",\"null\"]\n",
+    "stderr": ""
+  },
+  {
+    "name": "scalar true",
+    "args": [
+      "-n",
+      "[true | to_json, true | @json]",
+      "-o=json",
+      "-I0"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[\"true\\n\",\"true\"]\n",
+    "stderr": ""
+  },
+  {
+    "name": "scalar false",
+    "args": [
+      "-n",
+      "[false | to_json, false | @json]",
+      "-o=json",
+      "-I0"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[\"false\\n\",\"false\"]\n",
+    "stderr": ""
+  },
+  {
+    "name": "scalar \"a\\n\\\"b\"",
+    "args": [
+      "-n",
+      "[\"a\\n\\\"b\" | to_json, \"a\\n\\\"b\" | @json]",
+      "-o=json",
+      "-I0"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[\"\\\"a\\\\n\\\\\\\"b\\\"\\n\",\"\\\"a\\\\n\\\\\\\"b\\\"\"]\n",
+    "stderr": ""
+  },
+  {
+    "name": "scalar []",
+    "args": [
+      "-n",
+      "[[] | to_json, [] | @json]",
+      "-o=json",
+      "-I0"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[\"[]\\n\",\"[]\"]\n",
+    "stderr": ""
+  },
+  {
+    "name": "scalar {}",
+    "args": [
+      "-n",
+      "[{} | to_json, {} | @json]",
+      "-o=json",
+      "-I0"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[\"{}\\n\",\"{}\"]\n",
+    "stderr": ""
+  },
+  {
+    "name": "scalar 9223372036854775807",
+    "args": [
+      "-n",
+      "[9223372036854775807 | to_json, 9223372036854775807 | @json]",
+      "-o=json",
+      "-I0"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[\"9223372036854775807\\n\",\"9223372036854775807\"]\n",
+    "stderr": ""
+  },
+  {
+    "name": "aliases",
+    "args": [
+      ".copy | to_json"
+    ],
+    "input": "base: &base {a: [1, true, null]}\ncopy: *base\n",
+    "exitCode": 0,
+    "stdout": "{\n  \"a\": [\n    1,\n    true,\n    null\n  ]\n}\n\n",
+    "stderr": ""
+  },
+  {
+    "name": "nested aliases",
+    "args": [
+      "@json"
+    ],
+    "input": "base: &base {a: [1, true, null]}\ncopy: *base\n",
+    "exitCode": 0,
+    "stdout": "{\"base\":{\"a\":[1,true,null]},\"copy\":{\"a\":[1,true,null]}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "escaping and precise integers",
+    "args": [
+      "to_json"
+    ],
+    "input": "text: \"quote \\\" newline\\n slash\\\\ tab\\t <>& \\u2028\\u2029\"\nbig: 9223372036854775807\n",
+    "exitCode": 0,
+    "stdout": "{\n  \"text\": \"quote \\\" newline\\n slash\\\\ tab\\t <>& \\u2028\\u2029\",\n  \"big\": 9223372036854775807\n}\n\n",
+    "stderr": ""
+  },
+  {
+    "name": "round trip to_json | from_json",
+    "args": [
+      "-o=json",
+      "-I0",
+      "to_json | from_json"
+    ],
+    "input": "a: {big: 9223372036854775807, values: [true, null, \"x\\ny\"]}\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"big\":9223372036854775807,\"values\":[true,null,\"x\\ny\"]}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "round trip @json | from_json",
+    "args": [
+      "-o=json",
+      "-I0",
+      "@json | from_json"
+    ],
+    "input": "a: {big: 9223372036854775807, values: [true, null, \"x\\ny\"]}\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"big\":9223372036854775807,\"values\":[true,null,\"x\\ny\"]}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "round trip (.a |= to_json(0)) | .a | from_json",
+    "args": [
+      "-o=json",
+      "-I0",
+      "(.a |= to_json(0)) | .a | from_json"
+    ],
+    "input": "a: {big: 9223372036854775807, values: [true, null, \"x\\ny\"]}\n",
+    "exitCode": 0,
+    "stdout": "{\"big\":9223372036854775807,\"values\":[true,null,\"x\\ny\"]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "expression round trip",
+    "args": [
+      "-o=json",
+      "-I0",
+      "-n",
+      "{\"n\": 1} | to_json | from_json"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"n\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "decode encoded object",
+    "args": [
+      "-o=json",
+      "-I0",
+      "from_json"
+    ],
+    "input": "'{\"n\": 1}'\n",
+    "exitCode": 0,
+    "stdout": "{\"n\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "compact alias in update",
+    "args": [
+      ".a |= @json"
+    ],
+    "input": "a: {b: [1, true]}\n",
+    "exitCode": 0,
+    "stdout": "a: '{\"b\":[1,true]}'\n",
+    "stderr": ""
+  },
+  {
+    "name": "JSON scalar type",
+    "args": [
+      "to_json | tag"
+    ],
+    "input": "a: 1\n",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  }
+]

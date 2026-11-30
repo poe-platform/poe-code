@@ -50,7 +50,7 @@ function lexerError(source: string, offset: number): MikeError {
 }
 
 const priorities: Readonly<Record<string, number>> = { ",": 1, "|": 2, "=": 3, "=c": 3, "|=": 3, "+=": 3, "-=": 3, "*=": 3, "//": 4, or: 5, and: 6, "==": 7, "!=": 7, ">": 7, "<": 7, ">=": 7, "<=": 7, "+": 8, "-": 8, "*": 8, "/": 8, "%": 8 };
-const functions = new Set(["tostring", "error", "any", "all", "path", "parent", "key", "select", "map", "any_c", "all_c", "contains", "has", "length", "keys", "tag", "type", "kind", "style", "head_comment", "anchor", "alias", "documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename", "env", "strenv", "del", "explode", "not", "sort", "sort_by", "unique", "unique_by", "group_by", "flatten", "min", "max", "reverse", "to_entries", "from_entries", "from_json", "from_yaml", "with_entries", "pick", "upcase", "downcase", "trim", "test", "split", "join"]);
+const functions = new Set(["to_json", "@json", "tostring", "error", "any", "all", "path", "parent", "key", "select", "map", "any_c", "all_c", "contains", "has", "length", "keys", "tag", "type", "kind", "style", "head_comment", "anchor", "alias", "documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename", "env", "strenv", "del", "explode", "not", "sort", "sort_by", "unique", "unique_by", "group_by", "flatten", "min", "max", "reverse", "to_entries", "from_entries", "from_json", "from_yaml", "with_entries", "pick", "upcase", "downcase", "trim", "test", "split", "join"]);
 
 export function compileExpression(source: string, security: { readonly disableEnvOps?: boolean; readonly disableFileOps?: boolean; readonly maxExpressionBytes?: number; readonly maxExpressionDepth?: number } = {}): Expression {
   if (utf8ByteLength(source) > (security.maxExpressionBytes ?? Infinity)) throw new MikeError("yq limit exceeded: expression bytes");
@@ -62,6 +62,9 @@ export function compileExpression(source: string, security: { readonly disableEn
     const start = offset;
     if (source.startsWith("...", offset)) {
       tokens.push({ text: "...", offset, kind: "symbol" }); offset += 3; continue;
+    }
+    if (source.startsWith("@json", offset)) {
+      tokens.push({ text: "@json", offset, kind: "name" }); offset += 5; continue;
     }
     if (character === "#") { while (offset < source.length && source[offset] !== "\n") offset++; continue; }
     if (character === '"') {
@@ -231,13 +234,20 @@ export function compileExpression(source: string, security: { readonly disableEn
         else if (peek().text !== ")") args.push(parse());
         expect(")");
       }
+      if (token.text === "to_json") {
+        const spelling = source.slice(token.offset + token.text.length, tokens[position - 1]!.offset + tokens[position - 1]!.text.length);
+        const width = spelling.slice(1, -1);
+        if (spelling && (spelling[0] !== "(" || spelling.at(-1) !== ")" || [...width].some(char => !"0123456789".includes(char)))) {
+          throw new MikeError("bad expression, please check expression syntax");
+        }
+      }
       const needsArgument = ["error", "select", "map", "any_c", "all_c", "contains", "has", "env", "strenv", "del", "explode", "sort_by", "unique_by", "group_by", "with_entries", "pick", "test", "split", "join"].includes(token.text);
       if (needsArgument && args.length === 0) throw new MikeError(`'${token.text}' expects 1 arg but received none`);
       if (token.text === "parent" && args.length) {
         const level = args[0]!;
         if (level.kind !== "literal" || typeof level.value !== "bigint" || level.value < 0n) throw new MikeError("parent expects a non-negative integer level");
       }
-      if (!needsArgument && token.text !== "parent" && args.length) throw new MikeError("bad expression, please check expression syntax");
+      if (!needsArgument && token.text !== "parent" && token.text !== "to_json" && args.length) throw new MikeError("bad expression, please check expression syntax");
       result = { kind: "call", name: token.text, args };
     } else if (token.kind === "end" && tokens.some(item => item.text === "[")) throw new MikeError("bad expression, could not find matching `]`");
     else throw lexerError(source, token.offset);

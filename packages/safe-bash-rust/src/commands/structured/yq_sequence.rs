@@ -3912,6 +3912,68 @@ fn evaluate(
     }
     for input in inputs {
         let yq = vars.yq.unwrap();
+        if expression == "from_json" {
+            let JVal::Str(text) = &*input.value else {
+                return Err(format!("cannot decode {}, can only decode strings", input.assignment_tag()).into());
+            };
+            let mut remaining = vars.max_value_bytes;
+            for value in parse_json(text)? {
+                charge(&value, &mut remaining)?;
+                if emit(Candidate {
+                    source: None,
+                    value: Rc::new(value),
+                    path: input.replacement_path(),
+                    key_node: None,
+                    parsed_children: false,
+                    style: None,
+                    scalar_text: None,
+                    missing: false,
+                    root: false,
+                    ..input.clone()
+                })?.is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
+            }
+            continue;
+        }
+        if name == "to_json" {
+            let indent = argument.unwrap_or("2").parse::<usize>()
+                .map_err(|_| JqFault::Limit("maxMemoryBytes"))?;
+            let mut remaining = vars.max_value_bytes;
+            remaining = remaining.checked_sub(indent).ok_or(JqFault::Limit("maxMemoryBytes"))?;
+            charge(&input.value, &mut remaining)?;
+            let value = json_value((*input.value).clone(), input.style.as_deref())?;
+            if let Some(error) = json_number_error(&value, 0) {
+                return Err(error.into());
+            }
+            let mut text = String::new();
+            super::JsonFormat {
+                indent: &" ".repeat(indent),
+                strings: super::JsonStrings::Yq,
+                color: false,
+                sort_keys: false,
+            }.write(&value, 0, &mut super::json_format::LimitedText { text: &mut text, remaining: &mut remaining })
+                .map_err(|_| JqFault::Limit("maxMemoryBytes"))?;
+            if indent > 0 {
+                remaining.checked_sub(1).ok_or(JqFault::Limit("maxMemoryBytes"))?;
+                text.push('\n');
+            }
+            if emit(Candidate {
+                source: None,
+                value: Rc::new(JVal::Str(text)),
+                path: input.replacement_path(),
+                key_node: None,
+                parsed_children: false,
+                style: None,
+                scalar_text: None,
+                missing: false,
+                root: false,
+                ..input.clone()
+            })?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+            continue;
+        }
         if expression == "tostring" {
             let alias = input.style.as_ref().is_some_and(|style| style.alias.is_some());
             let text = if alias || matches!(&*input.value, JVal::Array(_) | JVal::Object(_)) {

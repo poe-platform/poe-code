@@ -307,6 +307,40 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
                 "'/' expects 2 args but there is 1"
             });
         }
+        if (token.text == "to_json" || token.text == "@" && source[lexer.pos..].starts_with("json"))
+            && !matches!(prior, "$" | ".")
+            && !(prior == "(" && matches!(before_prior, "env" | "strenv"))
+        {
+            let compact = token.text == "@";
+            if compact {
+                lexer.pos += 4;
+            }
+            let mut indent = if compact { 0 } else { 2 };
+            if source[lexer.pos..].trim_start().starts_with('(') {
+                if !source[lexer.pos..].starts_with('(') {
+                    return Err("bad expression, please check expression syntax".into());
+                }
+                let start = lexer.pos + 1;
+                let end = source[start..].find(')').map(|end| start + end)
+                    .ok_or("bad expression, please check expression syntax")?;
+                let digits = &source[start..end];
+                if !digits.bytes().all(|byte| byte.is_ascii_digit()) || compact && !digits.is_empty() {
+                    return Err("bad expression, please check expression syntax".into());
+                }
+                if !digits.is_empty() {
+                    indent = digits.parse::<i64>().map_err(|_| format!(
+                        "strconv.ParseInt: parsing \"{digits}\": value out of range"
+                    ))?;
+                }
+                lexer.pos = end + 1;
+            }
+            prepared.push_str(&source[copied..token.at]);
+            prepared.push_str(&format!("to_json({indent})"));
+            copied = lexer.pos;
+            can_end = true;
+            previous_number = false;
+            continue;
+        }
         if token.kind == Kind::Name
             && matches!(token.text, "env" | "strenv")
             && !matches!(prior, "$" | ".")

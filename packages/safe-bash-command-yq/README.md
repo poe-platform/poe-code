@@ -113,6 +113,10 @@ Abort evaluation with `error("message")`; `error(.)` uses the first selected nod
 scalar spelling, and an empty selection reports `aborted`.
 Check lists with `any` or `all`, or apply a predicate with `any_c(. > 3)` and
 `all_c(. > 3)`. Empty lists yield `false` for `any` and `true` for `all`.
+Encode values as JSON strings with `to_json` (two-space indentation),
+`to_json(4)` (a literal decimal width), or compact `to_json(0)` / `@json`.
+These operators can be used inside maps and arrays without changing the command
+output format. Pretty strings include a trailing newline; compact strings do not.
 Decode embedded documents with `.c | from_json | .d` or `.a | from_yaml | .b`.
 Format values with string interpolation, for example `"name=\(.name)"`.
 Convert with `tostring` to preserve scalar spellings such as `0x10` and `YES`.

@@ -1344,6 +1344,14 @@ export class Evaluator {
         }
         output.push(input); continue;
       }
+      if (name === "to_json" || name === "@json") {
+        const argument = expression.args[0];
+        const indent = name === "@json" ? 0 : argument?.kind === "literal" ? Number(argument.value) : 2;
+        let text = await encodeNative(input, { format: "json", indent, unwrap: false, compactSequence: false }, yaml, this.work);
+        if (indent === 0) text = text.slice(0, -1);
+        output.push(this.child(scalar(yaml, this.work, text), input));
+        continue;
+      }
       if (name === "from_json" || name === "from_yaml") {
         if (!yaml.isScalar(base.node) || typeof base.node.value !== "string") throw new MikeError(`cannot decode ${nodeTag(base.node, yaml)}, can only decode strings`);
         const documents = await decodeDocuments(base.node.value, input.document.filename, input.document.fileIndex, name === "from_json" ? "json" : "yaml", yaml, this.work);

@@ -394,7 +394,7 @@ impl Candidate {
                     .map_or_else(Vec::new, |style| style.keys.clone()),
                 style.as_ref().and_then(|style| style.scalar_text.clone()),
                 None,
-                false,
+                style.as_ref().is_some_and(|style| style.tagged.get()),
             ),
             value: Rc::new(value),
             ..self.clone()
@@ -926,7 +926,7 @@ fn arithmetic_style(
                         rhs.map_or_else(Vec::new, |style| style.keys.clone()),
                         rhs.and_then(|style| style.scalar_text.clone()),
                         rhs.and_then(|style| style.line_comment.clone()),
-                        source.is_some_and(|style| style.tagged.get()),
+                        tagged,
                     );
                 }
                 if let Some(child) = child {
@@ -950,7 +950,7 @@ fn arithmetic_style(
             Vec::new(),
             None,
             None,
-            left.style.as_ref().is_some_and(|style| style.tagged.get()),
+            source.is_some_and(|style| style.tagged.get()),
         ));
     }
     if op == "*"
@@ -1025,7 +1025,7 @@ fn arithmetic_style(
             Vec::new(),
             None,
             None,
-            false,
+            source.is_some_and(|style| style.tagged.get()),
         ));
     }
     let source = if matches!(op, "+" | "-") && matches!(&*left.value, JVal::Null)
@@ -2955,6 +2955,7 @@ fn evaluate(
             Vec::new(),
             scalar_text.clone(),
             None,
+            false,
         );
         for _ in 0..inputs.len().max(1) {
             if emit(Candidate {

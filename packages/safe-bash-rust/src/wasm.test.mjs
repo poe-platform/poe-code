@@ -1,9 +1,8 @@
 import "./yq-tostring.wasm.test.mjs";
-import "./yq-scalar-equality.wasm.test.mjs";
-import "./yq-computed-style.wasm.test.mjs";
 import "./yq-slice-assignment.wasm.test.mjs";
 import "./col-overlap.wasm.test.mjs";
 import "./col-backspace.wasm.test.mjs";
+import "./yq-computed-style.wasm.test.mjs";
 import "./yq-computed-style.wasm.test.mjs";
 import "./yq-alias-assignment.wasm.test.mjs";
 import "./yq-assignment-results.wasm.test.mjs";

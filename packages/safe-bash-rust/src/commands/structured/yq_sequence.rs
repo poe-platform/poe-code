@@ -132,6 +132,7 @@ impl Candidate {
             None,
             Vec::new(),
             None,
+            style.as_ref().is_some_and(|style| style.tagged.get()),
         );
         let mut items = items.clone();
         items.push((*right.value).clone());
@@ -357,7 +358,9 @@ impl Candidate {
                 None,
                 style
                     .as_ref()
-                    .map_or_else(Vec::new, |style| style.keys.clone()), None,
+                    .map_or_else(Vec::new, |style| style.keys.clone()),
+                None,
+                false,
             ),
             value: Rc::new(value),
             ..self.clone()
@@ -582,7 +585,9 @@ impl Candidate {
                         None,
                         None,
                         None,
-                        Vec::new(), None,
+                        Vec::new(),
+                        None,
+                        false,
                     )
                 } else {
                     values.push(value.clone());
@@ -608,7 +613,9 @@ impl Candidate {
                     None,
                     None,
                     Some((if alias { "" } else { "!!map" }, String::new())),
-                    Vec::new(), None,
+                    Vec::new(),
+                    None,
+                    style.tagged.get(),
                 ),
                 parsed_children: false,
                 scalar_text: None,
@@ -649,7 +656,9 @@ impl Candidate {
                 None,
                 None,
                 style.typed.clone(),
-                Vec::new(), None,
+                Vec::new(),
+                None,
+                tagged,
             )
         } else {
             self.style.clone()
@@ -735,7 +744,9 @@ fn arithmetic_style(
     op: &str,
     value: &JVal,
 ) -> Result<Option<Rc<super::yq_style::Style>>, JqFault> {
-    if op == "+" && let JVal::Array(items) = &*left.value {
+    if op == "+"
+        && let JVal::Array(items) = &*left.value
+    {
         let source = left.style.as_deref();
         let mut children = source.map_or_else(BTreeMap::new, |style| style.children.clone());
         match &*right.value {
@@ -752,17 +763,32 @@ fn arithmetic_style(
             _ => {
                 let mut child = right.style.clone();
                 if !items.is_empty() {
-                    let first = source.and_then(|style| style.children.get("0")).map(Rc::as_ref);
+                    let first = source
+                        .and_then(|style| style.children.get("0"))
+                        .map(Rc::as_ref);
                     let rhs = right.style.as_deref();
-                    let tagged = first.is_some_and(|style| style.string_tagged.get()
-                        || style.typed.is_some()
-                        || style.float.as_ref().is_some_and(|scalar| scalar.tagged.get()));
-                    let float = rhs.and_then(|style| style.float.clone()).or_else(|| {
-                        (tagged && super::yq_tag(&right.value) == "!!float").then(|| super::yq_style::ScalarStyle {
-                            tagged: std::cell::Cell::new(true),
-                            text: right.scalar_spelling().map_or_else(|| right.value.to_raw_string(true, false), str::to_owned),
+                    let tagged = first.is_some_and(|style| {
+                        style.string_tagged.get()
+                            || style.typed.is_some()
+                            || style
+                                .float
+                                .as_ref()
+                                .is_some_and(|scalar| scalar.tagged.get())
+                    });
+                    let float = rhs
+                        .and_then(|style| style.float.clone())
+                        .or_else(|| {
+                            (tagged && super::yq_tag(&right.value) == "!!float").then(|| {
+                                super::yq_style::ScalarStyle {
+                                    tagged: std::cell::Cell::new(true),
+                                    text: right.scalar_spelling().map_or_else(
+                                        || right.value.to_raw_string(true, false),
+                                        str::to_owned,
+                                    ),
+                                }
+                            })
                         })
-                    }).inspect(|scalar| scalar.tagged.set(tagged));
+                        .inspect(|scalar| scalar.tagged.set(tagged));
                     child = super::yq_style::Style::new(
                         first.and_then(|style| style.quote.get()),
                         None,
@@ -775,10 +801,17 @@ fn arithmetic_style(
                         tagged && matches!(&*right.value, JVal::Str(_)),
                         first.and_then(|style| style.block.get()),
                         rhs.and_then(|style| style.custom_tagged.clone()),
-                        (tagged && matches!(super::yq_tag(&right.value), "!!int" | "!!bool"))
-                            .then(|| (super::yq_tag(&right.value), right.value.to_raw_string(true, false))),
+                        (tagged && matches!(super::yq_tag(&right.value), "!!int" | "!!bool")).then(
+                            || {
+                                (
+                                    super::yq_tag(&right.value),
+                                    right.value.to_raw_string(true, false),
+                                )
+                            },
+                        ),
                         rhs.map_or_else(Vec::new, |style| style.keys.clone()),
                         rhs.and_then(|style| style.line_comment.clone()),
+                        source.is_some_and(|style| style.tagged.get()),
                     );
                 }
                 if let Some(child) = child {
@@ -787,9 +820,21 @@ fn arithmetic_style(
             }
         }
         return Ok(super::yq_style::Style::new(
-            None, None, None, source.and_then(|style| style.anchor.clone()),
+            None,
+            None,
+            None,
+            source.and_then(|style| style.anchor.clone()),
             !items.is_empty() && source.is_some_and(|style| style.flow.get()),
-            children, None, None, false, None, None, None, Vec::new(), None,
+            children,
+            None,
+            None,
+            false,
+            None,
+            None,
+            None,
+            Vec::new(),
+            None,
+            left.style.as_ref().is_some_and(|style| style.tagged.get()),
         ));
     }
     if op == "*"
@@ -826,7 +871,9 @@ fn arithmetic_style(
             None,
             None,
             None,
-            Vec::new(), None,
+            Vec::new(),
+            None,
+            source.is_some_and(|style| style.tagged.get()),
         ));
     }
     if op == "+"
@@ -856,7 +903,9 @@ fn arithmetic_style(
             source.and_then(|style| style.block.get()),
             None,
             None,
-            Vec::new(), None,
+            Vec::new(),
+            None,
+            false,
         ));
     }
     let source = if matches!(op, "+" | "-") && matches!(&*left.value, JVal::Null)
@@ -888,7 +937,9 @@ pub(super) fn arithmetic(
     paths: (&str, &str),
     spelling: (Option<&str>, Option<&str>),
 ) -> Result<JVal, JqFault> {
-    if op == "+" && let JVal::Array(items) = left {
+    if op == "+"
+        && let JVal::Array(items) = left
+    {
         let members = match right {
             JVal::Array(items) => items.as_slice(),
             JVal::Null => &[],
@@ -1067,7 +1118,9 @@ pub(super) fn arithmetic(
             for text in [a_text, b_text].into_iter().flatten() {
                 let source = match text.as_ref() {
                     super::NumberText::YqHex { source, .. } => Some(source),
-                    super::NumberText::YqFloat(source) if source.parse::<f64>().is_err() => Some(source),
+                    super::NumberText::YqFloat(source) if source.parse::<f64>().is_err() => {
+                        Some(source)
+                    }
                     _ => None,
                 };
                 if let Some(source) = source {
@@ -1913,8 +1966,8 @@ fn evaluate(
         return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if let Some(stages) = split_jq_top(expression, '|')
-        // Path metadata still needs the expression before the pipe.
-        && !(stages.len() == 2 && matches!(stages[1].as_str(), "anchor" | "alias" | "style"))
+        // Anchor and alias metadata still need the expression before the pipe.
+        && !(stages.len() == 2 && matches!(stages[1].as_str(), "anchor" | "alias"))
     {
         let mut current = inputs.to_vec();
         let mut matching = MatchingList::Input;
@@ -1981,6 +2034,28 @@ fn evaluate(
             }
         }
         return Ok(ControlFlow::Continue(MatchingList::Input));
+    }
+    if expression == "style" {
+        for input in inputs {
+            let style = input.style.as_ref().map_or("", |style| style.name());
+            if emit(Candidate {
+                source: None,
+                value: Rc::new(JVal::Str(style.into())),
+                path: input.replacement_path(),
+                key_node: None,
+                parsed_children: false,
+                scalar_text: None,
+                style: None,
+                missing: false,
+                root: false,
+                ..input.clone()
+            })?
+            .is_break()
+            {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if expression == "... style = \"\"" || expression == PRETTY_PRINT {
         for input in inputs {
@@ -2071,7 +2146,9 @@ fn evaluate(
                     None,
                     None,
                     None,
-                    Vec::new(), None,
+                    Vec::new(),
+                    None,
+                    false,
                 ),
                 root: false,
                 origin: if together { 0 } else { group[0].origin },
@@ -2154,28 +2231,54 @@ fn evaluate(
                 }
                 for state in states {
                     for key in &keys {
-                        let name = key.scalar_spelling().map(str::to_owned).unwrap_or_else(|| {
-                            match &*key.value {
-                                JVal::Array(_) | JVal::Object(_) => String::new(),
-                                value => value.to_raw_string(true, false),
-                            }
-                        });
+                        let name =
+                            key.scalar_spelling()
+                                .map(str::to_owned)
+                                .unwrap_or_else(|| match &*key.value {
+                                    JVal::Array(_) | JVal::Object(_) => String::new(),
+                                    value => value.to_raw_string(true, false),
+                                });
                         let index = JVal::Str(name.clone());
                         let values = collect(filter, group, vars, bindings)?.0;
                         for value in values {
-                            let mut updated = state.assign(std::slice::from_ref(&index), &value, false)?;
-                            let mut mapping_keys = state.style.as_ref().map_or_else(Vec::new, |style| style.keys.clone());
-                            let metadata = super::yq_style::Key { value: (*key.value).clone(), style: key.style.clone() };
+                            let mut updated =
+                                state.assign(std::slice::from_ref(&index), &value, false)?;
+                            let mut mapping_keys = state
+                                .style
+                                .as_ref()
+                                .map_or_else(Vec::new, |style| style.keys.clone());
+                            let metadata = super::yq_style::Key {
+                                value: (*key.value).clone(),
+                                style: key.style.clone(),
+                            };
                             if let JVal::Object(entries) = &*state.value
-                                && let Some(position) = entries.iter().position(|(entry, _)| entry == &name)
+                                && let Some(position) =
+                                    entries.iter().position(|(entry, _)| entry == &name)
                             {
                                 mapping_keys[position] = metadata;
                             } else {
                                 mapping_keys.push(metadata);
                             }
-                            let children = updated.style.as_ref().map_or_else(BTreeMap::new, |style| style.children.clone());
+                            let children = updated
+                                .style
+                                .as_ref()
+                                .map_or_else(BTreeMap::new, |style| style.children.clone());
                             updated.style = super::yq_style::Style::new(
-                                None, None, None, None, false, children, None, None, false, None, None, None, mapping_keys, None,
+                                None,
+                                None,
+                                None,
+                                None,
+                                false,
+                                children,
+                                None,
+                                None,
+                                false,
+                                None,
+                                None,
+                                None,
+                                mapping_keys,
+                                None,
+                                false,
                             );
                             charge(&updated.value, &mut remaining)?;
                             remaining = remaining
@@ -2656,7 +2759,9 @@ fn evaluate(
                         None,
                         None,
                         None,
-                        Vec::new(), None,
+                        Vec::new(),
+                        None,
+                        false,
                     ),
                     key: None,
                     scalar_text: None,
@@ -2734,7 +2839,9 @@ fn evaluate(
                                 None,
                                 None,
                                 None,
-                                Vec::new(), None,
+                                Vec::new(),
+                                None,
+                                false,
                             )
                         }),
                     scalar_text: None,

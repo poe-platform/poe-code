@@ -511,7 +511,13 @@ export class Evaluator {
       return output;
     }
     const output = await cloneNode(right, yaml, this.work);
-    if (yaml.isSeq(left) && yaml.isSeq(output) && left.flow) output.flow = true;
+    if (yaml.isSeq(left) && yaml.isSeq(output)) {
+      if (left.flow) output.flow = true;
+      if (left.tag !== undefined) output.tag = left.tag;
+      else delete output.tag;
+      if (this.work.implicitTags.has(left)) this.work.implicitTags.add(output);
+      else this.work.implicitTags.delete(output);
+    }
     return output;
   }
 
@@ -1472,7 +1478,10 @@ export class Evaluator {
         }
         else if (yaml.isSeq(base.node)) base.node.items.forEach((_, index) => node.items.push(scalar(yaml, this.work, BigInt(index))));
         output.push(this.child(node, input)); continue;
-      } else if (name === "style") result = yaml.isScalar(base.node) ? base.node.type === "QUOTE_SINGLE" ? "single" : base.node.type === "QUOTE_DOUBLE" ? "double" : base.node.type === "BLOCK_FOLDED" ? "folded" : base.node.type === "BLOCK_LITERAL" ? "literal" : "" : yaml.isCollection(base.node) && base.node.flow ? "flow" : "";
+      } else if (name === "style") {
+        result = yaml.isScalar(base.node) ? base.node.type === "QUOTE_SINGLE" ? "single" : base.node.type === "QUOTE_DOUBLE" ? "double" : base.node.type === "BLOCK_FOLDED" ? "folded" : base.node.type === "BLOCK_LITERAL" ? "literal" : "" : yaml.isCollection(base.node) && base.node.flow ? "flow" : "";
+        if (base.node.tag && !this.work.implicitTags.has(base.node)) result = result ? "<unknown>" : "tagged";
+      }
       const candidate = this.child(scalar(yaml, this.work, result), input);
       if (["documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename"].includes(name)) candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };
       output.push(candidate);

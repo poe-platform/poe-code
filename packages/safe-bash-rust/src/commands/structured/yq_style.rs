@@ -24,6 +24,7 @@ pub(super) struct Key {
 #[derive(Clone)]
 pub(super) struct Style {
     pub quote: Cell<Option<Quote>>,
+    pub tagged: Cell<bool>,
     pub block: Cell<Option<char>>,
     pub key_quote: Cell<Option<Quote>>,
     pub alias: Option<(String, Vec<JVal>)>,
@@ -42,6 +43,29 @@ pub(super) struct Style {
 }
 
 impl Style {
+    pub fn name(&self) -> &'static str {
+        if self.alias.is_some() {
+            return "";
+        }
+        let style = match (self.quote.get(), self.block.get(), self.flow.get()) {
+            (Some(Quote::Single), _, _) => "single",
+            (Some(Quote::Double), _, _) => "double",
+            (_, Some('|'), _) => "literal",
+            (_, Some('>'), _) => "folded",
+            (_, _, true) => "flow",
+            _ => "",
+        };
+        if self.tagged.get() {
+            if style.is_empty() {
+                "tagged"
+            } else {
+                "<unknown>"
+            }
+        } else {
+            style
+        }
+    }
+
     // The replacement owns its children and scalar spelling. Keep an existing
     // target style, or inherit the source style when the target has none.
     pub fn assigned(
@@ -91,7 +115,8 @@ impl Style {
                         .and_then(|style| style.block.get())
                         .filter(|_| presentation.is_none_or(|style| style.quote.get().is_none()))
                 }),
-            target.and_then(|style| style.custom_tagged.clone())
+            target
+                .and_then(|style| style.custom_tagged.clone())
                 .or_else(|| source.and_then(|style| style.custom_tagged.clone())),
             source.and_then(|style| style.typed.clone()).or_else(|| {
                 presentation
@@ -100,7 +125,11 @@ impl Style {
                     .map(|(tag, _)| (*tag, value.to_raw_string(true, false)))
             }),
             source.map_or_else(Vec::new, |style| style.keys.clone()),
-            target.and_then(|s| s.line_comment.clone()).or_else(|| source.and_then(|s| s.line_comment.clone())),
+            target
+                .and_then(|s| s.line_comment.clone())
+                .or_else(|| source.and_then(|s| s.line_comment.clone())),
+            presentation.is_some_and(|style| style.tagged.get())
+                || source.is_some_and(|style| style.tagged.get()),
         )
     }
 
@@ -119,8 +148,10 @@ impl Style {
         typed: Option<(&'static str, String)>,
         keys: Vec<Key>,
         line_comment: Option<String>,
+        tagged: bool,
     ) -> Option<Rc<Self>> {
-        if quote.is_none()
+        if !tagged
+            && quote.is_none()
             && key_quote.is_none()
             && alias.is_none()
             && anchor.is_none()
@@ -178,6 +209,7 @@ impl Style {
         let bytes = bytes.saturating_add(line_comment.as_ref().map_or(0, String::len));
         Some(Rc::new(Self {
             quote: Cell::new(quote),
+            tagged: Cell::new(tagged),
             block: Cell::new(block),
             key_quote: Cell::new(key_quote),
             alias,
@@ -214,6 +246,7 @@ impl Style {
             self.typed.clone(),
             self.keys.clone(),
             self.line_comment.clone(),
+            self.tagged.get(),
         )
     }
 
@@ -246,6 +279,7 @@ impl Style {
             self.typed.clone(),
             self.keys.clone(),
             self.line_comment.clone(),
+            self.tagged.get(),
         )
     }
 
@@ -262,6 +296,7 @@ impl Style {
             return;
         }
         self.quote.set(None);
+        self.tagged.set(false);
         self.block.set(None);
         self.flow.set(false);
         self.string_tagged.set(false);
@@ -416,6 +451,7 @@ impl Style {
                 }),
             keys,
             self.line_comment.clone(),
+            self.tagged.get(),
         )
     }
 }
@@ -436,7 +472,9 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
     };
     let line_comment = |id: usize| {
         let node = &doc.nodes[id];
-        if node.kind != Kind::Scalar || node.block.is_some() { return None; }
+        if node.kind != Kind::Scalar || node.block.is_some() {
+            return None;
+        }
         let span = String::from_utf16_lossy(&source[node.start..node.end]);
         let line = span.lines().next()?;
         let content = super::strip_yaml_comment(line);
@@ -512,6 +550,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                                 .as_ref()
                                 .map_or_else(Vec::new, |style| style.keys.clone()),
                             value.as_ref().and_then(|v| v.line_comment.clone()),
+                            value.as_ref().is_some_and(|style| style.tagged.get()),
                         )
                     } else {
                         value
@@ -553,6 +592,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     target.and_then(|style| style.typed.clone()),
                     target.map_or_else(Vec::new, |style| style.keys.clone()),
                     line_comment(id),
+                    target.is_some_and(|style| style.tagged.get()),
                 );
             }
             Kind::Scalar => {}
@@ -600,9 +640,12 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     .eq("tag:yaml.org,2002:str".encode_utf16())
             }),
             node.block,
-            node.tag.as_ref().filter(|tag| {
-                !tag.starts_with(&"tag:yaml.org,2002:".encode_utf16().collect::<Vec<_>>())
-            }).map(|tag| String::from_utf16_lossy(tag)),
+            node.tag
+                .as_ref()
+                .filter(|tag| {
+                    !tag.starts_with(&"tag:yaml.org,2002:".encode_utf16().collect::<Vec<_>>())
+                })
+                .map(|tag| String::from_utf16_lossy(tag)),
             node.tag
                 .as_ref()
                 .and_then(|tag| {
@@ -620,6 +663,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                 }),
             keys,
             line_comment(id),
+            node.tag.is_some(),
         );
         if let Some(name) = anchor
             && let Some((owner, _, stored)) = anchors.get_mut(&name)

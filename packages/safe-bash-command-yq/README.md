@@ -15,6 +15,8 @@ uses an in-memory node model; `eval-all` retains all documents, and YAML and oth
 formats still buffer input. This is not a bounded-memory guarantee for arbitrary queries.
 Empty JSON files contribute no documents; when every input is empty, the expression
 runs once with an implicit null value.
+`style` reports the selected or computed node’s YAML presentation, including quotes,
+flow collections, block scalars, and explicit tags.
 Resource quotas default to `Infinity`;
 configure finite byte, work, node, alias or depth limits when needed.
 The internal `safe-bash-command-yq/query` legacy query profile also accepts `limits.maxSourceLines` to bound YAML lines,

@@ -2107,7 +2107,7 @@ fn scalar_json(text: &str, tag: &str, depth: usize, custom: bool) -> Result<JVal
                 "json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1),
             ))?;
             let spelling = if text.contains(['.', 'e', 'E'])
-                && super::parse_single_json_strict(text).is_ok()
+                && mcp_protocol_rust::json::parse(text.as_bytes(), Default::default()).is_ok()
             {
                 text.to_owned()
             } else {
@@ -4788,9 +4788,14 @@ fn evaluate(
             let mut remaining = vars.max_value_bytes;
             charge(&value, &mut remaining)?;
             remaining.checked_sub(text.len()).ok_or(JqFault::Limit("maxMemoryBytes"))?;
+            let (float, typed) = if tag == "!!float" {
+                (Some(super::yq_style::ScalarStyle { tagged: false.into(), text }), None)
+            } else {
+                (None, Some((tag, text)))
+            };
             let style = super::yq_style::Style::new(
-                None, None, None, None, false, BTreeMap::new(), None, None, false,
-                None, None, Some((tag, text)), Vec::new(), None, None, false,
+                None, None, None, None, false, BTreeMap::new(), float, None, false,
+                None, None, typed, Vec::new(), None, None, false,
             );
             if emit(Candidate {
                 source: None, value: Rc::new(value), path: input.replacement_path(),

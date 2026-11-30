@@ -1,0 +1,212 @@
+[
+  {
+    "args": [
+      "to_number + 1"
+    ],
+    "input": "\"Infinity\"",
+    "exitCode": 0,
+    "stdout": "+Inf\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number + 1"
+    ],
+    "input": "\"-Infinity\"",
+    "exitCode": 0,
+    "stdout": "-Inf\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"1.\"",
+    "exitCode": 0,
+    "stdout": "1.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"-.0\"",
+    "exitCode": 0,
+    "stdout": "-0.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number + 1"
+    ],
+    "input": "\"9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "9.223372036854776e+18\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number + 1"
+    ],
+    "input": "\"18446744073709551616\"",
+    "exitCode": 0,
+    "stdout": "1.8446744073709552e+19\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number + 1"
+    ],
+    "input": "\"-9223372036854775809\"",
+    "exitCode": 0,
+    "stdout": "-9.223372036854776e+18\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number"
+    ],
+    "input": "\"1.\"",
+    "exitCode": 0,
+    "stdout": "1.\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number"
+    ],
+    "input": "\"-.0\"",
+    "exitCode": 0,
+    "stdout": "-.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number"
+    ],
+    "input": "\"Infinity\"",
+    "exitCode": 0,
+    "stdout": "Infinity\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number"
+    ],
+    "input": "\"-Infinity\"",
+    "exitCode": 0,
+    "stdout": "-Infinity\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number"
+    ],
+    "input": "\"9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "9223372036854775808\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number"
+    ],
+    "input": "\"18446744073709551616\"",
+    "exitCode": 0,
+    "stdout": "18446744073709551616\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number"
+    ],
+    "input": "\"-9223372036854775809\"",
+    "exitCode": 0,
+    "stdout": "-9223372036854775809\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number"
+    ],
+    "input": "\"1.20\"",
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number"
+    ],
+    "input": "\"1e+03\"",
+    "exitCode": 0,
+    "stdout": "1e+03\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number"
+    ],
+    "input": "\"9223372036854775807\"",
+    "exitCode": 0,
+    "stdout": "9223372036854775807\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number"
+    ],
+    "input": "\"-9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "-9223372036854775808\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"1.20\"",
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"1e+03\"",
+    "exitCode": 0,
+    "stdout": "1e+03\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"9223372036854775807\"",
+    "exitCode": 0,
+    "stdout": "9223372036854775807\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number"
+    ],
+    "input": "\"-9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "-9223372036854775808\n",
+    "stderr": ""
+  }
+]

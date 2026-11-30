@@ -863,7 +863,8 @@ export class Evaluator {
 
   async run(expression: Expression, inputs: Candidate[], create = false, depth = 0, omitMissing = false, variables: ReadonlyMap<string, Candidate[]> = new Map()): Promise<Candidate[]> {
     this.work.depth(depth);
-    { const t = this.work.tick(); if (t) await t; }
+    // Unwind the JavaScript stack before recursively evaluating child expressions.
+    await this.work.tick();
     const next = (body: Expression, values = inputs, writable = create, readOnly = omitMissing) => this.run(body, values, writable, depth + 1, readOnly, variables);
     const yaml = this.yaml;
     if (expression.kind === "variable") {

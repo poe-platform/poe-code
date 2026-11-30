@@ -1,0 +1,79 @@
+[
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_quote(0),json_quote(-2),json_quote(NULL),json_quote(''),json_quote('text');"
+    ],
+    "input": "",
+    "stdout": "'0','-2','null','\"\"','\"text\"'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT typeof(json_quote(0)),typeof(json_quote(NULL)),typeof(json_quote('x'));"
+    ],
+    "input": "",
+    "stdout": "'text','text','text'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_quote(0)=0,json_quote(0)='0',quote(json_quote(0));"
+    ],
+    "input": "",
+    "stdout": "0,1,'''0'''\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(v); INSERT INTO t VALUES(json_quote(0)),(json_quote(NULL)); SELECT v,typeof(v) FROM t;"
+    ],
+    "input": "",
+    "stdout": "'0','text'\n'null','text'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_quote(0),json_quote('x'),json_quote(NULL));"
+    ],
+    "input": "",
+    "stdout": "'[0,\"x\",null]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_quote(json('0')),json_quote(json('[1]'));"
+    ],
+    "input": "",
+    "stdout": "'0','[1]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_quote(1.5);"
+    ],
+    "input": "",
+    "stdout": "'1.5'\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

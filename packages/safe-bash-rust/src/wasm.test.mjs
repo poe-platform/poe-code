@@ -1,4 +1,5 @@
 import "./xpath-document-nodes.wasm.test.mjs";
+import "./sqlite-json-quote-text.wasm.test.mjs";
 import "./xpath-markup-string.wasm.test.mjs";
 import "./sqlite-comparison-results.wasm.test.mjs";
 import "./yq-split-filenames.wasm.test.mjs";

@@ -30793,7 +30793,8 @@ fn eval_sql_json_extract(
 
 fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str) -> JVal {
     let rt = raw_expr.trim();
-    if rt.to_ascii_uppercase().starts_with("JSON(")
+    let upper = rt.to_ascii_uppercase();
+    if (upper.starts_with("JSON(") || upper.starts_with("JSON_QUOTE("))
         && rt.ends_with(')')
         && let Ok(mut p) = sqlite_json::parse(sql_value_text(val_s))
         && let Some(jv) = p.pop()
@@ -32037,7 +32038,9 @@ fn eval_sql_row_value(
     if upper.starts_with("JSON_QUOTE(") && s.ends_with(')') {
         let raw_arg = s[11..s.len() - 1].trim();
         let val_s = eval_sql_row_value(raw_arg, cols, metadata, row, tables)?;
-        return Ok(parse_sql_arg_to_jval(&val_s, raw_arg).to_json_string(true, false, 0));
+        return Ok(sql_text_value(
+            &parse_sql_arg_to_jval(&val_s, raw_arg).to_json_string(true, false, 0),
+        ));
     }
     if upper.starts_with("CAST(") && find_matching_paren(&s[4..]) == Some(s.len() - 5) {
         let inner = &s[5..s.len() - 1];

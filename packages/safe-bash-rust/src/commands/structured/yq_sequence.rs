@@ -3526,6 +3526,7 @@ fn evaluate(
                     input
                         .style
                         .as_ref()
+                        .filter(|style| style.alias.is_none())
                         .and_then(|style| style.updated(&input.value, &value))
                 } else {
                     None
@@ -3544,7 +3545,13 @@ fn evaluate(
                 })
             };
             let flow = if name == "sub" {
-                let JVal::Str(text) = &*input.value else {
+                let text = input.style.as_ref()
+                    .and_then(|style| style.alias.as_ref().map(|alias| alias.name.as_str()))
+                    .or_else(|| match &*input.value {
+                        JVal::Str(text) => Some(text.as_str()),
+                        _ => None,
+                    });
+                let Some(text) = text else {
                     return Err("can only substitute strings".into());
                 };
                 output(JVal::Str(super::yq_sub::replace(

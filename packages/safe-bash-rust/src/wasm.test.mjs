@@ -25812,6 +25812,7 @@ import "./zgrep-pattern-information.wasm.test.mjs";
 import "./sqlite-instr.wasm.test.mjs";
 
 import "./yq-sub-budget.wasm.test.mjs";
+import "./yq-alias-sub.wasm.test.mjs";
 import "./sqlite-format-scientific.wasm.test.mjs";
 
 import "./sqlite-printf-radix.wasm.test.mjs";

@@ -13,7 +13,6 @@ mod sheet_name_fold;
 mod sqlite_add_column;
 mod sqlite_cte;
 mod sqlite_dot;
-mod sqlite_fsdir;
 mod sqlite_implicit_indexes;
 mod sqlite_json;
 mod sqlite_json_table;
@@ -19754,7 +19753,7 @@ impl SqlDatabase<'_> {
     fn definitions(&self) -> Self {
         Self {
             preparing: true,
-            in_trigger: self.in_trigger,
+            indirect_sql: self.indirect_sql.clone(),
             tables: self
                 .tables
                 .iter()

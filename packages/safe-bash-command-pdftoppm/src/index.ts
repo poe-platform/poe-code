@@ -78,7 +78,7 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
     }
     const warnings = new Set<string>();
     doc.cos.onWarning = message => { if (!quiet) warnings.add(`Syntax Error: ${message}`); };
-    const totalPages = Math.max(1, doc.pageCount);
+    const totalPages = doc.pageCount;
     const endPage = lastPage > 0 ? Math.min(totalPages, lastPage) : totalPages;
     if (firstPage > totalPages || firstPage > endPage) {
         return {
@@ -385,7 +385,7 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
         catch (err) {
             return { exitCode: 1, stdout: "", stderr: quiet ? "" : `PDF Error: ${(err as Error).message}\n` };
         }
-        const totalPages = Math.max(1, doc.pageCount);
+        const totalPages = doc.pageCount;
         const endPage = lastPage > 0 ? Math.min(totalPages, lastPage) : totalPages;
         if (firstPage > totalPages || firstPage > endPage) {
             return {

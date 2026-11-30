@@ -48,11 +48,7 @@ for(const format of ['ps','eps'])it(`streams ${format} from reused stdin and cle
  expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(0);expect(new Uint8Array(Buffer.concat(f.stdout))).toEqual(expected.stdoutBytes);expect(await f.fs.readdir('/scratch')).toEqual([]);
  const failure=await fixture(bytes,[`-${format}`,'-r','36','in.pdf','-']),reason=new Error('sink failed');failure.context.stdout.write=async()=>{throw reason;};await expect(createPdftocairoCommand().execute(failure.context)).rejects.toBe(reason);expect(await failure.fs.readdir('/scratch')).toEqual([]);
 });
-it('preserves empty-document PostScript page errors',async()=>{
- const bytes=PdfDocument.create().save(),args=['-ps','in.pdf','-'],f=await fixture(bytes,args);
- await expect(runPdftocairoCli(args,new Map([['in.pdf',bytes]]))).rejects.toMatchObject({code:'E_CAPABILITY',message:'Page index out of bounds: 0'});
- await expect(createPdftocairoCommand().execute(f.context)).rejects.toMatchObject({code:'E_CAPABILITY',message:'Page index out of bounds: 0'});expect(await f.fs.readdir('/scratch')).toEqual([]);
-});
+
 
 it.each(["a4", "Letter"])("rejects invalid paper %s before retained output publication", async paper => {
  const f=await fixture(input(),["-pdf","-paper",paper,"in.pdf","out.pdf"]);

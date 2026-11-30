@@ -43,7 +43,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
       if (!(error instanceof PdfError) || error.code === "E_LIMIT" || error.code === "E_CANCELLED") throw error;
       return await diagnostic(`PDF Error: ${error.message}\n`, 1);
     }
-    const totalPages = Math.max(1, count), endPage = plan.lastPage > 0 ? Math.min(totalPages, plan.lastPage) : totalPages;
+    const totalPages = count, endPage = plan.lastPage > 0 ? Math.min(totalPages, plan.lastPage) : totalPages;
     if (plan.firstPage > totalPages || plan.firstPage > endPage) return await diagnostic(`Command Line Error: Wrong page range given: the first page (${plan.firstPage}) can not be after the last page (${endPage}).\n`, 99);
     const prefix = plan.positionals[1], toStdout = !prefix || prefix === "-", retained = document;
     const selected = (number: number) => number >= plan.firstPage && number <= endPage && !(plan.oddOnly && number % 2 === 0) && !(plan.evenOnly && number % 2 === 1);

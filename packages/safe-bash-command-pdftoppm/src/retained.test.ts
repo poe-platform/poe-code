@@ -570,3 +570,22 @@ test.each([false, true])("renders a detailed soft mask over a constant-color ima
   for (const bytes of [files.get("out.png")!, await f.fs.readFile("/out.png")]) assert.deepEqual(decodePng(bytes), expected);
   await f.clean();
 });
+
+
+test("retained text reuses a page-wide clip across tiles without leaking a changed graphics state", async () => {
+  const doc = PdfDocument.create(), page = doc.addPage([280, 32]);
+  dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F1: cosDict({
+    Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Helvetica")
+  }) }) }));
+  page.setRawContentStream(new TextEncoder().encode(
+    "q 0 0 280 32 re W* n BT /F1 10 Tf 1 0 0 1 2 20 Tm (" + "clip ".repeat(14) + ") Tj ET " +
+    "q 250 0 5 32 re W n 1 0 0 rg 240 0 40 16 re f Q " +
+    "0 0 1 rg 260 2 18 12 re f Q"
+  ));
+  const input = doc.save(), args = ["-r", "72", "-png", "-singlefile", "in.pdf", "out"];
+  const files = new Map([["in.pdf", input]]), f = await fixture(input, args);
+  assert.equal((await runPdftoppmCli(args, files)).exitCode, 0);
+  assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
+  assert.deepEqual(decodePng(await f.fs.readFile("/out.png")), decodePng(files.get("out.png")!));
+  await f.clean();
+});

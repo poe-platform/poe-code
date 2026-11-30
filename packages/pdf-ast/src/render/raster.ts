@@ -1287,14 +1287,16 @@ function *renderDisplayListLayerSteps(
     let original: PdfPaintOperation;
     if (input) {
       // Advancing may recycle every borrowed resource, including object identities.
-      cachedClips = undefined; cachedStoredClips = undefined; cachedSoftMask = undefined; imageClipMasks.clear();
+      if (cachedClips) cachedStoredClips = undefined;
+      cachedClips = undefined; cachedSoftMask = undefined; imageClipMasks.clear();
       input.requested = true;
       yield;
       const next = input.next!; input.next = undefined;
       if (next.done) break;
       original = next.value;
     } else if (storedSource) {
-      cachedClips = undefined; cachedStoredClips = undefined; cachedSoftMask = undefined; imageClipMasks.clear();
+      if (cachedClips) cachedStoredClips = undefined;
+      cachedClips = undefined; cachedSoftMask = undefined; imageClipMasks.clear();
       let next: IteratorResult<PdfPaintOperation> | undefined;
       images!.pathRequest = async () => { next = await storedSource.next(); };
       yield;
@@ -1340,7 +1342,9 @@ function *renderDisplayListLayerSteps(
     }
     const clips = original.value.clipPaths;
     const storedClips = original.value.storedClipPaths?.count ? original.value.storedClipPaths : undefined;
-    let clipMask = (clips || storedClips) && clips === cachedClips && storedClips === cachedStoredClips ? cachedClipMask : undefined;
+    let clipMask = (clips || storedClips) && clips === cachedClips && (storedClips === undefined ? cachedStoredClips === undefined :
+      storedClips.storage === cachedStoredClips?.storage && storedClips.position === cachedStoredClips.position &&
+      storedClips.count === cachedStoredClips.count && storedClips.height === cachedStoredClips.height) ? cachedClipMask : undefined;
     if ((clips || storedClips) && !clipMask) {
       clipMask = cachedClipMask ?? (cachedClipMask = new Uint8Array(width * height));
       let firstClip = true;
@@ -1351,7 +1355,10 @@ function *renderDisplayListLayerSteps(
         (yield* fillMaskScanline4x4Steps(clipMask, width, height, screenFillEdges(segments, toScreen, "segments" in clip ? clip.storedSegments : undefined, images), fillRule, !firstClip));
         firstClip = false;
       }
-      cachedClips = clips; cachedStoredClips = storedClips;
+      cachedClips = clips;
+      // Clip vectors are immutable in backing storage. Copy the descriptor's
+      // scalars because streamed producers may recycle the descriptor object.
+      cachedStoredClips = storedClips ? { ...storedClips } : undefined;
     }
     const softMask = original.value.softMask;
     if (softMask) {
@@ -1590,7 +1597,12 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
   const scale = rasterWindowScale(page, window, options);
   const { signal } = options; signal?.throwIfAborted();
   async function* cursor(): AsyncGenerator<PdfPaintOperation, void, void> {
-    const source = (typeof operations === "function" ? operations() : readStoredOperations(operations, signal))[Symbol.asyncIterator](); let failed = false, pulls = 0;
+    const source = (typeof operations === "function" ? operations() : readStoredOperations(operations, signal, [
+      (page.origin?.[0] ?? 0) + window.x / scale,
+      (page.origin?.[1] ?? 0) + page.height - (window.y + window.height) / scale,
+      (page.origin?.[0] ?? 0) + (window.x + window.width) / scale,
+      (page.origin?.[1] ?? 0) + page.height - window.y / scale
+    ]))[Symbol.asyncIterator](); let failed = false, pulls = 0;
     try {
       while (true) {
         signal?.throwIfAborted();

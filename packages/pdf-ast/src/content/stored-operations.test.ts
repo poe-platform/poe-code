@@ -250,3 +250,47 @@ it("round-trips numeric edge values and UTF-16 across record ranges", async () =
   expect(actual).toEqual(operation);
   expect(peak).toBeLessThanOrEqual(4096);
 });
+
+it("skips off-window fill records before deserializing while retaining strokes and paint order", async () => {
+  const { StoredOperationsWriter, readStoredOperations } = await import("./stored-operations.js");
+  const bytes = new Uint8Array(65536); let end = 0, readBytes = 0;
+  const storage: PdfPixelStorage = {
+    allocate(n) { const at = end; end += n; return at; },
+    async write(at, b) { bytes.set(b, at); },
+    async read(at, n) { readBytes += n; return bytes.subarray(at, at + n); }
+  };
+  const writer = new StoredOperationsWriter(storage);
+  const fill = (x: number) => ({ kind: "path" as const, value: {
+    segments: [{ kind: "rect" as const, x, y: 0, width: 2, height: 2 }],
+    fillColor: { r: 0, g: 0, b: 0 }, strokeWidth: 0
+  } });
+  const visible = fill(1), outside = fill(100), stroke = { ...outside, value: { ...outside.value, strokeColor: { r: 1, g: 0, b: 0 }, strokeWidth: 200 } };
+  await writer.append(outside); await writer.append(visible); await writer.append(stroke);
+  const full = []; for await (const op of readStoredOperations(writer.snapshot())) full.push(op);
+  const fullBytes = readBytes; readBytes = 0;
+  const selected = [];
+  for await (const op of readStoredOperations(writer.snapshot(), undefined, [0, 0, 10, 10])) selected.push(op);
+  expect(selected).toEqual([visible, stroke]);
+  expect(full).toEqual([outside, visible, stroke]);
+  expect(readBytes).toBeLessThan(fullBytes - 200);
+});
+
+it("allows timer cancellation while every indexed paint is outside the window", async () => {
+  const { StoredOperationsWriter, readStoredOperations } = await import("./stored-operations.js");
+  const bytes = new Uint8Array(1024 * 1024); let end = 0;
+  const storage: PdfPixelStorage = {
+    allocate(n) { const at = end; end += n; return at; },
+    async write(at, data) { bytes.set(data, at); },
+    async read(at, n) { return bytes.subarray(at, at + n); }
+  };
+  const writer = new StoredOperationsWriter(storage);
+  for (let i = 0; i < 512; i++) await writer.append({ kind: "path", value: {
+    segments: [{ kind: "rect", x: 100, y: 100, width: 2, height: 2 }],
+    fillColor: { r: 0, g: 0, b: 0 }, strokeWidth: 0
+  } });
+  const controller = new AbortController(), reason = new Error("stop skipping paints");
+  const timer = setTimeout(() => controller.abort(reason), 0);
+  try {
+    await expect(readStoredOperations(writer.snapshot(), controller.signal, [0, 0, 10, 10]).next()).rejects.toBe(reason);
+  } finally { clearTimeout(timer); }
+});

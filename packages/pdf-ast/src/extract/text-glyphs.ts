@@ -98,14 +98,12 @@ export class PdfTextWordSpacing {
   }
 }
 
-/** Keep orientation pools together, ordered by their left edge when diagonal
- * text is present. Four quarter-turn pools require only fixed scratch space. */
+/** Keep orientation pools together, ordered by their left edge.
+ * Four quarter-turn pools require only fixed scratch space. */
 export class PdfTextGlyphOrder {
   private readonly left = new Map<number, number>();
-  private diagonal = false;
   observe(glyph: PdfPlacedGlyph): void {
     const direction = textDirection(glyph), angle = Math.round(Math.atan2(direction.uy, direction.ux) / (Math.PI / 2)) & 3;
-    this.diagonal ||= direction.diagonal;
     const left = direction.diagonal && direction.uy !== 0
       ? glyph.matrix[4] + (direction.uy > 0 ? glyph.baselineY - glyph.bbox[3] : glyph.bbox[1] - glyph.baselineY)
       : glyph.bbox[0];
@@ -118,12 +116,8 @@ export class PdfTextGlyphOrder {
       const delta = db.normal - da.normal;
       return Math.abs(delta) > tolerance ? delta : da.along - db.along;
     }
-    if (this.diagonal) {
-      const aa = Math.round(Math.atan2(da.uy, da.ux) / (Math.PI / 2)) & 3, ab = Math.round(Math.atan2(db.uy, db.ux) / (Math.PI / 2)) & 3;
-      return (this.left.get(aa)! - this.left.get(ab)!) || aa - ab;
-    }
-    const delta = b.baselineY - a.baselineY;
-    return Math.abs(delta) > tolerance ? delta : a.bbox[0] - b.bbox[0];
+    const aa = Math.round(Math.atan2(da.uy, da.ux) / (Math.PI / 2)) & 3, ab = Math.round(Math.atan2(db.uy, db.ux) / (Math.PI / 2)) & 3;
+    return (this.left.get(aa)! - this.left.get(ab)!) || aa - ab;
   }
 }
 

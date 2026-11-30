@@ -462,3 +462,15 @@ SHA-256: `79f6d8bf755e3d39409f50b62b7de3b0e3592ba2b6904fd60e06e340554cc7b5`.
 It covers word gaps smaller than 0.22 times the font's bounding-box height,
 including a gap below 0.22em, with kerning inside Heavy, Large, provide, and
 expansion. Tests retain the embedded font in an isolated first body line.
+
+## Mixed cardinal text orientations
+
+`pdfbox-angled-example.pdf` is the unmodified Apache PDFBox `AngledExample.pdf`
+fixture (Apache-2.0), pinned to revision
+`289a0b2c5bb15f5657ec8caa12da34532bf72cb9`:
+https://raw.githubusercontent.com/apache/pdfbox/289a0b2c5bb15f5657ec8caa12da34532bf72cb9/tools/src/test/resources/org/apache/pdfbox/AngledExample.pdf
+
+SHA-256: `b364ed2dd543e34179a7cb4fe2670dfbf1b0c6fd97859a65b92ceb1be8cd9376`
+
+Covers vertical and horizontal text sharing a page, with exact-angle and
+vertical-only controls derived in memory.

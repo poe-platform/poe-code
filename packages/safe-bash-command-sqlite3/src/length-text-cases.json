@@ -23,5 +23,15 @@
     "name": "leading NUL text keeps its storage type",
     "input": "SELECT length(char(0)||'SQL_NULL'), length(char(0)||'BLOB:6100'), length(char(0)||'TEXT:123');\nCREATE TABLE t(v); INSERT INTO t VALUES(char(0)||'SQL_NULL'),(char(0)||'BLOB:6100'),(char(0)||'TEXT:123'); SELECT typeof(v), length(v) FROM t;\n",
     "stdout": "0|0|0\ntext|0\ntext|0\ntext|0\n"
+  },
+  {
+    "name": "byte length preserves marker-looking text",
+    "input": "SELECT octet_length(char(0)||'SQL_NULL'), octet_length(char(0)||'BLOB:6100'), octet_length(char(0)||'TEXT:123');\nCREATE TABLE t(v); INSERT INTO t VALUES(char(0)||'SQL_NULL'),(char(0)||'BLOB:6100'),(char(0)||'TEXT:123'); SELECT typeof(v), octet_length(v) FROM t;\n",
+    "stdout": "9|10|9\ntext|9\ntext|10\ntext|9\n"
+  },
+  {
+    "name": "byte length retains NUL and UTF-8 bytes",
+    "input": "SELECT octet_length('a'||char(0)||'b'), octet_length(char(0)), octet_length('\ud83d\ude00\u00e9'), octet_length(x'00ff6100'), octet_length(x''), octet_length(''), octet_length(NULL), octet_length('00123'), octet_length(123);\n",
+    "stdout": "3|1|6|4|0|0||5|3\n"
   }
 ]

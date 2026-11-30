@@ -32648,14 +32648,14 @@ fn eval_sql_row_value(
             .to_string());
     }
     if upper.starts_with("OCTET_LENGTH(") && s.ends_with(')') {
-        let inner = eval_sql_row_expr(&s[13..s.len() - 1], cols, metadata, row, tables)?;
+        let inner = eval_sql_row_value(&s[13..s.len() - 1], cols, metadata, row, tables)?;
         if inner == SQL_NULL {
             return Ok(SQL_NULL.to_string());
         }
         if let Some(hex) = inner.strip_prefix(SQL_BLOB_PREFIX) {
             return Ok((hex.len() / 2).to_string());
         }
-        return Ok(inner.len().to_string());
+        return Ok(sql_value_text(&inner).len().to_string());
     }
     if (upper.starts_with("SUBSTR(") || upper.starts_with("SUBSTRING(")) && s.ends_with(')') {
         let pfx = if upper.starts_with("SUBSTRING(") {

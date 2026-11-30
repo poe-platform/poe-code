@@ -523,10 +523,6 @@ export class Evaluator {
   async binary(operator: string, firstCandidate: Candidate, secondCandidate: Candidate): Promise<Node> {
     { const t = this.work.tick(); if (t) await t; }
     const yaml = this.yaml;
-    let left = firstCandidate.node, right = secondCandidate.node;
-    if (operator === "+" && yaml.isAlias(left)) return left;
-    if (operator === "+" && nodeTag(left, yaml) === "!!null" && yaml.isAlias(right)) return right;
-    if ((operator === "+" || operator === "-") && nodeTag(left, yaml) === "!!null") return cloneNode(right, yaml, this.work);
     const path = async (candidate: Candidate) => {
       const keys: (string | number)[] = [];
       while (candidate.ancestry) {
@@ -537,6 +533,10 @@ export class Evaluator {
       }
       return keys.reverse().map((key, index) => typeof key === "number" ? `[${key}]` : `${index ? "." : ""}${key}`).join("");
     };
+    let left = firstCandidate.node, right = secondCandidate.node;
+    if (operator === "+" && yaml.isAlias(left)) return left;
+    if (operator === "+" && nodeTag(left, yaml) === "!!null" && yaml.isAlias(right)) return right;
+    if ((operator === "+" || operator === "-") && nodeTag(left, yaml) === "!!null") return cloneNode(right, yaml, this.work);
     if (operator === "+" && yaml.isAlias(right) && !yaml.isSeq(left)) {
       throw new MikeError(` (${await path(secondCandidate)}) cannot be added to a ${nodeTag(left, yaml)} (${await path(firstCandidate)})`);
     }

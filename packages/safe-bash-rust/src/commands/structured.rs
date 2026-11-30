@@ -7684,43 +7684,12 @@ fn parse_nested_yaml(input: &str) -> JVal {
             yaml::document::{self, Kind},
         };
         let source: Vec<_> = input.encode_utf16().collect();
-        if let Ok(syntax) = document::scan(&source) {
+        if let Ok(syntax) = document::scan_yq(&source) {
             let root = &syntax.nodes[syntax.root];
             if root_block || root.anchor.is_some() || root.tag.is_some() {
                 match root.kind {
                     Kind::Scalar => {
-                        let mut text = String::from_utf16_lossy(&root.text);
-                        let header = root.block.and_then(|_| lines.iter().find_map(|(_, line)| {
-                            yaml_block_scalar_header(strip_yaml_comment(line))
-                        }));
-                        let first_line = source[..root.start].iter()
-                            .rposition(|unit| *unit == 10).map_or(0, |index| index + 1);
-                        let scalar_indent = root.start - first_line;
-                        // A dedented trailing comment ends the block before EOF.
-                        if let Some((_, _, chomp)) = header
-                            && !input.ends_with('\n')
-                            && text.ends_with('\n')
-                            && (input.lines().rev().find(|line| !line.trim_matches([' ', '\t', '\r']).is_empty())
-                                .is_some_and(|line| line.len() - line.trim_start_matches(' ').len() >= scalar_indent)
-                                || source[root.start..].iter().all(|unit| matches!(unit, 9 | 10 | 13 | 32)))
-                        {
-                            let last_line = input.rsplit('\n').next().unwrap_or_default();
-                            if !last_line.trim_matches([' ', '\t', '\r']).is_empty() {
-                                text.pop();
-                            } else if chomp == ' ' {
-                                text.truncate(text.trim_end_matches('\n').len());
-                                if !text.is_empty() {
-                                    text.push('\n');
-                                }
-                            } else if chomp == '+' && !last_line.is_empty()
-                                && last_line.bytes().all(|byte| byte == b' ')
-                                && text.chars().any(|c| c != '\n')
-                            {
-                                if last_line.len() < scalar_indent {
-                                    text.push('\n');
-                                }
-                            }
-                        }
+                        let text = String::from_utf16_lossy(&root.text);
                         if root.tag.as_ref().is_some_and(|tag| {
                             tag.iter().copied().eq("tag:yaml.org,2002:bool".encode_utf16())
                         }) {

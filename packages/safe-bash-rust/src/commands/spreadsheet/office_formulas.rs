@@ -23,6 +23,8 @@ mod width;
 pub(super) use let_bindings::{lexical_tokens, xlsx_variables};
 #[path = "office_formula_array_shape.rs"]
 mod array_shape;
+#[path = "office_formula_sheets_operators.rs"]
+mod sheets_operators;
 #[path = "office_formula_cashflow.rs"]
 mod cashflow;
 #[path = "office_formula_convert.rs"]
@@ -1559,6 +1561,7 @@ struct Calculation<'a> {
     visiting: BTreeSet<Coord>,
     work: usize,
     array: bool,
+    sheets_array: bool,
     extra_operands: bool,
     matrices: BTreeMap<Coord, Value>,
     random_bytes: Vec<u8>,
@@ -1584,6 +1587,7 @@ impl<'a> Calculation<'a> {
             sizes,
             work,
             array: false,
+            sheets_array: false,
             extra_operands: false,
             matrices: BTreeMap::new(),
             random_bytes: Vec::new(),
@@ -1704,6 +1708,7 @@ impl<'a> Calculation<'a> {
             let outer_previous = self.previous_format.take();
             let legacy = self.legacy_formulas.contains(&coord);
             let array = std::mem::replace(&mut self.array, self.dynamic.is_some() && !legacy);
+            let sheets_array = std::mem::replace(&mut self.sheets_array, false);
             self.visiting.insert(coord);
             let iterative = self.book.iteration.as_ref().is_some_and(|i| i.enabled);
             if iterative {
@@ -1794,6 +1799,7 @@ impl<'a> Calculation<'a> {
                 self.matrices.clear();
             }
             self.array = array;
+            self.sheets_array = sheets_array;
             if let Some(state) = &mut self.dynamic {
                 state.root = outer_root;
             }
@@ -2581,6 +2587,23 @@ impl<'a> Calculation<'a> {
         }
     }
     fn call(&mut self, name: &str, args: &[Expr], pos: Coord, depth: usize) -> Option<Value> {
+        if name == "ARRAYFORMULA" {
+            if args.len() != 1 {
+                return Some(Value::Error("#ERROR!"));
+            }
+            let array = std::mem::replace(&mut self.array, true);
+            let sheets_array = std::mem::replace(&mut self.sheets_array, true);
+            let value = self.eval(&args[0], pos, depth + 1, true);
+            self.array = array;
+            self.sheets_array = sheets_array;
+            return value;
+        }
+        if matches!(name, "ADD" | "MINUS" | "DIVIDE" | "MULTIPLY" | "POW"
+            | "EQ" | "NE" | "GT" | "GTE" | "LT" | "LTE"
+            | "UMINUS" | "UPLUS" | "UNARY_PERCENT" | "ISBETWEEN")
+        {
+            return self.sheets_operator(name, args, pos, depth);
+        }
         if matches!(name, "TABLE" | "MULTIPLE.OPERATIONS") && self.array_sizes.contains_key(&pos) {
             return self.data_table(args, pos, depth);
         }

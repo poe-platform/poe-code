@@ -3,6 +3,9 @@
 // Recognition is independent of the evaluator's implemented functions.
 pub(in crate::commands) fn name(name: &str, excel: bool) -> Option<&str> {
     let exported = match name {
+        "ADD" | "MINUS" | "DIVIDE" | "MULTIPLY" | "POW" | "EQ" | "NE" | "GT"
+        | "GTE" | "LT" | "LTE" | "UMINUS" | "UPLUS" | "UNARY_PERCENT"
+        | "ISBETWEEN" | "ARRAYFORMULA" => name,
         "FLATTEN" | "ARRAY_CONSTRAIN" | "ABS" | "ACCRINT" | "ACCRINTM" | "ACOS" | "ACOSH" | "ADDRESS" | "AMORDEGRC"
         | "AMORLINC" | "AND" | "AREAS" | "ASC" | "ASIN" | "ASINH" | "ATAN" | "ATAN2" | "ATANH"
         | "AVEDEV" | "AVERAGE" | "AVERAGEA" | "AVERAGEIF" | "AVERAGEIFS" | "B" | "BESSELI"

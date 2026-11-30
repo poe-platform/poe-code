@@ -4,6 +4,7 @@ import "./sqlite-indexes.wasm.test.mjs";
 import "./sqlite-stdin-error.wasm.test.mjs";
 import "./yq-to-json.wasm.test.mjs";
 import "./sqlite-temporary-views.wasm.test.mjs";
+import "./sqlite-readonly-temp.wasm.test.mjs";
 import "./yq-explode-update.wasm.test.mjs";
 import "./yq-explode-document.wasm.test.mjs";
 import "./yq-merge-key-tags.wasm.test.mjs";

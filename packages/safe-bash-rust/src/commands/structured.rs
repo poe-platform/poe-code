@@ -22,6 +22,7 @@ mod sqlite_json_arrow;
 mod sqlite_json_table;
 mod sqlite_fsdir;
 mod sqlite_real;
+mod sqlite_readonly;
 mod sqlite_rename;
 mod sqlite_rename_table;
 mod sqlite_schema;
@@ -23106,13 +23107,19 @@ const SQL_TEMP_PREFIX: &str = "\0temp.";
 // Resolve ASCII-insensitive identifiers, searching temp before main unless the
 // caller explicitly selects a schema.
 fn resolve_sql_table_name<'a>(tables: &'a SqlDatabase, name: &'a str) -> &'a str {
-    let schema = name.split_once('.');
+    let quoted = name.starts_with(['"', '`', '[']).then(|| sql_identifier(name)).flatten();
+    let schema = if let Some((first, rest)) = &quoted {
+        rest.strip_prefix('.').map(|rest| (first.as_str(), rest.trim_start()))
+    } else {
+        name.split_once('.')
+    };
+    let object = schema.and_then(|(_, rest)| rest.starts_with(['"', '`', '[']).then(|| sql_identifier(rest)).flatten());
     let main = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("main"));
     let temp = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("temp"));
     let unqualified = if main || temp {
-        schema.unwrap().1.trim_matches('"')
+        object.as_ref().map_or(schema.unwrap().1, |(name, _)| name.as_str())
     } else {
-        name
+        quoted.as_ref().map_or(name, |(name, _)| name.as_str())
     };
     if !main && (!tables.view_main_schema.get() || temp) {
         let temporary = format!("{SQL_TEMP_PREFIX}{unqualified}");
@@ -23137,7 +23144,7 @@ fn resolve_sql_table_name<'a>(tables: &'a SqlDatabase, name: &'a str) -> &'a str
                 .iter()
                 .find(|(key, _)| key.eq_ignore_ascii_case(unqualified))
         })
-        .map_or(unqualified, |(key, _)| key.as_str())
+        .map_or(name, |(key, _)| key.as_str())
 }
 
 // Tables and views share one namespace in each schema. Resolve both together so
@@ -23147,13 +23154,19 @@ fn resolve_sql_relation_name<'a>(
     views: &'a BTreeMap<String, String>,
     name: &'a str,
 ) -> &'a str {
-    let schema = name.split_once('.');
+    let quoted = name.starts_with(['"', '`', '[']).then(|| sql_identifier(name)).flatten();
+    let schema = if let Some((first, rest)) = &quoted {
+        rest.strip_prefix('.').map(|rest| (first.as_str(), rest.trim_start()))
+    } else {
+        name.split_once('.')
+    };
+    let object = schema.and_then(|(_, rest)| rest.starts_with(['"', '`', '[']).then(|| sql_identifier(rest)).flatten());
     let main = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("main"));
     let temp = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("temp"));
     let unqualified = if main || temp {
-        schema.unwrap().1.trim_matches('"')
+        object.as_ref().map_or(schema.unwrap().1, |(name, _)| name.as_str())
     } else {
-        name
+        quoted.as_ref().map_or(name, |(name, _)| name.as_str())
     };
     let find = |candidate: &str| {
         tables
@@ -23172,7 +23185,7 @@ fn resolve_sql_relation_name<'a>(
     if temp {
         return name;
     }
-    find(unqualified).unwrap_or(unqualified)
+    find(unqualified).unwrap_or(name)
 }
 
 fn sql_column_reference(query: &str) -> Option<Vec<String>> {
@@ -23925,7 +23938,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         } else {
             sqlite_mutates(&upper)
         };
-        if readonly_mode && mutates {
+        if readonly_mode && mutates
+            && (dot_command.is_some() || !sqlite_readonly::temporary_write(stmt, &tables, &views, &mut BTreeSet::new()))
+        {
             errors.push_str("Error: attempt to write a readonly database\n");
             if bail || (dot_command.is_none() && positional.len() >= 2) {
                 break;
@@ -24767,7 +24782,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             } else {
                 rest
             };
-            let name = resolve_sql_relation_name(&tables, &views, name.trim_matches('"')).to_owned();
+            let name = resolve_sql_relation_name(&tables, &views, name).to_owned();
             if views.contains_key(&name) {
                 let name = name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&name);
                 errors.push_str(&format!("Error: use DROP VIEW to delete view {name}\n"));
@@ -24994,13 +25009,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             } else {
                 rest
             };
-            let (mut name, rest) = sql_identifier(name).unwrap_or_default();
-            if let Some(tail) = rest.trim_start().strip_prefix('.')
-                && let Some((object, _)) = sql_identifier(tail)
-            {
-                name = format!("{name}.{object}");
-            }
-            let vname = resolve_sql_relation_name(&tables, &views, &name).to_owned();
+            let vname = resolve_sql_relation_name(&tables, &views, name).to_owned();
             if views.contains_key(&vname) {
                 views.remove(&vname);
                 tables
@@ -25008,7 +25017,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     .retain(|(kind, object)| kind != "view" || object != &vname);
                 tables.tables.remove(&vname);
             } else {
-                let name = resolve_sql_table_name(&tables, &name);
+                let name = resolve_sql_table_name(&tables, name);
                 if tables.tables.contains_key(name) {
                     errors.push_str(&format!(
                         "Error: in prepare, use DROP TABLE to delete table {}\n",
@@ -25052,7 +25061,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             if let Some(rc_pos) = after_at_up.find(" RENAME COLUMN ") {
                 let tname =
-                    resolve_sql_table_name(&tables, after_at[..rc_pos].trim().trim_matches('"'))
+                    resolve_sql_table_name(&tables, after_at[..rc_pos].trim())
                         .to_owned();
                 let rest_rc = after_at[rc_pos + " RENAME COLUMN ".len()..].trim();
                 let rest_rc_up = rest_rc.to_ascii_uppercase();
@@ -25175,7 +25184,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
             } else if let Some(rt_pos) = after_at_up.find(" RENAME TO ") {
                 let old_t =
-                    resolve_sql_table_name(&tables, after_at[..rt_pos].trim().trim_matches('"'))
+                    resolve_sql_table_name(&tables, after_at[..rt_pos].trim())
                         .to_owned();
                 if !tables.tables.contains_key(&old_t) {
                     errors.push_str(&format!("Error: in prepare, no such table: {old_t}\n"));
@@ -25261,7 +25270,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
             } else if let Some(dc_pos) = after_at_up.find(" DROP ") {
                 let tname =
-                    resolve_sql_table_name(&tables, after_at[..dc_pos].trim().trim_matches('"'))
+                    resolve_sql_table_name(&tables, after_at[..dc_pos].trim())
                         .to_owned();
                 let mut col_spec = after_at[dc_pos + 6..].trim();
                 if col_spec.to_ascii_uppercase().starts_with("COLUMN ") {
@@ -25371,7 +25380,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
             } else if let Some(ac_pos) = after_at_up.find(" ADD ") {
                 let tname =
-                    resolve_sql_table_name(&tables, after_at[..ac_pos].trim().trim_matches('"'))
+                    resolve_sql_table_name(&tables, after_at[..ac_pos].trim())
                         .to_owned();
                 let mut col_spec = after_at[ac_pos + 5..].trim();
                 if col_spec.to_ascii_uppercase().starts_with("COLUMN ") {
@@ -25723,11 +25732,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     tables.schema_order.push(("trigger".into(), name.clone()));
                     tables.triggers.push(SqlTrigger {
                         temporary: temporary
-                            || resolve_sql_table_name(&tables, &tname).starts_with(SQL_TEMP_PREFIX),
+                            || resolve_sql_relation_name(&tables, &views, &tname).starts_with(SQL_TEMP_PREFIX),
                         create_sql: sqlite_schema::declaration(&raw_stmt, "TRIGGER"),
                         active: false,
                         name,
-                        table: resolve_sql_table_name(&tables, &tname).to_owned(),
+                        table: resolve_sql_relation_name(&tables, &views, &tname).to_owned(),
                         op,
                         update_of: sql_trigger_update_columns(hdr),
                         timing,
@@ -26712,14 +26721,14 @@ fn exec_sql_insert<'fs>(
     });
 
     let val_end = conflict_pos.or(ret_pos).unwrap_or(norm.len());
-    let (mut tname, mut rest) = sql_identifier(&norm[into_pos..val_end])
+    let (_, mut rest) = sql_identifier(&norm[into_pos..val_end])
         .ok_or_else(|| "Error: incomplete input\n".to_string())?;
     if let Some(tail) = rest.strip_prefix('.') {
-        let (table, tail) =
+        let (_, tail) =
             sql_identifier(tail).ok_or_else(|| "Error: incomplete input\n".to_string())?;
-        tname = format!("{tname}.{table}");
         rest = tail;
     }
+    let target_name = norm[into_pos..val_end - rest.len()].trim();
     if let Some((keyword, tail)) = sql_identifier(rest)
         && keyword.eq_ignore_ascii_case("AS")
     {
@@ -26754,7 +26763,7 @@ fn exec_sql_insert<'fs>(
     .then_some(source_pos);
     let select_pos_opt = source.eq_ignore_ascii_case("SELECT").then_some(source_pos);
 
-    let tname = resolve_sql_relation_name(tables, views, &tname).to_owned();
+    let tname = resolve_sql_relation_name(tables, views, target_name).to_owned();
     let is_view = views.contains_key(&tname);
     let Some(t_cols) = (if let Some(table) = tables.tables.get(&tname) {
         Some(table.columns.clone())
@@ -27575,7 +27584,7 @@ fn exec_sql_update(
     } else {
         (target_clause, None)
     };
-    let tname = resolve_sql_relation_name(tables, views, target_name.trim_matches('"')).to_owned();
+    let tname = resolve_sql_relation_name(tables, views, target_name).to_owned();
     let qualifier = target_alias.unwrap_or(&tname);
     let ret_pos = upper.rfind(" RETURNING ");
     let returning_cols: Option<Vec<String>> = ret_pos.map(|rp| {
@@ -28207,7 +28216,6 @@ fn exec_sql_delete(
     let t_end = where_pos.or(ret_pos).unwrap_or(norm.len());
     let tname = norm["DELETE FROM ".len()..t_end]
         .trim()
-        .trim_matches('"')
         .to_string();
     let where_clause = where_pos.map(|wp| {
         let w_end = ret_pos.unwrap_or(norm.len());
@@ -28846,6 +28854,7 @@ fn resolve_sql_from_table(
         name = format!("{name}.{table}");
         rest = tail;
     }
+    let target_name = trimmed[..trimmed.len() - rest.len()].trim();
     let raw_tname = name.as_str();
     let alias = sql_identifier(rest).and_then(|(alias, tail)| {
         if alias.eq_ignore_ascii_case("AS") {
@@ -28856,7 +28865,7 @@ fn resolve_sql_from_table(
     });
 
     let cte = if qualified { None } else { sqlite_cte::resolve(raw_tname, tables, views)? };
-    let relation = resolve_sql_relation_name(tables, views, raw_tname);
+    let relation = resolve_sql_relation_name(tables, views, target_name);
     let base_tbl = if let Some(table) = cte {
         table
     } else if let Some(t) = tables.tables.get(relation) {

@@ -1,0 +1,134 @@
+[
+  {
+    "name": "temporary table DML",
+    "sql": "CREATE TEMP TABLE scratch(v); INSERT INTO scratch VALUES(3); UPDATE scratch SET v=4; SELECT v FROM scratch; DELETE FROM scratch; SELECT count(*) FROM scratch; DROP TABLE scratch;",
+    "stdout": "4\n0\n",
+    "errors": 0
+  },
+  {
+    "name": "qualified temporary table",
+    "sql": "CREATE TABLE temp.scratch(v); INSERT INTO temp.scratch VALUES(3); SELECT v FROM temp.scratch; DROP TABLE temp.scratch;",
+    "stdout": "3\n",
+    "errors": 0
+  },
+  {
+    "name": "temporary view",
+    "sql": "CREATE TEMP VIEW scratch AS SELECT v FROM main.t; SELECT v FROM scratch; DROP VIEW scratch;",
+    "stdout": "7\n",
+    "errors": 0
+  },
+  {
+    "name": "qualified temporary view",
+    "sql": "CREATE VIEW temp.scratch AS SELECT v FROM main.t; SELECT v FROM temp.scratch; DROP VIEW temp.scratch;",
+    "stdout": "7\n",
+    "errors": 0
+  },
+  {
+    "name": "shadowed table",
+    "sql": "CREATE TEMPORARY TABLE t(v); INSERT INTO t VALUES(9); SELECT v FROM t; SELECT v FROM main.t; UPDATE temp.t SET v=10; DELETE FROM t; DROP TABLE t; SELECT v FROM t;",
+    "stdout": "9\n7\n7\n",
+    "errors": 0
+  },
+  {
+    "name": "shadowed view",
+    "sql": "CREATE TEMP VIEW t AS SELECT 9 AS v; SELECT v FROM t; SELECT v FROM main.t; DROP VIEW t; SELECT v FROM t;",
+    "stdout": "9\n7\n7\n",
+    "errors": 0
+  },
+  {
+    "name": "rename temporary table",
+    "sql": "CREATE TEMP TABLE scratch(v); INSERT INTO scratch VALUES(3); ALTER TABLE scratch ADD COLUMN extra; ALTER TABLE scratch RENAME TO renamed; UPDATE renamed SET v=4; SELECT v FROM renamed; DROP TABLE renamed;",
+    "stdout": "4\n",
+    "errors": 0
+  },
+  {
+    "name": "temporary create as select",
+    "sql": "CREATE TEMP TABLE scratch AS SELECT v FROM main.t; SELECT v FROM scratch;",
+    "stdout": "7\n",
+    "errors": 0
+  },
+  {
+    "name": "CTE DML",
+    "sql": "CREATE TEMP TABLE scratch(v); WITH c(v) AS (VALUES(3)) INSERT INTO scratch SELECT v FROM c; WITH c(v) AS (VALUES(4)) UPDATE scratch SET v=(SELECT v FROM c); SELECT v FROM scratch; WITH c(v) AS (VALUES(4)) DELETE FROM scratch WHERE v IN (SELECT v FROM c); SELECT count(*) FROM scratch;",
+    "stdout": "4\n0\n",
+    "errors": 0
+  },
+  {
+    "name": "quoted identifiers",
+    "sql": "CREATE TEMP TABLE \"main.t\"(v); INSERT INTO \"main.t\" VALUES(9); UPDATE \"main.t\" SET v=10; SELECT v FROM \"main.t\"; DROP TABLE \"main.t\"; SELECT v FROM main.t;",
+    "stdout": "10\n7\n",
+    "errors": 0
+  },
+  {
+    "name": "temporary indexes",
+    "sql": "CREATE TEMP TABLE scratch(v); CREATE INDEX ix ON scratch(v); INSERT INTO scratch VALUES(3); DROP INDEX ix; CREATE INDEX temp.ix ON scratch(v); DROP INDEX temp.ix; SELECT v FROM scratch;",
+    "stdout": "3\n",
+    "errors": 0
+  },
+  {
+    "name": "temporary trigger",
+    "sql": "CREATE TEMP TABLE scratch(v); CREATE TEMP TABLE audit(v); CREATE TEMP TRIGGER tr AFTER INSERT ON scratch BEGIN INSERT INTO audit VALUES(NEW.v); END; INSERT INTO scratch VALUES(3); SELECT v FROM audit; DROP TRIGGER tr;",
+    "stdout": "3\n",
+    "errors": 0
+  },
+  {
+    "name": "trigger main write denied",
+    "sql": "CREATE TEMP TABLE scratch(v); CREATE TEMP TRIGGER tr AFTER INSERT ON scratch BEGIN INSERT INTO t VALUES(NEW.v); END; INSERT INTO scratch VALUES(3); SELECT count(*) FROM scratch; SELECT v FROM main.t;",
+    "stdout": "0\n7\n",
+    "errors": 1
+  },
+  {
+    "name": "main writes denied",
+    "sql": "CREATE TABLE permanent(v); INSERT INTO t VALUES(8); UPDATE t SET v=8; DELETE FROM t; ALTER TABLE t ADD COLUMN extra; DROP TABLE t; SELECT v FROM t;",
+    "stdout": "7\n",
+    "errors": 6
+  },
+  {
+    "name": "qualified main writes denied with shadow",
+    "sql": "CREATE TEMP TABLE t(v); INSERT INTO t VALUES(9); INSERT INTO main.t VALUES(8); UPDATE main.t SET v=8; DELETE FROM main.t; DROP TABLE main.t; SELECT v FROM main.t; SELECT v FROM t;",
+    "stdout": "7\n9\n",
+    "errors": 4
+  },
+  {
+    "name": "main view writes denied",
+    "sql": "CREATE VIEW permanent AS SELECT v FROM t; DROP VIEW kept; SELECT v FROM kept;",
+    "stdout": "7\n",
+    "errors": 2
+  },
+  {
+    "name": "main index writes denied",
+    "sql": "CREATE INDEX ix ON t(v); DROP INDEX kept_ix; SELECT v FROM t;",
+    "stdout": "7\n",
+    "errors": 2
+  },
+  {
+    "name": "temporary transactions",
+    "sql": "BEGIN; CREATE TEMP TABLE scratch(v); INSERT INTO scratch VALUES(3); COMMIT; BEGIN; UPDATE scratch SET v=4; ROLLBACK; SELECT v FROM scratch; SELECT v FROM main.t;",
+    "stdout": "3\n7\n",
+    "errors": 0
+  },
+  {
+    "name": "quoted temporary view",
+    "sql": "CREATE TEMP VIEW \"main.t\" AS SELECT 9 AS v; SELECT v FROM \"main.t\"; DROP VIEW \"main.t\"; SELECT v FROM main.t;",
+    "stdout": "9\n7\n",
+    "errors": 0
+  },
+  {
+    "name": "quoted schema and table",
+    "sql": "CREATE TABLE \"temp\".\"scratch\"(v); INSERT INTO \"temp\".\"scratch\" VALUES(3); UPDATE \"temp\".\"scratch\" SET v=4; SELECT v FROM \"temp\".\"scratch\"; DELETE FROM \"temp\".\"scratch\"; DROP TABLE \"temp\".\"scratch\"; SELECT v FROM main.t;",
+    "stdout": "4\n7\n",
+    "errors": 0
+  },
+  {
+    "name": "temporary view main write denied",
+    "sql": "CREATE TEMP VIEW editable AS SELECT v FROM main.t; CREATE TEMP TRIGGER edit INSTEAD OF INSERT ON editable BEGIN INSERT INTO t VALUES(NEW.v); END; INSERT INTO editable VALUES(9); SELECT v FROM main.t;",
+    "stdout": "7\n",
+    "errors": 1
+  },
+  {
+    "name": "upsert trigger main write denied",
+    "sql": "CREATE TEMP TABLE scratch(v PRIMARY KEY); INSERT INTO scratch VALUES(1); CREATE TEMP TRIGGER edit AFTER UPDATE ON scratch BEGIN INSERT INTO t VALUES(NEW.v); END; INSERT INTO scratch VALUES(1) ON CONFLICT(v) DO UPDATE SET v=2; SELECT v FROM scratch; SELECT v FROM main.t;",
+    "stdout": "1\n7\n",
+    "errors": 1
+  }
+]

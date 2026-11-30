@@ -1,3 +1,4 @@
+import {isTemporaryWrite} from "./readonly.js";
 import {readFsdir} from "./fsdir.js";
 import {runCooperatively, runSynchronously} from "./execution.js";
 import {schemaSelection, schemaLine, schemaIdentifier} from "./schema.js";
@@ -1462,7 +1463,8 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       }
       const isMutating = isMutatingStatement(stmt);
 
-      if (state.readonly && isMutating) {
+      if (state.readonly && isMutating && !isTemporaryWrite(stmt,
+        (await execSingleStmt("SELECT type,name,tbl_name,sql FROM temp.sqlite_schema"))?.rows ?? [])) {
         throw new Error("attempt to write a readonly database");
       }
 
@@ -2081,7 +2083,9 @@ export function evalSyncSqlite3(
       if (!trimmed) return true;
       const isMutating = isMutatingStatement(trimmed);
       if (isMutating) {
-        if (state.readonly || (state.dbPath !== ":memory:" && !writeFileSync)) return false;
+        if (state.readonly) {
+          if (!isTemporaryWrite(trimmed, db.executeStatement("SELECT type,name,tbl_name,sql FROM temp.sqlite_schema")?.rows ?? [])) return false;
+        } else if (state.dbPath !== ":memory:" && !writeFileSync) return false;
       }
       if (state.echo) emitOutput(`${trimmed}\n`);
       const res = db.executeStatement(trimmed);
@@ -2155,13 +2159,13 @@ export function evalSyncSqlite3(
     for (const save of pendingSaves) {
       if (!save.file || save.file.endsWith("/") || save.file.endsWith("/.") || save.file.includes("/./") || /(?:^|\/)\.\.(?:\/|$)/u.test(save.file)) return undefined;
     }
-    if (state.dirty && state.dbPath !== ":memory:") {
+    if (state.dirty && state.dbPath !== ":memory:" && !state.readonly) {
       if (!state.dbPath || state.dbPath.endsWith("/") || state.dbPath.endsWith("/.") || state.dbPath.includes("/./") || /(?:^|\/)\.\.(?:\/|$)/u.test(state.dbPath)) return undefined;
     }
     for (const save of pendingSaves) {
       if (!writeFileSync || !writeFileSync(save.file, save.bytes)) return undefined;
     }
-    if (state.dirty && state.dbPath !== ":memory:") {
+    if (state.dirty && state.dbPath !== ":memory:" && !state.readonly) {
       if (db.inTransaction) db.executeStatement("ROLLBACK");
       if (!writeFileSync || !writeFileSync(state.dbPath, db.serializeToBytes())) return undefined;
     }

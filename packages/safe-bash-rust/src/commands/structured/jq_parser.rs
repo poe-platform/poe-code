@@ -258,7 +258,6 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
         if token.kind == Kind::Name
             && !matches!(prior, "$" | ".")
             && !(prior == "(" && matches!(before_prior, "env" | "strenv"))
-            && !(matches!(prior, "{" | ",") && source[lexer.pos..].trim_start().starts_with(':'))
             && !matches!(
                 token.text,
                 "true"
@@ -451,8 +450,8 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
             _ => {}
         }
     }
-    if let Some(error) = syntax_error {
-        return Err(lexical_error.unwrap_or_else(|| error.into()));
+    if let Some(error) = lexical_error.or_else(|| syntax_error.map(str::to_owned)) {
+        return Err(error);
     }
     if copied == 0 {
         Ok(Cow::Borrowed(source))

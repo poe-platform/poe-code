@@ -15,7 +15,7 @@ export type Expression =
   | { kind: "pipe" | "binary"; operator: string; left: Expression; right: Expression }
   | { kind: "call"; name: string; args: Expression[] }
   | { kind: "array"; body?: Expression }
-  | { kind: "object"; fields: { key: Expression; value: Expression }[] };
+  | { kind: "object"; fields: { key: Expression; value?: Expression }[] };
 
 interface Token { text: string; offset: number; kind: "symbol" | "string" | "number" | "name" | "end" }
 
@@ -115,8 +115,7 @@ export function compileExpression(source: string, security: { readonly disableEn
     if (name) {
       const previous = tokens.at(-1)?.text;
       const rawName = previous === "$" || previous === "." || (previous === "(" && ["env", "strenv"].includes(tokens.at(-2)?.text ?? ""));
-      const objectKey = (previous === "{" || previous === ",") && [":", ",", "}"].includes(source.slice(offset + name[0].length).trimStart()[0] ?? "");
-      if (!rawName && !objectKey && !functions.has(name[0]) && !["true", "false", "null", "or", "and", "as", "ireduce", "match", "capture", "sub", "envsubst", "load", "load_str", "load_xml", "load_props", "load_base64"].includes(name[0])) throw lexerError(source, offset);
+      if (!rawName && !functions.has(name[0]) && !["true", "false", "null", "or", "and", "as", "ireduce", "match", "capture", "sub", "envsubst", "load", "load_str", "load_xml", "load_props", "load_base64"].includes(name[0])) throw lexerError(source, offset);
       tokens.push({ text: name[0], offset, kind: "name" }); offset += name[0].length; continue;
     }
     if (character === "*" && source[offset + 1] !== "=") {
@@ -192,21 +191,12 @@ export function compileExpression(source: string, security: { readonly disableEn
     else if (token.text === "(") { result = { kind: "group", body: parse() }; expect(")"); }
     else if (token.text === "[") { result = peek().text === "]" ? { kind: "array" } : { kind: "array", body: parse() }; expect("]"); }
     else if (token.text === "{") {
-      const fields: { key: Expression; value: Expression }[] = [];
+      const fields: { key: Expression; value?: Expression }[] = [];
       while (peek().text !== "}") {
-        const key = peek();
-        let field: Expression;
-        if (key.text === "(") field = parse(3);
-        else {
-          take();
-          if (key.kind !== "string" && key.kind !== "name") throw new MikeError("bad expression, please check expression syntax");
-          field = key.kind === "string" ? string(key.text) : literal(key.text);
-        }
-        if (key.kind === "name" && (peek().text === "," || peek().text === "}")) {
-          fields.push({ key: field, value: { kind: "field", base: { kind: "identity" }, key: field } });
-        } else {
-          expect(":"); fields.push({ key: field, value: parse(3) });
-        }
+        const key = parse(3);
+        if (peek().text === ":") {
+          take(); fields.push({ key, value: parse(3) });
+        } else fields.push({ key });
         if (peek().text !== ",") break;
         take();
       }

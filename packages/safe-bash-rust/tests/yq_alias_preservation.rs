@@ -82,7 +82,7 @@ fn yaml_alias_replacements_and_selections_keep_distinct_behavior() {
             "explode(.)",
             "revision: 4\nrates: {amount: 7}\ninvoice: {amount: 7}\n",
         ),
-        (". = {invoice: 11}", "invoice: 11\n"),
+        (r#". = {"invoice": 11}"#, "invoice: 11\n"),
     ] {
         let (mut shell, _) = Shell::with_memory_fs();
         let result = shell

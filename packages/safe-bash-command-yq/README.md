@@ -54,8 +54,7 @@ Bare empty string values retain `!!str` in block output and use `!!str ''` in fl
 `-P` appends a recursive style assignment to the expression, so
 `-P '.a, .b'` clears styles on `.b`; use `-P '(.a, .b)'` to clear both.
 Repeated selections of the same node share the style change.
-The profile also supports maps with quoted or identifier keys (`{name: .name, count: 5}`),
-or select fields with shorthand (`{name}` means `{name: .name}`).
+The profile also supports maps with quoted keys (`{"name": .name, "count": 5}`).
 Use optional traversal such as `.a?`, `.a.b.c?`, or `.["a"]?` to skip incompatible
 values. Missing map keys still produce `null`; optional iteration uses `.[]?`.
 Slice bounds use the selected value: `.items[0:length]` selects all its items.
@@ -98,6 +97,8 @@ Deduplicate lists with `unique` or `unique_by(.name)`, and group them with
 and `min` or `max` for numeric or string extrema.
 Bind values with `.a as $v | {"k": $v}`, or merge files with
 `yq ea '. as $item ireduce ({}; . * $item)' a.yml b.yml`.
+Bare names are operators, not implicit string keys: `{length: .a}` uses the input length as its key.
+Quote literal keys; jq-style shorthand such as `{name}` is not supported. YAML input mapping keys are unchanged.
 Computed object keys such as `{("x", "y"): .a}` produce one result per key;
 repeated keys replace the earlier value.
 Scalar literals do not inherit filenames, document indexes, or paths from selected

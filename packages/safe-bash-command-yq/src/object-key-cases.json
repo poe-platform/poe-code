@@ -1,0 +1,365 @@
+[
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{value: 1.20}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"value: 1.20}\"\n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{copy: .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"copy: .a}\"\n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{value}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"value}\"\n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{value, other}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"value, other}\"\n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"value\"}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{length: .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "{\"2\":\"hello\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{length}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{tag: .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "{\"!!map\":\"hello\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{kind: .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "{\"map\":\"hello\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{true: .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "{\"true\":\"hello\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{false: .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "{\"false\":\"hello\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{null: .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "{\"null\":\"hello\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{.a: .b}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "{\"hello\":\"world\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"value\":1.20}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "{\"value\":1.20}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{(\"x\", \"y\"): .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"hello\"}\n{\"y\":\"hello\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{select: 1}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 'select' expects 1 arg but received none\n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{key: 1}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"length\": .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "{\"length\":\"hello\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"outer\": {value: 1}}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:12: lexer: invalid input text \"value: 1}}\"\n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "value: 1.20\n",
+    "exitCode": 0,
+    "stdout": "{\"value\":1.20}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "{value: 1.20, length: 2}\n",
+    "exitCode": 0,
+    "stdout": "{\"value\":1.20,\"length\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "{\"value\": 1.20}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "{\"value\":1.20}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{length, \"x\":1}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"x\":1, length}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: CollectObject: mismatching node sizes; are you creating a map with mismatching key value pairs?\n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"x\" as $x | {$x}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{1: .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "{\"1\":\"hello\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "{length: .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "2: hello\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "{true: .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "true: hello\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "{tag: .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "'!!map': hello\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "{length: .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "2: hello\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "{true: .a} | ... style = \"\""
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "true: hello\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "{\"true\": .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "\"true\": hello\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "{\"true\": .a}"
+    ],
+    "input": "a: hello\nb: world\n",
+    "exitCode": 0,
+    "stdout": "\"true\": hello\n",
+    "stderr": ""
+  }
+]

@@ -1903,24 +1903,13 @@ fn evaluate(
                     |(key, value)| (key, Some(value)),
                 );
                 let key = key.trim();
-                let shorthand = filter.is_none() && key.starts_with('$');
-                let literal = if shorthand {
-                    key.strip_prefix('$').map(str::to_owned)
-                } else if let Ok(JVal::Str(key)) = super::parse_single_json_strict(key) {
-                    Some(key)
-                } else if key.starts_with(['(', '$']) {
-                    None
-                } else {
-                    Some(key.trim_start_matches('.').to_owned())
-                };
-                let keys = if let Some(key) = literal {
-                    vec![JVal::Str(key)]
-                } else {
-                    collect(key, group, vars, bindings)?
-                        .0
-                        .into_iter()
-                        .map(|candidate| Rc::unwrap_or_clone(candidate.value))
-                        .collect()
+                let keys = collect(key, group, vars, bindings)?.0;
+                let Some(filter) = filter.as_deref() else {
+                    if states.iter().any(|state| matches!(&*state.value, JVal::Object(entries) if !entries.is_empty())) {
+                        return Err("CollectObject: mismatching node sizes; are you creating a map with mismatching key value pairs?".into());
+                    }
+                    states.clear();
+                    break;
                 };
                 let mut next = Vec::new();
                 let mut remaining = vars.max_value_bytes;
@@ -1929,22 +1918,31 @@ fn evaluate(
                 }
                 for state in states {
                     for key in &keys {
-                        let JVal::Str(name) = key else {
-                            return Err("object keys must be strings".into());
-                        };
-                        let filter = filter.as_deref().or(shorthand.then_some(name.as_str()));
-                        let values = if let Some(filter) = filter {
-                            let expression = if shorthand {
-                                format!("${filter}")
-                            } else {
-                                filter.to_owned()
-                            };
-                            collect(&expression, group, vars, bindings)?.0
-                        } else {
-                            vec![input.indexed(key)?]
-                        };
+                        let name = key.scalar_spelling().map(str::to_owned).unwrap_or_else(|| {
+                            match &*key.value {
+                                JVal::Array(_) | JVal::Object(_) => String::new(),
+                                value => value.to_raw_string(true, false),
+                            }
+                        });
+                        let plain_key = !matches!(&*key.value, JVal::Str(_) | JVal::Array(_) | JVal::Object(_));
+                        let key = JVal::Str(name.clone());
+                        let values = collect(filter, group, vars, bindings)?.0;
                         for value in values {
-                            let updated = state.assign(std::slice::from_ref(key), &value, false)?;
+                            let mut updated = state.assign(std::slice::from_ref(&key), &value, false)?;
+                            if plain_key {
+                                let mut children = updated.style.as_ref().map_or_else(BTreeMap::new, |style| style.children.clone());
+                                let child = children.get(&name);
+                                let style = super::yq_style::Style::new(
+                                    child.and_then(|s| s.quote.get()), Some(super::yq_style::Quote::Plain),
+                                    child.and_then(|s| s.alias.clone()), child.and_then(|s| s.anchor.clone()),
+                                    child.is_some_and(|s| s.flow.get()), child.map_or_else(BTreeMap::new, |s| s.children.clone()),
+                                    child.and_then(|s| s.float.clone()), child.and_then(|s| s.null.clone()),
+                                    child.is_some_and(|s| s.string_tagged.get()), child.and_then(|s| s.block.get()),
+                                    child.is_some_and(|s| s.custom_tagged), child.and_then(|s| s.typed.clone()),
+                                ).unwrap();
+                                children.insert(name.clone(), style);
+                                updated.style = super::yq_style::Style::new(None, None, None, None, false, children, None, None, false, None, false, None);
+                            }
                             charge(&updated.value, &mut remaining)?;
                             remaining = remaining
                                 .checked_sub(updated.style.as_ref().map_or(0, |style| style.bytes))
@@ -2526,9 +2524,10 @@ fn evaluate(
         }
         return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
-    if name == "select"
-        && let Some(argument) = argument.filter(|argument| !argument.is_empty())
-    {
+    if name == "select" {
+        let Some(argument) = argument.filter(|argument| !argument.is_empty()) else {
+            return Err("'select' expects 1 arg but received none".into());
+        };
         for input in inputs {
             if evaluate(
                 argument,

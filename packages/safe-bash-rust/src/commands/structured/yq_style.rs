@@ -5,6 +5,8 @@ use std::{cell::Cell, collections::BTreeMap, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Quote {
+    // Non-string scalar mapping keys retain their unquoted scalar spelling.
+    Plain,
     Single,
     Double,
 }
@@ -272,7 +274,7 @@ impl Style {
                 JVal::Object(items) => {
                     for (key, value) in items {
                         if let Some(child) = self.children.get(key) {
-                            if !pretty || !legacy_boolean(key) {
+                            if child.key_quote.get() != Some(Quote::Plain) && (!pretty || !legacy_boolean(key)) {
                                 child.key_quote.set(None);
                             }
                             child.clear(value, pretty);

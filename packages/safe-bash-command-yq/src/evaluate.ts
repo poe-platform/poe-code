@@ -831,6 +831,11 @@ export class Evaluator {
         let nodes = [new yaml.YAMLMap()];
         for (const field of expression.fields) {
           const keys = await next(field.key, group, false);
+          if (!field.value) {
+            if (nodes.some(node => node.items.length)) throw new MikeError("CollectObject: mismatching node sizes; are you creating a map with mismatching key value pairs?");
+            nodes = [];
+            break;
+          }
           const candidates = await next(field.value, group, false);
           const expanded: YAMLMap[] = [];
           if (!nodes.length) { this.work.node(); nodes.push(new yaml.YAMLMap()); }

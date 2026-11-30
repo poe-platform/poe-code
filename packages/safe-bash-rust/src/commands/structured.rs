@@ -6959,7 +6959,7 @@ fn jval_to_yaml(
             let block = style.and_then(|style| style.block.get());
             let text = if !flow && let Some(text) = block.and_then(|block| yq_block_string(s, block, indent, step, parent_indent)) {
                 text
-            } else if tagged
+            } else if (tagged || style.is_some_and(|style| style.custom_tagged.is_some()))
                 && quote.is_none()
                 && block.is_none()
                 && (s.is_empty()

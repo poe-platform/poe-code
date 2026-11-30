@@ -1354,7 +1354,11 @@ function toMathNumber(value: SqlValue): number {
     return Number(value);
   }
   if (typeof value === "string" || value instanceof String) {
-    const text = String(value).trim();
+    const raw = String(value);
+    let start = 0, end = raw.length;
+    while (start < end && " \t\n\v\f\r".includes(raw[start]!)) start += 1;
+    while (end > start && " \t\n\v\f\r".includes(raw[end - 1]!)) end -= 1;
+    const text = raw.slice(start, end);
     if (text && [...text].every(char => "0123456789.+-eE".includes(char))) return Number(text);
   }
   return NaN;

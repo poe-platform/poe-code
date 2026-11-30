@@ -33251,11 +33251,20 @@ fn eval_sql_row_value(
         return Ok(sql_blob_value(&bytes));
     }
     if upper.starts_with("SIGN(") && s.ends_with(')') {
-        let v = eval_sql_row_expr(&s[5..s.len() - 1], cols, metadata, row, tables)?;
-        if v == SQL_NULL {
+        let v = eval_sql_row_value(&s[5..s.len() - 1], cols, metadata, row, tables)?;
+        if v == SQL_NULL || v.starts_with(SQL_BLOB_PREFIX) {
             return Ok(SQL_NULL.to_string());
         }
-        let n = v.parse::<f64>().unwrap_or(0.0);
+        let number = v.parse::<f64>().ok().or_else(|| {
+            let text = sql_value_text(&v).trim_matches(|ch| matches!(ch, ' ' | '\t'..='\r'));
+            // Rust also parses inf/NaN; only numeric storage may contain infinity.
+            text.parse::<f64>()
+                .ok()
+                .filter(|_| text.bytes().any(|byte| byte.is_ascii_digit()))
+        });
+        let Some(n) = number.filter(|n| !n.is_nan()) else {
+            return Ok(SQL_NULL.to_string());
+        };
         return Ok(if n > 0.0 {
             "1".to_string()
         } else if n < 0.0 {
@@ -33772,19 +33781,7 @@ fn eval_sql_group_expr(
         return Ok(sql_nullif(first, &second, &args, cols, metadata));
     }
     if let Some(open) = s.find('(')
-        && [
-            "CONCAT",
-            "CONCAT_WS",
-            "HEX",
-            "TYPEOF",
-            "TIME",
-            "DATETIME",
-            "UNIXEPOCH",
-            "DATE",
-            "STRFTIME",
-            "JULIANDAY",
-        ]
-        .contains(&upper[..open].trim())
+        && ["CONCAT", "CONCAT_WS", "HEX", "TYPEOF", "TIME", "DATE", "DATETIME", "UNIXEPOCH", "STRFTIME", "JULIANDAY", "SIGN"].contains(&upper[..open].trim())
         && find_matching_paren(&s[open..]) == Some(s.len() - open - 1)
     {
         let values = split_top_level_comma(&s[open + 1..s.len() - 1])

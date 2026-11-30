@@ -1,0 +1,287 @@
+[
+  {
+    "name": "invalid text",
+    "input": "SELECT sign('abc'),typeof(sign('abc'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "empty text",
+    "input": "SELECT sign(''),typeof(sign(''));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "invalid suffix",
+    "input": "SELECT sign('1x'),typeof(sign('1x'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "numeric spaces",
+    "input": "SELECT sign(' 1 '),typeof(sign(' 1 '));\n",
+    "stdout": "1|integer\n"
+  },
+  {
+    "name": "numeric blob",
+    "input": "SELECT sign(x'31'),typeof(sign(x'31'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "invalid blob",
+    "input": "SELECT sign(x'ff'),typeof(sign(x'ff'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "empty blob",
+    "input": "SELECT sign(x''),typeof(sign(x''));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "null",
+    "input": "SELECT sign(NULL),typeof(sign(NULL));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "positive integer",
+    "input": "SELECT sign(42),typeof(sign(42));\n",
+    "stdout": "1|integer\n"
+  },
+  {
+    "name": "negative integer",
+    "input": "SELECT sign(-42),typeof(sign(-42));\n",
+    "stdout": "-1|integer\n"
+  },
+  {
+    "name": "zero",
+    "input": "SELECT sign(0),typeof(sign(0));\n",
+    "stdout": "0|integer\n"
+  },
+  {
+    "name": "negative zero",
+    "input": "SELECT sign(-0.0),typeof(sign(-0.0));\n",
+    "stdout": "0|integer\n"
+  },
+  {
+    "name": "positive real",
+    "input": "SELECT sign(0.25),typeof(sign(0.25));\n",
+    "stdout": "1|integer\n"
+  },
+  {
+    "name": "negative real",
+    "input": "SELECT sign(-0.25),typeof(sign(-0.25));\n",
+    "stdout": "-1|integer\n"
+  },
+  {
+    "name": "minimum integer",
+    "input": "SELECT sign(-9223372036854775808),typeof(sign(-9223372036854775808));\n",
+    "stdout": "-1|integer\n"
+  },
+  {
+    "name": "maximum integer",
+    "input": "SELECT sign(9223372036854775807),typeof(sign(9223372036854775807));\n",
+    "stdout": "1|integer\n"
+  },
+  {
+    "name": "positive text",
+    "input": "SELECT sign('+12'),typeof(sign('+12'));\n",
+    "stdout": "1|integer\n"
+  },
+  {
+    "name": "negative text",
+    "input": "SELECT sign('-12'),typeof(sign('-12'));\n",
+    "stdout": "-1|integer\n"
+  },
+  {
+    "name": "text zero",
+    "input": "SELECT sign('-0'),typeof(sign('-0'));\n",
+    "stdout": "0|integer\n"
+  },
+  {
+    "name": "fraction text",
+    "input": "SELECT sign('+.5'),typeof(sign('+.5'));\n",
+    "stdout": "1|integer\n"
+  },
+  {
+    "name": "trailing decimal point",
+    "input": "SELECT sign('1.'),typeof(sign('1.'));\n",
+    "stdout": "1|integer\n"
+  },
+  {
+    "name": "exponent text",
+    "input": "SELECT sign('-1.5e+2'),typeof(sign('-1.5e+2'));\n",
+    "stdout": "-1|integer\n"
+  },
+  {
+    "name": "positive overflow text",
+    "input": "SELECT sign('1e999'),typeof(sign('1e999'));\n",
+    "stdout": "1|integer\n"
+  },
+  {
+    "name": "negative overflow text",
+    "input": "SELECT sign('-1e999'),typeof(sign('-1e999'));\n",
+    "stdout": "-1|integer\n"
+  },
+  {
+    "name": "positive underflow text",
+    "input": "SELECT sign('1e-999'),typeof(sign('1e-999'));\n",
+    "stdout": "0|integer\n"
+  },
+  {
+    "name": "negative underflow text",
+    "input": "SELECT sign('-1e-999'),typeof(sign('-1e-999'));\n",
+    "stdout": "0|integer\n"
+  },
+  {
+    "name": "positive numeric overflow",
+    "input": "SELECT sign(1e999),typeof(sign(1e999));\n",
+    "stdout": "1|integer\n"
+  },
+  {
+    "name": "negative numeric overflow",
+    "input": "SELECT sign(-1e999),typeof(sign(-1e999));\n",
+    "stdout": "-1|integer\n"
+  },
+  {
+    "name": "integer overflow text",
+    "input": "SELECT sign('9223372036854775808'),typeof(sign('9223372036854775808'));\n",
+    "stdout": "1|integer\n"
+  },
+  {
+    "name": "whitespace only",
+    "input": "SELECT sign(' \t\r\n'),typeof(sign(' \t\r\n'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "all numeric whitespace",
+    "input": "SELECT sign(' \t\n\u000b\f\r-2 \t\n\u000b\f\r'),typeof(sign(' \t\n\u000b\f\r-2 \t\n\u000b\f\r'));\n",
+    "stdout": "-1|integer\n"
+  },
+  {
+    "name": "unicode whitespace",
+    "input": "SELECT sign(' 1 '),typeof(sign(' 1 '));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "internal whitespace",
+    "input": "SELECT sign('1 2'),typeof(sign('1 2'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "hex text",
+    "input": "SELECT sign('0x1'),typeof(sign('0x1'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "underscore text",
+    "input": "SELECT sign('1_0'),typeof(sign('1_0'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "missing exponent",
+    "input": "SELECT sign('1e'),typeof(sign('1e'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "missing exponent digits",
+    "input": "SELECT sign('1e+'),typeof(sign('1e+'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "sign only",
+    "input": "SELECT sign('+'),typeof(sign('+'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "double sign",
+    "input": "SELECT sign('--1'),typeof(sign('--1'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "decimal point only",
+    "input": "SELECT sign('.'),typeof(sign('.'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "infinity text",
+    "input": "SELECT sign('inf'),typeof(sign('inf'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "long infinity text",
+    "input": "SELECT sign('Infinity'),typeof(sign('Infinity'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "negative infinity text",
+    "input": "SELECT sign('-Inf'),typeof(sign('-Inf'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "nan text",
+    "input": "SELECT sign('NaN'),typeof(sign('NaN'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "trailing nul",
+    "input": "SELECT sign('1'||char(0)),typeof(sign('1'||char(0)));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "embedded nul",
+    "input": "SELECT sign('1'||char(0)||'2'),typeof(sign('1'||char(0)||'2'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "leading nul",
+    "input": "SELECT sign(char(0)||'1'),typeof(sign(char(0)||'1'));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "blob cast to numeric text",
+    "input": "SELECT sign(CAST(x'203120' AS TEXT)),typeof(sign(CAST(x'203120' AS TEXT)));\n",
+    "stdout": "1|integer\n"
+  },
+  {
+    "name": "numeric text cast to blob",
+    "input": "SELECT sign(CAST('1' AS BLOB)),typeof(sign(CAST('1' AS BLOB)));\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "nested calls",
+    "input": "SELECT sign(sign('abc')),typeof(sign(sign('abc'))),sign(sign('-2')),typeof(sign(sign('-2')));\n",
+    "stdout": "|null|-1|integer\n"
+  },
+  {
+    "name": "untyped stored columns",
+    "input": "CREATE TABLE sign_values(id INTEGER PRIMARY KEY,v); INSERT INTO sign_values VALUES (1,'abc'),(2,''),(3,'1x'),(4,' 1 '),(5,x'31'),(6,x'ff'),(7,x''),(8,NULL),(9,42),(10,-42),(11,0),(12,-0.0),(13,0.25),(14,-0.25),(15,-9223372036854775808),(16,9223372036854775807),(17,'+12'),(18,'-12'),(19,'-0'),(20,'+.5'),(21,'1.'),(22,'-1.5e+2'),(23,'1e999'),(24,'-1e999'),(25,'1e-999'),(26,'-1e-999'),(27,1e999),(28,-1e999),(29,'9223372036854775808'),(30,' \t\r\n'),(31,' \t\n\u000b\f\r-2 \t\n\u000b\f\r'),(32,' 1 '),(33,'1 2'),(34,'0x1'),(35,'1_0'),(36,'1e'),(37,'1e+'),(38,'+'),(39,'--1'),(40,'.'),(41,'inf'),(42,'Infinity'),(43,'-Inf'),(44,'NaN'),(45,'1'||char(0)),(46,'1'||char(0)||'2'),(47,char(0)||'1'),(48,CAST(x'203120' AS TEXT)),(49,CAST('1' AS BLOB)); SELECT id,sign(v),typeof(sign(v)) FROM sign_values ORDER BY id;\n",
+    "stdout": "1||null\n2||null\n3||null\n4|1|integer\n5||null\n6||null\n7||null\n8||null\n9|1|integer\n10|-1|integer\n11|0|integer\n12|0|integer\n13|1|integer\n14|-1|integer\n15|-1|integer\n16|1|integer\n17|1|integer\n18|-1|integer\n19|0|integer\n20|1|integer\n21|1|integer\n22|-1|integer\n23|1|integer\n24|-1|integer\n25|0|integer\n26|0|integer\n27|1|integer\n28|-1|integer\n29|1|integer\n30||null\n31|-1|integer\n32||null\n33||null\n34||null\n35||null\n36||null\n37||null\n38||null\n39||null\n40||null\n41||null\n42||null\n43||null\n44||null\n45||null\n46||null\n47||null\n48|1|integer\n49||null\n"
+  },
+  {
+    "name": "declared affinities",
+    "input": "CREATE TABLE sign_affinity(t TEXT,n NUMERIC,r REAL,b BLOB); INSERT INTO sign_affinity VALUES (' 1 ',' 1 ','-2.5',x'31'); SELECT sign(t),typeof(sign(t)),sign(n),typeof(sign(n)),sign(r),typeof(sign(r)),sign(b),typeof(sign(b)) FROM sign_affinity;\n",
+    "stdout": "1|integer|1|integer|-1|integer||null\n"
+  },
+  {
+    "name": "numeric aggregates",
+    "input": "CREATE TABLE sign_agg(v); INSERT INTO sign_agg VALUES (-4),(1); SELECT sign(sum(v)),typeof(sign(sum(v))),sign(avg(v)),typeof(sign(avg(v))),sign(count(*)),typeof(sign(count(*))) FROM sign_agg;\n",
+    "stdout": "-1|integer|-1|integer|1|integer\n"
+  },
+  {
+    "name": "invalid text aggregate",
+    "input": "CREATE TABLE sign_text(v); INSERT INTO sign_text VALUES ('abc'),('def'); SELECT sign(min(v)),typeof(sign(min(v))) FROM sign_text;\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "numeric text aggregate",
+    "input": "CREATE TABLE sign_numtext(v); INSERT INTO sign_numtext VALUES (' -2 '),(' 1 '); SELECT sign(min(v)),typeof(sign(min(v))) FROM sign_numtext;\n",
+    "stdout": "-1|integer\n"
+  },
+  {
+    "name": "blob aggregate",
+    "input": "CREATE TABLE sign_blob(v); INSERT INTO sign_blob VALUES (x'31'),(x'32'); SELECT sign(min(v)),typeof(sign(min(v))) FROM sign_blob;\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "empty aggregate",
+    "input": "CREATE TABLE sign_empty(v); SELECT sign(sum(v)),typeof(sign(sum(v))),sign(count(*)),typeof(sign(count(*))) FROM sign_empty;\n",
+    "stdout": "|null|0|integer\n"
+  }
+]

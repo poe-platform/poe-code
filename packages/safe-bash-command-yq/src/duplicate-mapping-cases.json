@@ -1,0 +1,726 @@
+[
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "{\"a\":1,\"a\":2}",
+    "stdout": "{\"a\":1,\"a\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a"
+    ],
+    "input": "{\"a\":1,\"a\":2}",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a=3"
+    ],
+    "input": "{\"a\":1,\"a\":2}",
+    "stdout": "{\"a\":1,\"a\":3}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[]"
+    ],
+    "input": "{\"a\":1,\"a\":2}",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "keys"
+    ],
+    "input": "{\"a\":1,\"a\":2}",
+    "stdout": "[\"a\",\"a\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries"
+    ],
+    "input": "{\"a\":1,\"a\":2}",
+    "stdout": "[{\"key\":\"a\",\"value\":1},{\"key\":\"a\",\"value\":2}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sort_keys(.)"
+    ],
+    "input": "{\"a\":1,\"a\":2}",
+    "stdout": "{\"a\":2,\"a\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "length"
+    ],
+    "input": "{\"a\":1,\"a\":2}",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] |= . + 10"
+    ],
+    "input": "{\"a\":1,\"a\":2}",
+    "stdout": "{\"a\":1,\"a\":12}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "{a: 1, a: 2}",
+    "stdout": "{\"a\":1,\"a\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a"
+    ],
+    "input": "{a: 1, a: 2}",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a=3"
+    ],
+    "input": "{a: 1, a: 2}",
+    "stdout": "{\"a\":1,\"a\":3}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[]"
+    ],
+    "input": "{a: 1, a: 2}",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "keys"
+    ],
+    "input": "{a: 1, a: 2}",
+    "stdout": "[\"a\",\"a\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries"
+    ],
+    "input": "{a: 1, a: 2}",
+    "stdout": "[{\"key\":\"a\",\"value\":1},{\"key\":\"a\",\"value\":2}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sort_keys(.)"
+    ],
+    "input": "{a: 1, a: 2}",
+    "stdout": "{\"a\":2,\"a\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "length"
+    ],
+    "input": "{a: 1, a: 2}",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] |= . + 10"
+    ],
+    "input": "{a: 1, a: 2}",
+    "stdout": "{\"a\":1,\"a\":12}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "a: 1\na: 2\n",
+    "stdout": "{\"a\":1,\"a\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a"
+    ],
+    "input": "a: 1\na: 2\n",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a=3"
+    ],
+    "input": "a: 1\na: 2\n",
+    "stdout": "{\"a\":1,\"a\":3}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[]"
+    ],
+    "input": "a: 1\na: 2\n",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "keys"
+    ],
+    "input": "a: 1\na: 2\n",
+    "stdout": "[\"a\",\"a\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries"
+    ],
+    "input": "a: 1\na: 2\n",
+    "stdout": "[{\"key\":\"a\",\"value\":1},{\"key\":\"a\",\"value\":2}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sort_keys(.)"
+    ],
+    "input": "a: 1\na: 2\n",
+    "stdout": "{\"a\":2,\"a\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "length"
+    ],
+    "input": "a: 1\na: 2\n",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] |= . + 10"
+    ],
+    "input": "a: 1\na: 2\n",
+    "stdout": "{\"a\":1,\"a\":12}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "{b: 1, a: 2}",
+    "stdout": "{\"b\":1,\"a\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a"
+    ],
+    "input": "{b: 1, a: 2}",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a=3"
+    ],
+    "input": "{b: 1, a: 2}",
+    "stdout": "{\"b\":1,\"a\":3}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[]"
+    ],
+    "input": "{b: 1, a: 2}",
+    "stdout": "1\n2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "keys"
+    ],
+    "input": "{b: 1, a: 2}",
+    "stdout": "[\"b\",\"a\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries"
+    ],
+    "input": "{b: 1, a: 2}",
+    "stdout": "[{\"key\":\"b\",\"value\":1},{\"key\":\"a\",\"value\":2}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sort_keys(.)"
+    ],
+    "input": "{b: 1, a: 2}",
+    "stdout": "{\"a\":2,\"b\":1}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "length"
+    ],
+    "input": "{b: 1, a: 2}",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[] |= . + 10"
+    ],
+    "input": "{b: 1, a: 2}",
+    "stdout": "{\"b\":11,\"a\":12}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: \"first\"\na: second\n",
+    "stdout": "a: \"first\"\na: second\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a"
+    ],
+    "input": "a: \"first\"\na: second\n",
+    "stdout": "second\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a = \"third\""
+    ],
+    "input": "a: \"first\"\na: second\n",
+    "stdout": "a: \"first\"\na: third\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".[]"
+    ],
+    "input": "a: \"first\"\na: second\n",
+    "stdout": "second\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "to_entries"
+    ],
+    "input": "a: \"first\"\na: second\n",
+    "stdout": "- key: a\n  value: \"first\"\n- key: a\n  value: second\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: 0x10\na: 20\n",
+    "stdout": "a: 0x10\na: 20\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a"
+    ],
+    "input": "a: 0x10\na: 20\n",
+    "stdout": "20\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a = \"third\""
+    ],
+    "input": "a: 0x10\na: 20\n",
+    "stdout": "a: 0x10\na: third\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".[]"
+    ],
+    "input": "a: 0x10\na: 20\n",
+    "stdout": "20\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "to_entries"
+    ],
+    "input": "a: 0x10\na: 20\n",
+    "stdout": "- key: a\n  value: 0x10\n- key: a\n  value: 20\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "{\n \"a\": 1,\n \"a\": 2\n}",
+    "stdout": "{\"a\":1,\"a\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a"
+    ],
+    "input": "{\n \"a\": 1,\n \"a\": 2\n}",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries"
+    ],
+    "input": "{\n \"a\": 1,\n \"a\": 2\n}",
+    "stdout": "[{\"key\":\"a\",\"value\":1},{\"key\":\"a\",\"value\":2}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "{\"outer\":{\"a\":1,\"a\":2}}",
+    "stdout": "{\"outer\":{\"a\":1,\"a\":2}}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".outer.a=3"
+    ],
+    "input": "{\"outer\":{\"a\":1,\"a\":2}}",
+    "stdout": "{\"outer\":{\"a\":1,\"a\":3}}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".outer | to_entries"
+    ],
+    "input": "{\"outer\":{\"a\":1,\"a\":2}}",
+    "stdout": "[{\"key\":\"a\",\"value\":1},{\"key\":\"a\",\"value\":2}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec",
+      "-o=json",
+      "-I=0",
+      ".obj.a"
+    ],
+    "input": "base: &base {a: 1, b: 2}\nobj: {<<: *base, a: 3}\n",
+    "stdout": "3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec",
+      "-o=json",
+      "-I=0",
+      ".obj.b"
+    ],
+    "input": "base: &base {a: 1, b: 2}\nobj: {<<: *base, a: 3}\n",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec",
+      "-o=json",
+      "-I=0",
+      ".obj.b = 4 | .base.b"
+    ],
+    "input": "base: &base {a: 1, b: 2}\nobj: {<<: *base, a: 3}\n",
+    "stdout": "4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "true: first\n\"true\": second\n",
+    "stdout": "{\"true\":\"first\",\"true\":\"second\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "keys"
+    ],
+    "input": "true: first\n\"true\": second\n",
+    "stdout": "[true,\"true\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries"
+    ],
+    "input": "true: first\n\"true\": second\n",
+    "stdout": "[{\"key\":true,\"value\":\"first\"},{\"key\":\"true\",\"value\":\"second\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[0]"
+    ],
+    "input": "{\"0\":1,\"0\":2}",
+    "stdout": "2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".[0]=3"
+    ],
+    "input": "{\"0\":1,\"0\":2}",
+    "stdout": "{\"0\":1,\"0\":3}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "{\"a\":1,\"b\":2}",
+    "stdout": "{\"a\":1,\"b\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_entries"
+    ],
+    "input": "{\"a\":1,\"b\":2}",
+    "stdout": "[{\"key\":\"a\",\"value\":1},{\"key\":\"b\",\"value\":2}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sort_keys(.)"
+    ],
+    "input": "{\"a\":1,\"b\":2}",
+    "stdout": "{\"a\":1,\"b\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p=json",
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "{\"a\":1,\"a\":2}",
+    "stdout": "{\"a\":1,\"a\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p=json",
+      "-o=json",
+      "-I=0",
+      "keys"
+    ],
+    "input": "{\"a\":1,\"a\":2}",
+    "stdout": "[\"a\",\"a\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p=json",
+      "-o=json",
+      "-I=0",
+      "to_entries"
+    ],
+    "input": "{\"a\":1,\"a\":2}",
+    "stdout": "[{\"key\":\"a\",\"value\":1},{\"key\":\"a\",\"value\":2}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-p=json",
+      "-o=json",
+      "-I=0",
+      ".a=3"
+    ],
+    "input": "{\"a\":1,\"a\":2}",
+    "stdout": "{\"a\":1,\"a\":3}\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

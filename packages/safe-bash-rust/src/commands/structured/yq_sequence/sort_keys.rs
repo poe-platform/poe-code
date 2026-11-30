@@ -82,6 +82,7 @@ pub(super) fn sort(input: &Candidate, vars: &JqScope<'_>) -> Result<(), JqFault>
                     _ => 0,
                 }
                 + key.style.as_ref().map_or(0, |style| style.bytes)
+                + key.value_style.as_ref().and_then(Option::as_ref).map_or(0, |style| style.bytes)
         };
         style.bytes -= style.keys.iter().map(key_bytes).sum::<usize>();
         style.bytes = keys.iter().fold(style.bytes, |bytes, key| {

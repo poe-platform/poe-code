@@ -89,7 +89,7 @@ impl Candidate {
                 };
                 for (index, value) in items.iter().enumerate() {
                     if let Some(selected) = source
-                        .selected(value.clone(), &index.to_string())
+                        .selected(value.clone(), &index.to_string(), None)
                         .property(name, vars, depth + 1)?
                     {
                         found = Some(selected);

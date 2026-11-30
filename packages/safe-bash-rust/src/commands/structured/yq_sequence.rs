@@ -78,7 +78,7 @@ pub(super) struct Candidate {
 pub(super) struct Source {
     candidate: Candidate,
     parent: Option<(Rc<RefCell<Source>>, JVal)>,
-    children: BTreeMap<String, Weak<RefCell<Source>>>,
+    children: BTreeMap<(String, Option<usize>), Weak<RefCell<Source>>>,
 }
 
 impl Candidate {
@@ -457,11 +457,26 @@ impl Candidate {
         let selected = self.at_path(std::slice::from_ref(key))?;
         let assigned = selected.assign(tail, replacement, keep_target_style)?;
         let mut value = (*self.value).clone();
-        super::set_jq_jval_path(
-            &mut value,
-            std::slice::from_ref(key),
-            (*assigned.value).clone(),
-        )?;
+        let entry = if let JVal::Object(entries) = &mut value {
+            let position = match key {
+                JVal::Number(index, _) => Some(*index as usize),
+                JVal::Str(name) => entries.iter().rposition(|(key, _)| key == name),
+                _ => None,
+            };
+            if let Some(position) = position {
+                entries[position].1 = (*assigned.value).clone();
+            }
+            position
+        } else {
+            None
+        };
+        if entry.is_none() {
+            super::set_jq_jval_path(
+                &mut value,
+                std::slice::from_ref(key),
+                (*assigned.value).clone(),
+            )?;
+        }
         let mut children = self
             .style
             .as_ref()
@@ -498,9 +513,10 @@ impl Candidate {
                 }
             }
         } else {
-            let key = match key {
-                JVal::Str(key) => key.clone(),
-                JVal::Number(n, _) => {
+            let key = match (&*self.value, entry, key) {
+                (JVal::Object(entries), Some(index), _) => entries[index].0.clone(),
+                (_, _, JVal::Str(key)) => key.clone(),
+                (_, _, JVal::Number(n, _)) => {
                     let len = if let JVal::Array(items) = &*self.value {
                         items.len()
                     } else {
@@ -515,7 +531,7 @@ impl Candidate {
                 }
                 _ => unreachable!(),
             };
-            if let Some(style) = assigned.style {
+            if let Some(style) = assigned.style.clone() {
                 children.insert(key, style);
             } else {
                 children.remove(&key);
@@ -552,6 +568,13 @@ impl Candidate {
             bytes.saturating_add(child.bytes)
         });
         style.children = children;
+        if let Some(key) = entry.and_then(|index| style.keys.get_mut(index))
+            && key.value_style.is_some()
+        {
+            style.bytes = style.bytes.saturating_sub(key.value_style.as_ref().and_then(Option::as_ref).map_or(0, |s| s.bytes));
+            style.bytes = style.bytes.saturating_add(assigned.style.as_ref().map_or(0, |s| s.bytes));
+            key.value_style = Some(assigned.style);
+        }
         Ok(Self {
             style: Some(Rc::new(style)),
             value: Rc::new(value),
@@ -602,7 +625,7 @@ impl Candidate {
         text
     }
 
-    fn selected(&self, value: JVal, key: &str) -> Self {
+    fn selected(&self, value: JVal, key: &str, entry: Option<usize>) -> Self {
         let mut path = self
             .style
             .as_ref()
@@ -643,18 +666,26 @@ impl Candidate {
             root: false,
             ..self.clone()
         };
+        if let Some(index) = entry {
+            selected.style = self.style.as_ref().and_then(|style| style.entry_style(key, index)).cloned();
+            selected.key_quote = selected.style.as_ref().and_then(|style| style.key_quote.get());
+        }
         if let Some(source) = &self.source {
             let mut source_node = source.borrow_mut();
-            let child = source_node.children.get(key).and_then(Weak::upgrade);
+            let identity = (key.to_owned(), entry);
+            let child = source_node.children.get(&identity).and_then(Weak::upgrade);
             selected.source = Some(child.unwrap_or_else(|| {
                 let child = Rc::new(RefCell::new(Source {
                     candidate: selected.clone(),
-                    parent: Some((source.clone(), selected.path.last().unwrap().clone())),
+                    parent: Some((source.clone(), entry.map_or_else(
+                        || selected.path.last().unwrap().clone(),
+                        |index| JVal::Number(index as f64, None),
+                    ))),
                     children: BTreeMap::new(),
                 }));
                 source_node
                     .children
-                    .insert(key.to_owned(), Rc::downgrade(&child));
+                    .insert(identity, Rc::downgrade(&child));
                 child
             }));
         }
@@ -666,7 +697,7 @@ impl Candidate {
             unreachable!()
         };
         let (name, value) = &entries[index];
-        let mut selected = self.selected(value.clone(), name);
+        let mut selected = self.selected(value.clone(), name, Some(index));
         selected.key = self
             .style
             .as_ref()
@@ -691,17 +722,21 @@ impl Candidate {
         {
             return Ok(selected);
         }
-        candidate.indexed(index)
+        let index = index_key(&candidate.value, index)?;
+        candidate.indexed(&index)
     }
 
     fn indexed(&self, index: &JVal) -> Result<Self, JqFault> {
         if let JVal::Object(entries) = &*self.value {
+            if let JVal::Number(position, _) = index {
+                return Ok(self.entry(*position as usize));
+            }
             let name = index.to_raw_string(true, false);
             let found = entries.iter().rposition(|(key, _)| key == &name);
             return Ok(if let Some(position) = found {
                 self.entry(position)
             } else {
-                let mut selected = self.selected(JVal::Null, &index.to_raw_string(true, false));
+                let mut selected = self.selected(JVal::Null, &index.to_raw_string(true, false), None);
                 selected.missing = true;
                 selected
             });
@@ -721,7 +756,7 @@ impl Candidate {
             }
             _ => String::new(),
         };
-        let mut selected = self.selected(value, &key);
+        let mut selected = self.selected(value, &key, None);
         if matches!(&*self.value, JVal::Null)
             && let Some(source) = &selected.source
             && let Some((_, key)) = &mut source.borrow_mut().parent
@@ -2112,10 +2147,10 @@ pub(super) fn json_value(
                 }
             }
             JVal::Object(items) => {
-                for (key, item) in items {
+                for (index, (key, item)) in items.iter_mut().enumerate() {
                     convert(
                         item,
-                        style.and_then(|style| style.children.get(key).map(Rc::as_ref)),
+                        style.and_then(|style| style.entry_style(key, index).map(Rc::as_ref)),
                         depth + 1,
                     )?;
                 }
@@ -2755,6 +2790,7 @@ fn evaluate(
                                 .as_ref()
                                 .map_or_else(Vec::new, |style| style.keys.clone());
                             let metadata = super::yq_style::Key {
+                                value_style: None,
                                 value: (*key.value).clone(),
                                 style: key.style.clone(),
                             };
@@ -3729,7 +3765,7 @@ fn evaluate(
                 }
                 let mut text = String::new();
                 for (index, item) in items.iter().enumerate() {
-                    let member = input.selected(item.clone(), &index.to_string());
+                    let member = input.selected(item.clone(), &index.to_string(), None);
                     let member_alias = member.style.as_ref().is_some_and(|style| style.alias.is_some());
                     let part = if !member_alias && matches!(item, JVal::Null)
                         && member.style.as_ref().is_none_or(|style| style.custom_tag.is_none()) {
@@ -3978,13 +4014,46 @@ fn evaluate(
         return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if name == "to_entries" && argument.is_none() {
-        return evaluate(
-            r#"[.[] | {"key": key, "value": .}]"#,
-            inputs,
-            vars,
-            bindings,
-            emit,
-        );
+        for input in inputs {
+            let JVal::Object(entries) = &*input.value else {
+                if evaluate(r#"[.[] | {"key": key, "value": .}]"#, std::slice::from_ref(input), vars, bindings, emit)?.is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
+                continue;
+            };
+            let mut values = Vec::new();
+            let mut style = super::yq_style::Style {
+                bytes: size_of::<super::yq_style::Style>(),
+                ..Default::default()
+            };
+            let mut remaining = vars.max_value_bytes;
+            // Unlike .[], to_entries visits every pair, including duplicate names.
+            for index in 0..entries.len() {
+                let _ = evaluate(r#"{"key": key, "value": .}"#, &[input.entry(index)], vars, bindings, &mut |entry| {
+                    charge(&entry.value, &mut remaining)?;
+                    if let Some(child) = entry.style {
+                        let key = index.to_string();
+                        let bytes = child.bytes + key.len() + 2 * size_of::<(String, Rc<super::yq_style::Style>)>();
+                        remaining = remaining.checked_sub(bytes).ok_or(JqFault::Limit("maxMemoryBytes"))?;
+                        style.bytes = style.bytes.saturating_add(bytes);
+                        style.children.insert(key, child);
+                    }
+                    values.push((*entry.value).clone());
+                    Ok(ControlFlow::Continue(()))
+                })?;
+            }
+            if emit(Candidate {
+                source: None,
+                value: Rc::new(JVal::Array(values)),
+                style: Some(Rc::new(style)),
+                scalar_text: None,
+                root: false,
+                ..input.clone()
+            })?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if name == "with_entries"
         && let Some(argument) = argument
@@ -4203,7 +4272,7 @@ fn evaluate(
                             .checked_sub(1)
                             .ok_or(JqFault::Limit("maxSteps"))?,
                     );
-                    let member = input.selected(value.clone(), &index.to_string());
+                    let member = input.selected(value.clone(), &index.to_string(), None);
                     let values = if let Some(argument) = argument {
                         collect(argument, std::slice::from_ref(&member), vars, bindings)?.0
                     } else {
@@ -4339,7 +4408,7 @@ fn evaluate(
                         match &*candidate.value {
                             JVal::Array(items) => {
                                 for (index, value) in items.iter().enumerate() {
-                                    if emit(candidate.selected(value.clone(), &index.to_string()))?
+                                    if emit(candidate.selected(value.clone(), &index.to_string(), None))?
                                         .is_break()
                                     {
                                         return Ok(ControlFlow::Break(()));
@@ -4748,6 +4817,7 @@ fn evaluate(
                             })
                         });
                         keys.push(super::yq_style::Key {
+                                value_style: None,
                             value: JVal::Str(name.clone()),
                             style: key_field.and_then(|key| {
                                 style.and_then(|style| style.children.get(key)).cloned()

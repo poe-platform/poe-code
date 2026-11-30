@@ -73,6 +73,7 @@ pub(super) fn expand(
                     .and_then(|s| s.keys.get(index))
                     .cloned()
                     .unwrap_or_else(|| Key {
+                                value_style: None,
                         value: JVal::Str(name.clone()),
                         style: None,
                     });
@@ -96,6 +97,7 @@ pub(super) fn expand(
                 entries.push((
                     name.clone(),
                     Key {
+                                value_style: None,
                         value: (*key.value).clone(),
                         style: key.style,
                     },
@@ -172,6 +174,7 @@ pub(super) fn expand(
                             .and_then(|s| s.keys.get(index))
                             .cloned()
                             .unwrap_or_else(|| Key {
+                                value_style: None,
                                 value: JVal::Str(name.clone()),
                                 style: None,
                             });

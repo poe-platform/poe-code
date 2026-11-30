@@ -2124,9 +2124,17 @@ fn resolve_jq_lhs_paths(
                             }
                         }
                         JVal::Object(entries) => {
-                            for (k, _) in entries {
+                            let last: BTreeMap<_, _> = if vars.yq.is_some() {
+                                entries.iter().enumerate().map(|(index, (key, _))| (key, index)).collect()
+                            } else {
+                                BTreeMap::new()
+                            };
+                            for (index, (k, _)) in entries.iter().enumerate() {
+                                if vars.yq.is_some() && last.get(k) != Some(&index) {
+                                    continue;
+                                }
                                 let mut np = p.clone();
-                                np.push(JVal::Str(k));
+                                np.push(JVal::Str(k.clone()));
                                 next_paths.push(np);
                             }
                         }
@@ -7023,7 +7031,7 @@ fn jval_to_yaml(
                 .enumerate()
                 .map(|(index, (key, value))| {
                     let child_style = style
-                        .and_then(|style| style.children.get(key))
+                        .and_then(|style| style.entry_style(key, index))
                         .map(Rc::as_ref);
                     let value = jval_to_yaml(
                         value,
@@ -7079,7 +7087,7 @@ fn jval_to_yaml(
                         out.push_str(&format!("{pad}{line}\n"));
                     }
                 }
-                let child_style = style.and_then(|s| s.children.get(k)).map(Rc::as_ref);
+                let child_style = style.and_then(|s| s.entry_style(k, index)).map(Rc::as_ref);
                 let explicit = k.contains(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}']);
                 let key_quote = child_style.and_then(|style| style.key_quote.get());
                 let key_indent = (indent / step + 1) * step;
@@ -7645,7 +7653,7 @@ fn strip_yaml_comment(raw: &str) -> &str {
 fn parse_nested_yaml(input: &str) -> JVal {
     let trimmed = input.trim_start();
     if (trimmed.starts_with('{') || trimmed.starts_with('[') || trimmed.starts_with('"'))
-        && let Ok(mut vals) = parse_json_stream(trimmed)
+        && let Ok(mut vals) = yq_sequence::parse_json(trimmed)
         && let Some(first) = vals.drain(..).next()
     {
         return first;

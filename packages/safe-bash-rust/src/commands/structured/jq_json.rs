@@ -150,7 +150,7 @@ impl Parser {
                     .take()
                     .ok_or("Objects must consist of key:value pairs")?;
                 if !self.stream {
-                    if let Some((_, v)) = object.iter_mut().find(|(k, _)| k == &key) {
+                    if !self.yq && let Some((_, v)) = object.iter_mut().find(|(k, _)| k == &key) {
                         *v = value;
                     } else {
                         object.push((key, value));

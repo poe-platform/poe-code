@@ -21,6 +21,8 @@ pub(super) struct ScalarStyle {
 
 #[derive(Clone)]
 pub(super) struct Key {
+    // Duplicate names need independent value presentation, including an unstyled value.
+    pub value_style: Option<Option<Rc<Style>>>,
     pub value: JVal,
     pub style: Option<Rc<Style>>,
 }
@@ -58,6 +60,13 @@ pub(super) struct Style {
 }
 
 impl Style {
+    pub fn entry_style(&self, name: &str, index: usize) -> Option<&Rc<Style>> {
+        match self.keys.get(index).and_then(|key| key.value_style.as_ref()) {
+            Some(style) => style.as_ref(),
+            None => self.children.get(name),
+        }
+    }
+
     pub fn validate_anchors(&self) -> Result<(), String> {
         if self.alias.is_some() {
             return Ok(());
@@ -72,6 +81,7 @@ impl Style {
             .children
             .values()
             .chain(self.keys.iter().filter_map(|key| key.style.as_ref()))
+            .chain(self.keys.iter().filter_map(|key| key.value_style.as_ref().and_then(Option::as_ref)))
         {
             style.validate_anchors()?;
         }
@@ -308,6 +318,7 @@ impl Style {
                     _ => 0,
                 })
                 .saturating_add(key.style.as_ref().map_or(0, |style| style.bytes))
+                .saturating_add(key.value_style.as_ref().and_then(Option::as_ref).map_or(0, |style| style.bytes))
         });
         let bytes = bytes.saturating_add(line_comment.as_ref().map_or(0, String::len));
         Some(Rc::new(Self {
@@ -400,8 +411,8 @@ impl Style {
         if self.alias.is_none() {
             match value {
                 JVal::Object(items) => {
-                    for (key, value) in items {
-                        if let Some(child) = self.children.get(key) {
+                    for (index, (key, value)) in items.iter().enumerate() {
+                        if let Some(child) = self.entry_style(key, index) {
                             if !pretty || !legacy_boolean(key) {
                                 child.key_quote.set(None);
                             }
@@ -476,6 +487,7 @@ impl Style {
                             .and_then(|keys| keys.pop_front())
                             .cloned()
                             .unwrap_or_else(|| Key {
+                                value_style: None,
                                 value: JVal::Str(name.clone()),
                                 style: None,
                             })
@@ -630,6 +642,10 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
         let mut keys = Vec::new();
         match node.kind {
             Kind::Mapping => {
+                let mut counts = BTreeMap::new();
+                for pair in node.children.as_chunks::<2>().0 {
+                    *counts.entry(&doc.nodes[pair[0]].text).or_insert(0usize) += 1;
+                }
                 for pair in node.children.as_chunks::<2>().0 {
                     let key = &doc.nodes[pair[0]];
                     if key.kind != Kind::Scalar {
@@ -664,7 +680,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                         style.head_comment = head_comment(pair[0]);
                         style.bytes = style.bytes.saturating_add(style.head_comment.len());
                     }
-                    keys.push(Key { value, style: key_style });
+                    keys.push(Key { value, style: key_style, value_style: None });
                     path.push(JVal::Str(text));
                     let value = build(pair[1], doc, quoted, line_comment, head_comment, anchors, path);
                     path.pop();
@@ -695,6 +711,9 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     } else {
                         value
                     };
+                    if counts.get(&key.text).is_some_and(|count| *count > 1) {
+                        keys.last_mut().unwrap().value_style = Some(value.clone());
+                    }
                     if let Some(style) = value {
                         children.insert(String::from_utf16_lossy(&key.text), style);
                     }

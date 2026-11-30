@@ -5,6 +5,8 @@ use the Mike-yq profile with document, comment, alias and in-place editing suppo
 against the shell's virtual filesystem, using Web APIs in Workers without a global `Buffer`.
 YAML recognizes NEL, LS and PS line breaks with Go YAML folding and chomping semantics.
 In-place and split-file writes share the shell's configured output budget.
+`del(.a)` removes every map entry with the selected key text, regardless of scalar type
+or tag. Sequence deletion removes only the selected positions.
 Split-file names use the first expression result's scalar spelling; an empty result
 uses only the output extension, such as `.yml`. A literal `{}` keeps its `{}.yml`
 name through selections and edits; deleting all entries from another mapping uses

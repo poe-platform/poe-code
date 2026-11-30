@@ -1,0 +1,255 @@
+{
+  "native": "yq v4.54.3",
+  "cases": [
+    {
+      "name": "JSON duplicate keys",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.a)"
+      ],
+      "input": "{\"a\":1,\"a\":2}",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "flow YAML duplicate keys",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.a)"
+      ],
+      "input": "{a: 1, a: 2}",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "block YAML duplicate keys",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.a)"
+      ],
+      "input": "a: 1\na: 2\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "unrelated pairs and ordering",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.a)"
+      ],
+      "input": "{before: 0, a: 1, between: 2, a: 3, after: 4}",
+      "exitCode": 0,
+      "stdout": "{\"before\":0,\"between\":2,\"after\":4}\n",
+      "stderr": ""
+    },
+    {
+      "name": "nested map",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.outer.a)"
+      ],
+      "input": "outer:\n  a: 1\n  keep: 2\n  a: 3\nother: {a: 4}\n",
+      "exitCode": 0,
+      "stdout": "{\"outer\":{\"keep\":2},\"other\":{\"a\":4}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "maps in sequence",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.[].a)"
+      ],
+      "input": "[{a: 1, a: 2, keep: 3}, {a: 4, a: 5, keep: 6}]",
+      "exitCode": 0,
+      "stdout": "[{\"keep\":3},{\"keep\":6}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "multiple keys",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.a, .b)"
+      ],
+      "input": "{a: 1, b: 2, keep: 3, a: 4, b: 5}",
+      "exitCode": 0,
+      "stdout": "{\"keep\":3}\n",
+      "stderr": ""
+    },
+    {
+      "name": "repeated selection",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.a, .a)"
+      ],
+      "input": "{a: 1, a: 2, keep: 3}",
+      "exitCode": 0,
+      "stdout": "{\"keep\":3}\n",
+      "stderr": ""
+    },
+    {
+      "name": "selected duplicate value",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.[] | select(. == 2))"
+      ],
+      "input": "{a: 2, a: 2, keep: 3}",
+      "exitCode": 0,
+      "stdout": "{\"keep\":3}\n",
+      "stderr": ""
+    },
+    {
+      "name": "several selected values",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.[] | select(. < 3))"
+      ],
+      "input": "{a: 1, b: 2, keep: 3, a: 1, b: 2}",
+      "exitCode": 0,
+      "stdout": "{\"keep\":3}\n",
+      "stderr": ""
+    },
+    {
+      "name": "string and integer keys",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.[\"1\"])"
+      ],
+      "input": "1: 1\n\"1\": 2\nkeep: 3\n",
+      "exitCode": 0,
+      "stdout": "{\"keep\":3}\n",
+      "stderr": ""
+    },
+    {
+      "name": "integer spelling",
+      "args": [
+        "-o=yaml",
+        "del(.[\"1\"])"
+      ],
+      "input": "01: 1\n1: 2\n\"1\": 3\nkeep: 4\n",
+      "exitCode": 0,
+      "stdout": "01: 1\nkeep: 4\n",
+      "stderr": ""
+    },
+    {
+      "name": "boolean spelling",
+      "args": [
+        "-o=yaml",
+        "del(.[\"false\"])"
+      ],
+      "input": "FALSE: 1\nfalse: 2\n\"false\": 3\nkeep: 4\n",
+      "exitCode": 0,
+      "stdout": "FALSE: 1\nkeep: 4\n",
+      "stderr": ""
+    },
+    {
+      "name": "null spelling",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.[\"~\"])"
+      ],
+      "input": "null: 1\n~: 2\n\"~\": 3\nkeep: 4\n",
+      "exitCode": 0,
+      "stdout": "{\"null\":1,\"keep\":4}\n",
+      "stderr": ""
+    },
+    {
+      "name": "custom tags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.a)"
+      ],
+      "input": "!foo a: 1\n!bar a: 2\nkeep: 3\n",
+      "exitCode": 0,
+      "stdout": "{\"keep\":3}\n",
+      "stderr": ""
+    },
+    {
+      "name": "explicit and implicit string tags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.a)"
+      ],
+      "input": "!!str a: 1\na: 2\nkeep: 3\n",
+      "exitCode": 0,
+      "stdout": "{\"keep\":3}\n",
+      "stderr": ""
+    },
+    {
+      "name": "scalar styles",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.a)"
+      ],
+      "input": "a: 1\n\"a\": 2\n'a': 3\nkeep: 4\n",
+      "exitCode": 0,
+      "stdout": "{\"keep\":4}\n",
+      "stderr": ""
+    },
+    {
+      "name": "sequence positions",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.[0], .[2])"
+      ],
+      "input": "[1, 2, 1, 3, 1]",
+      "exitCode": 0,
+      "stdout": "[2,3,1]\n",
+      "stderr": ""
+    },
+    {
+      "name": "sequence value selector",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.[] | select(. == 1))"
+      ],
+      "input": "[1, 2, 1, 3, 1]",
+      "exitCode": 0,
+      "stdout": "[2,3]\n",
+      "stderr": ""
+    },
+    {
+      "name": "mixed map and sequence",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.map.a, .list[0])"
+      ],
+      "input": "{map: {a: 1, a: 2, keep: 3}, list: [1, 2, 1]}",
+      "exitCode": 0,
+      "stdout": "{\"map\":{\"keep\":3},\"list\":[2,1]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "missing key",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "del(.a)"
+      ],
+      "input": "{keep: 1}",
+      "exitCode": 0,
+      "stdout": "{\"keep\":1}\n",
+      "stderr": ""
+    }
+  ]
+}

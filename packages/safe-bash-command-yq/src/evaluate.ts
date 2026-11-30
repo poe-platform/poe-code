@@ -1542,9 +1542,28 @@ export class Evaluator {
           if (!selected) { selected = new Set(); slots.set(candidate.parent, selected); }
           selected.add(candidate.slot);
         }
-        for (const [parent, selected] of slots) for (const slot of [...selected].sort((left, right) => right - left)) {
-          { const t = this.work.tick(); if (t) await t; }
-          parent.items.splice(slot, 1);
+        for (const [parent, selected] of slots) {
+          if (yaml.isMap(parent)) {
+            // Native deletion compares key text, ignoring scalar types and tags.
+            const keys = new Set<string>();
+            for (const slot of selected) {
+              const key = parent.items[slot]!.key as Node;
+              const text = yaml.isScalar(key) ? scalarText(key, yaml) : yaml.isAlias(key) ? key.source : "";
+              { const t = this.work.tick(text.length + 1); if (t) await t; }
+              keys.add(text);
+            }
+            let kept = 0;
+            for (const pair of parent.items) {
+              const key = pair.key as Node;
+              const text = yaml.isScalar(key) ? scalarText(key, yaml) : yaml.isAlias(key) ? key.source : "";
+              { const t = this.work.tick(text.length + 1); if (t) await t; }
+              if (!keys.has(text)) parent.items[kept++] = pair;
+            }
+            parent.items.length = kept;
+          } else for (const slot of [...selected].sort((left, right) => right - left)) {
+            { const t = this.work.tick(); if (t) await t; }
+            parent.items.splice(slot, 1);
+          }
         }
         output.push(input); continue;
       }

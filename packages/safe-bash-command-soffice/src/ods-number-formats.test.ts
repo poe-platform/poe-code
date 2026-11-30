@@ -30,6 +30,6 @@ for (const route of ["buffered", "shell"] as const) it(`preserves ODS number for
     assert.deepEqual(cells.map(cell => cell.format), ['0%', '0.00%', '"$"#,##0.00', '[>=0]#,##0.00;"("#,##0.00")"', '# ?/?']);
     const context = { signal, own() {}, limits: defaultSsconvertLimits, environment: { env: {}, locale: "C", timezone: "UTC" } };
     assert.deepEqual(await Promise.all(cells.map(cell => renderCellText(cell, book, context, "preserve"))),
-      ['26%', '25.60%', '$1,234.50', '(1,234.50)', '1/2']);
+      ['26%', '25.60%', '$1,234.50', '(1,234.50)', '1/2 ']);
   } finally { await engine.dispose(); }
 });

@@ -334,7 +334,7 @@ export function formatExtractedPageText(
         } else {
           for (const seg of row) {
             const spaces = Math.max(lineStr.length > 0 ? 1 : 0, columns.get(seg)! - lineStr.length);
-            lineStr += " ".repeat(Math.min(spaces, 40)) + seg.text;
+            lineStr += " ".repeat(spaces) + seg.text;
           }
         }
         let prefixNewlines = "";

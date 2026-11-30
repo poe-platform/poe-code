@@ -4,6 +4,19 @@ import type {PdfDisplayList,PdfPlacedGlyph} from '../ast.js';
 import {PdfRawTextIndex} from './raw-text-index.js';
 import {extractPageFromDisplayList,formatExtractedPageText} from './text.js';
 const glyph=(unicode:string,x:number,y:number):PdfPlacedGlyph=>({unicode,charCode:65,bbox:[x,y,x+5,y+10],baselineY:y,advanceWidth:5,matrix:[1,0,0,1,x,y],fontSize:10,fontName:'Helvetica',color:{r:0,g:0,b:0}});
+for(const width of [60,5000])for(const retained of [false,true])it(`preserves wide table columns: width=${width}, retained=${retained}`,async()=>{
+ const glyphs=[glyph('H'.repeat(width),0,100),glyph('left',0,80),glyph('description',150,80),glyph('continuation',150,60),glyph('5',300,20)];
+ const options={mode:'layout' as const};
+ const expected=['H'.repeat(width),'','left'+' '.repeat(width-1)+'description','',' '.repeat(width+3)+'continuation','','','',' '.repeat(width+18)+'5'].join('\n');
+ if(!retained){
+  const display:PdfDisplayList={pageIndex:0,width:400,height:200,rotation:0,glyphs,paths:[],images:[],operations:[],annotations:[]};
+  expect(formatExtractedPageText(extractPageFromDisplayList(display,options),options)).toBe(expected);
+ }else{
+  const fs=createMemoryFileSystem();await fs.mkdir('/scratch');const index=await PdfRawTextIndex.create(glyphs,{fs,directory:'/scratch'},options);
+  try{let output='';for await(const part of index.layoutText()){expect(part.length).toBeLessThanOrEqual(2049);output+=part;}expect(output).toBe(expected);}finally{await index.close();}
+  expect(await fs.readdir('/scratch')).toEqual([]);
+ }
+});
 for(const fixedPitch of [undefined,5])for(const lineSpacing of [undefined,10])it(`streams layout spacing: pitch=${fixedPitch}, lines=${lineSpacing}`,async()=>{
  const glyphs=[glyph('right',150,80),glyph('left',0,80),glyph('next',10,50),glyph('row\t  ',160,50),glyph('😀'.repeat(2048)+' \t'.repeat(8192),0,10)];
  const display:PdfDisplayList={pageIndex:0,width:200,height:200,rotation:0,glyphs,paths:[],images:[],operations:[],annotations:[]};

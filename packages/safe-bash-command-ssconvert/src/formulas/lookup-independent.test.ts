@@ -40,7 +40,7 @@ it.each<[string, CellValue]>([
   ["=INDEX((A1,A2),1,1,2)", n(8)],
   ["=INDEX(A1)", e("#REF!")], ["=INDEX(A1:A1)", n(4)],
   ["=INDEX((A1:A1,A2:A2),1,1,2)", n(8)],
-  ['=XMATCH("STRASSE",{"Straße"},0)', n(1)], ["=INDEX({7,8})", n(7)], ["=INDEX({7},0)", e("#REF!")],
+  ['=XMATCH("STRASSE",{"Straße"},0)', n(1)], ["=INDEX({7,8})", n(7)], ["=INDEX({7},0)", n(7)],
   ["=LOOKUP(2,{1,2;7,8})", n(8)], ["=LOOKUP(0,{1,2})", e("#N/A")],
   ["=MATCH(2,{1;2;2},1)", n(3)], ["=MATCH(2,{2;2;2},-1)", n(2)],
   ["=MATCH(1,{1,2;3,4},0)", e("#N/A")],

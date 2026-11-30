@@ -8163,7 +8163,7 @@ export class SqliteDatabase {
         }
         if (/^\?\d+$/.test(expr.name)) {
           const n = Number(expr.name.slice(1));
-          return positionalParams[n - 1] ?? this.parameters.get(String(n)) ?? null;
+          return positionalParams[n - 1] ?? this.parameters.get(expr.name) ?? this.parameters.get(String(n)) ?? null;
         }
         return (
           this.parameters.get(expr.name) ??

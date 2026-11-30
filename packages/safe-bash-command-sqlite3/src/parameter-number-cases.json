@@ -1,0 +1,38 @@
+[
+  {
+    "sql": ".parameter set ?1 7\nSELECT ?1;\n",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set ?2 8\n.parameter set ?1 7\nSELECT ?2,?1,?2;\n",
+    "stdout": "8|7|8\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set ?1 7\n.parameter set ?1 9\nSELECT ?1;\n",
+    "stdout": "9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set ?4 hello\nSELECT ?4,'?4';\n",
+    "stdout": "hello|?4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set ?1 7\n.parameter clear\nSELECT ?1,typeof(?1);\n",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": "SELECT ?1,typeof(?1);\n",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

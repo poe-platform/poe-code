@@ -25698,3 +25698,5 @@ import "./yq-custom-tags.wasm.test.mjs";
 import "./sqlite-parameter-tokens.wasm.test.mjs";
 
 import "./sqlite-parameter-unbound.wasm.test.mjs";
+
+import "./sqlite-parameter-number.wasm.test.mjs";

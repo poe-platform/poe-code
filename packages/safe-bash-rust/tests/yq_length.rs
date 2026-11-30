@@ -63,3 +63,18 @@ fn yq_length_matches_native() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn jq_length_keeps_character_and_numeric_semantics() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let result = shell
+        .exec("jq -cn '[\"é😀\", -123, null, [1,2], {a:1}] | map(length)'")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stdout, "[2,123,0,2,1]\n");
+    assert_eq!(result.stderr, "");
+    assert!(!result.used_typescript_bridge);
+    let boolean = shell.exec("jq -n 'true | length'").unwrap();
+    assert_ne!(boolean.exit_code, 0);
+    assert!(boolean.stdout.is_empty());
+}

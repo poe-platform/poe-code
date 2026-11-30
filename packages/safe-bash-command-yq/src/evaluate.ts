@@ -1354,6 +1354,16 @@ export class Evaluator {
         }
         continue;
       }
+      if (name === "length") {
+        let length = yaml.isCollection(input.node) ? input.node.items.length : 0;
+        if (yaml.isScalar(input.node) && nodeTag(input.node, yaml) !== "!!null") {
+          const text = scalarText(input.node, yaml);
+          { const t = this.work.tick(text.length); if (t) await t; }
+          length = utf8ByteLength(text);
+        }
+        output.push(this.child(scalar(yaml, this.work, BigInt(length)), input));
+        continue;
+      }
       const base = dereference(input, yaml, this.work);
       if (name === "any" || name === "all" || name === "any_c" || name === "all_c") {
         const all = name === "all" || name === "all_c";
@@ -1667,15 +1677,6 @@ export class Evaluator {
       else if (name === "fileIndex" || name === "file_index" || name === "fi") result = BigInt(input.document.fileIndex);
       else if (name === "filename") result = input.document.filename;
       else if (name === "not") result = !truth(input.node, yaml);
-      else if (name === "length") {
-        let length = yaml.isCollection(input.node) ? input.node.items.length : 0;
-        if (yaml.isScalar(input.node) && nodeTag(input.node, yaml) !== "!!null") {
-          const text = scalarText(input.node, yaml);
-          { const t = this.work.tick(text.length); if (t) await t; }
-          length = utf8ByteLength(text);
-        }
-        result = BigInt(length);
-      }
       else if (name === "keys") {
         if (!yaml.isMap(base.node) && !yaml.isSeq(base.node)) {
           throw new MikeError(`cannot get keys of ${nodeTag(base.node, yaml)}, keys only works for maps and arrays`);

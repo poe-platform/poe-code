@@ -828,6 +828,483 @@
       "exitCode": 0,
       "stdout": "3\n3\n0\n4\n",
       "stderr": ""
+    },
+    {
+      "name": "root '\"é😀\"'",
+      "args": [
+        "length"
+      ],
+      "input": "\"é😀\"\n",
+      "exitCode": 0,
+      "stdout": "6\n",
+      "stderr": ""
+    },
+    {
+      "name": "root 'true'",
+      "args": [
+        "length"
+      ],
+      "input": "true\n",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "root 'FALSE'",
+      "args": [
+        "length"
+      ],
+      "input": "FALSE\n",
+      "exitCode": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '123'",
+      "args": [
+        "length"
+      ],
+      "input": "123\n",
+      "exitCode": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '01'",
+      "args": [
+        "length"
+      ],
+      "input": "01\n",
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '-0012'",
+      "args": [
+        "length"
+      ],
+      "input": "-0012\n",
+      "exitCode": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '1e3'",
+      "args": [
+        "length"
+      ],
+      "input": "1e3\n",
+      "exitCode": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '1.00'",
+      "args": [
+        "length"
+      ],
+      "input": "1.00\n",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '0xFF'",
+      "args": [
+        "length"
+      ],
+      "input": "0xFF\n",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '1_000'",
+      "args": [
+        "length"
+      ],
+      "input": "1_000\n",
+      "exitCode": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '.inf'",
+      "args": [
+        "length"
+      ],
+      "input": ".inf\n",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "root 'null'",
+      "args": [
+        "length"
+      ],
+      "input": "null\n",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '~'",
+      "args": [
+        "length"
+      ],
+      "input": "~\n",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '!!null ignored'",
+      "args": [
+        "length"
+      ],
+      "input": "!!null ignored\n",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '!custom null'",
+      "args": [
+        "length"
+      ],
+      "input": "!custom null\n",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '!custom é😀'",
+      "args": [
+        "length"
+      ],
+      "input": "!custom é😀\n",
+      "exitCode": 0,
+      "stdout": "6\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '!!str 01'",
+      "args": [
+        "length"
+      ],
+      "input": "!!str 01\n",
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '\"\\\\u00e9\\\\U0001F600\"'",
+      "args": [
+        "length"
+      ],
+      "input": "\"\\u00e9\\U0001F600\"\n",
+      "exitCode": 0,
+      "stdout": "6\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '|\\n  é😀\\n'",
+      "args": [
+        "length"
+      ],
+      "input": "|\n  é😀\n\n",
+      "exitCode": 0,
+      "stdout": "7\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '[a, b]'",
+      "args": [
+        "length"
+      ],
+      "input": "[a, b]\n",
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '{a: b, c: d}'",
+      "args": [
+        "length"
+      ],
+      "input": "{a: b, c: d}\n",
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '!custom [a, b]'",
+      "args": [
+        "length"
+      ],
+      "input": "!custom [a, b]\n",
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '!custom {a: b}'",
+      "args": [
+        "length"
+      ],
+      "input": "!custom {a: b}\n",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '[]'",
+      "args": [
+        "length"
+      ],
+      "input": "[]\n",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "root '{}'",
+      "args": [
+        "length"
+      ],
+      "input": "{}\n",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "root ''",
+      "args": [
+        "length"
+      ],
+      "input": "\n",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "nested scalar spellings",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[.[] | length]"
+      ],
+      "input": "[é😀, TRUE, 01, 1e3, 1.00, !custom null, null]\n",
+      "exitCode": 0,
+      "stdout": "[6,4,2,3,4,4,0]\n",
+      "stderr": ""
+    },
+    {
+      "name": "aliases of every kind",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[.refs[] | length]"
+      ],
+      "input": "s: &s é😀\nn: &n 1e3\nb: &b true\na: &a [one, two]\nm: &m {one: 1}\nz: &z null\nrefs: [*s, *n, *b, *a, *m, *z]\n",
+      "exitCode": 0,
+      "stdout": "[0,0,0,0,0,0]\n",
+      "stderr": ""
+    },
+    {
+      "name": "alias variable",
+      "args": [
+        " .refs[0] as $x | $x | length"
+      ],
+      "input": "s: &s é😀\nn: &n 1e3\nb: &b true\na: &a [one, two]\nm: &m {one: 1}\nz: &z null\nrefs: [*s, *n, *b, *a, *m, *z]\n",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "copied aliases",
+      "args": [
+        "[.refs[]] | .[] | length"
+      ],
+      "input": "s: &s é😀\nn: &n 1e3\nb: &b true\na: &a [one, two]\nm: &m {one: 1}\nz: &z null\nrefs: [*s, *n, *b, *a, *m, *z]\n",
+      "exitCode": 0,
+      "stdout": "0\n0\n0\n0\n0\n0\n",
+      "stderr": ""
+    },
+    {
+      "name": "alias traversal",
+      "args": [
+        " .refs[4].one | length"
+      ],
+      "input": "s: &s é😀\nn: &n 1e3\nb: &b true\na: &a [one, two]\nm: &m {one: 1}\nz: &z null\nrefs: [*s, *n, *b, *a, *m, *z]\n",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "explode resolves aliases",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "explode(.) | [.refs[] | length]"
+      ],
+      "input": "s: &s é😀\nn: &n 1e3\nb: &b true\na: &a [one, two]\nm: &m {one: 1}\nz: &z null\nrefs: [*s, *n, *b, *a, *m, *z]\n",
+      "exitCode": 0,
+      "stdout": "[6,3,4,2,1,0]\n",
+      "stderr": ""
+    },
+    {
+      "name": "alias after target update",
+      "args": [
+        ".s = \"hello\" | .refs[0] | length"
+      ],
+      "input": "s: &s é😀\nn: &n 1e3\nb: &b true\na: &a [one, two]\nm: &m {one: 1}\nz: &z null\nrefs: [*s, *n, *b, *a, *m, *z]\n",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "update lengths",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".[] |= length"
+      ],
+      "input": "[é😀, 1e3, TRUE, null, [a,b]]\n",
+      "exitCode": 0,
+      "stdout": "[6,3,4,0,2]\n",
+      "stderr": ""
+    },
+    {
+      "name": "assign alias length",
+      "args": [
+        ".s = (.refs[0] | length) | .s"
+      ],
+      "input": "s: &s é😀\nn: &n 1e3\nb: &b true\na: &a [one, two]\nm: &m {one: 1}\nz: &z null\nrefs: [*s, *n, *b, *a, *m, *z]\n",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "numeric and Unicode keys",
+      "args": [
+        "keys | .[] | length"
+      ],
+      "input": "01: a\né😀: b\ntrue: c\n",
+      "exitCode": 0,
+      "stdout": "2\n6\n4\n",
+      "stderr": ""
+    },
+    {
+      "name": "key operator",
+      "args": [
+        "to_entries | .[] | .key | length"
+      ],
+      "input": "01: a\né😀: b\ntrue: c\n",
+      "exitCode": 0,
+      "stdout": "2\n6\n4\n",
+      "stderr": ""
+    },
+    {
+      "name": "unicode slice",
+      "args": [
+        ".[1:3] | length"
+      ],
+      "input": "\"aé😀z\"\n",
+      "exitCode": 0,
+      "stdout": "6\n",
+      "stderr": ""
+    },
+    {
+      "name": "sequence slice",
+      "args": [
+        ".[1:3] | length"
+      ],
+      "input": "[1, 2, 3, 4]\n",
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "generated scalars",
+      "args": [
+        "-n",
+        "[\"é😀\", true, 123, 1e3, null, 9 + 3, \"é\" + \"😀\"] | .[] | length"
+      ],
+      "input": "",
+      "exitCode": 0,
+      "stdout": "6\n4\n3\n3\n0\n2\n6\n",
+      "stderr": ""
+    },
+    {
+      "name": "generated strings",
+      "args": [
+        "-n",
+        "(\"é😀\" | split(\"\")) | .[] | length"
+      ],
+      "input": "",
+      "exitCode": 0,
+      "stdout": "2\n4\n",
+      "stderr": ""
+    },
+    {
+      "name": "tagged null becomes string",
+      "args": [
+        "(. tag = \"!!str\") | length"
+      ],
+      "input": "null\n",
+      "exitCode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "length result reused",
+      "args": [
+        "length | length"
+      ],
+      "input": "é😀\n",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "json scalars",
+      "args": [
+        "-p=json",
+        "-o=json",
+        "-I=0",
+        "[.[] | length]"
+      ],
+      "input": "[\"é😀\",true,123,1e3,null]",
+      "exitCode": 0,
+      "stdout": "[6,4,3,4,0]\n",
+      "stderr": ""
+    },
+    {
+      "name": "variable aliases expanded before length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".refs as $x | $x | explode(.) | [.[] | length]"
+      ],
+      "input": "s: &s é😀\nn: &n 1e3\nb: &b true\na: &a [one, two]\nm: &m {one: 1}\nz: &z null\nrefs: [*s, *n, *b, *a, *m, *z]\n",
+      "exitCode": 0,
+      "stdout": "[6,3,4,2,1,0]\n",
+      "stderr": ""
+    },
+    {
+      "name": "alias variable JSON value and length",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".refs[0] as $x | [$x, ($x | length)]"
+      ],
+      "input": "s: &s é😀\nn: &n 1e3\nb: &b true\na: &a [one, two]\nm: &m {one: 1}\nz: &z null\nrefs: [*s, *n, *b, *a, *m, *z]\n",
+      "exitCode": 0,
+      "stdout": "[\"é😀\",0]\n",
+      "stderr": ""
     }
   ]
 }

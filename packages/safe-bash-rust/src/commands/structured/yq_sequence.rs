@@ -4596,7 +4596,7 @@ fn evaluate(
                     // Parsed YAML retains duplicate mapping keys in its style metadata.
                     JVal::Object(entries) => input.style.as_ref().map_or(entries.len(), |style| entries.len().max(style.keys.len())),
                     _ if tag == "!!null" => 0,
-                    JVal::Str(text) => input.scalar_spelling().unwrap_or(text).len(),
+                    JVal::Str(text) => text.len(),
                     value => input.scalar_spelling().map_or_else(|| value.to_raw_string(true, false).len(), str::len),
                 }
             };

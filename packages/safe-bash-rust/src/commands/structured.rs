@@ -2530,11 +2530,7 @@ fn try_eval_jq_builtin(
             return Ok(Some(out));
         }
         "length" => {
-            let len = match input {
-                JVal::Number(n, _) if vars.yq.is_some() => (n.abs() as usize) as f64,
-                JVal::Bool(_) if vars.yq.is_some() => 0.0,
-                _ => jq_length(input)?,
-            };
+            let len = jq_length(input)?;
             return Ok(Some(vec![JVal::Number(len, None)]));
         }
         "keys" | "keys_unsorted" => {

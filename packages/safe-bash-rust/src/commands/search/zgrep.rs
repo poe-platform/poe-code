@@ -108,7 +108,12 @@ pub(super) fn information_option(args: &[String]) -> Result<Option<&'static str>
             if !name.is_empty() && "version".starts_with(name) {
                 return Ok(Some("--version"));
             }
-            if name.starts_with("di") || name.starts_with("rec") {
+            if name.starts_with("di")
+                || name.starts_with("rec")
+                || name.starts_with("exc")
+                || name.starts_with("inc")
+                || name.starts_with("nu")
+            {
                 return Err(format!("option {arg} is not supported by zgrep"));
             }
             if !name.contains('=')
@@ -123,7 +128,7 @@ pub(super) fn information_option(args: &[String]) -> Result<Option<&'static str>
         } else if let Some(short) = arg.strip_prefix('-') {
             let mut flags = short.chars().peekable();
             while let Some(flag) = flags.next() {
-                if matches!(flag, 'r' | 'R' | 'd' | 'Z') {
+                if matches!(flag, 'r' | 'R' | 'd' | 'z' | 'Z') {
                     return Err(format!("option -{flag} is not supported by zgrep"));
                 }
                 if flag == 'V' {

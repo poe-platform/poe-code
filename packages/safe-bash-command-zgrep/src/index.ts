@@ -18,12 +18,12 @@ function informationOption(args: readonly string[]): "--help" | "--version" | un
       const name = arg.slice(2);
       if (name && "help".startsWith(name)) return "--help";
       if (name && "version".startsWith(name)) return "--version";
-      if (name.startsWith("di") || name.startsWith("rec")) throw new UsageError(`option ${arg} is not supported by zgrep`);
+      if (name.startsWith("di") || name.startsWith("rec") || name.startsWith("exc") || name.startsWith("inc") || name.startsWith("nu")) throw new UsageError(`option ${arg} is not supported by zgrep`);
       if (!name.includes("=") && (name.startsWith("binary-") || name === "file" || name.startsWith("la") || name.startsWith("ma") || name.startsWith("reg"))) index++;
     } else if (arg.startsWith("-")) {
       for (let offset = 1; offset < arg.length; offset++) {
         const flag = arg[offset]!;
-        if (flag === "r" || flag === "R" || flag === "d" || flag === "Z") throw new UsageError(`option -${flag} is not supported by zgrep`);
+        if (flag === "r" || flag === "R" || flag === "d" || flag === "z" || flag === "Z") throw new UsageError(`option -${flag} is not supported by zgrep`);
         if (flag === "V") return "--version";
         if ("ABCDXdefm".includes(flag)) {
           if (offset === arg.length - 1) index++;
@@ -71,6 +71,7 @@ With no FILE, or FILE -, read standard input.
       --                    End options
 
 Recursive, directory and device traversal are not supported.
+Include/exclude filters and NUL delimiters (-z/-Z) are also unsupported.
 Exit status: 0 when a line is selected, 1 when none is selected, 2 on error.
 Regular expression support depends on the configured regex executor.
 `);

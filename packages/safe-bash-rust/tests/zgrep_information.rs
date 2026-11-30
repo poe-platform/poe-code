@@ -21,6 +21,21 @@ fn zgrep_information_options_respect_wrapper_order() {
         ("-r --help", "error"),
         ("--recursive --version", "error"),
         ("-d read --help", "error"),
+        ("-z --help", "error"),
+        ("-az hit", "error"),
+        ("-zV", "error"),
+        ("-Vz", "version"),
+        ("--help -z", "help"),
+        ("--null-data --help", "error"),
+        ("--null --help", "error"),
+        ("--nu --version", "error"),
+        ("--null-data=yes --help", "error"),
+        ("--include=*.gz --help", "error"),
+        ("--exclude=*.gz --version", "error"),
+        ("--inc --help", "error"),
+        ("--exc --help", "error"),
+        ("--help --include=*.gz", "help"),
+        ("-e -z --help", "help"),
     ] {
         let result = shell.exec(&format!("zgrep {args}")).unwrap();
         assert_eq!(

@@ -1,0 +1,446 @@
+[
+  {
+    "name": "invalid ''",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','')),date('2024-01-05 12:34:56','') IS NULL,typeof(datetime('2024-01-05 12:34:56','')),datetime('2024-01-05 12:34:56','') IS NULL,typeof(julianday('2024-01-05 12:34:56','')),julianday('2024-01-05 12:34:56','') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','')),unixepoch('2024-01-05 12:34:56','') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid 'bogus'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','bogus')),date('2024-01-05 12:34:56','bogus') IS NULL,typeof(datetime('2024-01-05 12:34:56','bogus')),datetime('2024-01-05 12:34:56','bogus') IS NULL,typeof(julianday('2024-01-05 12:34:56','bogus')),julianday('2024-01-05 12:34:56','bogus') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','bogus')),unixepoch('2024-01-05 12:34:56','bogus') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','bogus')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','bogus') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid 'banana days'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','banana days')),date('2024-01-05 12:34:56','banana days') IS NULL,typeof(datetime('2024-01-05 12:34:56','banana days')),datetime('2024-01-05 12:34:56','banana days') IS NULL,typeof(julianday('2024-01-05 12:34:56','banana days')),julianday('2024-01-05 12:34:56','banana days') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','banana days')),unixepoch('2024-01-05 12:34:56','banana days') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','banana days')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','banana days') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid 'banana months'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','banana months')),date('2024-01-05 12:34:56','banana months') IS NULL,typeof(datetime('2024-01-05 12:34:56','banana months')),datetime('2024-01-05 12:34:56','banana months') IS NULL,typeof(julianday('2024-01-05 12:34:56','banana months')),julianday('2024-01-05 12:34:56','banana months') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','banana months')),unixepoch('2024-01-05 12:34:56','banana months') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','banana months')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','banana months') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid 'banana years'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','banana years')),date('2024-01-05 12:34:56','banana years') IS NULL,typeof(datetime('2024-01-05 12:34:56','banana years')),datetime('2024-01-05 12:34:56','banana years') IS NULL,typeof(julianday('2024-01-05 12:34:56','banana years')),julianday('2024-01-05 12:34:56','banana years') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','banana years')),unixepoch('2024-01-05 12:34:56','banana years') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','banana years')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','banana years') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid 'banana hours'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','banana hours')),date('2024-01-05 12:34:56','banana hours') IS NULL,typeof(datetime('2024-01-05 12:34:56','banana hours')),datetime('2024-01-05 12:34:56','banana hours') IS NULL,typeof(julianday('2024-01-05 12:34:56','banana hours')),julianday('2024-01-05 12:34:56','banana hours') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','banana hours')),unixepoch('2024-01-05 12:34:56','banana hours') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','banana hours')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','banana hours') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid 'banana minutes'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','banana minutes')),date('2024-01-05 12:34:56','banana minutes') IS NULL,typeof(datetime('2024-01-05 12:34:56','banana minutes')),datetime('2024-01-05 12:34:56','banana minutes') IS NULL,typeof(julianday('2024-01-05 12:34:56','banana minutes')),julianday('2024-01-05 12:34:56','banana minutes') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','banana minutes')),unixepoch('2024-01-05 12:34:56','banana minutes') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','banana minutes')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','banana minutes') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid 'banana seconds'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','banana seconds')),date('2024-01-05 12:34:56','banana seconds') IS NULL,typeof(datetime('2024-01-05 12:34:56','banana seconds')),datetime('2024-01-05 12:34:56','banana seconds') IS NULL,typeof(julianday('2024-01-05 12:34:56','banana seconds')),julianday('2024-01-05 12:34:56','banana seconds') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','banana seconds')),unixepoch('2024-01-05 12:34:56','banana seconds') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','banana seconds')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','banana seconds') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid None",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56',NULL)),date('2024-01-05 12:34:56',NULL) IS NULL,typeof(datetime('2024-01-05 12:34:56',NULL)),datetime('2024-01-05 12:34:56',NULL) IS NULL,typeof(julianday('2024-01-05 12:34:56',NULL)),julianday('2024-01-05 12:34:56',NULL) IS NULL,typeof(unixepoch('2024-01-05 12:34:56',NULL)),unixepoch('2024-01-05 12:34:56',NULL) IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56',NULL)),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56',NULL) IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid ' '",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56',' ')),date('2024-01-05 12:34:56',' ') IS NULL,typeof(datetime('2024-01-05 12:34:56',' ')),datetime('2024-01-05 12:34:56',' ') IS NULL,typeof(julianday('2024-01-05 12:34:56',' ')),julianday('2024-01-05 12:34:56',' ') IS NULL,typeof(unixepoch('2024-01-05 12:34:56',' ')),unixepoch('2024-01-05 12:34:56',' ') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56',' ')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56',' ') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid '\\t'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','\t')),date('2024-01-05 12:34:56','\t') IS NULL,typeof(datetime('2024-01-05 12:34:56','\t')),datetime('2024-01-05 12:34:56','\t') IS NULL,typeof(julianday('2024-01-05 12:34:56','\t')),julianday('2024-01-05 12:34:56','\t') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','\t')),unixepoch('2024-01-05 12:34:56','\t') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','\t')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','\t') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid ' +1 day'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56',' +1 day')),date('2024-01-05 12:34:56',' +1 day') IS NULL,typeof(datetime('2024-01-05 12:34:56',' +1 day')),datetime('2024-01-05 12:34:56',' +1 day') IS NULL,typeof(julianday('2024-01-05 12:34:56',' +1 day')),julianday('2024-01-05 12:34:56',' +1 day') IS NULL,typeof(unixepoch('2024-01-05 12:34:56',' +1 day')),unixepoch('2024-01-05 12:34:56',' +1 day') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56',' +1 day')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56',' +1 day') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid '+1 day '",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','+1 day ')),date('2024-01-05 12:34:56','+1 day ') IS NULL,typeof(datetime('2024-01-05 12:34:56','+1 day ')),datetime('2024-01-05 12:34:56','+1 day ') IS NULL,typeof(julianday('2024-01-05 12:34:56','+1 day ')),julianday('2024-01-05 12:34:56','+1 day ') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','+1 day ')),unixepoch('2024-01-05 12:34:56','+1 day ') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+1 day ')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+1 day ') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid '+1day'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','+1day')),date('2024-01-05 12:34:56','+1day') IS NULL,typeof(datetime('2024-01-05 12:34:56','+1day')),datetime('2024-01-05 12:34:56','+1day') IS NULL,typeof(julianday('2024-01-05 12:34:56','+1day')),julianday('2024-01-05 12:34:56','+1day') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','+1day')),unixepoch('2024-01-05 12:34:56','+1day') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+1day')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+1day') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid '+ 1 day'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','+ 1 day')),date('2024-01-05 12:34:56','+ 1 day') IS NULL,typeof(datetime('2024-01-05 12:34:56','+ 1 day')),datetime('2024-01-05 12:34:56','+ 1 day') IS NULL,typeof(julianday('2024-01-05 12:34:56','+ 1 day')),julianday('2024-01-05 12:34:56','+ 1 day') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','+ 1 day')),unixepoch('2024-01-05 12:34:56','+ 1 day') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+ 1 day')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+ 1 day') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid '+1oops days'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','+1oops days')),date('2024-01-05 12:34:56','+1oops days') IS NULL,typeof(datetime('2024-01-05 12:34:56','+1oops days')),datetime('2024-01-05 12:34:56','+1oops days') IS NULL,typeof(julianday('2024-01-05 12:34:56','+1oops days')),julianday('2024-01-05 12:34:56','+1oops days') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','+1oops days')),unixepoch('2024-01-05 12:34:56','+1oops days') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+1oops days')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+1oops days') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid \"'+1 day'\"",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','''+1 day''')),date('2024-01-05 12:34:56','''+1 day''') IS NULL,typeof(datetime('2024-01-05 12:34:56','''+1 day''')),datetime('2024-01-05 12:34:56','''+1 day''') IS NULL,typeof(julianday('2024-01-05 12:34:56','''+1 day''')),julianday('2024-01-05 12:34:56','''+1 day''') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','''+1 day''')),unixepoch('2024-01-05 12:34:56','''+1 day''') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','''+1 day''')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','''+1 day''') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid 'start of day '",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','start of day ')),date('2024-01-05 12:34:56','start of day ') IS NULL,typeof(datetime('2024-01-05 12:34:56','start of day ')),datetime('2024-01-05 12:34:56','start of day ') IS NULL,typeof(julianday('2024-01-05 12:34:56','start of day ')),julianday('2024-01-05 12:34:56','start of day ') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','start of day ')),unixepoch('2024-01-05 12:34:56','start of day ') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','start of day ')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','start of day ') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid ' start of day'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56',' start of day')),date('2024-01-05 12:34:56',' start of day') IS NULL,typeof(datetime('2024-01-05 12:34:56',' start of day')),datetime('2024-01-05 12:34:56',' start of day') IS NULL,typeof(julianday('2024-01-05 12:34:56',' start of day')),julianday('2024-01-05 12:34:56',' start of day') IS NULL,typeof(unixepoch('2024-01-05 12:34:56',' start of day')),unixepoch('2024-01-05 12:34:56',' start of day') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56',' start of day')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56',' start of day') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid 'start of week'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','start of week')),date('2024-01-05 12:34:56','start of week') IS NULL,typeof(datetime('2024-01-05 12:34:56','start of week')),datetime('2024-01-05 12:34:56','start of week') IS NULL,typeof(julianday('2024-01-05 12:34:56','start of week')),julianday('2024-01-05 12:34:56','start of week') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','start of week')),unixepoch('2024-01-05 12:34:56','start of week') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','start of week')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','start of week') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid '1_0 days'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','1_0 days')),date('2024-01-05 12:34:56','1_0 days') IS NULL,typeof(datetime('2024-01-05 12:34:56','1_0 days')),datetime('2024-01-05 12:34:56','1_0 days') IS NULL,typeof(julianday('2024-01-05 12:34:56','1_0 days')),julianday('2024-01-05 12:34:56','1_0 days') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','1_0 days')),unixepoch('2024-01-05 12:34:56','1_0 days') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','1_0 days')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','1_0 days') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "invalid '0x10 days'",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','0x10 days')),date('2024-01-05 12:34:56','0x10 days') IS NULL,typeof(datetime('2024-01-05 12:34:56','0x10 days')),datetime('2024-01-05 12:34:56','0x10 days') IS NULL,typeof(julianday('2024-01-05 12:34:56','0x10 days')),julianday('2024-01-05 12:34:56','0x10 days') IS NULL,typeof(unixepoch('2024-01-05 12:34:56','0x10 days')),unixepoch('2024-01-05 12:34:56','0x10 days') IS NULL,typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','0x10 days')),strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','0x10 days') IS NULL;",
+    "stdout": "null|1|null|1|null|1|null|1|null|1\n"
+  },
+  {
+    "name": "modifier sequence ['+1 day', '', '-2 hours']",
+    "setup": "",
+    "query": "SELECT date('2024-01-05 12:34:56','+1 day','','-2 hours') IS NULL,datetime('2024-01-05 12:34:56','+1 day','','-2 hours') IS NULL,julianday('2024-01-05 12:34:56','+1 day','','-2 hours') IS NULL,unixepoch('2024-01-05 12:34:56','+1 day','','-2 hours') IS NULL,strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+1 day','','-2 hours') IS NULL;",
+    "stdout": "1|1|1|1|1\n"
+  },
+  {
+    "name": "modifier sequence ['bogus', '+1 day']",
+    "setup": "",
+    "query": "SELECT date('2024-01-05 12:34:56','bogus','+1 day') IS NULL,datetime('2024-01-05 12:34:56','bogus','+1 day') IS NULL,julianday('2024-01-05 12:34:56','bogus','+1 day') IS NULL,unixepoch('2024-01-05 12:34:56','bogus','+1 day') IS NULL,strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','bogus','+1 day') IS NULL;",
+    "stdout": "1|1|1|1|1\n"
+  },
+  {
+    "name": "modifier sequence ['+1 day', 'bogus']",
+    "setup": "",
+    "query": "SELECT date('2024-01-05 12:34:56','+1 day','bogus') IS NULL,datetime('2024-01-05 12:34:56','+1 day','bogus') IS NULL,julianday('2024-01-05 12:34:56','+1 day','bogus') IS NULL,unixepoch('2024-01-05 12:34:56','+1 day','bogus') IS NULL,strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+1 day','bogus') IS NULL;",
+    "stdout": "1|1|1|1|1\n"
+  },
+  {
+    "name": "modifier sequence ['+1 day', None, '-1 day']",
+    "setup": "",
+    "query": "SELECT date('2024-01-05 12:34:56','+1 day',NULL,'-1 day') IS NULL,datetime('2024-01-05 12:34:56','+1 day',NULL,'-1 day') IS NULL,julianday('2024-01-05 12:34:56','+1 day',NULL,'-1 day') IS NULL,unixepoch('2024-01-05 12:34:56','+1 day',NULL,'-1 day') IS NULL,strftime('%Y-%m-%d %H:%M:%S','2024-01-05 12:34:56','+1 day',NULL,'-1 day') IS NULL;",
+    "stdout": "1|1|1|1|1\n"
+  },
+  {
+    "name": "column modifier ''",
+    "setup": "CREATE TABLE dates(t TEXT,m TEXT); INSERT INTO dates VALUES('2024-01-05 12:34:56','');",
+    "query": "SELECT date(t,m),datetime(t,m),strftime('%Y-%m-%d %H:%M:%S',t,m),typeof(julianday(t,m)),typeof(unixepoch(t,m)) FROM dates;",
+    "stdout": "|||null|null\n"
+  },
+  {
+    "name": "column modifier 'bogus'",
+    "setup": "CREATE TABLE dates(t TEXT,m TEXT); INSERT INTO dates VALUES('2024-01-05 12:34:56','bogus');",
+    "query": "SELECT date(t,m),datetime(t,m),strftime('%Y-%m-%d %H:%M:%S',t,m),typeof(julianday(t,m)),typeof(unixepoch(t,m)) FROM dates;",
+    "stdout": "|||null|null\n"
+  },
+  {
+    "name": "column modifier 'banana days'",
+    "setup": "CREATE TABLE dates(t TEXT,m TEXT); INSERT INTO dates VALUES('2024-01-05 12:34:56','banana days');",
+    "query": "SELECT date(t,m),datetime(t,m),strftime('%Y-%m-%d %H:%M:%S',t,m),typeof(julianday(t,m)),typeof(unixepoch(t,m)) FROM dates;",
+    "stdout": "|||null|null\n"
+  },
+  {
+    "name": "column modifier None",
+    "setup": "CREATE TABLE dates(t TEXT,m TEXT); INSERT INTO dates VALUES('2024-01-05 12:34:56',NULL);",
+    "query": "SELECT date(t,m),datetime(t,m),strftime('%Y-%m-%d %H:%M:%S',t,m),typeof(julianday(t,m)),typeof(unixepoch(t,m)) FROM dates;",
+    "stdout": "|||null|null\n"
+  },
+  {
+    "name": "column modifier '+1 day'",
+    "setup": "CREATE TABLE dates(t TEXT,m TEXT); INSERT INTO dates VALUES('2024-01-05 12:34:56','+1 day');",
+    "query": "SELECT date(t,m),datetime(t,m),strftime('%Y-%m-%d %H:%M:%S',t,m),typeof(julianday(t,m)),typeof(unixepoch(t,m)) FROM dates;",
+    "stdout": "2024-01-06|2024-01-06 12:34:56|2024-01-06 12:34:56|real|integer\n"
+  },
+  {
+    "name": "column modifier '+1  day'",
+    "setup": "CREATE TABLE dates(t TEXT,m TEXT); INSERT INTO dates VALUES('2024-01-05 12:34:56','+1  day');",
+    "query": "SELECT date(t,m),datetime(t,m),strftime('%Y-%m-%d %H:%M:%S',t,m),typeof(julianday(t,m)),typeof(unixepoch(t,m)) FROM dates;",
+    "stdout": "2024-01-06|2024-01-06 12:34:56|2024-01-06 12:34:56|real|integer\n"
+  },
+  {
+    "name": "column modifier '+1\\tday'",
+    "setup": "CREATE TABLE dates(t TEXT,m TEXT); INSERT INTO dates VALUES('2024-01-05 12:34:56','+1\tday');",
+    "query": "SELECT date(t,m),datetime(t,m),strftime('%Y-%m-%d %H:%M:%S',t,m),typeof(julianday(t,m)),typeof(unixepoch(t,m)) FROM dates;",
+    "stdout": "2024-01-06|2024-01-06 12:34:56|2024-01-06 12:34:56|real|integer\n"
+  },
+  {
+    "name": "column modifier '+1 DaY'",
+    "setup": "CREATE TABLE dates(t TEXT,m TEXT); INSERT INTO dates VALUES('2024-01-05 12:34:56','+1 DaY');",
+    "query": "SELECT date(t,m),datetime(t,m),strftime('%Y-%m-%d %H:%M:%S',t,m),typeof(julianday(t,m)),typeof(unixepoch(t,m)) FROM dates;",
+    "stdout": "2024-01-06|2024-01-06 12:34:56|2024-01-06 12:34:56|real|integer\n"
+  },
+  {
+    "name": "column modifier 'START OF MONTH'",
+    "setup": "CREATE TABLE dates(t TEXT,m TEXT); INSERT INTO dates VALUES('2024-01-05 12:34:56','START OF MONTH');",
+    "query": "SELECT date(t,m),datetime(t,m),strftime('%Y-%m-%d %H:%M:%S',t,m),typeof(julianday(t,m)),typeof(unixepoch(t,m)) FROM dates;",
+    "stdout": "2024-01-01|2024-01-01 00:00:00|2024-01-01 00:00:00|real|integer\n"
+  },
+  {
+    "name": "valid +1 day",
+    "setup": "",
+    "query": "SELECT datetime('2024-01-05 12:34:56','+1 day');",
+    "stdout": "2024-01-06 12:34:56\n"
+  },
+  {
+    "name": "valid -2 hours",
+    "setup": "",
+    "query": "SELECT datetime('2024-01-05 12:34:56','-2 hours');",
+    "stdout": "2024-01-05 10:34:56\n"
+  },
+  {
+    "name": "valid +3 months",
+    "setup": "",
+    "query": "SELECT datetime('2024-01-05 12:34:56','+3 months');",
+    "stdout": "2024-04-05 12:34:56\n"
+  },
+  {
+    "name": "valid +1 year",
+    "setup": "",
+    "query": "SELECT datetime('2024-01-05 12:34:56','+1 year');",
+    "stdout": "2025-01-05 12:34:56\n"
+  },
+  {
+    "name": "valid +2 minutes",
+    "setup": "",
+    "query": "SELECT datetime('2024-01-05 12:34:56','+2 minutes');",
+    "stdout": "2024-01-05 12:36:56\n"
+  },
+  {
+    "name": "valid start of month",
+    "setup": "",
+    "query": "SELECT datetime('2024-01-05 12:34:56','start of month');",
+    "stdout": "2024-01-01 00:00:00\n"
+  },
+  {
+    "name": "valid start of year",
+    "setup": "",
+    "query": "SELECT datetime('2024-01-05 12:34:56','start of year');",
+    "stdout": "2024-01-01 00:00:00\n"
+  },
+  {
+    "name": "supported utc",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','utc'));",
+    "stdout": "text\n"
+  },
+  {
+    "name": "supported localtime",
+    "setup": "",
+    "query": "SELECT typeof(date('2024-01-05 12:34:56','localtime'));",
+    "stdout": "text\n"
+  },
+  {
+    "name": "supported subsec",
+    "setup": "",
+    "query": "SELECT date('2024-01-05 12:34:56','subsec');",
+    "stdout": "2024-01-05\n"
+  },
+  {
+    "name": "TIME invalid ''",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','')),time('2024-01-05 12:34:56','') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid 'bogus'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','bogus')),time('2024-01-05 12:34:56','bogus') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid 'banana days'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','banana days')),time('2024-01-05 12:34:56','banana days') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid 'banana months'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','banana months')),time('2024-01-05 12:34:56','banana months') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid 'banana years'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','banana years')),time('2024-01-05 12:34:56','banana years') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid 'banana hours'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','banana hours')),time('2024-01-05 12:34:56','banana hours') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid 'banana minutes'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','banana minutes')),time('2024-01-05 12:34:56','banana minutes') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid 'banana seconds'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','banana seconds')),time('2024-01-05 12:34:56','banana seconds') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid None",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56',NULL)),time('2024-01-05 12:34:56',NULL) IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid ' '",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56',' ')),time('2024-01-05 12:34:56',' ') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid '\\t'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','\t')),time('2024-01-05 12:34:56','\t') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid ' +1 day'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56',' +1 day')),time('2024-01-05 12:34:56',' +1 day') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid '+1 day '",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','+1 day ')),time('2024-01-05 12:34:56','+1 day ') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid '+1day'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','+1day')),time('2024-01-05 12:34:56','+1day') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid '+ 1 day'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','+ 1 day')),time('2024-01-05 12:34:56','+ 1 day') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid '+1oops days'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','+1oops days')),time('2024-01-05 12:34:56','+1oops days') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid \"'+1 day'\"",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','''+1 day''')),time('2024-01-05 12:34:56','''+1 day''') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid 'start of day '",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','start of day ')),time('2024-01-05 12:34:56','start of day ') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid ' start of day'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56',' start of day')),time('2024-01-05 12:34:56',' start of day') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid 'start of week'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','start of week')),time('2024-01-05 12:34:56','start of week') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid '1_0 days'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','1_0 days')),time('2024-01-05 12:34:56','1_0 days') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "TIME invalid '0x10 days'",
+    "setup": "",
+    "query": "SELECT typeof(time('2024-01-05 12:34:56','0x10 days')),time('2024-01-05 12:34:56','0x10 days') IS NULL;",
+    "stdout": "null|1\n"
+  },
+  {
+    "name": "valid start of day",
+    "setup": "",
+    "query": "SELECT datetime('2024-01-05 12:34:56','start of day');",
+    "stdout": "2024-01-05 00:00:00\n"
+  },
+  {
+    "name": "valid +1 second",
+    "setup": "",
+    "query": "SELECT datetime('2024-01-05 12:34:56','+1 second');",
+    "stdout": "2024-01-05 12:34:57\n"
+  },
+  {
+    "name": "valid +0.5 hours",
+    "setup": "",
+    "query": "SELECT datetime('2024-01-05 12:34:56','+0.5 hours');",
+    "stdout": "2024-01-05 13:04:56\n"
+  },
+  {
+    "name": "numeric base invalid 'unixepoch '",
+    "setup": "",
+    "query": "SELECT datetime(0,'unixepoch ') IS NULL,date(0,'unixepoch ') IS NULL;",
+    "stdout": "1|1\n"
+  },
+  {
+    "name": "numeric base invalid ' unixepoch'",
+    "setup": "",
+    "query": "SELECT datetime(0,' unixepoch') IS NULL,date(0,' unixepoch') IS NULL;",
+    "stdout": "1|1\n"
+  },
+  {
+    "name": "numeric base invalid 'julianday '",
+    "setup": "",
+    "query": "SELECT datetime(0,'julianday ') IS NULL,date(0,'julianday ') IS NULL;",
+    "stdout": "1|1\n"
+  },
+  {
+    "name": "numeric base invalid ' auto'",
+    "setup": "",
+    "query": "SELECT datetime(0,' auto') IS NULL,date(0,' auto') IS NULL;",
+    "stdout": "1|1\n"
+  }
+]

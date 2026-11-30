@@ -13,7 +13,7 @@ import { calcFonts } from "./calc-fonts.js";
 /** Resolve automatic text heights before pagination, preserving fixed row geometry. */
 export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): Promise<Sheet> {
   const xlsx = sheet.view?.xlsx || sheet.view?.xlsxDefaultStyle || sheet.view?.xlsxFormat;
-  const displayScale = sheet.view?.odf || sheet.view?.xlsx ? 1 : 72 / 96;
+  const displayScale = sheet.view?.odf || sheet.view?.xlsx || sheet.view?.biff ? 1 : 72 / 96;
   const tick = printWork(context), shaper = createFontShaper(context, tick);
   const fonts = new Map<string, { metrics: Font; supported: ReadonlySet<number> }>();
   let fontBytes = 0;

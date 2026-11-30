@@ -1086,9 +1086,9 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       }
     }
     for (const { sheet, print, positions, objects, layout, hiddenRows, hiddenColumns, cells, mergedCells, blankCells } of printedSheets) {
-      // XLSX and ODF font sizes are already points. Keep Gnumeric's screen-to-print
+      // XLS, XLSX and ODF font sizes are already points. Keep Gnumeric's screen-to-print
       // profile separate, and use the same units for text and its layout metrics.
-      printDisplayScale = sheet.view?.odf || sheet.view?.xlsx ? 1 : 72 / 96;
+      printDisplayScale = sheet.view?.odf || sheet.view?.xlsx || sheet.view?.biff ? 1 : 72 / 96;
       // Calc's XLSX solid strokes are measured in points, independently of the
       // Gnumeric junction geometry and dash patterns retained by the painter.
       const borderWidths = printBorderStrokes.map((stroke, style) => sheet.view?.xlsx

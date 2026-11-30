@@ -219,15 +219,19 @@ pub(super) fn run(
     for input in files.inputs(&targets, cwd, fs) {
         let (label, path, explicit) = match input {
             SearchInput::Stdin => (
-                cfg.stdin_label
-                    .as_deref()
-                    .unwrap_or("(standard input)")
-                    .to_owned(),
+                if compressed && (cfg.files_with_matches || cfg.files_without_match) {
+                    "-".to_owned()
+                } else {
+                    cfg.stdin_label
+                        .as_deref()
+                        .unwrap_or("(standard input)")
+                        .to_owned()
+                },
                 None,
                 true,
             ),
             SearchInput::File(name, path, explicit) => (
-                if compressed {
+                if compressed && !(cfg.files_with_matches || cfg.files_without_match) {
                     cfg.stdin_label.clone().unwrap_or(name)
                 } else {
                     name
@@ -271,6 +275,9 @@ pub(super) fn run(
         let mut active = true;
         let mut batch_error = None;
         let mut scan = |chunk: &[u8]| {
+            if cfg.max_count == Some(0) {
+                return false;
+            }
             let mut batch = Vec::new();
             let mut length = 0;
             let mut pooled = pending.is_empty();
@@ -321,18 +328,14 @@ pub(super) fn run(
             true
         };
         let read = if compressed {
-            if cfg.max_count == Some(0) {
-                Ok(())
-            } else {
-                super::zgrep::read(
-                    &mut stdin,
-                    path.as_deref().unwrap_or("-"),
-                    fs,
-                    &mut input_remaining,
-                    &mut decoded_remaining,
-                    &mut scan,
-                )
-            }
+            super::zgrep::read(
+                &mut stdin,
+                path.as_deref().unwrap_or("-"),
+                fs,
+                &mut input_remaining,
+                &mut decoded_remaining,
+                &mut scan,
+            )
         } else if let Some(path) = path {
             (|| {
                 let memory = fs.supplies_single_chunk_input()
@@ -398,7 +401,7 @@ pub(super) fn run(
             if e.is_empty() {
                 break;
             }
-            if (!cfg.no_messages || e == INVALID)
+            if (compressed && cfg.max_count == Some(0) || !cfg.no_messages || e == INVALID)
                 && !(out.write)(2, &format!("{}: {e}\n", files.name), &mut out.result)
             {
                 break;
@@ -406,9 +409,11 @@ pub(super) fn run(
             if e == INVALID {
                 break;
             }
-            continue;
+            if !(compressed && cfg.max_count == Some(0)) {
+                continue;
+            }
         }
-        if cfg.quiet {
+        if cfg.quiet && !(compressed && (cfg.files_with_matches || cfg.files_without_match)) {
             if records.count != 0 && !compressed {
                 out.result.exit_code = 0;
                 return out.result;
@@ -423,7 +428,7 @@ pub(super) fn run(
                     break;
                 }
             }
-        } else if cfg.count_only {
+        } else if cfg.count_only && !(compressed && cfg.max_count == Some(0)) {
             let mut s = String::new();
             if named {
                 s.push_str(&label);

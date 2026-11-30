@@ -23,7 +23,7 @@ function informationOption(args: readonly string[]): "--help" | "--version" | un
     } else if (arg.startsWith("-")) {
       for (let offset = 1; offset < arg.length; offset++) {
         const flag = arg[offset]!;
-        if (flag === "r" || flag === "R" || flag === "d") throw new UsageError(`option -${flag} is not supported by zgrep`);
+        if (flag === "r" || flag === "R" || flag === "d" || flag === "Z") throw new UsageError(`option -${flag} is not supported by zgrep`);
         if (flag === "V") return "--version";
         if ("ABCDXdefm".includes(flag)) {
           if (offset === arg.length - 1) index++;
@@ -83,7 +83,7 @@ Regular expression support depends on the configured regex executor.
     const operands: number[] = [];
     const parsed = parseOptions(context.args, GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, false, index => operands.push(index));
     if (parsed.flags.has("help") || parsed.flags.has("V")) return grep.execute(context);
-    for (const flag of ["r", "R", "d", "D"]) if (parsed.flags.has(flag)) throw new UsageError(`option -${flag} is not supported by zgrep`);
+    for (const flag of ["r", "R", "d", "D", "Z"]) if (parsed.flags.has(flag)) throw new UsageError(`option -${flag} is not supported by zgrep`);
     if (!parsed.flags.has("e") && !parsed.flags.has("f")) {
       if (!operands.length) throw new UsageError("missing pattern");
       operands.shift();
@@ -96,14 +96,24 @@ Regular expression support depends on the configured regex executor.
       ? createGrepCommand(options, toByteSource(await collect(input(context), context.signal, options.maxPatternBytes)))
       : grep;
     const decode = decodedInput(context, options);
+    const zeroCount = Number(parsed.values.get("m")?.at(-1)) === 0;
+    const listFiles = parsed.flags.has("l") || parsed.flags.has("L");
     let status = 1;
     for (const file of files) {
       try {
         let result = 1;
-        const prefix = [...(files.length > 1 ? ["-H"] : []), `--label=${file === "-" ? "(standard input)" : file}`];
+        const prefix = [...(files.length > 1 ? ["-H"] : []), ...(zeroCount || listFiles ? ["-q"] : []), `--label=${file === "-" ? "(standard input)" : file}`];
         const args = carrier.withValues(prefix).concat(search);
         const { stdinInput: ignoredStdinInput, ...rest } = context;
-        result = (await searchCommand.execute({ ...rest, args: args.args, argumentValues: args, stdin: hasStdinPatterns && file === "-" ? toByteSource("") : decode(file), stdinIsDefault: false })).exitCode;
+        const stdin = hasStdinPatterns && file === "-" ? toByteSource("") : decode(file);
+        result = (await searchCommand.execute({ ...rest, args: args.args, argumentValues: args, stdin, stdinIsDefault: false })).exitCode;
+        if (parsed.flags.has("l") ? result === 0 : parsed.flags.has("L") && result === 1) {
+          await output(context, file + "\n");
+        }
+        if (zeroCount && result < 2) {
+          // grep does not pull input at -m0, but gzip must still open and decode it.
+          for await (const ignoredChunk of stdin) break;
+        }
         if (result > 1) status = 2;
         else if (result === 0 && status !== 2) status = 0;
       } catch (error) {

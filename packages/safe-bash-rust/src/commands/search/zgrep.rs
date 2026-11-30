@@ -81,7 +81,7 @@ pub(super) fn information_option(args: &[String]) -> Result<Option<&'static str>
         } else if let Some(short) = arg.strip_prefix('-') {
             let mut flags = short.chars().peekable();
             while let Some(flag) = flags.next() {
-                if matches!(flag, 'r' | 'R' | 'd') {
+                if matches!(flag, 'r' | 'R' | 'd' | 'Z') {
                     return Err(format!("option -{flag} is not supported by zgrep"));
                 }
                 if flag == 'V' {

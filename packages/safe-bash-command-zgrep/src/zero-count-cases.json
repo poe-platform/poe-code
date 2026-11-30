@@ -1,0 +1,471 @@
+[
+  {
+    "command": "zgrep",
+    "args": [
+      "-m0",
+      "hit",
+      "/missing-zgrep-parity-input"
+    ],
+    "inputHex": "",
+    "stdout": "",
+    "error": "no such file or directory",
+    "exitCode": 2
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "--max-count=0",
+      "hit",
+      "/missing-zgrep-parity-input"
+    ],
+    "inputHex": "",
+    "stdout": "",
+    "error": "no such file or directory",
+    "exitCode": 2
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-m",
+      "0",
+      "hit",
+      "/missing-zgrep-parity-input"
+    ],
+    "inputHex": "",
+    "stdout": "",
+    "error": "no such file or directory",
+    "exitCode": 2
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-s",
+      "-m0",
+      "hit",
+      "/missing-zgrep-parity-input"
+    ],
+    "inputHex": "",
+    "stdout": "",
+    "error": "no such file or directory",
+    "exitCode": 2
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-q",
+      "-m0",
+      "hit",
+      "/missing-zgrep-parity-input"
+    ],
+    "inputHex": "",
+    "stdout": "",
+    "error": "no such file or directory",
+    "exitCode": 2
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-m0",
+      "hit",
+      "/missing-zgrep-parity-input"
+    ],
+    "inputHex": "",
+    "stdout": "",
+    "error": "no such file or directory",
+    "exitCode": 2
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-m0",
+      "hit",
+      "/"
+    ],
+    "inputHex": "",
+    "stdout": "",
+    "error": "no such file or directory",
+    "exitCode": 2
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "1f8b",
+    "stdout": "",
+    "error": "unexpected end of file",
+    "exitCode": 2
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "1f8b080000000000020303000000000000000000",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "1f8b0800000000000203cbc82ce10200b3a5563304000000",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-L",
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "stdout": "-\n",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-f",
+      "-",
+      "-m0",
+      "/missing-zgrep-parity-input"
+    ],
+    "inputHex": "6869740a",
+    "stdout": "",
+    "error": "no such file or directory",
+    "exitCode": 2
+  },
+  {
+    "command": "grep",
+    "args": [
+      "-m0",
+      "hit",
+      "/missing-zgrep-parity-input"
+    ],
+    "inputHex": "",
+    "stdout": "",
+    "error": "",
+    "exitCode": 1
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-H",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 0,
+    "stdout": "(standard input):hit\n",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-l",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 0,
+    "stdout": "-\n",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-L",
+      "absent"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 1,
+    "stdout": "-\n",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-l",
+      "--label=custom",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 0,
+    "stdout": "-\n",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-L",
+      "--label=custom",
+      "absent"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 1,
+    "stdout": "-\n",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-L",
+      "-m0",
+      "hit",
+      "/missing-zgrep-parity-input"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 2,
+    "stdout": "/missing-zgrep-parity-input\n",
+    "error": "no such file or directory"
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-c",
+      "-L",
+      "-m0",
+      "hit",
+      "/missing-zgrep-parity-input"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 2,
+    "stdout": "/missing-zgrep-parity-input\n",
+    "error": "no such file or directory"
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-L",
+      "-c",
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 1,
+    "stdout": "-\n",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-l",
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 1,
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-H",
+      "--label=custom",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 0,
+    "stdout": "custom:hit\n",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-m0",
+      "-m1",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 0,
+    "stdout": "hit\n",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-m1",
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 1,
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-f-",
+      "-m0",
+      "-"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 1,
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-lL",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 0,
+    "stdout": "-\n",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-Ll",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 0,
+    "stdout": "-\n",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-L",
+      "-l",
+      "absent"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 1,
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-l",
+      "-L",
+      "absent"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 1,
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-Ll",
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 1,
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-lL",
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 1,
+    "stdout": "",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-L",
+      "-q",
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 1,
+    "stdout": "-\n",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-L",
+      "-Z",
+      "-m0",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 2,
+    "stdout": "",
+    "error": "not supported"
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-l",
+      "-q",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 0,
+    "stdout": "-\n",
+    "error": ""
+  },
+  {
+    "command": "zgrep",
+    "args": [
+      "-q",
+      "-l",
+      "hit"
+    ],
+    "inputHex": "6869740a",
+    "exitCode": 0,
+    "stdout": "-\n",
+    "error": ""
+  }
+]

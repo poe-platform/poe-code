@@ -3938,8 +3938,13 @@ fn cmd_grep(
                 "Z" => null_delim = true,
                 "z" => null_data = true,
                 "l" | "L" => {
-                    files_with_matches = key == "l";
-                    files_without_match = key == "L";
+                    if invoked_as == "zgrep" {
+                        files_with_matches |= key == "l";
+                        files_without_match = !files_with_matches;
+                    } else {
+                        files_with_matches = key == "l";
+                        files_without_match = key == "L";
+                    }
                 }
                 "o" => only_matching = true,
                 "w" => word_regexp = true,
@@ -3983,7 +3988,9 @@ fn cmd_grep(
         return ok_out(&format!("{invoked_as} (safe-bash)\n"));
     }
     if help_requested && invoked_as == "zgrep" {
-        return ok_out("Usage: zgrep [OPTION]... PATTERN [FILE]...\nSearch gzip-compressed or plain files for lines matching PATTERN.\nWith no FILE, or FILE -, read standard input.\n\n  -E, --extended-regexp     Use extended regular expressions\n  -F, --fixed-strings       Use fixed strings\n  -e, --regexp=PATTERN      Add a pattern (repeatable)\n  -f, --file=FILE           Read patterns from FILE\n  -i, --ignore-case         Ignore case distinctions\n  -v, --invert-match        Select nonmatching lines\n  -w, --word-regexp         Match whole words\n  -x, --line-regexp         Match whole lines\n  -n, --line-number         Print line numbers\n  -H, --with-filename       Print filenames\n  -h, --no-filename         Suppress filenames\n  -o, --only-matching       Print only matching parts\n  -c, --count               Print matching line counts\n  -l, --files-with-matches  Print filenames with matches\n  -L, --files-without-match Print filenames without matches\n  -q, --quiet, --silent     Suppress normal output\n  -m, --max-count=NUM       Stop after NUM selected lines per file\n  -A, --after-context=NUM   Print NUM lines after selected lines\n  -B, --before-context=NUM  Print NUM lines before selected lines\n  -C, --context=NUM         Print NUM lines before and after selected lines\n      --help                Display this help and exit\n  -V, --version             Display implementation information and exit\n      --                    End options\n\nRecursive, directory and device traversal are not supported.\nExit status: 0 when a line is selected, 1 when none is selected, 2 on error.\nRegular expression support depends on the configured regex executor.\n");
+        return ok_out(
+            "Usage: zgrep [OPTION]... PATTERN [FILE]...\nSearch gzip-compressed or plain files for lines matching PATTERN.\nWith no FILE, or FILE -, read standard input.\n\n  -E, --extended-regexp     Use extended regular expressions\n  -F, --fixed-strings       Use fixed strings\n  -e, --regexp=PATTERN      Add a pattern (repeatable)\n  -f, --file=FILE           Read patterns from FILE\n  -i, --ignore-case         Ignore case distinctions\n  -v, --invert-match        Select nonmatching lines\n  -w, --word-regexp         Match whole words\n  -x, --line-regexp         Match whole lines\n  -n, --line-number         Print line numbers\n  -H, --with-filename       Print filenames\n  -h, --no-filename         Suppress filenames\n  -o, --only-matching       Print only matching parts\n  -c, --count               Print matching line counts\n  -l, --files-with-matches  Print filenames with matches\n  -L, --files-without-match Print filenames without matches\n  -q, --quiet, --silent     Suppress normal output\n  -m, --max-count=NUM       Stop after NUM selected lines per file\n  -A, --after-context=NUM   Print NUM lines after selected lines\n  -B, --before-context=NUM  Print NUM lines before selected lines\n  -C, --context=NUM         Print NUM lines before and after selected lines\n      --help                Display this help and exit\n  -V, --version             Display implementation information and exit\n      --                    End options\n\nRecursive, directory and device traversal are not supported.\nExit status: 0 when a line is selected, 1 when none is selected, 2 on error.\nRegular expression support depends on the configured regex executor.\n",
+        );
     }
     if help_requested {
         return ok_out(
@@ -3992,6 +3999,9 @@ fn cmd_grep(
     }
     if invoked_as == "zgrep" && (saw_recursive || dir_action.is_some() || devices.is_some()) {
         return error("recursive, directory and device options are not supported by zgrep".into());
+    }
+    if invoked_as == "zgrep" && null_delim {
+        return error("option -Z is not supported by zgrep".into());
     }
     if let Some(mode) = color
         && !matches!(mode, "never" | "auto")

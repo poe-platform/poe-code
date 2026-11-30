@@ -88,7 +88,7 @@ export function cellPrintStyle(style: Readonly<Record<string, ImportedValue>> | 
   const node = record(style.gnumeric);
   if (node.name !== "Style" || node.namespace !== "http://www.gnumeric.org/v10.dtd" || typeof node.text !== "string") fail();
   tick((node.text as string).length);
-  if ((node.text as string).trim() !== "" || !Array.isArray(node.children) || node.children.length > 2) fail();
+  if ((node.text as string).trim() !== "" || !Array.isArray(node.children) || node.children.length > 3) fail();
   // Modern Gnumeric StyleRegions replace earlier regions using native defaults.
   // Keep BIFF's materialized style validation, including its revision-specific omissions.
   const defaults: Record<string, string> = biff
@@ -101,9 +101,17 @@ export function cellPrintStyle(style: Readonly<Record<string, ImportedValue>> | 
   let selected: Record<string, string> = fontValues, family = "Sans";
   let child: ImportedValue | undefined;
   const borders: CellPrintBorder[] = [];
-  let seenBorder = false;
+  let seenBorder = false, seenHyperlink = false;
   for (const item of node.children as readonly ImportedValue[]) {
     const entry = record(item);
+    if (entry.name === "HyperLink") {
+      if (seenHyperlink || entry.namespace !== node.namespace || typeof entry.text !== "string" || (entry.text as string).trim() !== "" || !Array.isArray(entry.children) || entry.children.length) fail();
+      tick((entry.text as string).length);
+      attributes(entry, {type: ["GnmHLinkCurWB", "GnmHLinkURL", "GnmHLinkEMail", "GnmHLinkExternal"], target: () => true, tip: () => true}, {target: "", tip: ""});
+      // Hyperlinks describe navigation, not paint. Keep the source metadata intact.
+      seenHyperlink = true;
+      continue;
+    }
     if (entry.name === "Font") {
       if (child !== undefined) fail();
       child = item;

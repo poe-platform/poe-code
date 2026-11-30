@@ -22,7 +22,7 @@ fn logical_reducers_distinguish_direct_text_references_and_array_elements() {
             ("\"false\"", "FALSE"),
             ("\"0\"", "#VALUE!"),
             ("\"1\"", "#VALUE!"),
-            ("\"\",TRUE", "#VALUE!"),
+            ("\"\",TRUE", "TRUE"),
             ("\"text\",FALSE", "#VALUE!"),
             ("\"1\",1", "#VALUE!"),
             ("0,\"0\"", "#VALUE!"),
@@ -194,6 +194,50 @@ fn logical_reducers_reject_invalid_approval_text_through_xlsx_save() {
     for book in [book, Spreadsheet::import_xlsx(&saved, LIMIT).unwrap()] {
         for (row, expected) in [(0, "0"), (1, "0"), (2, "4250"), (3, "4250")] {
             assert_eq!(book.display(0, row, 0, LIMIT).unwrap(), expected);
+        }
+    }
+}
+
+// Empty scalar strings are ignored in the original IronCalc AND_OR_XOR.xlsx
+// Excel caches (C52:E53), f93662006b8fb1c401dc870bbda26c5d60ac6037, MIT.
+// Numeric/nonempty scalar text still follows the Apache POI regression above.
+#[test]
+fn logical_reducers_ignore_empty_scalar_strings_without_hiding_errors() {
+    for function in ["AND", "OR", "XOR"] {
+        for (arguments, expected) in [
+            ("\"\",TRUE", "TRUE"),
+            ("\"\",FALSE", "FALSE"),
+            ("TRUE,\"\"", "TRUE"),
+            ("FALSE,\"\"", "FALSE"),
+            ("\"\",\"\"", "#VALUE!"),
+            ("\" \",TRUE", "#VALUE!"),
+            ("\"1\",1", "#VALUE!"),
+            ("\"\",1/0", "#DIV/0!"),
+            ("NA(),\"\"", "#N/A"),
+            ("IF(TRUE,\"\",1),TRUE", "TRUE"),
+            ("LET(empty,\"\",empty),FALSE", "FALSE"),
+        ] {
+            let formula = format!("={function}({arguments})");
+            let mut book = Spreadsheet::new();
+            book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+            assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
+        }
+    }
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "=AND(\"\",TRUE)"),
+            (0, 1, 0, "=OR(\"\",FALSE)"),
+            (0, 2, 0, "=XOR(\"\",TRUE)"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    let json = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+    let xlsx = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    for restored in [book, json, xlsx] {
+        for (row, expected) in ["TRUE", "FALSE", "TRUE"].iter().enumerate() {
+            assert_eq!(restored.display(0, row, 0, LIMIT).unwrap(), *expected);
         }
     }
 }

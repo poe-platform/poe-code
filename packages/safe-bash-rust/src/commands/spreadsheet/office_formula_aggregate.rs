@@ -310,8 +310,9 @@ impl Calculation<'_> {
                     Value::Bool(b) if !reference || include_text || logical => f64::from(b),
                     Value::Text(ref text) | Value::UninternedText(ref text) if logical => {
                         // Logical text is recognized only as a scalar argument.
-                        // Strings in ranges/arrays are ignored; invalid scalar text errors.
-                        if reference {
+                        // Ignore empty strings and text in ranges/arrays. Other
+                        // invalid scalar text still produces a conversion error.
+                        if reference || text.is_empty() {
                             continue;
                         }
                         if text.eq_ignore_ascii_case("true") {

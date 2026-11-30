@@ -43,6 +43,27 @@ function compatibleWeeknum(node: FormulaNode): boolean {
   return !mode || mode.kind === "literal" && mode.value.kind === "number" && [1, 2].includes(mode.value.value);
 }
 
+/** Numeric SUMIF criteria avoid Calc's text-pattern and date dialects. */
+function compatibleSumif(node: FormulaNode): boolean {
+  if (node.kind !== "call" || node.name !== "SUMIF" || node.args.length < 2 || node.args.length > 3) return false;
+  const [range, criterion, sumRange = range] = node.args;
+  if (range?.kind !== "reference" || sumRange?.kind !== "reference"
+    || !compatibleArithmetic(range) || !compatibleArithmetic(sumRange)
+    || range.label || sumRange.label) return false;
+  // The evaluator requires equal-sized ranges; Calc also accepts a sum anchor.
+  for (const axis of ["row", "column"] as const) {
+    const size = (ref: typeof range) => (ref.last?.[axis]?.value ?? ref.first[axis]?.value ?? 0) - (ref.first[axis]?.value ?? 0);
+    if (size(range) !== size(sumRange)) return false;
+  }
+  if (criterion?.kind !== "literal") return false;
+  if (criterion.value.kind === "number") return true;
+  if (criterion.value.kind !== "string") return false;
+  const text = criterion.value.value;
+  const operator = ["<=", ">=", "<>", "<", ">", "="].find(op => text.startsWith(op));
+  const number = (operator ? text.slice(operator.length) : text).trim();
+  return number.length > 0 && [...number].every(char => "0123456789.eE+-".includes(char)) && Number.isFinite(Number(number));
+}
+
 export const calcFormulas: NonNullable<EngineConfig["formulas"]> = {
   async recalculate(book, context) {
     const preserved = new Map<string, Map<string, Cell>>();
@@ -56,7 +77,7 @@ export const calcFormulas: NonNullable<EngineConfig["formulas"]> = {
           maximumDepth: context.limits.formulaDepth });
         if (parsed.ok) {
           const root = parsed.document.root;
-          if (compatibleArithmetic(root) || compatibleWeeknum(root)
+          if (compatibleArithmetic(root) || compatibleWeeknum(root) || compatibleSumif(root)
             || root.kind === "call" && root.name === "ROW" && root.args.every(compatibleRowArgument))
             return { ...cell, formulaDirty: true };
         }

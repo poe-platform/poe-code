@@ -4,7 +4,7 @@ import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { odsFormat } from "@poe-code/spreadsheet-format-ods";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 import type { ByteSink } from "safe-bash-contracts/io";
-import { starCalcCsvOptions, starCalcCsvEncoder, standardCsvFormatting, displayedCsvFormatting } from "./spreadsheet.js";
+import { calcFormulas, starCalcCsvOptions, starCalcCsvEncoder, standardCsvFormatting, displayedCsvFormatting } from "./spreadsheet.js";
 
 /** Route each worksheet's CSV stream to its own output without buffering cells. */
 export async function convertCsvSheets(input: Input, filter: string | undefined, signal: AbortSignal,
@@ -29,8 +29,9 @@ export async function convertCsvSheets(input: Input, filter: string | undefined,
   };
   const engine = createEngine({ formats: [odsFormat, xlsxFormat, { ...csvFormat, services: [{ ...exporter,
     writeWorkbookSource: writeSheets,
-    writeStream(book, options, context) {
-      return writeSheets({ metadata: book, async *cells(id) {
+    async *writeStream(book, options, context) {
+      book = await calcFormulas.recalculate(book, context);
+      yield* writeSheets({ metadata: book, async *cells(id) {
         yield* book.sheets.find(sheet => sheet.id === id)!.cells;
       } }, options, context);
     }

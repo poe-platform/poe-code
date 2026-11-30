@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { parseSimpleSeparatedRows } from "@poe-code/spreadsheet-format-csv/sync-table";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
+import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 for (const route of ["bytes", "file"]) it(`preserves Calc numeric and string caches while calculating missing compatible results (${route})`, async () => {
   const source = createStoredZipArchive({ "content.xml": new TextEncoder().encode(`<office:document-content
@@ -14,6 +14,9 @@ for (const route of ["bytes", "file"]) it(`preserves Calc numeric and string cac
     <table:table-row><table:table-cell table:formula="of:=ORG.OPENOFFICE.DAYSINMONTH(1)" office:value-type="string" office:string-value="cached text"><text:p>cached text</text:p></table:table-cell></table:table-row>
     <table:table-row><table:table-cell table:formula="of:=[.A1]+41"/></table:table-row>
     <table:table-row><table:table-cell table:formula="of:=NOW()" office:value-type="float" office:value="12345"/></table:table-row>
+    <table:table-row><table:table-cell table:formula="of:=2+3" office:value-type="float" office:value="2"/></table:table-row>
+    <table:table-row><table:table-cell table:formula="of:=DAY([.A5])" office:value-type="float" office:value="4"/></table:table-row>
+    <table:table-row><table:table-cell table:formula="of:=[.A6]+[.A5]" office:value-type="float" office:value="6"/></table:table-row>
     </table:table></office:spreadsheet></office:body></office:document-content>`) });
   const files = new Map([["/cache.ods", source]]);
   const filesystem = new MemoryFileSystem();
@@ -24,17 +27,26 @@ for (const route of ["bytes", "file"]) it(`preserves Calc numeric and string cac
   });
   assert.equal(result.exitCode, 0);
   const lines = PdfDocument.load(route === "bytes" ? files.get("/cache.pdf")! : await filesystem.readFile("/cache.pdf")).extractPages().flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text)));
-  for (const expected of ["1", "cached text", "42", "12345"]) assert.ok(lines.includes(expected), JSON.stringify(lines));
+  for (const expected of ["1", "cached text", "42", "12345", "5", "4", "9"]) assert.ok(lines.includes(expected), JSON.stringify(lines));
 });
 
-it("preserves LibreOffice's date function fixture results in PDF and all 31 CSV rows", async () => {
+for (const route of ["bytes", "file"]) it(`preserves LibreOffice's date function fixture results in PDF and all 31 CSV rows (${route})`, async () => {
   // LibreOffice core sc/qa/unit/data/ods/date-time-functions.ods at
   // 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0).
   const source = await readFile(new URL("./fixtures/date-time-functions.ods", import.meta.url));
   const files = new Map([["/dates.ods", source as Uint8Array]]);
+  const filesystem = new MemoryFileSystem();
+  await filesystem.writeFile("/dates.ods", source);
   for (const target of ["csv", "pdf"]) {
     const result = await runSofficeCli(["--convert-to", target, "/dates.ods"], files);
     assert.equal(result.exitCode, 0, result.stderr);
+    if (route === "file") {
+      const retained = await runSofficeFileCli(["--convert-to", target, "/dates.ods"], {
+        filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+      });
+      assert.equal(retained.exitCode, 0);
+      files.set(`/dates.${target}`, await filesystem.readFile(`/dates.${target}`));
+    }
   }
   const csv = new TextDecoder().decode(files.get("/dates.csv"));
   const expected = await readFile(new URL("./fixtures/date-time-functions.csv", import.meta.url), "utf8");
@@ -57,3 +69,48 @@ it("preserves LibreOffice's date function fixture results in PDF and all 31 CSV 
     assert.equal(text, values[index], `row ${row}`);
   }
 });
+
+// LibreOffice core sc/qa/unit/data/ods/shared-formula/column-labels.ods at
+// 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0).
+for (const route of ["bytes", "file"]) for (const variant of ["original", "edited", "uncached"]) {
+  it(`refreshes Calc column-label arithmetic in PDF and CSV (${route}, ${variant})`, async () => {
+    const parts = readZipArchiveEntries(await readFile(new URL("./fixtures/column-labels.ods", import.meta.url)));
+    let xml = new TextDecoder().decode(parts.get("content.xml"));
+    if (variant !== "original") xml = xml.replace(
+      'office:value="0" calcext:value-type="float"><text:p>0</text:p>',
+      'office:value="2" calcext:value-type="float"><text:p>2</text:p>');
+    if (variant === "uncached") xml = xml.split("<table:table-cell ").map(cell => {
+      if (!cell.startsWith("table:formula=")) return cell;
+      const start = cell.indexOf(' office:value="'), end = cell.indexOf('"', start + 15);
+      cell = cell.slice(0, start) + cell.slice(end + 1);
+      const paragraph = cell.indexOf("<text:p>"), close = cell.indexOf("</text:p>", paragraph);
+      return cell.slice(0, paragraph) + cell.slice(close + 9);
+    }).join("<table:table-cell ");
+    parts.set("content.xml", new TextEncoder().encode(xml));
+    const source = createStoredZipArchive(Object.fromEntries(parts));
+    const files = new Map([["/labels.ods", source]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/labels.ods", source);
+    const expected = variant === "original" ? ["0", "5", "5", "0", "0"] : ["2", "5", "7", "10", "0.4"];
+    for (const target of ["csv", "pdf", "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1"]) {
+      const args = ["--headless", "--convert-to", target, "/labels.ods"];
+      const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
+        filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+      });
+      assert.equal(result.exitCode, 0);
+      const path = target.startsWith("csv:") ? "/labels-column.csv" : `/labels.${target}`;
+      const output = route === "bytes" ? files.get(path)! : await filesystem.readFile(path);
+      const expectedRows = [expected, ["10", "5", "15", "50", "2"], ["24", "6", "30", "144", "4"], ["21", "7", "28", "147", "3"], ["40", "8", "48", "320", "5"]];
+      if (target.startsWith("csv")) assert.deepEqual(parseSimpleSeparatedRows(new TextDecoder().decode(output), ",")!.slice(1, 6), expectedRows);
+      else {
+        const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
+        const rows = new Map<number, typeof glyphs[number][]>();
+        for (const glyph of glyphs) {
+          const key = Math.round(glyph.baselineY);
+          rows.set(key, [...rows.get(key) ?? [], glyph]);
+        }
+        const dataRows = [...rows.values()].sort((a, b) => b[0]!.baselineY - a[0]!.baselineY).slice(2, 7);
+        assert.deepEqual(dataRows.map(row => row.sort((a, b) => a.bbox[0] - b.bbox[0]).map(glyph => glyph.unicode).join("")), expectedRows.map(row => row.join("")));
+      }
+    }
+  });
+}

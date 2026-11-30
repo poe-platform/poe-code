@@ -1,4 +1,7 @@
 import { calcPdf } from "./calc-pdf.js";
+import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
+import type { FormulaNode } from "@poe-code/spreadsheet-engine/formulas/ast";
+import type { EngineConfig, Cell } from "@poe-code/spreadsheet-engine";
 import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
 import { createFormattingCapability, type FormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { xlsxDisplayText } from "./xlsx-dates.js";
@@ -8,6 +11,43 @@ import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { odsFormat } from "@poe-code/spreadsheet-format-ods";
 import { xlsFormat } from "@poe-code/spreadsheet-format-xls";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
+
+/** Arithmetic is independent of Calc's function dialect and date epoch. */
+function compatibleArithmetic(node: FormulaNode): boolean {
+  switch (node.kind) {
+    case "literal": return node.value.kind === "number";
+    case "reference": return !node.first.workbook && !node.last?.workbook;
+    case "unary": case "parentheses": return compatibleArithmetic(node.child);
+    case "binary": return ["+", "-", "*", "/", "^"].includes(node.op)
+      && compatibleArithmetic(node.left) && compatibleArithmetic(node.right);
+    default: return false;
+  }
+}
+
+export const calcFormulas: NonNullable<EngineConfig["formulas"]> = {
+  async recalculate(book, context) {
+    const preserved = new Map<string, Map<string, Cell>>();
+    const calculated = await recalculateWorkbook({ ...book, sheets: book.sheets.map(sheet => {
+      const caches = new Map<string, Cell>();
+      preserved.set(sheet.id, caches);
+      return { ...sheet, cells: sheet.cells.map(cell => {
+        if (!cell.formula || !cell.cachedResult) return cell;
+        const parsed = parseExpression(cell.formula, { workbook: book,
+          position: { sheet: sheet.id, row: cell.row, column: cell.column }, signal: context.signal,
+          maximumDepth: context.limits.formulaDepth });
+        if (parsed.ok && compatibleArithmetic(parsed.document.root)) return { ...cell, formulaDirty: true };
+        // Keep dialect-sensitive caches as values during calculation so dirty
+        // arithmetic cannot enqueue their functions through dependency edges.
+        caches.set(`${cell.row}:${cell.column}`, cell);
+        const { formula: ignoredFormula, ...value } = cell;
+        return { ...value, value: cell.cachedResult, formulaDirty: false };
+      }) };
+    }) }, context, { force: false, queueVolatile: false, ignoreCalculationMode: true });
+    return { ...calculated, sheets: calculated.sheets.map(sheet => ({ ...sheet,
+      cells: sheet.cells.map(cell => preserved.get(sheet.id)?.get(`${cell.row}:${cell.column}`) ?? cell)
+    })) };
+  }
+};
 
 /** Keep cells typed for CSV quoting while applying Calc's standard numeric formats. */
 export const standardCsvFormatting: FormattingCapability = {
@@ -82,18 +122,17 @@ export async function convertSpreadsheet(
 export async function convertSpreadsheetStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx" | "pdf",
   filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles): Promise<void> {
   const csv = starCalcCsvOptions(filterOptions);
-  const engine = createEngine({ formats: [odsFormat, xlsxFormat, xlsFormat, csvFormat],
+  const engine = createEngine({ formats: [odsFormat, xlsxFormat, xlsFormat, { ...csvFormat,
+      services: csvFormat.services.map(service => !service.writeStream ? service : { ...service,
+        async *writeStream(book, options, context, selection) {
+          yield* service.writeStream!(await calcFormulas.recalculate(book, context), options, context, selection);
+        }
+      })
+    }],
     codecs: target === "pdf" ? [calcPdf] : [],
-    ...(target === "pdf" ? { formatting: createFormattingCapability("decimal"), fonts: (await import("./calc-fonts.js")).calcFonts,
-      formulas: { async recalculate(book, context) {
-        // Imported Calc caches use their source dialect and date epoch. Only
-        // calculate missing results; even supported functions can differ.
-        return recalculateWorkbook({ ...book, sheets: book.sheets.map(sheet => ({ ...sheet,
-          cells: sheet.cells.map(cell => cell.cachedResult
-            ? { ...cell, formulaDirty: false } : cell)
-        })) }, context, { force: false, queueVolatile: false });
-      } }
+    ...(target === "pdf" ? { formatting: createFormattingCapability("decimal"), fonts: (await import("./calc-fonts.js")).calcFonts
     } : {}),
+    formulas: calcFormulas,
     ...(workingFiles ? { workingFiles } : {}),
     ...(target === "csv" ? { formatting: csv.saveAsShown ? displayedCsvFormatting : standardCsvFormatting } : {}) });
   const operation = { signal };

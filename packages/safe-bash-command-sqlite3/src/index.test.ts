@@ -752,7 +752,7 @@ for (const mode of ["set", "insert", "replace", "remove"]) {
       const sql = `SELECT json_${mode}('${doc}', '${path}'${mode === "remove" ? "" : ", 1"});`;
       const result = await runSqlite3(createMemoryFileSystem(), [":memory:", sql]);
       assert.deepEqual(result, expected === null
-        ? { code: 1, stdout: "", stderr: `Error: bad JSON path: '${path}'\n` }
+        ? { code: 1, stdout: "", stderr: `Error: stepping, bad JSON path: '${path}'\n` }
         : { code: 0, stdout: `${expected}\n`, stderr: "" }, sql);
     }
   });

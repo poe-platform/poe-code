@@ -1730,7 +1730,7 @@ type JsonPathSegment = string | number | { fromEnd: number } | { invalid: "array
 
 function parseJsonPathSegments(path: string): JsonPathSegment[] {
   if (!path.startsWith("$")) {
-    throw new Error(`bad JSON path: '${path}'`);
+    throw new Error(`stepping, bad JSON path: '${path}'`);
   }
   const segs: JsonPathSegment[] = [];
   let i = 1;
@@ -1787,7 +1787,7 @@ function resolveJsonPathSegment(cur: unknown, segment: JsonPathSegment, path: st
   // SQLite only validates an array subscript after reaching an array.
   if (typeof segment === "object" && "invalid" in segment) {
     if (segment.invalid === "array" && !Array.isArray(cur)) return undefined;
-    throw new Error(`bad JSON path: '${path}'`);
+    throw new Error(`stepping, bad JSON path: '${path}'`);
   }
   if (typeof segment === "string") {
     return cur !== null && typeof cur === "object" && !(cur instanceof Number) && !Array.isArray(cur) ? segment : undefined;

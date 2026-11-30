@@ -1504,13 +1504,15 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
               context.signal.throwIfAborted();
               const msg = err instanceof Error ? err.message : String(err);
               const constraint = err instanceof SqliteConstraintError;
+              const runtime = msg.startsWith("stepping, ");
               const prefix = argument ? "Error: stepping," : `Runtime error near line ${startLine}:`;
-              await writeText(context.stderr, constraint ? `${prefix} ${msg} (${err.code})\n` : `Error: ${msg}\n`);
+              await writeText(context.stderr, constraint ? `${prefix} ${msg} (${err.code})\n`
+                : runtime ? `${prefix} ${msg.slice("stepping, ".length)}\n` : `Error: ${msg}\n`);
               state.exitCode = constraint && argument ? err.code : 1;
               if (state.bail || argument) {
                 return false;
               }
-              if (constraint) return true;
+              if (constraint || runtime) return true;
             }
             if (state.exitRequested) {
               return false;

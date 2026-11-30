@@ -646,3 +646,15 @@ The upstream-to-static-subset recipe is in
 portable data with `python3 scripts/generate-cjk-font-data.py` and fonttools
 4.56.0. Each Unicode block is independently compressed so rendering admits
 and decodes only the needed font bytes, without host fonts or network access.
+
+# Adobe registered CID Unicode mappings
+
+`src/fonts/adobe-japan1.ts` contains the complete Adobe-Japan1-UCS2 10.002
+mapping, including Unicode sequences, from Adobe's `mapping-resources-pdf`
+revision `2dd5e53fb74a01718b9dfd448a0d1cce6fff2aa5`, `pdf2unicode/Adobe-Japan1-UCS2`.
+Copyright 1990–2023 Adobe. BSD-3-Clause; see `licenses/ADOBE-BSD.txt`.
+The mapping is used only when a Type0 descendant declares Adobe/Japan1 and
+has no ToUnicode map. Unknown CIDs do not become Unicode characters.
+Regenerate with `node --import tsx packages/pdf-ast/scripts/generate-cid-unicode.mjs`.
+
+Source: https://github.com/adobe-type-tools/mapping-resources-pdf

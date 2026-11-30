@@ -1211,8 +1211,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
 
   function* decodeTokenGlyphs(
     bytes: Uint8Array,
-    font: ResolvedPageFont | undefined,
-    tokenLength = bytes.length
+    font: ResolvedPageFont | undefined
   ): Generator<{ byteLength: number; charCode: number; cid?: number; isSpace: boolean; unicode: string; advance1000: number } | PdfEvaluationRequest, void, PdfEvaluationResult> {
     function* lookup(map:StoredCMap,code:number):EvaluationWork<number|string|undefined>{
       const reply=yield {kind:"cmap-lookup",map,code};
@@ -1247,7 +1246,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
         const encoded=encoding?yield* lookup(encoding,code):font.encodingCMap?.lookup(code);
         const hasEncoding=!!(encoding||font.encodingCMap),cid=hasEncoding?(typeof encoded==="number"?encoded:0):code;
         const mapped=font.storedCMap?yield* lookup(font.storedCMap,code):font.cmap?.map.get(code);
-        const fallback=(font.storedCMap||font.cmap)&&font.isTwoByteCid?"":hasEncoding?((yield* difference(cid))??(cid>=0x20&&cid<=0x10ffff?String.fromCodePoint(cid):"")):font.isTwoByteCid?(code>=0x20&&code<=0x10ffff?String.fromCodePoint(code):""):((yield* difference(code))??decodeWinAnsiByte(code));
+        const fallback=font.isTwoByteCid?((font.storedCMap||font.cmap)?"":font.cidUnicode?.[cid]??""):((yield* difference(code))??decodeWinAnsiByte(code));
         yield {byteLength:length,charCode:code,...(hasEncoding?{cid}:{}),isSpace:hasEncoding?length===1&&bytes[offset]===0x20:!font.isTwoByteCid&&code===0x20,unicode:typeof mapped==="string"?mapped:fallback,advance1000:(yield* fontWidth(font,cid))??font.defaultWidth};
         offset+=length;
       }
@@ -1259,7 +1258,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       for (const { charCode, isSpace } of iterateCMapCharacters(encoding, bytes, length => { byteLength = length; })) {
         const value = encoding.lookup(charCode);
         const cid = typeof value === "number" ? value : 0;
-        const unicode = font.cmap ? font.cmap.map.get(charCode) ?? "" : (yield* difference(cid)) ?? (cid >= 0x20 && cid <= 0x10ffff ? String.fromCodePoint(cid) : "");
+        const unicode = font.cmap ? font.cmap.map.get(charCode) ?? "" : font.cidUnicode?.[cid] ?? "";
         yield { byteLength, charCode, cid, isSpace, unicode, advance1000: (yield* fontWidth(font,cid)) ?? font.defaultWidth };
       }
       return;
@@ -1280,10 +1279,23 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       };
       return;
     }
-    if (font?.isTwoByteCid && tokenLength >= 2 && tokenLength % 2 === 0) {
-      for (let i = 0; i < bytes.length; i += 2) {
-        const cid = (bytes[i]! << 8) | bytes[i + 1]!;
-        yield { byteLength: 2, charCode: cid, isSpace: false, unicode: cid >= 0x20 ? String.fromCodePoint(cid) : "",
+    if (font?.isTwoByteCid) {
+      for (let i = 0; i + 1 < bytes.length; i += 2) {
+        let cid = (bytes[i]! << 8) | bytes[i + 1]!, byteLength = 2;
+        let unicode = font.cidUnicode?.[cid] ?? "";
+        if (font.isUtf16Encoding) {
+          if (cid >= 0xd800 && cid <= 0xdbff) {
+            if (i + 3 >= bytes.length) break;
+            const low = (bytes[i + 2]! << 8) | bytes[i + 3]!;
+            if (low >= 0xdc00 && low <= 0xdfff) {
+              unicode = String.fromCharCode(cid, low);
+              cid = cid * 65536 + low;
+              byteLength = 4;
+              i += 2;
+            }
+          } else if (cid < 0xdc00 || cid > 0xdfff) unicode = String.fromCharCode(cid);
+        }
+        yield { byteLength, charCode: cid, isSpace: false, unicode,
           advance1000: (yield* fontWidth(font,cid)) ?? font.defaultWidth };
       }
       return;
@@ -1307,7 +1319,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       const bytes = reply.node.bytes;
       if (bytes.length !== length) throw new PdfError("E_PARSE", "Incomplete stored PDF string");
       const final = offset + length === stored.byteLength;
-      const work = decodeTokenGlyphs(bytes, font, stored.byteLength);
+      const work = decodeTokenGlyphs(bytes, font);
       let consumed = 0;
       try {
         let step = work.next();

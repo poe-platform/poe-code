@@ -46,7 +46,8 @@
         "./licenses/MIT.txt",
         "./licenses/V8-BSD.txt",
         "./licenses/PYTHON-PSF.txt",
-        "./licenses/NOTO-OFL.txt"
+        "./licenses/NOTO-OFL.txt",
+        "./licenses/ADOBE-BSD.txt"
       ]
     }
   },

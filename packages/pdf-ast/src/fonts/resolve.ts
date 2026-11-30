@@ -1,3 +1,4 @@
+import { ADOBE_JAPAN1_UNICODE } from "./adobe-japan1.js";
 import { PdfDictionaryCursor, type PdfDictionaryEntryRequest } from "../content/dictionary-cursor.js";
 import type { StoredFontEncoding } from "./stored-encoding.js";
 import { StoredFontWidths } from "./stored-widths.js";
@@ -11,7 +12,7 @@ import { getEncoding, getGlyphsUnicode, type Type1Properties, type CMap } from "
 import { parseEmbeddedType1Font } from "./type1.js";
 import { parseEmbeddedCffFont, type EmbeddedCffFont } from "./cff.js";
 import { getStandardFontOutlines, type StandardFontOutlines } from "./standard-outlines.js";
-import { dictGet, cosDict, type PdfCosNode, type PdfCosDict, type PdfCosArray, type PdfCosRef, type PdfCosStream, type PdfPixelStorage, type PdfStoredItems } from "../ast.js";
+import { dictGet, cosDict, decodePdfString, type PdfCosNode, type PdfCosDict, type PdfCosArray, type PdfCosRef, type PdfCosStream, type PdfPixelStorage, type PdfStoredItems } from "../ast.js";
 import type { ParsedCosDocument } from "../cos/parser.js";
 import { PdfError } from "../errors.js";
 import { parseCharacterCMap, parseToUnicodeCMap, type ParsedToUnicodeCMap } from "./cmap.js";
@@ -63,6 +64,8 @@ export interface ResolvedPageFont {
   readonly subtype: string;
   readonly isTwoByteCid: boolean;
   readonly cmap?: ParsedToUnicodeCMap | undefined;
+  readonly cidUnicode?: readonly string[] | undefined;
+  readonly isUtf16Encoding?: boolean;
   readonly storedCMap?: StoredCMap | undefined;
   readonly storedEncodingCMap?: StoredCMap | undefined;
   readonly encodingCMap?: CMap | undefined;
@@ -236,6 +239,23 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
             : 1;
         const descendants = subtype === "Type0" ? yield* resolveArray(yield* field(fObj, "DescendantFonts"), true) : undefined;
         const cidDict = descendants ? yield* resolveDict(yield* arrayCursor(descendants).next(), true) : undefined;
+        // These named CMaps encode Unicode values, not Identity-H/V CIDs.
+        const isUtf16Encoding = subtype === "Type0" && encNode?.kind === "name" &&
+            (encNode.decoded === "UniJIS-UTF16-H" || encNode.decoded === "UniJIS-UTF16-V");
+        let cidUnicode: readonly string[] | undefined;
+        const usesCids = encodingCMap || storedEncodingCMap || (encNode?.kind === "name" &&
+            (encNode.decoded === "Identity-H" || encNode.decoded === "Identity-V"));
+        if (cidDict && usesCids && !cmap && !storedCMap) {
+            const systemInfo = yield* resolveDict(yield* field(cidDict, "CIDSystemInfo"), true);
+            if (systemInfo) {
+                const registry = yield* resolve(yield* field(systemInfo, "Registry"));
+                const ordering = yield* resolve(yield* field(systemInfo, "Ordering"));
+                if (registry?.kind === "string" && decodePdfString(registry) === "Adobe" &&
+                    ordering?.kind === "string" && decodePdfString(ordering) === "Japan1") {
+                    cidUnicode = ADOBE_JAPAN1_UNICODE;
+                }
+            }
+        }
         if (subtype === "Type0") {
             defaultWidth = 1000;
             if (cidDict) {
@@ -480,6 +500,8 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
             subtype,
             isTwoByteCid,
             cmap,
+            cidUnicode,
+            isUtf16Encoding,
             encodingCMap,
             storedCMap,
             storedEncodingCMap,

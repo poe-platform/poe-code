@@ -996,7 +996,10 @@ ordered records use binary search and overlapping declarations preserve their
 last-match behavior. CID width ranges remain compact without one entry per CID. Explicit font width tables honor MissingWidth (zero when absent), preserving
 Type 3 spacing and advances for codes outside the declared table.
 ToUnicode maps decode mixed one- through four-byte character codes, including
-ligatures and supplementary Unicode characters.
+ligatures and supplementary Unicode characters. When ToUnicode is absent,
+Adobe-Japan1 CID fonts recover text from the registered collection; unknown CIDs
+produce no extracted characters and retain their glyphs for rendering. Partial
+ToUnicode maps keep their explicit labels without guessing missing entries.
 Bitmap, PNG, and SVG rendering honor page rotation; pixel crops use displayed
 coordinates after rotation.
 Pass `useCropBox: true` to render the visible page area in any bitmap, PNG, or

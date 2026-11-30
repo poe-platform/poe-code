@@ -11,7 +11,9 @@ it.each(["Identity-V", "Identity-H", "embedded-V"])("places %s with CID vertical
   const vertical = encoding.endsWith("-V");
   const fonts = cosDict({});
   for (const [index, width] of [500, 1500].entries()) {
-    dictSet(fonts, `F${index}`, cosDict({ Subtype: cosName("Type0"), Encoding: encoding === "embedded-V" ? doc.cos.allocateObject(cosStream(new TextEncoder().encode("/WMode 1 def 1 begincodespacerange <0000> <ffff> endcodespacerange 1 begincidrange <0041> <0044> 65 endcidrange"))) : cosName(encoding),
+    dictSet(fonts, `F${index}`, cosDict({ Subtype: cosName("Type0"),
+      ToUnicode: doc.cos.allocateObject(cosStream(new TextEncoder().encode("1 begincodespacerange <0000> <ffff> endcodespacerange 1 beginbfrange <0041> <0044> <0041> endbfrange"))),
+      Encoding: encoding === "embedded-V" ? doc.cos.allocateObject(cosStream(new TextEncoder().encode("/WMode 1 def 1 begincodespacerange <0000> <ffff> endcodespacerange 1 begincidrange <0041> <0044> 65 endcidrange"))) : cosName(encoding),
       DescendantFonts: cosArray([cosDict({ Subtype: cosName("CIDFontType0"), DW: cosNumber(width),
         DW2: cosArray([cosNumber(850), cosNumber(-1100)]),
         W2: cosArray([cosNumber(65), cosArray([cosNumber(-900), cosNumber(200), cosNumber(700)]),

@@ -40,20 +40,7 @@ function matches(condition: string, value: CellValue): boolean {
     const inside = value.value >= low && value.value <= high;
     return between === "cell-content-is-between(" ? inside : !inside;
   }
-  if (!condition.startsWith("cell-content()")) return false;
-  const comparison = condition.slice(14).trim();
-  const operator = ["<=", ">=", "!=", "<>", "=", "<", ">"].find(op => comparison.startsWith(op));
-  if (!operator) return false;
-  const other = Number(comparison.slice(operator.length));
-  if (!Number.isFinite(other)) return false;
-  switch (operator) {
-    case "<=": return value.value <= other;
-    case ">=": return value.value >= other;
-    case "!=": case "<>": return value.value !== other;
-    case "=": return value.value === other;
-    case "<": return value.value < other;
-    default: return value.value > other;
-  }
+  return false;
 }
 
 const node = (name: string, attributes: Record<string, string | number> = {}, children: ImportedValue[] = [], text = ""): ImportedValue => ({
@@ -87,13 +74,21 @@ export const calcPdf: Codec = {
     while (book.sheets.some(sheet => sheet.id === helper || sheet.name === helper)) { tick(); helper += "_"; }
     async function condition(properties: Record<string, string>, sheet: Sheet, cell: Cell): Promise<boolean> {
       const expression = properties.condition ?? "";
-      if (!expression.startsWith("is-true-formula(") || !expression.endsWith(")")) return matches(expression, cell.cachedResult ?? cell.value);
+      const value = cell.cachedResult ?? cell.value;
+      let source: string;
+      if (expression.startsWith("is-true-formula(") && expression.endsWith(")")) source = expression.slice(16, -1);
+      else {
+        const comparison = (expression.startsWith("cell-content()") ? expression.slice(14) : expression).trim();
+        const operator = ["<=", ">=", "!=", "<>", "=", "<", ">"].find(op => comparison.startsWith(op));
+        if (!operator || value.kind !== "number") return matches(expression, value);
+        source = String(value.value) + (operator === "!=" ? "<>" : operator) + comparison.slice(operator.length);
+      }
       const position = { sheet: sheet.id, row: cell.row, column: cell.column };
       const base = properties["base-cell-address"] ? parseExpression("=[" + properties["base-cell-address"] + "]", {
         grammar: odfGrammar, position: { sheet: sheet.id, row: 0, column: 0 }, workbook: calculation, signal: context.signal, onWork: tick
       }) : undefined;
       const reference = base?.ok && base.document.root.kind === "reference" ? base.document.root.first : undefined;
-      const parsed = parseExpression("=" + expression.slice(16, -1), { grammar: odfGrammar, workbook: calculation,
+      const parsed = parseExpression("=" + source, { grammar: odfGrammar, workbook: calculation,
         position: { sheet: sheet.id, row: reference?.row?.value ?? cell.row, column: reference?.column?.value ?? cell.column },
         signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
       if (!parsed.ok) throw new Error("Invalid Calc conditional formula");
@@ -103,8 +98,8 @@ export const calcPdf: Codec = {
       });
       const result = await recalculateWorkbook({ ...calculation, sheets: [...calculation.sheets,
         { id: helper, name: helper, cells: [{ row: cell.row, column: cell.column, value: { kind: "blank" }, formula, formulaDirty: true }] }] }, context);
-      const value = result.sheets.at(-1)!.cells[0]!.value;
-      return value.kind === "boolean" ? value.value : value.kind === "number" && value.value !== 0;
+      const evaluated = result.sheets.at(-1)!.cells[0]!.value;
+      return evaluated.kind === "boolean" ? evaluated.value : evaluated.kind === "number" && evaluated.value !== 0;
     }
     let printerPaper: string | undefined;
     const settings = (book.unsupportedRecords ?? []).filter(record => record.kind === "document-settings").map(record => odfObject(record.data)?.xml);

@@ -34,7 +34,7 @@ export async function ownWorkbookSource(source: WorkbookSource, limits: RuntimeL
   }
   async function* axes(sheet: (typeof metadata.sheets)[number], kind: "rows" | "columns", copy: RecordSnapshot): AsyncGenerator<AxisMetadata> {
     const storage = createStorage?.();
-    const seen = storage ? new IntegerTable(storage, 128) : new Set<bigint>();
+    const seen = storage ? new IntegerTable(storage, 128) : new Map<bigint, bigint>();
     let ordinal = 0, failed = false, failure: unknown;
     async function close() {
       try { await storage?.close(); }
@@ -49,11 +49,18 @@ export async function ownWorkbookSource(source: WorkbookSource, limits: RuntimeL
         const axis = copy(supplied, 4);
         validateAxis(axis, (sheet.size ?? DEFAULT_SHEET_SIZE)[kind]);
         const key = BigInt(axis.index);
-        const duplicate = seen instanceof Set ? seen.has(key) : (await seen.get(key)) !== undefined;
+        const duplicate = seen instanceof Map ? seen.has(key) : (await seen.get(key)) !== undefined;
         check();
         if (duplicate) throw new SsconvertError("invalid-request", "Duplicate axis metadata");
-        if (seen instanceof Set) seen.add(key); else await seen.set(key, 1n);
+        await seen.set(key, BigInt(axis.index + (axis.repetitions ?? 1)));
         check(); yield axis;
+      }
+      let end = 0n;
+      const intervals = seen instanceof Map ? [...seen].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0) : seen.entries();
+      for await (const [start, stop] of intervals) {
+        check();
+        if (start < end) throw new SsconvertError("invalid-request", "Duplicate axis metadata");
+        end = stop;
       }
       check();
     } catch (error) { failed = true; failure = error; throw error; }

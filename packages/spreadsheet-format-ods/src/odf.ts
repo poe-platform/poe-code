@@ -578,17 +578,14 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
           const size = styles.axisSize(attr(n, "style-name"), axis);
           const hidden = attr(n, "visibility") !== undefined && attr(n, "visibility") !== "visible";
           if (size !== undefined || hidden || level || axisStyle) {
-            if (count > (context.limits.workbookNodes ?? Infinity) - metadata) limit("axis metadata");
-            const record = { index: start, ...(size === undefined ? {} : { sizePoints: size }),
+            if (++metadata > (context.limits.workbookNodes ?? Infinity)) limit("axis metadata");
+            const record = { index: start, ...(count > 1 ? { repetitions: count } : {}),
+              ...(size === undefined ? {} : { sizePoints: size }),
               ...(hidden ? { hidden } : {}), ...(level ? { outlineLevel: level } : {}), ...(axisStyle ? { style: axisStyle.style } : {}) };
-            if (sourceAxes) {
-              pkg.charge(count); metadata += count;
-              await (axis === "row" ? sourceAxes.rows : sourceAxes.columns).add(record, count);
-            } else for (let i = 0; i < count; i++) {
-              pkg.charge(); metadata++;
-              if (i > 0 && i % 1024 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); pkg.charge(); }
-              (axis === "row" ? rows : columns).push({ ...record, index: start + i });
-            }
+            if (sourceAxes) await (axis === "row" ? sourceAxes.rows : sourceAxes.columns).add(record);
+            else (axis === "row" ? rows : columns).push(record);
+            if (axis === "row") maxRow = Math.max(maxRow, start + count);
+            else maxColumn = Math.max(maxColumn, start + count);
           }
           if (axis === "column") {
             if (defaultStyle) columnDefaults.push({ start, end: start + count, name: defaultStyle }); column += count; continue;
@@ -715,8 +712,8 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
       }
       function extent(value: number, minimum: number, maximum: number) { let size = minimum; while (size < value && size < maximum) size *= 2; return Math.min(size, maximum); }
       sheets.push({ id, name, cells: cells.sort((a, b) => a.row - b.row || a.column - b.column),
-        size: { rows: extent(Math.max(maxRow, (sourceAxes?.rows.maximum ?? rows.at(-1)?.index ?? -1) + 1), DEFAULT_SHEET_SIZE.rows, MAX_SHEET_SIZE.rows),
-          columns: extent(Math.max(maxColumn, (sourceAxes?.columns.maximum ?? columns.at(-1)?.index ?? -1) + 1), DEFAULT_SHEET_SIZE.columns, MAX_SHEET_SIZE.columns) },
+        size: { rows: extent(maxRow, DEFAULT_SHEET_SIZE.rows, MAX_SHEET_SIZE.rows),
+          columns: extent(maxColumn, DEFAULT_SHEET_SIZE.columns, MAX_SHEET_SIZE.columns) },
         ...(sheetStyle?.display === "false" ? { visibility: "hidden" } : {}), rows, columns, merges, formulaGroups: groups, unsupportedRecords: records });
       if (sheetStyle) sheets[sheets.length - 1] = { ...sheets[sheets.length - 1]!, view: { odf: sheetStyle.style.odf ?? null, gnumeric: viewAttributes } };
     }
@@ -1282,15 +1279,15 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
       for (const { range: r } of cellMetadata) { await addEvent(r.startRow); await addEvent(r.endRow + 1); }
       const rowAxes = axes!.axis(), columnAxes = axes!.axis();
       for await (const axis of source?.axes ? source.axes(sheet.id, "rows") : sheet.rows ?? []) {
-        coordinate(axis.index, MAX_SHEET_SIZE.rows);
+        coordinate(axis.index + (axis.repetitions ?? 1) - 1, MAX_SHEET_SIZE.rows);
         // Direct workbook exports have always used the first row record.
-        if (await rowAxes.get(axis.index) === undefined) await rowAxes.add({ index: axis.index, ...(axis.sizePoints === undefined ? {} : { sizePoints: axis.sizePoints }), ...(axis.hidden === undefined ? {} : { hidden: axis.hidden }) });
-        await addEvent(axis.index); await addEvent(axis.index + 1);
+        if (await rowAxes.get(axis.index) === undefined) await rowAxes.add({ index: axis.index, ...(axis.repetitions === undefined ? {} : { repetitions: axis.repetitions }), ...(axis.sizePoints === undefined ? {} : { sizePoints: axis.sizePoints }), ...(axis.hidden === undefined ? {} : { hidden: axis.hidden }) });
+        await addEvent(axis.index); await addEvent(axis.index + (axis.repetitions ?? 1));
       }
       for await (const axis of source?.axes ? source.axes(sheet.id, "columns") : sheet.columns ?? []) {
-        coordinate(axis.index, MAX_SHEET_SIZE.columns);
+        coordinate(axis.index + (axis.repetitions ?? 1) - 1, MAX_SHEET_SIZE.columns);
         if (await columnAxes.get(axis.index) !== undefined) throw new SsconvertError("invalid-request", "Duplicate OpenDocument column metadata");
-        await columnAxes.add({ index: axis.index, ...(axis.sizePoints === undefined ? {} : { sizePoints: axis.sizePoints }), ...(axis.hidden === undefined ? {} : { hidden: axis.hidden }) });
+        await columnAxes.add({ index: axis.index, ...(axis.repetitions === undefined ? {} : { repetitions: axis.repetitions }), ...(axis.sizePoints === undefined ? {} : { sizePoints: axis.sizePoints }), ...(axis.hidden === undefined ? {} : { hidden: axis.hidden }) });
       }
       let rowCount = sheet.size?.rows ?? DEFAULT_SHEET_SIZE.rows;
       coordinate(rowCount - 1, MAX_SHEET_SIZE.rows);
@@ -1303,7 +1300,7 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         const name = `co${index}_${columnOrdinal++}`;
         await automatic.append(e("style:style", { "style:name": name, "style:family": "table-column" }, e("style:table-column-properties", {
           "style:column-width": axis.sizePoints === undefined ? undefined : axis.sizePoints + "pt" })));
-        yield e("table:table-column", { "table:style-name": name, "table:visibility": axis.hidden ? "collapse" : "visible" }); position = axis.index + 1;
+        yield e("table:table-column", { "table:style-name": name, "table:number-columns-repeated": axis.repetitions, "table:visibility": axis.hidden ? "collapse" : "visible" }); position = axis.index + (axis.repetitions ?? 1);
       }
       let columnCount = Math.max(sheet.size?.columns ?? DEFAULT_SHEET_SIZE.columns, position);
       coordinate(columnCount - 1, MAX_SHEET_SIZE.columns);
@@ -1330,8 +1327,8 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         for (const c of cells.keys()) { columns.add(c); columns.add(c + 1); }
         for (const m of merges) { columns.add(m.startColumn); columns.add(m.startColumn + 1); columns.add(m.endColumn + 1); }
         for (const m of metadata) { columns.add(m.range.startColumn); columns.add(m.range.endColumn + 1); }
-        const axis = !nextAxis.done && nextAxis.value.index === row ? nextAxis.value : undefined;
-        if (axis) nextAxis = await axisCursor.next();
+        while (!nextAxis.done && nextAxis.value.index + (nextAxis.value.repetitions ?? 1) <= row) nextAxis = await axisCursor.next();
+        const axis = !nextAxis.done && nextAxis.value.index <= row ? nextAxis.value : undefined;
         const rowAttributes: Record<string, string | number | undefined> = {
           "table:number-rows-repeated": repeat > 1 ? repeat : undefined, "table:visibility": axis?.hidden ? "collapse" : undefined };
         if (axis?.sizePoints !== undefined) {

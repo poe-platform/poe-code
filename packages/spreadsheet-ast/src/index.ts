@@ -54,6 +54,8 @@ export interface Range {
 }
 export interface AxisMetadata {
   readonly index: number;
+  /** Number of consecutive axes sharing this metadata; omitted means one. */
+  readonly repetitions?: number;
   readonly sizePoints?: number;
   readonly hidden?: boolean;
   readonly outlineLevel?: number;
@@ -168,3 +170,12 @@ export { getCellsExtent } from "./dimensions.js";
 
 export { SsconvertError, isSsconvertError } from "./errors.js";
 export type { WorkbookLimits } from "./limits.js";
+
+/** Expand only the requested coordinate interval for formats with individual records. */
+export function* expandAxes(axes: Iterable<AxisMetadata>, start = 0, end = Infinity): Generator<AxisMetadata> {
+  for (const axis of axes) {
+    const stop = Math.min(end, axis.index + (axis.repetitions ?? 1));
+    const { repetitions: ignoredRepetitions, ...record } = axis;
+    for (let index = Math.max(start, axis.index); index < stop; index++) yield { ...record, index };
+  }
+}

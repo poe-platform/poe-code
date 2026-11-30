@@ -1,3 +1,4 @@
+import { expandAxes } from "@poe-code/spreadsheet-ast";
 import { readXlsxPivots, createXlsxPivots, type PivotPart } from "./xlsx-pivots.js";
 import { readXlsxControls } from "./xlsx-controls.js";
 import { readDataTable, writeDataTable } from "./data-tables.js";
@@ -1163,7 +1164,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       for (const group of sheet.formulaGroups ?? []) validateRange(group.range);
       const rowInfo = axes.axis(), columnInfo = axes.axis();
       for (const [kind, maximum, target] of [["rows", rows, rowInfo], ["columns", columns, columnInfo]] as const) {
-        for await (const info of source?.axes ? source.axes(sheet.id, kind) : sheet[kind] ?? []) {
+        for await (const run of source?.axes ? source.axes(sheet.id, kind) : sheet[kind] ?? []) for (const info of expandAxes([run])) {
           if (!Number.isSafeInteger(info.index) || info.index < 0 || info.index >= maximum)
             throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: XLSX axis outside writer sheet limits");
           // Extent and outline scans retain their original per-axis work charges.

@@ -40,3 +40,11 @@ it("observes cancellation before validating the print budget", () => {
   expect(() => paginateAxis({ start: 0, end: 2, usablePoints: 20, defaultSizePoints: 10 },
     { ...context, signal: controller.signal, limits: { ...context.limits, workbookWork: -1 } })).toThrow(reason);
 });
+
+it("paginates repeated height and visibility metadata without scanning trailing rows", () => {
+  const request = { start: 0, end: 8, usablePoints: 31, defaultSizePoints: 10, repeat: { start: 0, end: 1 } };
+  const rows = [{ index: 1, repetitions: 2, hidden: true }, { index: 3, repetitions: 1048573, sizePoints: 15 }];
+  const expanded = [{ index: 1, hidden: true }, { index: 2, hidden: true },
+    ...Array.from({ length: 6 }, (_, i) => ({ index: i + 3, sizePoints: 15 }))];
+  expect(paginateAxis({ ...request, items: rows }, context)).toEqual(paginateAxis({ ...request, items: expanded }, context));
+});

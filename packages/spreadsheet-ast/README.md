@@ -8,6 +8,7 @@ retained metadata. It has no runtime dependencies, file access or format readers
 - Apply ordered cell updates without changing the original workbook.
 - Parse and format A1 addresses and inspect populated cell ranges.
 - Preserve raw byte-string cells, cached formulas and value-owned number formats.
+- Keep repeated row and column metadata compact with `repetitions`; use `expandAxes` when individual records are needed.
 
 ```ts
 import { snapshotWorkbook, updateWorkbook } from "@poe-platform/safe-bash/spreadsheet-ast";

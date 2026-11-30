@@ -246,3 +246,23 @@ it.each(["acquire", "write", "read", "producer", "cancel", "close", "combined"])
   expect(closed).toBe(mode === "acquire" ? 0 : 1);
   expect(producerClosed).toBe(mode === "acquire" ? 0 : 1);
 });
+
+it.each([false, true])("validates repeated source axes without enumerating their coordinates (backing: %s)", async backing => {
+  const { createMemoryFileSystem } = await import("@poe-code/safe-fs/core");
+  const { createEngine } = await import("../engine.js");
+  const rows = [{ index: 0, repetitions: 1048576, sizePoints: 18 }];
+  const source = { metadata: { sheets: [{ id: "s", name: "Data", size: { rows: 1048576, columns: 256 }, cells: [], rows: [], columns: [] }] },
+    async *cells() {}, async *axes(_id: string, kind: "rows" | "columns") { if (kind === "rows") yield* rows; } };
+  const engine = createEngine({ ...(backing ? { workingFiles: { fs: createMemoryFileSystem(), directory: "/", cacheBytes: 16384 } } : {}),
+    limits: { workbookNodes: 1000 }, codecs: [{ id: "fixture", description: "fixture", extensions: [], async readSource(_input, context) {
+      const owned = await ownWorkbookSource(source, context.limits, () => context.signal.throwIfAborted(), context.createWorkingStorage);
+      const replay = [];
+      for await (const row of owned.axes!("s", "rows")) replay.push(row);
+      expect(replay).toEqual(rows);
+      rows.push({ index: 5, repetitions: 1, sizePoints: 20 });
+      await expect(ownWorkbookSource(source, context.limits, () => {}, context.createWorkingStorage)).rejects.toThrow("Duplicate axis metadata");
+      return owned.metadata;
+    } }] });
+  try { await engine.readWorkbook({ kind: "range", source: { size: 0, async read() { return new Uint8Array(); } } }, { importType: "fixture" }, { signal: new AbortController().signal }); }
+  finally { await engine.dispose(); }
+});

@@ -35,7 +35,7 @@ export function createLatexWriter(profile: { readonly fragment?: boolean; readon
     const sheet = book.sheets.find(s => s.id === id || s.name === id) ?? book.sheets[0];
     if (!sheet) throw new SsconvertError("invalid-request", "No sheet to export");
     const { cells, extent: r, styleAt, records } = documentSheet(sheet, context, out.tick, true, selection?.range);
-    const width = (col: number) => { for (const axis of sheet.columns ?? []) { out.tick(); if (axis.index === col && axis.sizePoints !== undefined) return axis.sizePoints; } return 48; };
+    const width = (col: number) => { for (const axis of sheet.columns ?? []) { out.tick(); if (axis.index <= col && col < axis.index + (axis.repetitions ?? 1) && axis.sizePoints !== undefined) return axis.sizePoints; } return 48; };
     if (profile.fragment) out.put(latexFragmentHeader);
     else {
       const landscape = records.get("PrintInformation")?.some(n => n.name === "orientation" && n.text.toLowerCase().includes("landscape"));
@@ -94,7 +94,7 @@ export function createLatexWriter(profile: { readonly fragment?: boolean; readon
     let previousVertical: number[] | undefined;
     for (let row = r.startRow; row <= r.endRow; row++) {
       out.tick();
-      if (profile.visibleRows && sheet.rows?.some(a => { out.tick(); return a.index === row && a.hidden; })) continue;
+      if (profile.visibleRows && sheet.rows?.some(a => { out.tick(); return a.index <= row && row < a.index + (a.repetitions ?? 1) && a.hidden; })) continue;
       const vertical = profile.fragment ? [] : borders.rowVertical(row, r.startColumn, r.endColumn);
       if (!profile.fragment) {
         const horizontal = borders.rowHorizontal(row, r.startColumn, r.endColumn, row > r.startRow);

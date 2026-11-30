@@ -135,8 +135,8 @@ export function resizeWorkbookReferences(book: Workbook, sheetId: string, size: 
       ...(typeof s.view?.selection === "string" && (parseA1(s.view.selection).row >= size.rows || parseA1(s.view.selection).column >= size.columns)
         ? { view: { ...s.view, selection: "A1" } } : {}),
       ...((s.unsupportedRecords || sheet.cells.some(cell => cell.style || cell.format)) ? { unsupportedRecords: resizeRetainedRecords({ ...s, cells: sheet.cells }, oldSize, size, context) } : {}),
-      ...(s.rows ? { rows: s.rows.filter(row => row.index < size.rows) } : {}),
-      ...(s.columns ? { columns: s.columns.filter(column => column.index < size.columns) } : {}),
+      ...(s.rows ? { rows: s.rows.filter(row => row.index < size.rows).map(row => row.repetitions === undefined ? row : { ...row, repetitions: Math.min(row.repetitions, size.rows - row.index) }) } : {}),
+      ...(s.columns ? { columns: s.columns.filter(column => column.index < size.columns).map(column => column.repetitions === undefined ? column : { ...column, repetitions: Math.min(column.repetitions, size.columns - column.index) }) } : {}),
       ...(s.merges ? { merges: s.merges.filter(merge => merge.startRow < size.rows && merge.startColumn < size.columns) } : {}) } : {}),
     cells: s.cells.map(cell => cell.formula === undefined ? cell : { ...cell, formulaDirty: true }) })) }, context.limits);
 }

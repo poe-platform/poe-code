@@ -123,8 +123,8 @@ export async function serializeClipboardObject(sheet: Sheet, target: string, ran
         context.signal.throwIfAborted();
         if (++work > maximumWork) throw new SsconvertError("resource-limit", "ssconvert clipboard object work limit exceeded");
         const actual = entry.hidden ? 0 : entry.sizePoints ?? fallback;
-        if (entry.index < index) start += actual - fallback;
-        else if (entry.index === index) size = entry.sizePoints ?? fallback;
+        if (entry.index < index) start += Math.min(index - entry.index, entry.repetitions ?? 1) * (actual - fallback);
+        if (entry.index <= index && index < entry.index + (entry.repetitions ?? 1)) size = entry.sizePoints ?? fallback;
       }
       return { start, size };
     };

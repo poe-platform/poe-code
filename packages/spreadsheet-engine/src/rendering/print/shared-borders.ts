@@ -10,8 +10,8 @@ export function printSharedBorders(area: Range, options: {
   borders(row: number, column: number): readonly CellPrintBorder[];
   column(index: number): {start: number; size: number};
   row(index: number): {start: number; size: number};
-  hiddenRows: ReadonlySet<number>;
-  hiddenColumns: ReadonlySet<number>;
+  hiddenRows: Pick<ReadonlySet<number>, "has">;
+  hiddenColumns: Pick<ReadonlySet<number>, "has">;
   merges: readonly Range[];
   spans: ReadonlyMap<number, readonly {left: number; right: number}[]>;
 }, tick: () => void) {

@@ -166,7 +166,7 @@ export function subtotalSpecialForm(aggregate: boolean, nodes: Parameters<Specia
     if (area > host.context.limits.cells) throw new SsconvertError('resource-limit','ssconvert calculation range limit exceeded');
     for (const sheet of value.sheets) for (let row = value.firstRow; row <= value.lastRow; row++) {
       host.tick();
-      if (hidden && sheet.rows?.some(metadata => { host.tick(); return metadata.index === row && metadata.hidden; })) continue;
+      if (hidden && sheet.rows?.some(metadata => { host.tick(); return metadata.index <= row && row < metadata.index + (metadata.repetitions ?? 1) && metadata.hidden; })) continue;
       for (let column = value.firstColumn; column <= value.lastColumn; column++) {
         host.tick(); const cell = host.cell(sheet,row,column);
         if (ignoreNested && cell?.formula) {

@@ -708,7 +708,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
   const metrics = (sheet: Sheet) => {
     const axis = (entries: readonly AxisMetadata[] | undefined, fallback: number, scale = 1) => (index: number) => {
       let start = index * fallback, size = fallback;
-      for (const entry of entries ?? []) { tick(); if (entry.index < index) start += (entry.hidden ? 0 : entry.sizePoints ?? fallback) - fallback; if (entry.index === index) size = entry.hidden ? 0 : entry.sizePoints ?? fallback; }
+      for (const entry of entries ?? []) { tick(); if (entry.index < index) start += Math.min(index - entry.index, entry.repetitions ?? 1) * ((entry.hidden ? 0 : entry.sizePoints ?? fallback) - fallback); if (entry.index <= index && index < entry.index + (entry.repetitions ?? 1)) size = entry.hidden ? 0 : entry.sizePoints ?? fallback; }
       return { start: start * scale, size: size * scale };
     };
     return { column: axis(effectiveColumns(sheet), typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48, sheetViewFlag(sheet, "displayFormulas") ? 2 : 1), row: axis(sheet.rows, typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75) };
@@ -792,8 +792,8 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       positions: ReturnType<typeof metrics>;
       objects: { object: SheetObject; rectangle: ReturnType<typeof rectangleFor> }[];
       layout: ReturnType<typeof layoutPrintPages>;
-      hiddenRows: ReadonlySet<number>;
-      hiddenColumns: ReadonlySet<number>;
+      hiddenRows: Pick<ReadonlySet<number>, "has">;
+      hiddenColumns: Pick<ReadonlySet<number>, "has">;
       cells: readonly Sheet["cells"][number][];
       mergedCells: ReadonlyMap<Sheet["cells"][number], Range>;
       blankCells: ReturnType<typeof createPrintBlankStyles>;
@@ -841,9 +841,12 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       if (settings.paper === undefined && print.paper !== undefined && storedPaper === undefined) unsupported("persisted paper size");
       const positions = metrics(sheet), paper = settings.paper ?? storedPaper ?? papers.iso_a4!;
       const objects = sheetObjects(sheet, context).map(object => ({ object, rectangle: rectangleFor(sheet, object) }));
-      const hiddenRows = new Set<number>(), hiddenColumns = new Set<number>();
-      for (const row of sheet.rows ?? []) { tick(); if (row.hidden) hiddenRows.add(row.index); }
-      for (const column of sheet.columns ?? []) { tick(); if (column.hidden) hiddenColumns.add(column.index); }
+      const hiddenRows = { has(index: number) { return sheet.rows?.some(row => {
+        tick(); return row.hidden && row.index <= index && index < row.index + (row.repetitions ?? 1);
+      }) ?? false; } };
+      const hiddenColumns = { has(index: number) { return sheet.columns?.some(column => {
+        tick(); return column.hidden && column.index <= index && index < column.index + (column.repetitions ?? 1);
+      }) ?? false; } };
       // XLSX borders on allocated blank cells contribute printable ink. Do not
       // extend this to whole-axis style regions or Gnumeric VALUE_EMPTY cells.
       const hasPrintContent = (cell: Sheet["cells"][number]) => cell.value.kind !== "blank" ||

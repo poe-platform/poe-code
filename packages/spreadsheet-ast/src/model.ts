@@ -372,6 +372,9 @@ export function createCellValidator(limits: WorkbookLimits, onWork?: (amount: nu
 export function validateAxis(record: AxisMetadata, maximum: number, admitIndex?: () => void): void {
   checkRecord(record, [], ["style"]);
   index(record.index, maximum);
+  const repetitions = record.repetitions === undefined ? 1 : record.repetitions;
+  if (!Number.isSafeInteger(repetitions) || repetitions < 1 || repetitions > maximum - record.index)
+    invalid("Invalid axis repetitions");
   admitIndex?.();
   optionalType(record.sizePoints, "number", "Invalid axis size");
   if (record.sizePoints !== undefined && record.sizePoints < 0) invalid("Invalid axis size");
@@ -449,12 +452,12 @@ export function snapshotWorkbook(book: Workbook, limits: WorkbookLimits, onWork?
       [sheet.rows ?? [], size.rows],
       [sheet.columns ?? [], size.columns]
     ] as const) {
-      const indices = new Set<number>();
-      for (const record of records) {
-        validateAxis(record, maximum, () => {
-          if (indices.has(record.index)) invalid("Duplicate axis metadata");
-          indices.add(record.index);
-        });
+      for (const record of records) validateAxis(record, maximum);
+      let end = 0;
+      for (const record of [...records].sort((a, b) => a.index - b.index)) {
+        tick();
+        if (record.index < end) invalid("Duplicate axis metadata");
+        end = record.index + (record.repetitions ?? 1);
       }
     }
     const merges = sheet.merges ?? [];

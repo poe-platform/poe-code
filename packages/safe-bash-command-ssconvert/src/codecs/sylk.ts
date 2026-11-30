@@ -1,3 +1,4 @@
+import { expandAxes } from "@poe-code/spreadsheet-ast";
 // Released Gnumeric 1.12.61 plugins/sylk (GPL-2.0-or-later).
 import { SsconvertError, type CapabilityContext } from "../contracts.js";
 import type { AxisMetadata, Cell, CellValue, FormulaGroup, ImportedValue, NamedExpression, Workbook } from "../workbook.js";
@@ -317,8 +318,8 @@ export async function writeSylk(book: Workbook, _options: readonly string[], con
     out.tick(); const cell = doc.cells.get(`${row}:${column}`), style = sylkOutputStyle(doc.styleAt(row, column, cell), cell);
     out.put(styleLine(style) + (row !== currentRow ? `;Y${row + 1}` : "") + `;X${column + 1}\r\n`); currentRow = row;
   }
-  for (const axis of sheet.columns ?? []) if (axis.index >= r.startColumn && axis.index <= r.endColumn && axis.sizePoints !== undefined && axis.sizePoints !== 48) out.put(`F;W${axis.index + 1} ${axis.index + 1} ${Math.floor(axis.sizePoints / 7.45 + 0.5)}\r\n`);
-  for (const axis of sheet.rows ?? []) if (axis.index >= r.startRow && axis.index <= r.endRow && axis.sizePoints !== undefined && axis.sizePoints !== 12.75) out.put(`F;M${Math.floor(axis.sizePoints * 20 + 0.5)};R${axis.index + 1}\r\n`);
+  for (const axis of expandAxes(sheet.columns ?? [], r.startColumn, r.endColumn + 1)) if (axis.sizePoints !== undefined && axis.sizePoints !== 48) out.put(`F;W${axis.index + 1} ${axis.index + 1} ${Math.floor(axis.sizePoints / 7.45 + 0.5)}\r\n`);
+  for (const axis of expandAxes(sheet.rows ?? [], r.startRow, r.endRow + 1)) if (axis.sizePoints !== undefined && axis.sizePoints !== 12.75) out.put(`F;M${Math.floor(axis.sizePoints * 20 + 0.5)};R${axis.index + 1}\r\n`);
   out.put(`B;Y${r.endRow + 1};X${r.endColumn + 1};D0 0 ${r.endRow} ${r.endColumn}\r\n`);
   const iteration = book.iteration ?? { enabled: true, maximum: 100, tolerance: 0.001 };
   out.put(`O;${iteration.enabled ? "A" : "G"}${iteration.maximum} ${iteration.tolerance.toFixed(6)}${sheet.view?.referenceMode === "R1C1" ? "" : ";L"}${book.calculationMode === "manual" ? ";M" : ""};V${book.dateSystem === "1904" ? 4 : 0}${sheet.view?.hideZero ? ";Z" : ""}\r\n`);

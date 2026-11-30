@@ -30,14 +30,14 @@ function sheetMetrics(sheet: Sheet, context: CapabilityContext): ObjectMetrics {
   const maximum = context.limits.workbookWork ?? context.limits.inputBytes + context.limits.cells * 32;
   const axis = (entries: readonly AxisMetadata[] | undefined, fallback: number) => {
     const sorted = [...(entries ?? [])].sort((a, b) => a.index - b.index);
-    const indices: number[] = [], adjustments: number[] = [], sizes = new Map<number, number>();
+    const indices: number[] = [], adjustments: number[] = [];
     let adjustment = 0;
     for (const entry of sorted) {
       context.signal.throwIfAborted();
       if (++work > maximum) throw new SsconvertError("resource-limit", "ssconvert image metrics work limit exceeded");
       const size = entry.sizePoints ?? fallback;
       // Anchor fractions use nominal size even when traversal hides the cell.
-      sizes.set(entry.index, size); adjustment += (entry.hidden ? 0 : size) - fallback;
+      adjustment += (entry.repetitions ?? 1) * ((entry.hidden ? 0 : size) - fallback);
       indices.push(entry.index); adjustments.push(adjustment);
     }
     return (index: number) => {
@@ -48,7 +48,12 @@ function sheetMetrics(sheet: Sheet, context: CapabilityContext): ObjectMetrics {
         const middle = Math.floor((left + right) / 2);
         if (indices[middle]! < index) left = middle + 1; else right = middle;
       }
-      return { start: index * fallback + (left ? adjustments[left - 1]! : 0), size: sizes.get(index) ?? fallback };
+      const previous = sorted[left - 1];
+      const remaining = previous ? Math.max(0, previous.index + (previous.repetitions ?? 1) - index) : 0;
+      const delta = previous ? (previous.hidden ? 0 : previous.sizePoints ?? fallback) - fallback : 0;
+      const current = sorted[left]?.index === index ? sorted[left] : remaining ? previous : undefined;
+      return { start: index * fallback + (left ? adjustments[left - 1]! : 0) - remaining * delta,
+        size: current?.sizePoints ?? fallback };
     };
   };
   const columnDefault = sheet.view?.defaultColumnWidth, rowDefault = sheet.view?.defaultRowHeight;

@@ -44,12 +44,12 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       throw new Error("Unsupported Calc chart data range");
     const start = { row: first.row.value, column: first.column.value }, end = { row: last.row.value, column: last.column.value };
     const cells = new Map(source.cells.map(cell => [`${cell.row}:${cell.column}`, cell]));
-    const hiddenRows = new Set(source.rows?.filter(row => row.hidden).map(row => row.index));
-    const hiddenColumns = new Set(source.columns?.filter(column => column.hidden).map(column => column.index));
+    const hiddenRows = source.rows?.filter(row => row.hidden) ?? [];
+    const hiddenColumns = source.columns?.filter(column => column.hidden) ?? [];
     const result: (Sheet["cells"][number] | undefined)[] = [];
     for (let row = start.row; row <= end.row; row++) for (let column = start.column; column <= end.column; column++) {
       tick();
-      if (!includeHidden && (hiddenRows.has(row) || hiddenColumns.has(column))) continue;
+      if (!includeHidden && (hiddenRows.some(axis => { tick(); return axis.index <= row && row < axis.index + (axis.repetitions ?? 1); }) || hiddenColumns.some(axis => { tick(); return axis.index <= column && column < axis.index + (axis.repetitions ?? 1); }))) continue;
       result.push(cells.get(`${row}:${column}`));
     }
     return result;
@@ -67,7 +67,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
   const axis = (kind: "row" | "column", index: number) => {
     const fallback = Number(sheet.view?.[kind === "row" ? "defaultRowHeight" : "defaultColumnWidth"] ?? (kind === "row" ? 12.75 : 48));
     let result = index * fallback;
-    for (const entry of (kind === "row" ? sheet.rows : sheet.columns) ?? []) { tick(); if (entry.index < index) result += (entry.hidden ? 0 : entry.sizePoints ?? fallback) - fallback; }
+    for (const entry of (kind === "row" ? sheet.rows : sheet.columns) ?? []) { tick(); if (entry.index < index) result += Math.min(index - entry.index, entry.repetitions ?? 1) * ((entry.hidden ? 0 : entry.sizePoints ?? fallback) - fallback); }
     return result;
   };
   const charts: { xml: ImportedValue; x: number; y: number; width: number; height: number; odf: boolean; document: ImportedValue; definitions?: ImportedValue | undefined }[] = [];

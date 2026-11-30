@@ -1,3 +1,4 @@
+import { expandAxes } from "@poe-code/spreadsheet-ast";
 import { ownWorkbookSource } from "@poe-code/spreadsheet-engine/workbook/source";
 import { parseXmlSteps, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createGnumericCellStorage, type GnumericChildren, type GnumericNode } from "./gnumeric-cell-storage.js";
@@ -817,7 +818,7 @@ export function writeClipboardGnumeric(book: Workbook, sheet: Sheet, range: impo
     const declared = sheet.view?.[kind === "Cols" ? "defaultColumnWidth" : "defaultRowHeight"];
     const points = declared === undefined ? defaultSize : declared;
     body += writer.element(`gnm:${kind}`, { DefaultSizePts: axisSizeXml(points) }, "",
-      entries?.filter(axis => { context.signal.throwIfAborted(); return axis.index >= start && axis.index <= end; }).map(axis => writer.element(`gnm:${info}`, {
+      [...expandAxes(entries ?? [], start, end + 1)].map(axis => writer.element(`gnm:${info}`, {
         No: axis.index, Unit: axisSizeXml(axis.sizePoints ?? points),
         ...Object.fromEntries((Array.isArray(object(axis.style?.gnumeric)?.attributes) ? object(axis.style?.gnumeric)?.attributes as readonly ImportedValue[] : []).flatMap(raw => {
           const attr = object(raw); return attr?.name === "HardSize" && typeof attr.value === "string" ? [["HardSize", attr.value]] : [];
@@ -977,7 +978,7 @@ async function* gnumericChunks(book: Workbook, context: CapabilityContext, sourc
                   const attr = object(a); return attr && typeof attr.name === "string" && typeof attr.value === "string" && attr.name === "HardSize" ? [[attr.name, attr.value]] : [];
                 }));
                 yield writer.element(`gnm:${info}`, {
-                  ...attrs, No: axis.index, Unit: axis.sizePoints === undefined ? axisAttrs.DefaultSizePts ?? (kind === "Cols" ? 48 : 12.75) : axisSizeXml(axis.sizePoints),
+                  ...attrs, No: axis.index, ...(axis.repetitions === undefined ? {} : { Count: axis.repetitions }), Unit: axis.sizePoints === undefined ? axisAttrs.DefaultSizePts ?? (kind === "Cols" ? 48 : 12.75) : axisSizeXml(axis.sizePoints),
                   ...(axis.hidden ? { Hidden: 1 } : {}), ...(axis.collapsed ? { Collapsed: 1 } : {}), ...(axis.outlineLevel ? { OutlineLevel: axis.outlineLevel } : {})
                 }, "", "", 4);
               }

@@ -71,7 +71,7 @@ export function createAxisStorage(storage: WorkingStorage | undefined, signal: A
         add(axis: AxisMetadata) {
           check();
           const key = coordinate(axis.index), text = encode(axis);
-          const index = axis.index, level = axis.outlineLevel ?? 0;
+          const index = axis.index + (axis.repetitions ?? 1) - 1, level = axis.outlineLevel ?? 0;
           return serial(async () => {
             if (table ? await table.get(key) !== undefined : memory!.has(key))
               throw new SsconvertError('invalid-request', 'Duplicate stored axis coordinate');

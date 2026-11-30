@@ -54,16 +54,29 @@ export function axisPaginator(request: AxisPrintRequest, tick: (amount?: number)
     if (request.repeat.end < request.repeat.start)
       throw new SsconvertError("invalid-request", "Reversed ssconvert print titles");
   }
-  const sizes = new Map<number, number>();
-  const hidden = new Set<number>();
-  for (const item of request.items ?? []) {
+  const items = [...request.items ?? []].sort((a, b) => a.index - b.index);
+  let end = 0;
+  for (const item of items) {
     tick(); index(item.index);
-    const points = item.sizePoints ?? request.defaultSizePoints;
-    if (!Number.isFinite(points) || points < 0 || sizes.has(item.index))
+    const points = item.sizePoints ?? request.defaultSizePoints, repetitions = item.repetitions ?? 1;
+    if (!Number.isFinite(points) || points < 0 || item.index < end ||
+        !Number.isSafeInteger(repetitions) || repetitions < 1 || !Number.isSafeInteger(item.index + repetitions))
       throw new SsconvertError("invalid-request", "Invalid ssconvert print axis metadata");
-    sizes.set(item.index, item.hidden ? 0 : points);
-    if (item.hidden) hidden.add(item.index);
+    end = item.index + repetitions;
   }
+  function axisAt(index: number) {
+    let left = 0, right = items.length;
+    while (left < right) {
+      tick(); const middle = Math.floor((left + right) / 2);
+      if (items[middle]!.index <= index) left = middle + 1; else right = middle;
+    }
+    const item = items[left - 1];
+    return item && index < item.index + (item.repetitions ?? 1) ? item : undefined;
+  }
+  const sizeAt = (index: number) => {
+    const item = axisAt(index);
+    return item?.hidden ? 0 : item?.sizePoints ?? request.defaultSizePoints;
+  };
   const breaks = new Set<number>();
   for (const entry of request.breaks ?? []) {
     tick(); index(entry.position);
@@ -73,7 +86,7 @@ export function axisPaginator(request: AxisPrintRequest, tick: (amount?: number)
   }
   function distance(start: number, end: number) {
     let points = 0;
-    for (let i = start; i <= end; i++) { tick(); points += sizes.get(i) ?? request.defaultSizePoints; }
+    for (let i = start; i <= end; i++) { tick(); points += sizeAt(i); }
     points *= distanceScale;
     if (!Number.isFinite(points)) throw new SsconvertError("invalid-request", "Invalid ssconvert print axis extent");
     return points;
@@ -92,10 +105,10 @@ export function axisPaginator(request: AxisPrintRequest, tick: (amount?: number)
       for (let i = start; i <= request.end; i++) {
         tick();
         if (i > start && breaks.has(i)) break;
-        const size = sizes.get(i) ?? request.defaultSizePoints;
-        if (!hidden.has(i) && 1 + sizePoints + size > usable - repeatPoints && i > start) break;
+        const size = sizeAt(i);
+        if (!axisAt(i)?.hidden && 1 + sizePoints + size > usable - repeatPoints && i > start) break;
         sizePoints += size; end = i;
-        if (!hidden.has(i) && 1 + sizePoints > usable - repeatPoints) break;
+        if (!axisAt(i)?.hidden && 1 + sizePoints > usable - repeatPoints) break;
       }
       pages.push({ start, end, repeatStart, repeatCount, sizePoints, repeatPoints });
       start = end + 1;

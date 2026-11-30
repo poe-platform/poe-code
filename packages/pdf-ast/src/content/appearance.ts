@@ -792,7 +792,6 @@ function* markupAppearance(annot: PdfCosDict, subtype: string, onAllocation?: (b
       if (style?.kind === "name" && style.decoded === "U")
         path([{kind:"move",x,y},{kind:"line",x:right,y}],"S");
       else path([{kind:"rect",x,y,width:right-x,height:top-y}],"S");
-      bounds=bounds.map((v,i)=>v+(i<2 ? -width/2 : width/2));
     } else if (subtype === "Line") {
       const points = yield* numbers(dictGet(annot, "L"));
       if (!points || points.length !== 4) throw new PdfError("E_PARSE", "Invalid PDF markup line");
@@ -837,6 +836,8 @@ function* markupAppearance(annot: PdfCosDict, subtype: string, onAllocation?: (b
       }
     }
   }
-  ops.unshift({kind:"path-op",segments:[{kind:"rect",x:bounds[0]!,y:bounds[1]!,width:bounds[2]!-bounds[0]!,height:bounds[3]!-bounds[1]!}],paint:"n",clip:"W"});
+  // Generated Link borders have no appearance BBox. Let the page clip apply:
+  // a tight synthetic clip cuts off device-pixel stroke adjustment at small scales.
+  if (subtype !== "Link") ops.unshift({kind:"path-op",segments:[{kind:"rect",x:bounds[0]!,y:bounds[1]!,width:bounds[2]!-bounds[0]!,height:bounds[3]!-bounds[1]!}],paint:"n",clip:"W"});
   return {kind:"graphics-group",ops};
 }

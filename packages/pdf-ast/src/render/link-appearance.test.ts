@@ -26,6 +26,21 @@ it("paints Link borders at their rectangle with the specified color and width", 
   expect(extractPageAnnotations(thin.doc.cos, thin.page.pageDict)[0]?.uri).toBe("https://example.test");
 });
 
+it.each([350, 700, 913])("preserves all Link border edges at output size %s", size => {
+  for (const rotation of [0, 90, 180, 270]) {
+    const doc = PdfDocument.create(), page = doc.addPage([612, 792]);
+    const reference = PdfDocument.create().addPage([612, 792]);
+    for (const target of [page, reference]) dictSet(target.pageDict, "Rotate", cosNumber(rotation));
+    dictSet(page.pageDict, "Annots", cosArray([doc.cos.allocateObject(cosDict({
+      Subtype: cosName("Link"), Rect: numbers([72, 501.832, 374.4, 520.696]),
+      Border: numbers([0, 0, 0.4]), C: numbers([0.8, 0.6, 0.6])
+    }))]));
+    reference.setRawContentStream("0.8 0.6 0.6 RG 0.4 w 72 501.832 302.4 18.864 re S");
+    const options = { scale: size / 792 };
+    expect(Buffer.from(page.renderToBitmap(options).data).equals(Buffer.from(reference.renderToBitmap(options).data)), `rotation ${rotation}`).toBe(true);
+  }
+});
+
 it.each([
   { width: 0 }, { flags: 2 }, { flags: 32 }, { color: [] }, { hideAnnotations: true }
 ])("omits invisible Link borders: %j", ({ width, flags, color, hideAnnotations }) => {

@@ -1,7 +1,6 @@
 use crate::shell::builtins::BuiltinOutcome;
 
 fn valid_size(mode: &str) -> bool {
-    let mode = mode.trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
     let signed = mode.starts_with('+');
     let mode = mode.strip_prefix('+').unwrap_or(mode);
     let end = mode.bytes().take_while(u8::is_ascii_digit).count();
@@ -100,7 +99,8 @@ pub(super) fn command(args: &[String]) -> Result<&[String], BuiltinOutcome> {
         let Some(mode) = mode else {
             return Err(fail(format!("option '{arg}' requires an argument")));
         };
-        if mode == "L" && stream == b'i' {
+        let mode = mode.trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
+        if mode.starts_with('L') && stream == b'i' {
             return Err(fail("line buffering stdin is meaningless".into()));
         }
         if mode != "L" && !valid_size(mode) {

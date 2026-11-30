@@ -16,7 +16,6 @@ export interface StdbufCommandsOptions {
 
 function validSize(mode: string): boolean {
   let end = 0;
-  while (end < mode.length && " \t\n\r\v\f".includes(mode[end]!)) end++;
   const signed = mode[end] === "+";
   if (signed) end++;
   const start = end;
@@ -86,7 +85,10 @@ export function createStdbufCommand(options: StdbufCommandsOptions = {}): Comman
           mode = arg.length === 2 ? args[++offset] : arg.slice(2);
         }
         if (mode === undefined) return fail(`option '${arg}' requires an argument`);
-        if (mode === "L" && stream === "i") return fail("line buffering stdin is meaningless");
+        let start = 0;
+        while (start < mode.length && " \t\n\r\v\f".includes(mode[start]!)) start++;
+        mode = mode.slice(start);
+        if (mode.startsWith("L") && stream === "i") return fail("line buffering stdin is meaningless");
         if (mode !== "L" && !validSize(mode)) return fail(`invalid mode '${mode}'`);
         hasMode = true;
         offset++;

@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {RustWasmBash} from "./index.js";
+import cases from "../../safe-bash-command-stdbuf/src/mode-whitespace-cases.json" with {type: "json"};
+
+for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} stdbuf mode whitespace matches native`, async () => {
+  let shell;
+  if (runtime === "Rust") shell = new RustWasmBash({forceNative: true});
+  else {
+    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+  }
+  try {
+    for (const item of cases) {
+      const long = item.stream === "i" ? "input" : item.stream === "o" ? "output" : "error";
+      for (const args of [[`-${item.stream}`, item.value], [`--${long}=${item.value}`]]) {
+        const script = "stdbuf " + args.map(arg => `'${arg}'`).join(" ") + " printf child";
+        const result = await shell.exec(script);
+        assert.deepEqual([result.exitCode, result.stdout], [item.exitCode, item.stdout], script);
+        assert.equal(result.stderr.includes("line buffering stdin is meaningless"), item.lineBufferError, script);
+        if (item.exitCode === 0) assert.equal(result.stderr, "", script);
+      }
+    }
+    if (runtime === "Rust") assert.equal(shell._companion, null);
+  } finally {await shell.dispose();}
+});

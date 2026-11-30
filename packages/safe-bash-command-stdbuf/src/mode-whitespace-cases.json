@@ -1,0 +1,443 @@
+[
+  {
+    "value": "L",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": true
+  },
+  {
+    "value": "L",
+    "stream": "o",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": "L",
+    "stream": "e",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": " L",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": true
+  },
+  {
+    "value": " L",
+    "stream": "o",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": " L",
+    "stream": "e",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": "\tL",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": true
+  },
+  {
+    "value": "\tL",
+    "stream": "o",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": "\tL",
+    "stream": "e",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": "\nL",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": true
+  },
+  {
+    "value": "\nL",
+    "stream": "o",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": "\nL",
+    "stream": "e",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": "\rL",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": true
+  },
+  {
+    "value": "\rL",
+    "stream": "o",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": "\rL",
+    "stream": "e",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": "\u000bL",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": true
+  },
+  {
+    "value": "\u000bL",
+    "stream": "o",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": "\u000bL",
+    "stream": "e",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": "\fL",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": true
+  },
+  {
+    "value": "\fL",
+    "stream": "o",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": "\fL",
+    "stream": "e",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": " \t\r\nL",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": true
+  },
+  {
+    "value": " \t\r\nL",
+    "stream": "o",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": " \t\r\nL",
+    "stream": "e",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": "L ",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": true
+  },
+  {
+    "value": "L ",
+    "stream": "o",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "L ",
+    "stream": "e",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "Lx",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": true
+  },
+  {
+    "value": "Lx",
+    "stream": "o",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "Lx",
+    "stream": "e",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": " Lx",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": true
+  },
+  {
+    "value": " Lx",
+    "stream": "o",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": " Lx",
+    "stream": "e",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "\u00a0L",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "\u00a0L",
+    "stream": "o",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "\u00a0L",
+    "stream": "e",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "\u0085L",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "\u0085L",
+    "stream": "o",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "\u0085L",
+    "stream": "e",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "\u2003L",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "\u2003L",
+    "stream": "o",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "\u2003L",
+    "stream": "e",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "\ufeffL",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "\ufeffL",
+    "stream": "o",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "\ufeffL",
+    "stream": "e",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "+L",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "+L",
+    "stream": "o",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "+L",
+    "stream": "e",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "0L",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "0L",
+    "stream": "o",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "0L",
+    "stream": "e",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": " 0",
+    "stream": "i",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": " 0",
+    "stream": "o",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": " 0",
+    "stream": "e",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": " +1K",
+    "stream": "i",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": " +1K",
+    "stream": "o",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": " +1K",
+    "stream": "e",
+    "exitCode": 0,
+    "stdout": "child",
+    "lineBufferError": false
+  },
+  {
+    "value": " \t",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": " \t",
+    "stream": "o",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": " \t",
+    "stream": "e",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "",
+    "stream": "i",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "",
+    "stream": "o",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  },
+  {
+    "value": "",
+    "stream": "e",
+    "exitCode": 125,
+    "stdout": "",
+    "lineBufferError": false
+  }
+]

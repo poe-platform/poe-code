@@ -4,6 +4,7 @@ import "./sqlite-unhex.wasm.test.mjs";
 import "./sqlite-unhex-nul.wasm.test.mjs";
 import "./sqlite-char.wasm.test.mjs";
 import "./yq-match-arguments.wasm.test.mjs";
+import "./stdbuf-mode-whitespace.wasm.test.mjs";
 import "./base-wrap.wasm.test.mjs";
 import "./col-line-whitespace.wasm.test.mjs";
 import "./sqlite-char-coercion.wasm.test.mjs";

@@ -1,9 +1,25 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, getCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createStdbufCommand, type StdbufCommandsOptions } from "./index.js";
 import { shellValueFromBytes } from "safe-bash-contracts/value";
+
+// GNU coreutils 9.11 with LC_ALL=C.
+const whitespaceCases: { value: string; stream: string; exitCode: number; lineBufferError: boolean }[] =
+  JSON.parse(readFileSync(new URL("./mode-whitespace-cases.json", import.meta.url), "utf8"));
+
+for (const item of whitespaceCases) test(`native ${item.stream} mode whitespace ${JSON.stringify(item.value)}`, async () => {
+  const long = item.stream === "i" ? "input" : item.stream === "o" ? "output" : "error";
+  for (const options of [[`-${item.stream}`, item.value], [`-${item.stream}${item.value}`], [`--${long}=${item.value}`]]) {
+    if (item.value === "" && options.length === 1 && !options[0]!.startsWith("--")) continue;
+    const result = await fixture([...options, "echo", "child"]).run();
+    assert.equal(result.exitCode, item.exitCode, result.stderr);
+    assert.equal(result.invoked, item.exitCode === 0);
+    assert.equal(result.stderr.includes("line buffering stdin is meaningless"), item.lineBufferError);
+  }
+});
 
 function fixture(args: readonly string[], overrides: Partial<CommandContext> = {}) {
   let stdout = "";

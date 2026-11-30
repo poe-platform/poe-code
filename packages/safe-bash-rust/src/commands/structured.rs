@@ -33177,9 +33177,10 @@ fn eval_sql_row_value(
             let cp = eval_sql_row_expr(a, cols, metadata, row, tables)?
                 .trim()
                 .parse::<f64>()
-                .unwrap_or(0.0)
-                .max(0.0) as u32;
-            if let Some(ch) = char::from_u32(cp) {
+                .unwrap_or(0.0) as i64;
+            if !(0..=0x10ffff).contains(&cp) {
+                out_s.push(char::REPLACEMENT_CHARACTER);
+            } else if let Some(ch) = char::from_u32(cp as u32) {
                 out_s.push(ch);
             }
         }

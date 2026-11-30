@@ -1,0 +1,117 @@
+[
+  {
+    "name": "negative integer",
+    "input": "SELECT hex(char(-1));\nSELECT hex(char(65,-1,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(-1);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "EFBFBD\n41EFBFBD42\nEFBFBD\n41EFBFBD42\n"
+  },
+  {
+    "name": "above Unicode maximum",
+    "input": "SELECT hex(char(1114112));\nSELECT hex(char(65,1114112,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(1114112);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "EFBFBD\n41EFBFBD42\nEFBFBD\n41EFBFBD42\n"
+  },
+  {
+    "name": "negative real",
+    "input": "SELECT hex(char(-1.9));\nSELECT hex(char(65,-1.9,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(-1.9);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "EFBFBD\n41EFBFBD42\nEFBFBD\n41EFBFBD42\n"
+  },
+  {
+    "name": "above maximum real",
+    "input": "SELECT hex(char(1114112.9));\nSELECT hex(char(65,1114112.9,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(1114112.9);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "EFBFBD\n41EFBFBD42\nEFBFBD\n41EFBFBD42\n"
+  },
+  {
+    "name": "minimum signed integer",
+    "input": "SELECT hex(char(-9223372036854775808));\nSELECT hex(char(65,-9223372036854775808,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(-9223372036854775808);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "EFBFBD\n41EFBFBD42\nEFBFBD\n41EFBFBD42\n"
+  },
+  {
+    "name": "maximum signed integer",
+    "input": "SELECT hex(char(9223372036854775807));\nSELECT hex(char(65,9223372036854775807,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(9223372036854775807);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "EFBFBD\n41EFBFBD42\nEFBFBD\n41EFBFBD42\n"
+  },
+  {
+    "name": "above unsigned integer",
+    "input": "SELECT hex(char(4294967361));\nSELECT hex(char(65,4294967361,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(4294967361);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "EFBFBD\n41EFBFBD42\nEFBFBD\n41EFBFBD42\n"
+  },
+  {
+    "name": "negative large real",
+    "input": "SELECT hex(char(-1e100));\nSELECT hex(char(65,-1e100,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(-1e100);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "EFBFBD\n41EFBFBD42\nEFBFBD\n41EFBFBD42\n"
+  },
+  {
+    "name": "positive large real",
+    "input": "SELECT hex(char(1e100));\nSELECT hex(char(65,1e100,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(1e100);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "EFBFBD\n41EFBFBD42\nEFBFBD\n41EFBFBD42\n"
+  },
+  {
+    "name": "NUL",
+    "input": "SELECT hex(char(0));\nSELECT hex(char(65,0,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(0);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "00\n410042\n00\n410042\n"
+  },
+  {
+    "name": "negative fraction truncates to zero",
+    "input": "SELECT hex(char(-0.5));\nSELECT hex(char(65,-0.5,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(-0.5);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "00\n410042\n00\n410042\n"
+  },
+  {
+    "name": "positive fraction truncates to zero",
+    "input": "SELECT hex(char(0.5));\nSELECT hex(char(65,0.5,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(0.5);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "00\n410042\n00\n410042\n"
+  },
+  {
+    "name": "NULL coerces to zero",
+    "input": "SELECT hex(char(NULL));\nSELECT hex(char(65,NULL,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(NULL);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "00\n410042\n00\n410042\n"
+  },
+  {
+    "name": "nonnumeric text coerces to zero",
+    "input": "SELECT hex(char('abc'));\nSELECT hex(char(65,'abc',66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES('abc');\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "00\n410042\n00\n410042\n"
+  },
+  {
+    "name": "empty text coerces to zero",
+    "input": "SELECT hex(char(''));\nSELECT hex(char(65,'',66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES('');\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "00\n410042\n00\n410042\n"
+  },
+  {
+    "name": "ASCII integer",
+    "input": "SELECT hex(char(65));\nSELECT hex(char(65,65,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(65);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "41\n414142\n41\n414142\n"
+  },
+  {
+    "name": "ASCII real truncates",
+    "input": "SELECT hex(char(65.9));\nSELECT hex(char(65,65.9,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(65.9);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "41\n414142\n41\n414142\n"
+  },
+  {
+    "name": "numeric text",
+    "input": "SELECT hex(char('65.9'));\nSELECT hex(char(65,'65.9',66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES('65.9');\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "41\n414142\n41\n414142\n"
+  },
+  {
+    "name": "negative numeric text",
+    "input": "SELECT hex(char('-1'));\nSELECT hex(char(65,'-1',66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES('-1');\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "EFBFBD\n41EFBFBD42\nEFBFBD\n41EFBFBD42\n"
+  },
+  {
+    "name": "outside numeric text",
+    "input": "SELECT hex(char('1114112'));\nSELECT hex(char(65,'1114112',66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES('1114112');\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "EFBFBD\n41EFBFBD42\nEFBFBD\n41EFBFBD42\n"
+  },
+  {
+    "name": "supplementary character",
+    "input": "SELECT hex(char(128512));\nSELECT hex(char(65,128512,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(128512);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "F09F9880\n41F09F988042\nF09F9880\n41F09F988042\n"
+  },
+  {
+    "name": "maximum code point",
+    "input": "SELECT hex(char(1114111));\nSELECT hex(char(65,1114111,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(1114111);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "F48FBFBF\n41F48FBFBF42\nF48FBFBF\n41F48FBFBF42\n"
+  },
+  {
+    "name": "maximum fractional code point",
+    "input": "SELECT hex(char(1114111.9));\nSELECT hex(char(65,1114111.9,66));\nCREATE TABLE operands(value);\nINSERT INTO operands VALUES(1114111.9);\nSELECT hex(char(value)) FROM operands;\nSELECT hex(char(65,value,66)) FROM operands;\n",
+    "stdout": "F48FBFBF\n41F48FBFBF42\nF48FBFBF\n41F48FBFBF42\n"
+  }
+]

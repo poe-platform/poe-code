@@ -1,0 +1,662 @@
+[
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\nb\": 1\n",
+    "expected": [
+      0,
+      "? \"a\\nb\"\n: 1\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":1}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "outer:\n  \"a\\nb\": 1\n",
+    "expected": [
+      0,
+      "outer:\n  ? \"a\\nb\"\n  : 1\n",
+      ""
+    ],
+    "json": "{\"outer\":{\"a\\nb\":1}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "- \"a\\nb\": 1\n",
+    "expected": [
+      0,
+      "- ? \"a\\nb\"\n  : 1\n",
+      ""
+    ],
+    "json": "[{\"a\\nb\":1}]\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\nb\":\n  child: 1\n  next: 2\n",
+    "expected": [
+      0,
+      "? \"a\\nb\"\n: child: 1\n  next: 2\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":{\"child\":1,\"next\":2}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\nb\":\n  - 1\n  - 2\n",
+    "expected": [
+      0,
+      "? \"a\\nb\"\n: - 1\n  - 2\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "{\"a\\nb\": [1, 2]}\n",
+    "expected": [
+      0,
+      "{? \"a\\nb\" : [1, 2]}\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\rb\": 1\n",
+    "expected": [
+      0,
+      "? \"a\\rb\"\n: 1\n",
+      ""
+    ],
+    "json": "{\"a\\rb\":1}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "outer:\n  \"a\\rb\": 1\n",
+    "expected": [
+      0,
+      "outer:\n  ? \"a\\rb\"\n  : 1\n",
+      ""
+    ],
+    "json": "{\"outer\":{\"a\\rb\":1}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "- \"a\\rb\": 1\n",
+    "expected": [
+      0,
+      "- ? \"a\\rb\"\n  : 1\n",
+      ""
+    ],
+    "json": "[{\"a\\rb\":1}]\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\rb\":\n  child: 1\n  next: 2\n",
+    "expected": [
+      0,
+      "? \"a\\rb\"\n: child: 1\n  next: 2\n",
+      ""
+    ],
+    "json": "{\"a\\rb\":{\"child\":1,\"next\":2}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\rb\":\n  - 1\n  - 2\n",
+    "expected": [
+      0,
+      "? \"a\\rb\"\n: - 1\n  - 2\n",
+      ""
+    ],
+    "json": "{\"a\\rb\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "{\"a\\rb\": [1, 2]}\n",
+    "expected": [
+      0,
+      "{? \"a\\rb\" : [1, 2]}\n",
+      ""
+    ],
+    "json": "{\"a\\rb\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\Nb\": 1\n",
+    "expected": [
+      0,
+      "? \"a\\Nb\"\n: 1\n",
+      ""
+    ],
+    "json": "{\"a\u0085b\":1}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "outer:\n  \"a\\Nb\": 1\n",
+    "expected": [
+      0,
+      "outer:\n  ? \"a\\Nb\"\n  : 1\n",
+      ""
+    ],
+    "json": "{\"outer\":{\"a\u0085b\":1}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "- \"a\\Nb\": 1\n",
+    "expected": [
+      0,
+      "- ? \"a\\Nb\"\n  : 1\n",
+      ""
+    ],
+    "json": "[{\"a\u0085b\":1}]\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\Nb\":\n  child: 1\n  next: 2\n",
+    "expected": [
+      0,
+      "? \"a\\Nb\"\n: child: 1\n  next: 2\n",
+      ""
+    ],
+    "json": "{\"a\u0085b\":{\"child\":1,\"next\":2}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\Nb\":\n  - 1\n  - 2\n",
+    "expected": [
+      0,
+      "? \"a\\Nb\"\n: - 1\n  - 2\n",
+      ""
+    ],
+    "json": "{\"a\u0085b\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "{\"a\\Nb\": [1, 2]}\n",
+    "expected": [
+      0,
+      "{? \"a\\Nb\" : [1, 2]}\n",
+      ""
+    ],
+    "json": "{\"a\u0085b\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\Lb\": 1\n",
+    "expected": [
+      0,
+      "? \"a\\Lb\"\n: 1\n",
+      ""
+    ],
+    "json": "{\"a\\u2028b\":1}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "outer:\n  \"a\\Lb\": 1\n",
+    "expected": [
+      0,
+      "outer:\n  ? \"a\\Lb\"\n  : 1\n",
+      ""
+    ],
+    "json": "{\"outer\":{\"a\\u2028b\":1}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "- \"a\\Lb\": 1\n",
+    "expected": [
+      0,
+      "- ? \"a\\Lb\"\n  : 1\n",
+      ""
+    ],
+    "json": "[{\"a\\u2028b\":1}]\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\Lb\":\n  child: 1\n  next: 2\n",
+    "expected": [
+      0,
+      "? \"a\\Lb\"\n: child: 1\n  next: 2\n",
+      ""
+    ],
+    "json": "{\"a\\u2028b\":{\"child\":1,\"next\":2}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\Lb\":\n  - 1\n  - 2\n",
+    "expected": [
+      0,
+      "? \"a\\Lb\"\n: - 1\n  - 2\n",
+      ""
+    ],
+    "json": "{\"a\\u2028b\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "{\"a\\Lb\": [1, 2]}\n",
+    "expected": [
+      0,
+      "{? \"a\\Lb\" : [1, 2]}\n",
+      ""
+    ],
+    "json": "{\"a\\u2028b\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\Pb\": 1\n",
+    "expected": [
+      0,
+      "? \"a\\Pb\"\n: 1\n",
+      ""
+    ],
+    "json": "{\"a\\u2029b\":1}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "outer:\n  \"a\\Pb\": 1\n",
+    "expected": [
+      0,
+      "outer:\n  ? \"a\\Pb\"\n  : 1\n",
+      ""
+    ],
+    "json": "{\"outer\":{\"a\\u2029b\":1}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "- \"a\\Pb\": 1\n",
+    "expected": [
+      0,
+      "- ? \"a\\Pb\"\n  : 1\n",
+      ""
+    ],
+    "json": "[{\"a\\u2029b\":1}]\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\Pb\":\n  child: 1\n  next: 2\n",
+    "expected": [
+      0,
+      "? \"a\\Pb\"\n: child: 1\n  next: 2\n",
+      ""
+    ],
+    "json": "{\"a\\u2029b\":{\"child\":1,\"next\":2}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\Pb\":\n  - 1\n  - 2\n",
+    "expected": [
+      0,
+      "? \"a\\Pb\"\n: - 1\n  - 2\n",
+      ""
+    ],
+    "json": "{\"a\\u2029b\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "{\"a\\Pb\": [1, 2]}\n",
+    "expected": [
+      0,
+      "{? \"a\\Pb\" : [1, 2]}\n",
+      ""
+    ],
+    "json": "{\"a\\u2029b\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\tb\": 1\n",
+    "expected": [
+      0,
+      "\"a\\tb\": 1\n",
+      ""
+    ],
+    "json": "{\"a\\tb\":1}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "outer:\n  \"a\\tb\": 1\n",
+    "expected": [
+      0,
+      "outer:\n  \"a\\tb\": 1\n",
+      ""
+    ],
+    "json": "{\"outer\":{\"a\\tb\":1}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "- \"a\\tb\": 1\n",
+    "expected": [
+      0,
+      "- \"a\\tb\": 1\n",
+      ""
+    ],
+    "json": "[{\"a\\tb\":1}]\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\tb\":\n  child: 1\n  next: 2\n",
+    "expected": [
+      0,
+      "\"a\\tb\":\n  child: 1\n  next: 2\n",
+      ""
+    ],
+    "json": "{\"a\\tb\":{\"child\":1,\"next\":2}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\tb\":\n  - 1\n  - 2\n",
+    "expected": [
+      0,
+      "\"a\\tb\":\n  - 1\n  - 2\n",
+      ""
+    ],
+    "json": "{\"a\\tb\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "{\"a\\tb\": [1, 2]}\n",
+    "expected": [
+      0,
+      "{\"a\\tb\": [1, 2]}\n",
+      ""
+    ],
+    "json": "{\"a\\tb\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\0b\": 1\n",
+    "expected": [
+      0,
+      "\"a\\0b\": 1\n",
+      ""
+    ],
+    "json": "{\"a\\u0000b\":1}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "outer:\n  \"a\\0b\": 1\n",
+    "expected": [
+      0,
+      "outer:\n  \"a\\0b\": 1\n",
+      ""
+    ],
+    "json": "{\"outer\":{\"a\\u0000b\":1}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "- \"a\\0b\": 1\n",
+    "expected": [
+      0,
+      "- \"a\\0b\": 1\n",
+      ""
+    ],
+    "json": "[{\"a\\u0000b\":1}]\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\0b\":\n  child: 1\n  next: 2\n",
+    "expected": [
+      0,
+      "\"a\\0b\":\n  child: 1\n  next: 2\n",
+      ""
+    ],
+    "json": "{\"a\\u0000b\":{\"child\":1,\"next\":2}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\0b\":\n  - 1\n  - 2\n",
+    "expected": [
+      0,
+      "\"a\\0b\":\n  - 1\n  - 2\n",
+      ""
+    ],
+    "json": "{\"a\\u0000b\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "{\"a\\0b\": [1, 2]}\n",
+    "expected": [
+      0,
+      "{\"a\\0b\": [1, 2]}\n",
+      ""
+    ],
+    "json": "{\"a\\u0000b\":[1,2]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "# heading\n\"a\\nb\": 1 # note\n",
+    "expected": [
+      0,
+      "# heading\n? \"a\\nb\"\n: 1 # note\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":1}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "? 'a\n\n  b'\n: 1\n",
+    "expected": [
+      0,
+      "? 'a\n\n  b'\n: 1\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":1}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "? a\n\n  b\n: 1\n",
+    "expected": [
+      0,
+      "? |-\n  a\n  b\n: 1\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":1}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\nb\": {}\n",
+    "expected": [
+      0,
+      "? \"a\\nb\"\n: {}\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":{}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\nb\": []\n",
+    "expected": [
+      0,
+      "? \"a\\nb\"\n: []\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":[]}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\nb\": |\n  text\n",
+    "expected": [
+      0,
+      "? \"a\\nb\"\n: |\n  text\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":\"text\\n\"}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "- \"a\\nb\":\n    child: 1\n    other: 2\n",
+    "expected": [
+      0,
+      "- ? \"a\\nb\"\n  : child: 1\n    other: 2\n",
+      ""
+    ],
+    "json": "[{\"a\\nb\":{\"child\":1,\"other\":2}}]\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\nb\": null\n",
+    "expected": [
+      0,
+      "? \"a\\nb\"\n: null\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":null}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"a\\nb\":\n",
+    "expected": [
+      0,
+      "? \"a\\nb\"\n:\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":null}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "{\"a\\nb\": null}\n",
+    "expected": [
+      0,
+      "{? \"a\\nb\" : null}\n",
+      ""
+    ],
+    "json": "{\"a\\nb\":null}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "outer:\n  \"a\\nb\":\n    child: 1\n    next: 2\n",
+    "expected": [
+      0,
+      "outer:\n  ? \"a\\nb\"\n  : child: 1\n    next: 2\n",
+      ""
+    ],
+    "json": "{\"outer\":{\"a\\nb\":{\"child\":1,\"next\":2}}}\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "- \"a\\nb\":\n    - 1\n    - 2\n",
+    "expected": [
+      0,
+      "- ? \"a\\nb\"\n  : - 1\n    - 2\n",
+      ""
+    ],
+    "json": "[{\"a\\nb\":[1,2]}]\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "? 'a\n\n\n  b'\n: 1\n",
+    "expected": [
+      0,
+      "? 'a\n\n\n  b'\n: 1\n",
+      ""
+    ],
+    "json": "{\"a\\n\\nb\":1}\n"
+  }
+]

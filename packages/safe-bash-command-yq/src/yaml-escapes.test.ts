@@ -33,7 +33,7 @@ for (const [code, escaped] of escapes) test(`yq YAML escapes U+${code.toString(1
   for (const [input, output] of [
     [scalar, expected],
     [`a: ${scalar}`, `a: ${expected}`],
-    [`${scalar}: 1`, `${expected}: 1`],
+    [`${scalar}: 1`, [10, 13, 133, 0x2028, 0x2029].includes(code) ? `? ${expected}\n: 1` : `${expected}: 1`],
     [`a:\n  - ${scalar}`, `a:\n  - ${expected}`],
   ]) {
     const result = await run(["--unwrapScalar=false", "."], `${input}\n`);

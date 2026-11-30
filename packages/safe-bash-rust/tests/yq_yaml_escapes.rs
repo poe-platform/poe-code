@@ -34,7 +34,14 @@ fn yq_yaml_escapes_preserve_values_and_keys() {
         for (input, output) in [
             (scalar.clone(), expected.clone()),
             (format!("a: {scalar}"), format!("a: {expected}")),
-            (format!("{scalar}: 1"), format!("{expected}: 1")),
+            (
+                format!("{scalar}: 1"),
+                if matches!(code, 10 | 13 | 133 | 0x2028 | 0x2029) {
+                    format!("? {expected}\n: 1")
+                } else {
+                    format!("{expected}: 1")
+                },
+            ),
             (format!("a:\n  - {scalar}"), format!("a:\n  - {expected}")),
         ] {
             let result = shell

@@ -26,7 +26,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq preserves YAML
         ['yq --unwrapScalar=false .a', `a: ${scalar}\n`, `${quoted}\n`],
         ['yq --unwrapScalar=false -0 .a', `a: ${scalar}\n`, `${quoted}\0`],
         ['yq .a', `a: ${scalar}\n`, `${value}\n`],
-        ['yq .', `a: ${scalar}\n${scalar}: 1\n`, `a: ${quoted}\n${quoted}: 1\n`],
+        ['yq .', `a: ${scalar}\n${scalar}: 1\n`, `a: ${quoted}\n${[10, 13, 133, 0x2028, 0x2029].includes(code) ? `? ${quoted}\n: 1` : `${quoted}: 1`}\n`],
         ['yq .', `a:\n  - ${scalar}\n`, `a:\n  - ${quoted}\n`],
       ]) {
         const result = await shell.exec(command, {stdin: input});

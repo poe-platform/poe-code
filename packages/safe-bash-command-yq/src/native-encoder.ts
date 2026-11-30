@@ -354,6 +354,20 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
         return stringify(context, onComment, onChompKeep);
       };
       for (const pair of node.items) {
+        if (yaml.isScalar(pair.key) && typeof pair.key.value === "string"
+          && [...pair.key.value].some(char => "\n\r\x85\u2028\u2029".includes(char))) {
+          if (pair.key.type === "PLAIN") pair.key.type = "BLOCK_LITERAL";
+          pair.toString = (context, onComment, onChompKeep) => {
+            if (!context) return JSON.stringify(pair);
+            // Render the two halves as explicit pairs. This lets yaml retain its
+            // scalar styles, comments and value indentation without changing keys.
+            const key = new yaml.Pair(pair.key, null).toString(
+              {...context, allNullValues: true, implicitKey: false}, onComment, onChompKeep);
+            const value = new yaml.Pair(null, pair.value).toString(context, onComment, onChompKeep);
+            const tail = value.slice(`? null\n${context.indent}:`.length);
+            return context.inFlow ? `? ${key} :${tail}` : `${key}\n${context.indent}:${tail}`;
+          };
+        }
         if (yaml.isNode(pair.key)) formatting.push(pair.key);
         if (yaml.isNode(pair.value)) {
           formatting.push(pair.value);

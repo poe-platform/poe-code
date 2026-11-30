@@ -39,6 +39,7 @@ pub(super) struct Style {
     pub bytes: usize,
     // Entry order preserves distinct YAML keys with the same JSON spelling.
     pub keys: Vec<Key>,
+    pub line_comment: Option<String>,
 }
 
 impl Style {
@@ -100,6 +101,7 @@ impl Style {
                     .map(|(tag, _)| (*tag, value.to_raw_string(true, false)))
             }),
             source.map_or_else(Vec::new, |style| style.keys.clone()),
+            target.and_then(|s| s.line_comment.clone()).or_else(|| source.and_then(|s| s.line_comment.clone())),
         )
     }
 
@@ -117,6 +119,7 @@ impl Style {
         custom_tagged: bool,
         typed: Option<(&'static str, String)>,
         keys: Vec<Key>,
+        line_comment: Option<String>,
     ) -> Option<Rc<Self>> {
         if quote.is_none()
             && key_quote.is_none()
@@ -131,6 +134,7 @@ impl Style {
             && !custom_tagged
             && typed.is_none()
             && keys.is_empty()
+            && line_comment.is_none()
         {
             return None;
         }
@@ -171,6 +175,7 @@ impl Style {
                 })
                 .saturating_add(key.style.as_ref().map_or(0, |style| style.bytes))
         });
+        let bytes = bytes.saturating_add(line_comment.as_ref().map_or(0, String::len));
         Some(Rc::new(Self {
             quote: Cell::new(quote),
             block: Cell::new(block),
@@ -183,6 +188,7 @@ impl Style {
             string_tagged: Cell::new(string_tagged),
             custom_tagged,
             typed,
+            line_comment,
             children,
             bytes,
             keys,
@@ -207,6 +213,7 @@ impl Style {
             self.custom_tagged,
             self.typed.clone(),
             self.keys.clone(),
+            self.line_comment.clone(),
         )
     }
 
@@ -238,6 +245,7 @@ impl Style {
             self.custom_tagged,
             self.typed.clone(),
             self.keys.clone(),
+            self.line_comment.clone(),
         )
     }
 
@@ -407,6 +415,7 @@ impl Style {
                     )
                 }),
             keys,
+            self.line_comment.clone(),
         )
     }
 }
@@ -425,10 +434,20 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             _ => None,
         }
     };
+    let line_comment = |id: usize| {
+        let node = &doc.nodes[id];
+        if node.kind != Kind::Scalar || node.block.is_some() { return None; }
+        let span = String::from_utf16_lossy(&source[node.start..node.end]);
+        let line = span.lines().next()?;
+        let content = super::strip_yaml_comment(line);
+        let comment = line[content.len()..].trim_start();
+        comment.starts_with('#').then(|| comment.to_owned())
+    };
     fn build(
         id: usize,
         doc: &document::Document,
         quoted: &impl Fn(usize) -> Option<Quote>,
+        line_comment: &impl Fn(usize) -> Option<String>,
         anchors: &mut BTreeMap<String, (usize, Vec<JVal>, Option<Rc<Style>>)>,
         path: &mut Vec<JVal>,
     ) -> Option<Rc<Style>> {
@@ -467,10 +486,10 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     };
                     keys.push(Key {
                         value,
-                        style: build(pair[0], doc, quoted, anchors, path),
+                        style: build(pair[0], doc, quoted, line_comment, anchors, path),
                     });
                     path.push(JVal::Str(text));
-                    let value = build(pair[1], doc, quoted, anchors, path);
+                    let value = build(pair[1], doc, quoted, line_comment, anchors, path);
                     path.pop();
                     let key_quote = quoted(pair[0]);
                     let value = if key_quote.is_some() {
@@ -492,6 +511,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                             value
                                 .as_ref()
                                 .map_or_else(Vec::new, |style| style.keys.clone()),
+                            value.as_ref().and_then(|v| v.line_comment.clone()),
                         )
                     } else {
                         value
@@ -504,7 +524,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             Kind::Sequence => {
                 for (index, child) in node.children.iter().enumerate() {
                     path.push(JVal::Number(index as f64, None));
-                    if let Some(style) = build(*child, doc, quoted, anchors, path) {
+                    if let Some(style) = build(*child, doc, quoted, line_comment, anchors, path) {
                         children.insert(index.to_string(), style);
                     }
                     path.pop();
@@ -532,6 +552,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     target.is_some_and(|style| style.custom_tagged),
                     target.and_then(|style| style.typed.clone()),
                     target.map_or_else(Vec::new, |style| style.keys.clone()),
+                    line_comment(id),
                 );
             }
             Kind::Scalar => {}
@@ -598,6 +619,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     )
                 }),
             keys,
+            line_comment(id),
         );
         if let Some(name) = anchor
             && let Some((owner, _, stored)) = anchors.get_mut(&name)
@@ -611,6 +633,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
         doc.root,
         &doc,
         &quoted,
+        &line_comment,
         &mut BTreeMap::new(),
         &mut Vec::new(),
     )

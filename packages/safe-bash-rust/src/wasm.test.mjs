@@ -64,6 +64,7 @@ import "./yq-json-numbers.wasm.test.mjs";
 import "./yq-empty-json.wasm.test.mjs";
 import "./yq-unwrap-scalar.wasm.test.mjs";
 import "./yq-yaml-escapes.wasm.test.mjs";
+import "./yq-multiline-keys.wasm.test.mjs";
 import "./yq-json-escapes.wasm.test.mjs";
 import "./yq-quote-style.wasm.test.mjs";
 import "./yq-alias-selection.wasm.test.mjs";

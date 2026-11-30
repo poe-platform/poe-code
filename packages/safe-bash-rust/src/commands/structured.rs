@@ -5851,7 +5851,12 @@ fn cmd_yq(
                 } else {
                     None
                 };
-                yaml_docs.push(jval_to_yaml(
+                let head_comment: String = if candidate.root
+                    && let Some(meta) = candidate.document.and_then(|document| doc_metas.get(document))
+                {
+                    meta.head_comment.lines().map(|line| format!("# {line}\n")).collect()
+                } else { String::new() };
+                yaml_docs.push(head_comment + &jval_to_yaml(
                     v,
                     0,
                     yaml_indent,
@@ -6518,9 +6523,10 @@ fn parse_yq_input_docs_with_meta(
     let mut current_doc = String::new();
     let mut started = false;
     let finish = |doc: &mut String, docs: &mut Vec<_>| {
-        let scalar_text = match config_mutations_rust::yaml::document::scan(
+        let syntax = config_mutations_rust::yaml::document::scan(
             &doc.encode_utf16().collect::<Vec<_>>(),
-        ) {
+        );
+        let scalar_text = match &syntax {
             Err(error) if error.reason == "while parsing node, found unknown anchor" => {
                 return Err("unknown alias".to_owned());
             }
@@ -6532,7 +6538,40 @@ fn parse_yq_input_docs_with_meta(
             _ => None,
         };
         let mut meta = extract_yaml_doc_meta(doc, file_index, docs.len(), fname);
-        let value = parse_nested_yaml(doc);
+        // Line splitting cannot represent explicit or multiline scalar mapping keys.
+        // Use the parser's decoded keys and scalar text for these documents.
+        use config_mutations_rust::{value::Value, yaml::document::{self, Kind}};
+        let value = if let Ok(doc) = &syntax
+            && doc.nodes.iter().any(|node| node.kind == Kind::Mapping
+                && node.children.chunks_exact(2).any(|pair|
+                    doc.nodes[pair[0]].text.iter().any(|c| matches!(*c, 10 | 13 | 133 | 0x2028 | 0x2029))))
+        {
+            fn value(id: usize, doc: &document::Document, anchors: &mut BTreeMap<String, JVal>) -> JVal {
+                let node = &doc.nodes[id];
+                let text = String::from_utf16_lossy(&node.text);
+                let result = match node.kind {
+                    Kind::Mapping => JVal::Object(node.children.chunks_exact(2).map(|pair| {
+                        (String::from_utf16_lossy(&doc.nodes[pair[0]].text), value(pair[1], doc, anchors))
+                    }).collect()),
+                    Kind::Sequence => JVal::Array(node.children.iter().map(|id| value(*id, doc, anchors)).collect()),
+                    Kind::Alias => anchors.get(&text).cloned().unwrap_or(JVal::Null),
+                    Kind::Scalar => match &node.scalar {
+                        Some(Value::Null) => JVal::Null,
+                        Some(Value::Bool(boolean)) => JVal::Bool(*boolean),
+                        Some(Value::Number(number)) => {
+                            let parsed = parse_yaml_scalar(&text, anchors);
+                            if matches!(parsed, JVal::Number(_, _)) { parsed } else { JVal::Number(*number, None) }
+                        },
+                        _ => JVal::Str(text),
+                    },
+                };
+                if let Some(anchor) = &node.anchor {
+                    anchors.insert(String::from_utf16_lossy(anchor), result.clone());
+                }
+                result
+            }
+            value(doc.root, doc, &mut BTreeMap::new())
+        } else { parse_nested_yaml(doc) };
         if matches!(value, JVal::Number(_, _)) {
             meta.scalar_text = scalar_text.or_else(|| {
                 doc.lines()
@@ -6903,9 +6942,12 @@ fn jval_to_yaml(
                         compact_sequence,
                         0,
                     );
+                    let explicit = key.contains(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}']);
                     format!(
-                        "{}: {}",
+                        "{}{}{}: {}",
+                        if explicit { "? " } else { "" },
                         yq_yaml_key(key, index, style, true),
+                        if explicit { " " } else { "" },
                         value.trim_end()
                     )
                 })
@@ -6943,7 +6985,33 @@ fn jval_to_yaml(
                 let mut child_tag_path = tag_path.to_vec();
                 child_tag_path.push(k.clone());
                 let child_style = style.and_then(|s| s.children.get(k)).map(Rc::as_ref);
-                let k_fmt = yq_yaml_key(k, index, style, false);
+                let explicit = k.contains(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}']);
+                let key_quote = child_style.and_then(|style| style.key_quote.get());
+                let key_indent = (indent / step + 1) * step;
+                let k_fmt = if k.contains('\n') && !k.chars().any(|c| c != '\n' && yaml_needs_escape(c)) {
+                    match key_quote {
+                        Some(yq_style::Quote::Single) => {
+                            let mut text = String::from("'");
+                            let mut previous_empty = true;
+                            for (index, line) in k.split('\n').enumerate() {
+                                if index > 0 {
+                                    text.push('\n');
+                                    if !previous_empty { text.push('\n'); }
+                                    if !line.is_empty() { text.push_str(&" ".repeat(key_indent)); }
+                                }
+                                text.push_str(&line.replace('\'', "''"));
+                                previous_empty = line.is_empty();
+                            }
+                            text.push('\'');
+                            text
+                        },
+                        None => yq_block_string(k, '|', key_indent, step, indent).unwrap(),
+                        _ => yq_yaml_string(k, key_quote, false),
+                    }
+                } else {
+                    yq_yaml_key(k, index, style, false)
+                };
+                let k_fmt = if explicit { format!("? {k_fmt}\n{pad}") } else { k_fmt };
                 let child_path = format!("{path}.{k}");
                 let child = jval_to_yaml(
                     v,
@@ -6963,7 +7031,9 @@ fn jval_to_yaml(
                     compact_sequence,
                     indent,
                 );
-                if (matches!(v, JVal::Object(entries) if !entries.is_empty())
+                if explicit {
+                    out.push_str(&format!("{pad}{k_fmt}:{}{}", if child == "\n" { "" } else { " " }, child.trim_start_matches(' ')));
+                } else if (matches!(v, JVal::Object(entries) if !entries.is_empty())
                     || matches!(v, JVal::Array(items) if !items.is_empty()))
                     && !references.contains_key(&child_path)
                     && child_style.is_none_or(|style| {
@@ -6981,6 +7051,9 @@ fn jval_to_yaml(
             out
         }
     };
+    let yaml = if !flow && let Some(comment) = style.and_then(|style| style.line_comment.as_ref()) {
+        format!("{} {comment}\n", yaml.trim_end_matches('\n'))
+    } else { yaml };
     let collection_tag = style.and_then(|style| style.typed.as_ref())
         .filter(|(tag, _)| *tag == "!!map" && matches!(val, JVal::Array(_)))
         .map(|(tag, _)| *tag);

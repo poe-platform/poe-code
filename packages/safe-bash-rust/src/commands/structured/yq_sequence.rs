@@ -278,7 +278,7 @@ impl Candidate {
                 None,
                 style
                     .as_ref()
-                    .map_or_else(Vec::new, |style| style.keys.clone()),
+                    .map_or_else(Vec::new, |style| style.keys.clone()), None,
             ),
             value: Rc::new(value),
             ..self.clone()
@@ -494,7 +494,7 @@ impl Candidate {
                         None,
                         false,
                         None,
-                        Vec::new(),
+                        Vec::new(), None,
                     )
                 } else {
                     values.push(value.clone());
@@ -520,7 +520,7 @@ impl Candidate {
                     None,
                     false,
                     Some((if alias { "" } else { "!!map" }, String::new())),
-                    Vec::new(),
+                    Vec::new(), None,
                 ),
                 parsed_children: false,
                 scalar_text: None,
@@ -561,7 +561,7 @@ impl Candidate {
                 None,
                 false,
                 style.typed.clone(),
-                Vec::new(),
+                Vec::new(), None,
             )
         } else {
             self.style.clone()
@@ -681,7 +681,7 @@ fn arithmetic_style(
             None,
             false,
             None,
-            Vec::new(),
+            Vec::new(), None,
         ));
     }
     if op == "+"
@@ -711,7 +711,7 @@ fn arithmetic_style(
             source.and_then(|style| style.block.get()),
             false,
             None,
-            Vec::new(),
+            Vec::new(), None,
         ));
     }
     let source = if matches!(op, "+" | "-") && matches!(&*left.value, JVal::Null)
@@ -1835,7 +1835,7 @@ fn evaluate(
                     None,
                     false,
                     None,
-                    Vec::new(),
+                    Vec::new(), None,
                 ),
                 root: false,
                 origin: if together { 0 } else { group[0].origin },
@@ -1938,10 +1938,10 @@ fn evaluate(
                                     child.is_some_and(|s| s.flow.get()), child.map_or_else(BTreeMap::new, |s| s.children.clone()),
                                     child.and_then(|s| s.float.clone()), child.and_then(|s| s.null.clone()),
                                     child.is_some_and(|s| s.string_tagged.get()), child.and_then(|s| s.block.get()),
-                                    child.is_some_and(|s| s.custom_tagged), child.and_then(|s| s.typed.clone()),
+                                    child.is_some_and(|s| s.custom_tagged), child.and_then(|s| s.typed.clone()), None,
                                 ).unwrap();
                                 children.insert(name.clone(), style);
-                                updated.style = super::yq_style::Style::new(None, None, None, None, false, children, None, None, false, None, false, None);
+                                updated.style = super::yq_style::Style::new(None, None, None, None, false, children, None, None, false, None, false, None, None);
                             }
                             charge(&updated.value, &mut remaining)?;
                             remaining = remaining
@@ -2405,7 +2405,7 @@ fn evaluate(
                         None,
                         false,
                         None,
-                        Vec::new(),
+                        Vec::new(), None,
                     ),
                     key: None,
                     scalar_text: None,
@@ -2483,7 +2483,7 @@ fn evaluate(
                                 None,
                                 false,
                                 None,
-                                Vec::new(),
+                                Vec::new(), None,
                             )
                         }),
                     scalar_text: None,

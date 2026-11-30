@@ -1924,25 +1924,23 @@ fn evaluate(
                                 value => value.to_raw_string(true, false),
                             }
                         });
-                        let plain_key = !matches!(&*key.value, JVal::Str(_) | JVal::Array(_) | JVal::Object(_));
-                        let key = JVal::Str(name.clone());
+                        let index = JVal::Str(name.clone());
                         let values = collect(filter, group, vars, bindings)?.0;
                         for value in values {
-                            let mut updated = state.assign(std::slice::from_ref(&key), &value, false)?;
-                            if plain_key {
-                                let mut children = updated.style.as_ref().map_or_else(BTreeMap::new, |style| style.children.clone());
-                                let child = children.get(&name);
-                                let style = super::yq_style::Style::new(
-                                    child.and_then(|s| s.quote.get()), Some(super::yq_style::Quote::Plain),
-                                    child.and_then(|s| s.alias.clone()), child.and_then(|s| s.anchor.clone()),
-                                    child.is_some_and(|s| s.flow.get()), child.map_or_else(BTreeMap::new, |s| s.children.clone()),
-                                    child.and_then(|s| s.float.clone()), child.and_then(|s| s.null.clone()),
-                                    child.is_some_and(|s| s.string_tagged.get()), child.and_then(|s| s.block.get()),
-                                    child.is_some_and(|s| s.custom_tagged), child.and_then(|s| s.typed.clone()), None,
-                                ).unwrap();
-                                children.insert(name.clone(), style);
-                                updated.style = super::yq_style::Style::new(None, None, None, None, false, children, None, None, false, None, false, None, None);
+                            let mut updated = state.assign(std::slice::from_ref(&index), &value, false)?;
+                            let mut mapping_keys = state.style.as_ref().map_or_else(Vec::new, |style| style.keys.clone());
+                            let metadata = super::yq_style::Key { value: (*key.value).clone(), style: key.style.clone() };
+                            if let JVal::Object(entries) = &*state.value
+                                && let Some(position) = entries.iter().position(|(entry, _)| entry == &name)
+                            {
+                                mapping_keys[position] = metadata;
+                            } else {
+                                mapping_keys.push(metadata);
                             }
+                            let children = updated.style.as_ref().map_or_else(BTreeMap::new, |style| style.children.clone());
+                            updated.style = super::yq_style::Style::new(
+                                None, None, None, None, false, children, None, None, false, None, false, None, mapping_keys, None,
+                            );
                             charge(&updated.value, &mut remaining)?;
                             remaining = remaining
                                 .checked_sub(updated.style.as_ref().map_or(0, |style| style.bytes))

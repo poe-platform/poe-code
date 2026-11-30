@@ -6692,7 +6692,6 @@ fn yq_automatic_single_quote(value: &str, flow: bool) -> bool {
 }
 
 fn yq_yaml_string(value: &str, quote: Option<yq_style::Quote>, flow: bool) -> String {
-    if quote == Some(yq_style::Quote::Plain) { return value.to_owned(); }
     if quote == Some(yq_style::Quote::Single) && !value.chars().any(yaml_needs_escape) {
         format!("'{}'", value.replace('\'', "''"))
     } else if quote == Some(yq_style::Quote::Double)
@@ -6841,7 +6840,7 @@ fn jval_to_yaml(
                 let text = match style.quote.get() {
                     Some(yq_style::Quote::Single) => format!("'{}'", null.text.replace('\'', "''")),
                     Some(yq_style::Quote::Double) => quote_yaml_string(&null.text),
-                    None | Some(yq_style::Quote::Plain) => null.text.clone(),
+                    None => null.text.clone(),
                 };
                 format!("{}{text}\n", if null.tagged.get() { "!!null " } else { "" })
             } else {
@@ -6858,7 +6857,7 @@ fn jval_to_yaml(
                         format!("'{}'", float.text.replace('\'', "''"))
                     }
                     Some(yq_style::Quote::Double) => quote_yaml_string(&float.text),
-                    None | Some(yq_style::Quote::Plain) => float.text.clone(),
+                    None => float.text.clone(),
                 };
                 format!("{}{text}\n", if float.tagged.get() { "!!float " } else { "" })
             } else {

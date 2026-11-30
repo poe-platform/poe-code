@@ -93,6 +93,31 @@ export const calcPdf: Codec = {
       const value = result.sheets.at(-1)!.cells[0]!.value;
       return value.kind === "boolean" ? value.value : value.kind === "number" && value.value !== 0;
     }
+    let printerPaper: string | undefined;
+    const settings = (book.unsupportedRecords ?? []).filter(record => record.kind === "document-settings").map(record => odfObject(record.data)?.xml);
+    while (settings.length) {
+      tick();
+      const setting = settings.pop(), attributes = odfAttributes(setting, odfNamespaces.config);
+      if (odfObject(setting)?.name !== "config-item" || attributes.name !== "PrinterSetup" || attributes.type !== "base64Binary") {
+        settings.push(...odfChildren(setting));
+        continue;
+      }
+      const encoded = String(odfObject(setting)?.text ?? "");
+      tick(encoded.length);
+      let data: string;
+      try { data = atob(encoded); } catch { continue; }
+      // LibreOffice's CUPS JobData ends with NUL-separated PPD key:value pairs.
+      // Older files spell the section marker PPDContexData (without the second t).
+      const marker = ["\nPPDContextData\n", "\nPPDContexData\n"].find(marker => data.includes(marker));
+      if (!marker) continue;
+      const start = data.indexOf(marker) + marker.length, end = data.indexOf("\0\0", start);
+      if (end < 0) continue;
+      for (const entry of data.slice(start, end).split("\0")) {
+        tick();
+        const colon = entry.indexOf(":");
+        if (entry.slice(0, colon) === "PageSize") printerPaper = entry.slice(colon + 1);
+      }
+    }
     const sheets: Sheet[] = [];
     for (const sheet of await xlsxConditionalSheets(book, context)) {
       if (!sheet.view?.odf) {
@@ -176,7 +201,8 @@ export const calcPdf: Codec = {
       const landscape = pageProperties["print-orientation"] === "landscape";
       const print = node("PrintInformation", {}, [node("Margins", {}, Object.entries(margins).map(([name, Points]) => node(name, { Points }))),
         node("Header", header.regions), node("Footer", footer.regions),
-        node("paper", { width: landscape ? height : width, height: landscape ? width : height })]);
+        printerPaper && !fo["page-width"] && !fo["page-height"] ? node("paper", {}, [], printerPaper)
+          : node("paper", { width: landscape ? height : width, height: landscape ? width : height })]);
       sheets.push({ ...sheet, cells, unsupportedRecords: [...(sheet.unsupportedRecords ?? []),
         { source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained" as const, data: print }, ...(await calcCharts(book, sheet, context))] });
     }

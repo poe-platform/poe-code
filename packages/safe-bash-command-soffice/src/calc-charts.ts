@@ -143,6 +143,19 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const plotWidth = odf ? length(plot.width, width - (legend ? 50 : 16)) : width - 16;
     const plotHeight = odf ? length(plot.height, height - 16) : height - (legend ? numbers.length * 12 + 48 : 40);
     const document = PdfDocument.create(), page = document.addPage([width, height]);
+    function drawMarker(x: number, y: number, properties: Record<string, string>, color: { r: number; g: number; b: number }) {
+      const width = length(properties["symbol-width"], 7), height = length(properties["symbol-height"], 7);
+      if (properties["symbol-name"] === "asterisk") {
+        // Six arms with the same proportions as Calc's named asterisk (256-unit square).
+        const innerY = 10 * Math.sqrt(3), outerY = 108 / Math.sqrt(3);
+        const points = [[-10, -128], [-10, -innerY], [-118, -innerY - outerY], [-128, -outerY], [-20, 0],
+          [-128, outerY], [-118, innerY + outerY], [-10, innerY], [-10, 128], [10, 128], [10, innerY],
+          [118, innerY + outerY], [128, outerY], [20, 0], [128, -outerY], [118, -innerY - outerY], [10, -innerY], [10, -128]];
+        const segments: PdfPathSegment[] = points.map(([dx, dy], i) => ({ kind: i ? "line" : "move", x: x + dx! * width / 256, y: y + dy! * height / 256 }));
+        segments.push({ kind: "close" });
+        page.drawPath(segments, { fill: color });
+      } else page.drawRect({ x: x - width / 2, y: y - height / 2, width, height, fill: color });
+    }
     function rgb(hex: string) {
       if (hex.length !== 7 || hex[0] !== "#" || !Array.from(hex.slice(1)).every(c => "0123456789abcdefABCDEF".includes(c)))
         throw new Error("Invalid Calc chart fill color");
@@ -328,7 +341,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       for (const [index, item] of data.entries()) {
         const properties = attributes(child(styles.get(attributes(item.series)["style-name"]), "chart-properties"));
         const paint = paints[index]!;
-        if (properties["symbol-type"] !== "named-symbol" || properties["symbol-name"] !== "square" || !["none", "solid"].includes(paint.stroke ?? "solid"))
+        if (properties["symbol-type"] !== "named-symbol" || !["square", "asterisk"].includes(properties["symbol-name"] ?? "") || !["none", "solid"].includes(paint.stroke ?? "solid"))
           throw new Error("Unsupported Calc scatter series style");
         if (paint.stroke !== "none") {
           const segments: PdfPathSegment[] = item.numbers.map((value, i) => {
@@ -337,11 +350,9 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           page.drawPath(segments, { stroke: paint["stroke-color"] ? rgb(paint["stroke-color"]) : colors[index]!,
             strokeWidth: length(paint["stroke-width"], 1.5) });
         }
-        const markerWidth = length(properties["symbol-width"], 7), markerHeight = length(properties["symbol-height"], 7);
         for (const [i, value] of item.numbers.entries()) {
           tick();
-          page.drawRect({ x: horizontal(item.domain[i]!) - markerWidth / 2, y: vertical(value) - markerHeight / 2,
-            width: markerWidth, height: markerHeight, fill: colors[index]! });
+          drawMarker(horizontal(item.domain[i]!), vertical(value), properties, colors[index]!);
         }
       }
     } else if (area) {
@@ -488,11 +499,9 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         else if (scatter) {
           const paint = paints[index]!;
           const properties = attributes(child(styles.get(attributes(data[index]!.series)["style-name"]), "chart-properties"));
-          const markerWidth = length(properties["symbol-width"], 7), markerHeight = length(properties["symbol-height"], 7);
           if (paint.stroke !== "none") page.drawLine({ x1: left, y1: row - 2, x2: left + swatchWidth, y2: row - 2,
             stroke: paint["stroke-color"] ? rgb(paint["stroke-color"]) : color, strokeWidth: length(paint["stroke-width"], 1.5) });
-          page.drawRect({ x: left + (swatchWidth - markerWidth) / 2, y: row - 2 - markerHeight / 2,
-            width: markerWidth, height: markerHeight, fill: color });
+          drawMarker(left + swatchWidth / 2, row - 2, properties, color);
         }
         else page.drawRect({ x: left, y: row - 5, width: 6, height: 6, fill: color });
         page.drawText(legendLabels[index]!, { x: left + swatchWidth + 3, y: row - 5, size: 8 });

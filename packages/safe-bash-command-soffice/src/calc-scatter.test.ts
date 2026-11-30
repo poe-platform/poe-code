@@ -176,3 +176,69 @@ for (const stroke of ["solid", "none"]) it(`renders the scatter legend with its 
   assert.ok(blue(left + 18, centerY - 5), "square marker is centered on the stroke");
   assert.ok(!blue(left + 2, centerY - 5), "stroke is thinner than the marker");
 });
+
+// Same LibreOffice revision and license as above, trendline.ods.
+// SHA256: 28809da86da587bad738efbd08fc1c9f50ed1a3df608820463bc341b88f11af4.
+const asterisks = readFileSync(new URL("./fixtures/trendline.ods", import.meta.url));
+for (const curves of [true, false]) for (const lastX of [7, 10]) {
+  it(`prints seven asterisks and their legend through both APIs (curves=${curves}, last X=${lastX})`, async () => {
+    const entries = readZipArchiveEntries(asterisks);
+    if (!curves) {
+      let xml = new TextDecoder().decode(entries.get("Object 1/content.xml")!);
+      while (xml.includes("<chart:regression-curve")) {
+        const start = xml.indexOf("<chart:regression-curve"), end = xml.indexOf(">", start);
+        const after = xml[end - 1] === "/" ? end + 1 : xml.indexOf("</chart:regression-curve>", end) + "</chart:regression-curve>".length;
+        xml = xml.slice(0, start) + xml.slice(after);
+      }
+      entries.set("Object 1/content.xml", new TextEncoder().encode(xml));
+    }
+    if (lastX !== 7) {
+      const xml = new TextDecoder().decode(entries.get("content.xml")!);
+      const at = xml.lastIndexOf('office:value="7"');
+      entries.set("content.xml", new TextEncoder().encode(xml.slice(0, at) + xml.slice(at).replace('office:value="7"', `office:value="${lastX}"`)));
+    }
+    const source = createStoredZipArchive(Object.fromEntries(entries));
+    let reference: Uint8Array | undefined;
+    for (const route of ["bytes", "filesystem"]) {
+      const files = new Map([["/chart.ods", source]]), filesystem = new MemoryFileSystem();
+      await filesystem.writeFile("/chart.ods", source);
+      let stderr = "";
+      const args = ["--headless", "--convert-to", "pdf", "/chart.ods"];
+      const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
+        filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      });
+      assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+      const output = route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf");
+      if (reference) assert.deepEqual(output, reference, "both APIs render identical output");
+      reference = output;
+      const pdf = PdfDocument.load(output);
+      assert.equal(pdf.pageCount, 2);
+      const chart = pdf.getPage(0).evaluateDisplayList().images[0]!;
+      const pixels = chart.decodedRgba!;
+      const runs: { left: number; right: number; top: number; bottom: number; count: number }[] = [];
+      for (let x = 0; x < chart.width; x++) {
+        const ys: number[] = [];
+        for (let y = 0; y < chart.height; y++) {
+          const offset = (y * chart.width + x) * 4;
+          if (pixels[offset + 2]! - pixels[offset]! > 40 && pixels[offset + 1]! - pixels[offset]! > 10) ys.push(y);
+        }
+        if (!ys.length) continue;
+        let run = runs.at(-1);
+        if (!run || run.right !== x - 1) { run = { left: x, right: x, top: chart.height, bottom: 0, count: 0 }; runs.push(run); }
+        run.right = x; run.top = Math.min(run.top, ys[0]!); run.bottom = Math.max(run.bottom, ys.at(-1)!); run.count += ys.length;
+      }
+      assert.equal(runs.length, 8, "seven separate plot markers and one legend marker");
+      for (const run of runs) {
+        const width = run.right - run.left + 1, height = run.bottom - run.top + 1;
+        assert.ok(width >= 10 && width <= 12 && height >= 10 && height <= 12, `0.2cm marker dimensions at 2x scale: ${JSON.stringify(run)}`);
+        assert.ok(run.count < width * height / 2, "asterisk has open spaces between its arms, unlike a square");
+      }
+      const centers = runs.map(run => ({ x: (run.left + run.right) / 2, y: (run.top + run.bottom) / 2 }));
+      for (const [i, value] of [7, 3, 4, 7, 7, 7, 2].entries()) {
+        assert.ok(Math.abs((centers[i]!.x - centers[0]!.x) / (centers[6]!.x - centers[0]!.x) - (i === 6 ? 1 : i / (lastX - 1))) < 0.01, "numeric X spacing");
+        const expectedY = (1.418 + 10.829 * (1 - value / 8)) * 72 / 2.54 * 2;
+        assert.ok(Math.abs(centers[i]!.y - expectedY) < 2, "numeric Y placement");
+      }
+    }
+  });
+}

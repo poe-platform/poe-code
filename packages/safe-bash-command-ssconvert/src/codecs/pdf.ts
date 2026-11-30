@@ -952,7 +952,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           const generalNumber = !formula && cell.value.kind === "number" && (cell.format === undefined || cell.format === "General") &&
             (context.formatting !== undefined || cell.displayedText === undefined) ? cell.value.value : undefined;
           const value = generalNumber !== undefined ? String(generalNumber) : formula ?? (cell.displayedText !== undefined && !cell.style && !context.formatting ? cell.displayedText :
-            await formatting.format(cell.value, cell.format ?? "General", context, {unicodeMinus: cell.value.kind === "number"}));
+            await formatting.format(cell.value, cell.format ?? "General", context, {dateSystem: book.dateSystem ?? "1900", unicodeMinus: cell.value.kind === "number"}));
           tick();
           const alignment = style.alignment === "fill" || style.alignment === "justify" ? "left" : style.alignment === "distributed" ? "center" : style.alignment === "general" ? formula ? "left" : cell.value.kind === "number" ? "right" :
             cell.value.kind === "boolean" || cell.value.kind === "error" ? "center" : "left" : style.alignment;
@@ -1007,7 +1007,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           const right = lastColumn.start + lastColumn.size, bottom = lastRow.start + lastRow.size;
           if (rectangle.x >= right || rectangle.y >= bottom || rectangle.x + rectangle.width <= left || rectangle.y + rectangle.height <= top) continue;
           const spanning = rectangle.x < left || rectangle.y < top || rectangle.x + rectangle.width > right || rectangle.y + rectangle.height > bottom;
-          if (spanning && (object.anchor.mode === "2" || object.anchor.mode === "absolute")) unsupported("absolute workbook objects spanning pages");
+          if (spanning && (object.anchor.mode === "2" || object.anchor.mode === "absolute") && !sheet.view?.odf && !sheet.view?.xlsx) unsupported("absolute workbook objects spanning pages");
           // print_page_cells starts after GNM_COL_MARGIN (2pt). The object
           // painter adds half a point for the leading gridline and clips to
           // the printed cell range, including when an object crosses pages.

@@ -1,3 +1,4 @@
+import { xlsxMetadata } from "./xlsx-parts.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
@@ -59,6 +60,8 @@ function buildTestXlsx(): Uint8Array {
   </sheetData>
 </worksheet>`;
   return createStoredZipArchive({
+    ...Object.fromEntries(Object.entries(xlsxMetadata("Sheet1")).map(([path, xml]) => [path, new TextEncoder().encode(xml)])),
+    "xl/_rels/workbook.xml.rels": new TextEncoder().encode(xlsxMetadata("Sheet1")["xl/_rels/workbook.xml.rels"].replace("</Relationships>", '<Relationship Id="strings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>')),
     "xl/sharedStrings.xml": new TextEncoder().encode(sharedStringsXml),
     "xl/worksheets/sheet1.xml": new TextEncoder().encode(sheet1Xml)
   });

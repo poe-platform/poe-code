@@ -1,3 +1,4 @@
+import { xlsxMetadata } from "./xlsx-parts.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
@@ -6,9 +7,13 @@ import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSoffic
 
 for (const format of ["html", "docx", "pdf", "csv", "xlsx"]) for (const empty of [false, true]) it(`retains XLSX ${format} conversion (${empty ? "empty" : "cells"})`, async () => {
   const fs = new MemoryFileSystem(), path = "/input.xlsx", output = `/input.${format}`;
-  const bytes = createStoredZipArchive(empty ? {} : {
-    "xl/worksheets/sheet1.xml": new TextEncoder().encode('<worksheet><row><c t="s"><v>0</v></c><c r="C1" t="inlineStr"><is><t> A,&quot;B&quot; &amp; café </t></is></c></row><row><c><v>42</v></c></row></worksheet>'),
-    "xl/sharedStrings.xml": new TextEncoder().encode('<sst><si><t>Heading</t></si></sst>')
+  const bytes = createStoredZipArchive({
+    ...Object.fromEntries(Object.entries(xlsxMetadata("Sheet1")).map(([path, xml]) => [path, new TextEncoder().encode(xml)])),
+    "xl/_rels/workbook.xml.rels": new TextEncoder().encode(xlsxMetadata("Sheet1")["xl/_rels/workbook.xml.rels"].replace("</Relationships>", '<Relationship Id="strings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>')),
+    ...(empty ? { "xl/sharedStrings.xml": new TextEncoder().encode('<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>'), "xl/worksheets/sheet1.xml": new TextEncoder().encode('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>') } : {
+    "xl/worksheets/sheet1.xml": new TextEncoder().encode('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row><c t="s"><v>0</v></c><c r="C1" t="inlineStr"><is><t> A,&quot;B&quot; &amp; café </t></is></c></row><row><c><v>42</v></c></row></sheetData></worksheet>'),
+    "xl/sharedStrings.xml": new TextEncoder().encode('<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Heading</t></si></sst>')
+    })
   });
   await fs.writeFile(path, bytes);
   const files = new Map([[path, bytes]]), args = ["--convert-to", format, path], expected = await runSofficeCli(args, files);

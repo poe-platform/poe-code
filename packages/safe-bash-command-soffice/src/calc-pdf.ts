@@ -1,3 +1,4 @@
+import { calcCharts } from "./calc-charts.js";
 import type { Codec, ImportedValue, CellValue, Sheet, Cell } from "@poe-code/spreadsheet-engine";
 import { createOdfXml, odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { parseXml } from "@poe-code/safe-fs/xml";
@@ -47,9 +48,9 @@ const node = (name: string, attributes: Record<string, string | number> = {}, ch
   attributes: Object.entries(attributes).map(([name, value]) => ({ name, namespace: "", value: String(value) }))
 });
 
-/** Project Calc's retained ODF presentation onto the shared spreadsheet PDF painter. */
-export const odsPdf: Codec = {
-  id: "soffice:ods-pdf", description: "Calc PDF export", extensions: ["pdf"],
+/** Project Calc presentation and charts onto the shared spreadsheet PDF painter. */
+export const calcPdf: Codec = {
+  id: "soffice:calc-pdf", description: "Calc PDF export", extensions: ["pdf"],
   async write(book, options, context) {
     const { readOdfStyles } = await import("@poe-code/spreadsheet-format-ods/odf");
     const tick = printWork(context), xml = createOdfXml(context, true);
@@ -93,6 +94,10 @@ export const odsPdf: Codec = {
     }
     const sheets: Sheet[] = [];
     for (const sheet of book.sheets) {
+      if (!sheet.view?.odf) {
+        sheets.push({ ...sheet, unsupportedRecords: [...(sheet.unsupportedRecords ?? []), ...(await calcCharts(book, sheet, context))] });
+        continue;
+      }
       const cells: Cell[] = [];
       for (const cell of sheet.cells) {
         tick();
@@ -172,8 +177,16 @@ export const odsPdf: Codec = {
         node("Header", header.regions), node("Footer", footer.regions),
         node("paper", { width: landscape ? height : width, height: landscape ? width : height })]);
       sheets.push({ ...sheet, cells, unsupportedRecords: [...(sheet.unsupportedRecords ?? []),
-        { source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained" as const, data: print }] });
+        { source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained" as const, data: print }, ...(await calcCharts(book, sheet, context))] });
     }
-    return writePdf({ ...book, sheets }, options, context);
+    const { needsUnicodeFont } = await import("./calc-fonts.js");
+    const paintedSheets = sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
+      if (cell.value.kind !== "string" || !needsUnicodeFont(cell.value.value)) return cell;
+      const canonical = cell.style?.gnumeric, font = odfChildren(canonical).find(child => odfObject(child)?.name === "Font");
+      return { ...cell, style: { ...cell.style, gnumeric: node("Style", odfAttributes(canonical), [
+        ...odfChildren(canonical).filter(child => child !== font), node("Font", odfAttributes(font), [], "DejaVu Sans")
+      ]) } };
+    }) }));
+    return writePdf({ ...book, sheets: paintedSheets }, options, context);
   }
 };

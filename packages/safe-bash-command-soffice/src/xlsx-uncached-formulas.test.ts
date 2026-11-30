@@ -57,13 +57,13 @@ for (const route of ["sync", "async", "file"]) it(`uses typed cached inputs and 
     "xl/workbook.xml": encode('<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Summary" r:id="first"/><sheet name="Data" r:id="second"/></sheets></workbook>'),
     "xl/_rels/workbook.xml.rels": encode('<Relationships><Relationship Id="first" Target="worksheets/sheet1.xml"/><Relationship Id="second" Target="worksheets/sheet2.xml"/></Relationships>'),
     "xl/sharedStrings.xml": encode('<sst><si><t>sh_x0061_red</t></si></sst>'),
-    "xl/worksheets/sheet1.xml": encode(`<worksheet><sheetData>
+    "xl/worksheets/sheet1.xml": encode(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
       <row r="1"><c r="A1"><f>A10+Data!A1</f></c><c r="B1"><f>999</f><v>0</v></c><c r="C1" t="b"><f>1=1</f><v>0</v></c><c r="D1" t="str"><f>"cached"</f><v/></c></row>
       <row r="2"><c r="A2" t="str"><f>Data!B1&amp;" result"</f></c><c r="B2"><f>1&lt;2</f></c><c r="C2"><f>1/0</f></c><c r="D2"><f>IF(C1,100,B1+1)</f></c></row>
       <row r="3"><c r="A3"><f>"_x0041_"</f></c></row>
       <row r="10"><c r="A10"><f>2+3</f><v/></c></row>
     </sheetData></worksheet>`),
-    "xl/worksheets/sheet2.xml": encode('<worksheet><sheetData><row r="1"><c r="A1"><f>7*6</f></c><c r="B1" t="s"><v>0</v></c></row></sheetData></worksheet>')
+    "xl/worksheets/sheet2.xml": encode('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><f>7*6</f></c><c r="B1" t="s"><v>0</v></c></row></sheetData></worksheet>')
   });
   const args = ["--convert-to", "csv", "/typed.xlsx"];
   let output: Uint8Array;
@@ -89,8 +89,8 @@ for (const route of ["sync", "async", "file"]) for (const format of ["html", "pd
       ...Object.fromEntries(Object.entries(metadata).map(([path, xml]) => [path, encode(xml)])),
       "xl/workbook.xml": encode(metadata["xl/workbook.xml"].replace("</sheets>", '<sheet name="Second" sheetId="2" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="second"/></sheets>')),
       "xl/_rels/workbook.xml.rels": encode(metadata["xl/_rels/workbook.xml.rels"].replace("</Relationships>", '<Relationship Id="second" Target="worksheets/sheet2.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"/></Relationships>')),
-      "xl/worksheets/sheet1.xml": encode('<worksheet><sheetData><row r="1"><c r="A1"><f>20+3</f></c></row></sheetData></worksheet>'),
-      "xl/worksheets/sheet2.xml": encode('<worksheet><sheetData><row r="1"><c r="A1"><f>First!A1*2</f></c></row></sheetData></worksheet>')
+      "xl/worksheets/sheet1.xml": encode('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><f>20+3</f></c></row></sheetData></worksheet>'),
+      "xl/worksheets/sheet2.xml": encode('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><f>First!A1*2</f></c></row></sheetData></worksheet>')
     });
     const args = ["--convert-to", format, "/multi.xlsx"];
     let output: Uint8Array;

@@ -17,7 +17,8 @@
   "files": [
     "dist",
     "LICENSE",
-    "LICENSE.Liberation"
+    "LICENSE.Liberation",
+    "LICENSE.DejaVu"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
@@ -47,7 +48,8 @@
   "poeCode": {
     "safeLibraryNotices": {
       "safe-bash": [
-        "./LICENSE.Liberation"
+        "./LICENSE.Liberation",
+        "./LICENSE.DejaVu"
       ]
     }
   }

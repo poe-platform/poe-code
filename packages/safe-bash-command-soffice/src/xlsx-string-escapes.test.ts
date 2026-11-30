@@ -1,3 +1,4 @@
+import { xlsxMetadata } from "./xlsx-parts.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
@@ -10,8 +11,10 @@ for (const route of ["async", "sync", "file"]) for (const format of ["csv", "txt
     const expected = "line1\nline2 a_x000D_b A 😀 _xZZZZ_";
     const encode = (text: string) => new TextEncoder().encode(text);
     const bytes = createStoredZipArchive({
-      "xl/sharedStrings.xml": encode(`<sst><si><t>${encoded}</t></si></sst>`),
-      "xl/worksheets/sheet1.xml": encode(`<worksheet><sheetData><row><c t="s"><v>0</v></c></row><row><c t="inlineStr"><is><t>${encoded}</t></is></c></row><row><c t="str"><f>"cached"</f><v>${encoded}</v></c></row></sheetData></worksheet>`)
+      ...Object.fromEntries(Object.entries(xlsxMetadata("Sheet1")).map(([path, xml]) => [path, encode(xml)])),
+      "xl/_rels/workbook.xml.rels": encode(xlsxMetadata("Sheet1")["xl/_rels/workbook.xml.rels"].replace("</Relationships>", '<Relationship Id="strings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>')),
+      "xl/sharedStrings.xml": encode(`<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>${encoded}</t></si></sst>`),
+      "xl/worksheets/sheet1.xml": encode(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row><c t="s"><v>0</v></c></row><row><c t="inlineStr"><is><t>${encoded}</t></is></c></row><row><c t="str"><f>"cached"</f><v>${encoded}</v></c></row></sheetData></worksheet>`)
     });
     const files = new Map([["/notes.xlsx", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/notes.xlsx", bytes);
@@ -19,7 +22,7 @@ for (const route of ["async", "sync", "file"]) for (const format of ["csv", "txt
     const result = await (route === "file"
       ? runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } })
       : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
-    assert.equal(result.exitCode, 0);
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "file");
     const output = route === "file" ? await fs.readFile(`/notes.${format}`) : files.get(`/notes.${format}`)!;
     const text = format === "pdf" ? PdfDocument.load(output).extractText() : new TextDecoder().decode(output);
     if (format === "csv") assert.equal(text, Array(3).fill(`"${expected}"\n`).join(""));
@@ -35,7 +38,7 @@ it("decodes escapes, protected underscores, CRLF and surrogate pairs across reta
   const values = ["_x000D_\n", "_x005F_x000D_", "_xD83D__xDE00_", "😀", "_xZZZZ_"];
   for (const value of values) for (let padding = 16368; padding < 16388; padding++) {
     const text = "a".repeat(padding) + value + "tail";
-    const bytes = createStoredZipArchive({ "xl/worksheets/sheet1.xml": new TextEncoder().encode(`<worksheet><row><c t="inlineStr"><is><t>${text}</t></is></c></row></worksheet>`) });
+    const bytes = createStoredZipArchive({ "xl/worksheets/sheet1.xml": new TextEncoder().encode(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><row><c t="inlineStr"><is><t>${text}</t></is></c></row></worksheet>`) });
     const fs = new MemoryFileSystem();
     await fs.writeFile("/notes.xlsx", bytes);
     const expected = await runSofficeCli(["--cat", "/notes.xlsx"], new Map([["/notes.xlsx", bytes]]));

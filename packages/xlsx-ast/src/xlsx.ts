@@ -882,6 +882,13 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
           || referencedDrawing && ["drawing", "vmlDrawing"].some(type => part.type === relationships + "/" + type)) {
           const document = await opc.document(part.target);
           if (!controls?.ids.has(part.id) || comments && part.type === relationships + "/vmlDrawing") records.push(record(document, part.target));
+          if (part.type === relationships + "/drawing") for (const related of await opc.relations(part.target)) {
+            if (related.external || related.type !== relationships + "/chart") continue;
+            const chart = await opc.document(related.target);
+            records.push({ source: related.target, kind: "chart", disposition: "retained", data: {
+              drawing: part.target, id: related.id, xml: record(chart, related.target).data!
+            } });
+          }
           if (part.type === relationships + "/vmlDrawing" && children(source, "legacyDrawing").some(node => attr(node, "id", relationships) === part.id)) noteDrawings.push(document);
         }
       }

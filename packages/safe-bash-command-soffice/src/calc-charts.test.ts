@@ -1,0 +1,61 @@
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { xlsxMetadata } from "./xlsx-parts.js";
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
+
+for (const hidden of [false, true]) it(`prints embedded ODS pie charts at their sheet position (hidden first column: ${hidden})`, async () => {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"';
+  const bytes = createStoredZipArchive({
+    mimetype: encode("application/vnd.oasis.opendocument.spreadsheet"),
+    "content.xml": encode(`<office:document-content ${namespaces}><office:body><office:spreadsheet><table:table table:name="Data">${hidden ? '<table:table-column table:visibility="collapse"/>' : ""}<table:shapes><draw:frame svg:x="60pt" svg:y="40pt" svg:width="200pt" svg:height="120pt"><draw:object xlink:href="./Object 1"/></draw:frame></table:shapes><table:table-row><table:table-cell office:value-type="float" office:value="1"/></table:table-row><table:table-row><table:table-cell office:value-type="float" office:value="3"/></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`),
+    "Object 1/content.xml": encode(`<office:document-content ${namespaces}><office:body><office:chart><chart:chart chart:class="chart:circle" svg:width="200pt" svg:height="120pt"><chart:plot-area svg:x="5pt" svg:y="5pt" svg:width="150pt" svg:height="110pt"><chart:series chart:values-cell-range-address="Data.A1:Data.A2" chart:class="chart:circle"/></chart:plot-area><chart:legend chart:legend-position="end" svg:x="160pt" svg:y="30pt"/></chart:chart></office:chart></office:body></office:document-content>`)
+  });
+  let reference: Uint8Array | undefined;
+  for (const route of ["bytes", "file"]) {
+    const files = new Map([["/chart.ods", bytes]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/chart.ods", bytes);
+    let stderr = "";
+    const result = route === "bytes" ? await runSofficeCli(["--convert-to", "pdf", "/chart.ods"], files)
+      : await runSofficeFileCli(["--convert-to", "pdf", "/chart.ods"], { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
+    assert.ok(pdf.getPage(0).evaluateDisplayList().images.length > 0, "embedded chart must be painted");
+    const picture = pdf.renderPageToPng(0, { scale: 0.5 });
+    if (reference) assert.deepEqual(picture, reference);
+    reference = picture;
+  }
+});
+
+it("prints XLSX chart data and positioned cell styles through both APIs", async () => {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const bytes = createStoredZipArchive({
+    ...Object.fromEntries(Object.entries(xlsxMetadata("Data")).map(([path, xml]) => [path, encode(xml)])),
+    "xl/worksheets/sheet1.xml": encode('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><cols><col min="1" max="4" width="12" customWidth="1"/></cols><sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>3</v></c></row><row r="4"><c r="D4" s="1"><v>7</v></c></row></sheetData><drawing r:id="drawing"/></worksheet>'),
+    "xl/styles.xml": encode('<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/></font><font><sz val="10"/><b/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill></fills><borders count="1"><border/></borders><cellXfs count="2"><xf fontId="0" fillId="0" borderId="0" numFmtId="0"/><xf fontId="1" fillId="2" borderId="0" numFmtId="0"/></cellXfs></styleSheet>'),
+    "xl/worksheets/_rels/sheet1.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="drawing" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>'),
+    "xl/drawings/drawing1.xml": encode('<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:twoCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>16</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame><a:graphic><a:graphicData><c:chart r:id="chart"/></a:graphicData></a:graphic></xdr:graphicFrame></xdr:twoCellAnchor></xdr:wsDr>'),
+    "xl/drawings/_rels/drawing1.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="chart" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/></Relationships>'),
+    "xl/charts/chart1.xml": encode('<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:pieChart><c:ser><c:val><c:numRef><c:f>Data!$A$1:$A$2</c:f></c:numRef></c:val></c:ser></c:pieChart></c:plotArea><c:legend/></c:chart></c:chartSpace>')
+  });
+  let reference: Uint8Array | undefined;
+  for (const route of ["bytes", "file"]) {
+    const files = new Map([["/chart.xlsx", bytes]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/chart.xlsx", bytes);
+    let stderr = "";
+    const result = route === "bytes" ? await runSofficeCli(["--convert-to", "pdf", "/chart.xlsx"], files)
+      : await runSofficeFileCli(["--convert-to", "pdf", "/chart.xlsx"], { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
+    assert.equal(pdf.pageCount, 1);
+    const display = pdf.getPage(0).evaluateDisplayList();
+    assert.equal(display.images.length, 1);
+    const seven = display.glyphs.find(glyph => glyph.unicode === "7");
+    assert.ok(seven?.fontName?.includes("Bold"), "D4 keeps its font style");
+    const picture = pdf.renderPageToPng(0, { scale: 0.5 });
+    if (reference) assert.deepEqual(picture, reference);
+    reference = picture;
+  }
+});

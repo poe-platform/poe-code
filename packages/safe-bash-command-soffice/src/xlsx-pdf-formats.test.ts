@@ -18,6 +18,7 @@ for (const date1904 of [false, true]) for (const route of ["sync", "async", "fil
       ["literal text", "45306", "yyyy-mm-dd", "45306"]
     ];
     const sheet = XLSX.utils.aoa_to_sheet([["Field", "Value"], ...cells.map(([label, value]) => [label, value])]);
+    sheet["!cols"] = [{ wch: 24 }, { wch: 28 }];
     cells.forEach(([, , format], index) => { sheet[`B${index + 2}`]!.z = format; });
     sheet.B6!.f = "1/4";
     const book = XLSX.utils.book_new();

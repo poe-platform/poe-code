@@ -1,4 +1,4 @@
-import { odsPdf } from "./ods-pdf.js";
+import { calcPdf } from "./calc-pdf.js";
 import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
 import { createFormattingCapability, type FormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { xlsxDisplayText } from "./xlsx-dates.js";
@@ -83,7 +83,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
   filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles): Promise<void> {
   const csv = starCalcCsvOptions(filterOptions);
   const engine = createEngine({ formats: [odsFormat, xlsxFormat, xlsFormat, csvFormat],
-    codecs: target === "pdf" ? [odsPdf] : [],
+    codecs: target === "pdf" ? [calcPdf] : [],
     ...(target === "pdf" ? { fonts: (await import("./calc-fonts.js")).calcFonts,
       formulas: { async recalculate(book, context) {
         // Imported Calc caches use their source dialect and date epoch. Only
@@ -107,7 +107,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
       destination: transcodeCsv ? { kind: "stream", sink: {
       async write(bytes) { await destination.sink.write(encoder.encode(decoder.decode(bytes, { stream: true }))); }
     } } : destination,
-      exportType: target === "csv" ? "Gnumeric_stf:stf_assistant" : target === "pdf" ? "soffice:ods-pdf" : "Gnumeric_Excel:xlsx2",
+      exportType: target === "csv" ? "Gnumeric_stf:stf_assistant" : target === "pdf" ? "soffice:calc-pdf" : "Gnumeric_Excel:xlsx2",
       ...(target === "csv" ? { exportOptions: [
         "separator=" + quotedOption(csv.separator), "quote=" + quotedOption(csv.quote),
         "quoting-mode=" + (csv.quoteAll ? "text" : "auto"), "eol=unix", "format=preserve", "quoting-on-whitespace=false", "active-sheet="

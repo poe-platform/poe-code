@@ -984,7 +984,8 @@ function* runSofficeSteps(
   argv: readonly string[],
   files: Map<string, Uint8Array>,
   cwd: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  spreadsheetPdf = false
 ): Generator<undefined | (() => Promise<Uint8Array | void>), SofficeCliResult, Uint8Array | void> {
   try {
     const parsed = parseSofficeArguments(argv, cwd);
@@ -1100,7 +1101,7 @@ function* runSofficeSteps(
         }
         continue;
       }
-      if ((lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf")) || (lowerIn.endsWith(".xlsx") && targetExt === "xlsx")) {
+      if ((lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || spreadsheetPdf && targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if ([".docx", ".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
         const docx = lowerIn.endsWith(".docx") ? parseDocxBlocks(inputBytes, targetExt === "pdf") : undefined;
@@ -1321,7 +1322,7 @@ export async function runSofficeCli(
       return { exitCode: result.exitCode, stdout, stderr: "stderr" in result ? result.stderr : stderr };
     }
   }
-  const steps = runSofficeSteps(argv, files, cwd, signal);
+  const steps = runSofficeSteps(argv, files, cwd, signal, true);
   try {
     let step = steps.next();
     while (!step.done) {

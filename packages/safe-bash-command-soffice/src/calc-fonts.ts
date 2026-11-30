@@ -1,13 +1,18 @@
 import type { FontCapability } from "@poe-code/spreadsheet-engine";
 import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
-import { calcFontData } from "./calc-font-data.js";
+import { calcFontData, calcFontCharacters } from "./calc-font-data.js";
 
 /** A portable proportional fallback with real bold and italic faces. */
 export const calcFonts: FontCapability = {
-  async resolve({ bold, italic, maxBytes, signal }) {
+  async resolve({ family, bold, italic, maxBytes, signal }) {
     signal.throwIfAborted();
-    const face = calcFontData[bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular"];
+    const face = calcFontData[family === "DejaVu Sans" ? "Unicode" : bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular"];
     if (face.size > maxBytes) throw new RangeError("Calc font exceeds the input budget");
     return readZipArchiveEntries(Uint8Array.from(atob(face.zip), character => character.charCodeAt(0))).get("font.ttf")!;
   }
 };
+
+const characters = new Set(calcFontCharacters);
+export function needsUnicodeFont(text: string): boolean {
+  return Array.from(text).some(character => !["\n", "\r", "\t"].includes(character) && !characters.has(character));
+}

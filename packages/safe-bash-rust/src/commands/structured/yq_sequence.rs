@@ -2879,13 +2879,6 @@ fn evaluate(
                         }
                         continue;
                     }
-                    if op.starts_with('*') && op.len() > 1 {
-                        let merged = merge::multiply(first, second, &op[1..], vars)?;
-                        if emit(merged)?.is_break() {
-                            return Ok(ControlFlow::Break(()));
-                        }
-                        continue;
-                    }
                     if op == "*"
                         && let Some(alias) = first.multiply_alias(second, vars.max_value_bytes)?
                     {

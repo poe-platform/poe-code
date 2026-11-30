@@ -58,12 +58,25 @@ for (const route of ["bytes", "file"]) it(`preserves LibreOffice's date function
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   const rows = [4, 7, 8, 9, 13, 16, 24, 26, 27, 29, 31];
   const values = ["3031121", "302829", "366365", "41749", "10", "23", "152", "1011", "5252", "189919001991", "12"];
-  const first = glyphs.find(glyph => glyph.unicode === "3" && glyph.baselineY < 760)!;
+  // Optimal rows can expand to the current font metrics; identify painted rows
+  // by their actual baselines instead of assuming the saved 12.81pt heights.
+  const paintedRows: string[] = [];
+  let baseline = Infinity;
+  let line: typeof glyphs[number][] = [];
+  for (const glyph of [...glyphs].sort((a, b) => b.baselineY - a.baselineY)) {
+    if (baseline - glyph.baselineY > 1) {
+      if (line.length) paintedRows.push(line.sort((a, b) => a.bbox[0] - b.bbox[0]).map(g => g.unicode).join(""));
+      line = [];
+      baseline = glyph.baselineY;
+    }
+    line.push(glyph);
+  }
+  if (line.length) paintedRows.push(line.sort((a, b) => a.bbox[0] - b.bbox[0]).map(g => g.unicode).join(""));
+  let previous = -1;
   for (const [index, row] of rows.entries()) {
-    const baseline = first.baselineY - (row - 1) * 12.81;
-    const text = glyphs.filter(glyph => Math.abs(glyph.baselineY - baseline) < 0.1)
-      .sort((a, b) => a.bbox[0] - b.bbox[0]).map(glyph => glyph.unicode).join("");
-    assert.equal(text, values[index], `row ${row}`);
+    const found = paintedRows.indexOf(values[index]!, previous + 1);
+    assert.ok(found > previous, `row ${row}: ${values[index]}`);
+    previous = found;
   }
 });
 

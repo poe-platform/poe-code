@@ -1,6 +1,6 @@
 import fontkit, { type Font } from "@pdf-lib/fontkit";
 import type { CapabilityContext, Sheet } from "@poe-code/spreadsheet-engine";
-import { odfAttributes, odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
+import { odfAttributes, odfChildren, odfNamespaces, odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { cellPrintStyle } from "@poe-code/spreadsheet-engine/rendering/print/cell-style";
 import { createFontShaper } from "@poe-code/spreadsheet-engine/rendering/print/font-shaping";
 import { normalizeFontText } from "@poe-code/spreadsheet-engine/rendering/print/font-normalization";
@@ -10,24 +10,30 @@ import { splitPrintLines } from "@poe-code/spreadsheet-engine/rendering/print/te
 import { wrapPrintLine } from "@poe-code/spreadsheet-engine/rendering/print/wrap-lines";
 import { calcFonts } from "./calc-fonts.js";
 
-/** XLSX automatic heights are cached hints; resolve multiline text before pagination. */
+/** Resolve automatic text heights before pagination, preserving fixed row geometry. */
 export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): Promise<Sheet> {
-  if (!sheet.view?.xlsx && !sheet.view?.xlsxDefaultStyle && !sheet.view?.xlsxFormat) return sheet;
-  const displayScale = sheet.view.xlsx ? 1 : 72 / 96;
+  const xlsx = sheet.view?.xlsx || sheet.view?.xlsxDefaultStyle || sheet.view?.xlsxFormat;
+  const displayScale = sheet.view?.odf || sheet.view?.xlsx ? 1 : 72 / 96;
   const tick = printWork(context), shaper = createFontShaper(context, tick);
   const fonts = new Map<string, { metrics: Font; supported: ReadonlySet<number> }>();
   let fontBytes = 0;
   const rows = new Map((sheet.rows ?? []).map(row => { tick(); return [row.index, row] as const; }));
   const merges = createPrintMerges(sheet.merges ?? [], tick);
   const columns = axisPaginator({ start: 0, end: 16383, usablePoints: 1,
-    defaultSizePoints: typeof sheet.view.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48,
+    defaultSizePoints: typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48,
     ...(sheet.columns ? { items: sheet.columns } : {}) }, tick);
   try {
     for (const cell of sheet.cells) {
       tick();
       const row = rows.get(cell.row);
       if (row?.hidden || odfAttributes(row?.style?.gnumeric).HardSize === "1" || cell.value.kind !== "string") continue;
-      // Excel does not auto-fit merged cells. Leave their explicit geometry intact.
+      const optimal = odfChildren(row?.style?.odf).some(property => {
+        tick();
+        return odfObject(property)?.name === "table-row-properties" &&
+          ["true", "1"].includes(odfAttributes(property, odfNamespaces.style)["use-optimal-row-height"] ?? "");
+      });
+      if (!xlsx && !optimal) continue;
+      // Do not auto-fit merged cells. Leave their explicit geometry intact.
       if (merges(cell.row).some(merge => { tick(); return cell.column >= merge.startColumn && cell.column <= merge.endColumn; })) continue;
       const canonical = odfObject(cell.style?.gnumeric);
       const style = cellPrintStyle(canonical ? { gnumeric: { ...canonical,
@@ -37,7 +43,7 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
         style.verticalAlignment === "justify" || style.verticalAlignment === "distributed";
       const value = context.formatting ? await context.formatting.format(cell.value, cell.format ?? "General", context) : cell.value.value;
       const explicitLines = splitPrintLines(value, tick);
-      if (!wrap && explicitLines.length < 2) continue;
+      if (!optimal && !wrap && explicitLines.length < 2) continue;
       const width = columns.distance(cell.column, cell.column);
       if (!width) continue;
       const key = JSON.stringify([style.family, style.bold, style.italic]);
@@ -73,7 +79,7 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
       for (const line of explicitLines) lines += wrap ? wrapPrintLine(line.text, Math.max(0, width - 5 - indent), measure, tick).length : 1;
       // Match the painter's ascent/descent and reserve its one-point grid margin.
       const height = Math.ceil((metrics.ascent - metrics.descent) / metrics.unitsPerEm * style.size * displayScale * lines + 1);
-      const current = row?.sizePoints ?? (typeof sheet.view.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75);
+      const current = row?.sizePoints ?? (typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75);
       if (height > current) rows.set(cell.row, { ...row, index: cell.row, sizePoints: height });
     }
     return { ...sheet, rows: [...rows.values()].sort((a, b) => { tick(); return a.index - b.index; }) };

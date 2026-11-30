@@ -695,7 +695,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         context, path, base, readInputFile,
         bytes => { inputBytes += bytes; enforceLimit("maxInputBytes", inputBytes); },
         rows => enforceLimit("maxRows", rows)
-      ));
+      ), limits.maxOutputBytes);
     };
 
     let db: SqliteEngineInstance = await createDbInstance(state.dbPath, state.readonly);
@@ -716,7 +716,10 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         }
       } catch (error) {
         context.signal.throwIfAborted();
-        if (error instanceof RangeError && error.message === "maxRows limit exceeded") enforceLimit("maxRows", Infinity);
+        if (error instanceof RangeError) {
+          if (error.message === "maxRows limit exceeded") enforceLimit("maxRows", Infinity);
+          if (error.message === "maxOutputBytes limit exceeded") enforceLimit("maxOutputBytes", Infinity);
+        }
         throw error;
       }
       for (const result of sets) enforceLimit("maxRows", result.rows.length);

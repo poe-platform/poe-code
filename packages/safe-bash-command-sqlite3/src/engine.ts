@@ -1994,48 +1994,74 @@ function jsonValueToSql(v: unknown, unquoteScalar: boolean): SqlValue {
   return serializeSqlJson(v);
 }
 
-function sqlPrintf(format: string, args: SqlValue[]): string {
+function sqlPrintf(format: string, args: SqlValue[], maxBytes: number): string {
   let argIdx = 0;
-  return format.replace(/%([-+ #0!,]*\d*(?:\.\d+)?)(?:ll|l)?([szdiufeEgGoxXpcqQw%])/g, (full, flags: string, spec: string) => {
-    if (spec === "%") {
-      return "%";
-    }
-    const raw: SqlValue = args[argIdx++] ?? null;
+  let outputBytes = 0;
+  const result = format.split("\0", 1)[0]!.replace(/%([-+ #0!,]*(?:\d+|\*)?(?:\.(?:\d*|\*))?)(?:ll|l)?([szdiufeEgGoxXpcqQw%])/g, (full, flags: string, spec: string) => {
+    if (spec === "%") return "%";
     let flagEnd = 0;
     while (flagEnd < flags.length && "-+ #0!,".includes(flags[flagEnd]!)) flagEnd++;
-    const modifiers = flags.slice(0, flagEnd);
+    let modifiers = flags.slice(0, flagEnd);
+    const fields = flags.slice(flagEnd).split(".");
+    const fieldNumber = (field: string) => {
+      if (field !== "*") return Number(field);
+      const integer = integerPrefix(args[argIdx++] ?? null);
+      return Number(BigInt.asIntN(32, integer < INT64_MIN ? INT64_MIN : integer > INT64_MAX ? INT64_MAX : integer));
+    };
+    const signedWidth = fieldNumber(fields[0]!);
+    if (signedWidth < 0) modifiers += "-";
+    const width = Math.abs(signedWidth);
+    const precision = fields.length > 1 ? Math.abs(fieldNumber(fields[1]!)) : undefined;
+    flags = modifiers + width + (precision === undefined ? "" : `.${precision}`);
+    const raw: SqlValue = args[argIdx++] ?? null;
     const alternateFloat = modifiers.includes("!");
-    const width = Number(flags.slice(flagEnd).split(".")[0]);
     let out = "";
-    if (spec === "s" || spec === "z") {
-      const bytes = encodeSqlText(toSqlString(raw).split("\0")[0]!);
-      const precisionIndex = flags.indexOf(".");
-      const precision = precisionIndex < 0 ? undefined : Number(flags.slice(precisionIndex + 1));
-      let end = Math.min(bytes.length, precision ?? bytes.length);
-      let length = end;
-      // SQLite counts byte sequences, including malformed UTF-8, with !.
+    if (spec === "c") {
+      const bytes = encodeSqlText(toSqlString(raw));
+      // SQL %c copies up to four bytes, without normalizing malformed UTF-8.
+      const first = bytes.length ? bytes.subarray(0, Math.min(4, nextSqlTextOffset(bytes, 0))) : Uint8Array.of(0);
+      const character = decodeSqlText(first);
+      const count = Math.max(1, precision ?? 1);
+      const leftAlign = modifiers.includes("-");
+      let remainingWidth = width - (count - 1);
+      const leading = count > 1 && remainingWidth > 1 && !leftAlign ? remainingWidth - 1 : 0;
+      if (leading) remainingWidth = 0;
+      // SQLite adjusts the last copy's width by its continuation bytes, even
+      // when the first byte is itself a stray continuation byte.
+      if (remainingWidth > 0) for (const byte of first) if ((byte & 0xc0) === 0x80) remainingWidth++;
+      const padding = Math.max(0, remainingWidth - first.length);
+      outputBytes += first.length * count + leading + padding;
+      if (!Number.isSafeInteger(outputBytes) || outputBytes > maxBytes) throw new RangeError("maxOutputBytes limit exceeded");
+      const repeated = character.repeat(count - 1);
+      const spaces = " ".repeat(padding);
+      return " ".repeat(leading) + repeated + (leftAlign ? character + spaces : spaces + character);
+    } else if ("szqQw".includes(spec)) {
+      const quoted = spec === "Q" && raw !== null;
+      const text = raw === null ? (spec === "Q" ? "NULL" : spec === "q" || spec === "w" ? "(NULL)" : "") : toSqlString(raw);
+      let bytes = encodeSqlText(text);
+      const nul = bytes.indexOf(0);
+      if (nul >= 0) bytes = bytes.subarray(0, nul);
+      let end = 0;
       if (alternateFloat) {
-        end = 0;
-        length = 0;
-        while (end < bytes.length && length < (precision ?? Infinity)) {
-          end = nextSqlTextOffset(bytes, end);
-          length++;
-        }
-        // Width ignores continuation bytes, even when they stand alone.
-        length = bytes.subarray(0, end).reduce((count, byte) => count + ((byte & 0xc0) === 0x80 ? 0 : 1), 0);
-      }
-      out = decodeSqlText(bytes.subarray(0, end));
-      const padding = " ".repeat(Math.max(0, width - length));
-      return modifiers.includes("-") ? out + padding : padding + out;
-    } else if (spec === "q") {
-      out = raw === null || raw === undefined ? "(NULL)" : toSqlString(raw).replace(/'/g, "''");
-    } else if (spec === "w") {
-      out = raw === null ? "(NULL)" : toSqlString(raw).replaceAll('"', '""');
-    } else if (spec === "Q") {
-      out = raw === null || raw === undefined ? "NULL" : `'${toSqlString(raw).replace(/'/g, "''")}'`;
-    } else if (spec === "c") {
-      const s = toSqlString(raw);
-      out = s[0] ?? "";
+        for (let count = 0; end < bytes.length && count < (precision ?? Infinity); count++) end = nextSqlTextOffset(bytes, end);
+      } else end = Math.min(bytes.length, precision ?? bytes.length);
+      bytes = bytes.subarray(0, end);
+      const quote = spec === "w" ? 34 : spec === "q" || spec === "Q" ? 39 : -1;
+      let escapes = 0;
+      for (const byte of bytes) if (byte === quote) escapes++;
+      const byteLength = bytes.length + escapes + (quoted ? 2 : 0);
+      let length = byteLength;
+      // SQLite's printf width subtracts continuation bytes, including lone ones.
+      if (alternateFloat) for (const byte of bytes) if ((byte & 0xc0) === 0x80) length--;
+      const padding = Math.max(0, width - length);
+      outputBytes += byteLength + padding;
+      if (!Number.isSafeInteger(outputBytes) || outputBytes > maxBytes) throw new RangeError("maxOutputBytes limit exceeded");
+      out = decodeSqlText(bytes);
+      if (spec === "q" || spec === "Q") out = out.replaceAll("'", "''");
+      else if (spec === "w") out = out.replaceAll('"', '""');
+      if (quoted) out = `'${out}'`;
+      const spaces = " ".repeat(padding);
+      return modifiers.includes("-") ? out + spaces : spaces + out;
     } else if (spec === "d" || spec === "i" || spec === "u") {
       const integer = integerPrefix(raw);
       const clamped = integer < INT64_MIN ? INT64_MIN : integer > INT64_MAX ? INT64_MAX : integer;
@@ -2125,13 +2151,16 @@ function sqlPrintf(format: string, args: SqlValue[]): string {
     }
     return out;
   });
+  if (encodeSqlText(result).length > maxBytes) throw new RangeError("maxOutputBytes limit exceeded");
+  return result;
 }
 
 // --- SQLite Engine Class ---
 export class SqliteDatabase {
   constructor(
     private readonly maxRows = Infinity,
-    private readonly fsdir?: (path: string, base?: string) => Promise<SqlValue[][]>
+    private readonly fsdir?: (path: string, base?: string) => Promise<SqlValue[][]>,
+    private readonly maxOutputBytes = Infinity
   ) {}
 
   private checkRowCount(count: number): void {
@@ -9061,7 +9090,7 @@ export class SqliteDatabase {
         if (a0 === null) {
           return null;
         }
-        return sqlPrintf(toSqlString(a0), args.slice(1));
+        return sqlPrintf(toSqlString(a0), args.slice(1), this.maxOutputBytes);
       case "CONCAT":
         return args
           .map((x) => {

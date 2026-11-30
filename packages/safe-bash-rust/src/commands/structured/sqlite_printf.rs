@@ -1,0 +1,272 @@
+use super::{SQL_NULL, sql_text_bytes, sql_text_characters, sql_text_value, sql_value_text};
+use crate::{ExecutionBudget, ShellLimits};
+
+pub(super) fn format(
+    fmt: &str,
+    args: &[String],
+    budget: Option<&ExecutionBudget>,
+) -> Result<String, String> {
+    if fmt == SQL_NULL {
+        return Ok(SQL_NULL.to_string());
+    }
+    let limits = budget.map(|b| b.limits.clone()).unwrap_or_default();
+    let (limit_name, limit) = if limits.max_output_bytes < limits.max_memory_bytes {
+        ("maxOutputBytes", limits.max_output_bytes)
+    } else {
+        ("maxMemoryBytes", limits.max_memory_bytes)
+    };
+    let check = |size: usize| {
+        if size > limit {
+            let error = ShellLimits::limit_error(limit_name, limit);
+            return Err(if let Some(budget) = budget {
+                budget.record_exceeded(error)
+            } else {
+                error
+            });
+        }
+        Ok(())
+    };
+    let fmt = sql_text_bytes(fmt);
+    let fmt = fmt.split(|b| *b == 0).next().unwrap_or_default();
+    let mut out = Vec::new();
+    let mut i = 0;
+    let mut args = args.iter();
+    while i < fmt.len() {
+        if let Some(budget) = budget {
+            budget.check_cancelled()?;
+        }
+        if fmt[i] != b'%' {
+            check(out.len().saturating_add(1))?;
+            out.push(fmt[i]);
+            i += 1;
+            continue;
+        }
+        i += 1;
+        let mut left_align = false;
+        let mut zero_pad = false;
+        let mut characters = false;
+        while i < fmt.len() && b"-+ #0!,".contains(&fmt[i]) {
+            left_align |= fmt[i] == b'-';
+            zero_pad |= fmt[i] == b'0';
+            characters |= fmt[i] == b'!';
+            i += 1;
+        }
+        let (width, negative) = field(fmt, &mut i, &mut args);
+        left_align |= negative;
+        let prec = if fmt.get(i) == Some(&b'.') {
+            i += 1;
+            Some(field(fmt, &mut i, &mut args).0)
+        } else {
+            None
+        };
+        while fmt.get(i) == Some(&b'l') {
+            i += 1;
+        }
+        let Some(&spec) = fmt.get(i) else { break };
+        i += 1;
+        if spec == b'%' {
+            check(out.len().saturating_add(1))?;
+            out.push(b'%');
+            continue;
+        }
+        let arg = args.next().map(String::as_str).unwrap_or(SQL_NULL);
+        if spec == b'c' {
+            let bytes = if arg == SQL_NULL {
+                Vec::new()
+            } else {
+                sql_text_bytes(arg)
+            };
+            // SQL %c copies at most four bytes and preserves malformed UTF-8.
+            let first = sql_text_characters(&bytes).next().unwrap_or(b"\0");
+            let first = &first[..first.len().min(4)];
+            let count = prec.unwrap_or(1).max(1);
+            let mut remaining_width = width.saturating_sub(count - 1);
+            let leading = if count > 1 && remaining_width > 1 && !left_align {
+                let padding = remaining_width - 1;
+                remaining_width = 0;
+                padding
+            } else {
+                0
+            };
+            // SQLite adjusts only the last copy for continuation bytes,
+            // including a stray continuation byte at the start.
+            if remaining_width > 0 {
+                remaining_width = remaining_width
+                    .saturating_add(first.iter().filter(|&&b| b & 0xc0 == 0x80).count());
+            }
+            let padding = remaining_width.saturating_sub(first.len());
+            let size = first
+                .len()
+                .checked_mul(count)
+                .and_then(|n| n.checked_add(leading))
+                .and_then(|n| n.checked_add(padding))
+                .and_then(|n| n.checked_add(out.len()))
+                .ok_or("Error: printf character result is too large\n")?;
+            check(size)?;
+            out.resize(out.len() + leading, b' ');
+            for _ in 1..count {
+                out.extend_from_slice(first);
+            }
+            if !left_align {
+                out.resize(out.len() + padding, b' ');
+            }
+            out.extend_from_slice(first);
+            if left_align {
+                out.resize(out.len() + padding, b' ');
+            }
+        } else if b"szqQw".contains(&spec) {
+            let quoted = spec == b'Q' && arg != SQL_NULL;
+            let bytes = if arg == SQL_NULL {
+                match spec {
+                    b'Q' => b"NULL".to_vec(),
+                    b'q' | b'w' => b"(NULL)".to_vec(),
+                    _ => Vec::new(),
+                }
+            } else {
+                sql_text_bytes(arg)
+            };
+            let bytes = bytes.split(|b| *b == 0).next().unwrap_or_default();
+            let end = if characters {
+                sql_text_characters(bytes)
+                    .take(prec.unwrap_or(usize::MAX))
+                    .map(<[u8]>::len)
+                    .sum()
+            } else {
+                bytes.len().min(prec.unwrap_or(usize::MAX))
+            };
+            let bytes = &bytes[..end];
+            let quote = match spec {
+                b'q' | b'Q' => Some(b'\''),
+                b'w' => Some(b'"'),
+                _ => None,
+            };
+            let escapes = bytes.iter().filter(|b| Some(**b) == quote).count();
+            let size = bytes
+                .len()
+                .saturating_add(escapes)
+                .saturating_add(if quoted { 2 } else { 0 });
+            let length = if characters {
+                size - bytes.iter().filter(|b| **b & 0xc0 == 0x80).count()
+            } else {
+                size
+            };
+            let padding = width.saturating_sub(length);
+            check(out.len().saturating_add(size).saturating_add(padding))?;
+            if !left_align {
+                out.resize(out.len() + padding, b' ');
+            }
+            if quoted {
+                out.push(b'\'');
+            }
+            for &byte in bytes {
+                out.push(byte);
+                if Some(byte) == quote {
+                    out.push(byte);
+                }
+            }
+            if quoted {
+                out.push(b'\'');
+            }
+            if left_align {
+                out.resize(out.len() + padding, b' ');
+            }
+        } else {
+            check(out.len().saturating_add(width))?;
+            let raw_arg = sql_value_text(arg);
+            let formatted = match spec {
+                b'd' | b'i' => {
+                    let n = raw_arg.parse::<f64>().unwrap_or(0.0) as i64;
+                    let s = n.to_string();
+                    if width > s.len() {
+                        let pad = width - s.len();
+                        if left_align {
+                            format!("{s}{}", " ".repeat(pad))
+                        } else if zero_pad {
+                            format!("{}{s}", "0".repeat(pad))
+                        } else {
+                            format!("{}{s}", " ".repeat(pad))
+                        }
+                    } else {
+                        s
+                    }
+                }
+                b'f' => {
+                    let n = raw_arg.parse::<f64>().unwrap_or(0.0);
+                    let p = prec.unwrap_or(6);
+                    check(out.len().saturating_add(p))?;
+                    format!("{n:.p$}")
+                }
+                _ => {
+                    let s = raw_arg.to_string();
+                    if width > s.len() {
+                        let pad = width - s.len();
+                        if left_align {
+                            format!("{s}{}", " ".repeat(pad))
+                        } else {
+                            format!("{}{s}", " ".repeat(pad))
+                        }
+                    } else {
+                        s
+                    }
+                }
+            };
+            check(out.len().saturating_add(formatted.len()))?;
+            out.extend_from_slice(formatted.as_bytes());
+        }
+    }
+    Ok(sql_text_value(&crate::vfs::bytes_to_stream_string(&out)))
+}
+
+fn field(fmt: &[u8], i: &mut usize, args: &mut std::slice::Iter<'_, String>) -> (usize, bool) {
+    if fmt.get(*i) == Some(&b'*') {
+        *i += 1;
+        let number = integer(args.next().map(String::as_str).unwrap_or(SQL_NULL)) as i32;
+        (number.unsigned_abs() as usize, number < 0)
+    } else {
+        let mut value = 0usize;
+        while *i < fmt.len() && fmt[*i].is_ascii_digit() {
+            value = value
+                .saturating_mul(10)
+                .saturating_add((fmt[*i] - b'0') as usize);
+            *i += 1;
+        }
+        (value, false)
+    }
+}
+
+// Preserve integer storage exactly; only REAL storage uses floating point.
+fn integer(value: &str) -> i64 {
+    if let Ok(integer) = value.parse::<i64>() {
+        return integer;
+    }
+    if !value.starts_with(super::SQL_TEXT_PREFIX)
+        && let Ok(real) = value.parse::<f64>()
+    {
+        return real as i64;
+    }
+    let bytes = sql_text_bytes(value);
+    let mut bytes = bytes.as_slice();
+    while bytes
+        .first()
+        .is_some_and(|b| b" \t\n\x0b\x0c\r".contains(b))
+    {
+        bytes = &bytes[1..];
+    }
+    let negative = bytes.first() == Some(&b'-');
+    if matches!(bytes.first(), Some(b'+' | b'-')) {
+        bytes = &bytes[1..];
+    }
+    let mut magnitude = 0u64;
+    for &digit in bytes.iter().take_while(|b| b.is_ascii_digit()) {
+        magnitude = magnitude
+            .saturating_mul(10)
+            .saturating_add((digit - b'0') as u64);
+    }
+    if negative {
+        -(magnitude.min(i64::MAX as u64) as i64) - i64::from(magnitude > i64::MAX as u64)
+    } else {
+        magnitude.min(i64::MAX as u64) as i64
+    }
+}
+
+// Numeric storage preserves infinities; text/blob storage consumes a numeric prefix.

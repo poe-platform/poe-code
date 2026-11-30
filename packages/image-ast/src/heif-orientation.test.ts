@@ -25,6 +25,7 @@ function fixture(rotation: number, axis: number, associations: number[], exifOri
     location.writeUInt32BE(exif.length, 20);
     exifBoxes.push(
       box("iinf", Buffer.from([0, 0, 0, 0, 0, 1]), box("infe", Buffer.from([2, 0, 0, 0, 0, 3, 0, 0]), Buffer.from("Exif\0"))),
+      box("iref", Buffer.alloc(4), box("cdsc", Buffer.from([0, 3, 0, 1, 0, 1]))),
       box("iloc", location), box("idat", exif)
     );
   }

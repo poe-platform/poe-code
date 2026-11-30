@@ -2,7 +2,7 @@ import { createByteCodec, defaultRuntime, ByteCodecError } from "@poe-code/compr
 import type { ImageMetadata, OutputEncodeOptions, SharpInputOptions } from "../ast.js";
 import { checkLimitInputPixels } from "../limits.js";
 import { SourceBytes } from "./storage-source.js";
-import { exifMetadataSteps } from "./exif-metadata.js";
+import { heifMetadataItemSteps } from "./heif-metadata-items.js";
 import { composeHeifOrientation } from "./heif-orientation.js";
 import { decodeJpegToStorage } from "./jpeg-input-storage.js";
 import {
@@ -143,8 +143,7 @@ export async function readHeifMetadataFromSource(
     depth: "uchar" | "ushort" = "uchar",
     hasAlpha = false,
     anyAlpha = false,
-    orientation: number | undefined,
-    density = 72;
+    orientation: number | undefined;
   let icc: Uint8Array | undefined;
   let properties: Record<string, string> | undefined;
   const primaryAssociations = await reader.associations(primary);
@@ -215,68 +214,13 @@ export async function readHeifMetadataFromSource(
     width = fallbackWidth;
     height = fallbackHeight;
   }
-  // Iterate items and extents without materializing maps or arbitrary metadata payloads.
-  const hasItemTransform = orientation !== undefined;
-  for await (const box of reader.meta())
-    if (box.type === "iinf" && box.end - box.start >= 14) {
-      const version = await reader.uint(box.start + 8, 1);
-      for await (const item of reader.boxes(box.start + (version === 0 ? 14 : 16), box.end))
-        if (item.type === "infe" && item.end - item.start >= 20) {
-          const v = await reader.uint(item.start + 8, 1);
-          if (v < 2) continue;
-          const id = await reader.uint(item.start + 12, v === 2 ? 2 : 4),
-            type = await reader.ascii(item.start + (v === 2 ? 16 : 18), 4);
-          if (type === "av01") compression = "av1";
-          else if (type === "hvc1") compression = "hevc";
-          if (type !== "Exif") continue;
-          for await (const location of reader.meta())
-            if (location.type === "iloc" && location.end - location.start >= 16) {
-              const start = location.start,
-                version = await reader.uint(start + 8, 1),
-                b0 = await reader.uint(start + 12, 1),
-                b1 = await reader.uint(start + 13, 1),
-                count = await reader.uint(start + 14, version < 2 ? 2 : 4);
-              let p = start + (version < 2 ? 16 : 18);
-              const sized = async (n: number) => {
-                if (!n || p + n > location.end) return 0;
-                const value = [2, 4, 8].includes(n) ? await reader.uint(p, n) : 0;
-                p += n;
-                return value;
-              };
-              for (let i = 0; i < count && p < location.end; i++) {
-                const itemId = await sized(version < 2 ? 2 : 4),
-                  method = version === 1 || version === 2 ? (await sized(2)) & 15 : 0;
-                p += 2;
-                const base = await sized(b1 >>> 4),
-                  extentCount = await sized(2);
-                for (let e = 0; e < extentCount && p < location.end; e++) {
-                  if (version === 1 || version === 2) await sized(b1 & 15);
-                  const offset = base + (await sized(b0 >>> 4)),
-                    length = await sized(b0 & 15);
-                  if (itemId !== id || e !== 0 || length <= 8) continue;
-                  let baseOffset = 0,
-                    limit = source.size;
-                  if (method === 1)
-                    for await (const data of reader.meta())
-                      if (data.type === "idat") {
-                        baseOffset = data.start + 8;
-                        limit = data.end;
-                      }
-                  if (baseOffset + offset + length > limit) continue;
-                  const start = baseOffset + offset,
-                    tiff = await reader.uint(start, 4),
-                    skip = 4 + tiff < length ? 4 + tiff : 4;
-                  const steps = exifMetadataSteps(length - skip, start + skip);
-                  let next = steps.next();
-                  while (!next.done)
-                    next = steps.next(await reader.range(next.value.position, next.value.length));
-                  if (next.value.density !== undefined) density = next.value.density;
-                  if (!hasItemTransform && next.value.orientation !== undefined) orientation = next.value.orientation;
-                }
-              }
-            }
-        }
-    }
+  const steps = heifMetadataItemSteps(source.size);
+  let next = steps.next();
+  while (!next.done)
+    next = steps.next(await reader.range(next.value.position, next.value.length));
+  const { exif, xmp, density = 72 } = next.value;
+  orientation ??= next.value.orientation;
+  compression = next.value.compression ?? compression;
   if (width <= 0 || height <= 0) {
     width = 1;
     height = 1;
@@ -296,6 +240,8 @@ export async function readHeifMetadataFromSource(
     size: source.size,
     ...(icc === undefined ? {} : { icc }),
     ...(properties === undefined ? {} : { properties }),
+    ...(exif === undefined ? {} : { exif }),
+    ...(xmp === undefined ? {} : { xmp }),
     ...(orientation === undefined ? {} : { orientation })
   };
 }

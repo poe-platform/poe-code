@@ -17,6 +17,7 @@ import { jsonStatisticsSteps } from "./json-statistics.js";
 import { createIccConversion } from "./icc-conversion.js";
 import { readIccDescription } from "./icc-description.js";
 import { readExifTextProperties } from "./exif-text.js";
+import { readXmpTextPropertiesSteps } from "./xmp-text.js";
 import { discardDisassociatedAlpha } from "./alpha-state.js";
 import { cropReadMaskSteps, cropStoredReadMask } from "./crop-read-mask.js";
 import { decodeMagickImage as decodeImage } from "./image-raster.js";
@@ -1977,6 +1978,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
   let img: MagickImage | undefined;
   let pixels: Record<string, string> | undefined;
   let exifProperties: Record<string, string> | undefined;
+  let xmpProperties: Record<string, string> | undefined;
   let signature: string | undefined;
   let hull: Record<string, string> | undefined;
   const statistics: Record<string, number> = {};
@@ -2084,9 +2086,15 @@ function* formatMagickPropertyStringSteps<Step=never>(
           }
           continue;
         }
-        const name = Object.keys(exifProperties).find(name => name.toLowerCase() === key);
+        const exifKey = key === "exif:pixelxdimension" ? "exif:exifimagewidth" : key === "exif:pixelydimension" ? "exif:exifimagelength" : key;
+        const name = Object.keys(exifProperties).find(name => name.toLowerCase() === exifKey);
         const value = name === undefined ? undefined : exifProperties[name];
         if (value !== undefined) parts.push(value);
+        else if (context.analysis) warnUnknownMagickProperty(token, context.analysis);
+      } else if (key.startsWith("xmp:")) {
+        xmpProperties ??= meta.xmp ? yield* readXmpTextPropertiesSteps(meta.xmp) : {};
+        const name = Object.keys(xmpProperties).find(name => name.toLowerCase() === key);
+        if (name !== undefined) parts.push(xmpProperties[name]!);
         else if (context.analysis) warnUnknownMagickProperty(token, context.analysis);
       } else if (key === "convex-hull" || key === "minimum-bounding-box" || key.startsWith("minimum-bounding-box:")) {
         let value: string | undefined;

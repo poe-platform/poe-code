@@ -1,6 +1,6 @@
 import { transformBytes } from "@poe-code/compression";
 import type { ColorSpace, ImageMetadata, RgbaImage } from "../ast.js";
-import { parseExifBuffer } from "./exif.js";
+import { heifMetadataItemSteps } from "./heif-metadata-items.js";
 import { decodeJpegImage, isJpegBytes } from "./jpeg.js";
 import { decodePngImage, isPngBytes } from "./png.js";
 import { composeHeifOrientation } from "./heif-orientation.js";
@@ -48,9 +48,6 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
   let pitmId: number | undefined;
   const props: IsoProp[] = []; // 0-indexed array corresponding to 1-based ipco indices
   const itemProps = new Map<number, number[]>(); // item_ID -> 1-based property indices
-  const itemTypes = new Map<number, string>(); // item_ID -> 4CC item_type
-  const itemExtents = new Map<number, { offset: number; length: number; constructionMethod: number }>();
-  let idatSlice: Uint8Array | undefined;
   let compression: "hevc" | "av1" = fmt === "avif" ? "av1" : "hevc";
 
   let off = 0;
@@ -79,30 +76,6 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
         if (mtype === "pitm" && msize >= 14) {
           const ver = bytes[moff + 8]!;
           pitmId = ver === 0 ? view.getUint16(moff + 12, false) : view.getUint32(moff + 12, false);
-        } else if (mtype === "idat") {
-          idatSlice = bytes.subarray(moff + 8, moff + msize);
-        } else if (mtype === "iinf" && msize >= 14) {
-          const ver = bytes[moff + 8]!;
-          let ioff = moff + (ver === 0 ? 14 : 16);
-          const iend = moff + msize;
-          while (ioff + 8 <= iend) {
-            const isize = view.getUint32(ioff, false);
-            const itype = readAscii(bytes, ioff + 4, 4);
-            if (isize < 8 || ioff + isize > iend) break;
-            if (itype === "infe" && isize >= 20) {
-              const iver = bytes[ioff + 8]!;
-              if (iver >= 2) {
-                const itemId =
-                  iver === 2 ? view.getUint16(ioff + 12, false) : view.getUint32(ioff + 12, false);
-                const typeOff = iver === 2 ? ioff + 16 : ioff + 18;
-                const itemType = readAscii(bytes, typeOff, 4);
-                itemTypes.set(itemId, itemType);
-                if (itemType === "av01") compression = "av1";
-                else if (itemType === "hvc1") compression = "hevc";
-              }
-            }
-            ioff += isize;
-          }
         } else if (mtype === "iprp") {
           let poff = moff + 8;
           const pend = moff + msize;
@@ -183,63 +156,6 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
             }
             poff += psize;
           }
-        } else if (mtype === "iloc" && msize >= 16) {
-          const ver = bytes[moff + 8]!;
-          const b0 = bytes[moff + 12]!;
-          const b1 = bytes[moff + 13]!;
-          const offsetSize = (b0 >> 4) & 0x0f;
-          const lengthSize = b0 & 0x0f;
-          const baseOffsetSize = (b1 >> 4) & 0x0f;
-          const indexSize = ver === 1 || ver === 2 ? b1 & 0x0f : 0;
-          const itemCount =
-            ver < 2 ? view.getUint16(moff + 14, false) : view.getUint32(moff + 14, false);
-          let q = moff + (ver < 2 ? 16 : 18);
-          const qend = moff + msize;
-          const readSized = (sz: number): number => {
-            if (sz === 0 || q + sz > qend) return 0;
-            if (sz === 2) {
-              const v = view.getUint16(q, false);
-              q += 2;
-              return v;
-            }
-            if (sz === 4) {
-              const v = view.getUint32(q, false);
-              q += 4;
-              return v;
-            }
-            if (sz === 8) {
-              const v = Number(view.getBigUint64(q, false));
-              q += 8;
-              return v;
-            }
-            q += sz;
-            return 0;
-          };
-          for (let i = 0; i < itemCount && q < qend; i++) {
-            const itemId = ver < 2 ? view.getUint16(q, false) : view.getUint32(q, false);
-            q += ver < 2 ? 2 : 4;
-            let constructionMethod = 0;
-            if (ver === 1 || ver === 2) {
-              constructionMethod = view.getUint16(q, false) & 0x0f;
-              q += 2;
-            }
-            q += 2; // data_reference_index
-            const baseOffset = readSized(baseOffsetSize);
-            const extentCount = view.getUint16(q, false);
-            q += 2;
-            for (let e = 0; e < extentCount && q < qend; e++) {
-              if ((ver === 1 || ver === 2) && indexSize > 0) readSized(indexSize);
-              const extOff = readSized(offsetSize);
-              const extLen = readSized(lengthSize);
-              if (e === 0 && extLen > 0) {
-                itemExtents.set(itemId, {
-                  offset: baseOffset + extOff,
-                  length: extLen,
-                  constructionMethod
-                });
-              }
-            }
-          }
         }
         moff += msize;
       }
@@ -300,32 +216,13 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
     }
   }
 
-  // Check Exif item via iinf + iloc
-  let density = 72;
-  const hasItemTransform = orientation !== undefined;
-  for (const [itemId, itemType] of itemTypes.entries()) {
-    if (itemType === "Exif") {
-      const ext = itemExtents.get(itemId);
-      if (ext) {
-        const srcBuf = ext.constructionMethod === 1 && idatSlice ? idatSlice : bytes;
-        if (ext.offset + ext.length <= srcBuf.length && ext.length > 8) {
-          const exifItem = srcBuf.subarray(ext.offset, ext.offset + ext.length);
-          const tiffHeaderOffset = new DataView(
-            exifItem.buffer,
-            exifItem.byteOffset,
-            exifItem.byteLength
-          ).getUint32(0, false);
-          const exifSlice =
-            4 + tiffHeaderOffset < exifItem.length
-              ? exifItem.subarray(4 + tiffHeaderOffset)
-              : exifItem.subarray(4);
-          const parsedExif = parseExifBuffer(exifSlice);
-          if (parsedExif.density !== undefined) density = parsedExif.density;
-          if (!hasItemTransform && parsedExif.orientation !== undefined) orientation = parsedExif.orientation;
-        }
-      }
-    }
-  }
+  const steps = heifMetadataItemSteps(bytes.length);
+  let next = steps.next();
+  while (!next.done)
+    next = steps.next(bytes.subarray(next.value.position, next.value.position + next.value.length));
+  const { exif, xmp, density = 72 } = next.value;
+  orientation ??= next.value.orientation;
+  compression = next.value.compression ?? compression;
 
   if (width <= 0 || height <= 0) {
     width = 1;
@@ -348,6 +245,8 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
     ...(orientation !== undefined ? { orientation } : {}),
     ...(icc === undefined ? {} : { icc }),
     ...(properties === undefined ? {} : { properties }),
+    ...(exif === undefined ? {} : { exif }),
+    ...(xmp === undefined ? {} : { xmp }),
     size: bytes.byteLength
   };
 }

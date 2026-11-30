@@ -15,3 +15,5 @@ The 3144-byte ICC payload has SHA-256 `2b3aa1645779a9e634744faf9b01e9102b0c9b88f
 
 SHA-256: `722ae067125be270fe783a998a243358fb54f9d2b962495e8bb1d7beeb8efafe`.
 Its 640×360 primary item associates an ICC `rICC` profile, `nclx` CICP 9/16/0/1 and `clli` content-light levels 769,75.
+
+The primary image also has `cdsc` references from EXIF and XMP items. The TIFF EXIF payload is 180 bytes and reports pixel dimensions 640×360. The 563-byte XMP packet reports `CreateDate=2026-05-15T12:14:17.469Z` and has SHA-256 `a80718c3f8f25f1b1122e2da00be3199c3bb2c0b9772328b71327fcf0bc894c8`.

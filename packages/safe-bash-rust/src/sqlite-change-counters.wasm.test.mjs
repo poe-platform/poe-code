@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {readFile} from "node:fs/promises";
 import {RustWasmBash} from "./index.js";
-import cases from "../../safe-bash-command-sqlite3/src/change-counters-cases.json" with {type: "json"};
+const cases = JSON.parse(await readFile(new URL("../../safe-bash-command-sqlite3/src/change-counters-cases.json", import.meta.url), "utf8"));
 
 import returningCases from "../tests/fixtures/sqlite-returning.json" with {type: "json"};
 

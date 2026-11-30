@@ -1594,6 +1594,8 @@ export function matchGlob(str: string, pattern: string): boolean {
 function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; hours: number } | null {
   let d: Date;
   let seconds: number | undefined;
+  let calendar: [number, number, number] | undefined;
+  let floorDays = 0;
   let hours: number | undefined;
   let endOfDay = false;
   const first = args[0];
@@ -1631,6 +1633,15 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
       str = `${parts[1] ?? "2000-01-01"}T${time}${parts[3]?.toUpperCase() ?? "Z"}`;
     }
     d = new Date(str);
+    const month = Number(str.slice(5, 7)) - 1;
+    const day = Number(str.slice(8, 10));
+    const zoneStart = Math.max(str.indexOf("+", 16), str.indexOf("-", 16));
+    const offset = zoneStart < 0 ? 0 : Number(str.slice(zoneStart + 1).replace(":", ""));
+    if (offset === 0 && Number(str.slice(11, 13)) < 24 && !Number.isNaN(d.getTime()) && d.getUTCMonth() !== month && day > 28) {
+      // Date normalizes on construction; retain the supplied fields for calendar shifts.
+      calendar = [Number(str.slice(0, 4)), month, day];
+      floorDays = d.getUTCDate();
+    }
     if (endOfDay) d.setUTCDate(d.getUTCDate() + 1);
     if (str[16] === ":" && str[19] === ".") {
       let fraction = 0;
@@ -1666,17 +1677,27 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
     }
     seconds = undefined;
     hours = undefined;
+    const [year, month, day] = calendar ?? [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()];
+    calendar = undefined;
+    if (modRaw === "floor") {
+      d.setUTCDate(d.getUTCDate() - floorDays);
+      continue;
+    }
+    if (modRaw === "ceiling") {
+      floorDays = 0;
+      continue;
+    }
     if (modRaw === "start of day") {
       d.setUTCHours(0, 0, 0, 0);
       continue;
     }
     if (modRaw === "start of month") {
-      d.setUTCDate(1);
+      d.setUTCFullYear(year, month, 1);
       d.setUTCHours(0, 0, 0, 0);
       continue;
     }
     if (modRaw === "start of year") {
-      d.setUTCMonth(0, 1);
+      d.setUTCFullYear(year, 0, 1);
       d.setUTCHours(0, 0, 0, 0);
       continue;
     }
@@ -1703,7 +1724,8 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
       }
       // Normalize once after shifting both calendar fields, preserving leap days
       // until the target year and month have both been selected.
-      d.setUTCFullYear(d.getUTCFullYear() + sign * years, d.getUTCMonth() + sign * months);
+      d.setUTCFullYear(year + sign * years, month + sign * months, day);
+      floorDays = d.getUTCDate() === day ? 0 : d.getUTCDate();
       const milliseconds = Math.round((wholeSeconds + fraction) * 1000);
       d = new Date(d.getTime() + sign * (days * 86400000 + (hours % 24) * 3600000 + minutes * 60000 + milliseconds));
       continue;
@@ -1712,10 +1734,13 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
     if (relMatch) {
       const amt = Number(relMatch[1]);
       const unit = relMatch[2]!;
+      floorDays = 0;
       if (unit === "year") {
-        d.setUTCFullYear(d.getUTCFullYear() + Math.trunc(amt));
+        d.setUTCFullYear(year + Math.trunc(amt), month, day);
+        floorDays = d.getUTCDate() === day ? 0 : d.getUTCDate();
       } else if (unit === "month") {
-        d.setUTCMonth(d.getUTCMonth() + Math.trunc(amt));
+        d.setUTCFullYear(year, month + Math.trunc(amt), day);
+        floorDays = d.getUTCDate() === day ? 0 : d.getUTCDate();
       } else if (unit === "day") {
         d = new Date(d.getTime() + amt * 86400000);
       } else if (unit === "hour") {

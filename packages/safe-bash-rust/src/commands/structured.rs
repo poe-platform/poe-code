@@ -34439,7 +34439,7 @@ fn apply_sql_datetime_modifiers(
         }
     };
 
-    let mut floor_days = 0;
+    let mut floor_days = (d - days_in_month(y, m)).max(0);
     for md in modifiers {
         if md == "unixepoch" || md == "auto" {
             return None;
@@ -34534,6 +34534,13 @@ fn apply_sql_datetime_modifiers(
                 break;
             }
         }
+    }
+    // Keep the input calendar fields until month/year modifiers have used them.
+    // An unmodified day can overflow February or a 30-day month, but never December.
+    let dim = days_in_month(y, m);
+    if d > dim {
+        d -= dim;
+        m += 1;
     }
     Some((y, m, d, hh, mm, ss))
 }

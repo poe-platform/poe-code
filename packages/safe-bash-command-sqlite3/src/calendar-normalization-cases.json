@@ -1,0 +1,237 @@
+[
+  {
+    "name": "leap February 30",
+    "input": "SELECT date('2024-02-30'),datetime('2024-02-30'),typeof(date('2024-02-30')),typeof(datetime('2024-02-30'));\n",
+    "stdout": "2024-03-01|2024-03-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "leap February 31 with time",
+    "input": "SELECT date('2024-02-31 12:34:56'),datetime('2024-02-31 12:34:56'),typeof(date('2024-02-31 12:34:56')),typeof(datetime('2024-02-31 12:34:56'));\n",
+    "stdout": "2024-03-02|2024-03-02 12:34:56|text|text\n"
+  },
+  {
+    "name": "ordinary February 29",
+    "input": "SELECT date('2023-02-29'),datetime('2023-02-29'),typeof(date('2023-02-29')),typeof(datetime('2023-02-29'));\n",
+    "stdout": "2023-03-01|2023-03-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "ordinary February 31",
+    "input": "SELECT date('2023-02-31'),datetime('2023-02-31'),typeof(date('2023-02-31')),typeof(datetime('2023-02-31'));\n",
+    "stdout": "2023-03-03|2023-03-03 00:00:00|text|text\n"
+  },
+  {
+    "name": "century February 29",
+    "input": "SELECT date('1900-02-29'),datetime('1900-02-29'),typeof(date('1900-02-29')),typeof(datetime('1900-02-29'));\n",
+    "stdout": "1900-03-01|1900-03-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "leap century February 29",
+    "input": "SELECT date('2000-02-29'),datetime('2000-02-29'),typeof(date('2000-02-29')),typeof(datetime('2000-02-29'));\n",
+    "stdout": "2000-02-29|2000-02-29 00:00:00|text|text\n"
+  },
+  {
+    "name": "valid leap day",
+    "input": "SELECT date('2024-02-29'),datetime('2024-02-29'),typeof(date('2024-02-29')),typeof(datetime('2024-02-29'));\n",
+    "stdout": "2024-02-29|2024-02-29 00:00:00|text|text\n"
+  },
+  {
+    "name": "month 04 day 31",
+    "input": "SELECT date('2024-04-31'),datetime('2024-04-31'),typeof(date('2024-04-31')),typeof(datetime('2024-04-31'));\n",
+    "stdout": "2024-05-01|2024-05-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "month 06 day 31",
+    "input": "SELECT date('2024-06-31'),datetime('2024-06-31'),typeof(date('2024-06-31')),typeof(datetime('2024-06-31'));\n",
+    "stdout": "2024-07-01|2024-07-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "month 09 day 31",
+    "input": "SELECT date('2024-09-31'),datetime('2024-09-31'),typeof(date('2024-09-31')),typeof(datetime('2024-09-31'));\n",
+    "stdout": "2024-10-01|2024-10-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "month 11 day 31",
+    "input": "SELECT date('2024-11-31'),datetime('2024-11-31'),typeof(date('2024-11-31')),typeof(datetime('2024-11-31'));\n",
+    "stdout": "2024-12-01|2024-12-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "invalid day 32",
+    "input": "SELECT date('2024-02-32'),datetime('2024-02-32'),typeof(date('2024-02-32')),typeof(datetime('2024-02-32'));\n",
+    "stdout": "||null|null\n"
+  },
+  {
+    "name": "invalid day 32 with shift",
+    "input": "SELECT date('2024-02-32','+1 month','floor'),datetime('2024-02-32','+1 month','floor'),typeof(date('2024-02-32','+1 month','floor')),typeof(datetime('2024-02-32','+1 month','floor'));\n",
+    "stdout": "||null|null\n"
+  },
+  {
+    "name": "zero day shift",
+    "input": "SELECT date('2024-02-30','+0 days'),datetime('2024-02-30','+0 days'),typeof(date('2024-02-30','+0 days')),typeof(datetime('2024-02-30','+0 days'));\n",
+    "stdout": "2024-03-01|2024-03-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "next day",
+    "input": "SELECT date('2024-02-30','+1 day'),datetime('2024-02-30','+1 day'),typeof(date('2024-02-30','+1 day')),typeof(datetime('2024-02-30','+1 day'));\n",
+    "stdout": "2024-03-02|2024-03-02 00:00:00|text|text\n"
+  },
+  {
+    "name": "previous day",
+    "input": "SELECT date('2024-02-30','-1 day'),datetime('2024-02-30','-1 day'),typeof(date('2024-02-30','-1 day')),typeof(datetime('2024-02-30','-1 day'));\n",
+    "stdout": "2024-02-29|2024-02-29 00:00:00|text|text\n"
+  },
+  {
+    "name": "+1 month",
+    "input": "SELECT date('2024-02-30','+1 month'),datetime('2024-02-30','+1 month'),typeof(date('2024-02-30','+1 month')),typeof(datetime('2024-02-30','+1 month'));\n",
+    "stdout": "2024-03-30|2024-03-30 00:00:00|text|text\n"
+  },
+  {
+    "name": "+1 month,'floor'",
+    "input": "SELECT date('2024-02-30','+1 month','floor'),datetime('2024-02-30','+1 month','floor'),typeof(date('2024-02-30','+1 month','floor')),typeof(datetime('2024-02-30','+1 month','floor'));\n",
+    "stdout": "2024-03-30|2024-03-30 00:00:00|text|text\n"
+  },
+  {
+    "name": "+1 month,'ceiling'",
+    "input": "SELECT date('2024-02-30','+1 month','ceiling'),datetime('2024-02-30','+1 month','ceiling'),typeof(date('2024-02-30','+1 month','ceiling')),typeof(datetime('2024-02-30','+1 month','ceiling'));\n",
+    "stdout": "2024-03-30|2024-03-30 00:00:00|text|text\n"
+  },
+  {
+    "name": "-1 month",
+    "input": "SELECT date('2024-02-30','-1 month'),datetime('2024-02-30','-1 month'),typeof(date('2024-02-30','-1 month')),typeof(datetime('2024-02-30','-1 month'));\n",
+    "stdout": "2024-01-30|2024-01-30 00:00:00|text|text\n"
+  },
+  {
+    "name": "-1 month,'floor'",
+    "input": "SELECT date('2024-02-30','-1 month','floor'),datetime('2024-02-30','-1 month','floor'),typeof(date('2024-02-30','-1 month','floor')),typeof(datetime('2024-02-30','-1 month','floor'));\n",
+    "stdout": "2024-01-30|2024-01-30 00:00:00|text|text\n"
+  },
+  {
+    "name": "-1 month,'ceiling'",
+    "input": "SELECT date('2024-02-30','-1 month','ceiling'),datetime('2024-02-30','-1 month','ceiling'),typeof(date('2024-02-30','-1 month','ceiling')),typeof(datetime('2024-02-30','-1 month','ceiling'));\n",
+    "stdout": "2024-01-30|2024-01-30 00:00:00|text|text\n"
+  },
+  {
+    "name": "+1 year",
+    "input": "SELECT date('2024-02-30','+1 year'),datetime('2024-02-30','+1 year'),typeof(date('2024-02-30','+1 year')),typeof(datetime('2024-02-30','+1 year'));\n",
+    "stdout": "2025-03-02|2025-03-02 00:00:00|text|text\n"
+  },
+  {
+    "name": "+1 year,'floor'",
+    "input": "SELECT date('2024-02-30','+1 year','floor'),datetime('2024-02-30','+1 year','floor'),typeof(date('2024-02-30','+1 year','floor')),typeof(datetime('2024-02-30','+1 year','floor'));\n",
+    "stdout": "2025-02-28|2025-02-28 00:00:00|text|text\n"
+  },
+  {
+    "name": "+1 year,'ceiling'",
+    "input": "SELECT date('2024-02-30','+1 year','ceiling'),datetime('2024-02-30','+1 year','ceiling'),typeof(date('2024-02-30','+1 year','ceiling')),typeof(datetime('2024-02-30','+1 year','ceiling'));\n",
+    "stdout": "2025-03-02|2025-03-02 00:00:00|text|text\n"
+  },
+  {
+    "name": "-1 year",
+    "input": "SELECT date('2024-02-30','-1 year'),datetime('2024-02-30','-1 year'),typeof(date('2024-02-30','-1 year')),typeof(datetime('2024-02-30','-1 year'));\n",
+    "stdout": "2023-03-02|2023-03-02 00:00:00|text|text\n"
+  },
+  {
+    "name": "-1 year,'floor'",
+    "input": "SELECT date('2024-02-30','-1 year','floor'),datetime('2024-02-30','-1 year','floor'),typeof(date('2024-02-30','-1 year','floor')),typeof(datetime('2024-02-30','-1 year','floor'));\n",
+    "stdout": "2023-02-28|2023-02-28 00:00:00|text|text\n"
+  },
+  {
+    "name": "-1 year,'ceiling'",
+    "input": "SELECT date('2024-02-30','-1 year','ceiling'),datetime('2024-02-30','-1 year','ceiling'),typeof(date('2024-02-30','-1 year','ceiling')),typeof(datetime('2024-02-30','-1 year','ceiling'));\n",
+    "stdout": "2023-03-02|2023-03-02 00:00:00|text|text\n"
+  },
+  {
+    "name": "+0 months",
+    "input": "SELECT date('2024-02-30','+0 months'),datetime('2024-02-30','+0 months'),typeof(date('2024-02-30','+0 months')),typeof(datetime('2024-02-30','+0 months'));\n",
+    "stdout": "2024-03-01|2024-03-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "+0 months,'floor'",
+    "input": "SELECT date('2024-02-30','+0 months','floor'),datetime('2024-02-30','+0 months','floor'),typeof(date('2024-02-30','+0 months','floor')),typeof(datetime('2024-02-30','+0 months','floor'));\n",
+    "stdout": "2024-02-29|2024-02-29 00:00:00|text|text\n"
+  },
+  {
+    "name": "+0 months,'ceiling'",
+    "input": "SELECT date('2024-02-30','+0 months','ceiling'),datetime('2024-02-30','+0 months','ceiling'),typeof(date('2024-02-30','+0 months','ceiling')),typeof(datetime('2024-02-30','+0 months','ceiling'));\n",
+    "stdout": "2024-03-01|2024-03-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "+0 years",
+    "input": "SELECT date('2024-02-30','+0 years'),datetime('2024-02-30','+0 years'),typeof(date('2024-02-30','+0 years')),typeof(datetime('2024-02-30','+0 years'));\n",
+    "stdout": "2024-03-01|2024-03-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "+0 years,'floor'",
+    "input": "SELECT date('2024-02-30','+0 years','floor'),datetime('2024-02-30','+0 years','floor'),typeof(date('2024-02-30','+0 years','floor')),typeof(datetime('2024-02-30','+0 years','floor'));\n",
+    "stdout": "2024-02-29|2024-02-29 00:00:00|text|text\n"
+  },
+  {
+    "name": "+0 years,'ceiling'",
+    "input": "SELECT date('2024-02-30','+0 years','ceiling'),datetime('2024-02-30','+0 years','ceiling'),typeof(date('2024-02-30','+0 years','ceiling')),typeof(datetime('2024-02-30','+0 years','ceiling'));\n",
+    "stdout": "2024-03-01|2024-03-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "floor without shift",
+    "input": "SELECT date('2024-02-30','floor'),datetime('2024-02-30','floor'),typeof(date('2024-02-30','floor')),typeof(datetime('2024-02-30','floor'));\n",
+    "stdout": "2024-02-29|2024-02-29 00:00:00|text|text\n"
+  },
+  {
+    "name": "ceiling without shift",
+    "input": "SELECT date('2024-02-30','ceiling'),datetime('2024-02-30','ceiling'),typeof(date('2024-02-30','ceiling')),typeof(datetime('2024-02-30','ceiling'));\n",
+    "stdout": "2024-03-01|2024-03-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "ordinary February floor",
+    "input": "SELECT date('2023-02-31','floor'),datetime('2023-02-31','floor'),typeof(date('2023-02-31','floor')),typeof(datetime('2023-02-31','floor'));\n",
+    "stdout": "2023-02-28|2023-02-28 00:00:00|text|text\n"
+  },
+  {
+    "name": "30 day month floor",
+    "input": "SELECT date('2024-04-31','floor'),datetime('2024-04-31','floor'),typeof(date('2024-04-31','floor')),typeof(datetime('2024-04-31','floor'));\n",
+    "stdout": "2024-04-30|2024-04-30 00:00:00|text|text\n"
+  },
+  {
+    "name": "start of month",
+    "input": "SELECT date('2024-02-30','start of month'),datetime('2024-02-30','start of month'),typeof(date('2024-02-30','start of month')),typeof(datetime('2024-02-30','start of month'));\n",
+    "stdout": "2024-02-01|2024-02-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "normalize before month shift",
+    "input": "SELECT date('2024-02-30','+0 days','+1 month'),datetime('2024-02-30','+0 days','+1 month'),typeof(date('2024-02-30','+0 days','+1 month')),typeof(datetime('2024-02-30','+0 days','+1 month'));\n",
+    "stdout": "2024-04-01|2024-04-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "zero timezone before month shift",
+    "input": "SELECT date('2024-02-30 12:34:56+00:00','+1 month'),datetime('2024-02-30 12:34:56+00:00','+1 month'),typeof(date('2024-02-30 12:34:56+00:00','+1 month')),typeof(datetime('2024-02-30 12:34:56+00:00','+1 month'));\n",
+    "stdout": "2024-03-30|2024-03-30 12:34:56|text|text\n"
+  },
+  {
+    "name": "nonzero timezone before month shift",
+    "input": "SELECT date('2024-02-30 12:34:56+01:00','+1 month'),datetime('2024-02-30 12:34:56+01:00','+1 month'),typeof(date('2024-02-30 12:34:56+01:00','+1 month')),typeof(datetime('2024-02-30 12:34:56+01:00','+1 month'));\n",
+    "stdout": "2024-04-01|2024-04-01 11:34:56|text|text\n"
+  },
+  {
+    "name": "valid day into short month with floor",
+    "input": "SELECT date('2024-01-31','+1 month','floor'),datetime('2024-01-31','+1 month','floor'),typeof(date('2024-01-31','+1 month','floor')),typeof(datetime('2024-01-31','+1 month','floor'));\n",
+    "stdout": "2024-02-29|2024-02-29 00:00:00|text|text\n"
+  },
+  {
+    "name": "valid day into short month with ceiling",
+    "input": "SELECT date('2024-01-31','+1 month','ceiling'),datetime('2024-01-31','+1 month','ceiling'),typeof(date('2024-01-31','+1 month','ceiling')),typeof(datetime('2024-01-31','+1 month','ceiling'));\n",
+    "stdout": "2024-03-02|2024-03-02 00:00:00|text|text\n"
+  },
+  {
+    "name": "leap day into ordinary year with floor",
+    "input": "SELECT date('2024-02-29','+1 year','floor'),datetime('2024-02-29','+1 year','floor'),typeof(date('2024-02-29','+1 year','floor')),typeof(datetime('2024-02-29','+1 year','floor'));\n",
+    "stdout": "2025-02-28|2025-02-28 00:00:00|text|text\n"
+  },
+  {
+    "name": "ceiling then floor",
+    "input": "SELECT date('2024-02-30','ceiling','floor'),datetime('2024-02-30','ceiling','floor'),typeof(date('2024-02-30','ceiling','floor')),typeof(datetime('2024-02-30','ceiling','floor'));\n",
+    "stdout": "2024-03-01|2024-03-01 00:00:00|text|text\n"
+  },
+  {
+    "name": "repeated floor",
+    "input": "SELECT date('2024-02-30','floor','floor'),datetime('2024-02-30','floor','floor'),typeof(date('2024-02-30','floor','floor')),typeof(datetime('2024-02-30','floor','floor'));\n",
+    "stdout": "2024-02-28|2024-02-28 00:00:00|text|text\n"
+  }
+]

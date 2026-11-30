@@ -106,7 +106,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const allSeries = descendants(xml, odf ? "series" : "ser"), series = allSeries[0];
     const pie = odf ? attributes(xml).class === "chart:circle" : descendants(xml, "pieChart").length > 0;
     const line = odf && attributes(xml).class === "chart:line", bar = odf && attributes(xml).class === "chart:bar";
-    const scatter = odf && attributes(xml).class === "chart:scatter";
+    const scatter = odf ? attributes(xml).class === "chart:scatter" : descendants(xml, "scatterChart").length > 0;
     const area = odf && attributes(xml).class === "chart:area";
     const cartesian = line || bar || scatter || area;
     if (!(pie || cartesian) || !series) throw new Error("Unsupported Calc chart type");
@@ -115,14 +115,31 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const hatches = new Map([...descendants(definitions, "hatch"), ...descendants(sourceDocument, "hatch")].map(value => [attributes(value).name, attributes(value)]));
     const bitmaps = new Map([...descendants(definitions, "fill-image"), ...descendants(sourceDocument, "fill-image")].map(value => [attributes(value).name, attributes(value)]));
     const plotNode = descendants(xml, odf ? "plot-area" : "plotArea")[0];
+    if (!odf && scatter) {
+      const types = children(plotNode).filter(value => String(odfObject(value)?.name).endsWith("Chart"));
+      if (types.length !== 1 || !["lineMarker", "line", "marker"].includes(attributes(child(types[0], "scatterStyle")).val ?? ""))
+        throw new Error("Unsupported Calc scatter chart type");
+      for (const current of allSeries) {
+        if (["xVal", "yVal"].some(name => !text(child(child(child(current, name), "numRef"), "f"))))
+          throw new Error("Unsupported Calc scatter data range");
+        if (![undefined, "0", "false"].includes(attributes(child(current, "smooth")).val)
+          || descendants(current, "trendline").length || descendants(current, "errBars").length)
+          throw new Error("Unsupported Calc scatter series style");
+      }
+      for (const axis of children(plotNode).filter(value => odfObject(value)?.name === "valAx")) {
+        if (children(child(axis, "scaling")).some(value => odfObject(value)?.name !== "orientation")
+          || attributes(child(child(axis, "scaling"), "orientation")).val === "maxMin")
+          throw new Error("Unsupported Calc scatter axis scale");
+      }
+    }
     const plotProperties = attributes(child(styles.get(attributes(plotNode)["style-name"]), "chart-properties"));
     const includeHidden = plotProperties["include-hidden-cells"] === "true";
     if (area && plotProperties.percentage !== "true") throw new Error("Unsupported Calc area chart stacking");
     const data: { series: ImportedValue; numbers: number[]; domain: number[]; label: string }[] = [];
     for (const current of cartesian ? allSeries : [series]) {
-      const numbers = (await values(odf ? attributes(current)["values-cell-range-address"] : text(descendants(child(current, "val"), "f")[0]), odf, includeHidden)).map(Number);
+      const numbers = (await values(odf ? attributes(current)["values-cell-range-address"] : text(descendants(child(current, scatter ? "yVal" : "val"), "f")[0]), odf, includeHidden)).map(Number);
       if (numbers.some(n => !Number.isFinite(n))) throw new Error("Invalid Calc chart data");
-      const domain = scatter ? (await values(attributes(child(current, "domain"))["cell-range-address"], true, includeHidden)).map(Number) : [];
+      const domain = scatter ? (await values(odf ? attributes(child(current, "domain"))["cell-range-address"] : text(descendants(child(current, "xVal"), "f")[0]), odf, includeHidden)).map(Number) : [];
       if (scatter && (domain.length !== numbers.length || domain.some(n => !Number.isFinite(n)))) throw new Error("Invalid Calc scatter domain");
       if (scatter && attributes(current).class && attributes(current).class !== "chart:scatter") throw new Error("Unsupported Calc chart type");
       if (numbers.length) data.push({ series: current, numbers, domain, label: cartesian ? (await values(attributes(current)["label-cell-address"], true, includeHidden, true)).filter(Boolean).join(" ") : "" });
@@ -139,7 +156,23 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       return { r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255 };
     });
     const regressionLegends: { label: string; color: { r: number; g: number; b: number }; strokeWidth: number }[] = [];
-    const paints = data.map(item => attributes(child(styles.get(attributes(item.series)["style-name"]), "graphic-properties")));
+    const scatterProperties = data.map(item => {
+      if (!scatter) return {};
+      if (odf) return attributes(child(styles.get(attributes(item.series)["style-name"]), "chart-properties"));
+      const marker = child(item.series, "marker"), symbol = attributes(child(marker, "symbol")).val ?? "circle";
+      const mode = attributes(descendants(xml, "scatterStyle")[0]).val;
+      if (!["circle", "square", "none"].includes(symbol)) throw new Error("Unsupported Calc scatter marker");
+      const size = Number(attributes(child(marker, "size")).val ?? 5);
+      if (!Number.isFinite(size) || size < 2 || size > 72) throw new Error("Invalid Calc scatter marker size");
+      return { "symbol-type": "named-symbol", "symbol-name": mode === "line" ? "none" : symbol, "symbol-width": `${size}pt`, "symbol-height": `${size}pt` };
+    });
+    const paints = data.map(item => {
+      if (odf || !scatter) return attributes(child(styles.get(attributes(item.series)["style-name"]), "graphic-properties"));
+      const line = child(child(item.series, "spPr"), "ln");
+      if (child(line, "prstDash") && attributes(child(line, "prstDash")).val !== "solid") throw new Error("Unsupported Calc scatter stroke");
+      return { stroke: attributes(descendants(xml, "scatterStyle")[0]).val === "marker" || child(line, "noFill") ? "none" : "solid",
+        "stroke-width": `${Number(attributes(line).w ?? 19050) / 12700}pt` };
+    });
     const plot = attributes(descendants(xml, odf ? "plot-area" : "plotArea")[0]), legend = descendants(xml, "legend")[0];
     const plotX = odf ? length(plot.x, 8) : 8, plotY = odf ? length(plot.y, 8) : 30;
     const plotWidth = odf ? length(plot.width, width - (legend ? 50 : 16)) : width - 16;
@@ -147,7 +180,13 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const document = PdfDocument.create(), page = document.addPage([width, height]);
     function drawMarker(x: number, y: number, properties: Record<string, string>, color: { r: number; g: number; b: number }) {
       const width = length(properties["symbol-width"], 7), height = length(properties["symbol-height"], 7);
-      if (properties["symbol-name"] === "asterisk") {
+      if (properties["symbol-name"] === "none") return;
+      if (properties["symbol-name"] === "circle") {
+        const segments: PdfPathSegment[] = Array.from({ length: 32 }, (_, i) => ({ kind: i ? "line" : "move",
+          x: x + Math.cos(i * Math.PI / 16) * width / 2, y: y + Math.sin(i * Math.PI / 16) * height / 2 }));
+        segments.push({ kind: "close" });
+        page.drawPath(segments, { fill: color });
+      } else if (properties["symbol-name"] === "asterisk") {
         // Six arms with the same proportions as Calc's named asterisk (256-unit square).
         const innerY = 10 * Math.sqrt(3), outerY = 108 / Math.sqrt(3);
         const points = [[-10, -128], [-10, -innerY], [-118, -innerY - outerY], [-128, -outerY], [-20, 0],
@@ -282,7 +321,10 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         drawFill(0, 0, width, height, paint, rgb(paint["fill-color"] ?? "#ffffff"));
       }
     }
-    const titleNode = child(odf ? xml : child(xml, "chart"), "title"), title = text(titleNode) || (!odf && titleNode ? "Chart Title" : "");
+    const titleNode = child(odf ? xml : child(xml, "chart"), "title");
+    const titleReference = !odf && child(child(titleNode, "tx"), "strRef");
+    const title = titleReference ? (await values(text(child(titleReference, "f")), false, true, true)).join(" ")
+      : odf ? text(titleNode) : descendants(child(titleNode, "tx"), "t").map(text).join("") || (titleNode ? "Chart Title" : "");
     if (title) page.drawText(title, { x: width / 2 - title.length * 3.5, y: height - 18, size: 14 });
     if (scatter) {
       // Feed retained chart styles to the same ODF number-format reader as cells.
@@ -334,16 +376,20 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           if (dimension === "y") {
             page.drawLine({ x1: left, y1: at, x2: right, y2: at, stroke: { r: 0.7, g: 0.7, b: 0.7 }, strokeWidth: 0.4 });
             page.drawText(label, { x: left - labelWidth - 5, y: at - size * 0.3, size });
-          } else page.drawText(label, { x: at - labelWidth / 2, y: bottom - size - 5, size });
+          } else {
+            if (!odf && children(plotNode).some(axis => attributes(child(axis, "axPos")).val === "b" && child(axis, "majorGridlines")))
+              page.drawLine({ x1: at, y1: bottom, x2: at, y2: top, stroke: { r: 0.7, g: 0.7, b: 0.7 }, strokeWidth: 0.4 });
+            page.drawText(label, { x: at - labelWidth / 2, y: bottom - size - 5, size });
+          }
         }
         return position;
       }
       const horizontal = await scale("x", left, right), vertical = await scale("y", bottom, top);
       page.drawRect({ x: left, y: bottom, width: right - left, height: top - bottom, stroke: { r: 0.7, g: 0.7, b: 0.7 }, strokeWidth: 0.5 });
       for (const [index, item] of data.entries()) {
-        const properties = attributes(child(styles.get(attributes(item.series)["style-name"]), "chart-properties"));
+        const properties = scatterProperties[index]!;
         const paint = paints[index]!;
-        if (properties["symbol-type"] !== "named-symbol" || !["square", "asterisk"].includes(properties["symbol-name"] ?? "") || !["none", "solid"].includes(paint.stroke ?? "solid"))
+        if (properties["symbol-type"] !== "named-symbol" || !["square", "asterisk", "circle", "none"].includes(properties["symbol-name"] ?? "") || !["none", "solid"].includes(paint.stroke ?? "solid"))
           throw new Error("Unsupported Calc scatter series style");
         if (paint.stroke !== "none") {
           const segments: PdfPathSegment[] = item.numbers.map((value, i) => {
@@ -539,7 +585,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         } else if (bar || area) drawFill(left, row - 5, 6, 6, paints[index] ?? {}, color);
         else if (scatter) {
           const paint = paints[index]!;
-          const properties = attributes(child(styles.get(attributes(data[index]!.series)["style-name"]), "chart-properties"));
+          const properties = scatterProperties[index]!;
           if (paint.stroke !== "none") page.drawLine({ x1: left, y1: row - 2, x2: left + swatchWidth, y2: row - 2,
             stroke: paint["stroke-color"] ? rgb(paint["stroke-color"]) : color, strokeWidth: length(paint["stroke-width"], 1.5) });
           drawMarker(left + swatchWidth / 2, row - 2, properties, color);

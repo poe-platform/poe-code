@@ -1,3 +1,4 @@
+import "./sqlite-integer-literals.wasm.test.mjs";
 import "./sqlite-json-constructor-number.wasm.test.mjs";
 import "./yq-tostring.wasm.test.mjs";
 import "./yq-explicit-tag-style.wasm.test.mjs";

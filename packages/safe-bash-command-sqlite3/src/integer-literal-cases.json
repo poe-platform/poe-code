@@ -1,0 +1,483 @@
+[
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(9007199254740991),json_array(9007199254740991);"
+    ],
+    "input": "",
+    "stdout": "integer|[9007199254740991]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(9007199254740993),json_array(9007199254740993);"
+    ],
+    "input": "",
+    "stdout": "integer|[9007199254740993]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-9007199254740993),json_array(-9007199254740993);"
+    ],
+    "input": "",
+    "stdout": "integer|[-9007199254740993]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(9223372036854775806),json_array(9223372036854775806);"
+    ],
+    "input": "",
+    "stdout": "integer|[9223372036854775806]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(9223372036854775807),json_array(9223372036854775807);"
+    ],
+    "input": "",
+    "stdout": "integer|[9223372036854775807]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(9223372036854775808),json_array(9223372036854775808);"
+    ],
+    "input": "",
+    "stdout": "real|[9.22337203685478e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(9223372036854775809),json_array(9223372036854775809);"
+    ],
+    "input": "",
+    "stdout": "real|[9.22337203685478e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(18446744073709551616),json_array(18446744073709551616);"
+    ],
+    "input": "",
+    "stdout": "real|[1.84467440737096e+19]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-9223372036854775807),json_array(-9223372036854775807);"
+    ],
+    "input": "",
+    "stdout": "integer|[-9223372036854775807]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-9223372036854775808),json_array(-9223372036854775808);"
+    ],
+    "input": "",
+    "stdout": "integer|[-9223372036854775808]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-9223372036854775809),json_array(-9223372036854775809);"
+    ],
+    "input": "",
+    "stdout": "real|[-9.22337203685478e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-18446744073709551616),json_array(-18446744073709551616);"
+    ],
+    "input": "",
+    "stdout": "real|[-1.84467440737096e+19]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(0009223372036854775808),json_array(0009223372036854775808);"
+    ],
+    "input": "",
+    "stdout": "real|[9.22337203685478e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-0009223372036854775808),json_array(-0009223372036854775808);"
+    ],
+    "input": "",
+    "stdout": "integer|[-9223372036854775808]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-(9223372036854775808)),json_array(-(9223372036854775808));"
+    ],
+    "input": "",
+    "stdout": "integer|[-9223372036854775808]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-((9223372036854775808))),json_array(-((9223372036854775808)));"
+    ],
+    "input": "",
+    "stdout": "integer|[-9223372036854775808]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(+9223372036854775808),json_array(+9223372036854775808);"
+    ],
+    "input": "",
+    "stdout": "real|[9.22337203685478e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-+9223372036854775808),json_array(-+9223372036854775808);"
+    ],
+    "input": "",
+    "stdout": "integer|[-9223372036854775808]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-(-9223372036854775808)),json_array(-(-9223372036854775808));"
+    ],
+    "input": "",
+    "stdout": "real|[9.22337203685478e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-(9223372036854775808 COLLATE binary)),json_array(-(9223372036854775808 COLLATE binary));"
+    ],
+    "input": "",
+    "stdout": "real|[-9.22337203685478e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(9223372036854775807.0),json_array(9223372036854775807.0);"
+    ],
+    "input": "",
+    "stdout": "real|[9.22337203685478e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-9223372036854775808.0),json_array(-9223372036854775808.0);"
+    ],
+    "input": "",
+    "stdout": "real|[-9.22337203685478e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(9223372036854775807e0),json_array(9223372036854775807e0);"
+    ],
+    "input": "",
+    "stdout": "real|[9.22337203685478e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-9223372036854775808e0),json_array(-9223372036854775808e0);"
+    ],
+    "input": "",
+    "stdout": "real|[-9.22337203685478e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(0x7fffffffffffffff),json_array(0x7fffffffffffffff);"
+    ],
+    "input": "",
+    "stdout": "integer|[9223372036854775807]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(0x8000000000000000),json_array(0x8000000000000000);"
+    ],
+    "input": "",
+    "stdout": "integer|[-9223372036854775808]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(0xffffffffffffffff),json_array(0xffffffffffffffff);"
+    ],
+    "input": "",
+    "stdout": "integer|[-1]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(0x20000000000001),json_array(0x20000000000001);"
+    ],
+    "input": "",
+    "stdout": "integer|[9007199254740993]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(0x0008000000000000000),json_array(0x0008000000000000000);"
+    ],
+    "input": "",
+    "stdout": "integer|[-9223372036854775808]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-0xffffffffffffffff),json_array(-0xffffffffffffffff);"
+    ],
+    "input": "",
+    "stdout": "integer|[1]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-0x8000000000000001),json_array(-0x8000000000000001);"
+    ],
+    "input": "",
+    "stdout": "integer|[9223372036854775807]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(9223372036854775808-9223372036854775807),json_array(9223372036854775808-9223372036854775807);"
+    ],
+    "input": "",
+    "stdout": "real|[0.0]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(9223372036854775807-9223372036854775806),json_array(9223372036854775807-9223372036854775806);"
+    ],
+    "input": "",
+    "stdout": "integer|[1]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(9223372036854775808/2),json_array(9223372036854775808/2);"
+    ],
+    "input": "",
+    "stdout": "real|[4.61168601842739e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-9223372036854775808/2),json_array(-9223372036854775808/2);"
+    ],
+    "input": "",
+    "stdout": "integer|[-4611686018427387904]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-9223372036854775809/2),json_array(-9223372036854775809/2);"
+    ],
+    "input": "",
+    "stdout": "real|[-4.61168601842739e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(9223372036854775808*0),json_array(9223372036854775808*0);"
+    ],
+    "input": "",
+    "stdout": "real|[0.0]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(9223372036854775807+1),json_array(9223372036854775807+1);"
+    ],
+    "input": "",
+    "stdout": "real|[9.22337203685478e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT typeof(-9223372036854775808-1),json_array(-9223372036854775808-1);"
+    ],
+    "input": "",
+    "stdout": "real|[-9.22337203685478e+18]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array(9223372036854775807),json_object('n',9223372036854775807),json_set('{}','$.n',9223372036854775807),json_insert('{}','$.n',9223372036854775807),json_replace('{\"n\":0}','$.n',9223372036854775807);"
+    ],
+    "input": "",
+    "stdout": "[9223372036854775807]|{\"n\":9223372036854775807}|{\"n\":9223372036854775807}|{\"n\":9223372036854775807}|{\"n\":9223372036854775807}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array(9223372036854775808),json_object('n',9223372036854775808),json_set('{}','$.n',9223372036854775808),json_insert('{}','$.n',9223372036854775808),json_replace('{\"n\":0}','$.n',9223372036854775808);"
+    ],
+    "input": "",
+    "stdout": "[9.22337203685478e+18]|{\"n\":9.22337203685478e+18}|{\"n\":9.22337203685478e+18}|{\"n\":9.22337203685478e+18}|{\"n\":9.22337203685478e+18}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array(-9223372036854775808),json_object('n',-9223372036854775808),json_set('{}','$.n',-9223372036854775808),json_insert('{}','$.n',-9223372036854775808),json_replace('{\"n\":0}','$.n',-9223372036854775808);"
+    ],
+    "input": "",
+    "stdout": "[-9223372036854775808]|{\"n\":-9223372036854775808}|{\"n\":-9223372036854775808}|{\"n\":-9223372036854775808}|{\"n\":-9223372036854775808}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array(-9223372036854775809),json_object('n',-9223372036854775809),json_set('{}','$.n',-9223372036854775809),json_insert('{}','$.n',-9223372036854775809),json_replace('{\"n\":0}','$.n',-9223372036854775809);"
+    ],
+    "input": "",
+    "stdout": "[-9.22337203685478e+18]|{\"n\":-9.22337203685478e+18}|{\"n\":-9.22337203685478e+18}|{\"n\":-9.22337203685478e+18}|{\"n\":-9.22337203685478e+18}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT typeof(9223372036854775808),9223372036854775808;"
+    ],
+    "input": "",
+    "stdout": "'real',9223372036854775810.0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n); INSERT INTO t VALUES(9223372036854775807); SELECT sum(n)-9223372036854775806 FROM t;"
+    ],
+    "input": "",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n); INSERT INTO t VALUES(9223372036854775807); SELECT sum(n)+1 FROM t;"
+    ],
+    "input": "",
+    "stdout": "9.22337203685478e+18\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n); INSERT INTO t VALUES(-9223372036854775808); SELECT sum(n)*(-1) FROM t;"
+    ],
+    "input": "",
+    "stdout": "9.22337203685478e+18\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n); INSERT INTO t VALUES(1); SELECT sum(n)*9223372036854775808 FROM t;"
+    ],
+    "input": "",
+    "stdout": "9.22337203685478e+18\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

@@ -31683,6 +31683,62 @@ fn sql_bitwise_and(left: &str, right: &str) -> String {
     (integer(left) & integer(right)).to_string()
 }
 
+fn sql_number_literal(s: &str) -> Result<Option<String>, String> {
+    let unsigned = s.strip_prefix(['+', '-']).unwrap_or(s);
+    if let Some(hex) = unsigned
+        .strip_prefix("0x")
+        .or_else(|| unsigned.strip_prefix("0X"))
+        && !hex.is_empty()
+        && hex.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        let overflow = || format!("Error: hex literal too big: {s}\n");
+        let integer = u64::from_str_radix(hex, 16).map_err(|_| overflow())? as i64;
+        let integer = if s.starts_with('-') {
+            integer.checked_neg().ok_or_else(overflow)?
+        } else {
+            integer
+        };
+        return Ok(Some(integer.to_string()));
+    }
+    if let Ok(integer) = s.parse::<i64>() {
+        return Ok(Some(integer.to_string()));
+    }
+    // Debug formatting retains a decimal point or exponent for integral REALs.
+    Ok(s.parse::<f64>().ok().map(|number| format!("{number:?}")))
+}
+
+fn sql_arithmetic(left: &str, op: &str, right: &str) -> String {
+    if left == SQL_NULL || right == SQL_NULL {
+        return SQL_NULL.to_string();
+    }
+    if let (Ok(left), Ok(right)) = (left.parse::<i64>(), right.parse::<i64>()) {
+        let exact = match op {
+            "+" => left.checked_add(right),
+            "-" => left.checked_sub(right),
+            "*" => left.checked_mul(right),
+            "/" => left.checked_div(right),
+            "%" if right == -1 => Some(0),
+            "%" => left.checked_rem(right),
+            _ => None,
+        };
+        if let Some(exact) = exact {
+            return exact.to_string();
+        }
+    }
+    let left = left.parse::<f64>().unwrap_or(0.0);
+    let right = right.parse::<f64>().unwrap_or(0.0);
+    let value = match op {
+        "+" => left + right,
+        "-" => left - right,
+        "*" => left * right,
+        "/" if right != 0.0 => left / right,
+        "%" if right as i64 == -1 => 0.0,
+        "%" if right as i64 != 0 => (left as i64 % right as i64) as f64,
+        _ => return SQL_NULL.to_string(),
+    };
+    format!("{value:?}")
+}
+
 fn eval_sql_row_expr(
     expr: &str,
     cols: &[String],
@@ -31820,42 +31876,7 @@ fn eval_sql_row_value(
             };
             return Ok(sql_text_value(&format!("{lv}{rv}")));
         }
-        if let (Ok(lv), Ok(rv)) = (lv_s.parse::<i64>(), rv_s.parse::<i64>()) {
-            let result = match op {
-                "+" => lv.checked_add(rv),
-                "/" => lv.checked_div(rv),
-                _ => None,
-            };
-            if let Some(result) = result {
-                return Ok(result.to_string());
-            }
-        }
-        let lv = lv_s.parse::<f64>().unwrap_or(0.0);
-        let rv = rv_s.parse::<f64>().unwrap_or(0.0);
-        let res = match op {
-            "+" => lv + rv,
-            "-" => lv - rv,
-            "*" => lv * rv,
-            "/" => {
-                if rv != 0.0 {
-                    lv / rv
-                } else {
-                    return Ok(SQL_NULL.to_string());
-                }
-            }
-            "%" => {
-                if rv != 0.0 {
-                    (lv as i64 % rv as i64) as f64
-                } else {
-                    0.0
-                }
-            }
-            _ => 0.0,
-        };
-        if (res - res.round()).abs() < 1e-9 {
-            return Ok((res.round() as i64).to_string());
-        }
-        return Ok(res.to_string());
+        return Ok(sql_arithmetic(&lv_s, op, &rv_s));
     }
     if let Some((inner, _)) = split_sql_collation(s) {
         return eval_sql_row_value(inner, cols, metadata, row, tables);
@@ -31872,8 +31893,8 @@ fn eval_sql_row_value(
     if (s.starts_with('\'') && s.ends_with('\'')) || (s.starts_with('"') && s.ends_with('"')) {
         return Ok(sql_text_value(&s[1..s.len() - 1].replace("''", "'")));
     }
-    if s.parse::<f64>().is_ok() {
-        return Ok(s.to_string());
+    if let Some(number) = sql_number_literal(s)? {
+        return Ok(number);
     }
     if let Some(hex) = upper.strip_prefix("X'").and_then(|s| s.strip_suffix('\''))
         && hex.len().is_multiple_of(2)
@@ -32892,13 +32913,33 @@ fn eval_sql_row_value(
         return Ok(SQL_NULL.to_string());
     }
     if let Some(rest) = s.strip_prefix('-') {
-        if let Ok(n) = eval_sql_row_expr(rest.trim(), cols, metadata, row, tables)?.parse::<f64>() {
-            let neg = -n;
-            if (neg - neg.round()).abs() < 1e-9 {
-                return Ok((neg.round() as i64).to_string());
+        let mut literal = rest.trim();
+        loop {
+            if literal.starts_with('(') && find_matching_paren(literal) == Some(literal.len() - 1) {
+                literal = literal[1..literal.len() - 1].trim();
+            } else if let Some(inner) = literal.strip_prefix('+') {
+                literal = inner.trim();
+            } else {
+                break;
             }
-            return Ok(neg.to_string());
         }
+        // Negation directly attached to a literal admits the signed minimum.
+        if (literal.bytes().all(|b| b.is_ascii_digit())
+            || literal.starts_with("0x") || literal.starts_with("0X"))
+            && let Some(number) = sql_number_literal(&format!("-{literal}"))?
+        {
+            return Ok(number);
+        }
+        let value = eval_sql_row_expr(rest.trim(), cols, metadata, row, tables)?;
+        if value == SQL_NULL {
+            return Ok(value);
+        }
+        if let Ok(integer) = value.parse::<i64>()
+            && let Some(negative) = integer.checked_neg()
+        {
+            return Ok(negative.to_string());
+        }
+        return Ok(format!("{:?}", -value.parse::<f64>().unwrap_or(0.0)));
     } else if let Some(rest) = s.strip_prefix('+') {
         return eval_sql_row_value(rest.trim(), cols, metadata, row, tables);
     }
@@ -33166,61 +33207,13 @@ fn eval_sql_group_expr(
             }
             return Ok(sql_text_value(&format!("{lv_s}{rv_s}")));
         }
-        if op == "+"
-            && let (Ok(lv), Ok(rv)) = (lv_s.parse::<i64>(), rv_s.parse::<i64>())
-            && let Some(sum) = lv.checked_add(rv)
-        {
-            return Ok(sum.to_string());
-        }
-        let lv = lv_s.parse::<f64>().unwrap_or(0.0);
-        let rv = rv_s.parse::<f64>().unwrap_or(0.0);
-        if op == "/"
-            && !lv_s.contains('.')
-            && !rv_s.contains('.')
-            && !s[..sp].contains('.')
-            && !s[sp + 1..].contains('.')
-        {
-            let ri = rv as i64;
-            return Ok(if ri != 0 {
-                ((lv as i64) / ri).to_string()
-            } else {
-                "0".to_string()
-            });
-        }
-        let res = match op {
-            "+" => lv + rv,
-            "-" => lv - rv,
-            "*" => lv * rv,
-            "/" => {
-                if rv != 0.0 {
-                    lv / rv
-                } else {
-                    0.0
-                }
-            }
-            "%" => {
-                if rv != 0.0 {
-                    (lv as i64 % rv as i64) as f64
-                } else {
-                    0.0
-                }
-            }
-            _ => 0.0,
-        };
-        if (res - res.round()).abs() < 1e-9
-            && !lv_s.contains('.')
-            && !rv_s.contains('.')
-            && op != "/"
-        {
-            return Ok((res.round() as i64).to_string());
-        }
-        return Ok(res.to_string());
+        return Ok(sql_arithmetic(lv_s, op, rv_s));
     }
     if (s.starts_with('\'') && s.ends_with('\'')) || (s.starts_with('"') && s.ends_with('"')) {
         return Ok(sql_text_value(&s[1..s.len() - 1].replace("''", "'")));
     }
-    if s.parse::<f64>().is_ok() {
-        return Ok(s.to_string());
+    if let Some(number) = sql_number_literal(s)? {
+        return Ok(number);
     }
     if (upper.starts_with("JSON_EXTRACT(") || upper.starts_with("JSON_TYPE(")) && s.ends_with(')') {
         let is_type = upper.starts_with("JSON_TYPE(");

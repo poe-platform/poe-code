@@ -521,7 +521,7 @@ const functionArgumentCounts: Record<string, number | readonly [number, number]>
 
 // --- Expression AST ---
 export type ExprNode =
-  | { kind: "literal"; value: SqlValue; booleanLiteral?: true }
+  | { kind: "literal"; value: SqlValue; booleanLiteral?: true; integerLiteral?: string }
   | { kind: "column"; table?: string | undefined; name: string; doubleQuoted?: boolean }
   | { kind: "star"; table?: string | undefined }
   | { kind: "param"; name: string; index: number }
@@ -940,7 +940,20 @@ class ExprParser {
     const tok = this.peek();
     if (tok && tok.type === "op" && (tok.value === "-" || tok.value === "+" || tok.value === "~")) {
       this.pos += 1;
-      return { kind: "unary", op: tok.value, expr: this.parseUnary() };
+      const expr = this.parseUnary();
+      // SQLite folds unary plus and parentheses before negating integer literals.
+      let literal = expr;
+      while (literal.kind === "unary" && literal.op === "+") literal = literal.expr;
+      if (tok.value === "-" && literal.kind === "literal" && literal.integerLiteral !== undefined) {
+        const exact = BigInt(literal.integerLiteral);
+        if (exact === -INT64_MIN) {
+          if (literal.integerLiteral.toLowerCase().startsWith("0x")) {
+            throw new Error(`hex literal too big: -${literal.integerLiteral}`);
+          }
+          return { kind: "literal", value: INT64_MIN };
+        }
+      }
+      return { kind: "unary", op: tok.value, expr };
     }
     let expr = this.parsePrimary();
     while (this.matchWord("COLLATE")) {
@@ -1039,22 +1052,16 @@ class ExprParser {
 
     if (tok.type === "number") {
       this.pos += 1;
-      if (/^[+-]?\d+$/.test(tok.value)) {
-        try {
-          const big = BigInt(tok.value);
-          if (big > BigInt(Number.MAX_SAFE_INTEGER) || big < BigInt(Number.MIN_SAFE_INTEGER)) {
-            return { kind: "literal", value: big };
-          }
-        } catch {
-          // fallback
-        }
-      }
-      const num = tok.value.startsWith("0x") || tok.value.startsWith("0X")
-        ? Number.parseInt(tok.value, 16)
-        : Number(tok.value);
       const spelling = tok.value.toLowerCase();
-      const real = !spelling.startsWith("0x") && (spelling.includes(".") || spelling.includes("e"));
-      return { kind: "literal", value: real ? new Number(num) : num };
+      if (spelling.startsWith("0x")) {
+        const exact = BigInt(tok.value);
+        if (exact > 0xffffffffffffffffn) throw new Error(`hex literal too big: ${tok.value}`);
+        return { kind: "literal", value: integerResult(BigInt.asIntN(64, exact)), integerLiteral: tok.value };
+      }
+      if (spelling.includes(".") || spelling.includes("e")) {
+        return { kind: "literal", value: new Number(Number(tok.value)) };
+      }
+      return { kind: "literal", value: integerResult(BigInt(tok.value)), integerLiteral: tok.value };
     }
 
     if (tok.type === "string") {

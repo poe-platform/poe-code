@@ -22,7 +22,8 @@ export function* decodeApngSteps(bytes: Uint8Array): Generator<void, RgbaImage[]
         blendApngPixels(output.subarray(offset, offset + f.width * 4), decoded.data.subarray(row * f.width * 4, (row + 1) * f.width * 4), f.blend);
       }
       delays.push(f.delay);
-      frames.push({ ...decoded, width: f.canvasWidth, height: f.canvasHeight, data: output, hasAlpha: true, channels: 4, depth: "uchar", space: "srgb", delay: delays, loop: f.loop });
+      // Frames are full display canvases; clear them before composing the next one.
+      frames.push({ ...decoded, disposal: 2, width: f.canvasWidth, height: f.canvasHeight, data: output, hasAlpha: true, channels: 4, depth: "uchar", space: "srgb", delay: delays, loop: f.loop });
       canvas = f.dispose === 2 ? previous : output.slice();
       if (f.dispose === 1) for (let row = 0; row < f.height; row++) {
         const offset = ((f.y + row) * f.canvasWidth + f.x) * 4; canvas.fill(0, offset, offset + f.width * 4);
@@ -59,7 +60,8 @@ export async function readApng(source: ImageByteSource, storage: ImageByteStorag
         blendApngPixels(pixels, await storage.read(decoded.position + (row * f.width + x) * 4, count), f.blend);
         await storage.write(output + offset, pixels);
       }
-      await visit({ ...decoded, position: output, width: f.canvasWidth, height: f.canvasHeight, hasAlpha: true, channels: 4, depth: "uchar", space: "srgb", loop: f.loop, storedDelay: { length: f.pages, async at() { return f.delay; } } }, f.index, f.pages);
+      // Match the buffered decoder: original APNG disposal is already applied.
+      await visit({ ...decoded, disposal: 2, position: output, width: f.canvasWidth, height: f.canvasHeight, hasAlpha: true, channels: 4, depth: "uchar", space: "srgb", loop: f.loop, storedDelay: { length: f.pages, async at() { return f.delay; } } }, f.index, f.pages);
       if (f.dispose !== 2) {
         canvas = output;
         if (f.dispose === 1) {

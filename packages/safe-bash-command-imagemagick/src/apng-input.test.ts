@@ -63,11 +63,11 @@ for (const retained of [false, true]) {
   });
 }
 
-for (const retained of [false, true]) for (const disposal of [1, 2]) {
-  it(`composes partial frames, restores previous canvas and skips the default image (retained=${retained}, disposal=${disposal})`, async () => {
+for (const retained of [false, true]) for (const disposal of [1, 2]) for (const coalesce of [false, true]) {
+  it(`composes partial frames, restores previous canvas and skips the default image (retained=${retained}, disposal=${disposal}, coalesce=${coalesce})`, async () => {
     const bytes = await animation(true, true, disposal), files = new Map<string, Uint8Array>([["input.png", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", bytes);
-    const result = await runConvertCli(["apng:input.png[2]", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli([...(coalesce ? ["apng:input.png", "-coalesce", "-delete", "0,1"] : ["apng:input.png[2]"]), "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const image = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(image).toMatchObject({ width: 16, height: 16 });

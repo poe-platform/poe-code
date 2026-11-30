@@ -59,10 +59,10 @@ for (const [expression, expected] of [
   assert.deepEqual({exitCode: result.exitCode, stdout, stderr}, {exitCode: 0, stdout: expected, stderr: ""});
 });
 
-test("yq eval-all bounds collected values", async () => {
+for (const count of [200, 800]) test(`yq eval-all bounds ${count} collected values`, async () => {
   let stderr = "";
   const result = await createYqCommand({limits: {maxNodes: 100}}).execute({
-    command: "yq", ...createCommandArguments(["ea", `[${Array(200).fill(".a").join(",")}]`]), cwd: "/", env: {},
+    command: "yq", ...createCommandArguments(["ea", `[${Array(count).fill(".a").join(",")}]`]), cwd: "/", env: {},
     fs: createMemoryFileSystem(), stdin: toByteSource("a: 1\n---\na: 2\n"), signal: new AbortController().signal,
     stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

@@ -378,3 +378,158 @@ fn sheets_regexextract_updates_ranges_spills_and_preserves_array_errors() {
         assert_eq!(current.display(0, 0, 4, LIMIT).unwrap(), "occupied");
     }
 }
+
+// Sheets ARRAYFORMULA expands each source row's captures into columns.
+// Observed in the public example linked from https://webapps.stackexchange.com/q/144031:
+// exported TEXTJOIN/INDEX results include both captures across a column of patterns.
+#[test]
+fn sheets_arrayformula_regexextract_expands_captures_down_and_across() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "item-012"),
+            (0, 1, 0, "record-003"),
+            (
+                0,
+                0,
+                2,
+                r#"=ARRAYFORMULA(REGEXEXTRACT(A1:A2,"([a-z]+)-(\d+)"))"#,
+            ),
+            (
+                0,
+                4,
+                0,
+                r#"=ARRAYFORMULA(REGEXEXTRACT("a12",{"(.)(\d+)";"(.)(.)\d"}))"#,
+            ),
+            (
+                0,
+                8,
+                0,
+                r#"=TEXTJOIN("|",TRUE,ARRAYFORMULA(REGEXEXTRACT({"a12";"b34"},"(.)(\d+)")))"#,
+            ),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    for current in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        for (r, c, text) in [
+            (0, 2, "item"),
+            (0, 3, "012"),
+            (1, 2, "record"),
+            (1, 3, "003"),
+            (4, 0, "a"),
+            (4, 1, "12"),
+            (5, 0, "a"),
+            (5, 1, "1"),
+            (8, 0, "a|12|b|34"),
+        ] {
+            assert_eq!(
+                current.display(0, r, c, LIMIT).unwrap(),
+                text,
+                "{r},{c}: {}",
+                current.input(0, r, c)
+            );
+        }
+    }
+}
+
+#[test]
+fn sheets_array_captures_preserve_errors_optional_groups_and_clear_old_spills() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "Codes"),
+            (0, 1, 0, "a12"),
+            (0, 2, 0, "b003"),
+            (0, 3, 0, "none"),
+            (0, 0, 1, "(.)(\\d+)"),
+            (0, 1, 3, "=ARRAYFORMULA(REGEXEXTRACT(Codes[Codes],B1))"),
+            (0, 1, 6, "=REGEXEXTRACT(Codes[Codes],B1)"),
+            (
+                0,
+                6,
+                0,
+                r#"=ARRAYFORMULA(REGEXEXTRACT({"b";"ab";#REF!},"(a)?(b)"))"#,
+            ),
+            (
+                0,
+                10,
+                0,
+                r#"=ARRAYFORMULA(REGEXEXTRACT({"a12";"b34"},{"(.)(\d+)";"["}))"#,
+            ),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    book.add_table(0, "Codes", [0, 0, 3, 0], LIMIT).unwrap();
+    for mut current in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        for (r, c, text) in [
+            (1, 3, "a"),
+            (1, 4, "12"),
+            (2, 3, "b"),
+            (2, 4, "003"),
+            (3, 3, "#N/A"),
+            (3, 4, ""),
+            (1, 6, "#CALC!"),
+            (2, 6, "#CALC!"),
+            (6, 0, ""),
+            (6, 1, "b"),
+            (7, 0, "a"),
+            (7, 1, "b"),
+            (8, 0, "#REF!"),
+            (8, 1, ""),
+            (10, 0, "a"),
+            (10, 1, "12"),
+            (11, 0, "#VALUE!"),
+            (11, 1, ""),
+        ] {
+            assert_eq!(current.display(0, r, c, LIMIT).unwrap(), text, "{r},{c}");
+        }
+        current.edit(&[(0, 2, 0, "z056")], LIMIT).unwrap();
+        assert_eq!(current.display(0, 2, 3, LIMIT).unwrap(), "z");
+        assert_eq!(current.display(0, 2, 4, LIMIT).unwrap(), "056");
+        current.edit(&[(0, 0, 1, "\\d+")], LIMIT).unwrap();
+        assert_eq!(current.display(0, 2, 3, LIMIT).unwrap(), "056");
+        assert_eq!(current.display(0, 2, 4, LIMIT).unwrap(), "");
+        current
+            .edit(&[(0, 2, 4, "occupied"), (0, 0, 1, "(.)(\\d+)")], LIMIT)
+            .unwrap();
+        assert_eq!(current.display(0, 1, 3, LIMIT).unwrap(), "#SPILL!");
+        assert_eq!(current.display(0, 2, 4, LIMIT).unwrap(), "occupied");
+    }
+}
+
+#[test]
+fn sheets_array_captures_use_bounded_linear_output_and_roll_back_limited_edits() {
+    // The Rust matcher charges its backtracking states as well as the output.
+    // Keep a fixed per-row budget across a tenfold increase in input size.
+    for n in [1_000, 10_000] {
+        let mut book = Spreadsheet::new();
+        let formula = format!(r#"=ARRAYFORMULA(REGEXEXTRACT("x"&SEQUENCE({n}),"(x)(\d+)"))"#);
+        book.edit(&[(0, 0, 0, &formula)], n * 40_000).unwrap();
+        assert_eq!(book.display(0, n - 1, 0, LIMIT).unwrap(), "x");
+        assert_eq!(book.display(0, n - 1, 1, LIMIT).unwrap(), n.to_string());
+        let before = book.to_json();
+        assert!(
+            book.edit(
+                &[(
+                    0,
+                    0,
+                    0,
+                    r#"=ARRAYFORMULA(REGEXEXTRACT("x"&SEQUENCE(100000),"(x)(\d+)"))"#,
+                )],
+                100_000
+            )
+            .is_err()
+        );
+        assert_eq!(book.to_json(), before);
+    }
+}

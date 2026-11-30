@@ -45,6 +45,7 @@ impl Calculation<'_> {
                 .checked_add(height.checked_mul(std::mem::size_of::<Vec<Value>>())?)?,
         )?;
         let mut output = Vec::with_capacity(height);
+        let mut output_width = width;
         // A scalar pattern across a large range must not compile once per cell.
         let mut compiled: Option<(String, bool, Option<ZeroRegex>)> = None;
         for r in 0..height {
@@ -65,7 +66,21 @@ impl Calculation<'_> {
                         self.result_format = None;
                         return Some(Value::Matrix(rows, Default::default()));
                     }
-                    // Nested arrays cannot be represented as worksheet cells.
+                    // Sheets ARRAYFORMULA lays a column's capture groups out
+                    // horizontally for each input row. Move the capture vector
+                    // instead of cloning the growing result or rerunning the
+                    // pattern for every capture. Other nested arrays keep their
+                    // existing explicit error.
+                    if self.sheets_array
+                        && name == "REGEXEXTRACT"
+                        && width == 1
+                        && items[2].numeric().is_some_and(|n| n.trunc() == 2.)
+                        && rows.len() == 1
+                    {
+                        row = rows.pop()?;
+                        output_width = output_width.max(row.len());
+                        continue;
+                    }
                     row.push(if rows.len() == 1 && rows[0].len() == 1 {
                         rows.pop()?.pop()?
                     } else {
@@ -76,6 +91,18 @@ impl Calculation<'_> {
                 }
             }
             output.push(row);
+        }
+        // Shorter capture rows and scalar errors occupy their own leading
+        // cells. Complete the rectangular spill with empty text, like missing
+        // optional captures, without converting them to numeric zeros.
+        if output_width > width {
+            for row in &mut output {
+                let padding = output_width.checked_sub(row.len())?;
+                self.work = self
+                    .work
+                    .checked_sub(padding.checked_mul(std::mem::size_of::<Value>())?)?;
+                row.resize_with(output_width, || Value::Text(String::new()));
+            }
         }
         self.result_format = None;
         Some(if matrix {

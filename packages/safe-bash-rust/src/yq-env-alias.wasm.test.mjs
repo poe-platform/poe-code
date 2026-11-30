@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {RustWasmBash} from "./index.js";
+import cases from "../../safe-bash-command-yq/src/env-alias-cases.json" with {type: "json"};
+
+for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq retains assigned environment alias sources`, async () => {
+  let shell;
+  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
+  else {
+    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+  }
+  try {
+    for (const item of cases) {
+      const args = item.args.map(arg => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
+      const result = await shell.exec(`yq ${args}`, {env: item.env});
+      const label = `${args} with ${JSON.stringify(item.env)}`;
+      assert.deepEqual([result.exitCode, result.stdout], [item.exitCode, item.stdout], label);
+      if (item.exitCode) assert.ok(result.stderr.length > 0, label);
+      else assert.equal(result.stderr, "", label);
+    }
+    if (runtime === "Rust") assert.equal(shell._companion, null);
+  } finally {await shell.dispose();}
+});

@@ -1,0 +1,214 @@
+[
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "x:\n  x: &a {n: 1}\n  y: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE) | .x"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "x: &a {n: 1}\ny: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".z = env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "z:\n  x: &a {n: 1}\n  y: *a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".foo = env(YQ_PARITY_VALUE) | .foo.y.n"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "-o=json",
+      "-I=0",
+      ".x = env(YQ_PARITY_VALUE) | .x.y"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "{\"n\":1}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE) | .x.x.n = 3 | .x.y.n"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE) | .x.y.n = 4 | .x.x.n"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "-o=json",
+      "-I=0",
+      ".x = env(YQ_PARITY_VALUE) | [.x.y.n, .x.w.n]"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\nz: &a {n: 2}\nw: *a\n"
+    },
+    "stdout": "[1,2]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "-o=json",
+      "-I=0",
+      ".x = env(YQ_PARITY_VALUE) | .x.x.n = 3 | [.x.y.n, .x.w.n]"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\nz: &a {n: 2}\nw: *a\n"
+    },
+    "stdout": "[1,2]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".items[0] = env(YQ_PARITY_VALUE) | .items[0].y.n"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "{\"x\": env(YQ_PARITY_VALUE)} | .x.y.n"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE) | .x.y"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\nz: &a {n: 2}\nw: *a\n"
+    },
+    "stdout": "*a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x.n = 3 | .y.n"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .y.n = 4 | .x.n"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x |= env(YQ_PARITY_VALUE) | .x.y.n"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE) | .x.y.n = 4 | .x.y.n"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "-o=json",
+      "-I=0",
+      ".x = env(YQ_PARITY_VALUE) | .x.y.n = 4 | .x"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "x: &a {n: 1}\ny: *a\n"
+    },
+    "stdout": "{\"x\":{\"n\":1},\"y\":{\"n\":4}}\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

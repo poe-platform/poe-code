@@ -70,7 +70,7 @@ pub(super) struct Candidate {
 
 // Weak children avoid retaining discarded selections. Replacing a node detaches
 // its old children; updating a child still changes its current ancestors.
-struct Source {
+pub(super) struct Source {
     candidate: Candidate,
     parent: Option<(Rc<RefCell<Source>>, JVal)>,
     children: BTreeMap<String, Weak<RefCell<Source>>>,
@@ -137,8 +137,8 @@ impl Candidate {
         let left_alias = self.style.as_ref().and_then(|style| style.alias.as_ref());
         let right_alias = right.style.as_ref().and_then(|style| style.alias.as_ref());
         let (alias, partner, name, on_left) = match (left_alias, right_alias) {
-            (Some((name, _)), None) => (self, right, name, true),
-            (None, Some((name, _))) => (right, self, name, false),
+            (Some(alias), None) => (self, right, &alias.name, true),
+            (None, Some(alias)) => (right, self, &alias.name, false),
             _ => return Ok(None),
         };
         let partner_value = partner.arithmetic_value()?;
@@ -214,7 +214,7 @@ impl Candidate {
                 .and_then(|bytes| bytes.checked_add(repeated.len()))
                 .filter(|bytes| *bytes <= limit)
                 .ok_or(JqFault::Limit("maxMemoryBytes"))?;
-            style.alias.as_mut().unwrap().0 = repeated.clone();
+            style.alias.as_mut().unwrap().name = repeated.clone();
             Some(Rc::new(style))
         } else {
             None
@@ -498,7 +498,7 @@ impl Candidate {
             .style
             .as_ref()
             .and_then(|style| style.alias.as_ref())
-            .map_or_else(|| self.native_path(), |(_, path)| path.clone());
+            .map_or_else(|| self.native_path(), |alias| alias.path.clone());
         path.push(if matches!(&*self.value, JVal::Array(_)) {
             JVal::Number(key.parse::<usize>().unwrap_or_default() as f64, None)
         } else {
@@ -2386,7 +2386,7 @@ fn evaluate(
         for input in inputs {
             let style = input.style.as_ref().map_or("", |style| match expression {
                 "anchor" => style.anchor.as_deref().unwrap_or(""),
-                "alias" => style.alias.as_ref().map_or("", |(name, _)| name.as_str()),
+                "alias" => style.alias.as_ref().map_or("", |alias| alias.name.as_str()),
                 _ => style.name(),
             });
             if emit(Candidate {
@@ -2695,7 +2695,7 @@ fn evaluate(
                             .style
                             .as_ref()
                             .and_then(|style| style.alias.as_ref())
-                            .map(|(name, _)| name.clone())
+                            .map(|alias| alias.name.clone())
                             .or_else(|| value.scalar_spelling().map(str::to_owned))
                             .unwrap_or_else(|| {
                                 if matches!(&*value.value, JVal::Array(_) | JVal::Object(_)) {
@@ -2863,9 +2863,18 @@ fn evaluate(
                             style.typed = Some((super::yq_tag(&replacement.value), replacement.value.to_raw_string(true, false)));
                         }
                     }
+                    let mut replacement = replacement;
+                    aliases::retain_source(&target, &mut replacement);
                     let assigned =
                         target.assign(&[], &replacement, matches!(op, "=" | "=c" | "|="))?;
                     assigned.commit(vars)?;
+                    if let Some(source) = updated.source_root()
+                        && assigned.source_root().is_some_and(|target| !Rc::ptr_eq(&source, &target))
+                    {
+                        // Editing a retained alias source also changes its expanded
+                        // values in the document that contains the copied alias.
+                        aliases::refresh_sources(&source, vars)?;
+                    }
                     // Slice candidates are detached; only source-backed assignments
                     // propagate through commit to the input document.
                     updated = updated.current();
@@ -3219,7 +3228,7 @@ fn evaluate(
                             .as_ref()
                             .and_then(|style| style.alias.as_ref())
                         {
-                            format!("*{}", alias.0)
+                            format!("*{}", alias.name)
                         } else if matches!(&*candidate.value, JVal::Array(_) | JVal::Object(_)) {
                             let yq = vars.yq.unwrap();
                             let mut remaining = vars.max_value_bytes;
@@ -3637,7 +3646,7 @@ fn evaluate(
         let message = candidate
             .style
             .as_ref()
-            .and_then(|style| style.alias.as_ref().map(|(name, _)| name.as_str()))
+            .and_then(|style| style.alias.as_ref().map(|alias| alias.name.as_str()))
             .or_else(|| candidate.scalar_spelling())
             .map(str::to_owned)
             .unwrap_or_else(|| match &*candidate.value {

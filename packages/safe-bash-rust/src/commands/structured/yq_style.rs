@@ -1,7 +1,11 @@
 //! YAML presentation follows nodes, including equal values with different styles.
 use super::JVal;
 use config_mutations_rust::yaml::document::{self, Kind};
-use std::{cell::Cell, collections::BTreeMap, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    rc::Rc,
+};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Quote {
@@ -21,13 +25,20 @@ pub(super) struct Key {
     pub style: Option<Rc<Style>>,
 }
 
+#[derive(Clone)]
+pub(super) struct Alias {
+    pub name: String,
+    pub path: Vec<JVal>,
+    pub source: Option<Rc<RefCell<super::yq_sequence::Source>>>,
+}
+
 #[derive(Clone, Default)]
 pub(super) struct Style {
     pub quote: Cell<Option<Quote>>,
     pub tagged: Cell<bool>,
     pub block: Cell<Option<char>>,
     pub key_quote: Cell<Option<Quote>>,
-    pub alias: Option<(String, Vec<JVal>)>,
+    pub alias: Option<Alias>,
     pub anchor: Option<String>,
     pub flow: Cell<bool>,
     pub float: Option<ScalarStyle>,
@@ -214,7 +225,7 @@ impl Style {
     pub fn new(
         quote: Option<Quote>,
         key_quote: Option<Quote>,
-        alias: Option<(String, Vec<JVal>)>,
+        alias: Option<Alias>,
         anchor: Option<String>,
         flow: bool,
         children: BTreeMap<String, Rc<Style>>,
@@ -251,9 +262,11 @@ impl Style {
         let bytes = children.iter().fold(
             size_of::<Self>()
                 + scalar_text.as_ref().map_or(0, |text| text.len())
-                + alias.as_ref().map_or(0, |(name, path)| {
-                    name.len().saturating_add(
-                        path.iter()
+                + alias.as_ref().map_or(0, |alias| {
+                    alias.name.len().saturating_add(
+                        alias
+                            .path
+                            .iter()
                             .map(|key| {
                                 size_of::<JVal>()
                                     + if let JVal::Str(key) = key {
@@ -687,12 +700,13 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                 return Style::new(
                     target.and_then(|style| style.quote.get()),
                     None,
-                    Some((
-                        name.clone(),
-                        anchors
+                    Some(Alias {
+                        name: name.clone(),
+                        path: anchors
                             .get(&name)
                             .map_or_else(Vec::new, |(_, path, _)| path.clone()),
-                    )),
+                        source: None,
+                    }),
                     None,
                     target.is_some_and(|style| style.flow.get()),
                     target.map_or_else(BTreeMap::new, |style| style.children.clone()),

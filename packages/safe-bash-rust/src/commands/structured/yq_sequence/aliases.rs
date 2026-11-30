@@ -3,23 +3,63 @@ use crate::commands::structured::yq_style::Style;
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 impl Candidate {
-    // Alias paths are captured at parse time, so repeated anchor names resolve
-    // to the definition preceding this alias in this source document.
-    pub(super) fn alias_target(&self) -> Result<Self, JqFault> {
-        let Some((_, path)) = self.style.as_ref().and_then(|style| style.alias.as_ref()) else {
-            return Ok(self.clone());
-        };
-        let Some(mut source) = self.source.clone() else {
-            return Ok(self.clone());
-        };
+    pub(super) fn source_root(&self) -> Option<Rc<RefCell<Source>>> {
+        let mut source = self.source.clone()?;
         loop {
             let parent = source.borrow().parent.clone();
             let Some((parent, _)) = parent else { break };
             source = parent;
         }
+        Some(source)
+    }
+
+    // Paths distinguish repeated anchor names; a copied document's aliases
+    // still refer to its original source, not matching paths in the destination.
+    pub(super) fn alias_target(&self) -> Result<Self, JqFault> {
+        let Some(alias) = self.style.as_ref().and_then(|style| style.alias.as_ref()) else {
+            return Ok(self.clone());
+        };
+        let Some(source) = alias.source.clone().or_else(|| self.source_root()) else {
+            return Ok(self.clone());
+        };
         let mut root = source.borrow().candidate.clone();
         root.source = Some(source);
-        root.at_path(path)
+        root.at_path(&alias.path)
+    }
+}
+
+fn has_alias(style: &Style) -> bool {
+    style.alias.is_some() || style.children.values().any(|child| has_alias(child))
+}
+
+// Bind only across source documents. Binding a document to itself would create
+// an Rc cycle and would also change ordinary in-document anchor edits.
+pub(super) fn retain_source(target: &Candidate, replacement: &mut Candidate) {
+    fn bind(style: &mut Rc<Style>, source: &Rc<RefCell<Source>>) {
+        let style = Rc::make_mut(style);
+        if let Some(alias) = &mut style.alias {
+            if alias.source.is_none() {
+                alias.source = Some(source.clone());
+            }
+        } else {
+            for child in style.children.values_mut() {
+                bind(child, source);
+            }
+        }
+    }
+    let Some(source) = replacement.source_root() else {
+        return;
+    };
+    if target
+        .source_root()
+        .is_some_and(|target| Rc::ptr_eq(&target, &source))
+    {
+        return;
+    }
+    if let Some(style) = &mut replacement.style
+        && has_alias(style)
+    {
+        bind(style, &source);
     }
 }
 
@@ -45,8 +85,14 @@ fn refresh(
     );
     let mut result = candidate.clone();
     let mut children = BTreeMap::new();
-    if let Some((_, path)) = &style.alias {
-        let target = refresh(&root.at_path(path)?, root, vars, depth + 1)?;
+    if let Some(alias) = &style.alias {
+        let source = alias.source.as_ref().map(|source| {
+            let mut root = source.borrow().candidate.clone();
+            root.source = Some(source.clone());
+            root
+        });
+        let root = source.as_ref().unwrap_or(root);
+        let target = refresh(&root.at_path(&alias.path)?, root, vars, depth + 1)?;
         let mut remaining = vars.max_value_bytes;
         charge(&target.value, &mut remaining)?;
         result.style = Style::assigned(Some(style), target.style.as_deref(), &target.value, true);
@@ -135,9 +181,6 @@ pub(super) fn refresh_sources(
             sync(&child, candidate.at_path(&[key])?)?;
         }
         Ok(())
-    }
-    fn has_alias(style: &Style) -> bool {
-        style.alias.is_some() || style.children.values().any(|child| has_alias(child))
     }
     let candidate = root.borrow().candidate.clone();
     if !candidate

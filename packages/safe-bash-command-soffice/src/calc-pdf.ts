@@ -130,8 +130,17 @@ export const calcPdf: Codec = {
         if (entry.slice(0, colon) === "PageSize") printerPaper = entry.slice(colon + 1);
       }
     }
+    // Calc resolves Excel's system date formats at the PDF boundary. Use the
+    // source format ID so explicit custom two-digit years remain unchanged.
+    // Apply this before conditional formats, which may override the display.
+    const datedSheets = book.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
+      tick();
+      const id = odfAttributes(cell.style?.xlsx).numFmtId;
+      const format = id === "14" ? "m/d/yyyy" : id === "22" ? "m/d/yyyy h:mm" : undefined;
+      return format ? { ...cell, format } : cell;
+    }) }));
     const sheets: Sheet[] = [];
-    for (let sheet of await xlsxConditionalSheets(book, context)) {
+    for (let sheet of await xlsxConditionalSheets({ ...book, sheets: datedSheets }, context)) {
       if (sheet.view?.xlsxDefaultStyle) {
         const defaultStyle = odfObject(sheet.view.xlsxDefaultStyle);
         const style = cellPrintStyle({ gnumeric: node("Style", {}, odfChildren(defaultStyle?.gnumeric)

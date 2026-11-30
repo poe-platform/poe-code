@@ -3509,7 +3509,10 @@ fn try_eval_jq_builtin(
                     let val = if fname == "strenv" {
                         JVal::Str(value.cloned().unwrap_or_default())
                     } else {
-                        value.map_or(JVal::Null, |v| parse_yaml_scalar(v, &mut BTreeMap::new()))
+                        let value = value.filter(|v| !v.is_empty()).ok_or_else(|| {
+                            format!("value for env variable '{name}' not provided in env()")
+                        })?;
+                        parse_yaml_scalar(value, &mut BTreeMap::new())
                     };
                     return Ok(Some(vec![val]));
                 }

@@ -1,0 +1,153 @@
+[
+  {
+    "input": "a: ~\nb: null\nc:\n",
+    "args": [
+      ".a = (.b, .c)"
+    ],
+    "stdout": "a:\nb: null\nc:\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = (2, 3)"
+    ],
+    "stdout": "{\"a\":3,\"b\":10}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = ([2], {\"x\":3})"
+    ],
+    "stdout": "{\"a\":{\"x\":3},\"b\":10}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ". = (2, 3)"
+    ],
+    "stdout": "3\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(.a, .b) = (2, 3)"
+    ],
+    "stdout": "{\"a\":3,\"b\":3}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = (2, .a + 1)"
+    ],
+    "stdout": "{\"a\":2,\"b\":10}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a |= (2, 3)"
+    ],
+    "stdout": "{\"a\":2,\"b\":10}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(.a, .b) |= (. + 1, . + 2)"
+    ],
+    "stdout": "{\"a\":2,\"b\":11}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = select(false)"
+    ],
+    "stdout": "{\"a\":1,\"b\":10}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".missing = select(false)"
+    ],
+    "stdout": "{\"a\":1,\"b\":10,\"missing\":null}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a |= select(false)"
+    ],
+    "stdout": "{\"a\":1,\"b\":10}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".missing |= select(false)"
+    ],
+    "stdout": "{\"a\":1,\"b\":10,\"missing\":null}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += (2, 3)"
+    ],
+    "stdout": "{\"a\":4,\"b\":10}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(.a, .b) += (2, 3)"
+    ],
+    "stdout": "{\"a\":4,\"b\":13}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a -= (2, 3)"
+    ],
+    "stdout": "{\"a\":-2,\"b\":10}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a *= (2, 3)"
+    ],
+    "stdout": "{\"a\":3,\"b\":10}\n"
+  },
+  {
+    "input": "a: 1\nb: 10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = (2, 3) | .a"
+    ],
+    "stdout": "3\n"
+  }
+]

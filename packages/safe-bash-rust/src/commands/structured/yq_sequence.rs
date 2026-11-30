@@ -2491,9 +2491,39 @@ fn evaluate(
             yq.next
                 .set(input.document.map_or(yq.docs.len() + 1, |index| index + 1));
             let paths = super::resolve_jq_lhs_paths(left, &input.value, vars)?;
+            // Plain assignment evaluates its RHS before changing any target.
+            let values = if op == "=" {
+                Some(collect(right, std::slice::from_ref(input), vars, bindings)?.0)
+            } else {
+                None
+            };
             let mut updated = input.current();
-            let mut apply = |rhs: Option<&Candidate>| -> Result<(), JqFault> {
-                for path in &paths {
+            for path in &paths {
+                let old = updated.at_path(path)?;
+                let replacements = if let Some(values) = &values {
+                    values.clone()
+                } else if op == "|=" {
+                    let mut first = Vec::new();
+                    let _ = evaluate(
+                        right,
+                        std::slice::from_ref(&old),
+                        vars,
+                        bindings,
+                        &mut |candidate| {
+                            first.push(candidate);
+                            Ok(ControlFlow::Break(()))
+                        },
+                    )?;
+                    first
+                } else {
+                    collect(right, std::slice::from_ref(input), vars, bindings)?.0
+                };
+                let mut matched = false;
+                for rhs in &replacements {
+                    let rhs = rhs.current();
+                    if op == "+=" && rhs.missing {
+                        continue;
+                    }
                     vars.remaining_loop_iterations.set(
                         vars.remaining_loop_iterations
                             .get()
@@ -2544,9 +2574,26 @@ fn evaluate(
                             }
                         }
                     } else {
-                        old.clone()
+                        // Compound RHS results all use the original target value.
+                        let value = arithmetic(
+                            old.arithmetic_value()?.as_ref(),
+                            rhs.arithmetic_value()?.as_ref(),
+                            &op[..1],
+                            vars.max_value_bytes,
+                            (&old.nice_path(), &rhs.nice_path()),
+                            (old.scalar_spelling(), rhs.scalar_spelling()),
+                        )?;
+                        let style = arithmetic_style(&old, &rhs, &op[..1], &value)?;
+                        Candidate {
+                            source: None,
+                            value: Rc::new(value),
+                            style,
+                            scalar_text: None,
+                            ..old.clone()
+                        }
                     };
-                    let assigned = old.assign(&[], &replacement, matches!(op, "=" | "|="))?;
+                    let target = updated.at_path(path)?;
+                    let assigned = target.assign(&[], &replacement, matches!(op, "=" | "|="))?;
                     assigned.commit(vars)?;
                     // Slice candidates are detached; only source-backed assignments
                     // propagate through commit to the input document.
@@ -2560,29 +2607,11 @@ fn evaluate(
                     {
                         return Err(JqFault::Limit("maxMemoryBytes"));
                     }
+                    matched = true;
                 }
-                Ok(())
-            };
-            if op == "|=" {
-                apply(None)?;
-            } else {
-                let mut matched = false;
-                let _ = evaluate(
-                    right,
-                    std::slice::from_ref(input),
-                    vars,
-                    bindings,
-                    &mut |rhs| {
-                        if op == "+=" && rhs.missing {
-                            return Ok(ControlFlow::Continue(()));
-                        }
-                        matched = true;
-                        apply(Some(&rhs))?;
-                        Ok(ControlFlow::Continue(()))
-                    },
-                )?;
                 if !matched {
-                    apply(None)?;
+                    updated = updated.assign(path, &old, true)?;
+                    updated.commit(vars)?;
                 }
             }
             updated.root = input.root && super::yq_references::keeps_root(expression);

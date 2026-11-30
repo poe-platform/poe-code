@@ -1680,7 +1680,7 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
       d.setUTCHours(0, 0, 0, 0);
       continue;
     }
-    const wkMatch = /^weekday\s+(\d)$/.exec(modRaw);
+    const wkMatch = /^weekday\s+([0-6])$/.exec(modRaw);
     if (wkMatch) {
       const target = Number(wkMatch[1]);
       while (d.getUTCDay() !== target) {

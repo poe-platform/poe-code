@@ -25813,3 +25813,4 @@ import "./sqlite-printf-radix.wasm.test.mjs";
 
 import "./sqlite-nullif.wasm.test.mjs";
 import "./sqlite-time.wasm.test.mjs";
+import "./sqlite-weekday.wasm.test.mjs";

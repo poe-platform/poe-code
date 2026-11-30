@@ -868,8 +868,27 @@ export class Evaluator {
         const attribute = expression.left.kind === "pipe" && expression.left.right.kind === "call" && ["tag", "style"].includes(expression.left.right.name) ? expression.left.right.name : undefined;
         const lhs = attribute && expression.left.kind === "pipe" ? expression.left.left : expression.left;
         const targets = await next(lhs, inputs, true);
-        const updates = operator === "|=" ? undefined : await next(expression.right, inputs, false, true);
+        const compound = ["+=", "-=", "*="].includes(operator);
+        const updates = compound || operator === "|=" ? undefined : await next(expression.right, inputs, false, true);
         for (const target of targets) {
+          if (compound) {
+            // Earlier RHS expressions may have replaced a later target's value.
+            if (target.parent) target.node = (yaml.isMap(target.parent) ? target.parent.items[target.slot!]!.value : target.parent.items[target.slot!]) as Node;
+            else if (target.isDocumentRoot) target.node = target.document.doc.contents!;
+            // Each RHS result uses the original target, while later targets see earlier updates.
+            const original = { ...target, node: await cloneNode(target.node, yaml, this.work) };
+            const groups = inputs.every(input => input.isDocumentRoot) ? [inputs] : inputs.map(input => [input]);
+            for (const group of groups) {
+              const candidates = await next(expression.right, group, false, true);
+              const values: Node[] = [];
+              for (const candidate of candidates) values.push(await this.binary(operator[0]!, original, candidate));
+              for (const updated of values) {
+                await replace(target, updated, yaml, this.work);
+                if ("anchor" in updated && "anchor" in target.node) target.node.anchor = updated.anchor;
+              }
+            }
+            continue;
+          }
           const candidates = updates ?? (await next(expression.right, [target], false)).slice(0, 1);
           for (const candidate of candidates) {
             if (attribute) {
@@ -888,9 +907,7 @@ export class Evaluator {
                 else if (yaml.isCollection(target.node)) target.node.flow = text === "flow";
               }
             } else {
-              const updated = operator.length === 2 && operator !== "|=" && operator !== "=c" ? await this.binary(operator[0]!, target, candidate) : candidate.node;
-              await replace(target, updated, yaml, this.work, operator === "=c");
-              if (["+=", "-=", "*="].includes(operator) && "anchor" in updated && "anchor" in target.node) target.node.anchor = updated.anchor;
+              await replace(target, candidate.node, yaml, this.work, operator === "=c");
               if (operator === "=c") target.node.tag = `tag:yaml.org,2002:${nodeTag(target.node, yaml).slice(2)}`;
             }
           }

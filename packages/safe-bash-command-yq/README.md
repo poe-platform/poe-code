@@ -67,6 +67,9 @@ Addition accepts `null` on the left. On the right, `null` preserves strings and
 arrays, but numbers, booleans and maps reject it; a missing map field is skipped.
 Multiplication by `null` preserves the left value. A `null` left operand accepts
 maps and sequences; merging a map into `null` produces block-style maps.
+Compound updates (`+=`, `-=`, `*=`) calculate each result from the original target
+value. In `eval-all`, a literal applies once per target; RHS expressions can still
+select values across documents and files.
 String expressions decode escapes such as `\n` and preserve unknown escapes such
 as `\u0030`. Quoted dot keys preserve backslashes literally.
 Pipe binds more tightly than union: `.a | upcase, length` applies `length` to the

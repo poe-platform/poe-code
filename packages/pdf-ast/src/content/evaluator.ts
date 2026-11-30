@@ -2205,7 +2205,17 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                   } else if (firstOp) yield { kind: "close-content", source };
                 }
               } else if ((font?.embeddedTrueType || font?.storedTrueType || font?.embeddedCff || font?.standardOutlines) && st.textRenderMode !== 3) {
-                const cp = item.unicode ? item.unicode.codePointAt(0) : undefined;
+                let outlineUnicode = item.unicode;
+                if (font.standardOutlines && font.subtype !== "Type0") {
+                  // ToUnicode labels extracted text; simple-font Encoding selects the painted glyph.
+                  outlineUnicode = font.differences.get(item.charCode) ?? decodeWinAnsiByte(item.charCode);
+                  if (font.storedEncoding) {
+                    const reply = yield { kind: "font-unicode", lookup: font.storedEncoding.unicode, code: item.charCode };
+                    if (!reply || !("kind" in reply) || reply.kind !== "resolved") throw new TypeError("Expected font encoding label");
+                    if (reply.node?.kind === "name") outlineUnicode = reply.node.decoded;
+                  }
+                }
+                const cp = outlineUnicode.codePointAt(0);
                 const cidFont = font.subtype === "Type0" && (font.embeddedTrueType ?? font.storedTrueType);
                 if (font.embeddedTrueType || font.storedTrueType || font.embeddedCff) evaluatedType3 = true; // An empty mapped glyph must not fall back to standard text.
                 const glyphCode = item.cid ?? item.charCode;

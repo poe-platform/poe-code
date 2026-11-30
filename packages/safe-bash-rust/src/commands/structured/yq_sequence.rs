@@ -2349,6 +2349,11 @@ fn evaluate(
                 for group in groups {
                     for mut candidate in collect(&source, group, vars, bindings)?.0 {
                         candidate = candidate.current();
+                        let detached = Candidate {
+                            source: None,
+                            ..candidate.clone()
+                        };
+                        aliases::retain_source(&detached, &mut candidate);
                         candidate.source = None;
                         candidate.parsed_children = false;
                         let mut scoped = bindings.clone();

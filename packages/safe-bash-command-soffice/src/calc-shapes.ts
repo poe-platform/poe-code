@@ -56,6 +56,14 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
     }
     if (record.source !== "Gnumeric_OpenCalc:openoffice") continue;
     const root = odfObject(record.data)?.xml;
+    const pending = [root];
+    while (pending.length) {
+      tick();
+      const value = pending.pop();
+      if (is(value, "draw", "polygon"))
+        throw new Error(`Unsupported ODS polygon in '${sheet.name}': PDF export would lose shapes`);
+      for (const child of odfChildren(value)) { tick(); pending.push(child); }
+    }
     if (!is(root, "table", "shapes")) continue;
     const ellipses = odfChildren(root).filter(value => is(value, "draw", "ellipse"));
     ellipses.sort((a, b) => Number(odfAttributes(a, odfNamespaces.draw)["z-index"] ?? 0) - Number(odfAttributes(b, odfNamespaces.draw)["z-index"] ?? 0));

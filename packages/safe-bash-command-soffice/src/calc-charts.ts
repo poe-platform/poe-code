@@ -47,23 +47,32 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const cells = new Map(source.cells.map(cell => [`${cell.row}:${cell.column}`, cell]));
     const hiddenRows = source.rows?.filter(row => row.hidden) ?? [];
     const hiddenColumns = source.columns?.filter(column => column.hidden) ?? [];
-    const result: (Sheet["cells"][number] | undefined)[] = [];
+    const result: { cell: Sheet["cells"][number] | undefined; row: number; column: number }[] = [];
     for (let row = start.row; row <= end.row; row++) for (let column = start.column; column <= end.column; column++) {
       tick();
       if (!includeHidden && (hiddenRows.some(axis => { tick(); return axis.index <= row && row < axis.index + (axis.repetitions ?? 1); }) || hiddenColumns.some(axis => { tick(); return axis.index <= column && column < axis.index + (axis.repetitions ?? 1); }))) continue;
-      result.push(cells.get(`${row}:${column}`));
+      result.push({ cell: cells.get(`${row}:${column}`), row, column });
     }
     return result;
   }
-  async function values(reference: string | undefined, odf: boolean, includeHidden = false, formatted = false): Promise<string[]> {
+  async function values(reference: string | undefined, odf: boolean, includeHidden = false, formatted = false, categorySource?: string): Promise<string[]> {
     const result: string[] = [];
-    for (const cell of cells(reference, odf, includeHidden)) {
+    const categories = new Map<number, string[]>();
+    for (const { cell, row, column } of cells(reference, odf, includeHidden)) {
       const value = cell?.cachedResult ?? cell?.value;
-      result.push(value && value.kind !== "blank" ? formatted
+      const label = value && value.kind !== "blank" ? formatted
         ? await (context.formatting ?? createFormattingCapability()).format(value, cell?.format ?? "General", context, { dateSystem: book.dateSystem ?? "1900" })
-        : String(value.value) : "");
+        : String(value.value) : "";
+      if (categorySource) {
+        // Levels run down rows for row series, across columns for column series.
+        // Keep the observation even when every level is blank.
+        const index = categorySource === "rows" ? column : row;
+        const levels = categories.get(index) ?? [];
+        levels.push(label);
+        categories.set(index, levels);
+      } else result.push(label);
     }
-    return result;
+    return categorySource ? [...categories.values()].map(levels => levels.filter(Boolean).join(" / ")) : result;
   }
   const axis = (kind: "row" | "column", index: number) => {
     const fallback = Number(sheet.view?.[kind === "row" ? "defaultRowHeight" : "defaultColumnWidth"] ?? (kind === "row" ? 12.75 : 48));
@@ -152,7 +161,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       if (numbers.length) data.push({ series: current, numbers, domain, label: cartesian ? (odf ? (await values(attributes(current)["label-cell-address"], true, includeHidden, true)).filter(Boolean).join(" ") : child(child(current, "tx"), "strRef") ? (await values(text(child(child(child(current, "tx"), "strRef"), "f")), false, includeHidden, true)).join(" ") : text(child(child(current, "tx"), "v"))) : "" });
     }
     const numbers = data[0]?.numbers ?? [];
-    const categories = await values(odf ? attributes(descendants(xml, "categories")[0])["cell-range-address"] : text(descendants(child(series, "cat"), "f")[0]), odf, includeHidden, true);
+    const categories = await values(odf ? attributes(descendants(xml, "categories")[0])["cell-range-address"] : text(descendants(child(series, "cat"), "f")[0]), odf, includeHidden, true, odf && cartesian && !scatter ? plotProperties["series-source"] ?? "columns" : undefined);
     const labels = cartesian ? data.map(item => item.label) : categories;
     const palette = odf ? ["004586", "ff420e", "ffd320", "579d1c", "7e0021", "83caff"] : ["4472c4", "ed7d31", "a5a5a5", "ffc000", "5b9bd5", "70ad47"];
     const points = children(series).filter(value => odfObject(value)?.name === (odf ? "data-point" : "dPt"));
@@ -374,7 +383,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         minimum = Math.floor(minimum / spacing) * spacing; maximum = Math.ceil(maximum / spacing) * spacing;
         const position = (value: number) => start + (value - minimum) / (maximum - minimum) * (end - start);
         const reference = dimension === "x" ? attributes(child(series, "domain"))["cell-range-address"] : attributes(series)["values-cell-range-address"];
-        const format = properties["link-data-style-to-source"] === "true" ? cells(reference, true, includeHidden).find(cell => cell?.format)?.format ?? "General"
+        const format = properties["link-data-style-to-source"] === "true" ? cells(reference, true, includeHidden).find(({ cell }) => cell?.format)?.cell?.format ?? "General"
           : formats.formats.get(attributes(style)["data-style-name"] ?? "") ?? "General";
         const count = Math.round((maximum - minimum) / spacing);
         if (!Number.isFinite(count) || count > 100 || !(maximum > minimum)) throw new Error("Invalid Calc scatter axis scale");
@@ -483,10 +492,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         page.drawText(label, { x: left - measureStandard14TextWidth(label, "Helvetica", 8) - 5, y: at - 3, size: 8 });
       }
       page.drawLine({ x1: left, y1: bottom, x2: left, y2: top, strokeWidth: 0.5 });
-      // A multi-level category range stores the leaf labels in its final row.
-      const categoryLabels = categories.slice(-count);
       for (let index = 0; index < count; index++) {
-        tick(); const label = categoryLabels[index] || String(index + 1);
+        tick(); const label = categories[index] ?? String(index + 1);
         page.drawText(label, { x: horizontal(index) - measureStandard14TextWidth(label, "Helvetica", 8) / 2, y: bottom - 14, size: 8 });
       }
     } else if (cartesian) {

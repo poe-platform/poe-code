@@ -33026,26 +33026,22 @@ fn eval_sql_row_value(
             if base == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
-            if let Some(chars_arg) = args.get(1) {
-                let cut_chars: Vec<char> =
-                    eval_sql_row_expr(chars_arg, cols, metadata, row, tables)?
-                        .chars()
-                        .collect();
-                let pred = |c: char| cut_chars.contains(&c);
-                return Ok(if upper.starts_with("LTRIM(") {
-                    base.trim_start_matches(pred).to_string()
-                } else if upper.starts_with("RTRIM(") {
-                    base.trim_end_matches(pred).to_string()
-                } else {
-                    base.trim_matches(pred).to_string()
-                });
-            }
-            return Ok(if upper.starts_with("LTRIM(") {
-                base.trim_start().to_string()
-            } else if upper.starts_with("RTRIM(") {
-                base.trim_end().to_string()
+            let chars = if let Some(chars_arg) = args.get(1) {
+                eval_sql_row_expr(chars_arg, cols, metadata, row, tables)?
             } else {
-                base.trim().to_string()
+                " ".to_string()
+            };
+            if chars == SQL_NULL {
+                return Ok(SQL_NULL.to_string());
+            }
+            let cut_chars: Vec<char> = chars.chars().take_while(|&c| c != '\0').collect();
+            let pred = |c: char| cut_chars.contains(&c);
+            return Ok(if upper.starts_with("LTRIM(") {
+                base.trim_start_matches(pred).to_string()
+            } else if upper.starts_with("RTRIM(") {
+                base.trim_end_matches(pred).to_string()
+            } else {
+                base.trim_matches(pred).to_string()
             });
         }
     }

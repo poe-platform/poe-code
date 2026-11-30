@@ -8939,11 +8939,11 @@ export class SqliteDatabase {
       case "TRIM":
       case "LTRIM":
       case "RTRIM": {
-        if (a0 === null) {
+        if (a0 === null || (args.length > 1 && a1 === null)) {
           return null;
         }
-        const s = toSqlString(a0);
-        const chars = a1 !== null && a1 !== undefined ? toSqlString(a1) : " ";
+        const s = Array.from(toSqlString(a0));
+        const chars = args.length > 1 ? toSqlString(a1).split("\0", 1)[0]! : " ";
         const set = new Set(Array.from(chars));
         let start = 0;
         let end = s.length;
@@ -8959,7 +8959,7 @@ export class SqliteDatabase {
             end -= 1;
           }
         }
-        return s.slice(start, end);
+        return s.slice(start, end).join("");
       }
       case "SUBSTR":
       case "SUBSTRING": {

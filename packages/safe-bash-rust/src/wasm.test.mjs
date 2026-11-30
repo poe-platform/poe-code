@@ -1,3 +1,4 @@
+import "./sqlite-trim.wasm.test.mjs";
 import "./sqlite-substr.wasm.test.mjs";
 import "./sqlite-databases.wasm.test.mjs";
 import "./yq-inherited-properties.wasm.test.mjs";

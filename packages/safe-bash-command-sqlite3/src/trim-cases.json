@@ -1,0 +1,347 @@
+[
+  {
+    "name": "trim: NUL input and charset",
+    "input": "SELECT hex(trim(char(0)||'a'||char(0),char(0))), trim(char(0)||'a'||char(0),char(0)) IS NULL;\n",
+    "stdout": "006100|0\n"
+  },
+  {
+    "name": "trim: NUL stops charset",
+    "input": "SELECT hex(trim('aba','a'||char(0)||'b')), trim('aba','a'||char(0)||'b') IS NULL;\n",
+    "stdout": "62|0\n"
+  },
+  {
+    "name": "trim: NULL charset",
+    "input": "SELECT hex(trim('aba',NULL)), trim('aba',NULL) IS NULL;\n",
+    "stdout": "|1\n"
+  },
+  {
+    "name": "trim: emoji charset",
+    "input": "SELECT hex(trim('😀a😀','😀')), trim('😀a😀','😀') IS NULL;\n",
+    "stdout": "61|0\n"
+  },
+  {
+    "name": "trim: distinct supplementary characters",
+    "input": "SELECT hex(trim('😁😀a😀😁','😀')), trim('😁😀a😀😁','😀') IS NULL;\n",
+    "stdout": "F09F9881F09F988061F09F9880F09F9881|0\n"
+  },
+  {
+    "name": "trim: mixed Unicode charset",
+    "input": "SELECT hex(trim('é😀a😀é','😀é')), trim('é😀a😀é','😀é') IS NULL;\n",
+    "stdout": "61|0\n"
+  },
+  {
+    "name": "trim: combining characters",
+    "input": "SELECT hex(trim('éaé','é')), trim('éaé','é') IS NULL;\n",
+    "stdout": "C3A961C3A9|0\n"
+  },
+  {
+    "name": "trim: NUL inside input",
+    "input": "SELECT hex(trim('a'||char(0)||'ba','a')), trim('a'||char(0)||'ba','a') IS NULL;\n",
+    "stdout": "0062|0\n"
+  },
+  {
+    "name": "trim: NUL at end of input",
+    "input": "SELECT hex(trim('aba'||char(0),'a')), trim('aba'||char(0),'a') IS NULL;\n",
+    "stdout": "626100|0\n"
+  },
+  {
+    "name": "trim: NUL leading charset",
+    "input": "SELECT hex(trim('aba',char(0)||'ab')), trim('aba',char(0)||'ab') IS NULL;\n",
+    "stdout": "616261|0\n"
+  },
+  {
+    "name": "trim: emoji before NUL charset",
+    "input": "SELECT hex(trim('😀a😀','😀'||char(0)||'a')), trim('😀a😀','😀'||char(0)||'a') IS NULL;\n",
+    "stdout": "61|0\n"
+  },
+  {
+    "name": "trim: empty charset",
+    "input": "SELECT hex(trim(' aba ','')), trim(' aba ','') IS NULL;\n",
+    "stdout": "2061626120|0\n"
+  },
+  {
+    "name": "trim: empty input",
+    "input": "SELECT hex(trim('','a')), trim('','a') IS NULL;\n",
+    "stdout": "|0\n"
+  },
+  {
+    "name": "trim: all trimmed",
+    "input": "SELECT hex(trim('😀😀','😀')), trim('😀😀','😀') IS NULL;\n",
+    "stdout": "|0\n"
+  },
+  {
+    "name": "trim: NULL input",
+    "input": "SELECT hex(trim(NULL,'a')), trim(NULL,'a') IS NULL;\n",
+    "stdout": "|1\n"
+  },
+  {
+    "name": "trim: both NULL",
+    "input": "SELECT hex(trim(NULL,NULL)), trim(NULL,NULL) IS NULL;\n",
+    "stdout": "|1\n"
+  },
+  {
+    "name": "trim: numeric input",
+    "input": "SELECT hex(trim(121,1)), trim(121,1) IS NULL;\n",
+    "stdout": "32|0\n"
+  },
+  {
+    "name": "trim: omitted charset with ASCII spaces",
+    "input": "SELECT hex(trim(' a ')), trim(' a ') IS NULL;\n",
+    "stdout": "61|0\n"
+  },
+  {
+    "name": "trim: omitted charset with tabs and newlines",
+    "input": "SELECT hex(trim(char(9)||' a '||char(10))), trim(char(9)||' a '||char(10)) IS NULL;\n",
+    "stdout": "092061200A|0\n"
+  },
+  {
+    "name": "trim: omitted charset with Unicode spaces",
+    "input": "SELECT hex(trim('  a  ')), trim('  a  ') IS NULL;\n",
+    "stdout": "C2A0206120C2A0|0\n"
+  },
+  {
+    "name": "trim: omitted charset with spaces around NUL",
+    "input": "SELECT hex(trim(' '||char(0)||' a ')), trim(' '||char(0)||' a ') IS NULL;\n",
+    "stdout": "002061|0\n"
+  },
+  {
+    "name": "trim: omitted charset with NULL",
+    "input": "SELECT hex(trim(NULL)), trim(NULL) IS NULL;\n",
+    "stdout": "|1\n"
+  },
+  {
+    "name": "trim: column values",
+    "input": "CREATE TABLE t(id, value, chars);\nINSERT INTO t VALUES (1,char(0)||'a'||char(0),char(0)),\n(2,'aba','a'||char(0)||'b'),\n(3,'aba',NULL),\n(4,'😀a😀','😀'),\n(5,'😁😀a😀😁','😀'),\n(6,'é😀a😀é','😀é'),\n(7,'éaé','é'),\n(8,'a'||char(0)||'ba','a'),\n(9,'aba'||char(0),'a'),\n(10,'aba',char(0)||'ab'),\n(11,'😀a😀','😀'||char(0)||'a'),\n(12,' aba ',''),\n(13,'','a'),\n(14,'😀😀','😀'),\n(15,NULL,'a'),\n(16,NULL,NULL),\n(17,121,1);\nSELECT id, hex(trim(value,chars)), trim(value,chars) IS NULL, hex(trim(value)) FROM t ORDER BY id;\n",
+    "stdout": "1|006100|0|006100\n2|62|0|616261\n3||1|616261\n4|61|0|F09F988061F09F9880\n5|F09F9881F09F988061F09F9880F09F9881|0|F09F9881F09F988061F09F9880F09F9881\n6|61|0|C3A9F09F988061F09F9880C3A9\n7|C3A961C3A9|0|C3A961C3A9\n8|0062|0|61006261\n9|626100|0|61626100\n10|616261|0|616261\n11|61|0|F09F988061F09F9880\n12|2061626120|0|616261\n13||0|\n14||0|F09F9880F09F9880\n15||1|\n16||1|\n17|32|0|313231\n"
+  },
+  {
+    "name": "ltrim: NUL input and charset",
+    "input": "SELECT hex(ltrim(char(0)||'a'||char(0),char(0))), ltrim(char(0)||'a'||char(0),char(0)) IS NULL;\n",
+    "stdout": "006100|0\n"
+  },
+  {
+    "name": "ltrim: NUL stops charset",
+    "input": "SELECT hex(ltrim('aba','a'||char(0)||'b')), ltrim('aba','a'||char(0)||'b') IS NULL;\n",
+    "stdout": "6261|0\n"
+  },
+  {
+    "name": "ltrim: NULL charset",
+    "input": "SELECT hex(ltrim('aba',NULL)), ltrim('aba',NULL) IS NULL;\n",
+    "stdout": "|1\n"
+  },
+  {
+    "name": "ltrim: emoji charset",
+    "input": "SELECT hex(ltrim('😀a😀','😀')), ltrim('😀a😀','😀') IS NULL;\n",
+    "stdout": "61F09F9880|0\n"
+  },
+  {
+    "name": "ltrim: distinct supplementary characters",
+    "input": "SELECT hex(ltrim('😁😀a😀😁','😀')), ltrim('😁😀a😀😁','😀') IS NULL;\n",
+    "stdout": "F09F9881F09F988061F09F9880F09F9881|0\n"
+  },
+  {
+    "name": "ltrim: mixed Unicode charset",
+    "input": "SELECT hex(ltrim('é😀a😀é','😀é')), ltrim('é😀a😀é','😀é') IS NULL;\n",
+    "stdout": "61F09F9880C3A9|0\n"
+  },
+  {
+    "name": "ltrim: combining characters",
+    "input": "SELECT hex(ltrim('éaé','é')), ltrim('éaé','é') IS NULL;\n",
+    "stdout": "C3A961C3A9|0\n"
+  },
+  {
+    "name": "ltrim: NUL inside input",
+    "input": "SELECT hex(ltrim('a'||char(0)||'ba','a')), ltrim('a'||char(0)||'ba','a') IS NULL;\n",
+    "stdout": "006261|0\n"
+  },
+  {
+    "name": "ltrim: NUL at end of input",
+    "input": "SELECT hex(ltrim('aba'||char(0),'a')), ltrim('aba'||char(0),'a') IS NULL;\n",
+    "stdout": "626100|0\n"
+  },
+  {
+    "name": "ltrim: NUL leading charset",
+    "input": "SELECT hex(ltrim('aba',char(0)||'ab')), ltrim('aba',char(0)||'ab') IS NULL;\n",
+    "stdout": "616261|0\n"
+  },
+  {
+    "name": "ltrim: emoji before NUL charset",
+    "input": "SELECT hex(ltrim('😀a😀','😀'||char(0)||'a')), ltrim('😀a😀','😀'||char(0)||'a') IS NULL;\n",
+    "stdout": "61F09F9880|0\n"
+  },
+  {
+    "name": "ltrim: empty charset",
+    "input": "SELECT hex(ltrim(' aba ','')), ltrim(' aba ','') IS NULL;\n",
+    "stdout": "2061626120|0\n"
+  },
+  {
+    "name": "ltrim: empty input",
+    "input": "SELECT hex(ltrim('','a')), ltrim('','a') IS NULL;\n",
+    "stdout": "|0\n"
+  },
+  {
+    "name": "ltrim: all trimmed",
+    "input": "SELECT hex(ltrim('😀😀','😀')), ltrim('😀😀','😀') IS NULL;\n",
+    "stdout": "|0\n"
+  },
+  {
+    "name": "ltrim: NULL input",
+    "input": "SELECT hex(ltrim(NULL,'a')), ltrim(NULL,'a') IS NULL;\n",
+    "stdout": "|1\n"
+  },
+  {
+    "name": "ltrim: both NULL",
+    "input": "SELECT hex(ltrim(NULL,NULL)), ltrim(NULL,NULL) IS NULL;\n",
+    "stdout": "|1\n"
+  },
+  {
+    "name": "ltrim: numeric input",
+    "input": "SELECT hex(ltrim(121,1)), ltrim(121,1) IS NULL;\n",
+    "stdout": "3231|0\n"
+  },
+  {
+    "name": "ltrim: omitted charset with ASCII spaces",
+    "input": "SELECT hex(ltrim(' a ')), ltrim(' a ') IS NULL;\n",
+    "stdout": "6120|0\n"
+  },
+  {
+    "name": "ltrim: omitted charset with tabs and newlines",
+    "input": "SELECT hex(ltrim(char(9)||' a '||char(10))), ltrim(char(9)||' a '||char(10)) IS NULL;\n",
+    "stdout": "092061200A|0\n"
+  },
+  {
+    "name": "ltrim: omitted charset with Unicode spaces",
+    "input": "SELECT hex(ltrim('  a  ')), ltrim('  a  ') IS NULL;\n",
+    "stdout": "C2A0206120C2A0|0\n"
+  },
+  {
+    "name": "ltrim: omitted charset with spaces around NUL",
+    "input": "SELECT hex(ltrim(' '||char(0)||' a ')), ltrim(' '||char(0)||' a ') IS NULL;\n",
+    "stdout": "00206120|0\n"
+  },
+  {
+    "name": "ltrim: omitted charset with NULL",
+    "input": "SELECT hex(ltrim(NULL)), ltrim(NULL) IS NULL;\n",
+    "stdout": "|1\n"
+  },
+  {
+    "name": "ltrim: column values",
+    "input": "CREATE TABLE t(id, value, chars);\nINSERT INTO t VALUES (1,char(0)||'a'||char(0),char(0)),\n(2,'aba','a'||char(0)||'b'),\n(3,'aba',NULL),\n(4,'😀a😀','😀'),\n(5,'😁😀a😀😁','😀'),\n(6,'é😀a😀é','😀é'),\n(7,'éaé','é'),\n(8,'a'||char(0)||'ba','a'),\n(9,'aba'||char(0),'a'),\n(10,'aba',char(0)||'ab'),\n(11,'😀a😀','😀'||char(0)||'a'),\n(12,' aba ',''),\n(13,'','a'),\n(14,'😀😀','😀'),\n(15,NULL,'a'),\n(16,NULL,NULL),\n(17,121,1);\nSELECT id, hex(ltrim(value,chars)), ltrim(value,chars) IS NULL, hex(ltrim(value)) FROM t ORDER BY id;\n",
+    "stdout": "1|006100|0|006100\n2|6261|0|616261\n3||1|616261\n4|61F09F9880|0|F09F988061F09F9880\n5|F09F9881F09F988061F09F9880F09F9881|0|F09F9881F09F988061F09F9880F09F9881\n6|61F09F9880C3A9|0|C3A9F09F988061F09F9880C3A9\n7|C3A961C3A9|0|C3A961C3A9\n8|006261|0|61006261\n9|626100|0|61626100\n10|616261|0|616261\n11|61F09F9880|0|F09F988061F09F9880\n12|2061626120|0|61626120\n13||0|\n14||0|F09F9880F09F9880\n15||1|\n16||1|\n17|3231|0|313231\n"
+  },
+  {
+    "name": "rtrim: NUL input and charset",
+    "input": "SELECT hex(rtrim(char(0)||'a'||char(0),char(0))), rtrim(char(0)||'a'||char(0),char(0)) IS NULL;\n",
+    "stdout": "006100|0\n"
+  },
+  {
+    "name": "rtrim: NUL stops charset",
+    "input": "SELECT hex(rtrim('aba','a'||char(0)||'b')), rtrim('aba','a'||char(0)||'b') IS NULL;\n",
+    "stdout": "6162|0\n"
+  },
+  {
+    "name": "rtrim: NULL charset",
+    "input": "SELECT hex(rtrim('aba',NULL)), rtrim('aba',NULL) IS NULL;\n",
+    "stdout": "|1\n"
+  },
+  {
+    "name": "rtrim: emoji charset",
+    "input": "SELECT hex(rtrim('😀a😀','😀')), rtrim('😀a😀','😀') IS NULL;\n",
+    "stdout": "F09F988061|0\n"
+  },
+  {
+    "name": "rtrim: distinct supplementary characters",
+    "input": "SELECT hex(rtrim('😁😀a😀😁','😀')), rtrim('😁😀a😀😁','😀') IS NULL;\n",
+    "stdout": "F09F9881F09F988061F09F9880F09F9881|0\n"
+  },
+  {
+    "name": "rtrim: mixed Unicode charset",
+    "input": "SELECT hex(rtrim('é😀a😀é','😀é')), rtrim('é😀a😀é','😀é') IS NULL;\n",
+    "stdout": "C3A9F09F988061|0\n"
+  },
+  {
+    "name": "rtrim: combining characters",
+    "input": "SELECT hex(rtrim('éaé','é')), rtrim('éaé','é') IS NULL;\n",
+    "stdout": "C3A961C3A9|0\n"
+  },
+  {
+    "name": "rtrim: NUL inside input",
+    "input": "SELECT hex(rtrim('a'||char(0)||'ba','a')), rtrim('a'||char(0)||'ba','a') IS NULL;\n",
+    "stdout": "610062|0\n"
+  },
+  {
+    "name": "rtrim: NUL at end of input",
+    "input": "SELECT hex(rtrim('aba'||char(0),'a')), rtrim('aba'||char(0),'a') IS NULL;\n",
+    "stdout": "61626100|0\n"
+  },
+  {
+    "name": "rtrim: NUL leading charset",
+    "input": "SELECT hex(rtrim('aba',char(0)||'ab')), rtrim('aba',char(0)||'ab') IS NULL;\n",
+    "stdout": "616261|0\n"
+  },
+  {
+    "name": "rtrim: emoji before NUL charset",
+    "input": "SELECT hex(rtrim('😀a😀','😀'||char(0)||'a')), rtrim('😀a😀','😀'||char(0)||'a') IS NULL;\n",
+    "stdout": "F09F988061|0\n"
+  },
+  {
+    "name": "rtrim: empty charset",
+    "input": "SELECT hex(rtrim(' aba ','')), rtrim(' aba ','') IS NULL;\n",
+    "stdout": "2061626120|0\n"
+  },
+  {
+    "name": "rtrim: empty input",
+    "input": "SELECT hex(rtrim('','a')), rtrim('','a') IS NULL;\n",
+    "stdout": "|0\n"
+  },
+  {
+    "name": "rtrim: all trimmed",
+    "input": "SELECT hex(rtrim('😀😀','😀')), rtrim('😀😀','😀') IS NULL;\n",
+    "stdout": "|0\n"
+  },
+  {
+    "name": "rtrim: NULL input",
+    "input": "SELECT hex(rtrim(NULL,'a')), rtrim(NULL,'a') IS NULL;\n",
+    "stdout": "|1\n"
+  },
+  {
+    "name": "rtrim: both NULL",
+    "input": "SELECT hex(rtrim(NULL,NULL)), rtrim(NULL,NULL) IS NULL;\n",
+    "stdout": "|1\n"
+  },
+  {
+    "name": "rtrim: numeric input",
+    "input": "SELECT hex(rtrim(121,1)), rtrim(121,1) IS NULL;\n",
+    "stdout": "3132|0\n"
+  },
+  {
+    "name": "rtrim: omitted charset with ASCII spaces",
+    "input": "SELECT hex(rtrim(' a ')), rtrim(' a ') IS NULL;\n",
+    "stdout": "2061|0\n"
+  },
+  {
+    "name": "rtrim: omitted charset with tabs and newlines",
+    "input": "SELECT hex(rtrim(char(9)||' a '||char(10))), rtrim(char(9)||' a '||char(10)) IS NULL;\n",
+    "stdout": "092061200A|0\n"
+  },
+  {
+    "name": "rtrim: omitted charset with Unicode spaces",
+    "input": "SELECT hex(rtrim('  a  ')), rtrim('  a  ') IS NULL;\n",
+    "stdout": "C2A0206120C2A0|0\n"
+  },
+  {
+    "name": "rtrim: omitted charset with spaces around NUL",
+    "input": "SELECT hex(rtrim(' '||char(0)||' a ')), rtrim(' '||char(0)||' a ') IS NULL;\n",
+    "stdout": "20002061|0\n"
+  },
+  {
+    "name": "rtrim: omitted charset with NULL",
+    "input": "SELECT hex(rtrim(NULL)), rtrim(NULL) IS NULL;\n",
+    "stdout": "|1\n"
+  },
+  {
+    "name": "rtrim: column values",
+    "input": "CREATE TABLE t(id, value, chars);\nINSERT INTO t VALUES (1,char(0)||'a'||char(0),char(0)),\n(2,'aba','a'||char(0)||'b'),\n(3,'aba',NULL),\n(4,'😀a😀','😀'),\n(5,'😁😀a😀😁','😀'),\n(6,'é😀a😀é','😀é'),\n(7,'éaé','é'),\n(8,'a'||char(0)||'ba','a'),\n(9,'aba'||char(0),'a'),\n(10,'aba',char(0)||'ab'),\n(11,'😀a😀','😀'||char(0)||'a'),\n(12,' aba ',''),\n(13,'','a'),\n(14,'😀😀','😀'),\n(15,NULL,'a'),\n(16,NULL,NULL),\n(17,121,1);\nSELECT id, hex(rtrim(value,chars)), rtrim(value,chars) IS NULL, hex(rtrim(value)) FROM t ORDER BY id;\n",
+    "stdout": "1|006100|0|006100\n2|6162|0|616261\n3||1|616261\n4|F09F988061|0|F09F988061F09F9880\n5|F09F9881F09F988061F09F9880F09F9881|0|F09F9881F09F988061F09F9880F09F9881\n6|C3A9F09F988061|0|C3A9F09F988061F09F9880C3A9\n7|C3A961C3A9|0|C3A961C3A9\n8|610062|0|61006261\n9|61626100|0|61626100\n10|616261|0|616261\n11|F09F988061|0|F09F988061F09F9880\n12|2061626120|0|20616261\n13||0|\n14||0|F09F9880F09F9880\n15||1|\n16||1|\n17|3132|0|313231\n"
+  }
+]

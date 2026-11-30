@@ -707,6 +707,9 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
   if (![1, 3, 4, 5, 6, 7, 8, 32773, 32946].includes(compression)) throw new Error(`Unsupported TIFF compression: ${compression}`);
   if (predictor !== 1 && (predictor !== 2 || ![8, 16, 32, 64].includes(bitsPerSample))) throw new Error(`Unsupported TIFF predictor ${predictor} for ${bitsPerSample}-bit samples`);
 
+  const palette = photometric === 3, paletteSize = 2 ** bitsPerSample;
+  if (palette && (colorMap.length !== paletteSize * 3 || ![1, 2, 4, 8, 16].includes(bitsPerSample))) throw new Error("Invalid or unsupported TIFF ColorMap");
+  const packedPalette = palette && bitsPerSample < 8;
   const bytesPerSample = Math.max(1, bitsPerSample >>> 3);
   const chunkSamples = planar ? 1 : samplesPerPixel;
   const bytesPerPixel = chunkSamples * bytesPerSample;
@@ -727,11 +730,11 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
       const unpacked = new Uint8Array(expectedBytes), packedStride = Math.ceil(rowSamples / 8);
       for (let i = 0; i < unpacked.length; i++) {
         const x = i % rowSamples;
-        unpacked[i] = (((packed[Math.floor(i / rowSamples) * packedStride + (x >>> 3)] ?? 0) >>> (7 - x % 8)) & 1) * 255;
+        unpacked[i] = (((packed[Math.floor(i / rowSamples) * packedStride + (x >>> 3)] ?? 0) >>> (7 - x % 8)) & 1) * (palette ? 1 : 255);
       }
       return unpacked;
     }
-    if (compression === 1 && bitsPerSample === 1) {
+    if (compression === 1 && bitsPerSample === 1 && !palette) {
       const unpacked = new Uint8Array(expectedBytes), packedStride = Math.ceil(rowSamples / 8);
       if (rawLen < packedStride * (expectedBytes / rowSamples)) throw new Error("Truncated TIFF strip or tile pixels");
       for (let i = 0; i < unpacked.length; i++) {
@@ -770,12 +773,21 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
       }
       return outChunk;
     }
-    if (compression === 8 || compression === 32946) {
-      return transformBytes(rawSlice, { direction: "decode", format: "zlib-or-gzip" });
+    const packedStride = Math.ceil(rowSamples * bitsPerSample / 8);
+    const expected = packedPalette ? packedStride * (expectedBytes / rowSamples) : expectedBytes;
+    let decoded = rawSlice;
+    if (compression === 8 || compression === 32946) decoded = transformBytes(rawSlice, { direction: "decode", format: "zlib-or-gzip" });
+    else if (compression === 5) decoded = decodeTiffLzw(rawSlice, expected);
+    else if (compression === 32773) decoded = decodePackBits(rawSlice, expected);
+    if (!packedPalette) return decoded;
+    if (decoded.length < expected) throw new Error("Truncated TIFF strip or tile pixels");
+    const unpacked = new Uint8Array(expectedBytes);
+    for (let i = 0; i < unpacked.length; i++) {
+      const bit = i % rowSamples * bitsPerSample;
+      const byte = decoded[Math.floor(i / rowSamples) * packedStride + Math.floor(bit / 8)]!;
+      unpacked[i] = (byte >>> (8 - bitsPerSample - bit % 8)) & (paletteSize - 1);
     }
-    if (compression === 5) return decodeTiffLzw(rawSlice, expectedBytes);
-    if (compression === 32773) return decodePackBits(rawSlice, expectedBytes);
-    return rawSlice;
+    return unpacked;
   };
 
   const applyHorizontalPredictor = (buf: Uint8Array, rows: number, strideBytes: number) => {
@@ -865,9 +877,6 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
     return combined[base] ?? 0;
   };
 
-  const palette = photometric === 3;
-  const paletteSize = 2 ** bitsPerSample;
-  if (palette && (colorMap.length !== paletteSize * 3 || ![8, 16].includes(bitsPerSample))) throw new Error("Invalid or unsupported TIFF ColorMap");
   const cmyk = photometric === 5;
   const colorSamples = cmyk ? 4 : photometric === 0 || photometric === 1 || palette ? 1 : 3;
   const hasAlpha = samplesPerPixel > colorSamples && (extraSample === undefined || extraSample === 1 || extraSample === 2);

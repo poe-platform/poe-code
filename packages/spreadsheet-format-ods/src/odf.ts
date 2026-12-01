@@ -845,8 +845,8 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
     const book: Workbook = { sheets: readOdfLabelRanges(spreadsheet, sheets, context, pkg.charge), names, dateSystem,
       ...(defaultStyle ? { view: { defaultStyle } } : {}),
       automaticLabelLookup: lookup !== "false", calculationMode: "automatic", unsupportedRecords,
-      ...(iteration ? { iteration: { enabled: attr(iteration, "status") === "enable", maximum: iterationMaximum,
-        tolerance: Number(attr(iteration, "maximum-difference") ?? "0.001") } } : {}) };
+      iteration: { enabled: attr(iteration, "status") === "enable", maximum: iterationMaximum,
+        tolerance: Number(attr(iteration, "maximum-difference") ?? "0.001") } };
     if (stored) return stored.workbook(book);
     for (const sheet of book.sheets) cellIndexes.set(sheet.id, new Map(sheet.cells.map((cell, index) => {
       pkg.charge(); return [`${cell.row}:${cell.column}`, index];

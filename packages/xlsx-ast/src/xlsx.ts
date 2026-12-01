@@ -1390,6 +1390,10 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
           const a = region.attributes, node = region.children.find(n => n.name === "Style"); if (!node) continue;
           const r = { startRow: Number(a.startRow), endRow: Number(a.endRow), startColumn: Number(a.startCol), endColumn: Number(a.endCol) };
           validateRange(r);
+          // Conditional rules are emitted separately and apply to future cells too.
+          // Only a region with static formatting needs blank cell records.
+          if (a.Format === undefined && Object.keys(node.attributes).length === 0 && node.children.length > 0 &&
+              node.children.every(child => child.name === "Condition" || child.name === "Conditions")) continue;
           // A full-sheet baseline belongs on columns, rather than millions of empty cells.
           if (r.startRow === 0 && r.startColumn === 0 && r.endRow === rows - 1 && r.endColumn === columns - 1) {
             columnDefaultStyle = styles.register({ style: { gnumeric: node as unknown as ImportedValue } }); continue;

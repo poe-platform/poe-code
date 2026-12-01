@@ -163,7 +163,10 @@ export function extractPageFromDisplayList(
         }
         if (curWordGlyphs.length > 0) {
           const prev = curWordGlyphs[curWordGlyphs.length - 1]!;
-          if (textWordBreak(prev, g, options.mode === "raw", options.wordBreakThreshold, spacing.gap, words.length === 0 ? sl[0] : undefined)) {
+          // Preserved source whitespace already represents this separator,
+          // even when Tw/TJ adds a geometric gap on either side of it.
+          const separated = options.preserveSpaces && (prev.unicode === " " || prev.unicode === "\t" || g.unicode === " " || g.unicode === "\t");
+          if (!separated && textWordBreak(prev, g, options.mode === "raw", options.wordBreakThreshold, spacing.gap, words.length === 0 ? sl[0] : undefined)) {
             flushWord();
           }
         }

@@ -128,7 +128,7 @@ export class PdfRawTextIndex {
     let line: Line | undefined, block: Block | undefined, previousLine: { bbox: Box; baseline: number; fontSize: number } | undefined;
     let word: { position: number; start: number; units: number; bbox: Box; fontSize: number; fontPosition:number; fontUnits:number; color: PdfRgbColor; firstRun: number; lastRun: number; runCount: number } | undefined;
     let run: { htmlBBox: Box; htmlAnchor: readonly [number, number] | undefined; start: number; units: number; bbox: Box; fontSize: number; fontPosition: number; fontUnits: number; color: PdfRgbColor } | undefined;
-    let previousGlyph: PdfTextGeometry | undefined;
+    let previousGlyph: PdfTextGeometry | undefined, previousSpace = false;
     let lineReference: PdfTextGeometry | undefined, lastGlyph: PdfTextGeometry | undefined;
     let wordCount = 0, lineCount = 0, lastLine = 0, lastBlock = 0, work = 0;
     const flushRun = async () => {
@@ -204,7 +204,10 @@ export class PdfRawTextIndex {
 
         if (!this.options.preserveSpaces && possibleSpace && next?.done) { await flushWord(); return; }
         const wordStart=ordered?(glyph as PdfOrderedTextGlyph).wordStart:undefined;
-        if (wordStart===true || (wordStart===undefined && previousGlyph && textWordBreak(previousGlyph, glyph, !ordered, this.options.wordBreakThreshold))) await flushWord();
+        // Match buffered extraction: a retained space already separates words.
+        const space = possibleSpace && next?.done === true;
+        const separated = this.options.preserveSpaces && previousGlyph && (previousSpace || space);
+        if (!separated && (wordStart===true || (wordStart===undefined && previousGlyph && textWordBreak(previousGlyph, glyph, !ordered, this.options.wordBreakThreshold)))) await flushWord();
         const observe = (text: string) => {
           if (line!.prefix.length >= 2) return; const part = line!.prefixStarted ? text : text.trimStart();
           if (part.length) { line!.prefixStarted = true; line!.prefix += part.slice(0, 2 - line!.prefix.length); }
@@ -235,7 +238,7 @@ export class PdfRawTextIndex {
           part = lookahead ?? await text.next(); lookahead = undefined;
         }
         word.bbox = mergeBBox(word.bbox, glyph.bbox);
-        previousGlyph = geometry; lastGlyph = geometry;
+        previousGlyph = geometry; previousSpace = space; lastGlyph = geometry;
       } finally { await text.return(); }
     };
     let pending: PdfRawTextGlyph | undefined;

@@ -32,8 +32,10 @@ for (const route of ["retained", "async", "sync"]) for (const xml of [false, tru
         const flowingArgs = ["-f", "2", "-l", "2", "-i", "/input.pdf", "-"];
         const flowing = await (route === "async" ? runPdftohtmlCli : runPdftohtmlCliSync)(flowingArgs, files);
         assert.equal(flowing.exitCode, 0);
-        assert.ok(flowing.stdout.includes(" This &#160;11 <br/>"));
-        assert.ok(flowing.stdout.includes(" That &#160;2 <br/>"));
+        // The source has one space before each numeric cell; its geometric
+        // column gap must not add another separator in flowing output.
+        assert.ok(flowing.stdout.includes(" This 11 <br/>"));
+        assert.ok(flowing.stdout.includes(" That 2 <br/>"));
       }
     }
     for (const [text, left, top] of [["Name", 227, 583], ["Value", 283, 583], ["This", 227, 601], ["11", 304, 601], ["That", 227, 619], ["2", 312, 619]] as const) {

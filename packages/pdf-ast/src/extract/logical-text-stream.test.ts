@@ -28,9 +28,9 @@ it('retires active word and hierarchy iterators after an early return',async()=>
  const stream=streamLogicalTextChunks(index,{chunkBytes:16});await stream.next();await stream.return();expect(closed).toBe(4);
 });
 
-for (const hyphen of ["-", "\u00ad"]) for (const rejoinHyphens of [true, false, "soft"] as const) it(`joins ${JSON.stringify(hyphen)} with mode ${rejoinHyphens}`, async () => {
- const glyphs = [glyph(`hyphen${hyphen}`, 0, 80), glyph('ation', 0, 65)];
- const expected = rejoinHyphens === true || (rejoinHyphens === 'soft' && hyphen === '\u00ad') ? 'hyphenation' : `hyphen${hyphen}\nation`;
+for (const [prefix, continuation] of [["hyphen", "ation"], ["HN", "0-5)."], ["HN", "ABC"], ["caf", "é"]] as const) for (const hyphen of ["-", "\u00ad"]) for (const rejoinHyphens of [true, false, "soft"] as const) it(`joins ${prefix}${JSON.stringify(hyphen)} / ${continuation} with mode ${rejoinHyphens}`, async () => {
+ const glyphs = [glyph(`${prefix}${hyphen}`, 0, 80), glyph(continuation, 0, 65)];
+ const expected = rejoinHyphens === true || (rejoinHyphens === 'soft' && hyphen === '\u00ad') ? `${prefix}${continuation}` : `${prefix}${hyphen}\n${continuation}`;
  const display: PdfDisplayList = {pageIndex:0,width:200,height:200,rotation:0,glyphs,paths:[],images:[],operations:[],annotations:[]};
  expect(formatExtractedPageText(extractPageFromDisplayList(display,{mode:'logical'}),{mode:'logical',rejoinHyphens})).toBe(expected);
  const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');

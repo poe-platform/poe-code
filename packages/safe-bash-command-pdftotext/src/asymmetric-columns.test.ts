@@ -16,7 +16,7 @@ it("keeps asymmetric report paragraphs ahead of a financial sidebar", async () =
       page.drawText(text, { x, y: 480 - row * 14, size: 10 });
     }
   }
-  const expected = [left, middle, sidebar].map(lines => lines.join("\n")).join("\n\n") + "\n\n\f";
+  const expected = [left, [middle[0], "Our forecast for 20262027 increased after the report."], sidebar].map(lines => lines.join("\n")).join("\n\n") + "\n\n\f";
   const bytes = doc.save();
   const direct = extractPdfToTextBytes(bytes, []);
   assert.equal(direct.exitCode, 0);

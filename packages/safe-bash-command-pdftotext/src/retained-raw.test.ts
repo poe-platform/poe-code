@@ -457,3 +457,28 @@ for (const flags of [[], ["-f", "1", "-l", "1"]]) test(`reads tight columns belo
     assert.equal(new TextDecoder().decode(joined(f.stdout)), expected);
   } finally { await f.clean(); }
 });
+
+for (const mode of [undefined, "all", "none", "soft"]) for (const raw of [false, true]) {
+  test(`hyphen continuations through both APIs (mode=${mode}, raw=${raw})`, async () => {
+    const doc = PdfDocument.create();
+    const pairs = [["HN", "0-5)."], ["HN", "ABC"], ["hyphen", "ation"], ["caf", "é"]] as const;
+    for (const [prefix, continuation] of pairs) {
+      const page = doc.addPage([240, 120]);
+      page.drawText(`${prefix}-`, { x: 20, y: 80, size: 12 });
+      page.drawText(continuation, { x: 20, y: 66, size: 12 });
+    }
+    const args = [...(raw ? ["-raw"] : []), ...(mode ? ["-remove-hyphens", mode] : []), "-", "-"];
+    const expected = pairs.map(([prefix, continuation]) =>
+      prefix + (!raw && (mode === undefined || mode === "all") ? "" : "-\n") + continuation + (raw ? "\f" : "\n\n\f")
+    ).join("");
+    const input = doc.save(), f = await fixture(input, args, true);
+    assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, 0);
+    assert.equal(new TextDecoder().decode(joined(f.stdout)), expected);
+    assert.equal(new TextDecoder().decode(joined(f.stderr)), "");
+    const result = await runPdftotextCli(args, new Map(), input);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.output, expected);
+    assert.equal(result.stderr, "");
+    await f.clean();
+  });
+}

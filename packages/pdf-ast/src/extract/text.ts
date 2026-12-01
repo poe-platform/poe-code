@@ -385,7 +385,7 @@ export function formatExtractedPageText(
           : b.lines[i]!.text;
         if (i === 0) {
           out = lineText;
-        } else if (continuesTextFlow(b.lines[i - 1]!.bbox, b.lines[i - 1]!.words[0]?.fontSize ?? 12, b.lines[i]!.bbox, b.lines[i]!.words[0]?.fontSize ?? 12) && rejoinHyphens && (out.endsWith("\u00ad") || (rejoinHyphens !== "soft" && out.endsWith("-"))) && startsWithAsciiLower(lineText)) {
+        } else if (continuesTextFlow(b.lines[i - 1]!.bbox, b.lines[i - 1]!.words[0]?.fontSize ?? 12, b.lines[i]!.bbox, b.lines[i]!.words[0]?.fontSize ?? 12) && rejoinHyphens && (out.endsWith("\u00ad") || (rejoinHyphens !== "soft" && out.endsWith("-"))) && (mode !== "raw" || startsWithAsciiLower(lineText))) {
           out = out.slice(0, -1) + lineText;
         } else {
           out += "\n" + lineText;

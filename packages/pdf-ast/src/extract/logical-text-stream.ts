@@ -33,7 +33,7 @@ export async function* streamLogicalTextChunks(index:{blocks():AsyncIterable<Pdf
    if(++work%64===0)await new Promise<void>(resolve=>setTimeout(resolve,0));options.signal?.throwIfAborted();
    const chunks=text(line);let failed=false;
    try{let next=await chunks.next();if(next.done)continue;
-    if(emitted){const first=next.value.charCodeAt(0),join=!blockBoundary&&previousLine&&continuesTextFlow(previousLine.line.bbox,previousLine.fontSize,line.bbox,lineFontSize)&&hyphen&&(options.rejoinHyphens??true)&&(hyphen==="\u00ad"||options.rejoinHyphens!=="soft")&&first>=97&&first<=122;
+    if(emitted){const join=!blockBoundary&&previousLine&&continuesTextFlow(previousLine.line.bbox,previousLine.fontSize,line.bbox,lineFontSize)&&hyphen&&(options.rejoinHyphens??true)&&(hyphen==="\u00ad"||options.rejoinHyphens!=="soft");
      if(!join){if(hyphen)yield* encode(hyphen);yield* encode(boundary?'\n\n':'\n');}hyphen="";
     }
     emitted=true;boundary=false;blockBoundary=false;previousLine={line,fontSize:lineFontSize};

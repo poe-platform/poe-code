@@ -44,7 +44,7 @@ for (const retained of [false, true]) {
     const middle = ["pressures due to the guidance and outlook", "Our forecast for 2026-", "2027 increased after the report."];
     const glyphs: PdfPlacedGlyph[] = [];
     for (let row = 0; row < 3; row++) glyphs.push(glyph(left[row]!, 27, 480 - row * 14, 280), glyph(middle[row]!, 335, 480 - row * 14, 280), glyph(`EUR ${row + 10}`, 670, 480 - row * 14, 50));
-    expect(await extract(glyphs)).toBe(left.join("\n") + "\n\n" + middle.join("\n") + "\n\nEUR 10\nEUR 11\nEUR 12");
+    expect(await extract(glyphs)).toBe(left.join("\n") + "\n\n" + "pressures due to the guidance and outlook\nOur forecast for 20262027 increased after the report." + "\n\nEUR 10\nEUR 11\nEUR 12");
   });
 
   it(`keeps numeric sidebar cells out of continuous prose (retained=${retained})`, async () => {

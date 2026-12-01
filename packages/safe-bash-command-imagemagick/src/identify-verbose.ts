@@ -7,7 +7,7 @@ import { histogramLine } from "./text-output.js";
 export function identifyVerboseFormat(meta: ImageMetadata): string {
     return "  Geometry: %wx%h+0+0\n  Resolution: %xx%y\n  Units: %U\n  Colorspace: %[colorspace]\n  Type: %[type]\n" +
         `  Depth: %z/%[bit-depth]-bit\n  Channels: ${meta.channels}\n  Alpha: ${meta.hasAlpha ? "True" : "False"}\n` +
-        `  Rendering intent: ${["Perceptual", "Relative", "Saturation", "Absolute", "Undefined"].find(intent => intent.toLowerCase() === meta.renderingIntent?.toLowerCase()) ?? (meta.format === "tiff" ? "Undefined" : "Perceptual")}\n` +
+        `  Rendering intent: ${["Perceptual", "Relative", "Saturation", "Absolute", "Undefined"].find(intent => intent.toLowerCase() === meta.renderingIntent?.toLowerCase()) ?? (meta.format === "tiff" && (meta.space === "b-w" || meta.space === "grey16") ? "Undefined" : "Perceptual")}\n` +
         "  Gamma: %[gamma]\n  Interlace: %[interlace]\n  Page geometry: %g\n  Compression: %C\n  Orientation: %[orientation]\n  Dispose: %D\n" +
         ((meta.pages ?? 1) > 1 || meta.format === "gif" ? `  Delay: %Tx${meta.ticksPerSecond ?? 100}\n  Iterations: ${meta.loop ?? 1}\n  Scene: %s of %n\n` : "");
 }

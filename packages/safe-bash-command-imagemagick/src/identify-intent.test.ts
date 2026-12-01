@@ -7,7 +7,9 @@ import fixtures from "./identify-intent-fixtures.json" with { type: "json" };
 // Encoded inputs and expected intents from ImageMagick 7.1.2-35 Q16-HDRI.
 // TIFF: Pillow 9990410f002fe8e8667511e53f7454d71cb8fbda Tests/images/16bit.cropped.tif,
 // plus native Zip and MSB re-encodings; all retain 64x64 16-bit grayscale pixels.
-it.each(fixtures)("reports the stored rendering intent for $name through every route", async fixture => {
+// RGB rose: ImageMagick a2f899788762a57a6a1ff8855c822ce373eb2348
+// PerlMagick/t/tiff/input_truecolor_stripped.tiff; native LZW/Zip and Gray controls.
+it.each(fixtures)("reports the rendering intent for $name through every route", async fixture => {
     const bytes = Buffer.from(fixture.bytes, "base64"), path = `/input.${fixture.format}`;
     const files = new Map([[path, bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile(path, bytes);
@@ -16,7 +18,7 @@ it.each(fixtures)("reports the stored rendering intent for $name through every r
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toContain(`  Geometry: ${fixture.geometry ?? "3x2"}+0+0\n`);
-        if (fixture.format === "tiff") expect(result.stdout).toContain("  Depth: 16-bit\n");
+        if (fixture.format === "tiff") expect(result.stdout).toContain(`  Depth: ${fixture.depth ?? 16}-bit\n`);
         expect(result.stdout.split("\n").filter(line => line.startsWith("  Rendering intent:"))).toEqual([`  Rendering intent: ${fixture.intent}`]);
     };
     verify(runIdentifyCliSync(args, files));

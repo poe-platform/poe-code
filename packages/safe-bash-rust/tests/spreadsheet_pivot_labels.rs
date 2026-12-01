@@ -24,6 +24,7 @@ fn setup() -> (Spreadsheet, PivotTable) {
     )
     .unwrap();
     let pivot = PivotTable {
+        calculated_items: Vec::new(),
         calculated_fields: Vec::new(),
         groupings: Vec::new(),
         captions: PivotCaptions::default(),

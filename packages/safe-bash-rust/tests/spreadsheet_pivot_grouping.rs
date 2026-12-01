@@ -90,6 +90,7 @@ fn setup(values: &[&str], group_by: &str, start: f64, end: f64, interval: f64) -
     book.set_pivot(
         "groups",
         Some(PivotTable {
+            calculated_items: Vec::new(),
             calculated_fields: Vec::new(),
             groupings: vec![PivotFieldGroup {
                 items: vec![],

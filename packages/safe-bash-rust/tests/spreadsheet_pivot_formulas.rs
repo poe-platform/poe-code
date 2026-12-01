@@ -117,11 +117,12 @@ fn libreoffice_hidden_dependencies_and_visible_counts_do_not_change_formula_sums
 fn stale_excel_cache_names_become_name_errors_when_exported() {
     // LibreOffice testCalcFieldNameErrorXLSX / tdf#78486. The cache says Werte2,
     // while the source header is Werte; do not bind to a different header.
-    let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-calculated-missing.xlsx"),
-        LIMIT,
-    )
-    .unwrap();
+    let input = include_bytes!("fixtures/libreoffice-pivot-calculated-missing.xlsx");
+    let mut book = Spreadsheet::import_xlsx(input, LIMIT).unwrap();
+    // An untouched download preserves Excel's original package and formulas.
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), input);
+    // Exercise the writer after an unrelated edit, without repairing the header.
+    book.edit(&[(1, 0, 0, "Edited")], LIMIT).unwrap();
     let saved = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
     let field = &saved
         .options

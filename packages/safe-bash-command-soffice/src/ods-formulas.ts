@@ -18,11 +18,13 @@ async function recalculateOds(book: Workbook, context: CapabilityContext): Promi
   const sheets = book.sheets.map(sheet => {
     const saved = new Map<string, Cell>();
     preserved.set(sheet.id, saved);
-    const cachedGroups = new Set(sheet.cells.filter(cell => cell.cachedResult && cell.formulaGroup).map(cell => cell.formulaGroup));
+    // A spill member's cache cannot stand in for the anchor's missing result.
+    // Keep uncached groups intact so their scalar dependents see final values.
+    const cachedGroups = new Set(sheet.cells.filter(cell => cell.cachedResult && cell.formula && cell.formulaGroup).map(cell => cell.formulaGroup));
     return { ...sheet, formulaGroups: sheet.formulaGroups?.filter(group => !cachedGroups.has(group.id)) ?? [],
       cells: sheet.cells.map(cell => {
         tick();
-        if (!cell.cachedResult && !cachedGroups.has(cell.formulaGroup)) return cell;
+        if (cell.formulaGroup ? !cachedGroups.has(cell.formulaGroup) : !cell.cachedResult) return cell;
         let compatible = false;
         if (cell.formula && !cell.formulaGroup) {
           const parsed = parseExpression(cell.formula, { workbook: book, position: { sheet: sheet.id, row: cell.row, column: cell.column },

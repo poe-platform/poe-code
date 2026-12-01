@@ -24,6 +24,7 @@ const tags: Readonly<Record<number, string>> = {
   50341: "PrintImageMatching"
 };
 const gpsTags = ["GPSVersionID", "GPSLatitudeRef", "GPSLatitude", "GPSLongitudeRef", "GPSLongitude", "GPSAltitudeRef", "GPSAltitude", "GPSTimeStamp", "GPSSatellites", "GPSStatus", "GPSMeasureMode", "GPSDOP", "GPSSpeedRef", "GPSSpeed", "GPSTrackRef", "GPSTrack", "GPSImgDirectionRef", "GPSImgDirection", "GPSMapDatum", "GPSDestLatitudeRef", "GPSDestLatitude", "GPSDestLongitudeRef", "GPSDestLongitude", "GPSDestBearingRef", "GPSDestBearing", "GPSDestDistanceRef", "GPSDestDistance", "GPSProcessingMethod", "GPSAreaInformation", "GPSDateStamp", "GPSDifferential", "GPSHPositioningError"];
+const interoperabilityTags: Readonly<Record<number, string>> = { 1: "InteroperabilityIndex", 2: "InteroperabilityVersion" };
 const typeSizes = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
 
 /** Read bounded TIFF directories, preserving EXIF rational values and tag names. */
@@ -34,10 +35,10 @@ export function readExifTextProperties(profile: Uint8Array): Record<string, stri
   if (!little && !(profile[0] === 77 && profile[1] === 77)) return properties;
   const view = new DataView(profile.buffer, profile.byteOffset, profile.byteLength);
   if (view.getUint16(2, little) !== 42) return properties;
-  const directories = [{ offset: view.getUint32(4, little), gps: false, thumbnail: false }];
+  const directories = [{ offset: view.getUint32(4, little), gps: false, interoperability: false, thumbnail: false }];
   const visited = new Set<number>();
   for (let directory = 0; directory < directories.length; directory++) {
-    const { offset: ifd, gps, thumbnail } = directories[directory]!;
+    const { offset: ifd, gps, interoperability, thumbnail } = directories[directory]!;
     if (visited.has(ifd) || ifd < 8 || ifd + 2 > profile.length) continue;
     visited.add(ifd);
     const count = view.getUint16(ifd, little);
@@ -45,7 +46,7 @@ export function readExifTextProperties(profile: Uint8Array): Record<string, stri
       const entry = ifd + 2 + index * 12;
       if (entry + 12 > profile.length) break;
       const tag = view.getUint16(entry, little), type = view.getUint16(entry + 2, little);
-      const name = gps ? gpsTags[tag] : tags[tag];
+      const name = gps ? gpsTags[tag] : interoperability ? interoperabilityTags[tag] : tags[tag];
       const size = typeSizes[type], count = view.getUint32(entry + 4, little);
       if (!name || !size || !count) continue;
       // These tags are ASCII by definition; do not reinterpret malformed text.
@@ -53,8 +54,9 @@ export function readExifTextProperties(profile: Uint8Array): Record<string, stri
       const length = count * size;
       const offset = length <= 4 ? entry + 8 : view.getUint32(entry + 8, little);
       if (offset + length > profile.length) continue;
-      if (!gps && (tag === 34665 || tag === 34853) && type === 4 && count === 1) {
-        directories.push({ offset: view.getUint32(offset, little), gps: tag === 34853, thumbnail });
+      if (!gps && !interoperability && (tag === 34665 || tag === 34853 || tag === 40965) && type === 4 && count === 1) {
+        // ImageMagick names the nested interoperability IFD with the Thumbnail prefix.
+        directories.push({ offset: view.getUint32(offset, little), gps: tag === 34853, interoperability: tag === 40965, thumbnail: thumbnail || tag === 40965 });
       }
       let value: string;
       if (type === 2 || type === 7 || tag === 0 && gps) {
@@ -87,7 +89,7 @@ export function readExifTextProperties(profile: Uint8Array): Record<string, stri
     // Only IFD0's next directory is the standard EXIF thumbnail (IFD1).
     const next = ifd + 2 + count * 12;
     if (directory === 0 && next + 4 <= profile.length) {
-      directories.push({ offset: view.getUint32(next, little), gps: false, thumbnail: true });
+      directories.push({ offset: view.getUint32(next, little), gps: false, interoperability: false, thumbnail: true });
     }
   }
   return properties;

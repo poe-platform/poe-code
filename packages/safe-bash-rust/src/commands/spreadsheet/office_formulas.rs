@@ -58,6 +58,8 @@ mod mathematics;
 mod matrix_functions;
 #[path = "office_formula_number_text.rs"]
 mod number_text;
+#[path = "office_formula_number_words.rs"]
+pub(super) mod number_words;
 #[path = "office_formula_text_format.rs"]
 mod text_format;
 #[path = "office_formula_text_split.rs"]
@@ -3250,11 +3252,13 @@ impl<'a> Calculation<'a> {
         }
         let day_count = name == "DAYS360" || name == "_XLFN.DAYS" && self.dynamic.is_some();
         let euroconvert = name == "EUROCONVERT";
+        let number_words = self.dynamic.is_some() && matches!(name, "BAHTTEXT" | "NUMBERSTRING");
         let unit_conversion = name == "CONVERT";
         if unit_conversion && args.len() != 3 {
             return Some(Value::Error("#ERROR!"));
         }
-        let elementwise = unit_conversion
+        let elementwise = number_words
+            || unit_conversion
             || random_between
             || bessel_function
             || complex_function
@@ -3275,6 +3279,8 @@ impl<'a> Calculation<'a> {
                 _ if random_between || bessel_function || month_shift => (2, 2),
                 _ if day_count => (2, if name == "DAYS360" { 3 } else { 2 }),
                 "EUROCONVERT" => (3, 5),
+                "BAHTTEXT" if number_words => (1, 1),
+                "NUMBERSTRING" if number_words => (2, 2),
                 "CONVERT" => (3, 3),
                 "LEN" => (1, 1),
                 "LEFT" | "RIGHT" => (1, 2),
@@ -3301,7 +3307,9 @@ impl<'a> Calculation<'a> {
                 }
             }
             return Some(Value::Error(
-                if day_count
+                if number_words {
+                    "#VALUE!"
+                } else if day_count
                     || financial_function
                     || basis_function
                     || matches!(
@@ -3487,6 +3495,7 @@ impl<'a> Calculation<'a> {
                     && !multiple_rounding
                     && !(mathematical_function && self.dynamic.is_some())
                     && !unit_conversion
+                    && !number_words
                 {
                     match value {
                         Value::Error(_) => {
@@ -3732,6 +3741,17 @@ impl<'a> Calculation<'a> {
                             [item(0), item(1), item(2)],
                             self.book.date1904,
                             &mut self.work,
+                        )?
+                    } else if number_words {
+                        for index in 0..values.len() {
+                            self.charge_value(item(index))?;
+                        }
+                        let args = [
+                            item(0),
+                            if values.len() > 1 { item(1) } else { &Value::Blank },
+                        ];
+                        number_words::calculate(
+                            name, &args[..values.len()], self.book.date1904, &mut self.work,
                         )?
                     } else if euroconvert {
                         let mut args = [&Value::Blank; 5];

@@ -72,6 +72,7 @@ pub(in crate::commands) fn name(name: &str, excel: bool) -> Option<&str> {
         "AGGREGATE" => "_xlfn.AGGREGATE",
         "ARABIC" => "_xlfn.ARABIC",
         "BAHTTEXT" => "_xlfn.BAHTTEXT",
+        "NUMBERSTRING" => "NUMBERSTRING",
         "BASE" => "_xlfn.BASE",
         "BETA.DIST" => "_xlfn.BETA.DIST",
         "BETA.INV" => "_xlfn.BETA.INV",

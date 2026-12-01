@@ -46,6 +46,7 @@ mod formula_arguments;
 mod editor_arrays;
 #[path = "spreadsheet/office_formulas.rs"]
 mod formulas;
+pub use formulas::number_words::format_chinese_integer;
 pub use formulas::{TableReferenceMap, map_table_references, table_to_range_references};
 #[path = "spreadsheet/office_function_names.rs"]
 mod function_names;
@@ -282,6 +283,8 @@ mod editor_spill_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_text_tests.rs"]
 mod editor_text_tests;
+#[cfg(test)]
+mod editor_number_words_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_workday_tests.rs"]
 mod editor_workday_tests;

@@ -2,6 +2,8 @@
 
 Spreadsheet number formats support mixed and fixed fractions, spacing placeholders, scaled thousands/millions, and engineering notation. Cell display and `TEXT()` preserve those formats through Excel export and reimport while retaining numeric values and editing precision. Typed percentages infer a format without adding a trailing decimal point. Excel currency and accounting styles also import when the file uses only a built-in format ID, including negative and zero sections.
 
+`BAHTTEXT` writes Thai baht and satang amounts with cent rounding and carry; `NUMBERSTRING` writes ordinary, financial, or digit-by-digit Chinese numerals. Both support arrays, typed errors and JSON/Excel roundtrips with bounded work. `format_chinese_integer` supplies the ordinary Chinese spelling used by spreadsheet autofill.
+
 `move_formula_references` tracks cell identities through rectangular cuts, including absolute, reversed, cross-sheet and whole-axis references. Overwritten bindings become `#REF!`, overlapping moves preserve source identities, and formulas moved across sheets keep references to cells left behind. Text and external workbook tokens stay intact; affected 3D references return a bounded error.
 
 Calendar autofill recognizes monthly, quarterly and yearly date sequences, including month ends and leap years. It preserves time fractions and the workbook's 1900/1904 date system, supports reverse fills, and rejects dates outside the supported calendar. Detection has an explicit work budget; each generated date takes constant time and memory.

@@ -39,3 +39,18 @@ it("charges work throughout candidate selection", () => {
 it("retains ASCII minus when Unicode minus is disabled", () => {
   expect(formatGeneralNumber(-123456789, "-123456789", 7, text => text.length, "C", () => {}, false)).toBe("-1E+08");
 });
+
+it.each([9.99200722162641e-16, -9.99200722162641e-16])("keeps Calc scientific overflow nonzero for %s", value => {
+  for (const width of [3, 5, 6, 8]) {
+    const text = formatGeneralNumber(value, String(value), width, text => text.length, "C", () => {}, false, "decimal");
+    if (width < (value < 0 ? 6 : 5)) expect(text).toBe("###");
+    else { expect(Number(text)).not.toBe(0); expect(text).toContain("E"); }
+  }
+});
+
+it("keeps Calc overflow nonzero when proportional metrics exhaust scientific precision", () => {
+  const text = formatGeneralNumber(1.234e-16, "1.234E-16", 8,
+    text => Array.from(text, char => char === "1" ? 10 : 1).reduce((sum, width) => sum + width, 0),
+    "C", () => {}, false, "decimal");
+  expect(text).toBe("###");
+});

@@ -59,6 +59,8 @@ export function formatGeneralNumber(value: number, initial: string, width: numbe
     (absolute < 1 ? signWidth : measure("+")) - measure("E")) / minDigit) - 3;
   if (precision <= 0) {
     const candidate = scientific(0, false).text;
+    // General cells bypass the renderer's formatted-number overflow check.
+    if (rounding === "decimal") return fits(candidate) ? candidate : "###";
     return absolute >= 0.5 || precision === 0 && fits(candidate) ? candidate : "0";
   }
   let candidate = scientific(Math.min(precision, 14), true);
@@ -68,7 +70,7 @@ export function formatGeneralNumber(value: number, initial: string, width: numbe
     const measured = measure(candidate.text);
     if (measured <= width) return candidate.text;
     precision -= precision > 2 && measured - maxDigit > width ? 2 : 1;
-    if (precision < 0) return absolute < 0.5 ? "0" : candidate.text;
+    if (precision < 0) return rounding === "decimal" ? "###" : absolute < 0.5 ? "0" : candidate.text;
     candidate = scientific(precision, false);
   }
 }

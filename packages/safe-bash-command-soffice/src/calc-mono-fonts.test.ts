@@ -45,6 +45,10 @@ it("renders monospaced ODS text and explicit sans overrides identically through 
     if (reference) assert.deepEqual(output, reference);
     reference = output;
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
+    // H39 is a nonzero General value (9.99200722162641E-016), too narrow for scientific notation.
+    const overflow = glyphs.filter(glyph => glyph.unicode === "#");
+    assert.equal(overflow.map(glyph => glyph.unicode).join(""), "###");
+    assert.ok(overflow.every(glyph => glyph.matrix[4] > 280 && glyph.matrix[4] < 303 && Math.abs(glyph.baselineY - 176.587) < 0.01));
     const mono = glyphs.filter(glyph => glyph.fontName?.includes("LiberationMono"));
     assert.ok(mono.length > 30);
     assert.ok(mono.every(glyph => glyph.fontSize === 11));

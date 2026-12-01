@@ -5,7 +5,7 @@ import type { FormulaNode } from "@poe-code/spreadsheet-engine/formulas/ast";
 import type { EngineConfig, Cell } from "@poe-code/spreadsheet-engine";
 import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
 import { createFormattingCapability, type FormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
-import { xlsxDisplayText } from "./xlsx-dates.js";
+import { xlsxDisplayText, calcDateDisplay } from "./xlsx-dates.js";
 import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
 import { createEngine, SsconvertError, type Diagnostic, type Input, type Destination, type WorkingFiles } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
@@ -102,10 +102,26 @@ export const standardCsvFormatting: FormattingCapability = {
   }
 };
 
+/** Calc's XLSX calendar interpretation applies only while rendering numeric cells. */
+export const xlsxFormatting: FormattingCapability = {
+  async format(value, pattern, context, options) {
+    let work = 0;
+    const display = value.kind === "number" && !value.format ? calcDateDisplay(value.value, pattern, {
+      book: { dateSystem: options?.dateSystem ?? "1900" }, context, tick() {
+        context.signal.throwIfAborted();
+        if (++work > (context.limits.workbookWork ?? context.limits.inputBytes))
+          throw new SsconvertError("resource-limit", "soffice date formatting work limit exceeded");
+      }
+    }) : undefined;
+    return createFormattingCapability("decimal").format(display ? { ...value, kind: "number", value: display.value } : value,
+      display?.pattern ?? pattern, context, display ? { ...options, dateSystem: "1904" } : options);
+  }
+};
+
 /** Calc CSV uses textual signs and fraction spacing, not GOffice display layout. */
 export const displayedCsvFormatting: FormattingCapability = {
   async format(value, pattern, context, options) {
-    return createFormattingCapability("decimal").format(value, pattern, context, { ...options, unicodeMinus: false, displayLayout: false });
+    return xlsxFormatting.format(value, pattern, context, { ...options, unicodeMinus: false, displayLayout: false });
   }
 };
 
@@ -177,7 +193,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
       })
     }],
     codecs: target === "pdf" ? [calcPdf] : [],
-    ...(target === "pdf" ? { formatting: createFormattingCapability("decimal"), fonts: (await import("./calc-fonts.js")).calcFonts
+    ...(target === "pdf" ? { formatting: "filename" in input && input.filename?.toLowerCase().endsWith(".xlsx") ? xlsxFormatting : createFormattingCapability("decimal"), fonts: (await import("./calc-fonts.js")).calcFonts
     } : {}),
     formulas: calcFormulas,
     ...(workingFiles ? { workingFiles } : {}),

@@ -1,5 +1,5 @@
 import { formatText, type FormatHost } from "@poe-code/spreadsheet-engine/formatting/number-format";
-import { parseFormatSections } from "@poe-code/spreadsheet-engine/formatting/sections";
+import { parseFormatSections, selectFormatSection } from "@poe-code/spreadsheet-engine/formatting/sections";
 import { scanFormat } from "@poe-code/spreadsheet-engine/formatting/numeric";
 
 const numberFormats: Readonly<Record<number, string>> = {
@@ -62,7 +62,9 @@ export function xlsxDisplayText(raw: string, format: string | number | undefined
       value = Math.sign(value) * (Math.floor(Math.abs(value)) + Math.floor(seconds) / 86400);
     }
   }
-  const result = formatText({ kind: "number", value }, pattern, host);
+  const display = calcDateDisplay(value, pattern, host);
+  const result = formatText({ kind: "number", value: display?.value ?? value }, display?.pattern ?? pattern,
+    display ? { ...host, book: { dateSystem: "1904" } } : host);
   return result.kind === "string" ? result.value : raw;
 }
 
@@ -94,4 +96,19 @@ export function xlsxDateSerial(text: string): number | undefined {
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined;
   // Excel reserves serial 60 for the nonexistent 1900-02-29.
   return (timestamp - Date.UTC(1899, 11, 31)) / 86400000 + (timestamp >= Date.UTC(1900, 2, 1) ? 1 : 0);
+}
+
+/** Adapt only early numeric calendar displays; Excel storage and arithmetic stay intact. */
+export function calcDateDisplay(value: number, pattern: string, host: FormatHost): { value: number; pattern: string } | undefined {
+  if (host.book.dateSystem === "1904" || value >= 61 || !Number.isFinite(value) || pattern.toLowerCase() === "general") return undefined;
+  const section = selectFormatSection(parseFormatSections(pattern, host), value).section;
+  const tokens = scanFormat(section.pattern, host).filter(token => !token.literal).map(token => token.text.toLowerCase());
+  const time = tokens.includes("h") || tokens.includes("s");
+  const date = tokens.includes("y") || tokens.includes("d") || !time && tokens.includes("m");
+  if (!date || tokens.includes("[")) return undefined;
+  // The 1904 calendar has no phantom leap day. Using it for rendering also
+  // handles rounding across midnight on 1900-02-28 without reaching serial 60.
+  let selected = section.pattern;
+  if (section.fill) selected = selected.slice(0, section.fill.offset) + "*" + section.fill.character + selected.slice(section.fill.offset);
+  return { value: value - 1462, pattern: selected };
 }

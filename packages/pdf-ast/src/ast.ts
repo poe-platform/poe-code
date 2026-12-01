@@ -271,6 +271,8 @@ export interface PdfPlacedGlyph {
   readonly mcid?: number | undefined;
   readonly actualText?: string | undefined;
   readonly storedActualText?: PdfStoredBytes | undefined;
+  /** Device RGB transfer tables applied only when painting, never to extracted samples. */
+  readonly transferMaps?: readonly Uint8Array[] | undefined;
   readonly blendMode?: string | undefined;
   readonly clipPaths?: readonly PdfClipPath[] | undefined;
   readonly storedClipPaths?: PdfStoredClipPaths | undefined;
@@ -304,6 +306,8 @@ export interface PdfEvaluatedPath {
   readonly dashArray?: readonly number[] | undefined;
   readonly storedDash?: PdfStoredDash | undefined;
   readonly dashPhase?: number | undefined;
+  /** Device RGB transfer tables applied only when painting, never to extracted samples. */
+  readonly transferMaps?: readonly Uint8Array[] | undefined;
   readonly blendMode?: string | undefined;
   readonly isClip?: boolean | undefined;
   readonly clipPaths?: readonly PdfClipPath[] | undefined;
@@ -332,6 +336,8 @@ export interface PdfEvaluatedImage {
   readonly bitsPerComponent: number;
   readonly decodedRgba?: Uint8Array | undefined;
   readonly storedRgba?: PdfStoredPixels | undefined;
+  /** Device RGB transfer tables applied only when painting, never to extracted samples. */
+  readonly transferMaps?: readonly Uint8Array[] | undefined;
   readonly blendMode?: string | undefined;
   readonly clipPaths?: readonly PdfClipPath[] | undefined;
   readonly storedClipPaths?: PdfStoredClipPaths | undefined;

@@ -8,7 +8,7 @@ import { cosBool, cosNumber, cosName, cosArray, cosDict, type PdfCosDict, type P
 import { decodePdfStreamChunks, type PdfStreamDecodeOptions } from "../cos/filter-stream.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
-import { convertRetainedContentColor, renderRetainedShading, resolveRetainedMaskParameters } from "../extract/retained-color.js";
+import { runRetainedColorProgram, convertRetainedContentColor, renderRetainedShading, resolveRetainedMaskParameters } from "../extract/retained-color.js";
 import { PdfRetainedDecodedImage } from "../extract/retained-decoded-image.js";
 import type { PdfRetainedImage } from "../extract/retained-images.js";
 import type { DecodedDisplayImage } from "../extract/images.js";
@@ -17,7 +17,7 @@ import type { ResolvedPageFont } from "../fonts/resolve.js";
 import type { PdfRetainedReader } from "../retained-reader.js";
 import { PdfStagingStorage } from "../staging-budget.js";
 import { StoredPathWriter, readStoredPath } from "./stored-path.js";
-import { evaluateContentSteps, transformPathSegment, type PdfContentEvaluationOptions, type PdfEvaluationContentSource, type PdfEvaluationOperation, type PdfEvaluationResult } from "./evaluator.js";
+import { evaluateTransferMapsSteps, evaluateContentSteps, transformPathSegment, type PdfContentEvaluationOptions, type PdfEvaluationContentSource, type PdfEvaluationOperation, type PdfEvaluationResult } from "./evaluator.js";
 import type { PdfContentEvent } from "./parser.js";
 import { parseContentStreamEvents } from "./range-events.js";
 import type { ParseContentRangeOptions } from "./range-operator-parser.js";
@@ -188,6 +188,7 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
           break;
         }
         case "color": reply = { kind: "color", value: await convertRetainedContentColor(document, undefined, request.name, request.components, request.resources, shared, resourceOptions) }; break;
+        case "transfer-functions": reply = { kind: "transfer-functions", value: await runRetainedColorProgram(document, shared, resourceOptions, evaluateTransferMapsSteps(request.functions)) }; break;
         case "mask-parameters": reply = { kind: "mask-parameters", value: await resolveRetainedMaskParameters(document, request.mask, request.form, request.resources, shared, resourceOptions) }; break;
         case "shading": reply = { kind: "shading", image: await renderRetainedShading(document, request.stream ? identities.get(request.stream) ?? request.stream : request.dict, request, shared, resourceOptions) }; break;
         case "image": reply = { kind: "decoded-image", image: await decodeImage({ dict: request.stream.dict, resources: request.resources ?? cosDict(),

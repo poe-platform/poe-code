@@ -12,6 +12,8 @@ page and pixel processing. Synchronous APIs remain available. Indexed images
 apply Decode in the index domain, clamp to the declared palette, and evaluate
 color-key masks against the original packed samples. Invalid palettes and malformed
 Decode values fail rendering; a null Decode value uses the default mapping.
+Page rendering applies graphics-state `TR`/`TR2` color transfer functions, including
+Identity resets and saved states, while image extraction preserves the raw samples.
 `renderDisplayListWindowSteps(list, {x, y, width, height}, options)` renders a
 pixel window in the scaled, unrotated media-box grid. Page, group and mask
 surfaces use that window, and image-mask caching is bounded. It preserves the

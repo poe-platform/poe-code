@@ -71,6 +71,7 @@ interface GraphicsState {
   fillColor: PdfRgbColor;
   strokeAlpha: number;
   fillAlpha: number;
+  transferMaps?: readonly Uint8Array[] | undefined;
   strokeWidth: number;
   lineCap: 0 | 1 | 2;
   lineJoin: 0 | 1 | 2;
@@ -1023,6 +1024,19 @@ export function* evaluateMaskTransferSteps(doc:ParsedCosDocument,transfer:PdfCos
   return values;
 }
 
+/** Transfer functions are sampled in device RGB space; the fourth (gray)
+ * function in an array is unused by the RGB raster target. */
+export function* evaluateTransferMapsSteps(functions: readonly PdfCosNode[]): Generator<PdfMaskParameterRequest, readonly Uint8Array[], unknown> {
+  const maps: Uint8Array[] = [];
+  for (const node of functions.slice(0, 3)) {
+    const fn = (yield { kind: "resolve", node, storeRootDictionary: true }) as PdfCosNode | undefined;
+    if (fn?.kind === "name" && fn.decoded === "Identity") maps.push(Uint8Array.from({ length: 256 }, (_, i) => i));
+    else if (fn?.kind === "dict" || fn?.kind === "stream") maps.push((yield { kind: "transfer", node: fn }) as Uint8Array);
+    else throw new PdfError("E_PARSE", "Invalid PDF color transfer function");
+  }
+  return maps.length === 1 ? [maps[0]!, maps[0]!, maps[0]!] : maps;
+}
+
 export function* resolveMaskParameterSteps(mask: PdfCosDict, form: PdfCosStream, activeResources: PdfCosDict | undefined): Generator<PdfMaskParameterRequest, Pick<PdfSoftMask, "backdrop" | "transferMap">, unknown> {
   const groupNode = (yield {kind:"dictionary-value",dict:form.dict,key:"Group",preserveDeferred:true}) as PdfCosNode | undefined;
   const resolvedGroup = (yield {kind:"resolve",node:groupNode,storeRootDictionary:true}) as PdfCosNode | undefined;
@@ -1143,6 +1157,7 @@ export type PdfEvaluationRequest = { readonly kind: "dictionary-value"; readonly
   | { readonly kind: "resolve"; readonly node: PdfCosNode; readonly storeRootArray?: boolean; readonly storeRootDictionary?: boolean; readonly arrayPathPrefix?: readonly string[] }
   | { readonly kind: "catalog" }
   | { readonly kind: "close-content"; readonly source: PdfEvaluationContentSource }
+  | { readonly kind: "transfer-functions"; readonly functions: readonly PdfCosNode[] }
   | { readonly kind: "mask-parameters"; readonly mask: PdfCosDict; readonly form: PdfCosStream; readonly resources: PdfCosDict | undefined }
   | { readonly kind: "color"; readonly name: string; readonly components: readonly number[]; readonly resources: PdfCosDict | undefined }
   | { readonly kind: "inline-image"; readonly dict: PdfCosDict; readonly data: Uint8Array | PdfContentRange; readonly resources: PdfCosDict | undefined; readonly fillColor: Parameters<typeof decodeInlineImageNodeToRgba>[4] }
@@ -1151,6 +1166,7 @@ export type PdfEvaluationResult = { readonly kind: "dash-array"; readonly value:
   | { readonly kind: "shading"; readonly image: PdfEvaluatedImage | undefined }
   | { readonly kind: "color"; readonly value: readonly [number, number, number] }
   | { readonly kind: "resolved"; readonly node: PdfCosNode | undefined }
+  | { readonly kind: "transfer-functions"; readonly value: readonly Uint8Array[] }
   | { readonly kind: "mask-parameters"; readonly value: Pick<PdfSoftMask, "backdrop" | "transferMap"> }
   | { readonly kind: "decoded-image"; readonly image: ReturnType<typeof decodeXObjectImageToRgba> | (Omit<ReturnType<typeof decodeXObjectImageToRgba>, "rgba"> & {readonly storedRgba: import("../ast.js").PdfStoredPixels}) } | undefined;
 type EvaluationWork<T = void> = Generator<PdfEvaluationRequest, T, PdfEvaluationResult>;
@@ -1183,7 +1199,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
   let type3Depth = 0;
   function* emit(operation: PdfPaintOperation): EvaluationWork {
     if (type3Depth > 0) operation = { ...operation, textSource: true };
-    const { clipPaths, storedClipPaths, clipImages, softMask } = curState();
+    const { clipPaths, storedClipPaths, clipImages, softMask, transferMaps } = curState();
+    if (transferMaps && operation.kind !== "group") operation = { ...operation, value: { ...operation.value, transferMaps } } as PdfPaintOperation;
     if (clipPaths || storedClipPaths || clipImages || softMask) operation = { ...operation, value: { ...operation.value,
       ...(clipPaths ? { clipPaths } : {}), ...(storedClipPaths ? { storedClipPaths } : {}), ...(clipImages ? { clipImages } : {}), ...(softMask ? { softMask } : {}),
     } } as PdfPaintOperation;
@@ -1528,6 +1545,27 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       const extDict = ops[0].kind === "name" ? yield* resolveEvaluationDict(dictGet(activeResources, "ExtGState"), ["Resources", "ExtGState"]) : undefined;
       const gsDict = ops[0].kind === "dict" ? ops[0] : extDict ? yield* resolveEvaluationDict(yield* lookupEvaluationDictionary(extDict, ops[0].decoded, true), ["Resources", "ExtGState", ops[0].decoded], true) : undefined;
       if (gsDict) {
+        const transferValue = (yield* lookupEvaluationDictionary(gsDict, "TR2", true)) ?? (yield* lookupEvaluationDictionary(gsDict, "TR", true));
+        if (transferValue) {
+          const transfer = yield* resolveEvaluationNode(transferValue, true);
+          if (transfer?.kind === "name" && (transfer.decoded === "Identity" || transfer.decoded === "Default")) st.transferMaps = undefined;
+          else {
+            const functions: PdfCosNode[] = [];
+            if (transfer?.kind === "array") {
+              // The array visitor uses the evaluation generator contract even for leaf references.
+              // eslint-disable-next-line require-yield
+              yield* visitEvaluationArray(transfer, function* (node) {
+                if (functions.length === 4) throw new PdfError("E_PARSE", "PDF color transfer array must contain four functions");
+                functions.push(node);
+              });
+              if (functions.length !== 4) throw new PdfError("E_PARSE", "PDF color transfer array must contain four functions");
+            } else if (transfer) functions.push(transferValue);
+            else throw new PdfError("E_PARSE", "Missing PDF color transfer function");
+            const result = yield { kind: "transfer-functions", functions };
+            if (!result || !("kind" in result) || result.kind !== "transfer-functions") throw new TypeError("Expected PDF color transfer maps");
+            st.transferMaps = result.value;
+          }
+        }
         const mask = yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(gsDict, "SMask", true), false, undefined, true);
         if (mask?.kind === "name" && mask.decoded === "None") {
           st.softMask = undefined;
@@ -2212,7 +2250,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                   const fm: Matrix6 = font.fontMatrix ?? [0.001, 0, 0, 0.001, 0, 0];
                   const source = { stream: procNode };
                   const firstOp = yield { kind: "node", source };
-                  if (firstOp && (!("kind" in firstOp) || (firstOp.kind === "dash-array" || firstOp.kind === "frame" || firstOp.kind === "stored-clips" || firstOp.kind === "stored-path" || firstOp.kind === "resolved" || firstOp.kind === "decoded-image" || firstOp.kind === "mask-parameters" || firstOp.kind === "color" || firstOp.kind === "shading"))) throw new TypeError("Expected Type3 content event");
+                  if (firstOp && (!("kind" in firstOp) || (firstOp.kind === "dash-array" || firstOp.kind === "frame" || firstOp.kind === "stored-clips" || firstOp.kind === "stored-path" || firstOp.kind === "resolved" || firstOp.kind === "decoded-image" || firstOp.kind === "mask-parameters" || firstOp.kind === "transfer-functions" || firstOp.kind === "color" || firstOp.kind === "shading"))) throw new TypeError("Expected Type3 content event");
                   if ((yield* fontWidth(font,item.charCode)) === undefined) {
                     if (
                       firstOp?.kind === "state-op" &&
@@ -2556,6 +2594,8 @@ export function* evaluateContentStreamSteps(params: PdfContentEvaluationOptions)
       } else if (step.value.kind === "inline-image") {
         if (!(step.value.data instanceof Uint8Array)) throw new PdfError("E_CAPABILITY", "Retained inline images require an asynchronous source driver");
         step = work.next({ kind: "decoded-image", image: decodeInlineImageNodeToRgba(params.cosDoc, step.value.dict, step.value.data, step.value.resources, step.value.fillColor) });
+      } else if (step.value.kind === "transfer-functions") {
+        step = work.next({ kind: "transfer-functions", value: runColorProgram(params.cosDoc, evaluateTransferMapsSteps(step.value.functions)) });
       } else if (step.value.kind === "mask-parameters") {
         if (!params.cosDoc) throw new PdfError("E_CAPABILITY", "PDF soft-mask parameters require a source driver");
         step = work.next({ kind: "mask-parameters", value: runColorProgram(params.cosDoc, resolveMaskParameterSteps(step.value.mask, step.value.form, step.value.resources)) });

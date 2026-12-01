@@ -1167,7 +1167,7 @@ function *fillMaskScanline4x4Steps(
 }
 
 function glyphPaint(glyph: PdfPlacedGlyph): PdfEvaluatedPath {
-  if (glyph.outline) return { ...glyph.outline, ...(glyph.clipPaths ? { clipPaths: glyph.clipPaths } : {}) };
+  if (glyph.outline) return { ...glyph.outline, transferMaps: glyph.transferMaps, ...(glyph.clipPaths ? { clipPaths: glyph.clipPaths } : {}) };
   const cp = glyph.unicode.codePointAt(0);
   const outline = cp === undefined ? [] : getStandardFontOutlines(glyph.fontName).getGlyphOutline(cp);
   const [a, b, c, d, e, f] = glyph.matrix;
@@ -1185,6 +1185,7 @@ function glyphPaint(glyph: PdfPlacedGlyph): PdfEvaluatedPath {
   });
   const mode = glyph.renderMode ?? 0;
   return {
+    transferMaps: glyph.transferMaps,
     segments, strokeWidth: mode === 1 || mode === 2 ? 1 : 0,
     ...(mode !== 1 ? { fillColor: glyph.color } : {}),
     ...(mode === 1 || mode === 2 ? { strokeColor: glyph.color } : {}),
@@ -1192,6 +1193,13 @@ function glyphPaint(glyph: PdfPlacedGlyph): PdfEvaluatedPath {
     ...(glyph.clipRect ? { clipRect: glyph.clipRect } : {}),
     ...(glyph.blendMode ? { blendMode: glyph.blendMode } : {}),
   };
+}
+
+function transferColor(color: PdfRgbColor, maps: readonly Uint8Array[] | undefined): PdfRgbColor {
+  if (!maps) return color;
+  return { r: maps[0]![Math.round(color.r * 255)]! / 255,
+    g: maps[1]![Math.round(color.g * 255)]! / 255,
+    b: maps[2]![Math.round(color.b * 255)]! / 255 };
 }
 
 // Keep manually constructed legacy display lists renderable.
@@ -1517,7 +1525,7 @@ function *renderDisplayListLayerSteps(
       if (path.fillColor) {
         const edges = fillEdges ?? screenFillEdges(path.segments, toScreen, path.storedSegments, images);
         const clipScreen: [number, number, number, number] | undefined = path.clipRect ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
-        (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (original.kind === "glyph" ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha, undefined, undefined,
+        (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, transferColor(options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.transferMaps), shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (original.kind === "glyph" ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha, undefined, undefined,
           screenFillEdges(path.segments, toScreen, path.storedSegments, images, true)));
       }
       if (path.strokeColor) {
@@ -1525,7 +1533,7 @@ function *renderDisplayListLayerSteps(
         const edges = outlineEdges!;
         const clipScreen: [number, number, number, number] | undefined = path.clipRect
           ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
-        (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, options.cairoSolidColors ? cairoColor(path.strokeColor) : path.strokeColor, strokeAlpha, "nonzero", clipScreen,
+        (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, transferColor(options.cairoSolidColors ? cairoColor(path.strokeColor) : path.strokeColor, path.transferMaps), strokeAlpha, "nonzero", clipScreen,
           original.kind === "glyph" ? aaTxt : aaVec, path.blendMode, clipMask, groupAlpha,
           original.kind === "path" && path.strokeWidth > 0 && strokeMode === "none"
             ? [path.strokeWidth * scale * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[0], path.strokeMatrix[2]) : 1),
@@ -1628,9 +1636,9 @@ function *renderDisplayListLayerSteps(
             px,
             py,
             {
-              r: sample[0]! / 255,
-              g: sample[1]! / 255,
-              b: sample[2]! / 255,
+              r: (img.transferMaps?.[0]?.[Math.round(sample[0]!)] ?? sample[0]!) / 255,
+              g: (img.transferMaps?.[1]?.[Math.round(sample[1]!)] ?? sample[1]!) / 255,
+              b: (img.transferMaps?.[2]?.[Math.round(sample[2]!)] ?? sample[2]!) / 255,
             },
             sample[3]! / 255,
             img.blendMode, clipMask, groupAlpha

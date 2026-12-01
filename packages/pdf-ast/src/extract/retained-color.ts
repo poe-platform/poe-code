@@ -350,7 +350,7 @@ async function runFunctionSteps<T>(work:Generator<PdfFunctionReadRequest,T,Uint8
   }finally{work.return(undefined as never);}
 }
 
-async function runRetainedColorProgram<T>(document: PdfRetainedReader, storage: PdfIndexStorage, options: PdfRetainedColorOptions,
+export async function runRetainedColorProgram<T>(document: PdfRetainedReader, storage: PdfIndexStorage, options: PdfRetainedColorOptions,
   work: Generator<PdfMaskParameterRequest, T, unknown>): Promise<T> {
   const { resolve, resource, decode, snapshot, snapshotFunction, context, charge, functionSources, close } = createRetainedColorAccess(document, storage, options, true);
   let failed=false;

@@ -615,3 +615,11 @@ whose section numbers, titles and dot leaders must retain their logical grouping
 figure Form XObject 278 font-size operand changes from 160 to 16 (via qpdf).
 It verifies that layout preserves the same bibliography rows beside either size
 of figure text. SHA-256: `16ebd3ec6d9e410e40c7305737a98b7db50d0644765dd991ae29a98b224978f7`.
+
+### pdfjs-issue6931_reduced.pdf
+
+- Source: https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/issue6931_reduced.pdf
+- SHA-256: `917373f97930fe07e955bd2123919eb5fee1c1754b8c19247ac2b36a160f2ad3`
+- Unchanged PDF.js regression fixture (Apache-2.0). Graphics-state `/TR` uses
+  three distinct 256-entry sampled functions to render an RGB logo red on white;
+  raw image extraction intentionally retains the dark source samples.

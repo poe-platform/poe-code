@@ -1,10 +1,11 @@
 import { readStoredRecord, writeStoredRecord } from "./stored-record.js";
 import type { PdfPaintOperation, PdfPixelStorage, PdfStoredOperations } from "../ast.js";
 
-/** Bit 1: blend effects; bit 2: soft masks; bit 4: groups requiring raster composition. */
+/** Bit 1: blend effects; bit 2: soft masks; bit 4: paints requiring raster composition. */
 export function operationEffects(operation: PdfPaintOperation): number {
   const value = operation.value;
   let effects =
+    (operation.kind !== "group" && operation.value.transferMaps ? 4 : 0) |
     (value.softMask ? 2 : 0) |
     (value.blendMode && value.blendMode !== "Normal" && value.blendMode !== "Compatible" ? 1 : 0);
   if (operation.kind === "group") {

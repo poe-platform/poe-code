@@ -216,3 +216,45 @@ it("renders inherited font emphasis and explicit resets without exposing cell ma
   assert.equal(elements(document, "script").length, 0);
   for (const tag of ["b", "i", "u"]) assert.deepEqual(cells.map(cell => elements(cell, tag).length), [1, 0]);
 });
+
+// LibreOffice/core (MPL-2.0), sc/qa/unit/data/ods/hidden-empty-rows.ods at
+// 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573. Bounded controls insert a visible
+// start row; bounded-visible additionally removes the collapsed-row flag.
+for (const fixture of ["hidden-empty-rows", "bounded-hidden", "bounded-visible"]) {
+  it(`respects repeated row visibility with command/async parity (${fixture})`, async () => {
+    const { readFile } = await import("node:fs/promises");
+    const { readZipArchiveEntries } = await import("./index.js");
+    const source = await readFile(new URL(`./fixtures/${fixture}.ods`, import.meta.url));
+    const files = new Map<string, Uint8Array>([["/input.ods", source]]);
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
+    for (const format of ["html", "csv", "xlsx"]) {
+      const args = ["--headless", "--convert-to", format, "/input.ods"];
+      const sdk = await runSofficeCli(args, files);
+      assert.equal(sdk.exitCode, 0, sdk.stderr);
+      assert.equal(sdk.stderr, "");
+      const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+        ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+        stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+      assert.equal(command.exitCode, 0);
+      const output = files.get(`/input.${format}`)!;
+      assert.deepEqual(await fs.readFile(`/input.${format}`), output);
+      const bounded = fixture !== "hidden-empty-rows";
+      if (format === "html") {
+        const rows = elements(parse(new TextDecoder().decode(output)), "tr");
+        assert.deepEqual(rows.map(row => elements(row, "td").map(text)), [
+          ...(bounded ? [["Visible start"]] : []),
+          ...(fixture === "bounded-visible" ? [[""], [""], [""]] : []), ["row with data"]
+        ]);
+        assert.ok(rows.every(row => row.attrs.some(attr => attr.name === "style" && attr.value.startsWith("height:"))));
+      } else if (format === "csv") {
+        assert.equal(new TextDecoder().decode(output), `${bounded ? '"Visible start"\n' : ""}\n\n\n"row with data"\n`);
+      } else {
+        const xml = new TextDecoder().decode(readZipArchiveEntries(output).get("xl/worksheets/sheet1.xml"));
+        assert.ok(xml.includes(`r="A${bounded ? 5 : 4}"`));
+        assert.equal(xml.split('hidden="1"').length - 1, fixture === "bounded-visible" ? 0 : 3);
+      }
+    }
+    assert.deepEqual(files.get("/input.ods"), source);
+    assert.deepEqual(await fs.readFile("/input.ods"), new Uint8Array(source));
+  });
+}

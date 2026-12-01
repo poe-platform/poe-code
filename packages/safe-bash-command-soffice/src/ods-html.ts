@@ -62,10 +62,12 @@ export const odsHtml: Codec = {
         .sort((a, b) => { tick(); return a.index - b.index; });
       let rowIndex = 0;
       for (let row = 0; row <= lastRow; row++) {
+        tick();
         while (rowIndex < rows.length && rows[rowIndex]!.index + (rows[rowIndex]!.repetitions ?? 1) <= row) {
           tick(); rowIndex++;
         }
         const metadata = rows[rowIndex];
+        if (metadata && metadata.index <= row && metadata.hidden) continue;
         const height = metadata && metadata.index <= row ? metadata.sizePoints : undefined;
         put(height === undefined ? "<tr>" : `<tr style="height:${height}pt">`);
         for (let column = 0; column <= lastColumn; column++) {

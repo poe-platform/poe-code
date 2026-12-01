@@ -42,3 +42,17 @@ it('preserves native row tolerance ordering for generated mixed positions',async
  const fs=createMemoryFileSystem();await fs.mkdir('/scratch');const index=await PdfRawTextIndex.create(glyphs,{fs,directory:'/scratch'},{mode:'layout'});
  try{for(const fixedPitch of [undefined,5]){let result='';for await(const part of index.layoutText({fixedPitch}))result+=part;expect(result).toBe(formatExtractedPageText(extractPageFromDisplayList(display,{mode:'layout'}),{mode:'layout',fixedPitch}));}}finally{await index.close();}expect(await fs.readdir('/scratch')).toEqual([]);
 });
+
+for(const fixedPitch of [undefined,5])for(const outcome of ['complete','return','abort'])it(`retires RTL layout segments: pitch=${fixedPitch}, outcome=${outcome}`,async()=>{
+ const glyphs=[glyph('ﺔﻴﺑﺮﻌﻟا 123',0,80),glyph('اب𞤀'.repeat(1200),150,80)];
+ const display:PdfDisplayList={pageIndex:0,width:400,height:200,rotation:0,glyphs,paths:[],images:[],operations:[],annotations:[]};
+ const fs=createMemoryFileSystem();await fs.mkdir('/scratch');const controller=new AbortController();
+ const options={mode:'layout' as const,fixedPitch};
+ const index=await PdfRawTextIndex.create(glyphs,{fs,directory:'/scratch'},{...options,signal:controller.signal});
+ const stream=index.layoutText(options);
+ try{
+  if(outcome==='complete'){let output='';for await(const part of stream)output+=part;expect(output).toBe(formatExtractedPageText(extractPageFromDisplayList(display,options),options));}
+  else{await stream.next();if(outcome==='abort'){const reason=new Error('stop');controller.abort(reason);await expect(stream.next()).rejects.toBe(reason);}else await stream.return();}
+ }finally{await index.close();}
+ expect(await fs.readdir('/scratch')).toEqual([]);
+});

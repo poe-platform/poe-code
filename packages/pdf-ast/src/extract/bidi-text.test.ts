@@ -69,3 +69,21 @@ it("rejoins Latin hyphens before embedding lines on an RTL page", () => {
   const page = extractPageFromDisplayList(display, { mode: "logical" });
   expect(formatExtractedPageText(page, { mode: "logical" })).toContain("\u202b\u202ahyphenation\u202c\u202c");
 });
+
+it.each([1, 7, 2048])("keeps explicit layout padding outside split bidi segments (chunk %s)", async size => {
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const segments = ["ﺔﻴﺑﺮﻌﻟا  123 ﺔﻴﺑﺮﻌﻟا", "اب𞤀".repeat(1200)];
+  async function* input() {
+    for (const segment of segments) {
+      yield { text: "   ", separator: true };
+      const characters = Array.from(segment);
+      for (let i = 0; i < characters.length; i += size) yield { text: characters.slice(i, i + size).join(""), separator: false };
+    }
+  }
+  const output: Uint8Array[] = [];
+  for await (const bytes of streamBidiText(input(), { fs, directory: "/scratch" }, false, false, { chunkBytes: 32 })) {
+    expect(bytes.length).toBeLessThanOrEqual(32); output.push(bytes.slice());
+  }
+  expect(Buffer.concat(output).toString()).toBe(segments.map(text => "   " + formatBidiText(text, false)).join(""));
+  expect(await fs.readdir("/scratch")).toEqual([]);
+});

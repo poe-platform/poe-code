@@ -35,8 +35,9 @@ for (const mapped of [false, true]) for (const singleRow of [false, true]) {
     "\u202bﯽ ﺳﻬﺮ رﻣﺼﺎں \u202a 1447\u202cﻫﺤﺮى\u202c",
     ...singleRow ? [] : ["\u202b\u202a Good afternoon\u202cاﻟﺴ م ﻋﻠ ﻜﻢ \u202aGuten Tag\u202c\u202c"],
   ];
-  for (const bbox of [false, true]) test(`RTL blocks in both command paths (mapped=${mapped}, singleRow=${singleRow}, bbox=${bbox})`, async () => {
-    const args = [...bbox ? ["-bbox-layout"] : [], "/arabic.pdf", "-"];
+  for (const mode of ["logical", "bbox", "layout"]) test(`RTL blocks in both command paths (mapped=${mapped}, singleRow=${singleRow}, mode=${mode})`, async () => {
+    const bbox = mode === "bbox";
+    const args = [...bbox ? ["-bbox-layout"] : mode === "layout" ? ["-layout"] : [], "/arabic.pdf", "-"];
     const fs = createMemoryFileSystem(); await fs.writeFile("/arabic.pdf", input);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], argumentValues = createCommandArguments(args);
     const result = await createPdftotextCommand().execute({
@@ -53,6 +54,9 @@ for (const mapped of [false, true]) for (const singleRow of [false, true]) {
       if (bbox) {
         const xMins = output.split("<block ").slice(1).map(block => Number(block.split('xMin="')[1]!.split('"')[0]));
         assert.deepEqual(xMins, [mapped ? 263.22 : 271.704, 12, ...singleRow ? [] : [12]]);
+      } else if (mode === "layout") {
+        assert.equal(output, buffered.output);
+        assert.equal(output.split("\n")[0], logical[1] + " ".repeat(singleRow ? 3 : 18) + logical[0]);
       } else assert.deepEqual(output.split("\n").filter(line => line && line !== "\f"), logical);
     }
     assert.deepEqual(await fs.readdir("/scratch"), []);

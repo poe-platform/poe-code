@@ -1,3 +1,4 @@
+import { streamBidiText } from "./bidi-text-stream.js";
 import { textDirectionBalance } from "./bidi-text.js";
 import { continuesTextFlow } from "./text-flow.js";
 import {PdfTextRecordOrder} from "./text-record-order.js";
@@ -402,11 +403,16 @@ export class PdfRawTextIndex {
           let wordsFailed=false;
           try{
             async function* content(){let length=0;
-              if(wordOrder){for await(const position of wordOrder.values()){const word=await read(position),spaces=Math.min(80,Math.max(length>0?1:0,Math.round(word[3]!/pitch)-length));if(spaces){length+=spaces;yield " ".repeat(spaces);}for await(const part of wordText(word)){length+=part.length;yield part;}}}
-              else for await(const position of row.values()){const line=await read(position),bytes=vertical?undefined:await backing.read(position+80,8),column=bytes?new DataView(bytes.buffer,bytes.byteOffset,8).getFloat64(0):0,spaces=Math.max(length>0?1:0,column-length);length+=spaces;for(let remaining=spaces;remaining>0;){assertOpen();const count=Math.min(2048,remaining);yield " ".repeat(count);remaining-=count;}let seen=false;for await(const word of records(line[1]!,line[2]!)){if(!selected(bounds(word)))continue;if(seen){length++;yield " ";}seen=true;for await(const part of wordText(word)){length+=part.length;yield part;}}}
+              if(wordOrder){for await(const position of wordOrder.values()){const word=await read(position),spaces=Math.min(80,Math.max(length>0?1:0,Math.round(word[3]!/pitch)-length));if(spaces){length+=spaces;yield {text:" ".repeat(spaces),separator:true};}for await(const part of wordText(word)){length+=part.length;yield {text:part,separator:false};}}}
+              else for await(const position of row.values()){const line=await read(position),bytes=vertical?undefined:await backing.read(position+80,8),column=bytes?new DataView(bytes.buffer,bytes.byteOffset,8).getFloat64(0):0,spaces=Math.max(length>0?1:0,column-length);length+=spaces;for(let remaining=spaces;remaining>0;){assertOpen();const count=Math.min(2048,remaining);yield {text:" ".repeat(count),separator:true};remaining-=count;}let seen=false;for await(const word of records(line[1]!,line[2]!)){if(!selected(bounds(word)))continue;if(seen){length++;yield {text:" ",separator:false};}seen=true;for await(const part of wordText(word)){length+=part.length;yield {text:part,separator:false};}}}
             }
-            let length=0,end=0;for await(const part of content()){const kept=part.trimEnd().length;if(kept)end=length+kept;length+=part.length;}
-            let emitted=0;for await(const part of content()){assertOpen();const count=Math.min(part.length,end-emitted);if(count>0)yield part.slice(0,count);emitted+=count;if(emitted>=end)break;}
+            // Trim in visual order, then reorder each segment independently. Padding
+            // is structural; ordinary spaces within a segment stay in its bidi run.
+            let length=0,end=0;for await(const part of content()){const kept=part.text.trimEnd().length;if(kept)end=length+kept;length+=part.text.length;}
+            async function* trimmed(){let emitted=0;for await(const part of content()){assertOpen();const count=Math.min(part.text.length,end-emitted);if(count>0)yield {text:part.text.slice(0,count),separator:part.separator};emitted+=count;if(emitted>=end)break;}}
+            const decoder=new TextDecoder();
+            for await(const bytes of streamBidiText(trimmed(),storage,this.primaryLR,false,{...this.options,chunkBytes:2048}))yield decoder.decode(bytes,{stream:true});
+            const tail=decoder.decode();if(tail)yield tail;
           }catch(error){wordsFailed=true;throw error;}finally{await wordOrder?.close().catch(error=>{if(!wordsFailed)throw error;});}
         }catch(error){rowFailed=true;throw error;}finally{await row.close().catch(error=>{if(!rowFailed)throw error;});}
       }

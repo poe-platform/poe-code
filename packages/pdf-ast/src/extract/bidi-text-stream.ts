@@ -5,8 +5,9 @@ import type { PdfIndexStorage } from "../cos/object-index.js";
 
 /** Reorder output fragments using caller storage, never a whole line in memory.
  * Raw mode retains content word order; other modes reorder each physical line.
- * Layout padding stays outside the directional embedding. */
-export async function* streamBidiText(input: AsyncIterable<Uint8Array>, storage: PdfIndexStorage,
+ * Layout supplies explicit tokens so padding stays outside each segment embedding.
+ * Inputs are either UTF-8 chunks or pre-tokenized text throughout. */
+export async function* streamBidiText(input: AsyncIterable<Uint8Array> | AsyncIterable<{ readonly text: string; readonly separator: boolean }>, storage: PdfIndexStorage,
   primaryLR: boolean, raw: boolean, options: { readonly chunkBytes?: number; readonly maxWorkingBytes?: number; readonly signal?: AbortSignal } = {}
 ): AsyncGenerator<Uint8Array, void, void> {
   const chunkBytes = options.chunkBytes ?? 4096, encoder = new TextEncoder();
@@ -14,6 +15,7 @@ export async function* streamBidiText(input: AsyncIterable<Uint8Array>, storage:
   async function* tokens() {
     const decoder = new TextDecoder(); let margin = !raw;
     for await (const bytes of input) {
+      if (!(bytes instanceof Uint8Array)) { yield bytes; continue; }
       const text = decoder.decode(bytes, { stream: true });
       let start = 0, previous: boolean | undefined;
       for (let i = 0; i < text.length; i++) {

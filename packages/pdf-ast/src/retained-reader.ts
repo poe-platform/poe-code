@@ -489,8 +489,7 @@ export class PdfRetainedPage {
     const shared = new PdfStagingStorage(storage, options.maxStagingBytes);
     const index=await this.indexText(shared,{...options,mode:"layout"});
     const encoder=new TextEncoder();let failed=false;
-    async function* text(){for await(const part of index.layoutText(options)){options.signal?.throwIfAborted();yield encoder.encode(part);}}
-    try{yield* streamBidiText(text(),shared,index.primaryLR,false,options);}
+    try{for await(const part of index.layoutText(options)){options.signal?.throwIfAborted();yield encoder.encode(part);}}
     catch(error){failed=true;throw error;}
     finally{await index.close().catch(error=>{if(!failed)throw error;});}
   }

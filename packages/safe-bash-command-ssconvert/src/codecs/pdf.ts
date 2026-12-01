@@ -1370,8 +1370,8 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           if (merge) page.pushOperators(popGraphicsState());
           if (style.uri && value) {
             // Annotations use page coordinates, outside the content stream's transform.
-            const left = Math.max(x + 2, geometry.originX + 2);
-            const right = Math.min(x + 2 + width, geometry.originX + 2 + pageLastColumn.start + pageLastColumn.size - pageColumn.start);
+            const left = Math.max(x, geometry.originX);
+            const right = Math.min(x + width, geometry.originX + pageLastColumn.start + pageLastColumn.size - pageColumn.start);
             const top = Math.max(y, geometry.originY);
             const bottom = Math.min(y + height, geometry.originY + pageLastRow.start + pageLastRow.size - pageRow.start);
             if (right > left && bottom > top) {

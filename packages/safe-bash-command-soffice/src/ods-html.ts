@@ -1,7 +1,7 @@
 import { SsconvertError, type Cell } from "@poe-code/spreadsheet-engine";
 import { renderCellText } from "@poe-code/spreadsheet-engine/formatting";
 import type { Codec } from "@poe-code/spreadsheet-engine/codecs/types";
-import { odfAttributes, odfChildren, odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
+import { odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { escapeHtmlText } from "./html.js";
 
 /** Render the used grid from A1; the ODS reader keeps repeated trailing blanks sparse. */
@@ -25,6 +25,23 @@ export const odsHtml: Codec = {
     }
     put(`<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>Document</title><style>td { min-width: 4em; height: 1em; white-space: pre-wrap; }</style></head><body>\n`);
     for (const sheet of book.sheets) {
+      const links: { row: number; column: number; rows: number; columns: number; href: string }[] = [];
+      for (const record of sheet.unsupportedRecords ?? []) {
+        tick();
+        if (record.source !== "Gnumeric_OpenCalc:openoffice" || record.kind !== "p") continue;
+        const data = odfObject(record.data);
+        const pending = [data?.xml];
+        while (pending.length) {
+          tick();
+          const node = pending.pop();
+          if (odfObject(node)?.name === "a" && [odfNamespaces.text, "http://openoffice.org/2000/text"].includes(String(odfObject(node)?.namespace))) {
+            const href = odfAttributes(node, odfNamespaces.xlink).href;
+            if (href) links.push({ row: Number(data?.row), column: Number(data?.column),
+              rows: Number(data?.rows ?? 1), columns: Number(data?.columns ?? 1), href });
+          }
+          pending.push(...odfChildren(node));
+        }
+      }
       const cells = new Map<string, Cell>();
       let lastRow = -1, lastColumn = -1;
       for (const cell of sheet.cells) {
@@ -59,6 +76,10 @@ export const odsHtml: Codec = {
           if (["1", "2", "3", "4"].includes(font.Underline ?? "")) content = `<u>${content}</u>`;
           if (font.Italic === "1") content = `<i>${content}</i>`;
           if (font.Bold === "1") content = `<b>${content}</b>`;
+          const link = links.find(link => {
+            tick(); return row >= link.row && row < link.row + link.rows && column >= link.column && column < link.column + link.columns;
+          });
+          if (link) content = `<a href="${escapeHtmlText(link.href)}">${content}</a>`;
           put(`<td${merge ? ` rowspan="${merge.endRow - row + 1}" colspan="${merge.endColumn - column + 1}"` : ""}>${content}</td>`);
           if (merge) column = merge.endColumn;
         }

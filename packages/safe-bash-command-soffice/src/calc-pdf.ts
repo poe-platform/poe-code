@@ -365,7 +365,8 @@ export const calcPdf: Codec = {
       const cells: Cell[] = [];
       for (const cell of candidates.values()) {
         tick();
-        let display = styles.resolve(odfAttributes(cell.style?.odf, odfNamespaces.style).name);
+        // The imported cell already includes text links and resolved default/parent styles.
+        let display = cell.style?.odf ? { style: cell.style, ...(cell.format ? { format: cell.format } : {}) } : undefined;
         for (const map of odfChildren(cell.style?.odf)) {
           const properties = odfAttributes(map, odfNamespaces.style);
           if (odfObject(map)?.name === "map" && await condition(properties, sheet, cell)) {

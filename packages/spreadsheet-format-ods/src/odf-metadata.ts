@@ -115,6 +115,34 @@ export function odfCellStyle(node: XmlElement, parent: ImportedValue | undefined
     ...(borders.size ? [gnode("StyleBorder", {}, [...borders.values()])] : [])]);
 }
 
+/** Apply text:a to the effective cell style as well as retained style regions. */
+export function odfHyperlinkStyle(cell: XmlElement, parent: ImportedValue | undefined, charge: (n?: number) => void,
+  sheetNames: readonly string[]): ImportedValue | undefined {
+  let link: ImportedValue | undefined;
+  function visit(node: XmlElement) {
+    for (const child of node.children) {
+      charge(); if (!ns.text.includes(child.namespace)) continue;
+      const href = child.localName === "a" ? attr(child, "href", "xlink") : undefined;
+      if (href) {
+        const type = href.startsWith("http") ? "GnmHLinkURL" : href.startsWith("mail") ? "GnmHLinkEMail" : href.startsWith("file") ? "GnmHLinkExternal" : "GnmHLinkCurWB";
+        const target = type === "GnmHLinkCurWB" ? translateOdfHyperlink(href, "import", charge, sheetNames) : href;
+        link = gnode("HyperLink", { type, target,
+          ...(attr(child, "title", "office") ? { tip: attr(child, "title", "office")! } : {}) });
+      }
+      visit(child);
+    }
+  }
+  visit(cell);
+  if (!link) return undefined;
+  const children = object(parent)?.children;
+  const inherited = Array.isArray(children) ? children : [];
+  const font = inherited.find(child => object(child)?.name === "Font");
+  return gnode("Style", { ...attributes(parent), Fore: "0:0:FFFF" }, [
+    gnode("Font", { ...attributes(font), Underline: 1 }, [], String(object(font)?.text ?? "")),
+    ...inherited.filter(child => !["Font", "HyperLink"].includes(String(object(child)?.name))), link
+  ]);
+}
+
 /** Metadata effects use the same retained-record path as the other importers. */
 export async function odfSheetMetadata(sheet: XmlElement, charge: (n?: number) => void, roots: readonly XmlElement[] = [],
   sheetNames: readonly string[] = [], readText = createOdfTextReader(roots, charge),
@@ -139,22 +167,10 @@ export async function odfSheetMetadata(sheet: XmlElement, charge: (n?: number) =
           objects.push(gnode("CellComment", { ObjectBound: address, ObjectOffset: "1 0 1 0", Direction: 17, Print: 1,
             ...readOdfAnnotation(annotation, readText) }));
         }
-        function links(n: XmlElement) {
-          for (const child of n.children) {
-            charge(); if (!ns.text.includes(child.namespace)) continue;
-            if (child.localName === "a") {
-              const href = attr(child, "href", "xlink"); if (!href) continue;
-              const type = href.startsWith("http") ? "GnmHLinkURL" : href.startsWith("mail") ? "GnmHLinkEMail" : href.startsWith("file") ? "GnmHLinkExternal" : "GnmHLinkCurWB";
-              const target = type === "GnmHLinkCurWB" ? translateOdfHyperlink(href, "import", charge, sheetNames) : href;
-              regions.push(gnode("StyleRegion", { startRow: row, endRow: row, startCol: column, endCol: column }, [
-                gnode("Style", { Fore: "0:0:FFFF" }, [gnode("Font", { Underline: 1 }),
-                  gnode("HyperLink", { type, target, ...(attr(child, "title", "office") ? { tip: attr(child, "title", "office")! } : {}) })])
-              ]));
-            }
-            links(child);
-          }
-        }
-        links(c); column += repeat(c, "number-columns-repeated");
+        const linkStyle = odfHyperlinkStyle(c, undefined, charge, sheetNames);
+        if (linkStyle) regions.push(gnode("StyleRegion", { startRow: row, endRow: row + repeat(n, "number-rows-repeated") - 1,
+          startCol: column, endCol: column + repeat(c, "number-columns-repeated") - 1 }, [linkStyle]));
+        column += repeat(c, "number-columns-repeated");
       }
       row += repeat(n, "number-rows-repeated");
     }

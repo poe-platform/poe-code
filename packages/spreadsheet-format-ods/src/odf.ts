@@ -27,7 +27,7 @@ import { translateOdfHyperlink } from "@poe-code/spreadsheet-engine/codecs/odf-h
 import { dateSerial, gregorian } from "@poe-code/spreadsheet-engine/formulas/functions/dates";
 import { converterLocale } from "@poe-code/spreadsheet-engine/locale/runtime";
 import { odfReaderStates } from "./odf-schema.js";
-import { odfCellStyle, odfSheetMetadata, odfConditionalRegions, odfDatabaseRanges, readOdfAnnotation } from "./odf-metadata.js";
+import { odfHyperlinkStyle, odfCellStyle, odfSheetMetadata, odfConditionalRegions, odfDatabaseRanges, readOdfAnnotation } from "./odf-metadata.js";
 import { readOdfLabelRanges } from "./odf-label-ranges.js";
 import { createOdfXml, odfObject, odfAttributes, odfChildren, odfNamespaces, odfEncryptionNamespace, upgradeOdfAnnotation, type OdfAttributes } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { encryptOdfParts, odfEncryptionProfiles, type OdfEncryptionProfile } from "./odf-encrypted-write.js";
@@ -701,11 +701,12 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
                 if ((r * repeat + col) > 0 && (r * repeat + col) % 1024 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); pkg.charge(); }
                 const repeatedStyleName = attr(c, "style-name") ?? defaultStyle ?? columnDefaults.find(d => cellColumn + col >= d.start && cellColumn + col < d.end)?.name;
                 const repeatedStyle = col === 0 ? cellStyle : styles.resolve(repeatedStyleName) ?? styles.defaultCell;
+                const hyperlinkStyle = odfHyperlinkStyle(c, repeatedStyle?.style.gnumeric, pkg.charge, declaredSheetNames);
                 const cell: Cell = { row: row + r, column: cellColumn + col, value: value ?? { kind: "blank" },
                   ...(first && expression ? { formula: expression, formulaDirty: true,
                     ...(value === undefined ? {} : { cachedResult: value }) } : {}),
                   ...(richText?.length ? { richText } : {}),
-                  ...(repeatedStyle?.format ? { format: repeatedStyle.format } : {}), ...(repeatedStyle ? { style: repeatedStyle.style } : {}) };
+                  ...(repeatedStyle?.format ? { format: repeatedStyle.format } : {}), ...(repeatedStyle || hyperlinkStyle ? { style: { ...repeatedStyle?.style, ...(hyperlinkStyle ? { gnumeric: hyperlinkStyle } : {}) } } : {}) };
                 if (stored) await stored.cells.append(index, cell); else cells.push(cell);
               }
               maxRow = Math.max(maxRow, row + count); maxColumn = Math.max(maxColumn, cellColumn + repeat);

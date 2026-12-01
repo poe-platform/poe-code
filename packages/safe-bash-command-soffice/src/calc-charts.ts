@@ -147,7 +147,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const types = children(plotNode).filter(value => String(odfObject(value)?.name).endsWith("Chart"));
       if (bar && (!["col", "bar"].includes(attributes(child(types[0], "barDir")).val ?? "") || !["clustered", "stacked", "percentStacked"].includes(grouping ?? "")))
         throw new Error("Unsupported Calc Cartesian chart type");
-      if (types.length !== 1 || (scatter ? !["lineMarker", "line", "marker"].includes(attributes(child(types[0], "scatterStyle")).val ?? "") : !bar && ![undefined, "standard"].includes(attributes(child(types[0], "grouping")).val)))
+      if (line ? types.some(value => odfObject(value)?.name !== "lineChart" || ![undefined, "standard"].includes(attributes(child(value, "grouping")).val))
+        : types.length !== 1 || scatter && !["lineMarker", "line", "marker"].includes(attributes(child(types[0], "scatterStyle")).val ?? ""))
         throw new Error("Unsupported Calc Cartesian chart type");
       for (const current of allSeries) {
         if ((scatter ? ["xVal", "yVal"] : ["val"]).some(name => !text(child(child(child(current, name), "numRef"), "f"))))
@@ -162,6 +163,16 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           throw new Error("Unsupported Calc Cartesian axis scale");
       }
     }
+    // Resolve IDs before sorting series: XML order need not match legend order.
+    const lineGroups = !odf && line ? children(plotNode).filter(value => odfObject(value)?.name === "lineChart").map(group => {
+      const ids = children(group).filter(value => odfObject(value)?.name === "axId").map(value => attributes(value).val);
+      const axes = children(plotNode).filter(value => !ids.length || ids.includes(attributes(child(value, "axId")).val));
+      const categoryAxis = axes.find(value => odfObject(value)?.name === "catAx")
+        ?? axes.find(value => odfObject(value)?.name === "valAx" && ["b", "t"].includes(attributes(child(value, "axPos")).val ?? ""));
+      const valueAxis = axes.find(value => odfObject(value)?.name === "valAx" && value !== categoryAxis);
+      if (ids.length && (!valueAxis || !categoryAxis)) throw new Error("Missing Calc line chart axis");
+      return { series: children(group).filter(value => odfObject(value)?.name === "ser"), valueAxis, categoryAxis };
+    }) : [];
     const plotProperties = attributes(child(styles.get(attributes(plotNode)["style-name"]), "chart-properties"));
     const includeHidden = odf || !(line || bar) ? plotProperties["include-hidden-cells"] === "true" : ["0", "false"].includes(attributes(child(child(xml, "chart"), "plotVisOnly")).val ?? "");
     const blanks = attributes(child(child(xml, "chart"), "dispBlanksAs")).val ?? "gap";
@@ -185,6 +196,19 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       categorySource = source.length > 1 && source[0]!.row === source[source.length - 1]!.row ? "rows" : "columns";
     }
     const categories = await values(odf ? attributes(descendants(xml, "categories")[0])["cell-range-address"] : text(descendants(child(series, "cat"), "f")[0]), odf, includeHidden, true, categorySource);
+    const lineCategories = new Map<ImportedValue | undefined, { labels: string[]; count: number }>();
+    for (const group of lineGroups) {
+      const source = group.series[0];
+      let direction: string | undefined;
+      if (child(child(source, "cat"), "multiLvlStrRef")) {
+        const range = cells(text(descendants(child(source, "val"), "f")[0]), false, includeHidden);
+        direction = range.length > 1 && range[0]!.row === range[range.length - 1]!.row ? "rows" : "columns";
+      }
+      const labels = await values(text(descendants(child(source, "cat"), "f")[0]), false, includeHidden, true, direction);
+      const previous = lineCategories.get(group.categoryAxis);
+      lineCategories.set(group.categoryAxis, { labels: labels.length ? labels : previous?.labels ?? [],
+        count: Math.max(previous?.count ?? 1, labels.length, ...data.filter(item => group.series.includes(item.series)).map(item => item.numbers.length)) });
+    }
     const labels = cartesian ? data.map(item => item.label) : categories;
     const palette = odf ? ["004586", "ff420e", "ffd320", "579d1c", "7e0021", "83caff"] : chartStyleColors(Number(attributes(child(xml, "style")).val), cartesian ? data.length : numbers.length, book, tick) ?? ["4472c4", "ed7d31", "a5a5a5", "ffc000", "5b9bd5", "70ad47"];
     const points = children(series).filter(value => odfObject(value)?.name === (odf ? "data-point" : "dPt"));
@@ -645,7 +669,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     } else if (cartesian) {
       let left = plotX + 35;
       const bottom = height - plotY - plotHeight + 30;
-      const right = plotX + plotWidth - 8, top = height - plotY - 8;
+      let right = plotX + plotWidth - 8;
+      const top = height - plotY - 8;
       const count = Math.max(categories.length, ...data.map(item => item.numbers.length), 1);
       const positive = Array<number>(count).fill(0), negative = Array<number>(count).fill(0);
       const totals = Array<number>(count).fill(0);
@@ -662,48 +687,59 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         if (!Number.isFinite(end)) throw new Error("Invalid Calc bar total");
         return { start, end };
       })) : [];
-      let minimum = Infinity, maximum = -Infinity;
-      for (const item of stacked ? ranges.map(series => ({ numbers: series.flatMap(({ start, end }) => [start, end]) })) : data) for (const value of item.numbers) { tick(); if (!Number.isFinite(value)) continue; minimum = Math.min(minimum, value); maximum = Math.max(maximum, value); }
-      if (!Number.isFinite(minimum)) { minimum = 0; maximum = 1; }
-      const padding = (maximum - minimum || Math.abs(maximum) || 1) * 0.1;
-      minimum = bar && minimum >= 0 ? 0 : minimum - padding; maximum = bar && maximum <= 0 ? 0 : maximum + padding;
-      if (minimum === maximum) maximum = minimum + 1;
-      const step = 10 ** Math.floor(Math.log10((maximum - minimum) / 5));
-      const spacing = [1, 2, 5, 10].find(n => n * step >= (maximum - minimum) / 5)! * step;
-      minimum = Math.floor(minimum / spacing) * spacing; maximum = Math.ceil(maximum / spacing) * spacing;
-      if (percentage) { minimum = minimum < 0 ? -1 : 0; maximum = maximum > 0 ? 1 : 0; }
-      const valuePosition = (value: number) => horizontalBars
-        ? left + (value - minimum) / (maximum - minimum) * (right - left)
-        : bottom + (value - minimum) / (maximum - minimum) * (top - bottom);
-      const valueAxis = odf ? children(plotNode).find(value => odfObject(value)?.name === "axis" && attributes(value).dimension === "y") : child(plotNode, "valAx");
-      const axisStyle = styles.get(attributes(valueAxis)["style-name"]);
-      const axisProperties = attributes(child(axisStyle, "chart-properties"));
-      const numberFormat = attributes(child(valueAxis, "numFmt"));
-      const linked = odf ? axisProperties["link-data-style-to-source"] === "true" : ["1", "true"].includes(numberFormat.sourceLinked ?? "");
-      const explicitFormat = odf ? formats.resolve(attributes(valueAxis)["style-name"], "chart")?.format : numberFormat.formatCode;
-      const reference = odf ? attributes(series)["values-cell-range-address"] : text(child(child(child(series, "val"), "numRef"), "f"));
-      const format = (linked ? cells(reference, odf, includeHidden).find(({ cell }) => cell?.format)?.cell?.format : undefined)
-        ?? explicitFormat ?? (percentage ? "0%" : "General");
-      const ticks = [];
-      for (let value = minimum; value <= maximum; value += percentage ? 0.2 : spacing) {
-        tick();
-        const label = await formatting.format({ kind: "number", value: Number(value.toPrecision(8)) }, format, context, { dateSystem: book.dateSystem ?? "1900" });
-        const width = measureStandard14TextWidth(label, "Helvetica", 8);
-        ticks.push({ value, label, width });
-        if (!horizontalBars) left = Math.max(left, plotX + width + 5);
+      const valueAxes = lineGroups.length ? [...new Set(lineGroups.map(group => group.valueAxis))]
+        : [odf ? children(plotNode).find(value => odfObject(value)?.name === "axis" && attributes(value).dimension === "y") : child(plotNode, "valAx")];
+      const scales = [];
+      for (const valueAxis of valueAxes) {
+        const axisData = lineGroups.length ? data.filter(item => lineGroups.some(group => group.valueAxis === valueAxis && group.series.includes(item.series))) : data;
+        const onRight = attributes(child(valueAxis, "axPos")).val === "r";
+        let minimum = Infinity, maximum = -Infinity;
+        for (const item of stacked ? ranges.map(series => ({ numbers: series.flatMap(({ start, end }) => [start, end]) })) : axisData) for (const value of item.numbers) { tick(); if (!Number.isFinite(value)) continue; minimum = Math.min(minimum, value); maximum = Math.max(maximum, value); }
+        if (!Number.isFinite(minimum)) { minimum = 0; maximum = 1; }
+        const padding = (maximum - minimum || Math.abs(maximum) || 1) * 0.1;
+        minimum = (bar || lineGroups.length > 0) && minimum >= 0 ? 0 : minimum - padding; maximum = (bar || lineGroups.length > 0) && maximum <= 0 ? 0 : maximum + padding;
+        if (minimum === maximum) maximum = minimum + 1;
+        const intervals = lineGroups.length ? 9 : 5;
+        const step = 10 ** Math.floor(Math.log10((maximum - minimum) / intervals));
+        const spacing = [1, 2, 5, 10].find(n => n * step >= (maximum - minimum) / intervals)! * step;
+        minimum = Math.floor(minimum / spacing) * spacing; maximum = Math.ceil(maximum / spacing) * spacing;
+        if (percentage) { minimum = minimum < 0 ? -1 : 0; maximum = maximum > 0 ? 1 : 0; }
+        const valuePosition = (value: number) => horizontalBars
+          ? left + (value - minimum) / (maximum - minimum) * (right - left)
+          : bottom + (value - minimum) / (maximum - minimum) * (top - bottom);
+        const axisStyle = styles.get(attributes(valueAxis)["style-name"]);
+        const axisProperties = attributes(child(axisStyle, "chart-properties"));
+        const numberFormat = attributes(child(valueAxis, "numFmt"));
+        const linked = odf ? axisProperties["link-data-style-to-source"] === "true" : ["1", "true"].includes(numberFormat.sourceLinked ?? "");
+        const explicitFormat = odf ? formats.resolve(attributes(valueAxis)["style-name"], "chart")?.format : numberFormat.formatCode;
+        const reference = odf ? attributes(axisData[0]?.series)["values-cell-range-address"] : text(child(child(child(axisData[0]?.series, "val"), "numRef"), "f"));
+        const format = (linked ? cells(reference, odf, includeHidden).find(({ cell }) => cell?.format)?.cell?.format : undefined)
+          ?? explicitFormat ?? (percentage ? "0%" : "General");
+        const ticks = [];
+        for (let value = minimum; value <= maximum; value += percentage ? 0.2 : spacing) {
+          tick();
+          const label = await formatting.format({ kind: "number", value: Number(value.toPrecision(8)) }, format, context, { dateSystem: book.dateSystem ?? "1900" });
+          const width = measureStandard14TextWidth(label, "Helvetica", 8);
+          ticks.push({ value, label, width });
+          if (!horizontalBars && !onRight) left = Math.max(left, plotX + width + 5);
+        }
+        if (onRight) right -= Math.max(0, ...ticks.map(tick => tick.width)) + 5;
+        scales.push({ valueAxis, axisData, onRight, ticks, valuePosition });
       }
+      const valuePosition = scales[0]!.valuePosition;
       if (horizontalBars) for (const label of categories) {
         tick(); left = Math.max(left, plotX + measureStandard14TextWidth(label, "Helvetica", 8) + 5);
       }
       if (!odf && (line || bar)) {
         const titles = [];
-        for (const axis of children(plotNode).filter(value => ["catAx", "valAx"].includes(String(odfObject(value)?.name)))) {
+        for (const axis of children(plotNode).filter(value => ["catAx", "valAx"].includes(String(odfObject(value)?.name))
+          && (!lineGroups.length || lineGroups.some(group => group.valueAxis === value || group.categoryAxis === value)))) {
           const title = child(axis, "title"), reference = child(child(title, "tx"), "strRef");
           const label = reference ? (await values(text(child(reference, "f")), false, true, true)).join(" ") : descendants(child(title, "tx"), "t").map(text).join("");
-          if (label) titles.push({ label, vertical: odfObject(axis)?.name === (horizontalBars ? "catAx" : "valAx") });
+          if (label) titles.push({ label, onRight: attributes(child(axis, "axPos")).val === "r", vertical: odfObject(axis)?.name === (horizontalBars ? "catAx" : "valAx") });
         }
         // Reserve title columns after the legend and before the tick labels.
-        for (const { label } of titles.filter(title => title.vertical)) {
+        for (const { label, onRight } of titles.filter(title => title.vertical)) {
           const lines: string[] = [];
           let line = "";
           for (const word of label.split(" ")) {
@@ -717,9 +753,10 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           if (line) lines.push(line);
           for (const [index, line] of lines.entries()) {
             const extent = measureStandard14TextWidth(line, "Helvetica", 9);
-            page.drawText(line, { x: plotX + 9 + index * 12, y: (bottom + top - extent) / 2, size: 9, rotateRadians: Math.PI / 2 });
+            page.drawText(line, { x: onRight ? plotX + plotWidth - 9 - index * 12 : plotX + 9 + index * 12, y: (bottom + top - extent) / 2, size: 9, rotateRadians: Math.PI / 2 });
           }
-          left += lines.length * 12 + 4;
+          if (onRight) right -= lines.length * 12 + 4;
+          else left += lines.length * 12 + 4;
         }
         for (const { label } of titles.filter(title => !title.vertical))
           page.drawText(label, { x: (left + right - measureStandard14TextWidth(label, "Helvetica", 9)) / 2,
@@ -731,19 +768,25 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         const color = attributes(child(fill, "srgbClr")).val;
         if (color) page.drawRect({ x: left, y: bottom, width: right - left, height: top - bottom, fill: rgb(`#${color}`) });
       }
-      for (const { value, label, width } of ticks) {
-        tick(); const at = valuePosition(value);
-        page.drawLine({ x1: horizontalBars ? at : left, y1: horizontalBars ? bottom : at,
+      for (const scale of scales) for (const { value, label, width } of scale.ticks) {
+        tick(); const at = scale.valuePosition(value);
+        if (!scale.onRight || child(scale.valueAxis, "majorGridlines")) page.drawLine({ x1: horizontalBars ? at : left, y1: horizontalBars ? bottom : at,
           x2: horizontalBars ? at : right, y2: horizontalBars ? top : at, stroke: { r: 0.8, g: 0.8, b: 0.8 }, strokeWidth: 0.4 });
-        page.drawText(label, { x: horizontalBars ? at - width / 2 : left - width - 5, y: horizontalBars ? bottom - 14 : at - 3, size: 8 });
+        page.drawText(label, { x: horizontalBars ? at - width / 2 : scale.onRight ? right + 5 : left - width - 5, y: horizontalBars ? bottom - 14 : at - 3, size: 8 });
       }
       page.drawLine({ x1: left, y1: bottom, x2: left, y2: top, strokeWidth: 0.5 });
-      const categoryPosition = (index: number) => horizontalBars
-        ? bottom + (index + 0.5) / count * (top - bottom)
-        : left + (index + 0.5) / count * (right - left);
-      for (let index = 0; index < count; index++) {
-        tick(); const label = categories[index] ?? String(index + 1);
-        page.drawText(label, { x: horizontalBars ? left - measureStandard14TextWidth(label, "Helvetica", 8) - 5 : categoryPosition(index) - label.length * 2, y: horizontalBars ? categoryPosition(index) - 3 : bottom - 14, size: 8 });
+      if (scales.some(scale => scale.onRight)) page.drawLine({ x1: right, y1: bottom, x2: right, y2: top, strokeWidth: 0.5 });
+      const categoryPosition = (index: number, categoryCount = count) => horizontalBars
+        ? bottom + (index + 0.5) / categoryCount * (top - bottom)
+        : left + (index + 0.5) / categoryCount * (right - left);
+      for (const [axis, category] of lineCategories.size ? lineCategories : new Map([[undefined, { labels: categories, count }]])) {
+        if (["1", "true"].includes(attributes(child(axis, "delete")).val ?? "")) continue;
+        const atTop = attributes(child(axis, "axPos")).val === "t";
+        for (let index = 0; index < category.count; index++) {
+          tick(); const label = category.labels[index] ?? String(index + 1), at = categoryPosition(index, category.count);
+          page.drawText(label, { x: horizontalBars ? left - measureStandard14TextWidth(label, "Helvetica", 8) - 5 : at - label.length * 2,
+            y: horizontalBars ? at - 3 : atTop ? top + 5 : bottom - 14, size: 8 });
+        }
       }
       for (const [index, item] of data.entries()) {
         if (bar) {
@@ -757,18 +800,21 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
               horizontalBars ? size : barWidth, horizontalBars ? barWidth : size, paints[index] ?? {}, colors[index]!);
           }
         } else {
+          const valuePosition = scales.find(scale => scale.axisData.includes(item))!.valuePosition;
+          const group = lineGroups.find(group => group.series.includes(item.series));
+          const categoryCount = group ? lineCategories.get(group.categoryAxis)!.count : count;
           const segments: PdfPathSegment[] = [];
           let connected = false;
           for (const [i, value] of item.numbers.entries()) {
             tick();
             if (!Number.isFinite(value)) { if (blanks !== "span") connected = false; continue; }
-            segments.push({ kind: connected ? "line" : "move", x: categoryPosition(i), y: valuePosition(value) });
+            segments.push({ kind: connected ? "line" : "move", x: categoryPosition(i, categoryCount), y: valuePosition(value) });
             connected = true;
           }
           const paint = paints[index]!;
           if (segments.length && paint.stroke !== "none") page.drawPath(segments, { stroke: colors[index]!, strokeWidth: length(paint["stroke-width"], 1.5) });
           if (!odf) for (const [i, value] of item.numbers.entries()) {
-            tick(); if (Number.isFinite(value)) drawMarker(categoryPosition(i), valuePosition(value), scatterProperties[index]!, colors[index]!);
+            tick(); if (Number.isFinite(value)) drawMarker(categoryPosition(i, categoryCount), valuePosition(value), scatterProperties[index]!, colors[index]!);
           }
         }
       }

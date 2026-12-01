@@ -253,6 +253,11 @@ export async function odfSheetMetadata(sheet: XmlElement, charge: (n?: number) =
     margins.top! += heights.header;
     margins.bottom! += heights.footer;
     print.push(gnode("Margins", {}, Object.entries(margins).map(([name, Points]) => gnode(name, { Points, PrefUnit: "cm" }))));
+    const centering = attr(p, "table-centering", "style");
+    if (centering !== undefined) {
+      print.push(gnode("hcenter", { value: centering === "horizontal" || centering === "both" ? 1 : 0 }),
+        gnode("vcenter", { value: centering === "vertical" || centering === "both" ? 1 : 0 }));
+    }
     const pages = attr(p, "scale-to-pages", "style");
     const x = attr(p, "scale-to-X", "style") ?? attr(p, "scale-to-X", "gnm") ?? pages,
       y = attr(p, "scale-to-Y", "style") ?? attr(p, "scale-to-Y", "gnm") ?? pages, scale = attr(p, "scale-to", "style");

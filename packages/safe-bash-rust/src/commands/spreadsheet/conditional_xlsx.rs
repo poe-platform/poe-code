@@ -70,7 +70,7 @@ fn formula(
         work,
     )?
     .text;
-    let source = super::formulas::xlsx_variables(&source, work)?;
+    let source = super::formulas::xlsx_variables(false, &source, work)?;
     Some(source.into_owned())
 }
 

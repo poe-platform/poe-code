@@ -190,10 +190,11 @@ impl Calculation<'_> {
 // SpreadsheetML distinguishes bound parameters from workbook names. Adapted
 // from IronCalc expressions/parser/stringify.rs without cloning the AST.
 pub(in crate::commands::spreadsheet) fn xlsx_variables<'a>(
+    named_expression: bool,
     source: &'a str,
     work: &mut usize,
 ) -> Option<std::borrow::Cow<'a, str>> {
-    let flattened = super::xlsx_formulas::sheets_arrays(source, work)?;
+    let flattened = super::xlsx_formulas::sheets_arrays(source, work, named_expression)?;
     let translated = matches!(&flattened, std::borrow::Cow::Owned(_));
     let source = flattened.as_ref();
     let (locals, intersections) = lexical_tokens(source, work)?;

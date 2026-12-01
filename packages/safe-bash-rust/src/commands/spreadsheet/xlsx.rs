@@ -714,7 +714,7 @@ pub(in crate::commands) fn write_cells(
             std::borrow::Cow::Borrowed(expression)
         };
         let expression = if spills.is_some() {
-            super::formulas::xlsx_variables(&expression, &mut work)?
+            super::formulas::xlsx_variables(true, &expression, &mut work)?
         } else {
             std::borrow::Cow::Borrowed(expression.as_ref())
         };
@@ -965,7 +965,7 @@ pub(in crate::commands) fn write_cells(
                                 std::borrow::Cow::Borrowed(f.as_str())
                             };
                             let formula = if spills.is_some() {
-                                super::formulas::xlsx_variables(&formula, &mut work)?
+                                super::formulas::xlsx_variables(false, &formula, &mut work)?
                             } else {
                                 std::borrow::Cow::Borrowed(formula.as_ref())
                             };

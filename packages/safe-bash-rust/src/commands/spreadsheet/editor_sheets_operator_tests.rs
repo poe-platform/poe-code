@@ -34,6 +34,11 @@ fn sheets_operators_scalar_examples_and_typed_comparisons() {
         ("=LT(7,\"8\")", "TRUE"),
         ("=UPLUS(\"text\")", "text"),
         ("=UMINUS(TRUE)", "-1"),
+        ("=UPLUS(Z100)", "0"),
+        ("=ADD(DATE(1900,1,1),1)", "2"),
+        ("=UMINUS(42%)", "-0.42"),
+        ("=UPLUS(42%)", "0.42"),
+        ("=ADD(42%,1)", "1.42"),
         ("=ADD(#N/A,#REF!)", "#N/A"),
         ("=ADD(#N/A,A:XFD)", "#N/A"),
         ("=ISBETWEEN(#REF!,A:XFD,2)", "#REF!"),
@@ -43,6 +48,12 @@ fn sheets_operators_scalar_examples_and_typed_comparisons() {
         let mut book = Spreadsheet::new();
         book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
         assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
+        let reopened = standard_excel(&book);
+        assert_eq!(
+            reopened.display(0, 0, 0, LIMIT).unwrap(),
+            expected,
+            "reopened {formula}"
+        );
     }
 }
 
@@ -77,6 +88,12 @@ fn sheets_operators_isbetween_univer_cases_and_documented_endpoints() {
         let formula = format!("=ISBETWEEN({arguments})");
         book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
         assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
+        let reopened = standard_excel(&book);
+        assert_eq!(
+            reopened.display(0, 0, 0, LIMIT).unwrap(),
+            expected,
+            "reopened {formula}"
+        );
     }
 }
 
@@ -115,6 +132,12 @@ fn sheets_operators_arrayformula_broadcasts_and_keeps_cell_errors() {
     ] {
         assert_eq!(book.display(0, r, c, LIMIT).unwrap(), want, "{r},{c}");
     }
+    assert_eq!(
+        Spreadsheet::from_json(&book.to_json(), LIMIT)
+            .unwrap()
+            .input(0, 0, 3),
+        "=ARRAYFORMULA(ADD(A1:A3,{10,20}))"
+    );
     for mut restored in [
         Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
         Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
@@ -123,7 +146,6 @@ fn sheets_operators_arrayformula_broadcasts_and_keeps_cell_errors() {
         assert_eq!(restored.display(0, 1, 9, LIMIT).unwrap(), "FALSE");
         restored.edit(&[(0, 2, 0, "8")], LIMIT).unwrap();
         assert_eq!(restored.display(0, 2, 4, LIMIT).unwrap(), "28");
-        assert_eq!(restored.input(0, 0, 3), "=ARRAYFORMULA(ADD(A1:A3,{10,20}))");
     }
 }
 
@@ -243,4 +265,268 @@ fn sheets_operators_validate_argument_counts_and_preserve_errors() {
             );
         }
     }
+}
+
+// Reopen the public SpreadsheetML formulas rather than this editor's private
+// copy of the original Sheets expression.
+fn standard_excel(book: &Spreadsheet) -> Spreadsheet {
+    let json = book.to_json();
+    let bytes = book.export_xlsx(LIMIT).unwrap();
+    assert_eq!(book.to_json(), json);
+    let mut archive = crate::commands::structured::read_office_archive(&bytes);
+    let sheet = std::str::from_utf8(&archive["xl/worksheets/sheet1.xml"]).unwrap();
+    let parsed = crate::commands::structured::xml::parse(sheet, None, None).unwrap();
+    for node in super::xml_elements(&parsed.nodes, "f") {
+        let formula = super::xml_text(node);
+        for name in [
+            "ADD",
+            "MINUS",
+            "DIVIDE",
+            "MULTIPLY",
+            "POW",
+            "EQ",
+            "NE",
+            "GT",
+            "GTE",
+            "LT",
+            "LTE",
+            "UMINUS",
+            "UPLUS",
+            "UNARY_PERCENT",
+            "ISBETWEEN",
+            "ARRAYFORMULA",
+        ] {
+            assert!(!formula.contains(&format!("{name}(")), "{formula}");
+        }
+    }
+    for bytes in archive.values_mut() {
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            *bytes = text
+                .replace("ssc:openformula=", "ssc:ignored=")
+                .into_bytes();
+        }
+    }
+    let entries: Vec<_> = archive
+        .iter()
+        .map(|(n, b)| (n.as_str(), b.as_slice()))
+        .collect();
+    Spreadsheet::import_xlsx(&office_package_rust::write_zip_stored(&entries), LIMIT).unwrap()
+}
+
+#[test]
+fn sheets_operator_excel_translation_preserves_arrays_types_scope_and_errors() {
+    for expression in [
+        "ARRAYFORMULA(ADD(A1:A3,{10,20}))",
+        "ARRAYFORMULA(ISBETWEEN({1,2,3;4,5,6},2,5))",
+        "ARRAYFORMULA(DIVIDE({1,#N/A;3,4},{0,2}))",
+        "ARRAYFORMULA(EQ({1;2;3},{1;2}))",
+        "ARRAYFORMULA(UPLUS({\"x\",TRUE}))",
+        "ARRAYFORMULA(UMINUS({1,TRUE;\"$2\",#N/A}))",
+        "ARRAYFORMULA(UNARY_PERCENT({1,\"5%\";TRUE,#REF!}))",
+        "ARRAYFORMULA(ADD(ARRAYFORMULA(MULTIPLY({1;2},3)),{4;5}))",
+        "ARRAYFORMULA(IFERROR(DIVIDE({1;2},{0;2}),99))",
+        "ARRAYFORMULA(ISBETWEEN({1;3;5},1,5,{FALSE;TRUE;TRUE},FALSE))",
+        "ARRAYFORMULA(ISBETWEEN({1;3;5},{1,#N/A},{5,0},{FALSE,\"text\"},TRUE))",
+        "ADD(ARRAYFORMULA({1;2}),3)",
+        "ADD(A:XFD,1)",
+        "ADD(#N/A,A:XFD)",
+        "ADD(A:XFD,#N/A)",
+        "ADD({1;2},#REF!)",
+        "ADD(#N/A,{1;2})",
+        "ADD(\"bad\",#REF!)",
+        "ADD(,)",
+        "ISBETWEEN(,0,1)",
+        "ISBETWEEN(1,1,1,)",
+        "ISBETWEEN(1,1,1,,)",
+        "LET(_op_a,17,ADD(_op_a,3))",
+        "ARRAYFORMULA(LET(_op_a,{1;2},ADD(_op_a,3)))",
+        "TYPE(ARRAYFORMULA(ADD({1},{2})))",
+        "TYPE(UPLUS({TRUE}))",
+        "TYPE(ARRAYFORMULA(UPLUS({TRUE})))",
+        "TYPE(ARRAYFORMULA(ADD({#N/A},{2})))",
+        "ARRAY_CONSTRAIN(ARRAYFORMULA(ADD({1;2},3)),1,1)",
+        "ARRAYFORMULA(ADD(ARRAY_CONSTRAIN(A1:A3,2,1),3))",
+        "FLATTEN(ARRAYFORMULA(ADD({1;2},3)),#REF!)",
+        "ARRAYFORMULA(ADD(FLATTEN({1;2},3),{10,20}))",
+    ] {
+        let formula = format!("={expression}");
+        let mut book = Spreadsheet::new();
+        book.edit(
+            &[
+                (0, 0, 0, "1"),
+                (0, 1, 0, "2"),
+                (0, 2, 0, "3"),
+                (0, 0, 4, &formula),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        let mut reopened = standard_excel(&book);
+        for r in 0..5 {
+            for c in 4..8 {
+                assert_eq!(
+                    reopened.display(0, r, c, LIMIT).unwrap(),
+                    book.display(0, r, c, LIMIT).unwrap(),
+                    "{expression}: {r},{c}"
+                );
+            }
+        }
+        reopened.edit(&[(0, 0, 0, "9")], LIMIT).unwrap();
+        book.edit(&[(0, 0, 0, "9")], LIMIT).unwrap();
+        assert_eq!(
+            reopened.display(0, 0, 4, LIMIT).unwrap(),
+            book.display(0, 0, 4, LIMIT).unwrap(),
+            "edited {expression}"
+        );
+    }
+}
+
+#[test]
+fn sheets_operator_export_retains_literals_shadowing_and_dynamic_lambda_calls() {
+    use super::formulas::xlsx_variables;
+    for source in [
+        "\"ADD(1,2)\"",
+        "ADD()",
+        "ADD(1)",
+        "ADD(1,2,3)",
+        "UPLUS()",
+        "UNARY_PERCENT(,)",
+        "ISBETWEEN(1,2)",
+        "ARRAYFORMULA()",
+        "ADD(1,2) trailing",
+        "ADD(1,",
+        "_xlfn.ADD(1,2)",
+        "LET(ADD,LAMBDA(x,y,x-y),ADD(7,3))",
+        "LET(fn,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(fn({1;2})))",
+        "LET(fn,ARRAYFORMULA(LAMBDA(x,ADD(x,1))),fn({1;2}))",
+    ] {
+        // Lexical parameter prefixes may be added by xlsx_variables; check the
+        // Sheets translation itself for byte-preserving fallback.
+        let result = xlsx_variables(false, source, &mut { LIMIT }).unwrap();
+        assert!(!result.contains("_op_a"), "{result}");
+        let normalized = result.replace("_xlpm.", "");
+        assert_eq!(normalized, source, "{source}");
+    }
+    assert!(xlsx_variables(false, "ADD(1,2)", &mut 1).is_none());
+    let formula = format!("=SUM({})", vec!["ADD(1,2)"; 40].join(","));
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+    let json = book.to_json();
+    assert!(book.export_xlsx(LIMIT).is_err());
+    assert_eq!(book.to_json(), json);
+}
+
+#[test]
+fn sheets_operator_export_keeps_array_context_across_workbook_names() {
+    let mut book = Spreadsheet::new();
+    for (name, expression) in [
+        ("Shifted", "ADD(Sheet1!$A$1:$A$2,1)"),
+        ("Shift", "LAMBDA(x,ADD(x,1))"),
+    ] {
+        book.options.names.push(super::model::NamedExpression {
+            name: name.into(),
+            expression: expression.into(),
+            sheet: None,
+            openformula: None,
+            position: (0, 0, 0),
+            compiled: None,
+        });
+    }
+    book.edit(
+        &[
+            (0, 0, 0, "1"),
+            (0, 1, 0, "2"),
+            (0, 0, 3, "=ARRAYFORMULA(Shifted)"),
+            (0, 0, 5, "=ARRAYFORMULA(Shift(A1:A2))"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    let imported = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    for c in [3, 5] {
+        for r in 0..2 {
+            assert_eq!(book.display(0, r, c, LIMIT).unwrap(), (r + 2).to_string());
+            assert_eq!(
+                imported.display(0, r, c, LIMIT).unwrap(),
+                book.display(0, r, c, LIMIT).unwrap(),
+                "{r},{c}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sheets_operator_excel_translation_reaches_tables_conditions_and_validation() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[(0, 0, 0, "Units"), (0, 0, 1, "Total"), (0, 1, 0, "2")],
+        LIMIT,
+    )
+    .unwrap();
+    book.add_table(0, "Orders", [0, 0, 1, 1], LIMIT).unwrap();
+    book.set_calculated_column(0, 1, "ADD([@Units],2)", false, LIMIT)
+        .unwrap();
+    book.set_conditional_formats(
+        vec![super::ConditionalFormat {
+            sheet: 0,
+            ranges: vec![[1, 0, 1, 1]],
+            priority: 1,
+            stop_if_true: false,
+            rule: super::ConditionalRule::Formula("ISBETWEEN(A2,2,4)".into()),
+            style: Default::default(),
+            format: None,
+        }],
+        LIMIT,
+    )
+    .unwrap();
+    book.sheets[0]
+        .validations
+        .push(super::validation::DataValidation {
+            ranges: vec![[0, 6, 0, 6]],
+            kind: "whole".into(),
+            operator: "between".into(),
+            allow_blank: true,
+            show_error: true,
+            show_input: false,
+            show_dropdown: false,
+            error_style: "stop".into(),
+            ime_mode: "noControl".into(),
+            error_title: None,
+            error: None,
+            prompt_title: None,
+            prompt: None,
+            formula: Some("MINUS(3,1)".into()),
+            formula2: Some("ADD(8,2)".into()),
+        });
+    let bytes = book.export_xlsx(LIMIT).unwrap();
+    let archive = crate::commands::structured::read_office_archive(&bytes);
+    for (path, tags) in [
+        (
+            "xl/worksheets/sheet1.xml",
+            vec!["formula", "formula1", "formula2"],
+        ),
+        ("xl/tables/table1.xml", vec!["calculatedColumnFormula"]),
+    ] {
+        let parsed = crate::commands::structured::xml::parse(
+            std::str::from_utf8(&archive[path]).unwrap(),
+            None,
+            None,
+        )
+        .unwrap();
+        for tag in tags {
+            let nodes = super::xml_elements(&parsed.nodes, tag);
+            assert!(!nodes.is_empty());
+            for node in nodes {
+                let formula = super::xml_text(node);
+                assert!(formula.contains("_xlfn.LAMBDA("), "{formula}");
+                for name in ["ADD(", "MINUS(", "ISBETWEEN("] {
+                    assert!(!formula.contains(name), "{formula}");
+                }
+            }
+        }
+    }
+    let mut reopened = standard_excel(&book);
+    assert_eq!(reopened.display(0, 1, 1, LIMIT).unwrap(), "4");
+    reopened.edit(&[(0, 1, 0, "7")], LIMIT).unwrap();
+    assert_eq!(reopened.display(0, 1, 1, LIMIT).unwrap(), "9");
 }

@@ -298,7 +298,7 @@ pub(super) fn write<S: AsRef<str>>(
             } else {
                 formula.into_owned()
             };
-            let formula = super::super::formulas::xlsx_variables(&formula, &mut remaining)?;
+            let formula = super::super::formulas::xlsx_variables(false, &formula, &mut remaining)?;
             let array = if column.array { r#" array="1""# } else { "" };
             write!(
                 output,

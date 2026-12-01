@@ -292,6 +292,9 @@ where
         if sheet.is_none() && matches!(name.to_ascii_uppercase().as_str(), "TRUE" | "FALSE") {
             return Expr::Value(Value::Bool(name.eq_ignore_ascii_case("TRUE")));
         }
+        // A workbook name may contain a Sheets operator or callable whose
+        // ARRAYFORMULA context is supplied here rather than at its declaration.
+        if let Some(state) = &mut self.flatten_edits { state.preserve |= state.array; }
         let scope = match sheet {
             None => self.scope.or_else(|| self.xlsx.then_some(self.position.0)),
             Some("[0]") => None,

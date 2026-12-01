@@ -482,7 +482,7 @@ struct Parser<'a, S> {
     lambda_depth: usize,
     pivot_fields: Option<&'a pivot_fields::Bindings<'a>>,
     local_tokens: Option<Vec<(usize, usize)>>,
-    flatten_edits: Option<Vec<(usize, usize, &'static str)>>,
+    flatten_edits: Option<xlsx_formulas::Edits>,
     name_tokens: Option<Vec<(usize, usize, Option<usize>)>>,
     export_names: Option<Vec<usize>>,
     position: (usize, i64, i64),
@@ -1121,6 +1121,12 @@ where
             "ORG.OPENOFFICE.ERRORTYPE" if self.odf => "ERRORTYPE",
             _ => &name,
         };
+        let previous_array = self.flatten_edits.as_mut().map(|edits| {
+            let previous = edits.array;
+            edits.array |= name == "ARRAYFORMULA";
+            edits.preserve |= edits.array && super::function_names::name(name, false).is_none();
+            previous
+        });
         let node = if name == "LAMBDA" {
             self.lambda_expression(depth)?
         } else {
@@ -1148,7 +1154,7 @@ where
                 }
                 _ => None,
             };
-            let mut omitted_constrain_args = Vec::new();
+            let mut omitted_args = Vec::new();
             let mut args = if name == "LET" {
                 self.let_arguments(depth)?
             } else {
@@ -1201,7 +1207,7 @@ where
                         }
                         self.space();
                         if name == "FLATTEN"
-                            && let Some(edits) = &mut self.flatten_edits
+                            && let Some(edits) = self.flatten_edits.as_mut().map(|state| &mut state.changes)
                         {
                             self.nodes = self.nodes.checked_sub(2).or_else(|| {
                                 self.limited = true;
@@ -1210,15 +1216,15 @@ where
                             edits.push((
                                 self.source.len(),
                                 0,
-                                "_xlfn.LET(_xlpm._flatten_value,",
+                                "_xlfn.LET(_xlpm._flatten_value,".into(),
                             ));
                         }
                         args.push(
                             if self.source.starts_with(')')
                                 || self.source.starts_with(if self.odf { ';' } else { ',' })
                             {
-                                if name == "ARRAY_CONSTRAIN" && self.flatten_edits.is_some() {
-                                    omitted_constrain_args.push(self.source.len());
+                                if self.flatten_edits.is_some() {
+                                    omitted_args.push(self.source.len());
                                 }
                                 self.nodes = self.nodes.checked_sub(1).or_else(|| {
                                     self.limited = true;
@@ -1230,12 +1236,12 @@ where
                             },
                         );
                         if name == "FLATTEN"
-                            && let Some(edits) = &mut self.flatten_edits
+                            && let Some(edits) = self.flatten_edits.as_mut().map(|state| &mut state.changes)
                         {
                             edits.push((
                                 self.source.len(),
                                 0,
-                                ",_xlfn.TOCOL(IF({TRUE},_xlpm._flatten_value),0,FALSE))",
+                                ",_xlfn.TOCOL(IF({TRUE},_xlpm._flatten_value),0,FALSE))".into(),
                             ));
                         }
                         if self.take(")") {
@@ -1283,30 +1289,49 @@ where
             }
             if name == "FLATTEN"
                 && !args.is_empty()
-                && let Some(edits) = &mut self.flatten_edits
+                && let Some(edits) = self.flatten_edits.as_mut().map(|state| &mut state.changes)
             {
                 self.nodes = self.nodes.checked_sub(1).or_else(|| {
                     self.limited = true;
                     None
                 })?;
-                edits.push((token_start, token_start - arguments_start, "_xlfn.VSTACK("));
+                edits.push((token_start, token_start - arguments_start, "_xlfn.VSTACK(".into()));
             }
             if name == "ARRAY_CONSTRAIN"
                 && args.len() == 3
-                && let Some(edits) = &mut self.flatten_edits
+                && let Some(edits) = self.flatten_edits.as_mut().map(|state| &mut state.changes)
             {
-                self.nodes = self.nodes.checked_sub(1 + omitted_constrain_args.len()).or_else(|| {
+                self.nodes = self.nodes.checked_sub(1 + omitted_args.len()).or_else(|| {
                     self.limited = true;
                     None
                 })?;
                 edits.push((
                     token_start,
                     token_start - arguments_start,
-                    xlsx_formulas::CONSTRAIN,
+                    xlsx_formulas::CONSTRAIN.into(),
                 ));
                 // A missing ordinary argument is zero, not an omitted LAMBDA
                 // parameter (which TYPE/ISOMITTED would observe differently).
-                edits.extend(omitted_constrain_args.into_iter().map(|start| (start, 0, "0")));
+                edits.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
+            }
+            if let Some(state) = &mut self.flatten_edits {
+                if name == "ARRAYFORMULA" && args.len() == 1 {
+                    state.preserve |= state.named_expression;
+                    state.changes.push((token_start, token_start - arguments_start, "(".into()));
+                    state.changes.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
+                } else if let Some(prefix) = xlsx_formulas::operator(name, args.len(), state.array) {
+                    // A lambda body inherits ARRAYFORMULA at invocation, not
+                    // declaration. Keep such formulas intact until export can
+                    // carry that dynamic context through the callable boundary.
+                    state.preserve |= self.lambda_depth > 0 || state.named_expression;
+                    self.nodes = self.nodes.checked_sub(prefix.len().div_ceil(std::mem::size_of::<Expr>()) + omitted_args.len()).or_else(|| {
+                        self.limited = true;
+                        None
+                    })?;
+                    state.changes.push((token_start, token_start - arguments_start, prefix.into()));
+                    state.changes.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
+                }
+                state.array = previous_array.unwrap_or(false);
             }
             Expr::Call(name.into(), args)
         };
@@ -1390,6 +1415,7 @@ where
             {
                 self.source = &self.source[1..];
                 let args = self.lambda_call_arguments(depth)?;
+                if let Some(state) = &mut self.flatten_edits { state.preserve |= state.array; }
                 left = Expr::Invoke(Box::new(left), args);
                 continue;
             }

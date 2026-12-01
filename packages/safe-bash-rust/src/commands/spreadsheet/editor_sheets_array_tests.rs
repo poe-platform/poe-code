@@ -138,7 +138,7 @@ fn sheets_flatten_export_respects_scopes_literals_and_invalid_input() {
         "FLATTEN(1) trailing",
         "FLATTEN(1,)",
     ] {
-        let output = xlsx_variables(source, &mut { LIMIT }).unwrap();
+        let output = xlsx_variables(false, source, &mut { LIMIT }).unwrap();
         if source == "FLATTEN(1,)" {
             assert!(output.contains("_xlfn.VSTACK("));
         } else {
@@ -171,7 +171,7 @@ fn sheets_flatten_export_respects_scopes_literals_and_invalid_input() {
             assert!(xml.contains("_xlpm.FLATTEN(2)"), "{xml}");
         }
     }
-    assert!(xlsx_variables("FLATTEN(1,2)", &mut 1).is_none());
+    assert!(xlsx_variables(false, "FLATTEN(1,2)", &mut 1).is_none());
 }
 
 #[test]
@@ -861,7 +861,7 @@ fn sheets_constrain_export_respects_scopes_and_rejects_excessive_expansion() {
         "ARRAY_CONSTRAIN(1,2,3) trailing",
         "ARRAY_CONSTRAIN(1,2",
     ] {
-        assert_eq!(xlsx_variables(source, &mut { LIMIT }).unwrap(), source);
+        assert_eq!(xlsx_variables(false, source, &mut { LIMIT }).unwrap(), source);
     }
     for formula in [
         "=LET(ARRAY_CONSTRAIN,LAMBDA(x,y,z,x+y+z),ARRAY_CONSTRAIN(2,3,4))",
@@ -884,7 +884,7 @@ fn sheets_constrain_export_respects_scopes_and_rejects_excessive_expansion() {
             }
         }
     }
-    assert!(xlsx_variables("ARRAY_CONSTRAIN(1,2,3)", &mut 1).is_none());
+    assert!(xlsx_variables(false, "ARRAY_CONSTRAIN(1,2,3)", &mut 1).is_none());
     let formula = format!("=SUM({})", vec!["ARRAY_CONSTRAIN(1,1,1)"; 20].join(","));
     let mut book = Spreadsheet::new();
     book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();

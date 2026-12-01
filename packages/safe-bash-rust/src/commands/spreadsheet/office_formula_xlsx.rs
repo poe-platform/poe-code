@@ -1,11 +1,35 @@
 use super::{Expr, Parser};
 use std::borrow::Cow;
 
-// Excel has no FLATTEN or ARRAY_CONSTRAIN. Flatten arguments before stacking so unequal
-// widths do not introduce padding. LET evaluates arguments in the original
-// array context; IF keeps scalar errors inside a one-cell matrix.
-pub(super) fn sheets_arrays<'a>(source: &'a str, work: &mut usize) -> Option<Cow<'a, str>> {
-    if !["FLATTEN", "ARRAY_CONSTRAIN"].iter().any(|name| {
+// Lower Sheets-only array and operator functions through the shared parser.
+// Keep source spans so literals, scoped names and unrelated formulas stay intact.
+pub(super) fn sheets_arrays<'a>(
+    source: &'a str,
+    work: &mut usize,
+    named_expression: bool,
+) -> Option<Cow<'a, str>> {
+    if ![
+        "FLATTEN",
+        "ARRAY_CONSTRAIN",
+        "ARRAYFORMULA",
+        "ADD",
+        "MINUS",
+        "DIVIDE",
+        "MULTIPLY",
+        "POW",
+        "EQ",
+        "NE",
+        "GT",
+        "GTE",
+        "LT",
+        "LTE",
+        "UMINUS",
+        "UPLUS",
+        "UNARY_PERCENT",
+        "ISBETWEEN",
+    ]
+    .iter()
+    .any(|name| {
         source
             .as_bytes()
             .windows(name.len())
@@ -35,7 +59,10 @@ pub(super) fn sheets_arrays<'a>(source: &'a str, work: &mut usize) -> Option<Cow
         lambda_depth: 0,
         pivot_fields: None,
         local_tokens: Some(Vec::new()),
-        flatten_edits: Some(Vec::new()),
+        flatten_edits: Some(Edits {
+            named_expression,
+            ..Edits::default()
+        }),
         name_tokens: None,
         export_names: None,
         position: (0, 0, 0),
@@ -56,7 +83,11 @@ pub(super) fn sheets_arrays<'a>(source: &'a str, work: &mut usize) -> Option<Cow
     if !parsed || parser.error.is_some() || !parser.source.is_empty() || parser.raw_tail {
         return Some(Cow::Borrowed(source));
     }
-    let mut edits = parser.flatten_edits?;
+    let state = parser.flatten_edits?;
+    if state.preserve {
+        return Some(Cow::Borrowed(source));
+    }
+    let mut edits = state.changes;
     if edits.is_empty() {
         return Some(Cow::Borrowed(source));
     }
@@ -67,15 +98,15 @@ pub(super) fn sheets_arrays<'a>(source: &'a str, work: &mut usize) -> Option<Cow
     edits.sort_by_key(|&(start, length, _)| (start, length));
     let size = edits
         .iter()
-        .try_fold(source.len(), |size, &(_, length, text)| {
-            size.checked_sub(length)?.checked_add(text.len())
+        .try_fold(source.len(), |size, (_, length, text)| {
+            size.checked_sub(*length)?.checked_add(text.len())
         })?;
     *work = work.checked_sub(size)?;
     let mut output = String::with_capacity(size);
     let mut copied = 0;
     for (start, length, text) in edits {
         output.push_str(&source[copied..start]);
-        output.push_str(text);
+        output.push_str(&text);
         copied = start + length;
     }
     output.push_str(&source[copied..]);
@@ -100,3 +131,102 @@ pub(super) const CONSTRAIN: &str = concat!(
     "INDEX(_xlpm._ac_data,1,1),_xlfn.TAKE(_xlpm._ac_data,MIN(_xlpm._ac_r,ROWS(_xlpm._ac_data)),",
     "MIN(_xlpm._ac_c,COLUMNS(_xlpm._ac_data)))))))))))))))(",
 );
+
+#[derive(Default)]
+pub(super) struct Edits {
+    pub(super) changes: Vec<(usize, usize, Cow<'static, str>)>,
+    pub(super) array: bool,
+    pub(super) preserve: bool,
+    pub(super) named_expression: bool,
+}
+
+// Sheets operator functions are scalar unless ARRAYFORMULA is active. Keep
+// arguments outside the generated scope, then validate shapes and errors in
+// argument order. The public Excel expression uses the same typed operators.
+pub(super) fn operator(name: &str, count: usize, array: bool) -> Option<String> {
+    let (op, arity) = match name {
+        "ADD" => ("+", 2),
+        "MINUS" => ("-", 2),
+        "DIVIDE" => ("/", 2),
+        "MULTIPLY" => ("*", 2),
+        "POW" => ("^", 2),
+        "EQ" => ("=", 2),
+        "NE" => ("<>", 2),
+        "GT" => (">", 2),
+        "GTE" => (">=", 2),
+        "LT" => ("<", 2),
+        "LTE" => ("<=", 2),
+        "UMINUS" => ("-", 1),
+        "UPLUS" => ("+", 1),
+        "UNARY_PERCENT" => ("%", 1),
+        "ISBETWEEN" if (3..=5).contains(&count) => ("", count),
+        _ => return None,
+    };
+    if count != arity {
+        return None;
+    }
+    let parameters = [
+        "_xlpm._op_a",
+        "_xlpm._op_b",
+        "_xlpm._op_c",
+        "_xlpm._op_d",
+        "_xlpm._op_e",
+    ];
+    let values: Vec<_> = parameters[..count]
+        .iter()
+        .map(|p| {
+            if array {
+                (*p).to_owned()
+            } else {
+                format!("INDEX({p},1,1)")
+            }
+        })
+        .collect();
+    let mut formula = format!("_xlfn.LAMBDA({},", parameters[..count].join(","));
+    if array {
+        formula.push_str("_xlfn.LET(_xlpm._op_result,");
+    }
+    for (p, v) in parameters.iter().zip(&values) {
+        if !array {
+            formula.push_str(&format!(
+                "IF(IFERROR(ROWS({p})*COLUMNS({p})<>1,FALSE),#VALUE!,"
+            ));
+        }
+        formula.push_str(&format!("IF(ISERROR({v}),{v},"));
+    }
+    let a = &values[0];
+    let numeric = matches!(
+        name,
+        "ADD" | "MINUS" | "DIVIDE" | "MULTIPLY" | "POW" | "UMINUS" | "UNARY_PERCENT"
+    );
+    // Functional operators do not inherit an operand's display format.
+    if numeric {
+        formula.push_str("N(");
+    }
+    if name == "ISBETWEEN" {
+        let b = &values[1];
+        let c = &values[2];
+        let d = values.get(3).map_or("TRUE", String::as_str);
+        let e = values.get(4).map_or("TRUE", String::as_str);
+        formula.push_str(&format!("IF(ISTEXT({d})+ISTEXT({e}),#VALUE!,IF({b}>{c},#NUM!,IF({d},{a}>={b},{a}>{b})*IF({e},{a}<={c},{a}<{c})=1))"));
+    } else if count == 2 {
+        formula.push_str(&format!("({a}){op}({})", values[1]));
+    } else if op == "%" {
+        formula.push_str(&format!("({a})/100"));
+    } else if name == "UPLUS" {
+        formula.push_str(&format!(
+            "IF(ISLOGICAL({a}),{a},IF(ISTEXT({a}),{a},N({a})))"
+        ));
+    } else {
+        formula.push_str(&format!("{op}({a})"));
+    }
+    if numeric {
+        formula.push(')');
+    }
+    formula.push_str(&")".repeat(count * if array { 1 } else { 2 }));
+    if array {
+        formula.push_str(",IF(IFERROR(ROWS(_xlpm._op_result)*COLUMNS(_xlpm._op_result)=1,FALSE),INDEX(_xlpm._op_result,1,1),_xlpm._op_result))");
+    }
+    formula.push_str(")(");
+    Some(formula)
+}

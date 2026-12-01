@@ -421,6 +421,9 @@ function typedValue(node: XmlElement, legacy: boolean, dateSystem: "1900" | "190
       if (value !== undefined) return { kind: "number", value, format: "hh:mm:ss" };
     }
   }
+  // Display text is not a cache for a formula with a non-string result type.
+  const type = attr(node, "value-type", ns);
+  if (attr(node, "formula") && type !== undefined && type !== "string") return undefined;
   const p = paragraphs(node, charge);
   return p !== undefined && (legacy || attr(node, "value-type", office) !== undefined) ? { kind: "string", value: p } : undefined;
 }

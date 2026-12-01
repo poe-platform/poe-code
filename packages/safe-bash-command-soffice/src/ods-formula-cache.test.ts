@@ -124,3 +124,29 @@ for (const route of ["bytes", "file"]) for (const variant of ["original", "edite
     }
   });
 }
+
+for (const route of ["bytes", "file"]) for (const paragraph of ["", "<text:p/>"]) {
+  it(`calculates uncached numeric formulas and preserves empty string caches (${route}, paragraph: ${!!paragraph})`, async () => {
+    const source = createStoredZipArchive({ "content.xml": new TextEncoder().encode(`<office:document-content
+      xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+      xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="Data"><table:table-row>
+      <table:table-cell table:formula="of:=ROWS([.A1:.A3])" office:value-type="float">${paragraph}</table:table-cell>
+      <table:table-cell table:formula="of:=IF(1;&quot;&quot;;&quot;wrong&quot;)" office:value-type="string"><text:p/></table:table-cell>
+      <table:table-cell table:formula="of:=IF(1;&quot;&quot;;&quot;wrong&quot;)" office:value-type="string" office:string-value=""/>
+      <table:table-cell office:value-type="string"><text:p>end</text:p></table:table-cell>
+      </table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`) });
+    const files = new Map([["/empty.ods", source]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/empty.ods", source);
+    for (const target of ["csv", "pdf"]) {
+      const args = ["--convert-to", target, "/empty.ods"];
+      const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
+        filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+      });
+      assert.equal(result.exitCode, 0);
+      if ("stderr" in result) assert.equal(result.stderr, "");
+      const output = route === "bytes" ? files.get(`/empty.${target}`)! : await filesystem.readFile(`/empty.${target}`);
+      if (target === "csv") assert.deepEqual(parseSimpleSeparatedRows(new TextDecoder().decode(output), ","), [["3", "", "", "end"]]);
+      else assert.deepEqual(PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join(""), "3end");
+    }
+  });
+}

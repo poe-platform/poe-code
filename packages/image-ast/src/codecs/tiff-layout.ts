@@ -1,3 +1,4 @@
+import {tiffSubfileTypes} from "./tiff-properties.js";
 import type {OutputEncodeOptions, RgbaImage} from "../ast.js";
 import {tiffPredictor} from "./tiff-compression.js";
 export function tiffChannels(img: Pick<RgbaImage,"space"|"hasAlpha">): 1 | 2 | 3 | 4 | 5 {
@@ -53,7 +54,8 @@ export function createTiffLayout(
   const icc = img.icc?.length ? img.icc : undefined;
   if (icc && icc.length > 16 * 1024 * 1024) throw new RangeError("TIFF ICC profile exceeds 16 MiB");
   const iccSize = icc && icc.length > offsetBytes ? Math.ceil(icc.length / alignment) * alignment : 0;
-  const numEntries = (icc ? 1 : 0) + (predictor ? 1 : 0) + (options?.tiffFillOrder === "lsb" ? 1 : 0) + (extras ? 16 : 15) - (hasResolution ? 0 : 3) + (positions ? 2 : 0) + (comment ? 1 : 0) + (jpeg ? 1 : 0) + (tile ? 1 : 0) + (!group4 && (options?.tiffFloatDepth || options?.tiffIntegerDepth || options?.tiffSigned) ? 1 : 0);
+  const subfileType = Object.entries(tiffSubfileTypes).find(([, name]) => name === img.properties?.["tiff:subfiletype"])?.[0];
+  const numEntries = (subfileType ? 1 : 0) + (icc ? 1 : 0) + (predictor ? 1 : 0) + (options?.tiffFillOrder === "lsb" ? 1 : 0) + (extras ? 16 : 15) - (hasResolution ? 0 : 3) + (positions ? 2 : 0) + (comment ? 1 : 0) + (jpeg ? 1 : 0) + (tile ? 1 : 0) + (!group4 && (options?.tiffFloatDepth || options?.tiffIntegerDepth || options?.tiffSigned) ? 1 : 0);
   const tableSize = Math.ceil((countBytes + numEntries * entryBytes + offsetBytes) / alignment) * alignment;
   const directorySize = tableSize + bpsSize + extrasSize + 16 + commentSize + stripArraySize + positionSize + iccSize;
   const pixelOffset = offset === 0 ? (big ? 16 : 8) : offset + directorySize;
@@ -82,6 +84,7 @@ export function createTiffLayout(
     view.setUint16(0, numEntries, littleEndian);
   }
   const entries: [number, number, number, number][] = [];
+  if (subfileType) entries.push([254, 4, 1, Number(subfileType)]); // NewSubfileType
   entries.push([256, 4, 1, width]); // ImageWidth
   entries.push([257, 4, 1, height]); // ImageLength
   entries.push([258, 3, channels, channels === 1 ? bits : channels === 2 ? bits * 0x10001 : bpsOffset]); // BitsPerSample

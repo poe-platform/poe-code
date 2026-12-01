@@ -14,3 +14,7 @@ export const tiffPhotometricNames: Readonly<Record<number, string>> = {
   4: "mask", 5: "separated", 6: "YCbCr", 8: "CIELAB", 9: "ICCLAB", 10: "ITULAB",
   32844: "LOGL", 32845: "LOGLUV"
 };
+
+export const tiffSubfileTypes: Readonly<Record<number, string>> = {
+  1: "REDUCEDIMAGE", 2: "PAGE", 4: "MASK"
+};

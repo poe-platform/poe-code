@@ -4,7 +4,7 @@ import {NetpbmAscii} from "./netpbm-ascii.js";
 import { bmpProfileRange } from "./bmp-profile.js";
 import { decodePngImage } from "./png.js";
 import {normalizeTiffIptc} from "./iptc.js";
-import {tiffTextProperties,tiffPhotometricNames} from "./tiff-properties.js";
+import {tiffTextProperties,tiffPhotometricNames,tiffSubfileTypes} from "./tiff-properties.js";
 import {decodeCcittFax} from "@poe-code/pdf-ast";
 import {tiffPageSteps} from "./tiff-pages.js";
 import {encodeTiffIntegerSamples} from "./tiff-integer.js";
@@ -692,6 +692,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     if (property && view.getUint16(p + 2, le) === 2) {
       properties[property] = new TextDecoder().decode(new Uint8Array(vals.slice(0, vals.indexOf(0) < 0 ? vals.length : vals.indexOf(0))));
     }
+    if (tag === 254 && tiffSubfileTypes[first]) properties["tiff:subfiletype"] = tiffSubfileTypes[first]!;
     if (tag === 262) properties["tiff:photometric"] = tiffPhotometricNames[first] ?? "unknown";
     if (tag === 278) properties["tiff:rows-per-strip"] = String(first);
     if (tag === 256) width = first;

@@ -2,7 +2,7 @@ import {tiffSgiLogSteps,tiffLogLuvToRgb} from "./tiff-logluv.js";
 import {tiffExifSteps} from "./tiff-exif.js";
 import {tiffReversedBytes} from "./tiff-compression.js";
 import {normalizeTiffIptc} from "./iptc.js";
-import {tiffTextProperties,tiffPhotometricNames} from "./tiff-properties.js";
+import {tiffTextProperties,tiffPhotometricNames,tiffSubfileTypes} from "./tiff-properties.js";
 import {decodeCcittFaxChunks} from "@poe-code/pdf-ast";
 import {tiffPageSteps} from "./tiff-pages.js";
 import {tiffLabSamples,tiffLabToRgb} from "./tiff-lab.js";
@@ -127,6 +127,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
    const text:number[]=[];for(let j=0;j<available;j++){const value=await values.at(j);if(!value)break;text.push(value);}
    properties[property]=new TextDecoder().decode(new Uint8Array(text));
   }
+  if (tag === 254 && tiffSubfileTypes[first]) properties["tiff:subfiletype"] = tiffSubfileTypes[first]!;
   if(tag===262)properties["tiff:photometric"]=tiffPhotometricNames[first]??"unknown";
   if(tag===278)properties["tiff:rows-per-strip"]=String(first);
   if(tag===256)width=first;else if(tag===257)height=first;

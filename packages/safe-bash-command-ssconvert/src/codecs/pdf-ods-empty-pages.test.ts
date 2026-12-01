@@ -46,12 +46,13 @@ describe.each(["odf", "xlsx"])("%s empty pages", format => {
 
   it.each([
     {value: "", formula: undefined, pages: 2},
+    {value: "", formula: undefined, richText: [{start: 0, end: 0, attributes: {bold: 1}}], pages: 3},
     {value: " ", formula: undefined, pages: 3},
     {value: "", formula: '= ""', pages: 3}
-  ])("distinguishes empty literals from whitespace and formulas: %j", async ({value, formula, pages}) => {
+  ])("distinguishes empty literals from whitespace and formulas: %j", async ({value, formula, richText, pages}) => {
     const book = await workbook(), sheet = book.sheets[0]!;
     const input = {...book, sheets: [{...sheet, cells: [...sheet.cells,
-      {row: 60, column: 0, value: {kind: "string" as const, value}, ...(formula === undefined ? {} : {formula})}]}]};
+      {row: 60, column: 0, value: {kind: "string" as const, value}, ...(richText ? {richText} : {}), ...(formula === undefined ? {} : {formula})}]}]};
     const {pdf, runs} = await pdfText(await writePdf(input, [], context, rendering));
     expect(pdf.getPageCount()).toBe(pages);
     expect(runs.filter(run => run.text.startsWith("Page ")).map(run => run.text))

@@ -126,7 +126,8 @@ export function readXlsxString(node: XmlElement | undefined, context: Capability
       else if (p.localName === "vertAlign" && val === "superscript") attributes.superscript = 1;
       else if (p.localName === "color") { const rgb = color(p, [], true)!; attributes.color = [rgb.slice(0, 2), rgb.slice(2, 4), rgb.slice(4, 6)].join("x"); }
     }
-    if (offset > start && Object.keys(attributes).length) runs.push({ start, end: offset, attributes });
+    // Empty formatted runs remain rich strings in Calc, including for print pagination.
+    if (Object.keys(attributes).length) runs.push({ start, end: offset, attributes });
   }
   return { value, ...(runs.length ? { richText: runs } : {}) };
 }

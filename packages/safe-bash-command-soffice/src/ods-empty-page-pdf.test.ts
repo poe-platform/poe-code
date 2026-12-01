@@ -95,7 +95,10 @@ it("omits empty XLSX pages through both APIs and preserves populated continuatio
     '<c r="AF52" t="n"><v>123</v></c>',
     '<c r="AF52" t="inlineStr"><is><t/></is></c>',
     '<c r="AF52" t="str"><f>""</f><v/></c>',
-    '<c r="AF52" t="inlineStr"><is><t xml:space="preserve"> </t></is></c>'
+    '<c r="AF52" t="inlineStr"><is><t xml:space="preserve"> </t></is></c>',
+    '<c r="AF52" t="inlineStr"><is><r><t/></r></is></c>',
+    '<c r="AF52" t="inlineStr"><is><r><rPr><b/></rPr><t/></r></is></c>',
+    '<c r="AF52" t="str"><v/></c>'
   ]) {
     const entries = readZipArchiveEntries(input);
     if (cell) {
@@ -109,12 +112,33 @@ it("omits empty XLSX pages through both APIs and preserves populated continuatio
   }
   const [original, filled] = outputs;
   assert.equal(original!.pageCount, 5);
-  assert.deepEqual(outputs.map(pdf => pdf.pageCount), [5, 6, 5, 6, 6]);
+  assert.deepEqual(outputs.map(pdf => pdf.pageCount), [5, 6, 5, 6, 6, 5, 6, 5]);
   assert.ok(filled!.getPage(5).extractText().includes("123"));
   for (let page = 0; page < 5; page++) {
     for (const variant of outputs.slice(1)) {
       assert.equal(original!.getPage(page).extractText(), variant.getPage(page).extractText());
       assert.deepEqual(original!.getPage(page).evaluateDisplayList().paths, variant.getPage(page).evaluateDisplayList().paths);
+    }
+  }
+});
+
+it("numbers retained empty rich-text pages in XLSX footers through both APIs", async () => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/merged-autofill.xlsx", import.meta.url)));
+  for (const [properties, pages] of [["", 5], ["<rPr><b/></rPr>", 6]] as const) {
+    const entries = readZipArchiveEntries(input);
+    let xml = new TextDecoder().decode(entries.get("xl/worksheets/sheet1.xml")!);
+    xml = xml.replace('</row></sheetData>', `<c r="AF52" t="inlineStr"><is><r>${properties}<t/></r></is></c></row></sheetData>`);
+    assert.ok(xml.includes("<oddFooter>"));
+    const start = xml.indexOf("<oddFooter>"), end = xml.indexOf("</oddFooter>", start);
+    xml = xml.slice(0, start) + "<oddFooter>&amp;CPage &amp;P of &amp;N" + xml.slice(end);
+    entries.set("xl/worksheets/sheet1.xml", new TextEncoder().encode(xml));
+    const fixture = createStoredZipArchive(Object.fromEntries(entries));
+    const bytes = await convert(fixture, "buffered", "xlsx");
+    assert.deepEqual(await convert(fixture, "command", "xlsx"), bytes);
+    const pdf = PdfDocument.load(bytes);
+    assert.equal(pdf.pageCount, pages);
+    for (let page = 0; page < pages; page++) {
+      assert.ok(pdf.getPage(page).extractText().includes(`Page ${page + 1} of ${pages}`));
     }
   }
 });

@@ -379,6 +379,9 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
     context.signal.throwIfAborted();
     const recordIndex = index;
     const record = (await biffRecord(records, index))!, data = record.data, opcode = record.opcode;
+    // SXView defines a PivotTable; SXStreamID registers its separate cache stream.
+    if (opcode === 0xb0 || opcode === 0xd5) await context.diagnostic?.({ code: "biff-pivot-loss", severity: "warning",
+      message: "Unsupported BIFF pivot definitions and caches cannot be preserved during editable conversion" });
     if (bofOpcodes.has(opcode)) {
       ver = revision(record); const type = data.u16(2);
       if (type === 0x20 && scopes.length) await context.diagnostic?.({ code: "biff-chart-loss", severity: "warning",

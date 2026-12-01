@@ -203,6 +203,8 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
   const operation = { signal, async diagnostic(diagnostic: Diagnostic) {
     if (!cellOnly && ["biff-chart-loss", "biff-activex-loss"].includes(diagnostic.code))
       throw new SsconvertError("unsupported-feature", diagnostic.message);
+    if (!cellOnly && target === "xlsx" && diagnostic.code === "biff-pivot-loss")
+      throw new SsconvertError("unsupported-feature", diagnostic.message);
     if (target === "xlsx" && ["odf-conditional-loss", "xlsx-conditional-loss"].includes(diagnostic.code))
       throw new SsconvertError("unsupported-feature", diagnostic.message);
   } };

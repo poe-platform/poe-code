@@ -186,7 +186,7 @@ export interface PdfDataBar {
 export type PdfDataBars = ReadonlyMap<string, ReadonlyMap<string, PdfDataBar>>;
 
 export async function writePdf(book: Workbook, options: readonly string[], context: CapabilityContext,
-  rendering?: { readonly skipEmptyPages?: boolean; readonly dataBars?: PdfDataBars; readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean; readonly ignoreTrailingSpaces?: boolean; readonly fractionalGlyphs?: boolean; readonly cellPadding?: number }): Promise<Uint8Array> {
+  rendering?: { readonly skipEmptyPages?: boolean; readonly dataBars?: PdfDataBars; readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean; readonly ignoreTrailingSpaces?: boolean; readonly fractionalGlyphs?: boolean; readonly cellPadding?: number; readonly threeSpaceIndent?: boolean }): Promise<Uint8Array> {
   let printDisplayScale = 72 / 96;
   const settings = optionsFor(book, options, context);
   const formatting = context.formatting ?? createFormattingCapability();
@@ -520,25 +520,27 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       };
       let indent = 0, displayIndent = 0;
       if (cellBox.style.indent && alignment !== "center" && cellBox.style.alignment !== "fill" && cellBox.style.alignment !== "justify" && cellBox.style.alignment !== "distributed") {
-        // GOFont averages the individually measured digits, with a one-pixel minimum.
-        let digitWidth = 0, displayDigitWidth = 0;
-        for (const digit of "0123456789") {
+        // Calc/Excel use three spaces; Gnumeric uses GOFont's average digit width.
+        let unitWidth = 0, displayUnitWidth = 0;
+        for (const character of rendering?.threeSpaceIndent ? " " : "0123456789") {
           tick();
-          if (!supported.has(digit.codePointAt(0)!)) unsupported("font coverage");
-          const digits = shaper.shape(metrics, digit);
+          if (!supported.has(character.codePointAt(0)!)) unsupported("font coverage");
+          const shaped = shaper.shape(metrics, character);
           let advance = 0, displayAdvance = 0;
-          for (const position of digits.positions) {
+          for (const position of shaped.positions) {
             tick();
             const amount = position.xAdvance * pixelFontSize / metrics.unitsPerEm;
             if (!Number.isFinite(amount) || amount < 0) unsupported("supplied font advances");
             advance += roundGlyph(amount);
             displayAdvance += roundGlyph(position.xAdvance * cellBox.style.size / metrics.unitsPerEm / printDisplayScale);
           }
-          digitWidth += Math.max(1, advance);
-          displayDigitWidth += Math.max(1, displayAdvance);
+          unitWidth += rendering?.threeSpaceIndent ? advance : Math.max(1, advance);
+          displayUnitWidth += rendering?.threeSpaceIndent ? displayAdvance : Math.max(1, displayAdvance);
         }
-        indent = Math.min(65535, Math.round(cellBox.style.indent * Math.floor((digitWidth * 1024 + 5) / 10) / 1024)) * printDisplayScale;
-        displayIndent = Math.min(65535, Math.round(cellBox.style.indent * Math.floor((displayDigitWidth * 1024 + 5) / 10) / 1024)) * printDisplayScale;
+        indent = (rendering?.threeSpaceIndent ? cellBox.style.indent * 3 * unitWidth :
+          Math.min(65535, Math.round(cellBox.style.indent * Math.floor((unitWidth * 1024 + 5) / 10) / 1024))) * printDisplayScale;
+        displayIndent = (rendering?.threeSpaceIndent ? cellBox.style.indent * 3 * displayUnitWidth :
+          Math.min(65535, Math.round(cellBox.style.indent * Math.floor((displayUnitWidth * 1024 + 5) / 10) / 1024))) * printDisplayScale;
       }
       const bordered = cellBox.style.borders?.some(border => ["Top", "Bottom", "Left", "Right"].includes(border.side)) ?? false;
       const fill = cellBox.style.alignment === "fill";

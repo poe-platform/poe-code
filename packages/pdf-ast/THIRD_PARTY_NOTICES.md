@@ -669,11 +669,12 @@ The text extractor uses `bidi-js` 1.1.0 Unicode character classification data
 (MIT, copyright 2021 Jason Johnston). Its license is reproduced in
 `licenses/BIDI-JS-MIT.txt`. Directional output formatting is implemented locally.
 
-# Adobe UniGB character maps
+# Adobe Unicode character maps
 
-`src/fonts/unigb-data.ts` contains compact character-code-to-CID ranges from
+`src/fonts/unigb-data.ts` and `src/fonts/unijis-data.ts` contain compact character-code-to-CID ranges from
 Adobe's `cmap-resources`, revision `f5cf3bca7fdfeaceb77aa82847e974f2306c20b4`,
-`Adobe-GB1-6/CMap/UniGB-UTF16-H` (1.018) and `UniGB-UTF16-V` (1.008).
+`Adobe-GB1-6/CMap/UniGB-UTF16-H` (1.018), `UniGB-UTF16-V` (1.008),
+and `Adobe-Japan1-7/CMap/UniJIS-UTF16-H` and `UniJIS-UTF16-V`.
 Copyright 1990–2023 Adobe. BSD-3-Clause; see `licenses/ADOBE-BSD.txt`.
 `scripts/generate-unigb.mjs` regenerates the tables and records source checksums.
 The vertical map overrides the horizontal map; shared sorted ranges avoid

@@ -8,11 +8,11 @@ import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./ind
 
 const input = readFileSync(new URL("../../pdf-ast/src/fixtures/unigb-vertical.pdf", import.meta.url));
 
-it.each([false, true])("preserves UniGB text and pixels across command and SDK routes, horizontal=%s", async horizontal => {
+it.each(["UniGB", "UniJIS"].flatMap(family => [false, true].map(horizontal => [family, horizontal] as const)))("preserves %s text and pixels across command and SDK routes, horizontal=%s", async (family, horizontal) => {
   const doc = PdfDocument.load(input), font = doc.cos.resolve(cosRef(4));
   if (font?.kind !== "dict") throw new Error("Expected font");
-  if (horizontal) dictSet(font, "Encoding", cosName("UniGB-UTF16-H"));
-  const original = horizontal ? doc.save() : input;
+  dictSet(font, "Encoding", cosName(`${family}-UTF16-${horizontal ? "H" : "V"}`));
+  const original = doc.save();
   dictSet(font, "ToUnicode", doc.cos.allocateObject(cosStream(new TextEncoder().encode(
     "1 begincodespacerange <0000> <ffff> endcodespacerange 1 beginbfrange <0020> <007e> <0020> endbfrange"
   ))));
@@ -53,6 +53,7 @@ it.each([false, true])("preserves UniGB text and pixels across command and SDK r
         outputs.push("output" in result ? result.output : result.stdout);
       }
       for (const output of outputs) {
+        if (horizontal && command.name === "pdftohtml") expect(output).toContain('left="15" width="98"');
         // Word grouping can differ between layouts; every visible letter must survive.
         const text = output.replace(/<[^>]*>/g, "").split(/\s+/).join("");
         expect(text).toContain("HelloWorld!");

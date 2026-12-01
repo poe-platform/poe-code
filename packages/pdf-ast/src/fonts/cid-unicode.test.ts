@@ -45,7 +45,7 @@ for (const encoded of [false, true]) {
   });
 }
 
-it.each(["UniJIS-UTF16-H", "UniJIS-UTF16-V", "Unknown-UTF16-H"])("requires a known Unicode encoding: %s", encoding => {
+it.each(["UniJIS-UTF16-H", "UniJIS-UTF16-V", "UniGB-UTF16-H", "UniGB-UTF16-V", "Unknown-UTF16-H"])("requires a known Unicode encoding: %s", encoding => {
   const document = PdfDocument.create(), page = document.addPage([200, 100]);
   const font = cosDict({ Subtype: cosName("Type0"), Encoding: cosName(encoding),
     DescendantFonts: cosArray([cosDict({ Subtype: cosName("CIDFontType0"),

@@ -67,10 +67,10 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
             return { name: String(a.name), localName: String(a.name), namespace: String(a.namespace), value: String(a.value) };
           }) };
       }
-      const formats = readOdfStyles([document("styles.xml"), document("content.xml")]
+      const chartStyles = readOdfStyles([document("styles.xml"), document("content.xml")]
         .filter((value): value is ImportedValue => value !== undefined)
         .map(value => styleXml({ ...odfObject(value), children: odfChildren(value).filter(value =>
-          ["styles", "automatic-styles"].includes(String(odfObject(value)?.name))) })), charge).formats;
+          ["styles", "automatic-styles"].includes(String(odfObject(value)?.name))) })), charge);
       const chart = descendants(source, "chart").find(n => n.attributes.class);
       if (!chart || chart.attributes.class !== "chart:bar") unsupported("only column charts are supported");
       const styles = new Map([...descendants(definitions, "style"), ...descendants(source, "style")].map(n => [n.attributes.name, n]));
@@ -184,7 +184,7 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
         const horizontal = axis.attributes.dimension === "x", p = properties(axis, "chart-properties");
         if (["logarithmic", "reverse-direction"].some(key => p[key] === "true") || p.minimum || p.maximum) unsupported("unsupported chart axis scale");
         const linked = p["link-data-style-to-source"] === "true";
-        let format = formats.get(attrs(styles.get(axis.attributes["style-name"]))["data-style-name"] ?? "") ?? "General";
+        let format = chartStyles.resolve(axis.attributes["style-name"], "chart")?.format ?? "General";
         if (linked) {
           format = "General";
           const range = horizontal ? categoryRange : series[0]!.attributes["values-cell-range-address"];

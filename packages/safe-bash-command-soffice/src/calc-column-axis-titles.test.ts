@@ -46,7 +46,7 @@ for (const variant of ["original", "changed", "reference", "horizontal"]) it(`re
     if (reference) assert.deepEqual(output, reference);
     reference = output;
     const pdf = PdfDocument.load(output);
-    assert.equal(pdf.pageCount, 2);
+    assert.equal(pdf.pageCount, 1);
     assert.equal(pdf.getPage(0).evaluateDisplayList().images.length, 1);
     const horizontal = labels.find(([label, options]) => label === (variant === "horizontal" ? value : category) && options.size === 9)?.[1];
     const vertical = labels.find(([label, options]) => label === (variant === "horizontal" ? category : value) && options.size === 9)?.[1];

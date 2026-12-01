@@ -94,3 +94,17 @@ it("balances the clip painter state when cancellation occurs during graph painti
     expect(states.mock.calls.at(-1)!.map(operator => operator.toString())).toEqual(["Q"]);
   } finally { draw.mockRestore(); states.mockRestore(); }
 });
+
+it.each(["xlsx", "odf"])("uses physical object bounds with repeated %s axis sizes", async format => {
+  const ctx = context();
+  for (const [height, pages] of [[600, 1], [650, 2]]) {
+    const original = await fixture(ctx, "2", 440, height);
+    const sheet = original.sheets[0]!;
+    const book = {...original, sheets: [{...sheet, view: {...sheet.view, [format]: {}},
+      columns: [{index: 0, repetitions: 30, sizePoints: 52.55}],
+      rows: [{index: 0, repetitions: 30, sizePoints: 35}]}]};
+    const pdf = await PDFDocument.load(await writePdf(book, [], ctx));
+    expect(pdf.getPageCount()).toBe(pages);
+    for (const page of pdf.getPages()) expect(content(pdf, page)).toContain(`0 ${height} l\n440 ${height} l`);
+  }
+});

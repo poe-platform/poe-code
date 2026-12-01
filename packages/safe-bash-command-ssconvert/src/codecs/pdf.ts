@@ -1009,8 +1009,17 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         if (hiddenRows.has(cell.row) || hiddenColumns.has(cell.column) || !hasPrintContent(cell)) continue;
         area = {...area, endRow: Math.max(area.endRow, range.endRow), endColumn: Math.max(area.endColumn, range.endColumn)};
       }
+      const cellEndRow = area.endRow < area.startRow ? 0 : positions.row(area.endRow);
+      const cellEndColumn = area.endColumn < area.startColumn ? 0 : positions.column(area.endColumn);
+      let objectBottom = cellEndRow === 0 ? 0 : cellEndRow.start + cellEndRow.size;
+      let objectRight = cellEndColumn === 0 ? 0 : cellEndColumn.start + cellEndColumn.size;
       for (const { rectangle } of objects) {
         tick();
+        // Calc's object painter starts half a point past the leading gridline.
+        const inset = sheet.view?.xlsx || sheet.view?.odf ? 0.5 : 0;
+        const right = rectangle.x + rectangle.width + inset, bottom = rectangle.y + rectangle.height + inset;
+        objectBottom = Math.max(objectBottom, bottom);
+        objectRight = Math.max(objectRight, right);
         if (rectangle.width < 0 || rectangle.height < 0 || rectangle.x < 0 || rectangle.y < 0) unsupported("mirrored or negative workbook object placement");
         const last = (axis: "row" | "column", endpoint: number) => {
           let index = 0;
@@ -1021,7 +1030,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             index++;
           }
         };
-        const endRow = last("row", rectangle.y + rectangle.height), endColumn = last("column", rectangle.x + rectangle.width);
+        const endRow = last("row", bottom), endColumn = last("column", right);
         area = { startRow: 0, startColumn: 0, endRow: Math.max(area.endRow, endRow), endColumn: Math.max(area.endColumn, endColumn) };
       }
       // Calc retains leading worksheet space for implicit print areas.
@@ -1072,11 +1081,27 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         // When all members are empty, retain only the first as the blank fallback.
         selectedAreas = populated.length ? populated : printAreas.slice(0, 1);
       }
+      // An implicit Calc print area ends at the physical object edge. Rounding
+      // its trailing empty cell up to a full row/column can add a blank page.
+      // Keep sheet coordinates intact for painting and explicit print ranges.
+      const printAxis = (axis: "row" | "column", entries: readonly AxisMetadata[] | undefined, end: number, endpoint: number) => {
+        if (printAreas.length || !objects.length || !sheet.view?.xlsx && !sheet.view?.odf) return entries;
+        const position = positions[axis](end);
+        const sizePoints = endpoint - position.start;
+        if (sizePoints >= position.size) return entries;
+        const trimmed = (entries ?? []).flatMap(entry => {
+          tick();
+          return entry.index >= end ? [] : [{...entry, repetitions: Math.min(entry.repetitions ?? 1, end - entry.index)}];
+        });
+        return [...trimmed, {index: end, sizePoints: sizePoints / (axis === "column" && showFormulas ? 2 : 1)}];
+      };
+      const printRows = printAxis("row", sheet.rows, area.endRow, objectBottom);
+      const printColumns = printAxis("column", effectiveColumns(sheet), area.endColumn, objectRight);
       let startPage = print.firstPageNumber ?? nextPageNumber;
       for (const printArea of selectedAreas) {
         const layout = layoutPrintPages({ area: printArea, startPage, defaultRowPoints: typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75,
           defaultColumnPoints: typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48,
-          ...(sheet.rows ? { rows: sheet.rows } : {}), ...(effectiveColumns(sheet) ? { columns: effectiveColumns(sheet)! } : {}),
+          ...(printRows ? { rows: printRows } : {}), ...(printColumns ? { columns: printColumns } : {}),
           paper: { widthPoints: paper[0], heightPoints: paper[1] }, margins: print.margins, displayFormulas: sheetViewFlag(sheet, "displayFormulas"),
           headings: print.headings, rowBreaks: print.rowBreaks, columnBreaks: print.columnBreaks,
           orientation: settings.orientation ?? print.orientation, scale: settings.scale ?? print.scale, centerHorizontally: print.centerHorizontally,

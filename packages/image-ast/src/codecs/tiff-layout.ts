@@ -1,3 +1,4 @@
+import {photoshopProfile} from "./photoshop.js";
 import {tiffSubfileTypes} from "./tiff-properties.js";
 import type {OutputEncodeOptions, RgbaImage} from "../ast.js";
 import {tiffPredictor} from "./tiff-compression.js";
@@ -5,7 +6,7 @@ export function tiffChannels(img: Pick<RgbaImage,"space"|"hasAlpha">): 1 | 2 | 3
   return img.space === "cmyk" ? img.hasAlpha ? 5 : 4 : img.space === "b-w" || img.space === "grey16" ? img.hasAlpha ? 2 : 1 : img.hasAlpha ? 4 : 3;
 }
 export function createTiffLayout(
-  img: Pick<RgbaImage,"width"|"height"|"density"|"resolution"|"orientation"|"space"|"hasAlpha"|"properties"|"icc"|"virtualCanvas"|"metaChannels"> & { storedMetaChannels?: readonly unknown[] | undefined },
+  img: Pick<RgbaImage,"width"|"height"|"density"|"resolution"|"orientation"|"space"|"hasAlpha"|"properties"|"icc"|"xmp"|"iptc"|"photoshop"|"virtualCanvas"|"metaChannels"> & { storedMetaChannels?: readonly unknown[] | undefined },
   options?: Pick<OutputEncodeOptions, "tiffBig" | "tiffScene" | "tiffIntegerDepth" | "tiffSigned" | "tiffFloatDepth" | "tiffPlanar" | "tiffAlpha" | "density" | "orientation" | "tiffCompression" | "quality" | "tiffEndian" | "tiffFillOrder" | "tiffRowsPerStrip" | "tiffTile" | "tiffPredictor">,
   offset = 0, hasNext = false, stripSizes?: readonly number[], pageIndex = 0, pageCount = 1
 ) {
@@ -51,13 +52,20 @@ export function createTiffLayout(
   const padding = (alignment - pixelBytes % alignment) % alignment;
   const comment = img.properties?.comment === undefined ? undefined : new TextEncoder().encode(img.properties.comment + "\0");
   const commentSize = comment ? Math.ceil(comment.length / alignment) * alignment : 0;
-  const icc = img.icc?.length ? img.icc : undefined;
-  if (icc && icc.length > 16 * 1024 * 1024) throw new RangeError("TIFF ICC profile exceeds 16 MiB");
-  const iccSize = icc && icc.length > offsetBytes ? Math.ceil(icc.length / alignment) * alignment : 0;
+  for (const name of ["icc", "xmp", "iptc", "photoshop"] as const) {
+    if ((img[name]?.length ?? 0) > 16 * 1024 * 1024) throw new RangeError(`TIFF ${name === "icc" ? "ICC" : name} profile exceeds 16 MiB`);
+  }
+  // Reconcile embedded IPTC after profile edits, without changing other resources.
+  const photoshop = img.photoshop?.length ? photoshopProfile(img.photoshop, img.iptc) : undefined;
+  if (photoshop && photoshop.length > 16 * 1024 * 1024) throw new RangeError("TIFF photoshop profile exceeds 16 MiB");
+  const profiles = ([
+    [700, 1, img.xmp], [33723, 7, img.iptc], [34377, 1, photoshop], [34675, 7, img.icc]
+  ] as const).flatMap(([tag, type, bytes]) => bytes?.length ? [{ tag, type, bytes, size: bytes.length > offsetBytes ? Math.ceil(bytes.length / alignment) * alignment : 0 }] : []);
+  const profileSize = profiles.reduce((sum, profile) => sum + profile.size, 0);
   const subfileType = Object.entries(tiffSubfileTypes).find(([, name]) => name === img.properties?.["tiff:subfiletype"])?.[0];
-  const numEntries = (subfileType ? 1 : 0) + (icc ? 1 : 0) + (predictor ? 1 : 0) + (options?.tiffFillOrder === "lsb" ? 1 : 0) + (extras ? 16 : 15) - (hasResolution ? 0 : 3) + (positions ? 2 : 0) + (comment ? 1 : 0) + (jpeg ? 1 : 0) + (tile ? 1 : 0) + (!group4 && (options?.tiffFloatDepth || options?.tiffIntegerDepth || options?.tiffSigned) ? 1 : 0);
+  const numEntries = (subfileType ? 1 : 0) + profiles.length + (predictor ? 1 : 0) + (options?.tiffFillOrder === "lsb" ? 1 : 0) + (extras ? 16 : 15) - (hasResolution ? 0 : 3) + (positions ? 2 : 0) + (comment ? 1 : 0) + (jpeg ? 1 : 0) + (tile ? 1 : 0) + (!group4 && (options?.tiffFloatDepth || options?.tiffIntegerDepth || options?.tiffSigned) ? 1 : 0);
   const tableSize = Math.ceil((countBytes + numEntries * entryBytes + offsetBytes) / alignment) * alignment;
-  const directorySize = tableSize + bpsSize + extrasSize + 16 + commentSize + stripArraySize + positionSize + iccSize;
+  const directorySize = tableSize + bpsSize + extrasSize + 16 + commentSize + stripArraySize + positionSize + profileSize;
   const pixelOffset = offset === 0 ? (big ? 16 : 8) : offset + directorySize;
   const ifdOffset = offset === 0 ? pixelOffset + pixelBytes + padding : offset;
   const bpsOffset = ifdOffset + tableSize;
@@ -65,10 +73,10 @@ export function createTiffLayout(
   const xResOffset = extrasOffset + extrasSize;
   const yResOffset = xResOffset + 8;
   const positionOffset = yResOffset + 8 + commentSize + stripArraySize;
-  const iccOffset = positionOffset + positionSize;
+  const profileOffset = positionOffset + positionSize;
   // BigTIFF offsets stay within the exact integer range used by backing storage.
   const limit = big ? Number.MAX_SAFE_INTEGER : 0xffffffff;
-  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(width) || width <= 0 || width > 0xffffffff || !Number.isSafeInteger(height) || height <= 0 || height > 0xffffffff || !Number.isSafeInteger(pixelBytes) || pixelBytes > limit || pixelOffset + pixelBytes + padding > limit + (big ? 0 : 1) || iccOffset + iccSize > limit + (big ? 0 : 1)) {
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(width) || width <= 0 || width > 0xffffffff || !Number.isSafeInteger(height) || height <= 0 || height > 0xffffffff || !Number.isSafeInteger(pixelBytes) || pixelBytes > limit || pixelOffset + pixelBytes + padding > limit + (big ? 0 : 1) || profileOffset + profileSize > limit + (big ? 0 : 1)) {
     throw new RangeError(big ? "TIFF layout exceeds safe BigTIFF offsets" : "TIFF layout exceeds classic TIFF offsets");
   }
   const header=new Uint8Array(big ? 16 : 8),directory=new Uint8Array(directorySize);
@@ -120,7 +128,13 @@ export function createTiffLayout(
     entries.push([270, 2, comment.length, comment.length <= offsetBytes ? 0 : yResOffset + 8]);
 
   }
-  if (icc) entries.push([34675, 7, icc.length, iccSize ? iccOffset : 0]);
+  let profileAt = profileOffset;
+  const profileEntries = profiles.map(profile => {
+    const at = profileAt;
+    entries.push([profile.tag, profile.type, profile.bytes.length, profile.size ? at : 0]);
+    profileAt += profile.size;
+    return { ...profile, at };
+  });
   entries.sort((a,b) => a[0]-b[0]).forEach(([tag,type,count,val],index) => {
     const p = countBytes + index * entryBytes, valueAt = p + (big ? 12 : 8);
     view.setUint16(p,tag,littleEndian);view.setUint16(p+2,type,littleEndian);
@@ -147,7 +161,8 @@ export function createTiffLayout(
       const at = extrasSize ? extrasOffset - ifdOffset : valueAt;
       for (let i = 0; i < extras; i++) view.setUint16(at + i * 2, i === 0 && hasAlpha ? options?.tiffAlpha === "associated" ? 1 : options?.tiffAlpha === "unspecified" ? 0 : 2 : 0, littleEndian);
     }
-    if (tag === 34675 && icc) directory.set(icc, iccSize ? iccOffset - ifdOffset : valueAt);
+    const profile = profileEntries.find(profile => profile.tag === tag);
+    if (profile) directory.set(profile.bytes, profile.size ? profile.at - ifdOffset : valueAt);
     if(tag === 270 && comment) directory.set(comment,comment.length <= offsetBytes ? valueAt : yResOffset+8-ifdOffset);
   });
   if (stripCount > 1) {
@@ -165,7 +180,7 @@ export function createTiffLayout(
       stripOffset += size;
     }
   }
-  const end = offset === 0 ? iccOffset + iccSize : pixelOffset + pixelBytes + padding;
+  const end = offset === 0 ? profileOffset + profileSize : pixelOffset + pixelBytes + padding;
   if (hasNext && end > limit) throw new RangeError(big ? "TIFF layout exceeds safe BigTIFF offsets" : "TIFF layout exceeds classic TIFF offsets");
   if (big) view.setBigUint64(countBytes + numEntries * entryBytes, BigInt(hasNext ? end : 0), littleEndian);
   else view.setUint32(countBytes + numEntries * entryBytes, hasNext ? end : 0, littleEndian);

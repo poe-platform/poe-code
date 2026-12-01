@@ -33,3 +33,10 @@ https://raw.githubusercontent.com/python-pillow/Pillow/9990410f002fe8e8667511e53
 Source project license: HPND. SHA-256:
 `29fa0986fd81ccf61d715a7303cfbc9a52fc081e0a4e4bfd269e8976beea0d20`.
 Used to verify TIFF DocumentName metadata and lossless 16-bit PNG conversion.
+
+`profiles.jpg` is the descriptive-profile JPEG from Pillow:
+https://raw.githubusercontent.com/python-pillow/Pillow/9990410f002fe8e8667511e53f7454d71cb8fbda/Tests/images/invalid-exif-without-x-resolution.jpg
+
+Source project license: HPND. SHA-256:
+`b7960b314cfcd89549e9e7546c1d1c47305d8f041e9d49764d32c145bcfd7a5a`.
+Used to verify exact XMP, IPTC and Photoshop retention in TIFF output.

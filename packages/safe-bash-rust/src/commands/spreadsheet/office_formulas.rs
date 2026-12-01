@@ -2685,7 +2685,7 @@ impl<'a> Calculation<'a> {
                         if self.dynamic.is_some() => FormatKind::Currency.standard(),
                     "LET" | "IF" | "IFERROR" | "IFNA" | "CHOOSE" | "SUM" | "AVERAGE" | "MIN"
                     | "MAX" | "PRODUCT" | "SUM.XLSX" | "AVERAGE.XLSX" | "MIN.XLSX" | "MAX.XLSX"
-                    | "PRODUCT.XLSX" | "AVERAGEA" | "MINA" | "MAXA" | "ARRAY_CONSTRAIN" => self.result_format.take(),
+                    | "PRODUCT.XLSX" | "AVERAGEA" | "MINA" | "MAXA" | "ARRAY_CONSTRAIN" | "INDEX" => self.result_format.take(),
                     _ if matches!(value, Value::Bool(_)) => FormatKind::Logical.standard(),
                     _ => None,
                 };

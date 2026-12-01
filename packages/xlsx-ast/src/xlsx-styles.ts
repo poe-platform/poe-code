@@ -87,6 +87,8 @@ function color(node: SourceNode | undefined, theme: readonly string[], rich = fa
   else if (rich) value = "000000";
   return value === undefined ? undefined : rich ? value : tint(value, number(attribute(node, "tint")));
 }
+export { color as readXlsxColor };
+
 function gnumericColor(value: string): string { return [0, 2, 4].map(i => (parseInt(value.slice(i, i + 2), 16) * 257).toString(16).toUpperCase()).join(":"); }
 
 export function readXlsxDifferentialFontColor(dxf: MetadataNode, theme: MetadataNode | undefined): string | undefined {

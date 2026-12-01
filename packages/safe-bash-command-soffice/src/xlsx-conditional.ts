@@ -2,7 +2,7 @@ import { formatA1, parseA1, type Cell, type Sheet, type Workbook } from "@poe-co
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { metadataNode, type MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 import { odfAttributes, odfChildren, odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
-import { readXlsxDifferentialFill, readXlsxDifferentialFontColor } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
+import { readXlsxColor, themeColors, readXlsxDifferentialFill, readXlsxDifferentialFontColor } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import type { FormulaNode } from "@poe-code/spreadsheet-engine/formulas/ast";
 import { excelGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
@@ -49,6 +49,79 @@ function statisticalRule(rule: MetadataNode, cells: readonly Cell[], tick: () =>
     const value = cell.cachedResult ?? cell.value;
     return threshold !== undefined && value.kind === "number" && Number.isFinite(value.value)
       && (equal && value.value === threshold || (below ? value.value < threshold : value.value > threshold));
+  };
+}
+
+/** Resolve scale thresholds once for the whole (possibly disjoint) numeric population. */
+async function colorScale(rule: MetadataNode, cells: readonly Cell[], theme: MetadataNode | undefined,
+  book: Workbook, sheet: Sheet, base: { row: number; column: number }, context: CapabilityContext, tick: () => void
+): Promise<(cell: Cell) => Readonly<Record<string, string | number>> | undefined> {
+  const unsupported = () => new SsconvertError("unsupported-feature", "Unsupported XLSX color scale");
+  const scale = rule.children.find(node => node.name === "colorScale" && node.namespace === rule.namespace);
+  const thresholds = scale?.children.filter(node => node.name === "cfvo" && node.namespace === rule.namespace) ?? [];
+  const colors = scale?.children.filter(node => node.name === "color" && node.namespace === rule.namespace) ?? [];
+  if (![2, 3].includes(thresholds.length) || colors.length !== thresholds.length) throw unsupported();
+  const values: number[] = [];
+  for (const cell of cells) {
+    tick();
+    const value = cell.cachedResult ?? cell.value;
+    if (value.kind === "number" && Number.isFinite(value.value)) values.push(value.value);
+  }
+  values.sort((a, b) => { tick(); return a - b; });
+  if (!values.length) return () => undefined;
+  const stops: { value: number; type: string | undefined; color: number[] }[] = [];
+  for (const [index, threshold] of thresholds.entries()) {
+    tick();
+    const type = threshold.attributes.type;
+    let value = Number(threshold.attributes.val);
+    if (type === "min") value = values[0]!;
+    else if (type === "max") value = values.at(-1)!;
+    else if (type === "percent") value = values[0]! + (values.at(-1)! - values[0]!) * value / 100;
+    else if (type === "percentile") {
+      const rank = Math.max(0, Math.min(1, value / 100)) * (values.length - 1), lower = Math.floor(rank);
+      value = values[lower]! + (rank - lower) * ((values[lower + 1] ?? values[lower]!) - values[lower]!);
+    } else if (type === "formula") {
+      const expression = threshold.attributes.val ?? threshold.children.find(node => node.name === "f" && node.namespace === excel)?.text ?? "";
+      const parsed = parseExpression(expression.startsWith("=") ? expression : "=" + expression,
+        { grammar: excelGrammar, workbook: book, position: { sheet: sheet.id, ...base }, signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
+      if (!parsed.ok) throw unsupported();
+      // Append a temporary sheet with the formula explicitly bound to the source sheet.
+      let helper = "__Calc_xlsx_scale";
+      while (book.sheets.some(sheet => sheet.id === helper || sheet.name === helper)) { tick(); helper += "_"; }
+      const position = { sheet: sheet.id, ...base };
+      const formula = serializeExpression(parsed.document, gnumericGrammar, false, false, {
+        reference: ref => serializeReference({ ...ref.first, sheetRelative: false, sheet: ref.first.sheet ?? sheet.name },
+          ref.last ? { ...ref.last, sheetRelative: false, sheet: ref.last.sheet ?? ref.first.sheet ?? sheet.name } : undefined, gnumericGrammar, position)
+      });
+      const calculated = await recalculateWorkbook({ ...book, sheets: [...book.sheets,
+        { id: helper, name: helper, cells: [{ ...base, value: { kind: "blank" }, formula, formulaDirty: true }] }] }, context);
+      const result = calculated.sheets.at(-1)!.cells[0]!.value;
+      value = result.kind === "number" ? result.value : NaN;
+    } else if (type !== "num") throw unsupported();
+    const source = colors[index]!;
+    const rgb = readXlsxColor({ ...source, attributes: { ...source.attributes, tint: "0" } }, themeColors(theme));
+    if (!Number.isFinite(value) || !rgb) throw unsupported();
+    // Calc color-scale stops use floating HSL, unlike the integer cell-style tint path.
+    const channels = [0, 2, 4].map(i => Number.parseInt(rgb.slice(i, i + 2), 16) / 255);
+    const amount = Math.max(-1, Math.min(1, Number(source.attributes.tint ?? 0)));
+    if (!Number.isFinite(amount)) throw unsupported();
+    const low = Math.min(...channels), high = Math.max(...channels), light = (low + high) / 2, delta = high - low;
+    const next = amount < 0 ? light * (1 + amount) : light * (1 - amount) + amount;
+    const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * light - 1));
+    const chroma = (1 - Math.abs(2 * next - 1)) * saturation;
+    const color = channels.map(channel => Math.round(255 * (delta === 0 ? next : (channel - light) * chroma / delta + next)));
+    stops.push({ value, type, color });
+  }
+  return cell => {
+    const value = cell.cachedResult ?? cell.value;
+    if (value.kind !== "number" || !Number.isFinite(value.value)) return undefined;
+    let index = 1;
+    const equal = stops[1]!.type === "percentile" && value.value === stops.at(-1)!.value && value.value === stops[1]!.value;
+    while (index < stops.length - 1 && (value.value > stops[index]!.value || equal)) { tick(); index++; }
+    const low = stops[index - 1]!, high = stops[index]!;
+    const lowValue = equal && index > 1 ? low.value - 1 : low.value;
+    const fraction = value.value <= lowValue ? 0 : value.value >= high.value ? 1 : (value.value - lowValue) / (high.value - lowValue);
+    return { Shade: 1, Back: low.color.map((channel, i) => ((channel + Math.trunc(fraction * (high.color[i]! - channel))) * 257).toString(16)).join(":") };
   };
 }
 
@@ -101,7 +174,7 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
     for (const { rule, ranges } of rules) {
       tick();
       const operator = operators[rule.attributes.operator ?? ""], type = rule.attributes.type;
-      if (!ranges.length || !["top10", "aboveAverage", "expression", "containsText"].includes(type ?? "") && (type !== "cellIs" || !operator && !["between", "notBetween"].includes(rule.attributes.operator ?? ""))) continue;
+      if (!ranges.length || !["colorScale", "top10", "aboveAverage", "expression", "containsText"].includes(type ?? "") && (type !== "cellIs" || !operator && !["between", "notBetween"].includes(rule.attributes.operator ?? ""))) continue;
       const cells = sheet.cells.filter(cell => {
         tick();
         return ranges.some(range => {
@@ -109,6 +182,17 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
           return cell.row >= range.first.row && cell.row <= range.last.row && cell.column >= range.first.column && cell.column <= range.last.column;
         });
       });
+      if (type === "colorScale") {
+        const fill = await colorScale(rule, cells, theme, book, sheet, ranges[0]!.first, context, tick);
+        for (const cell of cells) {
+          tick();
+          const overlay = fill(cell);
+          if (!overlay) continue;
+          evaluations.push({ row: evaluations.length, column: 0, value: { kind: "boolean", value: true } });
+          pending.push({ cell, rule, overlay, format: undefined, font: undefined });
+        }
+        continue;
+      }
       const statistical = statisticalRule(rule, cells, tick);
       const formulas = rule.children.filter(node => node.name === "formula" && node.namespace === main || node.name === "f" && node.namespace === excel);
       if (!statistical && !formulas[0]) continue;

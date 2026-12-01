@@ -118,7 +118,7 @@ export function createWebpEncoder(
     (effDensity !== undefined && effDensity !== 72) ||
     (effOrientation !== undefined && effOrientation !== 1)));
   const exifPayload = needExif
-    ? buildExifApp1Segment({
+    ? buildExifApp1Segment({ synthesizeExif: options?.synthesizeExif,
         exif: img.exif, width: img.width, height: img.height,
         resolution: img.resolution,
         density: effDensity ?? 72,
@@ -229,7 +229,7 @@ export function createWebpAnimation(
   const density = options?.density ?? image.density ?? 72;
   const orientation = options?.orientation ?? image.orientation ?? 1;
   const exif = image.exif !== undefined || (options?.synthesizeExif !== false && (density !== 72 || orientation !== 1))
-    ? buildExifApp1Segment({ exif: image.exif, width: image.width, height: image.height, resolution: image.resolution, density, orientation: options?.orientation ?? image.orientation }).subarray(6) : new Uint8Array();
+    ? buildExifApp1Segment({ synthesizeExif: options?.synthesizeExif, exif: image.exif, width: image.width, height: image.height, resolution: image.resolution, density, orientation: options?.orientation ?? image.orientation }).subarray(6) : new Uint8Array();
   const exifLength = exif.length ? 8 + exif.length + (exif.length & 1) : 0;
   const xmpLength = image.xmp ? 8 + image.xmp.length + (image.xmp.length & 1) : 0;
   const tail = new Uint8Array(exifLength + xmpLength);

@@ -482,7 +482,7 @@ export function encodePngImage(
 
   const orientation = options?.orientation ?? img.orientation;
   const exifChunk = img.exif || (options?.synthesizeExif !== false && orientation !== undefined)
-    ? [makeChunk("eXIf", buildExifApp1Segment({ exif: img.exif, width: img.width, height: img.height, orientation, density, resolution }).subarray(6))]
+    ? [makeChunk("eXIf", buildExifApp1Segment({ synthesizeExif: options?.synthesizeExif, exif: img.exif, width: img.width, height: img.height, orientation, density, resolution }).subarray(6))]
     : [];
   const background = img.backgroundColor === undefined ? undefined : backgroundChunk(img.backgroundColor, ihdr[8]!, colorType, exactPalette?.bytes ?? pngPalette?.bytes);
   const chunks = [

@@ -994,7 +994,7 @@ export function createJpegEncoder(
 
   // Optional APP1 Exif
   if (img.exif || (options?.synthesizeExif !== false && orientation !== undefined && orientation >= 1 && orientation <= 8)) {
-    writeSegment(0xe1, buildExifApp1Segment({ exif: img.exif, width: img.width, height: img.height, orientation, density, resolution }));
+    writeSegment(0xe1, buildExifApp1Segment({ synthesizeExif: options?.synthesizeExif, exif: img.exif, width: img.width, height: img.height, orientation, density, resolution }));
   }
 
   if (img.xmp) {

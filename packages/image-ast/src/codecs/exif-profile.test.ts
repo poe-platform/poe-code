@@ -46,3 +46,11 @@ it("rejects EXIF too large for a JPEG APP1 segment", () => {
   exif.set(buildExifApp1Segment({ orientation: 6 }).subarray(6));
   expect(() => encodeJpegImage({ width: 1, height: 1, data: Uint8Array.of(0, 0, 0, 255), format: "jpeg", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false, exif })).toThrow(/segment/);
 });
+
+it("preserves missing orientation when EXIF synthesis is disabled", () => {
+  const exif = buildExifApp1Segment({ density: 72 }).slice(6);
+  new DataView(exif.buffer).setUint16(10, 0x0131, true);
+  expect(buildExifApp1Segment({ exif, orientation: 1, synthesizeExif: false }).subarray(6)).toEqual(exif);
+  const tagged = buildExifApp1Segment({ orientation: 7 }).subarray(6);
+  expect(parseExifBuffer(buildExifApp1Segment({ exif: tagged, orientation: 1, synthesizeExif: false })).orientation).toBe(1);
+});

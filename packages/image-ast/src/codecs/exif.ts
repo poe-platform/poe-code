@@ -10,6 +10,7 @@ export function parseExifBuffer(raw:Uint8Array):ExifMetadata {
 
 export function buildExifApp1Segment(options: {
   readonly exif?: Uint8Array | undefined;
+  readonly synthesizeExif?: boolean | undefined;
   readonly width?: number;
   readonly height?: number;
   readonly orientation?: number | undefined;
@@ -40,7 +41,7 @@ export function buildExifApp1Segment(options: {
     if (end + 4 > raw.length) throw new Error("Truncated EXIF directory");
     let hasOrientation = false;
     for (let entry = ifd + 2; entry < end; entry += 12) if (source.getUint16(entry, little) === 0x0112) hasOrientation = true;
-    const addOrientation = !hasOrientation && options.orientation !== undefined;
+    const addOrientation = !hasOrientation && options.synthesizeExif !== false && options.orientation !== undefined;
     const directory = (raw.length + 1) & ~1;
     const payload = new Uint8Array(6 + (addOrientation ? directory + 2 + (count + 1) * 12 + 4 : raw.length));
     payload.set([69, 120, 105, 102, 0, 0]); payload.set(raw, 6);

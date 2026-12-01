@@ -2,6 +2,8 @@
 //! (MPL-2.0, LICENSE.LibreOffice) supplies item/total/running-total contracts.
 //! Cache original aggregates separately: visiting a comparison item must never
 //! observe a value already converted into a percentage or running total.
+//! Calculated-item filter contracts: Formulon e49de9e5, value_filter_pass.cpp
+//! and filter_engine.cpp (Apache-2.0, LICENSE.Formulon).
 use super::super::pivot_items::Reference;
 use super::{Calculation, Coord, Groups, Key, Value};
 use crate::commands::spreadsheet::pivot::{PivotItem, PivotTable, selected_key};
@@ -58,7 +60,118 @@ fn blank(value: &Value) -> bool {
     matches!(value, Value::Blank | Value::Empty) || matches!(value, Value::Text(s) if s.is_empty())
 }
 
+pub(super) fn filter_values<T>(condition: &crate::commands::spreadsheet::PivotValueFilter, ranked: &mut Vec<(f64,T)>, work: &mut usize) -> Option<()> {
+    *work = work.checked_sub(ranked.len().checked_mul(32)?)?;
+    let Some((kind, top)) = condition.top() else {
+        ranked.retain(|(value, _)| condition.matches(*value));
+        return Some(());
+    };
+    *work = work.checked_sub(
+        ranked
+            .len()
+            .checked_mul(ranked.len().checked_ilog2().unwrap_or(0) as usize + 1)?,
+    )?;
+    // LibreOffice abf91474804c, dptabres.cxx DoAutoShow/lcl_IsEqual
+    // (MPL-2.0): sort by the original aggregate, extend the cutoff
+    // for approximate ties, then retain the original display order.
+    ranked.sort_unstable_by(
+        |(a, _), (b, _)| {
+            if top { b.total_cmp(a) } else { a.total_cmp(b) }
+        },
+    );
+    let mut included = if kind == "count" {
+        (condition.value as usize).min(ranked.len())
+    } else {
+        // Pivot percentages accumulate amounts, not item counts.
+        // Scale before summing so finite large items cannot overflow
+        // the total used solely to choose the cutoff.
+        let scale = ranked.iter().map(|(n, _)| n.abs()).fold(0., f64::max);
+        let scale = if scale == 0. { 1. } else { scale };
+        let target = if kind == "percent" {
+            let mut total = super::super::summation::Sum::default();
+            for (n, _) in ranked.iter() {
+                total.add(*n / scale);
+            }
+            total.total() * (condition.value / 100.)
+        } else {
+            condition.value / scale
+        };
+        let mut total = super::super::summation::Sum::default();
+        let mut count = 0;
+        for (n, _) in ranked.iter() {
+            total.add(*n / scale);
+            count += 1;
+            let sum = total.total();
+            if sum >= target || super::super::approximately_equal(sum, target) {
+                break;
+            }
+        }
+        count
+    };
+    if included > 0 {
+        let cutoff = ranked[included - 1].0;
+        while included < ranked.len()
+            && super::super::approximately_equal(cutoff, ranked[included].0)
+        {
+            included += 1;
+        }
+    }
+    ranked.truncate(included);
+    Some(())
+}
+
+
 impl Values<'_> {
+    pub fn filtered(
+        &mut self,
+        calc: &mut Calculation<'_>,
+        axis: usize,
+        depth: usize,
+        condition: &crate::commands::spreadsheet::PivotValueFilter,
+    ) -> Option<Groups> {
+        let fields = [&self.pivot.rows, &self.pivot.columns];
+        let measure = self.pivot.values.get(condition.measure?)?;
+        let aggregate = crate::commands::spreadsheet::pivot::aggregate(&measure.aggregate)?;
+        calc.work = calc.work.checked_sub(self.axes[axis].len().checked_mul(64)?)?;
+        let ids: Vec<_> = self.axes[axis].iter().filter(|(path, _)| path.len() == depth + 1)
+            .map(|(_, (_, id))| *id).collect();
+        let mut siblings = BTreeMap::<&[Key], Vec<(f64,usize)>>::new();
+        for id in ids {
+            calc.work = calc.work.checked_sub(128)?;
+            let path = self.keys[axis][id];
+            let cell = if axis == 0 { (Some(id),None) } else { (None,Some(id)) };
+            // Scores are original displayed aggregates, before Show Values As.
+            // A calculated field folds hidden SUM inputs and then recomputes its
+            // expression, so a group of ratios is never summed for ranking.
+            let value = self.aggregate(calc,cell,measure.field,aggregate)?;
+            let value = if blank(&value) { Value::Number(0.) } else { value };
+            if let Value::Number(value) = value {
+                siblings.entry(&path[..depth]).or_default().push((value,id));
+            }
+        }
+        let mut kept = BTreeSet::new();
+        for mut ranked in siblings.into_values() {
+            filter_values(condition,&mut ranked,&mut calc.work)?;
+            calc.work = calc.work.checked_sub(ranked.len().checked_mul(64)?)?;
+            kept.extend(ranked.into_iter().map(|(_,id)| id));
+        }
+        let mut result = Groups::new();
+        for (path, (_, id)) in self.axes[axis].iter().filter(|(path, _)| path.len() == fields[axis].len()) {
+            calc.work = calc.work.checked_sub(128)?;
+            let prefix = self.all_axes[axis].get(&path[..depth+1])?.1;
+            if !kept.contains(&prefix) { continue; }
+            for length in 0..=path.len() {
+                let key = &self.keys[axis][*id][..length];
+                if let Some((labels,id)) = self.axes[axis].get(key) {
+                    calc.work = calc.work.checked_sub(length.checked_mul(160)?.checked_add(128)?)?;
+                    for value in labels { calc.charge_value(value)?; }
+                    result.entry(key.to_vec()).or_insert_with(|| (labels.clone(),*id));
+                }
+            }
+        }
+        Some(result)
+    }
+
     fn aggregate(
         &mut self,
         calc: &mut Calculation<'_>,

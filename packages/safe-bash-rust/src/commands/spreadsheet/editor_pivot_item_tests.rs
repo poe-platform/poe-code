@@ -3,6 +3,130 @@
 use super::{PivotCalculatedItem, PivotFilter, PivotValue, Spreadsheet, Value};
 const LIMIT: usize = 128 * 1024 * 1024;
 
+#[test]
+fn calculated_pivot_items_participate_in_value_filters_and_cutoff_ties() {
+    // Formulon ACalculatedItemTakesPartInValueFiltersWithItsCellValue.
+    for (operator, bound, names, total, qty) in [
+        ("topCount", 2., vec!["Banana", "X"], 1100., 11.),
+        ("bottomCount", 2., vec!["Apple", "*star"], 150., 11.),
+        ("greaterThan", 350., vec!["Banana", "X"], 1100., 11.),
+        ("topPercent", 50., vec!["Banana", "X"], 1100., 11.),
+        ("topSum", 1000., vec!["Banana", "X"], 1100., 11.),
+        ("bottomSum", 120., vec!["Apple", "*star"], 150., 11.),
+    ] {
+        let mut book = workbook("sum", false, &[(0,"X","Banana+Apricot")]);
+        let mut edits = Vec::new();
+        for (r,(fruit,amt,qty)) in [("Apple","100","1"),("Apricot","300","3"),
+            ("Banana","400","4"),("Cherry","200","2"),("*star","50","10")].into_iter().enumerate() {
+            edits.extend([(0,r+1,0,fruit),(0,r+1,2,amt),(0,r+1,3,qty)]);
+        }
+        book.edit(&edits,LIMIT).unwrap();
+        let mut pivot=book.options.pivots["SalesSummary"].clone();
+        pivot.filters=vec![PivotFilter {field:0,selected:None,label:None,date:None,
+            value:Some(super::PivotValueFilter {operator:operator.into(),measure:Some(0),value:bound,second:None})}];
+        book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+        for name in ["Apple","Apricot","Banana","Cherry","*star","X"] {
+            assert_eq!((0..10).any(|r|book.display(1,r,0,LIMIT).unwrap()==name),names.contains(&name),"{operator} {name}");
+        }
+        number(&book,row(&book,"Grand Total"),1,total);
+        number(&book,row(&book,"Grand Total"),2,qty);
+        for reopened in [Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap(),
+            Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap()] {
+            number(&reopened,row(&reopened,"Grand Total"),1,total);
+        }
+        let mut pivot=book.options.pivots["SalesSummary"].clone();
+        pivot.rows.clear();
+        pivot.columns=vec![0];
+        book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+        for name in ["Apple","Apricot","Banana","Cherry","*star","X"] {
+            assert_eq!((1..20).any(|c|book.display(1,0,c,LIMIT).unwrap()==name),names.contains(&name),"columns: {operator} {name}");
+        }
+        let total_column=(1..20).find(|&c|book.display(1,0,c,LIMIT).unwrap()=="Grand Total").unwrap();
+        number(&book,2,total_column,total);
+        number(&book,2,total_column+1,qty);
+    }
+    let mut book=workbook("sum",false,&[(0,"X","North")]);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    pivot.filters=vec![PivotFilter {field:0,selected:None,label:None,date:None,
+        value:Some(super::PivotValueFilter {operator:"topCount".into(),measure:Some(0),value:2.,second:None})}];
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    for name in ["North","South","X"] { row(&book,name); }
+    number(&book,row(&book,"Grand Total"),1,770.);
+}
+
+#[test]
+fn calculated_item_filters_score_cross_axis_totals_before_relative_values() {
+    // Formulon ValueFiltersScoreTheTotalsTheRowsShow: calculated columns add
+    // to each score, even when the report hides its total column.
+    let mut book=workbook("sum",true,&[(0,"RX","North+South"),(1,"PY","A+100")]);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    pivot.filters=vec![PivotFilter {field:0,selected:None,label:None,date:None,
+        value:Some(super::PivotValueFilter {operator:"greaterThan".into(),measure:Some(0),value:300.,second:None})}];
+    book.set_pivot("SalesSummary",Some(pivot.clone()),LIMIT).unwrap();
+    for name in ["North","South","RX"] { row(&book,name); }
+    assert!(!(0..10).any(|r|book.display(1,r,0,LIMIT).unwrap()=="East"));
+    number(&book,row(&book,"Grand Total"),7,2260.);
+    pivot.column_totals=false;
+    pivot.values[0].calculation=Some(super::PivotCalculation {kind:"totalPercent".into(),base_field:None,base_item:None});
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    for name in ["North","South","RX"] { row(&book,name); }
+    assert!(!(0..10).any(|r|book.display(1,r,0,LIMIT).unwrap()=="East"));
+}
+
+#[test]
+fn mixed_calculated_item_filters_score_hidden_inputs_and_recompute_ratios() {
+    let mut book=workbook("sum",false,&[(0,"X","North+South")]);
+    mixed_fields(&mut book,false);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    pivot.filters=vec![PivotFilter {field:0,selected:None,label:None,date:None,
+        value:Some(super::PivotValueFilter {operator:"greaterThan".into(),measure:Some(0),value:35.,second:None})}];
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    approximately(&book,row(&book,"South"),1,50.);
+    approximately(&book,row(&book,"X"),1,40.);
+    approximately(&book,row(&book,"Grand Total"),1,910./21.);
+    assert!(!(0..10).any(|r|book.display(1,r,0,LIMIT).unwrap()=="North"));
+    book.edit(&[(0,1,2,"260")],LIMIT).unwrap();
+    approximately(&book,row(&book,"North"),1,50.);
+    approximately(&book,row(&book,"Grand Total"),1,50.);
+}
+
+#[test]
+fn calculated_items_keep_hidden_references_through_label_and_date_conditions() {
+    let mut book=workbook("sum",false,&[(0,"X","North+South")]);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    pivot.filters=vec![PivotFilter {field:0,selected:Some(vec![Value::Text("X".into())]),date:None,value:None,
+        label:Some(super::PivotLabelFilter {operator:"beginsWith".into(),value:"X".into(),second:None})}];
+    book.set_pivot("SalesSummary",Some(pivot.clone()),LIMIT).unwrap();
+    number(&book,row(&book,"X"),1,560.);
+    number(&book,row(&book,"Grand Total"),1,560.);
+    pivot.filters[0].selected=None;
+    pivot.filters[0].label=None;
+    pivot.filters[0].date=Some(super::PivotDateFilter {operator:"equal".into(),value:Some(46023.),second:None});
+    pivot.calculated_items[0]=PivotCalculatedItem::new(0,Value::Number(46023.),"North+South","Region",&mut {LIMIT}).unwrap();
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    number(&book,row(&book,"Grand Total"),1,560.);
+    let before=book.to_json();
+    assert!(book.edit(&[(0,1,2,"50")],1).is_err());
+    assert_eq!(book.to_json(),before);
+}
+
+#[test]
+fn calculated_item_top_filters_rank_siblings_and_recalculate_each_filter_pass() {
+    let mut book=workbook("sum",false,&[(0,"X","North+South")]);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    pivot.rows=vec![0,1];
+    pivot.subtotals=vec![super::PivotSubtotal {field:0,aggregates:vec!["automatic".into()],at_top:false}];
+    pivot.filters=vec![PivotFilter {field:1,selected:None,label:None,date:None,
+        value:Some(super::PivotValueFilter {operator:"topCount".into(),measure:Some(0),value:1.,second:None})},
+        PivotFilter {field:0,selected:None,label:None,date:None,
+        value:Some(super::PivotValueFilter {operator:"greaterThan".into(),measure:Some(0),value:150.,second:None})}];
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    number(&book,row(&book,"South Total"),2,300.);
+    number(&book,row(&book,"X Total"),2,420.);
+    number(&book,row(&book,"Grand Total"),2,720.);
+    assert!(!(0..20).any(|r|book.display(1,r,0,LIMIT).unwrap()=="North"));
+}
+
 fn workbook(aggregate: &str, columns: bool, formulas: &[(usize, &str, &str)]) -> Spreadsheet {
     let mut book = Spreadsheet::import_xlsx(
         include_bytes!("../../../tests/fixtures/pivot-calculated-item.xlsx"),

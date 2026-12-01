@@ -188,9 +188,10 @@ pub(super) fn visible(
     groups: &Groups,
     fields: &[usize],
     filters: &[(usize, BTreeSet<Key>)],
+    conditions: &[crate::commands::spreadsheet::PivotFilter],
 ) -> Option<Groups> {
     let mut result = Groups::new();
-    for (key, _) in groups.iter().filter(|(k, _)| k.len() == fields.len()) {
+    for (key, (labels, _)) in groups.iter().filter(|(k, _)| k.len() == fields.len()) {
         calc.work = calc
             .work
             .checked_sub(filters.len().checked_mul(64)?.checked_add(64)?)?;
@@ -202,6 +203,24 @@ pub(super) fn visible(
         }) {
             continue;
         }
+        let mut included = true;
+        for condition in conditions {
+            calc.work = calc.work.checked_sub(64)?;
+            let Some(index) = fields.iter().position(|f| *f == condition.field) else { continue; };
+            if let Some(date) = &condition.date {
+                if !matches!(labels[index], Value::Number(n) if date.matches(n,calc.book.date1904,calc.now_ms)) {
+                    included = false;
+                    break;
+                }
+            }
+            if let Some(label) = &condition.label {
+                if !label.matches(&super::super::strings::string(&labels[index]),&mut calc.work)? {
+                    included = false;
+                    break;
+                }
+            }
+        }
+        if !included { continue; }
         for length in 0..=key.len() {
             if let Some((labels, id)) = groups.get(&key[..length]) {
                 calc.work = calc

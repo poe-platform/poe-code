@@ -550,6 +550,7 @@ impl Calculation<'_> {
             }
             if included {
                 for filter in &pivot.filters {
+                    if !pivot.calculated_items.is_empty() && (pivot.rows.contains(&filter.field) || pivot.columns.contains(&filter.field)) { continue; }
                     if let Some(date) = &filter.date {
                         self.work = self.work.checked_sub(128)?;
                         let value =
@@ -585,6 +586,7 @@ impl Calculation<'_> {
             let Some(measure) = condition.measure.and_then(|m| pivot.values.get(m)) else {
                 return Some(Value::Error("#REF!"));
             };
+            if !pivot.calculated_items.is_empty() && (pivot.rows.contains(&filter.field) || pivot.columns.contains(&filter.field)) { continue; }
             let mut items = BTreeMap::<Key, Vec<usize>>::new();
             for &row in &source_rows {
                 self.work = self.work.checked_sub(128)?;
@@ -608,70 +610,14 @@ impl Calculation<'_> {
                     &Value::Empty,
                 )? };
                 if let Value::Number(n) = value {
-                    if condition.top().is_some() {
-                        self.work = self.work.checked_sub(32)?;
-                        ranked.push((n, records));
-                    } else if condition.matches(n) {
-                        self.work = self.work.checked_sub(records.len().checked_mul(8)?)?;
-                        source_rows.extend(records);
-                    }
+                    self.work = self.work.checked_sub(32)?;
+                    ranked.push((n, records));
                 }
             }
-            if let Some((kind, top)) = condition.top() {
-                self.work = self.work.checked_sub(
-                    ranked
-                        .len()
-                        .checked_mul(ranked.len().checked_ilog2().unwrap_or(0) as usize + 1)?,
-                )?;
-                // LibreOffice abf91474804c, dptabres.cxx DoAutoShow/lcl_IsEqual
-                // (MPL-2.0): sort by the original aggregate, extend the cutoff
-                // for approximate ties, then retain the original display order.
-                ranked.sort_unstable_by(
-                    |(a, _), (b, _)| {
-                        if top { b.total_cmp(a) } else { a.total_cmp(b) }
-                    },
-                );
-                let mut included = if kind == "count" {
-                    (condition.value as usize).min(ranked.len())
-                } else {
-                    // Pivot percentages accumulate amounts, not item counts.
-                    // Scale before summing so finite large items cannot overflow
-                    // the total used solely to choose the cutoff.
-                    let scale = ranked.iter().map(|(n, _)| n.abs()).fold(0., f64::max);
-                    let scale = if scale == 0. { 1. } else { scale };
-                    let target = if kind == "percent" {
-                        let mut total = super::summation::Sum::default();
-                        for (n, _) in &ranked {
-                            total.add(*n / scale);
-                        }
-                        total.total() * (condition.value / 100.)
-                    } else {
-                        condition.value / scale
-                    };
-                    let mut total = super::summation::Sum::default();
-                    let mut count = 0;
-                    for (n, _) in &ranked {
-                        total.add(*n / scale);
-                        count += 1;
-                        let sum = total.total();
-                        if sum >= target || super::approximately_equal(sum, target) {
-                            break;
-                        }
-                    }
-                    count
-                };
-                if included > 0 {
-                    let cutoff = ranked[included - 1].0;
-                    while included < ranked.len()
-                        && super::approximately_equal(cutoff, ranked[included].0)
-                    {
-                        included += 1;
-                    }
-                }
-                for (_, records) in ranked.into_iter().take(included) {
-                    self.work = self.work.checked_sub(records.len().checked_mul(8)?)?;
-                    source_rows.extend(records);
-                }
+            calculation::filter_values(condition, &mut ranked, &mut self.work)?;
+            for (_, records) in ranked {
+                self.work = self.work.checked_sub(records.len().checked_mul(8)?)?;
+                source_rows.extend(records);
             }
             self.work = self.work.checked_sub(
                 source_rows
@@ -734,10 +680,44 @@ impl Calculation<'_> {
             columns.insert(Vec::new(), (Vec::new(), 0));
         }
         let item_formulas = item_values::prepare(self, pivot, &mut [&mut rows, &mut columns], (source_sheet, left, top, bottom), depth)?;
-        let visible = if item_formulas.is_empty() { None } else {
-            Some([item_values::visible(self, &rows, &pivot.rows, &filters)?,
-                item_values::visible(self, &columns, &pivot.columns, &filters)?])
+        let mut visible = if item_formulas.is_empty() { None } else {
+            Some([item_values::visible(self, &rows, &pivot.rows, &filters, &pivot.filters)?,
+                item_values::visible(self, &columns, &pivot.columns, &filters, &pivot.filters)?])
         };
+        if let Some(axes) = visible.as_mut() {
+            for filter in &pivot.filters {
+                let Some(condition) = &filter.value else { continue; };
+                let Some((axis, field_depth)) = [&pivot.rows, &pivot.columns].iter().enumerate()
+                    .find_map(|(axis, fields)| fields.iter().position(|&f| f == filter.field).map(|depth| (axis, depth))) else { continue; };
+                self.work = self.work.checked_sub((rows.len() + columns.len()).checked_mul(32)?)?;
+                let mut keys = [vec![&[][..]; rows.len()], vec![&[][..]; columns.len()]];
+                for (groups, keys) in [&rows, &columns].into_iter().zip(&mut keys) {
+                    for (key, (_, id)) in groups { keys[*id] = key.as_slice(); }
+                }
+                // Each pass scores the previous pass's visible leaves. Fresh
+                // aggregate caches prevent old totals from leaking across filters.
+                let mut values = calculation::Values {
+                    groups: &groups,
+                    axes: [&axes[0], &axes[1]],
+                    all_axes: [&rows, &columns],
+                    item_formulas: &item_formulas,
+                    active_items: BTreeSet::new(),
+                    keys,
+                    source: (source_sheet, left, right),
+                    pos,
+                    depth,
+                    empty: Value::Empty,
+                    pivot,
+                    collapsed: &collapsed,
+                    groupings: &groupings,
+                    expressions: &expressions,
+                    formula_values: BTreeMap::new(),
+                    original: BTreeMap::new(),
+                    relative: BTreeMap::new(),
+                };
+                axes[axis] = values.filtered(self, axis, field_depth, condition)?;
+            }
+        }
         let visible_rows = visible.as_ref().map_or(&rows, |v| &v[0]);
         let visible_columns = visible.as_ref().map_or(&columns, |v| &v[1]);
         let axis = pivot.data_axis();

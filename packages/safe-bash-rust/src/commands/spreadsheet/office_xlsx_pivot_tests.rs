@@ -5,6 +5,27 @@ use crate::commands::structured::{read_office_archive, write_zip_stored};
 const LIMIT: usize = 128 * 1024 * 1024;
 
 #[test]
+fn calculated_pivot_item_value_filters_import_as_live_reports() {
+    // Independent OOXML condition insertion; Combined=East+West is 30, and
+    // filtering above 25 leaves only that calculated category and its total.
+    let mut parts=read_office_archive(include_bytes!("../../../tests/fixtures/pivot-calculated-item.xlsx"));
+    let pivot=parts.get_mut("xl/pivotTables/pivotTable1.xml").unwrap();
+    *pivot=String::from_utf8(pivot.clone()).unwrap().replace("</pivotTableDefinition>",
+        r#"<filters count="1"><filter fld="0" type="valueGreaterThan" id="0" iMeasureFld="0"><autoFilter ref="A1"><filterColumn colId="0"><customFilters><customFilter operator="greaterThan" val="25"/></customFilters></filterColumn></autoFilter></filter></filters></pivotTableDefinition>"#).into_bytes();
+    let bytes=write_zip_stored(&parts.iter().map(|(k,v)|(k.as_str(),v.as_slice())).collect::<Vec<_>>());
+    let mut book=Spreadsheet::import_xlsx(&bytes,LIMIT).unwrap();
+    assert_eq!(book.options.pivots.len(),1);
+    assert_eq!(book.display(1,1,0,LIMIT).unwrap(),"Combined");
+    assert_eq!(book.display(1,1,1,LIMIT).unwrap(),"30");
+    assert_eq!(book.display(1,2,1,LIMIT).unwrap(),"30");
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(),bytes);
+    book.edit(&[(0,1,1,"50")],LIMIT).unwrap();
+    let reopened=Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap();
+    assert_eq!(reopened.display(1,1,1,LIMIT).unwrap(),"70");
+    assert_eq!(reopened.display(1,3,1,LIMIT).unwrap(),"120");
+}
+
+#[test]
 fn calculated_pivot_fields_bind_cache_names_after_source_headers_change() {
     // The XlsxWriter-based fixture keeps its old cache names while worksheet
     // headers change. Even names that capture a different source or calculated

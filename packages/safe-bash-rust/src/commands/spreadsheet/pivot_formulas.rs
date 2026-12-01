@@ -108,7 +108,6 @@ impl super::PivotTable {
         // importer keeps their saved report until those semantics are supported.
         let aggregate = |name: &str| matches!(name, "sum" | "count" | "countNums" | "min" | "max" | "product");
         if !self.groupings.is_empty()
-            || self.filters.iter().any(|f| f.label.is_some() || f.date.is_some() || f.value.is_some())
             || self.values.iter().any(|v| !aggregate(&v.aggregate))
             || self.subtotals.iter().flat_map(|s| &s.aggregates).any(|a| a != "automatic" && !aggregate(a))
         {

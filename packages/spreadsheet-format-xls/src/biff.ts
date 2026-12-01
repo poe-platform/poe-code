@@ -156,7 +156,7 @@ interface PendingSheet {
   autoFilterColumns?: number;
   chart: boolean; ordinal: number; id: string; name: string; offset: number; visibility: "visible" | "hidden" | "very-hidden";
   hyperlinks: NonNullable<ReturnType<typeof readBiffHyperlink>>[];
-  modernCells?: boolean; cells: PendingCell[]; merges: Range[]; rows: Map<number, AxisMetadata & { hardSize?: boolean }> | ReturnType<ReturnType<typeof createBiffCellSource>["rows"]>; columns: AxisMetadata[] | ReturnType<ReturnType<typeof createBiffCellSource>["columns"]>; labelRanges: LabelRange[];
+  modernCells?: boolean; cells: PendingCell[]; blanks: Map<number, number>; merges: Range[]; rows: Map<number, AxisMetadata & { hardSize?: boolean }> | ReturnType<ReturnType<typeof createBiffCellSource>["rows"]>; columns: AxisMetadata[] | ReturnType<ReturnType<typeof createBiffCellSource>["columns"]>; labelRanges: LabelRange[];
   unsupportedRecords: UnsupportedRecord[]; view: Record<string, ImportedValue>;
   records: BiffRecord[] | BiffRecordSelection; revision: number; codepage: number;
   legacyExternalSheets: (string | null | undefined)[];
@@ -318,7 +318,15 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
     const cell: PendingCell = { cell: { row, column, value, ...extra }, xf, revision: ver, codepage };
     if ((value.kind !== "blank" || extra.cachedResult !== undefined) && !(await sheet.rows.has(row)))
       await sheet.rows.set(row, { index: row, sizePoints: Number(sheet.view.defaultRowHeight ?? 12.75) });
-    if (source) await source.store.append(sheet.ordinal, cell); else sheet.cells.push(cell); return cell;
+    if (source) await source.store.append(sheet.ordinal, cell);
+    else {
+      const key = row * 256 + column, previous = sheet.blanks.get(key);
+      const position = previous ?? sheet.cells.length;
+      if (previous === undefined) sheet.cells.push(cell); else sheet.cells[position] = cell;
+      if (value.kind === "blank" && extra.cachedResult === undefined) sheet.blanks.set(key, position);
+      else sheet.blanks.delete(key);
+    }
+    return cell;
   };
   const stringParts = async (index: number, offset: number): Promise<{ parts: Binary[]; next: number }> => {
     const first = (await biffRecord(records, index))!.data, parts = [new Binary(first.slice(offset, first.bytes.length - offset))];
@@ -396,7 +404,7 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
         const name = accountText(bound?.name ?? (sheets.length ? `Worksheet${sheets.length + 1}` : "Worksheet"));
         if (sheets.some(sheet => sheet.name === name)) invalidBiff("duplicate worksheet name");
         sheet = { chart: type === 0x20, ordinal: sheets.length, id: name, name, offset: record.offset, visibility: bound?.visibility ?? "visible", cells: [],
-          hyperlinks: [], merges: [], rows: source ? source.store.rows(sheets.length) : new Map(), columns: source ? source.store.columns() : [], labelRanges: [], unsupportedRecords: [], view: { biff: true }, records: selection ? selection() : [], revision: ver, codepage, groups: [], legacyExternalSheets: [], legacyExternalLinks: new Map() }; sheets.push(sheet);
+          hyperlinks: [], merges: [], blanks: new Map(), rows: source ? source.store.rows(sheets.length) : new Map(), columns: source ? source.store.columns() : [], labelRanges: [], unsupportedRecords: [], view: { biff: true }, records: selection ? selection() : [], revision: ver, codepage, groups: [], legacyExternalSheets: [], legacyExternalLinks: new Map() }; sheets.push(sheet);
       }
       scopes.push({ type, ...(sheet ? { sheet } : {}), revision: ver }); lastFormula = undefined;
       if (![5, 0x10, 0x40, 0x100].includes(type)) await retain(record, sheet?.unsupportedRecords ?? unsupported);

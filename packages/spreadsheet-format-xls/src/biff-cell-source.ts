@@ -72,8 +72,14 @@ export function createBiffCellSource(context: CapabilityContext) {
     async append(sheet: number, pending: BiffScalarCell) {
       check();
       const key = BigInt(sheet) << 24n | BigInt(pending.cell.row * 256 + pending.cell.column);
-      if (await index.get(key) !== undefined) throw new SsconvertError("invalid-request", "Duplicate BIFF cell address");
-      check();
+      const previous = await index.get(key); check();
+      if (previous !== undefined) {
+        const value = await values.get(Number(previous)); check();
+        if (!value) throw new SsconvertError("io", "Missing staged BIFF cell");
+        const [existing] = JSON.parse(value.text) as [BiffScalarCell, boolean];
+        if (existing.cell.value?.kind !== "blank" || existing.cell.cachedResult !== undefined)
+          throw new SsconvertError("invalid-request", "Duplicate BIFF cell address");
+      }
       // BIFF scalar cells contain JSON values; preserve the sole finite-number
       // case JSON normalizes. Formula tokens never enter the scalar source.
       const negativeZero = pending.cell.value?.kind === "number" && Object.is(pending.cell.value.value, -0);

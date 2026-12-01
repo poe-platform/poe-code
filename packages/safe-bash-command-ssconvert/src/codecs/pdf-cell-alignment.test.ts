@@ -34,6 +34,37 @@ it.each([[8, 125], [14, 113.75]] as const)("aligns Unit%s cells using rounded sh
   const {runs} = await pdfText(await writePdf(await fixture("GNM_HALIGN_RIGHT", unit), [], context));
   expect(runs.find(run => run.text === "alpha")?.glyphs[0]?.x).toBe(x);
 });
+
+it.each([false, true])("keeps Calc text and clipping inside vertical borders (wrap=%s)", async wrap => {
+  const book = await fixture("GNM_HALIGN_LEFT", 10, 36, "TOP", 6, Number(wrap));
+  const sheet = book.sheets[0]!;
+  const namespace = "http://www.gnumeric.org/v10.dtd";
+  for (const cell of sheet.cells) {
+    const style = cell.style!.gnumeric as {children: unknown[]};
+    style.children.push({name: "StyleBorder", namespace, text: "", attributes: [], children:
+      ["Left", "Right"].map(name => ({name, namespace, text: "", attributes: [
+        {name: "Style", namespace: "", value: "1"}
+      ], children: []}))});
+  }
+  const input = {...book, sheets: [{...sheet, cells: [
+    {...sheet.cells[0]!, value: {kind: "string" as const, value: wrap ? "Carrier CIAC Residential" : "Carrier"}},
+    {...sheet.cells[1]!, value: {kind: "number" as const, value: 21.7}},
+    ...sheet.cells.slice(2)
+  ]}]};
+  const draw = vi.spyOn(PDFPage.prototype, "drawLine");
+  try {
+    const {pdf, runs} = await pdfText(await writePdf(input, [], context, {cellPadding: 2, fractionalGlyphs: true}));
+    const borders = draw.mock.calls.map(([line]) => line!).filter(line => line.start!.x === line.end!.x);
+    const left = Math.min(...borders.map(line => line.start!.x));
+    expect(left).toBe(74.5);
+    expect(runs.map(run => run.text).join("")).toContain("21.7");
+    if (wrap) expect(runs.length).toBeGreaterThan(sheet.cells.length);
+    for (const run of runs) expect(run.glyphs[0]!.x).toBeGreaterThanOrEqual(left + 0.5);
+    const contents = pdf.getPage(0).node.Contents() as PDFArray;
+    const operators = contents.asArray().map(ref => new TextDecoder().decode(decodePDFRawStream(pdf.context.lookup(ref) as PDFRawStream).decode())).join("\n");
+    expect(operators).toContain("75 696 34 6 re");
+  } finally {draw.mockRestore();}
+});
 it("clips text whose rounded display width exceeds the first printable cell", async () => {
   const book = await fixture("GNM_HALIGN_RIGHT", 8, 23.4);
   // Five600/1000em glyphs are18raw points, but round to5display pixels each:

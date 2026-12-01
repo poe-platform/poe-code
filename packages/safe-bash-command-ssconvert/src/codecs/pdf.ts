@@ -642,10 +642,11 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       const overflows = width + indent > cellBox.width - cellPadding;
       if (!rotation && overflows && !fill && !wraps && cellBox.overflow === undefined && cellBox.generalNumber === undefined && !cellBox.hashOverflow || !Number.isFinite(height)) unsupported("default-style text layout");
       const overflow = rotation ? undefined : cellBox.overflow?.(displayWidth + displayIndent);
-      const clipLeft = x + (rendering?.cellPadding === undefined ? 4 : cellPadding / 2) - (overflow?.left ?? 0);
+      const clipLeft = x + (rendering?.cellPadding === undefined ? 4 : 2 + cellPadding / 2) - (overflow?.left ?? 0);
       const clipWidth = Math.max(0, cellBox.width + (overflow?.left ?? 0) + (overflow?.right ?? 0) - (rendering?.cellPadding === undefined ? 4 : cellPadding));
-      // print_page_cells adds 2pt;the cell painter adds half a grid plus its scaled 3px text margin.
-      x += (rendering?.cellPadding === undefined ? 2 + 0.5 + 3 * printDisplayScale : cellPadding / 2) + (alignment === "left" ? 0 : (cellBox.width - cellPadding) / (alignment === "center" ? 2 : 1));
+      // Both painters start at the 2pt cell origin used by backgrounds and borders.
+      // Gnumeric adds half a grid plus its scaled 3px margin; Calc uses half its padding.
+      x += 2 + (rendering?.cellPadding === undefined ? 0.5 + 3 * printDisplayScale : cellPadding / 2) + (alignment === "left" ? 0 : (cellBox.width - cellPadding) / (alignment === "center" ? 2 : 1));
       if (alignment === "center" && cellBox.style.alignment !== "distributed" && overflow && (overflow.left > 0 || overflow.right > 0)) {
         // Native spanning centers are passed in points, then scaled by the painter.
         x += 2.5 + (printDisplayScale - 1) * (cellBox.width / 2 + overflow.left);

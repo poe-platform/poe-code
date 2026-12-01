@@ -26,7 +26,10 @@ export function odfDatabaseTables(book: Workbook, context: CapabilityContext, ch
     for (const node of container.children) {
       charge();
       const a = node.attributes, name = a.name ?? "", address = a["target-range-address"] ?? "";
-      if (node.namespace !== container.namespace || node.name !== "database-range" || node.children.length ||
+      // Saved sorts describe an earlier operation; exporting must not reorder cells.
+      // metadataNode already charges the entire descriptor against the work budget.
+      if (node.namespace !== container.namespace || node.name !== "database-range" ||
+        node.children.some(child => child.namespace !== container.namespace || child.name !== "sort") ||
         a.orientation !== undefined && a.orientation !== "row" || !name || name.length > 255 || names.has(name.toLowerCase())) unsupported();
       if (Object.keys(a).some(key => !["name", "target-range-address", "orientation", "contains-header", "display-filter-buttons",
         "on-update-keep-styles", "on-update-keep-size"].includes(key))) unsupported();

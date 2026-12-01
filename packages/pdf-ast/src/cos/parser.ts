@@ -164,7 +164,7 @@ export class ParsedCosDocument {
   }
 }
 
-function* parseNodeFromLexerSteps(lexer: CosByteLexer, bytes: Uint8Array, maxDepth: number, repair = false, onWarning?: ParseCosOptions["onWarning"]): Generator<void, PdfCosNode | undefined, void> {
+function* parseNodeFromLexerSteps(lexer: CosByteLexer, bytes: Uint8Array, maxDepth: number, repair = false, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>): Generator<void, PdfCosNode | undefined, void> {
   const work = parseValueSteps(lexer, maxDepth, repair, Infinity, { onWarning });
   try {
     let step = work.next();
@@ -174,7 +174,7 @@ function* parseNodeFromLexerSteps(lexer: CosByteLexer, bytes: Uint8Array, maxDep
         step = work.next();
       } else {
         if (step.value !== "token" && step.value.kind !== "dict") throw new TypeError("Stored values require asynchronous parsing");
-        step = work.next(step.value === "token" ? lexer.nextToken() : parseDictionaryStream(step.value, lexer, bytes, onWarning));
+        step = work.next(step.value === "token" ? lexer.nextToken() : parseDictionaryStream(step.value, lexer, bytes, onWarning, xref));
       }
     }
     return step.value;
@@ -184,14 +184,22 @@ function* parseNodeFromLexerSteps(lexer: CosByteLexer, bytes: Uint8Array, maxDep
 function resolveIndirectIntegerFromBytes(
   bytes: Uint8Array,
   objectNumber: number,
-  generationNumber: number
+  generationNumber: number,
+  xref?: ReadonlyMap<number, PdfXRefEntry>
 ): number | undefined {
-  const pattern = new TextEncoder().encode(`${objectNumber} ${generationNumber} obj`);
-  const pos = findSubsequence(bytes, pattern, 0);
-  if (pos < 0) return undefined;
-  const lex = new CosByteLexer(bytes, pos + pattern.length);
-  const tok = lex.nextToken();
-  if (tok?.kind === "number" && tok.isInteger && tok.value >= 0) {
+  // Only the active xref identifies an object: matching text may be a suffix,
+  // an obsolete revision, or bytes inside a stream.
+  const entry = xref?.get(objectNumber);
+  if (entry?.type !== "uncompressed" || entry.generationNumber !== generationNumber ||
+      entry.offset === undefined || !Number.isSafeInteger(entry.offset) || entry.offset < 0 || entry.offset >= bytes.length) return undefined;
+  const lex = new CosByteLexer(bytes, entry.offset);
+  const object = lex.nextToken(), generation = lex.nextToken(), keyword = lex.nextToken();
+  if (object?.kind !== "number" || !object.isInteger || object.value !== objectNumber ||
+      generation?.kind !== "number" || !generation.isInteger || generation.value !== generationNumber ||
+      keyword?.kind !== "keyword" || keyword.value !== "obj") return undefined;
+  const tok = lex.nextToken(), end = lex.nextToken();
+  if (tok?.kind === "number" && tok.isInteger && tok.value >= 0 &&
+      end?.kind === "keyword" && end.value === "endobj") {
     return tok.value;
   }
   return undefined;
@@ -215,7 +223,7 @@ function findEndstreamBeforeEndobj(bytes: Uint8Array, fromIndex: number): number
 }
 
 
-function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes: Uint8Array, onWarning?: ParseCosOptions["onWarning"]): PdfCosNode {
+function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes: Uint8Array, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>): PdfCosNode {
   const savedAfterDict = lexer.offset;
   const maybeStreamTok = lexer.nextToken();
   if (maybeStreamTok?.kind === "keyword" && maybeStreamTok.value === "stream") {
@@ -231,7 +239,7 @@ function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes:
       lengthEntry?.kind === "number"
         ? lengthEntry.value
         : lengthEntry?.kind === "ref"
-          ? resolveIndirectIntegerFromBytes(bytes, lengthEntry.objectNumber, lengthEntry.generationNumber)
+          ? resolveIndirectIntegerFromBytes(bytes, lengthEntry.objectNumber, lengthEntry.generationNumber, xref)
           : undefined;
     let rawStreamBytes: Uint8Array | undefined;
     let streamEnd = streamStart;
@@ -310,7 +318,7 @@ function parseHeader(bytes: Uint8Array): { version: string; offset: number } {
   return { version: head.slice(idx + 5, idx + 8), offset: idx };
 }
 
-function* parseObjectAtOffsetSteps(bytes: Uint8Array, offset: number, maxRecursionDepth: number, repair = false, onWarning?: ParseCosOptions["onWarning"]): Generator<void, PdfIndirectObject, void> {
+function* parseObjectAtOffsetSteps(bytes: Uint8Array, offset: number, maxRecursionDepth: number, repair = false, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>): Generator<void, PdfIndirectObject, void> {
   yield;
 
   const lexer = new CosByteLexer(bytes, offset);
@@ -325,7 +333,7 @@ function* parseObjectAtOffsetSteps(bytes: Uint8Array, offset: number, maxRecursi
   ) {
     throw new PdfError("E_PARSE", `Malformed indirect object header at byte offset ${offset}`);
   }
-  const value = (yield* parseNodeFromLexerSteps(lexer, bytes, maxRecursionDepth, repair, onWarning));
+  const value = (yield* parseNodeFromLexerSteps(lexer, bytes, maxRecursionDepth, repair, onWarning, xref));
   if (!value) {
     throw new PdfError("E_PARSE", `Empty indirect object ${objNumTok.value} at offset ${offset}`);
   }
@@ -761,7 +769,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
       if (++work % 16 === 0) yield;
 
         if (entry.type !== "uncompressed") continue;
-        const parsed = (yield* parseObjectAtOffsetSteps(bytes, entry.offset ?? 0, maxRecursionDepth, recovery === "repair", options.onWarning));
+        const parsed = (yield* parseObjectAtOffsetSteps(bytes, entry.offset ?? 0, maxRecursionDepth, recovery === "repair", options.onWarning, mergedXref));
         // PDF.js fetchUncompressed validates both identifiers before using the
         // object. Bad offsets can otherwise silently substitute another object.
         if (parsed.objectNumber !== objNum || parsed.generationNumber !== (entry.generationNumber ?? 0)) {

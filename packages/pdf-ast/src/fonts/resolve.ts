@@ -1,3 +1,4 @@
+import { UniGBCMap } from "./unigb.js";
 import { ADOBE_JAPAN1_UNICODE } from "./adobe-japan1.js";
 import { PdfDictionaryCursor, type PdfDictionaryEntryRequest } from "../content/dictionary-cursor.js";
 import type { StoredFontEncoding } from "./stored-encoding.js";
@@ -184,6 +185,10 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
           else if(value&&"lookup" in value)encodingCMap=value;
           else throw new TypeError("Font decoder did not return an encoding CMap");
         }
+        if (subtype === "Type0" && encNode?.kind === "name" &&
+            (encNode.decoded === "UniGB-UTF16-H" || encNode.decoded === "UniGB-UTF16-V")) {
+            encodingCMap = new UniGBCMap(encNode.decoded.endsWith("-V"), allocationOptions.onAllocation);
+        }
         const widths = options.resourceStorage ? new StoredFontWidths(options.resourceStorage,{...allocationOptions,...(options.signal?{signal:options.signal}:{})}) : new FontWidths(allocation);
         function* setWidth(first:number,width:number,last=first,table:FontWidths|StoredFontWidths=widths):Generator<FontResolutionRequest,void,FontResolutionResult>{
             if(table instanceof StoredFontWidths)yield {kind:"font-width-set",widths:table,first,width,last};
@@ -241,7 +246,7 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
         const cidDict = descendants ? yield* resolveDict(yield* arrayCursor(descendants).next(), true) : undefined;
         // These named CMaps encode Unicode values, not Identity-H/V CIDs.
         const isUtf16Encoding = subtype === "Type0" && encNode?.kind === "name" &&
-            (encNode.decoded === "UniJIS-UTF16-H" || encNode.decoded === "UniJIS-UTF16-V");
+            (encNode.decoded === "UniJIS-UTF16-H" || encNode.decoded === "UniJIS-UTF16-V" || encodingCMap instanceof UniGBCMap);
         let cidUnicode: readonly string[] | undefined;
         const usesCids = encodingCMap || storedEncodingCMap || (encNode?.kind === "name" &&
             (encNode.decoded === "Identity-H" || encNode.decoded === "Identity-V"));

@@ -557,3 +557,10 @@ https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c46987
 SHA-256: `8c33ad7d984a62355e1c5643b50855ea82538756bc8303256a791177d186f540`.
 It covers knockout shape under a luminosity soft mask, including nonisolated,
 ordinary overlap, no-mask and alpha-mask dictionary controls.
+
+`unigb-vertical.pdf` is PDFium's unmodified `testing/resources/vertical_text.pdf`
+at revision `a84323421e94f484faca52dd9d027934eba42ab8` (BSD-3-Clause):
+https://raw.githubusercontent.com/chromium/pdfium/a84323421e94f484faca52dd9d027934eba42ab8/testing/resources/vertical_text.pdf
+SHA-256: `c3c1ce9243f3ebb8914fc7b5e8b78a4f4011f2d0d65382e3ba4cc312bea5f3e2`.
+It covers UniGB-UTF16-V text without ToUnicode, CID widths and vertical metrics.
+Tests derive horizontal, ToUnicode and embedded Encoding controls in memory.

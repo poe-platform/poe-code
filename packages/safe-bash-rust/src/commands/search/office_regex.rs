@@ -150,17 +150,33 @@ impl ZeroRegex {
         replacement: &str,
         work: &mut usize,
     ) -> Option<String> {
-        let matches = self.office_matches(text, true, false, work)?;
+        let replacements = self.office_replacements(text, replacement, work)?;
         let mut output = String::new();
         let mut previous = 0;
-        let mut append = |part: &str, work: &mut usize| -> Option<()> {
-            *work = work.checked_sub(part.len().checked_add(1)?)?;
-            output.push_str(part);
-            Some(())
-        };
+        for (range, value) in replacements {
+            *work = work.checked_sub(range.start - previous + value.len() + 1)?;
+            output.push_str(&text[previous..range.start]);
+            output.push_str(&value);
+            previous = range.end;
+        }
+        *work = work.checked_sub(text.len() - previous + 1)?;
+        output.push_str(&text[previous..]);
+        Some(output)
+    }
+
+    /// Expanded replacements and their original UTF-8 ranges, for rich text.
+    pub fn office_replacements(
+        &self,
+        text: &str,
+        replacement: &str,
+        work: &mut usize,
+    ) -> Option<Vec<(std::ops::Range<usize>, String)>> {
+        let matches = self.office_matches(text, true, false, work)?;
+        let mut replacements = Vec::new();
         for captures in matches {
             let (a, b) = captures[0]?;
-            append(&text[previous..a], work)?;
+            *work = work.checked_sub(128)?;
+            let mut output = String::new();
             let mut chars = replacement.char_indices().peekable();
             while let Some((start, ch)) = chars.next() {
                 *work = work.checked_sub(1)?;
@@ -224,12 +240,12 @@ impl ZeroRegex {
                         _ => {}
                     }
                 }
-                append(part, work)?;
+                *work = work.checked_sub(part.len().checked_add(1)?)?;
+                output.push_str(part);
             }
-            previous = b;
+            replacements.push((a..b, output));
         }
-        append(&text[previous..], work)?;
-        Some(output)
+        Some(replacements)
     }
 
     pub(in crate::commands) fn office_match(
@@ -326,6 +342,25 @@ mod tests {
                 "{pattern} / {text} / {replacement}"
             );
         }
+    }
+
+    #[test]
+    fn expanded_replacements_keep_original_byte_ranges_and_capture_values() {
+        let mut work = 20_000_000;
+        let regex = ZeroRegex::office("(?<word>é|🙂)", false, &mut work)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            regex
+                .office_replacements("Aé🙂Z", "[$<word>]", &mut work)
+                .unwrap(),
+            vec![(1..3, "[é]".into()), (3..7, "[🙂]".into())]
+        );
+        let regex = ZeroRegex::office("^|$", false, &mut work).unwrap().unwrap();
+        assert_eq!(
+            regex.office_replacements("é", "_", &mut work).unwrap(),
+            vec![(0..0, "_".into()), (2..2, "_".into())]
+        );
     }
 
     #[test]

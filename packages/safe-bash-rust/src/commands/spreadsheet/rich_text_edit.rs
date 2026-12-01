@@ -181,6 +181,94 @@ pub fn splice_text_runs(
     Ok(out)
 }
 
+/// Apply ordered, nonoverlapping UTF-8 replacements in one pass. Unchanged
+/// fragments keep their fonts. Replacement text inherits the first matched
+/// character; empty matches inherit the preceding character's insertion font.
+/// This follows Univer's replaceInDocumentBody character-style behavior
+/// (core/docs/data-model/replacement.ts at 4767b3b; LICENSE.Univer).
+pub fn replace_text_runs(
+    runs: &[TextRun],
+    replacements: &[(std::ops::Range<usize>, String)],
+    remaining: &mut usize,
+) -> Result<Vec<TextRun>, String> {
+    let bytes = runs
+        .iter()
+        .try_fold(0usize, |n, r| n.checked_add(r.text.len())?.checked_add(128))
+        .and_then(|n| {
+            replacements
+                .iter()
+                .try_fold(n, |n, (_, s)| n.checked_add(s.len())?.checked_add(128))
+        })
+        .ok_or("Rich-text replacement exceeds the calculation limit")?;
+    *remaining = remaining
+        .checked_sub(bytes.saturating_mul(4))
+        .ok_or("Rich-text replacement exceeds the calculation limit")?;
+    let text: String = runs.iter().map(|r| r.text.as_str()).collect();
+    let mut previous = 0;
+    for (range, _) in replacements {
+        if range.start < previous || text.get(range.clone()).is_none() {
+            return Err("Invalid rich-text replacement range".into());
+        }
+        previous = range.end;
+    }
+    let mut out = Vec::new();
+    let (mut index, mut offset, mut previous) = (0, 0, 0);
+    let mut left = None;
+    let tail = text.len()..text.len();
+    for (range, replacement) in replacements
+        .iter()
+        .map(|(r, s)| (r, s.as_str()))
+        .chain(std::iter::once((&tail, "")))
+    {
+        // A match already equal to the replacement must not flatten its fonts.
+        let unchanged = &text[range.clone()] == replacement;
+        let through = if unchanged { range.end } else { range.start };
+        while previous < through {
+            let run = &runs[index];
+            let next = offset + run.text.len();
+            let end = through.min(next);
+            append(
+                &mut out,
+                &run.text[previous - offset..end - offset],
+                &run.attributes,
+            );
+            if end > previous {
+                left = Some(run.attributes.clone());
+            }
+            previous = end;
+            if previous == next {
+                index += 1;
+                offset = next;
+            }
+        }
+        while index < runs.len() && runs[index].text.is_empty() {
+            index += 1;
+        }
+        if !unchanged {
+            let current = runs.get(index).map(|r| r.attributes.clone());
+            let inherited = if range.is_empty() {
+                left.clone().or(current)
+            } else {
+                current.or_else(|| left.clone())
+            }
+            .unwrap_or_default();
+            append(&mut out, replacement, &inherited);
+        }
+        while index < runs.len() && offset + runs[index].text.len() <= range.end {
+            if !runs[index].text.is_empty() {
+                left = Some(runs[index].attributes.clone());
+            }
+            offset += runs[index].text.len();
+            index += 1;
+        }
+        if range.end > offset {
+            left = runs.get(index).map(|r| r.attributes.clone());
+        }
+        previous = range.end;
+    }
+    Ok(out)
+}
+
 /// Apply font attribute changes to a UTF-16 range, preserving all untouched
 /// text and attributes. None removes an override so the cell font is inherited.
 pub fn format_text_runs(
@@ -300,6 +388,66 @@ mod tests {
             splice_text_runs(&[], [0, 0], &inserted, &mut 10000).unwrap()[0].text,
             "aaa"
         );
+    }
+    #[test]
+    fn replacement_preserves_disjoint_fonts_empty_matches_and_unchanged_matches() {
+        let source = vec![
+            TextRun {
+                text: "a".into(),
+                attributes: Arc::new(vec![("bold", "1".into())]),
+            },
+            TextRun {
+                text: "b🙂ab".into(),
+                attributes: Arc::new(vec![("italic", "1".into())]),
+            },
+        ];
+        let result = replace_text_runs(
+            &source,
+            &[(0..2, "ab".into()), (6..8, "Z".into())],
+            &mut 10000,
+        )
+        .unwrap();
+        assert_eq!(result[0].text, "a");
+        assert_eq!(result[0].attributes, source[0].attributes);
+        assert_eq!(result[1].text, "b🙂Z");
+        assert_eq!(result[1].attributes, source[1].attributes);
+        let result = replace_text_runs(
+            &source,
+            &[(0..0, "_".into()), (1..1, "_".into()), (8..8, "_".into())],
+            &mut 10000,
+        )
+        .unwrap();
+        assert_eq!(result[0].text, "_a_");
+        assert_eq!(result[1].text, "b🙂ab_");
+        assert!(replace_text_runs(&source, &[(3..4, "x".into())], &mut 10000).is_err());
+        assert!(
+            replace_text_runs(
+                &source,
+                &[(1..2, "x".into()), (0..1, "x".into())],
+                &mut 10000
+            )
+            .is_err()
+        );
+        assert!(replace_text_runs(&source, &[(0..9, "x".into())], &mut 10000).is_err());
+        assert!(replace_text_runs(&source, &[(0..1, "x".into())], &mut 1).is_err());
+    }
+    #[test]
+    fn many_replacements_scan_the_source_once_and_keep_unmatched_runs() {
+        let source = (0..10000)
+            .map(|i| TextRun {
+                text: "ab".into(),
+                attributes: Arc::new(vec![("bold", (i % 2).to_string())]),
+            })
+            .collect::<Vec<_>>();
+        let replacements = (0..10000)
+            .map(|i| (i * 2..i * 2 + 1, "x".into()))
+            .collect::<Vec<_>>();
+        let result = replace_text_runs(&source, &replacements, &mut 12_000_000).unwrap();
+        assert_eq!(result.len(), 10000);
+        for (old, new) in source.iter().zip(&result) {
+            assert_eq!(new.text, "xb");
+            assert_eq!(new.attributes, old.attributes);
+        }
     }
     fn runs() -> Vec<TextRun> {
         [

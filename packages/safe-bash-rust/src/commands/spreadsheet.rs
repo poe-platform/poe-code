@@ -53,7 +53,7 @@ mod function_names;
 mod model;
 #[path = "spreadsheet/rich_text_edit.rs"]
 mod rich_text_edit;
-pub use rich_text_edit::{edit_text_runs, format_text_runs, splice_text_runs};
+pub use rich_text_edit::{edit_text_runs, format_text_runs, replace_text_runs, splice_text_runs};
 pub use model::legacy_buttons::{legacy_button_anchors, set_legacy_button_anchors};
 #[cfg(test)]
 #[path = "spreadsheet/office_name_order.rs"]

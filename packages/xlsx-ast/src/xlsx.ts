@@ -1147,10 +1147,15 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     }
     let missingCache = false;
     const missing = new Map<string, Set<Cell>>();
+    const missingGroups = new Map<string, Set<string>>();
     const sheets = book.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
       charge();
       if (!cell.formula || cell.cachedResult !== undefined || cell.value.kind !== "blank") return { ...cell, formulaDirty: false };
       missingCache = true;
+      if (cell.formulaGroup) {
+        const groups = missingGroups.get(sheet.id) ?? new Set<string>();
+        groups.add(cell.formulaGroup); missingGroups.set(sheet.id, groups);
+      }
       const cells = missing.get(sheet.id) ?? new Set<Cell>(); cells.add(cell); missing.set(sheet.id, cells);
       return { ...cell, formulaDirty: true };
     }) }));
@@ -1160,7 +1165,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         const values = new Map(calculated.sheets[index]!.cells.map(cell => { charge(); return [`${cell.row}:${cell.column}`, cell] as const; }));
         return { ...sheet, cells: sheet.cells.map(cell => {
           charge();
-          return missing.get(sheet.id)?.has(cell) ? values.get(`${cell.row}:${cell.column}`) ?? cell : cell;
+          return (missing.get(sheet.id)?.has(cell) || cell.formulaGroup && missingGroups.get(sheet.id)?.has(cell.formulaGroup)) ? values.get(`${cell.row}:${cell.column}`) ?? cell : cell;
         }) };
       }) };
     }

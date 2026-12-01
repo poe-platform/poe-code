@@ -79,6 +79,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
 export const odfFunctionNames: Readonly<Record<string, string>> = Object.freeze({
   ...odfDateFinanceNames,
   ...odfStatisticsNames,
+  "EXCEL.SORT": "COM.MICROSOFT.SORT",
   "DAVERAGE": "DAVERAGE",
   "DCOUNT": "DCOUNT",
   "DCOUNTA": "DCOUNTA",

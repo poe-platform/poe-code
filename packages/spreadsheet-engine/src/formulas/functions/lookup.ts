@@ -186,6 +186,15 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
     if (rows.length === 1 && rows[0]?.length === 1) return rows[0][0]!;
     return admitMatrix(vertical ? [...rows].reverse() : rows.map(row => [...row].reverse()), host);
   },
+  "EXCEL.SORT": (args, host) => {
+    const rows = host.matrix(args[0]!).rows;
+    const index = Math.trunc(numberArg(args, 1, host, 1)) - 1, order = numberArg(args, 2, host, 1);
+    const byColumn = asBoolean(scalarArg(args, 3, host));
+    if (index < 0 || index >= (byColumn ? rows.length : rows[0]?.length ?? 0) || order !== 1 && order !== -1) return error("#VALUE!");
+    const groups = byColumn ? Array.from({ length: rows[0]?.length ?? 0 }, (_, column) => rows.map(row => { host.tick(); return row[column]!; })) : [...rows];
+    groups.sort((a, b) => { host.tick(); return order * comparison(a[index]!, b[index]!); });
+    return admitMatrix(byColumn ? rows.map((_, row) => groups.map(column => { host.tick(); return column[row]!; })) : groups, host);
+  },
   SORT: (args, host) => {
     const values = collect(args[0]!, host), failure = values.find(value => value.kind === "error"); if (failure) return failure;
     const order = Math.trunc(numberArg(args, 1, host)); if (order !== 0 && order !== 1) return error("#VALUE!");

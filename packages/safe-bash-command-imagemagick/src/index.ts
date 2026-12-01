@@ -9315,6 +9315,7 @@ function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>,
     const partitions = rgb && state.rawInterlace === "partition" && cleanToken !== "-" ? rawPartitionPaths(cleanToken).map(path => files.get(path)) : undefined;
     if (partitions?.some(bytes => !bytes)) return undefined;
     let rawBytes = partitions ? partitions[0] : cleanToken === "-" ? stdinBytes : files.get(cleanToken) ?? files.get(token);
+    if (!rawBytes && cleanToken.startsWith("./")) rawBytes = files.get(cleanToken.slice(2));
     if (!rawBytes)
         return undefined;
     if (ftxt) {
@@ -21889,7 +21890,11 @@ function legacyConvertArguments(argv: readonly string[]): readonly string[] {
     let hasOperator = false;
     while (index < argv.length - 1) {
         const token = argv[index]!;
-        if (token === "--" || token === "(" || token === ")") return argv;
+        if (token === "--") {
+            const operands = argv.slice(index + 1).map(value => value.startsWith("-") || value.startsWith("+") ? `./${value}` : value);
+            return legacyConvertArguments([...argv.slice(0, index), ...operands]);
+        }
+        if (token === "(" || token === ")") return argv;
         if (token === "-" || !token.startsWith("-") && !token.startsWith("+")) break;
         let setting: number | undefined;
         try { setting = applyMagickReadSetting(argv, state, index); }

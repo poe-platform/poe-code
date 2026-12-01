@@ -43,7 +43,7 @@ export function xlsxDisplayText(raw: string, format: string | number | undefined
     const iso = scanFormat(section.pattern, host).map(token => token.text.toLowerCase()).join("").startsWith("yyyy-mm-dd");
     pattern = date ? iso ? "yyyy-mm-dd" : "mm/dd/yyyy" : "hh:mm:ss AM/PM";
     if (date && (time || !Number.isInteger(value))) pattern += " hh:mm:ss";
-    if (!date && (tokens.includes("[") || value < 0 || value >= 1)) pattern = "[hh]:mm:ss";
+    if (!date && (value < 0 || value >= 1)) pattern = "[hh]:mm:ss";
     // Calc keeps up to seven fractional digits, with at least two. Round away
     // binary noise from the date serial before extracting the fractional seconds.
     const decimals = Math.abs(value) < 1 ? 9 : Math.max(2, Math.min(9, 10 - Math.ceil(Math.log10(Math.abs(value)))));

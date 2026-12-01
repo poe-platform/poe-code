@@ -175,7 +175,7 @@ export async function pdfExportOptions(options: readonly string[], context: Capa
   return options;
 }
 export async function writePdf(book: Workbook, options: readonly string[], context: CapabilityContext,
-  rendering?: { readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean }): Promise<Uint8Array> {
+  rendering?: { readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean; readonly ignoreTrailingSpaces?: boolean }): Promise<Uint8Array> {
   let printDisplayScale = 72 / 96;
   const settings = optionsFor(book, options, context);
   const formatting = context.formatting ?? createFormattingCapability();
@@ -571,7 +571,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         if (!wraps) return [{text: shapedLines[index]!, hyphen: false, justify: false, offset: start}];
         let partOffset = 0;
         return wrapPrintLine(paragraph.text, wrapWidth,
-          (candidate, offset) => shapeLine(richStyles.length ? candidate : normalizeFontText(candidate, supported, tick), start + offset).width, tick)
+          (candidate, offset) => shapeLine(richStyles.length ? candidate : normalizeFontText(candidate, supported, tick), start + offset).width, tick, rendering?.ignoreTrailingSpaces)
           .map((part, index, parts) => {
             const offset = paragraph.text.indexOf(part.text, partOffset);
             partOffset = offset + part.text.length;

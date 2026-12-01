@@ -76,7 +76,7 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
         indent = Math.min(65535, Math.round(style.indent * Math.floor((digits * 1024 + 5) / 10) / 1024)) * displayScale;
       }
       let lines = 0;
-      for (const line of explicitLines) lines += wrap ? wrapPrintLine(line.text, Math.max(0, width - 5 - indent), measure, tick).length : 1;
+      for (const line of explicitLines) lines += wrap ? wrapPrintLine(line.text, Math.max(0, width - 5 - indent), measure, tick, true).length : 1;
       // Match the painter's ascent/descent and reserve its one-point grid margin.
       const height = Math.ceil((metrics.ascent - metrics.descent) / metrics.unitsPerEm * style.size * displayScale * lines + 1);
       const current = row?.sizePoints ?? (typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75);

@@ -3,8 +3,15 @@ import {unhyphenatedScripts} from "./hyphen-scripts.js";
 
 /** Word wrapping with grapheme fallback, matching Pango's WORD_CHAR policy. */
 export function wrapPrintLine(value: string, width: number, measure: (text: string, offset: number) => number,
-  tick: (amount?: number) => void): readonly {text: string; hyphen: boolean}[] {
+  tick: (amount?: number) => void, ignoreTrailingSpaces = false): readonly {text: string; hyphen: boolean}[] {
   tick(value.length);
+  // Calc ignores trailing spaces in each wrapped paragraph, including NBSPs.
+  // Keep interior NBSPs in the line breaker and leave the workbook text intact.
+  if (ignoreTrailingSpaces) {
+    let end = value.length;
+    while (end > 0 && (value[end - 1] === " " || value[end - 1] === "\u00a0")) {tick(); end--;}
+    value = value.slice(0, end);
+  }
   if (!value || measure(value, 0) <= width) return [{text: value, hyphen: false}];
   const legal = new Set<number>(), breaker = new LineBreaker(value);
   for (let boundary = breaker.nextBreak(); boundary; boundary = breaker.nextBreak()) {

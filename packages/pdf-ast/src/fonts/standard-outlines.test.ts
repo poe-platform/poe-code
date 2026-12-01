@@ -1,6 +1,27 @@
 import { expect, it } from "vitest";
 import { getStandardFontOutlines } from "./standard-outlines.js";
 
+it.each(["Arial", "Arial-BoldItalicMT", "TimesNewRoman", "Times-Bold", "CourierNew", "Courier-Oblique", "Tahoma"])("renders Czech carons using the %s font's own outlines", name => {
+  const font = getStandardFontOutlines(name);
+  for (const letter of "čěřČĚŘ") {
+    const base = font.getGlyphOutline(letter.normalize("NFD").codePointAt(0)!);
+    const composed = font.getGlyphOutline(letter.codePointAt(0)!);
+    expect(composed.length).toBeGreaterThan(base.length);
+    expect(composed.slice(0, base.length)).toEqual(base);
+  }
+  expect(font.getGlyphOutline(32)).toEqual([]);
+});
+
+it("admits composed outlines even when their component glyphs are cached", () => {
+  let reject = false;
+  const font = getStandardFontOutlines("Helvetica", { onAllocation() {
+    if (reject) throw new Error("composition refused");
+  } });
+  expect(font.getGlyphOutline(0x10d).length).toBeGreaterThan(0);
+  reject = true;
+  expect(() => font.getGlyphOutline(0x10d)).toThrow("composition refused");
+});
+
 it.each(["ArialMT", "Helvetica", "Times-Roman", "Courier"])("paints explicit soft hyphens with the %s fallback hyphen", name => {
   const font = getStandardFontOutlines(name);
   const hyphen = font.getGlyphOutline(0x2d);

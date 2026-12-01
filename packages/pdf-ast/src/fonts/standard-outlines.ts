@@ -80,6 +80,34 @@ export function getStandardFontOutlines(name: string, options: Pick<PdfFontAlloc
       const gid = glyphIds.get(codePoint);
       if (gid === undefined) {
         if (standardName === "Symbol" || standardName === "ZapfDingbats") return [];
+        // Standard14 omits these Czech composites but includes their bases and
+        // the spacing caron. Compose only missing outlines; PDF widths still
+        // determine advances, and Encoding still determines glyph selection.
+        const letter = String.fromCodePoint(codePoint);
+        if ("čěřČĚŘ".includes(letter)) {
+          const base = renderGlyph(glyphIds.get(letter.normalize("NFD").codePointAt(0)!)!);
+          const accent = renderGlyph(glyphIds.get(0x02c7)!);
+          const bounds = (segments: PdfPathSegment[]) => {
+            let left = Infinity, right = -Infinity, top = -Infinity;
+            for (const segment of segments) {
+              if (segment.kind === "close") continue;
+              left = Math.min(left, segment.x);
+              right = Math.max(right, segment.x);
+              top = Math.max(top, segment.y);
+            }
+            return { left, right, top };
+          };
+          const body = bounds(base), mark = bounds(accent);
+          const dx = (body.left + body.right - mark.left - mark.right) / 2;
+          const dy = Math.max(0, body.top - bounds(renderGlyph(glyphIds.get(0x78)!)).top);
+          allocation.admit((base.length + accent.length) * 128);
+          return [...base, ...accent.map(segment => {
+            if (segment.kind === "close") return segment;
+            if (segment.kind === "cubic") return { ...segment, x: segment.x + dx, y: segment.y + dy,
+              x1: segment.x1 + dx, y1: segment.y1 + dy, x2: segment.x2 + dx, y2: segment.y2 + dy };
+            return { ...segment, x: segment.x + dx, y: segment.y + dy };
+          })];
+        }
         const symbol = (symbolFallback ??= getStandardFontOutlines("Symbol", allocationOptions)).getGlyphOutline(codePoint);
         if (symbol.length) return symbol;
         const dingbats = (dingbatsFallback ??= getStandardFontOutlines("ZapfDingbats", allocationOptions)).getGlyphOutline(codePoint);

@@ -723,3 +723,9 @@ mod editor_sortn_tests;
 #[cfg(test)]
 #[path = "spreadsheet/move_references_tests.rs"]
 mod move_references_tests;
+
+#[cfg(test)]
+#[path = "spreadsheet/editor_sparkline_formula_tests.rs"]
+mod editor_sparkline_formula_tests;
+
+pub use formulas::{FormulaSparkline, SparklineKind, SparklineOption};

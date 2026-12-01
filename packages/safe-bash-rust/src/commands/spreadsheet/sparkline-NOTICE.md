@@ -18,3 +18,7 @@ rectangular data range into one sparkline per destination row or column.
 Grouping, ungrouping, and group removal also follow the same LibreOffice test
 file (`testUndoRedoGroupSparklines`, `testUndoRedoUngroupSparklines`, and
 `testUndoRedoDeleteSparklineGroup`). Source ranges and cell values are retained.
+
+`SPARKLINE` formula charts share this renderer for line, column and win/loss
+geometry. Formula options follow the Google Sheets SPARKLINE documentation;
+stacked horizontal bars and X-axis clipping are implemented natively in Rust.

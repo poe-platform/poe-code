@@ -148,6 +148,10 @@ pub(super) fn reference_calculation<'a>(
     }
     calc.work = calc.work.checked_sub(book.spills.formats.len().saturating_mul(96))
         .ok_or("Reference resolution exceeds its limit")?;
+    for (&position, chart) in &book.spills.sparklines {
+        calc.work = calc.work.checked_sub(128).ok_or("Reference resolution exceeds its limit")?;
+        calc.values.insert(position, Value::Sparkline(chart.clone()));
+    }
     calc.spill_formats.clone_from(&book.spills.formats);
     calc.now_ms = book.spills.calculated_at_ms;
     Ok(calc)
@@ -594,7 +598,12 @@ pub(in crate::commands) fn cache(
     if let Some(state) = calc.dynamic {
         computed = state.computed;
         for coord in state.cells {
-            let value = super::spill::cell_value(calc.values.remove(&coord)?)?;
+            let value = calc.values.remove(&coord)?;
+            if let Value::Sparkline(chart) = &value {
+                calc.work = calc.work.checked_sub(64)?;
+                spills.sparklines.insert(coord, chart.clone());
+            }
+            let value = super::spill::cell_value(value)?;
             spills.values.insert(coord, value);
         }
         for (position, range) in state.ranges {
@@ -659,7 +668,12 @@ pub(in crate::commands) fn cache(
     let array_sizes = calc.array_sizes;
     let legacy_formulas = calc.legacy_formulas;
     let pivot_anchors: BTreeSet<_> = calc.pivot_anchors.into_keys().collect();
+    let mut work = calc.work;
     for ((sheet, r, c), value) in calc.results {
+        if let Value::Sparkline(chart) = &value {
+            work = work.checked_sub(64)?;
+            spills.sparklines.insert((sheet,r,c),chart.clone());
+        }
         if pivot_anchors.contains(&(sheet, r, c)) {
             spills
                 .values
@@ -688,6 +702,7 @@ pub(in crate::commands) fn cache(
         }
         cell.value = match value {
             Value::Blank => Some(CellValue::Number(0.)),
+            Value::Sparkline(_) => Some(CellValue::Text(String::new())),
             // The editor follows Excel array output: a referenced empty cell
             // is zero, while an empty text value stays text. Keep Calc's native
             // Empty result for the conversion engine's non-editor path.

@@ -95,11 +95,11 @@ impl SparklineGroup {
         }
     }
 }
-struct Point {
-    x: f64,
-    value: Option<f64>,
+pub(super) struct Point {
+    pub(super) x: f64,
+    pub(super) value: Option<f64>,
     // Errors break a line even when empty cells are spanned.
-    error: bool,
+    pub(super) error: bool,
 }
 fn extrema(points: &[Point]) -> Option<[f64; 2]> {
     points
@@ -301,7 +301,7 @@ impl Spreadsheet {
             .collect()
     }
 }
-fn render(
+pub(super) fn render(
     group: &SparklineGroup,
     points: &[Point],
     group_bounds: Option<[f64; 2]>,

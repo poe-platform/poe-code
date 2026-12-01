@@ -1,3 +1,6 @@
+#[path = "office_formula_sparkline.rs"]
+mod sparkline;
+pub use sparkline::{FormulaSparkline, SparklineKind, SparklineOption};
 #[path = "office_formula_information_predicates.rs"]
 mod information_predicates;
 #[path = "office_formula_basis.rs"]
@@ -179,6 +182,7 @@ pub(in crate::commands) enum Value {
     // External ODS array tokens have no case-insensitive shared-string identity.
     UninternedText(String),
     Bool(bool),
+    Sparkline(Arc<FormulaSparkline>),
     Error(&'static str),
     // Calc keeps literal error tokens distinct until an operation consumes them.
     LiteralError(&'static str),
@@ -2081,6 +2085,9 @@ impl<'a> Calculation<'a> {
             if let Value::Error(error) | Value::LiteralError(error) = b {
                 return Some(Value::Error(error));
             }
+            if matches!(a,Value::Sparkline(_)) || matches!(b,Value::Sparkline(_)) {
+                return Some(Value::Error("#VALUE!"));
+            }
             if matches!(a, Value::Blank | Value::Empty) {
                 a = if matches!(b, Value::Text(_) | Value::UninternedText(_)) {
                     Value::Text(String::new())
@@ -2683,6 +2690,7 @@ impl<'a> Calculation<'a> {
         }
     }
     fn call(&mut self, name: &str, args: &[Expr], pos: Coord, depth: usize) -> Option<Value> {
+        if name == "SPARKLINE" { return self.sparkline(args, pos, depth); }
         if name == "ARRAYFORMULA" {
             if args.len() != 1 {
                 return Some(Value::Error("#ERROR!"));

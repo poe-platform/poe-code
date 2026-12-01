@@ -779,6 +779,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const radius = Math.min(plotWidth * (subBar ? 0.32 : 0.5), plotHeight / 2);
       const cx = plotX + (subBar ? plotWidth * 0.35 : plotWidth / 2), cy = height - plotY - plotHeight / 2;
       const pieNumbers = subBar ? [...numbers.slice(0, -2), numbers.slice(-2).reduce((sum, n) => sum + Math.abs(n), 0)] : numbers;
+      const chartLabels = child(child(plotNode, "pieChart"), "dLbls"), seriesLabels = child(series, "dLbls");
+      const sourceCells = odf ? [] : cells(text(descendants(child(series, "val"), "f")[0]), false, includeHidden);
       let angle = Math.PI / 2 - Number(attributes(descendants(xml, "firstSliceAng")[0]).val ?? 0) * Math.PI / 180;
       for (const [index, number] of pieNumbers.entries()) {
         const end = angle + (odf ? 1 : -1) * Math.abs(number) / total * Math.PI * 2, segments: PdfPathSegment[] = [{ kind: "move", x: cx, y: cy }];
@@ -786,10 +788,14 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         for (let step = 0; step <= count; step++) { tick(); const at = angle + (end - angle) * step / count; segments.push({ kind: "line", x: cx + Math.cos(at) * radius, y: cy + Math.sin(at) * radius }); }
         segments.push({ kind: "close" }); page.drawPath(segments, { fill: colors[index]! });
         if (!odf) {
-          const defaults = child(series, "dLbls") ?? descendants(xml, "dLbls")[0];
-          const specific = children(defaults).find(value => odfObject(value)?.name === "dLbl" && Number(attributes(child(value, "idx")).val) === index);
-          const flag = (name: string) => attributes(child(specific, name) ?? child(defaults, name)).val === "1";
-          const label = [flag("showCatName") ? labels[index] ?? String(index + 1) : "", flag("showVal") ? String(number) : ""].filter(Boolean).join("; ");
+          const pointLabels = [seriesLabels, chartLabels].map(defaults => children(defaults).find(value => odfObject(value)?.name === "dLbl" && Number(attributes(child(value, "idx")).val) === index));
+          const property = (name: string) => [...pointLabels, seriesLabels, chartLabels].map(value => child(value, name)).find(Boolean);
+          const flag = (name: string) => ["1", "true"].includes(attributes(property(name)).val ?? "");
+          const numberFormat = attributes(property("numFmt"));
+          const format = ["1", "true"].includes(numberFormat.sourceLinked ?? "")
+            ? sourceCells[index]?.cell?.format ?? "General" : numberFormat.formatCode ?? "General";
+          const value = flag("showVal") ? await formatting.format({ kind: "number", value: number }, format, context, { dateSystem: book.dateSystem ?? "1900" }) : "";
+          const label = [flag("showCatName") ? labels[index] ?? String(index + 1) : "", value].filter(Boolean).join("; ");
           const at = (angle + end) / 2;
           if (label) page.drawText(label, { x: cx + Math.cos(at) * radius * 0.55 - label.length * 2, y: cy + Math.sin(at) * radius * 0.55, size: 8 });
         }

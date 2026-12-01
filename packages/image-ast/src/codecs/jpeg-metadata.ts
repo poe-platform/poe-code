@@ -23,6 +23,7 @@ export interface JpegMetadataState {
   isProgressive: boolean;
   density: number;
   resolution?: ImageMetadata["resolution"];
+  hasExifResolution?: boolean;
   magickUnits?: ImageMetadata["magickUnits"];
   orientation: number | undefined;
 }
@@ -87,7 +88,7 @@ export function applyJpegMetadata(
         xDensity === 4 && yDensity === 3 ||
         xDensity === 16 && (yDensity === 9 || yDensity === 10)
       );
-      if (xDensity > 0 && !aspectRatio) {
+      if (xDensity > 0 && !aspectRatio && !state.hasExifResolution) {
         state.resolution = {x:xDensity,y:yDensity,unit:units===1?"inch":units===2?"cm":"unknown"};
         if (units === 1) density = xDensity;
         else if (units === 2) density = Math.round(xDensity * 2.54);
@@ -101,7 +102,11 @@ export function applyJpegMetadata(
     if (payload[0] === 69 && payload[1] === 120 && payload[2] === 105 && payload[3] === 102 && payload[4] === 0 && payload[5] === 0) state.exif = payload.slice(6);
     const exif = parseExifBuffer(payload);
     if (exif.orientation !== undefined) orientation = exif.orientation;
-    if (exif.resolution !== undefined) state.resolution = exif.resolution;
+    if (exif.resolution !== undefined) {
+      state.resolution = exif.resolution;
+      // EXIF resolution takes precedence even when APP0 follows APP1.
+      state.hasExifResolution = true;
+    }
     if (exif.magickUnits !== undefined) state.magickUnits = exif.magickUnits;
     if (exif.density !== undefined) density = exif.density;
   } else if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {

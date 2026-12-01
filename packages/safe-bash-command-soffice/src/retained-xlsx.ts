@@ -37,7 +37,7 @@ async function elementName(xml: RetainedXmlDocument, node: RetainedXmlNode, rela
 }
 
 /** XLSX cat keeps shared strings, cells and output spans in caller-owned storage. */
-export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[], htmlFonts?: IntegerTable[]): Promise<SofficeSnapshot> {
+export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[], htmlFonts?: IntegerTable[], htmlHiddenRows?: IntegerTable[]): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   let shared: SofficeSnapshot | undefined;
   let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined, relationshipsXml: SofficeSnapshot | undefined;
@@ -210,6 +210,8 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   for (const [index, selected] of selectedSheets.entries()) {
     const sheetFonts = htmlFonts ? new IntegerTable(storage) : undefined;
     if (sheetFonts) htmlFonts!.push(sheetFonts);
+    const hiddenRows = htmlHiddenRows ? new IntegerTable(storage) : undefined;
+    if (hiddenRows) htmlHiddenRows!.push(hiddenRows);
     if (htmlLinks) {
       const links = new Map<string, string>();
       htmlLinks.push(links);
@@ -275,8 +277,13 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
       for await (const row of xml.elements(xml.root)) {
         if (await elementName(xml, row) !== "row") continue;
         let number = rows + 1;
+        let hidden = false;
         for await (const attribute of xml.attributes(row)) {
-          if (await shortText(xml.raw(attribute.localName)) === "r") {
+          const name = await shortText(xml.raw(attribute.localName));
+          if (name === "hidden" && hiddenRows) {
+            const value = await shortText(xml.text(attribute));
+            hidden = value === "1" || value === "true";
+          } else if (name === "r") {
             const value = Number(await shortText(xml.text(attribute)));
             if (Number.isSafeInteger(value) && value > 0 && value <= 1048576) number = value;
           }
@@ -287,6 +294,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           await document?.cell(empty, false, false); await document?.endRow();
         }
         if (rows++) await output.add(newline);
+        if (hidden) await hiddenRows!.set(BigInt(rows - 1), 1n);
         let columns = 0, contentColumns = 0;
         for await (const cell of xml.children(row)) {
           if (await elementName(xml, cell) !== "c") continue;

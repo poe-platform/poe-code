@@ -53,11 +53,14 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
     fonts[Number(attribute(xf, "fontId") ?? attribute(parents[Number(attribute(xf, "xfId") ?? 0)], "fontId") ?? 0)] ?? 0n) ?? [];
   const sheet = parseXml(decoder.decode(entries.get(sheetPath)));
   const fontByCell = new Map<string, bigint>();
+  const hiddenRows = new Set<number>();
   let rowIndex = 0;
   for (const row of (sheet.children.find(node => node.localName === "sheetData") ?? sheet).children) {
     if (row.localName !== "row") continue;
     const number = Number(attribute(row, "r"));
     if (Number.isSafeInteger(number) && number > 0 && number <= 1048576) rowIndex = Math.max(rowIndex, number - 1);
+    const hidden = attribute(row, "hidden");
+    if (hidden === "1" || hidden === "true") hiddenRows.add(rowIndex);
     let column = 0;
     for (const cell of row.children) {
       if (cell.localName !== "c") continue;
@@ -80,8 +83,11 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
     if (target === undefined || !attributes.ref || (!target && !attributes.location)) continue;
     links.set(attributes.ref, target + (attributes.location ? `#${attributes.location}` : ""));
   }
-  for (const [rowIndex, row] of rows.entries()) yield `  <tr>${row.map((value, column) => {
-    const href = links.get(formatA1(rowIndex, column)), text = escapeHtmlText(value);
-    return `${xlsxHtmlCell(fontByCell.get(formatA1(rowIndex, column)) ?? 0n)}${href === undefined ? text : `<a href="${escapeHtmlText(href)}">${text}</a>`}</td>`;
-  }).join("")}</tr>\n`;
+  for (const [rowIndex, row] of rows.entries()) {
+    if (hiddenRows.has(rowIndex)) continue;
+    yield `  <tr>${row.map((value, column) => {
+      const href = links.get(formatA1(rowIndex, column)), text = escapeHtmlText(value);
+      return `${xlsxHtmlCell(fontByCell.get(formatA1(rowIndex, column)) ?? 0n)}${href === undefined ? text : `<a href="${escapeHtmlText(href)}">${text}</a>`}</td>`;
+    }).join("")}</tr>\n`;
+  }
 }

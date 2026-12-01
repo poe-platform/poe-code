@@ -62,10 +62,11 @@ for (const route of ["buffered", "retained"]) {
     const wider = await convert(control(16), route);
     const wide = await convert(control(60), route);
     for (const result of [small, disabled, wider, wide]) assert.equal(result.pdf.extractText().trim(), sentence);
-    assert.ok(small.width < 48, `A1 text width: ${small.width}`);
+    // The 51.85pt column reserves Calc's 1pt margin on each side.
+    assert.ok(small.width <= 49.86, `A1 text width: ${small.width}`);
     assert.ok(small.size < 3, `A1 font size: ${small.size}`);
     assert.ok(wider.size > small.size && wider.size < 11);
-    assert.ok(wider.width > small.width && wider.width < 95);
+    assert.ok(wider.width > small.width && wider.width <= 95.61);
     assert.equal(disabled.size, 11);
     assert.equal(wide.size, 11);
     assert.equal(disabled.width, wide.width);
@@ -76,7 +77,7 @@ for (const route of ["buffered", "retained"]) {
     const broad = await convert(control(undefined, true, "W".repeat(20)), route);
     assert.ok(thin.size > broad.size * 2);
     for (const [result, text] of [[thin, "i".repeat(20)], [broad, "W".repeat(20)]] as const) {
-      assert.ok(result.width < 48);
+      assert.ok(result.width <= 49.86);
       assert.equal(result.pdf.extractText().trim(), text);
     }
   });

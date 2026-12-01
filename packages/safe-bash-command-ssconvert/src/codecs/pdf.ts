@@ -186,7 +186,7 @@ export interface PdfDataBar {
 export type PdfDataBars = ReadonlyMap<string, ReadonlyMap<string, PdfDataBar>>;
 
 export async function writePdf(book: Workbook, options: readonly string[], context: CapabilityContext,
-  rendering?: { readonly skipEmptyPages?: boolean; readonly dataBars?: PdfDataBars; readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean; readonly ignoreTrailingSpaces?: boolean }): Promise<Uint8Array> {
+  rendering?: { readonly skipEmptyPages?: boolean; readonly dataBars?: PdfDataBars; readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean; readonly ignoreTrailingSpaces?: boolean; readonly fractionalGlyphs?: boolean; readonly cellPadding?: number }): Promise<Uint8Array> {
   let printDisplayScale = 72 / 96;
   const settings = optionsFor(book, options, context);
   const formatting = context.formatting ?? createFormattingCapability();
@@ -278,9 +278,11 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     }
     const rotation = cellBox?.style.rotation ?? 0;
     const shrink = rendering?.shrinkToFit && cellBox?.style.shrinkToFit && !cellBox.wrap && !rotation && cellBox.style.alignment !== "fill";
-    // Glyph positions are rounded on the display grid, then converted to points.
+    // Gnumeric rounds glyph positions on the display grid; Calc keeps fractional advances.
     // Derive their size from the painted font so XLSX point sizes are not shrunk.
     const pixelFontSize = size / printDisplayScale;
+    const cellPadding = rendering?.cellPadding ?? 5;
+    const roundGlyph = rendering?.fractionalGlyphs ? (value: number) => value : Math.round;
     const cellX = x, cellY = y;
     if (cellBox?.generalNumber !== undefined && !rotation && !shrink) {
       const defaultFont = await selectFont("Sans", false, false);
@@ -339,8 +341,8 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         for (const position of shaper.shape(metrics, " ").positions) {
           tick();
           const advance = position.xAdvance * pixelFontSize / metrics.unitsPerEm;
-          tabWidth += Math.round(advance) * printDisplayScale * 8;
-          displayTabWidth += Math.round(position.xAdvance * cellBox.style.size / metrics.unitsPerEm / printDisplayScale) * printDisplayScale * 8;
+          tabWidth += roundGlyph(advance) * printDisplayScale * 8;
+          displayTabWidth += roundGlyph(position.xAdvance * cellBox.style.size / metrics.unitsPerEm / printDisplayScale) * printDisplayScale * 8;
         }
         if (!(tabWidth > 0) || !Number.isFinite(tabWidth) || !(displayTabWidth > 0) || !Number.isFinite(displayTabWidth)) unsupported("supplied font advances");
       }
@@ -428,13 +430,13 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
               tick();
               const advance = position.xAdvance * scale;
               if (!Number.isFinite(advance) || advance < 0 || !Number.isFinite(position.xOffset) || !Number.isFinite(position.yOffset) || position.yAdvance !== 0) unsupported("supplied font advances");
-              glyphs.push({x: width + Math.round(position.xOffset * scale) * printDisplayScale,
-                y: Math.round(position.yOffset * scale) * printDisplayScale,
+              glyphs.push({x: width + roundGlyph(position.xOffset * scale) * printDisplayScale,
+                y: roundGlyph(position.yOffset * scale) * printDisplayScale,
                 paint: {selected: face, size: piece.size, encoded: encoded.slice(index * 4, index * 4 + 4),
-                  advance: Math.round(advance) * printDisplayScale, underline: piece.underline, color: piece.color}});
-              advances.push(Math.round(advance));
-              width += Math.round(advance) * printDisplayScale;
-              displayWidth += Math.round(position.xAdvance * piece.size / size * cellBox.style.size / face.metrics.unitsPerEm / printDisplayScale) * printDisplayScale;
+                  advance: roundGlyph(advance) * printDisplayScale, underline: piece.underline, color: piece.color}});
+              advances.push(roundGlyph(advance));
+              width += roundGlyph(advance) * printDisplayScale;
+              displayWidth += roundGlyph(position.xAdvance * piece.size / size * cellBox.style.size / face.metrics.unitsPerEm / printDisplayScale) * printDisplayScale;
             }
           }
           const run = runs.length < 2 ? runs[0] : Object.create(runs[0]!, {
@@ -489,13 +491,13 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
                 tick();
                 const advance = position.xAdvance * pixelFontSize / metrics.unitsPerEm;
                 if (!Number.isFinite(advance) || advance < 0 || !Number.isFinite(position.xOffset) || !Number.isFinite(position.yOffset) || position.yAdvance !== 0) unsupported("supplied font advances");
-                const glyph = {x: width + Math.round(position.xOffset * pixelFontSize / metrics.unitsPerEm) * printDisplayScale,
-                  y: -Math.round(-position.yOffset * pixelFontSize / metrics.unitsPerEm) * printDisplayScale};
+                const glyph = {x: width + roundGlyph(position.xOffset * pixelFontSize / metrics.unitsPerEm) * printDisplayScale,
+                  y: -roundGlyph(-position.yOffset * pixelFontSize / metrics.unitsPerEm) * printDisplayScale};
                 glyphs.push(glyph);
                 if (positionedItems) tabPositions.push(glyph);
-                advances.push(Math.round(advance));
-                width += Math.round(advance) * printDisplayScale;
-                displayWidth += Math.round(position.xAdvance * cellBox.style.size / metrics.unitsPerEm / printDisplayScale) * printDisplayScale;
+                advances.push(roundGlyph(advance));
+                width += roundGlyph(advance) * printDisplayScale;
+                displayWidth += roundGlyph(position.xAdvance * cellBox.style.size / metrics.unitsPerEm / printDisplayScale) * printDisplayScale;
               }
             }
           }
@@ -529,8 +531,8 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             tick();
             const amount = position.xAdvance * pixelFontSize / metrics.unitsPerEm;
             if (!Number.isFinite(amount) || amount < 0) unsupported("supplied font advances");
-            advance += Math.round(amount);
-            displayAdvance += Math.round(position.xAdvance * cellBox.style.size / metrics.unitsPerEm / printDisplayScale);
+            advance += roundGlyph(amount);
+            displayAdvance += roundGlyph(position.xAdvance * cellBox.style.size / metrics.unitsPerEm / printDisplayScale);
           }
           digitWidth += Math.max(1, advance);
           displayDigitWidth += Math.max(1, displayAdvance);
@@ -550,7 +552,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         if (rotation && !bordered) fillLayout = rotatedPrintLayout({angle: rotation, widths: [naturalWidth], ascent, lineHeight,
           width: cellBox.width, height: cellBox.height, indent: 0, bordered, alignment, vertical: cellBox.style.verticalAlignment}, tick);
         const repeatWidth = fillLayout?.width ?? naturalWidth;
-        const copies = rotation && bordered ? 1 : repeatWidth > 0 ? Math.floor((cellBox.width - 5) / repeatWidth) : 1;
+        const copies = rotation && bordered ? 1 : repeatWidth > 0 ? Math.floor((cellBox.width - cellPadding) / repeatWidth) : 1;
         if (copies >= 2) {
           // Copy separators have ordinary font extents. Native retains the
           // original Fill height but paints the repeated line with its new baseline.
@@ -567,7 +569,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         }
       }
       const wraps = cellBox.wrap === true && (!rotation || bordered);
-      const wrapWidth = rotation ? Math.max(0, cellBox.width - 5 - indent) * Math.cos(rotation * Math.PI / 180) + (cellBox.height - 1) * Math.abs(Math.sin(rotation * Math.PI / 180)) : Math.max(0, cellBox.width - 5 - indent);
+      const wrapWidth = rotation ? Math.max(0, cellBox.width - cellPadding - indent) * Math.cos(rotation * Math.PI / 180) + (cellBox.height - 1) * Math.abs(Math.sin(rotation * Math.PI / 180)) : Math.max(0, cellBox.width - cellPadding - indent);
       if (cellBox.numberFormat && shapedLines.length === 1) {
         const {value: number, pattern, dateSystem} = cellBox.numberFormat;
         value = await formatting.format({kind: "number", value: number}, pattern, context,
@@ -615,7 +617,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       if (shrink) {
         let naturalWidth = 0;
         for (const line of lines) { tick(); naturalWidth = Math.max(naturalWidth, line.width); }
-        const available = Math.max(0, cellBox.width - 5 - indent);
+        const available = Math.max(0, cellBox.width - cellPadding - indent);
         if (naturalWidth > available && available > 0) {
           const scale = available / naturalWidth;
           size *= scale;
@@ -636,13 +638,13 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         width = Math.max(width, line.width);
         displayWidth = Math.max(displayWidth, line.displayWidth);
       }
-      const overflows = width + indent > cellBox.width - 5;
+      const overflows = width + indent > cellBox.width - cellPadding;
       if (!rotation && overflows && !fill && !wraps && cellBox.overflow === undefined && cellBox.generalNumber === undefined && !cellBox.formattedNumber || !Number.isFinite(height)) unsupported("default-style text layout");
       const overflow = rotation ? undefined : cellBox.overflow?.(displayWidth + displayIndent);
-      const clipLeft = x + 4 - (overflow?.left ?? 0);
-      const clipWidth = Math.max(0, cellBox.width + (overflow?.left ?? 0) + (overflow?.right ?? 0) - 4);
+      const clipLeft = x + (rendering?.cellPadding === undefined ? 4 : cellPadding / 2) - (overflow?.left ?? 0);
+      const clipWidth = Math.max(0, cellBox.width + (overflow?.left ?? 0) + (overflow?.right ?? 0) - (rendering?.cellPadding === undefined ? 4 : cellPadding));
       // print_page_cells adds 2pt;the cell painter adds half a grid plus its scaled 3px text margin.
-      x += 2 + 0.5 + 3 * printDisplayScale + (alignment === "left" ? 0 : (cellBox.width - 5) / (alignment === "center" ? 2 : 1));
+      x += (rendering?.cellPadding === undefined ? 2 + 0.5 + 3 * printDisplayScale : cellPadding / 2) + (alignment === "left" ? 0 : (cellBox.width - cellPadding) / (alignment === "center" ? 2 : 1));
       if (alignment === "center" && cellBox.style.alignment !== "distributed" && overflow && (overflow.left > 0 || overflow.right > 0)) {
         // Native spanning centers are passed in points, then scaled by the painter.
         x += 2.5 + (printDisplayScale - 1) * (cellBox.width / 2 + overflow.left);
@@ -688,7 +690,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         // line widths are integral; an implicit wrapping width need not be.
         const centeredOffset = (width - line.width) / 2;
         x = blockX + (alignment === "left" ? 0 : alignment === "right" ? width - line.width :
-          wraps && !Number.isInteger((cellBox.width - 5) / printDisplayScale) ? centeredOffset :
+          wraps && !Number.isInteger((cellBox.width - cellPadding) / printDisplayScale) ? centeredOffset :
             Math.round(centeredOffset / printDisplayScale) * printDisplayScale);
         baseline = firstBaseline - lineIndex * (lineHeight + lineSpacing);
         if (rotated) {

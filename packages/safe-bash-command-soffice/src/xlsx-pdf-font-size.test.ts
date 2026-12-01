@@ -35,12 +35,12 @@ for (const route of ["buffered", "retained"]) {
       const glyphs = pdf.getPage(index).evaluateDisplayList().glyphs;
       assert.ok(glyphs.length > 0);
       assert.deepEqual([...new Set(glyphs.map(glyph => glyph.fontSize))], [11]);
-      // Adjacent digits in the literal format header advance six points at 11pt.
+      // Adjacent digits in the literal format header use fractional font advances at 11pt.
       // Checking placement also catches a Tf-only fix with shrunken measurements.
       const firstDigit = glyphs.findIndex(glyph => glyph.unicode === "9");
       assert.ok(firstDigit >= 0);
       assert.equal(glyphs[firstDigit + 1]!.unicode, "9");
-      assert.ok(Math.abs(glyphs[firstDigit + 1]!.bbox[0] - glyphs[firstDigit]!.bbox[0] - 6) < 0.001);
+      assert.ok(Math.abs(glyphs[firstDigit + 1]!.bbox[0] - glyphs[firstDigit]!.bbox[0] - 6.11767578125) < 0.001);
     }
   });
 }

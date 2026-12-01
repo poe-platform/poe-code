@@ -65,7 +65,10 @@ function numberSectionStyle(style: Cell["style"], sectionColor: string | undefin
 export const calcPdf: Codec = {
   id: "soffice:calc-pdf", description: "Calc PDF export", extensions: ["pdf"],
   async write(book, options, context) {
-    if (book.unsupportedRecords?.some(record => record.kind === "non-worksheet" && record.disposition === "dropped"))
+    if (book.unsupportedRecords?.some(record => {
+      const visibility = odfObject(record.data)?.visibility;
+      return record.kind === "non-worksheet" && record.disposition === "dropped" && visibility !== "hidden" && visibility !== "veryHidden";
+    }))
       throw new SsconvertError("unsupported-feature", "Unsupported non-worksheet sheet: PDF export would lose workbook tabs, including chart sheets");
     const { readOdfStyles } = await import("@poe-code/spreadsheet-format-ods/odf");
     const tick = printWork(context), xml = createOdfXml(context, true);

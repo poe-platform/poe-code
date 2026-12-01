@@ -580,7 +580,9 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         }
       }
       if (relation.type !== relationships + "/worksheet") {
-        workbookRecords.push({ source: relation.target, kind: "non-worksheet", disposition: "dropped" }); continue;
+        const visibility = attr(sheetNode, "state");
+        workbookRecords.push({ source: relation.target, kind: "non-worksheet", disposition: "dropped",
+          ...(visibility === "hidden" || visibility === "veryHidden" ? { data: { visibility } } : {}) }); continue;
       }
       let source = await opc.document(relation.target, storedRows?.streamElements, storedRows?.restore); rootIs(source, "worksheet");
       const sheetRelations = await opc.relations(relation.target);

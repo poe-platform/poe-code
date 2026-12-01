@@ -687,26 +687,43 @@ impl Spreadsheet {
             .map(|s| (s.name.clone(), String::new()))
             .collect();
         let mut remaining = limit;
-        let mut materialize =
-            |expression: &str, original: Option<&str>, position: (usize, usize, usize)| {
-                let (s, r, c) = position;
-                if original.is_some_and(|source| source.starts_with("of:=")) {
-                    if self.options.formula_origins.contains_key(&position) {
-                        return Err("Shared OpenFormula origins are not supported".to_string());
-                    }
-                    return Ok(None);
+        let mut materialize = |expression: &str,
+                               original: Option<&str>,
+                               display: Option<&str>,
+                               position: (usize, usize, usize)| {
+            let (s, r, c) = position;
+            if original.is_some_and(|source| source.starts_with("of:=")) {
+                if self.options.formula_origins.contains_key(&position) {
+                    return Err("Shared OpenFormula origins are not supported".to_string());
                 }
-                let source = original
-                    .and_then(|source| source.strip_prefix("msoxl:="))
-                    .unwrap_or(expression);
-                let (_, or, oc) = self
-                    .options
-                    .formula_origins
-                    .get(&position)
-                    .copied()
-                    .unwrap_or(position);
-                let formula = super::xlsx_import::formula_tokens(
-                    source,
+                return Ok(None);
+            }
+            let source = original
+                .and_then(|source| source.strip_prefix("msoxl:="))
+                .unwrap_or(expression);
+            let (_, or, oc) = self
+                .options
+                .formula_origins
+                .get(&position)
+                .copied()
+                .unwrap_or(position);
+            let formula = super::xlsx_import::formula_tokens(
+                source,
+                &self.options.names,
+                &sources,
+                (Some(s), Some(s)),
+                (r as i64 - or as i64, c as i64 - oc as i64),
+                super::formula_arguments::Syntax::Editor,
+                &mut remaining,
+            )
+            .ok_or("Imported formula exceeds its limit")?
+            .text
+            .into_owned();
+            // Recovered Sheets arrays retain their authored spelling. Move
+            // its references by the same shared-formula offset as the code.
+            let display = if let Some(display) = display {
+                super::xlsx_import::formula_tokens(
+                    display,
                     &self.options.names,
                     &sources,
                     (Some(s), Some(s)),
@@ -716,24 +733,29 @@ impl Spreadsheet {
                 )
                 .ok_or("Imported formula exceeds its limit")?
                 .text
-                .into_owned();
-                let display = super::formula_arguments::rewrite(
+            } else {
+                super::formula_arguments::rewrite(
                     &formula,
                     super::formula_arguments::Syntax::EditorDisplay,
                     &[],
                     &mut remaining,
                 )
-                .ok_or("Imported formula exceeds its limit")?;
-                let display = (display != formula).then(|| display.into_owned());
-                Ok(Some((formula, display)))
+                .ok_or("Imported formula exceeds its limit")?
             };
+            let display = (display != formula).then(|| display.into_owned());
+            Ok(Some((formula, display)))
+        };
         for (s, sheet) in self.sheets.iter_mut().enumerate() {
             for (&(r, c), cell) in &mut sheet.cells {
                 let Some(expression) = &cell.formula else {
                     continue;
                 };
-                let Some((formula, display)) =
-                    materialize(expression, cell.openformula.as_deref(), (s, r, c))?
+                let Some((formula, display)) = materialize(
+                    expression,
+                    cell.openformula.as_deref(),
+                    cell.formula_display.as_deref(),
+                    (s, r, c),
+                )?
                 else {
                     continue;
                 };
@@ -743,8 +765,12 @@ impl Spreadsheet {
             }
             for group in &mut sheet.arrays {
                 let [r, c, _, _] = group.range;
-                let Some((formula, display)) =
-                    materialize(&group.expression, group.openformula.as_deref(), (s, r, c))?
+                let Some((formula, display)) = materialize(
+                    &group.expression,
+                    group.openformula.as_deref(),
+                    group.formula_display.as_deref(),
+                    (s, r, c),
+                )?
                 else {
                     continue;
                 };

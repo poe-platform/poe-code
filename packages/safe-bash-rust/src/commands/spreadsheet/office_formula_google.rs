@@ -52,7 +52,7 @@ pub(super) fn computed(expression: &Expr) -> Option<Value> {
         .flatten()
 }
 
-fn source(source: &str, work: &mut usize) -> Option<Option<String>> {
+fn source(source: &str, work: &mut usize) -> Option<Option<(String, Option<String>)>> {
     *work = work.checked_sub(source.len())?;
     if !source
         .as_bytes()
@@ -91,15 +91,21 @@ fn source(source: &str, work: &mut usize) -> Option<Option<String>> {
     // Recovered text uses Sheets/editor spelling, including unqualified modern
     // functions and Boolean SORT directions. Normalize it before the strict
     // Excel parser materializes references and caches live results.
-    Some(Some(
-        super::super::formula_arguments::rewrite(
-            original,
-            super::super::formula_arguments::Syntax::Editor,
-            &[],
-            work,
-        )?
-        .into_owned(),
-    ))
+    let arrays = super::super::editor_arrays::rewrite(original, work)?;
+    let display = if arrays != original {
+        *work = work.checked_sub(original.len())?;
+        Some(original.to_owned())
+    } else {
+        None
+    };
+    let formula = super::super::formula_arguments::rewrite(
+        &arrays,
+        super::super::formula_arguments::Syntax::Editor,
+        &[],
+        work,
+    )?
+    .into_owned();
+    Some(Some((formula, display)))
 }
 
 pub(in super::super) fn restore(
@@ -112,38 +118,45 @@ pub(in super::super) fn restore(
             let Some(formula) = cell.openformula.as_deref().or(cell.formula.as_deref()) else {
                 continue;
             };
-            if let Some(original) = source(formula, work)? {
+            if let Some((original, display)) = source(formula, work)? {
                 cell.formula = Some(original);
                 cell.openformula = None;
-                cell.formula_display = None;
+                cell.formula_display = display;
                 cell.value = None;
                 cell.value_format = None;
                 cell.legacy_formula = false;
             }
         }
         for group in &mut sheet.arrays {
-            if let Some(original) = source(
+            if let Some((original, display)) = source(
                 group.openformula.as_deref().unwrap_or(&group.expression),
                 work,
             )? {
                 group.expression = original;
                 group.openformula = None;
-                group.formula_display = None;
+                group.formula_display = display;
             }
         }
     }
     for name in &mut book.names {
-        if let Some(original) = source(
+        if let Some((original, display)) = source(
             name.openformula.as_deref().unwrap_or(&name.expression),
             work,
         )? {
-            name.expression = original;
-            name.openformula = None;
+            if let Some(display) = display {
+                *work = work.checked_sub(original.len() + 8)?;
+                name.expression = display;
+                name.openformula = Some(format!("msoxl:={original}"));
+            } else {
+                name.expression = original;
+                name.openformula = None;
+            }
+            name.compiled = None;
         }
     }
     for table in &mut book.tables {
         for column in table.calculated_columns.values_mut() {
-            if let Some(original) = source(&column.formula, work)? {
+            if let Some((original, _)) = source(&column.formula, work)? {
                 column.formula = original;
             }
         }

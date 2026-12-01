@@ -17,7 +17,8 @@ struct Array {
     rows: Vec<Vec<Range<usize>>>,
 }
 
-// Only user entry calls this: imported Excel array constants remain strict.
+// User entry and recovered Google formulas use this; ordinary imported Excel
+// array constants remain strict.
 // CHOOSE materializes references/errors as arrays; LET evaluates each block
 // once, and shape guards prevent HSTACK/VSTACK from padding incompatible blocks.
 // A balanced tree avoids argument-count and linear nesting limits on wide arrays.

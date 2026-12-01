@@ -1196,14 +1196,15 @@ pub(super) fn retain(
             };
             pivot.remap_fields(|field|field_map.get(field).copied().unwrap_or(usize::MAX));
             if cache_fields.iter().any(|field| attr(field,"formula").is_some()) {
-                let headers=super::super::formulas::pivot_source_headers(&imported.sheets,&imported.book,source_sheet,source,&mut imported.remaining)?;
                 let mut formula_fields = Vec::new();
                 for (index, cache_field) in cache_fields.iter().enumerate() {
                     let field=field_map[index];
-                    let name=if field<16_384 { headers[field].as_str() }
-                        else { attr(cache_field,"name").ok_or("Missing pivot field name")? };
+                    // Cached formulas use cache names, even after worksheet
+                    // headers change. Bind to identities before rendering them
+                    // with current source names for editing or export.
+                    let name=attr(cache_field,"name").ok_or("Missing pivot field name")?;
                     imported.remaining=imported.remaining.checked_sub(name.len().saturating_mul(4).saturating_add(128)).ok_or("Pivot formula exceeds limit")?;
-                    let name=if field<16_384 { name.to_owned() } else {super::super::xlsx_string::decode(name)};
+                    let name=super::super::xlsx_string::decode(name);
                     formula_fields.push((field,name));
                 }
                 for (index, cache_field) in cache_fields.iter().enumerate() {

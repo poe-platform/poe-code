@@ -5,6 +5,44 @@ use crate::commands::structured::{read_office_archive, write_zip_stored};
 const LIMIT: usize = 128 * 1024 * 1024;
 
 #[test]
+fn calculated_pivot_fields_bind_cache_names_after_source_headers_change() {
+    // The XlsxWriter-based fixture keeps its old cache names while worksheet
+    // headers change. Even names that capture a different source or calculated
+    // field must not change what the cached formula's Sales reference means.
+    for (region, sales) in [("Area", "Revenue"), ("Sales", "Region"), ("Sales", "Sales"), ("Half", "Sales")] {
+        let mut parts = read_office_archive(include_bytes!(
+            "../../../tests/fixtures/pivot-calculated-item.xlsx"
+        ));
+        let cache = parts.get_mut("xl/pivotCache/pivotCacheDefinition1.xml").unwrap();
+        *cache = String::from_utf8(cache.clone()).unwrap().replace("cacheFields count=\"2\"", "cacheFields count=\"3\"")
+            .replace("</cacheFields>", r#"<cacheField name="Half" databaseField="0" formula="Sales/2"><sharedItems/></cacheField></cacheFields>"#).into_bytes();
+        let pivot = parts.get_mut("xl/pivotTables/pivotTable1.xml").unwrap();
+        *pivot = String::from_utf8(pivot.clone()).unwrap().replace("pivotFields count=\"2\"", "pivotFields count=\"3\"")
+            .replace(r#"<pivotField dataField="1" showAll="0"/></pivotFields>"#, r#"<pivotField showAll="0"/><pivotField dataField="1" showAll="0"/></pivotFields>"#)
+            .replace(r#"name="Sum of Sales" fld="1""#, r#"name="Half" fld="2""#).into_bytes();
+        let sheet = parts.get_mut("xl/worksheets/sheet1.xml").unwrap();
+        *sheet = String::from_utf8(sheet.clone()).unwrap()
+            .replace(">Sales</t>", &format!(">{sales}</t>"))
+            .replace(r#"<c r="A1" t="inlineStr"><is><t>Region</t>"#, &format!(r#"<c r="A1" t="inlineStr"><is><t>{region}</t>"#)).into_bytes();
+        let bytes = write_zip_stored(&parts.iter().map(|(k,v)| (k.as_str(),v.as_slice())).collect::<Vec<_>>());
+        let mut book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+        let pivot = &book.options.pivots["SalesSummary"];
+        assert_eq!(pivot.calculated_fields[0].bindings.values().copied().collect::<Vec<_>>(), vec![Some(1)], "{region}/{sales}");
+        let duplicate = region == sales || region == "Half";
+        // Invalid current headers report a source error without destroying the
+        // cached bindings; correcting those headers must recover the report.
+        let (row, column, expected) = if duplicate { (0,0,"#VALUE!") } else { (4,1,"30") };
+        assert_eq!(book.display(1,row,column,LIMIT).unwrap(), expected, "{region}/{sales}");
+        assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+        let json = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        assert_eq!(json.display(1,row,column,LIMIT).unwrap(), expected, "{region}/{sales}");
+        book.edit(&[(0,0,0,"Area"),(0,0,1,"Revenue"),(0,1,1,"50")], LIMIT).unwrap();
+        let reopened = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        assert_eq!(reopened.display(1,4,1,LIMIT).unwrap(), "70");
+    }
+}
+
+#[test]
 fn calculated_pivot_items_recalculate_after_source_edits() {
     let mut book = Spreadsheet::import_xlsx(
         include_bytes!("../../../tests/fixtures/pivot-calculated-item.xlsx"), LIMIT,

@@ -159,7 +159,7 @@ pub(super) mod validation;
 #[path = "office_formula_workbook.rs"]
 mod workbook;
 pub(super) use spill::SpillCache;
-pub(in crate::commands) use workbook::{cache, pivot_source_headers, resolve_pivot_source, xlsx_recalculate};
+pub(in crate::commands) use workbook::{cache, resolve_pivot_source, xlsx_recalculate};
 
 pub(super) const LITERAL_ERRORS: [&str; 12] = [
     "#DIV/0!",

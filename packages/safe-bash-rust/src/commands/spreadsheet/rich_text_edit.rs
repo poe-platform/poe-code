@@ -3,6 +3,29 @@
 use super::model::TextRun;
 use std::sync::Arc;
 
+fn byte_offset(text: &str, offset: usize) -> Option<usize> {
+    let mut units = 0;
+    for (byte, c) in text.char_indices() {
+        if units == offset {
+            return Some(byte);
+        }
+        units += c.len_utf16();
+    }
+    (units == offset).then_some(text.len())
+}
+fn append(out: &mut Vec<TextRun>, text: &str, attributes: &Arc<Vec<(&'static str, String)>>) {
+    if text.is_empty() {
+        return;
+    }
+    if let Some(last) = out.last_mut().filter(|r| r.attributes == *attributes) {
+        last.text.push_str(text);
+    } else {
+        out.push(TextRun {
+            text: text.into(),
+            attributes: attributes.clone(),
+        });
+    }
+}
 /// Reconcile one native input event. The optional pre-input selection resolves
 /// ambiguous repeated characters; offsets must be valid UTF-16 boundaries.
 /// `remaining` bounds both scanning and output allocation across a draft.
@@ -26,23 +49,13 @@ pub fn edit_text_runs(
     if before == text {
         return Ok(runs.to_vec());
     }
-    let byte_offset = |offset| {
-        let mut units = 0;
-        for (byte, c) in before.char_indices() {
-            if units == offset {
-                return Some(byte);
-            }
-            units += c.len_utf16();
-        }
-        (units == offset).then_some(before.len())
-    };
     let (head, tail) = if let Some([start, end]) = selection {
         if start > end {
             return Err("Invalid rich-text selection".into());
         }
         (
-            byte_offset(start).ok_or("Invalid rich-text selection")?,
-            byte_offset(end).ok_or("Invalid rich-text selection")?,
+            byte_offset(&before, start).ok_or("Invalid rich-text selection")?,
+            byte_offset(&before, end).ok_or("Invalid rich-text selection")?,
         )
     } else {
         (before.len(), 0)
@@ -78,19 +91,6 @@ pub fn edit_text_runs(
         }
         at = next;
     }
-    fn append(out: &mut Vec<TextRun>, text: &str, attributes: &Arc<Vec<(&'static str, String)>>) {
-        if text.is_empty() {
-            return;
-        }
-        if let Some(last) = out.last_mut().filter(|r| r.attributes == *attributes) {
-            last.text.push_str(text);
-        } else {
-            out.push(TextRun {
-                text: text.into(),
-                attributes: attributes.clone(),
-            });
-        }
-    }
     let mut out = Vec::new();
     at = 0;
     for run in runs {
@@ -124,6 +124,77 @@ pub fn edit_text_runs(
         });
     }
     Ok(out)
+}
+
+/// Apply font attribute changes to a UTF-16 range, preserving all untouched
+/// text and attributes. None removes an override so the cell font is inherited.
+pub fn format_text_runs(
+    runs: &[TextRun],
+    selection: [usize; 2],
+    changes: &[(&'static str, Option<String>)],
+    remaining: &mut usize,
+) -> Result<Vec<TextRun>, String> {
+    let bytes = runs
+        .iter()
+        .try_fold(0usize, |total, run| {
+            let attributes = run.attributes.iter().try_fold(0usize, |n, (key, value)| {
+                n.checked_add(key.len())?.checked_add(value.len())
+            })?;
+            total
+                .checked_add(run.text.len())?
+                .checked_add(attributes)?
+                .checked_add(128)
+        })
+        .ok_or("Rich-text formatting exceeds the calculation limit")?;
+    let added = changes
+        .iter()
+        .try_fold(0usize, |n, (key, value)| {
+            n.checked_add(key.len())?
+                .checked_add(value.as_ref().map_or(0, String::len))
+        })
+        .ok_or("Rich-text formatting exceeds the calculation limit")?;
+    *remaining = remaining
+        .checked_sub(
+            bytes
+                .saturating_mul(4)
+                .saturating_add(added.saturating_mul(runs.len())),
+        )
+        .ok_or("Rich-text formatting exceeds the calculation limit")?;
+    let text: String = runs.iter().map(|r| r.text.as_str()).collect();
+    let [start, end] = selection;
+    if start > end {
+        return Err("Invalid rich-text selection".into());
+    }
+    let start = byte_offset(&text, start).ok_or("Invalid rich-text selection")?;
+    let end = byte_offset(&text, end).ok_or("Invalid rich-text selection")?;
+    if start == end || changes.is_empty() {
+        return Ok(runs.to_vec());
+    }
+    let mut output = Vec::new();
+    let mut offset = 0;
+    for run in runs {
+        let a = start.saturating_sub(offset).min(run.text.len());
+        let b = end.saturating_sub(offset).min(run.text.len());
+        append(&mut output, &run.text[..a], &run.attributes);
+        if b > a {
+            let mut attributes = run.attributes.as_ref().clone();
+            for (key, value) in changes {
+                if let Some(value) = value {
+                    if let Some((_, old)) = attributes.iter_mut().find(|(k, _)| k == key) {
+                        *old = value.clone();
+                    } else {
+                        attributes.push((*key, value.clone()));
+                    }
+                } else {
+                    attributes.retain(|(k, _)| k != key);
+                }
+            }
+            append(&mut output, &run.text[a..b], &Arc::new(attributes));
+        }
+        append(&mut output, &run.text[b..], &run.attributes);
+        offset += run.text.len();
+    }
+    Ok(output)
 }
 
 #[cfg(test)]
@@ -182,6 +253,58 @@ mod tests {
         assert_eq!(
             edit_text_runs(&runs(), "", None, &mut 10000).unwrap()[0].text,
             ""
+        );
+    }
+    #[test]
+    fn formatting_splits_runs_preserves_other_attributes_and_coalesces_resets() {
+        let original = runs();
+        let formatted = format_text_runs(
+            &original,
+            [1, 5],
+            &[("color", Some("FF123456".into()))],
+            &mut 10000,
+        )
+        .unwrap();
+        assert_eq!(
+            formatted
+                .iter()
+                .map(|r| r.text.as_str())
+                .collect::<Vec<_>>(),
+            vec!["a", "aa", "aa", "a"]
+        );
+        assert_eq!(
+            *formatted[1].attributes,
+            vec![("bold", "1".into()), ("color", "FF123456".into())]
+        );
+        assert_eq!(
+            *formatted[2].attributes,
+            vec![("italic", "1".into()), ("color", "FF123456".into())]
+        );
+        let reset = format_text_runs(&formatted, [1, 5], &[("color", None)], &mut 10000).unwrap();
+        assert!(reset == original);
+    }
+    #[test]
+    fn formatting_unicode_empty_ranges_and_limits() {
+        let source = vec![TextRun {
+            text: "A👩‍💻Z".into(),
+            attributes: Arc::new(vec![]),
+        }];
+        let formatted =
+            format_text_runs(&source, [1, 6], &[("bold", Some("1".into()))], &mut 10000).unwrap();
+        assert_eq!(
+            formatted
+                .iter()
+                .map(|r| r.text.as_str())
+                .collect::<Vec<_>>(),
+            vec!["A", "👩‍💻", "Z"]
+        );
+        assert_eq!(*formatted[1].attributes, vec![("bold", "1".into())]);
+        assert!(format_text_runs(&source, [2, 6], &[], &mut 10000).is_err());
+        assert!(format_text_runs(&source, [0, 8], &[], &mut 10000).is_err());
+        assert!(format_text_runs(&source, [2, 1], &[], &mut 10000).is_err());
+        assert!(format_text_runs(&source, [0, 7], &[("bold", None)], &mut 1).is_err());
+        assert!(
+            format_text_runs(&source, [1, 1], &[("bold", None)], &mut 10000).unwrap() == source
         );
     }
 }

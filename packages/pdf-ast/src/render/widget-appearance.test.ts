@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PdfDocument } from "../document.js";
+import { cosBool, dictGet, dictSet } from "../ast.js";
 
 const pdf = new Uint8Array(
   readFileSync(new URL("../../../safe-bash-rust/tests/fixtures/pdf-widgets.pdf", import.meta.url))
@@ -60,6 +61,8 @@ it("uses choice display labels, visible list options and selected rows", () => {
 });
 it("masks passwords, honors inherited settings and keeps supplied appearances", () => {
   const doc = PdfDocument.load(extended);
+  // This case exercises current appearances; the source fixture requests regeneration.
+  dictSet(doc.cos.resolveDict(dictGet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm"))!, "NeedAppearances", cosBool(false));
   expect(
     Buffer.from(doc.getPage(1).renderToPng({ scale: 2 })).equals(
       Buffer.from(doc.getPage(2).renderToPng({ scale: 2 }))

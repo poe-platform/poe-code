@@ -540,6 +540,11 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
 
   const annotsArr = (yield* resolveArray(dictGet(pageDict, "Annots"), ["Annots"]));
   if (!hideAnnotations && annotsArr) {
+    const catalogValue = yield { kind: "catalog" };
+    const catalog = typeof catalogValue === "object" && catalogValue?.kind === "dict" ? catalogValue : undefined;
+    const form = catalog ? yield* resolveDict(yield* field(catalog, "AcroForm")) : undefined;
+    const need = form ? yield* resolveNode(yield* field(form, "NeedAppearances")) : undefined;
+    const regenerate = need?.kind === "boolean" && need.value;
     const annotations = new PdfArrayCursor(annotsArr);
     for (let step = yield* annotations.next(); !step.done; step = yield* annotations.next()) {
       const item = step.value;
@@ -571,6 +576,15 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
       const vNode = (yield* resolveNode(
         ownAsOrV ?? (parentDict ? dictGet(parentDict, "V") ?? dictGet(parentDict, "AS") : undefined)
       ));
+
+      const subNode = yield* resolveNode(dictGet(annotDict, "Subtype"));
+      const isWidget =
+        (subNode?.kind === "name" && subNode.decoded === "Widget") ||
+        Boolean(dictGet(annotDict, "FT") || dictGet(annotDict, "T") || parentDict);
+      if (regenerate && isWidget) {
+        const widget = yield* widgetAppearance(annotDict, evalResourcesDict, onAllocation);
+        if (widget) { yield { kind: "appearance", nodes: [widget] }; continue; }
+      }
 
       let renderedApStream = false;
       const apDict = (yield* resolveDict(dictGet(annotDict, "AP")));
@@ -662,14 +676,10 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
         }
       }
 
-      const subNode = (yield* resolveNode(dictGet(annotDict, "Subtype")));
       if (!apN || apN.kind === "null") {
         const markup = yield* markupAppearance(annotDict, subNode?.kind === "name" ? subNode.decoded : "", onAllocation);
         if (markup) { yield {kind:"appearance",nodes:[markup]}; continue; }
       }
-      const isWidget =
-        (subNode?.kind === "name" && subNode.decoded === "Widget") ||
-        Boolean(dictGet(annotDict, "FT") || dictGet(annotDict, "T") || parentDict);
       if ((!isWidget && !(subNode?.kind === "name" && subNode.decoded === "FreeText" && (!apN || apN.kind === "null"))) || renderedApStream) continue;
       const widget = yield* widgetAppearance(annotDict, evalResourcesDict, onAllocation);
       if (widget) { yield {kind: "appearance", nodes: [widget]}; continue; }

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PdfDocument } from "../document.js";
+import { cosBool, dictGet, dictSet } from "../ast.js";
 const input = new Uint8Array(
   readFileSync(new URL("../../../safe-bash-rust/tests/fixtures/pdf-buttons.pdf", import.meta.url))
 );
@@ -50,8 +51,10 @@ const extended = new Uint8Array(
   )
 );
 it("uses each widget state and preserves custom marks, supplied appearances and inherited captions", () => {
-  const doc = PdfDocument.load(extended),
-    pages = Array.from({ length: 30 }, (_, i) => doc.getPage(i).renderToBitmap({ scale: 2 }));
+  const doc = PdfDocument.load(extended);
+  // This case exercises current appearances; the source fixture requests regeneration.
+  dictSet(doc.cos.resolveDict(dictGet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm"))!, "NeedAppearances", cosBool(false));
+  const pages = Array.from({ length: 30 }, (_, i) => doc.getPage(i).renderToBitmap({ scale: 2 }));
   const same = (a: number, b: number) =>
     expect(Buffer.from(pages[a]!.data).equals(Buffer.from(pages[b]!.data))).toBe(true);
   for (const i of [6, 7]) same(1, i);

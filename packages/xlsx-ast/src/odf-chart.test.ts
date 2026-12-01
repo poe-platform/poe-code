@@ -33,7 +33,7 @@ for (const streamed of [false, true]) it.each(["2006", "2008"] as const)(`export
   const chart = text("xl/charts/odf1-1.xml");
   const valueAxis = chart.slice(chart.indexOf("<c:valAx>"), chart.indexOf("</c:valAx>"));
   expect(valueAxis).toContain(`sourceLinked="${linked ? 1 : 0}"`);
-  expect(valueAxis).toContain(currency ? 'Ft' : 'formatCode="0"');
+  expect(valueAxis).toContain(currency ? 'Ft' : 'formatCode="General"');
   if (currency) expect(valueAxis).toContain('#,##0');
   expect(chart).toContain("Annaul Revenue");
   expect(chart).toContain("c:barChart");

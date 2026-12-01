@@ -78,7 +78,9 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
       if (chart.children.some(n => !["title", "legend", "plot-area", "table"].includes(n.name)) ||
         [...styles.values()].some(n => n.attributes["parent-style-name"])) unsupported("unsupported chart content or inherited style");
       const plot = child(chart, "plot-area"), plotStyle = properties(plot, "chart-properties");
-      if (!plot || ["three-dimensional", "stacked", "percentage", "vertical"].some(key => plotStyle[key] === "true")) unsupported("unsupported column chart layout");
+      const percentage = plotStyle.percentage === "true";
+      if (!plot || ["three-dimensional", "vertical"].some(key => plotStyle[key] === "true") ||
+        plotStyle.stacked === "true" && !percentage) unsupported("unsupported column chart layout");
       const series = plot.children.filter(n => n.name === "series");
       if (!series.length || series.some(n => n.attributes.class && n.attributes.class !== "chart:bar")) unsupported("unsupported column chart series");
       if (descendants(chart, "regression-curve").length || descendants(chart, "error-indicator").length) unsupported("chart trendline or error bars");
@@ -100,6 +102,15 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
           fill = xml("a:gradFill", { rotWithShape: 1 }, xml("a:gsLst", {},
             xml("a:gs", { pos: 0 }, color(g["start-color"])) + xml("a:gs", { pos: 100000 }, color(g["end-color"]))) +
             xml("a:lin", { ang: ((90 - angle / 10) % 360 + 360) % 360 * 60000, scaled: 0 }));
+        } else if (p.fill === "hatch") {
+          const hatch = attrs(descendants(definitions, "hatch").find(n => n.attributes.name === p["fill-hatch-name"]));
+          // LibreOffice's 0.76 mm orthogonal double hatch maps to DrawingML's large grid.
+          // Other spacing/angles cannot be preserved by this preset.
+          if (hatch.style !== "double" || length(hatch.distance) !== 27360 || Number(hatch.rotation ?? 0) % 900 !== 0)
+            unsupported("unsupported chart hatch geometry");
+          fill = xml("a:pattFill", { prst: "lgGrid" }, xml("a:fgClr", {}, color(hatch.color)) +
+            xml("a:bgClr", {}, p["fill-hatch-solid"] === "true" ? color(p["fill-color"]) :
+              xml("a:srgbClr", { val: "FFFFFF" }, xml("a:alpha", { val: 0 }))));
         } else if (p.fill === "bitmap") {
           const image = descendants(definitions, "fill-image").find(n => n.attributes.name === p["fill-image-name"]);
           const href = attrs(image).href;
@@ -183,8 +194,9 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
       for (const axis of axes) {
         const horizontal = axis.attributes.dimension === "x", p = properties(axis, "chart-properties");
         if (["logarithmic", "reverse-direction"].some(key => p[key] === "true") || p.minimum || p.maximum) unsupported("unsupported chart axis scale");
-        const linked = p["link-data-style-to-source"] === "true";
-        let format = chartStyles.resolve(axis.attributes["style-name"], "chart")?.format ?? "General";
+        // Percent axes use their own number style, not the raw series' currency format.
+        const linked = p["link-data-style-to-source"] === "true" && (horizontal || !percentage);
+        let format = chartStyles.resolve(axis.attributes["style-name"], "chart")?.format ?? (percentage && !horizontal ? "0%" : "General");
         if (linked) {
           format = "General";
           const range = horizontal ? categoryRange : series[0]!.attributes["values-cell-range-address"];
@@ -215,8 +227,8 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
       const legend = child(chart, "legend");
       const content = xml("c:chartSpace", { "xmlns:c": chartNamespace, "xmlns:a": drawingNamespace, "xmlns:r": relationships },
         xml("c:chart", {}, title(child(chart, "title")) + xml("c:plotArea", {}, layout(child(plot, "coordinate-region") ?? plot, true) +
-          xml("c:barChart", {}, xml("c:barDir", { val: "col" }) + xml("c:grouping", { val: "clustered" }) + seriesXml +
-            xml("c:gapWidth", { val: 150 }) + xml("c:axId", { val: 1 }) + xml("c:axId", { val: 2 })) + axisXml + paint(child(plot, "wall"))) +
+          xml("c:barChart", {}, xml("c:barDir", { val: "col" }) + xml("c:grouping", { val: percentage ? "percentStacked" : "clustered" }) + seriesXml +
+            xml("c:gapWidth", { val: 150 }) + (percentage ? xml("c:overlap", { val: 100 }) : "") + xml("c:axId", { val: 1 }) + xml("c:axId", { val: 2 })) + axisXml + paint(child(plot, "wall"))) +
           (legend ? xml("c:legend", {}, xml("c:legendPos", { val: "r" }) + layout(legend) + xml("c:overlay", { val: 0 }) + paint(legend)) : "") +
           xml("c:plotVisOnly", { val: plotStyle["include-hidden-cells"] === "true" ? 0 : 1 }) + xml("c:dispBlanksAs", { val: "gap" })) + paint(chart));
       parts.push({ name: `xl/charts/${id}.xml`, content, type: "application/vnd.openxmlformats-officedocument.drawingml.chart+xml" });

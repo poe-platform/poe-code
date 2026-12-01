@@ -75,7 +75,7 @@ for (const route of ["async", "command"]) for (const chart of [true, false, "uns
       if (chart) {
         const chartXml = new TextDecoder().decode(exported.get("xl/charts/odf1-1.xml")!);
         const axis = chartXml.slice(chartXml.indexOf("<c:valAx>"), chartXml.indexOf("</c:valAx>"));
-        assert.ok(axis.includes(chart === "plain" ? 'formatCode="0" sourceLinked="0"' : '#,##0'));
+        assert.ok(axis.includes(chart === "plain" ? 'formatCode="General" sourceLinked="0"' : '#,##0'));
         if (chart === true) {
           assert.ok(axis.includes('sourceLinked="1"'));
           assert.ok(axis.includes('Ft'));

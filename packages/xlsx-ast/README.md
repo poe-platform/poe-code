@@ -24,7 +24,9 @@ What-if data tables retain their row and column input bindings through XLSX save
 and recalculate when scenario values change.
 Embedded ODF column charts retain worksheet data bindings, hierarchical categories,
 titles, legends, gradient and bitmap fills, and linked or explicit axis number formats
-when exported to XLSX.
+when exported to XLSX. Percentage-stacked columns normalize each category to 100%
+and retain percentage axis formats. Orthogonal double hatches with 0.76 mm spacing
+retain their grid pattern, foreground color and transparent or solid background.
 Other unsupported worksheet drawings fail with an unsupported-feature error instead
 of saving a workbook that loses them.
 Standard BIFF/XLS line-chart sheets retain their source ranges, titles, series markers,

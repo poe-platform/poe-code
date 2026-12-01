@@ -1965,7 +1965,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
     directory: short.d!, basename: short.t!, extension: short.e!,
     interlace: Object.entries(meta.properties ?? {}).find(([key]) => key.toLowerCase() === "interlace")?.[1] ?? context.interlace ?? (meta.isProgressive ? meta.format.toUpperCase() : "None"),
     scenes: short.n!,
-    profiles: [...(meta.exif ? ["exif"] : []), ...(meta.icc ? ["icc"] : []), ...(meta.iptc ? ["iptc"] : []), ...(meta.xmp ? ["xmp"] : []), ...Object.keys(meta.gifApplications ?? {}).map(name => `gif:${name.toLowerCase()}`)].join(","),
+    profiles: [...(meta.photoshop ? ["8bim"] : []), ...(meta.exif ? ["exif"] : []), ...(meta.icc ? ["icc"] : []), ...(meta.iptc ? ["iptc"] : []), ...(meta.xmp ? ["xmp"] : []), ...Object.keys(meta.gifApplications ?? {}).map(name => `gif:${name.toLowerCase()}`)].join(","),
     gamma: String(Number((meta.gamma ?? 1 / 2.2).toPrecision(6))),
     ...(meta.jpegSamplingFactor === undefined ? {} : { "jpeg:sampling-factor": meta.jpegSamplingFactor }),
     "exif:orientation": Object.entries(meta.properties ?? {}).find(([key]) => key.toLowerCase() === "exif:orientation")?.[1] ?? (!meta.exif || meta.orientation === undefined ? "" : String(meta.orientation)),
@@ -17219,7 +17219,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             const source = (image as MagickImage)[magickInput], scene = source?.sceneIdx ?? 0;
             Object.assign(canvas, {
                 format: image.format, depth: image.depth, ...(image.bitsPerSample === undefined ? {} : { bitsPerSample: image.bitsPerSample }),
-                ...(image.quality === undefined ? {} : { quality: image.quality }), icc: image.icc, iptc: image.iptc, exif: image.exif,
+                ...(image.quality === undefined ? {} : { quality: image.quality }), photoshop: image.photoshop, icc: image.icc, iptc: image.iptc, exif: image.exif,
                 [magickInput]: { filePath: source?.filePath, inputFormat: source?.inputFormat, byteLen: source?.byteLen, originalWidth: source?.originalWidth, originalHeight: source?.originalHeight, compression: source?.compression, delayTicks: source?.delayTicks, channelMask: mask },
                 delay: [image.delay?.[scene] ?? 0], delayTicks: image.delayTicks, ticksPerSecond: image.ticksPerSecond,
                 disposal: typeof image.disposal === "number" ? image.disposal : image.disposal?.[scene],
@@ -18136,10 +18136,14 @@ function applyMagickStrip<T extends ImageMetadata & { [magickInput]?: MagickForm
     return { ...rest, properties: updateMagickProperty(properties, "comment") } as T;
 }
 
-function applyMagickProfile<T extends { readonly icc?: Uint8Array; readonly iptc?: Uint8Array; readonly exif?: Uint8Array; readonly xmp?: Uint8Array; [magickInput]?: MagickFormatContext }>(image: T, name: string, profile?: Uint8Array): T {
+function applyMagickProfile<T extends { readonly photoshop?: Uint8Array; readonly icc?: Uint8Array; readonly iptc?: Uint8Array; readonly exif?: Uint8Array; readonly xmp?: Uint8Array; [magickInput]?: MagickFormatContext }>(image: T, name: string, profile?: Uint8Array): T {
     if (profile) {
         if (profile.length < 128 || String.fromCharCode(...profile.subarray(36, 40)) !== "acsp") throw new Error(`invalid ICC profile '${name}'`);
         return { ...image, icc: profile };
+    }
+    if (["8bim", "*"].includes(name.toLowerCase())) {
+        const { photoshop: ignored, ...rest } = image;
+        image = rest as T;
     }
     if (["iptc", "*"].includes(name.toLowerCase())) {
         const { iptc: ignored, ...rest } = image;
@@ -19431,7 +19435,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 const source = image[magickInput], scene = source?.sceneIdx ?? 0;
                 Object.assign(canvas, {
                     format: image.format, depth: image.depth, ...(image.bitsPerSample === undefined ? {} : { bitsPerSample: image.bitsPerSample }),
-                    ...(image.quality === undefined ? {} : { quality: image.quality }), icc: image.icc, iptc: image.iptc, exif: image.exif,
+                    ...(image.quality === undefined ? {} : { quality: image.quality }), photoshop: image.photoshop, icc: image.icc, iptc: image.iptc, exif: image.exif,
                     [magickInput]: { filePath: source?.filePath, inputFormat: source?.inputFormat, byteLen: source?.byteLen, originalWidth: source?.originalWidth, originalHeight: source?.originalHeight, compression: source?.compression, delayTicks: source?.delayTicks, channelMask: mask },
                     delay: [await image.storedDelay?.at(scene, { signal }) ?? image.delay?.[scene] ?? 0], delayTicks: image.delayTicks, ticksPerSecond: image.ticksPerSecond,
                     disposal: typeof image.disposal === "number" ? image.disposal : image.disposal?.[scene],

@@ -54,7 +54,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     expect(readImageMetadata(jpeg).iptc).toEqual(iptc);
     expect(decodeImage(jpeg).iptc).toEqual(iptc);
     expect(await run(["identify", "-ping", "-format", "%[profiles]", "/output.jpg"]))
-      .toMatchObject({ exitCode: 0, stdout: "icc,iptc", stderr: "" });
+      .toMatchObject({ exitCode: 0, stdout: "8bim,icc,iptc", stderr: "" });
     for (const source of ["/input.tif", "/output.jpg"]) for (const options of [["-strip"], ["+profile", "iptc"], ["+profile", "*"]]) {
       expect(await run([source, ...options, "/stripped.jpg"])).toMatchObject({ exitCode: 0, stderr: "" });
       const stripped = await read("/stripped.jpg");

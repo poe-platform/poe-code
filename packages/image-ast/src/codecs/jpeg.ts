@@ -1,4 +1,4 @@
-import { jpegIptcPayload } from "./iptc.js";
+import { jpegPhotoshopPayload } from "./photoshop.js";
 import { jpegSourceHash } from "./jpeg-source.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { createJpegArithmeticEncoder } from "./jpeg-arithmetic.js";
@@ -132,6 +132,7 @@ export function readJpegMetadata(bytes: Uint8Array): ImageMetadata {
     ...(state.properties === undefined ? {} : {properties: state.properties}),
     ...(state.icc === undefined ? {} : {icc: state.icc}),
     ...(state.iptc === undefined ? {} : {iptc: state.iptc}),
+    ...(state.photoshop === undefined ? {} : {photoshop: state.photoshop}),
     ...(state.exif === undefined ? {} : {exif: state.exif}),
     ...(state.xmp === undefined ? {} : {xmp: state.xmp}),
     format: "jpeg",
@@ -619,6 +620,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
       ...(meta.properties === undefined ? {} : {properties: meta.properties}),
       ...(meta.icc === undefined ? {} : {icc: meta.icc}),
       ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
+      ...(meta.photoshop === undefined ? {} : {photoshop: meta.photoshop}),
       ...(meta.exif === undefined ? {} : {exif: meta.exif}),
       ...(meta.xmp === undefined ? {} : {xmp: meta.xmp}),
       ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
@@ -732,6 +734,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
     ...(meta.properties === undefined ? {} : {properties: meta.properties}),
     ...(meta.icc === undefined ? {} : {icc: meta.icc}),
     ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
+    ...(meta.photoshop === undefined ? {} : {photoshop: meta.photoshop}),
     ...(meta.exif === undefined ? {} : {exif: meta.exif}),
     ...(meta.xmp === undefined ? {} : {xmp: meta.xmp}),
     ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
@@ -931,7 +934,7 @@ function scaleQuantTable(base: Uint8Array, quality: number): Uint8Array {
 }
 
 export function createJpegEncoder(
-  img: Pick<RgbaImage,"space"|"width"|"height"|"density"|"resolution"|"orientation"|"exif"|"xmp"|"icc"|"iptc"|"properties">,
+  img: Pick<RgbaImage,"space"|"width"|"height"|"density"|"resolution"|"orientation"|"exif"|"xmp"|"icc"|"iptc"|"photoshop"|"properties">,
   options?: {
     readonly synthesizeExif?: boolean;
     readonly jpegProgressive?: boolean;
@@ -1034,7 +1037,8 @@ export function createJpegEncoder(
     }
   }
 
-  if (img.iptc?.length) writeSegment(0xed, jpegIptcPayload(img.iptc));
+  const photoshop = jpegPhotoshopPayload(img.photoshop, img.iptc);
+  if (photoshop) writeSegment(0xed, photoshop);
 
   // Optional APP1 Exif
   if (img.exif || (options?.synthesizeExif !== false && orientation !== undefined && orientation >= 1 && orientation <= 8)) {

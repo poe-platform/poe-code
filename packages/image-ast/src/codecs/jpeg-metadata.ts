@@ -1,3 +1,4 @@
+import { readJpegPhotoshop } from "./photoshop.js";
 import { readJpegIptc } from "./iptc.js";
 import type { ImageMetadata } from "../ast.js";
 import { JpegTables } from "./jpeg-tables.js";
@@ -7,6 +8,7 @@ export const JPEG_XMP_NAMESPACE = "http://ns.adobe.com/xap/1.0/\0";
 export interface JpegMetadataState {
   properties?: Record<string, string>;
   icc?: Uint8Array;
+  photoshop?: Uint8Array;
   iptc?: Uint8Array;
   exif?: Uint8Array;
   xmp?: Uint8Array;
@@ -31,6 +33,15 @@ export function applyJpegMetadata(
   payload: Uint8Array
 ): boolean {
   if (marker === 0xed) {
+    const photoshop = readJpegPhotoshop(payload);
+    if (photoshop) {
+      const length = (state.photoshop?.length ?? 0) + photoshop.length;
+      if (length > 65519) throw new RangeError("Photoshop profile exceeds JPEG APP13 segment limit");
+      const combined = new Uint8Array(length);
+      if (state.photoshop) combined.set(state.photoshop);
+      combined.set(photoshop, length - photoshop.length);
+      state.photoshop = combined;
+    }
     const iptc = readJpegIptc(payload);
     if (iptc) state.iptc = iptc;
   }

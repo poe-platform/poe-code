@@ -1,3 +1,4 @@
+import { xlsxHtmlMerge, type XlsxHtmlMerge } from "./xlsx-html-merges.js";
 import { xlsxHtmlFont, xlsxHtmlFill } from "./xlsx-html-font.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
@@ -37,7 +38,7 @@ async function elementName(xml: RetainedXmlDocument, node: RetainedXmlNode, rela
 }
 
 /** XLSX cat keeps shared strings, cells and output spans in caller-owned storage. */
-export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[], htmlFonts?: IntegerTable[], htmlHiddenRows?: IntegerTable[]): Promise<SofficeSnapshot> {
+export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[], htmlFonts?: IntegerTable[], htmlHiddenRows?: IntegerTable[], htmlMerges?: XlsxHtmlMerge[][]): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   let shared: SofficeSnapshot | undefined;
   let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined, relationshipsXml: SofficeSnapshot | undefined;
@@ -228,6 +229,8 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
     if (sheetFonts) htmlFonts!.push(sheetFonts);
     const hiddenRows = htmlHiddenRows ? new IntegerTable(storage) : undefined;
     if (hiddenRows) htmlHiddenRows!.push(hiddenRows);
+    const merges: XlsxHtmlMerge[] = [];
+    htmlMerges?.push(merges);
     if (htmlLinks) {
       const links = new Map<string, string>();
       htmlLinks.push(links);
@@ -249,6 +252,10 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           const name = await elementName(xml, node);
           if (name === "drawing")
             throw new Error("Unsupported worksheet drawing: HTML export would lose embedded charts or images");
+          if (name === "mergeCell" && htmlMerges) {
+            for await (const attribute of xml.attributes(node))
+              if (await shortText(xml.raw(attribute.localName)) === "ref") merges.push(xlsxHtmlMerge(await attributeText(xml, attribute)));
+          }
           if (name !== "hyperlink") continue;
           const attributes: Record<string, string> = {};
           for await (const attribute of xml.attributes(node))

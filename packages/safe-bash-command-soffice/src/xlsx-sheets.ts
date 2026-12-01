@@ -1,3 +1,4 @@
+import { xlsxHtmlMerge } from "./xlsx-html-merges.js";
 import { xlsxHtmlFont, xlsxHtmlCell, xlsxHtmlFill } from "./xlsx-html-font.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { resolvePath } from "@poe-code/safe-fs/core";
@@ -90,11 +91,26 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
     if (target === undefined || !attributes.ref || (!target && !attributes.location)) continue;
     links.set(attributes.ref, target + (attributes.location ? `#${attributes.location}` : ""));
   }
-  for (const [rowIndex, row] of rows.entries()) {
+  const merges = (sheet.children.find(node => node.localName === "mergeCells")?.children ?? [])
+    .filter(node => node.localName === "mergeCell").map(node => xlsxHtmlMerge(attribute(node, "ref") ?? ""));
+  let rowCount = rows.length;
+  for (const merge of merges) rowCount = Math.max(rowCount, merge.endRow + 1);
+  for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+    const row = rows[rowIndex] ?? [];
+    const active = merges.filter(merge => merge.row <= rowIndex && merge.endRow >= rowIndex);
+    let columns = row.length;
+    for (const merge of active) columns = Math.max(columns, merge.column + 1);
     if (hiddenRows.has(rowIndex)) continue;
-    yield `  <tr>${row.map((value, column) => {
+    yield "  <tr>";
+    for (let column = 0; column < columns; column++) {
+      const merge = active.find(merge => column >= merge.column && column <= merge.endColumn);
+      if (merge && (rowIndex !== merge.row || column !== merge.column)) continue;
+      let spanRows = merge ? merge.endRow - merge.row + 1 : 1;
+      if (merge) for (const hidden of hiddenRows) if (hidden >= merge.row && hidden <= merge.endRow) spanRows--;
+      const value = row[column] ?? "";
       const href = links.get(formatA1(rowIndex, column)), text = escapeHtmlText(value);
-      return `${xlsxHtmlCell(fontByCell.get(formatA1(rowIndex, column)) ?? 0n)}${href === undefined ? text : `<a href="${escapeHtmlText(href)}">${text}</a>`}</td>`;
-    }).join("")}</tr>\n`;
+      yield `${xlsxHtmlCell(fontByCell.get(formatA1(rowIndex, column)) ?? 0n, merge ? merge.endColumn - merge.column + 1 : 1, spanRows)}${href === undefined ? text : `<a href="${escapeHtmlText(href)}">${text}</a>`}</td>`;
+    }
+    yield "</tr>\n";
   }
 }

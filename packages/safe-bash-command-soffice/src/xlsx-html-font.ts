@@ -20,7 +20,7 @@ export function xlsxHtmlFill(pattern: string | undefined, rgb: string | undefine
   return (BigInt("0x" + rgb.slice(2)) + 1n) << 29n;
 }
 
-export function xlsxHtmlCell(font: bigint): string {
+export function xlsxHtmlCell(font: bigint, columns = 1, rows = 1): string {
   const styles: string[] = [];
   if (font & 1n) styles.push("font-weight:bold");
   const color = (font >> 4n) & 0x1ffffffn;
@@ -31,5 +31,5 @@ export function xlsxHtmlCell(font: bigint): string {
   if (font & 8n) decorations.push("line-through");
   if (decorations.length) styles.push("text-decoration:" + decorations.join(" "));
   if (font >> 29n) styles.push("background-color:#" + ((font >> 29n) - 1n).toString(16).padStart(6, "0").toUpperCase());
-  return styles.length ? `<td style="${styles.join(";")}">` : "<td>";
+  return `<td${columns > 1 ? ` colspan="${columns}"` : ""}${rows > 1 ? ` rowspan="${rows}"` : ""}${styles.length ? ` style="${styles.join(";")}"` : ""}>`;
 }

@@ -1,3 +1,4 @@
+import type { XlsxHtmlMerge } from "./xlsx-html-merges.js";
 import { xlsxHtmlCell } from "./xlsx-html-font.js";
 import { xlsxHtmlIndex } from "./xlsx-sheets.js";
 import { starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
@@ -25,12 +26,13 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
   const sheetName = input === "csv" || input === "text" ? title : "Sheet1";
   let hasFormulas = false;
   const htmlLinks = input === "xlsx" && format === "html" ? [] as Map<string, string>[] : undefined;
+  const htmlMerges = htmlLinks ? [] as XlsxHtmlMerge[][] : undefined;
   const htmlFonts = htmlLinks ? [] as IntegerTable[] : undefined;
   const htmlHiddenRows = htmlLinks ? [] as IntegerTable[] : undefined;
   const sheetNames = input === "xlsx" && (format === "html" || format === "pdf") ? [] as string[] : undefined;
   if (input === "text" || input === "markdown") await retainTextTable(storage, source, blocks, signal, input === "markdown");
   else if (input === "csv") hasFormulas = await retainCsv(storage, source, blocks, signal);
-  else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html" || format === "pdf", format === "csv" && exportFormulas, sheetNames, format === "csv", htmlLinks, htmlFonts, htmlHiddenRows);
+  else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html" || format === "pdf", format === "csv" && exportFormulas, sheetNames, format === "csv", htmlLinks, htmlFonts, htmlHiddenRows, htmlMerges);
   const snapshot = blocks.snapshot();
   let table = (await blocks.table(snapshot, 0))!;
   const escapeXml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -68,14 +70,20 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
         if (sheetNames?.[index] !== undefined) yield `<h1 id="sheet-${index + 1}">Sheet ${index + 1}: <em>${escapeHtmlText(sheetNames[index]!)}</em></h1>\n`;
         yield "<table>\n";
       }
-      for (let row = 0; row < table.rows; row++) {
+      const merges = htmlMerges?.[index] ?? [];
+      let rowCount = table.rows;
+      for (const merge of merges) rowCount = Math.max(rowCount, merge.endRow + 1);
+      for (let row = 0; row < rowCount; row++) {
         signal.throwIfAborted();
         if (await htmlHiddenRows?.[index]?.get(BigInt(row))) continue;
         if (format === "html") yield "  <tr>";
         else if (format === "docx") yield "<w:tr>";
         else if (format === "xlsx") yield `<row r="${row + 1}">`;
         else if (row) yield "\n";
-        const cells = await table.cells(row);
+        const active = merges.filter(merge => merge.row <= row && merge.endRow >= row);
+        const sourceCells = row < table.rows ? await table.cells(row) : 0;
+        let cells = sourceCells;
+        for (const merge of active) cells = Math.max(cells, merge.column + 1);
         for (let cell = 0; cell < cells; cell++) {
           if (format === "csv") {
             if (cell) yield separator;
@@ -91,7 +99,15 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
             const numeric = input === "csv" && format === "xlsx" && await table.isNumeric?.(row, cell);
             const href = htmlLinks?.[index]?.get(formatA1(row, cell));
             if (format === "html") {
-              yield xlsxHtmlCell(await htmlFonts?.[index]?.get((BigInt(row) << 32n) + BigInt(cell)) ?? 0n);
+              const merge = active.find(merge => cell >= merge.column && cell <= merge.endColumn);
+              if (merge && (row !== merge.row || cell !== merge.column)) continue;
+              let spanRows = 1;
+              if (merge) for (let r = merge.row + 1; r <= merge.endRow; r++) {
+                signal.throwIfAborted();
+                if (!await htmlHiddenRows?.[index]?.get(BigInt(r))) spanRows++;
+              }
+              yield xlsxHtmlCell(await htmlFonts?.[index]?.get((BigInt(row) << 32n) + BigInt(cell)) ?? 0n,
+                merge ? merge.endColumn - merge.column + 1 : 1, spanRows);
               if (href !== undefined) yield `<a href="${escapeHtmlText(href)}">`;
             }
             else if (format === "docx") yield "<w:tc><w:p><w:r><w:t>";
@@ -118,7 +134,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
               }
               yield `<c r="${letters}${row + 1}" t="${numeric ? 'n"><v>' : 'inlineStr"><is><t>'}`;
             }
-            for await (const text of cellText(row, cell)) yield format === "html" ? escapeHtmlText(text) : escapeXml(text);
+            if (cell < sourceCells) for await (const text of cellText(row, cell)) yield format === "html" ? escapeHtmlText(text) : escapeXml(text);
             if (href !== undefined) yield "</a>";
             yield format === "html" ? "</td>" : format === "docx" ? "</w:t></w:r></w:p></w:tc>" : numeric ? "</v></c>" : "</t></is></c>";
           }

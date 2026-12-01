@@ -18,7 +18,7 @@ import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 /** Arithmetic is independent of Calc's function dialect and date epoch. */
 function compatibleArithmetic(node: FormulaNode): boolean {
   switch (node.kind) {
-    case "literal": return node.value.kind === "number";
+    case "literal": return node.value.kind === "number" || node.value.kind === "error";
     case "reference": return !node.first.workbook && !node.last?.workbook;
     case "unary": case "parentheses": return compatibleArithmetic(node.child);
     case "binary": return ["+", "-", "*", "/", "^"].includes(node.op)

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli } from "./index.js";
+import { createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 import fixtures from "./identify-statistics-fixtures.json" with { type: "json" };
 
 // ImageMagick 7.1.2 Q16-HDRI, identical encoded inputs. Allow rounding and tiny
@@ -89,6 +89,32 @@ it.each([
         verify((await runMagickCli(["/input.tiff", "-verbose", "-identify", "null:"], input)).stdout);
     }
     const argumentValues = createCommandArguments(["identify", ...args]);
+    let stdout = "";
+    const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
+    expect(result.exitCode).toBe(0);
+    verify(stdout);
+});
+
+for (const name of ["inherited-float-format-gray8", "gray8-without-float-format"]) it.each([
+    { operation: "Add", value: "0", max: "255 (1)", mean: "133.875 (0.525001)", median: "137 (0.537255)", deviation: "68.9985 (0.270582)" },
+    { operation: "Divide", value: "2", max: "127.5 (0.5)", mean: "66.9377 (0.262501)", median: "68.5 (0.268627)", deviation: "34.4992 (0.135291)" }
+])(`${name} keeps integer PNG statistics units after $operation $value through every route`, async ({ operation, value, max, mean, median, deviation }) => {
+    const bytes = Buffer.from(fixtures.find(fixture => fixture.name === name)!.png, "base64");
+    const files = new Map([["/input.png", bytes]]), fs = new MemoryFileSystem();
+    await fs.writeFile("/input.png", bytes);
+    const args = ["/input.png", "-evaluate", operation, value, "-verbose", "info:"];
+    const verify = (stdout: string) => {
+        for (const line of [`max: ${max}`, `mean: ${mean}`, `median: ${median}`, `standard deviation: ${deviation}`]) expect(stdout).toContain(line);
+    };
+    const sync = runMagickCliSync(args, files);
+    expect(sync).toMatchObject({ exitCode: 0, stderr: "" });
+    verify(sync.stdout);
+    for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+        const result = await runMagickCli(args, input);
+        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+        verify(result.stdout);
+    }
+    const argumentValues = createCommandArguments(args);
     let stdout = "";
     const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
     expect(result.exitCode).toBe(0);

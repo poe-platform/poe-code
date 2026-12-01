@@ -14,6 +14,7 @@ function fixture(bits: number, little: boolean) {
 for (const bits of [16, 32, 64]) for (const little of [false, true]) it(`retains ${bits}-bit TIFF range in both decoders (${little})`, async () => {
     const bytes = fixture(bits, little), image = decodeTiffImage(bytes);
     const expected = Float64Array.from([-0.5, 0.25, 74, 255].flatMap(value => [value * 255, value * 255, value * 255, 255]));
+    expect(image.depth).toBe(bits === 64 ? "double" : "float");
     expect(image.evaluateSamples).toEqual(expected);
     expect(image.properties?.["quantum:format"]).toBe("floating-point");
     const memory = new Uint8Array(4096); let end = 0;
@@ -22,6 +23,7 @@ for (const bits of [16, 32, 64]) for (const little of [false, true]) it(`retains
         async read(at, length) { return memory.slice(at, at + length); },
         async write(at, data) { memory.set(data, at); }
     }, new AbortController().signal);
+    expect(stored.depth).toBe(bits === 64 ? "double" : "float");
     expect(stored.storedEvaluateSamples).toBeDefined();
     expect(new Float64Array(memory.slice(stored.storedEvaluateSamples!, stored.storedEvaluateSamples! + expected.byteLength).buffer)).toEqual(expected);
     expect(stored.properties?.["quantum:format"]).toBe("floating-point");

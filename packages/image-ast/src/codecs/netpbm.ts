@@ -992,7 +992,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
       }
     }
     if (working) for (let i = 0; i < data.length; i++) data[i] = Math.round(Math.max(0, Math.min(255, working[i]!)));
-    metaChannels.push({ width, height, data, ...(working ? { evaluateSamples: working } : {}), ...(plane16 ? { data16: plane16 } : {}), format: "tiff", space: plane16 ? "grey16" : "b-w", channels: 1, hasAlpha: false, depth: plane16 ? "ushort" : "uchar", density: 72 });
+    metaChannels.push({ width, height, data, ...(working ? { evaluateSamples: working } : {}), ...(plane16 ? { data16: plane16 } : {}), format: "tiff", space: plane16 ? "grey16" : "b-w", channels: 1, hasAlpha: false, depth: working ? bitsPerSample === 64 ? "double" : "float" : plane16 ? "ushort" : "uchar", density: 72 });
   }
   const density = resUnit === 3 ? Math.max(1, Math.round(xRes * 2.54)) : Math.max(1, Math.round(xRes));
   return {
@@ -1021,7 +1021,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
           ? "rgb16"
           : "srgb",
     channels: cmyk ? hasAlpha ? 5 : 4 : !palette && colorSamples === 1 ? hasAlpha ? 2 : 1 : hasAlpha ? 4 : 3,
-    depth: bitsPerSample === 16 ? "ushort" : "uchar",
+    depth: sampleFormat === 3 ? bitsPerSample === 64 ? "double" : "float" : bitsPerSample === 16 ? "ushort" : "uchar",
     bitsPerSample,
     density,
     ...(hasResolution ? {resolution: {x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}} : {}),

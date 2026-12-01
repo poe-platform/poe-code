@@ -57,8 +57,16 @@ export const odsHtml: Codec = {
         lastRow = Math.max(lastRow, merge.endRow); lastColumn = Math.max(lastColumn, merge.endColumn);
       }
       put(`<table><caption>${escapeHtmlText(sheet.name)}</caption>\n`);
+      const rows = (sheet.rows ?? []).map(item => { tick(); return item; })
+        .sort((a, b) => { tick(); return a.index - b.index; });
+      let rowIndex = 0;
       for (let row = 0; row <= lastRow; row++) {
-        put("<tr>");
+        while (rowIndex < rows.length && rows[rowIndex]!.index + (rows[rowIndex]!.repetitions ?? 1) <= row) {
+          tick(); rowIndex++;
+        }
+        const metadata = rows[rowIndex];
+        const height = metadata && metadata.index <= row ? metadata.sizePoints : undefined;
+        put(height === undefined ? "<tr>" : `<tr style="height:${height}pt">`);
         for (let column = 0; column <= lastColumn; column++) {
           tick();
           const merge = sheet.merges?.find(range => {

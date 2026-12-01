@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const cell = (text: string) => `<table:table-cell office:value-type="string"><text:p>${text}</text:p></table:table-cell>`;
@@ -24,6 +24,37 @@ function elements(node: Node, tag: string): DefaultTreeAdapterMap["element"][] {
   return [...("tagName" in node && node.tagName === tag ? [node] : []), ...("childNodes" in node ? node.childNodes.flatMap(child => elements(child, tag)) : [])];
 }
 function text(node: Node): string { return "value" in node ? node.value : "childNodes" in node ? node.childNodes.map(text).join("") : ""; }
+
+// Marked controls derived from LibreOffice/core (MPL-2.0),
+// sc/qa/unit/data/ods/miscemptyrepeatedrowheights.ods at 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573.
+for (const variant of ["marked", "taller"]) it(`preserves repeated blank row heights (${variant}) with command/SDK parity`, async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL(`./fixtures/row-heights-${variant}.ods`, import.meta.url));
+  const args = ["--headless", "--convert-to", "html", "/input.ods"];
+  const files = new Map<string, Uint8Array>([["/input.ods", source]]);
+  const result = await runSofficeCli(args, files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
+  const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+    ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+    stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+  assert.equal(command.exitCode, 0);
+  assert.deepEqual(await fs.readFile("/input.html"), files.get("/input.html"));
+  assert.deepEqual(await fs.readFile("/input.ods"), new Uint8Array(source));
+  assert.deepEqual(files.get("/input.ods"), source);
+  const rows = elements(parse(new TextDecoder().decode(files.get("/input.html"))), "tr");
+  assert.equal(rows.length, 22);
+  const labels = new Map([[0, "TOP"], [5, "TALL"], [11, "AUTO"], [17, "LAST"], [21, "BOTTOM"]]);
+  for (const [index, row] of rows.entries()) {
+    assert.deepEqual(elements(row, "td").map(text), [labels.get(index) ?? ""]);
+    const height = row.attrs.find(attr => attr.name === "style")?.value;
+    assert.ok(height && height.startsWith("height:"), `row ${index + 1} has a stored height`);
+    const points = Number.parseFloat(height.slice("height:".length));
+    const mm = index < 5 ? 5.29 : index < 11 ? (variant === "taller" ? 21.16 : 10.58) : index < 17 ? 4.52 : 17.67;
+    assert.ok(Math.abs(points - mm * 72 / 25.4) < 0.01, `row ${index + 1}: ${points}pt`);
+    assert.ok(height.endsWith("pt"));
+  }
+});
 
 for (const route of ["sdk", "command"]) it(`preserves ODS HTML coordinates and merged sheets via ${route}`, async () => {
   let bytes: Uint8Array;
@@ -55,6 +86,37 @@ for (const route of ["sdk", "command"]) it(`preserves ODS HTML coordinates and m
   const merged = elements(rows[0]!, "td")[0]!;
   assert.equal(merged.attrs.find(attr => attr.name === "colspan")?.value, "2");
   assert.equal(merged.attrs.find(attr => attr.name === "rowspan")?.value, "2");
+});
+
+it("bounds sparse row height metadata without expanding trailing repeats", async () => {
+  const { odsHtml } = await import("./ods-html.js");
+  const { defaultSsconvertLimits } = await import("@poe-code/spreadsheet-engine");
+  const book = { sheets: [{ id: "grid", name: "Grid", cells: [
+    { row: 3, column: 0, value: { kind: "string" as const, value: "End" } }
+  ], rows: [{ index: 3, repetitions: 1048573, sizePoints: 30 }, { index: 1, repetitions: 2, sizePoints: 20 }] }] };
+  const controller = new AbortController();
+  const context = { signal: controller.signal, limits: defaultSsconvertLimits, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" } };
+  const output = await odsHtml.write!(book, [], context);
+  assert.ok(output.length < 1000);
+  const rows = elements(parse(new TextDecoder().decode(output)), "tr");
+  assert.deepEqual(rows.map(row => row.attrs.find(attr => attr.name === "style")?.value),
+    [undefined, "height:20pt", "height:20pt", "height:30pt"]);
+  await assert.rejects(odsHtml.write!(book, [], { ...context, limits: { ...context.limits, workbookWork: 5 } }), /work limit/);
+  controller.abort();
+  await assert.rejects(odsHtml.write!(book, [], context), /abort/i);
+});
+
+it("preserves the HTML destination when row geometry exceeds the output limit", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("./fixtures/row-heights-taller.ods", import.meta.url));
+  const saved = encode("existing destination");
+  const filesystem = new MemoryFileSystem();
+  await filesystem.writeFile("/input.ods", source); await filesystem.writeFile("/input.html", saved);
+  await assert.rejects(runSofficeFileCli(["--convert-to", "html", "/input.ods"], {
+    filesystem, limits: { maxOutputBytes: 100 }, stdout: { async write() {} }, stderr: { async write() {} }
+  }), /limit/i);
+  assert.deepEqual(await filesystem.readFile("/input.html"), saved);
+  assert.deepEqual(await filesystem.readFile("/input.ods"), new Uint8Array(source));
 });
 
 // LibreOffice/core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573,

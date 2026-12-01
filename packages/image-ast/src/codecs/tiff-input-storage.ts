@@ -235,14 +235,14 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
    const tables=jpegTables;
    const shared=tables&&tables.length>4&&await reader.at(tables.start)===255&&await reader.at(tables.start+1)===216&&end-start>2&&await reader.at(start)===255&&await reader.at(start+1)===216;
    let oldHeader:Uint8Array|undefined;
-   let skip=0;
+   let skip=0,oldComplete=false;
    if(compression===6&&oldJpegStart&&!(await reader.at(start)===255&&await reader.at(start+1)===216)){
     if(planar||tiled||bits!==8||samples!==3)throw new Error("Unsupported TIFF old-style JPEG layout");
-    const first=(await offsets.at(0))!,steps=tiffOldJpegHeader(source.size,oldJpegStart,oldJpegLength,first,(await counts.at(0))!,width,expected/stride);
+    const first=(await offsets.at(0))!,steps=tiffOldJpegHeader(source.size,oldJpegStart,oldJpegLength,first,(await counts.at(0))!,width,expected/stride,offsets.count===1&&expected===height*stride);
     let next=steps.next();while(!next.done)next=steps.next(await reader.at(next.value));
-    oldHeader=next.value;if(start===first)skip=2+((await byte(start+2))<<8)+(await byte(start+3));
+    oldHeader=next.value;oldComplete=oldHeader===undefined;if(oldHeader&&start===first)skip=2+((await byte(start+2))<<8)+(await byte(start+3));
    }
-   const regions:{start:number;length:number;bytes?:Uint8Array}[]=oldHeader?[{start:0,length:oldHeader.length,bytes:oldHeader},{start:start+skip,length:end-start-skip},{start:0,length:2,bytes:Uint8Array.of(255,217)}]:shared?[{start,length:2},{start:tables.start+2,length:tables.length-4},{start:start+2,length:end-start-2}]:[{start,length:end-start}];
+   const regions:{start:number;length:number;bytes?:Uint8Array}[]=oldComplete?[{start:oldJpegStart,length:oldJpegLength}]:oldHeader?[{start:0,length:oldHeader.length,bytes:oldHeader},{start:start+skip,length:end-start-skip},{start:0,length:2,bytes:Uint8Array.of(255,217)}]:shared?[{start,length:2},{start:tables.start+2,length:tables.length-4},{start:start+2,length:end-start-2}]:[{start,length:end-start}];
    const jpegSource:ImageByteSource={size:regions.reduce((size,region)=>size+region.length,0),async read(at,count){
     signal.throwIfAborted();
     const bytes=new Uint8Array(count);let cursor=0,used=0;
@@ -256,7 +256,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
    // OJPEG uses strip-local dimensions and libtiff chroma replication.
    // Modern JPEG keeps its dimensions; neither receives TIFF shrink/orientation options.
    jpegStorage.reset();
-   const image=await decodeJpegToStorage(jpegSource,jpegStorage,signal,oldHeader?{jpegFancyUpsampling:false}:undefined),pixels=new Raster(image.position,image.width*image.height*4,jpegStorage,signal);
+   const image=await decodeJpegToStorage(jpegSource,jpegStorage,signal,oldHeader||oldComplete?{jpegFancyUpsampling:false}:undefined),pixels=new Raster(image.position,image.width*image.height*4,jpegStorage,signal);
    const copied=Math.min(image.width*image.height,Math.floor(expected/chunkSamples))*chunkSamples;
    // TIFF separated samples are inks, not the JPEG's rendered RGBA channels.
    const inkPosition=photometric===5&&chunkSamples===4?image.storedHueSamples:undefined;

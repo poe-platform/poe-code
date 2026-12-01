@@ -3,12 +3,14 @@ import { expect, it } from "vitest";
 import { decodeTiffImage } from "./codecs/netpbm.js";
 import { decodeTiffToStorage } from "./codecs/tiff-input-storage.js";
 import fixture from "./fixtures/tiff/ojpeg-wang.json" with { type: "json" };
+import hp from "./fixtures/tiff/ojpeg-hp.json" with { type: "json" };
 
-const input=Buffer.from(fixture.base64,"base64");
-it("matches every native libtiff pixel across all 24 Wang OJPEG strips",()=>{
+for(const [sample,width,height,density] of [[fixture,392,575,300],[hp,160,160,100]] as const){
+const input=Buffer.from(sample.base64,"base64");
+it("matches every native libtiff pixel across Wang and HP OJPEG images",()=>{
  const image=decodeTiffImage(input);
- expect([image.width,image.height,image.density,image.orientation]).toEqual([392,575,300,1]);
- expect(createHash("sha256").update(image.data).digest("hex")).toBe(fixture.nativeRgbaSha256);
+ expect([image.width,image.height,image.density,image.orientation]).toEqual([width,height,density,1]);
+ expect(createHash("sha256").update(image.data).digest("hex")).toBe(sample.nativeRgbaSha256);
 });
 it("decodes OJPEG with bounded backing reads and preserves source bytes",async()=>{
  const bytes=new Uint8Array(input),memory=new Uint8Array(4_000_000);let allocated=0;
@@ -17,12 +19,25 @@ it("decodes OJPEG with bounded backing reads and preserves source bytes",async()
   async read(at,length){expect(length).toBeLessThanOrEqual(4096);return memory.slice(at,at+length);},
   async write(at,data){expect(data.length).toBeLessThanOrEqual(4096);memory.set(data,at);}
  },new AbortController().signal);
- expect([image.width,image.height,image.density,image.orientation]).toEqual([392,575,300,1]);
- expect(createHash("sha256").update(memory.subarray(image.position,image.position+392*575*4)).digest("hex")).toBe(fixture.nativeRgbaSha256);
+ expect([image.width,image.height,image.density,image.orientation]).toEqual([width,height,density,1]);
+ expect(createHash("sha256").update(memory.subarray(image.position,image.position+width*height*4)).digest("hex")).toBe(sample.nativeRgbaSha256);
  expect(bytes).toEqual(new Uint8Array(input));
 });
+}
 it.each([0,1,600,65537])("rejects invalid interchange length %i",length=>{
- const bytes=new Uint8Array(input),view=new DataView(bytes.buffer),ifd=view.getUint32(4,true);
+ const bytes=new Uint8Array(Buffer.from(fixture.base64,"base64")),view=new DataView(bytes.buffer),ifd=view.getUint32(4,true);
  for(let i=0;i<view.getUint16(ifd,true);i++){const at=ifd+2+i*12;if(view.getUint16(at,true)===514)view.setUint32(at+8,length,true);}
+ expect(()=>decodeTiffImage(bytes)).toThrow(/TIFF old-style JPEG/);
+});
+
+it.each(["range","terminator","height","strips"])("rejects invalid HP interchange %s",kind=>{
+ const bytes=new Uint8Array(Buffer.from(hp.base64,"base64")),view=new DataView(bytes.buffer),ifd=view.getUint32(4);
+ if(kind==="terminator")bytes[8+4608-1]=0;
+ if(kind==="height")view.setUint16(15,161);
+ for(let i=0;i<view.getUint16(ifd);i++){
+  const at=ifd+2+i*12,tag=view.getUint16(at);
+  if(kind==="range"&&tag===514)view.setUint32(at+8,bytes.length);
+  if(kind==="strips"&&tag===278)view.setUint32(at+8,80);
+ }
  expect(()=>decodeTiffImage(bytes)).toThrow(/TIFF old-style JPEG/);
 });

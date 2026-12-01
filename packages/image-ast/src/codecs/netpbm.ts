@@ -789,12 +789,15 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
       let oldStyle=false;
       if(compression===6&&oldJpegStart&&!(rawSlice[0]===255&&rawSlice[1]===216)){
         if(planar||tileOffsets.length||bitsPerSample!==8||samplesPerPixel!==3)throw new Error("Unsupported TIFF old-style JPEG layout");
-        const steps=tiffOldJpegHeader(bytes.length,oldJpegStart,oldJpegLength,stripOffsets[0]!,stripByteCounts[0]!,width,expectedBytes/rowByteWidth);
+        const steps=tiffOldJpegHeader(bytes.length,oldJpegStart,oldJpegLength,stripOffsets[0]!,stripByteCounts[0]!,width,expectedBytes/rowByteWidth,stripOffsets.length===1&&expectedBytes===height*rowByteWidth);
         let next=steps.next();while(!next.done)next=steps.next(bytes[next.value]);
         oldStyle=true;
-        const header=next.value,skip=off===stripOffsets[0]?2+((rawSlice[2]!<<8)|rawSlice[3]!):0;
-        fullJpeg=new Uint8Array(header.length+rawSlice.length-skip+2);
-        fullJpeg.set(header);fullJpeg.set(rawSlice.subarray(skip),header.length);fullJpeg.set([255,217],fullJpeg.length-2);
+        if(next.value===undefined)fullJpeg=bytes.subarray(oldJpegStart,oldJpegStart+oldJpegLength);
+        else {
+          const header=next.value,skip=off===stripOffsets[0]?2+((rawSlice[2]!<<8)|rawSlice[3]!):0;
+          fullJpeg=new Uint8Array(header.length+rawSlice.length-skip+2);
+          fullJpeg.set(header);fullJpeg.set(rawSlice.subarray(skip),header.length);fullJpeg.set([255,217],fullJpeg.length-2);
+        }
       }
       if (
         jpegTables &&

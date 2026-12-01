@@ -1062,7 +1062,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       }
       // Calc retains leading worksheet space for implicit print areas.
       // Explicit print areas below still select their own origin and trailing bounds.
-      if (sheet.view?.odf || sheet.view?.xlsx) area = { ...area, startRow: 0, startColumn: 0 };
+      if (sheet.view?.odf || sheet.view?.xlsx || sheet.view?.biff) area = { ...area, startRow: 0, startColumn: 0 };
       const emptyArea = area.endRow < area.startRow || area.endColumn < area.startColumn;
       if (emptyArea)
         area = {startRow: 0, startColumn: 0, endRow: 0, endColumn: 0};

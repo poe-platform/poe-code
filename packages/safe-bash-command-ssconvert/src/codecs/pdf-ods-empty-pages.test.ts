@@ -8,8 +8,8 @@ import {defaultSsconvertLimits} from "../engine.js";
 const context = {signal: new AbortController().signal, own() {},
   environment: {env: {}, locale: "C", timezone: "UTC"}, limits: defaultSsconvertLimits,
   fonts: {async resolve() {return suppliedDefaultFont().bytes;}}};
-describe.each(["odf", "xlsx"])("%s empty pages", format => {
-  const rendering = {skipEmptyPages: format === "xlsx"};
+describe.each(["odf", "xlsx", "biff"])("%s empty pages", format => {
+  const rendering = {skipEmptyPages: format !== "odf"};
   async function workbook(breaks = "") {
     const book = await readGnumeric(new TextEncoder().encode(`<g:Workbook xmlns:g="http://www.gnumeric.org/v10.dtd"><g:Sheets><g:Sheet><g:Name>Sheet1</g:Name>
       <g:PrintInformation><g:Header Left="" Middle="" Right=""/><g:Footer Left="" Middle="Page &amp;[PAGE] of &amp;[PAGES]" Right=""/>${breaks}</g:PrintInformation>

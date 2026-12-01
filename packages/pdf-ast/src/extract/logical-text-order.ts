@@ -17,7 +17,7 @@ export function* logicalTextOrder(count: number, colSpacing?: number, primaryLR 
   let region = 0;
   const pending = [{ first: 0, end: count, left: -Infinity, right: Infinity }];
   while (pending.length) {
-    const area = pending.pop()!;
+    const area: (typeof pending)[number] = pending.pop()!;
     let first = -1, entries = 0, numbers = 0, bottom = Infinity, band = -1, bandTop = Infinity, bandFont = 0, bottomFont = 0;
     let left = Infinity, right = -Infinity;
     for (let index = area.first; index < area.end; index++) {

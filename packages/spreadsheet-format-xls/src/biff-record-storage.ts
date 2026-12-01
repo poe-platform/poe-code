@@ -56,6 +56,11 @@ export async function createBiffRecordStore(source: RangeSource, context: Capabi
     const start = store.allocate(Math.floor(size / 4) * descriptorBytes), block = new Uint8Array(blockRecords * descriptorBytes);
     let buffered = 0, flushed = 0;
     for (let offset = 0; offset < size;) {
+      if (size - offset < 4) {
+        const tail = await exact(offset, size - offset);
+        if (tail.every(byte => byte === 0)) break;
+        invalidBiff("truncated binary data");
+      }
       const header = new Binary(await exact(offset, 4)), opcode = header.u16(0), length = header.u16(2);
       if (!opcode && !length) {
         let zero = true;

@@ -154,7 +154,11 @@ export function readBiffRecords(bytes: Uint8Array, context: BiffReadContext): Bi
   if (bytes.length > context.limits.inputBytes) throw new SsconvertError("resource-limit", "ssconvert input bytes limit exceeded");
   const binary = new Binary(bytes), records: BiffRecord[] = [];
   for (let offset = 0; offset < bytes.length;) {
-    context.signal.throwIfAborted(); context.work?.(); binary.check(offset, 4);
+    context.signal.throwIfAborted(); context.work?.();
+    if (bytes.length - offset < 4 && bytes.subarray(offset).every(byte => {
+      context.signal.throwIfAborted(); context.work?.(); return byte === 0;
+    })) break;
+    binary.check(offset, 4);
     const opcode = binary.u16(offset), length = binary.u16(offset + 2);
     if (opcode === 0 && length === 0 && bytes.subarray(offset).every(byte => {
       context.signal.throwIfAborted(); context.work?.(); return byte === 0;

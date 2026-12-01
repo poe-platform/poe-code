@@ -245,7 +245,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     }
     return selected;
   };
-  const text = async (page: PDFPage, value: string, x: number, y: number, size = 10, alignment: "left" | "center" | "right" = "left", cellBox?: { width: number; height: number; style: CellPrintStyle; richText?: Sheet["cells"][number]["richText"]; formattedNumber?: boolean; numberFormat?: {value: number; pattern: string; dateSystem: "1900" | "1904"}; generalNumber?: number; zoom?: number; wrap?: boolean; fillString?: boolean; overflow?: (displayWidth: number) => {left: number; right: number} }, fontStyle?: Pick<CellPrintStyle, "family" | "bold" | "italic"> & { color?: string; underline?: boolean }) => {
+  const text = async (page: PDFPage, value: string, x: number, y: number, size = 10, alignment: "left" | "center" | "right" = "left", cellBox?: { width: number; height: number; style: CellPrintStyle; richText?: Sheet["cells"][number]["richText"]; hashOverflow?: "number" | "error"; numberFormat?: {value: number; pattern: string; dateSystem: "1900" | "1904"}; generalNumber?: number; zoom?: number; wrap?: boolean; fillString?: boolean; overflow?: (displayWidth: number) => {left: number; right: number} }, fontStyle?: Pick<CellPrintStyle, "family" | "bold" | "italic"> & { color?: string; underline?: boolean }) => {
     tick(value.length);
     if (!value && !cellBox?.numberFormat) return;
     const bold = cellBox?.style.bold ?? fontStyle?.bold ?? false, italic = cellBox?.style.italic ?? fontStyle?.italic ?? false, family = cellBox?.style.family ?? fontStyle?.family ?? "Sans";
@@ -576,11 +576,12 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           {dateSystem, unicodeMinus: rendering?.unicodeMinus ?? true, fillLayout: {width: wrapWidth, measure: text => shapeLine(normalizeFontText(text, supported, tick)).width}});
         shapedLines[0] = normalizeFontText(value, supported, tick);
       }
-      if (cellBox.formattedNumber && !shrink && !rotation && !fill && !wraps && shapedLines.some(line => shapeLine(line).width > wrapWidth)) {
-        // Never print a clipped number: missing leading digits can change its meaning.
+      if (cellBox.hashOverflow && !shrink && !rotation && !fill && !wraps && shapedLines.some(line => shapeLine(line).width > wrapWidth)) {
+        // Numbers and errors use hashes when their display cannot fit the cell.
+        // Calc uses three hashes for errors; numbers fill the available width.
         if (!supported.has(35)) unsupported("font coverage");
         const hashWidth = shapeLine("#").width;
-        const count = hashWidth > 0 ? Math.max(1, Math.floor(wrapWidth / hashWidth)) : 1;
+        const count = cellBox.hashOverflow === "error" ? 3 : hashWidth > 0 ? Math.max(1, Math.floor(wrapWidth / hashWidth)) : 1;
         tick(count);
         value = "#".repeat(count);
         shapedLines.splice(0, shapedLines.length, value);
@@ -639,7 +640,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         displayWidth = Math.max(displayWidth, line.displayWidth);
       }
       const overflows = width + indent > cellBox.width - cellPadding;
-      if (!rotation && overflows && !fill && !wraps && cellBox.overflow === undefined && cellBox.generalNumber === undefined && !cellBox.formattedNumber || !Number.isFinite(height)) unsupported("default-style text layout");
+      if (!rotation && overflows && !fill && !wraps && cellBox.overflow === undefined && cellBox.generalNumber === undefined && !cellBox.hashOverflow || !Number.isFinite(height)) unsupported("default-style text layout");
       const overflow = rotation ? undefined : cellBox.overflow?.(displayWidth + displayIndent);
       const clipLeft = x + (rendering?.cellPadding === undefined ? 4 : cellPadding / 2) - (overflow?.left ?? 0);
       const clipWidth = Math.max(0, cellBox.width + (overflow?.left ?? 0) + (overflow?.right ?? 0) - (rendering?.cellPadding === undefined ? 4 : cellPadding));
@@ -1362,7 +1363,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           } : undefined;
           if (merge) page.pushOperators(...mergedClip);
           await text(page, value, x, y, style.size * (cell.style?.xlsx ? 1 : printDisplayScale), alignment,
-            {width, height, style, wrap, ...(cell.richText ? {richText: cell.richText} : {}), formattedNumber: !formula && cell.value.kind === "number" && generalNumber === undefined, fillString: !formula && cell.value.kind === "string",
+            {width, height, style, wrap, ...(cell.richText ? {richText: cell.richText} : {}), ...(!formula && (cell.value.kind === "error" || cell.value.kind === "number" && generalNumber === undefined) ? {hashOverflow: cell.value.kind} : {}), fillString: !formula && cell.value.kind === "string",
               ...(!formula && cell.value.kind === "number" && cell.format?.includes("*") ? {numberFormat: {value: cell.value.value, pattern: cell.format, dateSystem: book.dateSystem ?? "1900"}} : {}),
               ...(generalNumber === undefined ? {} : {generalNumber, zoom: Number(sheet.view?.zoom ?? 1)}),
               ...(merge ? {overflow: () => ({left: 0, right: 0})} : overflow === undefined ? {} : {overflow})});

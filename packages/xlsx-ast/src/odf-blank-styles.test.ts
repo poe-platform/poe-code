@@ -26,13 +26,13 @@ it("preserves the source blank borders without values", async () => {
   }
 });
 
-for (const streamed of [false, true]) it(`bounds repeated ODS blank styles and preserves populated cells (streamed: ${streamed})`, async () => {
+for (const kind of ["table-cell", "covered-table-cell"]) for (const streamed of [false, true]) it(`bounds repeated ODS ${kind} styles and preserves populated cells (streamed: ${streamed})`, async () => {
   const context = { signal: new AbortController().signal, own() {}, limits: { ...defaultSsconvertLimits, cells: 20 },
     environment: { env: {}, locale: "C", timezone: "UTC" } };
   const style = { gnumeric: gnode("Style", {}, [gnode("StyleBorder", {}, [gnode("Left", { Style: 2, Color: "0:0:0" })])]) };
   const book: Workbook = { sheets: [{ id: "Sheet1", name: "Sheet1", size: { rows: 1048576, columns: 16384 },
     cells: [{ row: 2, column: 1, value: { kind: "number", value: 7 } }],
-    unsupportedRecords: [{ source: "Gnumeric_OpenCalc:openoffice", kind: "table-cell", disposition: "retained",
+    unsupportedRecords: [{ source: "Gnumeric_OpenCalc:openoffice", kind, disposition: "retained",
       data: { row: 0, column: 0, rows: 1048576, columns: 16384, style } }] }] };
   const source = { metadata: { ...book, sheets: book.sheets.map(sheet => ({ ...sheet, cells: [] })) },
     async *cells() { yield* book.sheets[0]!.cells; } };
@@ -45,4 +45,40 @@ for (const streamed of [false, true]) it(`bounds repeated ODS blank styles and p
   expect(cells.find(cell => cell.row === 2 && cell.column === 1)?.value).toEqual({ kind: "number", value: 7 });
   expect(cells[0]!.style?.gnumeric).toBeDefined();
   await expect(createXlsxWriter("2008")(book, [], { ...context, limits: { ...context.limits, cells: 4 } })).rejects.toThrow("styled cells");
+});
+
+for (const streamed of [false, true]) it(`preserves explicit empty covered styles around ODS merges (streamed: ${streamed})`, async () => {
+  const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
+    environment: { env: {}, locale: "C", timezone: "UTC" } };
+  const book = await readOdf(readFileSync(new URL("../../safe-bash-command-soffice/src/fixtures/merged-autofill.ods", import.meta.url)), context);
+  const chunks: Uint8Array[] = [];
+  if (streamed) for await (const chunk of createXlsxStreamWriter("2008")(book, [], context)) chunks.push(chunk);
+  const output = streamed ? Buffer.concat(chunks) : await createXlsxWriter("2008")(book, [], context);
+  const reopened = (await readXlsx(output, context)).sheets[0]!;
+  const original = book.sheets[0]!;
+  expect(reopened.merges).toEqual(original.merges);
+  expect(reopened.merges).toHaveLength(182);
+  expect(reopened.cells.filter(cell => cell.value.kind !== "blank").map(cell => [cell.row, cell.column, cell.value]))
+    .toEqual(original.cells.map(cell => [cell.row, cell.column, cell.value]));
+  expect(original.cells).toHaveLength(267);
+  expect(reopened.cells.filter(cell => cell.formula).map(cell => cell.formula))
+    .toEqual(original.cells.filter(cell => cell.formula).map(cell => cell.formula));
+  expect(reopened.cells.filter(cell => cell.formula)).toHaveLength(3);
+  // These 75 boxes explicitly apply the B9 style to every covered cell.
+  // Other merges in the fixture deliberately use different covered styles.
+  const boxStyle = original.cells.find(cell => cell.row === 8 && cell.column === 1)!.style;
+  let checked = 0;
+  for (const merge of reopened.merges!) {
+    const sourceAnchor = original.cells.find(cell => cell.row === merge.startRow && cell.column === merge.startColumn);
+    if (JSON.stringify(sourceAnchor?.style) !== JSON.stringify(boxStyle)) continue;
+    checked++;
+    const anchor = reopened.cells.find(cell => cell.row === merge.startRow && cell.column === merge.startColumn)!;
+    const border = metadataNode(anchor.style?.gnumeric)?.children.find(node => node.name === "StyleBorder");
+    expect(border).toBeDefined();
+    for (let row = merge.startRow; row <= merge.endRow; row++) for (let column = merge.startColumn; column <= merge.endColumn; column++) {
+      const cell = reopened.cells.find(cell => cell.row === row && cell.column === column);
+      expect(metadataNode(cell?.style?.gnumeric)?.children.find(node => node.name === "StyleBorder"), `${row}:${column}`).toEqual(border);
+    }
+  }
+  expect(checked).toBe(75);
 });

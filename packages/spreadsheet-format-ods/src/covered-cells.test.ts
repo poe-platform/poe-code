@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { createZipCodec } from "@poe-code/office-package";
+import { createStoredZipArchive } from "@poe-code/office-package/zip-sync";
 import { createEngine, defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
 import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createOdfWriter, readOdf, readOdfWorkbookSource } from "./odf.js";
@@ -33,6 +34,24 @@ it("imports covered values through resident and stored readers without expanding
 
 it("charges repeated covered values against the cell limit", async () => {
   await expect(readOdf(await fixture(), { ...context, limits: { ...context.limits, cells: 2 } })).rejects.toThrow();
+});
+
+it("keeps explicit empty covered styles compact through resident and stored readers", async () => {
+  const bytes = createStoredZipArchive({ "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="box" style:family="table-cell"><style:table-cell-properties fo:border="0.74pt solid #000000"/></style:style></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Data"><table:table-row table:number-rows-repeated="1048576"><table:covered-table-cell table:style-name="box" table:number-columns-repeated="16384"/></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`) });
+  const book = await readOdf(bytes, { ...context, limits: { ...context.limits, cells: 1 } });
+  expect(book.sheets[0]!.cells).toEqual([]);
+  const records = book.sheets[0]!.unsupportedRecords!.filter(record => record.kind === "covered-table-cell");
+  expect(records).toHaveLength(1);
+  expect(records[0]!.data).toMatchObject({ row: 0, column: 0, rows: 1048576, columns: 16384, style: { gnumeric: expect.anything() } });
+  const engine = createEngine({ workingFiles: { fs: createMemoryFileSystem(), directory: "/", cacheBytes: 16384 }, codecs: [{ id: "ods", description: "ODS", extensions: [], async readSource(input, ctx) {
+    const source = await readOdfWorkbookSource(input, ctx);
+    if (!source || !("metadata" in source)) throw new Error("Expected stored source");
+    expect(source.metadata.sheets[0]!.unsupportedRecords!.filter(record => record.kind === "covered-table-cell")).toEqual(records);
+    for await (const cell of source.cells("Data")) expect.fail(`Unexpected cell ${cell.row}:${cell.column}`);
+    return source.metadata;
+  } }] });
+  try { await engine.readWorkbook({ kind: "range", source: { size: bytes.length, async read(position, length) { return bytes.subarray(position, position + length); } } }, { importType: "ods" }, { signal: context.signal }); }
+  finally { await engine.dispose(); }
 });
 
 it.each(["strict", "extended"] as const)("preserves covered data in %s ODF output", async edition => {

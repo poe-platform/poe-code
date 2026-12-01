@@ -1369,7 +1369,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       for (const record of sheet.unsupportedRecords ?? []) {
         charge();
         let regions = record.kind === "Styles" ? metadataNode(record.data, charge)?.children ?? [] : [];
-        if (record.source === "Gnumeric_OpenCalc:openoffice" && record.kind === "table-cell" && record.disposition === "retained") {
+        if (record.source === "Gnumeric_OpenCalc:openoffice" && ["table-cell", "covered-table-cell"].includes(record.kind) && record.disposition === "retained") {
           const data = odfObject(record.data), style = odfObject(data?.style);
           const node = metadataNode(style?.gnumeric, charge);
           if (node && typeof data?.row === "number" && typeof data.column === "number" && typeof data.rows === "number" && typeof data.columns === "number") {

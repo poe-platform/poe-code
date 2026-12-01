@@ -606,8 +606,8 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
             if (repeat > MAX_SHEET_SIZE.columns - cellColumn) limit("column extent");
             const source = attr(c, "formula");
             let value = typedValue(c, legacy, dateSystem, pkg.charge);
-            // Empty covered runs carry no cell data and must stay compact.
-            if (c.localName === "covered-table-cell" && !value && !source) { cellColumn += repeat; continue; }
+            // Explicit covered styles use the same compact records as ordinary blanks.
+            if (c.localName === "covered-table-cell" && !value && !source && attr(c, "style-name") === undefined) { cellColumn += repeat; continue; }
             // Keep source until all sheets and label declarations are available.
             let expression = source && !["=", "of:=", "oooc:="].includes(source) ? source : undefined;
             const errorFlag = c.attributes.findIndex(a => a.localName === "error-value" && namespaces.OO_GNUM_NS_EXT!.includes(a.namespace));

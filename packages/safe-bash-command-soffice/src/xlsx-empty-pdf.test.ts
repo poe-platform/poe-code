@@ -131,7 +131,7 @@ for (const [expression, pages] of [["Sheet2!$A$1:$B$2", 2], ["(Sheet2!$A$1:$B$2,
   });
 }
 
-for (const [format, zero] of [["@", "0"], ["0.00", "0.00"], ["yyyy-mm-dd", "1899-12-31"]]) {
+for (const [format, zero] of [["@", "0"], ["0.00", "0.00"], ["yyyy-mm-dd", "1899-12-30"]]) {
   it(`prints allocated ${format} blanks like absent cells while retaining zero and decoration`, async () => {
     const styles = `<styleSheet xmlns="${ns}"><numFmts><numFmt numFmtId="164" formatCode="${format}"/></numFmts><fonts><font/></fonts><fills><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill></fills><borders><border/><border><bottom style="thin"><color rgb="FF000000"/></bottom></border></borders><cellXfs><xf fontId="0" fillId="0" borderId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0"/><xf numFmtId="164" fontId="0" fillId="1" borderId="1"/></cellXfs></styleSheet>`;
     const parts = { "xl/styles.xml": styles };

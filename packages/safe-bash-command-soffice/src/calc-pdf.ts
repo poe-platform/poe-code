@@ -65,6 +65,8 @@ function numberSectionStyle(style: Cell["style"], sectionColor: string | undefin
 export const calcPdf: Codec = {
   id: "soffice:calc-pdf", description: "Calc PDF export", extensions: ["pdf"],
   async write(book, options, context) {
+    if (book.unsupportedRecords?.some(record => record.kind === "non-worksheet" && record.disposition === "dropped"))
+      throw new SsconvertError("unsupported-feature", "Unsupported non-worksheet sheet: PDF export would lose workbook tabs, including chart sheets");
     const { readOdfStyles } = await import("@poe-code/spreadsheet-format-ods/odf");
     const tick = printWork(context), xml = createOdfXml(context, true);
     const printTime = context.clock?.now() ?? Date.now();
@@ -604,6 +606,6 @@ export const calcPdf: Codec = {
     }) }));
     const laidOutSheets: Sheet[] = [];
     for (const sheet of paintedSheets) laidOutSheets.push(await calcRowHeights(sheet, context));
-    return writePdf({ ...book, sheets: laidOutSheets }, options, context, { skipEmptyPages: true, dataBars: conditional.dataBars, shrinkToFit: true, alignVerticalOverflow: true, unicodeMinus: false, ignoreTrailingSpaces: true });
+    return writePdf({ ...book, sheets: laidOutSheets }, options, context, { skipEmptyPages: true, dataBars: conditional.dataBars, shrinkToFit: true, alignVerticalOverflow: true, unicodeMinus: false, ignoreTrailingSpaces: true, fractionalGlyphs: true, cellPadding: 2 });
   }
 };

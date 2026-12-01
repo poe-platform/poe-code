@@ -197,6 +197,8 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
       });
     }
     await parse(selected.source, async xml => {
+      if (sheetNames && await elementName(xml, xml.root) !== "worksheet")
+        throw new Error("Unsupported non-worksheet sheet: export would lose workbook tabs, including chart sheets");
       let calculated = new Map<string, CellValue>();
       let hasFormulas = false;
       if (!exportFormulas) {

@@ -1145,6 +1145,8 @@ function* runSofficeSteps(
         let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(stem)}</title></head><body>\n`;
         if (targetExt === "html") html += [...xlsxHtmlIndex(sheets.map(sheet => sheet.name))].join("");
         for (const [index, sheet] of sheets.entries()) {
+          if (parseXml(decoder.decode(entries.get(sheet.path))).localName !== "worksheet")
+            throw new Error("Unsupported non-worksheet sheet: export would lose workbook tabs, including chart sheets");
           const rows = parseXlsxRows(inputBytes, signal, true, false, sheet.path, entries);
           if (targetExt === "pdf") {
             if (index) blocks.push({ kind: "pageBreak" });

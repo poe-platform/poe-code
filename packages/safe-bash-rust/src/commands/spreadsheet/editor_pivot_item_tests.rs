@@ -384,3 +384,99 @@ fn calculated_item_positions_on_columns_follow_source_category_changes() {
     book.edit(&[(0,5,0,"1")],LIMIT).unwrap();
     number(&book,row(&book,"X"),1,140.);
 }
+
+
+fn mixed_fields(book: &mut Spreadsheet, visible_sources: bool) {
+    use super::PivotCalculatedField;
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    let fields=[(0,"Region".into()),(1,"Product".into()),(2,"Amt".into()),(3,"Qty".into()),(16384,"Price".into())];
+    pivot.calculated_fields=vec![
+        PivotCalculatedField::new(16384,"Price".into(),"Amt/Qty".into(),&fields[..4],&mut { LIMIT }).unwrap(),
+        PivotCalculatedField::new(16385,"Double".into(),"Price*2".into(),&fields,&mut { LIMIT }).unwrap(),
+    ];
+    if visible_sources {pivot.values[0].aggregate="count".into();} else {pivot.values.clear();}
+    for (field,name) in [(16384,"Price"),(16385,"Double")] {
+        pivot.values.push(PivotValue {field,name:name.into(),aggregate:"sum".into(),calculation:None});
+    }
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+}
+fn approximately(book: &Spreadsheet, row: usize, column: usize, expected: f64) {
+    let text=book.display(1,row,column,LIMIT).unwrap();
+    let actual=text.parse::<f64>().unwrap_or_else(|_|panic!("{row},{column}: {text}"));
+    assert!((actual-expected).abs()<=expected.abs().max(1.)*1e-12,"{row},{column}: {actual} != {expected}");
+}
+#[test]
+fn mixed_calculated_pivot_fields_use_item_sums_and_recompute_totals() {
+    // Formulon CalculatedFieldOnACalculatedItemRowSumsTheItemCells.
+    // Visible COUNT measures must not capture the hidden SUM inputs.
+    for visible in [true,false] {
+        let mut book=workbook("sum",false,&[(0,"X","North+South")]);
+        mixed_fields(&mut book,visible);
+        let column=if visible {3} else {1};
+        for (name,price) in [("East",70./6.),("North",30.),("South",50.),("X",40.),("Grand Total",35.)] {
+            approximately(&book,row(&book,name),column,price);
+            approximately(&book,row(&book,name),column+1,price*2.);
+        }
+        if visible {number(&book,row(&book,"X"),1,4.);number(&book,row(&book,"Grand Total"),1,9.);}
+        for mut reopened in [Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap(),
+            Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap()] {
+            assert_eq!(reopened.options.pivots["SalesSummary"].calculated_items.len(),1);
+            assert_eq!(reopened.options.pivots["SalesSummary"].calculated_fields.len(),2);
+            approximately(&reopened,row(&reopened,"X"),column,40.);
+            reopened.edit(&[(0,1,2,"260"),(0,0,2,"Revenue")],LIMIT).unwrap();
+            approximately(&reopened,row(&reopened,"X"),column,50.);
+            approximately(&reopened,row(&reopened,"Grand Total"),column,1470./34.);
+        }
+    }
+}
+#[test]
+fn mixed_calculated_pivot_fields_keep_hidden_dependencies_and_empty_intersections() {
+    let mut book=workbook("sum",true,&[(0,"X","North+South"),(1,"Z","A+B")]);
+    mixed_fields(&mut book,false);
+    let b=(1..10).find(|&c|book.display(1,0,c,LIMIT).unwrap()=="B").unwrap();
+    assert_eq!(book.display(1,row(&book,"East"),b,LIMIT).unwrap(),"");
+    assert_eq!(book.display(1,row(&book,"East"),b+1,LIMIT).unwrap(),"");
+    let z=(1..10).find(|&c|book.display(1,0,c,LIMIT).unwrap()=="Z").unwrap();
+    approximately(&book,row(&book,"X"),z,40.);
+    approximately(&book,row(&book,"Grand Total"),z,35.);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    pivot.filters.push(PivotFilter {field:0,selected:Some(vec![Value::Text("X".into())]),label:None,value:None,date:None});
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    approximately(&book,row(&book,"Grand Total"),z,40.);
+}
+#[test]
+fn mixed_calculated_pivot_fields_propagate_cycles_and_fail_atomically_at_the_limit() {
+    let mut book=workbook("sum",false,&[(0,"X","Missing")]);
+    mixed_fields(&mut book,false);
+    assert_eq!(book.display(1,row(&book,"X"),1,LIMIT).unwrap(),"#REF!");
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    pivot.calculated_items[0]=PivotCalculatedItem::new(0,Value::Text("X".into()),"North+South","Region",&mut { LIMIT }).unwrap();
+    let names=[(16384,"Price".into()),(16385,"Double".into())];
+    pivot.calculated_fields[0]=super::PivotCalculatedField::new(16384,"Price".into(),"Double+1".into(),&names,&mut { LIMIT }).unwrap();
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    assert_eq!(book.display(1,row(&book,"X"),1,LIMIT).unwrap(),"#REF!");
+    let before=book.to_json();
+    assert!(book.edit(&[(0,1,2,"200")],1).is_err());
+    assert_eq!(book.to_json(),before);
+}
+
+
+#[test]
+fn mixed_calculated_pivot_subtotals_recompute_even_when_a_leaf_ratio_is_an_error() {
+    let mut book=workbook("sum",false,&[(0,"X","North+South")]);
+    mixed_fields(&mut book,false);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    pivot.rows=vec![0,1];
+    pivot.subtotals=vec![super::PivotSubtotal {field:0,aggregates:vec!["automatic".into()],at_top:false}];
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    approximately(&book,row(&book,"North Total"),2,30.);
+    approximately(&book,row(&book,"X Total"),2,40.);
+    approximately(&book,row(&book,"Grand Total"),2,35.);
+    book.edit(&[(0,2,3,"0")],LIMIT).unwrap();
+    let north_b=(0..25).find(|&r|book.display(1,r,0,LIMIT).unwrap()=="North"
+        &&book.display(1,r,1,LIMIT).unwrap()=="B").unwrap();
+    assert_eq!(book.display(1,north_b,2,LIMIT).unwrap(),"#DIV/0!");
+    approximately(&book,row(&book,"North Total"),2,52.5);
+    approximately(&book,row(&book,"X Total"),2,560./11.);
+    approximately(&book,row(&book,"Grand Total"),2,1190./28.);
+}

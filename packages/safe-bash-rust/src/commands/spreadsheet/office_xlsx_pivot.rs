@@ -1167,7 +1167,7 @@ pub(super) fn retain(
             }
             let Some(calculated_items) = calculated_items(&cache, &cache_fields, &pivot_fields,
                 imported.book.date1904, &mut imported.remaining) else {
-                // Keep the saved report for positional/intersection overrides
+                // Keep the saved report for scoped overrides
                 // and other item definitions that cannot yet be recalculated.
                 continue;
             };

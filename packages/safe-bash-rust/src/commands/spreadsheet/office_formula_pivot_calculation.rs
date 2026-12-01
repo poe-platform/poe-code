@@ -63,11 +63,11 @@ impl Values<'_> {
         &mut self,
         calc: &mut Calculation<'_>,
         cell: Cell,
-        measure: usize,
+        field: usize,
         name: &str,
     ) -> Option<Value> {
         calc.work = calc.work.checked_sub(96 + name.len())?;
-        let key = (cell, measure, name.to_owned());
+        let key = (cell, field, name.to_owned());
         if let Some(value) = self.original.get(&key) {
             calc.charge_value(value)?;
             return Some(value.clone());
@@ -76,7 +76,7 @@ impl Values<'_> {
             if self.active_items.len() >= 128 || !self.active_items.insert(key.clone()) {
                 return Some(Value::Error("#REF!"));
             }
-            let result = self.item_value(calc, cell, measure, name);
+            let result = self.item_value(calc, cell, field, name);
             self.active_items.remove(&key);
             let result = result?;
             calc.charge_value(&result)?;
@@ -84,14 +84,13 @@ impl Values<'_> {
             return Some(result);
         }
         let rows = self.groups.get(&cell).map_or(&[][..], Vec::as_slice);
-        let field = self.pivot.values[measure].field;
         let result = if self.expressions.contains_key(&field) {
             calc.pivot_calculated_value(self.expressions,self.groupings,self.formula_values.entry(cell).or_default(),rows,self.source,field,self.pos,self.depth)?
         } else { calc.pivot_aggregate(
             rows,
             (
                 self.source.0,
-                self.source.1 + self.groupings.get(&self.pivot.values[measure].field).map_or(self.pivot.values[measure].field,|g|g.group.base),
+                self.source.1 + self.groupings.get(&field).map_or(field,|g|g.group.base),
             ),
             name,
             self.pos,
@@ -103,7 +102,36 @@ impl Values<'_> {
         Some(result)
     }
 
-    fn item_value(&mut self, calc: &mut Calculation<'_>, cell: Cell, measure: usize, name: &str) -> Option<Value> {
+    fn item_value(&mut self, calc: &mut Calculation<'_>, cell: Cell, field: usize, name: &str) -> Option<Value> {
+        if self.expressions.contains_key(&field) {
+            // Formulon CalculatedFieldOnACalculatedItemRowSumsTheItemCells:
+            // hidden SUM inputs include item formulas; totals then recompute
+            // the field expression instead of folding displayed ratios.
+            let mut pending = vec![field];
+            let mut visited = BTreeSet::new();
+            let mut inputs = BTreeMap::new();
+            let mut non_blank = false;
+            while let Some(dependency) = pending.pop() {
+                calc.work = calc.work.checked_sub(128)?;
+                if !visited.insert(dependency) { continue; }
+                if let Some(compiled) = self.expressions.get(&dependency) {
+                    calc.work = calc.work.checked_sub(compiled.fields.len().checked_mul(32)?)?;
+                    pending.extend(compiled.fields.iter().copied());
+                } else if dependency < 16_384 && dependency <= self.source.2 - self.source.1 {
+                    let value = self.aggregate(calc, cell, dependency, "SUM")?;
+                    let empty = blank(&value);
+                    non_blank |= !empty;
+                    inputs.insert(dependency, if empty { Value::Number(0.) } else { value });
+                }
+            }
+            let empty = !inputs.is_empty() && !non_blank;
+            let values = self.formula_values.entry(cell).or_default();
+            values.extend(inputs);
+            let rows = self.groups.get(&cell).map_or(&[][..], Vec::as_slice);
+            let value = calc.pivot_calculated_value(self.expressions, self.groupings, values,
+                rows, self.source, field, self.pos, self.depth)?;
+            return Some(if empty { self.empty.clone() } else { value });
+        }
         let paths = [cell.0.map(|id| self.keys[0][id]), cell.1.map(|id| self.keys[1][id])];
         let lengths = [self.pivot.rows.len(), self.pivot.columns.len()];
         if (0..2).all(|axis| paths[axis].is_some_and(|p| p.len() == lengths[axis])) {
@@ -140,7 +168,7 @@ impl Values<'_> {
                         path[item.position] = reference.clone();
                         if let Some((_, id)) = self.all_axes[item.axis].get(&path) {
                             let at = if item.axis == 0 { (Some(*id), cell.1) } else { (cell.0, Some(*id)) };
-                            let value = self.aggregate(calc, at, measure, name)?;
+                            let value = self.aggregate(calc, at, field, name)?;
                             if blank(&value) { Value::Number(0.) } else { value }
                         } else { Value::Number(0.) }
                     } else { Value::Error("#REF!") };
@@ -149,7 +177,7 @@ impl Values<'_> {
                 return calc.pivot_item_formula(&item.compiled, inputs, self.pos, self.depth);
             }
             let rows = self.groups.get(&cell).map_or(&[][..], Vec::as_slice);
-            return calc.pivot_aggregate(rows, (self.source.0, self.source.1 + self.pivot.values[measure].field),
+            return calc.pivot_aggregate(rows, (self.source.0, self.source.1 + field),
                 name, self.pos, self.depth, &self.empty);
         }
         // Totals fold visible leaf values, including calculated categories.
@@ -168,7 +196,7 @@ impl Values<'_> {
         for &row in &ids[0] {
             for &column in &ids[1] {
                 calc.work = calc.work.checked_sub(64)?;
-                let value = self.aggregate(calc, (Some(row), Some(column)), measure, name)?;
+                let value = self.aggregate(calc, (Some(row), Some(column)), field, name)?;
                 match value {
                     Value::Number(n) => {
                         sum.add(n);
@@ -198,7 +226,8 @@ impl Values<'_> {
         measure: usize,
         name: &str,
     ) -> Option<Value> {
-        let value = self.aggregate(calc, cell, measure, name)?;
+        let field = self.pivot.values[measure].field;
+        let value = self.aggregate(calc, cell, field, name)?;
         let Some(show) = &self.pivot.values[measure].calculation else {
             return Some(value);
         };
@@ -218,10 +247,10 @@ impl Values<'_> {
                 "colPercent" => (None, cell.1),
                 _ => (None, None),
             };
-            let total = self.aggregate(calc, denominator, measure, name)?;
+            let total = self.aggregate(calc, denominator, field, name)?;
             if kind == "index" {
-                let row = self.aggregate(calc, (cell.0, None), measure, name)?;
-                let column = self.aggregate(calc, (None, cell.1), measure, name)?;
+                let row = self.aggregate(calc, (cell.0, None), field, name)?;
+                let column = self.aggregate(calc, (None, cell.1), field, name)?;
                 return Some(
                     match (
                         numeric(value),
@@ -300,7 +329,7 @@ impl Values<'_> {
             } else {
                 Some(self.axes[axis].get(&current[..length])?.1)
             };
-            let denominator = self.aggregate(calc, at(parent), measure, name)?;
+            let denominator = self.aggregate(calc, at(parent), field, name)?;
             return Some(divide(value, denominator));
         }
         let base = base?;
@@ -363,7 +392,7 @@ impl Values<'_> {
         }
         let mut values = Vec::with_capacity(siblings.len());
         for (_, id) in &siblings {
-            values.push(self.aggregate(calc, at(Some(*id)), measure, name)?);
+            values.push(self.aggregate(calc, at(Some(*id)), field, name)?);
         }
         if matches!(kind, "difference" | "percent" | "percentDiff") {
             let named = if let Some(PivotItem::Value(value)) = &show.base_item {

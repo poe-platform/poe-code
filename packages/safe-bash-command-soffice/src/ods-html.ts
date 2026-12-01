@@ -25,6 +25,7 @@ export const odsHtml: Codec = {
     }
     put(`<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>Document</title><style>td { min-width: 4em; height: 1em; white-space: pre-wrap; }</style></head><body>\n`);
     for (const sheet of book.sheets) {
+      if (sheet.visibility === "hidden" || sheet.visibility === "very-hidden") continue;
       const links: { row: number; column: number; rows: number; columns: number; href: string }[] = [];
       for (const record of sheet.unsupportedRecords ?? []) {
         tick();

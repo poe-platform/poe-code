@@ -1139,7 +1139,8 @@ function* runSofficeSteps(
       } else if (lowerIn.endsWith(".xlsx") && targetExt === "html") {
         const entries = readZipArchiveEntries(inputBytes), decoder = new TextDecoder();
         const sheets = xlsxSheets(entries.has("xl/workbook.xml") ? decoder.decode(entries.get("xl/workbook.xml")) : undefined,
-          entries.has("xl/_rels/workbook.xml.rels") ? decoder.decode(entries.get("xl/_rels/workbook.xml.rels")) : undefined, entries.keys());
+          entries.has("xl/_rels/workbook.xml.rels") ? decoder.decode(entries.get("xl/_rels/workbook.xml.rels")) : undefined, entries.keys())
+          .filter(sheet => sheet.state !== "hidden" && sheet.state !== "veryHidden");
         let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(stem)}</title></head><body>\n`;
         html += [...xlsxHtmlIndex(sheets.map(sheet => sheet.name))].join("");
         for (const [index, sheet] of sheets.entries()) {

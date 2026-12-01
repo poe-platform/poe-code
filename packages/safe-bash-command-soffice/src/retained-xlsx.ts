@@ -183,12 +183,14 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
     });
     await parse(workbookXml, async xml => {
       for await (const node of xml.elements(xml.root)) if (await elementName(xml, node) === "sheet") {
-        let name = "", id = "";
+        let name = "", id = "", state = "";
         for await (const attribute of xml.attributes(node)) {
           const key = await shortText(xml.raw(attribute.localName));
           if (key === "name") name = await attributeText(xml, attribute);
           if (key === "id") id = await attributeText(xml, attribute);
+          if (key === "state") state = await attributeText(xml, attribute);
         }
+        if (htmlLinks && (state === "hidden" || state === "veryHidden")) continue;
         const path = targets.get(id) ?? "";
         const source = worksheets.get(path) ?? formulaEntries.get(path);
         if (!source) throw new Error(`Missing worksheet: ${name}`);

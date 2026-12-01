@@ -5,7 +5,7 @@ import { escapeHtmlText } from "./html.js";
 import { formatA1 } from "@poe-code/spreadsheet-engine";
 
 /** Workbook order and relationship targets, independent of ZIP entry order. */
-export function xlsxSheets(workbook: string | undefined, relationships: string | undefined, paths: Iterable<string>): { name: string; path: string }[] {
+export function xlsxSheets(workbook: string | undefined, relationships: string | undefined, paths: Iterable<string>): { name: string; path: string; state?: string | undefined }[] {
   if (workbook && relationships) {
     const targets = new Map(parseXml(relationships).children.map(node => [
       node.attributes.find(attr => attr.localName === "Id")?.value,
@@ -15,7 +15,7 @@ export function xlsxSheets(workbook: string | undefined, relationships: string |
       const name = node.attributes.find(attr => attr.localName === "name")?.value ?? "";
       const target = targets.get(node.attributes.find(attr => attr.localName === "id")?.value);
       if (!target) throw new Error(`Missing worksheet relationship: ${name}`);
-      return { name, path: resolvePath("/xl", target).slice(1) };
+      return { name, path: resolvePath("/xl", target).slice(1), state: node.attributes.find(attr => attr.localName === "state")?.value };
     });
   }
   return Array.from(paths).filter(path => path.startsWith("xl/worksheets/") && path.endsWith(".xml")).map((path, index) => ({ name: `Sheet${index + 1}`, path }));

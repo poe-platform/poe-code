@@ -137,6 +137,7 @@
           "dependencies": {},
           "devDependencies": {
             "@poe-code/pdf-ast": "*",
+            "@poe-code/safe-fs": "*",
             "safe-bash-contracts": "*"
           },
           "portable": true
@@ -1250,7 +1251,9 @@
           "devDependencies": {
             "@poe-code/pdf-ast": "*",
             "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*"
+            "@poe-code/safe-fs": "*",
+            "safe-bash-command-pdftotext": "*",
+            "safe-bash-command-qpdf": "*"
           },
           "portable": true
         },

@@ -20,9 +20,10 @@ const ACROFORM_FONT_ALIAS_MAP: Record<string, string> = {
 export function parseDefaultAppearanceString(
   daStr: string,
   boxHeight: number
-): { baseFont: string; fontSize: number; colorOp?: string | undefined } {
+): { baseFont: string; fontSize: number; fontName?: string; colorOp?: string | undefined } {
   let baseFont = "Helvetica";
   let fontSize = 11;
+  let fontName: string | undefined;
   let colorOp: string | undefined;
   const tokens = tokenizeCos(new TextEncoder().encode(daStr));
   for (let i = 0; i < tokens.length; i++) {
@@ -32,6 +33,7 @@ export function parseDefaultAppearanceString(
         const nameTok = tokens[i - 2]!;
         const sizeTok = tokens[i - 1]!;
         if (nameTok.kind === "name") {
+          fontName = nameTok.decoded;
           baseFont = ACROFORM_FONT_ALIAS_MAP[nameTok.decoded] ?? nameTok.decoded;
         }
         if (sizeTok.kind === "number") {
@@ -68,6 +70,6 @@ export function parseDefaultAppearanceString(
       }
     }
   }
-  return { baseFont, fontSize, colorOp };
+  return { baseFont, fontSize, colorOp, ...(fontName ? { fontName } : {}) };
 }
 

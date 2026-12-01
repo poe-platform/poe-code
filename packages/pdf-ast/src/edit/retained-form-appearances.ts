@@ -1,6 +1,7 @@
+import { inheritedFormEntry, listAppearanceSteps } from "./list-appearance.js";
 import { formAppearanceFrameSteps } from "./form-appearance-frame.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { cosArray, cosBool, cosDict, cosName, cosNumber, cosString, decodePdfString, dictGet, dictSet, type PdfCosNode, type PdfCosRef } from "../ast.js";
+import { cosArray, cosBool, cosDict, cosName, cosNumber, cosString, decodePdfString, dictGet, dictSet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import { appendStoredRecord, readStoredRecord } from "../content/stored-record.js";
 import type { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
@@ -57,7 +58,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
   }
   const root: Location = { reference: document.crossReference.rootRef!, path: [] };
   const formLocation = child(root, "AcroForm");
-  async function synthesize(location: Location, text: string, frame: Exclude<Frame, { exit: number }>) {
+  async function synthesize(location: Location, text: string, frame: Exclude<Frame, { exit: number }>, field: PdfCosDict) {
     const target = await locate(location); if (target?.value.kind !== "dict") return;
     const rect = await resolve(dictGet(target.value, "Rect")); let width = 120, height = 20;
     if (rect?.kind === "array" && rect.items.length >= 4) {
@@ -78,9 +79,27 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
     }
     const daNode = await resolve(daValue);
     const da = daNode?.kind === "string" ? parseDefaultAppearanceString(decodePdfString(daNode), height) : { baseFont: "Helvetica", fontSize: 11, colorOp: undefined };
-    const font = await store.allocate(cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName(da.baseFont) }));
+    let listContent: string | undefined;
+    let listFont: PdfCosNode | undefined;
+    if (frame.ft === "Ch" && !(frame.ff & (1 << 17))) {
+      const inherited = async (key: string) => {
+        const steps = inheritedFormEntry(field, key); let next = steps.next();
+        while (!next.done) { await checkpoint(); next = steps.next(await resolve(next.value)); }
+        return next.value;
+      };
+      const listDa = await inherited("DA") ?? await resolve(defaultAppearance);
+      if (listDa?.kind === "string") Object.assign(da, parseDefaultAppearanceString(decodePdfString(listDa), height));
+      const form = await locate(formLocation);
+      const dr = await inherited("DR") ?? (form?.value.kind === "dict" ? await resolve(dictGet(form.value, "DR")) : undefined);
+      const fonts = dr?.kind === "dict" ? await resolve(dictGet(dr, "Font")) : undefined;
+      if (fonts?.kind === "dict" && "fontName" in da && typeof da.fontName === "string") listFont = dictGet(fonts, da.fontName);
+      const steps = listAppearanceSteps(field, width, height, da.fontSize, da.colorOp); let next = steps.next();
+      while (!next.done) { await checkpoint(); next = steps.next(await resolve(next.value)); }
+      listContent = step.value.content + next.value;
+    }
+    const font = listFont ?? await store.allocate(cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName(da.baseFont) }));
     const ap = await stream(cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"), FormType: cosNumber(1), BBox: cosArray([0, 0, width, height].map(v => cosNumber(v))), Matrix: cosArray(step.value.matrix.map(v => cosNumber(v))), Resources: cosDict({ Font: cosDict({ F1: font }) }) }),
-      serializeFormAppearanceChunks(text, { width, height, frame: step.value.content, fontSize: da.fontSize, ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: frame.q, ...(frame.maxLen === undefined ? {} : { maxLength: frame.maxLen }), comb: !!(frame.ff & (1 << 24)), password: !!(frame.ff & (1 << 13)), signal }));
+      listContent !== undefined ? [new TextEncoder().encode(listContent)] : serializeFormAppearanceChunks(text, { width, height, frame: step.value.content, fontSize: da.fontSize, ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: frame.q, ...(frame.maxLen === undefined ? {} : { maxLength: frame.maxLen }), comb: !!(frame.ff & (1 << 24)), password: !!(frame.ff & (1 << 13)), signal }));
     dictSet(target.value, "AP", cosDict({ N: ap })); await store.set(target.owner);
   }
   async function onValue(location: Location): Promise<string> {
@@ -169,13 +188,13 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
             }
             if (valid && (selected.includes(exported) || selected.includes(label))) { indices.push(i); if (!multi) { if (label) text = label; break; } }
           }
-          if (indices.length) dictSet(field.value, "I", cosArray(indices.map(value => cosNumber(value))));
+          dictSet(field.value, "I", cosArray(indices.map(value => cosNumber(value))));
         }
         await store.set(field.owner);
-        await synthesize(field.location, text, inherited);
+        await synthesize(field.location, text, inherited, field.value);
         if (kids?.value.kind === "array") for (let i = 0; i < kids.value.items.length; i++) {
           await checkpoint(); const kid = await locate(itemLocation(kids.location, i, kids.value.items[i]!));
-          if (kid?.value.kind === "dict" && !dictGet(kid.value, "T")) await synthesize(kid.location, text, inherited);
+          if (kid?.value.kind === "dict" && !dictGet(kid.value, "T")) await synthesize(kid.location, text, inherited, field.value);
         }
         continue;
       }
@@ -202,10 +221,10 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
           if (exported === text && label) { text = label; break; }
         }
       }
-      await synthesize(field.location, text, inherited);
+      await synthesize(field.location, text, inherited, field.value);
       if (kids?.value.kind === "array") for (let i = 0; i < kids.value.items.length; i++) {
         await checkpoint(); const kid = await locate(itemLocation(kids.location, i, kids.value.items[i]!));
-        if (kid?.value.kind === "dict" && !dictGet(kid.value, "T")) await synthesize(kid.location, text, inherited);
+        if (kid?.value.kind === "dict" && !dictGet(kid.value, "T")) await synthesize(kid.location, text, inherited, field.value);
       }
     }
     if (update && !matched) {

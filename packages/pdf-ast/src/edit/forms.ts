@@ -1,3 +1,4 @@
+import { inheritedFormEntry, listAppearanceSteps } from "./list-appearance.js";
 import { formAppearanceFrameSteps } from "./form-appearance-frame.js";
 import { parseDefaultAppearanceString } from "./default-appearance.js";
 
@@ -304,7 +305,8 @@ function synthesizeTextAppearanceStream(
   qAlign = 0,
   maxLen?: number,
   isComb = false,
-  isPassword = false
+  isPassword = false,
+  listField?: PdfCosDict
 ): void {
   const effectiveText = isPassword ? "*".repeat(textValue.length) : textValue;
   const rectArr = doc.resolveArray(dictGet(targetDict, "Rect"));
@@ -336,7 +338,24 @@ function synthesizeTextAppearanceStream(
     daNode?.kind === "string"
       ? parseDefaultAppearanceString(decodePdfString(daNode), height)
       : { baseFont: "Helvetica", fontSize: 11, colorOp: undefined };
-  const helvRef = doc.allocateObject(
+  let listContent: string | undefined;
+  let listFont: PdfCosNode | undefined;
+  if (listField) {
+    const inherited = (key: string) => {
+      const steps = inheritedFormEntry(listField, key); let next = steps.next();
+      while (!next.done) next = steps.next(doc.resolve(next.value));
+      return next.value;
+    };
+    const listDa = inherited("DA") ?? (acroFormDict ? doc.resolve(dictGet(acroFormDict, "DA")) : undefined);
+    if (listDa?.kind === "string") Object.assign(da, parseDefaultAppearanceString(decodePdfString(listDa), height));
+    const dr = inherited("DR") ?? (acroFormDict ? doc.resolve(dictGet(acroFormDict, "DR")) : undefined);
+    const fonts = dr?.kind === "dict" ? doc.resolveDict(dictGet(dr, "Font")) : undefined;
+    if (fonts && "fontName" in da && typeof da.fontName === "string") listFont = dictGet(fonts, da.fontName);
+    const steps = listAppearanceSteps(listField, width, height, da.fontSize, da.colorOp); let next = steps.next();
+    while (!next.done) next = steps.next(doc.resolve(next.value));
+    listContent = next.value;
+  }
+  const helvRef = listFont ?? doc.allocateObject(
     cosDict({
       Type: cosName("Font"),
       Subtype: cosName("Type1"),
@@ -375,7 +394,7 @@ function synthesizeTextAppearanceStream(
       .join(" ");
   }
   const colorPrefix = da.colorOp ? `${da.colorOp} ` : "";
-  const contentStr = `${step.value.content}/Tx BMC q BT ${colorPrefix}/F1 ${da.fontSize} Tf ${tjOps} ET Q EMC\n`;
+  const contentStr = step.value.content + (listContent ?? `/Tx BMC q BT ${colorPrefix}/F1 ${da.fontSize} Tf ${tjOps} ET Q EMC\n`);
   const formStream = cosStream(new TextEncoder().encode(contentStr), {
     dict: cosDict({
       Type: cosName("XObject"),
@@ -479,9 +498,7 @@ export function setDocumentFormField(
               }
             }
           }
-          if (matchedIndices.length > 0) {
-            dictSet(existing.dict, "I", cosArray(matchedIndices.map(i => cosNumber(i))));
-          }
+          dictSet(existing.dict, "I", cosArray(matchedIndices.map(i => cosNumber(i))));
         }
       } else {
         dictSet(existing.dict, "V", cosString(strVal));
@@ -507,9 +524,7 @@ export function setDocumentFormField(
                 }
               }
             }
-            if (matchedIdx >= 0) {
-              dictSet(existing.dict, "I", cosArray([cosNumber(matchedIdx)]));
-            }
+            dictSet(existing.dict, "I", cosArray(matchedIdx >= 0 ? [cosNumber(matchedIdx)] : []));
           }
         }
       }
@@ -522,7 +537,8 @@ export function setDocumentFormField(
         existing.inheritedQ,
         existing.inheritedMaxLen,
         isComb,
-        isPassword
+        isPassword,
+        existingFt === "Ch" && !(existing.inheritedFf & (1 << 17)) ? existing.dict : undefined
       );
       const kidsArr = doc.resolveArray(dictGet(existing.dict, "Kids"));
       if (kidsArr) {
@@ -536,7 +552,8 @@ export function setDocumentFormField(
               existing.inheritedQ,
               existing.inheritedMaxLen,
               isComb,
-              isPassword
+              isPassword,
+              existingFt === "Ch" && !(existing.inheritedFf & (1 << 17)) ? existing.dict : undefined
             );
           }
         }
@@ -670,7 +687,8 @@ export function* generateDocumentFormAppearancesSteps(doc: ParsedCosDocument): G
           entry.inheritedQ,
           entry.inheritedMaxLen,
           isComb,
-          isPassword
+          isPassword,
+          ft === "Ch" && !(entry.inheritedFf & (1 << 17)) ? entry.dict : undefined
         );
         const kidsArr = doc.resolveArray(dictGet(entry.dict, "Kids"));
         if (kidsArr) {
@@ -686,7 +704,8 @@ export function* generateDocumentFormAppearancesSteps(doc: ParsedCosDocument): G
                 entry.inheritedQ,
                 entry.inheritedMaxLen,
                 isComb,
-                isPassword
+                isPassword,
+                ft === "Ch" && !(entry.inheritedFf & (1 << 17)) ? entry.dict : undefined
               );
             }
           }

@@ -4,7 +4,7 @@ import { storedHistogram, identifyHistogramColorLimit } from "./text-output.js";
 import { identifyStoredStatistics } from "./identify-statistics.js";
 import { identifyStoredHull } from "./identify-hull.js";
 import { identifyStoredMoments } from "./identify-moments.js";
-import { decodeFileImage, jpegPalette } from "./image-raster.js";
+import { decodeFileImage, jpegPalette, pngInputMetadata } from "./image-raster.js";
 import { withImageInputs, type ImageFileInput, type ImageInputReader } from "./image-input.js";
 import { readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type ImageByteSource, type StoredRgbaImage, type ImageByteStorage } from "@poe-code/image-ast/portable";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -40,7 +40,7 @@ class ReadFailure extends Error {
 export function identifyDisplayMetadata(metadata: ImageMetadata, coder?: string, header?: Uint8Array): ImageMetadata {
     if (metadata.format === "tiff" && metadata.properties?.["tiff:photometric"] === "palette")
         return { ...metadata, isPalette: true, paletteSize: 2 ** (metadata.bitsPerSample ?? 8) };
-    if (!["heic", "heif", "avif"].includes(metadata.format)) return jpegPalette(metadata);
+    if (!["heic", "heif", "avif"].includes(metadata.format)) return pngInputMetadata(jpegPalette(metadata));
     // Native HEIF keeps the selected coder for compact mif3 containers.
     if ((coder === "heic" || coder === "heif" || coder === "avif") && header
         && String.fromCharCode(...header.subarray(4, 12)) === "ftypmif3") metadata = { ...metadata, format: coder };

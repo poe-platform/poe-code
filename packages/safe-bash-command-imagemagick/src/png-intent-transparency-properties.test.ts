@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
@@ -51,7 +52,7 @@ for (const route of ["sync", "async", "command"] as const) {
     const verbose = await run(["-verbose", "/input.png"]);
     expect(verbose.exitCode).toBe(0);
     const expectedIntent = srgbValue ? ["Perceptual", "Relative", "Saturation", "Absolute"][intent] : "Undefined";
-    expect(verbose.stdout).toContain(`  Rendering intent: ${expectedIntent}\n`);
+    expect(verbose.stdout).toContain(`  Rendering intent: Perceptual\n`);
     expect(decodePngImage(bytes).renderingIntent).toBe(expectedIntent);
     for (const [name, value] of [["sRGB", srgbValue], ["tRNS", trnsValue]]) {
       if (value) expect(verbose.stdout).toContain(`png:${name}: ${value}\n`);
@@ -64,25 +65,51 @@ for (const route of ["sync", "async", "command"] as const) {
 
 // libpng gray-alpha-16-sRGB.png: 256x256, 16-bit gray/alpha, Absolute intent.
 const grayAlpha16 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAQAAAAEAEAQAAACm67yuAAAAAXNSR0IDN8dNUwAAACx0RVh0Q29weXJpZ2h0AKkgMjAxMywyMDE1IEpvaG4gQ3VubmluZ2hhbSBCb3dsZXJ9dHP+AAAAdGlUWHRMaWNlbnNpbmcAAQBlbgAACNctjE0OgyAQha/y4gEcu22XeBGEl0oiDIGxC0+vCV1/PytjCt4YYQrbiXpuRwqImn0qqGxwjd7Sj3Cas5aOh7N0YnJuwWtepg92s9rfIuHvhqHO2r4yjmMoF5vK08gNMzIqgtiYrSYAAAJqSURBVHja7dS5DcBADANBSr6n/47dwuUaAtMAg60kKTMbua5vX2CmTq8DzCQAIACAAAACAAgAIACAAAACAAgAIACAAAACAAgAIACAAAACAAgAIACAAAACAAgAIACAAAACAAgAIACAAAACAAgAIACAAAACAAgAIACAAAACAAgACIATQAAAAQAEABAAQAAAAQAEABAAQAAAAQAEABAAQAAAAQAEABAAQAAAAQAEABAAQAAAAQAEABAAQAAAAQAEABAAQAAAAQAEABAAQAAAAQAEABAAEAAngAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAIABOAAEABAAQAEAAAAEABAAQAEAAAAEABAAQAEAAAAEABAAQAEAAAAEABAAQAEAAAAEABAAQAEAAAAEABAAQAEAAAAEABAAQAEAAAAEABAAQAEAAQAAcAQIACAAgAIAAAAIACAAgAIAAAAIACAAgAIAAAAIACAAgAIAAAAIACAAgAIAAAAIACAAgAIAAAAIACAAgAIAAAAIACAAgAIAAAAIACAAgAIAAgAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAgAAAAgAIACAAgACAAAACAAgAIACAAAACAAgAIACAAAACAAgAIACAAAACAAgAIACAAAACAAgAIACAAAACAAgAIACAAAACAAgAIACAAAACAAgA8OAHviT+oaHIrxwAAAAASUVORK5CYII=", "base64");
-for (const route of ["sync", "async", "command"] as const) {
-  it.each([false, true])(`preserves PNG intent and 16-bit alpha in MIFF (${route}, override=%s)`, async override => {
-    const files = new Map<string, Uint8Array>([["/input.png", grayAlpha16]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", grayAlpha16);
-    const args = ["/input.png", ...(override ? ["-intent", "Relative"] : []), "/output.miff"];
-    let stderr = "";
-    const argumentValues = createCommandArguments(args);
-    const result = route === "sync" ? runMagickCliSync(args, files)
-      : route === "async" ? await runMagickCli(args, files)
-      : await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
-    expect(result.exitCode, "stderr" in result ? result.stderr : stderr).toBe(0);
-    const output = decodeMiffImage(route === "command" ? await fs.readFile("/output.miff") : files.get("/output.miff")!);
-    const input = decodePngImage(grayAlpha16);
-    expect(input.renderingIntent).toBe("Absolute");
-    expect(output.renderingIntent?.toLowerCase()).toBe(override ? "relative" : "absolute");
-    expect(output.data16).toBeDefined();
-    expect(input.data16).toBeDefined();
-    expect(createHash("sha256").update(new Uint8Array(output.data16!.buffer)).digest("hex")).toBe(createHash("sha256").update(new Uint8Array(input.data16!.buffer)).digest("hex"));
-    expect(output.hasAlpha).toBe(true);
-  });
+// libpng/contrib/testpngs/rgb-alpha-16-sRGB.png from ArtifexSoftware/ghostpdl
+// revision aa5e4d93b223eb4193e3d846a53cf0182aa8752e; embedded license chunks retained.
+const rgbAlpha16 = new Uint8Array(readFileSync(new URL("./fixtures/rgb-alpha-16-srgb.png", import.meta.url)));
+const rgbChunks: { type: string; data: Uint8Array }[] = [];
+for (let offset = 8; offset < rgbAlpha16.length;) {
+  const length = new DataView(rgbAlpha16.buffer).getUint32(offset);
+  rgbChunks.push({ type: new TextDecoder().decode(rgbAlpha16.subarray(offset + 4, offset + 8)), data: rgbAlpha16.subarray(offset + 8, offset + 8 + length) });
+  offset += length + 12;
+}
+const inputs = [{ name: "gray-alpha", bytes: grayAlpha16, intent: "Absolute" },
+  ...[0, 1, 2, 3, undefined].map(intent => ({ name: `rgba-${intent}`, intent: "Perceptual",
+    bytes: new Uint8Array(Buffer.concat([PNG_SIGNATURE, ...rgbChunks.flatMap(chunk =>
+      chunk.type === "sRGB" ? intent === undefined ? [] : [makeChunk("sRGB", Uint8Array.of(intent))] : [makeChunk(chunk.type, chunk.data)])])) }))];
+for (const { name, bytes, intent } of inputs) {
+  for (const route of ["sync", "async", "retained", "command"] as const) {
+    it.each([false, true])(`preserves PNG intent and 16-bit alpha in MIFF (${name}, ${route}, override=%s)`, async override => {
+      const files = new Map<string, Uint8Array>([["/input.png", bytes]]);
+      const fs = new MemoryFileSystem();
+      await fs.writeFile("/input.png", bytes);
+      const args = ["/input.png", ...(override ? ["-intent", "Relative"] : []), "/output.miff"];
+      let stderr = "";
+      const argumentValues = createCommandArguments(args);
+      const result = route === "sync" ? runMagickCliSync(args, files)
+        : route === "async" || route === "retained" ? await runMagickCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files)
+        : await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
+      expect(result.exitCode, "stderr" in result ? result.stderr : stderr).toBe(0);
+      const output = decodeMiffImage(route === "command" || route === "retained" ? await fs.readFile("/output.miff") : files.get("/output.miff")!);
+      const input = decodePngImage(bytes);
+      const identifyArgs = ["-verbose", "/input.png"];
+      let stdout = "";
+      const identifyArguments = createCommandArguments(identifyArgs);
+      const identified = route === "sync" ? runIdentifyCliSync(identifyArgs, files)
+        : route === "async" || route === "retained" ? await runIdentifyCli(identifyArgs, route === "retained" ? { filesystem: fs, cwd: "/" } : files)
+        : await createIdentifyCommand().execute({ command: "identify", args: identifyArguments.args, argumentValues: identifyArguments, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write() {} } });
+      expect(identified.exitCode).toBe(0);
+      const verbose = "stdout" in identified ? identified.stdout : stdout;
+      expect(verbose).toContain(`Rendering intent: ${intent}\n`);
+      if (input.properties?.["png:sRGB"]) expect(verbose).toContain(`png:sRGB: ${input.properties["png:sRGB"]}\n`);
+      else expect(verbose).not.toContain("png:sRGB:");
+      expect(Array.from(route === "command" || route === "retained" ? await fs.readFile("/input.png") : files.get("/input.png")!)).toEqual(Array.from(bytes));
+      expect(output.renderingIntent?.toLowerCase()).toBe(override ? "relative" : intent.toLowerCase());
+      expect(output.data16).toBeDefined();
+      expect(input.data16).toBeDefined();
+      expect(createHash("sha256").update(new Uint8Array(output.data16!.buffer)).digest("hex")).toBe(createHash("sha256").update(new Uint8Array(input.data16!.buffer)).digest("hex"));
+      expect(output.hasAlpha).toBe(true);
+    });
+  }
 }

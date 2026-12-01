@@ -29,8 +29,8 @@ for (const route of ["async", "sync", "file"]) {
       if (format === "csv") {
         assert.equal(output, "Flag,Number,Text,Formula\nTRUE,1,1,TRUE\nFALSE,0,0,FALSE\n");
       } else {
-        assert.ok(output.includes("<tr><td>TRUE</td><td>1</td><td>1</td><td>TRUE</td></tr>"), output);
-        assert.ok(output.includes("<tr><td>FALSE</td><td>0</td><td>0</td><td>FALSE</td></tr>"), output);
+        assert.ok(output.includes("<tr><td style=\"font-size:12pt\">TRUE</td><td style=\"font-size:12pt\">1</td><td style=\"font-size:12pt\">1</td><td style=\"font-size:12pt\">TRUE</td></tr>"), output);
+        assert.ok(output.includes("<tr><td style=\"font-size:12pt\">FALSE</td><td style=\"font-size:12pt\">0</td><td style=\"font-size:12pt\">0</td><td style=\"font-size:12pt\">FALSE</td></tr>"), output);
       }
     });
   }

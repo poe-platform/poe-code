@@ -343,7 +343,7 @@ export class PdfDocument {
     if (options.copyCatalog) {
       const source = sourceDoc.cos.resolveDict(sourceDoc.cos.rootRef)!;
       const target = this.cos.resolveDict(this.cos.rootRef)!;
-      for (const key of ["Names", "Dests", "Outlines", "AF"]) {
+      for (const key of ["Names", "Dests", "Outlines", "AF", "Metadata"]) {
         const value = dictGet(source, key);
         if (value) dictSet(target, key, yield* cloneNode(value));
       }

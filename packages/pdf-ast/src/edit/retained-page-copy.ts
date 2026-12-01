@@ -265,7 +265,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       }
       if (copyCatalog) {
         const source = await sourceValue(document.crossReference.rootRef);
-        if (source?.kind === "dict") for (const key of ["Names", "Dests", "Outlines", "AF"]) {
+        if (source?.kind === "dict") for (const key of ["Names", "Dests", "Outlines", "AF", "Metadata"]) {
           const value = dictGet(source, key);
           if (value) dictSet(catalog, key, await clone(value));
         }

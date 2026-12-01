@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictSet } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -8,6 +8,9 @@ function fixture(prefix: string, encrypted = false) {
   const doc = PdfDocument.create();
   for (let i = 1; i <= 4; i++) doc.addPage([100 + i, 200]);
   const root = doc.cos.resolveDict(doc.cos.rootRef)!;
+  dictSet(root, "Metadata", doc.cos.allocateObject(cosStream(new TextEncoder().encode(`<x:xmpmeta xmlns:x="adobe:ns:meta/">${prefix} XMP-only document identifier</x:xmpmeta>`), {
+    dict: cosDict({ Type: cosName("Metadata"), Subtype: cosName("XML") }), compress: true
+  })));
   const outlines = cosDict({ Type: cosName("Outlines"), Count: cosNumber(4) });
   const outlineRef = doc.cos.allocateObject(outlines);
   const entries = doc.getPages().map((page, i) => cosDict({ Title: cosString(`${prefix} ${i + 1}`), Parent: outlineRef,
@@ -31,6 +34,9 @@ function fixture(prefix: string, encrypted = false) {
 }
 
 const cases = [
+  { name: "single", specs: [".", "1"], primary: [1], labels: [[0, "r", 1, ""]] },
+  { name: "duplicate first", specs: [".", "1,1"], primary: [1, 1], labels: [[0, "r", 1, ""], [1, "r", 1, ""]] },
+  { name: "remove metadata", removeMetadata: true, specs: [".", "1,1"], primary: [1, 1], labels: [[0, "r", 1, ""], [1, "r", 1, ""]] },
   { name: "all", specs: [".", "1-z"], primary: [1, 2, 3, 4], labels: [[0, "r", 1, ""], [2, "D", 1, "main-"]] },
   { name: "reorder", specs: [".", "4,1,3,2"], primary: [4, 1, 3, 2], labels: [[0, "D", 2, "main-"], [1, "r", 1, ""], [2, "D", 1, "main-"], [3, "r", 2, ""]] },
   { name: "encrypted primary", encrypted: true, specs: [".", "2,4"], primary: [2, 4], labels: [[0, "r", 2, ""], [1, "D", 2, "main-"]] },
@@ -45,7 +51,7 @@ const cases = [
 
 for (const mode of ["sync", "buffered", "retained"]) for (const scenario of cases) it(`preserves selected PDF navigation: ${scenario.name} (${mode})`, async () => {
   const empty = "empty" in scenario, files = new Map([["main.pdf", fixture("main", "encrypted" in scenario)], ["other.pdf", fixture("other")]]);
-  const args = [empty ? "--empty" : "main.pdf", ...("encrypted" in scenario ? ["--password=reader", "--decrypt"] : []), ...("collate" in scenario ? ["--collate"] : []), "--pages", ...scenario.specs, "--", "out.pdf"];
+  const args = [...("removeMetadata" in scenario ? ["--remove-metadata"] : []), empty ? "--empty" : "main.pdf", ...("encrypted" in scenario ? ["--password=reader", "--decrypt"] : []), ...("collate" in scenario ? ["--collate"] : []), "--pages", ...scenario.specs, "--", "out.pdf"];
   let output: Uint8Array;
   if (mode === "retained") {
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
@@ -73,7 +79,16 @@ for (const mode of ["sync", "buffered", "retained"]) for (const scenario of case
     const attachment = runQpdfCliSync(["--show-attachment=main.txt", "out.pdf"], new Map([["out.pdf", output]]));
     assert.equal(attachment.exitCode, 0); assert.equal(Buffer.from(attachment.stdoutBytes ?? attachment.stdout).toString(), "main attachment\n");
   }
-  assert.equal(PdfDocument.load(output).getPageCount(), scenario.primary.length);
+  const saved = PdfDocument.load(output);
+  const metadata = dictGet(saved.cos.resolveDict(saved.cos.rootRef)!, "Metadata");
+  if (empty || "removeMetadata" in scenario) assert.equal(metadata, undefined);
+  else {
+    const stream = saved.cos.resolve(metadata);
+    assert.equal(stream?.kind, "stream");
+    if (stream?.kind === "stream") assert.equal(new TextDecoder().decode(saved.cos.decodeStream(stream)),
+      '<x:xmpmeta xmlns:x="adobe:ns:meta/">main XMP-only document identifier</x:xmpmeta>');
+  }
+  assert.equal(saved.getPageCount(), scenario.primary.length);
 });
 
 it("keeps existing output and releases navigation storage when the output budget is exceeded", async () => {

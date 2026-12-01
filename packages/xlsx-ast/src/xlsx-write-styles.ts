@@ -101,6 +101,10 @@ export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", n
           (fa.Bold === undefined ? "" : xml("b", { val: Number(fa.Bold) })) + (fa.Italic === undefined ? "" : xml("i", { val: Number(fa.Italic) })) +
           (fa.Underline === undefined ? "" : xml("u", { val: ["none", "single", "double", "singleAccounting", "doubleAccounting"][Number(fa.Underline)] ?? "none" })) +
           (fa.Unit === undefined ? "" : xml("sz", { val: Number(fa.Unit) })) + (a.Fore === undefined ? "" : xml("color", { rgb: rgb(a.Fore, "FF000000") })));
+        if (a.HAlign !== undefined || a.VAlign !== undefined) content += xml("alignment", {
+          horizontal: a.HAlign === undefined ? undefined : alignment(a.HAlign, "general"),
+          vertical: a.VAlign === undefined ? undefined : alignment(a.VAlign, "bottom")
+        });
         return xml("dxf", {}, content);
       }).join("")) : ""));
   }

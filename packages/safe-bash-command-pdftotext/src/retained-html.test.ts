@@ -2,7 +2,7 @@ import { FsError } from "safe-bash-contracts/errors";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PdfDocument, PdfRetainedDocument, cosDict, cosString, cosName, cosNumber, cosArray, dictSet } from "@poe-code/pdf-ast";
+import { decodePng, PdfDocument, PdfRetainedDocument, cosDict, cosString, cosName, cosNumber, cosArray, dictSet } from "@poe-code/pdf-ast";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftohtmlCommand, createPdftotextCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
@@ -24,6 +24,30 @@ async function fixture(input: Uint8Array, args: readonly string[], stdin = false
   return { fs, context, controller, stdout, stderr, counts: () => ({ wholeReads, payloadWrites, published }), async clean() { assert.deepEqual(await fs.readdir("/scratch"), []); } };
 }
 const joined = (chunks: Uint8Array[]) => new Uint8Array(Buffer.concat(chunks));
+
+for (const mode of [[], ["-xml"]]) for (const [name, dictionary, sample, value] of [
+  ["mask0", "/IM true", "00", 255],
+  ["mask1", "/IM true", "80", 0],
+  ["reverse-mask0", "/IM true /D [1 0]", "00", 255],
+  ["gray0", "/CS /G", "00", 0],
+] as const) test(`HTML extracts stencil bitmap polarity: ${name}, ${mode}`, async () => {
+  const doc = PdfDocument.create();
+  doc.addPage([200, 200]).setRawContentStream(`q 20 0 0 20 100 100 cm BI /W 1 /H 1 /BPC 1 ${dictionary} /F /AHx ID ${sample}> EI Q`);
+  const input = doc.save(), args = [...mode, "input.pdf", "report.html"];
+  const f = await fixture(input, args);
+  assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
+  assert.equal(new TextDecoder().decode(joined(f.stderr)), "");
+  const retained = decodePng(await f.fs.readFile("/report-1_1.png"));
+  assert.equal(retained.width, 1); assert.equal(retained.height, 1);
+  assert.deepEqual([...retained.data], [value, value, value, 255]);
+  for (const run of [runPdftohtmlCli, runPdftohtmlCliSync]) {
+    const files = new Map([["input.pdf", input]]);
+    assert.equal((await run(args, files)).exitCode, 0);
+    assert.deepEqual(decodePng(files.get("report-1_1.png")!).data, retained.data);
+    for (const [file, bytes] of files) if (file !== "input.pdf") assert.deepEqual(await f.fs.readFile("/" + file), bytes);
+  }
+  await f.clean();
+});
 
 for (const zoom of [undefined, 1, 2]) test(`pdftohtml XML scales page, text, and fonts with zoom ${zoom ?? "default"}`, async () => {
   const doc = PdfDocument.create();

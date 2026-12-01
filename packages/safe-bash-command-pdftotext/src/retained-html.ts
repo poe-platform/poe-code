@@ -100,7 +100,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         await yieldTurn(signal);
         if (pageNumber !== occurrence.pageNumber) { pageNumber = occurrence.pageNumber; number = 0; }
         const name = `${plan.imageBase}-${pageNumber}_${++number}.${plan.imageFmt}`;
-        const decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal }); let imageFailed = false;
+        const decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, stencilAsBitmap: true }); let imageFailed = false;
         try {
           const chunks = () => plan.imageFmt === "jpg" ? encodeJpegChunks(decoded.width, decoded.height, decoded.rows(), { signal })
             : encodeRetainedPng(decoded.width, decoded.height, decoded.rows(), storage, { signal });

@@ -320,6 +320,11 @@ where
                     })
                     .flatten()
             });
+        if index.is_none() && sheet.is_none() && (self.editor || self.local_tokens.is_some()) {
+            if let Some(function) = super::super::function_names::eta(&name.to_ascii_uppercase()) {
+                return Expr::Function(function.to_owned());
+            }
+        }
         // Function-call probing also passes through here. Unknown call names
         // belong to function_expression; only bare identifiers are name tokens.
         if let Some(tokens) = &mut self.name_tokens

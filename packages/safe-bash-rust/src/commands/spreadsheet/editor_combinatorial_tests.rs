@@ -141,7 +141,7 @@ fn hypergeometric_legacy_input_completes_without_changing_its_probability() {
         (
             "=HYPGEOMDIST(1,4,12,20,TRUE",
             0.15314757481940144,
-            "_xlfn.HYPGEOM.DIST(1,4,12,20,TRUE)",
+            "_xlfn.HYPGEOM.DIST(1,4,12,20,TRUE())",
         ),
     ] {
         book.edit(&[(0, 0, 0, input)], LIMIT).unwrap();

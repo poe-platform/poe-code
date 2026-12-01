@@ -23,7 +23,7 @@ impl Calculation<'_> {
             _ => return Some(Value::Error("#VALUE!")),
         };
         let count = if map { args.len() - 1 } else { 2 };
-        if self.lambdas.get(index)?.parameters.len() != count {
+        if !self.lambdas.get(index)?.accepts(count, true) {
             return Some(Value::Error("#VALUE!"));
         }
         let input = if map {
@@ -181,7 +181,7 @@ impl Calculation<'_> {
             _ => return Some(Value::Error("#VALUE!")),
         };
         let count = if generated { 2 } else { 1 };
-        if self.lambdas.get(index)?.parameters.len() != count {
+        if !self.lambdas.get(index)?.accepts(count, true) {
             return Some(Value::Error("#VALUE!"));
         }
         let (height, width) = if generated {
@@ -260,7 +260,7 @@ impl Calculation<'_> {
         Some(Value::Matrix(output, Default::default()))
     }
 
-    fn lambda_element(&mut self, value: Value, pos: Coord, depth: usize) -> Option<Value> {
+    pub(super) fn lambda_element(&mut self, value: Value, pos: Coord, depth: usize) -> Option<Value> {
         let value = match value {
             Value::Matrix(mut rows, ..) if rows.len() == 1 && rows[0].len() == 1 => {
                 rows.pop()?.pop()?

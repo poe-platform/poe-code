@@ -389,3 +389,13 @@ pub(in crate::commands) fn editor_complex(name: &str) -> Option<(&'static str, &
         _ => return None,
     })
 }
+
+// Functions accepted as aggregation callbacks. SpreadsheetML marks these bare
+// identifiers with _xleta.; ordinary calls retain their usual namespace.
+pub(in crate::commands) fn eta(name: &str) -> Option<&str> {
+    let name = name.strip_prefix("_XLETA.").unwrap_or(name);
+    matches!(name, "SUM" | "COUNT" | "COUNTA" | "MIN" | "MAX" | "AVERAGE"
+        | "MEDIAN" | "MODE.SNGL" | "STDEV.S" | "STDEV.P" | "VAR.S" | "VAR.P"
+        | "PRODUCT" | "ARRAYTOTEXT" | "CONCAT" | "PERCENTOF" | "AND" | "OR")
+        .then_some(name)
+}

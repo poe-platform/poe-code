@@ -770,15 +770,22 @@ fn sheets_excel_helpers_do_not_capture_authored_local_function_names() {
 
 #[test]
 fn sheets_groupby_exports_standard_callback_expressions() {
-    for source in [
-        "=ARRAYFORMULA(GROUPBY({1;1;2},{2;3;4},LAMBDA(x,SUM(ADD(x,1))),0,0))",
-        "=ARRAYFORMULA(GROUPBY({1;1;2},{2;3;4},HSTACK(LAMBDA(x,SUM(ADD(x,1))),LAMBDA(x,SUM(ADD(x,2)))),0,0))",
-        "=LET(fn,LAMBDA(x,SUM(ADD(x,1))),ARRAYFORMULA(GROUPBY({1;1;2},{2;3;4},VSTACK(fn,fn),0,0)))",
+    for (source, expected) in [
+        ("=ARRAYFORMULA(GROUPBY({1;1;2},{2;3;4},LAMBDA(x,SUM(ADD(x,1))),0,0))", vec![vec!["1", "7"], vec!["2", "5"]]),
+        ("=ARRAYFORMULA(GROUPBY({1;1;2},{2;3;4},HSTACK(LAMBDA(x,SUM(ADD(x,1))),LAMBDA(x,SUM(ADD(x,2)))),0,0))", vec![vec!["", "LAMBDA", "LAMBDA"], vec!["1", "7", "9"], vec!["2", "5", "6"]]),
+        ("=LET(fn,LAMBDA(x,SUM(ADD(x,1))),ARRAYFORMULA(GROUPBY({1;1;2},{2;3;4},VSTACK(fn,fn),0,0)))", vec![vec!["1", "LAMBDA", "7"], vec!["1", "LAMBDA", "7"], vec!["2", "LAMBDA", "5"], vec!["2", "LAMBDA", "5"]]),
     ] {
         let mut book = Spreadsheet::new();
         book.edit(&[(0, 0, 0, source)], LIMIT).unwrap();
-        // GROUPBY evaluation lives in the editor integration; its public Excel
-        // spelling and callback lowering belong to the shared exporter.
-        standard_excel(&book);
+        for cycle in 0..3 {
+            for (row, values) in expected.iter().enumerate() {
+                for (column, expected) in values.iter().enumerate() {
+                    assert_eq!(book.display(0, row, column, LIMIT).unwrap(), *expected,
+                        "{source}, cycle {cycle}, cell {row},{column}");
+                }
+            }
+            // Remove private metadata so only standard Excel formulas can restore it.
+            book = standard_excel(&book);
+        }
     }
 }

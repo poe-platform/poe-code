@@ -713,6 +713,17 @@ pub(in crate::commands) fn write_cells(
         } else {
             std::borrow::Cow::Borrowed(expression)
         };
+        let expression = if spills.is_some()
+            && !name.openformula.as_deref().is_some_and(|s| s.starts_with("of:="))
+        {
+            super::xlsx_import::formula_tokens(
+                &expression, &workbook.names, &formula_sheets,
+                (name.sheet, name.sheet), (0, 0),
+                super::formula_arguments::Syntax::Editor, &mut work,
+            )?.text.into_owned()
+        } else {
+            expression.into_owned()
+        };
         let expression = if spills.is_some() {
             super::formulas::xlsx_variables(true, &expression, &mut work)?
         } else {
@@ -950,14 +961,20 @@ pub(in crate::commands) fn write_cells(
                             {
                                 write!(rows,r#" xmlns:ssc="urn:poe-code:ssconvert:formulas:1" ssc:openformula="{}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="ssc""#,escaped(openformula.as_str()).replace('\t', "&#9;").replace('\n', "&#10;")).ok()?;
                             }
-                            let formula = if spills.is_some() && f.contains('#') {
+                            let formula = if spills.is_some() {
                                 super::xlsx_import::formula_tokens(
                                     f,
                                     &workbook.names,
                                     &formula_sheets,
                                     (Some(idx), Some(idx)),
                                     (0, 0),
-                                    super::formula_arguments::Syntax::EditorXlsx,
+                                    if f.contains('#') {
+                                        super::formula_arguments::Syntax::EditorXlsx
+                                    } else {
+                                        // Add callback namespaces without the converter's
+                                        // legacy default-argument normalization.
+                                        super::formula_arguments::Syntax::Editor
+                                    },
                                     &mut work,
                                 )?
                                 .text

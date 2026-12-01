@@ -320,6 +320,12 @@ mod editor_matrix_tests;
 mod editor_let_tests;
 
 #[cfg(test)]
+#[path = "spreadsheet/editor_function_arguments_tests.rs"]
+mod editor_function_arguments_tests;
+#[cfg(test)]
+#[path = "spreadsheet/editor_groupby_tests.rs"]
+mod editor_groupby_tests;
+#[cfg(test)]
 #[path = "spreadsheet/editor_lambda_tests.rs"]
 mod editor_lambda_tests;
 

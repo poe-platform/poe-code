@@ -10,7 +10,7 @@ use crate::commands::spreadsheet::pivot::{
 use std::collections::{BTreeMap, BTreeSet};
 use crate::commands::spreadsheet::pivot_grouping::ResolvedGroup;
 
-fn key(value: &Value, work: &mut usize) -> Option<Key> {
+pub(super) fn key(value: &Value, work: &mut usize) -> Option<Key> {
     *work = work.checked_sub(64)?;
     Some(match value {
         Value::Number(n) => Key::Number(number_key(*n)),

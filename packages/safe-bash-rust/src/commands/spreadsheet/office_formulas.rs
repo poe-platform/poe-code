@@ -11,6 +11,8 @@ mod bessel;
 pub(super) mod clock;
 #[path = "office_formula_complex.rs"]
 mod complex;
+#[path = "office_formula_groupby.rs"]
+mod groupby;
 #[path = "office_formula_data_tables.rs"]
 pub(super) mod data_tables;
 #[path = "office_formula_higher_order.rs"]
@@ -269,6 +271,7 @@ pub(super) enum Expr {
     PivotField(Option<usize>),
     Local(usize),
     Lambda(Vec<bool>, Arc<Expr>),
+    Function(String),
     Invoke(Box<Expr>, Vec<Expr>),
     Group(Box<Expr>),
     Unary(u8, Box<Expr>),
@@ -286,11 +289,12 @@ impl Expr {
         while let Some(expr) = pending.pop() {
             *work = work.checked_sub(64)?;
             match expr {
-                Self::Lambda(..) | Self::Invoke(..) => return Some(true),
+                Self::Lambda(..) | Self::Function(..) | Self::Invoke(..) => return Some(true),
                 Self::Call(name, args) => {
                     if matches!(
                         name.as_str(),
-                        "SEQUENCE"
+                        "GROUPBY"
+                            | "SEQUENCE"
                             | "RANDARRAY"
                             | "FILTER"
                             | "QUERY"
@@ -2409,6 +2413,10 @@ impl<'a> Calculation<'a> {
                 self.eval(child, pos, depth + 1, reference)
             }
             Expr::Lambda(parameters, body) => self.lambda_value(parameters, body),
+            Expr::Function(name) => {
+                self.work = self.work.checked_sub(name.len() + std::mem::size_of::<Expr>())?;
+                self.lambda_value(&[], &Arc::new(Expr::Function(name.clone())))
+            }
             Expr::Invoke(callee, args) => self.invoke(callee, args, pos, depth),
             Expr::Local(index) => self.local_value(*index, pos, depth, reference),
             Expr::PivotField(field) => {
@@ -2858,6 +2866,7 @@ impl<'a> Calculation<'a> {
         if matches!(name, "EPOCHTODATE" | "TO_DATE") {
             return self.epoch_date(name, args, pos, depth);
         }
+        if name == "GROUPBY" { return self.groupby(args, pos, depth); }
         // IronCalc/Univer: PERCENTOF is SUM(subset) / SUM(total), with
         // aggregate coercion and errors rather than element-wise division.
         if name == "PERCENTOF" {

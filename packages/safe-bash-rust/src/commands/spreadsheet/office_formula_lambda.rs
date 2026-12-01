@@ -12,6 +12,23 @@ pub(super) struct Closure<'a> {
     locals: Vec<Arc<(Value, Option<Format<'a>>)>>,
     origin: Option<Coord>,
 }
+impl Closure<'_> {
+    pub(super) fn aggregation_name(&self) -> &str {
+        if let Expr::Function(name) = self.body.as_ref() { name } else { "LAMBDA" }
+    }
+    pub(super) fn accepts(&self, count: usize, exact: bool) -> bool {
+        if let Expr::Function(name) = self.body.as_ref() {
+            return match name.as_str() {
+                "PERCENTOF" => count == 2,
+                "ARRAYTOTEXT" => (1..=2).contains(&count),
+                _ => (1..=255).contains(&count),
+            };
+        }
+        count <= self.parameters.len()
+            && (if exact { count == self.parameters.len() }
+                else { self.parameters[count..].iter().all(|optional| *optional) })
+    }
+}
 impl<'a, S: Iterator<Item = &'a str> + Clone> Parser<'a, S> {
     pub(super) fn lambda_expression(&mut self, depth: usize) -> Option<Expr> {
         let frame = self.locals.len();
@@ -168,11 +185,7 @@ impl<'a> Calculation<'a> {
             });
         };
         let closure = self.lambdas.get(index)?.clone();
-        if args.len() > closure.parameters.len()
-            || closure.parameters[args.len()..]
-                .iter()
-                .any(|optional| !*optional)
-        {
+        if !closure.accepts(args.len(), false) {
             return Some(Value::Error("#VALUE!"));
         }
         self.work = self.work.checked_sub(
@@ -201,6 +214,12 @@ impl<'a> Calculation<'a> {
             return Some(Value::Error("#NUM!"));
         }
         let closure = self.lambdas.get(index)?.clone();
+        if !closure.accepts(values.len(), false) {
+            return Some(Value::Error("#VALUE!"));
+        }
+        self.work = self.work.checked_sub(values.len().checked_mul(
+            std::mem::size_of::<Expr>() + std::mem::size_of::<Arc<(Value, Option<Format>)>>()
+        )?)?;
         self.work = self.work.checked_sub(
             closure
                 .locals
@@ -224,7 +243,22 @@ impl<'a> Calculation<'a> {
         }
         let previous = std::mem::replace(&mut self.locals, locals);
         let origin = std::mem::replace(&mut self.name_origin, closure.origin);
-        let result = self.eval(&closure.body, pos, depth + 1, true);
+        let result = if let Expr::Function(name) = closure.body.as_ref() {
+            let arguments = (closure.locals.len()..closure.locals.len() + count)
+                .map(Expr::Local).collect::<Vec<_>>();
+            let name = match name.as_str() {
+                "SUM" => "SUM.XLSX",
+                "COUNT" => "COUNT.XLSX",
+                "AVERAGE" => "AVERAGE.XLSX",
+                "MIN" => "MIN.XLSX",
+                "MAX" => "MAX.XLSX",
+                "PRODUCT" => "PRODUCT.XLSX",
+                _ => name,
+            };
+            self.call(name, &arguments, pos, depth + 1)
+        } else {
+            self.eval(&closure.body, pos, depth + 1, true)
+        };
         self.name_origin = origin;
         self.locals = previous;
         result

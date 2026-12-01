@@ -851,7 +851,7 @@ pub(in crate::commands) fn xlsx_recalculate(
                 }
                 // Imported closures can hide volatile calls behind local variables.
                 // Recalculate them rather than trusting an external cached value.
-                Expr::Lambda(..) => recalculate |= !manual,
+                Expr::Lambda(..) | Expr::Function(..) => recalculate |= !manual,
                 Expr::Invoke(callee, args) => {
                     recalculate |= !manual;
                     pending.extend(args.iter().rev().map(|arg| (arg, None)));
@@ -959,7 +959,7 @@ fn depends_on_volatile(
     }
     match expr {
         // LET binding expressions are visited through their containing call.
-        Expr::Value(_) | Expr::Local(_) | Expr::PivotField(_) | Expr::External(..) => Some(false),
+        Expr::Function(_) | Expr::Value(_) | Expr::Local(_) | Expr::PivotField(_) | Expr::External(..) => Some(false),
         Expr::Ref(a) | Expr::Range(a, _) => {
             let b = if let Expr::Range(_, b) = expr { b } else { a };
             let Value::Range(a, b) = calc.range(a, b, position, named) else {

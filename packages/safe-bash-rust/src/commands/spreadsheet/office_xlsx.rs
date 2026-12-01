@@ -824,6 +824,12 @@ pub(super) fn formula_tokens<'a>(
                         ));
                         output.truncate(start);
                         replacement = Some(Cow::Owned(unknown));
+                    } else if preserve_numbers
+                        && let Some(name) = super::function_names::eta(&word.to_ascii_uppercase())
+                    {
+                        // Preserve explicit callback tokens on import so a workbook
+                        // name such as SUM cannot capture a built-in reference.
+                        replacement = Some(Cow::Owned(format!("_xleta.{name}")));
                     } else {
                         replacement = Some(Cow::Owned(super::function_names::unknown(
                             &super::case_fold::sheet_key(word),

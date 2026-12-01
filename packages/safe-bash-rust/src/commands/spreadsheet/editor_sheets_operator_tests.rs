@@ -554,3 +554,40 @@ fn sheets_operator_export_keeps_other_arrayformula_functions() {
         }
     }
 }
+
+#[test]
+fn sheets_excel_helpers_do_not_capture_authored_local_function_names() {
+    for source in [
+        "=LET(IF,LAMBDA(x,y,z,x+y+z),ADD(1,2))",
+        "=LET(INDEX,99,ADD(1,2))",
+        "=LET(_xlfn.LAMBDA,99,ADD(1,2))",
+        "=LAMBDA([IF],FLATTEN(1,2))()",
+        "=_xlfn.LAMBDA(_xlop.IF,FLATTEN(1,2))()",
+        "=LET(_xlop.IF,99,ADD(1,2))",
+        "=LAMBDA(INDEX,ARRAY_CONSTRAIN({1;2},1,1))(99)",
+        "=LET(N,LAMBDA(x,99),ADD(1,2))",
+        "=LET(ROWS,99,ADD({1;2},3))",
+        "=LET(IFERROR,LAMBDA(x,y,FALSE),ADD({1;2},3))",
+        "=LET(IF,LAMBDA(x,y,z,x+y+z),_sx_0,7,ADD(1,2)+_sx_0)",
+        "=LET(IF,LAMBDA(x,y,z,x+y+z),ADD(1,2)+_sx_0)",
+        "=LET(IF,LAMBDA(x,y,z,x+y+z),_ſx_0,7,ADD(1,2)+_ſx_0)",
+        "=LET(IF,LAMBDA(x,y,z,x+y+z),ADD(1,2)+_ſx_0)",
+        "=LET(IF,99,ADD(LET(IF,1,IF),2))",
+        "=LET(IF,LAMBDA(x,y,z,x+y+z),FLATTEN({1;2},3))",
+        "=LET(INDEX,99,ARRAY_CONSTRAIN({1;2},1,1))",
+        "=LET(ROWS,99,ARRAYFORMULA(ADD({1;2},3)))",
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, source)], LIMIT).unwrap();
+        let reopened = standard_excel(&book);
+        for row in 0..3 {
+            for column in 0..2 {
+                assert_eq!(
+                    reopened.display(0, row, column, LIMIT).unwrap(),
+                    book.display(0, row, column, LIMIT).unwrap(),
+                    "{source}: {row},{column}"
+                );
+            }
+        }
+    }
+}

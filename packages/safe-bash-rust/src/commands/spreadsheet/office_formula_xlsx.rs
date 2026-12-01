@@ -91,6 +91,79 @@ pub(super) fn sheets_arrays<'a>(
     if edits.is_empty() {
         return Some(Cow::Borrowed(source));
     }
+    // A local IF/INDEX/etc. must not capture a generated helper call. Rename
+    // its original declaration and bound uses before inserting helper text.
+    // Fresh names avoid every authored token, including Unicode case aliases.
+    let mut aliases: Vec<(&str, String)> = Vec::new();
+    let mut folded_source = None;
+    let mut suffix = 0;
+    let mut locals = parser.local_tokens?;
+    locals.sort_unstable();
+    locals.dedup();
+    for (start, length) in locals {
+        let raw = &source[source.len() - start..source.len() - start + length];
+        let bracketed = raw.strip_prefix('[').and_then(|s| s.strip_suffix(']'));
+        let name = super::let_bindings::unprefixed(bracketed.unwrap_or(raw));
+        if ![
+            "IF",
+            "INDEX",
+            "N",
+            "ROWS",
+            "COLUMNS",
+            "IFERROR",
+            "ISERROR",
+            "ISTEXT",
+            "ISLOGICAL",
+            "AND",
+            "NOT",
+            "ISREF",
+            "TYPE",
+            "INT",
+            "VALUE",
+            "MIN",
+            "_xlfn.LAMBDA",
+            "_xlfn.LET",
+            "_xlfn.TAKE",
+            "_xlfn.VSTACK",
+            "_xlfn.TOCOL",
+        ]
+        .iter()
+        .any(|helper| super::super::case_fold::same_name(name, helper))
+        {
+            continue;
+        }
+        let alias = if let Some((_, alias)) = aliases
+            .iter()
+            .find(|(original, _)| super::super::case_fold::same_name(name, original))
+        {
+            alias.clone()
+        } else {
+            if folded_source.is_none() {
+                *work = work.checked_sub(source.len().checked_mul(4)?)?;
+                folded_source = Some(super::super::case_fold::sheet_key(source));
+            }
+            let folded = folded_source.as_ref()?;
+            let alias = loop {
+                *work = work.checked_sub(folded.len().checked_add(32)?)?;
+                let candidate = format!("_SX_{suffix}");
+                suffix += 1;
+                if !folded.contains(&candidate) {
+                    break candidate;
+                }
+            };
+            aliases.push((name, alias.clone()));
+            alias
+        };
+        edits.push((
+            start,
+            length,
+            if state.optional_locals.contains(&start) {
+                format!("[{alias}]").into()
+            } else {
+                alias.into()
+            },
+        ));
+    }
     for (start, _, _) in &mut edits {
         *start = source.len() - *start;
     }
@@ -138,6 +211,7 @@ pub(super) struct Edits {
     pub(super) array: bool,
     pub(super) preserve: bool,
     pub(super) named_expression: bool,
+    pub(super) optional_locals: Vec<usize>,
 }
 
 // Sheets operator functions are scalar unless ARRAYFORMULA is active. Keep

@@ -75,6 +75,9 @@ impl<'a, S: Iterator<Item = &'a str> + Clone> Parser<'a, S> {
                 if let Some(tokens) = &mut self.local_tokens {
                     tokens.push((self.source.len(), length));
                 }
+                if optional && let Some(edits) = &mut self.flatten_edits {
+                    edits.optional_locals.push(self.source.len());
+                }
                 self.locals.push(name.to_owned());
                 parameters.push(optional);
                 self.source = &self.source[length..];

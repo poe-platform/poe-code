@@ -84,7 +84,8 @@ for (const mode of ["output-limit", "cancel", "sink", "malformed"] as const) it(
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input.odt"]);
 });
 
-for (const extension of ["odt", "ods", "odp"]) for (const format of ["txt", "md", "html", "docx"]) it(`retains ${extension} to ${format} conversion with table and paragraph spacing`, async () => {
+// ODS HTML uses the spreadsheet reader and is covered by ods-html.test.ts.
+for (const extension of ["odt", "ods", "odp"]) for (const format of extension === "ods" ? ["txt", "md", "docx"] : ["txt", "md", "html", "docx"]) it(`retains ${extension} to ${format} conversion with table and paragraph spacing`, async () => {
   const fs = new MemoryFileSystem(), path = `/input.${extension}`;
   const xml = '<office><text:h>Title</text:h><text:p>Body &amp; text</text:p><table:table><table:table-row><table:table-cell>A</table:table-cell><table:table-cell>B</table:table-cell></table:table-row><table:table-row><table:table-cell>C</table:table-cell></table:table-row></table:table><text:p>End</text:p></office>';
   const bytes = createStoredZipArchive({ "content.xml": encode(xml) }), files = new Map([[path, bytes]]);

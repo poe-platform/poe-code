@@ -1,0 +1,64 @@
+import { SsconvertError, type Cell } from "@poe-code/spreadsheet-engine";
+import { renderCellText } from "@poe-code/spreadsheet-engine/formatting";
+import type { Codec } from "@poe-code/spreadsheet-engine/codecs/types";
+import { escapeHtmlText } from "./html.js";
+
+/** Render the used grid from A1; the ODS reader keeps repeated trailing blanks sparse. */
+export const odsHtml: Codec = {
+  id: "soffice:ods-html", description: "ODS HTML grid", extensions: ["html"],
+  async write(book, _options, context) {
+    const chunks: string[] = [];
+    const encoder = new TextEncoder();
+    let work = 0, size = 0;
+    function tick() {
+      context.signal.throwIfAborted();
+      if (++work > (context.limits.workbookWork ?? context.limits.cells * 32))
+        throw new SsconvertError("resource-limit", "ODS HTML work limit exceeded");
+    }
+    function put(text: string) {
+      tick();
+      size += encoder.encode(text).length;
+      if (size > context.limits.outputBytes)
+        throw new SsconvertError("resource-limit", "ODS HTML output limit exceeded");
+      chunks.push(text);
+    }
+    put(`<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>Document</title><style>td { min-width: 4em; height: 1em; white-space: pre-wrap; }</style></head><body>\n`);
+    for (const sheet of book.sheets) {
+      const cells = new Map<string, Cell>();
+      let lastRow = -1, lastColumn = -1;
+      for (const cell of sheet.cells) {
+        tick();
+        const value = cell.cachedResult ?? cell.value;
+        if (value.kind === "blank" || value.kind === "string" && !value.value) continue;
+        cells.set(`${cell.row}:${cell.column}`, cell);
+        lastRow = Math.max(lastRow, cell.row); lastColumn = Math.max(lastColumn, cell.column);
+      }
+      for (const merge of sheet.merges ?? []) {
+        tick();
+        if (!cells.has(`${merge.startRow}:${merge.startColumn}`)) continue;
+        lastRow = Math.max(lastRow, merge.endRow); lastColumn = Math.max(lastColumn, merge.endColumn);
+      }
+      put(`<table><caption>${escapeHtmlText(sheet.name)}</caption>\n`);
+      for (let row = 0; row <= lastRow; row++) {
+        put("<tr>");
+        for (let column = 0; column <= lastColumn; column++) {
+          tick();
+          const merge = sheet.merges?.find(range => {
+            tick();
+            return row >= range.startRow && row <= range.endRow && column >= range.startColumn && column <= range.endColumn;
+          });
+          if (merge && (row !== merge.startRow || column !== merge.startColumn)) continue;
+          const cell = cells.get(`${row}:${column}`);
+          const text = cell ? await renderCellText(cell, book, context, "preserve") : "";
+          put(`<td${merge ? ` rowspan="${merge.endRow - row + 1}" colspan="${merge.endColumn - column + 1}"` : ""}>${escapeHtmlText(text)}</td>`);
+          if (merge) column = merge.endColumn;
+        }
+        put("</tr>\n");
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+      }
+      put("</table>\n");
+    }
+    put("</body></html>\n");
+    return new TextEncoder().encode(chunks.join(""));
+  }
+};

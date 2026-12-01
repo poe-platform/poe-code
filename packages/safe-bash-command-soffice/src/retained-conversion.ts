@@ -38,9 +38,9 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
   const docxConversion = (input: string) => input.toLowerCase().endsWith(".docx");
   const plainTableConversion = (input: string) => ![...structured, ".rtf"].some(extension => input.toLowerCase().endsWith(extension)) && ["csv", "xlsx"].includes(format);
   const openDocumentConversion = (input: string) => [".odt", ".ods", ".odp"].some(extension => input.toLowerCase().endsWith(extension)) &&
-    !(input.toLowerCase().endsWith(".ods") && ["csv", "xlsx", "pdf"].includes(format));
+    !(input.toLowerCase().endsWith(".ods") && ["csv", "xlsx", "pdf", "html"].includes(format));
   const spreadsheetTextConversion = (input: string) => input.toLowerCase().endsWith(".xlsx") && !["pdf", "html", "docx", "xlsx", "csv"].includes(format);
-  if (!inputs.every(input => pptxConversion(input) || docxConversion(input) || plainTableConversion(input) || openDocumentConversion(input) || [".xlsx", ".csv"].some(extension => input.toLowerCase().endsWith(extension)) ? true : input.toLowerCase().endsWith(".ods") && (format === "csv" || format === "xlsx" || format === "pdf") ? true :
+  if (!inputs.every(input => pptxConversion(input) || docxConversion(input) || plainTableConversion(input) || openDocumentConversion(input) || [".xlsx", ".csv"].some(extension => input.toLowerCase().endsWith(extension)) ? true : input.toLowerCase().endsWith(".ods") && (format === "csv" || format === "xlsx" || format === "pdf" || format === "html") ? true :
     input.toLowerCase().endsWith(".rtf") ? true :
     !structured.some(extension => input.toLowerCase().endsWith(extension)) && !["xlsx", "csv"].includes(format))) return undefined;
   return withSofficeInputs(inputs, context, limits, async (storage, sources) => {
@@ -135,7 +135,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           await storage.write(position + prefix.length + text.size, Uint8Array.of(10));
           output = { position, size: prefix.length + text.size + 1 };
         }
-      } else if ((input.toLowerCase().endsWith(".ods") && (format === "csv" || format === "xlsx" || format === "pdf")) || (input.toLowerCase().endsWith(".xlsx") && (format === "xlsx" || format === "pdf"))) {
+      } else if ((input.toLowerCase().endsWith(".ods") && (format === "csv" || format === "xlsx" || format === "pdf" || format === "html")) || (input.toLowerCase().endsWith(".xlsx") && (format === "xlsx" || format === "pdf"))) {
         const position = storage.allocate(0);
         let size = 0;
         try {

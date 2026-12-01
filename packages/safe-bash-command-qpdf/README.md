@@ -39,6 +39,8 @@ The workspace entrypoint exports `qpdfCommands()` for plugin registration,
 
 `--json-key=acroform` reports native QPDF widget records with field names, inherited values and flags, annotation metadata, and page positions. Fields without page widgets are omitted.
 
+`--flatten-annotations` preserves form widgets and warns with exit code 3 when `NeedAppearances` is true. Combine it with `--generate-appearances` to regenerate their appearance streams before flattening.
+
 Missing output parent directories are created recursively. Attachment and raw/filtered stream output preserves binary bytes. Only input file operands count as file reads; existing output files and filenames matching option values are not preloaded.
 
 Ordinary rewrites, `--decrypt`, and removal of info, metadata, structure, forms or

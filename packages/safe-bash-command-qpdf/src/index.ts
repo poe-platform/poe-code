@@ -2092,8 +2092,17 @@ function* executeQpdfCli(
     }
   }
 
+  if (generateAppearances && !removeAcroform) {
+    (yield* generateDocumentFormAppearancesSteps(workingDoc.cos));
+  }
+
   // Apply --flatten-annotations
   if (flattenAnnotations !== false) {
+    const catalog = workingDoc.cos.resolveDict(workingDoc.cos.rootRef);
+    const form = workingDoc.cos.resolveDict(catalog && dictGet(catalog, "AcroForm"));
+    const needAppearances = workingDoc.cos.resolve(form && dictGet(form, "NeedAppearances"));
+    const preserveWidgets = needAppearances?.kind === "boolean" && needAppearances.value;
+    if (preserveWidgets) onWarning("document does not have updated appearance streams, so form fields will not be flattened");
     const enc = new TextEncoder();
     for (const page of workingDoc.getPages()) {
       yield;
@@ -2106,7 +2115,7 @@ function* executeQpdfCli(
         const annotDict = asDict(workingDoc.cos.resolve(item));
         if (!annotDict) continue;
         const subtype = asName(dictGet(annotDict, "Subtype"))?.decoded;
-        if (subtype === "Link" || subtype === "Popup") {
+        if (subtype === "Link" || subtype === "Popup" || (preserveWidgets && subtype === "Widget")) {
           survivingAnnots.push(item);
           continue;
         }
@@ -2262,8 +2271,7 @@ function* executeQpdfCli(
         dictDelete(page.dict, "Annots");
       }
     }
-    const catalog = workingDoc.cos.resolveDict(workingDoc.cos.rootRef);
-    if (catalog && dictGet(catalog, "AcroForm")) {
+    if (!preserveWidgets && catalog && dictGet(catalog, "AcroForm")) {
       dictDelete(catalog, "AcroForm");
       workingDoc.cos.requiresFullRewrite = true;
     }
@@ -2508,9 +2516,6 @@ function* executeQpdfCli(
   }
 
   // Apply --remove-info, --remove-metadata, --remove-structure, --remove-acroform
-  if (generateAppearances && !removeAcroform) {
-    (yield* generateDocumentFormAppearancesSteps(workingDoc.cos));
-  }
   if (removeInfo || removeMetadata || removeStructure || removeAcroform) {
     const rootDict = asDict(workingDoc.cos.resolve(workingDoc.cos.rootRef));
     if (removeInfo) {

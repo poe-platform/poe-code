@@ -13,12 +13,17 @@ import { replaceRetainedPdfName } from "./retained-name-replacement.js";
 import { drawRetainedAnnotationText } from "./retained-draw-text.js";
 
 export async function flattenRetainedAnnotations(document: PdfRetainedDocument, store: PdfMutableObjectStore, storage: PdfIndexStorage,
-  mode: "all" | "print" | "screen", signal: AbortSignal): Promise<void> {
+  mode: "all" | "print" | "screen", signal: AbortSignal, onWarning?: (message: string) => void): Promise<void> {
   const editor = await RetainedContentEditor.open(store, storage, signal); let failed = false;
   async function dictionary(node: PdfCosNode | undefined) { const found = await document.lookup(node); return found?.value.kind === "dict" && !found.stream ? { ...found, value: found.value } : undefined; }
   async function array(node: PdfCosNode | undefined) { const value = (await document.lookup(node))?.value; return value?.kind === "array" ? value : undefined; }
   async function number(node: PdfCosNode | undefined, fallback: number) { const value = (await document.lookup(node))?.value; return value?.kind === "number" ? value.value : fallback; }
   try {
+    const root = await dictionary(document.crossReference.rootRef);
+    const form = await dictionary(root && dictGet(root.value, "AcroForm"));
+    const needAppearances = (await document.lookup(form && dictGet(form.value, "NeedAppearances")))?.value;
+    const preserveWidgets = needAppearances?.kind === "boolean" && needAppearances.value;
+    if (preserveWidgets) onWarning?.("document does not have updated appearance streams, so form fields will not be flattened");
     for await (const page of document.pages()) {
       const annotations = await array(dictGet(page.dict, "Annots")); if (!annotations) continue;
       let appearancesIsolated = false;
@@ -70,7 +75,7 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
           signal.throwIfAborted();
           const annotation = await dictionary(item); if (!annotation) continue;
           const subtype = dictGet(annotation.value, "Subtype");
-          if (subtype?.kind === "name" && (subtype.decoded === "Link" || subtype.decoded === "Popup")) {
+          if (subtype?.kind === "name" && (subtype.decoded === "Link" || subtype.decoded === "Popup" || (preserveWidgets && subtype.decoded === "Widget"))) {
             const record = new Uint8Array(8); new DataView(record.buffer).setFloat64(0, itemIndex);
             await survivorStorage.write(survivorStorage.allocate(8), record); survivors++; continue;
           }
@@ -175,7 +180,7 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
       finally { await survivorStorage.close().catch(error => { if (!pageFailed) throw error; }); }
     }
     const catalog = await dictionary(document.crossReference.rootRef);
-    if (catalog?.reference && dictGet(catalog.value, "AcroForm")) {
+    if (!preserveWidgets && catalog?.reference && dictGet(catalog.value, "AcroForm")) {
       dictDelete(catalog.value, "AcroForm");
       await editor.set(catalog.reference, catalog.value);
       await discardUnreachableRetainedObjects(store, storage, document.crossReference, signal);

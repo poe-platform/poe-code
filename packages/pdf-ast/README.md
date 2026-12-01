@@ -121,6 +121,8 @@ form appearances using caller-backed traversal and streamed text operators. It
 preserves text, choice, button, password and comb fields, including existing
 appearances unless `NeedAppearances` requests regeneration. Individual COS
 values and default-appearance tokens retain their existing memory requirements.
+Generation runs before `flattenAnnotations`; without regeneration, stale form
+widgets are preserved and reported through `onWarning`.
 
 `PdfFileSource.open(fs, path, options)` provides retained random-access input
 using the caller's safe-fs. `read(position, maxBytes)` returns owned bytes up to

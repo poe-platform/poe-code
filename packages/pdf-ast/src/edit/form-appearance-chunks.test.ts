@@ -21,7 +21,7 @@ function legacy(text: string, options: { width: number; height: number; fontSize
   return Buffer.from(`/Tx BMC q BT ${options.colorOp ? `${options.colorOp} ` : ""}/F1 ${options.fontSize ?? 11} Tf ${ops} ET Q EMC\n`);
 }
 
-for (const text of ["", "one", "one\r\ntwo\n", "\r\n\n", "(é)\\😀\ud800", "A".repeat(16383) + "😀\r\nend", "x\n".repeat(9000)]) {
+for (const text of ["", "one", "one\r\ntwo\n", "\r\n\n", "(a)\\", "A".repeat(16383) + "end\r\nend", "x\n".repeat(9000)]) {
   for (const mode of ["left", "center", "right", "comb", "fractional-comb", "password", "password-comb"]) {
     it(`preserves ${mode} appearance bytes for ${text.length} code units`, () => {
       const options = { width: 120, height: 40, fontSize: 9, colorOp: "0.1 0.2 0.3 rg", alignment: mode === "center" ? 1 : mode === "right" ? 2 : 0,
@@ -59,4 +59,20 @@ it("does not split, replace or enumerate the complete input to produce output", 
   const output = serializeFormAppearanceChunks(text, { width: 120, height: 20 });
   expect((output.next().value as Uint8Array).length).toBeLessThanOrEqual(16384);
   output.return();
+});
+
+it("encodes accented and Windows punctuation glyphs as single font codes", () => {
+  const output = Buffer.concat([...serializeFormAppearanceChunks("Lucía Zoë € ‘(ok)\\", { width: 120, height: 20 })]).toString("ascii");
+  expect(output).toContain(String.raw`(Luc\355a Zo\353 \200 \221\(ok\)\\) Tj`);
+});
+
+it.each(["漢", "😀", "\ud800"])("rejects unsupported character %s instead of corrupting the appearance", character => {
+  expect(() => [...serializeFormAppearanceChunks(character, { width: 120, height: 20 })]).toThrow("cannot encode");
+});
+
+it("keeps accented comb cells, blank lines and password masking", () => {
+  const content = (text: string, options: { comb?: boolean; password?: boolean; maxLength?: number }) => Buffer.concat([...serializeFormAppearanceChunks(text, { width: 120, height: 40, ...options })]).toString("ascii");
+  expect(content("ëí", { comb: true, maxLength: 2 })).toContain(String.raw`(\353) Tj 1 0 0 1 87 4 Tm (\355) Tj`);
+  expect(content("Zoë\r\n\nLucía", {})).toContain(String.raw`(Zo\353) Tj 0 -13 Td () Tj 0 -13 Td (Luc\355a) Tj`);
+  expect(content("é😀漢", { password: true })).toContain("(****) Tj");
 });

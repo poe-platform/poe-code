@@ -1,4 +1,7 @@
+import { encodeFormWinAnsi } from "./form-appearance-font.js";
+
 export interface FormAppearanceOptions {
+  readonly encodeCharacter?: (character: string) => number;
   readonly width: number;
   readonly height: number;
   readonly fontSize?: number;
@@ -35,14 +38,18 @@ export function* serializeFormAppearanceChunks(text: string, options: FormAppear
   if (used) { yield buffer.slice(0, used); options.signal?.throwIfAborted(); }
 }
 
-function* literal(text: string, start: number, end: number, password: boolean): Generator<string> {
+function* literal(text: string, start: number, end: number, password: boolean, encodeCharacter: (character: string) => number): Generator<string> {
   let part = "";
-  for (let i = start; i < end; i++) {
-    const ch = password ? "*" : text[i]!;
-    if (ch === "(" || ch === ")" || ch === "\\") part += "\\";
-    part += ch;
-    // Keep surrogate pairs together so UTF-8 encoding matches a single encode.
-    if (!password && text.charCodeAt(i) >= 0xd800 && text.charCodeAt(i) <= 0xdbff && i + 1 < end && text.charCodeAt(i + 1) >= 0xdc00 && text.charCodeAt(i + 1) <= 0xdfff) part += text[++i]!;
+  for (let i = start; i < end;) {
+    const point = password ? 42 : text.codePointAt(i)!;
+    const code = encodeCharacter(String.fromCodePoint(point));
+    i += point > 0xffff ? 2 : 1;
+    if (code < 32 || code >= 127) part += "\\" + code.toString(8).padStart(3, "0");
+    else {
+      const ch = String.fromCharCode(code);
+      if (ch === "(" || ch === ")" || ch === "\\") part += "\\";
+      part += ch;
+    }
     if (part.length >= 4096) { yield part; part = ""; }
   }
   if (part) yield part;
@@ -63,7 +70,7 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
       const end = at + (code > 0xffff ? 2 : 1);
       if (index) yield " ";
       yield `1 0 0 1 ${Number((index * cell + Math.max(1, (cell - 6) / 2)).toFixed(2))} ${Math.round(startY)} Tm (`;
-      yield* literal(text, at, end, password); yield ") Tj"; at = end;
+      yield* literal(text, at, end, password, options.encodeCharacter ?? encodeFormWinAnsi); yield ") Tj"; at = end;
     }
   } else {
     let start = 0, previousX = 0, first = true, newline = firstNewline;
@@ -74,7 +81,7 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
       const x = options.alignment === 1 ? Math.max(2, Math.round((options.width - width) / 2)) : options.alignment === 2 ? Math.max(2, Math.round(options.width - width - 2)) : 2;
       if (!first) yield " ";
       yield `${first ? x : x - previousX} ${first ? Math.round(startY) : -13} Td (`;
-      yield* literal(text, start, end, password); yield ") Tj";
+      yield* literal(text, start, end, password, options.encodeCharacter ?? encodeFormWinAnsi); yield ") Tj";
       if (newline < 0) break;
       previousX = x; first = false; start = newline + 1; newline = text.indexOf("\n", start);
     }

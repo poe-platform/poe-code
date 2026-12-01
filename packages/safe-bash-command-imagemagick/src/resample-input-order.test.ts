@@ -15,7 +15,7 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         { placement: "after delete", args: ["im.ppm", "+delete", "-resample", "72", "im.ppm"], valid: false },
         { placement: "density only", args: ["im.ppm", "-density", "72", "-filter", "point"], valid: true },
         { placement: "after input", args: ["im.ppm", "-density", "72", "-filter", "point", "-resample", "144"], valid: true },
-    ])(`requires a current image for resample: $placement (${mode})`, async ({ placement, args, valid }) => {
+    ])(`handles resample input order: $placement (${mode})`, async ({ placement, args, valid }) => {
         const files = new Map([["im.ppm", input], ["out", keep]]), fs = new MemoryFileSystem();
         for (const [name, bytes] of files) await fs.writeFile("/" + name, bytes);
         const argv = [...args, "-depth", "8", "rgb:out"];
@@ -28,10 +28,13 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(argv, files)
             : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await fs.readFile("/out");
-        expect.soft(result.exitCode).toBe(valid ? 0 : 1);
+        // Legacy convert defers leading operators until it reads the input.
+        const succeeds = valid || mode === "convert" && placement === "before input";
+        expect.soft(result.exitCode).toBe(succeeds ? 0 : 1);
         expect.soft(result.stdout).toBe("");
-        if (!valid) {
-            expect.soft(result.stderr).toContain("no images found for operation '-resample'");
+        if (!succeeds) {
+            expect.soft(result.stderr).toContain(mode === "convert" && placement === "before missing input"
+                ? "unable to open image" : "no images found for operation '-resample'");
             expect(output).toEqual(keep);
         } else {
             expect(result.stderr).toBe("");

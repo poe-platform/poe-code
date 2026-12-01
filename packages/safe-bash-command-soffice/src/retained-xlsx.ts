@@ -1,3 +1,4 @@
+import type { XlsxHtmlColumns } from "./xlsx-html-columns.js";
 import { xlsxHtmlMerge } from "./xlsx-html-merges.js";
 import { xlsxHtmlFont, xlsxHtmlFill } from "./xlsx-html-font.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
@@ -38,7 +39,7 @@ async function elementName(xml: RetainedXmlDocument, node: RetainedXmlNode, rela
 }
 
 /** XLSX cat keeps shared strings, cells and output spans in caller-owned storage. */
-export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[], htmlFonts?: { properties: IntegerTable; sizes: IntegerTable }[], htmlHiddenRows?: IntegerTable[], htmlMerges?: Range[][], htmlRowHeights?: Map<number, number>[]): Promise<SofficeSnapshot> {
+export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[], htmlFonts?: { properties: IntegerTable; sizes: IntegerTable }[], htmlHiddenRows?: IntegerTable[], htmlMerges?: Range[][], htmlRowHeights?: Map<number, number>[], htmlColumns?: XlsxHtmlColumns[]): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   let shared: SofficeSnapshot | undefined;
   let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined, relationshipsXml: SofficeSnapshot | undefined;
@@ -261,6 +262,8 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
     if (hiddenRows) htmlHiddenRows!.push(hiddenRows);
     const rowHeights = htmlRowHeights ? new Map<number, number>() : undefined;
     if (rowHeights) htmlRowHeights!.push(rowHeights);
+    const columns: XlsxHtmlColumns = { ranges: [] };
+    htmlColumns?.push(columns);
     const merges: Range[] = [];
     htmlMerges?.push(merges);
     if (htmlLinks) {
@@ -287,6 +290,13 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
               const height = Number(await attributeText(xml, attribute));
               if (Number.isFinite(height) && height >= 0) rowHeights.set(-1, height); // Sheet default; row indices start at zero.
             }
+          }
+          if (htmlColumns && (name === "sheetFormatPr" || name === "col")) {
+            const attributes: Record<string, string> = {};
+            for await (const attribute of xml.attributes(node))
+              attributes[await shortText(xml.raw(attribute.localName))] = await attributeText(xml, attribute);
+            if (name === "sheetFormatPr") columns.defaultWidth = Number(attributes.defaultColWidth);
+            else columns.ranges.push({ min: Number(attributes.min), max: Number(attributes.max), width: Number(attributes.width) });
           }
           if (name === "drawing")
             throw new Error("Unsupported worksheet drawing: HTML export would lose embedded charts or images");

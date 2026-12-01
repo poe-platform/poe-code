@@ -1,3 +1,4 @@
+import { xlsxHtmlColumns, type XlsxHtmlColumns } from "./xlsx-html-columns.js";
 import { xlsxHtmlMergeRows } from "./xlsx-html-merges.js";
 import { xlsxHtmlCell } from "./xlsx-html-font.js";
 import { xlsxHtmlIndex } from "./xlsx-sheets.js";
@@ -26,6 +27,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
   const sheetName = input === "csv" || input === "text" ? title : "Sheet1";
   let hasFormulas = false;
   const htmlLinks = input === "xlsx" && format === "html" ? [] as Map<string, string>[] : undefined;
+  const htmlColumns = htmlLinks ? [] as XlsxHtmlColumns[] : undefined;
   const htmlRowHeights = htmlLinks ? [] as Map<number, number>[] : undefined;
   const htmlFonts = htmlLinks ? [] as { properties: IntegerTable; sizes: IntegerTable }[] : undefined;
   const htmlMerges = htmlLinks ? [] as Range[][] : undefined;
@@ -33,7 +35,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
   const sheetNames = input === "xlsx" && (format === "html" || format === "pdf") ? [] as string[] : undefined;
   if (input === "text" || input === "markdown") await retainTextTable(storage, source, blocks, signal, input === "markdown");
   else if (input === "csv") hasFormulas = await retainCsv(storage, source, blocks, signal);
-  else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html" || format === "pdf", format === "csv" && exportFormulas, sheetNames, format === "csv", htmlLinks, htmlFonts, htmlHiddenRows, htmlMerges, htmlRowHeights);
+  else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html" || format === "pdf", format === "csv" && exportFormulas, sheetNames, format === "csv", htmlLinks, htmlFonts, htmlHiddenRows, htmlMerges, htmlRowHeights, htmlColumns);
   const snapshot = blocks.snapshot();
   let table = (await blocks.table(snapshot, 0))!;
   const escapeXml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -70,6 +72,11 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
       if (format === "html") {
         if (sheetNames?.[index] !== undefined) yield `<h1 id="sheet-${index + 1}">Sheet ${index + 1}: <em>${escapeHtmlText(sheetNames[index]!)}</em></h1>\n`;
         yield "<table>\n";
+        if (htmlColumns?.[index]) {
+          let columns = table.columns;
+          for (const range of htmlMerges?.[index] ?? []) columns = Math.max(columns, range.endColumn + 1);
+          yield* xlsxHtmlColumns(htmlColumns[index]!, columns, signal);
+        }
       }
       const hidden: number[] = [];
       if (htmlMerges?.[index]?.length && htmlHiddenRows?.[index])

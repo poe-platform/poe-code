@@ -1,3 +1,4 @@
+import { xlsxHtmlColumns } from "./xlsx-html-columns.js";
 import { xlsxHtmlMerge, xlsxHtmlMergeRows } from "./xlsx-html-merges.js";
 import { xlsxHtmlFont, xlsxHtmlCell, xlsxHtmlFill } from "./xlsx-html-font.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
@@ -120,6 +121,14 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
       signal.throwIfAborted(); return xlsxHtmlMerge(attribute(node, "ref") ?? "");
     });
   const merges = xlsxHtmlMergeRows(ranges, [...hiddenRows].sort((a, b) => a - b), signal);
+  let columnCount = 0;
+  for (const row of rows) columnCount = Math.max(columnCount, row.length);
+  for (const range of ranges) columnCount = Math.max(columnCount, range.endColumn + 1);
+  yield* xlsxHtmlColumns({
+    defaultWidth: Number(attribute(sheet.children.find(node => node.localName === "sheetFormatPr"), "defaultColWidth")),
+    ranges: (sheet.children.find(node => node.localName === "cols")?.children ?? []).filter(node => node.localName === "col")
+      .map(node => ({ min: Number(attribute(node, "min")), max: Number(attribute(node, "max")), width: Number(attribute(node, "width")) }))
+  }, columnCount, signal);
   for (let rowIndex = 0; rowIndex < Math.max(rowCount, merges.rows); rowIndex++) {
     signal.throwIfAborted();
     if (hiddenRows.has(rowIndex)) continue;

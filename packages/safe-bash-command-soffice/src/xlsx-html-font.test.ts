@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+// LibreOffice sc/qa/unit/uicalc/data/tdf124816.xlsx at 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573.
+// The plain control removes only bold and explicit RGB nodes from the font definitions.
+import { it } from "node:test";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+for (const route of ["command", "async", "sync"]) it(`preserves XLSX HTML font color and bold (${route})`, async () => {
+  const outputs: string[] = [];
+  for (const name of ["font-emphasis", "font-emphasis-plain"]) {
+    const source = new Uint8Array(readFileSync(new URL(`./fixtures/${name}.xlsx`, import.meta.url)));
+    const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
+    await fs.writeFile("/input.xlsx", source);
+    const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
+    let stderr = "";
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+    });
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    const html = new TextDecoder().decode(route === "command" ? await fs.readFile("/input.html") : files.get("/input.html"));
+    outputs.push(html);
+    if (name === "font-emphasis") {
+      assert.equal(html.split('<td style="font-weight:bold;color:#FF0000">3</td>').length - 1, 2, html);
+      assert.ok(html.includes('<td style="color:#FF0000">Red number is supposed to be 3, not 0.</td>'), html);
+    } else {
+      assert.ok(!html.includes("font-weight:bold"));
+      assert.ok(!html.includes("#FF0000"));
+    }
+    assert.ok(html.includes("<td>1</td>"));
+    for (const n of [1, 2, 3]) assert.ok(html.includes(`href="#sheet-${n}"`));
+    assert.deepEqual(files.get("/input.xlsx"), source);
+  }
+  assert.notEqual(outputs[0], outputs[1]);
+  assert.equal(outputs[0]!.replaceAll(' style="font-weight:bold;color:#FF0000"', "").replaceAll(' style="color:#FF0000"', ""), outputs[1]);
+});
+
+it("resolves inherited font IDs, explicit bold resets and implicit cell coordinates without whole-file I/O", async () => {
+  const source = createStoredZipArchive(Object.fromEntries(Object.entries({
+    "xl/styles.xml": '<styleSheet><cellXfs><xf fontId="0"/><xf xfId="0"/><xf fontId="2"/></cellXfs><cellStyleXfs><xf fontId="1"/></cellStyleXfs><fonts><font/><font><b/><color rgb="FFFF0000"/></font><font><b val="0"/><color rgb="FF00AA00"/></font></fonts></styleSheet>',
+    "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row r="3"><c s="1" t="inlineStr"><is><t>bold &amp; red</t></is></c><c s="2" t="inlineStr"><is><t>green</t></is></c><c t="inlineStr"><is><t>ordinary</t></is></c></row></sheetData><hyperlinks><hyperlink ref="B3" location="sheet-1"/></hyperlinks></worksheet>'
+  }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
+  const files = new Map([["/input.xlsx", source]]), args = ["--convert-to", "html", "/input.xlsx"];
+  assert.equal(runSofficeCliSync(args, files).exitCode, 0);
+  const expected = files.get("/input.html")!;
+  const html = new TextDecoder().decode(expected);
+  assert.ok(html.includes('<td style="font-weight:bold;color:#FF0000">bold &amp; red</td>'));
+  assert.ok(html.includes('<td style="color:#00AA00"><a href="#sheet-1">green</a></td>'));
+  assert.ok(html.includes("<td>ordinary</td>"));
+  const fs = new MemoryFileSystem();
+  await fs.writeFile("/input.xlsx", source);
+  const filesystem = new Proxy(fs, { get(target, key) {
+    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
+    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+  } });
+  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(await fs.readFile("/input.html"), expected);
+});

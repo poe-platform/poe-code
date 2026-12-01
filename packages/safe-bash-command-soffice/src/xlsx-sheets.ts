@@ -1,4 +1,5 @@
-import { parseXml } from "@poe-code/safe-fs/xml";
+import { xlsxHtmlFont, xlsxHtmlCell } from "./xlsx-html-font.js";
+import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { escapeHtmlText } from "./html.js";
 import { formatA1 } from "@poe-code/spreadsheet-engine";
@@ -37,7 +38,36 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
     if (node.localName === "Relationship" && attributes.Type?.endsWith("/hyperlink") && attributes.Id && attributes.Target)
       targets.set(attributes.Id, attributes.Target);
   }
+  const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(attr => attr.localName === name)?.value;
+  const styles = entries.get("xl/styles.xml");
+  const root = styles ? parseXml(decoder.decode(styles)) : undefined;
+  const fonts = root?.children.find(node => node.localName === "fonts")?.children.map(font => {
+    const bold = font.children.find(node => node.localName === "b");
+    return xlsxHtmlFont(bold ? attribute(bold, "val") ?? "1" : undefined, attribute(font.children.find(node => node.localName === "color"), "rgb"));
+  }) ?? [];
+  const parents = root?.children.find(node => node.localName === "cellStyleXfs")?.children ?? [];
+  const cellFonts = root?.children.find(node => node.localName === "cellXfs")?.children.map(xf =>
+    fonts[Number(attribute(xf, "fontId") ?? attribute(parents[Number(attribute(xf, "xfId") ?? 0)], "fontId") ?? 0)] ?? 0n) ?? [];
   const sheet = parseXml(decoder.decode(entries.get(sheetPath)));
+  const fontByCell = new Map<string, bigint>();
+  let rowIndex = 0;
+  for (const row of (sheet.children.find(node => node.localName === "sheetData") ?? sheet).children) {
+    if (row.localName !== "row") continue;
+    const number = Number(attribute(row, "r"));
+    if (Number.isSafeInteger(number) && number > 0 && number <= 1048576) rowIndex = Math.max(rowIndex, number - 1);
+    let column = 0;
+    for (const cell of row.children) {
+      if (cell.localName !== "c") continue;
+      let referencedColumn = 0;
+      for (const ch of (attribute(cell, "r") ?? "").toUpperCase()) {
+        if (ch < "A" || ch > "Z") break;
+        referencedColumn = referencedColumn * 26 + ch.charCodeAt(0) - 64;
+      }
+      column = Math.max(column, referencedColumn - 1);
+      fontByCell.set(formatA1(rowIndex, column++), cellFonts[Number(attribute(cell, "s") ?? 0)] ?? 0n);
+    }
+    rowIndex++;
+  }
   if (sheet.children.some(node => node.localName === "drawing"))
     throw new Error("Unsupported worksheet drawing: HTML export would lose embedded charts or images");
   for (const node of sheet.children.find(child => child.localName === "hyperlinks")?.children ?? []) {
@@ -49,6 +79,6 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
   }
   for (const [rowIndex, row] of rows.entries()) yield `  <tr>${row.map((value, column) => {
     const href = links.get(formatA1(rowIndex, column)), text = escapeHtmlText(value);
-    return `<td>${href === undefined ? text : `<a href="${escapeHtmlText(href)}">${text}</a>`}</td>`;
+    return `${xlsxHtmlCell(fontByCell.get(formatA1(rowIndex, column)) ?? 0n)}${href === undefined ? text : `<a href="${escapeHtmlText(href)}">${text}</a>`}</td>`;
   }).join("")}</tr>\n`;
 }

@@ -214,11 +214,16 @@ function* widgetAppearance(annot: PdfCosDict, resources: PdfCosDict, allocate?: 
   const count = comb ? maxNode.value : 0;
   if (count > 65536) throw new PdfError("E_LIMIT", "PDF widget cell limit exceeded");
   allocate?.(count*128);
-  const padding = border * (relief ? 2 : 1) + 1, available = Math.max(0, width - 2*padding);
+  const autoText = size <= 0 && kind.decoded === "Tx" && !multiline && !comb;
+  // Fitting uses the field border even when no border color is painted.
+  const fitBorder = Math.max(0, borderWidth);
+  const padding = autoText ? fitBorder + 2 : border * (relief ? 2 : 1) + 1, available = Math.max(0, width - 2*padding);
   if (button && !push) size = Math.max(.1, Math.min(available, height-2*padding)*.9);
   else if (size <= 0) {
     const units = [...encodeWinAnsiBytes(text)].reduce((sum, c) => sum + advance(c), 0) / 1000;
-    size = Math.max(.1, Math.min(12, (height-2*padding)/1.2, !multiline && units ? available/units : 12));
+    size = autoText
+      ? Math.max(.1, Math.floor(Math.min(height - 2*fitBorder, units ? available/units : Infinity)))
+      : Math.max(.1, Math.min(12, (height-2*padding)/1.2, !multiline && units ? available/units : 12));
   }
   if (!Number.isFinite(size) || size > 1e6 || !Number.isFinite(border)) throw new PdfError("E_PARSE", "Invalid PDF widget size");
   let fonts = yield* resolveDict(dictGet(resources, "Font"));
@@ -464,7 +469,8 @@ function* widgetAppearance(annot: PdfCosDict, resources: PdfCosDict, allocate?: 
       return { kind: "graphics-group", ops };
     }
   }
-  box(x+padding,y+padding,available,Math.max(0,height-2*padding),"n","W");
+  const clipInset = autoText ? fitBorder : padding;
+  box(x+clipInset,y+clipInset,Math.max(0,width-2*clipInset),Math.max(0,height-2*clipInset),"n","W");
   ops.push({kind: "state-op", ...color});
   if (radio && text === "l") {
     circle(Math.max(0,Math.min(available,height-2*padding))/4,"f");
@@ -499,7 +505,7 @@ function* widgetAppearance(annot: PdfCosDict, resources: PdfCosDict, allocate?: 
     }
     lines.push(remaining);
   }
-  const baseline = y + (multiline ? height-padding-size*.8 : (height-size*.6)/2);
+  const baseline = y + (multiline ? height-padding-size*.8 : autoText ? height/2-size*.4 : (height-size*.6)/2);
   if (comb) {
     const cell = width/count, unused=count-Math.min(count,bytes.length), offset=align===2 ? unused : align===1 ? Math.floor(unused/2) : 0;
     for (let i = 0; i < Math.min(count, bytes.length); i++) {

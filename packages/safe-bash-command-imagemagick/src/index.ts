@@ -8910,6 +8910,15 @@ function* applyInlineReadModifierSteps(img: RgbaImage, inlineGeom: string, filen
     return (yield* applyMagickResizeSteps(img, inlineGeom, kernel, false, false, false, settings, undefined, preserveSamples));
 }
 
+function jpegReadSize(state: MagickState) {
+    const value = state.optionProperties?.["jpeg:size"];
+    if (value === undefined) return undefined;
+    const geometry = parseMagickGeometry(value.replaceAll(",", "x").replaceAll("/", "x"));
+    const width = geometry.width ?? geometry.areaLimit ?? 0;
+    const height = geometry.height ?? width;
+    return { width: Number.isFinite(width) ? width : 0, height: Number.isFinite(height) ? height : 0 };
+}
+
 function parseInputToken(token:string):{baseToken:string;pageSpec?:string;inlineGeom?:string}{
     let baseToken = token;
     let pageSpec: string | undefined;
@@ -9333,6 +9342,7 @@ function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>,
             yield;
         let img = decodeImage(rawBytes, {
             hdrPreserveScanlineOrder: true,
+            jpegSize: jpegReadSize(state),
             jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),
             coalesce: false,
             density: state.density,
@@ -22736,10 +22746,10 @@ async function parseStoredCompareInput(token:string,state:MagickState,backend:Co
    }
    let path=baseToken;const colon=path.indexOf(":");if(colon>0&&extToImageFormat(path.slice(0,colon)))path=path.slice(colon+1);
    if(readOptions.visit){
-    await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source);
+    await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source);
     return image;
    }
-   image=await backend.load(path,metadata=>{validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);return {jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{})};},undefined,readOptions.source);
+   image=await backend.load(path,metadata=>{validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);return {jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{})};},undefined,readOptions.source);
   }
  }
  if(image){image=await finish(image);await readOptions.visit?.(image);}

@@ -241,12 +241,18 @@ export function idct8x8(coeffs: Int32Array | Int16Array, quant: Uint16Array, out
   }
 }
 
+const scaledTemp = new Float64Array(128);
+const scaledCosines = Array.from({ length: 16 }, (_, index) => {
+  const step = index + 1;
+  return Float64Array.from({ length: step * 8 }, (_, i) => Math.cos((2 * Math.floor(i / 8) + 1) * (i % 8) * Math.PI / (2 * step)));
+});
+
 export function idctScaledBlock(
   coeffs: Int32Array | Int16Array,
   quant: Uint16Array,
   out: Uint8Array,
   maxK: number,
-  step: 8 | 4 | 2
+  step: number
 ): void {
   if (step === 8) {
     idct8x8(coeffs, quant, out, maxK);
@@ -264,6 +270,23 @@ export function idctScaledBlock(
     if (c !== 0) {
       IDCT_DEQUANT[ZIGZAG[i]!] = c * quant[i]!;
     }
+  }
+  if (step !== 2 && step !== 4) {
+    // libjpeg's M/8 scaled IDCT uses the lowest min(M, 8) frequencies.
+    const frequencies = Math.min(step, 8);
+    for (let v = 0; v < frequencies; v++) {
+      for (let x = 0; x < step; x++) {
+        let sum = IDCT_DEQUANT[v * 8]! / Math.SQRT2;
+        for (let u = 1; u < frequencies; u++) sum += IDCT_DEQUANT[v * 8 + u]! * scaledCosines[step - 1]![x * 8 + u]!;
+        scaledTemp[v * step + x] = sum;
+      }
+    }
+    for (let y = 0; y < step; y++) for (let x = 0; x < step; x++) {
+      let sum = scaledTemp[x]! / Math.SQRT2;
+      for (let v = 1; v < frequencies; v++) sum += scaledTemp[v * step + x]! * scaledCosines[step - 1]![y * 8 + v]!;
+      out[y * step + x] = Math.max(0, Math.min(255, Math.round(sum / 4 + 128)));
+    }
+    return;
   }
   if (step === 4) {
     for (let y = 0; y < 8; y++) {
@@ -356,6 +379,7 @@ export function idctScaledBlock(
 
 interface ComponentSpec {
   id: number;
+  step: number;
   h: number;
   v: number;
   qId: number;
@@ -379,8 +403,8 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
 
   let width = 0;
   let height = 0;
-  let scaleDenom: 1 | 2 | 4 = 1;
-  let blockStep: 8 | 4 | 2 = 8;
+  let scaleDenom = 1;
+  let blockStep = 8;
   let outWidth = 0;
   let outHeight = 0;
   let useStripDecode = false;
@@ -401,11 +425,11 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
         const xEnd = Math.min(width, xStart + span);
         const planes: Uint8Array[] = [];
         for (const comp of components) {
-          const sampling = jpegRowSampling(xStart, xEnd, y, width, height, comp.h, comp.v, maxH, maxV, options?.jpegFancyUpsampling !== false);
-          const stride = comp.blocksX * blockStep;
+          const sampling = jpegRowSampling(xStart, xEnd, y, width, height, comp.h * comp.step / blockStep, comp.v * comp.step / blockStep, maxH, maxV, options?.jpegFancyUpsampling !== false && blockStep !== 1);
+          const stride = comp.blocksX * comp.step;
           const pixels = strip ? comp.stripPixels! : comp.pixels!;
-          const row = strip ? sampling.row % (comp.v * blockStep * 3) : sampling.row;
-          const neighbor = strip ? sampling.neighbor % (comp.v * blockStep * 3) : sampling.neighbor;
+          const row = strip ? sampling.row % (comp.v * comp.step * 3) : sampling.row;
+          const neighbor = strip ? sampling.neighbor % (comp.v * comp.step * 3) : sampling.neighbor;
           const count = sampling.end - sampling.start;
           const top = pixels.subarray(row * stride + sampling.start, row * stride + sampling.start + count);
           const adjacent = sampling.neighbor === sampling.row ? top : pixels.subarray(neighbor * stride + sampling.start, neighbor * stride + sampling.start + count);
@@ -457,9 +481,9 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
         if (meta.isProgressive) {
           comp.blocksFlat = new Int16Array(comp.blocksX * comp.blocksY * 64);
         } else if (useStripDecode) {
-          comp.stripPixels = new Uint8Array(comp.blocksX * blockStep * comp.v * blockStep * 3);
+          comp.stripPixels = new Uint8Array(comp.blocksX * comp.step * comp.v * comp.step * 3);
         } else {
-          comp.pixels = new Uint8Array(comp.blocksX * blockStep * comp.blocksY * blockStep);
+          comp.pixels = new Uint8Array(comp.blocksX * comp.step * comp.blocksY * comp.step);
         }
       }
     } else if (marker === 0xda) {
@@ -479,7 +503,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
         useStripDecode = false;
         for (const comp of components) {
           if (!comp.pixels) {
-            comp.pixels = new Uint8Array(comp.blocksX * blockStep * comp.blocksY * blockStep);
+            comp.pixels = new Uint8Array(comp.blocksX * comp.step * comp.blocksY * comp.step);
           }
         }
       }
@@ -497,13 +521,14 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
       // Decode entropy-coded data starting after SOS segment
       const scan = createJpegScan(position => bytes[position], bytes.length, pos + segLen,
         dcTrees, acTrees, spectralStart, spectralEnd, approxHigh, approxLow);
-      const blockOut = new Uint8Array(64);
+      const blockOut = new Uint8Array(256);
       const decodeAndStoreBaselineBlock = (comp: ComponentSpec, bx: number, by: number): void => {
+        const blockStep = comp.step;
         const maxK = scan.decodeBaseline(comp, scratchCoeffs);
         const quant = quantTables[comp.qId];
         if (!quant) throw new Error("Missing JPEG quantization table");
         idctScaledBlock(scratchCoeffs, quant, blockOut, maxK, blockStep);
-        const stride = comp.blocksX * blockStep;
+        const stride = comp.blocksX * comp.step;
         const dst = useStripDecode ? comp.stripPixels! : comp.pixels!;
         const baseRow = (useStripDecode ? by % (comp.v * 3) : by) * blockStep;
         const baseCol = bx * blockStep;
@@ -611,22 +636,23 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
   }
 
   for (const comp of components) {
+    const blockStep = comp.step;
     if (!meta.isProgressive && comp.pixels) {
       continue;
     }
-    const pixels = new Uint8Array(comp.blocksX * 8 * comp.blocksY * 8);
-    const blockOut = new Uint8Array(64);
+    const pixels = new Uint8Array(comp.blocksX * comp.step * comp.blocksY * comp.step);
+    const blockOut = new Uint8Array(blockStep * blockStep);
     const quant = quantTables[comp.qId];
     if (!quant) throw new Error("Missing JPEG quantization table");
     const blocksFlat = comp.blocksFlat!;
     for (let by = 0; by < comp.blocksY; by++) {
       for (let bx = 0; bx < comp.blocksX; bx++) {
         const off = (by * comp.blocksX + bx) * 64;
-        idct8x8(blocksFlat.subarray(off, off + 64), quant, blockOut, 63);
-        for (let y = 0; y < 8; y++) {
-          const dstOffset = (by * 8 + y) * (comp.blocksX * 8) + bx * 8;
-          for (let x = 0; x < 8; x++) {
-            pixels[dstOffset + x] = blockOut[y * 8 + x]!;
+        idctScaledBlock(blocksFlat.subarray(off, off + 64), quant, blockOut, 63, blockStep);
+        for (let y = 0; y < blockStep; y++) {
+          const dstOffset = (by * blockStep + y) * (comp.blocksX * comp.step) + bx * blockStep;
+          for (let x = 0; x < blockStep; x++) {
+            pixels[dstOffset + x] = blockOut[y * blockStep + x]!;
           }
         }
       }
@@ -634,7 +660,8 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
     comp.pixels = pixels;
   }
 
-  outWidth = width; outHeight = height;
+  if (options?.jpegSize) { width = outWidth; height = outHeight; }
+  else { outWidth = width; outHeight = height; }
   outRgba = new Uint8Array(width * height * 4);
   if (meta.space === "cmyk") hueSamples = new Float64Array(outRgba.length);
   writeRows(0, height, false);

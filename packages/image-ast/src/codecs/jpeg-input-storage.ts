@@ -9,7 +9,7 @@ import type { ImageMetadata, SharpInputOptions } from "../ast.js";
 import { checkLimitInputPixels } from "../limits.js";
 import type { ImageByteSource, ImageByteStorage, StoredRgbaImage } from "./png-storage.js";
 import { SourceBytes } from "./storage-source.js";
-import { isJpegBytes, idct8x8, idctScaledBlock } from "./jpeg.js";
+import { isJpegBytes, idctScaledBlock } from "./jpeg.js";
 import { applyJpegMetadata, type JpegMetadataState } from "./jpeg-metadata.js";
 import { createJpegScan, type JpegComponentState } from "./jpeg-decode-kernel.js";
 
@@ -168,6 +168,7 @@ class Region {
 }
 interface StoredComponent extends JpegComponentState {
   id: number;
+  step: number;
   h: number;
   v: number;
   qId: number;
@@ -304,8 +305,8 @@ export async function decodeJpegToStorage(
 
   let width = 0;
   let height = 0;
-  let scaleDenom: 1 | 2 | 4 = 1;
-  let blockStep: 8 | 4 | 2 = 8;
+  let scaleDenom = 1;
+  let blockStep = 8;
   let outWidth = 0;
   let outHeight = 0;
   let useStripDecode = false;
@@ -327,11 +328,11 @@ export async function decodeJpegToStorage(
         const xEnd = Math.min(width, xStart + span);
         const planes: Uint8Array[] = [];
         for (const comp of components) {
-          const sampling = jpegRowSampling(xStart, xEnd, y, width, height, comp.h, comp.v, maxH, maxV, options?.jpegFancyUpsampling !== false);
-          const stride = comp.blocksX * blockStep;
+          const sampling = jpegRowSampling(xStart, xEnd, y, width, height, comp.h * comp.step / blockStep, comp.v * comp.step / blockStep, maxH, maxV, options?.jpegFancyUpsampling !== false && blockStep !== 1);
+          const stride = comp.blocksX * comp.step;
           const pixels = strip ? comp.stripPixels! : comp.pixels!;
-          const row = strip ? sampling.row % (comp.v * blockStep * 3) : sampling.row;
-          const neighbor = strip ? sampling.neighbor % (comp.v * blockStep * 3) : sampling.neighbor;
+          const row = strip ? sampling.row % (comp.v * comp.step * 3) : sampling.row;
+          const neighbor = strip ? sampling.neighbor % (comp.v * comp.step * 3) : sampling.neighbor;
           const count = sampling.end - sampling.start;
           const top = await pixels.read(row * stride + sampling.start, count);
           const adjacent = sampling.neighbor === sampling.row ? top : await pixels.read(neighbor * stride + sampling.start, count);
@@ -412,9 +413,9 @@ export async function decodeJpegToStorage(
         if (meta.isProgressive) {
           comp.blocksFlat = await cache.allocate(comp.blocksX * comp.blocksY * 128);
         } else if (useStripDecode) {
-          comp.stripPixels = await cache.allocate(comp.blocksX * blockStep * comp.v * blockStep * 3);
+          comp.stripPixels = await cache.allocate(comp.blocksX * comp.step * comp.v * comp.step * 3);
         } else {
-          comp.pixels = await cache.allocate(comp.blocksX * blockStep * comp.blocksY * blockStep);
+          comp.pixels = await cache.allocate(comp.blocksX * comp.step * comp.blocksY * comp.step);
         }
       }
     } else if (marker === 0xda) {
@@ -434,7 +435,7 @@ export async function decodeJpegToStorage(
         useStripDecode = false;
         for (const comp of components) {
           if (!comp.pixels) {
-            comp.pixels = await cache.allocate(comp.blocksX * blockStep * comp.blocksY * blockStep);
+            comp.pixels = await cache.allocate(comp.blocksX * comp.step * comp.blocksY * comp.step);
           }
         }
       }
@@ -461,18 +462,19 @@ export async function decodeJpegToStorage(
         approxHigh,
         approxLow
       );
-      const blockOut = new Uint8Array(64);
+      const blockOut = new Uint8Array(256);
       const decodeAndStoreBaselineBlock = async (
         comp: StoredComponent,
         bx: number,
         by: number
       ): Promise<void> => {
         await window.prepare(scan.position);
+        const blockStep = comp.step;
         const maxK = scan.decodeBaseline(comp, scratchCoeffs);
         const quant = quantTables[comp.qId];
         if (!quant) throw new Error("Missing JPEG quantization table");
         idctScaledBlock(scratchCoeffs, quant, blockOut, maxK, blockStep);
-        const stride = comp.blocksX * blockStep;
+        const stride = comp.blocksX * comp.step;
         const dst = useStripDecode ? comp.stripPixels! : comp.pixels!;
         const baseRow = (useStripDecode ? by % (comp.v * 3) : by) * blockStep;
         const baseCol = bx * blockStep;
@@ -597,22 +599,23 @@ export async function decodeJpegToStorage(
   }
 
   for (const comp of components) {
+    const blockStep = comp.step;
     if (!meta.isProgressive && comp.pixels) {
       continue;
     }
-    const pixels = await cache.allocate(comp.blocksX * 8 * comp.blocksY * 8);
-    const blockOut = new Uint8Array(64);
+    const pixels = await cache.allocate(comp.blocksX * comp.step * comp.blocksY * comp.step);
+    const blockOut = new Uint8Array(blockStep * blockStep);
     const quant = quantTables[comp.qId];
     if (!quant) throw new Error("Missing JPEG quantization table");
     const blocksFlat = comp.blocksFlat!;
     for (let by = 0; by < comp.blocksY; by++) {
       for (let bx = 0; bx < comp.blocksX; bx++) {
         const off = (by * comp.blocksX + bx) * 64;
-        idct8x8(await blocksFlat.coefficients(off * 2), quant, blockOut, 63);
-        for (let y = 0; y < 8; y++) {
-          const dstOffset = (by * 8 + y) * (comp.blocksX * 8) + bx * 8;
-          for (let x = 0; x < 8; x++) {
-            await pixels.set(dstOffset + x, blockOut[y * 8 + x]!);
+        idctScaledBlock(await blocksFlat.coefficients(off * 2), quant, blockOut, 63, blockStep);
+        for (let y = 0; y < blockStep; y++) {
+          const dstOffset = (by * blockStep + y) * (comp.blocksX * comp.step) + bx * blockStep;
+          for (let x = 0; x < blockStep; x++) {
+            await pixels.set(dstOffset + x, blockOut[y * blockStep + x]!);
           }
         }
       }
@@ -620,7 +623,8 @@ export async function decodeJpegToStorage(
     comp.pixels = pixels;
   }
 
-  outWidth = width; outHeight = height;
+  if (options?.jpegSize) { width = outWidth; height = outHeight; }
+  else { outWidth = width; outHeight = height; }
   outRgba = await cache.allocate(width * height * 4);
   if (meta.space === "cmyk") storedHueSamples = storage.allocate(width * height * 32);
   await writeRows(0, height, false);

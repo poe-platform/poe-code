@@ -19,29 +19,55 @@ export function* identifyStatisticsSteps(image: Pick<RgbaImage, "width" | "heigh
     // Online central moments preserve signed working samples with constant memory.
     const moments = channels.map(() => ({ min: Infinity, max: -Infinity, mean: 0, second: 0, third: 0, fourth: 0 }));
     let workingSamples = false;
-    for (let position = 0; position < count * 4; position += 2048) {
-        yield;
-        const length = Math.min(2048, count * 4 - position), chunk = yield { position, length };
-        const samples = chunk?.evaluateSamples ?? chunk?.data16 ?? chunk?.data;
-        if (!samples || samples.length !== length) throw new Error("Truncated statistics pixels");
-        const sampleRange = chunk!.evaluateSamples ? 255 : chunk!.data16 ? 65535 : 255;
-        workingSamples ||= chunk!.evaluateSamples !== undefined;
-        for (let i = 0; i < length; i += 4) for (let c = 0; c < channels.length; c++) {
-            const channel = channels[c]!;
-            const value = image.space === "cmyk" && channel !== 3
-                ? (chunk!.hueSamples ? chunk!.hueSamples[i + (channel === 8 ? 3 : channel)]!
-                    : rgbToCmyk(samples[i]! / sampleRange, samples[i + 1]! / sampleRange, samples[i + 2]! / sampleRange)[channel === 8 ? 3 : channel]!) * range
-                : samples[i + channel]! * range / sampleRange;
-            if (chunk!.evaluateSamples) {
-                const moment = moments[c]!, n = (position + i) / 4 + 1;
-                const delta = value - moment.mean, step = delta / n, term = delta * step * (n - 1);
-                moment.min = Math.min(moment.min, value); moment.max = Math.max(moment.max, value);
-                moment.fourth += term * step ** 2 * (n * n - 3 * n + 3) + 6 * step ** 2 * moment.second - 4 * step * moment.third;
-                moment.third += term * step * (n - 2) - 3 * step * moment.second;
-                moment.second += term;
-                moment.mean += step;
+    const quantum = new Float32Array(1), bits = new Uint32Array(quantum.buffer);
+    let medianBins: Float64Array[] = [];
+    const upperBins = channels.map(() => 0), ranks = channels.map(() => Math.floor((count - 1) / 2));
+    // Two cooperative radix passes select the lower median with fixed memory.
+    for (let pass = 0; pass < 2; pass++) {
+        for (let position = 0; position < count * 4; position += 2048) {
+            yield;
+            const length = Math.min(2048, count * 4 - position), chunk = yield { position, length };
+            const samples = chunk?.evaluateSamples ?? chunk?.data16 ?? chunk?.data;
+            if (!samples || samples.length !== length) throw new Error("Truncated statistics pixels");
+            const sampleRange = chunk!.evaluateSamples ? 255 : chunk!.data16 ? 65535 : 255;
+            workingSamples ||= chunk!.evaluateSamples !== undefined;
+            if (chunk!.evaluateSamples && !medianBins.length) medianBins = channels.map(() => new Float64Array(65536));
+            for (let i = 0; i < length; i += 4) for (let c = 0; c < channels.length; c++) {
+                const channel = channels[c]!;
+                const value = image.space === "cmyk" && channel !== 3
+                    ? (chunk!.hueSamples ? chunk!.hueSamples[i + (channel === 8 ? 3 : channel)]!
+                        : rgbToCmyk(samples[i]! / sampleRange, samples[i + 1]! / sampleRange, samples[i + 2]! / sampleRange)[channel === 8 ? 3 : channel]!) * range
+                    : samples[i + channel]! * range / sampleRange;
+                if (chunk!.evaluateSamples) {
+                    // Native HDRI quanta are float32 Q16, including signed and fractional values.
+                    quantum[0] = value * 65535 / range;
+                    const key = (bits[0]! & 0x80000000 ? ~bits[0]! : bits[0]! ^ 0x80000000) >>> 0;
+                    if (pass === 1) {
+                        if (key >>> 16 === upperBins[c]) medianBins[c]![key & 65535]!++;
+                        continue;
+                    }
+                    medianBins[c]![key >>> 16]!++;
+                    const moment = moments[c]!, n = (position + i) / 4 + 1;
+                    const delta = value - moment.mean, step = delta / n, term = delta * step * (n - 1);
+                    moment.min = Math.min(moment.min, value); moment.max = Math.max(moment.max, value);
+                    moment.fourth += term * step ** 2 * (n * n - 3 * n + 3) + 6 * step ** 2 * moment.second - 4 * step * moment.third;
+                    moment.third += term * step * (n - 2) - 3 * step * moment.second;
+                    moment.second += term;
+                    moment.mean += step;
+                }
+                histograms[c]![Math.max(0, Math.min(range, Math.round(value)))]!++;
             }
-            histograms[c]![Math.max(0, Math.min(range, Math.round(value)))]!++;
+        }
+        if (!workingSamples) break;
+        if (pass === 0) for (let c = 0; c < channels.length; c++) {
+            const bins = medianBins[c]!;
+            let upper = 0;
+            for (; upper < 65535 && ranks[c]! >= bins[upper]!; upper++) {
+                if (upper % 4096 === 0) yield;
+                ranks[c]! -= bins[upper]!;
+            }
+            upperBins[c] = upper;
+            bins.fill(0);
         }
     }
     const results = [];
@@ -64,7 +90,16 @@ export function* identifyStatisticsSteps(image: Pick<RgbaImage, "width" | "heigh
             second += frequency * delta ** 2; third += frequency * delta ** 3; fourth += frequency * delta ** 4;
         }
         if (workingSamples) {
-            ({ min, max, mean, second, third, fourth } = moments[results.length]!);
+            const c = results.length, bins = medianBins[c]!;
+            ({ min, max, mean, second, third, fourth } = moments[c]!);
+            let lower = 0;
+            for (; lower < 65535 && ranks[c]! >= bins[lower]!; lower++) {
+                if (lower % 4096 === 0) yield;
+                ranks[c]! -= bins[lower]!;
+            }
+            const key = ((upperBins[c]! << 16) | lower) >>> 0;
+            bits[0] = key & 0x80000000 ? key ^ 0x80000000 : ~key;
+            median = quantum[0]! * range / 65535;
         }
         const deviation = Math.sqrt(second / Math.max(1, count - 1));
         results.push({ min, max, mean, median, deviation, kurtosis: deviation ? fourth / count / deviation ** 4 - 3 : 0, skewness: deviation ? third / count / deviation ** 3 : 0, entropy: distinct > 1 ? entropy / Math.log2(distinct) : 0 });

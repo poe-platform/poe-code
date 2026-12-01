@@ -60,12 +60,19 @@ it("honors verbose precision without changing formatted or ordinary identify out
 });
 
 // Native ImageMagick Q16-HDRI, float32 TIFF samples: -0.5, 0.25, 1.5, 2.
-it("preserves signed floating TIFF verbose statistics through every route", async () => {
+it.each([
+    { shift: 0, median: "16383.8 (0.25)", formatted: "16383.8|0.25" },
+    { shift: -4, median: "-245756 (-3.75)", formatted: "-245756|-3.75" },
+    { shift: 4, median: "278524 (4.25)", formatted: "278524|4.25" }
+])("preserves floating TIFF verbose statistics with shift $shift through every route", async ({ shift, median, formatted }) => {
     const bytes = Buffer.from("49492a00080000000a0000010400010000000400000001010400010000000100000002010300010000002000000003010300010000000100000006010300010000000100000011010400010000008600000015010300010000000100000016010400010000000100000017010400010000001000000053010300010000000300000000000000000000bf0000803e0000c03f00000040", "hex");
+    for (let offset = 134; offset < bytes.length; offset += 4) bytes.writeFloatLE(bytes.readFloatLE(offset) + shift, offset);
     const files = new Map([["/input.tiff", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.tiff", bytes);
     const verify = (stdout: string) => {
-        for (const line of ["min: -32767.5  (-0.5)", "max: 131070 (2)", "mean: 53247.2 (0.8125)", "standard deviation: 74930.7 (1.14337)", "kurtosis: -2.22768", "skewness: -0.0735011"]) expect(stdout).toContain(line);
+        expect(stdout).toContain(`median: ${median}\n`);
+        expect(stdout).toContain(`entropy: ${shift === 0 ? "0.946395" : "0"}\n`);
+        if (shift === 0) for (const line of ["min: -32767.5  (-0.5)", "max: 131070 (2)", "mean: 53247.2 (0.8125)", "standard deviation: 74930.7 (1.14337)", "kurtosis: -2.22768", "skewness: -0.0735011"]) expect(stdout).toContain(line);
     };
     const args = ["-verbose", "/input.tiff"];
     verify(runIdentifyCliSync(args, files).stdout);
@@ -73,7 +80,8 @@ it("preserves signed floating TIFF verbose statistics through every route", asyn
         const result = await runIdentifyCli(args, input);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         verify(result.stdout);
-        expect((await runIdentifyCli(["-format", "%[min] %[max] %[mean]", "/input.tiff"], input)).stdout).toBe("-32767.5 131070 53247.2");
+        expect((await runIdentifyCli(["-format", "%[median]|%[fx:median]", "/input.tiff"], input)).stdout).toBe(formatted);
+        if (shift === 0) expect((await runIdentifyCli(["-format", "%[min] %[max] %[mean]", "/input.tiff"], input)).stdout).toBe("-32767.5 131070 53247.2");
         verify((await runMagickCli(["/input.tiff", "-verbose", "-identify", "null:"], input)).stdout);
     }
     const argumentValues = createCommandArguments(["identify", ...args]);

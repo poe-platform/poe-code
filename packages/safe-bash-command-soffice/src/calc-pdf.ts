@@ -14,7 +14,6 @@ import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/paginati
 import { formatText } from "@poe-code/spreadsheet-engine/formatting/number-format";
 import { dateSerial } from "@poe-code/spreadsheet-engine/formulas/functions/dates";
 import { parseFormatSections, selectFormatSection } from "@poe-code/spreadsheet-engine/formatting/sections";
-import { scanFormat } from "@poe-code/spreadsheet-engine/formatting/numeric";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { localReferenceRange } from "@poe-code/spreadsheet-engine/formulas/local-references";
 import { serializeExpression, serializeReference } from "@poe-code/spreadsheet-engine/formulas/serialization";
@@ -380,17 +379,12 @@ export const calcPdf: Codec = {
         }
         if (!display) { cells.push(cell); continue; }
         const format = display.format ?? cell.format;
-        let value = cell.cachedResult ?? cell.value;
+        const value = cell.cachedResult ?? cell.value;
         let style = display.style;
         if (value.kind === "number" && format) {
           const host = { book, context, tick };
           const section = selectFormatSection(parseFormatSections(format, host), value.value).section;
           style = numberSectionStyle(style, section.color)!;
-          // Calc's numeric dates start at 1899-12-30; typed dates were already
-          // normalized by the importer to the engine's Excel serial system.
-          if (book.dateSystem !== "1904" && !value.format && value.value < 61 && scanFormat(section.pattern, host).some(token =>
-            !token.literal && (token.text.toLowerCase().includes("d") || token.text.toLowerCase().includes("y"))))
-            value = { ...value, value: value.value - 1 };
         }
         cells.push({ ...cell, value, ...(format ? { format } : {}), style });
       }

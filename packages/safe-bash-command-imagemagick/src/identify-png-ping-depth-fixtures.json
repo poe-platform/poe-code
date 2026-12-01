@@ -1,0 +1,107 @@
+[
+  {
+    "color": 0,
+    "depth": 1,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABAQAAAAAzmykZAAAACklEQVQI12NgAAAAAgAB4iG8MwAAAABJRU5ErkJggg==",
+    "full": "1|1",
+    "ping": "8|1"
+  },
+  {
+    "color": 0,
+    "depth": 2,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABAgAAAAB0O1PJAAAACklEQVQI12NgAAAAAgAB4iG8MwAAAABJRU5ErkJggg==",
+    "full": "2|2",
+    "ping": "8|2"
+  },
+  {
+    "color": 0,
+    "depth": 4,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABBAAAAAD7e6ZpAAAAC0lEQVQI12NgYAAAAAMAASDVlMcAAAAASUVORK5CYII=",
+    "full": "4|4",
+    "ping": "8|4"
+  },
+  {
+    "color": 0,
+    "depth": 8,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAAAAAA+i0toAAAADElEQVQI12NgYGAAAAAEAAEnNCcKAAAAAElFTkSuQmCC",
+    "full": "8|8",
+    "ping": "8|8"
+  },
+  {
+    "color": 0,
+    "depth": 16,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABEAAAAABuG5crAAAAD0lEQVQI12NgYGBgYGAAAAAHAAFf/HSpAAAAAElFTkSuQmCC",
+    "full": "16|16",
+    "ping": "16|16"
+  },
+  {
+    "color": 2,
+    "depth": 8,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAIAAACUgoPjAAAAC0lEQVQI12NggAEAAAoAAef42voAAAAASUVORK5CYII=",
+    "full": "8|8",
+    "ping": "8|8"
+  },
+  {
+    "color": 2,
+    "depth": 16,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABEAIAAADEEl+gAAAAC0lEQVQI12NgwAAAABMAAXtY5NkAAAAASUVORK5CYII=",
+    "full": "16|16",
+    "ping": "16|16"
+  },
+  {
+    "color": 3,
+    "depth": 1,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABAQMAAAAhLob3AAAAA1BMVEUAAACnej3aAAAACklEQVQI12NgAAAAAgAB4iG8MwAAAABJRU5ErkJggg==",
+    "full": "1|1",
+    "ping": "8|1"
+  },
+  {
+    "color": 3,
+    "depth": 2,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABAgMAAABmjvwnAAAAA1BMVEUAAACnej3aAAAACklEQVQI12NgAAAAAgAB4iG8MwAAAABJRU5ErkJggg==",
+    "full": "2|2",
+    "ping": "8|2"
+  },
+  {
+    "color": 3,
+    "depth": 4,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABBAMAAADpzgmHAAAAA1BMVEUAAACnej3aAAAAC0lEQVQI12NgYAAAAAMAASDVlMcAAAAASUVORK5CYII=",
+    "full": "4|4",
+    "ping": "8|4"
+  },
+  {
+    "color": 3,
+    "depth": 8,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAMAAAAsPuSGAAAAA1BMVEUAAACnej3aAAAADElEQVQI12NgYGAAAAAEAAEnNCcKAAAAAElFTkSuQmCC",
+    "full": "8|8",
+    "ping": "8|8"
+  },
+  {
+    "color": 4,
+    "depth": 8,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAQAAACx6dw/AAAAD0lEQVQI12Nk+M/AwMAAAAUJAQFKZFTsAAAAAElFTkSuQmCC",
+    "full": "8|8",
+    "ping": "8|8"
+  },
+  {
+    "color": 4,
+    "depth": 16,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABEAQAAADheQB8AAAAD0lEQVQI12NkYPj/nwEKABMHAgA2JsKQAAAAAElFTkSuQmCC",
+    "full": "16|16",
+    "ping": "16|16"
+  },
+  {
+    "color": 6,
+    "depth": 8,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAYAAAAb4BS0AAAAD0lEQVQI12NkYGD4zwAFAAkRAQH5GSaPAAAAAElFTkSuQmCC",
+    "full": "8|8",
+    "ping": "8|8"
+  },
+  {
+    "color": 6,
+    "depth": 16,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABEAYAAABLcMj3AAAAFElEQVQI12NkYGBgYGD4/58BDQAAIw8CAI3fk44AAAAASUVORK5CYII=",
+    "full": "16|16",
+    "ping": "16|16"
+  }
+]

@@ -2349,7 +2349,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               const glyphWidth = vertical
                 ? Math.abs(verticalAdvance * st.fontSize / 1000) * Math.hypot(totalMatrix[2], totalMatrix[3])
                 : Math.max(Math.hypot(nextX - px, nextY - py), advance1000 * effectiveFontSize / 1000);
-              let bbox: [number, number, number, number] = [px, py + effectiveFontSize * (font?.descent ?? -0.2), px + glyphWidth, py + effectiveFontSize * (font?.ascent ?? 0.8)];
+              const verticalFontSize = st.fontSize * Math.hypot(totalMatrix[2], totalMatrix[3]);
+              let bbox: [number, number, number, number] = [px, py + verticalFontSize * (font?.descent ?? -0.2), px + glyphWidth, py + verticalFontSize * (font?.ascent ?? 0.8)];
               if (vertical) {
                 const x0 = originX, x1 = originX + advance1000 * st.fontSize / 1000 * scaleH;
                 const y0 = originY + st.rise + st.fontSize * (font?.descent ?? -0.2);

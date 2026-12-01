@@ -14,6 +14,23 @@ for (const [size, bottom, top] of [[12, 117.516, 128.616], [20, 115.86, 134.36]]
   });
 }
 
+for (const [name, matrix, height] of [
+  ["rotation", [0, 12, -12, 0, 20, 120], 12],
+  ["shear", [12, 0, 9, 12, 20, 120], 15]
+] as const) {
+  it(`uses the vertical axis length for ${name} without changing the glyph matrix or horizontal size`, () => {
+    const doc = PdfDocument.create(), page = doc.addPage([216, 180]);
+    page.drawText("A", { x: 20, y: 120, size: 1 });
+    page.setRawContentStream(`BT /F1 1 Tf ${matrix.join(" ")} Tm (A) Tj ET`);
+    const glyph = page.evaluateDisplayList().glyphs[0]!;
+    expect(glyph.matrix).toEqual(matrix);
+    expect(glyph.fontSize).toBe(12);
+    expect(glyph.baselineY).toBe(120);
+    expect(glyph.bbox[1]).toBeCloseTo(120 - height * 0.207, 6);
+    expect(glyph.bbox[3]).toBeCloseTo(120 + height * 0.718, 6);
+  });
+}
+
 for (const cid of [false, true]) {
   it(`reads ${cid ? "CID" : "simple"} font descriptor bounds and normalizes their signs`, () => {
     const doc = PdfDocument.create();

@@ -947,6 +947,25 @@ fn pivot_manual_sort_orders_group_items_independently_of_the_cache() {
     check(&reopened);
     reopened.edit(&[(0,1,2,"121")],LIMIT).unwrap();
     check(&Spreadsheet::import_xlsx(&reopened.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap());
+
+    // A grouped report can also show its physical members as a nested field.
+    // Their saved item order must not renumber the shared cache references.
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    pivot.columns.push(1);
+    let layout=pivot.layout.as_mut().unwrap();
+    let mut field=layout.field(1);
+    field.sort="manual".into();
+    field.items=std::sync::Arc::new(vec![super::RecordValue::String("b".into()),super::RecordValue::String("Absent".into()),super::RecordValue::String("A".into())]);
+    layout.fields.push(field);
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    for _ in 0..2 {
+        book=Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap();
+        assert_eq!(book.options.pivots.len(),1);
+        check(&book);
+        book.edit(&[(0,1,2,"122")],LIMIT).unwrap();
+        number(&book,row(&book,"North"),1,90.);
+        number(&book,row(&book,"North"),3,122.);
+    }
 }
 
 #[test]

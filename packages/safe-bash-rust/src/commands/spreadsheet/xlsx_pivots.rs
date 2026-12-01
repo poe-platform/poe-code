@@ -81,6 +81,10 @@ pub(super) fn write(
                 values.insert(item(v, work)?, v.clone());
             }
         }
+        for cached in pivot.layout.iter().flat_map(|l| &l.fields).filter(|f| f.field == group.base).flat_map(|f| f.items.iter()) {
+            let value = super::super::pivot::field_item_value(cached, work)?;
+            values.insert(item(&value, work)?, value);
+        }
         for v in pivot.filters.iter().filter(|f| f.field == group.base).flat_map(|f| f.selected.iter().flatten())
             .chain(pivot.collapsed.iter().filter(|c| c.field == group.base).flat_map(|c| &c.items))
             .chain(pivot.values.iter().filter_map(|v| {
@@ -88,6 +92,8 @@ pub(super) fn write(
                 if c.base_field!=Some(group.base) {return None;}
                 if let Some(PivotItem::Value(v))=&c.base_item {Some(v)} else {None}
             }))
+            .chain(pivot.layout.iter().flat_map(|l| &l.fields).filter_map(|f| f.value_sort.as_ref()).flat_map(|s| &s.scope).filter_map(|(f,v)| (*f == Some(group.base)).then_some(v)))
+            .chain(pivot.calculated_items.iter().filter(|i| i.field == group.base).map(|i| &i.item))
         { values.insert(item(v, work)?, v.clone()); }
         discrete_sources.insert(group.base, values.into_values().collect::<Vec<_>>());
     }
@@ -195,9 +201,10 @@ pub(super) fn write(
                 None => None,
             };
             for value in values {
+                let value = canonical_value(value, work)?;
                 let key=super::super::pivot::selected_key(value, work)?;
                 let index=shared.len();
-                shared.insert(item(value,work)?,(index,selected.as_ref().is_none_or(|s|s.contains(&key))));
+                shared.entry(item_xml(value,work)?).or_insert((index,selected.as_ref().is_none_or(|s|s.contains(&key))));
             }
         }
         if let Some(selected) = filter.and_then(|f| f.selected.as_ref()).filter(|_|grouping.is_none()) {
@@ -328,6 +335,19 @@ pub(super) fn write(
                 calculated_indexes.insert(index);
                 item_indexes.insert(id, index);
             }
+        }
+        if let Some(values) = discrete_sources.get(&field) {
+            // discretePr entries follow the actual base cache indexes, which
+            // may start with manually ordered or dormant items from the file.
+            let mut cache_order = BTreeMap::new();
+            for value in values {
+                let value = canonical_value(value, work)?;
+                *work = work.checked_sub(96)?;
+                let index = shared.get(&item_xml(value, work)?)?.0;
+                cache_order.entry(index).or_insert_with(|| value.clone());
+            }
+            if cache_order.len() != shared.len() { return None; }
+            discrete_sources.insert(field, cache_order.into_values().collect());
         }
         let mut ordered: Vec<_> = shared
             .into_iter()

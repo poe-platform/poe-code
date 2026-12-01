@@ -449,3 +449,14 @@ it.each(["General", "0.0000000000", "0.00* "])("honors ASCII numeric signs throu
   expect(ascii.runs[0]!.text).not.toContain("−");
   expect(unicode.runs[0]!.text).toContain("−12.5");
 });
+
+it.each(["#DIV/0!", "#VALUE!"])("fits styled %s errors with hashes only in narrow cells", async error => {
+  for (const width of [27.36, 100.8]) {
+    const original = await fixture("GNM_HALIGN_CENTER", 10, width), sheet = original.sheets[0]!;
+    const book = {...original, sheets: [{...sheet, cells: [{...sheet.cells[3]!, value: {kind: "error" as const, value: error}}]}]};
+    const before = structuredClone(book);
+    const {runs} = await pdfText(await writePdf(book, [], context));
+    expect(runs.map(run => run.text)).toEqual([width < 30 ? "###" : error]);
+    expect(book).toEqual(before);
+  }
+});

@@ -1,33 +1,14 @@
-import { cosDict, cosName, decodePdfString, dictGet, type PdfCosDict, type PdfCosNode } from "../ast.js";
+import { decodePdfString, type PdfCosDict, type PdfCosNode } from "../ast.js";
 import { encodeWinAnsiChar } from "../fonts/standard14.js";
-import { parseDefaultAppearanceString } from "./default-appearance.js";
+import { defaultAppearanceSteps, inherited } from "./default-appearance.js";
 
 type Resolve<T> = Generator<PdfCosNode | undefined, T, PdfCosNode | undefined>;
-
-function* inherited(field: PdfCosDict, key: string): Resolve<PdfCosNode | undefined> {
-  let node: PdfCosNode | undefined = field;
-  const visited = new Set<number | PdfCosDict>();
-  while (node) {
-    const identity = node.kind === "ref" ? node.objectNumber : node.kind === "dict" ? node : undefined;
-    if (identity === undefined || visited.has(identity)) break;
-    visited.add(identity);
-    const dict = yield node;
-    if (dict?.kind !== "dict") break;
-    const value = dictGet(dict, key);
-    if (value !== undefined) return yield value;
-    node = dictGet(dict, "Parent");
-  }
-}
 
 /** List boxes paint option rows, not the text-field representation of /V.
  * Share resolution and layout between the buffered and retained writers. */
 export function* listAppearanceSteps(widget: PdfCosDict, field: PdfCosDict, form: PdfCosDict, width: number, height: number, frame: string): Resolve<{ font: PdfCosNode; chunks: Iterable<Uint8Array> }> {
-  const appearance = (yield* inherited(widget, "DA")) ?? (yield* inherited(field, "DA")) ?? (yield dictGet(form, "DA"));
-  const da = parseDefaultAppearanceString(appearance?.kind === "string" ? decodePdfString(appearance) : "", height);
-  const resources = (yield* inherited(widget, "DR")) ?? (yield* inherited(field, "DR")) ?? (yield dictGet(form, "DR"));
-  const fonts = yield resources?.kind === "dict" ? dictGet(resources, "Font") : undefined;
-  const font = (fonts?.kind === "dict" ? dictGet(fonts, da.fontName) : undefined)
-    ?? cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName(da.baseFont), Encoding: cosName("WinAnsiEncoding") });
+  const da = yield* defaultAppearanceSteps(widget, field, form, height);
+  const { font } = da;
   const options = yield* inherited(field, "Opt"), indices = yield* inherited(field, "I"), value = yield* inherited(field, "V");
   const values = new Set<string>();
   for (const item of value?.kind === "array" ? value.items : value ? [value] : []) {

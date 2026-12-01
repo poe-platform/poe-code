@@ -1,3 +1,4 @@
+import { cosDict, cosName, decodePdfString, dictGet, type PdfCosDict, type PdfCosNode } from "../ast.js";
 import { tokenizeCos } from "../cos/lexer.js";
 
 const ACROFORM_FONT_ALIAS_MAP: Record<string, string> = {
@@ -34,7 +35,7 @@ export function parseDefaultAppearanceString(
         const sizeTok = tokens[i - 1]!;
         if (nameTok.kind === "name") {
           fontName = nameTok.decoded;
-          baseFont = ACROFORM_FONT_ALIAS_MAP[nameTok.decoded] ?? nameTok.decoded;
+          baseFont = ACROFORM_FONT_ALIAS_MAP[nameTok.decoded] ?? (Object.values(ACROFORM_FONT_ALIAS_MAP).includes(nameTok.decoded) ? nameTok.decoded : "Helvetica");
         }
         if (sizeTok.kind === "number") {
           fontSize =
@@ -73,3 +74,31 @@ export function parseDefaultAppearanceString(
   return { baseFont, fontName, fontSize, colorOp };
 }
 
+type Resolve<T> = Generator<PdfCosNode | undefined, T, PdfCosNode | undefined>;
+
+export function* inherited(field: PdfCosDict, key: string): Resolve<PdfCosNode | undefined> {
+  let node: PdfCosNode | undefined = field;
+  const visited = new Set<number | PdfCosDict>();
+  while (node) {
+    const identity = node.kind === "ref" ? node.objectNumber : node.kind === "dict" ? node : undefined;
+    if (identity === undefined || visited.has(identity)) break;
+    visited.add(identity);
+    const dict = yield node;
+    if (dict?.kind !== "dict") break;
+    const value = dictGet(dict, key);
+    if (value !== undefined) return yield value;
+    node = dictGet(dict, "Parent");
+  }
+}
+
+/** Resolve the DA resource key without replacing the font's encoding or metrics. */
+export function* defaultAppearanceSteps(widget: PdfCosDict, field: PdfCosDict, form: PdfCosDict, height: number): Resolve<ReturnType<typeof parseDefaultAppearanceString> & { font: PdfCosNode }> {
+  const appearance = (yield* inherited(widget, "DA")) ?? (yield* inherited(field, "DA")) ?? (yield dictGet(form, "DA"));
+  const da = parseDefaultAppearanceString(appearance?.kind === "string" ? decodePdfString(appearance) : "", height);
+  const resources = (yield* inherited(widget, "DR")) ?? (yield* inherited(field, "DR")) ?? (yield dictGet(form, "DR"));
+  const fonts = yield resources?.kind === "dict" ? dictGet(resources, "Font") : undefined;
+  const candidate = fonts?.kind === "dict" ? dictGet(fonts, da.fontName) : undefined;
+  const resolved = yield candidate;
+  const font = resolved?.kind === "dict" ? candidate! : cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName(da.baseFont), Encoding: cosName("WinAnsiEncoding") });
+  return { ...da, font };
+}

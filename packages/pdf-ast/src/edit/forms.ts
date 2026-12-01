@@ -1,7 +1,7 @@
 import { serializeFormAppearanceChunks } from "./form-appearance-chunks.js";
 import { listAppearanceSteps } from "./list-appearance.js";
 import { formAppearanceFrameSteps } from "./form-appearance-frame.js";
-import { parseDefaultAppearanceString } from "./default-appearance.js";
+import { defaultAppearanceSteps } from "./default-appearance.js";
 
 import { drainWork } from "../work.js";
 import {
@@ -326,18 +326,12 @@ function synthesizeTextAppearanceStream(
   let step = frame.next();
   while (!step.done) step = frame.next(doc.resolve(step.value));
   ({ width, height } = step.value);
-  const parentDict = doc.resolveDict(dictGet(targetDict, "Parent"));
   const catalog = doc.resolveDict(doc.rootRef);
   const acroFormDict = catalog ? doc.resolveDict(dictGet(catalog, "AcroForm")) : undefined;
-  const daNode = doc.resolve(
-    dictGet(targetDict, "DA") ??
-      (parentDict ? dictGet(parentDict, "DA") : undefined) ??
-      (acroFormDict ? dictGet(acroFormDict, "DA") : undefined)
-  );
-  const da =
-    daNode?.kind === "string"
-      ? parseDefaultAppearanceString(decodePdfString(daNode), height)
-      : { baseFont: "Helvetica", fontSize: 11, colorOp: undefined };
+  const appearance = defaultAppearanceSteps(targetDict, listField ?? targetDict, acroFormDict ?? cosDict({}), height);
+  let nextAppearance = appearance.next();
+  while (!nextAppearance.done) nextAppearance = appearance.next(doc.resolve(nextAppearance.value));
+  const da = nextAppearance.value;
   let list: { font: PdfCosNode; chunks: Iterable<Uint8Array> } | undefined;
   if (listField && acroFormDict) {
     const layout = listAppearanceSteps(targetDict, listField, acroFormDict, width, height, step.value.content);
@@ -345,13 +339,7 @@ function synthesizeTextAppearanceStream(
     while (!next.done) next = layout.next(doc.resolve(next.value));
     list = next.value;
   }
-  const helvRef = list ? list.font : doc.allocateObject(
-    cosDict({
-      Type: cosName("Font"),
-      Subtype: cosName("Type1"),
-      BaseFont: cosName(da.baseFont),
-    })
-  );
+  const font = list?.font ?? da.font;
   const chunks = [...(list?.chunks ?? serializeFormAppearanceChunks(textValue, {
     width, height, frame: step.value.content, fontSize: da.fontSize,
     ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: qAlign,
@@ -368,7 +356,7 @@ function synthesizeTextAppearanceStream(
       BBox: cosArray([cosNumber(0), cosNumber(0), cosNumber(width), cosNumber(height)]),
       Matrix: cosArray(step.value.matrix.map(v => cosNumber(v))),
       Resources: cosDict({
-        Font: cosDict({ F1: helvRef }),
+        Font: cosDict({ F1: font }),
       }),
     }),
     compress: false,

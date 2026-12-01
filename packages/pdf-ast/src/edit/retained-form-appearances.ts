@@ -8,7 +8,7 @@ import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
-import { parseDefaultAppearanceString } from "./default-appearance.js";
+import { defaultAppearanceSteps } from "./default-appearance.js";
 import { serializeFormAppearanceChunks } from "./form-appearance-chunks.js";
 
 type Location = { reference: PdfCosRef; path: (string | number)[] };
@@ -23,7 +23,6 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
   const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4), active = new IntegerTable(backing);
   let head = -1, failed = false, work = 0;
   let matched = false;
-  let defaultAppearance: PdfCosNode | undefined;
   async function checkpoint(depth = 0) {
     signal.throwIfAborted(); if (depth > document.depthLimit) throw new PdfError("E_LIMIT", "PDF form field depth limit exceeded");
     if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted();
@@ -72,22 +71,19 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
     let step = decoration.next();
     while (!step.done) step = decoration.next(await resolve(step.value));
     ({ width, height } = step.value);
-    let daValue = dictGet(target.value, "DA");
-    if (daValue === undefined) {
-      const parent = await resolve(dictGet(target.value, "Parent"));
-      daValue = (parent?.kind === "dict" ? dictGet(parent, "DA") : undefined) ?? defaultAppearance;
-    }
-    const daNode = await resolve(daValue);
-    const da = daNode?.kind === "string" ? parseDefaultAppearanceString(decodePdfString(daNode), height) : { baseFont: "Helvetica", fontSize: 11, colorOp: undefined };
+    const form = await locate(formLocation);
+    const appearance = defaultAppearanceSteps(target.value, listField ?? target.value, form?.value.kind === "dict" ? form.value : cosDict({}), height);
+    let nextAppearance = appearance.next();
+    while (!nextAppearance.done) { await checkpoint(); nextAppearance = appearance.next(await resolve(nextAppearance.value)); }
+    const da = nextAppearance.value;
     let list: { font: PdfCosNode; chunks: Iterable<Uint8Array> } | undefined;
-    const form = listField ? await locate(formLocation) : undefined;
     if (listField && form?.value.kind === "dict") {
       const layout = listAppearanceSteps(target.value, listField, form.value, width, height, step.value.content);
       let next = layout.next();
       while (!next.done) { await checkpoint(); next = layout.next(await resolve(next.value)); }
       list = next.value;
     }
-    const font = list ? list.font : await store.allocate(cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName(da.baseFont) }));
+    const font = list?.font ?? da.font;
     const ap = await stream(cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"), FormType: cosNumber(1), BBox: cosArray([0, 0, width, height].map(v => cosNumber(v))), Matrix: cosArray(step.value.matrix.map(v => cosNumber(v))), Resources: cosDict({ Font: cosDict({ F1: font }) }) }),
       list?.chunks ?? serializeFormAppearanceChunks(text, { width, height, frame: step.value.content, fontSize: da.fontSize, ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: frame.q, ...(frame.maxLen === undefined ? {} : { maxLength: frame.maxLen }), comb: !!(frame.ff & (1 << 24)), password: !!(frame.ff & (1 << 13)), signal }));
     dictSet(target.value, "AP", cosDict({ N: ap })); await store.set(target.owner);
@@ -115,7 +111,6 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       const fields = await locate(child(form.location, "Fields"));
       if (fields?.value.kind !== "array") { dictSet(form.value, "Fields", cosArray([])); await store.set(form.owner); }
     }
-    defaultAppearance = dictGet(form.value, "DA");
     const need = await resolve(dictGet(form.value, "NeedAppearances")), force = need?.kind === "boolean" && need.value;
     const fields = await locate(child(form.location, "Fields"));
     if (fields?.value.kind === "array") for (let i = fields.value.items.length - 1; i >= 0; i--) { await checkpoint(); await push({ location: itemLocation(fields.location, i, fields.value.items[i]!), named: "", ft: "", ff: 0, q: 0, depth: 0 }); }

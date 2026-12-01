@@ -1515,6 +1515,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             level: number;
             pageNumber: number;
         }> = [];
+        const wholeDocumentCat = operation === "cat" && opArgs.every(arg => handles.has(arg));
         for (let sIdx = 0; sIdx < selections.length; sIdx++) {
             if (++cooperativeWork % 64 === 0)
                 yield;
@@ -1528,14 +1529,18 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
                     : currentRot + sel.rotation.degrees;
                 copied.setRotation(normalizeQuarterTurn(rawRot));
             }
+            // Complete documents keep their original DFS order and hierarchy.
+            // Ranges and shuffle retain their existing per-selected-page behavior.
+            if (wholeDocumentCat && sel.pageNumber !== 1)
+                continue;
             for (const bm of getDocBookmarks(srcDoc)) {
                 if (++cooperativeWork % 64 === 0)
                     yield;
-                if (bm.pageNumber === sel.pageNumber) {
+                if (wholeDocumentCat || bm.pageNumber === sel.pageNumber) {
                     remappedBookmarks.push({
                         title: bm.title,
                         level: bm.level,
-                        pageNumber: sIdx + 1,
+                        pageNumber: sIdx + (wholeDocumentCat ? bm.pageNumber : 1),
                     });
                 }
             }

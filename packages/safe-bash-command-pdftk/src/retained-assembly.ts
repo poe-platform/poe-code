@@ -16,6 +16,7 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
   const states = new Map<Input, { bookmarks: IntegerTable; resources: IntegerTable }>();
   const destinations = new Map<Input, IntegerTable>();
   const used = new Set<Input>(), rangeHandles = new Map([...handles].map(([handle, input]) => [handle, { pageCount: counts.get(input)! }]));
+  const wholeDocumentCat = options.operation === "cat" && options.opArgs.every(arg => handles.has(arg));
   let current: PdfRetainedDocument | undefined, currentInput: Input | undefined, copy: Awaited<ReturnType<typeof createRetainedPageCopy>> | undefined, edited: Awaited<ReturnType<typeof editRetainedDocument>> | undefined;
   let work = 0, attachmentCount = 0, failed = false;
   async function checkpoint() { signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted(); }
@@ -37,8 +38,9 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
     result = { bookmarks: new IntegerTable(backing, 64), resources: new IntegerTable(backing, 64) }; states.set(input, result);
     for await (const bookmark of source.streamOutlineDetails()) {
       await checkpoint();
-      const key = BigInt(bookmark.pageIndex) * 2n, previous = await result.bookmarks.get(key + 1n);
-      const ref = await sourceBookmarks.allocate(cosDict({ Title: cosNumber(await titles.append(bookmark.title())), Level: cosNumber(bookmark.level), Next: cosNumber(0) }));
+      // Whole-document cat keeps one DFS list; ranges/shuffle index by target page.
+      const key = wholeDocumentCat ? 0n : BigInt(bookmark.pageIndex) * 2n, previous = await result.bookmarks.get(key + 1n);
+      const ref = await sourceBookmarks.allocate(cosDict({ Title: cosNumber(await titles.append(bookmark.title())), Level: cosNumber(bookmark.level), Page: cosNumber(bookmark.pageIndex + 1), Next: cosNumber(0) }));
       if (previous) {
         const row = (await sourceBookmarks.get(Number(previous)))!;
         if (row.value.kind === "dict") { dictSet(row.value, "Next", cosNumber(ref.objectNumber)); await sourceBookmarks.set(row); }
@@ -56,11 +58,13 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
       yield { document: source, indices: [selection.pageNumber - 1], pageDestination: async (index: number) => { const position = await destinations.get(input)?.get(BigInt(index)); return position === undefined ? undefined : Number(position); }, resourceState: { has: async (index: number) => Boolean(await record.resources.get(BigInt(index))), add: async (index: number) => { await record.resources.set(BigInt(index), 1n); } } };
       if (selection.rotation) await rotations.allocate(cosArray([cosNumber(pageIndex), cosNumber(selection.rotation.degrees), cosNumber(selection.rotation.kind === "relative" ? 1 : 0)]));
       pageIndex++;
+      if (wholeDocumentCat && selection.pageNumber !== 1) continue;
       let item = Number(await record.bookmarks.get(BigInt(selection.pageNumber - 1) * 2n) ?? 0n);
       while (item) {
         await checkpoint(); const row = (await sourceBookmarks.get(item))!.value;
         if (row.kind !== "dict") throw new Error("Invalid bookmark record");
-        await outputBookmarks.allocate(cosArray([dictGet(row, "Title")!, dictGet(row, "Level")!, cosNumber(ordinal)]));
+        const page = dictGet(row, "Page");
+        await outputBookmarks.allocate(cosArray([dictGet(row, "Title")!, dictGet(row, "Level")!, cosNumber(wholeDocumentCat && page?.kind === "number" ? ordinal - 1 + page.value : ordinal)]));
         const next = dictGet(row, "Next"); item = next?.kind === "number" ? next.value : 0;
       }
     }

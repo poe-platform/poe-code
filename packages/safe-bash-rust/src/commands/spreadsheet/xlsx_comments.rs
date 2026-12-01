@@ -80,12 +80,12 @@ mod tests {
 
     fn workbook_with_comments(target: &str, mode: &str, comments: &str) -> Vec<u8> {
         let relationships = format!(
-            r#"<Relationships><Relationship Id="notes" Type="{}/comments" Target="{target}" TargetMode="{mode}"/></Relationships>"#,
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="notes" Type="{}/comments" Target="{target}" TargetMode="{mode}"/></Relationships>"#,
             super::super::REL
         );
         office_package_rust::write_zip_stored(&[
             ("xl/workbook.xml", br#"<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Ledger" sheetId="1" r:id="s1"/><sheet name="Other" sheetId="2" r:id="s2"/></sheets></workbook>"#),
-            ("xl/_rels/workbook.xml.rels", br#"<Relationships><Relationship Id="s1" Target="worksheets/ledger.xml"/><Relationship Id="s2" Target="worksheets/other.xml"/></Relationships>"#),
+            ("xl/_rels/workbook.xml.rels", br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="s1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/ledger.xml"/><Relationship Id="s2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/other.xml"/></Relationships>"#),
             ("xl/worksheets/ledger.xml", br#"<worksheet><sheetData><row r="2"><c r="D2"><v>42</v></c></row></sheetData></worksheet>"#),
             ("xl/worksheets/other.xml", b"<worksheet><sheetData/></worksheet>"),
             ("xl/worksheets/_rels/ledger.xml.rels", relationships.as_bytes()),

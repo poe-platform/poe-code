@@ -938,8 +938,8 @@ export function createJpegEncoder(
   const density = Math.max(1, Math.round(options?.density ?? img.density ?? 72));
   const resolution = options?.density === undefined ? img.resolution : undefined;
   const scale = resolution?.unit === "meter" ? 100 : 1;
-  const xDensity = resolution ? Math.round(resolution.x / scale) : options?.density === undefined ? 1 : density;
-  const yDensity = resolution ? Math.round(resolution.y / scale) : options?.density === undefined ? 1 : density;
+  const xDensity = resolution ? Math.trunc(resolution.x / scale) : options?.density === undefined ? 1 : density;
+  const yDensity = resolution ? Math.trunc(resolution.y / scale) : options?.density === undefined ? 1 : density;
   const orientation = options?.orientation ?? img.orientation;
 
   const lumaQ = scaleQuantTable(STD_LUMA_QUANT, quality);

@@ -172,7 +172,8 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                             } } };
                         let bytes: Uint8Array | undefined, metadata: ImageMetadata | undefined;
                         try {
-                            metadata = await readImageMetadataFromSource(checked, signal, undefined, storage);
+                            // Count frames without validating rasters before the selected decoders run.
+                            metadata = await readImageMetadataFromSource(checked, signal, { page: 0 }, storage);
                         }
                         catch (error) {
                             if (error instanceof CompareInputFailure || error instanceof FsError || error instanceof UnsupportedImageFormat)
@@ -197,7 +198,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                                     if (!(error instanceof UnsupportedStoredResource)) throw error;
                                     bytes ??= await materialize(checked);
                                     if (!metadata) {
-                                        try { metadata = readImageMetadata(bytes); } catch { /* Decoder supplies the established diagnostic. */ }
+                                        try { metadata = readImageMetadata(bytes, { page: 0 }); } catch { /* Decoder supplies the established diagnostic. */ }
                                         if (metadata) {
                                             iterator.return?.(); iterator = configurations();
                                             for (let skipped = 0; skipped <= processed; skipped++) next = iterator.next();

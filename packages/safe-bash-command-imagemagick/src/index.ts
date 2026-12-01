@@ -9803,7 +9803,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }
                 if (parsed.pageSpec !== undefined) {
                     let inspection: IdentifyInspection | undefined;
-                    if (reader) yield { async run() { inspection = await reader(readerPath, undefined, false); } };
+                    if (reader) yield { async run() { inspection = await reader(readerPath, 0, false); } };
                     const bytes = baseInPath === "-" ? stdinBytes : files.get(baseInPath);
                     if (!bytes && !inspection) {
                         errParts.push(`identify: unable to open image '${inPath}': No such file or directory\n`);
@@ -9812,7 +9812,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     }
                     else {
                         if (inspection && "error" in inspection) throw inspection.error;
-                        const metadata = inspection?.metadata ?? target.apngFrames?.[0] ?? readImageMetadata(bytes!);
+                        const metadata = inspection?.metadata ?? target.apngFrames?.[0] ?? readImageMetadata(bytes!, { page: 0 });
                         validateCoder(metadata);
                         // Identify numbers only zero-scene frames; decoding keeps the original page.
                         let offset = 0, zeroScene = 0;

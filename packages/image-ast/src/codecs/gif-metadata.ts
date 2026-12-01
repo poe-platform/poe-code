@@ -5,7 +5,7 @@ export function isGifBytes(bytes:Uint8Array):boolean {
 }
 
 /** Read requests and frame events keep the shared animation scanner independent of storage. */
-export function* gifAnimationSteps(size:number,start:number,page=0):Generator<number|{frame:number;delay:number},{frames:number;paletteSize:number;loop:number|undefined;isProgressive:boolean;icc?:Uint8Array;gifApplications?:Record<string,Uint8Array>;properties?:Record<string,string>;gifCommentBytes?:Uint8Array;frame?:ImageMetadata["virtualCanvas"] & {hasAlpha:boolean} | undefined},number|undefined> {
+export function* gifAnimationSteps(size:number,start:number,page?:number):Generator<number|{frame:number;delay:number},{frames:number;paletteSize:number;loop:number|undefined;isProgressive:boolean;icc?:Uint8Array;gifApplications?:Record<string,Uint8Array>;properties?:Record<string,string>;gifCommentBytes?:Uint8Array;frame?:ImageMetadata["virtualCanvas"] & {hasAlpha:boolean} | undefined},number|undefined> {
  const skip=function*(at:number):Generator<number,number,number|undefined>{while(at<size){const length=(yield at++)??0;if(!length)break;at+=length;}return at;};
  const word=function*(at:number):Generator<number,number,number|undefined>{return ((yield at)??0)|(((yield at+1)??0)<<8);};
  const gifApplications: Record<string,Uint8Array> = {};
@@ -33,7 +33,7 @@ export function* gifAnimationSteps(size:number,start:number,page=0):Generator<nu
     if(at+length<=size)for(let i=0;i<length;i++)name+=String.fromCharCode((yield at+i)??0);
     at+=length;
     const payload:number[]=[];
-    const retain=length===11&&name!=="NETSCAPE2.0"&&frames===page;
+    const retain=length===11&&name!=="NETSCAPE2.0"&&frames===(page??0);
     while(at<size){const n=(yield at++)??0;if(!n)break;
      if(name==="NETSCAPE2.0"&&n>=3){const value=yield* word(at+1);loop=value===0?0:value+1;}
      if(retain){
@@ -47,9 +47,9 @@ export function* gifAnimationSteps(size:number,start:number,page=0):Generator<nu
     if(retain){if(name==="ICCRGBG1012")icc=new Uint8Array(payload);else gifApplications[name]=new Uint8Array(payload);}
    }else if(label===254){
     const extension: number[] = [];
-    while(at<size){const n=(yield at++)??0;if(!n){if(frames===page)comments=extension;break;}
-     if(frames===page && extension.length+n>16*1024*1024)throw new Error("GIF comment exceeds 16 MiB");
-     if(frames===page)for(let i=0;i<n&&at<size;i++)extension.push((yield at++)??0);
+    while(at<size){const n=(yield at++)??0;if(!n){if(frames===(page??0))comments=extension;break;}
+     if(frames===(page??0) && extension.length+n>16*1024*1024)throw new Error("GIF comment exceeds 16 MiB");
+     if(frames===(page??0))for(let i=0;i<n&&at<size;i++)extension.push((yield at++)??0);
      else at+=n;
     }
    }else at=yield* skip(at);
@@ -58,14 +58,27 @@ export function* gifAnimationSteps(size:number,start:number,page=0):Generator<nu
    const width=yield* word(at+4),height=yield* word(at+6);
    if(width===0||height===0)throw new Error("negative or zero image size");
    const flags=(yield at+8)??0;
-   if(frames===page){
+   if(frames===(page??0)){
     isProgressive=Boolean(flags&64);
     if(flags&128)paletteSize=1<<((flags&7)+1);
     frame={width,height,x:yield* word(at),y:yield* word(at+2),hasAlpha:transparent};
    }
    yield {frame:frames++,delay:pending};
    transparent=false;
-   at+=9;if(flags&128)at+=3*(1<<((flags&7)+1));at=yield* skip(at+1);
+   at+=9;if(flags&128)at+=3*(1<<((flags&7)+1));
+   // Selected-frame inspection permits incomplete raster data, like native ping.
+   if(page!==undefined)at=yield* skip(at+1);
+   else {
+    if(at>=size)throw new Error("Corrupt GIF image data: missing LZW code size");
+    at++;
+    while(true){
+     if(at>=size)throw new Error("Corrupt GIF image data: missing subblock terminator");
+     const length=yield at++;
+     if(length===undefined||at+length>size)throw new Error("Corrupt GIF image data: truncated subblock");
+     if(length===0)break;
+     at+=length;
+    }
+   }
   }
   // Ignore stray bytes only between blocks; payloads retain their declared lengths.
  }

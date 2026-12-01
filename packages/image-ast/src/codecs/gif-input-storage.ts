@@ -131,7 +131,7 @@ export async function decodeGifToStorage(
     }
     return at;
   };
-  const {frames,loop,icc,gifApplications,properties,gifCommentBytes}=await scanGifAnimation(reader,source.size,start,undefined,options?.page);
+  const {frames,loop,icc,gifApplications,properties,gifCommentBytes}=await scanGifAnimation(reader,source.size,start,undefined,options?.page??0);
   const totalPages = Math.max(1, frames),
     multi = options?.coalesce !== false && (
       options?.animated === true ||
@@ -172,7 +172,7 @@ export async function decodeGifToStorage(
     await scanGifAnimation(reader,source.size,start,async (frame, delay) => {
       delayView.setUint32(0, delay, true);
       await write(delayPosition + frame * 4, delayBytes);
-    });
+    },page);
   let indexedColors: number[] | undefined;
   let canvas = options?.coalesce === false ? 0 : allocate(frameBytes),
     output = pages > 1 ? allocate(frameBytes * pages) : canvas;

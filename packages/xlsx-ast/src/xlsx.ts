@@ -1335,18 +1335,34 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
           }
         }
       }
-      // Changing the default is safe only when every row has an explicit height:
-      // otherwise gaps would silently acquire a different height.
-      const defaultRowHeight = sizedRows === rows ? baseline?.sizePoints : undefined;
+      let implicitRowHeight = 12.75;
+      for (const record of sheet.unsupportedRecords ?? []) {
+        charge();
+        if (record.kind !== "sheetFormatPr") continue;
+        const node = metadataNode(record.data, charge);
+        if (node?.name === "sheetFormatPr" && xlsxNamespaces.XL_NS_SS!.includes(node.namespace) && node.attributes.defaultRowHeight !== undefined)
+          implicitRowHeight = Number(node.attributes.defaultRowHeight);
+      }
+      if (typeof sheet.view?.defaultRowHeight === "number") implicitRowHeight = sheet.view.defaultRowHeight;
+      // Promote a baseline only when omitting it saves more rows than the
+      // implicit-height exceptions needed to preserve gaps.
+      const defaultRowHeight = baseline && (baseline.repetitions ?? 1) > rows - sizedRows ? baseline.sizePoints : undefined;
+      const preserveGaps = defaultRowHeight !== undefined && defaultRowHeight !== implicitRowHeight;
       let rowExtent = -1;
       async function* rowExceptions() {
+        let nextRow = 0;
         for await (const run of rowInfo.values()) {
           if (++axisWork % 64 === 0) { await yieldEventLoop(); context.signal.throwIfAborted(); }
           charge();
+          if (preserveGaps && run.index > nextRow)
+            yield { index: nextRow, repetitions: run.index - nextRow, sizePoints: implicitRowHeight };
+          nextRow = run.index + (run.repetitions ?? 1);
           if (defaultRowHeight !== undefined && run.sizePoints === defaultRowHeight &&
             !run.hidden && !run.outlineLevel && !run.collapsed && !hasRowStyle(run)) continue;
-          yield run;
+          yield preserveGaps && run.sizePoints === undefined ? { ...run, sizePoints: implicitRowHeight } : run;
         }
+        if (preserveGaps && nextRow < rows)
+          yield { index: nextRow, repetitions: rows - nextRow, sizePoints: implicitRowHeight };
       }
       for await (const run of rowExceptions()) rowExtent = Math.max(rowExtent, run.index + (run.repetitions ?? 1) - 1);
       async function* expandedRows() {

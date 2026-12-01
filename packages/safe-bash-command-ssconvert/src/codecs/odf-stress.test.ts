@@ -269,7 +269,7 @@ it("aggregates XML node budgets across embedded documents rather than resetting 
   })).rejects.toMatchObject({ code: 'resource-limit' });
 });
 it("admits scientific exponent formatting expansion to the shared work budget", async () => {
-  const body = '<t:table t:name="S"/>', styles = '<n:number-style xmlns:n="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" s:name="Scientific"><n:scientific-number n:decimal-places="0" n:min-integer-digits="1" n:min-exponent-digits="20000"/></n:number-style>';
+  const body = '<t:table t:name="S"><t:table-row><t:table-cell t:style-name="ScientificCell" o:value-type="float" o:value="1"/></t:table-row></t:table>', styles = '<s:style s:name="ScientificCell" s:family="table-cell" s:data-style-name="Scientific"/><n:number-style xmlns:n="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" s:name="Scientific"><n:scientific-number n:decimal-places="0" n:min-integer-digits="1" n:min-exponent-digits="20000"/></n:number-style>';
   await expect(readOdf(await fixture(body, { 'content.xml': content(body, styles) }), {
     ...context, limits: { ...context.limits, workbookWork: 10000 },
   })).rejects.toMatchObject({ code: 'resource-limit' });

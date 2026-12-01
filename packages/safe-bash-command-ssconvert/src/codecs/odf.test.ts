@@ -107,7 +107,7 @@ it("resolves column defaults separately across repeated cells and sizes axis met
     '<table:table table:name="S"><table:table-column table:default-cell-style-name="Whole"/><table:table-column table:default-cell-style-name="Decimal"/><table:table-column table:number-columns-repeated="255" table:visibility="collapse"/><table:table-row><table:table-cell table:number-columns-repeated="2" office:value="1"/></table:table-row></table:table>',
     '<number:number-style style:name="N0"><number:number number:decimal-places="0"/></number:number-style><number:number-style style:name="N2"><number:number number:decimal-places="2"/></number:number-style><style:style style:name="Whole" style:family="table-cell" style:data-style-name="N0"/><style:style style:name="Decimal" style:family="table-cell" style:data-style-name="N2"/>') }), context);
   expect(book.sheets[0]!.cells.map(c => c.format)).toEqual(["0", "0.00"]);
-  expect(book.sheets[0]!.size?.columns).toBe(512);
+  expect(book.sheets[0]!.size?.columns).toBe(16384);
   expect(book.sheets[0]!.columns?.at(-1)).toMatchObject({ index: 2, repetitions: 255, hidden: true });
 });
 it("bounds materialized repeats, XML and ZIP, and observes cancellation without external I/O", async () => {

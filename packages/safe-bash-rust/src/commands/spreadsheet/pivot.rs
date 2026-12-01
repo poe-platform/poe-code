@@ -1095,7 +1095,8 @@ fn filter_source(
 
 impl Spreadsheet {
     /// Typed distinct source values, formatted labels, row counts and selection.
-    /// Saved selections absent from the current source remain visible with count 0.
+    /// Calculated categories and saved selections absent from the source have count 0.
+    /// Pass the draft calculated items so unsaved categories participate too.
     /// Comparison and ordering are identical to pivot calculation.
     pub fn pivot_filter_values(
         &self,
@@ -1103,6 +1104,7 @@ impl Spreadsheet {
         source: [usize; 4],
         filter: &PivotFilter,
         grouping: Option<&super::PivotFieldGroup>,
+        calculated_items: &[super::PivotCalculatedItem],
         limit: usize,
     ) -> Result<Vec<(Value<String>, String, usize, bool)>, String> {
         filter_source(self, sheet, source, grouping.map_or(filter.field,|g|g.base))?;
@@ -1177,7 +1179,13 @@ impl Spreadsheet {
                 values.insert(key, (value.clone(), label, 1, included));
             }
         }
-        for (key, value) in selected {
+        for (field, value, saved) in calculated_items.iter().map(|item| (item.field, &item.item, false))
+            .chain(selected.values().map(|value| (filter.field, *value, true)))
+        {
+            work = work.checked_sub(128).ok_or("Pivot filter exceeds limit")?;
+            if field != filter.field { continue; }
+            let key = selected_key(value, &mut work).ok_or("Invalid pivot value or limit exceeded")?;
+            let included = saved || filter.selected.is_none() || selected.contains_key(&key);
             let key=match &grouping {Some(g)=>g.selected_key(value,&mut work).ok_or("Pivot grouping exceeds limit")?,None=>key};
             if let std::collections::btree_map::Entry::Vacant(entry) = values.entry(key) {
                 let label = match value {
@@ -1189,7 +1197,7 @@ impl Spreadsheet {
                 work = work
                     .checked_sub(label.len().saturating_mul(2))
                     .ok_or("Pivot filter exceeds limit")?;
-                entry.insert((value.clone(), label, 0, true));
+                entry.insert((value.clone(), label, 0, included));
             }
         }
         Ok(values.into_values().collect())
@@ -1205,6 +1213,7 @@ impl Spreadsheet {
         filter: &PivotFilter,
         changes: &[(Value<String>, bool)],
         grouping: Option<&super::PivotFieldGroup>,
+        calculated_items: &[super::PivotCalculatedItem],
         limit: usize,
     ) -> Result<PivotFilter, String> {
         filter_source(self, sheet, source, grouping.map_or(filter.field,|g|g.base))?;
@@ -1245,7 +1254,7 @@ impl Spreadsheet {
                 );
             }
         } else {
-            for (value, _, _, _) in self.pivot_filter_values(sheet, source, filter, grouping, limit / 2)? {
+            for (value, _, _, _) in self.pivot_filter_values(sheet, source, filter, grouping, calculated_items, limit / 2)? {
                 work = work.checked_sub(128).ok_or("Pivot filter exceeds limit")?;
                 selected.insert(
                     selected_key(&value, &mut work).ok_or("Pivot filter exceeds limit")?,

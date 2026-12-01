@@ -245,7 +245,7 @@ fn grouped_checklists_filter_labels_and_keep_standard_excel_item_indexes() {
             pivot.source_sheet,
             pivot.source,
             &filter,
-            Some(group),
+            Some(group), &[],
             LIMIT,
         )
         .unwrap();
@@ -268,7 +268,7 @@ fn grouped_checklists_filter_labels_and_keep_standard_excel_item_indexes() {
             pivot.source,
             &filter,
             &[(Value::Text("1989".into()), false)],
-            Some(group),
+            Some(group), &[],
             LIMIT,
         )
         .unwrap();

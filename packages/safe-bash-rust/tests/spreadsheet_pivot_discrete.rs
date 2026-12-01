@@ -148,7 +148,7 @@ fn typed_group_labels_and_members_do_not_coerce_numbers_text_booleans_or_blanks(
     ] {
         let pivot = saved.options.pivots.values().next().unwrap();
         let values = saved
-            .pivot_filter_values(0, pivot.source, &filter(), Some(&pivot.groupings[0]), LIMIT)
+            .pivot_filter_values(0, pivot.source, &filter(), Some(&pivot.groupings[0]), &[], LIMIT)
             .unwrap();
         assert_eq!(
             values
@@ -182,7 +182,7 @@ fn new_source_items_remain_ungrouped_and_absent_members_survive_excel_refresh() 
     let mut book = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
     let pivot = book.options.pivots.values().next().unwrap();
     let values = book
-        .pivot_filter_values(0, pivot.source, &filter(), Some(&pivot.groupings[0]), LIMIT)
+        .pivot_filter_values(0, pivot.source, &filter(), Some(&pivot.groupings[0]), &[], LIMIT)
         .unwrap();
     assert_eq!(
         values
@@ -216,7 +216,7 @@ fn discrete_filter_selection_and_collapsed_members_remain_typed_after_roundtrip(
             pivot.source,
             &filter(),
             &[(text("42"), false)],
-            Some(&pivot.groupings[0]),
+            Some(&pivot.groupings[0]), &[],
             LIMIT,
         )
         .unwrap(),
@@ -344,7 +344,7 @@ fn ambiguous_members_and_invalid_labels_do_not_replace_a_valid_group() {
     }
     let pivot = &book.options.pivots["groups"];
     assert!(
-        book.pivot_filter_values(0, pivot.source, &filter(), Some(&pivot.groupings[0]), 64)
+        book.pivot_filter_values(0, pivot.source, &filter(), Some(&pivot.groupings[0]), &[], 64)
             .is_err()
     );
 }

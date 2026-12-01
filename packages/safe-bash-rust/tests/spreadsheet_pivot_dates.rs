@@ -220,7 +220,7 @@ fn exact_date_operands_survive_reopen_and_manual_selection_updates() {
                 0,
                 [0, 0, 8, 1],
                 filter,
-                &[(Value::Number(45352.), false)], None,
+                &[(Value::Number(45352.), false)], None, &[],
                 LIMIT,
             )
             .unwrap();

@@ -186,7 +186,7 @@ export interface PdfDataBar {
 export type PdfDataBars = ReadonlyMap<string, ReadonlyMap<string, PdfDataBar>>;
 
 export async function writePdf(book: Workbook, options: readonly string[], context: CapabilityContext,
-  rendering?: { readonly dataBars?: PdfDataBars; readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean; readonly ignoreTrailingSpaces?: boolean }): Promise<Uint8Array> {
+  rendering?: { readonly skipEmptyPages?: boolean; readonly dataBars?: PdfDataBars; readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean; readonly ignoreTrailingSpaces?: boolean }): Promise<Uint8Array> {
   let printDisplayScale = 72 / 96;
   const settings = optionsFor(book, options, context);
   const formatting = context.formatting ?? createFormattingCapability();
@@ -1134,7 +1134,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         // Calc skips empty page regions before assigning page fields.
         // Formatting alone does not retain a region, even in an explicit range.
         // Manual breaks still position content; they do not make blank regions printable.
-        if (sheet.view?.odf) {
+        if (sheet.view?.odf || rendering?.skipEmptyPages) {
           const populated = layout.pages.filter(({area: range}) => {
             tick();
             const visible = (cell: Sheet["cells"][number], merge: Range | undefined) => {
@@ -1145,7 +1145,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
               const firstRow = positions.row(bounds.startRow), lastRow = positions.row(bounds.endRow);
               const firstColumn = positions.column(bounds.startColumn), lastColumn = positions.column(bounds.endColumn);
               if (lastRow.start + lastRow.size <= firstRow.start || lastColumn.start + lastColumn.size <= firstColumn.start) return false;
-              return hasPrintContent(cell);
+              return cell.value.kind !== "blank";
             };
             if (cells.some(cell => visible(cell, mergedCells.get(cell)))) return true;
             const left = positions.column(range.startColumn).start, top = positions.row(range.startRow).start;

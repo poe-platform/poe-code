@@ -6,25 +6,25 @@ import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
-async function convert(input: Uint8Array, route: string) {
-  const args = ["--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
+async function convert(input: Uint8Array, route: string, extension = "ods") {
+  const args = ["--convert-to", "pdf", "--outdir", "/out", `/input.${extension}`];
   if (route === "buffered") {
-    const files = new Map([["/input.ods", input]]);
+    const files = new Map([[`/input.${extension}`, input]]);
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.deepEqual(files.get("/input.ods"), input);
+    assert.deepEqual(files.get(`/input.${extension}`), input);
     return files.get("/out/input.pdf")!;
   }
   const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.ods", input);
+  await fs.writeFile(`/input.${extension}`, input);
   let stderr = "";
   const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stderr, "");
-  assert.deepEqual(await fs.readFile("/input.ods"), input);
+  assert.deepEqual(await fs.readFile(`/input.${extension}`), input);
   return fs.readFile("/out/input.pdf");
 }
 
@@ -83,5 +83,30 @@ it("omits empty explicit-range and paint-only regions without losing fills on po
       assert.ok(pdf.getPage(5).extractText().includes("123"));
       assert.ok(pdf.getPage(5).evaluateDisplayList().paths.some(path => path.fillColor?.r === 1 && path.fillColor.g === 0 && path.fillColor.b === 0));
     }
+  }
+});
+
+// Native LibreOffice XLSX conversion of the pinned ODS fixture above.
+it("omits empty XLSX pages through both APIs and preserves populated continuations", async () => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/merged-autofill.xlsx", import.meta.url)));
+  const outputs = [];
+  for (const filled of [false, true]) {
+    const entries = readZipArchiveEntries(input);
+    if (filled) {
+      const xml = new TextDecoder().decode(entries.get("xl/worksheets/sheet1.xml")!);
+      assert.ok(xml.includes('</row></sheetData>'));
+      entries.set("xl/worksheets/sheet1.xml", new TextEncoder().encode(xml.replace('</row></sheetData>', '<c r="AF52" t="n"><v>123</v></c></row></sheetData>')));
+    }
+    const bytes = await convert(createStoredZipArchive(Object.fromEntries(entries)), "buffered", "xlsx");
+    assert.deepEqual(await convert(createStoredZipArchive(Object.fromEntries(entries)), "command", "xlsx"), bytes);
+    outputs.push(PdfDocument.load(bytes));
+  }
+  const [original, filled] = outputs;
+  assert.equal(original!.pageCount, 5);
+  assert.equal(filled!.pageCount, 6);
+  assert.ok(filled!.getPage(5).extractText().includes("123"));
+  for (let page = 0; page < 5; page++) {
+    assert.equal(original!.getPage(page).extractText(), filled!.getPage(page).extractText());
+    assert.deepEqual(original!.getPage(page).evaluateDisplayList().paths, filled!.getPage(page).evaluateDisplayList().paths);
   }
 });

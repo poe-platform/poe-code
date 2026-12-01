@@ -624,20 +624,21 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         tick(); totals[i]! += Math.abs(value);
         if (!Number.isFinite(totals[i])) throw new Error("Invalid Calc bar total");
       }
-      const ranges = data.map(item => item.numbers.map((value, i) => {
+      const ranges = bar ? data.map(item => item.numbers.map((value, i) => {
         tick();
         const amount = percentage ? (totals[i] ? value / totals[i]! : 0) : value;
         const cumulative = amount < 0 ? negative : positive;
         const start = stacked ? cumulative[i]! : 0, end = start + amount;
         if (stacked) cumulative[i] = end;
-        if (bar && !Number.isFinite(end)) throw new Error("Invalid Calc bar total");
+        if (!Number.isFinite(end)) throw new Error("Invalid Calc bar total");
         return { start, end };
-      }));
+      })) : [];
       let minimum = Infinity, maximum = -Infinity;
       for (const item of stacked ? ranges.map(series => ({ numbers: series.flatMap(({ start, end }) => [start, end]) })) : data) for (const value of item.numbers) { tick(); if (!Number.isFinite(value)) continue; minimum = Math.min(minimum, value); maximum = Math.max(maximum, value); }
       if (!Number.isFinite(minimum)) { minimum = 0; maximum = 1; }
       const padding = (maximum - minimum || Math.abs(maximum) || 1) * 0.1;
       minimum = bar && minimum >= 0 ? 0 : minimum - padding; maximum = bar && maximum <= 0 ? 0 : maximum + padding;
+      if (minimum === maximum) maximum = minimum + 1;
       const step = 10 ** Math.floor(Math.log10((maximum - minimum) / 5));
       const spacing = [1, 2, 5, 10].find(n => n * step >= (maximum - minimum) / 5)! * step;
       minimum = Math.floor(minimum / spacing) * spacing; maximum = Math.ceil(maximum / spacing) * spacing;

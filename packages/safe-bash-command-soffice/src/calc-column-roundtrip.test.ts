@@ -75,8 +75,8 @@ it("rejects invalid one-cell extents and unsupported bar groupings without repla
     ["xl/drawings/odf1.xml", 'cx="8027280"', 'cx="0"', "Invalid Calc chart dimensions"],
     ["xl/drawings/odf1.xml", 'cy="3162240"', 'cy="-1"', "Invalid Calc chart dimensions"],
     ["xl/drawings/odf1.xml", 'cx="8027280"', 'cx="Infinity"', "Invalid Calc chart dimensions"],
-    ["xl/charts/odf1-1.xml", 'val="clustered"', 'val="stacked"', "Unsupported Calc Cartesian chart type"],
-    ["xl/charts/odf1-1.xml", 'val="col"', 'val="bar"', "Unsupported Calc Cartesian chart type"]
+    ["xl/charts/odf1-1.xml", 'val="clustered"', 'val="unsupported"', "Unsupported Calc Cartesian chart type"],
+    ["xl/charts/odf1-1.xml", 'val="col"', 'val="unsupported"', "Unsupported Calc Cartesian chart type"]
   ]) {
     const entries = readZipArchiveEntries(exported);
     const xml = new TextDecoder().decode(entries.get(path!)!);

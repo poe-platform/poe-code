@@ -4,6 +4,7 @@ import { excelDateFinanceNames, odfDateFinanceNames } from "./date-finance-expor
 export const excelNumericFunctionNames: Readonly<Record<string, string>> = Object.freeze({
   ...excelDateFinanceNames,
   ...excelStatisticsNames,
+  "ODF.QUOTIENT": "QUOTIENT",
   "EXCEL.MMULT": "MMULT",
   "EXCEL.BESSELI": "BESSELI",
   "BESSELI": "_xlfngnumeric.BESSELI",

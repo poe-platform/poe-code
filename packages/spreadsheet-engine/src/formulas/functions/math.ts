@@ -174,6 +174,7 @@ export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
   },
   ...Object.fromEntries(["QUOTIENT", "ODF.QUOTIENT"].map(name => [name, ((args, host) => {
     const y = numberArg(args, 1, host);
+    // Calc treats a zero QUOTIENT denominator as an invalid argument, not division by zero.
     return y === 0 ? error(name === "ODF.QUOTIENT" ? "Err:502" : "#DIV/0!") : numericResult(fakeTrunc(numberArg(args, 0, host) / y));
   }) satisfies FunctionImplementation])),
   MROUND: (args, host) => {

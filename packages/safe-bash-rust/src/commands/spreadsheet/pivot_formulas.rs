@@ -11,6 +11,9 @@ pub struct PivotCalculatedItem {
     pub field: usize,
     pub item: super::Value<String>,
     pub formula: String,
+    /// Intersect selections on other axis fields. An empty selection matches
+    /// every item; a missing field retains a deleted binding as a broken scope.
+    pub scope: Vec<(Option<usize>, Vec<super::Value<String>>)>,
 }
 
 impl PivotCalculatedItem {
@@ -33,7 +36,7 @@ impl PivotCalculatedItem {
         work: &mut usize,
     ) -> Result<Self, String> {
         let formula = formulas::unqualify_pivot_item(formula, field_name, work)?;
-        let result = Self { field, item, formula };
+        let result = Self { field, item, formula, scope: Vec::new() };
         result.validate(work)?;
         Ok(result)
     }
@@ -119,8 +122,18 @@ impl super::PivotTable {
                 return Err("Calculated pivot items require a row or column field".into());
             }
             item.validate(work)?;
+            let mut fields = std::collections::BTreeSet::new();
+            for (field, values) in &item.scope {
+                *work = work.checked_sub(128).ok_or("Pivot scope exceeds limit")?;
+                if field.is_some_and(|f| f == item.field || f >= 16_384 || !fields.insert(f)) {
+                    return Err("Invalid calculated pivot item scope".into());
+                }
+                for value in values {
+                    super::pivot::selected_key(value, work).ok_or("Invalid pivot scope or limit exceeded")?;
+                }
+            }
             let key = super::pivot::selected_key(&item.item, work).ok_or("Pivot items exceed limit")?;
-            if !identities.insert((item.field, key)) { return Err("Duplicate calculated pivot item".into()); }
+            if item.scope.is_empty() && !identities.insert((item.field, key)) { return Err("Duplicate calculated pivot item".into()); }
         }
         Ok(())
     }

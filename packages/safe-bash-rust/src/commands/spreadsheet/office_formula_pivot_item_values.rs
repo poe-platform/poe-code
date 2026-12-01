@@ -11,6 +11,7 @@ pub(super) struct Item {
     pub key: Key,
     pub compiled: Compiled,
     pub references: Vec<Option<Key>>,
+    pub scope: Vec<(usize, usize, BTreeSet<Key>)>,
 }
 
 pub(super) fn prepare(
@@ -141,12 +142,21 @@ pub(super) fn prepare(
                     .or_insert_with(|| (labels[..length].to_vec(), id));
             }
         }
+        let mut scope = Vec::new();
+        for (field, values) in &item.scope {
+            calc.work = calc.work.checked_sub(128)?;
+            let (axis, position) = [&pivot.rows, &pivot.columns].iter().enumerate()
+                .find_map(|(axis, fields)| fields.iter().position(|f| Some(*f) == *field).map(|p| (axis, p)))?;
+            let keys = values.iter().map(|v| selected_key(v, &mut calc.work)).collect::<Option<BTreeSet<_>>>()?;
+            scope.push((axis, position, keys));
+        }
         items.push(Item {
             axis,
             position,
             key: target,
             compiled: pivot_items::compile(&item.formula, &mut calc.work).ok()?,
             references: Vec::new(),
+            scope,
         });
     }
     for item in &mut items {

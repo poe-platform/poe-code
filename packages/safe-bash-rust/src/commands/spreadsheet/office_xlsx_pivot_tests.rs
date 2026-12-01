@@ -5,6 +5,42 @@ use crate::commands::structured::{read_office_archive, write_zip_stored};
 const LIMIT: usize = 128 * 1024 * 1024;
 
 #[test]
+fn calculated_item_intersection_scopes_import_with_cache_or_display_indexes() {
+    // Original Formulon e49de9e5 (Apache-2.0, LICENSE.Formulon),
+    // tests/fixtures/excel/pivot_calc/ci4b_intersection_row_item_first.xlsx.
+    // Its saved Excel results are 120, 220, 520 and 2500 at these coordinates.
+    let input=include_bytes!("../../../tests/fixtures/formulon-pivot-item-intersections.xlsx");
+    let original=Spreadsheet::import_xlsx(input,LIMIT).unwrap();
+    for (r,c,n) in [(8,1,"120"),(8,3,"220"),(14,3,"520"),(16,4,"2500")] {
+        assert_eq!(original.display(0,r,c,LIMIT).unwrap(),n);
+    }
+    for cache_index in [false,true] { for explicit_field in [false,true] {
+        let mut parts=read_office_archive(input);
+        let cache=parts.get_mut("xl/pivotCache/pivotCacheDefinition1.xml").unwrap();
+        let own=r#"<reference field="1" count="1"><x v="2"/></reference>"#;
+        let scope=format!(r#"<reference field="0" count="1"><x v="{}"/></reference>"#,if cache_index {0} else {1});
+        let references=if explicit_field {format!("{scope}{own}")} else {format!("{own}{scope}")};
+        let override_xml=format!(r#"<calculatedItem {} formula="Product[A]*10"><pivotArea cacheIndex="{}"><references count="2">{references}</references></pivotArea></calculatedItem>"#,if explicit_field {r#"field="1""#} else {""},u8::from(cache_index));
+        *cache=String::from_utf8(cache.clone()).unwrap().replace(r#"<calculatedItems count="2">"#,r#"<calculatedItems count="3">"#)
+            .replace("</calculatedItems>",&format!("{override_xml}</calculatedItems>")).into_bytes();
+        let bytes=write_zip_stored(&parts.iter().map(|(k,v)|(k.as_str(),v.as_slice())).collect::<Vec<_>>());
+        let mut book=Spreadsheet::import_xlsx(&bytes,LIMIT).unwrap();
+        assert_eq!(book.options.pivots.len(),1);
+        for (r,c,n) in [(8,3,"1200"),(11,3,"400"),(14,3,"520"),(16,4,"3480")] {
+            assert_eq!(book.display(0,r,c,LIMIT).unwrap(),n);
+        }
+        book.edit(&[(1,1,2,"200")],LIMIT).unwrap();
+        for reopened in [&book,&Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap(),
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap()] {
+            assert_eq!(reopened.display(0,8,3,LIMIT).unwrap(),"2000");
+            assert_eq!(reopened.display(0,11,3,LIMIT).unwrap(),"400");
+            assert_eq!(reopened.display(0,14,3,LIMIT).unwrap(),"600");
+            assert_eq!(reopened.display(0,16,4,LIMIT).unwrap(),"4520");
+        }
+    }}
+}
+
+#[test]
 fn calculated_pivot_item_value_filters_import_as_live_reports() {
     // Independent OOXML condition insertion; Combined=East+West is 30, and
     // filtering above 25 leaves only that calculated category and its total.

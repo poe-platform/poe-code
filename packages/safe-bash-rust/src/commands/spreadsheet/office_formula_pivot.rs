@@ -517,6 +517,10 @@ impl Calculation<'_> {
                 || sort.scope.iter().enumerate().any(|(i,(f,_))|
                     f.is_none() || *f != (if pivot.rows.contains(&field.field) {&pivot.columns} else {&pivot.rows}).get(i).copied()))))
         { return Some(Value::Error("#REF!")); }
+        if pivot.calculated_items.iter().flat_map(|item| &item.scope).any(|(field, _)|
+            field.is_none_or(|f| !pivot.rows.contains(&f) && !pivot.columns.contains(&f))) {
+            return Some(Value::Error("#REF!"));
+        }
         self.work = self.work.checked_sub(128)?;
         self.pivot_sources
             .insert(pos, (source_sheet, [top, left, bottom, right]));

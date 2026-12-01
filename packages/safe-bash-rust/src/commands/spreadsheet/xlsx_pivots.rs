@@ -121,6 +121,7 @@ pub(super) fn write(
     let mut page_count = 0;
     let mut base_indexes = BTreeMap::new();
     let mut item_indexes = BTreeMap::new();
+    let mut calculated_scope_indexes = BTreeMap::new();
     for field in field_ids {
         let grouping=pivot.groupings.iter().find(|g|g.field==field);
         let calculated=pivot.calculated_fields.iter().find(|f|f.field==field);
@@ -260,8 +261,12 @@ pub(super) fn write(
         };
         let mut collapsed_indexes = std::collections::BTreeSet::new();
         let calculated_items: Vec<_> = pivot.calculated_items.iter().enumerate().filter(|(_, item)| item.field == field).collect();
+        let calculated_scope: Vec<_> = pivot.calculated_items.iter().enumerate()
+            .flat_map(|(i, item)| item.scope.iter().enumerate().filter(move |(_, (f, _))| *f == Some(field))
+                .flat_map(move |(s, (_, values))| values.iter().enumerate().map(move |(v, value)| ((i, s, v), value))))
+            .collect();
         let mut calculated_indexes = std::collections::BTreeSet::new();
-        if grouping.is_none() && (!base_items.is_empty() || collapsed.is_some_and(|c| !c.items.is_empty()) || !calculated_items.is_empty() || !scope_items.is_empty()) {
+        if grouping.is_none() && (!base_items.is_empty() || collapsed.is_some_and(|c| !c.items.is_empty()) || !calculated_items.is_empty() || !scope_items.is_empty() || !calculated_scope.is_empty()) {
             let selected = filter.and_then(|f| f.selected.as_ref());
             let selected = match selected {
                 Some(values) => Some(
@@ -322,6 +327,17 @@ pub(super) fn write(
                     keys.insert(key,index);index
                 };
                 sort_indexes.insert(id,index);
+            }
+            for (id, value) in calculated_scope {
+                let key = super::super::pivot::selected_key(value, work)?;
+                let index = if let Some(index) = keys.get(&key) { *index } else {
+                    let visible = selected.as_ref().is_none_or(|s| s.contains(&key));
+                    let index = shared.len();
+                    let index = shared.entry(item_xml(value, work)?).or_insert((index, visible)).0;
+                    keys.insert(key, index);
+                    index
+                };
+                calculated_scope_indexes.insert(id, index);
             }
             for (id, formula) in calculated_items {
                 let key = super::super::pivot::selected_key(&formula.item, work)?;
@@ -618,7 +634,19 @@ pub(super) fn write(
             let field = field_indexes.get(&item.field)?;
             let target = item_indexes.get(&index)?;
             let formula = item.exported_formula(formula_names.get(&item.field)?, work)?;
-            write!(calculated_items, r#"<calculatedItem field="{field}" formula="{}"><pivotArea cacheIndex="1" dataOnly="0" outline="0"><references count="1"><reference field="{field}" count="1"><x v="{target}"/></reference></references></pivotArea></calculatedItem>"#, escaped(&formula)).ok()?;
+            write!(calculated_items, r#"<calculatedItem field="{field}" formula="{}"><pivotArea cacheIndex="1" dataOnly="0" outline="0"><references count="{}"><reference field="{field}" count="1"><x v="{target}"/></reference>"#, escaped(&formula), item.scope.len() + 1).ok()?;
+            for (scope, (field, values)) in item.scope.iter().enumerate() {
+                let field = (*field)?;
+                if !pivot.rows.contains(&field) && !pivot.columns.contains(&field) { return None; }
+                let field = *field_indexes.get(&field)?;
+                *work = work.checked_sub(values.len().checked_mul(128)?.checked_add(128)?)?;
+                write!(calculated_items, r#"<reference field="{field}" count="{}">"#, values.len()).ok()?;
+                for value in 0..values.len() {
+                    write!(calculated_items, r#"<x v="{}"/>"#, calculated_scope_indexes.get(&(index, scope, value))?).ok()?;
+                }
+                calculated_items.push_str("</reference>");
+            }
+            calculated_items.push_str("</references></pivotArea></calculatedItem>");
         }
         calculated_items.push_str("</calculatedItems>");
     }

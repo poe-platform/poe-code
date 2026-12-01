@@ -352,31 +352,52 @@ fn calculated_items(
             || attr(area, "type").is_some_and(|t| t != "normal")
             || !elements(&area.children, "extLst").is_empty() { return None; }
         let references = elements(&area.children, "reference");
-        let [reference] = references.as_slice() else { return None; };
-        if !flag(reference, "selected", true).ok()? { return None; }
-        for attribute in ["byPosition", "relative", "defaultSubtotal", "sumSubtotal", "countASubtotal",
-            "avgSubtotal", "maxSubtotal", "minSubtotal", "productSubtotal", "countSubtotal",
-            "stdDevSubtotal", "stdDevPSubtotal", "varSubtotal", "varPSubtotal"] {
-            if flag(reference, attribute, false).ok()? { return None; }
+        // Formulon ReadCalculatedItem: explicit field wins, otherwise the first
+        // area reference identifies the calculated category's field.
+        let field = if attr(item, "field").is_some() { index(item, "field").ok()? }
+            else { index(references.first()?, "field").ok()? };
+        let mut own = None;
+        let mut scope = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for reference in references {
+            *work = work.checked_sub(256)?;
+            if !flag(reference, "selected", true).ok()? { return None; }
+            for attribute in ["byPosition", "relative", "defaultSubtotal", "sumSubtotal", "countASubtotal",
+                "avgSubtotal", "maxSubtotal", "minSubtotal", "productSubtotal", "countSubtotal",
+                "stdDevSubtotal", "stdDevPSubtotal", "varSubtotal", "varPSubtotal"] {
+                if flag(reference, attribute, false).ok()? { return None; }
+            }
+            let selected_field = index(reference, "field").ok()?;
+            if !seen.insert(selected_field) { return None; }
+            let indexes = elements(&reference.children, "x");
+            if attr(reference, "count").is_some() && index(reference, "count").ok()? != indexes.len() { return None; }
+            let lists = elements(&cache_fields.get(selected_field)?.children, "sharedItems");
+            let [shared] = lists.as_slice() else { return None; };
+            *work = work.checked_sub(shared.children.len().checked_mul(8)?)?;
+            let shared: Vec<_> = shared.children.iter().filter_map(|n| if let xml::Node::Element(e) = n { Some(e) } else { None }).collect();
+            let mut values = Vec::new();
+            for target in indexes {
+                *work = work.checked_sub(128)?;
+                let mut target = index(target, "v").ok()?;
+                if !flag(area, "cacheIndex", false).ok()? {
+                    let items = elements(&pivot_fields.get(selected_field)?.children, "item");
+                    let target_item = items.get(target)?;
+                    if attr(target_item, "t").is_some_and(|t| t != "data") { return None; }
+                    target = index(target_item, "x").ok()?;
+                }
+                let value = shared.get(target)?;
+                *work = work.checked_sub(attr(value, "v").map_or(0, str::len).checked_mul(4)?)?;
+                values.push(shared_value(value, date1904).ok()?);
+            }
+            if selected_field == field {
+                if values.len() != 1 { return None; }
+                own = values.pop();
+            } else { scope.push((Some(selected_field), values)); }
         }
-        let field = index(reference, "field").ok()?;
-        if attr(item, "field").is_some() && index(item, "field").ok()? != field { return None; }
-        let indexes = elements(&reference.children, "x");
-        let [target] = indexes.as_slice() else { return None; };
-        let mut target = index(target, "v").ok()?;
-        if !flag(area, "cacheIndex", false).ok()? {
-            let items = elements(&pivot_fields.get(field)?.children, "item");
-            let target_item = items.get(target)?;
-            if attr(target_item, "t").is_some_and(|t| t != "data") { return None; }
-            target = index(target_item, "x").ok()?;
-        }
-        let cache_field = cache_fields.get(field)?;
-        let lists = elements(&cache_field.children, "sharedItems");
-        let [shared] = lists.as_slice() else { return None; };
-        let value = shared.children.iter().filter_map(|n| if let xml::Node::Element(e) = n { Some(e) } else { None }).nth(target)?;
-        let value = shared_value(value, date1904).ok()?;
-        let name = super::super::xlsx_string::decode(attr(cache_field, "name")?);
-        result.push(super::super::PivotCalculatedItem::new(field, value, attr(item, "formula")?, &name, work).ok()?);
+        let name = super::super::xlsx_string::decode(attr(cache_fields.get(field)?, "name")?);
+        let mut formula = super::super::PivotCalculatedItem::new(field, own?, attr(item, "formula")?, &name, work).ok()?;
+        formula.scope = scope;
+        result.push(formula);
     }
     Some(result)
 }
@@ -1245,8 +1266,8 @@ pub(super) fn retain(
             }
             let Some(calculated_items) = calculated_items(&cache, &cache_fields, &pivot_fields,
                 imported.book.date1904, &mut imported.remaining) else {
-                // Keep the saved report for scoped overrides
-                // and other item definitions that cannot yet be recalculated.
+                // Keep the saved report for positional, subtotal and other
+                // item scopes that cannot yet be recalculated.
                 continue;
             };
             let mut pivot = PivotTable {

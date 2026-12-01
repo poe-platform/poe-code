@@ -446,7 +446,10 @@ pub struct PivotTable {
 
 impl PivotTable {
     pub(super) fn remap_fields(&mut self, mut map: impl FnMut(usize)->usize) {
-        for item in &mut self.calculated_items { item.field = map(item.field); }
+        for item in &mut self.calculated_items {
+            item.field = map(item.field);
+            for (field, _) in &mut item.scope { *field = field.map(&mut map); }
+        }
         for formula in &mut self.calculated_fields { formula.field=map(formula.field);for field in formula.bindings.values_mut().flatten() {*field=map(*field);} }
         for field in self.rows.iter_mut().chain(&mut self.columns) { *field=map(*field); }
         for value in &mut self.values {

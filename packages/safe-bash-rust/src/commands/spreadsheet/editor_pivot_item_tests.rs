@@ -4,6 +4,72 @@ use super::{PivotCalculatedItem, PivotFilter, PivotValue, Spreadsheet, Value};
 const LIMIT: usize = 128 * 1024 * 1024;
 
 #[test]
+fn calculated_item_scopes_override_only_the_selected_intersections() {
+    // Formulon CalculatedPlan::entry_applies: all field selections must match;
+    // the final matching formula wins and totals aggregate the resulting cells.
+    let mut book = workbook("sum", true, &[(0,"X","North+South")]);
+    let mut pivot = book.options.pivots["SalesSummary"].clone();
+    let source = br#"{"field":0,"item":{"type":"text","value":"X"},"formula":"North*10","scope":[[1,[{"type":"text","value":"a"}]]]}"#;
+    let json = mcp_protocol_rust::json::parse(source, mcp_protocol_rust::json::Limits::default()).unwrap();
+    pivot.calculated_items.push(PivotCalculatedItem::from_json(&json).unwrap());
+    book.set_pivot("SalesSummary", Some(pivot), LIMIT).unwrap();
+    for reopened in [&book, &Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap(),
+        &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap()] {
+        let at = row(&reopened,"X");
+        number(&reopened,at,1,1200.);
+        number(&reopened,at,3,140.);
+        number(&reopened,at,5,1340.);
+        number(&reopened,row(&reopened,"Grand Total"),5,1970.);
+    }
+}
+
+#[test]
+fn calculated_item_scope_choices_and_precedence_keep_typed_identities() {
+    for (choices, a, b) in [
+        (vec![Value::Text("A".into()),Value::Text("B".into())],1200.,900.),
+        (Vec::new(),1200.,900.),
+        (vec![Value::Text("missing".into())],420.,140.),
+        (vec![Value::Number(1.)],420.,140.),
+    ] {
+        let mut book=workbook("sum",true,&[(0,"X","North+South")]);
+        let mut pivot=book.options.pivots["SalesSummary"].clone();
+        let mut item=PivotCalculatedItem::new(0,Value::Text("X".into()),"North*10","Region",&mut {LIMIT}).unwrap();
+        item.scope=vec![(Some(1),choices)];pivot.calculated_items.push(item);
+        book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+        for reopened in [&book,&Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap(),
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap()] {
+            let at=row(reopened,"X");number(reopened,at,1,a);number(reopened,at,3,b);
+            number(reopened,row(reopened,"Grand Total"),5,630.+a+b);
+        }
+    }
+    let mut book=workbook("sum",true,&[(0,"X","North+South")]);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    for formula in ["North*10","South*10"] {
+        let mut item=PivotCalculatedItem::new(0,Value::Text("X".into()),formula,"Region",&mut {LIMIT}).unwrap();
+        item.scope=vec![(Some(1),vec![Value::Text("A".into())])];pivot.calculated_items.push(item);
+    }
+    book.set_pivot("SalesSummary",Some(pivot.clone()),LIMIT).unwrap();
+    number(&book,row(&book,"X"),1,3000.);
+    pivot.calculated_items.swap(1,2);
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    number(&book,row(&book,"X"),1,1200.);
+}
+
+#[test]
+fn calculated_item_missing_scope_fields_do_not_expand_the_formula() {
+    let mut book=workbook("sum",true,&[(0,"X","North+South")]);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    pivot.calculated_items[0].scope=vec![(None,vec![Value::Text("A".into())]),(None,Vec::new())];
+    book.set_pivot("SalesSummary",Some(pivot.clone()),LIMIT).unwrap();
+    assert_eq!(book.display(1,0,0,LIMIT).unwrap(),"#REF!");
+    assert!(book.export_xlsx(LIMIT).is_err());
+    let original=book.to_json();
+    pivot.calculated_items[0].scope=vec![(Some(0),Vec::new())];
+    assert!(book.set_pivot("SalesSummary",Some(pivot),LIMIT).is_err());
+    assert_eq!(book.to_json(),original);
+}
+
+#[test]
 fn calculated_pivot_items_participate_in_value_filters_and_cutoff_ties() {
     // Formulon ACalculatedItemTakesPartInValueFiltersWithItsCellValue.
     for (operator, bound, names, total, qty) in [

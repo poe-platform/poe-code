@@ -300,9 +300,13 @@ impl Values<'_> {
         let paths = [cell.0.map(|id| self.keys[0][id]), cell.1.map(|id| self.keys[1][id])];
         let lengths = [self.pivot.rows.len(), self.pivot.columns.len()];
         if (0..2).all(|axis| paths[axis].is_some_and(|p| p.len() == lengths[axis])) {
-            calc.work = calc.work.checked_sub(self.item_formulas.len().checked_mul(64)?)?;
+            for item in self.item_formulas {
+                calc.work = calc.work.checked_sub(item.scope.len().checked_add(1)?.checked_mul(64)?)?;
+            }
             if let Some(item) = self.item_formulas.iter().rev()
-                .find(|item| paths[item.axis].and_then(|p| p.get(item.position)) == Some(&item.key))
+                .find(|item| paths[item.axis].and_then(|p| p.get(item.position)) == Some(&item.key)
+                    && item.scope.iter().all(|(axis, position, keys)| paths[*axis].and_then(|p| p.get(*position))
+                        .is_some_and(|key| keys.is_empty() || keys.contains(key))))
             {
                 let current = paths[item.axis]?;
                 let mut siblings = Vec::new();

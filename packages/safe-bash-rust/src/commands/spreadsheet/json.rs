@@ -824,7 +824,7 @@ structure!(PivotCaptions {
     subtotals = Vec::new()
 });
 structure!(PivotFieldGroup { field, base, name, parent, group_by, start, end, interval, auto_start, auto_end, labels; items = Vec::new() });
-structure!(PivotCalculatedItem { field, item, formula });
+structure!(PivotCalculatedItem { field, item, formula; scope = Vec::new() });
 structure!(PivotCalculatedField { field, name, formula, bindings });
 structure!(PivotCollapsed { field, items });
 structure!(PivotTable {

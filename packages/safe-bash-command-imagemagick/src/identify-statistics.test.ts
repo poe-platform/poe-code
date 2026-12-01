@@ -6,7 +6,7 @@ import fixtures from "./identify-statistics-fixtures.json" with { type: "json" }
 
 // ImageMagick 7.1.2 Q16-HDRI, identical encoded inputs. Allow rounding and tiny
 // floating-point residuals in otherwise zero skewness.
-it.each(fixtures)("reports native verbose statistics for $name through every route", async ({ png, statistics }) => {
+it.each(fixtures)("reports native verbose statistics for $name through every route", async ({ png, statistics, formatted: expectedMetrics }) => {
     const bytes = Buffer.from(png, "base64"), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", bytes);
     const verify = (stdout: string) => {
@@ -27,12 +27,16 @@ it.each(fixtures)("reports native verbose statistics for $name through every rou
     };
     for (const moments of [[], ["-moments"]]) {
         const args = [...moments, "-verbose", "/input.png"];
-        verify(runIdentifyCliSync(args, new Map([["/input.png", bytes]])).stdout);
+        const files = new Map([["/input.png", bytes]]);
+        verify(runIdentifyCliSync(args, files).stdout);
+        const metrics = ["-format", "%[min]|%[max]|%[mean]|%[median]", "/input.png"];
+        if (expectedMetrics) expect(runIdentifyCliSync(metrics, files).stdout).toBe(expectedMetrics);
         for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
             const result = await runIdentifyCli(args, input);
             expect(result.exitCode, result.stderr).toBe(0);
             expect(result.stderr).toBe("");
             verify(result.stdout);
+            if (expectedMetrics) expect((await runIdentifyCli(metrics, input)).stdout).toBe(expectedMetrics);
             const formatted = await runIdentifyCli(["-format", "%[entropy]", "/input.png"], input);
             expect(formatted).toMatchObject({ exitCode: 0, stderr: "" });
             expect(statistics.trimEnd().split("\n").at(-1)?.trim()).toBe(`entropy: ${formatted.stdout}`);

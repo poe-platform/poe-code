@@ -6,12 +6,14 @@ import { formatSignificantMetric } from "./compare-kernel.js";
 type Pixels = { data: Uint8Array; data16?: Uint16Array | undefined; hueSamples?: Float64Array | undefined; evaluateSamples?: Float64Array | undefined };
 type Read = { position: number; length: number };
 
-export function* identifyStatisticsSteps(image: Pick<RgbaImage, "width" | "height" | "space" | "hasAlpha" | "depth" | "bitsPerSample" | "properties">, precision = 6): Generator<Read | undefined, string, Pixels | undefined> {
+export function* identifyStatisticsSteps(image: Pick<RgbaImage, "width" | "height" | "space" | "hasAlpha" | "depth" | "bitsPerSample" | "properties" | "evaluateSamples"> & Pick<StoredRgbaImage, "storedEvaluateSamples">, precision = 6): Generator<Read | undefined, string, Pixels | undefined> {
     const gray = image.space === "b-w" || image.space === "grey16";
     const names = image.space === "cmyk" ? ["Cyan", "Magenta", "Yellow", "Black"] : gray ? ["Gray"] : ["Red", "Green", "Blue"];
     const channels = image.space === "cmyk" ? [0, 1, 2, 8] : gray ? [0] : [0, 1, 2];
     if (image.hasAlpha) { names.push("Alpha"); channels.push(3); }
-    const floating = image.properties?.["quantum:format"] === "floating-point" || image.depth === "float" || image.depth === "double";
+    // TIFF keeps its floating samples in a working plane; inherited PNG text alone is not a sample type.
+    const floating = image.depth === "float" || image.depth === "double" || image.properties?.["quantum:format"] === "floating-point"
+        && (image.evaluateSamples !== undefined || image.storedEvaluateSamples !== undefined);
     const range = image.depth === "ushort" || floating ? 65535 : 255;
     const displayRange = floating ? 65535 : 2 ** (image.bitsPerSample ?? (image.depth === "ushort" ? 16 : image.depth === "bit" ? 1 : 8)) - 1;
     const histograms = channels.map(() => new Float64Array(range + 1));

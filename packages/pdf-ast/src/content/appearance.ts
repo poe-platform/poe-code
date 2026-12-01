@@ -739,7 +739,8 @@ function* markupAppearance(annot: PdfCosDict, subtype: string, onAllocation?: (b
     state(values.length === 1 ? stroke ? "G" : "g" : values.length === 3 ? stroke ? "RG" : "rg" : stroke ? "K" : "k", values);
     return true;
   }
-  const opacity = yield* resolveNode(dictGet(annot, "CA"));
+  // CA is markup opacity; Link fallback borders are always opaque.
+  const opacity = subtype === "Link" ? undefined : yield* resolveNode(dictGet(annot, "CA"));
   if (opacity && opacity.kind !== "null" && (opacity.kind !== "number" || !Number.isFinite(opacity.value))) throw new PdfError("E_PARSE", "Invalid PDF markup opacity");
   const alpha = opacity?.kind === "number" ? Math.max(0,Math.min(1,opacity.value)) : 1;
   onAllocation?.(512);

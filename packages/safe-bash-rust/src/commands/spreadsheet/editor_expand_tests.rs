@@ -279,7 +279,7 @@ fn expand_imports_plain_excel_formulas_without_private_metadata() {
     let input=crate::commands::structured::write_zip_stored(&[
         ("xl/workbook.xml",br#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"#),
         ("xl/_rels/workbook.xml.rels",br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#),
-        ("_rels/.rels",include_bytes!("xlsx/root.rels")),
+        ("_rels/.rels",include_bytes!("fixtures/workbook-root.rels")),
         ("[Content_Types].xml",br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"#),
         ("xl/worksheets/sheet1.xml",br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><f>_xlfn.EXPAND({1,2},3,3)</f></c><c r="E1"><f>_xlfn.EXPAND(G1:G2,4,,&quot;007&quot;)</f></c><c r="G1"><v>7</v></c></row><row r="2"><c r="G2"><v>8</v></c></row></sheetData></worksheet>"#),
     ]);

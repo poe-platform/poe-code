@@ -197,7 +197,7 @@ fn formula_text_and_formula_bar_read_fixed_array_member_sources() {
     let input=office_package_rust::write_zip_stored(&[
         ("xl/workbook.xml",br#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"#.as_slice()),
         ("xl/_rels/workbook.xml.rels",br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#),
-        ("_rels/.rels",include_bytes!("xlsx/root.rels")),
+        ("_rels/.rels",include_bytes!("fixtures/workbook-root.rels")),
         ("[Content_Types].xml",br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"#),
         ("xl/worksheets/sheet1.xml",br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><f t="array" ref="A1:A2">ROW(A1:A2)</f><v>1</v></c><c r="C1"><f>_xlfn.FORMULATEXT(A2)</f></c></row><row r="2"><c r="A2"><v>2</v></c><c r="C2"><f>_xlfn.ISFORMULA(A2)</f></c></row></sheetData></worksheet>"#),
     ]);

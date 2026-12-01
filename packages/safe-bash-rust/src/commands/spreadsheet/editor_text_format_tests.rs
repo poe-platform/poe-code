@@ -266,7 +266,7 @@ fn text_imports_plain_excel_formulas_and_preserves_result_types() {
     let input=crate::commands::structured::write_zip_stored(&[
         ("xl/workbook.xml",br#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"#),
         ("xl/_rels/workbook.xml.rels",br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#),
-        ("_rels/.rels",include_bytes!("xlsx/root.rels")),
+        ("_rels/.rels",include_bytes!("fixtures/workbook-root.rels")),
         ("[Content_Types].xml",br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"#),
         ("xl/worksheets/sheet1.xml",br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>12.5</v></c><c r="B1"><f>TEXT(A1,&quot;0000.00&quot;)</f></c><c r="C1"><f>ISTEXT(B1)</f></c></row><row r="2"><c r="A2" t="b"><v>1</v></c><c r="B2"><f>TEXT(A2,&quot;0&quot;)</f></c><c r="C2"><f>TYPE(B2)</f></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>FALSE</t></is></c><c r="B3"><f>TEXT(A3,&quot;0&quot;)</f></c><c r="C3"><f>ISTEXT(B3)</f></c></row></sheetData></worksheet>"#),
     ]);

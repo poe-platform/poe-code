@@ -747,7 +747,7 @@ fn external_excel_securities_recalculate_and_ignore_stale_caches() {
     let input=crate::commands::structured::write_zip_stored(&[
         ("xl/workbook.xml",br#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"#),
         ("xl/_rels/workbook.xml.rels",br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#),
-        ("_rels/.rels",include_bytes!("xlsx/root.rels")),
+        ("_rels/.rels",include_bytes!("fixtures/workbook-root.rels")),
         ("[Content_Types].xml",br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"#),
         ("xl/worksheets/sheet1.xml",br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>0.05</v></c><c r="B1"><f>ACCRINTM(400,580,A1,1000,2)</f><v>999</v></c><c r="C1"><f>TBILLPRICE(400,580,A1)</f><v>999</v></c><c r="D1"><f>DISC(400,580,C1,100,2)</f><v>999</v></c><c r="E1"><f>RECEIVED(400,580,C1,A1,2)</f><v>999</v></c></row></sheetData></worksheet>"#),
     ]);

@@ -18,6 +18,8 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
   const fonts = new Map<string, { metrics: Font; supported: ReadonlySet<number> }>();
   let fontBytes = 0;
   const rows = new Map((sheet.rows ?? []).map(row => { tick(); return [row.index, row] as const; }));
+  const measuredHeights = new Map<number, number>();
+  const rotatedOptimalRows = new Set<number>();
   const merges = createPrintMerges(sheet.merges ?? [], tick);
   const columns = axisPaginator({ start: 0, end: 16383, usablePoints: 1,
     defaultSizePoints: typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48,
@@ -38,12 +40,12 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
       const canonical = odfObject(cell.style?.gnumeric);
       const style = cellPrintStyle(canonical ? { gnumeric: { ...canonical,
         attributes: (Array.isArray(canonical.attributes) ? canonical.attributes : []).filter(attribute => odfObject(attribute)?.name !== "Format") } } : undefined, tick);
-      if (style.rotation || style.alignment === "fill") continue;
+      if (style.alignment === "fill") continue;
       const wrap = style.wrap || style.alignment === "justify" ||
         style.verticalAlignment === "justify" || style.verticalAlignment === "distributed";
       const value = context.formatting ? await context.formatting.format(cell.value, cell.format ?? "General", context) : cell.value.value;
       const explicitLines = splitPrintLines(value, tick);
-      if (!optimal && !wrap && explicitLines.length < 2) continue;
+      if (!optimal && (style.rotation || !wrap && explicitLines.length < 2)) continue;
       const width = columns.distance(cell.column, cell.column);
       if (!width) continue;
       const key = JSON.stringify([style.family, style.bold, style.italic]);
@@ -75,12 +77,25 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
         for (const digit of "0123456789") digits += Math.max(1, measure(digit) / displayScale);
         indent = Math.min(65535, Math.round(style.indent * Math.floor((digits * 1024 + 5) / 10) / 1024)) * displayScale;
       }
-      let lines = 0;
-      for (const line of explicitLines) lines += wrap ? wrapPrintLine(line.text, Math.max(0, width - 5 - indent), measure, tick, true).length : 1;
+      let lines = 0, widest = 0;
+      for (const line of explicitLines) {
+        const wrapped = wrap && !style.rotation ? wrapPrintLine(line.text, Math.max(0, width - 5 - indent), measure, tick, true) : [line];
+        lines += wrapped.length;
+        if (style.rotation) for (const part of wrapped) { tick(); widest = Math.max(widest, measure(part.text)); }
+      }
       // Match the painter's ascent/descent and reserve its one-point grid margin.
-      const height = Math.ceil((metrics.ascent - metrics.descent) / metrics.unitsPerEm * style.size * displayScale * lines + 1);
+      const lineHeight = (metrics.ascent - metrics.descent) / metrics.unitsPerEm * style.size * displayScale;
+      const angle = (style.rotation ?? 0) * Math.PI / 180;
+      const height = Math.ceil((style.rotation ? widest * Math.abs(Math.sin(angle)) + lineHeight * Math.abs(Math.cos(angle)) : lineHeight * lines) + 1);
+      measuredHeights.set(cell.row, Math.max(measuredHeights.get(cell.row) ?? 0, height));
+      if (optimal && style.rotation) rotatedOptimalRows.add(cell.row);
       const current = row?.sizePoints ?? (typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75);
       if (height > current) rows.set(cell.row, { ...row, index: cell.row, sizePoints: height });
+    }
+    // Saved optimal heights are stale; use the tallest measured cell in rotated rows.
+    for (const index of rotatedOptimalRows) {
+      tick();
+      rows.set(index, { ...rows.get(index), index, sizePoints: measuredHeights.get(index)! });
     }
     return { ...sheet, rows: [...rows.values()].sort((a, b) => { tick(); return a.index - b.index; }) };
   } finally {

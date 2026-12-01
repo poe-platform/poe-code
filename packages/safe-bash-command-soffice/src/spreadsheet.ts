@@ -102,17 +102,17 @@ export const standardCsvFormatting: FormattingCapability = {
   }
 };
 
-/** Calc's XLSX calendar interpretation applies only while rendering numeric cells. */
+/** Apply Calc calendar and clock formatting without changing stored numeric cells. */
 export const xlsxFormatting: FormattingCapability = {
   async format(value, pattern, context, options) {
     let work = 0;
-    const display = value.kind === "number" && !value.format ? calcDateDisplay(value.value, pattern, {
+    const display = value.kind === "number" ? calcDateDisplay(value.value, pattern, {
       book: { dateSystem: options?.dateSystem ?? "1900" }, context, tick() {
         context.signal.throwIfAborted();
         if (++work > (context.limits.workbookWork ?? context.limits.inputBytes))
           throw new SsconvertError("resource-limit", "soffice date formatting work limit exceeded");
       }
-    }) : undefined;
+    }, value.format) : undefined;
     return createFormattingCapability("decimal").format(display ? { ...value, kind: "number", value: display.value } : value,
       display?.pattern ?? pattern, context, display ? { ...options, dateSystem: "1904" } : options);
   }
@@ -193,7 +193,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
       })
     }],
     codecs: target === "pdf" ? [calcPdf] : [],
-    ...(target === "pdf" ? { formatting: "filename" in input && input.filename?.toLowerCase().endsWith(".xlsx") ? xlsxFormatting : createFormattingCapability("decimal"), fonts: (await import("./calc-fonts.js")).calcFonts
+    ...(target === "pdf" ? { formatting: "filename" in input && [".xlsx", ".ods"].some(extension => input.filename?.toLowerCase().endsWith(extension)) ? xlsxFormatting : createFormattingCapability("decimal"), fonts: (await import("./calc-fonts.js")).calcFonts
     } : {}),
     formulas: calcFormulas,
     ...(workingFiles ? { workingFiles } : {}),

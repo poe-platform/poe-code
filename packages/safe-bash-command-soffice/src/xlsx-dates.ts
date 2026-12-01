@@ -58,8 +58,7 @@ export function xlsxDisplayText(raw: string, format: string | number | undefined
       value = Math.sign(value) * (Math.floor(Math.abs(value)) + Math.floor(seconds) / 86400);
     }
   }
-  // Typed ODS dates are already normalized to the engine's epoch.
-  const display = valueFormat ? undefined : calcDateDisplay(value, pattern, host);
+  const display = calcDateDisplay(value, pattern, host, valueFormat);
   const result = formatText({ kind: "number", value: display?.value ?? value }, display?.pattern ?? pattern,
     display ? { ...host, book: { dateSystem: "1904" } } : host);
   return result.kind === "string" ? result.value : raw;
@@ -96,7 +95,7 @@ export function xlsxDateSerial(text: string): number | undefined {
 }
 
 /** Adapt numeric Calc calendar/clock displays; Excel storage and arithmetic stay intact. */
-export function calcDateDisplay(value: number, pattern: string, host: FormatHost): { value: number; pattern: string } | undefined {
+export function calcDateDisplay(value: number, pattern: string, host: FormatHost, valueFormat?: string): { value: number; pattern: string } | undefined {
   if (!Number.isFinite(value) || pattern.toLowerCase() === "general") return undefined;
   const section = selectFormatSection(parseFormatSections(pattern, host), value).section;
   const tokens = scanFormat(section.pattern, host).filter(token => !token.literal).map(token => token.text.toLowerCase());
@@ -106,7 +105,10 @@ export function calcDateDisplay(value: number, pattern: string, host: FormatHost
   // Calc's calendar uses milliseconds since 1970, independently of its clock.
   // Consequently a value within half a millisecond of midnight can display
   // tomorrow's date while still showing 23:59:59 (Calendar_gregorian).
-  const unixDays = value - (host.book.dateSystem === "1904" ? 24107 : 25569);
+  // Typed ODS dates already use the engine calendar, whose early 1900
+  // serials omit the phantom leap day. Preserve that date while applying
+  // the same Calc clock precision as untyped spreadsheet numbers.
+  const unixDays = value - (host.book.dateSystem === "1904" ? 24107 : valueFormat && value < 60 ? 25568 : 25569);
   const day = Math.floor(Math.round(unixDays * 86400000) / 86400000);
   // tools::Time::GetClock removes binary noise before truncating seconds. Its
   // precision depends on the calendar's epoch-adjusted serial, not the input.

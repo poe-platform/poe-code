@@ -1,3 +1,4 @@
+import { streamBidiText } from "./bidi-text-stream.js";
 import { glyphText, sameReplacement } from "./stored-text-glyphs.js";
 import type { PdfPlacedGlyph } from "../ast.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
@@ -24,7 +25,9 @@ function paragraph(line: Line): boolean {
 }
 /** Preserve raw-mode formatting while staging one line at a time on caller
  * storage. Final line geometry decides hyphen rejoining, so no line text
- * is retained in memory while its geometry is still being accumulated. */
+ * is retained in memory while its geometry is still being accumulated. Bidi
+ * formatting consumes explicit word boundaries before line staging, preserving
+ * spaces inside ActualText and content order between independently painted words. */
 export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph> | Iterable<PdfPlacedGlyph>,
   storage: PdfIndexStorage, options: PdfRawTextOptions = {}): AsyncGenerator<Uint8Array, void, void> {
   const chunkBytes = options.chunkBytes ?? 4096, maximum = options.maxWorkingBytes ?? Infinity;
@@ -76,14 +79,13 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
     } catch (error) { failed = true; throw error; }
     finally { try { await upstream.return?.(); } catch (error) { if (!failed) await Promise.reject(error); } }
   })();
-  const encoder = new TextEncoder(), buffer = new Uint8Array(chunkBytes);
-  function* encode(text: string, offset = 0, limit = text.length): Generator<Uint8Array, void, void> {
+  const encoder = new TextEncoder();
+  function* tokens(text: string, offset = 0, limit = text.length, separator = false): Generator<{ text: string; separator: boolean }, void, void> {
     while (offset < limit) {
       let end = Math.min(limit, offset + Math.floor(chunkBytes / 3));
       if (end < limit && text.charCodeAt(end - 1) >= 0xd800 && text.charCodeAt(end - 1) <= 0xdbff
         && text.charCodeAt(end) >= 0xdc00 && text.charCodeAt(end) <= 0xdfff) end--;
-      const { read, written } = encoder.encodeInto(text.slice(offset, end), buffer);
-      offset += read; yield buffer.subarray(0, written);
+      yield { text: text.slice(offset, end), separator }; offset = end;
     }
   }
   function* emit(chunk: Uint8Array): Generator<Uint8Array, void, void> {
@@ -99,9 +101,9 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
       const line: Line = { baseline: reference.baselineY, left: Infinity, fontSize: 12, prefix: "", first: -1 };
       let originalWords = 0;
       let previousGlyph = reference;
-      async function* chunks(): AsyncGenerator<Uint8Array, void, void> {
+      async function* chunks() {
         let wordPrevious: PdfPlacedGlyph | undefined, hasWords = false, prefixStarted = false, highSurrogate = "";
-        function* text(value: string) {
+        function* text(value: string, separator = false) {
           if (line.first < 0 && value.length) line.first = value.charCodeAt(0);
           if (line.prefix.length < 2) {
             const part = prefixStarted ? value : value.trimStart();
@@ -110,14 +112,14 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
           let start = 0, end = value.length;
           if (highSurrogate && value.length) {
             const first = value.charCodeAt(0);
-            if (first >= 0xdc00 && first <= 0xdfff) { yield* encode(highSurrogate + value[0]!); start = 1; }
-            else yield* encode(highSurrogate);
+            if (first >= 0xdc00 && first <= 0xdfff) { yield* tokens(highSurrogate + value[0]!); start = 1; }
+            else yield* tokens(highSurrogate);
             highSurrogate = "";
           }
           if (end > start && value.charCodeAt(end - 1) >= 0xd800 && value.charCodeAt(end - 1) <= 0xdbff) {
             highSurrogate = value[end - 1]!; end--;
           }
-          yield* encode(value, start, end);
+          yield* tokens(value, start, end, separator);
         }
         while (pending) {
           options.signal?.throwIfAborted(); const glyph = pending; pending = undefined;
@@ -128,7 +130,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
             }
             if (!wordPrevious) {
               originalWords++;
-              if (hasWords) yield* text(" ");
+              if (hasWords) yield* text(" ", true);
               else { line.fontSize = glyph.fontSize; hasWords = true; }
             }
             line.left = Math.min(line.left, glyph.bbox[0]);
@@ -140,7 +142,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
           pending = next.value;
           if (!sameTextLine(textDirection(pending).diagonal ? previousGlyph : reference, pending, true)) break;
         }
-        if (highSurrogate) yield* encode(highSurrogate);
+        if (highSurrogate) yield* tokens(highSurrogate);
       }
       async function* croppedChunks(): AsyncGenerator<Uint8Array, void, void> {
         let selectedWords = 0, prefixStarted = false;
@@ -173,13 +175,13 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
                 let value = high + part; high = "";
                 const last = value.charCodeAt(value.length - 1);
                 if (last >= 0xd800 && last <= 0xdbff) { high = value.at(-1)!; value = value.slice(0, -1); }
-                yield* encode(value);
+                yield* tokens(value);
               }
               previous = glyph; previousGlyph = glyph; await advance();
             }
-            if (high) yield* encode(high);
+            if (high) yield* tokens(high);
           }
-          const source = await PdfFileSource.fromStream(shared.fs, shared.directory, word(), {
+          const source = await PdfFileSource.fromStream(shared.fs, shared.directory, streamBidiText(word(), shared, true, true, options), {
             chunkBytes, cacheBytes: chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
             ...(options.signal ? { signal: options.signal } : {}),
           });
@@ -194,7 +196,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
           finally { await source.close().catch(error => { if (!wordFailed) throw error; }); }
         }
       }
-      const source = await PdfFileSource.fromStream(shared.fs, shared.directory, options.crop ? croppedChunks() : chunks(), {
+      const source = await PdfFileSource.fromStream(shared.fs, shared.directory, options.crop ? croppedChunks() : streamBidiText(chunks(), shared, true, true, options), {
         chunkBytes, cacheBytes: chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
         ...(options.signal ? { signal: options.signal } : {}),
       });

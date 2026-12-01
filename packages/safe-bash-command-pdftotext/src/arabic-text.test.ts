@@ -56,3 +56,30 @@ for (const flags of [[], ["-layout"], ["-raw"]]) for (const { name, input, logic
     assert.deepEqual(await fs.readdir("/scratch"), []);
   });
 }
+
+for (const replacement of ["السلام عليكم", "السلام_عليكم", "السلام", "FIRST SECOND THIRD", "نحن الآن في شهر رمضان 1447 هجري"]) {
+  const doc = PdfDocument.create(), page = doc.addPage();
+  page.drawText("", { x: 30, y: 700, font: "Courier" });
+  const hex = "feff" + Array.from(replacement).map(ch => ch.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+  page.setRawContentStream(`BT /F1 12 Tf 30 700 Td (Guten Tag ) Tj /Span << /ActualText <${hex}> >> BDC (replacement) Tj EMC ( Good afternoon) Tj ET`);
+  const input = doc.save();
+  for (const flags of [[], ["-layout"], ["-raw"]]) test(`preserves ActualText word boundaries and adjacent Latin spaces: ${flags} ${replacement}`, async () => {
+    const args = [...flags, "/arabic.pdf", "-"];
+    const fs = createMemoryFileSystem(); await fs.writeFile("/arabic.pdf", input);
+    const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], argumentValues = createCommandArguments(args);
+    const result = await createPdftotextCommand().execute({
+      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      stdin: (async function* () {})(), signal: new AbortController().signal,
+      stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
+    });
+    assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
+    const buffered = await runPdftotextCli(args, new Map([["/arabic.pdf", input]]));
+    assert.equal(buffered.exitCode, 0, buffered.stderr);
+    assert.equal(Buffer.concat(stdout).toString(), buffered.output);
+    assert.ok(buffered.output.includes("Good afternoon"));
+    if (flags.includes("-raw") && replacement === "السلام عليكم") {
+      assert.equal(buffered.output, "Guten Tag \u202bمكيلع مالسلا\u202c Good afternoon\f");
+    }
+    assert.deepEqual(await fs.readdir("/scratch"), []);
+  });
+}

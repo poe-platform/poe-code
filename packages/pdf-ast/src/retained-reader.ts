@@ -479,7 +479,7 @@ export class PdfRetainedPage {
       }
     }
     let failed = false;
-    try { yield* streamBidiText(streamRawTextChunks(glyphs(), shared, options), shared, true, true, options); }
+    try { yield* streamRawTextChunks(glyphs(), shared, options); }
     catch (error) { failed = true; throw error; }
     finally { await owned?.close().catch(error => { if (!failed) throw error; }); }
   }

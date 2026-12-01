@@ -8,6 +8,9 @@ function glyph(unicode: string, x: number, y: number, extra: Partial<PdfPlacedGl
 }
 const scenarios: PdfPlacedGlyph[][] = [
   [glyph("\ud83d", 0, 80), glyph("\ude00", 5, 80)],
+  [glyph("x", 0, 80, { actualText: "نحن الآن في شهر رمضان 1447 هجري", mcid: 1 })],
+  [glyph("Guten Tag ", 0, 80), glyph("x", 5, 80, { actualText: "السلام عليكم", mcid: 2 }), glyph(" Good afternoon", 10, 80)],
+  [glyph("اب", 50, 80), glyph(" ", 55, 80), glyph("جد", 0, 80), glyph(" ", 5, 80), glyph("123 Latin", 80, 80)],
   [], [glyph("hello", 0, 80), glyph("world", 30, 80)],
   [glyph("para-", 0, 80), glyph("graph", 0, 65), glyph("other", 0, 20)],
   [glyph("heading", 0, 100, { fontSize: 18 }), glyph("body", 0, 80), glyph("•", 0, 60), glyph("bullet", 20, 60)],
@@ -171,7 +174,7 @@ it.each(["cancel", "return", "limit"])("cleans both cropped word and line stagin
 
 it.each([{ crop: undefined }, { crop: [0, 0, 200, 200] as const }])("streams stored replacements with buffered formatting parity (crop=$crop)", async ({ crop }) => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const values = ["", " ", "\t", "  • item", "😀".repeat(4096), "para-", "graph"];
+  const values = ["", " ", "\t", "  • item", "😀".repeat(4096), "para-", "graph", "السلام عليكم", "اب 123 Latin جد", "السلام عليكم ".repeat(1200)];
   const plain = values.flatMap((actualText, i) => [glyph("x", 0, 180 - i * 20, { actualText, mcid: i }), glyph("y", 5, 180 - i * 20, { actualText, mcid: i })]);
   const stored = plain.map(g => {
     const bytes = new TextEncoder().encode("\ufeff" + g.actualText);
@@ -185,7 +188,10 @@ it.each([{ crop: undefined }, { crop: [0, 0, 200, 200] as const }])("streams sto
     for await (const bytes of streamRawTextChunks(input, { fs, directory: "/scratch" }, { chunkBytes: 32, ...(crop ? { crop } : {}) })) text += decoder.decode(bytes, { stream: true });
     return text + decoder.decode();
   }
-  expect(await collect(stored)).toBe(await collect(plain)); expect(await fs.readdir("/scratch")).toEqual([]);
+  const result = await collect(stored);
+  expect(result).toBe(await collect(plain));
+  if (!crop) expect(result).toBe(expected(plain, {}));
+  expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
 

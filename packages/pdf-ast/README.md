@@ -259,7 +259,8 @@ storage, including when trimming long whitespace suffixes.
 Plain-text extraction restores logical Unicode order for Arabic and other RTL
 runs, with directional embedding controls. Latin text and numbers keep their
 character order. Logical extraction visits separated blocks and columns in the
-page's primary text direction; raw mode keeps content-stream word order.
+page's primary text direction; raw mode keeps content-stream word order and
+formats multiword ActualText replacements as intact bidi runs.
 
 `page.streamLogicalText(storage, options)` streams UTF-8 in logical reading order,
 with optional `crop`, `rejoinHyphens` and `chunkBytes`. It owns and closes its

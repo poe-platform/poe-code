@@ -1,4 +1,5 @@
 import type { XlsxHtmlColumns } from "./xlsx-html-columns.js";
+import { xlsxHtmlDigitWidth } from "./xlsx-html-columns.js";
 import { xlsxHtmlMerge } from "./xlsx-html-merges.js";
 import { xlsxHtmlFont, xlsxHtmlFill } from "./xlsx-html-font.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
@@ -88,12 +89,24 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   const fills = new IntegerTable(storage), parentFills = new IntegerTable(storage);
   const visibleFills = new IntegerTable(storage), visibleBorders = new IntegerTable(storage);
   const parentBorders = new IntegerTable(storage), visibleStyles = new IntegerTable(storage);
+  let digitWidth = 7;
   if (htmlFonts && stylesXml) await parse(stylesXml, async xml => {
     const attr = async (node: RetainedXmlNode, wanted: string) => {
       for await (const attribute of xml.attributes(node)) if (await shortText(xml.raw(attribute.localName)) === wanted)
         return shortText(xml.text(attribute));
       return undefined;
     };
+    let normalXf = 0, normalFont = 0;
+    for await (const node of xml.elements(xml.root)) if (await elementName(xml, node) === "cellStyle" && await attr(node, "builtinId") === "0") {
+      normalXf = Number(await attr(node, "xfId") ?? 0); break;
+    }
+    for await (const node of xml.elements(xml.root)) if (await elementName(xml, node) === "cellStyleXfs") {
+      let index = 0;
+      for await (const xf of xml.children(node)) if (await elementName(xml, xf) === "xf") {
+        if (index++ === normalXf) { normalFont = Number(await attr(xf, "fontId") ?? 0); break; }
+      }
+      break;
+    }
     const palette: (string | undefined)[] = [];
     for await (const node of xml.elements(xml.root)) if (await elementName(xml, node) === "indexedColors") {
       for await (const color of xml.children(node)) if (await elementName(xml, color) === "rgbColor") {
@@ -109,7 +122,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
         for await (const child of xml.children(node)) {
           if (await elementName(xml, child) !== (section === "fonts" ? "font" : section === "fills" ? "fill" : section === "borders" ? "border" : "xf")) continue;
           if (section === "fonts") {
-            let bold: string | undefined, rgb: string | undefined, italic: string | undefined, underline: string | undefined, strike: string | undefined, size: string | undefined;
+            let bold: string | undefined, rgb: string | undefined, italic: string | undefined, underline: string | undefined, strike: string | undefined, size: string | undefined, family: string | undefined;
             for await (const property of xml.children(child)) {
               const name = await elementName(xml, property);
               if (name === "b") bold = await attr(property, "val") ?? "1";
@@ -117,9 +130,11 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
               if (name === "u") underline = await attr(property, "val") ?? "single";
               if (name === "strike") strike = await attr(property, "val") ?? "1";
               if (name === "sz") size = await attr(property, "val");
+              if (name === "name") family = await attr(property, "val");
               if (name === "color") rgb = await attr(property, "rgb");
             }
             const font = xlsxHtmlFont(bold, rgb, italic, underline, strike, size);
+            if (Number(index) === normalFont) digitWidth = xlsxHtmlDigitWidth(family, size, bold, italic);
             await fonts.set(index, BigInt.asUintN(64, font));
             if (font >> 64n) await fontSizes.set(index, font >> 64n);
             index++;
@@ -262,7 +277,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
     if (hiddenRows) htmlHiddenRows!.push(hiddenRows);
     const rowHeights = htmlRowHeights ? new Map<number, number>() : undefined;
     if (rowHeights) htmlRowHeights!.push(rowHeights);
-    const columns: XlsxHtmlColumns = { ranges: [] };
+    const columns: XlsxHtmlColumns = { ranges: [], digitWidth };
     htmlColumns?.push(columns);
     const merges: Range[] = [];
     htmlMerges?.push(merges);

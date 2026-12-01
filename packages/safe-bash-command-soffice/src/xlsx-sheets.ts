@@ -1,4 +1,4 @@
-import { xlsxHtmlColumns } from "./xlsx-html-columns.js";
+import { xlsxHtmlColumns, xlsxHtmlDigitWidth } from "./xlsx-html-columns.js";
 import { xlsxHtmlMerge, xlsxHtmlMergeRows } from "./xlsx-html-merges.js";
 import { xlsxHtmlFont, xlsxHtmlCell, xlsxHtmlFill } from "./xlsx-html-font.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
@@ -58,6 +58,14 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
     return xlsxHtmlFill(attribute(pattern, "patternType"), attribute(color, "rgb"), attribute(color, "indexed"), palette);
   }) ?? [];
   const parents = root?.children.find(node => node.localName === "cellStyleXfs")?.children ?? [];
+  const normal = root?.children.find(node => node.localName === "cellStyles")?.children
+    .find(node => attribute(node, "builtinId") === "0");
+  const normalFontId = Number(attribute(parents[Number(attribute(normal, "xfId") ?? 0)], "fontId") ?? 0);
+  const normalFont = root?.children.find(node => node.localName === "fonts")?.children[normalFontId];
+  const normalProperty = (name: string) => {
+    const node = normalFont?.children.find(child => child.localName === name);
+    return node ? attribute(node, "val") ?? "1" : undefined;
+  };
   const visibleFills = root?.children.find(node => node.localName === "fills")?.children.map(fill =>
     fill.children.some(node => node.localName === "gradientFill" ||
       (node.localName === "patternFill" && ![undefined, "none"].includes(attribute(node, "patternType"))))) ?? [];
@@ -125,6 +133,7 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
   for (const row of rows) columnCount = Math.max(columnCount, row.length);
   for (const range of ranges) columnCount = Math.max(columnCount, range.endColumn + 1);
   yield* xlsxHtmlColumns({
+    digitWidth: xlsxHtmlDigitWidth(normalProperty("name"), normalProperty("sz"), normalProperty("b"), normalProperty("i")),
     defaultWidth: Number(attribute(sheet.children.find(node => node.localName === "sheetFormatPr"), "defaultColWidth")),
     ranges: (sheet.children.find(node => node.localName === "cols")?.children ?? []).filter(node => node.localName === "col")
       .map(node => ({ min: Number(attribute(node, "min")), max: Number(attribute(node, "max")), width: Number(attribute(node, "width")) }))

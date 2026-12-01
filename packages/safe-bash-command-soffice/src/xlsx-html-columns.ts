@@ -1,4 +1,28 @@
+import fontkit from "@pdf-lib/fontkit";
+import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
+import { calcFontData } from "./calc-font-data.js";
+import { calcSerifFontData } from "./calc-serif-font-data.js";
+import { calcMonoFontData } from "./calc-mono-font-data.js";
+
+/** Match Calc's widest Normal-style digit, rounded to twips, then converted to pixels. */
+export function xlsxHtmlDigitWidth(family: string | undefined, size: string | undefined, bold?: string, italic?: string): number {
+  const points = Number(size);
+  if (!Number.isFinite(points) || points <= 0 || points > 409) return 7;
+  const enabled = (value: string | undefined) => value !== undefined && !["0", "false", "off"].includes(value);
+  const face = enabled(bold) ? enabled(italic) ? "BoldItalic" : "Bold" : enabled(italic) ? "Italic" : "Regular";
+  const name = (family ?? "Arial").toLowerCase();
+  const data = ["times new roman", "times", "liberation serif", "serif"].includes(name) ? calcSerifFontData[face]
+    : ["courier new", "courier", "liberation mono", "monospace"].includes(name) ? calcMonoFontData[face]
+    : calcFontData[family === "DejaVu Sans" ? "Unicode" : face];
+  const font = fontkit.create(readZipArchiveEntries(Uint8Array.from(atob(data.zip), char => char.charCodeAt(0))).get("font.ttf")!);
+  let width = 0;
+  for (const digit of "0123456789") width = Math.max(width,
+    Math.round(font.glyphForCodePoint(digit.codePointAt(0)!).advanceWidth * points / font.unitsPerEm * 20) / 20);
+  return width * 96 / 72;
+}
+
 export interface XlsxHtmlColumns {
+  digitWidth?: number | undefined;
   defaultWidth?: number | undefined;
   ranges: { min: number; max: number; width: number }[];
 }
@@ -16,10 +40,9 @@ export function* xlsxHtmlColumns(columns: XlsxHtmlColumns, count: number, signal
     // HTML caps a col element's span at 1000.
     for (let remaining = span; remaining > 0; remaining -= 1000) {
       signal.throwIfAborted();
-      yield `<col span="${Math.min(remaining, 1000)}"${validWidth(width) ? ` style="width:${Math.floor(width * 7 + 0.5)}px"` : ""}>\n`;
+      yield `<col span="${Math.min(remaining, 1000)}"${validWidth(width) ? ` style="width:${Math.round(width * (columns.digitWidth ?? 7))}px"` : ""}>\n`;
     }
   }
-  // XLSX widths use character units; seven pixels is the standard maximum digit width.
   for (const range of ranges) {
     signal.throwIfAborted();
     if (range.min > count) break;

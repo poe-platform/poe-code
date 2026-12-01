@@ -675,6 +675,6 @@ export const calcPdf: Codec = {
     }) }));
     const laidOutSheets: Sheet[] = [];
     for (const sheet of paintedSheets) laidOutSheets.push(await calcRowHeights(sheet, context));
-    return writePdf({ ...book, sheets: laidOutSheets }, options, context, { skipEmptyPages: true, dataBars: conditional.dataBars, shrinkToFit: true, alignVerticalOverflow: true, unicodeMinus: false, ignoreTrailingSpaces: true, fractionalGlyphs: true, cellPadding: 2 });
+    return writePdf({ ...book, sheets: laidOutSheets }, options, context, { skipEmptyPages: true, dataBars: conditional.dataBars, shrinkToFit: true, alignVerticalOverflow: true, unicodeMinus: false, ignoreTrailingSpaces: true, fractionalGlyphs: true, cellPadding: 2, threeSpaceIndent: true });
   }
 };

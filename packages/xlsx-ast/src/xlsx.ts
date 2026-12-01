@@ -1452,7 +1452,14 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
                 const cell = next.value;
                 charge(); const value = cell.formula ? cell.cachedResult ?? cell.value : cell.value;
                 const valueFormat = value.kind === "number" ? value.format : undefined;
-                const style = cell.style || cell.format ? styles.register(cell) : valueFormat !== undefined || value.kind === "string" && value.value.includes("\n") ? styles.register(cell, columnDefaultStyle) : columnDefaultStyle;
+                // Missing s inherits row/column formatting; explicit zero overrides it.
+                let style: number | undefined;
+                if (cell.style || cell.format) style = styles.register(cell);
+                else if (valueFormat !== undefined || value.kind === "string" && value.value.includes("\n")) {
+                  const column = rowStyle === undefined ? await columnInfo.get(cell.column) : undefined;
+                  const inherited = rowStyle ?? (styleRecord(column?.style) ? styles.register({ style: column!.style! }) : columnDefaultStyle);
+                  style = styles.register(cell, inherited);
+                }
                 const stringKey = value.kind === "string" ? JSON.stringify([value.value, cell.richText ?? []]) : "";
                 let type: string | undefined, body = "";
                 charge(sheet.formulaGroups?.length ?? 0);
@@ -1493,7 +1500,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
                   type = value.kind === "boolean" ? "b" : value.kind === "error" ? "e" : undefined;
                   body += xml("v", {}, value.kind === "boolean" ? value.value ? "1" : "0" : value.kind === "number" ? gnumericNumber(value.value) : escapeXlsx(standardErrors.has(value.value) ? value.value : "#" + quoteFormulaString(value.value, '"', gnumericGrammar)));
                 }
-                yield xml("c", { r: formatA1(cell.row, cell.column), s: style !== columnDefaultStyle ? style : undefined, t: type,
+                yield xml("c", { r: formatA1(cell.row, cell.column), s: style, t: type,
                   cm: cellMetadata && typeof cell.style?.xlsxCellMetadata === "string" ? cell.style.xlsxCellMetadata : undefined }, body);
                 next = await cursor.next();
               }

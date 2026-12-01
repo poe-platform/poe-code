@@ -6,11 +6,11 @@ import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
-const original = new Uint8Array(readFileSync(new URL("./fixtures/merged-autofill.ods", import.meta.url)));
-for (const [family, points, digitTwips, widths] of [
+for (const manual of [false, true]) for (const [family, points, digitTwips, widths] of [
   ["Calibri", 11, 111, [1.12, 1.7]],
   ["Times New Roman", 12, 120, [2.54, 3.81]]
-] as const) it(`preserves explicit ODS widths with ${family} through both APIs`, async () => {
+] as const) it(`preserves explicit ODS widths with ${family} through both APIs (manual break: ${manual})`, async () => {
+  const original = new Uint8Array(readFileSync(new URL(`./fixtures/merged-autofill${manual ? "-manual-break" : ""}.ods`, import.meta.url)));
   const entries = readZipArchiveEntries(original);
   if (family !== "Calibri") {
     entries.set("styles.xml", new TextEncoder().encode(new TextDecoder().decode(entries.get("styles.xml")!)
@@ -43,6 +43,16 @@ for (const [family, points, digitTwips, widths] of [
     assert.equal(font.children.find(n => n.localName === "name")!.attributes[0]!.value, family);
     assert.equal(font.children.find(n => n.localName === "sz")!.attributes[0]!.value, String(points));
     const sheet = parseXml(new TextDecoder().decode(parts.get("xl/worksheets/sheet1.xml")!));
+    const cells = sheet.children.find(n => n.localName === "sheetData")!.children.flatMap(row => row.children);
+    for (const address of ["B3", "B4", "B5", "B6"]) {
+      assert.equal(cells.find(cell => cell.attributes.some(a => a.localName === "r" && a.value === address))!
+        .attributes.find(a => a.localName === "s")?.value, "0");
+    }
+    assert.equal(cells.filter(cell => cell.children.some(n => ["v", "is"].includes(n.localName))).length, 267);
+    assert.equal(cells.filter(cell => cell.children.some(n => n.localName === "f")).length, 3);
+    assert.equal(sheet.children.find(n => n.localName === "mergeCells")!.children.length, 182);
+    assert.equal(sheet.children.find(n => n.localName === "pageSetup")!.attributes.find(a => a.localName === "paperSize")?.value, "9");
+    assert.equal(sheet.children.find(n => n.localName === "rowBreaks")?.children[0]?.attributes.find(a => a.localName === "id")?.value, manual ? "45" : undefined);
     const columns = sheet.children.find(n => n.localName === "cols")!.children;
     for (const [index, cm] of widths.entries()) {
       const width = Number(columns[index]!.attributes.find(a => a.localName === "width")!.value);

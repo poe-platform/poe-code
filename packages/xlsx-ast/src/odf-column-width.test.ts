@@ -26,6 +26,11 @@ for (const [family, size, digitPoints] of [["Calibri", 11, 5.55], ["Times New Ro
     expect(font.children.find(n => n.localName === "name")!.attributes[0]!.value).toBe(family);
     expect(font.children.find(n => n.localName === "sz")!.attributes[0]!.value).toBe(String(size));
     const sheet = parseXml(new TextDecoder().decode(output.get("xl/worksheets/sheet1.xml")!));
+    const cells = sheet.children.find(n => n.localName === "sheetData")!.children.flatMap(row => row.children);
+    for (const address of ["B3", "B4", "B5", "B6"]) {
+      expect(cells.find(cell => cell.attributes.some(a => a.localName === "r" && a.value === address))!
+        .attributes.find(a => a.localName === "s")?.value).toBe("0");
+    }
     const columns = sheet.children.find(n => n.localName === "cols")!.children;
     for (const [index, cm] of [[0, 1.12], [1, 1.7]]) {
       const width = Number(columns[index!]!.attributes.find(a => a.localName === "width")!.value);

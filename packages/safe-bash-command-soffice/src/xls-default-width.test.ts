@@ -72,11 +72,14 @@ test("measures Times New Roman 12pt BIFF defaults and honors STANDARDWIDTH prece
     font[14] = 15; font.set(new TextEncoder().encode("Times New Roman"), 16);
     output.record(0x31, font); output.record(0xe0, new Uint8Array(20));
     if (standard) output.record(0x99, words(2560));
-    output.record(0x55, words(8)); output.record(10);
+    output.record(0x55, words(8));
+    output.record(0x7d, words(0, 0, 15 * 256, 0, 0, 0)); output.record(10);
     const bytes = output.finish();
     const pdf = await calcXlsFormat("pdf").services[0]!.read!(bytes, context);
     assert.equal(pdf.sheets[0]!.view?.defaultColumnWidth, standard ? 59.95 : 53.4);
+    assert.equal(pdf.sheets[0]!.columns![0]!.sizePoints, 89.95);
     const xlsx = await calcXlsFormat("xlsx").services[0]!.read!(bytes, context);
     assert.equal(xlsx.sheets[0]!.view?.defaultColumnWidth, standard ? 59.953125 : 53.4140625);
+    assert.equal(xlsx.sheets[0]!.columns![0]!.sizePoints, 90);
   }
 });

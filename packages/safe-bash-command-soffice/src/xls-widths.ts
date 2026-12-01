@@ -19,6 +19,13 @@ export function calcXlsFormat(target: "pdf" | "xlsx"): FormatProvider {
       Math.round(font.glyphForCodePoint(digit.codePointAt(0)!).advanceWidth * style.size / font.unitsPerEm * 20));
     return { ...book, sheets: book.sheets.map(sheet => {
       context.signal.throwIfAborted();
+      // BIFF COLINFO retains character widths alongside portable geometry.
+      // PDF layout must measure them with the same Normal font as defaults.
+      if (target === "pdf" && sheet.columns) sheet = { ...sheet, columns: sheet.columns.map(column => {
+        context.signal.throwIfAborted();
+        const width = column.style?.xlsxWidth;
+        return typeof width === "number" ? { ...column, sizePoints: Math.trunc(width * digitTwips - 0.5) / 20 } : column;
+      }) };
       const records = sheet.unsupportedRecords ?? [];
       const record = records.find(r => r.source === "biff" && r.kind === "STANDARDWIDTH")
         ?? records.find(r => r.source === "biff" && r.kind === "DEFCOLWIDTH");

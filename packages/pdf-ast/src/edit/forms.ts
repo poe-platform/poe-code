@@ -339,7 +339,7 @@ function synthesizeTextAppearanceStream(
     while (!next.done) next = layout.next(doc.resolve(next.value));
     list = next.value;
   }
-  const font = list?.font ?? da.font;
+  const font = list?.font ?? (da.font.kind === "ref" ? da.font : doc.allocateObject(da.font));
   const chunks = [...(list?.chunks ?? serializeFormAppearanceChunks(textValue, {
     width, height, frame: step.value.content, fontSize: da.fontSize,
     ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: qAlign,

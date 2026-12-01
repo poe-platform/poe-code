@@ -83,7 +83,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       while (!next.done) { await checkpoint(); next = layout.next(await resolve(next.value)); }
       list = next.value;
     }
-    const font = list?.font ?? da.font;
+    const font = list?.font ?? (da.font.kind === "ref" ? da.font : await store.allocate(da.font));
     const ap = await stream(cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"), FormType: cosNumber(1), BBox: cosArray([0, 0, width, height].map(v => cosNumber(v))), Matrix: cosArray(step.value.matrix.map(v => cosNumber(v))), Resources: cosDict({ Font: cosDict({ F1: font }) }) }),
       list?.chunks ?? serializeFormAppearanceChunks(text, { width, height, frame: step.value.content, fontSize: da.fontSize, ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: frame.q, ...(frame.maxLen === undefined ? {} : { maxLength: frame.maxLen }), comb: !!(frame.ff & (1 << 24)), password: !!(frame.ff & (1 << 13)), signal }));
     dictSet(target.value, "AP", cosDict({ N: ap })); await store.set(target.owner);
@@ -161,7 +161,6 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
         let text = String(value);
         const multi = inherited.ft === "Ch" && !!(inherited.ff & (1 << 21)) && text.includes(",");
         const selected = multi ? text.split(",").map(value => value.trim()).filter(Boolean) : [text];
-        dictSet(field.value, "V", multi ? cosArray(selected.map(value => cosString(value))) : cosString(text));
         if (inherited.ft === "Ch") {
           const choices = await resolve(dictGet(field.value, "Opt")), indices: number[] = [];
           if (choices?.kind === "array") for (let i = 0; i < choices.items.length; i++) {
@@ -176,6 +175,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
           }
           if (indices.length || isList) dictSet(field.value, "I", cosArray(indices.map(value => cosNumber(value))));
         }
+        dictSet(field.value, "V", multi ? cosArray(selected.map(value => cosString(value))) : cosString(String(value)));
         await store.set(field.owner);
         await synthesize(field.location, text, inherited, isList ? field.value : undefined);
         if (kids?.value.kind === "array") for (let i = 0; i < kids.value.items.length; i++) {

@@ -269,7 +269,8 @@ export async function decodeJpegToStorage(
   source: ImageByteSource,
   storage: ImageByteStorage,
   signal: AbortSignal,
-  options?: SharpInputOptions
+  options?: SharpInputOptions,
+  tiffColor?: (y:number,cb:number,cr:number)=>number
 ): Promise<StoredRgbaImage> {
   const scratchCoeffs = new Int32Array(64);
   const reader = new SourceBytes(source, signal, "JPEG"),
@@ -345,7 +346,7 @@ export async function decodeJpegToStorage(
           const cbVal = planes.length >= 3 ? planes[1]![x]! - 128 : 0;
           const crVal = planes.length >= 3 ? planes[2]![x]! - 128 : 0;
           const kVal = planes[3]?.[x];
-          const rgb = jpegColor(yVal, cbVal, crVal, kVal, true, colorEncoding.rgb, colorEncoding.adobeTransform);
+          const rgb = tiffColor ? tiffColor(yVal, cbVal, crVal) : jpegColor(yVal, cbVal, crVal, kVal, true, colorEncoding.rgb, colorEncoding.adobeTransform);
           rgba[x * 4] = rgb & 255; rgba[x * 4 + 1] = (rgb >>> 8) & 255; rgba[x * 4 + 2] = rgb >>> 16; rgba[x * 4 + 3] = 255;
           if (inks && kVal !== undefined) inks.set(jpegCmyk(yVal, cbVal, crVal, kVal, colorEncoding.adobeTransform), x * 4);
         }

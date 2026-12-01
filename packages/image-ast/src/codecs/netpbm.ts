@@ -1,4 +1,4 @@
-import {tiffOldJpegHeader} from "./tiff-ojpeg.js";
+import {tiffOldJpegHeader,tiffOldJpegTables,tiffOldJpegColor} from "./tiff-ojpeg.js";
 import {tiffSgiLogSteps,tiffLogLuvToRgb} from "./tiff-logluv.js";
 import {tiffExifSteps} from "./tiff-exif.js";
 import {NetpbmAscii} from "./netpbm-ascii.js";
@@ -669,6 +669,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
   const properties: Record<string,string> = {"tiff:endian": le ? "lsb" : "msb"};
   let jpegTables: Uint8Array | undefined;
   let oldJpegStart=0,oldJpegLength=0;
+  const oldJpegTags=new Map<number,number[]>();
   let icc: Uint8Array | undefined;
   let iptc: Uint8Array | undefined;
   let xmp: Uint8Array | undefined;
@@ -690,6 +691,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     }
     const vals = readTiffTagValues(view, p, le, big);
     const first = vals[0] ?? 0;
+    if([512,515,519,520,521,529,530,532].includes(tag))oldJpegTags.set(tag,vals);
     const property = tiffTextProperties[tag];
     if (property && view.getUint16(p + 2, le) === 2) {
       properties[property] = new TextDecoder().decode(new Uint8Array(vals.slice(0, vals.indexOf(0) < 0 ? vals.length : vals.indexOf(0))));
@@ -787,6 +789,13 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     if (compression === 7 || compression === 6) {
       let fullJpeg = rawSlice;
       let oldStyle=false;
+      if(compression===6&&!oldJpegStart&&!(rawSlice[0]===255&&rawSlice[1]===216)){
+        if(planar||bitsPerSample!==8||samplesPerPixel!==3||photometric!==6)throw new Error("Unsupported TIFF old-style JPEG layout");
+        const steps=tiffOldJpegTables(bytes.length,oldJpegTags,rowSamples/chunkSamples,expectedBytes/rowSamples);
+        let next=steps.next();while(!next.done)next=steps.next(bytes[next.value]);
+        const header=next.value;fullJpeg=new Uint8Array(header.length+rawSlice.length+2);
+        fullJpeg.set(header);fullJpeg.set(rawSlice,header.length);fullJpeg.set([255,217],fullJpeg.length-2);oldStyle=true;
+      }
       if(compression===6&&oldJpegStart&&!(rawSlice[0]===255&&rawSlice[1]===216)){
         if(planar||tileOffsets.length||bitsPerSample!==8||samplesPerPixel!==3)throw new Error("Unsupported TIFF old-style JPEG layout");
         const steps=tiffOldJpegHeader(bytes.length,oldJpegStart,oldJpegLength,stripOffsets[0]!,stripByteCounts[0]!,width,expectedBytes/rowByteWidth,stripOffsets.length===1&&expectedBytes===height*rowByteWidth);
@@ -816,7 +825,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
         fullJpeg.set(rawSlice.subarray(2), 2 + tablesBody.length);
       }
       // libtiff expands OJPEG chroma by replication rather than fancy interpolation.
-      const decJpeg = decodeJpegImage(fullJpeg,oldStyle?{jpegFancyUpsampling:false}:undefined);
+      const decJpeg = decodeJpegImage(fullJpeg,oldStyle?{jpegFancyUpsampling:false}:undefined,oldStyle&&photometric===6?tiffOldJpegColor(oldJpegTags):undefined);
       const outChunk = new Uint8Array(expectedBytes);
       const numPx = Math.min(decJpeg.width * decJpeg.height, Math.floor(expectedBytes / chunkSamples));
       for (let p = 0; p < numPx; p++) {

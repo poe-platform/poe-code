@@ -393,7 +393,7 @@ interface ComponentSpec {
   stripPixels?: Uint8Array;
 }
 
-export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
+export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions, tiffColor?: (y:number,cb:number,cr:number)=>number): RgbaImage {
   const scratchCoeffs = new Int32Array(64);
   const meta = readJpegMetadata(bytes);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -442,7 +442,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
           const cbVal = planes.length >= 3 ? planes[1]![x]! - 128 : 0;
           const crVal = planes.length >= 3 ? planes[2]![x]! - 128 : 0;
           const kVal = planes[3]?.[x];
-          const rgb = jpegColor(yVal, cbVal, crVal, kVal, true, colorEncoding.rgb, colorEncoding.adobeTransform);
+          const rgb = tiffColor ? tiffColor(yVal, cbVal, crVal) : jpegColor(yVal, cbVal, crVal, kVal, true, colorEncoding.rgb, colorEncoding.adobeTransform);
           rgba[x * 4] = rgb & 255; rgba[x * 4 + 1] = (rgb >>> 8) & 255; rgba[x * 4 + 2] = rgb >>> 16; rgba[x * 4 + 3] = 255;
           if (inks && kVal !== undefined) inks.set(jpegCmyk(yVal, cbVal, crVal, kVal, colorEncoding.adobeTransform), x * 4);
         }

@@ -41,3 +41,56 @@ export function* tiffOldJpegHeader(size:number,start:number,length:number,scan:n
  for(let i=0;i<n+2;i++)header.push(yield* byte(scan+i));
  return new Uint8Array(header);
 }
+
+/** Table-only OJPEG stores entropy in tiles/strips and JPEG tables in TIFF tags. */
+export function* tiffOldJpegTables(size:number,tags:Map<number,number[]>,width:number,height:number):Generator<number,Uint8Array,number|undefined> {
+ const header:number[]=[255,216];
+ function* byte(at:number):Generator<number,number,number|undefined>{
+  if(!Number.isSafeInteger(at)||at<=0||at>=size)throw new Error("Truncated TIFF old-style JPEG table");
+  const value=yield at;if(value===undefined)throw new Error("Truncated TIFF old-style JPEG table");return value;
+ }
+ const segment=(marker:number,data:number[])=>{const n=data.length+2;header.push(255,marker,n>>>8,n&255,...data);};
+ if((tags.get(512)?.[0]??1)!==1||![width,height].every(n=>Number.isInteger(n)&&n>0&&n<=65535))throw new Error("Unsupported TIFF old-style JPEG frame");
+ for(const tag of [519,520,521]){
+  const offsets=tags.get(tag);
+  if(!offsets||offsets.length!==3)throw new Error("Missing TIFF old-style JPEG tables");
+  for(let id=0;id<3;id++){
+   const at=offsets[id]!,data:number[]=[(tag===521?16:0)+id];
+   if(tag===519){for(let i=0;i<64;i++)data.push(yield* byte(at+i));}
+   else {
+    let count=0;
+    for(let i=0;i<16;i++){const n=yield* byte(at+i);data.push(n);count+=n;}
+    if(count===0||count>256)throw new Error("Invalid TIFF old-style JPEG Huffman table");
+    for(let i=0;i<count;i++)data.push(yield* byte(at+16+i));
+   }
+   segment(tag===519?219:196,data);
+  }
+ }
+ const sampling=tags.get(530)??[2,2];
+ if(sampling.length!==2||!sampling.every(n=>[1,2,4].includes(n)))throw new Error("Unsupported TIFF old-style JPEG subsampling");
+ const restart=tags.get(515)?.[0]??0;
+ if(!Number.isInteger(restart)||restart<0||restart>65535)throw new Error("Invalid TIFF old-style JPEG restart interval");
+ if(restart)segment(221,[restart>>>8,restart&255]);
+ segment(192,[8,height>>>8,height&255,width>>>8,width&255,3,0,sampling[0]!*16+sampling[1]!,0,1,17,1,2,17,2]);
+ segment(218,[3,0,0,1,17,2,34,0,63,0]);
+ return new Uint8Array(header);
+}
+
+/** libtiff converts OJPEG's raw samples using TIFF coefficients and reference ranges.
+ * Quantize the lookup tables before combining channels, as in libtiff's RGBA reader.
+ */
+export function tiffOldJpegColor(tags:Map<number,number[]>):(y:number,cb:number,cr:number)=>number {
+ const luma=(tags.get(529)??[.299,.587,.114]).map(Math.fround),ref=(tags.get(532)??[0,255,128,255,128,255]).map(Math.fround);
+ if(luma.length!==3||ref.length!==6||!luma.every(n=>Number.isFinite(n)&&n>0)||!ref.every(Number.isFinite))throw new Error("Invalid TIFF old-style JPEG color tags");
+ const f=Math.fround,fix=(n:number)=>Math.trunc(Math.max(0,Math.min(2,n))*65536+.5);
+ const red=f(2-2*luma[0]!),blue=f(2-2*luma[2]!);
+ const dr=fix(red),db=fix(blue),dgr=-fix(f(f(luma[0]!*red)/luma[1]!)),dgb=-fix(f(f(luma[2]!*blue)/luma[1]!));
+ const yTable=new Int32Array(256),rTable=new Int32Array(256),bTable=new Int32Array(256),grTable=new Int32Array(256),gbTable=new Int32Array(256);
+ const scale=(value:number,channel:number,range:number)=>Math.trunc(Math.max(-4096,Math.min(4096,f(f((value-Math.trunc(ref[channel]!))*range)/(f(ref[channel+1]!-ref[channel]!)||1)))));
+ for(let i=0;i<256;i++){
+  const cb=scale(i,2,127),cr=scale(i,4,127);
+  yTable[i]=scale(i,0,255);rTable[i]=(dr*cr+32768)>>16;bTable[i]=(db*cb+32768)>>16;grTable[i]=dgr*cr;gbTable[i]=dgb*cb+32768;
+ }
+ const clamp=(n:number)=>Math.max(0,Math.min(255,n));
+ return (y,cb,cr)=>{const luminance=yTable[y]!,b=cb+128,r=cr+128;return clamp(luminance+rTable[r]!)|(clamp(luminance+((gbTable[b]!+grTable[r]!)>>16))<<8)|(clamp(luminance+bTable[b]!)<<16);};
+}

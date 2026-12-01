@@ -1,4 +1,4 @@
-import {tiffOldJpegHeader} from "./tiff-ojpeg.js";
+import {tiffOldJpegHeader,tiffOldJpegTables,tiffOldJpegColor} from "./tiff-ojpeg.js";
 import {tiffSgiLogSteps,tiffLogLuvToRgb} from "./tiff-logluv.js";
 import {tiffExifSteps} from "./tiff-exif.js";
 import {tiffReversedBytes} from "./tiff-compression.js";
@@ -106,6 +106,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  const properties: Record<string,string> = {"tiff:endian": le ? "lsb" : "msb"};
  let icc:Uint8Array|undefined,iptc:Uint8Array|undefined,xmp:Uint8Array|undefined;
  let oldJpegStart=0,oldJpegLength=0;
+ const oldJpegTags=new Map<number,number[]>();
  let jpegTables:{start:number;length:number}|undefined;
  let offsets:Values={count:1,async at(i){return i===0?8:undefined;}},counts=empty,tileOffsets=empty,tileCounts=empty;
  for(let i=0;i<count;i++) {
@@ -123,6 +124,10 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
   const start=n*size<=offsetSize?p+valueOffset:await number(p+valueOffset,offsetSize),available=Math.max(0,Math.min(n,Math.floor((source.size-start)/size)));
   const values:Values={count:available,async at(index){if(index<0||index>=available)return undefined;const at=start+index*size;if(type!==5)return number(at,size);const num=await number(at,4),den=await number(at+4,4);return den>0?num/den:num;}};
   const first=await values.at(0)??0;
+  if([512,515,519,520,521,529,530,532].includes(tag)){
+   if(n>6||available!==n)throw new Error("Invalid TIFF old-style JPEG tag");
+   const entries:number[]=[];for(let j=0;j<n;j++)entries.push((await values.at(j))!);oldJpegTags.set(tag,entries);
+  }
   const property=tiffTextProperties[tag];
   if(property&&type===2){
    if(available>16*1024*1024)throw new Error("TIFF text property exceeds 16 MiB");
@@ -236,6 +241,11 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
    const shared=tables&&tables.length>4&&await reader.at(tables.start)===255&&await reader.at(tables.start+1)===216&&end-start>2&&await reader.at(start)===255&&await reader.at(start+1)===216;
    let oldHeader:Uint8Array|undefined;
    let skip=0,oldComplete=false;
+   if(compression===6&&!oldJpegStart&&!(await reader.at(start)===255&&await reader.at(start+1)===216)){
+    if(planar||bits!==8||samples!==3||photometric!==6)throw new Error("Unsupported TIFF old-style JPEG layout");
+    const steps=tiffOldJpegTables(source.size,oldJpegTags,rowSamples/chunkSamples,expected/rowSamples);
+    let next=steps.next();while(!next.done)next=steps.next(await reader.at(next.value));oldHeader=next.value;
+   }
    if(compression===6&&oldJpegStart&&!(await reader.at(start)===255&&await reader.at(start+1)===216)){
     if(planar||tiled||bits!==8||samples!==3)throw new Error("Unsupported TIFF old-style JPEG layout");
     const first=(await offsets.at(0))!,steps=tiffOldJpegHeader(source.size,oldJpegStart,oldJpegLength,first,(await counts.at(0))!,width,expected/stride,offsets.count===1&&expected===height*stride);
@@ -256,7 +266,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
    // OJPEG uses strip-local dimensions and libtiff chroma replication.
    // Modern JPEG keeps its dimensions; neither receives TIFF shrink/orientation options.
    jpegStorage.reset();
-   const image=await decodeJpegToStorage(jpegSource,jpegStorage,signal,oldHeader||oldComplete?{jpegFancyUpsampling:false}:undefined),pixels=new Raster(image.position,image.width*image.height*4,jpegStorage,signal);
+   const image=await decodeJpegToStorage(jpegSource,jpegStorage,signal,oldHeader||oldComplete?{jpegFancyUpsampling:false}:undefined,(oldHeader||oldComplete)&&photometric===6?tiffOldJpegColor(oldJpegTags):undefined),pixels=new Raster(image.position,image.width*image.height*4,jpegStorage,signal);
    const copied=Math.min(image.width*image.height,Math.floor(expected/chunkSamples))*chunkSamples;
    // TIFF separated samples are inks, not the JPEG's rendered RGBA channels.
    const inkPosition=photometric===5&&chunkSamples===4?image.storedHueSamples:undefined;

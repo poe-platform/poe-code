@@ -125,7 +125,7 @@ it("escapes font names in positioned CSS and scales retained coloured text", asy
         for await (const part of streamHtmlPageText(document, page, index, storage, { zoom: 2, height: 200, fontFullName: true })) result += part;
         expect(result).toContain('font-size:24px;');
         expect(result).toContain('color:#ff8000;');
-        expect(result).toContain('top:176px;left:20px;white-space:nowrap;');
+        expect(result).toContain('top:176px;left:20px;white-space:pre;');
         expect(result).toContain('font-family:"Odd\\"\\\\\\a \\3c /style>\\3c script>bad\\3c /script>";');
         expect(result.split("</style>")).toHaveLength(2);
         expect(result).not.toContain("<script>");

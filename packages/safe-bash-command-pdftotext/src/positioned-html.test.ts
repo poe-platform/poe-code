@@ -13,6 +13,10 @@ for (const route of ["retained", "async", "sync"]) for (const mode of [["-c"], [
     first.drawText("Red text", { x: 72, y: 700, size: 12, color: { r: 1, g: 0, b: 0 } });
     first.drawText("Red again", { x: 72, y: 670, size: 12, color: { r: 1, g: 0, b: 0 } });
     first.drawText("Long line that must not wrap ".repeat(8), { x: 72, y: 640, size: 12 });
+    first.drawText("prefix", { x: 72, y: 600, size: 10, font: "Courier-Bold", color: { r: 0, g: 0, b: 1 } });
+    first.drawText(" leading  & <spaces>", { x: 108, y: 600, size: 10, font: "Courier-Oblique" });
+    first.drawText("joined", { x: 72, y: 580, size: 10, font: "Courier-Bold" });
+    first.drawText("word", { x: 108, y: 580, size: 10, font: "Courier-Oblique" });
     const second = doc.addPage([595.28, 841.89]);
     second.drawText("Italic note", { x: 72, y: 760, size: 10, font: "Helvetica-Oblique", color: { r: 0, g: 0.5, b: 1 } });
     const input = doc.save(), args = [...mode, "-q", "-i", "/input.pdf", "/output.html"];
@@ -40,11 +44,16 @@ for (const route of ["retained", "async", "sync"]) for (const mode of [["-c"], [
     assert.ok(html.includes('.ft01{font-size:18px;font-family:"Helvetica";color:#000000;}'));
     assert.ok(html.includes('.ft02{font-size:18px;font-family:"Helvetica";color:#ff0000;}'));
     assert.equal(html.split('.ft02{').length, 2);
-    assert.ok(html.includes('top:104px;left:108px;white-space:nowrap;margin:0;" class="ft00"><b>Chapter One</b>'));
+    assert.ok(html.includes('top:104px;left:108px;white-space:pre;margin:0;" class="ft00"><b>Chapter One</b>'));
     assert.ok(html.includes('class="ft02">Red text</p>'));
     assert.ok(html.includes('class="ft02">Red again</p>'));
     assert.ok(page2.includes('.ft10{font-size:15px;font-family:"Helvetica";color:#0080ff;}'));
     assert.ok(page2.includes('class="ft10"><i>Italic note</i>'));
+    assert.ok(html.includes('<b>prefix</b></p>'));
+    assert.ok(html.includes('<i> leading &#160;&amp; &lt;spaces&gt;</i></p>'));
+    assert.ok(html.includes('<b>joined</b></p>'));
+    assert.ok(html.includes('<i>word</i></p>'));
+    assert.ok(!html.includes("white-space:nowrap"));
     assert.ok(html.includes('<a id="page1"></a>'));
     assert.ok(!html.includes('pt;'));
     assert.ok(html.includes('p {margin: 0; padding: 0;}'));

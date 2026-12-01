@@ -45,8 +45,8 @@ for (const route of ["retained", "async", "sync"]) for (const mode of ["xml", "p
       assert.ok(output.includes(`left="40" width="24" height="8" font="0">${first}</text>`), output);
       assert.ok(output.includes(`left="64" width="30" height="8" font="0">${second}</text>`), output);
     } else {
-      assert.ok(output.includes(`left:40px;white-space:nowrap;margin:0;" class="ft00">${first}</p>`), output);
-      assert.ok(output.includes(`left:64px;white-space:nowrap;margin:0;" class="ft00">${second}</p>`), output);
+      assert.ok(output.includes(`left:40px;white-space:pre;margin:0;" class="ft00">${first}</p>`), output);
+      assert.ok(output.includes(`left:64px;white-space:pre;margin:0;" class="ft00">${second}</p>`), output);
     }
   });
 }

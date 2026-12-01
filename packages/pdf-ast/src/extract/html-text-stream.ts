@@ -243,7 +243,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
         if (xml) {
           yield `    <text top="${top}" left="${left}" width="${xml && options.noRoundCoord ? ((x1 - x0) * zoom).toFixed(6) : Math.max(1, Math.round((x1 - x0) * zoom))}" height="${xml && options.noRoundCoord ? ((y1 - y0) * zoom).toFixed(6) : Math.max(1, Math.round((y1 - y0) * zoom))}" font="${run.identity}">`;
         } else if (!options.flowing) {
-          yield `  <p style="position:absolute;top:${top}px;left:${left}px;white-space:nowrap;margin:0;" class="${fontClass(run.identity)}">`;
+          yield `  <p style="position:absolute;top:${top}px;left:${left}px;white-space:pre;margin:0;" class="${fontClass(run.identity)}">`;
         }
         if (!options.flowing || xml) previousSpace = false;
         if (options.flowing && !xml && run.spaceBefore) { yield previousSpace ? "&#160;" : " "; previousSpace = true; }

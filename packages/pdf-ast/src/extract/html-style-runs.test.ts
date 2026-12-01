@@ -43,10 +43,10 @@ for (const mode of ["raw", "logical"] as const) for (const xml of [false, true])
           expect(output).toContain('.ft01{font-size:12px;font-family:"Courier";color:#000000;}');
           expect(output).toContain('.ft02{font-size:10px;font-family:"Courier";color:#000000;}');
           expect(output).toContain('.ft03{font-size:10px;font-family:"Courier";color:#ff0000;}');
-          expect(output).toContain('left:10px;white-space:nowrap;margin:0;" class="ft00"><b>A</b></p>');
-          expect(output).toContain('left:16px;white-space:nowrap;margin:0;" class="ft01">B</p>');
-          expect(output).toContain('left:22px;white-space:nowrap;margin:0;" class="ft02">C</p>');
-          expect(output).toContain('left:28px;white-space:nowrap;margin:0;" class="ft03">D E</p>');
+          expect(output).toContain('left:10px;white-space:pre;margin:0;" class="ft00"><b>A</b></p>');
+          expect(output).toContain('left:16px;white-space:pre;margin:0;" class="ft01">B</p>');
+          expect(output).toContain('left:22px;white-space:pre;margin:0;" class="ft02">C</p>');
+          expect(output).toContain('left:28px;white-space:pre;margin:0;" class="ft03">D E</p>');
         }
       } finally { await index.close(); }
     }

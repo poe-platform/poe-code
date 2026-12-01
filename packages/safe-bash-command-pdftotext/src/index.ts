@@ -1186,7 +1186,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                                 cssFamily = cssFamily.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\a ").replaceAll("\r", "\\d ").replaceAll("\f", "\\c ").replaceAll("<", "\\3c ");
                                 fontRules.push(`.ft${p - 1}${id}{font-size:${size}px;font-family:"${cssFamily}";color:${color};}`);
                             }
-                            lines.push(`  <p style="position:absolute;top:${top}px;left:${left}px;white-space:nowrap;margin:0;" class="ft${p - 1}${id}">${innerText}</p>`);
+                            lines.push(`  <p style="position:absolute;top:${top}px;left:${left}px;white-space:pre;margin:0;" class="ft${p - 1}${id}">${innerText}</p>`);
                         }
                     }
                     if (!parsed.singleDocument) lines.push(`${flowingText}<br/>`);

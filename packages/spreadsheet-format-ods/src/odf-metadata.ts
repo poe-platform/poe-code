@@ -225,6 +225,9 @@ export async function odfSheetMetadata(sheet: XmlElement, charge: (n?: number) =
     charge();
     if (!ns.style.includes(p.namespace) || !["page-layout-properties", "properties"].includes(p.localName)) continue;
     const orientation = attr(p, "print-orientation", "style"); if (orientation === "portrait" || orientation === "landscape") print.push(gnode("orientation", {}, [], orientation));
+    const width = distance(attr(p, "page-width", "fo")), height = distance(attr(p, "page-height", "fo"));
+    if (width !== undefined && height !== undefined && width > 0 && height > 0)
+      print.push(gnode("paper", { width: orientation === "landscape" ? height : width, height: orientation === "landscape" ? width : height }));
     const margins: Record<string, number> = {};
     for (const side of ["top", "bottom", "left", "right"]) {
       margins[side] = distance(attr(p, "margin-" + side, "fo") ?? attr(p, "margin", "fo")) ?? 2 * 72 / 2.54;

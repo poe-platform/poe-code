@@ -51,12 +51,14 @@ it("preserves ODS manual row breaks in PDF and XLSX through command and SDK", as
   assert.deepEqual(await convert(input, "command", "xlsx"), xlsx);
   const entries = readZipArchiveEntries(xlsx);
   const sheet = parseXml(new TextDecoder().decode(entries.get("xl/worksheets/sheet1.xml")!));
+  assert.equal(sheet.children.find(node => node.localName === "pageSetup")?.attributes.find(a => a.name === "paperSize")?.value, "9");
   const breaks = sheet.children.find(node => node.localName === "rowBreaks")!;
   assert.deepEqual(Object.fromEntries(breaks.attributes.map(a => [a.name, a.value])), { count: "1" });
   assert.deepEqual(breaks.children.map(node => Object.fromEntries(node.attributes.map(a => [a.name, a.value]))),
     [{ id: "45", max: "16383", man: "1" }]);
   const controlEntries = readZipArchiveEntries(await convert(original, "buffered", "xlsx"));
   const controlSheet = parseXml(new TextDecoder().decode(controlEntries.get("xl/worksheets/sheet1.xml")!));
+  assert.equal(controlSheet.children.find(node => node.localName === "pageSetup")?.attributes.find(a => a.name === "paperSize")?.value, "9");
   assert.deepEqual(sheet.children.filter(node => node.localName !== "rowBreaks"), controlSheet.children,
     "cell values, formulas, merges and other worksheet metadata are unchanged");
   assert.deepEqual(await convert(input, "buffered", "csv"), await convert(original, "buffered", "csv"));

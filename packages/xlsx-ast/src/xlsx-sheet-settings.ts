@@ -116,6 +116,14 @@ export async function writeXlsxSheetSettings(sheet: Sheet,
     if (copies !== undefined && (!Number.isInteger(Number(copies)) || Number(copies) < 0 || Number(copies) > 0xffffffff))
       throw new SsconvertError("unsupported-feature", "Invalid XLSX print copies");
     const scale = child(pi, "Scale"), margins = child(pi, "Margins"), fitToPage = ["fit", "size_fit"].includes(scale?.attributes.type ?? "");
+    const paper = child(pi, "paper"), width = Number(paper?.attributes.width), height = Number(paper?.attributes.height);
+    const dimensions = paper?.attributes.width !== undefined || paper?.attributes.height !== undefined;
+    if (dimensions && (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0))
+      throw new SsconvertError("unsupported-feature", "Invalid XLSX paper dimensions");
+    // ODF dimensions can differ from standard sizes by hundredths of a point.
+    const paperSize = dimensions ? Math.abs(width - 210 * 72 / 25.4) < 0.05 && Math.abs(height - 297 * 72 / 25.4) < 0.05 ? 9
+      : Math.abs(width - 612) < 0.05 && Math.abs(height - 792) < 0.05 ? 1 : undefined
+      : ({ na_letter: 1, na_legal: 5, iso_a3: 8, iso_a4: 9, iso_a5: 11 } as Record<string, number>)[paper?.text ?? ""];
     const marginAttrs: Record<string, number> = { left: 1, right: 1, top: 120 / 72, bottom: 120 / 72, header: 1, footer: 1 };
     for (const margin of margins?.children ?? []) if (Object.hasOwn(marginAttrs, margin.name)) marginAttrs[margin.name] = Number(margin.attributes.Points) / 72;
     const comments: Readonly<Record<string, string>> = { GNM_PRINT_COMMENTS_IN_PLACE: "asDisplayed", GNM_PRINT_COMMENTS_AT_END: "atEnd", GNM_PRINT_COMMENTS_NONE: "none" };
@@ -131,7 +139,8 @@ export async function writeXlsxSheetSettings(sheet: Sheet,
         draft: Number(child(pi, "draft")?.attributes.value ?? 0), errors: errors[child(pi, "errors")?.attributes.PrintErrorsAs ?? ""] ?? "displayed",
         fitToHeight: fitToPage ? Number(scale?.attributes.rows ?? 0) : 0, fitToWidth: fitToPage ? Number(scale?.attributes.cols ?? 0) : 0,
         orientation: child(pi, "orientation")?.text, pageOrder: child(pi, "order")?.text === "r_then_d" ? "overThenDown" : "downThenOver",
-        paperSize: child(pi, "paper") ? child(pi, "paper")!.text === "na_letter" ? 1 : 9 : undefined,
+        paperSize, paperWidth: dimensions && paperSize === undefined ? `${width}pt` : undefined,
+        paperHeight: dimensions && paperSize === undefined ? `${height}pt` : undefined,
         scale: scale ? Number(scale.attributes.percentage ?? 100) : undefined, firstPageNumber: Number(firstPage) < 0 ? undefined : firstPage, useFirstPageNumber: useFirstPage ? 1 : 0
       }), node("headerFooter", {}, [node("oddHeader", {}, [], encodeXlsxString(header(child(pi, "Header"), "&C&A", charge))), node("oddFooter", {}, [], encodeXlsxString(header(child(pi, "Footer"), "&CPage &P", charge)))])];
     return values;

@@ -2,7 +2,7 @@ import { biffRecord, type BiffRecordSequence } from "./biff-record-storage.js";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { formatA1, type ImportedValue, type UnsupportedRecord } from "@poe-code/spreadsheet-ast";
 import { Binary, invalidBiff, type BiffRecord } from "./biff-binary.js";
-import { BiffStrings, biffDecode } from "./biff-strings.js";
+import { BiffStrings, biffDecode, StringDecoder, type StringSteps } from "./biff-strings.js";
 
 export function biffNode(name: string, attributes: Readonly<Record<string, ImportedValue>>, text = "", children: readonly ImportedValue[] = []) {
   return { name, namespace: "http://www.gnumeric.org/v10.dtd", attributes: Object.entries(attributes).map(([name, value]) =>
@@ -76,6 +76,25 @@ export function biffHeaderParts(text: string): { sections: Readonly<Record<strin
 
 /** Source-backed neutral records consumed by both existing workbook writers. */
 interface BiffMetadata { records: UnsupportedRecord[]; view: Record<string, ImportedValue>; active: boolean; }
+/** FtLbsData ends the OBJ subrecords; cbFContinued is not a payload length. */
+function* readLbsData(cursor: StringDecoder, dropdown: boolean): StringSteps<void> {
+  const formulaBytes = yield* cursor.word();
+  for (let i = 0; i < formulaBytes; i++) yield* cursor.byte();
+  const lines = yield* cursor.word();
+  yield* cursor.word(); // Selected item.
+  const flags = yield* cursor.word();
+  yield* cursor.word(); // Associated edit box.
+  if (dropdown) {
+    yield* cursor.word(); // Style.
+    yield* cursor.word(); // Visible lines.
+    yield* cursor.word(); // Minimum width.
+    const start = cursor.consumedBytes;
+    yield* cursor.shared();
+    if ((cursor.consumedBytes - start) % 2) yield* cursor.byte();
+  }
+  if (flags & 2) for (let i = 0; i < lines; i++) yield* cursor.shared();
+  if (flags & 0x30) for (let i = 0; i < lines; i++) yield* cursor.byte();
+}
 export function readBiffMetadata(records: readonly BiffRecord[], revision: number, codepage: number, context: CapabilityContext): BiffMetadata {
   const steps = metadataSteps(records.length, revision, codepage, context);
   let next = steps.next();
@@ -122,9 +141,24 @@ function* metadataSteps(length: number, revision: number, codepage: number, cont
       view.protectedAllow = Object.fromEntries(biffProtectionPermissions.map((name, bit) => [name, !!(flags & (1 << bit))]));
     } else if (opcode === 0x5d) {
       lastObject = undefined;
+      let objectType: number | undefined;
       for (let at = 0; at + 4 <= data.bytes.length;) {
-        const type = data.u16(at), length = data.u16(at + 2); data.check(at + 4, length);
-        if (type === 0x15 && length >= 6) lastObject = data.u16(at + 6);
+        const type = data.u16(at), length = data.u16(at + 2);
+        if (type === 0x13) {
+          if (length) {
+            const steps = readLbsData(new StringDecoder(context, codepage), objectType === 0x14);
+            steps.next();
+            let next = steps.next(new Binary(data.slice(at + 4, data.bytes.length - at - 4)));
+            while (!next.done) {
+              const continuation = yield ++index;
+              if (continuation?.opcode !== 0x3c) invalidBiff("truncated FtLbsData/CONTINUE");
+              next = steps.next(continuation.data);
+            }
+          }
+          break;
+        }
+        data.check(at + 4, length);
+        if (type === 0x15 && length >= 6) { objectType = data.u16(at + 4); lastObject = data.u16(at + 6); }
         at += 4 + length; if (!type) break;
       }
     } else if (opcode === 0x1b6 && lastObject !== undefined) {

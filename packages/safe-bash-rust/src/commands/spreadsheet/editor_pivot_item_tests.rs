@@ -225,6 +225,7 @@ fn calculated_pivot_items_draw_empty_combinations_of_nested_axis_fields() {
     pivot.source[3] = 4;
     pivot.rows = vec![0, 1];
     pivot.columns = vec![4];
+    let mut work = LIMIT;
     pivot.calculated_items = vec![
         PivotCalculatedItem::new(
             4,

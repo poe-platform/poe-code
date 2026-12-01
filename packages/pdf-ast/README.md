@@ -938,7 +938,9 @@ SVG rasterizes soft masks at the export scale. Non-isolated Forms blend their
 contents against the page backdrop, then apply group opacity and masks once.
 Separate group alpha prevents the copied backdrop from being painted twice,
 including on partially transparent pages. SVG uses a raster fallback for pages
-whose non-isolated groups need this backdrop; other pages keep Forms as vectors.
+whose non-isolated groups need this backdrop or use knockout; other pages keep
+Forms as vectors. Knockout groups remove earlier siblings by object shape,
+independently of constant opacity and graphics-state soft masks.
 The viewer background stays outside page blend calculations in bitmap and SVG.
 
 `resolveRetainedFont(document, storage, resources, name, options)` resolves one

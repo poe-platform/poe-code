@@ -1764,11 +1764,13 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     const groupType = group ? yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(group, "S")) : undefined;
     const isolation = group ? yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(group, "I")) : undefined;
     const isolated = isolation?.kind === "boolean" && isolation.value;
+    const knockoutNode = group ? yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(group, "K")) : undefined;
+    const knockout = knockoutNode?.kind === "boolean" && knockoutNode.value;
     // PDF.js beginGroup: ordinary non-isolated
     // Forms paint directly, retaining inherited state. Group effects instead
     // apply once to the finished Form, after resetting its inner paint state.
     const compositeGroup = !maskGroup && groupType?.kind === "name" && groupType.decoded === "Transparency" &&
-      (isolated || st.fillAlpha !== 1 || !!st.softMask || (!!st.blendMode && st.blendMode !== "Normal" && st.blendMode !== "Compatible"));
+      (isolated || knockout || st.fillAlpha !== 1 || !!st.softMask || (!!st.blendMode && st.blendMode !== "Normal" && st.blendMode !== "Compatible"));
     const formNodes = { stream: form };
     const formResDict = (yield* resolveEvaluationDict(yield* lookupEvaluationDictionary(form.dict, "Resources"), ["Resources"])) ?? activeResources;
     const formFonts: FontScope = [formResDict, ...activeFonts];
@@ -1842,7 +1844,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       stateStack.pop();
       capturedOperations = parentOperations;
     }
-    if (compositeGroup) yield* emit({ kind: "group", value: { operations: children instanceof StoredOperationsWriter ? [] : children, ...(children instanceof StoredOperationsWriter ? {storedOperations:children.snapshot()} : {}), alpha: st.fillAlpha, isolated, bboxClip: formClip, blendMode: st.blendMode, clipRect: st.clipRect } });
+    if (compositeGroup) yield* emit({ kind: "group", value: { operations: children instanceof StoredOperationsWriter ? [] : children, ...(children instanceof StoredOperationsWriter ? {storedOperations:children.snapshot()} : {}), alpha: st.fillAlpha, isolated, knockout, bboxClip: formClip, blendMode: st.blendMode, clipRect: st.clipRect } });
     return bounds;
   };
 

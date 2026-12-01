@@ -550,3 +550,10 @@ U+00AD text extraction. The ASCII control changes only the final CMap mapping.
 https://raw.githubusercontent.com/apache/pdfbox/289a0b2c5bb15f5657ec8caa12da34532bf72cb9/pdfbox-layout-awt/src/test/resources/pdf/GlyphLayoutBidi.pdf
 SHA-256: `3139601afdb18c0686607d718469f4a10ed9500380e923aa9fd3aaa7ba0e2af5`.
 It covers continuous Arabic text containing a painted CID without a Unicode mapping.
+
+`pdfjs-knockout_smask.pdf` is the unmodified Mozilla PDF.js regression fixture
+at revision `9e2f31c8438ce32e38c4ef686c4698778315e708` (Apache-2.0):
+https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/knockout_smask.pdf
+SHA-256: `8c33ad7d984a62355e1c5643b50855ea82538756bc8303256a791177d186f540`.
+It covers knockout shape under a luminosity soft mask, including nonisolated,
+ordinary overlap, no-mask and alpha-mask dictionary controls.

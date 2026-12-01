@@ -1278,7 +1278,9 @@ function *renderDisplayListLayerSteps(
   window?: PdfCropRect,
   input?: RasterOperationInput,
   images?: RasterImageInput,
-  storedOperations?: PdfStoredOperations
+  storedOperations?: PdfStoredOperations,
+  knockout = false,
+  shapeOnly = false
 ): Generator<void, RgbaBitmap, void> {
   let work = 0;
   const [originX, originY] = displayList.origin ?? [0, 0];
@@ -1295,9 +1297,9 @@ function *renderDisplayListLayerSteps(
   if (typeof (globalThis as { gc?: () => void }).gc === "function") {
     try { const gc = (globalThis as { gc?: () => void }).gc!; gc(); gc(); } catch { /* Optional host GC hints must not interrupt rendering. */ }
   }
-  const rgba = backdrop ? backdrop.slice() : new Uint8Array(new ArrayBuffer(width * height * 4 + height), 0, width * height * 4);
+  const rgba = backdrop && !knockout ? backdrop.slice() : new Uint8Array(new ArrayBuffer(width * height * 4 + height), 0, width * height * 4);
   // PDFBox GroupGraphics keeps the group's alpha separate from its backdrop.
-  const groupAlpha = backdrop ? new Float32Array(width * height) : undefined;
+  const groupAlpha = backdrop && !knockout ? new Float32Array(width * height) : undefined;
 
   // PDF.js beginDrawing: blend modes see the page's transparent backdrop,
   // never the viewer's white/custom background. Composite that background last.
@@ -1359,6 +1361,26 @@ function *renderDisplayListLayerSteps(
     }
     if (++work % 16384 === 0) yield;
     if (original.kind === "glyph" && (original.value.renderMode === 3 || (!original.value.outline && !original.value.unicode.trim()))) continue;
+    if (knockout && !shapeOnly) {
+      // Shape removes prior siblings independently of opacity. Render each
+      // object against the initial group backdrop, never the previous sibling.
+      // Both scratch layers are bounded by the caller's raster window.
+      const childList = { ...displayList, operations: [original] };
+      const childOptions = { ...options, transparent: true };
+      const shape = yield* renderDisplayListLayerSteps(childList, childOptions, scale, undefined, window, undefined, images, undefined, false, true);
+      const child = yield* renderDisplayListLayerSteps(childList, childOptions, scale, backdrop, window, undefined, images);
+      for (let i = 0; i < rgba.length; i += 4) {
+        if (++work % 16384 === 0) yield;
+        const remaining = rgba[i + 3]! / 255 * (1 - shape.data[i + 3]! / 255);
+        const alpha = child.data[i + 3]! / 255;
+        const combined = alpha + remaining;
+        for (let channel = 0; channel < 3; channel++) {
+          rgba[i + channel] = combined ? Math.round((child.data[i + channel]! * alpha + rgba[i + channel]! * remaining) / combined) : 0;
+        }
+        rgba[i + 3] = Math.round(combined * 255);
+      }
+      continue;
+    }
     let operation = original.kind === "glyph" ? { kind: "path" as const, value: glyphPaint(original.value) } : original;
     let fillEdges: Iterable<Edge | undefined> | undefined;
     let outlineEdges: Iterable<Edge | undefined> | undefined;
@@ -1385,9 +1407,9 @@ function *renderDisplayListLayerSteps(
       const group = operation.value;
       const bitmap = (yield* renderDisplayListLayerSteps(
         { ...displayList, operations: group.operations },
-        { ...options, transparent: true }, scale, needsGroupBackdrop(group) ? rgba : undefined, window, undefined, images, group.storedOperations
+        { ...options, transparent: true }, scale, !shapeOnly && needsGroupBackdrop(group) ? rgba : undefined, window, undefined, images, group.storedOperations, group.knockout, shapeOnly
       ));
-      for (let i = 3; i < bitmap.data.length; i += 4) { if (++work % 16384 === 0) yield; bitmap.data[i] = Math.round(bitmap.data[i]! * group.alpha); }
+      for (let i = 3; i < bitmap.data.length; i += 4) { if (++work % 16384 === 0) yield; bitmap.data[i] = Math.round(bitmap.data[i]! * (shapeOnly ? 1 : group.alpha)); }
       operation = { kind: "image", value: {
         name: "TransparencyGroup", width: bitmap.width, height: bitmap.height, decodedRgba: bitmap.data,
         matrix: [bitmap.width / scale, 0, 0, bitmap.height / scale, originX + offsetX / scale, pageTop - (offsetY + bitmap.height) / scale],
@@ -1414,7 +1436,7 @@ function *renderDisplayListLayerSteps(
       // scalars because streamed producers may recycle the descriptor object.
       cachedStoredClips = storedClips ? { ...storedClips } : undefined;
     }
-    const softMask = original.value.softMask;
+    const softMask = shapeOnly ? undefined : original.value.softMask;
     if (softMask) {
       if (softMask !== cachedSoftMask) {
         cachedSoftMaskPixels = (yield* renderSoftMaskSteps(softMask, displayList, scale, window, images, options.cairoSolidColors)).data;
@@ -1459,10 +1481,10 @@ function *renderDisplayListLayerSteps(
       if (path.fillColor) {
         const edges = fillEdges ?? screenFillEdges(path.segments, toScreen, path.storedSegments, images);
         const clipScreen: [number, number, number, number] | undefined = path.clipRect ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
-        (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (original.kind === "glyph" ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha));
+        (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (original.kind === "glyph" ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha));
       }
       if (path.strokeColor) {
-        const strokeAlpha = path.strokeAlpha ?? 1;
+        const strokeAlpha = shapeOnly ? 1 : path.strokeAlpha ?? 1;
         const edges = outlineEdges!;
         const clipScreen: [number, number, number, number] | undefined = path.clipRect
           ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
@@ -1884,7 +1906,7 @@ export function *renderDisplayListToSvgSteps(
   const baseScale = options.scale ?? (options.dpi ? options.dpi / 72 : 1);
   if (containsBackdropGroup(paintOperations(displayList))) {
     // SVG opacity/mask groups cannot reproduce PDF backdrop removal. Use the
-    // bitmap compositor when non-isolated inner blends need the parent page.
+    // bitmap compositor for knockout or non-isolated backdrop blending.
     const bitmap = (yield* renderDisplayListToBitmapSteps(displayList, { ...options, scale: baseScale }));
     const embedded = (yield* svgImageSteps({
       name: "PageComposite", width: bitmap.width, height: bitmap.height, decodedRgba: bitmap.data,

@@ -9,7 +9,7 @@ function scene():PdfDisplayList{
  page.setRawContentStream(new TextEncoder().encode('0.1 0.3 0.8 rg 0 0 53 41 re f q 3 4 43 31 re W n 0.8 0.2 0.1 rg 1 3 m 47 7 l 18 37 l h f 0.3 0.9 0.1 RG 2.7 w 0 0 m 8 49 45 -4 52 40 c S Q'));
  const list=page.evaluateDisplayList(),path=list.paths[1]!;
  const image:PdfEvaluatedImage={name:'sample',width:3,height:2,colorSpace:'DeviceRGB',bitsPerComponent:8,matrix:[27,3,2,23,11,8],decodedRgba:Uint8Array.from([255,0,0,255,0,255,0,127,0,0,255,255,255,255,0,63,255,0,255,255,0,255,255,255])};
- const operations:PdfPaintOperation[]=[...list.operations!,{kind:'image',value:image},{kind:'group',value:{alpha:.65,isolated:false,operations:[{kind:'path',value:{...path,blendMode:'Multiply',fillAlpha:.7}}]}},{kind:'path',value:{...path,fillColor:{r:1,g:0,b:0},softMask:{subtype:'Luminosity',operations:[{kind:'path',value:{...path,fillColor:{r:.5,g:.5,b:.5}}}],backdrop:{r:.2,g:.3,b:.4}},clipImages:[image]}}];
+ const operations:PdfPaintOperation[]=[...list.operations!,{kind:'image',value:image},{kind:'group',value:{alpha:.65,isolated:false,knockout:true,operations:[{kind:'path',value:{...path,blendMode:'Multiply',fillAlpha:.7}}]}},{kind:'path',value:{...path,fillColor:{r:1,g:0,b:0},softMask:{subtype:'Luminosity',operations:[{kind:'path',value:{...path,fillColor:{r:.5,g:.5,b:.5}}}],backdrop:{r:.2,g:.3,b:.4}},clipImages:[image]}}];
  return {...list,operations};
 }
 

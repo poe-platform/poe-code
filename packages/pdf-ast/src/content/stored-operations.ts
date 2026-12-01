@@ -1,7 +1,7 @@
 import { readStoredRecord, writeStoredRecord } from "./stored-record.js";
 import type { PdfPaintOperation, PdfPixelStorage, PdfStoredOperations } from "../ast.js";
 
-/** Bit 1: blend effects; bit 2: soft masks; bit 4: groups requiring a backdrop. */
+/** Bit 1: blend effects; bit 2: soft masks; bit 4: groups requiring raster composition. */
 export function operationEffects(operation: PdfPaintOperation): number {
   const value = operation.value;
   let effects =
@@ -10,7 +10,7 @@ export function operationEffects(operation: PdfPaintOperation): number {
   if (operation.kind === "group") {
     let children = operation.value.storedOperations?.effects ?? 0;
     for (const child of operation.value.operations) children |= operationEffects(child);
-    if (operation.value.isolated === false && children & 3) effects |= 4;
+    if (operation.value.knockout || (operation.value.isolated === false && children & 3)) effects |= 4;
     effects |= children;
   }
   return effects;

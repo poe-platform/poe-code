@@ -6,16 +6,17 @@ import { decodePng, renderDisplayListToSvg, type RgbaBitmap } from "./raster.js"
 
 const numbers = (values: number[]) => cosArray(values.map(value => cosNumber(value)));
 
-function groupPdf(options: { alpha?: number; blend?: string | undefined; inner?: string; backdrop?: string; isolated?: boolean; mask?: boolean; nested?: boolean; clip?: string; save?: "normal" | "incremental" | "copy" } = {}) {
+function groupPdf(options: { alpha?: number; blend?: string | undefined; inner?: string; backdrop?: string; isolated?: boolean; knockout?: boolean; mask?: boolean; nested?: boolean; clip?: string; save?: "normal" | "incremental" | "copy" } = {}) {
   const doc = PdfDocument.create();
   const page = doc.addPage([80, 80]);
   const form = cosStream(Uint8Array.from(options.inner ?? "/Normal gs 1 0 0 rg 0 0 30 40 re f 10 0 30 40 re f", ch => ch.charCodeAt(0)), { dict: cosDict({
     Type: cosName("XObject"), Subtype: cosName("Form"), BBox: numbers([0, 0, 40, 40]),
-    Group: cosDict({ S: cosName("Transparency"), I: cosBool(options.isolated ?? false) }),
+    Group: cosDict({ S: cosName("Transparency"), I: cosBool(options.isolated ?? false), K: cosBool(options.knockout ?? false) }),
     Resources: cosDict({ ExtGState: cosDict({
       Normal: cosDict({ ca: cosNumber(1), BM: cosName("Normal") }),
       Multiply: cosDict({ BM: cosName("Multiply") }),
       Half: cosDict({ ca: cosNumber(0.5) }),
+      Invisible: cosDict({ ca: cosNumber(0) }),
     }) }),
   }) });
   const groupState = cosDict({ ca: cosNumber(options.alpha ?? 0.5), CA: cosNumber(0.5),
@@ -32,7 +33,7 @@ function groupPdf(options: { alpha?: number; blend?: string | undefined; inner?:
   if (options.nested) {
     formRef = doc.cos.allocateObject(cosStream(new TextEncoder().encode("/Half gs /Child Do"), { dict: cosDict({
       Type: cosName("XObject"), Subtype: cosName("Form"), BBox: numbers([0, 0, 40, 40]),
-      Group: cosDict({ S: cosName("Transparency"), I: cosBool(options.isolated ?? false) }),
+      Group: cosDict({ S: cosName("Transparency"), I: cosBool(options.isolated ?? false), K: cosBool(options.knockout ?? false) }),
       Resources: cosDict({ XObject: cosDict({ Child: formRef }), ExtGState: cosDict({ Half: cosDict({ ca: cosNumber(0.5) }) }) }),
     }) }));
   }
@@ -56,6 +57,43 @@ function pixel(bitmap: RgbaBitmap, x: number, y: number) {
 }
 
 describe("non-isolated transparency Forms", () => {
+  it.each([false, true])("knocks out constant opacity independently of isolation (%s)", isolated => {
+    const bitmap = groupPdf({ isolated, knockout: true, alpha: 1,
+      inner: "1 0 0 rg 0 0 30 40 re f /Half gs 0 0 1 rg 10 0 30 40 re f",
+    }).renderToBitmap({ scale: 1 });
+    expect(pixel(bitmap, 5, 20)).toEqual([255, 0, 0, 255]);
+    expect(pixel(bitmap, 20, 20)).toEqual([127, 127, 255, 255]);
+    expect(pixel(bitmap, 35, 20)).toEqual(pixel(bitmap, 20, 20));
+  });
+
+  it("keeps a nested group's shape independent of child and group opacity", () => {
+    const bitmap = groupPdf({ isolated: true, knockout: true, nested: true, alpha: 1,
+      inner: "1 0 0 rg 0 0 30 40 re f /Half gs 0 0 1 rg 10 0 30 40 re f",
+    }).renderToBitmap({ scale: 1 });
+    expect(pixel(bitmap, 20, 20)).toEqual([191, 191, 255, 255]);
+  });
+
+  it("blends knockout siblings against the initial backdrop", () => {
+    const bitmap = groupPdf({ knockout: true, alpha: 1, backdrop: "0 1 0 rg 0 0 80 80 re f",
+      inner: "1 0 0 rg 0 0 30 40 re f /Half gs /Multiply gs 0 0 1 rg 10 0 30 40 re f",
+    }).renderToBitmap({ scale: 1 });
+    expect(pixel(bitmap, 20, 20)).toEqual([0, 128, 0, 255]);
+    expect(pixel(bitmap, 35, 20)).toEqual(pixel(bitmap, 20, 20));
+  });
+
+  it("removes earlier paint even when the knockout object is transparent", () => {
+    const bitmap = groupPdf({ isolated: true, knockout: true, alpha: 1,
+      inner: "1 0 0 rg 0 0 30 40 re f /Invisible gs 0 0 1 rg 10 0 30 40 re f",
+    }).renderToBitmap({ scale: 1 });
+    expect(pixel(bitmap, 20, 20)).toEqual([255, 255, 255, 255]);
+    expect(pixel(bitmap, 5, 20)).toEqual([255, 0, 0, 255]);
+  });
+
+  it("uses raster composition for knockout SVG output", () => {
+    const svg = renderDisplayListToSvg(groupPdf({ knockout: true }).evaluateDisplayList(), { scale: 1 });
+    expect(svg).toContain("data:image/png;base64,");
+  });
+
   it("applies outer opacity once despite overlapping children resetting their state", () => {
     const page = groupPdf();
     const bitmap = page.renderToBitmap({ scale: 1 });

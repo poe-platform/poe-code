@@ -359,6 +359,7 @@ export interface PdfPaintGroup {
   readonly storedOperations?: PdfStoredOperations | undefined;
   readonly alpha: number;
   readonly isolated?: boolean | undefined;
+  readonly knockout?: boolean | undefined;
   /** Transformed Form BBox, used to bound a copied backdrop. */
   readonly bboxClip?: PdfClipPath | undefined;
   readonly blendMode?: string | undefined;

@@ -32,13 +32,16 @@ export const odsHtml: Codec = {
       const links: { row: number; column: number; rows: number; columns: number; href: string }[] = [];
       for (const record of sheet.unsupportedRecords ?? []) {
         tick();
-        if (record.source !== "Gnumeric_OpenCalc:openoffice" || record.kind !== "p") continue;
+        // Whole-table and whole-cell records duplicate the retained child records.
+        if (record.source !== "Gnumeric_OpenCalc:openoffice" || ["table", "table-cell"].includes(record.kind)) continue;
         const data = odfObject(record.data);
         const pending = [data?.xml];
         while (pending.length) {
           tick();
           const node = pending.pop();
-          if (odfObject(node)?.name === "a" && [odfNamespaces.text, "http://openoffice.org/2000/text"].includes(String(odfObject(node)?.namespace))) {
+          if (odfObject(node)?.name === "frame" && [odfNamespaces.draw, "http://openoffice.org/2000/drawing"].includes(String(odfObject(node)?.namespace)))
+            throw new SsconvertError("unsupported-feature", "ODS HTML export would lose worksheet drawings (including embedded charts and images)");
+          if (record.kind === "p" && odfObject(node)?.name === "a" && [odfNamespaces.text, "http://openoffice.org/2000/text"].includes(String(odfObject(node)?.namespace))) {
             const href = odfAttributes(node, odfNamespaces.xlink).href;
             if (href) links.push({ row: Number(data?.row), column: Number(data?.column),
               rows: Number(data?.rows ?? 1), columns: Number(data?.columns ?? 1), href });

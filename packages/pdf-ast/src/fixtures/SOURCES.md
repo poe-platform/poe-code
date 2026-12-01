@@ -593,3 +593,12 @@ font resources. Tests derive isolated list and combo controls in memory.
 SHA-256: `a14f0c95f8f4afe1134161613276bd95e72b6dc7d494f5619c157dbf94a51984`.
 It covers bitmap Type3 effective font sizes in HTML and text layout. Tests derive
 scale-equivalent controls in memory by halving FontMatrix and doubling Tf.
+
+The `verapdf-output-intent-*.pdf` fixtures exercise Apple RGB source colors with
+an Adobe RGB (1998) catalog output intent. `verapdf-output-intent-input.pdf` is
+unchanged from [veraPDF's A027 PDF/A-3 fixture](https://raw.githubusercontent.com/veraPDF/veraPDF-corpus/bb75f4f0073d9350dfd058c0162a367e6fadf25e/TWG%20test%20files/TWG%20test%20suite%20A027-pdfa3-fail-c.pdf)
+(SHA256 `7e79c914809ab420930ecbe5ce30ee9080702eb8ca1bbc70d7d24a44b13d37c0`).
+The explicit-icc control renames DefaultRGB to ProfileRGB and selects it using
+`cs`/`scn`; explicit-no-intent additionally removes catalog OutputIntents.
+Poppler 26.08 reports pixel (100,155) at `-scale-to 1000` as (118,203,247) with
+the intent and (31,205,249) without it; MuPDF agrees within one channel level.

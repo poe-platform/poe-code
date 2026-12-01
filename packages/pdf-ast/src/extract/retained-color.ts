@@ -360,7 +360,11 @@ async function runRetainedColorProgram<T>(document: PdfRetainedReader, storage: 
       options.signal?.throwIfAborted();
       const request = step.value;
       let result: unknown;
-      if (request.kind === "dictionary-value") result = await readPdfDictionaryValue(request.dict, request.key, options.signal, {preserveDeferred:request.preserveDeferred ?? false});
+      if (request.kind === "output-intents") {
+        const catalog = await resolve(document.crossReference.rootRef, undefined, true);
+        if (catalog?.kind === "dict") result = await readPdfDictionaryValue(catalog, "OutputIntents", options.signal);
+      }
+      else if (request.kind === "dictionary-value") result = await readPdfDictionaryValue(request.dict, request.key, options.signal, {preserveDeferred:request.preserveDeferred ?? false});
       else if (request.kind === "numeric-array") {
         const valueStorage = request.owner.storedEntries?.storage;
         const value = await resolve(request.node, undefined, Boolean(valueStorage), valueStorage);

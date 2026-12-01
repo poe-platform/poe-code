@@ -64,3 +64,36 @@ it.each([false, true, "filter"])("converts vector colors and preserves invalid-p
   } finally { await retained.close(); await source.close(); }
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
+
+it("converts directly into an RGB output profile without clipping through sRGB", () => {
+  const transform = createIccColorTransform(profile, profile)!;
+  for (const input of [[.8, .6, .2], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0], [1, 1, 1]]) {
+    transform(input).forEach((value, index) => expect(value).toBeCloseTo(input[index]!, 6));
+  }
+  expect(createIccColorTransform(profile, new Uint8Array([1]))!([.8, .6, .2]))
+    .toEqual(createIccColorTransform(profile)!([.8, .6, .2]));
+});
+
+it("propagates output-profile limits and cancellation through retained color reads", async () => {
+  const input = readFileSync(new URL("../fixtures/verapdf-output-intent-explicit-icc.pdf", import.meta.url));
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input);
+  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+  const retained = await PdfRetainedDocument.open(source, storage);
+  try {
+    const doc = PdfDocument.load(input);
+    const resources = doc.cos.resolveDict(dictGet(doc.getPage(0).pageDict, "Resources"));
+    const original = retained.objects.decodeStream.bind(retained.objects);
+    for (const reason of [new PdfError("E_LIMIT", "output profile byte limit"), { cancelled: true }]) {
+      const decode = vi.spyOn(retained.objects, "decodeStream").mockImplementation(async function* (...args) {
+        for await (const bytes of original(...args)) {
+          // The Apple source is 552 bytes; the Adobe output profile is 560.
+          if (bytes.length === 560) throw reason;
+          yield bytes;
+        }
+      });
+      try { await expect(convertRetainedContentColor(retained, undefined, "ProfileRGB", [.2, .6, .8], resources, storage)).rejects.toBe(reason); }
+      finally { decode.mockRestore(); }
+    }
+  } finally { await retained.close(); await source.close(); }
+  expect(await fs.readdir("/scratch")).toEqual([]);
+});

@@ -1,5 +1,13 @@
-/** Convert supported ICC matrix/TRC and LUT profiles to sRGB. */
-export function createIccColorTransform(bytes: Uint8Array): ((components: readonly number[]) => [number, number, number]) | undefined {
+type ColorTransform = (components: readonly number[]) => [number, number, number];
+type XyzTransform = (x: number, y: number, z: number) => [number, number, number];
+
+/** Convert supported ICC profiles to the output RGB profile, or sRGB. */
+export function createIccColorTransform(bytes: Uint8Array, outputProfile?: Uint8Array): ColorTransform | undefined {
+  const output = outputProfile && createProfileTransform(outputProfile, xyzToRgb, true);
+  return createProfileTransform(bytes, output ? (x, y, z) => output([x, y, z]) : xyzToRgb);
+}
+
+function createProfileTransform(bytes: Uint8Array, fromXyz: XyzTransform, inverse = false): ColorTransform | undefined {
   if (bytes.length < 132) return;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const size = view.getUint32(0), count = view.getUint32(128);
@@ -16,7 +24,7 @@ export function createIccColorTransform(bytes: Uint8Array): ((components: readon
   // Prefer the perceptual LUT, matching the default color-managed PDF rendering.
   // Never substitute an optional matrix approximation for an unsupported LUT.
   const lut = tags.get(0x41324230) ?? tags.get(0x41324231) ?? tags.get(0x41324232);
-  if (lut) return createLutTransform(lut, space, pcs);
+  if (lut) return inverse ? undefined : createLutTransform(lut, space, pcs, fromXyz);
   if (pcs !== 0x58595a20 || (space !== 0x52474220 && space !== 0x47524159)) return;
   const curve = (signature: number): ((value: number) => number) | undefined => {
     const tag = tags.get(signature);
@@ -53,13 +61,32 @@ export function createIccColorTransform(bytes: Uint8Array): ((components: readon
   const curves = gray ? [curve(0x6b545243)] : [curve(0x72545243), curve(0x67545243), curve(0x62545243)];
   const columns = gray ? [[0.9642, 1, 0.8249]] : [xyz(0x7258595a), xyz(0x6758595a), xyz(0x6258595a)];
   if (curves.some(value => !value) || columns.some(value => !value)) return;
+  if (inverse) {
+    if (gray) return;
+    const [a, d, g] = columns[0]!, [b, e, h] = columns[1]!, [c, f, i] = columns[2]!;
+    const determinant = a! * (e! * i! - f! * h!) - b! * (d! * i! - f! * g!) + c! * (d! * h! - e! * g!);
+    if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) return;
+    const rows = [[e! * i! - f! * h!, c! * h! - b! * i!, b! * f! - c! * e!],
+      [f! * g! - d! * i!, a! * i! - c! * g!, c! * d! - a! * f!],
+      [d! * h! - e! * g!, b! * g! - a! * h!, a! * e! - b! * d!]];
+    return components => rows.map((row, channel) => {
+      const linear = row.reduce((sum, value, index) => sum + value * (components[index] ?? 0), 0) / determinant;
+      // Bounded inversion also supports sampled and parametric monotonic TRCs.
+      let low = 0, high = 1;
+      for (let step = 0; step < 24; step++) {
+        const middle = (low + high) / 2;
+        if (curves[channel]!(middle) < linear) low = middle; else high = middle;
+      }
+      return (low + high) / 2;
+    }) as [number, number, number];
+  }
   return components => {
     let x = 0, y = 0, z = 0;
     for (let index = 0; index < curves.length; index++) {
       const linear = curves[index]!(Math.max(0, Math.min(1, components[index] ?? 0))), column = columns[index]!;
       x += column[0]! * linear; y += column[1]! * linear; z += column[2]! * linear;
     }
-    return xyzToRgb(x, y, z);
+    return fromXyz(x, y, z);
   };
 }
 
@@ -71,7 +98,7 @@ function xyzToRgb(x: number, y: number, z: number): [number, number, number] {
     encode(0.0719453 * x - 0.2289914 * y + 1.4052427 * z)];
 }
 
-function createLutTransform(tag: DataView, space: number, pcs: number): ((components: readonly number[]) => [number, number, number]) | undefined {
+function createLutTransform(tag: DataView, space: number, pcs: number, fromXyz: XyzTransform): ((components: readonly number[]) => [number, number, number]) | undefined {
   // lut16Type: input tables, a multidimensional CLUT, then output tables.
   // The matrix applies only to XYZ input, which is not accepted here.
   const channels = space === 0x434d594b ? 4 : space === 0x52474220 ? 3 : space === 0x47524159 ? 1 : 0;
@@ -100,12 +127,12 @@ function createLutTransform(tag: DataView, space: number, pcs: number): ((compon
       for (let channel = 0; channel < 3; channel++) result[channel]! += weight * tag.getUint16(clut + (index * 3 + channel) * 2) / 65535;
     }
     const values = result.map((value, channel) => table(output + channel * outputs * 2, outputs, value));
-    if (pcs === 0x58595a20) return xyzToRgb(values[0]! * 65535 / 32768, values[1]! * 65535 / 32768, values[2]! * 65535 / 32768);
+    if (pcs === 0x58595a20) return fromXyz(values[0]! * 65535 / 32768, values[1]! * 65535 / 32768, values[2]! * 65535 / 32768);
     // lut16Type uses the legacy 0xff00 Lab encoding, including in v4 profiles.
     const l = values[0]! * 65535 / 65280 * 100;
     const a = values[1]! * 65535 / 256 - 128, b = values[2]! * 65535 / 256 - 128;
     const y = (l + 16) / 116;
     const inverse = (value: number) => value > 6 / 29 ? value ** 3 : 3 * (6 / 29) ** 2 * (value - 4 / 29);
-    return xyzToRgb(0.9642 * inverse(y + a / 500), inverse(y), 0.8249 * inverse(y - b / 200));
+    return fromXyz(0.9642 * inverse(y + a / 500), inverse(y), 0.8249 * inverse(y - b / 200));
   };
 }

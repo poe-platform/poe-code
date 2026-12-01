@@ -43,7 +43,10 @@ for (const chart of [0, 1, 2, 3, 4]) it(`renders live bar chart ${chart || "orig
       if (reference) assert.deepEqual(output, reference);
       reference = output;
       if (!chart) continue;
-      const bars = rectangles.mock.calls.map(call => call.arguments[0]).filter(rect => rect.fill && rect.width !== 6 && (rect.fill.r === 68 / 255 || rect.fill.r === 237 / 255));
+      const fills = rectangles.mock.calls.map(call => call.arguments[0]);
+      const swatches = fills.filter(rect => rect.width === 6 && rect.height === 6);
+      const bars = fills.filter(rect => rect.fill && rect.width !== 6 && swatches.some(({ fill }) =>
+        fill && rect.fill!.r === fill.r && rect.fill!.g === fill.g && rect.fill!.b === fill.b));
       assert.equal(bars.length, 12);
       const horizontal = chart === 2 || chart === 4;
       const sizes = bars.map(rect => horizontal ? rect.width : rect.height);

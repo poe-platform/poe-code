@@ -75,6 +75,8 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
   const sheet = parseXml(decoder.decode(entries.get(sheetPath)));
   const fontByCell = new Map<string, bigint>();
   const hiddenRows = new Set<number>();
+  const defaultHeight = Number(attribute(sheet.children.find(node => node.localName === "sheetFormatPr"), "defaultRowHeight"));
+  const rowHeights = new Map<number, number>();
   let rowIndex = 0;
   let rowCount = 0;
   for (const row of (sheet.children.find(node => node.localName === "sheetData") ?? sheet).children) {
@@ -83,6 +85,8 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
     if (Number.isSafeInteger(number) && number > 0 && number <= 1048576) rowIndex = Math.max(rowIndex, number - 1);
     const hidden = attribute(row, "hidden");
     if (hidden === "1" || hidden === "true") hiddenRows.add(rowIndex);
+    const height = Number(attribute(row, "ht"));
+    if (Number.isFinite(height) && height >= 0) rowHeights.set(rowIndex, height);
     let column = 0;
     for (const cell of row.children) {
       if (cell.localName !== "c") continue;
@@ -120,7 +124,8 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
     let columns = row.length;
     for (const merge of active) columns = Math.max(columns, merge.column + 1);
     if (hiddenRows.has(rowIndex)) continue;
-    yield "  <tr>";
+    const height = rowHeights.get(rowIndex) ?? defaultHeight;
+    yield Number.isFinite(height) && height >= 0 ? `  <tr style="height:${height}pt">` : "  <tr>";
     for (let column = 0; column < columns; column++) {
       const merge = active.find(merge => column >= merge.column && column <= merge.endColumn);
       if (merge && (rowIndex !== merge.row || column !== merge.column)) continue;

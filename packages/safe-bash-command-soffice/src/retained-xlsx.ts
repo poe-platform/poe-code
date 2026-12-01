@@ -38,7 +38,7 @@ async function elementName(xml: RetainedXmlDocument, node: RetainedXmlNode, rela
 }
 
 /** XLSX cat keeps shared strings, cells and output spans in caller-owned storage. */
-export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[], htmlFonts?: IntegerTable[], htmlHiddenRows?: IntegerTable[], htmlMerges?: XlsxHtmlMerge[][]): Promise<SofficeSnapshot> {
+export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[], htmlFonts?: IntegerTable[], htmlHiddenRows?: IntegerTable[], htmlMerges?: XlsxHtmlMerge[][], htmlRowHeights?: Map<number, number>[]): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   let shared: SofficeSnapshot | undefined;
   let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined, relationshipsXml: SofficeSnapshot | undefined;
@@ -252,6 +252,8 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
     if (sheetFonts) htmlFonts!.push(sheetFonts);
     const hiddenRows = htmlHiddenRows ? new IntegerTable(storage) : undefined;
     if (hiddenRows) htmlHiddenRows!.push(hiddenRows);
+    const rowHeights = htmlRowHeights ? new Map<number, number>() : undefined;
+    if (rowHeights) htmlRowHeights!.push(rowHeights);
     const merges: XlsxHtmlMerge[] = [];
     htmlMerges?.push(merges);
     if (htmlLinks) {
@@ -273,6 +275,12 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
       await parse(selected.source, async xml => {
         for await (const node of xml.elements(xml.root)) {
           const name = await elementName(xml, node);
+          if (name === "sheetFormatPr" && rowHeights) {
+            for await (const attribute of xml.attributes(node)) if (await shortText(xml.raw(attribute.localName)) === "defaultRowHeight") {
+              const height = Number(await attributeText(xml, attribute));
+              if (Number.isFinite(height) && height >= 0) rowHeights.set(-1, height); // Sheet default; row indices start at zero.
+            }
+          }
           if (name === "drawing")
             throw new Error("Unsupported worksheet drawing: HTML export would lose embedded charts or images");
           if (name === "mergeCell" && htmlMerges) {
@@ -324,8 +332,10 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
         if (await elementName(xml, row) !== "row") continue;
         let number = rows + 1;
         let hidden = false;
+        let height = NaN;
         for await (const attribute of xml.attributes(row)) {
           const name = await shortText(xml.raw(attribute.localName));
+          if (name === "ht" && rowHeights) height = Number(await attributeText(xml, attribute));
           if (name === "hidden" && hiddenRows) {
             const value = await shortText(xml.text(attribute));
             hidden = value === "1" || value === "true";
@@ -340,6 +350,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           await document?.cell(empty, false, false); await document?.endRow();
         }
         if (rows++) await output.add(newline);
+        if (rowHeights && Number.isFinite(height) && height >= 0) rowHeights.set(rows - 1, height);
         if (hidden) await hiddenRows!.set(BigInt(rows - 1), 1n);
         let columns = 0, contentColumns = 0;
         for await (const cell of xml.children(row)) {

@@ -28,11 +28,12 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
   const htmlLinks = input === "xlsx" && format === "html" ? [] as Map<string, string>[] : undefined;
   const htmlMerges = htmlLinks ? [] as XlsxHtmlMerge[][] : undefined;
   const htmlFonts = htmlLinks ? [] as IntegerTable[] : undefined;
+  const htmlRowHeights = htmlLinks ? [] as Map<number, number>[] : undefined;
   const htmlHiddenRows = htmlLinks ? [] as IntegerTable[] : undefined;
   const sheetNames = input === "xlsx" && (format === "html" || format === "pdf") ? [] as string[] : undefined;
   if (input === "text" || input === "markdown") await retainTextTable(storage, source, blocks, signal, input === "markdown");
   else if (input === "csv") hasFormulas = await retainCsv(storage, source, blocks, signal);
-  else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html" || format === "pdf", format === "csv" && exportFormulas, sheetNames, format === "csv", htmlLinks, htmlFonts, htmlHiddenRows, htmlMerges);
+  else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html" || format === "pdf", format === "csv" && exportFormulas, sheetNames, format === "csv", htmlLinks, htmlFonts, htmlHiddenRows, htmlMerges, htmlRowHeights);
   const snapshot = blocks.snapshot();
   let table = (await blocks.table(snapshot, 0))!;
   const escapeXml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -76,7 +77,10 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
       for (let row = 0; row < rowCount; row++) {
         signal.throwIfAborted();
         if (await htmlHiddenRows?.[index]?.get(BigInt(row))) continue;
-        if (format === "html") yield "  <tr>";
+        if (format === "html") {
+          const height = htmlRowHeights?.[index]?.get(row) ?? htmlRowHeights?.[index]?.get(-1);
+          yield height === undefined ? "  <tr>" : `  <tr style="height:${height}pt">`;
+        }
         else if (format === "docx") yield "<w:tr>";
         else if (format === "xlsx") yield `<row r="${row + 1}">`;
         else if (row) yield "\n";

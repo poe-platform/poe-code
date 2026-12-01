@@ -23,7 +23,7 @@ it("trims formatting-only XLSX HTML tails with identical command and SDK output"
     });
     assert.equal(result.exitCode, 0);
     const output = route === "command" ? await fs.readFile("/input.html") : files.get("/input.html")!;
-    assert.deepEqual(decode(output).split("<table>").slice(1).map(table => table.split("</table>")[0]!.split("<tr>").length - 1), [4, 53]);
+    assert.deepEqual(decode(output).split("<table>").slice(1).map(table => table.split("</table>")[0]!.split("<tr").length - 1), [4, 53]);
     if (expected) assert.deepEqual(output, expected);
     expected = output;
     assert.deepEqual(input, source);
@@ -52,10 +52,10 @@ for (const [name, cell, merge, count] of [
   const result = runSofficeCliSync(["--convert-to", "html", "/input.xlsx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const html = decode(files.get("/input.html"));
-  assert.equal(html.split("<tr>").length - 1, count);
+  assert.equal(html.split("<tr").length - 1, count);
   if (name === "fill") assert.ok(html.includes('style="background-color:#00FF00"'));
   if (name === "merge") assert.ok(html.includes('colspan="2" rowspan="3"'));
-  if (name === "visible text") assert.ok(html.split("<tr>")[7]!.includes("end"));
+  if (name === "visible text") assert.ok(html.split("<tr")[7]!.includes("end"));
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.xlsx", input);
   const command = await createSofficeCommand().execute({

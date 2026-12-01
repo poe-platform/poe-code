@@ -26,11 +26,10 @@ for (const retained of [false, true]) for (const format of ["csv", "html"]) {
     if (format === "csv") assert.equal(text, `${leading ? "" : "Quarterly report"},\n,\nitem,\napples,3\npears,4\n,\ntotal,7\n`);
     else {
       const rows = text.split("<tr>").slice(1).map(row => row.split("</tr>")[0]);
-      assert.equal(rows.length, 8);
+      assert.equal(rows.length, 7); // The trailing empty row does not extend HTML output.
       assert.equal(rows[1], "<td></td>");
       assert.equal(rows[5], "<td></td>");
       assert.equal(rows[6], "<td>total</td><td>7</td>");
-      assert.equal(rows[7], "<td></td>");
       if (leading) assert.equal(rows[0], "<td></td>");
     }
   });

@@ -28,6 +28,8 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
   let icc: Uint8Array | undefined;
   let exifProfile: Uint8Array | undefined;
   let xmp: Uint8Array | undefined;
+  let photoshop: Uint8Array | undefined;
+  let iptc: Uint8Array | undefined;
   let orientation: number | undefined;
   let backgroundColor: ImageMetadata["backgroundColor"];
   let palette: Uint8Array | undefined;
@@ -162,12 +164,12 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       const key = latin1(chunk.subarray(0, end));
       if (key === "XML:com.adobe.xmp") {
         xmp = value;
-      } else if (key === "Raw profile type xmp" || key === "Raw profile type exif") {
+      } else if (key === "Raw profile type xmp" || key === "Raw profile type exif" || key === "Raw profile type 8bim" || key === "Raw profile type iptc") {
         const lines = new TextDecoder().decode(value).split("\n");
         const size = lines[2]?.trim() ?? "";
         const length = Number(size);
         const hex = lines.slice(3).map(line => line.trim()).join("").toLowerCase();
-        const framed = lines[0] === "" && lines[1]?.trim() === (key === "Raw profile type exif" ? "exif" : "xmp");
+        const framed = lines[0] === "" && lines[1]?.trim() === key.slice(17);
         if (framed && size.length && [...size].every(char => char >= "0" && char <= "9") && Number.isSafeInteger(length) && length > 0 && hex.length === length * 2) {
           const bytes = new Uint8Array(length);
           let valid = true;
@@ -178,6 +180,8 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
             bytes[i] = high * 16 + low;
           }
           if (valid && key === "Raw profile type xmp") xmp = bytes;
+          else if (valid && key === "Raw profile type 8bim") photoshop = bytes;
+          else if (valid && key === "Raw profile type iptc") iptc = bytes;
           else if (valid) {
             const profile = bytes[0] === 69 && bytes[1] === 120 && bytes[2] === 105 && bytes[3] === 102 && bytes[4] === 0 && bytes[5] === 0 ? bytes.subarray(6) : bytes;
             const little = profile[0] === 73 && profile[1] === 73;
@@ -366,6 +370,8 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
     ...(Object.keys(properties).length ? {properties} : {}),
     ...(icc === undefined ? {} : {icc}),
     ...(exifProfile === undefined ? {} : {exif: exifProfile}),
+    ...(photoshop === undefined ? {} : {photoshop}),
+    ...(iptc === undefined ? {} : {iptc}),
     ...(xmp === undefined ? {} : {xmp}),
     ...(decodeWarnings.length ? {decodeWarnings} : {}),
     format: "png",

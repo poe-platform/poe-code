@@ -2,7 +2,7 @@ import { ADAM7_PASSES } from "./png-pixels.js";
 import { PngPalette } from "./png-palette.js";
 import { GifPalette } from "./gif-output-parts.js";
 import {pngMetadataSteps} from "./png-metadata.js";
-import {PNG_SIGNATURE, excludePngChunk, validPngTransparencyLength, pngCrc32, makeChunk, gammaChunk, chromaticityChunk, backgroundChunk, canvasChunk, iccChunk, xmpChunk, textChunks} from "./png-chunks.js";
+import {PNG_SIGNATURE, excludePngChunk, validPngTransparencyLength, pngCrc32, makeChunk, gammaChunk, chromaticityChunk, backgroundChunk, canvasChunk, iccChunk, xmpChunk, textChunks, rawProfileChunks} from "./png-chunks.js";
 import {paethPredictor, writePngPixel} from "./png-pixels.js";
 import { createByteCodec, transformBytes, ByteCodecError } from "@poe-code/compression";
 
@@ -244,6 +244,8 @@ export function decodePngImage(bytes: Uint8Array): RgbaImage {
     ...(meta.properties === undefined ? {} : {properties: meta.properties}),
     ...(meta.icc === undefined ? {} : {icc: meta.icc}),
     ...(meta.exif === undefined ? {} : {exif: meta.exif}),
+    ...(meta.photoshop === undefined ? {} : {photoshop: meta.photoshop}),
+    ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
     ...(meta.xmp === undefined ? {} : {xmp: meta.xmp}),
     ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
     ...(meta.isProgressive !== undefined ? { isProgressive: meta.isProgressive } : {})
@@ -494,6 +496,7 @@ export function encodePngImage(
     ...(background ? [background] : []),
     ...exifChunk,
     ...textChunks(img.properties),
+    ...rawProfileChunks(img),
     ...(img.xmp ? [xmpChunk(img.xmp, orientation)] : []),
     ...(img.virtualCanvas === undefined || img.virtualCanvas.width === width && img.virtualCanvas.height === height && img.virtualCanvas.x === 0 && img.virtualCanvas.y === 0 ? [] : [canvasChunk(img.virtualCanvas)]),
     makeChunk("IDAT", compressed),

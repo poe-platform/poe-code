@@ -22,7 +22,7 @@ export function readJpegPhotoshop(payload: Uint8Array): Uint8Array | undefined {
 }
 
 /** IPTC is editable separately; replace/remove its resource without touching other blocks. */
-export function jpegPhotoshopPayload(photoshop: Uint8Array | undefined, iptc: Uint8Array | undefined): Uint8Array | undefined {
+export function photoshopProfile(photoshop: Uint8Array | undefined, iptc: Uint8Array | undefined): Uint8Array | undefined {
   const blocks: Uint8Array[] = [];
   let written = false;
   for (const resource of resources(photoshop ?? new Uint8Array())) {
@@ -34,11 +34,19 @@ export function jpegPhotoshopPayload(photoshop: Uint8Array | undefined, iptc: Ui
   }
   if (!written && iptc?.length) blocks.push(jpegIptcPayload(iptc).subarray(14));
   if (!blocks.length) return;
-  const length = 14 + blocks.reduce((sum, block) => sum + block.length, 0);
-  if (length > 65533) throw new RangeError("Photoshop profile exceeds JPEG APP13 segment limit");
+  const length = blocks.reduce((sum, block) => sum + block.length, 0);
   const payload = new Uint8Array(length);
-  payload.set(new TextEncoder().encode("Photoshop 3.0\0"));
-  let at = 14;
+  let at = 0;
   for (const block of blocks) { payload.set(block, at); at += block.length; }
+  return payload;
+}
+
+export function jpegPhotoshopPayload(photoshop: Uint8Array | undefined, iptc: Uint8Array | undefined): Uint8Array | undefined {
+  const profile = photoshopProfile(photoshop, iptc);
+  if (!profile) return;
+  if (profile.length + 14 > 65533) throw new RangeError("Photoshop profile exceeds JPEG APP13 segment limit");
+  const payload = new Uint8Array(14 + profile.length);
+  payload.set(new TextEncoder().encode("Photoshop 3.0\0"));
+  payload.set(profile, 14);
   return payload;
 }

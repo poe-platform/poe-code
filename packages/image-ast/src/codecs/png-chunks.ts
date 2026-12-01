@@ -1,3 +1,4 @@
+import { photoshopProfile } from "./photoshop.js";
 import { syncXmpOrientation } from "./xmp-orientation.js";
 import type {ImageMetadata} from "../ast.js";
 import {ByteCodecError, createByteCodec, transformBytes} from "@poe-code/compression";
@@ -139,4 +140,21 @@ export function validPngTransparencyLength(colorType: number, length: number, pa
   return colorType === 0 ? length === 2
     : colorType === 2 ? length === 6
     : colorType === 3 && length > 0 && length <= paletteLength / 3;
+}
+
+/** ImageMagick raw profiles are compressed text containing a length and hex rows. */
+export function* rawProfileChunks(image: Pick<ImageMetadata, "photoshop" | "iptc">): Generator<Uint8Array> {
+  const photoshop = image.photoshop ? photoshopProfile(image.photoshop, image.iptc) : undefined;
+  for (const [name, bytes] of [["8bim", photoshop], ["iptc", image.iptc]] as const) {
+    if (!bytes?.length) continue;
+    const lines = [`\n${name}\n${String(bytes.length).padStart(8, " ")}\n`];
+    for (let offset = 0; offset < bytes.length; offset += 36) {
+      lines.push(Array.from(bytes.subarray(offset, offset + 36), byte => byte.toString(16).padStart(2, "0")).join("") + "\n");
+    }
+    const header = new TextEncoder().encode(`Raw profile type ${name}\0\0`);
+    const compressed = transformBytes(new TextEncoder().encode(lines.join("")), {direction:"encode",format:"zlib"});
+    const payload = new Uint8Array(header.length + compressed.length);
+    payload.set(header); payload.set(compressed, header.length);
+    yield makeChunk("zTXt", payload);
+  }
 }

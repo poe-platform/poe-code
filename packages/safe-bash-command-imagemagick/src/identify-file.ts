@@ -45,7 +45,8 @@ export function identifyDisplayMetadata(metadata: ImageMetadata, coder?: string,
     if ((coder === "heic" || coder === "heif" || coder === "avif") && header
         && String.fromCharCode(...header.subarray(4, 12)) === "ftypmif3") metadata = { ...metadata, format: coder };
     const swap = metadata.orientation !== undefined && metadata.orientation >= 5 && metadata.orientation <= 8;
-    return { ...metadata, width: swap ? metadata.height : metadata.width, height: swap ? metadata.width : metadata.height, orientation: 1 };
+    const { width, height } = metadata.heifCleanAperture ?? metadata;
+    return { ...metadata, width: swap ? height : width, height: swap ? width : height, orientation: 1 };
 }
 export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, run: (reader: IdentifyFileReader, load: ImageInputReader) => Promise<T>): Promise<T> {
     const { filesystem: fs, cwd } = input, io = { signal };

@@ -157,6 +157,8 @@ export interface ImageMetadata {
   readonly paletteSize?: number;
   readonly backgroundColor?: RgbaColor;
   readonly format: ImageFormat;
+  /** Primary HEIF clean aperture before rotation; width/height retain coded geometry. */
+  readonly heifCleanAperture?: { readonly width: number; readonly height: number };
   readonly width: number;
   readonly height: number;
   readonly space: ColorSpace;

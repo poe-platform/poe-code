@@ -1,3 +1,4 @@
+import { readHeifCleanAperture } from "./heif-aperture.js";
 import { createByteCodec, defaultRuntime, ByteCodecError } from "@poe-code/compression";
 import type { ImageMetadata, OutputEncodeOptions, SharpInputOptions } from "../ast.js";
 import { checkLimitInputPixels } from "../limits.js";
@@ -150,6 +151,7 @@ export async function readHeifMetadataFromSource(
     anyAlpha = false,
     orientation: number | undefined;
   let icc: Uint8Array | undefined;
+  let aperture: Uint8Array | undefined;
   let properties: Record<string, string> | undefined;
   const primaryAssociations = await reader.associations(primary);
   for await (const box of reader.properties()) {
@@ -179,6 +181,8 @@ export async function readHeifMetadataFromSource(
         width = w;
         height = h;
       }
+    } else if (box.type === "clap" && size >= 40 && primaryAssociations !== undefined) {
+      aperture = await reader.range(box.start + 8, 32);
     } else if (box.type === "colr" && size > 12 && primaryAssociations !== undefined &&
       ["prof", "rICC"].includes(await reader.ascii(box.start + 8, 4))) {
       icc = new Uint8Array(size - 12);
@@ -230,6 +234,7 @@ export async function readHeifMetadataFromSource(
     width = 1;
     height = 1;
   }
+  const heifCleanAperture = aperture && readHeifCleanAperture(aperture, width, height);
   return {
     format,
     width,
@@ -243,6 +248,7 @@ export async function readHeifMetadataFromSource(
     pages: 1,
     pagePrimary: 0,
     size: source.size,
+    ...(heifCleanAperture === undefined ? {} : { heifCleanAperture }),
     ...(icc === undefined ? {} : { icc }),
     ...(properties === undefined ? {} : { properties }),
     ...(exif === undefined ? {} : { exif }),

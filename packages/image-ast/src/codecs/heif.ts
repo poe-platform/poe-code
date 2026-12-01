@@ -1,3 +1,4 @@
+import { readHeifCleanAperture } from "./heif-aperture.js";
 import { transformBytes } from "@poe-code/compression";
 import type { ColorSpace, ImageMetadata, RgbaImage } from "../ast.js";
 import { heifMiniMetadataSteps } from "./heif-mini.js";
@@ -35,6 +36,7 @@ interface IsoProp {
   readonly transformValue?: number;
   readonly isAlphaAux?: boolean;
   readonly icc?: Uint8Array;
+  readonly aperture?: Uint8Array;
   readonly properties?: Record<string, string>;
 }
 
@@ -99,6 +101,8 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
                   const w = view.getUint32(coff + 12, false);
                   const h = view.getUint32(coff + 16, false);
                   props.push({ type: "ispe", width: w, height: h });
+                } else if (ctype === "clap") {
+                  props.push({ type: ctype, aperture: bytes.subarray(coff + 8, coff + csize) });
                 } else if (ctype === "colr" && csize > 12 &&
                   ["prof", "rICC"].includes(readAscii(bytes, coff + 8, 4))) {
                   props.push({ type: ctype, icc: bytes.subarray(coff + 12, coff + csize) });
@@ -179,6 +183,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
   let hasAlpha = false;
   let orientation: number | undefined;
   let icc: Uint8Array | undefined;
+  let aperture: Uint8Array | undefined;
   let properties: Record<string, string> | undefined;
 
   for (const idx of candidateIndices) {
@@ -189,6 +194,8 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
         width = p.width;
         height = p.height;
       }
+    } else if (p.aperture && primaryAssociations !== undefined) {
+      aperture = p.aperture;
     } else if (p.icc && primaryAssociations !== undefined) {
       icc = p.icc;
     } else if (p.properties && primaryAssociations !== undefined) {
@@ -234,6 +241,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
     height = 1;
   }
 
+  const heifCleanAperture = aperture && readHeifCleanAperture(aperture, width, height);
   const space: ColorSpace = channels < 3 ? "b-w" : "srgb";
   return {
     format: fmt,
@@ -248,6 +256,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
     pages: 1,
     pagePrimary: 0,
     ...(orientation !== undefined ? { orientation } : {}),
+    ...(heifCleanAperture === undefined ? {} : { heifCleanAperture }),
     ...(icc === undefined ? {} : { icc }),
     ...(properties === undefined ? {} : { properties }),
     ...(exif === undefined ? {} : { exif }),

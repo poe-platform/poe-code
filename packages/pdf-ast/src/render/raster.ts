@@ -1362,6 +1362,7 @@ function *renderDisplayListLayerSteps(
       try { (globalThis as { gc?: () => void }).gc?.(); } catch { /* Optional host GC hints must not interrupt rendering. */ }
     }
     if (++work % 16384 === 0) yield;
+    if (options.hideText && original.textSource) continue;
     if (original.kind === "glyph" && (options.hideText || original.value.renderMode === 3 || (!original.value.outline && !original.value.unicode.trim()))) continue;
     if (knockout && !shapeOnly) {
       // Shape removes prior siblings independently of opacity. Render each
@@ -1922,6 +1923,7 @@ export function *renderDisplayListToSvgSteps(
   const softMaskIds = new Map<PdfSoftMask, string>();
   const appendOperations = (operations: readonly PdfPaintOperation[]): void => {
     for (const original of operations) {
+      if (options.hideText && original.textSource) continue;
       if (original.kind === "glyph" && (options.hideText || original.value.renderMode === 3 || (!original.value.outline && !original.value.unicode.trim()))) continue;
       const operation = original.kind === "glyph" ? { kind: "path" as const, value: glyphPaint(original.value) } : original;
       if ((original.kind === "group" && original.value.storedOperations) || original.value.softMask?.storedOperations) throw new Error("Stored captures require the asynchronous raster driver");

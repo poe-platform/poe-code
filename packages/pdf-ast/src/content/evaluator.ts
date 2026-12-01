@@ -1156,7 +1156,9 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
   }
   let capturedOperations: PdfPaintOperation[] | StoredOperationsWriter | undefined;
   let insideSoftMask = false, maskIdentity = 0;
+  let type3Depth = 0;
   function* emit(operation: PdfPaintOperation): EvaluationWork {
+    if (type3Depth > 0) operation = { ...operation, textSource: true };
     const { clipPaths, storedClipPaths, clipImages, softMask } = curState();
     if (clipPaths || storedClipPaths || clipImages || softMask) operation = { ...operation, value: { ...operation.value,
       ...(clipPaths ? { clipPaths } : {}), ...(storedClipPaths ? { storedClipPaths } : {}), ...(clipImages ? { clipImages } : {}), ...(softMask ? { softMask } : {}),
@@ -2199,6 +2201,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                     );
                     const glyphCtm = multiplyMatrices(fm, textSpaceMatrix);
                     stateStack.push({ ...st, ctm: glyphCtm });
+                    type3Depth++;
                     try {
                       if (firstOp) yield* walkNodes(
                         source,
@@ -2209,7 +2212,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                         depth + 1,
                         firstOp
                       );
-                    } finally { stateStack.pop(); }
+                    } finally { type3Depth--; stateStack.pop(); }
                     evaluatedType3 = true;
                   } else if (firstOp) yield { kind: "close-content", source };
                 }

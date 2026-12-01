@@ -9,3 +9,11 @@ Apache License 2.0; see the PDFBox attribution in `packages/pdf-ast/THIRD_PARTY_
 fills removed from content stream 36: `90 662.94 51.18001 0.71997 re f`,
 `90 651.06 51.18001 1.08 re f`, and `90 625.79999 61.98 1.25999 re f`.
 Its unchanged text makes it a control for duplicate raster text.
+
+`type3-handwriting.pdf` is Mozilla PDF.js's `issue14953.pdf` at revision
+9e2f31c8438ce32e38c4ef686c4698778315e708:
+https://github.com/mozilla/pdf.js/blob/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/issue14953.pdf
+
+SHA256: 9f197ad954ac7c36f24466e791102c78087b6329e072f701e609d7035cebbd24.
+See the PDF.js attribution in `packages/pdf-ast/THIRD_PARTY_NOTICES.md`.
+The Type3 character programs paint handwritten letters as paths.

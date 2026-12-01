@@ -586,3 +586,10 @@ https://raw.githubusercontent.com/qpdf/qpdf/534fa9a3c02378ea4725d9361dde16bf3d3d
 SHA-256: `a277b1b65e9bf69b2afb9a6bb79eb867383f77dd0eaff63d9da5c0652f1c8d97`.
 It covers generated list-box option rows, selected-row highlighting, and inherited
 font resources. Tests derive isolated list and combo controls in memory.
+
+`pdfjs-issue6605.pdf` is unchanged from Mozilla PDF.js
+`test/pdfs/issue6605.pdf` at revision
+`9e2f31c8438ce32e38c4ef686c4698778315e708` (Apache-2.0).
+SHA-256: `a14f0c95f8f4afe1134161613276bd95e72b6dc7d494f5619c157dbf94a51984`.
+It covers bitmap Type3 effective font sizes in HTML and text layout. Tests derive
+scale-equivalent controls in memory by halving FontMatrix and doubling Tf.

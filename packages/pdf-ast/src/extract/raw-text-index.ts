@@ -139,7 +139,7 @@ export class PdfRawTextIndex {
       run = undefined;
     };
     const sameFont = async (glyph: PdfRawTextGlyph) => {
-      if (!run || run.fontSize !== glyph.fontSize || run.color.r !== glyph.color.r || run.color.g !== glyph.color.g || run.color.b !== glyph.color.b) return false;
+      if (!run || run.fontSize !== (glyph.type3FontSize ?? glyph.fontSize) || run.color.r !== glyph.color.r || run.color.g !== glyph.color.g || run.color.b !== glyph.color.b) return false;
       let units = 0;
       for await (const part of glyphFontName(glyph, this.signal)) {
         if (units + part.length > run.fontUnits) return false;
@@ -211,7 +211,7 @@ export class PdfRawTextIndex {
         };
         if (!word) {
           if (wordCount >= maximum(this.options.maxWords)) throw new PdfError("E_LIMIT", "PDF text word limit exceeded");
-          const recordBytes=this.options.retainFontNames?104:64,position = this.allocate(recordBytes); word = { position, start: position + recordBytes, units: 0, bbox: [...glyph.bbox], fontSize: glyph.fontSize,fontPosition:0,fontUnits:0,color:{...glyph.color},firstRun:0,lastRun:0,runCount:0 }; wordCount++;
+          const recordBytes=this.options.retainFontNames?104:64,position = this.allocate(recordBytes); word = { position, start: position + recordBytes, units: 0, bbox: [...glyph.bbox], fontSize: glyph.type3FontSize ?? glyph.fontSize,fontPosition:0,fontUnits:0,color:{...glyph.color},firstRun:0,lastRun:0,runCount:0 }; wordCount++;
           if (line.count) observe(" ");
         }
         if (this.options.retainFontNames) {
@@ -225,7 +225,7 @@ export class PdfRawTextIndex {
             for await (const part of glyphFontName(glyph, this.signal)) { await this.appendText(part); fontUnits += part.length; }
           }
           const htmlBBox = htmlTextBBox(glyph);
-          run = { htmlBBox, htmlAnchor: htmlTextAnchor({ ...glyph, bbox: htmlBBox }), start: this.allocate(0), units: 0, bbox: [...glyph.bbox], fontSize: glyph.fontSize, fontPosition, fontUnits, color: {...glyph.color} };
+          run = { htmlBBox, htmlAnchor: htmlTextAnchor({ ...glyph, bbox: htmlBBox }), start: this.allocate(0), units: 0, bbox: [...glyph.bbox], fontSize: glyph.type3FontSize ?? glyph.fontSize, fontPosition, fontUnits, color: {...glyph.color} };
           if (!word.runCount) { word.fontPosition = fontPosition; word.fontUnits = fontUnits; }
         }
         let lookahead = next;
@@ -251,7 +251,7 @@ export class PdfRawTextIndex {
         // Paint captures/outlines are irrelevant to text grouping. Do not retain
         // them with ActualText's one pending normalized glyph.
         const projected: PdfRawTextGlyph = { charCode: glyph.charCode, unicode: glyph.unicode, renderMode: glyph.renderMode, bbox: [...glyph.bbox], baselineY: glyph.baselineY,
-          advanceWidth: glyph.advanceWidth, matrix: [...glyph.matrix], ...(glyph.vertical ? {vertical:true} : {}), fontSize: glyph.fontSize, fontName: this.options.retainFontNames?glyph.fontName:"", color: { ...glyph.color },
+          advanceWidth: glyph.advanceWidth, matrix: [...glyph.matrix], ...(glyph.vertical ? {vertical:true} : {}), fontSize: glyph.fontSize, ...(glyph.type3FontSize !== undefined ? { type3FontSize: glyph.type3FontSize } : {}), fontName: this.options.retainFontNames?glyph.fontName:"", color: { ...glyph.color },
           ...(this.options.retainFontNames&&glyph.storedFontName?{storedFontName:{...glyph.storedFontName}}:{}),
           ...(glyph.actualText !== undefined ? { actualText: glyph.actualText } : {}), ...(glyph.storedActualText ? { storedActualText: { ...glyph.storedActualText } } : {}), ...(glyph.mcid !== undefined ? { mcid: glyph.mcid } : {}),
           ...(glyph.clipRect ? { clipRect: [...glyph.clipRect] } : {}) };

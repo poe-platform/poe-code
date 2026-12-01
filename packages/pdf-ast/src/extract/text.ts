@@ -59,7 +59,7 @@ export function extractPageFromDisplayList(
       if (!current.length) return;
       let bbox = current[0]!.bbox;
       for (const g of current) bbox = mergeBBox(bbox, g.bbox);
-      words.push({ text: current.map(g => g.unicode).join(""), bbox, fontSize: current[0]!.fontSize, fontName: current[0]!.fontName, glyphs: current });
+      words.push({ text: current.map(g => g.unicode).join(""), bbox, fontSize: current[0]!.type3FontSize ?? current[0]!.fontSize, fontName: current[0]!.fontName, glyphs: current });
       current = [];
     };
     const flushLine = () => {
@@ -149,7 +149,7 @@ export function extractPageFromDisplayList(
         words.push({
           text,
           bbox: wBox,
-          fontSize: curWordGlyphs[0]!.fontSize,
+          fontSize: curWordGlyphs[0]!.type3FontSize ?? curWordGlyphs[0]!.fontSize,
           fontName: curWordGlyphs[0]!.fontName,
           glyphs: curWordGlyphs,
         });
@@ -225,7 +225,7 @@ function isBulletPrefixedLine(str: string): boolean {
 
 
   for (const line of lines) {
-    const lineFontSize = line.words[0]?.glyphs[0]?.fontSize ?? 12;
+    const lineFontSize = line.words[0]?.fontSize ?? 12;
     const lineKind =
       lineFontSize >= 15
         ? "heading"
@@ -239,7 +239,7 @@ function isBulletPrefixedLine(str: string): boolean {
     }
     const prevLine = prevBlock.lines[prevBlock.lines.length - 1]!;
     const vGap = prevLine.baselineY - line.baselineY;
-    const avgSize = (type3 ? prevLine.words[0]?.glyphs[0]?.type3FontSize : undefined) ?? prevLine.words[0]?.glyphs[0]?.fontSize ?? 12;
+    const avgSize = prevLine.words[0]?.fontSize ?? 12;
     const sameColumn = Math.abs(line.bbox[0] - prevLine.bbox[0]) < avgSize * 5;
     const sameKind = prevBlock.kind === lineKind && (lineKind === "paragraph"
       || (options.mode !== "raw" && lineKind === "heading" && lineFontSize === prevLine.words[0]?.fontSize));

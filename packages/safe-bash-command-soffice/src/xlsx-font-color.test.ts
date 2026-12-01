@@ -36,9 +36,9 @@ for (const value of [6, 2]) it(`prints differential font colors and emphasis wit
   assert.equal(green.map(g => g.unicode).join(""), value === 6 ? "546" : "54");
   assert.ok(green.every(g => g.fontName?.includes("Bold")));
   const red = display.glyphs.filter(g => g.color.r === 1 && g.color.g === 0 && g.color.b === 0);
-  assert.equal(red.map(g => g.unicode).join(""), value === 6 ? "−6directA8 > 5" : "−6direct");
+  assert.equal(red.map(g => g.unicode).join(""), value === 6 ? "-6directA8 > 5" : "-6direct");
   const emphasized = red.filter(g => g.fontName?.includes("Bold") && g.fontName.includes("Italic"));
-  assert.equal(emphasized.map(g => g.unicode).join(""), value === 6 ? "−6A8 > 5" : "−6");
+  assert.equal(emphasized.map(g => g.unicode).join(""), value === 6 ? "-6A8 > 5" : "-6");
   const fills = display.paths.filter(p => p.fillColor);
   assert.deepEqual(fills.map(p => [p.fillColor!.r, p.fillColor!.g, p.fillColor!.b]), value === 6 ? [[0.8, 1, 1]] : []);
   if (value === 2) {

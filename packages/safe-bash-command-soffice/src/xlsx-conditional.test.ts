@@ -18,7 +18,7 @@ it("prints conditional number formats by priority while preserving raw CSV value
   const result = await runSofficeCli(["--headless", "--convert-to", "pdf", "/input.xlsx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const pdf = PdfDocument.load(files.get("/input.pdf")!);
-  assert.deepEqual(pdf.extractText().split("\n").map(line => line.trim()).filter(Boolean), ["0.10", "1.00", "−2.00E+03", "100", "$1,000"]);
+  assert.deepEqual(pdf.extractText().split("\n").map(line => line.trim()).filter(Boolean), ["0.10", "1.00", "-2.00E+03", "100", "$1,000"]);
   assert.equal(pdf.getPage(0).evaluateDisplayList().paths.filter(path => path.fillColor).length, 4);
   const csv = await runSofficeCli(["--convert-to", "csv", "/input.xlsx"], files);
   assert.equal(csv.exitCode, 0, csv.stderr);

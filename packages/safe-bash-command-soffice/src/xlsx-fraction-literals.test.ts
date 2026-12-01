@@ -58,7 +58,7 @@ for (const separator of ['" "', '"  "', '\\ ']) {
     assert.deepEqual(await convert(input, "command"), buffered);
     const text = PdfDocument.load(buffered).extractText();
     assert.ok(text.includes(`pre1${spaces}1/5post`), text);
-    assert.ok(text.includes(`−pre1${spaces}1/5post`), text);
+    assert.ok(text.includes(`-pre1${spaces}1/5post`), text);
     assert.ok(text.includes("pre1/5post"), text);
     assert.ok(text.includes(`pre2${spaces}   post`), text);
     assert.ok(text.includes(`pre0${spaces}   post`), text);

@@ -67,6 +67,8 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
         throw new Error(`Unsupported ODS worksheet photo in '${sheet.name}': PDF export would lose images`);
       if (is(value, "draw", "polygon"))
         throw new Error(`Unsupported ODS polygon in '${sheet.name}': PDF export would lose shapes`);
+      if (is(value, "draw", "control"))
+        throw new Error(`Unsupported ODS worksheet control in '${sheet.name}': PDF export would lose controls or captions`);
       for (const child of odfChildren(value)) { tick(); pending.push(child); }
     }
     if (!is(root, "table", "shapes")) continue;

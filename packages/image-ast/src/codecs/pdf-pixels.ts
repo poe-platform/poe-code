@@ -53,14 +53,15 @@ export class PdfPixels {
 export function embedPdfImage(document: PdfDocument, image: RgbaImage): PdfImageHandle {
   const source = image.jpegSource;
   const pixels = new PdfPixels(image, !!source);
-  pixels.scan(image.data);
+  const data = image.data16 ? Uint8Array.from(image.data16, value => Math.round(value / 257)) : image.data;
+  pixels.scan(data);
   const jpeg = source && source.width === image.width && source.height === image.height && source.space === image.space && !pixels.alpha && pixels.matchesJpeg(source.pixelHash) ? source : undefined;
   const dictionary = { Type: cosName("XObject"), Subtype: cosName("Image"), Width: cosNumber(image.width), Height: cosNumber(image.height), BitsPerComponent: cosNumber(8) };
-  const mask = pixels.alpha ? document.cos.allocateObject(cosStream(pixels.samples(image.data, true), { dict: cosDict({ ...dictionary, ColorSpace: cosName("DeviceGray") }), compress: true })) : undefined;
+  const mask = pixels.alpha ? document.cos.allocateObject(cosStream(pixels.samples(data, true), { dict: cosDict({ ...dictionary, ColorSpace: cosName("DeviceGray") }), compress: true })) : undefined;
   const colors = pixels.palette?.bytes;
   const alternate = cosName(pixels.gray ? "DeviceGray" : "DeviceRGB");
   const base = pixels.icc ? cosArray([cosName("ICCBased"), document.cos.allocateObject(cosStream(pixels.icc, { dict: cosDict({ N: cosNumber(pixels.gray ? 1 : 3), Alternate: alternate }), compress: true }))]) : alternate;
   const colorSpace = colors ? cosArray([cosName("Indexed"), base, cosNumber(colors.length / 3 - 1), cosString(colors)]) : base;
-  const xobjectRef = document.cos.allocateObject(cosStream(jpeg ? jpeg.bytes : pixels.samples(image.data, false), { dict: cosDict({ ...dictionary, BitsPerComponent: cosNumber(!jpeg && pixels.bilevel ? 1 : 8), ColorSpace: colorSpace, ...(mask ? { SMask: mask } : {}), ...(jpeg ? { Filter: cosName("DCTDecode") } : {}) }), compress: !jpeg }));
+  const xobjectRef = document.cos.allocateObject(cosStream(jpeg ? jpeg.bytes : pixels.samples(data, false), { dict: cosDict({ ...dictionary, BitsPerComponent: cosNumber(!jpeg && pixels.bilevel ? 1 : 8), ColorSpace: colorSpace, ...(mask ? { SMask: mask } : {}), ...(jpeg ? { Filter: cosName("DCTDecode") } : {}) }), compress: !jpeg }));
   return { xobjectRef, width: image.width, height: image.height };
 }

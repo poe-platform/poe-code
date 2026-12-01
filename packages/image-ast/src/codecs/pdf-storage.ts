@@ -28,11 +28,16 @@ export async function* encodePdfFromStorage(image:StoredRgbaImage,storage:ImageB
  const {width,height,position}=page,count=width*height;
  if(!Number.isSafeInteger(width)||width<=0||!Number.isSafeInteger(height)||height<=0||!Number.isSafeInteger(count*4)||!Number.isSafeInteger(position)||position<0||!Number.isSafeInteger(position+count*4))throw new RangeError("Invalid PDF backing dimensions");
  const source=page.storedJpegSource,pixels=new PdfPixels(page,!!source);
- for(let start=0;start<count*4;start+=4096){
-  signal.throwIfAborted();if(start%65536===0)await defaultRuntime.yieldTurn(signal);
-  const length=Math.min(4096,count*4-start),bytes=await storage.read(position+start,length,{signal});
+ const sampleBytes=page.storedData16?2:1;
+ const readPixels=async(start:number,pixelCount:number)=>{
+  const length=pixelCount*4*sampleBytes;
+  const bytes=await storage.read((page.storedData16?.position??position)+start*4*sampleBytes,length,{signal});
   signal.throwIfAborted();if(bytes.length!==length)throw new Error("Truncated PDF image backing");
-  pixels.scan(bytes);
+  return sampleBytes===2?Uint8Array.from(new Uint16Array(bytes.slice().buffer),value=>Math.round(value/257)):bytes;
+ };
+ for(let start=0;start<count;start+=1024/sampleBytes){
+  signal.throwIfAborted();if(start%16384===0)await defaultRuntime.yieldTurn(signal);
+  pixels.scan(await readPixels(start,Math.min(1024/sampleBytes,count-start)));
  }
  const jpeg=source && source.width===width && source.height===height && source.space===page.space && !pixels.alpha && pixels.matchesJpeg(source.pixelHash) ? source : undefined;
  const colors=pixels.palette?.bytes;
@@ -69,8 +74,7 @@ export async function* encodePdfFromStorage(image:StoredRgbaImage,storage:ImageB
   try{
    for(let index=0,nextYield=0;index<count;){
     signal.throwIfAborted();if(index>=nextYield){await defaultRuntime.yieldTurn(signal);nextYield=index+65536;}
-    const pixelCount=Math.min(1024,count-index,pixels.bilevel?width-index%width:1024),input=await storage.read(position+index*4,pixelCount*4,{signal});signal.throwIfAborted();
-    if(input.length!==pixelCount*4)throw new Error("Truncated PDF image backing");
+    const pixelCount=Math.min(1024/sampleBytes,count-index,pixels.bilevel?width-index%width:1024),input=await readPixels(index,pixelCount);
     const raw=pixels.samples(input,alpha);
     index+=pixelCount;
     for(const bytes of codec.push(raw)){signal.throwIfAborted();offset+=bytes.length;yield new Uint8Array(bytes);}

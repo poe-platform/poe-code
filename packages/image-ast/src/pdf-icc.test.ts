@@ -22,7 +22,8 @@ it("uses the reported 16-bit ROMM PNG and original ICC profile", () => {
 
 for (const mode of ["buffered", "stored"] as const) {
     it(`${mode} PDF preserves each page's ICC color space, palette base, masks and JPEG bytes`, async () => {
-        const rgb: RgbaImage = { ...original, width: 2, height: 1, data: Uint8Array.of(255, 0, 0, 255, 0, 128, 255, 255), depth: "uchar", density: 144, resolution: { x: 144, y: 144, unit: "inch" } };
+        const { data16: ignoredSamples, ...preview } = original;
+        const rgb: RgbaImage = { ...preview, width: 2, height: 1, data: Uint8Array.of(255, 0, 0, 255, 0, 128, 255, 255), depth: "uchar", density: 144, resolution: { x: 144, y: 144, unit: "inch" } };
         const gray: RgbaImage = { ...rgb, space: "b-w", channels: 1, data: Uint8Array.of(100, 100, 100, 255, 200, 200, 200, 255), icc: new Uint8Array(Buffer.from(profiles["default_gray.icc"], "base64")) };
         const jpeg = encodeImage(rgb, { format: "jpeg" }).data;
         const grayJpeg = encodeImage(gray, { format: "jpeg" }).data;

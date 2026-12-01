@@ -7,6 +7,7 @@ const tags: Readonly<Record<number, string>> = {
   34850: "ExposureProgram", 34855: "PhotographicSensitivity", 34853: "GPSInfo",
   34856: "OECF", 34867: "ISOSpeed",
   36864: "ExifVersion", 36867: "DateTimeOriginal", 36868: "DateTimeDigitized",
+  36880: "OffsetTime", 36881: "OffsetTimeOriginal", 36882: "OffsetTimeDigitized",
   37121: "ComponentsConfiguration", 37122: "CompressedBitsPerPixel",
   37377: "ShutterSpeedValue", 37378: "ApertureValue", 37379: "BrightnessValue",
   37380: "ExposureBiasValue", 37381: "MaxApertureValue", 37382: "SubjectDistance",

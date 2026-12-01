@@ -57,7 +57,10 @@ export function sameTextLine(reference: PdfTextGeometry, current: PdfTextGeometr
   // +0.46em) belong to the body baseline. Keep ordinary line spacing strict.
   const superscript = reference.fontSize < current.fontSize * 0.8 && a.normal > b.normal
     || current.fontSize < reference.fontSize * 0.8 && b.normal > a.normal;
-  const tolerance = Math.max(reference.fontSize, current.fontSize) * (a.diagonal || b.diagonal || superscript ? 0.5 : 0.45);
+  // A large figure glyph must not absorb multiple small-text baselines.
+  // Cap the offset at the smaller em, preserving ordinary raised citations.
+  const tolerance = Math.min(reference.fontSize, current.fontSize,
+    Math.max(reference.fontSize, current.fontSize) * (a.diagonal || b.diagonal || superscript ? 0.5 : 0.45));
   return a.ux * b.ux + a.uy * b.uy > 0.85
     && (raw && (a.diagonal || b.diagonal) ? Math.abs(b.normal - a.normal) < tolerance : Math.abs(b.normal - a.normal) <= tolerance);
 }

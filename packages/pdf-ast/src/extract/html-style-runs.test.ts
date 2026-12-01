@@ -1,10 +1,42 @@
 import { expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfRawTextIndex, type PdfRawTextGlyph } from "./raw-text-index.js";
 import { streamHtmlPageText } from "./html-text-stream.js";
+
+it.each([false, true])("preserves tagged TOC column geometry (XML=%s)", async xml => {
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  await fs.writeFile("/input.pdf", new Uint8Array(readFileSync(new URL("../fixtures/pdfjs-tagged-toc.pdf", import.meta.url))));
+  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
+  const document = await PdfRetainedDocument.open(source, storage);
+  try {
+    for await (const page of document.pages()) {
+      if (page.index) break;
+      const { mediaBox } = await page.attributes();
+      const index = await page.indexText(storage, { mode: "logical", preserveSpaces: true, retainFontNames: true });
+      try {
+        let output = "";
+        for await (const part of streamHtmlPageText(document, page, index, storage, { xml, height: mediaBox[3], zoom: 1.5 })) output += part;
+        if (xml) {
+          expect(output).toContain('top="637" left="130" width="19"');
+          expect(output).toContain('top="637" left="165" width="84"');
+        } else {
+          expect(output).toContain('top:637px;left:130px;');
+          expect(output).toContain('top:637px;left:165px;');
+        }
+        expect(output).toContain('>Mathematics</a>');
+        expect(output).not.toContain('>2.1 Mathematics</a>');
+        let flowing = "";
+        for await (const part of streamHtmlPageText(document, page, index, storage, { flowing: true, height: mediaBox[3] })) flowing += part;
+        expect(flowing).toContain('>2.1 Mathematics</a>');
+      } finally { await index.close(); }
+    }
+  } finally { await document.close(); await source.close(); }
+  expect(await fs.readdir("/scratch")).toEqual([]);
+});
 
 for (const mode of ["raw", "logical"] as const) for (const xml of [false, true]) it(`preserves style boundaries inside words and across lines (${mode}, XML=${xml})`, async () => {
   const original = PdfDocument.create(); original.addPage([200, 200]);

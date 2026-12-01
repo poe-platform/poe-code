@@ -185,6 +185,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
   async function* runs(line: PdfStoredTextLine) {
     const replay = fragments(line);
     let group: { word: PdfStoredTextWord; identity: number; spaceBefore: boolean; uri: string | undefined } | undefined, count = 0;
+    let previous: PdfStoredTextWord | undefined;
     async function* text() {
       for (let i = 0; i < count; i++) {
         const next = await replay.next(); if (next.done) return;
@@ -197,12 +198,17 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
         const { word } = fragment, size = Math.max(1, Math.round(word.fontSize * zoom));
         const identity = (await names.intern(fontKey(word, size))).index;
         const uri = await link(word);
-        if (group && (group.identity !== identity || group.word.fontSize !== word.fontSize || group.uri !== uri)) {
+        // Logical lines can join separate columns. Positioned output must keep
+        // column-sized gaps rather than replacing them with a single space.
+        const columnGap = (xml || !options.flowing) && previous
+          && word.bbox[0] - previous.bbox[2] > Math.max(previous.fontSize, word.fontSize) * 0.7;
+        if (group && (group.identity !== identity || group.word.fontSize !== word.fontSize || group.uri !== uri || columnGap)) {
           yield { ...group, text }; group = undefined; count = 0;
         }
         if (!group) group = { ...fragment, word: { ...word, bbox: word.htmlBBox ?? word.bbox }, identity, uri };
         else group = { ...group, word: { ...group.word, bbox: mergeBBox(group.word.bbox, word.htmlBBox ?? word.bbox) } };
         count++;
+        previous = word;
       }
       if (group) yield { ...group, text };
     } finally { await replay.return(); }

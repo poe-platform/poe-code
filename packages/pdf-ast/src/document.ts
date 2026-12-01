@@ -474,6 +474,11 @@ export class PdfDocument {
               existingNums.add(fRef.objectNumber);
             }
           }
+          const needAppearances = sourceDoc.cos.resolve(dictGet(srcAcroForm!, "NeedAppearances"));
+          // Any copied source requiring regeneration makes it necessary for the combined form.
+          if (needAppearances?.kind === "boolean" && (needAppearances.value || !dictGet(dstAcroForm, "NeedAppearances"))) {
+            dictSet(dstAcroForm, "NeedAppearances", needAppearances);
+          }
           const srcDr = dictGet(srcAcroForm!, "DR");
           if (srcDr && !dictGet(dstAcroForm, "DR")) {
             dictSet(dstAcroForm, "DR", (yield* cloneNode(srcDr)));

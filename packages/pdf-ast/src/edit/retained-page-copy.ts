@@ -411,6 +411,11 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           const form = formRef ? (await store.get(formRef.objectNumber))!.value as PdfCosDict : cosDict({ Fields: cosArray([]) });
           if (!formRef) { formRef = await store.allocate(form); dictSet(catalog, "AcroForm", formRef); }
           for (const key of ["DR", "DA"]) { const value = dictGet(acro, key); if (value && !dictGet(form, key)) dictSet(form, key, await clone(value)); }
+          const needAppearances = await sourceValue(dictGet(acro, "NeedAppearances"));
+          // Any copied source requiring regeneration makes it necessary for the combined form.
+          if (needAppearances?.kind === "boolean" && (needAppearances.value || !dictGet(form, "NeedAppearances"))) {
+            dictSet(form, "NeedAppearances", needAppearances);
+          }
           await store.set({ objectNumber: formRef.objectNumber, generationNumber: 0, value: form });
         }
       }

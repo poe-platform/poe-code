@@ -244,3 +244,44 @@ it("cleans metadata staging when a repeatable field stream fails", async () => {
   await expect((async () => { for await (const bytes of copyRetainedPagesChunks([], { fs, directory: "/scratch" }, { metadataSource })) void bytes; })()).rejects.toBe(failure);
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
+
+for (const flags of [[true], [false], [undefined], [false, true], [true, false], [undefined, true]]) {
+  for (const indices of [[0], [0, 0], [1]]) for (const backend of ["buffered", "retained"]) {
+    it(`preserves form appearance requirements for ${flags.join(",")} selecting ${indices} (${backend})`, async () => {
+      const documents = flags.map(flag => {
+        const doc = PdfDocument.load(input(false, false));
+        const form = doc.cos.resolveDict(dictGet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm"))!;
+        if (flag !== undefined) dictSet(form, "NeedAppearances", doc.cos.allocateObject({ kind: "boolean", value: flag }));
+        return doc;
+      });
+      let output: PdfDocument;
+      if (backend === "buffered") {
+        output = PdfDocument.create();
+        for (const doc of documents) output.copyPagesFrom(doc, indices);
+      } else {
+        const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+        const storage = { fs, directory: "/scratch" };
+        const sources = await Promise.all(documents.map(async (doc, index) => {
+          await fs.writeFile(`/input${index}`, doc.save());
+          const source = await PdfFileSource.open(fs, `/input${index}`);
+          return { source, document: await PdfRetainedDocument.open(source, storage), indices };
+        }));
+        try {
+          const chunks = [];
+          for await (const chunk of copyRetainedPagesChunks(sources, storage)) chunks.push(chunk);
+          output = PdfDocument.load(new Uint8Array(Buffer.concat(chunks)));
+        } finally {
+          for (const source of sources) { await source.document.close(); await source.source.close(); }
+        }
+        expect(await fs.readdir("/scratch")).toEqual([]);
+      }
+      const form = output.cos.resolveDict(dictGet(output.cos.resolveDict(output.cos.rootRef)!, "AcroForm"));
+      if (indices[0] === 1) { expect(form).toBeUndefined(); return; }
+      const expected = flags.includes(true) ? true : flags.includes(false) ? false : undefined;
+      const actual = output.cos.resolve(dictGet(form!, "NeedAppearances"));
+      if (expected === undefined) expect(actual).toBeUndefined();
+      else expect(actual).toMatchObject({ kind: "boolean", value: expected });
+      expect(output.getFormFields().every(field => field.value === "Value")).toBe(true);
+    });
+  }
+}

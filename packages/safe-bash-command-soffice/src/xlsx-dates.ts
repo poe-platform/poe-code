@@ -48,11 +48,7 @@ export function xlsxDisplayText(raw: string, format: string | number | undefined
     // binary noise from the date serial before extracting the fractional seconds.
     const decimals = Math.abs(value) < 1 ? 9 : Math.max(2, Math.min(9, 10 - Math.ceil(Math.log10(Math.abs(value)))));
     const seconds = Number((Math.abs(value % 1) * 86400).toFixed(decimals));
-    if (date) {
-      // Standard date/date-time CSV truncates fractional seconds, even when
-      // the source format shows only a date. Never round into the next day.
-      value = Math.sign(value) * (Math.floor(Math.abs(value)) + Math.floor(seconds) / 86400);
-    } else if (time && Math.abs(seconds - Math.round(seconds)) > 0.00001) {
+    if (!date && time && Math.abs(seconds - Math.round(seconds)) > 0.00001) {
       let fraction = Math.round((seconds % 1) * 1e7).toString().padStart(7, "0");
       while (fraction.length > 2 && fraction.endsWith("0")) fraction = fraction.slice(0, -1);
       pattern = (tokens.includes("[") || value < 0 || value >= 1 ? "[hh]" : "hh") + ":mm:ss";
@@ -98,17 +94,35 @@ export function xlsxDateSerial(text: string): number | undefined {
   return (timestamp - Date.UTC(1899, 11, 31)) / 86400000 + (timestamp >= Date.UTC(1900, 2, 1) ? 1 : 0);
 }
 
-/** Adapt only early numeric calendar displays; Excel storage and arithmetic stay intact. */
+/** Adapt numeric Calc calendar/clock displays; Excel storage and arithmetic stay intact. */
 export function calcDateDisplay(value: number, pattern: string, host: FormatHost): { value: number; pattern: string } | undefined {
-  if (host.book.dateSystem === "1904" || value >= 61 || !Number.isFinite(value) || pattern.toLowerCase() === "general") return undefined;
+  if (!Number.isFinite(value) || pattern.toLowerCase() === "general") return undefined;
   const section = selectFormatSection(parseFormatSections(pattern, host), value).section;
   const tokens = scanFormat(section.pattern, host).filter(token => !token.literal).map(token => token.text.toLowerCase());
   const time = tokens.includes("h") || tokens.includes("s");
   const date = tokens.includes("y") || tokens.includes("d") || !time && tokens.includes("m");
   if (!date || tokens.includes("[")) return undefined;
-  // The 1904 calendar has no phantom leap day. Using it for rendering also
-  // handles rounding across midnight on 1900-02-28 without reaching serial 60.
+  // Calc's calendar uses milliseconds since 1970, independently of its clock.
+  // Consequently a value within half a millisecond of midnight can display
+  // tomorrow's date while still showing 23:59:59 (Calendar_gregorian).
+  const unixDays = value - (host.book.dateSystem === "1904" ? 24107 : 25569);
+  const day = Math.floor(Math.round(unixDays * 86400000) / 86400000);
+  // tools::Time::GetClock removes binary noise before truncating seconds. Its
+  // precision depends on the calendar's epoch-adjusted serial, not the input.
+  const decimals = Math.abs(unixDays) < 1 ? 9 : Math.max(2, Math.min(9, 10 - Math.ceil(Math.log10(Math.abs(unixDays)))));
+  const rawSeconds = (unixDays - Math.floor(Number(unixDays.toPrecision(15)))) * 86400;
+  const roundedSeconds = Number(rawSeconds.toFixed(decimals));
+  const seconds = rawSeconds <= 0 || rawSeconds >= 86400 ? 0 : roundedSeconds >= 86400 ? rawSeconds : roundedSeconds;
+  const decimal = tokens.indexOf(".");
+  let digits = 0;
+  if (decimal >= 0) while (tokens[decimal + 1 + digits] === "0") digits++;
+  const scale = 10 ** Math.min(digits, 3);
+  // Fractional seconds may round, but must not carry into a whole second.
+  const fraction = seconds - Math.floor(seconds);
+  const roundedFraction = Math.round(fraction * scale);
+  const units = Math.floor(seconds) * scale + (roundedFraction >= scale ? Math.floor(fraction * scale) : roundedFraction);
+  // Render on the 1904 calendar, which has no phantom Excel leap day.
   let selected = section.pattern;
   if (section.fill) selected = selected.slice(0, section.fill.offset) + "*" + section.fill.character + selected.slice(section.fill.offset);
-  return { value: value - 1462, pattern: selected };
+  return { value: day + 24107 + units / (86400 * scale), pattern: selected };
 }

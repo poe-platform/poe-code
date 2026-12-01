@@ -39,5 +39,6 @@ for (const mode of ["command", "buffered", "async"]) test(`CSV dates become styl
   assert.ok(decode(entries.get("[Content_Types].xml")!).includes('PartName="/xl/styles.xml"'));
   const restored = await runSofficeCli(["--convert-to", "csv", "/input.xlsx"], files);
   assert.equal(restored.exitCode, 0, restored.stderr);
-  assert.equal(decode(files.get("/input.csv")!), source);
+  // XLSX stores Excel serial 1; Calc renders that numeric serial from 1899-12-30.
+  assert.equal(decode(files.get("/input.csv")!), source.replace("Early,0,1900-01-01", "Early,0,1899-12-31"));
 });

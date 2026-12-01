@@ -126,3 +126,5 @@ export { CompactPdfNumber } from "./cos/compact-number.js";
 export { serializeRetainedCosNodeChunks } from "./cos/retained-node-writer.js";
 
 export { retainedStampTransform } from "./edit/retained-stamps.js";
+
+export { htmlTextAnchor } from "./extract/text-glyphs.js";

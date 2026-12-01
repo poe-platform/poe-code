@@ -198,7 +198,9 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
       let previousSpace = false;
       for await (const run of runs(line)) {
         const { word, uri } = run;
-        const [x0, y0, x1, y1] = word.bbox, top = xml && options.noRoundCoord ? ((height - y1) * zoom).toFixed(6) : Math.max(0, Math.round((height - y1) * zoom)), left = xml && options.noRoundCoord ? (x0 * zoom).toFixed(6) : Math.max(0, Math.round(x0 * zoom));
+        const [x0, y0, x1, y1] = word.bbox;
+        const [anchorX, anchorY] = !xml && word.htmlAnchor ? word.htmlAnchor : [x0, y1];
+        const top = xml && options.noRoundCoord ? ((height - y1) * zoom).toFixed(6) : Math.max(0, Math.round((height - anchorY) * zoom)), left = xml && options.noRoundCoord ? (x0 * zoom).toFixed(6) : Math.max(0, Math.round(anchorX * zoom));
         let bold = false, italic = false, tail = "";
         for await (const part of family(word)) {
           const text = tail + part.toLowerCase(); bold ||= text.includes("bold"); italic ||= text.includes("italic") || text.includes("oblique"); tail = text.slice(-6);

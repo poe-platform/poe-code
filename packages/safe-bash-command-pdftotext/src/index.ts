@@ -1139,7 +1139,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                     for (const run of htmlTextRuns(line, annots)) {
                         if (++cooperativeWork % 64 === 0)
                             yield;
-                        const [x0, , , y1] = run.bbox;
+                        const [x0, y1] = run.htmlAnchor ?? [run.bbox[0], run.bbox[3]];
                         const top = Math.max(0, Math.round((height - y1) * zoom));
                         const left = Math.max(0, Math.round(x0 * zoom));
                         const rawFontName = run.fontName;

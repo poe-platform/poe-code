@@ -17,3 +17,11 @@ https://github.com/mozilla/pdf.js/blob/9e2f31c8438ce32e38c4ef686c4698778315e708/
 SHA256: 9f197ad954ac7c36f24466e791102c78087b6329e072f701e609d7035cebbd24.
 See the PDF.js attribution in `packages/pdf-ast/THIRD_PARTY_NOTICES.md`.
 The Type3 character programs paint handwritten letters as paths.
+
+`qpdf-quarter-turn.pdf` is qpdf's `direct-dr-out.pdf` at revision
+534fa9a3c02378ea4725d9361dde16bf3d3d3d32:
+https://github.com/qpdf/qpdf/blob/534fa9a3c02378ea4725d9361dde16bf3d3d3d32/qpdf/qtest/qpdf/direct-dr-out.pdf
+
+SHA256: 79bbebc4d7920447ebbcb0220fd846fbbb28ef4a744cd7b47d7f42eae4c33100.
+Apache License 2.0; see the qpdf attribution in `packages/pdf-ast/THIRD_PARTY_NOTICES.md`.
+The upward Courier form label exercises HTML anchors separately from selection bounds.

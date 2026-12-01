@@ -9,7 +9,7 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { PdfRect, PdfRgbColor } from "../ast.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
-import { type PdfTextGeometry, textDirection, sameTextLine, textWordBreak, mergeBBox, textGlyphVisible } from "./text-glyphs.js";
+import { type PdfTextGeometry, textDirection, sameTextLine, textWordBreak, mergeBBox, textGlyphVisible, htmlTextAnchor } from "./text-glyphs.js";
 import type { ExtractTextOptions } from "./text.js";
 
 /** Retained extraction may borrow replacement text from caller-owned storage.
@@ -36,6 +36,7 @@ export interface PdfStoredTextWord {
   runs?(): AsyncGenerator<PdfStoredTextWord, void, void>;
   fontName?():AsyncGenerator<string,void,void>;
   readonly bbox: PdfRect;
+  readonly htmlAnchor?: readonly [number, number] | undefined;
   readonly fontSize: number;
   readonly color?: PdfRgbColor;
   text(): AsyncGenerator<string, void, void>;
@@ -125,14 +126,14 @@ export class PdfRawTextIndex {
     type Block = { kind: number; firstLine: number; count: number; bbox: Box };
     let line: Line | undefined, block: Block | undefined, previousLine: { bbox: Box; baseline: number; fontSize: number } | undefined;
     let word: { position: number; start: number; units: number; bbox: Box; fontSize: number; fontPosition:number; fontUnits:number; color: PdfRgbColor; firstRun: number; lastRun: number; runCount: number } | undefined;
-    let run: { start: number; units: number; bbox: Box; fontSize: number; fontPosition: number; fontUnits: number; color: PdfRgbColor } | undefined;
+    let run: { htmlAnchor: readonly [number, number] | undefined; start: number; units: number; bbox: Box; fontSize: number; fontPosition: number; fontUnits: number; color: PdfRgbColor } | undefined;
     let previousGlyph: PdfTextGeometry | undefined;
     let lineReference: PdfTextGeometry | undefined, lastGlyph: PdfTextGeometry | undefined;
     let wordCount = 0, lineCount = 0, lastLine = 0, lastBlock = 0, work = 0;
     const flushRun = async () => {
       if (!run || !word) return;
-      const position = this.allocate(104);
-      await this.writeRecord(position, [0, run.start, run.units, ...run.bbox, run.fontSize, run.fontPosition, run.fontUnits, run.color.r, run.color.g, run.color.b]);
+      const position = this.allocate(120);
+      await this.writeRecord(position, [0, run.start, run.units, ...run.bbox, run.fontSize, run.fontPosition, run.fontUnits, run.color.r, run.color.g, run.color.b, ...(run.htmlAnchor ?? [NaN, NaN])]);
       await this.link(word.lastRun, position); word.firstRun ||= position; word.lastRun = position; word.runCount++;
       run = undefined;
     };
@@ -220,7 +221,7 @@ export class PdfRawTextIndex {
           if (!reuseFont) {
             for await (const part of glyphFontName(glyph, this.signal)) { await this.appendText(part); fontUnits += part.length; }
           }
-          run = { start: this.allocate(0), units: 0, bbox: [...glyph.bbox], fontSize: glyph.fontSize, fontPosition, fontUnits, color: {...glyph.color} };
+          run = { htmlAnchor: htmlTextAnchor(glyph), start: this.allocate(0), units: 0, bbox: [...glyph.bbox], fontSize: glyph.fontSize, fontPosition, fontUnits, color: {...glyph.color} };
           if (!word.runCount) { word.fontPosition = fontPosition; word.fontUnits = fontUnits; }
         }
         let lookahead = next;
@@ -287,11 +288,12 @@ export class PdfRawTextIndex {
   }
   private async *wordText(word: readonly number[]): AsyncGenerator<string, void, void> {
     if (this.options.retainFontNames) {
-      for await (const run of this.records(word[1]!, word[2]!, 104)) yield* this.text(run[1]!, run[2]!);
+      for await (const run of this.records(word[1]!, word[2]!, 120)) yield* this.text(run[1]!, run[2]!);
     } else yield* this.text(word[1]!, word[2]!);
   }
   private async *runs(position: number, count: number): AsyncGenerator<PdfStoredTextWord, void, void> {
-    for await (const run of this.records(position, count, 104)) yield {
+    for await (const run of this.records(position, count, 120)) yield {
+      htmlAnchor: Number.isNaN(run[13]!) ? undefined : [run[13]!, run[14]!],
       fontName: () => this.text(run[8]!, run[9]!), color: {r:run[10]!,g:run[11]!,b:run[12]!},
       bbox: bounds(run), fontSize: run[7]!, text: () => this.text(run[1]!, run[2]!)
     };

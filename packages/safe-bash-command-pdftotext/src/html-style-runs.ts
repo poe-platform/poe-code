@@ -1,8 +1,9 @@
+import { htmlTextAnchor } from "@poe-code/pdf-ast";
 import type { PdfTextLine, PdfRect, PdfRgbColor, PdfLinkAnnotation } from "@poe-code/pdf-ast";
 
 /** Keep the extractor's word spacing while splitting even within a word. */
 export function* htmlTextRuns(line: PdfTextLine, annotations: readonly PdfLinkAnnotation[]) {
-  let run: { text: string; bbox: PdfRect; fontName: string; fontSize: number; color: PdfRgbColor; spaceBefore: boolean; uri: string | undefined } | undefined;
+  let run: { htmlAnchor: readonly [number, number] | undefined; text: string; bbox: PdfRect; fontName: string; fontSize: number; color: PdfRgbColor; spaceBefore: boolean; uri: string | undefined } | undefined;
   let firstWord = true;
   for (const word of line.words) {
     let spaceBefore = !firstWord; firstWord = false;
@@ -15,7 +16,7 @@ export function* htmlTextRuns(line: PdfTextLine, annotations: readonly PdfLinkAn
         || run.color.r !== glyph.color.r || run.color.g !== glyph.color.g || run.color.b !== glyph.color.b)) {
         yield run; run = undefined;
       }
-      if (!run) run = { text: glyph.unicode, bbox: glyph.bbox, fontName: glyph.fontName, fontSize: glyph.fontSize, color: glyph.color, spaceBefore, uri };
+      if (!run) run = { htmlAnchor: htmlTextAnchor(glyph), text: glyph.unicode, bbox: glyph.bbox, fontName: glyph.fontName, fontSize: glyph.fontSize, color: glyph.color, spaceBefore, uri };
       else {
         run.text += (spaceBefore ? " " : "") + glyph.unicode;
         run.bbox = [Math.min(run.bbox[0], glyph.bbox[0]), Math.min(run.bbox[1], glyph.bbox[1]), Math.max(run.bbox[2], glyph.bbox[2]), Math.max(run.bbox[3], glyph.bbox[3])];

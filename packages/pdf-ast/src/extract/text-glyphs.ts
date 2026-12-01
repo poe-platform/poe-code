@@ -221,3 +221,12 @@ export function transformTextGlyph(glyph: PdfPlacedGlyph, transform: ExtractText
   }
   return { ...glyph, bbox, baselineY: y, matrix: [a * ga + c * gb, b * ga + d * gb, a * gc + c * gd, b * gc + d * gd, x, y], ...(clipRect ? { clipRect } : {}) };
 }
+
+/** Unrotated HTML uses the baseline origin and font ascent for quarter turns,
+ * not the selection rectangle's far end. Keep other text geometry unchanged. */
+export function htmlTextAnchor(glyph: PdfTextGeometry): readonly [number, number] | undefined {
+  const [a, b, , , x, y] = glyph.matrix;
+  if (glyph.vertical || b === 0 || Math.abs(a) > Math.abs(b) * 1e-6) return undefined;
+  const ascent = b > 0 ? x - glyph.bbox[0] : glyph.bbox[2] - x;
+  return [x, y + ascent];
+}

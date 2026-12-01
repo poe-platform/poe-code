@@ -399,6 +399,7 @@ fn sheets_operator_export_retains_literals_shadowing_and_dynamic_lambda_calls() 
         "LET(ADD,LAMBDA(x,y,x-y),ADD(7,3))",
         "LET(fn,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(fn({1;2})))",
         "LET(fn,ARRAYFORMULA(LAMBDA(x,ADD(x,1))),fn({1;2}))",
+        "LET(fn,LAMBDA(x,ARRAYFORMULA(LAMBDA(y,ADD(x,y)))),fn(1)({2;3}))",
     ] {
         // Lexical parameter prefixes may be added by xlsx_variables; check the
         // Sheets translation itself for byte-preserving fallback.
@@ -406,6 +407,16 @@ fn sheets_operator_export_retains_literals_shadowing_and_dynamic_lambda_calls() 
         assert!(!result.contains("_op_a"), "{result}");
         let normalized = result.replace("_xlpm.", "");
         assert_eq!(normalized, source, "{source}");
+    }
+    for source in [
+        "ADD(Sheet1!A1:A3,1)",
+        "LAMBDA(x,ADD(x,1))",
+        "ARRAYFORMULA(Shifted)",
+        "ARRAYFORMULA(Shift({1;2}))",
+        "LET(fn,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(fn({1;2})))",
+    ] {
+        let result = xlsx_variables(true, source, &mut { LIMIT }).unwrap();
+        assert_eq!(result.replace("_xlpm.", ""), source, "{source}");
     }
     assert!(xlsx_variables(false, "ADD(1,2)", &mut 1).is_none());
     let formula = format!("=SUM({})", vec!["ADD(1,2)"; 40].join(","));
@@ -451,6 +462,98 @@ fn sheets_operator_export_keeps_array_context_across_workbook_names() {
                 book.display(0, r, c, LIMIT).unwrap(),
                 "{r},{c}"
             );
+        }
+    }
+}
+
+#[test]
+fn sheets_operator_export_translates_explicit_array_context_inside_lambdas() {
+    for expression in [
+        "LAMBDA(x,ARRAYFORMULA(ADD(x,1)))(A1:A3)",
+        "LET(fn,LAMBDA(x,ARRAYFORMULA(ADD(x,1))),fn(A1:A3))",
+        "LAMBDA(x,ARRAYFORMULA(ISBETWEEN(x,1,2)))(A1:A3)",
+        "LAMBDA(x,ARRAYFORMULA(DIVIDE(6,x)))(A1:A3)",
+        "LAMBDA([x],ARRAYFORMULA(ADD(IF(ISOMITTED(x),{1;2},x),1)))()",
+        "LAMBDA(IF,LAMBDA(x,ARRAYFORMULA(ADD(x,IF))))(10)(A1:A3)",
+        "LET(fn,LAMBDA(x,ARRAYFORMULA(ADD(x,1))),fn(A1:A3)+ARRAYFORMULA(ADD(A1:A3,10)))",
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(
+            &[
+                (0, 0, 0, "1"),
+                (0, 1, 0, "0"),
+                (0, 2, 0, "3"),
+                (0, 0, 3, &format!("={expression}")),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        let mut reopened = standard_excel(&book);
+        for input in ["1", "#N/A", "9"] {
+            book.edit(&[(0, 0, 0, input)], LIMIT).unwrap();
+            reopened.edit(&[(0, 0, 0, input)], LIMIT).unwrap();
+            for row in 0..4 {
+                assert_eq!(
+                    reopened.display(0, row, 3, LIMIT).unwrap(),
+                    book.display(0, row, 3, LIMIT).unwrap(),
+                    "{expression}: {row}, input {input}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn sheets_operator_export_translates_explicit_array_context_in_named_expressions() {
+    let mut book = Spreadsheet::new();
+    for (name, expression, sheet) in [
+        ("Shifted", "ARRAYFORMULA(ADD(Sheet1!$A$1:$A$3,1))", None),
+        ("Shift", "LAMBDA(x,ARRAYFORMULA(ADD(x,1)))", None),
+        (
+            "Between",
+            "LAMBDA(x,ARRAYFORMULA(ISBETWEEN(x,1,2)))",
+            Some(0),
+        ),
+    ] {
+        book.options.names.push(super::model::NamedExpression {
+            name: name.into(),
+            expression: expression.into(),
+            sheet,
+            openformula: None,
+            position: (0, 0, 0),
+            compiled: None,
+        });
+    }
+    book.edit(
+        &[
+            (0, 0, 0, "1"),
+            (0, 1, 0, "2"),
+            (0, 2, 0, "3"),
+            (0, 0, 3, "=Shifted"),
+            (0, 0, 5, "=Shift(A1:A3)"),
+            (0, 0, 7, "=Between(A1:A3)"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    let archive =
+        crate::commands::structured::read_office_archive(&book.export_xlsx(LIMIT).unwrap());
+    let workbook = std::str::from_utf8(&archive["xl/workbook.xml"]).unwrap();
+    for name in ["ADD(", "ISBETWEEN(", "ARRAYFORMULA("] {
+        assert!(!workbook.contains(name), "{workbook}");
+    }
+    let mut reopened = standard_excel(&book);
+    for input in ["1", "#N/A", "9"] {
+        book.edit(&[(0, 0, 0, input)], LIMIT).unwrap();
+        reopened.edit(&[(0, 0, 0, input)], LIMIT).unwrap();
+        for column in [3, 5, 7] {
+            for row in 0..4 {
+                assert_eq!(
+                    reopened.display(0, row, column, LIMIT).unwrap(),
+                    book.display(0, row, column, LIMIT).unwrap(),
+                    "{row},{column}, input {input}"
+                );
+            }
         }
     }
 }

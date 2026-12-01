@@ -1123,7 +1123,9 @@ where
         };
         let previous_array = self.flatten_edits.as_mut().map(|edits| {
             let previous = edits.array;
-            edits.array |= name == "ARRAYFORMULA";
+            // A callable inherits its caller's array context, not the context
+            // around its declaration. Only a wrapper in its body is definite.
+            edits.array = name != "LAMBDA" && (edits.array || name == "ARRAYFORMULA");
             edits.preserve |= edits.array && (super::function_names::name(name, false).is_none()
                 || matches!(name, "ISDATE" | "ISEMAIL" | "ISURL" | "REGEXEXTRACT" | "REGEXEXTRACT.XLSX"));
             previous
@@ -1317,14 +1319,12 @@ where
             }
             if let Some(state) = &mut self.flatten_edits {
                 if name == "ARRAYFORMULA" && args.len() == 1 {
-                    state.preserve |= state.named_expression;
                     state.changes.push((token_start, token_start - arguments_start, "(".into()));
                     state.changes.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
                 } else if let Some(prefix) = xlsx_formulas::operator(name, args.len(), state.array) {
-                    // A lambda body inherits ARRAYFORMULA at invocation, not
-                    // declaration. Keep such formulas intact until export can
-                    // carry that dynamic context through the callable boundary.
-                    state.preserve |= self.lambda_depth > 0 || state.named_expression;
+                    // An explicit wrapper inside a name/lambda fixes the mode;
+                    // otherwise it still depends on the invocation context.
+                    state.preserve |= !state.array && (self.lambda_depth > 0 || state.named_expression);
                     self.nodes = self.nodes.checked_sub(prefix.len().div_ceil(std::mem::size_of::<Expr>()) + omitted_args.len()).or_else(|| {
                         self.limited = true;
                         None
@@ -1332,10 +1332,12 @@ where
                     state.changes.push((token_start, token_start - arguments_start, prefix.into()));
                     state.changes.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
                 }
-                state.array = previous_array.unwrap_or(false);
             }
             Expr::Call(name.into(), args)
         };
+        if let Some(state) = &mut self.flatten_edits {
+            state.array = previous_array.unwrap_or(false);
+        }
         Some(node)
     }
 

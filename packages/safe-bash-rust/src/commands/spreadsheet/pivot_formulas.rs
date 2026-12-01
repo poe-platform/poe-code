@@ -37,6 +37,13 @@ impl PivotCalculatedItem {
         Ok(result)
     }
 
+    /// Compare typed identities with the same collation used by pivot groups.
+    pub fn matches_item(&self, value: &super::Value<String>, work: &mut usize) -> Result<bool, String> {
+        let original = super::pivot::selected_key(&self.item, work).ok_or("Pivot items exceed limit")?;
+        let candidate = super::pivot::selected_key(value, work).ok_or("Pivot items exceed limit")?;
+        Ok(original == candidate)
+    }
+
     fn validate(&self, work: &mut usize) -> Result<(), String> {
         if matches!(self.item, super::Value::Error(_)) { return Err("Invalid calculated pivot item".into()); }
         super::pivot::selected_key(&self.item, work).ok_or("Invalid calculated pivot item or limit exceeded")?;

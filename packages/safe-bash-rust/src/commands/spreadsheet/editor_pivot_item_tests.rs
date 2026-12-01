@@ -291,3 +291,12 @@ fn calculated_item_creation_rejects_invalid_labels_and_duplicate_definitions() {
     assert!(book.set_pivot("SalesSummary",Some(pivot),LIMIT).is_err());
     assert_eq!(book.to_json(),before);
 }
+
+#[test]
+fn calculated_item_identity_matches_case_and_preserves_types() {
+    let item = PivotCalculatedItem::new(0,Value::Text("Combined".into()),"1","Region",&mut { LIMIT }).unwrap();
+    assert!(item.matches_item(&Value::Text("COMBINED".into()),&mut { LIMIT }).unwrap());
+    let numeric = PivotCalculatedItem::new(0,Value::Number(1.),"1","Region",&mut { LIMIT }).unwrap();
+    assert!(!numeric.matches_item(&Value::Text("1".into()),&mut { LIMIT }).unwrap());
+    assert!(numeric.matches_item(&Value::Number(1.),&mut { LIMIT }).unwrap());
+}

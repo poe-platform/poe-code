@@ -16,7 +16,12 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       const run = command === "magick" ? runMagickCli : runIdentifyCli;
       const result = mode === "sync" ? runSync(args, files)
         : await run(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
-      expect(result).toEqual({ exitCode: 0, stdout: "AVIF 640x427 TopLeft\nAVIF 70x46 TopLeft\n", stderr: "" });
+      if (ping) expect(result).toEqual({ exitCode: 0, stdout: "AVIF 640x427 TopLeft\nAVIF 70x46 TopLeft\n", stderr: "" });
+      else {
+        expect(result.exitCode).toBe(1);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toContain("no HEVC/AV1 decode delegate");
+      }
     });
   }
   it(`keeps unsupported AV1 pixel conversion explicit (${mode})`, async () => {

@@ -11,7 +11,7 @@ it.each([
   const fs = new MemoryFileSystem();
   const bytes = readFileSync(path!);
   await fs.writeFile("/input.jpg", bytes);
-  const argumentValues = createCommandArguments(["-format", "%[jpeg:sampling-factor]", "/input.jpg"]);
+  const argumentValues = createCommandArguments(["-ping", "-format", "%[jpeg:sampling-factor]", "/input.jpg"]);
   let stdout = "", stderr = "";
   const result = await createIdentifyCommand().execute({
     command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},

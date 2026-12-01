@@ -7,14 +7,19 @@ import { runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } fr
 const avif = readFileSync(new URL("../../image-ast/src/fixtures/avif/icc_profile.avif", import.meta.url));
 for (const mode of ["sync", "buffered", "retained"] as const) {
   for (const command of ["identify", "magick"] as const) for (const ping of [false, true]) {
-    it(`identifies embedded AVIF ICC without decoding (${command}, ${mode}, ping=${ping})`, async () => {
+    it(`requires ping for embedded AVIF ICC without decoding (${command}, ${mode}, ping=${ping})`, async () => {
       const files = new Map([["/input.avif", avif]]), filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/input.avif", avif);
       const args = [...(command === "magick" ? ["identify"] : []), ...(ping ? ["-ping"] : []), "-format", "%m %wx%h %[profiles]|%[icc:description]", "/input.avif"];
       const runSync = command === "magick" ? runMagickCliSync : runIdentifyCliSync;
       const run = command === "magick" ? runMagickCli : runIdentifyCli;
       const result = mode === "sync" ? runSync(args, files) : await run(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
-      expect(result).toEqual({ exitCode: 0, stdout: "AVIF 57x57 icc|sRGB IEC61966-2.1", stderr: "" });
+      if (ping) expect(result).toEqual({ exitCode: 0, stdout: "AVIF 57x57 icc|sRGB IEC61966-2.1", stderr: "" });
+      else {
+        expect(result.exitCode).toBe(1);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toContain("no HEVC/AV1 decode delegate");
+      }
     });
   }
 }

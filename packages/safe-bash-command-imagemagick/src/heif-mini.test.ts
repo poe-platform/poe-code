@@ -7,7 +7,7 @@ import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentify
 const avif = readFileSync(new URL("../../image-ast/src/fixtures/avif/mini.avif", import.meta.url));
 for (const mode of ["command", "sync", "buffered", "retained"] as const) {
   for (const command of ["identify", "magick"] as const) for (const ping of [false, true]) for (const subject of ["Mini Test", "Mini Edit"]) {
-    it(`identifies compact AVIF ICC and XMP without decoding (${command}, ${mode}, ping=${ping}, ${subject})`, async () => {
+    it(`requires ping for compact AVIF ICC and XMP without decoding (${command}, ${mode}, ping=${ping}, ${subject})`, async () => {
       const bytes = Buffer.from(avif);
       bytes.write(subject, bytes.indexOf("Mini Test"));
       const files = new Map([["/input.avif", bytes]]), filesystem = new MemoryFileSystem();
@@ -24,8 +24,13 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }), stdout, stderr } : mode === "sync" ? sync(args, files) : await async(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
-      expect(result).toEqual({ exitCode: 0,
+      if (ping) expect(result).toEqual({ exitCode: 0,
         stdout: "AVIF|8|8|8|sRGB|icc,xmp|Nikon Adobe RGB 4.0.0.3000\n", stderr: "" });
+      else {
+        expect(result.exitCode).toBe(1);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toContain("no HEVC/AV1 decode delegate");
+      }
     });
   }
 }

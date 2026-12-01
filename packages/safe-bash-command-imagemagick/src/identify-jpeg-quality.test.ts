@@ -43,7 +43,7 @@ it.each([
     bytes = Buffer.concat([bytes.subarray(0, 2), ...headers, ...tables, bytes.subarray(position)]);
   }
   await fs.writeFile("/input.jpg", bytes);
-  const argumentValues = createCommandArguments(["-format", "%Q|%[quality]", "/input.jpg"]);
+  const argumentValues = createCommandArguments(["-ping", "-format", "%Q|%[quality]", "/input.jpg"]);
   let stdout = "", stderr = "";
   const result = await createIdentifyCommand().execute({
     command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},

@@ -1678,7 +1678,11 @@ function* magickPixelPropertiesSteps<Step=never, Resume=void>(
   let opaque = true;
   let gray = true;
   let bilevel = true;
-  let bitDepth = 1;
+  // The PNG reader establishes a complete grayscale palette below 16 bits,
+  // whose precision counts even when the pixels use only black and white.
+  const grayPaletteDepth = img.isPalette && img.properties?.["png:IHDR.color-type-orig"] === "0"
+    ? Number(img.properties["png:IHDR.bit-depth-orig"]) : 1;
+  let bitDepth = grayPaletteDepth >= 1 && grayPaletteDepth <= 8 ? grayPaletteDepth : 1;
   const colors = new Set<string>();
   const uniqueColors = countColors ? new UniqueColors() : undefined;
   let count = 0;

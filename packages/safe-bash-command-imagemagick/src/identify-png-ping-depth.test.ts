@@ -13,7 +13,7 @@ it.each(fixtures)(`reports PNG depth without changing its header (${mode}): type
     expect(bytes[25]).toBe(color);
     const files = new Map([[path, bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile(path, bytes);
-    const args = ["-format", "%z|%[png:IHDR.bit-depth-orig];", path, "-ping", path, "+ping", path];
+    const args = ["-format", "%z|%[png:IHDR.bit-depth-orig]|%[bit-depth];", path, "-ping", path, "+ping", path];
     let result;
     if (mode === "sync") result = runIdentifyCliSync(args, files);
     else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
@@ -29,7 +29,8 @@ it.each(fixtures)(`reports PNG depth without changing its header (${mode}): type
         });
         result = { ...status, stdout, stderr };
     }
-    expect(result).toEqual({ exitCode: 0, stdout: `${full};${ping};${full};`, stderr: "" });
+    const precision = color === 0 && depth < 16 ? depth : 1;
+    expect(result).toEqual({ exitCode: 0, stdout: `${full}|${precision};${ping}|${precision};${full}|${precision};`, stderr: "" });
     expect(files.get(path)).toEqual(original);
     expect(new Uint8Array(await fs.readFile(path))).toEqual(new Uint8Array(original));
 });

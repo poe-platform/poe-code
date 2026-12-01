@@ -757,8 +757,9 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
       }
       function extent(value: number, minimum: number, maximum: number) { let size = minimum; while (size < value && size < maximum) size *= 2; return Math.min(size, maximum); }
       sheets.push({ id, name, cells: cells.sort((a, b) => a.row - b.row || a.column - b.column),
-        size: { rows: extent(maxRow, DEFAULT_SHEET_SIZE.rows, MAX_SHEET_SIZE.rows),
-          columns: extent(maxColumn, DEFAULT_SHEET_SIZE.columns, MAX_SHEET_SIZE.columns) },
+        // Sparse ODS serialization does not shrink Calc's reference domain.
+        size: { rows: extent(maxRow, 1048576, MAX_SHEET_SIZE.rows),
+          columns: extent(maxColumn, 16384, MAX_SHEET_SIZE.columns) },
         ...(sheetStyle?.display === "false" ? { visibility: "hidden" } : {}), rows, columns, merges, formulaGroups: groups, unsupportedRecords: records });
       const print = attr(node, "print");
       if (sheetStyle || print !== undefined) sheets[sheets.length - 1] = { ...sheets[sheets.length - 1]!, view: {

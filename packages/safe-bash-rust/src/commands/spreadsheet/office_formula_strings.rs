@@ -14,7 +14,7 @@ const WINDOWS_1252: [char; 32] = [
 // notation while its unsigned spelling fits 20 characters (21 for complex
 // components). Keep digits on the
 // stack; the formatted number and final output are each at most 24 ASCII bytes.
-pub(super) fn number_to_text(value: f64, width: i32) -> String {
+pub(in crate::commands::spreadsheet) fn number_to_text(value: f64, width: i32) -> String {
     use std::fmt::Write;
     if !value.is_finite() {
         return value.to_string();

@@ -84,6 +84,7 @@ mod pivot_fields;
 mod pivot_items;
 pub(super) use pivot_items::{compile as compile_pivot_item, unqualify as unqualify_pivot_item};
 pub(super) use pivot_fields::compile as compile_pivot_formula;
+pub(super) use strings::number_to_text as pivot_item_number;
 #[path = "office_formula_operators.rs"]
 mod operators;
 #[path = "office_formula_references.rs"]

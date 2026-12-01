@@ -263,3 +263,31 @@ fn calculated_pivot_items_reference_categories_with_no_records_after_page_filter
     number(&book, row(&book, "X"), 1, 90.);
     number(&book, row(&book, "Grand Total"), 1, 230.);
 }
+
+#[test]
+fn calculated_item_renames_use_ast_tokens_and_keep_deleted_references_missing() {
+    let mut item = PivotCalculatedItem::new(0, Value::Text("Later".into()),
+        "IF(\"X\"=\"X\",SUM(X,'x'),0)+'Other'", "Region", &mut { LIMIT }).unwrap();
+    item.rename_reference("X", Some("O'Brien"), &mut { LIMIT }).unwrap();
+    assert_eq!(item.formula, "IF(\"X\"=\"X\",SUM('O''Brien','O''Brien'),0)+'Other'");
+    item.rename_reference("O'Brien", None, &mut { LIMIT }).unwrap();
+    assert_eq!(item.formula, "IF(\"X\"=\"X\",SUM(#REF!,#REF!),0)+'Other'");
+    let original = item.formula.clone();
+    assert!(item.rename_reference("Other", Some("Changed"), &mut 1).is_err());
+    assert_eq!(item.formula, original);
+}
+
+#[test]
+fn calculated_item_creation_rejects_invalid_labels_and_duplicate_definitions() {
+    assert_eq!(PivotCalculatedItem::reference_name(&Value::Number(1.234567890123456)), "1.23456789012346");
+    assert_eq!(PivotCalculatedItem::reference_name(&Value::Bool(true)), "TRUE");
+    for label in ["", "\u{0}", "\u{ffff}"] {
+        assert!(PivotCalculatedItem::new(0, Value::Text(label.into()), "1", "Region", &mut { LIMIT }).is_err());
+    }
+    let mut book = workbook("sum", false, &[(0,"X","North+South")]);
+    let mut pivot = book.options.pivots["SalesSummary"].clone();
+    pivot.calculated_items.push(PivotCalculatedItem::new(0,Value::Text("x".into()),"North","Region",&mut { LIMIT }).unwrap());
+    let before = book.to_json();
+    assert!(book.set_pivot("SalesSummary",Some(pivot),LIMIT).is_err());
+    assert_eq!(book.to_json(),before);
+}

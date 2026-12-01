@@ -13,6 +13,17 @@ pub struct PivotCalculatedItem {
 }
 
 impl PivotCalculatedItem {
+    /// Raw item name for a formula token; number formatting is not an identity.
+    pub fn reference_name(value: &super::Value<String>) -> String {
+        match value {
+            super::Value::Number(n) => formulas::pivot_item_number(*n, 20),
+            super::Value::Bool(true) => "TRUE".into(),
+            super::Value::Bool(false) => "FALSE".into(),
+            super::Value::Text(s) | super::Value::Error(s) => s.clone(),
+            super::Value::Empty => "(blank)".into(),
+        }
+    }
+
     pub fn new(
         field: usize,
         item: super::Value<String>,
@@ -21,8 +32,48 @@ impl PivotCalculatedItem {
         work: &mut usize,
     ) -> Result<Self, String> {
         let formula = formulas::unqualify_pivot_item(formula, field_name, work)?;
-        formulas::compile_pivot_item(&formula, work)?;
-        Ok(Self { field, item, formula })
+        let result = Self { field, item, formula };
+        result.validate(work)?;
+        Ok(result)
+    }
+
+    fn validate(&self, work: &mut usize) -> Result<(), String> {
+        if matches!(self.item, super::Value::Error(_)) { return Err("Invalid calculated pivot item".into()); }
+        super::pivot::selected_key(&self.item, work).ok_or("Invalid calculated pivot item or limit exceeded")?;
+        if let super::Value::Text(s) = &self.item {
+            if s.is_empty() || s.encode_utf16().count() > 32767
+                || s.chars().any(|c| c < ' ' && !matches!(c, '\t' | '\n' | '\r') || matches!(c, '\u{fffe}' | '\u{ffff}'))
+            { return Err("Invalid calculated pivot item name".into()); }
+        }
+        formulas::compile_pivot_item(&self.formula, work)?;
+        Ok(())
+    }
+
+    /// Rewrite named AST references, preserving strings and function tokens.
+    /// Deleted items become explicit errors so a new item cannot capture them.
+    pub fn rename_reference(&mut self, previous: &str, replacement: Option<&str>, work: &mut usize) -> Result<(), String> {
+        let compiled = formulas::compile_pivot_item(&self.formula, work)?;
+        let previous = super::collation::key(previous, false, work).ok_or("Pivot formula exceeds limit")?;
+        let mut matching = std::collections::BTreeSet::new();
+        for (index, name) in compiled.names.iter().enumerate() {
+            if super::collation::key(name, false, work).ok_or("Pivot formula exceeds limit")? == previous {
+                matching.insert(index);
+            }
+        }
+        *work = work.checked_sub(self.formula.len().saturating_mul(2)
+            .saturating_add(replacement.map_or(0, |s| s.len().saturating_mul(4))))
+            .ok_or("Pivot formula exceeds limit")?;
+        let replacement = replacement.map_or_else(|| "#REF!".to_owned(), |name| format!("'{}'", name.replace('\'', "''")));
+        let mut formula = self.formula.clone();
+        for (start, length, binding) in compiled.ast.tokens.into_iter().rev() {
+            if binding.is_some_and(|index| matching.contains(&index)) {
+                *work = work.checked_sub(replacement.len().saturating_add(formula.len()))
+                    .ok_or("Pivot formula exceeds limit")?;
+                formula.replace_range(start..start + length, &replacement);
+            }
+        }
+        self.formula = formula;
+        Ok(())
     }
 }
 
@@ -39,18 +90,14 @@ impl super::PivotTable {
         {
             return Err("This combination of calculated pivot items is not supported yet".into());
         }
+        let mut identities = std::collections::BTreeSet::new();
         for item in &self.calculated_items {
             if !self.rows.contains(&item.field) && !self.columns.contains(&item.field) {
                 return Err("Calculated pivot items require a row or column field".into());
             }
-            if matches!(item.item, super::Value::Error(_)) { return Err("Invalid calculated pivot item".into()); }
-            super::pivot::selected_key(&item.item, work).ok_or("Invalid calculated pivot item or limit exceeded")?;
-            if let super::Value::Text(s) = &item.item {
-                if s.is_empty() || s.encode_utf16().count() > 32767
-                    || s.chars().any(|c| c < ' ' && !matches!(c, '\t' | '\n' | '\r') || matches!(c, '\u{fffe}' | '\u{ffff}'))
-                { return Err("Invalid calculated pivot item name".into()); }
-            }
-            formulas::compile_pivot_item(&item.formula, work)?;
+            item.validate(work)?;
+            let key = super::pivot::selected_key(&item.item, work).ok_or("Pivot items exceed limit")?;
+            if !identities.insert((item.field, key)) { return Err("Duplicate calculated pivot item".into()); }
         }
         Ok(())
     }

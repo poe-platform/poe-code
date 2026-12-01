@@ -37,15 +37,16 @@ function htmlCells(node: Node): string[] {
 }
 
 for (const precision of [2, 4]) for (const formulas of [false, true]) {
-  it(`preserves automatic ODS precision ${precision} in PDF, HTML and XLSX (${formulas ? "uncached formulas" : "values"})`, async () => {
+  it(`preserves automatic ODS precision ${precision} in PDF, HTML, XLSX and CSV (${formulas ? "uncached formulas" : "values"})`, async () => {
     const input = fixture(precision, formulas), original = input.slice();
     const expected = [...(precision === 2 ? ["12.08", "10.27", "9.6"] : ["12.0776", "10.2713", "9.6025"]), "12", "10", "10", "12.08", "10.27", "9.60"];
-    for (const format of ["pdf", "html", "xlsx", "csv"]) {
+    for (const spec of ["pdf", "html", "xlsx", "csv", ...[0, 1, -1].map(sheet => `csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,true,false,false,${sheet}`)]) {
+      const format = spec.split(":")[0]!, shown = spec.includes(":"), basename = shown && !spec.endsWith(",0") ? "input-Data" : "input";
       let reference: Uint8Array | undefined;
       for (const route of ["buffered", "command"]) {
         const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/input.ods", input);
-        const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.ods"];
+        const args = ["--headless", "--convert-to", spec, "--outdir", "/out", "/input.ods"];
         let stderr = "";
         const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
           command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
@@ -53,12 +54,12 @@ for (const precision of [2, 4]) for (const formulas of [false, true]) {
         });
         assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
         assert.equal("stderr" in result ? result.stderr : stderr, "");
-        const output = route === "buffered" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);
+        const output = route === "buffered" ? files.get(`/out/${basename}.${format}`)! : await fs.readFile(`/out/${basename}.${format}`);
         if (reference) assert.deepEqual(output, reference);
         reference = output;
         assert.deepEqual(input, original);
         assert.deepEqual(await fs.readFile("/input.ods"), original);
-        if (format === "csv") assert.equal(new TextDecoder().decode(output), formats.flatMap(() => values).join("\n") + "\n");
+        if (format === "csv") assert.equal(new TextDecoder().decode(output), (shown ? expected : formats.flatMap(() => values)).join("\n") + "\n");
         else if (format === "html") assert.deepEqual(htmlCells(parse(new TextDecoder().decode(output))), expected);
         else if (format === "pdf") {
           const pdf = PdfDocument.load(output), rows = new Map<number, string>();

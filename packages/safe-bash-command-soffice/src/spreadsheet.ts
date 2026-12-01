@@ -6,6 +6,7 @@ import type { FormulaNode } from "@poe-code/spreadsheet-engine/formulas/ast";
 import type { EngineConfig, Cell } from "@poe-code/spreadsheet-engine";
 import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
 import { createFormattingCapability, type FormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
+import { fixedNumber } from "@poe-code/spreadsheet-engine/formatting/number-format";
 import { xlsxDisplayText, calcDateDisplay } from "./xlsx-dates.js";
 import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
 import { createEngine, SsconvertError, type Diagnostic, type Input, type Destination, type WorkingFiles } from "@poe-code/spreadsheet-engine";
@@ -127,6 +128,12 @@ export const xlsxFormatting: FormattingCapability = {
 /** Calc CSV uses textual signs and fraction spacing, not GOffice display layout. */
 export const displayedCsvFormatting: FormattingCapability = {
   async format(value, pattern, context, options) {
+    const precision = options?.generalDecimalPlaces;
+    if (value.kind === "number" && pattern === "General" && precision !== undefined) {
+      if (!Number.isSafeInteger(precision) || precision < 0 || precision > context.limits.outputBytes)
+        throw new SsconvertError("resource-limit", "ODS CSV General decimal precision limit exceeded");
+      value = { ...value, value: Number(fixedNumber(value.value, precision, false, 0, "decimal")) };
+    }
     return xlsxFormatting.format(value, pattern, context, { ...options, unicodeMinus: false, displayLayout: false });
   }
 };

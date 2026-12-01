@@ -53,7 +53,9 @@ export async function renderCellText(cell: Cell, book: Workbook, context: Capabi
   if (mode === "raw") return checkedText(localizedValueText(value, formattingLocale(context.environment.locale)), context);
   if (mode === "preserve" && cell.displayedText !== undefined) return checkedText(cell.displayedText, context);
   if (value.kind === "blank") return "";
-  const options: FormatOptions = { ...(book.dateSystem === undefined ? {} : { dateSystem: book.dateSystem }), unicodeMinus: mode === "preserve", displayLayout: mode === "preserve" };
+  const options: FormatOptions = { ...(book.dateSystem === undefined ? {} : { dateSystem: book.dateSystem }),
+    ...(typeof cell.style?.odfDecimalPlaces === "number" ? { generalDecimalPlaces: cell.style.odfDecimalPlaces } : {}),
+    unicodeMinus: mode === "preserve", displayLayout: mode === "preserve" };
   const capability = context.formatting ?? formatting;
   const cellPattern = cell.format !== undefined && cell.format !== "General" ? cell.format :
     cellValueFormat(cell) ?? "General";

@@ -2,6 +2,8 @@ import type { CellValue } from "@poe-code/spreadsheet-ast";
 import type { CapabilityContext } from "./contracts.js";
 export interface FormatOptions {
   readonly dateSystem?: "1900" | "1904";
+  /** Imported cell precision for callers that apply Calc's General display. */
+  readonly generalDecimalPlaces?: number;
   readonly unicodeMinus?: boolean;
   /** Preserve the alignment spaces inserted by cell display rendering. */
   readonly displayLayout?: boolean;

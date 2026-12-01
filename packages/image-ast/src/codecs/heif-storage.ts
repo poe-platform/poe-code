@@ -151,6 +151,7 @@ export async function readHeifMetadataFromSource(
     anyAlpha = false,
     orientation: number | undefined;
   let icc: Uint8Array | undefined;
+  let bitsPerSample: number | undefined;
   let aperture: Uint8Array | undefined;
   let properties: Record<string, string> | undefined;
   const primaryAssociations = await reader.associations(primary);
@@ -196,7 +197,8 @@ export async function readHeifMetadataFromSource(
     } else if (box.type === "pixi" && size >= 14) {
       const n = await reader.uint(box.start + 12, 1);
       channels = n >= 4 ? 4 : n === 3 ? 3 : n === 2 ? 2 : 1;
-      depth = (await reader.uint(box.start + 13, 1)) > 8 ? "ushort" : "uchar";
+      bitsPerSample = await reader.uint(box.start + 13, 1);
+      depth = bitsPerSample > 8 ? "ushort" : "uchar";
       if (channels === 4 || channels === 2) hasAlpha = true;
     } else if ((box.type === "irot" || box.type === "imir") && size >= 9) {
       orientation = composeHeifOrientation(orientation, box.type, await reader.uint(box.start + 8, 1));
@@ -242,6 +244,7 @@ export async function readHeifMetadataFromSource(
     channels,
     space: channels < 3 ? "b-w" : "srgb",
     depth,
+    ...(bitsPerSample === undefined ? {} : { bitsPerSample }),
     density,
     hasAlpha,
     compression,

@@ -33,6 +33,7 @@ interface IsoProp {
   readonly height?: number;
   readonly channels?: 1 | 2 | 3 | 4;
   readonly depth?: "uchar" | "ushort";
+  readonly bitsPerSample?: number;
   readonly transformValue?: number;
   readonly isAlphaAux?: boolean;
   readonly icc?: Uint8Array;
@@ -122,6 +123,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
                   props.push({
                     type: "pixi",
                     channels: ch,
+                    bitsPerSample: bpc,
                     depth: bpc > 8 ? "ushort" : "uchar"
                   });
                 } else if ((ctype === "irot" || ctype === "imir") && csize >= 9) {
@@ -180,6 +182,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
   let height = 0;
   let channels: 1 | 2 | 3 | 4 = 3;
   let depth: "uchar" | "ushort" = "uchar";
+  let bitsPerSample: number | undefined;
   let hasAlpha = false;
   let orientation: number | undefined;
   let icc: Uint8Array | undefined;
@@ -203,6 +206,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
     } else if (p.type === "pixi") {
       if (p.channels) channels = p.channels;
       if (p.depth) depth = p.depth;
+      bitsPerSample = p.bitsPerSample;
       if (p.channels === 4 || p.channels === 2) hasAlpha = true;
     } else if ((p.type === "irot" || p.type === "imir") && p.transformValue !== undefined) {
       orientation = composeHeifOrientation(orientation, p.type, p.transformValue);
@@ -250,6 +254,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
     space,
     channels,
     depth,
+    ...(bitsPerSample === undefined ? {} : { bitsPerSample }),
     density,
     hasAlpha,
     compression,

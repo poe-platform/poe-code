@@ -5,6 +5,55 @@ use crate::commands::structured::{read_office_archive, write_zip_stored};
 const LIMIT: usize = 128 * 1024 * 1024;
 
 #[test]
+fn calculated_pivot_items_keep_saved_results_instead_of_recalculating_without_them() {
+    // Controlled ECMA-376 calculatedItem fixture using XlsxWriter's MIT-licensed
+    // pivot_table02.xlsx package (238e935a, LICENSE.XlsxWriter). Source rows are
+    // East=10 and West=20; the added Combined item is East+West. Excel includes
+    // calculated items in totals, so the saved grand total is 60, not 30.
+    let original = include_bytes!("../../../tests/fixtures/pivot-calculated-item.xlsx");
+    let mut parts = read_office_archive(original);
+    let cache = parts.get_mut("xl/pivotCache/pivotCacheDefinition1.xml").unwrap();
+    *cache = String::from_utf8(cache.clone()).unwrap()
+        .replace("<calculatedItems count=\"1\">", r#"<calculatedItems xmlns:s="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="0">"#)
+        .replace("<calculatedItem ", "<s:calculatedItem ")
+        .replace("</calculatedItem>", "</s:calculatedItem>")
+        .into_bytes();
+    let prefixed = write_zip_stored(&parts.iter().map(|(k, v)| (k.as_str(), v.as_slice())).collect::<Vec<_>>());
+    // Namespace prefixes and stale advisory counts must not hide item formulas.
+    for bytes in [original.as_slice(), prefixed.as_slice()] {
+        let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+        let reopened = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        for book in [&book, &reopened] {
+            assert_eq!(book.display(1, 3, 0, LIMIT).unwrap(), "Combined");
+            assert_eq!(book.display(1, 3, 1, LIMIT).unwrap(), "30");
+            assert_eq!(book.display(1, 4, 1, LIMIT).unwrap(), "60");
+            assert!(book.options.pivots.is_empty(), "unsupported items must not be silently omitted from a live pivot");
+            assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+        }
+    }
+}
+
+#[test]
+fn empty_calculated_items_containers_do_not_disable_supported_pivots() {
+    let mut parts = read_office_archive(include_bytes!(
+        "../../../tests/fixtures/pivot-calculated-item.xlsx"
+    ));
+    let cache = parts.get_mut("xl/pivotCache/pivotCacheDefinition1.xml").unwrap();
+    let mut xml = String::from_utf8(cache.clone()).unwrap();
+    let start = xml.find("<calculatedItems").unwrap();
+    let end = xml.find("</calculatedItems>").unwrap() + "</calculatedItems>".len();
+    xml.replace_range(start..end, r#"<calculatedItems count="0"/>"#);
+    *cache = xml.into_bytes();
+    let pivot = parts.get_mut("xl/pivotTables/pivotTable1.xml").unwrap();
+    *pivot = String::from_utf8(pivot.clone()).unwrap().replace(" f=\"1\"", "").into_bytes();
+    let bytes = write_zip_stored(&parts.iter().map(|(k, v)| (k.as_str(), v.as_slice())).collect::<Vec<_>>());
+    let book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+    assert_eq!(book.options.pivots.len(), 1);
+    assert!((0..6).any(|row| book.display(1, row, 0, LIMIT).unwrap() == "Grand Total"
+        && book.display(1, row, 1, LIMIT).unwrap() == "30"));
+}
+
+#[test]
 fn pivot_caption_conditions_import_and_unknown_conditions_do_not_disappear() {
     // The original ClosedXML renamed-field workbook with a controlled OOXML
     // condition insertion. Attribute contracts follow LibreOffice's importer.

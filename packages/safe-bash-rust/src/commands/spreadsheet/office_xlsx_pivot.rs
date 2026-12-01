@@ -360,6 +360,13 @@ pub(super) fn retain(
                 return Err("Missing or ambiguous XLSX pivot cache".into());
             }
             let cache = load(entries, &caches[0], &mut imported.remaining)?;
+            if !elements(&cache, "calculatedItem").is_empty() {
+                // Item formulas add categories and affect totals. Rebuilding
+                // only the source rows would silently remove those results.
+                // Until item evaluation is supported, keep the saved cells and
+                // original package, as for caches with unavailable sources.
+                continue;
+            }
             let source_type = elements(&cache, "cacheSource")
                 .first()
                 .copied()

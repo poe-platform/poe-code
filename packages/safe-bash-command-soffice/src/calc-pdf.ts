@@ -197,7 +197,9 @@ export const calcPdf: Codec = {
             node("Scale", { type: "fit", cols: 1, rows: 1 }), node("Margins", {}, ["top", "bottom", "left", "right"].map(name => node(name, { Points: 36 })))
           ]) }] };
       }
-      if (!sheet.view?.odf) {
+      if (!sheet.view?.odf && !sheet.unsupportedRecords?.some(record => {
+        tick(); return record.source === "Gnumeric_OpenCalc:openoffice" && record.kind === "table";
+      })) {
         // Calc's default page style uses 1077/1417 twips horizontally/vertically.
         // Seed it before imported print settings so explicit margins (including
         // chart-sheet margins) keep precedence over these PDF-only defaults.
@@ -295,7 +297,7 @@ export const calcPdf: Codec = {
         }
       }
       // Blank styles are retained as rectangular runs, including row/column
-      // defaults. Evaluate only their intersection with the used print extent;
+      // defaults. Evaluate only their intersection with the selected print extent;
       // a whole-column default must never allocate a million blank cells.
       let lastRow = 0, lastColumn = 0;
       const candidates = new Map<string, Cell>();
@@ -314,6 +316,27 @@ export const calcPdf: Codec = {
           lastColumn = Math.max(lastColumn, merge.endColumn);
         }
       }
+      const printAreas: { firstRow: number; lastRow: number; firstColumn: number; lastColumn: number }[] = [];
+      for (const name of book.names ?? []) {
+        tick();
+        if (name.name !== "Print_Area" || name.sheet !== undefined && name.sheet !== sheet.id) continue;
+        const position = name.position ?? { sheet: sheet.id, row: 0, column: 0 };
+        const parsed = parseExpression(name.expression, { grammar: gnumericGrammar, position, workbook: book,
+          signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
+        if (!parsed.ok) continue;
+        const pending = [parsed.document.root];
+        while (pending.length) {
+          tick();
+          const part = pending.pop()!;
+          if (part.kind === "parentheses") pending.push(part.child);
+          else if (part.kind === "binary" && part.op === "union") pending.push(part.right, part.left);
+          else if (part.kind === "reference") {
+            const range = localReferenceRange(book, part, position);
+            if (range?.sheets.some(target => target.id === sheet.id)) printAreas.push(range);
+          }
+        }
+      }
+      if (!printAreas.length) printAreas.push({ firstRow: 0, lastRow, firstColumn: 0, lastColumn });
       const regions = (sheet.unsupportedRecords ?? []).flatMap(record => {
         tick();
         if (record.source !== "Gnumeric_OpenCalc:openoffice" || record.kind !== "table-cell" || record.disposition !== "retained") return [];
@@ -322,11 +345,10 @@ export const calcPdf: Codec = {
         return [{ firstRow: data.row, lastRow: data.row + data.rows - 1,
           firstColumn: data.column, lastColumn: data.column + data.columns - 1, style }];
       });
-      for (const range of [...regions.filter(region => odfChildren(region.style.odf).some(child => { tick(); return odfObject(child)?.name === "map"; })), ...conditionalRanges.filter(range => range.conditions.length)]) {
+      for (const range of [...regions.filter(region => odfChildren(region.style.odf).some(child => { tick(); return odfObject(child)?.name === "map"; })), ...conditionalRanges.filter(range => range.conditions.length)]) for (const area of printAreas) {
         tick();
-        if (range.firstRow > lastRow || range.firstColumn > lastColumn) continue;
-        for (let row = range.firstRow; row <= Math.min(lastRow, range.lastRow); row++)
-          for (let column = range.firstColumn; column <= Math.min(lastColumn, range.lastColumn); column++) {
+        for (let row = Math.max(range.firstRow, area.firstRow); row <= Math.min(area.lastRow, range.lastRow); row++)
+          for (let column = Math.max(range.firstColumn, area.firstColumn); column <= Math.min(area.lastColumn, range.lastColumn); column++) {
             tick();
             const key = `${row}:${column}`;
             if (candidates.has(key)) continue;
@@ -393,6 +415,26 @@ export const calcPdf: Codec = {
         }
         cells.push({ ...cell, value, ...(format ? { format } : {}), style });
       }
+      // Conditions have been evaluated above. Their canonical export metadata
+      // is not static paint (including when looking up a blank neighbour).
+      // Keep other retained styles, and leave the source workbook untouched.
+      sheet = { ...sheet, unsupportedRecords: (sheet.unsupportedRecords ?? []).map(record => {
+        tick();
+        if (record.source !== "Gnumeric_XmlIO:sax" || record.kind !== "Styles" || record.disposition !== "retained") return record;
+        return { ...record, data: node("Styles", odfAttributes(record.data), odfChildren(record.data).flatMap(region => {
+          tick();
+          const children = odfChildren(region).flatMap(style => {
+            tick();
+            const retained = odfChildren(style).filter(child => {
+              tick(); return odfObject(child)?.name !== "Condition" || odfObject(child)?.namespace !== "http://www.gnumeric.org/v10.dtd";
+            });
+            if (retained.length === odfChildren(style).length) return [style];
+            const attributes = odfAttributes(style);
+            return retained.length || Object.keys(attributes).length ? [node("Style", attributes, retained)] : [];
+          });
+          return children.length ? [node("StyleRegion", odfAttributes(region), children)] : [];
+        })) };
+      }) };
       const master = named.get("master-page:" + odfAttributes(sheet.view?.odf, odfNamespaces.style)["master-page-name"]);
       const layout = named.get("page-layout:" + odfAttributes(master, odfNamespaces.style)["page-layout-name"]);
       const properties = odfChildren(layout).find(child => odfObject(child)?.name === "page-layout-properties");

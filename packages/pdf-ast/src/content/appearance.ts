@@ -694,7 +694,7 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
 
 /** PDF markup dictionaries are sufficient to draw common annotations without /AP. */
 function* markupAppearance(annot: PdfCosDict, subtype: string, onAllocation?: (bytes: number) => void): AppearanceWork<PdfContentNode | undefined> {
-  if (!["Highlight", "Underline", "StrikeOut", "Squiggly", "Square", "Circle", "Ink", "Line", "Text", "Link"].includes(subtype)) return;
+  if (!["Highlight", "Underline", "StrikeOut", "Squiggly", "Square", "Circle", "Ink", "Line", "Polygon", "PolyLine", "Text", "Link"].includes(subtype)) return;
   let remaining = 65536;
   function* numbers(node: PdfCosNode | undefined): AppearanceWork<number[] | undefined> {
     if (!node) return;
@@ -796,6 +796,15 @@ function* markupAppearance(annot: PdfCosDict, subtype: string, onAllocation?: (b
       const points = yield* numbers(dictGet(annot, "L"));
       if (!points || points.length !== 4) throw new PdfError("E_PARSE", "Invalid PDF markup line");
       if (stroke) path([{kind:"move",x:points[0]!,y:points[1]!},{kind:"line",x:points[2]!,y:points[3]!}],"S");
+    } else if (subtype === "Polygon" || subtype === "PolyLine") {
+      const points = yield* numbers(dictGet(annot, "Vertices"));
+      if (!points || points.length < 4 || points.length % 2) throw new PdfError("E_PARSE", "Invalid PDF markup vertices");
+      const fill = subtype === "Polygon" && color(yield* numbers(dictGet(annot, "IC")), false);
+      if (!fill && !stroke) return;
+      const segments: PdfPathSegment[] = [{kind:"move",x:points[0]!,y:points[1]!}];
+      for (let i=2;i<points.length;i+=2) segments.push({kind:"line",x:points[i]!,y:points[i+1]!});
+      if (subtype === "Polygon") segments.push({kind:"close"});
+      path(segments, fill ? stroke ? "b" : "f" : "S");
     } else if (subtype === "Text") {
       // A folded note with ruled lines, anchored at the annotation's top left.
       const x=bounds[0]!+1, y=bounds[3]!-23;

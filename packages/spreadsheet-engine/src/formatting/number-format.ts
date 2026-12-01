@@ -200,7 +200,8 @@ function scientificFormat(value: number, tokens: readonly FormatToken[], host: F
   const exponentTokens = exponentPattern.slice(1);
   const firstDigit = exponentTokens.findIndex(token => !token.literal && token.text === "0");
   const sign = exponent < 0 ? host.unicodeMinus ? "−" : "-" : exponentPattern[0]!.text === "+" ? "+" : "";
-  exponentTokens.splice(firstDigit, 0, { text: sign, literal: true });
+  // Calc retains the sign at E+/E-; GOffice emits it at the first digit.
+  exponentTokens.splice(host.rounding === "decimal" ? 0 : firstDigit, 0, { text: sign, literal: true });
   const formattedExponent = numericFormat(Math.abs(exponent), exponentTokens, host);
   if (formattedExponent.kind !== "string") return formattedExponent;
   return boundedText(formatted.value + tokens[exponentPosition]!.text + formattedExponent.value, host);

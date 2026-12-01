@@ -36,6 +36,24 @@ it("preserves Unicode minus signs inside exponent literals", () => {
     .toEqual({ kind: "string", value: '−|1.2|e|−05|' });
 });
 
+it.each<[number, string, string]>([
+  [314159, '0E+" "0', '3E+ 5'],
+  [.0000314159, '0E+" "0', '3E- 5'],
+  [314159, '0E+\\ 0', '3E+ 5'],
+  [.0000314159, '0E+\\ 0', '3E- 5'],
+  [314159, '0E-" "0', '3E 5'],
+  [.0000314159, '0E-" "0', '3E- 5'],
+  [-314159, '"|"0"|"e+" "00"|"', '-|3|e+ 05|'],
+  [314159, '0.000\\ 000\\ E+\\ 0', '3.141 590 E+ 5'],
+  [314159, '0E+0', '3E+5'],
+  [.0000314159, '0E-0', '3E-5'],
+  [314159, '0E-0', '3E5'],
+  [0, '0e+" "00', '0e+ 00']
+])('preserves Calc exponent sign position for %s with %s', (value, pattern, expected) => {
+  expect(formatText({ kind: "number", value }, pattern, { ...host, rounding: "decimal" }))
+    .toEqual({ kind: "string", value: expected });
+});
+
 it("counts embedded scientific literals toward the output budget", () => {
   expect(() => formatText({ kind: "number", value: 123456.789 }, '|0|e-|0|', {
     ...host, context: { ...context, limits: { ...context.limits, outputBytes: 6 } }

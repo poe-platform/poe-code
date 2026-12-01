@@ -80,6 +80,10 @@ export const odsHtml: Codec = {
           const cell = cells.get(`${row}:${column}`);
           const text = cell ? await renderCellText(cell, book, context, "preserve") : "";
           // The reader has already resolved named, parent and default cell styles.
+          const style = odfAttributes(cell?.style?.gnumeric);
+          const background = style.Shade === "1" && style.Back
+            ? "#" + style.Back.split(":").map(channel => (Number.parseInt(channel, 16) >>> 8).toString(16).padStart(2, "0")).join("")
+            : undefined;
           const font = odfAttributes(odfChildren(cell?.style?.gnumeric).find(child => {
             tick(); return odfObject(child)?.name === "Font";
           }));
@@ -91,7 +95,7 @@ export const odsHtml: Codec = {
             tick(); return row >= link.row && row < link.row + link.rows && column >= link.column && column < link.column + link.columns;
           });
           if (link) content = `<a href="${escapeHtmlText(link.href)}">${content}</a>`;
-          put(`<td${merge ? ` rowspan="${merge.endRow - row + 1}" colspan="${merge.endColumn - column + 1}"` : ""}>${content}</td>`);
+          put(`<td${merge ? ` rowspan="${merge.endRow - row + 1}" colspan="${merge.endColumn - column + 1}"` : ""}${background ? ` style="background-color:${escapeHtmlText(background)}"` : ""}>${content}</td>`);
           if (merge) column = merge.endColumn;
         }
         put("</tr>\n");

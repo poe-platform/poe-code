@@ -258,3 +258,88 @@ for (const fixture of ["hidden-empty-rows", "bounded-hidden", "bounded-visible"]
     assert.deepEqual(await fs.readFile("/input.ods"), new Uint8Array(source));
   });
 }
+
+// LibreOffice/core (MPL-2.0), sc/qa/unit/data/ods/formula-across-sheets.ods at
+// 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573.
+// SHA256: e63f058d75938fc5e4b1f39002100e0fdc1b21d3ef208a6ce41339cefc7f5434.
+// The green control changes only ce5's solid background from yellow to green.
+it("preserves solid ODS fills with command/async parity and a sparse used grid", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { runSofficeCliSync } = await import("./index.js");
+  const outputs: string[] = [];
+  for (const variant of ["solid-fills", "solid-fills-green"]) {
+    const source = new Uint8Array(await readFile(new URL(`./fixtures/${variant}.ods`, import.meta.url)));
+    const args = ["--headless", "--convert-to", "html", "/input.ods"];
+    const files = new Map([["/input.ods", source]]);
+    const result = await runSofficeCli(args, files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+    assert.equal(command.exitCode, 0);
+    assert.deepEqual(await fs.readFile("/input.html"), files.get("/input.html"));
+    assert.deepEqual(await fs.readFile("/input.ods"), source);
+    assert.deepEqual(files.get("/input.ods"), source);
+    const html = new TextDecoder().decode(files.get("/input.html"));
+    outputs.push(html);
+    assert.ok(html.length < 10000, "styled trailing blanks remain sparse");
+    const tables = elements(parse(html), "table");
+    assert.deepEqual(tables.map(table => text(elements(table, "caption")[0]!)), ["indiceOrga", "Calculation", "Data"]);
+    const expected = new Map([
+      ["1:3:1", variant === "solid-fills" ? "#ffff00" : "#00ff00"],
+      ["1:3:2", variant === "solid-fills" ? "#ffff00" : "#00ff00"],
+      ["1:3:4", variant === "solid-fills" ? "#ffff00" : "#00ff00"],
+      ["1:4:1", "#c0c0c0"], ["1:4:2", "#c0c0c0"], ["1:4:4", "#c0c0c0"], ["1:6:4", "#c0c0c0"],
+      ["2:0:0", "#ffff99"], ["2:0:1", "#ffff99"], ["2:0:3", "#ffff99"], ["2:3:3", "#ffff00"]
+    ]);
+    for (const [sheet, table] of tables.entries()) for (const [row, tr] of elements(table, "tr").entries()) {
+      let column = 0;
+      for (const td of elements(tr, "td")) {
+        const color = expected.get(`${sheet}:${row}:${column}`);
+        assert.equal(td.attrs.find(attr => attr.name === "style")?.value, color ? `background-color:${color}` : undefined,
+          `${sheet}:${row}:${column}`);
+        column += Number(td.attrs.find(attr => attr.name === "colspan")?.value ?? 1);
+      }
+    }
+    const saved = encode("existing destination"); files.set("/input.html", saved);
+    const sync = runSofficeCliSync(args, files);
+    assert.notEqual(sync.exitCode, 0);
+    assert.ok(sync.stderr.includes("async"), sync.stderr);
+    assert.deepEqual(files.get("/input.html"), saved);
+  }
+  assert.equal(outputs[1]!.split("background-color:#00ff00").length - 1, 3);
+  assert.equal(outputs[1]!.replaceAll("background-color:#00ff00", "background-color:#ffff00"), outputs[0],
+    "the color-only control preserves all values, merges, heights and other markup");
+});
+
+it("preserves inherited solid fills, white and transparent cells, links and hidden sheets", async () => {
+  const source = createStoredZipArchive({ "content.xml": encode(`<office:document-content
+    xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+    xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <office:automatic-styles>
+      <style:style style:name="parent" style:family="table-cell"><style:table-cell-properties fo:background-color="#12ab34"/></style:style>
+      <style:style style:name="child" style:family="table-cell" style:parent-style-name="parent"/>
+      <style:style style:name="white" style:family="table-cell"><style:table-cell-properties fo:background-color="#ffffff"/></style:style>
+      <style:style style:name="transparent" style:family="table-cell"><style:table-cell-properties fo:background-color="transparent"/></style:style>
+      <style:style style:name="hidden" style:family="table"><style:table-properties table:display="false"/></style:style>
+    </office:automatic-styles><office:body><office:spreadsheet>
+      <table:table table:name="Visible"><table:table-row>
+        ${["child", "white", "transparent"].map(style => `<table:table-cell table:style-name="${style}" office:value-type="string"><text:p><text:a xlink:href="https://example.com/?a=1&amp;b=2">${style}</text:a></text:p></table:table-cell>`).join("")}
+      </table:table-row></table:table>
+      <table:table table:name="Hidden" table:style-name="hidden"><table:table-row>${cell("secret")}</table:table-row></table:table>
+    </office:spreadsheet></office:body></office:document-content>`) });
+  const files = new Map([["/input.ods", source]]);
+  const result = await runSofficeCli(["--convert-to", "html", "/input.ods"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const document = parse(new TextDecoder().decode(files.get("/input.html")));
+  assert.equal(elements(document, "table").length, 1);
+  const cells = elements(document, "td");
+  assert.deepEqual(cells.map(text), ["child", "white", "transparent"]);
+  assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value),
+    ["background-color:#12ab34", "background-color:#ffffff", undefined]);
+  assert.deepEqual(elements(document, "a").map(a => a.attrs.find(attr => attr.name === "href")?.value),
+    Array(3).fill("https://example.com/?a=1&b=2"));
+});

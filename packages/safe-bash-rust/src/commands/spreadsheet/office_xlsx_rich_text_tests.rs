@@ -30,16 +30,22 @@ fn editable_xlsx_preserves_cr_lf_in_plain_and_rich_text() {
             ("<t>a&#10;&#13;b</t>", "a\n\rb"),
             ("<t>a&#13;b&#10;c</t>", "a\rb\nc"),
             ("<t>a_x000D__x000A_b</t>", "a\r\nb"),
-            ("<r><t>a&#13;</t></r><r><rPr><b/></rPr><t>&#10;b</t></r>", "a\r\nb"),
+            (
+                "<r><t>a&#13;</t></r><r><rPr><b/></rPr><t>&#10;b</t></r>",
+                "a\r\nb",
+            ),
             ("<r><t>a&#13;b</t></r><r><t>c</t></r>", "a\rbc"),
         ] {
-            let book=Spreadsheet::import_xlsx(&workbook(content,shared),LIMIT).unwrap();
-            let json=Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap();
-            let excel=Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap();
-            for book in [&book,&json,&excel] {
-                assert_eq!(book.input(0,1,3),expected,"shared={shared}: {content}");
-                if let Some(runs)=&book.sheets[0].cells[&(1,3)].rich_text {
-                    assert_eq!(runs.iter().map(|r|r.text.as_str()).collect::<String>(),expected);
+            let book = Spreadsheet::import_xlsx(&workbook(content, shared), LIMIT).unwrap();
+            let json = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+            let excel = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+            for book in [&book, &json, &excel] {
+                assert_eq!(book.input(0, 1, 3), expected, "shared={shared}: {content}");
+                if let Some(runs) = &book.sheets[0].cells[&(1, 3)].rich_text {
+                    assert_eq!(
+                        runs.iter().map(|r| r.text.as_str()).collect::<String>(),
+                        expected
+                    );
                 }
             }
         }
@@ -248,4 +254,42 @@ fn xlsx_phonetics_preserve_offsets_controls_and_enforce_limits() {
     let cell = &book.sheets[0].cells[&(1, 3)];
     assert!(matches!(&cell.value, Some(super::Value::Text(value)) if value == "𠮷田"));
     assert!(cell.phonetics.as_deref() == Some(phonetics.as_ref()));
+}
+
+#[test]
+fn xlsx_rich_text_retains_explicit_baseline_overrides() {
+    let content = r#"<r><rPr><vertAlign val="baseline"/></rPr><t>normal</t></r>"#;
+    for shared in [false, true] {
+        let mut book = Spreadsheet::import_xlsx(&workbook(content, shared), LIMIT).unwrap();
+        let expected = vec![
+            ("subscript", "0".to_owned()),
+            ("superscript", "0".to_owned()),
+        ];
+        assert_eq!(
+            *book.sheets[0].cells[&(1, 3)].rich_text.as_ref().unwrap()[0].attributes,
+            expected
+        );
+        book.source_package = None;
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        let parts = read_office_archive(&bytes);
+        let path = if shared {
+            "xl/sharedStrings.xml"
+        } else {
+            "xl/worksheets/sheet1.xml"
+        };
+        assert!(
+            std::str::from_utf8(&parts[path])
+                .unwrap()
+                .contains(r#"<vertAlign val="baseline"/>"#)
+        );
+        let reopened = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+        assert_eq!(
+            *reopened.sheets[0].cells[&(1, 3)]
+                .rich_text
+                .as_ref()
+                .unwrap()[0]
+                .attributes,
+            expected
+        );
+    }
 }

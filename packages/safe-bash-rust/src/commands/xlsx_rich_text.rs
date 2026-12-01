@@ -85,6 +85,8 @@ pub(super) fn write(runs: &[TextRun], comment: bool, limit: usize) -> Option<Str
             Some("subscript")
         } else if attr("superscript") == Some("1") {
             Some("superscript")
+        } else if attr("subscript").is_some() || attr("superscript").is_some() {
+            Some("baseline")
         } else {
             None
         };

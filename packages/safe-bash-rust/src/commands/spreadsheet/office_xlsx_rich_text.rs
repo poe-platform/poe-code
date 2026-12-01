@@ -34,6 +34,11 @@ pub(super) fn read(
                 };
                 let name = prop.tag.rsplit(':').next().unwrap_or("");
                 let value = attr(prop, "val");
+                if name == "vertAlign" && value == Some("baseline") {
+                    *remaining = remaining.checked_sub(130).ok_or(LIMIT)?;
+                    attributes.extend([("subscript", "0".into()), ("superscript", "0".into())]);
+                    continue;
+                }
                 let pair = match name {
                     "b" | "i" | "strike" | "outline" | "shadow" => {
                         let key = match name {

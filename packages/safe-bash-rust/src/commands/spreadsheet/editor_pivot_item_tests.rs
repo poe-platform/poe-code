@@ -202,3 +202,63 @@ fn calculated_pivot_items_cycles_missing_references_and_literal_tokens() {
             .is_err()
     );
 }
+
+#[test]
+fn calculated_pivot_items_draw_empty_combinations_of_nested_axis_fields() {
+    // Excel's calculated-item reports display empty combinations even with
+    // showAll=false. Independently checked against Contextures' multi-field
+    // calculated-category example; no third-party workbook bytes are embedded.
+    let mut book = workbook("sum", false, &[]);
+    book.edit(
+        &[
+            (0, 0, 4, "Channel"),
+            (0, 1, 4, "Retail"),
+            (0, 2, 4, "Retail"),
+            (0, 3, 4, "Retail"),
+            (0, 4, 4, "Retail"),
+            (0, 5, 4, "Retail"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    let mut pivot = book.options.pivots["SalesSummary"].clone();
+    pivot.source[3] = 4;
+    pivot.rows = vec![0, 1];
+    pivot.columns = vec![4];
+    pivot.calculated_items = vec![
+        PivotCalculatedItem::new(
+            4,
+            Value::Text("X".into()),
+            "Retail",
+            "Channel",
+            &mut work,
+        )
+        .unwrap(),
+    ];
+    book.set_pivot("SalesSummary", Some(pivot), LIMIT).unwrap();
+    let empty = (0..20)
+        .find(|&r| {
+            book.display(1, r, 0, LIMIT).unwrap() == "East"
+                && book.display(1, r, 1, LIMIT).unwrap() == "B"
+        })
+        .expect("missing empty East/B row");
+    assert_eq!(book.display(1, empty, 2, LIMIT).unwrap(), "");
+    number(&book, empty, 4, 0.);
+    number(&book, row(&book, "Grand Total"), 6, 1260.);
+}
+
+#[test]
+fn calculated_pivot_items_reference_categories_with_no_records_after_page_filters() {
+    let mut book = workbook("sum", false, &[(0, "X", "East+North")]);
+    let mut pivot = book.options.pivots["SalesSummary"].clone();
+    pivot.filters.push(PivotFilter {
+        field: 1,
+        selected: Some(vec![Value::Text("B".into())]),
+        label: None,
+        value: None,
+        date: None,
+    });
+    book.set_pivot("SalesSummary", Some(pivot), LIMIT).unwrap();
+    number(&book, row(&book, "X"), 1, 90.);
+    number(&book, row(&book, "Grand Total"), 1, 230.);
+}

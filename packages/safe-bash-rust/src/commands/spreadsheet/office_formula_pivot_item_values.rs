@@ -17,8 +17,73 @@ pub(super) fn prepare(
     calc: &mut Calculation<'_>,
     pivot: &PivotTable,
     axes: &mut [&mut Groups; 2],
+    source: (usize, usize, usize, usize),
+    depth: usize,
 ) -> Option<Vec<Item>> {
     let mut items = Vec::new();
+    if pivot.calculated_items.is_empty() {
+        return Some(items);
+    }
+    // A valid named category can have no records after report filtering. Keep
+    // its identity so it evaluates to zero rather than a missing-name error.
+    let mut source_names = BTreeMap::new();
+    for item in &pivot.calculated_items {
+        if source_names.contains_key(&item.field) {
+            continue;
+        }
+        let mut names = BTreeMap::new();
+        for row in source.2 + 1..=source.3 {
+            calc.work = calc.work.checked_sub(128)?;
+            let value = calc.cell((source.0, row, source.1 + item.field), depth + 1)?;
+            let key = super::key(&value, &mut calc.work)?;
+            let label = super::super::strings::string(&value);
+            let name = super::super::super::collation::key(&label, false, &mut calc.work)?;
+            names.entry(name).or_insert(key);
+        }
+        source_names.insert(item.field, names);
+    }
+    // Excel draws the empty combinations of nested axis fields when calculated
+    // items are present, even when showAll is false. Generate them iteratively
+    // with charged allocations; do not attach any synthetic source records.
+    for (axis, fields) in [&pivot.rows, &pivot.columns].into_iter().enumerate() {
+        if fields.len() < 2 {
+            continue;
+        }
+        calc.work = calc.work.checked_sub(fields.len().checked_mul(128)?)?;
+        let groups = &mut axes[axis];
+        let mut levels = vec![BTreeMap::new(); fields.len()];
+        for (path, (labels, _)) in groups.iter().filter(|(p, _)| p.len() == fields.len()) {
+            for ((level, key), label) in levels.iter_mut().zip(path).zip(labels) {
+                calc.work = calc.work.checked_sub(128)?;
+                calc.charge_value(label)?;
+                level.entry(key.clone()).or_insert_with(|| label.clone());
+            }
+        }
+        let mut paths = vec![(Vec::<Key>::new(), Vec::<Value>::new())];
+        for level in levels {
+            let mut next = Vec::new();
+            for (prefix, labels) in paths {
+                for (key, label) in &level {
+                    calc.work = calc
+                        .work
+                        .checked_sub((prefix.len() + 1).checked_mul(256)?)?;
+                    for label in labels.iter().chain(std::iter::once(label)) {
+                        calc.charge_value(label)?;
+                    }
+                    let mut path = prefix.clone();
+                    path.push(key.clone());
+                    let mut labels = labels.clone();
+                    labels.push(label.clone());
+                    let id = groups.len();
+                    groups
+                        .entry(path.clone())
+                        .or_insert_with(|| (labels.clone(), id));
+                    next.push((path, labels));
+                }
+            }
+            paths = next;
+        }
+    }
     for item in &pivot.calculated_items {
         let (axis, position) =
             [&pivot.rows, &pivot.columns]
@@ -85,6 +150,12 @@ pub(super) fn prepare(
         });
     }
     for item in &mut items {
+        let field = if item.axis == 0 {
+            pivot.rows[item.position]
+        } else {
+            pivot.columns[item.position]
+        };
+        let source_names = source_names.get(&field)?;
         let mut names = BTreeMap::new();
         for (path, (labels, _)) in axes[item.axis].iter() {
             calc.work = calc.work.checked_sub(128)?;
@@ -97,7 +168,12 @@ pub(super) fn prepare(
         for name in &item.compiled.names {
             let name = super::super::super::collation::key(name, false, &mut calc.work)?;
             calc.work = calc.work.checked_sub(128)?;
-            item.references.push(names.get(&name).cloned());
+            item.references.push(
+                source_names
+                    .get(&name)
+                    .or_else(|| names.get(&name))
+                    .cloned(),
+            );
         }
     }
     Some(items)

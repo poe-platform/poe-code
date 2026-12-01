@@ -1001,7 +1001,7 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     }
     return undefined;
   }
-  return { resolve, axisSize, formats, defaultCell };
+  return { resolve, axisSize, resolveFormat, defaultCell };
 }
 function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
   const color = attr(children(node, "text-properties", style)[0], "color",

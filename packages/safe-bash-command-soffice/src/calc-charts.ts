@@ -581,7 +581,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           }
           regressionLegends.push({ label: properties["regression-name"] || properties["regression-type"]!, color, strokeWidth: paint.stroke === "none" ? 0 : strokeWidth });
           const equation = attributes(child(curve, "equation")), equationStyle = styles.get(equation["style-name"]);
-          const format = formats.formats.get(attributes(equationStyle)["data-style-name"] ?? "") ?? "General";
+          const format = formats.resolveFormat(attributes(equationStyle)["data-style-name"] ?? "") ?? "General";
           const size = length(attributes(child(equationStyle, "text-properties"))["font-size"], 10);
           const labels: string[] = [];
           if (equation["display-equation"] === "true" && fit.coefficients) {

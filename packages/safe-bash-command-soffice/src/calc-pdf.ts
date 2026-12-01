@@ -435,7 +435,7 @@ export const calcPdf: Codec = {
               hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" }).formatToParts(printTime);
             const part = (kind: string) => Number(parts.find(part => part.type === kind)?.value);
             const date = Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"), part("second"));
-            const pattern = styles.formats.get(odfAttributes(value, odfNamespaces.style)["data-style-name"] ?? "")
+            const pattern = styles.resolveFormat(odfAttributes(value, odfNamespaces.style)["data-style-name"] ?? "")
               ?? (element.name === "date" ? "mm/dd/yyyy" : "hh:mm:ss");
             const formatted = formatText({ kind: "number", value: dateSerial(date, { book }) }, pattern, { book, context, tick });
             return formatted.kind === "string" ? literal(formatted.value, true) : "";

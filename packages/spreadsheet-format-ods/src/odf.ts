@@ -908,8 +908,15 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     const format = [...mapped, sections.get(name)!].join(";");
     charge(format.length); formats.set(name, format);
   }
+  function generalPrecision(node: XmlElement | undefined) {
+    const precision = attr(children(node, "table-cell-properties", style)[0], "decimal-places", style);
+    if (precision === undefined) return {};
+    const digits = integer(precision, 0);
+    charge(digits + 1);
+    return { odfDecimalPlaces: digits };
+  }
   const defaultFormat = formats.get(attr(defaultNode, "data-style-name", style) ?? "");
-  const defaultCell: OdfStyle | undefined = defaultNode ? { style: { odf: data(defaultNode), gnumeric: odfCellStyle(defaultNode, undefined, charge, fonts) }, ...(defaultFormat !== undefined ? { format: defaultFormat } : {}) } : undefined;
+  const defaultCell: OdfStyle | undefined = defaultNode ? { style: { odf: data(defaultNode), gnumeric: odfCellStyle(defaultNode, undefined, charge, fonts), ...generalPrecision(defaultNode) }, ...(defaultFormat !== undefined ? { format: defaultFormat } : {}) } : undefined;
   const cache = new Map<string, OdfStyle>();
   function resolve(name: string | undefined, family = "table-cell", ancestors = new Set<string>()): OdfStyle | undefined {
     if (!name) return undefined;
@@ -921,7 +928,7 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     const parent = resolve(attr(node, "parent-style-name", style), family, next) ?? (family === "table-cell" ? defaultCell : undefined);
     const format = formats.get(attr(node, "data-style-name", style) ?? "") ?? parent?.format;
     const display = node.children.map(n => attr(n, "display", table)).find(v => v !== undefined) ?? parent?.display;
-    const result = { ...(format ? { format } : {}), style: { ...parent?.style, odf: data(node), gnumeric: odfCellStyle(node, parent?.style.gnumeric, charge, fonts) }, ...(display ? { display } : {}) };
+    const result = { ...(format ? { format } : {}), style: { ...parent?.style, odf: data(node), gnumeric: odfCellStyle(node, parent?.style.gnumeric, charge, fonts), ...generalPrecision(node) }, ...(display ? { display } : {}) };
     cache.set(key, result); return result;
   }
   function axisSize(name: string | undefined, axis: "row" | "column"): number | undefined {

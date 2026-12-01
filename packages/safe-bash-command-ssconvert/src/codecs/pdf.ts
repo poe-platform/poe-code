@@ -14,6 +14,7 @@ import fontkit, {type Font} from "@pdf-lib/fontkit";
 import { admitTrueTypeFont, suppliedDefaultFont, serializePdf, decodePng, PdfError } from "safe-bash-pdf-engine";
 import { SsconvertError, type CapabilityContext } from "../contracts.js";
 import { createFormattingCapability } from "../formatting.js";
+import { fixedNumber } from "@poe-code/spreadsheet-engine/formatting/number-format";
 import { exportOptionPairs } from "../cli/export-options.js";
 import { foldSheetName } from "../workbook/case-fold.js";
 import { getCellsExtent, type Workbook, type Sheet, type AxisMetadata, type Range } from "../workbook.js";
@@ -1216,8 +1217,16 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           // gnm_cell_is_zero includes booleans and a strict 64-epsilon numeric tolerance.
           if (!formula && hideZero && (cell.value.kind === "number" ? Math.abs(cell.value.value) < 64 * Number.EPSILON :
             cell.value.kind === "boolean" && !cell.value.value)) continue;
-          const generalNumber = !formula && cell.value.kind === "number" && (cell.format === undefined || cell.format === "General") &&
+          let generalNumber = !formula && cell.value.kind === "number" && (cell.format === undefined || cell.format === "General") &&
             (context.formatting !== undefined || cell.displayedText === undefined) ? cell.value.value : undefined;
+          // ODF General precision rounds only the printed value. Keep the cell
+          // and its explicit formats intact for calculation and other exports.
+          const precision = cell.style?.odfDecimalPlaces;
+          if (generalNumber !== undefined && typeof precision === "number") {
+            if (!Number.isSafeInteger(precision) || precision < 0 || precision > context.limits.outputBytes)
+              unsupported("General decimal precision");
+            generalNumber = Number(fixedNumber(generalNumber, precision, false, 0, "decimal"));
+          }
           const value = generalNumber !== undefined ? String(generalNumber) : formula ?? (cell.displayedText !== undefined && !cell.style && !context.formatting ? cell.displayedText :
             await formatting.format(cell.value, cell.format ?? "General", context, {dateSystem: book.dateSystem ?? "1900", unicodeMinus: cell.value.kind === "number" && (rendering?.unicodeMinus ?? true)}));
           tick();

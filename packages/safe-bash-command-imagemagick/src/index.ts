@@ -1672,8 +1672,9 @@ function* magickPixelPropertiesSteps<Step=never, Resume=void>(
   // Select float quanta in two radix passes, keeping memory independent of image size.
   const medianBins = statistics ? Array.from({ length: channels }, () => new Float64Array(65536)) : undefined;
   const quantum = new Float32Array(1), quantumBits = new Uint32Array(quantum.buffer);
-  let min = 65535;
-  let max = 0;
+  // HDRI samples can exceed Q16 bounds; native retains double limits for empty channels.
+  let min = Number.MAX_VALUE;
+  let max = -Number.MAX_VALUE;
   let opaque = true;
   let gray = true;
   let bilevel = true;

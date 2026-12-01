@@ -550,7 +550,24 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
     // OpenCalc's curr_cell survives boundaries; empty-formula error paragraphs
     // write through that pointer (oo_cell_content_end in the released reader).
     let textTarget: { cells: Cell[]; row: number; column: number } | undefined;
-    const tables = children(spreadsheet, "table");
+    const tables: XmlElement[] = [];
+    for (const node of children(spreadsheet, "table")) {
+      pkg.charge();
+      const name = attr(node, "name") ?? "";
+      const separator = name.lastIndexOf("'#");
+      let source: XmlElement | undefined;
+      if (name.startsWith("'") && separator > 1) for await (const child of childNodes(node)) {
+        pkg.charge();
+        if (child.localName === "table-source" && table.includes(child.namespace)) { source = child; break; }
+      }
+      // Calc names external caches 'document URI'#sheet. A table-source alone
+      // also occurs on real linked worksheets, which must remain worksheets.
+      if (name.startsWith("'") && separator > 1 && name.slice(separator + 2) === attr(source, "table-name") &&
+        attr(source, "mode") === "copy-results-only" && attr(source, "href", ["http://www.w3.org/1999/xlink"])) {
+        if (++metadata > (context.limits.workbookNodes ?? Infinity)) limit("metadata");
+        unsupportedRecords.push(record(xmlStorage ? await xmlStorage.materialize(node) : node));
+      } else tables.push(node);
+    }
     if (tables.length > context.limits.sheets) limit("sheets");
     const declaredSheetNames = tables.map((node, index) => { pkg.charge(); return attr(node, "name") ?? `Sheet${index + 1}`; });
     const sheetNames = new Set<string>();

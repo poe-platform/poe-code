@@ -5,6 +5,8 @@ other file-format implementations. The module uses the shared spreadsheet AST
 and explicit resource, cancellation and host-capability contracts. Calc comparison, formula, top/bottom count and percent, and average conditions
 retain disjoint ranges, blank targets and relative bases when exported to XLSX;
 Statistical conditions share the population across disjoint ranges and preserve cutoff ties.
+Standard cell-style maps also retain comparison rules, inherited styles and repeated
+cell ranges, with Calc extension rules taking precedence where their ranges overlap.
 Applied styles resolve both stored and displayed names; unsupported conditional features produce loss diagnostics. Time values
 import as numeric day fractions, including fractional seconds, negative durations,
 durations longer than 24 hours and abbreviated forms such as `PT30M` or `P1DT2H`.

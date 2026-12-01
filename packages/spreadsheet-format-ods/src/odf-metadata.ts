@@ -281,7 +281,8 @@ export function odfDatabaseRanges(spreadsheet: XmlElement, sheetName: string, ch
 export async function odfConditionalRegions(sheet: XmlElement, sheetName: string,
   resolve: (name: string | undefined) => { readonly format?: string; readonly style: Readonly<Record<string, ImportedValue>> } | undefined,
   context: CapabilityContext, charge: (n?: number) => void,
-  children: (node: XmlElement) => Iterable<XmlElement> | AsyncIterable<XmlElement>): Promise<ImportedValue[]> {
+  children: (node: XmlElement) => Iterable<XmlElement> | AsyncIterable<XmlElement>,
+  maps: readonly { startRow: number; endRow: number; startCol: number; endCol: number; maps: readonly XmlElement[] }[] = []): Promise<ImportedValue[]> {
   const regions: ImportedValue[] = [];
   const position = { sheet: sheetName, row: 0, column: 0 };
   const options = { grammar: odfGrammar, position, onWork: charge, signal: context.signal,
@@ -298,6 +299,8 @@ export async function odfConditionalRegions(sheet: XmlElement, sheetName: string
     return { startRow: Math.min(first.row.value, last.row.value), endRow: Math.max(first.row.value, last.row.value),
       startCol: Math.min(first.column.value, last.column.value), endCol: Math.max(first.column.value, last.column.value) };
   }
+  type Bounds = NonNullable<ReturnType<typeof range>>;
+  const groups: { ranges: Bounds[]; conditions: XmlElement[]; namespace: "style" | "calcext" }[] = [];
   for await (const container of children(sheet)) {
     if (container.localName !== "conditional-formats" || !ns.calcext.includes(container.namespace)) continue;
     for await (const group of children(container)) {
@@ -305,39 +308,67 @@ export async function odfConditionalRegions(sheet: XmlElement, sheetName: string
       const address = attr(group, "target-range-address", "calcext") ?? "";
       const ranges = odfRangeAddresses(address, charge).map(range);
       if (!ranges.length || ranges.some(r => !r)) { await loss(`range '${address}'`); continue; }
-      const absoluteRanges = ranges.map(r => `[.$${formatA1(0, r!.startCol).slice(0, -1)}$${r!.startRow + 1}:.$${formatA1(0, r!.endCol).slice(0, -1)}$${r!.endRow + 1}]`);
-      const rules = ranges.map(() => [] as ImportedValue[]);
-      for await (const condition of children(group)) {
-        charge();
-        const value = attr(condition, "value", "calcext") ?? "";
-        const operator = ["!=", "<>", "<=", ">=", "=", "<", ">"].find(op => value.startsWith(op));
-        const formulaPrefix = ["is-true-formula(", "formula-is("].find(prefix => value.startsWith(prefix));
-        let expression = formulaPrefix && value.endsWith(")") ? value.slice(formulaPrefix.length, -1) : undefined;
-        const statistical = odfStatisticalExpression(value, absoluteRanges, `[.${formatA1(ranges[0]!.startRow, ranges[0]!.startCol)}]`);
-        expression ??= statistical;
-        const applied = resolve(attr(condition, "apply-style-name", "calcext"));
-        const overlay = object(applied?.style.gnumeric);
-        if (condition.localName !== "condition" || !ns.calcext.includes(condition.namespace) || (!operator && expression === undefined) || !overlay) {
-          await loss(`rule '${value || condition.localName}'`); continue;
-        }
-        const baseAddress = attr(condition, "base-cell-address", "calcext"), base = baseAddress === undefined ? ranges[0] : range(baseAddress);
-        if (!base || baseAddress !== undefined && (base.startRow !== base.endRow || base.startCol !== base.endCol)) { await loss(`base '${baseAddress}'`); continue; }
-        const parsed = parseExpression("=" + (expression ?? value.slice(operator!.length)), {
-          ...options, position: { sheet: sheetName, row: statistical ? ranges[0]!.startRow : base.startRow, column: statistical ? ranges[0]!.startCol : base.startCol }
-        });
-        if (!parsed.ok) { await loss(`expression '${value}'`); continue; }
-        const op = expression !== undefined ? 8 : ({ "=": 2, "!=": 3, "<>": 3, ">": 4, "<": 5, ">=": 6, "<=": 7 } as Record<string, number>)[operator!]!;
-        const style = applied?.format ? { ...overlay, attributes: [...(Array.isArray(overlay.attributes) ? overlay.attributes : []),
-          { name: "Format", namespace: "", value: applied.format }] } : overlay;
-        for (const [index, r] of ranges.entries()) {
-          charge();
-          const text = serializeExpression({ ...parsed.document, position: { sheet: sheetName, row: r!.startRow, column: r!.startCol } }, odfGrammar, false, true);
-          rules[index]!.push(gnode("Condition", { Operator: op }, [gnode("Expression0", {}, [], text), style]));
-        }
-      }
-      for (const [index, r] of ranges.entries()) if (rules[index]!.length)
-        regions.push(gnode("StyleRegion", r!, [gnode("Style", {}, rules[index])]));
+      const conditions: XmlElement[] = [];
+      for await (const condition of children(group)) { charge(); conditions.push(condition); }
+      groups.push({ ranges: ranges as Bounds[], conditions, namespace: "calcext" });
     }
+  }
+  // Calc's extension is authoritative where present; legacy maps remain active
+  // outside its ranges. Subtract rectangles without expanding repeated cells.
+  const covered = groups.flatMap(group => group.ranges);
+  for (const map of maps) {
+    let ranges: Bounds[] = [map];
+    for (const cover of covered) ranges = ranges.flatMap(r => {
+      charge();
+      const top = Math.max(r.startRow, cover.startRow), bottom = Math.min(r.endRow, cover.endRow);
+      const left = Math.max(r.startCol, cover.startCol), right = Math.min(r.endCol, cover.endCol);
+      if (top > bottom || left > right) return [r];
+      const remaining: Bounds[] = [];
+      if (r.startRow < top) remaining.push({ ...r, endRow: top - 1 });
+      if (bottom < r.endRow) remaining.push({ ...r, startRow: bottom + 1 });
+      if (r.startCol < left) remaining.push({ startRow: top, endRow: bottom, startCol: r.startCol, endCol: left - 1 });
+      if (right < r.endCol) remaining.push({ startRow: top, endRow: bottom, startCol: right + 1, endCol: r.endCol });
+      return remaining;
+    });
+    if (ranges.length) groups.push({ ranges, conditions: [...map.maps], namespace: "style" });
+  }
+  for (const { ranges, conditions, namespace } of groups) {
+    const absoluteRanges = ranges.map(r => `[.$${formatA1(0, r!.startCol).slice(0, -1)}$${r!.startRow + 1}:.$${formatA1(0, r!.endCol).slice(0, -1)}$${r!.endRow + 1}]`);
+    const rules = ranges.map(() => [] as ImportedValue[]);
+    for (const condition of conditions) {
+      charge();
+      let value = attr(condition, namespace === "style" ? "condition" : "value", namespace) ?? "";
+      if (namespace === "style") {
+        if (value.startsWith("of:")) value = value.slice(3);
+        if (value.startsWith("cell-content()")) value = value.slice("cell-content()".length).trimStart();
+      }
+      const operator = ["!=", "<>", "<=", ">=", "=", "<", ">"].find(op => value.startsWith(op));
+      const formulaPrefix = ["is-true-formula(", "formula-is("].find(prefix => value.startsWith(prefix));
+      let expression = formulaPrefix && value.endsWith(")") ? value.slice(formulaPrefix.length, -1) : undefined;
+      const statistical = odfStatisticalExpression(value, absoluteRanges, `[.${formatA1(ranges[0]!.startRow, ranges[0]!.startCol)}]`);
+      expression ??= statistical;
+      const applied = resolve(attr(condition, "apply-style-name", namespace));
+      const overlay = object(applied?.style.gnumeric);
+      if (condition.localName !== (namespace === "style" ? "map" : "condition") || !ns[namespace].includes(condition.namespace) || (!operator && expression === undefined) || !overlay) {
+        await loss(`rule '${value || condition.localName}'`); continue;
+      }
+      const baseAddress = attr(condition, "base-cell-address", namespace), base = baseAddress === undefined ? ranges[0] : range(baseAddress);
+      if (!base || baseAddress !== undefined && (base.startRow !== base.endRow || base.startCol !== base.endCol)) { await loss(`base '${baseAddress}'`); continue; }
+      const parsed = parseExpression("=" + (expression ?? value.slice(operator!.length)), {
+        ...options, position: { sheet: sheetName, row: statistical ? ranges[0]!.startRow : base.startRow, column: statistical ? ranges[0]!.startCol : base.startCol }
+      });
+      if (!parsed.ok) { await loss(`expression '${value}'`); continue; }
+      const op = expression !== undefined ? 8 : ({ "=": 2, "!=": 3, "<>": 3, ">": 4, "<": 5, ">=": 6, "<=": 7 } as Record<string, number>)[operator!]!;
+      const style = applied?.format ? { ...overlay, attributes: [...(Array.isArray(overlay.attributes) ? overlay.attributes : []),
+        { name: "Format", namespace: "", value: applied.format }] } : overlay;
+      for (const [index, r] of ranges.entries()) {
+        charge();
+        const text = serializeExpression({ ...parsed.document, position: { sheet: sheetName, row: r!.startRow, column: r!.startCol } }, odfGrammar, false, true);
+        rules[index]!.push(gnode("Condition", { Operator: op }, [gnode("Expression0", {}, [], text), style]));
+      }
+    }
+    for (const [index, r] of ranges.entries()) if (rules[index]!.length)
+      regions.push(gnode("StyleRegion", r!, [gnode("Style", {}, rules[index])]));
   }
   return regions;
 }

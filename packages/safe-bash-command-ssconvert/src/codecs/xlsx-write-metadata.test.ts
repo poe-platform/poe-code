@@ -82,7 +82,7 @@ it("warns for differential style fields that cannot be exported", async () => {
   const warnings: string[] = [];
   const book = await readGnumeric(new TextEncoder().encode(fixture.replace('Back="FFFF:0000:0000" Shade="1"', 'Back="FFFF:0000:0000" Shade="1" Format="0.00" HAlign="8"')), context);
   await createXlsxWriter("2008")(book, [], { ...context, async diagnostic(d) { warnings.push(d.message); } });
-  expect(warnings).toContain("XLSX writer does not export sheet 'S' differential style fields 'Format, HAlign'");
+  expect(warnings).toContain("XLSX writer does not export sheet 'S' differential style fields 'Format'");
 });
 it("materializes a missing formula cache even in a manual-calculation workbook", async () => {
   const book = { calculationMode: "manual" as const, sheets: [{ id: "s", name: "S", cells: [

@@ -583,6 +583,7 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
       if (sourceAxes) stored!.sheets.set(id, sourceAxes);
       let row = 0, column = 0, maxRow = 0, maxColumn = 0;
       const rowBreaks: number[] = [];
+      const conditionalMaps: { startRow: number; endRow: number; startCol: number; endCol: number; maps: readonly XmlElement[] }[] = [];
       const columnDefaults: { start: number; end: number; name: string }[] = [];
       const sheetStyle = styles.resolve(attr(node, "style-name"), "table");
       function retain(n: XmlElement, extra: Readonly<Record<string, ImportedValue>> = {}) {
@@ -656,6 +657,22 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
             } else if (!expression && !hasScalar && value?.kind === "string") textTarget = { cells, row, column: cellColumn };
             const styleName = attr(c, "style-name") ?? defaultStyle ?? columnDefaults.find(d => cellColumn >= d.start && cellColumn < d.end)?.name;
             const cellStyle = styles.resolve(styleName) ?? styles.defaultCell;
+            const explicitStyle = attr(c, "style-name") ?? defaultStyle;
+            const boundaries = [cellColumn, cellColumn + repeat];
+            if (explicitStyle === undefined) for (const column of columnDefaults) {
+              pkg.charge();
+              for (const edge of [column.start, column.end]) if (edge > cellColumn && edge < cellColumn + repeat) boundaries.push(edge);
+            }
+            const edges = [...new Set(boundaries)].sort((a, b) => a - b);
+            for (let i = 0; i < edges.length - 1; i++) {
+              const startCol = edges[i]!;
+              const resolved = styles.resolve(explicitStyle ?? columnDefaults.find(d => startCol >= d.start && startCol < d.end)?.name) ?? styles.defaultCell;
+              if (resolved?.maps?.length) {
+                pkg.charge();
+                if (++metadata > (context.limits.workbookNodes ?? Infinity)) limit("conditional maps");
+                conditionalMaps.push({ startRow: row, endRow: row + count - 1, startCol, endCol: edges[i + 1]! - 1, maps: resolved.maps });
+              }
+            }
             const width = attr(c, "columns-spanned-fake", namespaces.OO_GNUM_NS_EXT) === "true" ? 1 : integer(attr(c, "number-columns-spanned")), height = integer(attr(c, "number-rows-spanned"));
             if (width > MAX_SHEET_SIZE.columns - cellColumn || height > MAX_SHEET_SIZE.rows - row) limit("merge extent");
             if (width > 1 || height > 1) { merges.push({ startRow: row, startColumn: cellColumn, endRow: row + height - 1, endColumn: cellColumn + width - 1 }); maxRow = Math.max(maxRow, row + height); maxColumn = Math.max(maxColumn, cellColumn + width); }
@@ -696,14 +713,6 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
               // Repeated blanks can cross column-default style boundaries. Keep
               // those runs compact, just as for repeated rows, without losing
               // the styles on columns after the first one.
-              const explicitStyle = attr(c, "style-name") ?? defaultStyle;
-              const boundaries = [cellColumn, cellColumn + repeat];
-              if (explicitStyle === undefined) for (const column of columnDefaults) {
-                pkg.charge();
-                for (const edge of [column.start, column.end])
-                  if (edge > cellColumn && edge < cellColumn + repeat) boundaries.push(edge);
-              }
-              const edges = [...new Set(boundaries)].sort((a, b) => a - b);
               for (let i = 0; i < edges.length - 1; i++) {
                 pkg.charge();
                 const column = edges[i]!;
@@ -753,7 +762,7 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
       }
       await axes(node, "column"); await axes(node, "row");
       const translatedMetadata = [...await odfSheetMetadata(node, pkg.charge, styleRoots, declaredSheetNames, readText, childNodes,
-        await odfConditionalRegions(node, name, styles.resolve, context, pkg.charge, childNodes), rowBreaks), ...odfDatabaseRanges(spreadsheet, name, pkg.charge)];
+        await odfConditionalRegions(node, name, styles.resolve, context, pkg.charge, childNodes, conditionalMaps), rowBreaks), ...odfDatabaseRanges(spreadsheet, name, pkg.charge)];
       if (translatedMetadata.length > (context.limits.workbookNodes ?? Infinity) - metadata) limit("metadata");
       metadata += translatedMetadata.length; records.push(...translatedMetadata);
       for await (const n of childNodes(node)) if (!["table-column", "table-row", "table-column-group", "table-row-group", "table-header-rows", "table-header-columns", "table-columns", "table-rows", "named-expressions"].includes(n.localName)) retain(n);
@@ -898,7 +907,7 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
   return result;
 }
 
-interface OdfStyle { readonly breakBefore?: string; readonly format?: string; readonly style: Readonly<Record<string, ImportedValue>>; readonly display?: string; }
+interface OdfStyle { readonly maps?: readonly XmlElement[]; readonly breakBefore?: string; readonly format?: string; readonly style: Readonly<Record<string, ImportedValue>>; readonly display?: string; }
 export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number) => void) {
   const fonts = readOdfFontFaces(roots, charge);
   const aliases = new Map<string, string>();
@@ -972,7 +981,8 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     const display = node.children.map(n => attr(n, "display", table)).find(v => v !== undefined) ?? parent?.display;
     const rowProperties = node.children.find(n => style.includes(n.namespace) && ["properties", "table-row-properties"].includes(n.localName));
     const breakBefore = family === "table-row" ? attr(rowProperties, "break-before", [urn + "xsl-fo-compatible:1.0", "http://www.w3.org/1999/XSL/Format"]) ?? parent?.breakBefore : undefined;
-    const result = { ...(breakBefore ? { breakBefore } : {}), ...(format ? { format } : {}), style: { ...parent?.style, odf: data(node), gnumeric: odfCellStyle(node, parent?.style.gnumeric, charge, fonts), ...generalPrecision(node) }, ...(display ? { display } : {}) };
+    const maps = children(node, "map", style);
+    const result = { maps: maps.length ? maps : parent?.maps ?? [], ...(breakBefore ? { breakBefore } : {}), ...(format ? { format } : {}), style: { ...parent?.style, odf: data(node), gnumeric: odfCellStyle(node, parent?.style.gnumeric, charge, fonts), ...generalPrecision(node) }, ...(display ? { display } : {}) };
     cache.set(key, result); return result;
   }
   function axisSize(name: string | undefined, axis: "row" | "column"): number | undefined {

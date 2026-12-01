@@ -69,7 +69,7 @@ filesystems without the required retained capabilities still use buffered adapte
 For direct TypeScript conversion, use `await runSofficeCli(args, files, cwd,
 { signal })`. Failed ODS conversion preserves an existing destination. The
 synchronous helper retains its synchronous routes and reports an error for
-ODS-to-CSV/XLSX/PDF conversion and explicit CSV sheet selection; use the async API for those conversions. XLSX PDF layout and charts also require the async API; the synchronous helper retains its basic table rendering.
+ODS-to-CSV/XLSX/PDF conversion and explicit CSV sheet selection; use the async API for those conversions. XLSX-to-PDF also requires the async API; the synchronous helper returns an error without creating or replacing the PDF.
 
 Unsupported output formats or conversion routes fail with `Error: no export filter` and a nonzero exit status before creating or replacing output files. ODS, XLS, and FODS output are unsupported; PNG output is supported only for PDF inputs.
 

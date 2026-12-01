@@ -42,7 +42,7 @@ for (const shared of [false, true]) for (const format of ["csv", "pdf", "html", 
   };
   const input = createStoredZipArchive(Object.fromEntries(Object.entries(parts).map(([path, xml]) => [path, new TextEncoder().encode(xml)])));
   let reference: Uint8Array | undefined;
-  for (const route of format === "xlsx" ? ["command", "sdk"] : ["command", "sdk", "sync"]) {
+  for (const route of ["xlsx", "pdf"].includes(format) ? ["command", "sdk"] : ["command", "sdk", "sync"]) {
     const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.xlsx", input);
     const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xlsx"];

@@ -12,7 +12,7 @@ import controls from "./fixtures/decimal-rounding.json" with { type: "json" };
 // test-data/spreadsheet; SHA256 077dc9ab231d3c1d29c2a3db305d3b499643d7cdf4c58cf8ecd75bcfe1dd2da7.
 // CSV controls captured with LibreOffice 24.2.7.2, save-as-shown=true.
 const original = new Uint8Array(readFileSync(new URL("./fixtures/decimal-format.xlsx", import.meta.url)));
-for (const route of ["sync", "async", "command"] as const) for (const target of ["shown", "raw", "pdf"] as const) {
+for (const route of ["sync", "async", "command"] as const) for (const target of route === "sync" ? ["shown", "raw"] as const : ["shown", "raw", "pdf"] as const) {
   it(`rounds the original XLSX for ${target} (${route})`, async () => {
     const format = target === "pdf" ? "pdf" : `csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,${target === "shown"},false`;
     const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xlsx"];

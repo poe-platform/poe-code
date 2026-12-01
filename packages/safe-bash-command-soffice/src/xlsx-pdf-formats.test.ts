@@ -4,9 +4,9 @@ import * as XLSX from "@e965/xlsx";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { xlsxMetadata } from "./xlsx-parts.js";
-import { createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
-for (const date1904 of [false, true]) for (const route of ["sync", "async", "file"]) {
+for (const date1904 of [false, true]) for (const route of ["async", "file"]) {
   it(`prints XLSX display formats in PDF (${route}, 1904=${date1904})`, async () => {
     const serial = date1904 ? 43844 : 45306;
     const cells: [string, number | string, string, string][] = [
@@ -42,7 +42,7 @@ for (const date1904 of [false, true]) for (const route of ["sync", "async", "fil
       output = await filesystem.readFile("/invoice.pdf");
     } else {
       const files = new Map([["/invoice.xlsx", bytes]]);
-      const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
+      const result = await runSofficeCli(args, files);
       assert.equal(result.exitCode, 0, result.stderr);
       output = files.get("/invoice.pdf")!;
     }

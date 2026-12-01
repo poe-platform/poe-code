@@ -18,7 +18,7 @@ const source = createStoredZipArchive({
 });
 const expected = "item,qty,price,total\nwidget,3,2.5,7.5\ngadget,4,10,40\nsum,7,,47.5\nlabel,big,,\n";
 
-for (const route of ["sync", "async", "file"]) for (const format of route === "sync" ? ["csv", "html", "pdf"] : ["csv", "html", "pdf", "xlsx"]) {
+for (const route of ["sync", "async", "file"]) for (const format of route === "sync" ? ["csv", "html"] : ["csv", "html", "pdf", "xlsx"]) {
   it(`calculates uncached XLSX formulas for ${format} (${route})`, async () => {
     const args = ["--headless", "--convert-to", format, "--outdir", "/output", "/calc.xlsx"];
     let output: Uint8Array;
@@ -82,7 +82,7 @@ for (const route of ["sync", "async", "file"]) it(`uses typed cached inputs and 
     ["47,0,FALSE,", "shared result,TRUE,#DIV/0!,1", "_x0041_,,,", "5,,,"]);
 });
 
-for (const route of ["sync", "async", "file"]) for (const format of ["html", "pdf"]) {
+for (const route of ["sync", "async", "file"]) for (const format of route === "sync" ? ["html"] : ["html", "pdf"]) {
   it(`calculates formulas on every exported worksheet (${route}, ${format})`, async () => {
     const metadata = xlsxMetadata("First");
     const bytes = createStoredZipArchive({

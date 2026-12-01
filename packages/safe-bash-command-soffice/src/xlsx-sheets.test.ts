@@ -15,7 +15,7 @@ const input = createStoredZipArchive({
   "xl/workbook.xml": encode('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Jan" r:id="a"/><sheet name="Feb &amp; more" r:id="b"/><sheet name="Notes" r:id="c"/></sheets></workbook>'),
   "xl/_rels/workbook.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Id="c" Target="worksheets/sheet1.xml"/><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Id="b" Target="/xl/worksheets/february.xml"/><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Id="a" Target="worksheets/january.xml"/></Relationships>')
 });
-for (const mode of ["sync", "async", "file"] as const) for (const format of ["html", "pdf"])
+for (const mode of ["sync", "async", "file"] as const) for (const format of mode === "sync" ? ["html"] : ["html", "pdf"])
 it(`exports every worksheet in workbook order (${mode}, ${format})`, async () => {
   const files = new Map([["/book.xlsx", input]]), fs = new MemoryFileSystem();
   await fs.writeFile("/book.xlsx", input);

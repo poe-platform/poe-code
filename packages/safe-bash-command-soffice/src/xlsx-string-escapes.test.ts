@@ -5,7 +5,7 @@ import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
-for (const route of ["async", "sync", "file"]) for (const format of ["csv", "txt", "html", "pdf"]) {
+for (const route of ["async", "sync", "file"]) for (const format of route === "sync" ? ["csv", "txt", "html"] : ["csv", "txt", "html", "pdf"]) {
   it(`${route} decodes XLSX string escapes in ${format}`, async () => {
     const encoded = "line1_x000D_\nline2 a_x005F_x000D_b _x0041_ _xD83D__xDE00_ _xZZZZ_";
     const expected = "line1\nline2 a_x000D_b A 😀 _xZZZZ_";

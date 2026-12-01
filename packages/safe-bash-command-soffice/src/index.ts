@@ -996,8 +996,7 @@ function* runSofficeSteps(
   argv: readonly string[],
   files: Map<string, Uint8Array>,
   cwd: string,
-  signal: AbortSignal,
-  spreadsheetPdf = false
+  signal: AbortSignal
 ): Generator<undefined | (() => Promise<Uint8Array | void>), SofficeCliResult, Uint8Array | void> {
   try {
     const parsed = parseSofficeArguments(argv, cwd);
@@ -1113,7 +1112,7 @@ function* runSofficeSteps(
         }
         continue;
       }
-      if ((lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || spreadsheetPdf && targetExt === "pdf"))) {
+      if ((lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if ([".docx", ".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
         const docx = lowerIn.endsWith(".docx") ? parseDocxBlocks(inputBytes, targetExt === "pdf") : undefined;
@@ -1137,27 +1136,21 @@ function* runSofficeSteps(
             outBytes = encoded;
           }
         }
-      } else if (lowerIn.endsWith(".xlsx") && ["html", "pdf"].includes(targetExt)) {
+      } else if (lowerIn.endsWith(".xlsx") && targetExt === "html") {
         const entries = readZipArchiveEntries(inputBytes), decoder = new TextDecoder();
         const sheets = xlsxSheets(entries.has("xl/workbook.xml") ? decoder.decode(entries.get("xl/workbook.xml")) : undefined,
           entries.has("xl/_rels/workbook.xml.rels") ? decoder.decode(entries.get("xl/_rels/workbook.xml.rels")) : undefined, entries.keys());
-        const blocks: DocBlock[] = [];
         let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(stem)}</title></head><body>\n`;
-        if (targetExt === "html") html += [...xlsxHtmlIndex(sheets.map(sheet => sheet.name))].join("");
+        html += [...xlsxHtmlIndex(sheets.map(sheet => sheet.name))].join("");
         for (const [index, sheet] of sheets.entries()) {
           if (parseXml(decoder.decode(entries.get(sheet.path))).localName !== "worksheet")
             throw new Error("Unsupported non-worksheet sheet: export would lose workbook tabs, including chart sheets");
           const rows = parseXlsxRows(inputBytes, signal, true, false, sheet.path, entries);
-          if (targetExt === "pdf") {
-            if (index) blocks.push({ kind: "pageBreak" });
-            blocks.push({ kind: "table", rows });
-          } else {
-            html += `<h1 id="sheet-${index + 1}">Sheet ${index + 1}: <em>${escapeHtmlText(sheet.name)}</em></h1>\n<table>\n`;
-            for (const row of xlsxHtmlRows(rows, sheet.path, entries)) html += row;
-            html += "</table>\n";
-          }
+          html += `<h1 id="sheet-${index + 1}">Sheet ${index + 1}: <em>${escapeHtmlText(sheet.name)}</em></h1>\n<table>\n`;
+          for (const row of xlsxHtmlRows(rows, sheet.path, entries)) html += row;
+          html += "</table>\n";
         }
-        outBytes = targetExt === "pdf" ? yield* renderBlocksToPdf(blocks, stem) : new TextEncoder().encode(html + "</body></html>\n");
+        outBytes = new TextEncoder().encode(html + "</body></html>\n");
       } else if (lowerIn.endsWith(".xlsx") || lowerIn.endsWith(".csv")) {
         const numericCells = ["xlsx", "csv"].includes(targetExt) && lowerIn.endsWith(".csv") ? new Set<string>() : undefined;
         const textCells = targetExt === "csv" ? new Set<string>() : undefined;
@@ -1336,7 +1329,7 @@ export async function runSofficeCli(
       return { exitCode: result.exitCode, stdout, stderr: "stderr" in result ? result.stderr : stderr };
     }
   }
-  const steps = runSofficeSteps(argv, files, cwd, signal, true);
+  const steps = runSofficeSteps(argv, files, cwd, signal);
   try {
     let step = steps.next();
     while (!step.done) {

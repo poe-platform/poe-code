@@ -57,6 +57,16 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
     return xlsxHtmlFill(attribute(pattern, "patternType"), attribute(color, "rgb"), attribute(color, "indexed"), palette);
   }) ?? [];
   const parents = root?.children.find(node => node.localName === "cellStyleXfs")?.children ?? [];
+  const visibleFills = root?.children.find(node => node.localName === "fills")?.children.map(fill =>
+    fill.children.some(node => node.localName === "gradientFill" ||
+      (node.localName === "patternFill" && ![undefined, "none"].includes(attribute(node, "patternType"))))) ?? [];
+  const visibleBorders = root?.children.find(node => node.localName === "borders")?.children.map(border =>
+    border.children.some(side => ![undefined, "none"].includes(attribute(side, "style")))) ?? [];
+  const visibleStyles = root?.children.find(node => node.localName === "cellXfs")?.children.map(xf => {
+    const parent = parents[Number(attribute(xf, "xfId") ?? 0)];
+    return visibleFills[Number(attribute(xf, "fillId") ?? attribute(parent, "fillId") ?? 0)] ||
+      visibleBorders[Number(attribute(xf, "borderId") ?? attribute(parent, "borderId") ?? 0)];
+  }) ?? [];
   const cellFonts = root?.children.find(node => node.localName === "cellXfs")?.children.map(xf => {
     const parent = parents[Number(attribute(xf, "xfId") ?? 0)];
     return (fonts[Number(attribute(xf, "fontId") ?? attribute(parent, "fontId") ?? 0)] ?? 0n)
@@ -66,6 +76,7 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
   const fontByCell = new Map<string, bigint>();
   const hiddenRows = new Set<number>();
   let rowIndex = 0;
+  let rowCount = 0;
   for (const row of (sheet.children.find(node => node.localName === "sheetData") ?? sheet).children) {
     if (row.localName !== "row") continue;
     const number = Number(attribute(row, "r"));
@@ -81,6 +92,12 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
         referencedColumn = referencedColumn * 26 + ch.charCodeAt(0) - 64;
       }
       column = Math.max(column, referencedColumn - 1);
+      // Empty formulas and visible blank cells occupy rows; font/number formats alone do not.
+      const type = attribute(cell, "t");
+      if ((rows[rowIndex]?.[column] ?? "") !== "" || visibleStyles[Number(attribute(cell, "s") ?? 0)] ||
+        cell.children.some(node => node.localName === "f" ||
+          (node.localName === "v" && node.text !== "" && !["s", "str", "inlineStr"].includes(type ?? ""))))
+        rowCount = rowIndex + 1;
       fontByCell.set(formatA1(rowIndex, column++), cellFonts[Number(attribute(cell, "s") ?? 0)] ?? 0n);
     }
     rowIndex++;
@@ -96,7 +113,6 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
   }
   const merges = (sheet.children.find(node => node.localName === "mergeCells")?.children ?? [])
     .filter(node => node.localName === "mergeCell").map(node => xlsxHtmlMerge(attribute(node, "ref") ?? ""));
-  let rowCount = rows.length;
   for (const merge of merges) rowCount = Math.max(rowCount, merge.endRow + 1);
   for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
     const row = rows[rowIndex] ?? [];

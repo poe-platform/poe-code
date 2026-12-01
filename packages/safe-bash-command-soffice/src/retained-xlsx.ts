@@ -84,6 +84,8 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   const formats = new IntegerTable(storage), styles = new IntegerTable(storage);
   const fonts = new IntegerTable(storage), parentFonts = new IntegerTable(storage), cellFonts = new IntegerTable(storage);
   const fills = new IntegerTable(storage), parentFills = new IntegerTable(storage);
+  const visibleFills = new IntegerTable(storage), visibleBorders = new IntegerTable(storage);
+  const parentBorders = new IntegerTable(storage), visibleStyles = new IntegerTable(storage);
   if (htmlFonts && stylesXml) await parse(stylesXml, async xml => {
     const attr = async (node: RetainedXmlNode, wanted: string) => {
       for await (const attribute of xml.attributes(node)) if (await shortText(xml.raw(attribute.localName)) === wanted)
@@ -98,12 +100,12 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
       }
       break;
     }
-    // Resolve fonts and fills before XFs, independent of part element order.
-    for (const section of ["fonts", "fills", "cellStyleXfs", "cellXfs"]) {
+    // Resolve fonts, fills and borders before XFs, independent of part element order.
+    for (const section of ["fonts", "fills", "borders", "cellStyleXfs", "cellXfs"]) {
       for await (const node of xml.elements(xml.root)) if (await elementName(xml, node) === section) {
         let index = 0n;
         for await (const child of xml.children(node)) {
-          if (await elementName(xml, child) !== (section === "fonts" ? "font" : section === "fills" ? "fill" : "xf")) continue;
+          if (await elementName(xml, child) !== (section === "fonts" ? "font" : section === "fills" ? "fill" : section === "borders" ? "border" : "xf")) continue;
           if (section === "fonts") {
             let bold: string | undefined, rgb: string | undefined, italic: string | undefined, underline: string | undefined, strike: string | undefined;
             for await (const property of xml.children(child)) {
@@ -117,24 +119,37 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
             await fonts.set(index++, xlsxHtmlFont(bold, rgb, italic, underline, strike));
           } else if (section === "fills") {
             let fill = 0n;
-            for await (const pattern of xml.children(child)) if (await elementName(xml, pattern) === "patternFill") {
-              for await (const color of xml.children(pattern)) if (await elementName(xml, color) === "fgColor")
+            for await (const pattern of xml.children(child)) {
+              const name = await elementName(xml, pattern);
+              if (name === "gradientFill" || (name === "patternFill" && ![undefined, "none"].includes(await attr(pattern, "patternType"))))
+                await visibleFills.set(index, 1n);
+              if (name === "patternFill") for await (const color of xml.children(pattern)) if (await elementName(xml, color) === "fgColor")
                 fill = xlsxHtmlFill(await attr(pattern, "patternType"), await attr(color, "rgb"), await attr(color, "indexed"), palette);
             }
             await fills.set(index++, fill);
+          } else if (section === "borders") {
+            for await (const side of xml.children(child)) if (![undefined, "none"].includes(await attr(side, "style")))
+              await visibleBorders.set(index, 1n);
+            index++;
           } else {
             const fontId = await attr(child, "fontId"), parentId = Number(await attr(child, "xfId") ?? 0);
             const inherited = Number.isSafeInteger(parentId) && parentId >= 0 ? await parentFonts.get(BigInt(parentId)) ?? 0n : 0n;
             const inheritedFill = Number.isSafeInteger(parentId) && parentId >= 0 ? await parentFills.get(BigInt(parentId)) ?? 0n : 0n;
             const fillId = Number(await attr(child, "fillId") ?? inheritedFill);
+            const inheritedBorder = Number.isSafeInteger(parentId) && parentId >= 0 ? await parentBorders.get(BigInt(parentId)) ?? 0n : 0n;
+            const borderId = Number(await attr(child, "borderId") ?? inheritedBorder);
             const id = fontId === undefined ? Number(inherited) : Number(fontId);
             if (section === "cellStyleXfs") {
               if (Number.isSafeInteger(id) && id >= 0) await parentFonts.set(index, BigInt(id));
               if (Number.isSafeInteger(fillId) && fillId >= 0) await parentFills.set(index, BigInt(fillId));
+              if (Number.isSafeInteger(borderId) && borderId >= 0) await parentBorders.set(index, BigInt(borderId));
             } else {
               const font = Number.isSafeInteger(id) && id >= 0 ? await fonts.get(BigInt(id)) ?? 0n : 0n;
               const fill = Number.isSafeInteger(fillId) && fillId >= 0 ? await fills.get(BigInt(fillId)) ?? 0n : 0n;
               await cellFonts.set(index, font | fill);
+              const visibleFill = Number.isSafeInteger(fillId) && fillId >= 0 ? await visibleFills.get(BigInt(fillId)) ?? 0n : 0n;
+              const visibleBorder = Number.isSafeInteger(borderId) && borderId >= 0 ? await visibleBorders.get(BigInt(borderId)) ?? 0n : 0n;
+              await visibleStyles.set(index, visibleFill | visibleBorder);
             }
             index++;
           }
@@ -374,6 +389,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
             value = { position: await storage.append(bytes), size: bytes.length };
           }
           if (hasFormula || (value?.size ?? 0) > 0) contentColumns = columns;
+          if (htmlFonts && Number.isSafeInteger(style) && style >= 0 && await visibleStyles.get(BigInt(style))) contentColumns = columns;
           if (displayFormats && value && (type === "" || type === "n") && value.size <= 64 && Number.isSafeInteger(style) && style >= 0) {
             const id = await styles.get(BigInt(style)) ?? 0n, size = Number(await formats.get(id * 2n + 1n) ?? 0n);
             let format: string | number = Number(id);
@@ -402,7 +418,8 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
         await document?.endRow(contentExtent ? Math.max(1, contentColumns) : undefined);
         if (contentColumns) contentRows = rows;
       }
-      await document?.endTable(true, contentExtent ? contentRows : undefined);
+      for (const merge of merges) contentRows = Math.max(contentRows, Math.min(rows, merge.endRow + 1));
+      await document?.endTable(true, contentExtent || htmlFonts ? contentRows : undefined);
     });
   }
   if (!selectedSheets.length) { document?.beginTable(); await document?.endTable(true); }

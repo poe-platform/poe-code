@@ -1,15 +1,28 @@
+import { deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createCommandArguments } from "safe-bash-contracts/command";
 import { makeChunk, PNG_SIGNATURE } from "../tests/png-chunk.js";
 
-import { runConvertCli, runConvertCliSync, runIdentifyCli } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync, runConvertCli, runConvertCliSync, runIdentifyCli } from "./index.js";
 
-async function animation(partial = false, defaultImage = false, disposal = 2) {
+async function animation(partial = false, defaultImage = false, disposal = 2, highDepth = false) {
   const chunks: Uint8Array[] = [PNG_SIGNATURE];
   let sequence = 0;
   for (const [index, background] of ["red", "lime", "blue"].entries()) {
-    const png = await sharp({ create: { width: partial && index > 0 ? 8 : 16, height: 16, channels: 4, background } }).png().toBuffer();
+    let png = await sharp({ create: { width: partial && index > 0 ? 8 : 16, height: 16, channels: 4, background } }).png().toBuffer();
+    if (highDepth) {
+      const width = partial && index > 0 ? 8 : 16;
+      const header = Buffer.alloc(13);
+      header.writeUInt32BE(width); header.writeUInt32BE(16, 4); header[8] = 16; header[9] = 6;
+      const raw = Buffer.alloc((width * 8 + 1) * 16);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < width; x++) {
+        const offset = y * (width * 8 + 1) + 1 + x * 8;
+        raw.writeUInt16BE(65535, offset + index * 2); raw.writeUInt16BE(32768, offset + 6);
+      }
+      png = Buffer.concat([PNG_SIGNATURE, makeChunk("IHDR", header), makeChunk("IDAT", deflateSync(raw)), makeChunk("IEND", new Uint8Array())]);
+    }
     if (index === 0) {
       chunks.push(png.slice(8, 33));
       const control = new Uint8Array(8), view = new DataView(control.buffer);
@@ -63,16 +76,17 @@ for (const retained of [false, true]) {
   });
 }
 
-for (const retained of [false, true]) for (const disposal of [1, 2]) for (const coalesce of [false, true]) {
-  it(`composes partial frames, restores previous canvas and skips the default image (retained=${retained}, disposal=${disposal}, coalesce=${coalesce})`, async () => {
-    const bytes = await animation(true, true, disposal), files = new Map<string, Uint8Array>([["input.png", bytes]]), fs = new MemoryFileSystem();
+for (const highDepth of [false, true]) for (const retained of [false, true]) for (const disposal of [1, 2]) for (const coalesce of [false, true]) {
+  it(`composes partial frames, restores previous canvas and skips the default image (retained=${retained}, disposal=${disposal}, coalesce=${coalesce}, highDepth=${highDepth})`, async () => {
+    const bytes = await animation(true, true, disposal, highDepth), files = new Map<string, Uint8Array>([["input.png", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", bytes);
-    const result = await runConvertCli([...(coalesce ? ["apng:input.png", "-coalesce", "-delete", "0,1"] : ["apng:input.png[2]"]), "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli([...(coalesce ? ["apng:input.png", "-coalesce", "-delete", "0,1"] : ["apng:input.png[2]"]), ...(highDepth ? ["-depth", "16", "PNG64:out.png"] : ["out.png"])], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const image = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(image).toMatchObject({ width: 16, height: 16 });
-    expect([...image.data.slice(0, 4)]).toEqual(disposal === 2 ? [255, 0, 0, 255] : [0, 0, 0, 0]);
-    expect([...image.data.slice(8 * 4, 8 * 4 + 4)]).toEqual([0, 0, 255, 255]);
+    const pixels = highDepth ? image.data16! : image.data, maximum = highDepth ? 65535 : 255, alpha = highDepth ? 32768 : 255;
+    expect([...pixels.slice(0, 4)]).toEqual(disposal === 2 ? [maximum, 0, 0, alpha] : [0, 0, 0, 0]);
+    expect([...pixels.slice(8 * 4, 8 * 4 + 4)]).toEqual([0, 0, maximum, alpha]);
   });
 }
 it("supports synchronous APNG stdin and rejects truncated animations", async () => {
@@ -81,4 +95,30 @@ it("supports synchronous APNG stdin and rejects truncated animations", async () 
   expect(decodeImage(files.get("out.png")!)).toMatchObject({ height: 48 });
   expect(runConvertCliSync(["APNG:-", "bad.gif"], files, bytes.subarray(0, -20))).toMatchObject({ exitCode: 1 });
   expect(files.has("bad.gif")).toBe(false);
+});
+
+// libvips test/test-suite/images/apng-16bit.png (eef6e64bb3d956be6c3757873fa3e0631b65cd3e).
+const rgba16Animation = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAEEAYAAAD5YUI9AAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAAAAAAAEAAAABAAAAAAAAAAAAAEACgAAV3ID4QAAABZJREFUeJxj+P+fAQgaGHDROCWopwAAlHon4UjXhIkAAAAaZmNUTAAAAAEAAAACAAAAAgAAAAEAAAABAAEACgABY9nSNgAAABlmZEFUAAAAAnicY2Bg+P+fgaGBAUGjCQAArJIJ+cRskYIAAAAASUVORK5CYII=", "base64");
+
+it.each(["sync", "buffered", "retained", "command"] as const)("preserves 16-bit SOURCE and OVER samples (%s)", async mode => {
+  const files = new Map<string, Uint8Array>([["input.png", rgba16Animation]]);
+  const fs = new MemoryFileSystem();
+  await fs.writeFile("/input.png", rgba16Animation);
+  for (const page of [0, 1]) {
+    const args = [`APNG:input.png[${page}]`, "-depth", "16", "PNG64:out.png"];
+    const argumentValues = createCommandArguments(args);
+    let stderr = "";
+    const result = mode === "command" ? { ...await createMagickCommand().execute({
+      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      signal: new AbortController().signal, stdin: (async function* () {})(),
+      stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+    }), stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+    const image = decodeImage(mode === "retained" || mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
+    expect(image.data16).toBeDefined();
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+      const offset = (y * 4 + x) * 4;
+      expect([...image.data16!.slice(offset, offset + 4)]).toEqual(page === 1 && x >= 1 && x <= 2 && y >= 1 && y <= 2 ? [21845, 43690, 0, 49152] : [65535, 0, 0, 32768]);
+    }
+  }
 });

@@ -86,11 +86,12 @@ export function* apngSteps(size: number): Generator<ApngStep, void, Uint8Array> 
 }
 
 /** Blend a scanline segment onto the previous animation canvas. */
-export function blendApngPixels(canvas: Uint8Array, pixels: Uint8Array, blend: number): void {
+export function blendApngPixels(canvas: Uint8Array | Uint16Array, pixels: Uint8Array | Uint16Array, blend: number): void {
   if (blend === 0) { canvas.set(pixels); return; }
+  const maximum = canvas instanceof Uint16Array ? 65535 : 255;
   for (let i = 0; i < pixels.length; i += 4) {
-    const a = pixels[i + 3]! / 255, b = canvas[i + 3]! / 255 * (1 - a), alpha = a + b;
+    const a = pixels[i + 3]! / maximum, b = canvas[i + 3]! / maximum * (1 - a), alpha = a + b;
     for (let c = 0; c < 3; c++) canvas[i + c] = alpha ? Math.round((pixels[i + c]! * a + canvas[i + c]! * b) / alpha) : 0;
-    canvas[i + 3] = Math.round(alpha * 255);
+    canvas[i + 3] = Math.round(alpha * maximum);
   }
 }

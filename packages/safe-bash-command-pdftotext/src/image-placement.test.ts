@@ -58,6 +58,25 @@ for (const mode of [["-xml"], ["-s", "-noframes"], ["-c", "-noframes"], ["-c"]])
   });
 }
 
+for (const [rotation, zoom, top, left, width, height] of [
+  [0, 1, -1, -1, 617, 796],
+  [0, 1.5, -2, -2, 925, 1193],
+  [0, 2, -2, -3, 1233, 1591],
+  [90, 1, -1, -1, 796, 617],
+  [90, 1.5, -2, -2, 1193, 925],
+  [90, 2, -3, -3, 1591, 1233],
+] as const) {
+  test(`negative image coordinates match Poppler (rotation=${rotation}, zoom=${zoom})`, async () => {
+    const doc = PdfDocument.create(), page = doc.addPage([612, 792]);
+    page.setRotation(rotation);
+    page.setRawContentStream("q 616.5601044 0 0 795.6000061 -2.1599884 -1.9199982 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /F /AHx ID ff0000> EI Q");
+    const args = ["-xml", ...(zoom === 1.5 ? [] : ["-zoom", String(zoom)]), "input.pdf", "report.xml"];
+    for (const { html } of await outputs(doc.save(), args, "report.xml")) {
+      assert.ok(html.includes(`<image top="${top}" left="${left}" width="${width}" height="${height}"`), html);
+    }
+  });
+}
+
 for (const [rotation, left, top, width, height] of [[0, 20, 60, 80, 30], [90, 10, 20, 30, 80], [180, 100, 10, 80, 30], [270, 60, 100, 30, 80]] as const) {
   test(`image coordinates respect page origin and rotation ${rotation}`, async () => {
     const doc = PdfDocument.create(), page = doc.addPage([200, 100]);

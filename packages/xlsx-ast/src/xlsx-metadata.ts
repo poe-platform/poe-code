@@ -129,9 +129,10 @@ export function readXlsxMetadata(sheet: SourceNode, theme?: SourceNode): readonl
       print.push(gnode("order", {}, [], attribute(setup, "pageOrder") === "overThenDown" ? "r_then_d" : "d_then_r"));
       const orientation = attribute(setup, "orientation");
       if (orientation === "portrait" || orientation === "landscape" || orientation === "default") print.push(gnode("orientation", {}, [], orientation === "default" ? "portrait" : orientation));
-      // Measured A4 and Letter; other paper codes stay in raw source metadata.
-      const paper = attribute(setup, "paperSize");
-      if (paper === "9" || paper === "1") print.push(gnode("paper", {}, [], paper === "9" ? "iso_a4" : "na_letter"));
+      // Other paper codes stay in raw source metadata.
+      const papers: Readonly<Record<string, string>> = { "1": "na_letter", "8": "iso_a3", "9": "iso_a4" };
+      const paper = papers[attribute(setup, "paperSize") ?? ""];
+      if (paper) print.push(gnode("paper", {}, [], paper));
       const commentsPlacement: Readonly<Record<string, string>> = { asDisplayed: "GNM_PRINT_COMMENTS_IN_PLACE", atEnd: "GNM_PRINT_COMMENTS_AT_END", none: "GNM_PRINT_COMMENTS_NONE" };
       const placement = commentsPlacement[attribute(setup, "cellComments") ?? ""];
       if (placement) print.push(gnode("comments", { placement }));

@@ -29,8 +29,9 @@ it.each([
     stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
   });
   expect(result).toMatchObject({ exitCode: 0 });
-  expect(stderr).toBe("");
+  const warning = orientation === undefined ? "identify: unknown image property '%[exif:Orientation]'\n" : "";
+  expect(stderr).toBe(warning);
   expect(stdout).toBe(expected);
   expect(await runIdentifyCli(["-format", format, "/input"], new Map([["/input", bytes]])))
-    .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
+    .toEqual({ exitCode: 0, stdout: expected, stderr: warning });
 });

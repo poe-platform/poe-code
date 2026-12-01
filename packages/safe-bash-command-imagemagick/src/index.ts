@@ -2078,11 +2078,10 @@ function* formatMagickPropertyStringSteps<Step=never>(
       } else if (key === "exif:orientation") {
         // Raw tag presence/value is independent of the normalized pixel orientation.
         // Unlike cached EXIF text, this property disappears with the profile.
-        if (meta.exif) {
-          exifProperties ??= readExifTextProperties(meta.exif);
-          const raw = exifProperties["exif:Orientation"];
-          if (raw !== undefined) parts.push(meta.orientation === undefined ? raw : String(meta.orientation));
-        }
+        if (meta.exif) exifProperties ??= readExifTextProperties(meta.exif);
+        const raw = meta.exif ? exifProperties!["exif:Orientation"] : undefined;
+        if (raw !== undefined) parts.push(meta.orientation === undefined ? raw : String(meta.orientation));
+        else if (context.analysis) warnUnknownMagickProperty(token, context.analysis);
       } else if (Object.hasOwn(properties, `artifact:${key}`)) {
         parts.push(properties[`artifact:${key}`]!);
       } else if (Object.hasOwn(context.optionProperties ?? {}, optionKey)) {

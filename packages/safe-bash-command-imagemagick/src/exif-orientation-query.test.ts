@@ -26,6 +26,7 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
     const fs = new MemoryFileSystem();
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = [input, ...options, "-format", format, "info:/output"];
+    const warning = expected.includes("//") ? "unknown image property '%[EXIF:Orientation]'\n" : "";
     if (mode === "command") {
       let stderr = "";
       const result = await createMagickCommand().execute({
@@ -35,11 +36,11 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
       });
       expect(result.exitCode).toBe(0);
-      expect(stderr).toBe("");
+      expect(stderr).toBe(warning ? `magick: ${warning}` : "");
     } else {
       const result = mode === "sync" ? runConvertCliSync(args, files)
         : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
-      expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      expect(result).toEqual({ exitCode: 0, stdout: "", stderr: warning ? `magick: ${warning}` : "" });
     }
     const output = mode === "buffered" || mode === "sync" ? files.get("/output")! : await fs.readFile("/output");
     expect(new TextDecoder().decode(output)).toBe(expected);
@@ -48,5 +49,5 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
 
 it("identifies image orientation without inventing an EXIF tag", async () => {
   expect(await runIdentifyCli(["-format", format, "/input.png"], new Map([["/input.png", pngWithoutExif]])))
-    .toEqual({ exitCode: 0, stdout: "RightTop//2x1", stderr: "" });
+    .toEqual({ exitCode: 0, stdout: "RightTop//2x1", stderr: "identify: unknown image property '%[EXIF:Orientation]'\n" });
 });

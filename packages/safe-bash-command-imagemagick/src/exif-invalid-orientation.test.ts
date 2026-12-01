@@ -39,7 +39,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     }) : mode === "sync" ? runIdentifyCliSync(args, files)
       : await runIdentifyCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
-      .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
+      .toEqual({ exitCode: 0, stdout: expected, stderr: orientation === undefined ? "identify: unknown image property '%[EXIF:Orientation]'\n" : "" });
   });
 }
 
@@ -52,13 +52,13 @@ for (const sync of [false, true]) {
     expect(sync ? runConvertCliSync(args, files) : await runConvertCli(args, files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(await runIdentifyCli(["-format", format, "/output.png"], files))
-      .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
+      .toEqual({ exitCode: 0, stdout: expected, stderr: options.includes("-strip") ? "identify: unknown image property '%[EXIF:Orientation]'\n" : "" });
   });
 }
 
 it("does not invent a missing tag from explicit pixel orientation", async () => {
   expect(await runConvertCli(["/input.jpg", "-orient", "RightTop", "-format", format, "info:"], new Map([["/input.jpg", await jpeg(undefined)]])))
-    .toEqual({ exitCode: 0, stdout: "RightTop//3x2", stderr: "" });
+    .toEqual({ exitCode: 0, stdout: "RightTop//3x2", stderr: "magick: unknown image property '%[EXIF:Orientation]'\n" });
 });
 
 it.each([

@@ -789,3 +789,71 @@ fn sheets_groupby_exports_standard_callback_expressions() {
         }
     }
 }
+
+#[test]
+fn sheets_builtin_callbacks_export_standard_excel_across_caller_modes() {
+    for (source, expected) in [
+        ("=ARRAYFORMULA(BYROW(ADD({1,2;3,4},1),SUM))", vec![vec!["5"], vec!["9"]]),
+        ("=LET(shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(BYROW(shift({1,2;3,4}),SUM)))", vec![vec!["5"], vec!["9"]]),
+        ("=LET(total,SUM,shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(total(shift({1;2;3}))))", vec![vec!["9"]]),
+        ("=LET(make,LAMBDA(x,SUM),ARRAYFORMULA(make(0)(ADD({1;2},1))))", vec![vec!["5"]]),
+        ("=LET(shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(GROUPBY({1;1;2},shift({2;3;4}),SUM,0,0)))", vec![vec!["1", "7"], vec!["2", "5"]]),
+        ("=LET(shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(GROUPBY({1;1;2},shift({2;3;4}),HSTACK(SUM,AVERAGE),0,0)))", vec![vec!["", "SUM", "AVERAGE"], vec!["1", "7", "3.5"], vec!["2", "5", "5"]]),
+        ("=LET(shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(GROUPBY({1;1;2},shift({0;1;2}),VSTACK(SUM,PERCENTOF),0,0)))", vec![vec!["1", "SUM", "3"], vec!["1", "PERCENTOF", "0.5"], vec!["2", "SUM", "3"], vec!["2", "PERCENTOF", "0.5"]]),
+        ("=LET(shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(REDUCE(0,shift({1;2}),SUM)))", vec![vec!["5"]]),
+        ("=LET(shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(SCAN(0,shift({1;2}),SUM)))", vec![vec!["2"], vec!["5"]]),
+        ("=ARRAYFORMULA(ADD(MAKEARRAY(2,2,SUM),1))", vec![vec!["3", "4"], vec!["4", "5"]]),
+        ("=LET(shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(BYCOL(shift({1,2;3,4}),SUM)))", vec![vec!["6", "8"]]),
+        ("=LET(shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(MAP(shift({1;3}),{4;8},PERCENTOF)))", vec![vec!["0.5"], vec!["0.5"]]),
+        ("=LET(shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(BYROW(shift({1,2;3,4}),PERCENTOF)))", vec![vec!["#VALUE!"]]),
+        ("=LET(shift,LAMBDA(x,ADD(x,1)),BYROW(shift({1,2;3,4}),SUM))", vec![vec!["#VALUE!"]]),
+        ("=LET(SUM,LAMBDA(x,MAX(x)),shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(BYROW(shift({1,2;3,4}),_xleta.SUM)))", vec![vec!["5"], vec!["9"]]),
+        ("=LET(SUM,LAMBDA(x,MAX(x)),shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(BYROW(shift({1,2;3,4}),SUM)))", vec![vec!["3"], vec!["5"]]),
+        ("=LET(_xlfn.LAMBDA,99,_sc_0,7,shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(BYROW(shift({1,2;3,4}),SUM)))", vec![vec!["5"], vec!["9"]]),
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, source)], LIMIT).unwrap();
+        for cycle in 0..3 {
+            for (row, values) in expected.iter().enumerate() {
+                for (column, value) in values.iter().enumerate() {
+                    assert_eq!(book.display(0, row, column, LIMIT).unwrap(), *value,
+                        "{source}, cycle {cycle}, cell {row},{column}");
+                }
+            }
+            book = standard_excel(&book);
+        }
+    }
+}
+
+#[test]
+fn sheets_callback_export_distinguishes_workbook_names_from_excel_tokens() {
+    let mut book = Spreadsheet::new();
+    book.options.names.push(super::NamedExpression {
+        name: "SUM".into(), expression: "=LAMBDA(x,MAX(x))".into(),
+        sheet: None, openformula: None, position: (0, 0, 0), compiled: None,
+    });
+    book.edit(&[
+        (0, 0, 0, "=ARRAYFORMULA(BYROW(ADD({1,2;3,4},1),SUM))"),
+        (0, 0, 1, "=ARRAYFORMULA(BYROW(ADD({1,2;3,4},1),_xleta.SUM))"),
+    ], LIMIT).unwrap();
+    let archive = crate::commands::structured::read_office_archive(&book.export_xlsx(LIMIT).unwrap());
+    let parsed = crate::commands::structured::xml::parse(std::str::from_utf8(&archive["xl/worksheets/sheet1.xml"]).unwrap(), None, None).unwrap();
+    let formulas = super::xml_elements(&parsed.nodes, "f").into_iter().map(super::xml_text).collect::<Vec<_>>();
+    // The named callback still needs workbook-wide mode translation. Preserve
+    // its caller while translating the unambiguous built-in in the other cell.
+    assert!(formulas[0].contains("ARRAYFORMULA("), "{}", formulas[0]);
+    assert!(!formulas[1].contains("ARRAYFORMULA("), "{}", formulas[1]);
+    assert!(formulas[1].contains("_xleta.SUM"), "{}", formulas[1]);
+    for (row, column, expected) in [(0,0,"3"),(1,0,"5"),(0,1,"5"),(1,1,"9")] {
+        assert_eq!(book.display(0,row,column,LIMIT).unwrap(), expected);
+    }
+}
+
+#[test]
+fn sheets_builtin_callback_export_does_not_repair_unknown_function_calls() {
+    let source = "=LET(f,LAMBDA(x,ADD(x,1)+_xleta.SUM(x)),ARRAYFORMULA(f(1)))";
+    let exported = super::formulas::xlsx_variables(false, source, &mut { LIMIT }).unwrap();
+    assert!(exported.contains("ARRAYFORMULA("), "{exported}");
+    assert!(exported.contains("ADD(_xlpm.x,1)"), "{exported}");
+    assert!(exported.contains("_xleta.SUM(_xlpm.x)"), "{exported}");
+}

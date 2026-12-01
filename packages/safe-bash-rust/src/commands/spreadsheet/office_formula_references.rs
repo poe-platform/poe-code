@@ -296,8 +296,10 @@ where
         // ARRAYFORMULA context is supplied here rather than at its declaration.
         // A local-call rewrite cannot change the calling convention of a
         // named callable whose declaration is outside this formula.
+        let explicit_callback = sheet.is_none()
+            && name.get(..7).is_some_and(|prefix| prefix.eq_ignore_ascii_case("_xleta."));
         if let Some(state) = &mut self.flatten_edits {
-            state.preserve |= state.array || state.context.is_some();
+            state.preserve |= !explicit_callback && (state.array || state.context.is_some());
         }
         let scope = match sheet {
             None => self.scope.or_else(|| self.xlsx.then_some(self.position.0)),
@@ -322,8 +324,27 @@ where
             });
         if index.is_none() && sheet.is_none() && (self.editor || self.local_tokens.is_some()) {
             if let Some(function) = super::super::function_names::eta(&name.to_ascii_uppercase()) {
+                if explicit_callback
+                    && let Some(state) = &mut self.flatten_edits
+                    && let Some(context) = &state.context
+                {
+                    // Match local callable factories while returning the original
+                    // built-in, keeping its arity and GROUPBY aggregation label.
+                    let factory = format!("_xlfn.LAMBDA(_xlpm.{context},{name})");
+                    let Some(nodes) = self.nodes.checked_sub(
+                        factory.len().div_ceil(std::mem::size_of::<Expr>()) + 1
+                    ) else {
+                        self.limited = true;
+                        return Expr::Value(Value::Error("#NUM!"));
+                    };
+                    self.nodes = nodes;
+                    state.changes.push((self.source.len() + name.len(), name.len(), factory.into()));
+                }
                 return Expr::Function(function.to_owned());
             }
+        }
+        if let Some(state) = &mut self.flatten_edits {
+            state.preserve |= state.array || state.context.is_some();
         }
         // Function-call probing also passes through here. Unknown call names
         // belong to function_expression; only bare identifiers are name tokens.

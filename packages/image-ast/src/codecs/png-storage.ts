@@ -309,7 +309,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   for (const chunk of textChunks(excludePngChunk("iTXt", options.pngExcludeChunks) ? undefined : image.properties)) {
     for (let offset = 0; offset < chunk.length; offset += 4096) {signal.throwIfAborted(); yield chunk.subarray(offset, offset + 4096);}
   }
-  if (!excludePngChunk("zTXt", options.pngExcludeChunks)) for (const chunk of rawProfileChunks(image)) {
+  if (!excludePngChunk("zTXt", options.pngExcludeChunks)) for (const chunk of rawProfileChunks({ ...image, density, resolution })) {
     for (let offset = 0; offset < chunk.length; offset += 4096) {signal.throwIfAborted(); yield chunk.subarray(offset, offset + 4096);}
   }
   if (image.xmp && !excludePngChunk("iTXt", options.pngExcludeChunks)) {

@@ -496,7 +496,7 @@ export function encodePngImage(
     ...(background ? [background] : []),
     ...exifChunk,
     ...textChunks(img.properties),
-    ...rawProfileChunks(img),
+    ...rawProfileChunks({ ...img, density, resolution }),
     ...(img.xmp ? [xmpChunk(img.xmp, orientation)] : []),
     ...(img.virtualCanvas === undefined || img.virtualCanvas.width === width && img.virtualCanvas.height === height && img.virtualCanvas.x === 0 && img.virtualCanvas.y === 0 ? [] : [canvasChunk(img.virtualCanvas)]),
     makeChunk("IDAT", compressed),

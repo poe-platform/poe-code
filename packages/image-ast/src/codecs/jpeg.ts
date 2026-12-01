@@ -1037,7 +1037,7 @@ export function createJpegEncoder(
     }
   }
 
-  const photoshop = jpegPhotoshopPayload(img.photoshop, img.iptc);
+  const photoshop = jpegPhotoshopPayload(img.photoshop, img.iptc, { density, resolution });
   if (photoshop) writeSegment(0xed, photoshop);
 
   // Optional APP1 Exif

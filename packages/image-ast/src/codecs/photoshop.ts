@@ -1,3 +1,4 @@
+import type { ImageMetadata } from "../ast.js";
 import { jpegIptcPayload } from "./iptc.js";
 
 /** Resource boundaries include the padded Pascal name and even-sized data. */
@@ -21,12 +22,31 @@ export function readJpegPhotoshop(payload: Uint8Array): Uint8Array | undefined {
   return profile.slice();
 }
 
-/** IPTC is editable separately; replace/remove its resource without touching other blocks. */
-export function photoshopProfile(photoshop: Uint8Array | undefined, iptc: Uint8Array | undefined): Uint8Array | undefined {
+/** Reconcile editable IPTC and resolution while preserving other resource bytes. */
+export function photoshopProfile(photoshop: Uint8Array | undefined, iptc: Uint8Array | undefined, metadata?: { readonly density: number; readonly resolution?: ImageMetadata["resolution"] }): Uint8Array | undefined {
   const blocks: Uint8Array[] = [];
   let written = false;
   for (const resource of resources(photoshop ?? new Uint8Array())) {
-    if (resource.id !== 0x0404) blocks.push(resource.bytes);
+    if (resource.id === 0x03ed && resource.data.length === 16 && metadata) {
+      const block = resource.bytes.slice();
+      const view = new DataView(block.buffer, resource.data.byteOffset - resource.bytes.byteOffset, 16);
+      const resolution = metadata.resolution;
+      const scale = resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 1;
+      // PNG pHYs stores truncated pixels per meter. Keep exact profile values
+      // when that is the only difference, including their original display unit.
+      if (resolution?.unit === "meter" &&
+          Math.trunc(view.getUint32(0) / 65536 / 0.0254) === resolution.x &&
+          Math.trunc(view.getUint32(8) / 65536 / 0.0254) === resolution.y) {
+        blocks.push(resource.bytes);
+        continue;
+      }
+      const unit = resolution?.unit === "cm" || resolution?.unit === "meter" ? 2 : 1;
+      view.setUint32(0, Math.trunc((resolution?.x ?? metadata.density) * scale * 65536));
+      view.setUint16(4, unit);
+      view.setUint32(8, Math.trunc((resolution?.y ?? metadata.density) * scale * 65536));
+      view.setUint16(12, unit);
+      blocks.push(block);
+    } else if (resource.id !== 0x0404) blocks.push(resource.bytes);
     else if (!written && iptc?.length) {
       blocks.push(resource.data.length === iptc.length && resource.data.every((byte, index) => byte === iptc[index]) ? resource.bytes : jpegIptcPayload(iptc).subarray(14));
       written = true;
@@ -41,8 +61,8 @@ export function photoshopProfile(photoshop: Uint8Array | undefined, iptc: Uint8A
   return payload;
 }
 
-export function jpegPhotoshopPayload(photoshop: Uint8Array | undefined, iptc: Uint8Array | undefined): Uint8Array | undefined {
-  const profile = photoshopProfile(photoshop, iptc);
+export function jpegPhotoshopPayload(photoshop: Uint8Array | undefined, iptc: Uint8Array | undefined, metadata?: { readonly density: number; readonly resolution?: ImageMetadata["resolution"] }): Uint8Array | undefined {
+  const profile = photoshopProfile(photoshop, iptc, metadata);
   if (!profile) return;
   if (profile.length + 14 > 65533) throw new RangeError("Photoshop profile exceeds JPEG APP13 segment limit");
   const payload = new Uint8Array(14 + profile.length);

@@ -79,3 +79,39 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     }
   });
 }
+
+for (const mode of ["sync", "buffered", "retained", "command"] as const) {
+  it(`synchronizes Photoshop resolution for native reopen and resampling (${mode})`, async () => {
+    const noExif = Buffer.concat([input.subarray(0, 2), input.subarray(852)]);
+    for (const source of [input, noExif]) for (const options of [[], ["-density", "100"], ["-units", "PixelsPerCentimeter", "-density", "40x20"], ["+profile", "iptc"], ["+profile", "8bim"]]) {
+      const fs = new MemoryFileSystem(), files = new Map([["/input.jpg", new Uint8Array(source)]]);
+      await fs.writeFile("/input.jpg", source);
+      const target = options.includes("100") ? "200" : "144";
+      for (const format of ["PNG24", "JPEG"]) {
+        const args = ["/input.jpg", ...options, "-resample", target, `${format}:/out`];
+        let result;
+        if (mode === "command") {
+          let stderr = "";
+          result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs,
+            signal: new AbortController().signal, stdin: (async function* () {})(),
+            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+          expect(stderr).toBe("");
+        } else result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        expect(result.exitCode).toBe(0);
+        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const native = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["-", ...options, "-resample", target, `${format}:-`], { input: source });
+        expect(native.status, native.stderr.toString()).toBe(0);
+        const actual = readImageMetadata(output), expected = readImageMetadata(new Uint8Array(native.stdout));
+        expect(actual.photoshop).toEqual(expected.photoshop);
+        expect(actual.iptc).toEqual(expected.iptc);
+        expect([actual.width, actual.height]).toEqual([expected.width, expected.height]);
+        const reopen = (bytes: Uint8Array) => {
+          const result = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["-", "-units", "PixelsPerInch", "-resample", target, "-format", "%wx%h|%x|%y", "info:"], { input: bytes });
+          expect(result.status, result.stderr.toString()).toBe(0);
+          return result.stdout.toString();
+        };
+        expect(reopen(output)).toBe(reopen(native.stdout));
+      }
+    }
+  });
+}

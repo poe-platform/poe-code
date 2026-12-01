@@ -24,7 +24,7 @@ it("reads owned Photoshop resource bytes through buffered and bounded stored met
 });
 
 it.each([false, true])("retains opaque resources through JPEG decode and encode (progressive=%s)", jpegProgressive => {
-  const bytes = encodeImage({ ...raster, photoshop: profile }, { format: "jpeg", jpegProgressive }).data;
+  const bytes = encodeImage({ ...raster, density: 300, photoshop: profile }, { format: "jpeg", jpegProgressive }).data;
   expect(decodeImage(bytes).photoshop).toEqual(profile);
 });
 
@@ -47,4 +47,16 @@ it("ignores malformed resources and rejects profiles exceeding the APP13 limit",
   const invalid = valid.slice(); invalid[14] = 0;
   expect(readJpegPhotoshop(invalid)).toBeUndefined();
   expect(() => jpegPhotoshopPayload(new Uint8Array([...profile, ...profile]), new Uint8Array(60000))).toThrow("APP13 segment limit");
+});
+
+it.each(["png", "jpeg"] as const)("uses encoder density overrides for Photoshop resolution (%s)", format => {
+  const original = new Uint8Array(Buffer.from("3842494d03ed00000000001000480000000100010048000000010001", "hex"));
+  const expected = original.slice();
+  const view = new DataView(expected.buffer);
+  view.setUint32(12, 144 * 65536);
+  view.setUint32(20, 144 * 65536);
+  const image = { ...raster, resolution: { x: 72, y: 36, unit: "inch" as const }, photoshop: original };
+  const bytes = encodeImage(image, { format, density: 144 }).data;
+  expect(decodeImage(bytes).photoshop).toEqual(expected);
+  expect(image.photoshop).toEqual(new Uint8Array(Buffer.from("3842494d03ed00000000001000480000000100010048000000010001", "hex")));
 });

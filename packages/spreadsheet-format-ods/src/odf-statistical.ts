@@ -20,7 +20,9 @@ export function odfStatisticalExpression(value: string, ranges: readonly string[
   if (value === "duplicate") {
     // Calc counts text separately (case-insensitively, without wildcards), and
     // omits empty cells from the population. A blank target compares as zero.
-    const count = ranges.map(range => `SUMPRODUCT(IFERROR((${range}=${cell})*IF(ISTEXT(${cell});ISTEXT(${range});ISNUMBER(${range}));0))`).join("+");
+    // Multiplication makes every array element numeric, so use the portable
+    // variant rather than ODF.SUMPRODUCT, which has no Excel function name.
+    const count = ranges.map(range => `ORG.GNUMERIC.SUMPRODUCT(IFERROR((${range}=${cell})*IF(ISTEXT(${cell});ISTEXT(${range});ISNUMBER(${range}));0))`).join("+");
     return `AND(IF(ISTEXT(${cell});${cell}<>"";TRUE());(${count})>1)`;
   }
   const average = ["above-average", "below-average", "above-equal-average", "below-equal-average"].find(name =>

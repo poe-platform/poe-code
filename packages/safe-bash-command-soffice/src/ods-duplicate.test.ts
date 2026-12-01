@@ -48,6 +48,11 @@ for (const control of ["original", "no-rule", "unsupported"]) for (const format 
       }
       let pdfBytes = output;
       if (format === "xlsx") {
+        const sheetXml = new TextDecoder().decode(readZipArchiveEntries(output).get("xl/worksheets/sheet1.xml")!);
+        if (control === "original") {
+          assert.ok(sheetXml.includes("SUMPRODUCT("));
+          assert.ok(!sheetXml.includes("ODF.SUMPRODUCT("), "XLSX must use a portable SUMPRODUCT function name");
+        }
         const roundtrip = new Map([["/export.xlsx", output]]);
         const converted = await runSofficeCli(["--convert-to", "pdf", "/export.xlsx"], roundtrip);
         assert.equal(converted.exitCode, 0, converted.stderr);

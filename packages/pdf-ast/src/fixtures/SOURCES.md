@@ -570,3 +570,12 @@ Tests derive horizontal, ToUnicode and embedded Encoding controls in memory.
   https://raw.githubusercontent.com/apache/pdfbox/289a0b2c5bb15f5657ec8caa12da34532bf72cb9/pdfbox/src/test/resources/input/sample_fonts_solidconvertor.pdf
   SHA256: `7400ec41f4274975fc4ae2d3eea076a2910491a74c97a7c2dfa653a84eac9c0a`.
   Czech nonembedded standard font fallback and embedded font rendering control.
+
+`pdfjs-issue14953.pdf` is unchanged from Mozilla PDF.js
+`test/pdfs/issue14953.pdf` at revision
+`9e2f31c8438ce32e38c4ef686c4698778315e708` (Apache-2.0).
+Its custom Type3 font has a nonstandard FontMatrix, zero FontBBox and glyph
+bounds, and no descriptor ascent/descent. It exercises text extraction bounds
+without clipping the rendered handwritten glyphs. The command regression also
+rewrites its content stream in memory to test half-size text.
+SHA-256: `9f197ad954ac7c36f24466e791102c78087b6329e072f701e609d7035cebbd24`.

@@ -2349,7 +2349,9 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               const glyphWidth = vertical
                 ? Math.abs(verticalAdvance * st.fontSize / 1000) * Math.hypot(totalMatrix[2], totalMatrix[3])
                 : Math.max(Math.hypot(nextX - px, nextY - py), advance1000 * effectiveFontSize / 1000);
-              const verticalFontSize = st.fontSize * Math.hypot(totalMatrix[2], totalMatrix[3]);
+              // Type3 extraction metrics use the estimated text size, as word
+              // ordering does. Glyph painting keeps the original font matrix.
+              const verticalFontSize = st.fontSize * Math.hypot(totalMatrix[2], totalMatrix[3]) * (font?.type3TextScale ?? 1);
               let bbox: [number, number, number, number] = [px, py + verticalFontSize * (font?.descent ?? -0.2), px + glyphWidth, py + verticalFontSize * (font?.ascent ?? 0.8)];
               if (!vertical && (totalMatrix[1] !== 0 || totalMatrix[0] < 0)) {
                 // Keep font metrics perpendicular to the Latin baseline, including

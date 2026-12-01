@@ -506,7 +506,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const style = styles.get(attributes(axis)["style-name"]), properties = attributes(child(style, "chart-properties"));
       const reference = dimension === "x" ? attributes(child(series, "domain"))["cell-range-address"] : attributes(series)["values-cell-range-address"];
       return properties["link-data-style-to-source"] === "true" ? cells(reference, true, includeHidden).find(({ cell }) => cell?.format)?.cell?.format ?? "General"
-        : formats.formats.get(attributes(style)["data-style-name"] ?? "") ?? "General";
+        : formats.resolve(attributes(axis)["style-name"], "chart")?.format ?? "General";
     }
     if (scatter) {
       const region = attributes(child(plotNode, "coordinate-region"));
@@ -680,7 +680,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const axisProperties = attributes(child(axisStyle, "chart-properties"));
       const numberFormat = attributes(child(valueAxis, "numFmt"));
       const linked = odf ? axisProperties["link-data-style-to-source"] === "true" : ["1", "true"].includes(numberFormat.sourceLinked ?? "");
-      const explicitFormat = odf ? formats.formats.get(attributes(axisStyle)["data-style-name"] ?? "") : numberFormat.formatCode;
+      const explicitFormat = odf ? formats.resolve(attributes(valueAxis)["style-name"], "chart")?.format : numberFormat.formatCode;
       const reference = odf ? attributes(series)["values-cell-range-address"] : text(child(child(child(series, "val"), "numRef"), "f"));
       const format = (linked ? cells(reference, odf, includeHidden).find(({ cell }) => cell?.format)?.cell?.format : undefined)
         ?? explicitFormat ?? (percentage ? "0%" : "General");

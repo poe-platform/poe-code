@@ -15,8 +15,9 @@ async function workbook(breaks = "") {
     </g:Sheet></g:Sheets></g:Workbook>`), context);
   return {...book, sheets: book.sheets.map(sheet => ({...sheet, view: {...sheet.view, odf: true}}))};
 }
-it("removes an interior empty page before computing contiguous numbers and totals", async () => {
-  const book = await workbook();
+it.each([false, true])("removes an interior empty page before numbering (explicit range: %s)", async explicit => {
+  let book = await workbook();
+  if (explicit) book = {...book, names: [{name: "Print_Area", sheet: book.sheets[0]!.id, expression: "Sheet1!A1:A121"}]};
   const {pdf, runs} = await pdfText(await writePdf(book, [], context));
   expect(pdf.getPageCount()).toBe(2);
   expect(runs.map(run => run.text)).toEqual(["Page 1 of 2", "FIRST", "Page 2 of 2", "LAST"]);
@@ -29,11 +30,11 @@ it("preserves intentional breaks and explicit blank selections", async () => {
   expect(pdf.getPageCount()).toBe(1);
   expect(runs.map(run => run.text)).toEqual(["Page 1 of 1"]);
 });
-it("keeps visible blank-cell fills inside the used rectangle", async () => {
+it("omits paint-only regions inside the used rectangle", async () => {
   const book = await workbook(), sheet = book.sheets[0]!;
   const style = {gnumeric: {name: "Style", namespace: "http://www.gnumeric.org/v10.dtd", attributes: [
     {name: "Shade", namespace: "", value: "1"}, {name: "Back", namespace: "", value: "FFFF:0000:0000"}
   ], children: [], text: ""}};
   const painted = {...book, sheets: [{...sheet, cells: [...sheet.cells, {row: 60, column: 0, value: {kind: "blank" as const}, style}]}]};
-  expect((await pdfText(await writePdf(painted, [], context))).pdf.getPageCount()).toBe(3);
+  expect((await pdfText(await writePdf(painted, [], context))).pdf.getPageCount()).toBe(2);
 });

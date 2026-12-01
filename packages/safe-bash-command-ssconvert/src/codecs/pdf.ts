@@ -1132,8 +1132,9 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           centerVertically: print.centerVertically, acrossThenDown: print.acrossThenDown }, context);
         tick(layout.pages.length);
         // Calc skips empty automatic page regions before assigning page fields.
-        // Explicit selections and intentional breaks retain their blank pages.
-        if (sheet.view?.odf && !printAreas.length &&
+        // Formatting alone does not retain a region, even in an explicit range.
+        // Intentional breaks and the all-blank selection fallback remain intact.
+        if (sheet.view?.odf &&
             ![...print.rowBreaks, ...print.columnBreaks].some(point => point.type === "manual" || point.type === "data-slice")) {
           const populated = layout.pages.filter(({area: range}) => {
             tick();
@@ -1145,12 +1146,9 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
               const firstRow = positions.row(bounds.startRow), lastRow = positions.row(bounds.endRow);
               const firstColumn = positions.column(bounds.startColumn), lastColumn = positions.column(bounds.endColumn);
               if (lastRow.start + lastRow.size <= firstRow.start || lastColumn.start + lastColumn.size <= firstColumn.start) return false;
-              if (cell.value.kind !== "blank") return true;
-              const style = cellPrintStyle(normalizePdfCellStyle(cell), tick);
-              return !!style.borders?.length || !!style.background && style.backgroundAlpha !== 0;
+              return hasPrintContent(cell);
             };
-            if (cells.some(cell => visible(cell, mergedCells.get(cell))) ||
-                blankCells.blankCells(range).some(({cell, merge}) => visible(cell, merge))) return true;
+            if (cells.some(cell => visible(cell, mergedCells.get(cell)))) return true;
             const left = positions.column(range.startColumn).start, top = positions.row(range.startRow).start;
             const lastColumn = positions.column(range.endColumn), lastRow = positions.row(range.endRow);
             return objects.some(({rectangle}) => {

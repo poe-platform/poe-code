@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
 async function convert(input: Uint8Array, route: string) {
   const args = ["--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
@@ -48,5 +48,40 @@ it("omits an empty automatic ODS page and preserves a populated continuation", a
   for (let page = 0; page < 5; page++) {
     assert.equal(original!.getPage(page).extractText(), filled!.getPage(page).extractText());
     assert.deepEqual(original!.getPage(page).evaluateDisplayList().paths, filled!.getPage(page).evaluateDisplayList().paths);
+  }
+});
+
+it("omits empty explicit-range and paint-only regions without losing fills on populated pages", async () => {
+  const original = new Uint8Array(await readFile(new URL("./fixtures/merged-autofill.ods", import.meta.url)));
+  const filled = new Uint8Array(await readFile(new URL("./fixtures/merged-autofill-filled.ods", import.meta.url)));
+  const reference = PdfDocument.load(await convert(original, "buffered"));
+  for (const variant of ["explicit", "blank-selection", "paint", "paint-with-content"]) {
+    const entries = readZipArchiveEntries(variant.startsWith("paint") ? filled : original);
+    let content = new TextDecoder().decode(entries.get("content.xml")!);
+    if (variant.startsWith("paint")) {
+      content = content.replace("</office:automatic-styles>", '<style:style style:name="qaRed" style:family="table-cell"><style:table-cell-properties fo:background-color="#ff0000"/></style:style></office:automatic-styles>');
+      content = content.replace('<table:table-cell office:value-type="float" office:value="123"><text:p>123</text:p></table:table-cell>',
+        variant === "paint" ? '<table:table-cell table:style-name="qaRed"/>' : '<table:table-cell table:style-name="qaRed" office:value-type="float" office:value="123"><text:p>123</text:p></table:table-cell>');
+    } else {
+      content = content.replace('<table:table table:name="Munka1"', `<table:table table:print-ranges="Munka1.${variant === "explicit" ? "A1" : "AF52"}:Munka1.AG52" table:name="Munka1"`);
+    }
+    entries.set("content.xml", new TextEncoder().encode(content));
+    const input = createStoredZipArchive(Object.fromEntries(entries));
+    const bytes = await convert(input, "buffered");
+    assert.deepEqual(await convert(input, "command"), bytes, variant);
+    const pdf = PdfDocument.load(bytes);
+    assert.equal(pdf.pageCount, variant === "blank-selection" ? 1 : variant === "paint-with-content" ? 6 : 5, variant);
+    if (variant === "blank-selection") {
+      assert.equal(pdf.getPage(0).extractText(), "");
+      continue;
+    }
+    for (let page = 0; page < 5; page++) {
+      assert.equal(pdf.getPage(page).extractText(), reference.getPage(page).extractText(), variant);
+      assert.deepEqual(pdf.getPage(page).evaluateDisplayList().paths, reference.getPage(page).evaluateDisplayList().paths, variant);
+    }
+    if (variant === "paint-with-content") {
+      assert.ok(pdf.getPage(5).extractText().includes("123"));
+      assert.ok(pdf.getPage(5).evaluateDisplayList().paths.some(path => path.fillColor?.r === 1 && path.fillColor.g === 0 && path.fillColor.b === 0));
+    }
   }
 });

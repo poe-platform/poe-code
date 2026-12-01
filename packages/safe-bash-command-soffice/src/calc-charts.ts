@@ -747,7 +747,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const title = child(axis, "title"), reference = child(child(title, "tx"), "strRef");
       const label = reference ? (await values(text(child(reference, "f")), false, true, true)).join(" ") : descendants(child(title, "tx"), "t").map(text).join("");
       if (!label) continue;
-      const vertical = odfObject(axis)?.name === "valAx";
+      const vertical = odfObject(axis)?.name === (horizontalBars ? "catAx" : "valAx");
       page.drawText(label, { x: vertical ? 10 : width / 2 - measureStandard14TextWidth(label, "Helvetica", 9) / 2,
         y: vertical ? height / 2 : height - plotY - plotHeight, size: 9, rotateRadians: vertical ? Math.PI / 2 : 0 });
     }

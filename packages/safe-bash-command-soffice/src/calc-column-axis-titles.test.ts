@@ -11,11 +11,12 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 // Original SHA256: 5f933913bb9a6c5c9404b778dc0d8e2f78c3eeb07cfb20087b19ddd47908cca1.
 // Only drawing1.xml changed: retain the first anchor and move it to A10.
 const original = readFileSync(new URL("./fixtures/column-axis-titles.xlsx", import.meta.url));
-for (const variant of ["original", "changed", "reference"]) it(`renders independent XLSX column axis titles (${variant})`, async t => {
+for (const variant of ["original", "changed", "reference", "horizontal"]) it(`renders independent XLSX column axis titles (${variant})`, async t => {
   const entries = readZipArchiveEntries(original), encode = new TextEncoder(), decode = new TextDecoder();
   let chart = decode.decode(entries.get("xl/charts/chart1.xml")!);
-  const category = variant === "original" ? "Sample length (mm)" : variant === "changed" ? "CATEGORY QA" : "Batch 1";
-  const value = variant === "original" ? "Test number" : variant === "changed" ? "VALUE QA" : "Batch 2";
+  const category = (variant === "original" || variant === "horizontal") ? "Sample length (mm)" : variant === "changed" ? "CATEGORY QA" : "Batch 1";
+  const value = (variant === "original" || variant === "horizontal") ? "Test number" : variant === "changed" ? "VALUE QA" : "Batch 2";
+  if (variant === "horizontal") chart = chart.replace('<barDir val="col"/>', '<barDir val="bar"/>');
   if (variant === "changed") chart = chart.replace("Sample length (mm)", category).replace("Test number", value);
   if (variant === "reference") for (const [label, cell] of [["Sample length (mm)", "B1"], ["Test number", "C1"]]) {
     const start = chart.lastIndexOf("<tx>", chart.indexOf(label!)), end = chart.indexOf("</tx>", start) + 5;
@@ -47,8 +48,8 @@ for (const variant of ["original", "changed", "reference"]) it(`renders independ
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, 2);
     assert.equal(pdf.getPage(0).evaluateDisplayList().images.length, 1);
-    const horizontal = labels.find(([label, options]) => label === category && options.size === 9)?.[1];
-    const vertical = labels.find(([label, options]) => label === value && options.size === 9)?.[1];
+    const horizontal = labels.find(([label, options]) => label === (variant === "horizontal" ? value : category) && options.size === 9)?.[1];
+    const vertical = labels.find(([label, options]) => label === (variant === "horizontal" ? category : value) && options.size === 9)?.[1];
     assert.ok(horizontal, "category title is rendered");
     assert.ok(vertical, "value title is rendered independently");
     assert.equal(horizontal.rotateRadians ?? 0, 0);

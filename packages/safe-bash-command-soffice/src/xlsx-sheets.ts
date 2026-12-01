@@ -38,6 +38,8 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
       targets.set(attributes.Id, attributes.Target);
   }
   const sheet = parseXml(decoder.decode(entries.get(sheetPath)));
+  if (sheet.children.some(node => node.localName === "drawing"))
+    throw new Error("Unsupported worksheet drawing: HTML export would lose embedded charts or images");
   for (const node of sheet.children.find(child => child.localName === "hyperlinks")?.children ?? []) {
     if (node.localName !== "hyperlink") continue;
     const attributes = Object.fromEntries(node.attributes.map(attr => [attr.localName, attr.value]));

@@ -27,7 +27,7 @@ for (const chartOnly of [true, false]) for (const route of ["sdk", "command"]) f
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 1);
-    assert.match("stderr" in result ? result.stderr : stderr, /chart sheets/i);
+    assert.match("stderr" in result ? result.stderr : stderr, /chart sheets|worksheet drawing/i);
     assert.equal("stdout" in result ? result.stdout : stdout, "");
     if (route === "sdk") {
       assert.deepEqual(files.get(path), existing ? previous : undefined);

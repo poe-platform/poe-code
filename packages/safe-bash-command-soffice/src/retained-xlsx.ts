@@ -186,7 +186,11 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
         }
       });
       await parse(selected.source, async xml => {
-        for await (const node of xml.elements(xml.root)) if (await elementName(xml, node) === "hyperlink") {
+        for await (const node of xml.elements(xml.root)) {
+          const name = await elementName(xml, node);
+          if (name === "drawing")
+            throw new Error("Unsupported worksheet drawing: HTML export would lose embedded charts or images");
+          if (name !== "hyperlink") continue;
           const attributes: Record<string, string> = {};
           for await (const attribute of xml.attributes(node))
             attributes[await shortText(xml.raw(attribute.localName))] = await attributeText(xml, attribute);

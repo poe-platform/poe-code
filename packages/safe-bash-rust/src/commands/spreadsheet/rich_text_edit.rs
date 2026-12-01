@@ -126,6 +126,61 @@ pub fn edit_text_runs(
     Ok(out)
 }
 
+/// Replace a UTF-16 selection with styled text, including style-only replacements.
+/// The surrounding runs retain their attributes; all work is charged to the draft.
+pub fn splice_text_runs(
+    runs: &[TextRun],
+    selection: [usize; 2],
+    inserted: &[TextRun],
+    remaining: &mut usize,
+) -> Result<Vec<TextRun>, String> {
+    let bytes = runs
+        .iter()
+        .chain(inserted)
+        .try_fold(0usize, |n, run| {
+            let attrs = run.attributes.iter().try_fold(0usize, |n, (key, value)| {
+                n.checked_add(key.len())?.checked_add(value.len())
+            })?;
+            n.checked_add(run.text.len())?
+                .checked_add(attrs)?
+                .checked_add(128)
+        })
+        .ok_or("Rich-text paste exceeds the calculation limit")?;
+    *remaining = remaining
+        .checked_sub(bytes.saturating_mul(4))
+        .ok_or("Rich-text paste exceeds the calculation limit")?;
+    let text: String = runs.iter().map(|r| r.text.as_str()).collect();
+    let [start, end] = selection;
+    if start > end {
+        return Err("Invalid rich-text selection".into());
+    }
+    let start = byte_offset(&text, start).ok_or("Invalid rich-text selection")?;
+    let end = byte_offset(&text, end).ok_or("Invalid rich-text selection")?;
+    let mut out = Vec::new();
+    let mut offset = 0;
+    for run in runs {
+        append(
+            &mut out,
+            &run.text[..start.saturating_sub(offset).min(run.text.len())],
+            &run.attributes,
+        );
+        offset += run.text.len();
+    }
+    for run in inserted {
+        append(&mut out, &run.text, &run.attributes);
+    }
+    offset = 0;
+    for run in runs {
+        append(
+            &mut out,
+            &run.text[end.saturating_sub(offset).min(run.text.len())..],
+            &run.attributes,
+        );
+        offset += run.text.len();
+    }
+    Ok(out)
+}
+
 /// Apply font attribute changes to a UTF-16 range, preserving all untouched
 /// text and attributes. None removes an override so the cell font is inherited.
 pub fn format_text_runs(
@@ -200,6 +255,52 @@ pub fn format_text_runs(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pasted_runs_replace_a_selection_without_losing_surrounding_fonts() {
+        let source = runs();
+        let insert = vec![TextRun {
+            text: "B👩‍💻".into(),
+            attributes: Arc::new(vec![("underline", "double".into())]),
+        }];
+        let out = splice_text_runs(&source, [2, 4], &insert, &mut 10000).unwrap();
+        assert_eq!(
+            out.iter().map(|r| r.text.as_str()).collect::<String>(),
+            "aaB👩‍💻aa"
+        );
+        assert_eq!(out[0].attributes, source[0].attributes);
+        assert_eq!(out[1].attributes, insert[0].attributes);
+        assert_eq!(out[2].attributes, source[1].attributes);
+        let deleted = splice_text_runs(&out, [2, 8], &[], &mut 10000).unwrap();
+        assert_eq!(
+            deleted.iter().map(|r| r.text.as_str()).collect::<String>(),
+            "aaaa"
+        );
+        assert!(splice_text_runs(&out, [4, 5], &[], &mut 10000).is_err());
+        assert!(splice_text_runs(&source, [0, 7], &insert, &mut 10000).is_err());
+        assert!(splice_text_runs(&source, [4, 2], &insert, &mut 10000).is_err());
+        assert!(splice_text_runs(&source, [0, 0], &insert, &mut 0).is_err());
+    }
+    #[test]
+    fn pasted_equal_text_retains_the_replacement_fonts_and_coalesces() {
+        let source = runs();
+        let inserted = vec![TextRun {
+            text: "aaa".into(),
+            attributes: source[1].attributes.clone(),
+        }];
+        let out = splice_text_runs(&source, [0, 3], &inserted, &mut 10000).unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].text, "aaaaaa");
+        assert_eq!(out[0].attributes, source[1].attributes);
+        assert!(
+            splice_text_runs(&source, [0, 6], &[], &mut 10000)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            splice_text_runs(&[], [0, 0], &inserted, &mut 10000).unwrap()[0].text,
+            "aaa"
+        );
+    }
     fn runs() -> Vec<TextRun> {
         [
             TextRun {

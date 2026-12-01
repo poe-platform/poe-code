@@ -192,3 +192,92 @@ fn graphical_references_do_not_abort_ordinary_formula_consumers() {
         assert!(b.display(0, 0, 2, LIMIT).is_ok(), "{expression}");
     }
 }
+
+#[test]
+fn sparkline_blank_option_rows_survive_joined_arrays_and_excel_import() {
+    // Public Sheets example, Options!L8: joined option columns include unused
+    // rows. Their materialized zero pairs must not invalidate the chart.
+    // https://www.benlcollins.com/spreadsheets/sparklines-in-google-sheets/
+    let mut b = Spreadsheet::new();
+    b.edit(
+        &[
+            (0, 0, 0, "2"),
+            (0, 1, 0, "5"),
+            (0, 0, 2, "charttype"),
+            (0, 0, 3, "bar"),
+            (0, 2, 2, "max"),
+            (0, 2, 3, "10"),
+            (0, 0, 5, "=SPARKLINE(A1:A2,C1:D5)"),
+            (0, 1, 5, "=SPARKLINE(A1:A2,{C1:C5,D1:D5})"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    assert!(b.formula_sparkline(0, 0, 5).is_some());
+    assert_eq!(b.formula_sparkline(0, 1, 5), b.formula_sparkline(0, 0, 5));
+    let wrapper = r#"=IFERROR(__xludf.DUMMYFUNCTION("SPARKLINE(A1:A2,{C1:C5,D1:D5})"),"")"#;
+    b.edit(&[(0, 2, 5, wrapper)], LIMIT).unwrap();
+    let mut b = Spreadsheet::import_xlsx(&b.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    for row in 0..3 {
+        assert_eq!(b.formula_sparkline(0, row, 5), b.formula_sparkline(0, 0, 5));
+    }
+    b.edit(&[(0, 1, 2, "color1"), (0, 1, 3, "red")], LIMIT)
+        .unwrap();
+    assert_eq!(
+        b.formula_sparkline(0, 2, 5).unwrap().options.get("color1"),
+        Some(&super::SparklineOption::Text("#FF0000".into()))
+    );
+    b.edit(&[(0, 2, 3, "0")], LIMIT).unwrap();
+    for row in 0..3 {
+        assert_eq!(b.display(0, row, 5, LIMIT).unwrap(), "#VALUE!");
+    }
+    b.edit(&[(0, 2, 3, "10")], LIMIT).unwrap();
+    b.edit(&[(0, 4, 3, "=1/0")], LIMIT).unwrap();
+    for row in 0..3 {
+        assert_eq!(b.display(0, row, 5, LIMIT).unwrap(), "#DIV/0!");
+        assert!(b.formula_sparkline(0, row, 5).is_none());
+    }
+    b.edit(&[(0, 4, 3, "")], LIMIT).unwrap();
+    assert!(b.formula_sparkline(0, 2, 5).is_some());
+    let reopened = Spreadsheet::from_json(&b.to_json(), LIMIT).unwrap();
+    assert_eq!(
+        reopened.formula_sparkline(0, 2, 5),
+        b.formula_sparkline(0, 2, 5)
+    );
+}
+
+#[test]
+fn sparkline_blank_data_is_unavailable_but_explicit_zeros_are_values() {
+    // Public Sheets example, Bars!B17, saves #N/A for the empty A17 source.
+    // Zero substitution applies to gaps in a series, not missing data.
+    let mut b = Spreadsheet::new();
+    for chart in ["line", "column", "winloss", "bar"] {
+        let source = if chart == "bar" { "A1" } else { "A1:A2" };
+        for empty in ["zero", "ignore"] {
+            let formula =
+                format!(r#"=SPARKLINE({source},{{"charttype","{chart}";"empty","{empty}"}})"#);
+            b.edit(&[(0, 0, 0, ""), (0, 1, 0, ""), (0, 0, 3, &formula)], LIMIT)
+                .unwrap();
+            assert_eq!(b.display(0, 0, 3, LIMIT).unwrap(), "#N/A", "{formula}");
+            assert!(b.formula_sparkline(0, 0, 3).is_none());
+            b.edit(&[(0, 0, 0, "0"), (0, 1, 0, "0")], LIMIT).unwrap();
+            assert!(b.formula_sparkline(0, 0, 3).is_some(), "{formula}");
+            b.edit(&[(0, 0, 0, "=1/0")], LIMIT).unwrap();
+            assert_eq!(b.display(0, 0, 3, LIMIT).unwrap(), "#DIV/0!");
+        }
+    }
+    b.edit(
+        &[
+            (0, 0, 0, ""),
+            (0, 1, 0, "2"),
+            (0, 2, 0, ""),
+            (0, 0, 3, "=SPARKLINE(A1:A3)"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    assert_eq!(
+        b.formula_sparkline(0, 0, 3).unwrap().points,
+        [[0., 0.], [1., 2.], [2., 0.]]
+    );
+}

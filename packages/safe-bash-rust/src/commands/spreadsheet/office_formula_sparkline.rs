@@ -101,9 +101,13 @@ fn parse(
         let [key, value] = row.as_slice() else {
             return Some(Err("#VALUE!"));
         };
+        // Joined Sheets ranges materialize unused option cells as zeroes.
+        // Only skip an empty pair; named options still validate zero values.
         let empty = |v: &Value| {
-            matches!(v, Value::Blank | Value::Empty | Value::Omitted)
-                || matches!(v,Value::Text(s)|Value::UninternedText(s) if s.is_empty())
+            matches!(
+                v,
+                Value::Blank | Value::Empty | Value::Omitted | Value::Number(0.)
+            ) || matches!(v,Value::Text(s)|Value::UninternedText(s) if s.is_empty())
         };
         if empty(key) && empty(value) {
             continue;
@@ -211,6 +215,15 @@ fn parse(
     let width = data.first().map_or(0, Vec::len);
     let xy = kind == SparklineKind::Line && data.len() > 1 && width == 2;
     if data.len() > 1 && width > 1 && !xy {
+        return Some(Err("#N/A"));
+    }
+    // Empty-cell substitution fills gaps in an existing series. A completely
+    // empty source has no series, while authored numeric zeroes remain data.
+    if data
+        .iter()
+        .flatten()
+        .all(|value| matches!(value, Value::Blank | Value::Empty | Value::Omitted))
+    {
         return Some(Err("#N/A"));
     }
     let mut points = Vec::new();

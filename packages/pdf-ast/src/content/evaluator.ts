@@ -291,7 +291,7 @@ function kClamp(v: number): number {
   return Math.max(0, Math.min(1, v));
 }
 
-export type PdfColorRequest = PdfResourceRequest | { readonly kind: "resolve"; readonly node: PdfCosNode | undefined; readonly storeRootDictionary?: boolean }
+export type PdfColorRequest = { readonly kind: "output-intents" } | PdfResourceRequest | { readonly kind: "resolve"; readonly node: PdfCosNode | undefined; readonly storeRootDictionary?: boolean }
   | { readonly kind: "decode"; readonly stream: PdfCosStream; readonly start: number; readonly length: number }
   | { readonly kind: "calibrated"; readonly family: "CalGray" | "CalRGB" | "Lab"; readonly parameters: PdfCosNode | undefined }
   | { readonly kind: "function"; readonly node: PdfCosNode | undefined; readonly components: readonly number[] };
@@ -318,7 +318,11 @@ function* runColorProgramSteps<T>(doc: ParsedCosDocument | undefined, work: Gene
     let step = work.next();
     while (!step.done) {
       const request = step.value;
-      if (request.kind === "dictionary-value") step = work.next(dictGet(request.dict, request.key));
+      if (request.kind === "output-intents") {
+        const catalog = doc?.resolveDict(doc.rootRef);
+        step = work.next(catalog ? dictGet(catalog, "OutputIntents") : undefined);
+      }
+      else if (request.kind === "dictionary-value") step = work.next(dictGet(request.dict, request.key));
       else if (request.kind === "numeric-array") {
         const array = doc?.resolveArray(request.node);
         step = work.next(array?.items.slice(0, request.count).map(item => { const value = doc?.resolve(item); return value?.kind === "number" ? value.value : 0; }));
@@ -385,7 +389,18 @@ export function* colorComponentCountSteps(
   return 3;
 }
 
-const iccTransforms = new WeakMap<PdfCosStream, ReturnType<typeof createIccColorTransform>>();
+const iccTransforms = new WeakMap<PdfCosStream, { output: PdfCosStream | undefined; transform: ReturnType<typeof createIccColorTransform> }>();
+
+function* outputIntentProfileSteps(): ColorWork<PdfCosStream | undefined> {
+  const intents = yield* resolveColorNode((yield { kind: "output-intents" }) as PdfCosNode | undefined, "array");
+  for (const item of intents?.items ?? []) {
+    const intent = yield* resolveColorNode(item, "dict");
+    const subtype = intent && (yield* resolveColorNode(dictGet(intent, "S")));
+    if (subtype?.kind !== "name" || !["GTS_PDFA1", "GTS_PDFX", "ISO_PDFE1"].includes(subtype.decoded)) continue;
+    const profile = yield* resolveColorNode(dictGet(intent!, "DestOutputProfile"));
+    if (profile?.kind === "stream") return profile;
+  }
+}
 
 export function* convertContentColorSteps(
   hasDocument: boolean,
@@ -430,17 +445,26 @@ export function* convertContentColorSteps(
       const iccNode = (yield* resolveColorNode(resolved.items[1]));
       const iccDict = iccNode?.kind === "stream" ? iccNode.dict : iccNode?.kind === "dict" ? iccNode : undefined;
       if (iccNode?.kind === "stream") {
-        if (!iccTransforms.has(iccNode)) {
+        const output = yield* outputIntentProfileSteps();
+        const cached = iccTransforms.get(iccNode);
+        if (!cached || cached.output !== output) {
           let transform: ReturnType<typeof createIccColorTransform>;
           try {
             const bytes = (yield { kind: "decode", stream: iccNode, start: 0, length: Infinity }) as Uint8Array;
-            transform = createIccColorTransform(bytes);
+            let outputBytes: Uint8Array | undefined;
+            if (output) {
+              try { outputBytes = (yield { kind: "decode", stream: output, start: 0, length: Infinity }) as Uint8Array; }
+              catch (error) {
+                if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+              }
+            }
+            transform = createIccColorTransform(bytes, outputBytes);
           } catch (error) {
             if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
           }
-          iccTransforms.set(iccNode, transform);
+          iccTransforms.set(iccNode, { output, transform });
         }
-        const transform = iccTransforms.get(iccNode);
+        const transform = iccTransforms.get(iccNode)?.transform;
         if (transform) return transform(comps);
       }
       const altNode = iccDict ? dictGet(iccDict, "Alternate") : undefined;

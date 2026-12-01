@@ -95,7 +95,7 @@ export function createOdfTextReader(roots: readonly XmlElement[], charge: (amoun
       cache.set(key, result); return result;
     } finally { active.delete(key); }
   }
-  return (cell: XmlElement): { value: string; richText?: readonly RichTextRun[] } => {
+  return (cell: XmlElement, printFields = false): { value: string; richText?: readonly RichTextRun[] } => {
     let value = "", offset = 0;
     const runs: RichTextRun[] = [];
     function append(text: string, inherited: Readonly<Record<string, ImportedValue>>) {
@@ -105,7 +105,7 @@ export function createOdfTextReader(roots: readonly XmlElement[], charge: (amoun
       const keys = Object.keys(attributes); charge(keys.length);
       if (offset === start || !keys.length) return;
       const previous = runs.at(-1);
-      if (previous?.end === start && Object.keys(previous.attributes).length === keys.length && keys.every(key => previous.attributes[key] === attributes[key]))
+      if (attributes.field === undefined && previous?.end === start && Object.keys(previous.attributes).length === keys.length && keys.every(key => previous.attributes[key] === attributes[key]))
         runs[runs.length - 1] = { ...previous, end: offset };
       else runs.push({ start, end: offset, attributes });
     }
@@ -116,7 +116,9 @@ export function createOdfTextReader(roots: readonly XmlElement[], charge: (amoun
         charge();
         if (item.kind === "text" || item.kind === "cdata") append(item.text, attributes);
         else if (item.kind === "element" && namespaces.text.includes(item.namespace)) {
-          if (["span", "a"].includes(item.localName)) inline(item, attributes);
+          const field = printFields ? ({ "sheet-name": "TAB", "page-number": "PAGE", "page-count": "PAGES" } as Record<string, string>)[item.localName] : undefined;
+          if (field) append(`&[${field}]`, { ...attributes, field });
+          else if (["span", "a"].includes(item.localName)) inline(item, attributes);
           else if (["tab", "tab-stop", "line-break"].includes(item.localName)) append(item.localName === "line-break" ? "\n" : "\t", attributes);
           else if (item.localName === "s") {
             const count = Number(attribute(item, "c", "text") ?? "1");

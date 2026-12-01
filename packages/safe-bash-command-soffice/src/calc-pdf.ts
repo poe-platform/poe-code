@@ -518,7 +518,17 @@ export const calcPdf: Codec = {
             regions[key] = paragraphs(children.find(child => odfObject(child)?.name === region));
           if (!children.some(child => String(odfObject(child)?.name).startsWith("region-"))) regions.Middle = paragraphs(content);
         }
-        if (!enabled) return { regions, height: 0 };
+        const runs: ImportedValue[] = [];
+        if (enabled) {
+          const imported = (sheet.unsupportedRecords ?? []).filter(record => record.kind === "PrintInformation")
+            .flatMap(record => odfChildren(record.data)).find(value => odfObject(value)?.name === (kind === "header" ? "Header" : "Footer"));
+          for (const key of ["Left", "Middle", "Right"] as const) {
+            const section = odfChildren(imported).filter(run => odfObject(run)?.name === "Run" && odfAttributes(run).Section === key);
+            if (section.map(run => odfAttributes(run).Field ? `&[${odfAttributes(run).Field}]` : String(odfObject(run)?.text ?? "")).join("") === regions[key])
+              runs.push(...section);
+          }
+        }
+        if (!enabled) return { regions, runs, height: 0 };
         const minimum = length(attributes["min-height"], 21.3);
         const fixedHeight = odfAttributes(settings, odfNamespaces.svg).height;
         let height = length(fixedHeight, 0);
@@ -531,17 +541,29 @@ export const calcPdf: Codec = {
           tick(bytes.length);
           const font = fontkit.create(bytes);
           const lineHeight = 10 * (font.ascent - font.descent) / font.unitsPerEm;
-          for (const value of Object.values(regions))
-            if (value) height = Math.max(height, splitPrintLines(value, tick).length * lineHeight);
+          for (const [key, value] of Object.entries(regions)) {
+            if (!value) continue;
+            const section = runs.filter(run => odfAttributes(run).Section === key);
+            if (!section.length) { height = Math.max(height, splitPrintLines(value, tick).length * lineHeight); continue; }
+            let total = 0, current = 10;
+            for (const run of section) {
+              const size = Number(odfAttributes(run).Size ?? 10);
+              for (const [index] of splitPrintLines(String(odfObject(run)?.text ?? ""), tick).entries()) {
+                if (index) { total += current; current = 10; }
+                current = Math.max(current, size);
+              }
+            }
+            height = Math.max(height, total + current);
+          }
         }
         let gap = length(attributes[kind === "header" ? "margin-bottom" : "margin-top"], 0);
         if (["true", "1"].includes(odfAttributes(settings, odfNamespaces.style)["dynamic-spacing"] ?? "")) {
           if (fixedHeight === undefined) height = Math.max(minimum, height);
           gap = Math.max(0, gap - Math.max(0, height - minimum));
-          return { regions, height: height + gap };
+          return { regions, runs, height: height + gap };
         }
         // ODF minimum height includes the gap; only taller content expands it.
-        return { regions, height: fixedHeight === undefined ? Math.max(minimum, height + gap) : height + gap };
+        return { regions, runs, height: fixedHeight === undefined ? Math.max(minimum, height + gap) : height + gap };
       };
       const header = await headerFooter("header"), footer = await headerFooter("footer");
       const margins = { left: margin("left"), right: margin("right"), top: margin("top") + header.height,
@@ -552,7 +574,7 @@ export const calcPdf: Codec = {
       // ODF dimensions are already oriented; the shared paginator applies orientation.
       const landscape = pageProperties["print-orientation"] === "landscape";
       const print = node("PrintInformation", {}, [node("Margins", {}, Object.entries(margins).map(([name, Points]) => node(name, { Points }))),
-        node("Header", header.regions), node("Footer", footer.regions),
+        node("Header", header.regions, header.runs), node("Footer", footer.regions, footer.runs),
         ...(firstPageNumber !== undefined && firstPageNumber !== "continue"
           ? [node("first_page_number", { value: firstPageNumber }), node("use_first_page_number", { value: 1 })] : []),
         printerPaper && !fo["page-width"] && !fo["page-height"] ? node("paper", {}, [], printerPaper)

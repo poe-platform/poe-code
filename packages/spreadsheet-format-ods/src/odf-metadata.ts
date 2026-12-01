@@ -1,7 +1,6 @@
 import { odfRangeAddresses, odfStatisticalExpression } from "./odf-statistical.js";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { formatA1, type ImportedValue, type UnsupportedRecord } from "@poe-code/spreadsheet-ast";
-import { SsconvertError } from "@poe-code/spreadsheet-engine/contracts";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { serializeExpression } from "@poe-code/spreadsheet-engine/formulas/serialization";
@@ -9,6 +8,7 @@ import { odfGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
 import { translateOdfHyperlink } from "@poe-code/spreadsheet-engine/codecs/odf-hyperlinks";
 import { readOdfScriptPosition } from "./odf-text-position.js";
 import { createOdfTextReader } from "./odf-rich-text.js";
+import { richTextSegments } from "@poe-code/spreadsheet-engine/codecs/rich-text-runs";
 import { writeGnumericRichText } from "@poe-code/spreadsheet-engine/codecs/gnumeric-rich-text";
 
 const urn = "urn:oasis:names:tc:opendocument:xmlns:";
@@ -181,48 +181,43 @@ export async function odfSheetMetadata(sheet: XmlElement, charge: (n?: number) =
   const styles = containers.flatMap(c => c.children).filter(n => ns.style.includes(n.namespace));
   const tableStyle = styles.find(n => n.localName === "style" && attr(n, "name", "style") === styleName);
   const master = styles.find(n => n.localName === "master-page" && attr(n, "name", "style") === attr(tableStyle, "master-page-name", "style"));
-  function headerText(node: XmlElement): string {
-    charge();
-    if (ns.text.includes(node.namespace)) {
-      const fields: Readonly<Record<string, string>> = { "sheet-name": "TAB", "page-number": "PAGE", "page-count": "PAGES" };
-      const field = fields[node.localName];
-      if (field) return "&[" + field + "]";
-      if (node.localName === "s") {
-        const count = Number(attr(node, "c", "text") ?? "1");
-        if (!Number.isSafeInteger(count) || count < 0) throw new SsconvertError("io", "E Invalid OpenDocument: invalid text space count");
-        charge(count); return " ".repeat(count);
-      }
-      if (node.localName === "line-break") return "\n";
-      if (["tab", "tab-stop"].includes(node.localName)) return "\t";
-    }
-    let text = "";
-    for (const part of node.content) {
-      charge();
-      if (part.kind === "text" || part.kind === "cdata") { charge(part.text.length); text += part.text; }
-      else if (part.kind === "element" && ns.text.includes(part.namespace)) text += headerText(part);
-    }
-    return text;
-  }
-  function paragraphs(node: XmlElement | undefined): string {
-    return (node?.children ?? []).filter(n => ns.text.includes(n.namespace) && n.localName === "p").map(headerText).join("\n");
-  }
   const layout = styles.find(n => ["page-layout", "page-master"].includes(n.localName) && attr(n, "name", "style") === attr(master, "page-layout-name", "style"));
   const heights = { header: 0, footer: 0 };
   for (const [kind, name] of [["header", "Header"], ["footer", "Footer"]] as const) {
     const content = master?.children.find(n => ns.style.includes(n.namespace) && n.localName === kind);
     const regions = { Left: "", Middle: "", Right: "" };
+    const runs: ImportedValue[] = [];
+    let textHeight = 0;
+    function readRegion(key: keyof typeof regions, node: XmlElement) {
+      const text = readText(node, true);
+      regions[key] = text.value;
+      const styled = text.richText?.some(run => Object.keys(run.attributes).some(key => key !== "field"));
+      let height = 0, lineHeight = 10;
+      for (const { text: value, attributes: a } of richTextSegments(text.value, text.richText ?? [], charge)) {
+        const size = typeof a.size === "number" ? a.size / 1024 : 10;
+        if (styled) runs.push(gnode("Run", { Section: key, Family: typeof a.family === "string" ? a.family : "Sans", Size: size,
+          Bold: Number(a.bold) >= 2 / 3 ? 1 : 0, Italic: Number(a.italic) ? 1 : 0,
+          Underline: a.underline && a.underline !== "none" ? 1 : 0,
+          Color: typeof a.color === "string" ? a.color.split("x").join("") : "000000",
+          ...(typeof a.field === "string" ? { Field: a.field } : {}) }, [], typeof a.field === "string" ? "" : value));
+        const lines = value.split("\n");
+        for (let index = 0; index < lines.length; index++) {
+          if (index) { height += lineHeight; lineHeight = 10; }
+          lineHeight = Math.max(lineHeight, size);
+        }
+      }
+      textHeight = Math.max(textHeight, text.value ? height + lineHeight : 0);
+    }
     if (content && !["false", "0"].includes(attr(content, "display", "style") ?? "")) {
-      regions.Middle = paragraphs(content);
       for (const [key, region] of [["Left", "region-left"], ["Middle", "region-center"], ["Right", "region-right"]] as const) {
         const node = content.children.find(n => ns.style.includes(n.namespace) && n.localName === region);
-        if (node) regions[key] = paragraphs(node);
+        if (node) readRegion(key, node);
+        else if (key === "Middle") readRegion(key, content);
       }
       const style = layout?.children.find(n => ns.style.includes(n.namespace) && n.localName === kind + "-style");
       const properties = style?.children.find(n => ns.style.includes(n.namespace) && n.localName === "header-footer-properties");
       const minimum = distance(attr(properties, "min-height", "fo")) ?? 0.75 * 72 / 2.54;
       const fixed = distance(attr(properties, "height", "svg"));
-      // XLSX's unformatted header text uses 10pt lines. Regions share vertical space.
-      const textHeight = Math.max(...Object.values(regions).map(text => text ? text.split("\n").length * 10 : 0));
       let height = fixed ?? textHeight;
       let gap = distance(attr(properties, kind === "header" ? "margin-bottom" : "margin-top", "fo")) ?? 0;
       if (["true", "1"].includes(attr(properties, "dynamic-spacing", "style") ?? "")) {
@@ -235,7 +230,7 @@ export async function odfSheetMetadata(sheet: XmlElement, charge: (n?: number) =
       }
     }
     // Explicit blank records prevent an exporter's default decorations from appearing.
-    print.push(gnode(name, regions));
+    print.push(gnode(name, regions, runs));
   }
   for (const p of layout?.children ?? []) {
     charge();

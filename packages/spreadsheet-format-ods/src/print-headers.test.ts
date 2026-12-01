@@ -5,8 +5,8 @@ import { odfSheetMetadata } from "./odf-metadata.js";
 
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
 
-async function headers(content: string) {
-  const root = parseXml(`<office:document-styles ${ns}><office:styles><style:style style:name="sheet" style:family="table" style:master-page-name="Default"/></office:styles><office:master-styles><style:master-page style:name="Default">${content}</style:master-page></office:master-styles></office:document-styles>`);
+async function headers(content: string, styles = "") {
+  const root = parseXml(`<office:document-styles ${ns}><office:styles>${styles}<style:style style:name="sheet" style:family="table" style:master-page-name="Default"/></office:styles><office:master-styles><style:master-page style:name="Default">${content}</style:master-page></office:master-styles></office:document-styles>`);
   const sheet = parseXml(`<table:table ${ns} table:style-name="sheet"/>`);
   const records = await odfSheetMetadata(sheet, () => {}, [root]);
   return metadataNode(records.find(record => record.kind === "PrintInformation")?.data)?.children;
@@ -42,4 +42,12 @@ it("preserves explicit header whitespace without copying XML indentation", async
   expect((await headers(`<style:header>
     <text:p>A<text:s text:c="3"/>B<text:tab/>C<text:line-break/>D</text:p>
   </style:header>`))?.[0]).toMatchObject({ name: "Header", attributes: { Middle: "A   B\tC\nD" } });
+});
+
+it("keeps adjacent identical fields separate from literal field-like text", async () => {
+  const header = (await headers(`<style:header><text:p><text:span text:style-name="font"><text:page-number/><text:page-number/> &amp;[PAGE]</text:span></text:p></style:header>`, '<style:style style:name="font" style:family="text"><style:text-properties style:font-name="Arial"/></style:style>'))?.[0];
+  expect(header?.attributes.Middle).toBe("&[PAGE]&[PAGE] &[PAGE]");
+  expect(header?.children.map(run => ({ field: run.attributes.Field, text: run.text }))).toEqual([
+    { field: "PAGE", text: "" }, { field: "PAGE", text: "" }, { field: undefined, text: " &[PAGE]" }
+  ]);
 });

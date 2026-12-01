@@ -1221,26 +1221,36 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
                 await text(page, line.text, x, y + (index - (footer ? lines.length - 1 : 0)) * lineHeight, 10, alignment);
               continue;
             }
-            const measured: { run: typeof runs[number]; value: string; advance: number }[] = [];
-            let width = 0, height = 0;
+            const lines: { items: { run: typeof runs[number]; value: string; advance: number }[]; width: number; height: number }[] = [
+              { items: [], width: 0, height: 10 }
+            ];
             for (const run of runs) {
               tick();
               const value = run.field ? renderPrintHeaderFooter(`&[${run.field}]`, headerInfo, context) : run.text;
-              const previous = measured.at(-1);
-              if (previous && previous.run.family === run.family && previous.run.size === run.size &&
-                previous.run.bold === run.bold && previous.run.italic === run.italic &&
-                previous.run.color === run.color && previous.run.underline === run.underline) previous.value += value;
-              else measured.push({ run, value, advance: 0 });
+              for (const [index, part] of splitPrintLines(value, tick).entries()) {
+                if (index) lines.push({ items: [], width: 0, height: 10 });
+                const line = lines.at(-1)!;
+                const previous = line.items.at(-1);
+                if (previous && previous.run.family === run.family && previous.run.size === run.size &&
+                  previous.run.bold === run.bold && previous.run.italic === run.italic &&
+                  previous.run.color === run.color && previous.run.underline === run.underline) previous.value += part.text;
+                else line.items.push({ run, value: part.text, advance: 0 });
+              }
             }
-            for (const item of measured) {
+            for (const line of lines) for (const item of line.items) {
               const selected = await selectFont(item.run.family, item.run.bold, item.run.italic);
               item.advance = selected.font.widthOfTextAtSize(item.value, item.run.size);
-              width += item.advance; height = Math.max(height, item.run.size);
+              line.width += item.advance;
+              line.height = Math.max(line.height, item.run.size);
             }
-            let left = x - (alignment === "left" ? 0 : width / (alignment === "center" ? 2 : 1));
-            for (const { run, value, advance } of measured) {
-              await text(page, value, left, y + (footer ? 10 : height) - run.size, run.size, "left", undefined, run);
-              left += advance;
+            let top = footer ? y + 10 - lines.reduce((sum, line) => sum + line.height, 0) : y;
+            for (const line of lines) {
+              let left = x - (alignment === "left" ? 0 : line.width / (alignment === "center" ? 2 : 1));
+              for (const { run, value, advance } of line.items) {
+                await text(page, value, left, top + line.height - run.size, run.size, "left", undefined, run);
+                left += advance;
+              }
+              top += line.height;
             }
           }
         }

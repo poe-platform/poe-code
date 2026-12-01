@@ -10,7 +10,7 @@ function fixture(header: string, footer: string, indentation = "", properties = 
   const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
   return createStoredZipArchive({
     mimetype: encode("application/vnd.oasis.opendocument.spreadsheet"),
-    "styles.xml": encode(`<office:document-styles ${namespaces}><office:automatic-styles><style:page-layout style:name="page"><style:page-layout-properties fo:margin="72pt" fo:page-width="8.5in" fo:page-height="11in"/><style:header-style><style:header-footer-properties ${properties}/></style:header-style><style:footer-style><style:header-footer-properties ${properties}/></style:footer-style></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="page"><style:header>${indentation}${header}${indentation}</style:header><style:footer>${indentation}${footer}${indentation}</style:footer></style:master-page></office:master-styles></office:document-styles>`),
+    "styles.xml": encode(`<office:document-styles ${namespaces}><office:automatic-styles><style:style style:name="Title" style:family="text"><style:text-properties fo:font-family="Arial" fo:font-weight="bold" fo:font-size="14pt"/></style:style><style:page-layout style:name="page"><style:page-layout-properties fo:margin="72pt" fo:page-width="8.5in" fo:page-height="11in"/><style:header-style><style:header-footer-properties ${properties}/></style:header-style><style:footer-style><style:header-footer-properties ${properties}/></style:footer-style></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="page"><style:header>${indentation}${header}${indentation}</style:header><style:footer>${indentation}${footer}${indentation}</style:footer></style:master-page></office:master-styles></office:document-styles>`),
     "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="sheet" style:family="table" style:master-page-name="Default"/></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Sheet1" table:style-name="sheet">${Array.from({ length: rows }, () => `<table:table-row><table:table-cell office:value-type="string"><text:p>Body</text:p></table:table-cell></table:table-row>`).join("")}</table:table></office:spreadsheet></office:body></office:document-content>`)
   });
 }
@@ -132,3 +132,18 @@ for (const route of ["buffered", "retained"]) it(`paginates worksheet rows above
     assert.ok(Math.min(...bodies.map(glyph => glyph.baselineY)) > Math.max(...footers.map(glyph => glyph.baselineY)) + 10);
   }
 });
+
+for (const route of ["buffered", "retained"]) {
+  it(`preserves styled ODS header spans through Calc projection (${route})`, async () => {
+    const pdf = await convert(fixture('<text:p><text:span text:style-name="Title">Title<text:line-break/>Suite</text:span></text:p>', '', '', 'fo:min-height="0pt" fo:margin-bottom="7pt"'), route);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    const title = glyphs.find(glyph => glyph.unicode === "T")!;
+    const suite = glyphs.find(glyph => glyph.unicode === "S")!;
+    const body = glyphs.find(glyph => glyph.unicode === "B")!;
+    assert.equal(title.fontSize, 14);
+    assert.ok(title.fontName?.includes("Bold"));
+    assert.equal(suite.fontSize, 14);
+    assert.ok(title.baselineY - suite.baselineY >= 14);
+    assert.ok(suite.baselineY - body.baselineY > 14);
+  });
+}

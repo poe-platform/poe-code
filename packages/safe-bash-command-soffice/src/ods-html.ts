@@ -1,5 +1,7 @@
 import { SsconvertError, type Cell } from "@poe-code/spreadsheet-engine";
 import { renderCellText } from "@poe-code/spreadsheet-engine/formatting";
+import { fixedNumber } from "@poe-code/spreadsheet-engine/formatting/number-format";
+import { cellValueFormat } from "@poe-code/spreadsheet-engine/workbook/value-format";
 import type { Codec } from "@poe-code/spreadsheet-engine/codecs/types";
 import { odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { escapeHtmlText } from "./html.js";
@@ -78,7 +80,14 @@ export const odsHtml: Codec = {
           });
           if (merge && (row !== merge.startRow || column !== merge.startColumn)) continue;
           const cell = cells.get(`${row}:${column}`);
-          const text = cell ? await renderCellText(cell, book, context, "preserve") : "";
+          let text = cell ? await renderCellText(cell, book, context, "preserve") : "";
+          const value = cell?.cachedResult ?? cell?.value, precision = cell?.style?.odfDecimalPlaces;
+          if (cell && value?.kind === "number" && (cell.format ?? "General") === "General"
+            && cellValueFormat(cell) === undefined && typeof precision === "number") {
+            if (!Number.isSafeInteger(precision) || precision < 0 || precision > context.limits.outputBytes)
+              throw new SsconvertError("resource-limit", "ODS HTML General decimal precision limit exceeded");
+            text = String(Number(fixedNumber(value.value, precision, false, 0, "decimal")));
+          }
           // The reader has already resolved named, parent and default cell styles.
           const style = odfAttributes(cell?.style?.gnumeric);
           const background = style.Shade === "1" && style.Back

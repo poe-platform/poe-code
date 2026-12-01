@@ -9,6 +9,7 @@ const context: CapabilityContext = { signal: new AbortController().signal, own()
   environment: { env: {}, locale: "C", timezone: "UTC" }, limits: defaultSsconvertLimits };
 
 for (const profile of ["strict", "extended"] as const) it.each([
+  { format: 'General', expected: ["1234.5", "−2.25", "0", "label"] },
   { format: '#,##0.00_);[Red](#,##0.00)', expected: ["1,234.50 ", "(2.25)", "0.00 ", "label"] },
   { format: '0.00;[Red]-0.00', expected: ["1234.50", "-2.25", "0.00", "label"] },
   { format: '0.00;-0.00;"zero"', expected: ["1234.50", "-2.25", "zero", "label"] },
@@ -22,6 +23,7 @@ for (const profile of ["strict", "extended"] as const) it.each([
   const bytes = await createOdfWriter(profile)({ sheets: [{ id: "s", name: "Formats", cells }] }, [], context);
   const book = await readOdf(bytes, context);
   expect(book.sheets[0]!.cells.map(cell => cell.value)).toEqual(cells.map(cell => cell.value));
+  if (format === "General") expect(book.sheets[0]!.cells.map(cell => cell.format ?? "General")).toEqual(values.map(() => "General"));
   expect(await Promise.all(book.sheets[0]!.cells.map(cell => renderCellText(cell, book, context, "preserve")))).toEqual(expected);
 });
 

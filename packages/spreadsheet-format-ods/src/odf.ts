@@ -1025,7 +1025,15 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
         ? text.split("%").map(value => value ? literal(value) : "").join("%") : literal(text);
     }
     else if (n.localName === "number" || n.localName === "scientific-number") {
-      const digits = integer(attr(n, "decimal-places", numberNs), 0), minimum = integer(attr(n, "min-integer-digits", numberNs), 1);
+      const decimals = attr(n, "decimal-places", numberNs);
+      const digits = integer(decimals, 0), minimum = integer(attr(n, "min-integer-digits", numberNs), 1);
+      // A plain number with automatic precision is General, not an integer mask.
+      // Keep explicit precision and decorated, grouped or padded formats intact.
+      if (node.localName === "number-style" && n.localName === "number" && decimals === undefined && minimum === 1
+        && attr(n, "grouping", numberNs) !== "true" && attr(n, "min-decimal-places", numberNs) === undefined
+        && n.children.length === 0 && node.children.every(child => child === n || !numberNs.includes(child.namespace))) {
+        result += "General"; continue;
+      }
       const requiredDecimals = Math.min(digits, integer(attr(n, "min-decimal-places", numberNs), digits));
       const interval = n.localName === "scientific-number" ? integer(attr(n, "exponent-interval", numberNs), 1) : 0;
       charge(digits + minimum + interval);

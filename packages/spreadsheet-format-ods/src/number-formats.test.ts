@@ -12,6 +12,12 @@ const namespaces = 'xmlns:loext="urn:org:documentfoundation:names:experimental:o
 const decimal = '<number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>';
 
 const cases = [
+  { name: "automatic decimals", body: '<number:number number:min-integer-digits="1"/>', value: 12.0775862068965, format: 'General', text: '12.0775862068965' },
+  { name: "automatic decimals with default integer digits", body: '<number:number/>', value: 12.0775862068965, format: 'General', text: '12.0775862068965' },
+  { name: "explicit integer precision", body: '<number:number number:decimal-places="0" number:min-integer-digits="1"/>', value: 12.0775862068965, format: '0', text: '12' },
+  { name: "explicit decimal precision", body: '<number:number number:decimal-places="2" number:min-integer-digits="1"/>', value: 9.60246744345442, format: '0.00', text: '9.60' },
+  { name: "percentage without precision", tag: "percentage-style", body: '<number:number/><number:text>%</number:text>', value: .256, format: '0%', text: '26%' },
+  { name: "scientific without precision", body: '<number:scientific-number/>', value: 1234.5, format: '0E+00', text: '1E+03' },
   { name: "engineering notation", body: '<number:scientific-number number:decimal-places="2" number:min-decimal-places="1" number:min-integer-digits="1" number:min-exponent-digits="1" number:exponent-interval="3" number:forced-exponent-sign="false"/>', value: 258900, format: '##0.0#E-0', text: '258.9E3' },
   ...[true, false].flatMap(lowercase => [true, false].flatMap(spaces => [314159.265358979, -0.0000314159265358979].map(value => ({
     name: `scientific lowercase=${lowercase} spaces=${spaces} value=${value}`,
@@ -34,7 +40,7 @@ const cases = [
     format: '[>=0]#,##0.00;"("#,##0.00")"', text: value < 0 ? '(1,234.50)' : value ? '1,234.50' : '0.00' })),
   ...[-2, 0, 2].map(value => ({ name: `positive negative zero maps ${value}`, tag: "text-style", body: '<number:text-content/><style:map style:condition="value()&gt;0" style:apply-style-name="positive"/><style:map style:condition="value()&lt;0" style:apply-style-name="negative"/><style:map style:condition="value()=0" style:apply-style-name="zero"/>',
     extra: '<number:number-style style:name="positive"><number:number/></number:number-style><number:number-style style:name="negative"><number:text>(</number:text><number:number/><number:text>)</number:text></number:number-style><number:number-style style:name="zero"><number:text>zero</number:text></number:number-style>',
-    value, format: '0;"("0")";"zero";@', text: value < 0 ? '(2)' : value ? '2' : 'zero' })),
+    value, format: 'General;"("0")";"zero";@', text: value < 0 ? '(2)' : value ? '2' : 'zero' })),
   { name: "mixed fraction", body: '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:max-denominator-value="9"/>', value: .5, format: '# ?/?', text: '1/2 ' },
   { name: "improper fraction", body: '<number:fraction number:min-numerator-digits="1" number:min-denominator-digits="1"/>', value: 1.5, format: '?/?', text: ' 3/2 ' },
   { name: "fixed denominator", body: '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:denominator-value="8"/>', value: 1.5, format: '# ?/8', text: '1  4/8 ' }

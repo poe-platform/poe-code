@@ -2351,6 +2351,18 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 : Math.max(Math.hypot(nextX - px, nextY - py), advance1000 * effectiveFontSize / 1000);
               const verticalFontSize = st.fontSize * Math.hypot(totalMatrix[2], totalMatrix[3]);
               let bbox: [number, number, number, number] = [px, py + verticalFontSize * (font?.descent ?? -0.2), px + glyphWidth, py + verticalFontSize * (font?.ascent ?? 0.8)];
+              if (!vertical && (totalMatrix[1] !== 0 || totalMatrix[0] < 0)) {
+                // Keep font metrics perpendicular to the Latin baseline, including
+                // independent vertical scaling. Shear does not shift the baseline.
+                const baselineScale = Math.hypot(totalMatrix[0], totalMatrix[1]);
+                const dx = totalMatrix[0] / baselineScale, dy = totalMatrix[1] / baselineScale;
+                const descent = verticalFontSize * (font?.descent ?? -0.2);
+                const ascent = verticalFontSize * (font?.ascent ?? 0.8);
+                const x0 = px - dy * descent, x1 = px - dy * ascent;
+                const y0 = py + dx * descent, y1 = py + dx * ascent;
+                bbox = [Math.min(x0, x1) + Math.min(0, dx * glyphWidth), Math.min(y0, y1) + Math.min(0, dy * glyphWidth),
+                  Math.max(x0, x1) + Math.max(0, dx * glyphWidth), Math.max(y0, y1) + Math.max(0, dy * glyphWidth)];
+              }
               if (vertical) {
                 const x0 = originX, x1 = originX + advance1000 * st.fontSize / 1000 * scaleH;
                 const y0 = originY + st.rise + st.fontSize * (font?.descent ?? -0.2);

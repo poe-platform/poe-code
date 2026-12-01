@@ -14,9 +14,11 @@ for (const [size, bottom, top] of [[12, 117.516, 128.616], [20, 115.86, 134.36]]
   });
 }
 
-for (const [name, matrix, height] of [
-  ["rotation", [0, 12, -12, 0, 20, 120], 12],
-  ["shear", [12, 0, 9, 12, 20, 120], 15]
+for (const [name, matrix, bounds] of [
+  ["rotation", [0, 12, -12, 0, 20, 120], [11.384, 120, 22.484, 128.004]],
+  ["opposite rotation", [0, -12, 12, 0, 20, 120], [17.516, 111.996, 28.616, 120]],
+  ["scaled rotation", [0, 12, -18, 0, 20, 120], [7.076, 120, 23.726, 128.004]],
+  ["shear", [12, 0, 9, 12, 20, 120], [20, 116.895, 28.004, 130.77]]
 ] as const) {
   it(`uses the vertical axis length for ${name} without changing the glyph matrix or horizontal size`, () => {
     const doc = PdfDocument.create(), page = doc.addPage([216, 180]);
@@ -26,8 +28,7 @@ for (const [name, matrix, height] of [
     expect(glyph.matrix).toEqual(matrix);
     expect(glyph.fontSize).toBe(12);
     expect(glyph.baselineY).toBe(120);
-    expect(glyph.bbox[1]).toBeCloseTo(120 - height * 0.207, 6);
-    expect(glyph.bbox[3]).toBeCloseTo(120 + height * 0.718, 6);
+    bounds.forEach((value, index) => expect(glyph.bbox[index]).toBeCloseTo(value, 6));
   });
 }
 

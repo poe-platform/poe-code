@@ -113,9 +113,7 @@ export class PdfTextGlyphOrder {
   private readonly left = new Map<number, number>();
   observe(glyph: PdfPlacedGlyph): void {
     const direction = textDirection(glyph), angle = Math.round(Math.atan2(direction.uy, direction.ux) / (Math.PI / 2)) & 3;
-    const left = direction.diagonal && direction.uy !== 0
-      ? glyph.matrix[4] + (direction.uy > 0 ? glyph.baselineY - glyph.bbox[3] : glyph.bbox[1] - glyph.baselineY)
-      : glyph.bbox[0];
+    const left = glyph.bbox[0];
     this.left.set(angle, Math.min(this.left.get(angle) ?? Infinity, left));
   }
   compare(a: PdfPlacedGlyph, b: PdfPlacedGlyph): number {
@@ -205,21 +203,15 @@ export class PdfTextGlyphNormalizer {
   }
 }
 
-/** Evaluated text boxes store horizontal font metrics relative to the glyph
- * origin, even when its text matrix is rotated. Reanchor those metrics after
- * applying the page transform; clipping rectangles use all four corners. */
+/** Apply the page transform to evaluated glyph bounds and clipping rectangles. */
 export function transformTextGlyph(glyph: PdfPlacedGlyph, transform: ExtractTextOptions["textTransform"]): PdfPlacedGlyph {
   if (!transform) return glyph;
   const [a, b, c, d, e, f] = transform, [ga, gb, gc, gd, gx, gy] = glyph.matrix;
   const x = a * gx + c * gy + e, y = b * gx + d * gy + f;
-  const dx = x - gx, dy = y - gy;
-  let bbox: [number, number, number, number] = [glyph.bbox[0] + dx, glyph.bbox[1] + dy, glyph.bbox[2] + dx, glyph.bbox[3] + dy];
-  if (glyph.vertical) {
-    const [x0, y0, x1, y1] = glyph.bbox;
-    const xs = [a*x0+c*y0+e, a*x0+c*y1+e, a*x1+c*y0+e, a*x1+c*y1+e];
-    const ys = [b*x0+d*y0+f, b*x0+d*y1+f, b*x1+d*y0+f, b*x1+d*y1+f];
-    bbox = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-  }
+  const [x0, y0, x1, y1] = glyph.bbox;
+  const xs = [a*x0+c*y0+e, a*x0+c*y1+e, a*x1+c*y0+e, a*x1+c*y1+e];
+  const ys = [b*x0+d*y0+f, b*x0+d*y1+f, b*x1+d*y0+f, b*x1+d*y1+f];
+  const bbox: [number, number, number, number] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   let clipRect = glyph.clipRect;
   if (clipRect) {
     const [x0, y0, x1, y1] = clipRect;

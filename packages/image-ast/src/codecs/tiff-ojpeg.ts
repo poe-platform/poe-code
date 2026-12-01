@@ -9,11 +9,12 @@ export function* tiffOldJpegHeader(size:number,start:number,length:number,scan:n
   if(!Number.isSafeInteger(at)||at<0||at>=size)throw new Error("Truncated TIFF old-style JPEG header");
   const value=yield at;if(value===undefined)throw new Error("Truncated TIFF old-style JPEG header");return value;
  }
- if(!Number.isSafeInteger(length)||length<2||start>size-length||!Number.isSafeInteger(rows)||rows<1||rows>65535)throw new Error("Invalid TIFF old-style JPEG header range");
+ if(!Number.isSafeInteger(length)||length<2||!Number.isSafeInteger(start)||start<0||start>size-length||!Number.isSafeInteger(rows)||rows<1||rows>65535)throw new Error("Invalid TIFF old-style JPEG header range");
  if((yield* byte(start))!==255||(yield* byte(start+1))!==216)throw new Error("Invalid TIFF old-style JPEG signature");
  header.push(255,216);let at=start+2,frame=false,frameRows=0;
  while(at<start+length){
   if((yield* byte(at))!==255)throw new Error("Invalid TIFF old-style JPEG marker");
+  if(at+4>start+length)throw new Error("Truncated TIFF old-style JPEG marker");
   const marker=yield* byte(at+1),n=((yield* byte(at+2))<<8)|(yield* byte(at+3));
   if(n<2||at+2+n>start+length)throw new Error("Truncated TIFF old-style JPEG segment");
   // HP stores the complete image in the interchange region. Keep that source

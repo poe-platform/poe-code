@@ -1367,6 +1367,10 @@ impl PivotFieldGroup {
     pub fn to_json(&self) -> Json { self.json() }
     pub fn from_json(value: &Json) -> Result<Self> { Self::read(value) }
 }
+impl PivotCollapsed {
+    pub fn to_json(&self) -> Json { self.json() }
+    pub fn from_json(value: &Json) -> Result<Self> { Self::read(value) }
+}
 impl PivotCalculatedItem {
     pub fn to_json(&self) -> Json { self.json() }
     pub fn from_json(value: &Json) -> Result<Self> { Self::read(value) }

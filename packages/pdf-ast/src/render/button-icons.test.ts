@@ -7,10 +7,10 @@ const source = readFileSync(
 it.each(Array.from({ length: 25 }, (_, i) => i + 1))(
   "preserves button icon or appearance control on page %i",
   (page) => {
-    const before = Buffer.from(source),
-      bitmap = PdfDocument.load(source)
-        .getPage(page - 1)
-        .renderToBitmap({ scale: 2 });
+    const before = Buffer.from(source), doc = PdfDocument.load(source);
+    // Inspect supplied appearances rather than the fixture's requested regeneration.
+    dictSet(doc.cos.resolveDict(dictGet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm"))!, "NeedAppearances", cosBool(false));
+    const bitmap = doc.getPage(page - 1).renderToBitmap({ scale: 2 });
     let red = 0,
       blue = 0,
       magenta = 0;
@@ -41,11 +41,13 @@ it.each(Array.from({ length: 25 }, (_, i) => i + 1))(
 
 import {
   cosArray,
+  cosBool,
   cosDict,
   cosName,
   cosNumber,
   cosStream,
   cosString,
+  dictGet,
   dictSet,
   type PdfCosNode
 } from "../ast.js";

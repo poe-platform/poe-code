@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { it, expect } from "vitest";
-import { cosArray, cosDict, cosName, cosNumber, cosString, dictSet } from "../ast.js";
+import { cosArray, cosBool, cosDict, cosName, cosNumber, cosString, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 // Relief bands follow PDFium 156.0.8076.0 via pypdfium2 5.14.0 interactive forms.
 // MuPDF 1.23.10 flattens B/I; retain our existing radio contours and text sizing.
@@ -52,6 +52,8 @@ it.each([0, 15])(
   (offset) => {
     const before = Buffer.from(extended),
       doc = PdfDocument.load(extended);
+    // Inspect supplied appearances rather than the fixture's requested regeneration.
+    dictSet(doc.cos.resolveDict(dictGet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm"))!, "NeedAppearances", cosBool(false));
     const pages = Array.from({ length: 15 }, (_, i) =>
       doc.getPage(offset + i).renderToBitmap({ scale: 2 })
     );

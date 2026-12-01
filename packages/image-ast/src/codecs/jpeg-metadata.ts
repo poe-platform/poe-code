@@ -14,6 +14,7 @@ export interface JpegMetadataState {
   xmp?: Uint8Array;
   iccParts?: Map<number, Uint8Array>;
   iccCount?: number;
+  duplicateIcc?: boolean;
   jpegSamplingFactor?: string;
   tables?: JpegTables;
   quality?: number | undefined;
@@ -51,9 +52,17 @@ export function applyJpegMetadata(
     state.properties.comment = (state.properties.comment ?? "") + new TextDecoder().decode(payload);
   }
   let { width, height, channels, isProgressive, density, orientation } = state;
-  if (marker === 0xe2 && payload.length >= 14 && new TextDecoder().decode(payload.subarray(0, 12)) === "ICC_PROFILE\0") {
+  if (marker === 0xe2 && !state.duplicateIcc && payload.length >= 14 && new TextDecoder().decode(payload.subarray(0, 12)) === "ICC_PROFILE\0") {
     const index = payload[12]!, count = payload[13]!;
-    if (!index || index > count || (state.iccCount !== undefined && state.iccCount !== count) || state.iccParts?.has(index)) throw new Error("Invalid JPEG ICC sequence");
+    if (state.iccParts?.has(index)) {
+      // Duplicate chunks make the optional profile ambiguous, not the image data.
+      // Discard even an already assembled profile and ignore subsequent chunks.
+      state.duplicateIcc = true;
+      delete state.icc;
+      delete state.iccParts;
+      return false;
+    }
+    if (!index || index > count || (state.iccCount !== undefined && state.iccCount !== count)) throw new Error("Invalid JPEG ICC sequence");
     state.iccCount = count;
     (state.iccParts ??= new Map()).set(index, payload.slice(14));
     if (state.iccParts.size === count) {

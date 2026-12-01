@@ -8,11 +8,23 @@ const input = readFileSync(new URL("../../image-ast/src/fixtures/tiff/hopper.icc
 const profile = Uint8Array.from(input.subarray(204, 3348));
 const pixels = Uint8Array.from({ length: 128 * 128 * 4 }, (_, i) => i % 4 === 3 ? 255 : input[3348 + Math.floor(i / 4) * 3 + i % 4]!);
 
+const type7 = Uint8Array.from(input);
+const untagged = Uint8Array.from(input);
+const directory = input.readUInt32LE(4);
+for (let i = 0; i < input.readUInt16LE(directory); i++) {
+  const at = directory + 2 + i * 12;
+  if (input.readUInt16LE(at) === 34675) {
+    new DataView(type7.buffer).setUint16(at + 2, 7, true);
+    // An unknown private tag leaves every other directory entry and pixel intact.
+    new DataView(untagged.buffer).setUint16(at, 65000, true);
+  }
+}
+
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
-  it(`identifies and preserves embedded TIFF ICC on ordinary PNG conversion (${mode})`, async () => {
-    const files = new Map([["/input.tif", input as Uint8Array]]);
+  it(`identifies and preserves embedded TIFF ICC on PNG and TIFF conversion (${mode})`, async () => {
+    const files = new Map([["/input.tif", input as Uint8Array], ["/type7.tif", type7], ["/untagged.tif", untagged], ["/profile.icc", profile]]);
     const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.tif", input);
+    for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
     const run = async (args: string[]) => {
       if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
       let stdout = "", stderr = "";
@@ -28,11 +40,21 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       expect(await run(["identify", ...(ping ? ["-ping"] : []), "-format", "%m %wx%h %[profiles]|%[icc:description]", "/input.tif"]))
         .toMatchObject({ exitCode: 0, stdout: "TIFF 128x128 icc|sRGB IEC61966-2.1", stderr: "" });
     }
-    for (const strip of [false, true]) {
-      expect(await run(["/input.tif", ...(strip ? ["-strip"] : []), "/output.png"])).toMatchObject({ exitCode: 0, stderr: "" });
-      const output = (mode === "retained" || mode === "command") ? await filesystem.readFile("/output.png") : files.get("/output.png")!;
-      expect(readImageMetadata(output).icc).toEqual(strip ? undefined : profile);
-      expect(decodeImage(output).data).toEqual(pixels);
+    for (const extension of ["png", "tif"]) for (const variant of ["rewrite", "type7", "resize", "attach", "untagged", "strip", "remove"]) {
+      const source = variant === "type7" ? "/type7.tif" : variant === "attach" || variant === "untagged" ? "/untagged.tif" : "/input.tif";
+      const options = variant === "resize" ? ["-resize", "64x64"] : variant === "attach" ? ["-profile", "/profile.icc"] : variant === "strip" ? ["-strip"] : variant === "remove" ? ["+profile", "icc"] : [];
+      expect(await run([source, ...options, `/output.${extension}`])).toMatchObject({ exitCode: 0, stderr: "" });
+      const output = (mode === "retained" || mode === "command") ? await filesystem.readFile(`/output.${extension}`) : files.get(`/output.${extension}`)!;
+      const metadata = readImageMetadata(output);
+      expect(metadata.icc).toEqual(["untagged", "strip", "remove"].includes(variant) ? undefined : profile);
+      if (variant !== "strip") expect(metadata.density).toBe(96);
+      const decoded = decodeImage(output);
+      if (variant === "resize") {
+        expect([decoded.width, decoded.height]).toEqual([64, 64]);
+        expect(await run(["/untagged.tif", "-resize", "64x64", "/reference.png"])).toMatchObject({ exitCode: 0 });
+        const reference = (mode === "retained" || mode === "command") ? await filesystem.readFile("/reference.png") : files.get("/reference.png")!;
+        expect(decoded.data).toEqual(decodeImage(reference).data);
+      } else expect(decoded.data).toEqual(pixels);
     }
   });
 }

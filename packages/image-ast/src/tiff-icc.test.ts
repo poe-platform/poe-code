@@ -2,9 +2,12 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { readImageMetadata } from "./codecs/index.js";
-import { decodeTiffImage } from "./codecs/netpbm.js";
+import { decodeTiffImage, encodeTiffImage } from "./codecs/netpbm.js";
 import { decodeTiffToStorage } from "./codecs/tiff-input-storage.js";
 import { readImageMetadataFromSource } from "./codecs/metadata-source.js";
+
+import { encodeTiffFromStorage } from "./codecs/tiff-storage.js";
+import { createTiffLayout } from "./codecs/tiff-layout.js";
 
 const signal = new AbortController().signal;
 function source(bytes: Uint8Array) {
@@ -129,4 +132,35 @@ it("bounds ICC allocation even when an oversized payload is fully present", asyn
   new DataView(bytes.buffer).setUint32(entries[0]! + 4, 16 * 1024 * 1024 + 1, true);
   expect(decodeTiffImage(bytes).icc).toBeUndefined();
   expect((await decodeTiffToStorage(source(bytes), backing(), signal)).icc).toBeUndefined();
+});
+
+for (const big of [false, true]) for (const little of [false, true]) {
+  it(`writes independent per-page ICC payloads (big=${big}, little=${little})`, async () => {
+    const profiles = [Uint8Array.from({ length: 9001 }, (_, i) => i % 251), Uint8Array.of(1, 2, 3, 4, 5, 6), Uint8Array.of(7, 8, 9), undefined, new Uint8Array()];
+    const { bytes } = fixture(big, little, 7, profiles);
+    const pages = profiles.map((_, page) => decodeTiffImage(bytes, page));
+    const storage = backing();
+    const storedPages = await Promise.all(profiles.map((_, page) => decodeTiffToStorage(source(bytes), storage, signal, { page })));
+    const options = { tiffBig: big, tiffEndian: little ? "lsb" as const : "msb" as const };
+    const buffered = encodeTiffImage({ ...pages[0]!, tiffPages: pages }, options);
+    const chunks = [];
+    for await (const chunk of encodeTiffFromStorage({ ...storedPages[0]!, storedTiffPages: { length: pages.length, async at(index) { return storedPages[index]!; } } }, storage, signal, options)) chunks.push(chunk);
+    const stored = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
+    let at = 0;
+    for (const chunk of chunks) { stored.set(chunk, at); at += chunk.length; }
+    expect(stored).toEqual(buffered);
+    for (let page = 0; page < pages.length; page++) {
+      const decoded = decodeTiffImage(buffered, page);
+      expect(decoded.icc).toEqual(profiles[page]?.length ? profiles[page] : undefined);
+      expect(decoded.data).toEqual(pages[page]!.data);
+    }
+  });
+}
+
+it("bounds ICC output and includes the profile in TIFF offset validation", () => {
+  const image = { width: 1, height: 1, hasAlpha: false, space: "srgb" as const };
+  expect(() => createTiffLayout({ ...image, icc: new Uint8Array(16 * 1024 * 1024 + 1) })).toThrow("TIFF ICC profile exceeds 16 MiB");
+  const offset = 0xffffffff - 512;
+  expect(() => createTiffLayout(image, {}, offset)).not.toThrow();
+  expect(() => createTiffLayout({ ...image, icc: new Uint8Array(512) }, {}, offset)).toThrow("classic TIFF offsets");
 });

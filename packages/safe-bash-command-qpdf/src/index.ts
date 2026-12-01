@@ -31,6 +31,8 @@ import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import {
   PdfDocument,
+  parseContentStream,
+  serializeContentAst,
   CosByteLexer,
   PdfError,
   PdfPasswordError,
@@ -2296,10 +2298,9 @@ function* executeQpdfCli(
       DCT: "DCTDecode",
     };
     let extCounter = 1;
-    for (const page of workingDoc.getPages()) {
-      yield;
+    const visitedForms = new Set<PdfCosStream>();
+    function transformContent(nodes: readonly import("@poe-code/pdf-ast").PdfContentNode[], pageRes: PdfCosDict) {
       let modified = false;
-      const pageRes = page.getResourcesDict();
       let xobjSub = asDict(workingDoc.cos.resolve(dictGet(pageRes, "XObject")));
       if (xobjSub) xobjSub = { ...xobjSub, entries: xobjSub.entries.slice() };
       const transformNodes = (
@@ -2311,6 +2312,21 @@ function* executeQpdfCli(
             out.push({ kind: "graphics-group", ops: transformNodes(node.ops) });
           } else if (node.kind === "marked-content") {
             out.push({ ...node, children: transformNodes(node.children) });
+          } else if (node.kind === "xobject") {
+            const form = workingDoc.cos.resolve(xobjSub && dictGet(xobjSub, node.name));
+            if (form?.kind === "stream" && asName(dictGet(form.dict, "Subtype"))?.decoded === "Form" && !visitedForms.has(form)) {
+              visitedForms.add(form);
+              const resources = workingDoc.cos.resolveDict(dictGet(form.dict, "Resources")) ?? pageRes;
+              const next = transformContent(parseContentStream(workingDoc.cos.decodeStream(form)), resources);
+              if (next.modified) {
+                const dict: PdfCosDict = { ...form.dict, entries: form.dict.entries.slice() };
+                dictSet(dict, "Resources", next.resources);
+                dictDelete(dict, "Filter");
+                dictDelete(dict, "DecodeParms");
+                Object.assign(form, cosStream(serializeContentAst(next.nodes), { dict, compress: streamDataMode !== "uncompress" }));
+              }
+            }
+            out.push(node);
           } else if (node.kind === "inline-image" && node.data.byteLength >= iiMinBytes) {
             if (!xobjSub) {
               xobjSub = cosDict({});
@@ -2343,13 +2359,17 @@ function* executeQpdfCli(
         }
         return out;
       };
-      const nextAst = transformNodes(page.getContentAst());
-      if (modified) {
-        // Resources and XObject dictionaries may be shared by other pages.
-        const resources: PdfCosDict = { ...pageRes, entries: pageRes.entries.slice() };
-        dictSet(resources, "XObject", xobjSub!);
-        dictSet(page.dict, "Resources", resources);
-        page.setContentAst(nextAst, streamDataMode !== "uncompress");
+      const nextAst = transformNodes(nodes);
+      const resources: PdfCosDict = { ...pageRes, entries: pageRes.entries.slice() };
+      if (modified) dictSet(resources, "XObject", xobjSub!);
+      return { modified, nodes: nextAst, resources };
+    }
+    for (const page of workingDoc.getPages()) {
+      yield;
+      const next = transformContent(page.getContentAst(), page.getResourcesDict());
+      if (next.modified) {
+        dictSet(page.dict, "Resources", next.resources);
+        page.setContentAst(next.nodes, streamDataMode !== "uncompress");
       }
     }
   }

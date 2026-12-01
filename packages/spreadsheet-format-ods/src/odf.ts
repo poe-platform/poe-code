@@ -392,6 +392,9 @@ function durationValue(source: string, charge: (n?: number) => void): number | u
   return seconds === 0 ? 0 : (negative ? -seconds : seconds) / 86400;
 }
 function typedValue(node: XmlElement, legacy: boolean, dateSystem: "1900" | "1904", charge: (n?: number) => void): CellValue | undefined {
+  // Calc stores errors as displayed text alongside an empty string cache.
+  if (attr(node, "value-type", namespaces.OO_NS_LOCALC_EXT) === "error")
+    return { kind: "error", value: paragraphs(node, charge) ?? "#VALUE!" };
   const ns = legacy ? table : office;
   // Attribute order is observable: OpenCalc takes the first successfully parsed value.
   for (const a of node.attributes) {

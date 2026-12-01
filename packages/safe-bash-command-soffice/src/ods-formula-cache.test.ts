@@ -150,3 +150,38 @@ for (const route of ["bytes", "file"]) for (const paragraph of ["", "<text:p/>"]
     }
   });
 }
+
+for (const route of ["bytes", "file"]) it(`preserves LibreOffice error caches without turning literal text into errors (${route})`, async () => {
+  const rows = [["MISSINGFUNCTION()", "#NAME?"], ["1/0", "#DIV/0!"], ["#REF!", "#REF!"]]
+    .map(([formula, error]) => `<table:table-row><table:table-cell table:formula="of:=${formula}" office:value-type="string" office:string-value="" calcext:value-type="error"><text:p>${error}</text:p></table:table-cell></table:table-row>`).join("");
+  const source = createStoredZipArchive({ "content.xml": new TextEncoder().encode(`<office:document-content
+    xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0"
+    xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="Data">
+    ${rows}<table:table-row><table:table-cell table:formula="of:=IF(1;&quot;&quot;;&quot;wrong&quot;)" office:value-type="string" office:string-value=""><text:p/></table:table-cell></table:table-row>
+    <table:table-row><table:table-cell office:value-type="string" office:string-value="#NAME?"><text:p>#NAME?</text:p></table:table-cell></table:table-row>
+    </table:table></office:spreadsheet></office:body></office:document-content>`) });
+  const files = new Map([["/errors.ods", source]]), filesystem = new MemoryFileSystem();
+  await filesystem.writeFile("/errors.ods", source);
+  for (const target of ["csv", "pdf", "xlsx"]) {
+    const args = ["--headless", "--convert-to", target, "/errors.ods"];
+    const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
+      filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+    });
+    assert.equal(result.exitCode, 0);
+    const output = route === "bytes" ? files.get(`/errors.${target}`)! : await filesystem.readFile(`/errors.${target}`);
+    if (target === "csv") assert.deepEqual(parseSimpleSeparatedRows(new TextDecoder().decode(output), ","), [["#NAME?"], ["#DIV/0!"], ["#REF!"], [""], ["#NAME?"]]);
+    else if (target === "pdf") assert.equal(PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join(""), "#NAME?#DIV/0!#REF!#NAME?");
+    else {
+      const xml = new TextDecoder().decode(readZipArchiveEntries(output).get("xl/worksheets/sheet1.xml"));
+      for (const [index, error] of ["#NAME?", "#DIV/0!", "#REF!"].entries()) {
+        const cell = xml.split(`<c r="A${index + 1}"`)[1]!.split("</c>")[0]!;
+        assert.ok(cell.includes('t="e"'), cell);
+        assert.ok(cell.includes(`<v>${error}</v>`), cell);
+      }
+      assert.ok(!xml.split('<c r="A4"')[1]!.split("</c>")[0]!.includes('t="e"'));
+      assert.ok(!xml.split('<c r="A5"')[1]!.split("</c>")[0]!.includes('t="e"'));
+    }
+  }
+  assert.deepEqual(route === "bytes" ? files.get("/errors.ods") : await filesystem.readFile("/errors.ods"), source);
+});

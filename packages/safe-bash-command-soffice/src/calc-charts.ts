@@ -231,29 +231,38 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         "stroke-width": `${Number(attributes(stroke).w ?? 19050) / 12700}pt` };
     });
     const plot = attributes(descendants(xml, odf ? "plot-area" : "plotArea")[0]), legend = descendants(xml, "legend")[0];
+    let plotX = odf ? length(plot.x, 8) : 8, plotY = odf ? length(plot.y, 8) : 30;
+    let plotWidth = odf ? length(plot.width, width - (legend ? 50 : 16)) : width - 16;
+    let plotHeight = odf ? length(plot.height, height - 16) : height - 40;
     const swatchWidth = scatter || (line && !odf) ? 18 : 6;
-    const legendPosition = !odf && legend ? attributes(child(legend, "legendPos")).val ?? "r" : undefined;
-    const horizontalLegend = legendPosition === "t" || legendPosition === "b";
-    const legendEntries: { x: number; y: number }[] = [];
-    let legendWidth = 0, legendHeight = 0;
-    if (legendPosition) {
-      let x = 0, y = 0;
+    const legendOffsets: { x: number; y: number }[] = [];
+    let legendLeft = 0, legendTop = 0;
+    if (legend && !odf && colors.length) {
+      const position = attributes(child(legend, "legendPos")).val ?? "r";
+      const horizontal = position === "t" || position === "b";
+      let legendWidth = 0, rowWidth = 0, row = 0;
       for (const [index] of colors.entries()) {
         tick();
         const entryWidth = swatchWidth + 3 + measureStandard14TextWidth(labels[index] || String(index + 1), "Helvetica", 8);
-        if (horizontalLegend && x && x + entryWidth > width - 16) { x = 0; y += 12; }
-        legendEntries.push({ x, y });
-        legendWidth = Math.max(legendWidth, x + entryWidth);
-        legendHeight = y + 12;
-        if (horizontalLegend) x += entryWidth + 12;
-        else y += 12;
+        if (horizontal && rowWidth && rowWidth + entryWidth > width - 16) { row++; rowWidth = 0; }
+        legendOffsets.push({ x: horizontal ? rowWidth : 0, y: (horizontal ? row : index) * 12 });
+        legendWidth = Math.max(legendWidth, rowWidth + entryWidth);
+        if (horizontal) rowWidth += entryWidth + 12;
+      }
+      const legendHeight = (horizontal ? row + 1 : colors.length) * 12;
+      legendLeft = horizontal ? (width - legendWidth) / 2 : position === "l" ? 8 : width - legendWidth - 8;
+      legendTop = position === "b" ? height - legendHeight - 8 : position === "t" || position === "tr" ? plotY
+        : plotY + (plotHeight - legendHeight) / 2;
+      if (!["1", "true"].includes(attributes(child(legend, "overlay")).val ?? "")) {
+        if (horizontal) {
+          plotHeight -= legendHeight + 8;
+          if (position === "t") plotY += legendHeight + 8;
+        } else {
+          plotWidth -= legendWidth + 8;
+          if (position === "l") plotX += legendWidth + 8;
+        }
       }
     }
-    const sideLegend = !!legendPosition && !horizontalLegend;
-    const plotX = odf ? length(plot.x, 8) : 8 + (legendPosition === "l" ? legendWidth + 8 : 0);
-    const plotY = odf ? length(plot.y, 8) : 30 + (legendPosition === "t" ? legendHeight + 8 : 0);
-    const plotWidth = odf ? length(plot.width, width - (legend ? 50 : 16)) : width - 16 - (sideLegend ? legendWidth + 8 : 0);
-    const plotHeight = odf ? length(plot.height, height - 16) : height - 40 - (horizontalLegend ? legendHeight + 8 : 0);
     const document = PdfDocument.create(), page = document.addPage([width, height]);
     function drawMarker(x: number, y: number, properties: Record<string, string>, color: { r: number; g: number; b: number }) {
       const width = length(properties["symbol-width"], 7), height = length(properties["symbol-height"], 7);
@@ -785,11 +794,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         y: height - length(a.y) - Math.cos(angle) * size, size, rotateRadians: angle });
     }
     if (legend) {
-      const a = attributes(legend);
-      const legendLeft = odf ? length(a.x, width - 40) : horizontalLegend ? (width - legendWidth) / 2
-        : legendPosition === "l" ? 8 : width - legendWidth - 8;
-      const top = odf ? length(a.y, 20) : legendPosition === "t" || legendPosition === "tr" ? 30
-        : legendPosition === "b" ? height - legendHeight - 8 : (height - legendHeight) / 2 + 8;
+      const a = attributes(legend), legendX = odf ? length(a.x, width - 40) : legendLeft, top = odf ? length(a.y, 20) : legendTop + 3;
       const legendColors = [...colors, ...regressionLegends.map(entry => entry.color)];
       const legendLabels = [...colors.map((_, index) => labels[index] || String(index + 1)), ...regressionLegends.map(entry => entry.label)];
       if (odf && colors.length) {
@@ -799,13 +804,13 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           let labelWidth = 0;
           for (const label of legendLabels) { tick(); labelWidth = Math.max(labelWidth, measureStandard14TextWidth(label, "Helvetica", 8)); }
           // Include the swatches, text, and 3pt of padding around all entries.
-          drawFill(legendLeft - 3, height - top - (legendColors.length - 1) * 12 - 8, labelWidth + swatchWidth + 9, legendColors.length * 12,
+          drawFill(legendX - 3, height - top - (legendColors.length - 1) * 12 - 8, labelWidth + swatchWidth + 9, legendColors.length * 12,
             paint, rgb(paint["fill-color"] ?? "#ffffff"));
         }
       }
       for (const [index, color] of area ? [...legendColors.entries()].reverse() : legendColors.entries()) {
-        const left = legendLeft + (legendEntries[index]?.x ?? 0);
-        const row = height - top - (legendEntries[index]?.y ?? (area ? colors.length - index - 1 : index) * 12);
+        const left = legendX + (legendOffsets[index]?.x ?? 0);
+        const row = height - top - (odf ? (area ? colors.length - index - 1 : index) * 12 : legendOffsets[index]?.y ?? 0);
         const regression = regressionLegends[index - colors.length];
         if (regression) {
           if (regression.strokeWidth) page.drawLine({ x1: left, y1: row - 2, x2: left + swatchWidth, y2: row - 2, stroke: color, strokeWidth: regression.strokeWidth });

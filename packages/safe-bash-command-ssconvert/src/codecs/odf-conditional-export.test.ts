@@ -86,8 +86,8 @@ it("preserves first-match priority for multiple rules on each range", async () =
   expect(rules(result.sheet).flatMap(r => r.rules.map(rule => attr(rule, "priority"))))
     .toEqual(["1", "2", "3", "4"]);
 });
-it("imports the same conditional regions through caller-backed streamed storage", async () => {
-  const input = await fixture("is-true-formula([.G2]=1)", "'Quoted Sheet'.F2");
+it.each(["is-true-formula", "formula-is"])("imports %s conditions through caller-backed streamed storage", async spelling => {
+  const input = await fixture(`${spelling}(COUNTIF([.$F$4:.$F$10];[.F2])&gt;1)`, "'Quoted Sheet'.F2");
   const expected = await readOdf(input, context);
   const engine = createEngine({ workingFiles: { fs: createMemoryFileSystem(), directory: "/", cacheBytes: 16384 },
     codecs: [{ id: "ods", description: "ODS", extensions: [], async readSource(input, ctx) {
@@ -101,6 +101,7 @@ it("imports the same conditional regions through caller-backed streamed storage"
     expect(actual.sheets[0]!.unsupportedRecords).toEqual(expected.sheets[0]!.unsupportedRecords);
   } finally { await engine.dispose(); }
   const exported = await convert(input);
-  expect(rules(exported.sheet).map(r => r.rules[0]!.children[0]!.text)).toEqual(["G4=1", "G10=1"]);
+  expect(exported.warnings.some(w => w.includes("cannot translate"))).toBe(false);
+  expect(rules(exported.sheet).map(r => r.rules[0]!.children[0]!.text)).toEqual(["COUNTIF($F$4:$F$10,F4)>1", "COUNTIF($F$4:$F$10,F10)>1"]);
   expect(rules(exported.sheet).map(r => attr(r.rules[0]!, "type"))).toEqual(["expression", "expression"]);
 });

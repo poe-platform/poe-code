@@ -303,7 +303,8 @@ export async function odfConditionalRegions(sheet: XmlElement, sheetName: string
         charge();
         const value = attr(condition, "value", "calcext") ?? "";
         const operator = ["!=", "<>", "<=", ">=", "=", "<", ">"].find(op => value.startsWith(op));
-        let expression = value.startsWith("is-true-formula(") && value.endsWith(")") ? value.slice(16, -1) : undefined;
+        const formulaPrefix = ["is-true-formula(", "formula-is("].find(prefix => value.startsWith(prefix));
+        let expression = formulaPrefix && value.endsWith(")") ? value.slice(formulaPrefix.length, -1) : undefined;
         const statistical = odfStatisticalExpression(value, absoluteRanges, `[.${formatA1(ranges[0]!.startRow, ranges[0]!.startCol)}]`);
         expression ??= statistical;
         const applied = resolve(attr(condition, "apply-style-name", "calcext"));

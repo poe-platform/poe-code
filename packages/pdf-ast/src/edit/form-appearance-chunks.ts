@@ -11,6 +11,7 @@ export interface FormAppearanceOptions {
   readonly maxLength?: number;
   readonly comb?: boolean;
   readonly password?: boolean;
+  readonly multiline?: boolean;
   readonly signal?: AbortSignal;
 }
 
@@ -58,7 +59,8 @@ function* literal(text: string, start: number, end: number, password: boolean, e
 function* operators(text: string, options: FormAppearanceOptions): Generator<string> {
   const password = options.password ?? false;
   const firstNewline = password ? -1 : text.indexOf("\n");
-  const startY = firstNewline >= 0 ? Math.max(4, options.height - 13) : 4;
+  const lineHeight = options.multiline ? (options.fontSize ?? 11) + 2 : 13;
+  const startY = options.multiline || firstNewline >= 0 ? Math.max(4, options.height - lineHeight) : 4;
   if (options.frame) yield options.frame;
   yield "/Tx BMC q BT ";
   if (options.colorOp) { yield options.colorOp; yield " "; }
@@ -80,7 +82,7 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
       const width = (end - start) * 6;
       const x = options.alignment === 1 ? Math.max(2, Math.round((options.width - width) / 2)) : options.alignment === 2 ? Math.max(2, Math.round(options.width - width - 2)) : 2;
       if (!first) yield " ";
-      yield `${first ? x : x - previousX} ${first ? Math.round(startY) : -13} Td (`;
+      yield `${first ? x : x - previousX} ${first ? Math.round(startY) : -lineHeight} Td (`;
       yield* literal(text, start, end, password, options.encodeCharacter ?? encodeFormWinAnsi); yield ") Tj";
       if (newline < 0) break;
       previousX = x; first = false; start = newline + 1; newline = text.indexOf("\n", start);

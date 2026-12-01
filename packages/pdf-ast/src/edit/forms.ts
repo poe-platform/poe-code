@@ -308,7 +308,8 @@ function synthesizeTextAppearanceStream(
   maxLen?: number,
   isComb = false,
   isPassword = false,
-  listField?: PdfCosDict
+  listField?: PdfCosDict,
+  isMultiline = false
 ): void {
   const rectArr = doc.resolveArray(dictGet(targetDict, "Rect"));
   let width = 120;
@@ -351,7 +352,7 @@ function synthesizeTextAppearanceStream(
   const chunks = [...(list?.chunks ?? serializeFormAppearanceChunks(textValue, {
     width, height, frame: step.value.content, fontSize: da.fontSize, ...(encodeCharacter ? { encodeCharacter } : {}),
     ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: qAlign,
-    ...(maxLen === undefined ? {} : { maxLength: maxLen }), comb: isComb, password: isPassword,
+    ...(maxLen === undefined ? {} : { maxLength: maxLen }), comb: isComb, password: isPassword, multiline: isMultiline,
   }))];
   const bytes = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0));
   let offset = 0;
@@ -505,7 +506,8 @@ export function setDocumentFormField(
         existing.inheritedMaxLen,
         isComb,
         isPassword,
-        isList ? existing.dict : undefined
+        isList ? existing.dict : undefined,
+        !!(existing.inheritedFf & (1 << 12))
       );
       const kidsArr = doc.resolveArray(dictGet(existing.dict, "Kids"));
       if (kidsArr) {
@@ -520,7 +522,8 @@ export function setDocumentFormField(
               existing.inheritedMaxLen,
               isComb,
               isPassword,
-              isList ? existing.dict : undefined
+              isList ? existing.dict : undefined,
+              !!(existing.inheritedFf & (1 << 12))
             );
           }
         }
@@ -656,7 +659,8 @@ export function* generateDocumentFormAppearancesSteps(doc: ParsedCosDocument): G
           entry.inheritedMaxLen,
           isComb,
           isPassword,
-          isList ? entry.dict : undefined
+          isList ? entry.dict : undefined,
+          !!(entry.inheritedFf & (1 << 12))
         );
         const kidsArr = doc.resolveArray(dictGet(entry.dict, "Kids"));
         if (kidsArr) {
@@ -673,7 +677,8 @@ export function* generateDocumentFormAppearancesSteps(doc: ParsedCosDocument): G
                 entry.inheritedMaxLen,
                 isComb,
                 isPassword,
-                isList ? entry.dict : undefined
+                isList ? entry.dict : undefined,
+                !!(entry.inheritedFf & (1 << 12))
               );
             }
           }

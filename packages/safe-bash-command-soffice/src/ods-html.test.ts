@@ -298,7 +298,7 @@ it("preserves solid ODS fills with command/async parity and a sparse used grid",
       let column = 0;
       for (const td of elements(tr, "td")) {
         const color = expected.get(`${sheet}:${row}:${column}`);
-        assert.equal(td.attrs.find(attr => attr.name === "style")?.value, color ? `background-color:${color}` : undefined,
+        assert.equal(td.attrs.find(attr => attr.name === "style")?.value.split(";").find(value => value.startsWith("background-color:")), color ? `background-color:${color}` : undefined,
           `${sheet}:${row}:${column}`);
         column += Number(td.attrs.find(attr => attr.name === "colspan")?.value ?? 1);
       }
@@ -342,4 +342,69 @@ it("preserves inherited solid fills, white and transparent cells, links and hidd
     ["background-color:#12ab34", "background-color:#ffffff", undefined]);
   assert.deepEqual(elements(document, "a").map(a => a.attrs.find(attr => attr.name === "href")?.value),
     Array(3).fill("https://example.com/?a=1&b=2"));
+});
+
+// Same LibreOffice formula-across-sheets source as solid-fills. The control
+// changes only ce12's border to 3pt solid blue.
+it("preserves ODS cell borders across command and async SDK exports", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const outputs: string[] = [];
+  for (const variant of ["solid-fills", "html-blue-border"]) {
+    const source = new Uint8Array(await readFile(new URL(`./fixtures/${variant}.ods`, import.meta.url)));
+    const files = new Map([["/input.ods", source]]);
+    const args = ["--headless", "--convert-to", "html", "/input.ods"];
+    const result = await runSofficeCli(args, files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+    assert.equal(command.exitCode, 0);
+    assert.deepEqual(await fs.readFile("/input.html"), files.get("/input.html"));
+    assert.deepEqual(await fs.readFile("/input.ods"), source);
+    assert.deepEqual(files.get("/input.ods"), source);
+    const html = new TextDecoder().decode(files.get("/input.html"));
+    outputs.push(html);
+    assert.ok(html.length < 20000, "formatted trailing rows remain sparse");
+    const tables = elements(parse(html), "table");
+    const rows = elements(tables[2]!, "tr");
+    for (let row = 1; row <= 3; row++) for (const td of elements(rows[row]!, "td").slice(0, 4)) {
+      const css = td.attrs.find(attr => attr.name === "style")?.value ?? "";
+      const border = variant === "html-blue-border" && row === 1 ? "3pt solid #0000ff" : "0.75pt solid #000000";
+      for (const side of ["top", "bottom", "left", "right"]) assert.ok(css.includes(`border-${side}:${border}`), css);
+    }
+    const first = elements(tables[0]!, "td")[0]!;
+    assert.ok(!first.attrs.find(attr => attr.name === "style")?.value.includes("border-"));
+  }
+  assert.equal(outputs[1]!.split("3pt solid #0000ff").length - 1, 20);
+  assert.equal(outputs[1]!.replaceAll("3pt solid #0000ff", "0.75pt solid #000000"), outputs[0],
+    "only the five selected cells' borders change; values, merges, links and heights stay identical");
+});
+
+it("preserves inherited per-side borders and resets alongside borderless blank cells", async () => {
+  const source = createStoredZipArchive({ "content.xml": encode(`<office:document-content
+    xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+    xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0">
+    <office:automatic-styles>
+      <style:style style:name="parent" style:family="table-cell"><style:table-cell-properties
+        fo:border-top="1.5pt solid #123456" fo:border-bottom="3pt double #ff0000"
+        fo:border-left="0.75pt dashed #00ff00" fo:border-right="0.5pt dotted #0000ff"/></style:style>
+      <style:style style:name="child" style:family="table-cell" style:parent-style-name="parent"/>
+      <style:style style:name="reset" style:family="table-cell" style:parent-style-name="child"><style:table-cell-properties fo:border="none"/></style:style>
+    </office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Borders">
+      <table:table-row><table:table-cell/>${["child", "reset"].map(style => `<table:table-cell table:style-name="${style}" office:value-type="string"><text:p>${style}</text:p></table:table-cell>`).join("")}</table:table-row>
+    </table:table></office:spreadsheet></office:body></office:document-content>`) });
+  const files = new Map([["/input.ods", source]]);
+  const result = await runSofficeCli(["--convert-to", "html", "/input.ods"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const cells = elements(parse(new TextDecoder().decode(files.get("/input.html"))), "td");
+  assert.deepEqual(cells.map(text), ["", "child", "reset"]);
+  const styles = cells.map(td => td.attrs.find(attr => attr.name === "style")?.value);
+  assert.equal(styles[0], undefined);
+  assert.equal(styles[2], undefined);
+  for (const border of ["top:1.5pt solid #123456", "bottom:3pt double #ff0000", "left:0.75pt dashed #00ff00", "right:0.5pt dotted #0000ff"]) {
+    assert.ok(styles[1]?.includes(`border-${border}`), styles[1]);
+  }
 });

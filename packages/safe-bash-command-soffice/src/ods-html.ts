@@ -84,6 +84,24 @@ export const odsHtml: Codec = {
           const background = style.Shade === "1" && style.Back
             ? "#" + style.Back.split(":").map(channel => (Number.parseInt(channel, 16) >>> 8).toString(16).padStart(2, "0")).join("")
             : undefined;
+          const css = background ? [`background-color:${background}`] : [];
+          const borders = odfChildren(odfChildren(cell?.style?.gnumeric).find(child => {
+            tick(); return odfObject(child)?.name === "StyleBorder";
+          }));
+          for (const border of borders) {
+            tick();
+            const side = String(odfObject(border)?.name);
+            if (!["Top", "Bottom", "Left", "Right"].includes(side)) continue;
+            const attributes = odfAttributes(border);
+            // ODS resolves widths and line styles into these canonical border kinds.
+            const line = ["", "0.75pt solid", "1.5pt solid", "0.75pt dashed", "0.75pt dashed",
+              "3pt solid", "3pt double", "0.5pt dotted", "1.5pt dashed", "0.75pt dashed",
+              "1.5pt dashed", "0.75pt dotted", "1.5pt dotted", "0.75pt dashed"][Number(attributes.Style ?? 0)];
+            if (!line) continue;
+            const color = (attributes.Color ?? "0:0:0").split(":")
+              .map(channel => (Number.parseInt(channel, 16) >>> 8).toString(16).padStart(2, "0")).join("");
+            css.push(`border-${side.toLowerCase()}:${line} #${color}`);
+          }
           const font = odfAttributes(odfChildren(cell?.style?.gnumeric).find(child => {
             tick(); return odfObject(child)?.name === "Font";
           }));
@@ -95,7 +113,7 @@ export const odsHtml: Codec = {
             tick(); return row >= link.row && row < link.row + link.rows && column >= link.column && column < link.column + link.columns;
           });
           if (link) content = `<a href="${escapeHtmlText(link.href)}">${content}</a>`;
-          put(`<td${merge ? ` rowspan="${merge.endRow - row + 1}" colspan="${merge.endColumn - column + 1}"` : ""}${background ? ` style="background-color:${escapeHtmlText(background)}"` : ""}>${content}</td>`);
+          put(`<td${merge ? ` rowspan="${merge.endRow - row + 1}" colspan="${merge.endColumn - column + 1}"` : ""}${css.length ? ` style="${escapeHtmlText(css.join(";"))}"` : ""}>${content}</td>`);
           if (merge) column = merge.endColumn;
         }
         put("</tr>\n");

@@ -58,6 +58,7 @@ pub(in crate::commands) fn name(name: &str, excel: bool) -> Option<&str> {
         | "VLOOKUP" | "WEEKDAY" | "WEEKNUM" | "WEEKS" | "WEEKSINYEAR" | "WEIBULL" | "WORKDAY"
         | "WORKDAY.INTL" | "XIRR" | "XNPV" | "YEAR" | "YEARFRAC" | "YEARS" | "YIELD"
         | "YIELDDISC" | "YIELDMAT" | "ZTEST" => name,
+        "GROUPBY" => "_xlfn.GROUPBY",
         "ARRAYTOTEXT" => "_xlfn.ARRAYTOTEXT",
         "PERCENTOF" => "_xlfn.PERCENTOF",
         "VALUETOTEXT" => "_xlfn.VALUETOTEXT",

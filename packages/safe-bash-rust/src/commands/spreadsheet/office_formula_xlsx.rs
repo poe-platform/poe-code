@@ -144,6 +144,8 @@ pub(super) fn sheets_arrays<'a>(
             "_xlfn.LET",
             "_xlfn.TAKE",
             "_xlfn.VSTACK",
+            "_xlfn.HSTACK",
+            "_xlfn.REDUCE",
             "_xlfn.TOCOL",
         ]
         .iter()
@@ -222,6 +224,22 @@ pub(super) const CONSTRAIN: &str = concat!(
     "IF(MIN(_xlpm._ac_r,ROWS(_xlpm._ac_data))*MIN(_xlpm._ac_c,COLUMNS(_xlpm._ac_data))=1,",
     "INDEX(_xlpm._ac_data,1,1),_xlfn.TAKE(_xlpm._ac_data,MIN(_xlpm._ac_r,ROWS(_xlpm._ac_data)),",
     "MIN(_xlpm._ac_c,COLUMNS(_xlpm._ac_data)))))))))))))))(",
+);
+
+// Select each factory's original-arity closure before GROUPBY consumes it.
+// REDUCE can retain callable and array accumulators, unlike MAP/MAKEARRAY.
+// The empty-text seed is distinct from every valid callback. Reject a two-
+// dimensional callback matrix before evaluating its elements, as GROUPBY does.
+// Authored callbacks and the caller's mode remain outside the helper's scope.
+pub(super) const GROUPBY_CALLBACKS: &str = concat!(
+    "_xlfn.LAMBDA(_xlpm._gb_input,_xlpm._gb_mode,",
+    "_xlfn.LET(_xlpm._gb_callbacks,_xlfn.HSTACK(_xlpm._gb_input),",
+    "IF(AND(ROWS(_xlpm._gb_callbacks)>1,COLUMNS(_xlpm._gb_callbacks)>1),#VALUE!,",
+    "_xlfn.REDUCE(\"\",_xlpm._gb_callbacks,_xlfn.LAMBDA(_xlpm._gb_acc,_xlpm._gb_fn,",
+    "IF(ISTEXT(INDEX(_xlpm._gb_acc,1,1)),_xlpm._gb_fn(_xlpm._gb_mode),",
+    "IF(ROWS(_xlpm._gb_callbacks)=1,",
+    "_xlfn.HSTACK(_xlpm._gb_acc,_xlpm._gb_fn(_xlpm._gb_mode)),",
+    "_xlfn.VSTACK(_xlpm._gb_acc,_xlpm._gb_fn(_xlpm._gb_mode)))))))))(",
 );
 
 #[derive(Default)]
@@ -336,4 +354,80 @@ pub(super) fn operator(name: &str, count: usize, array: bool) -> Option<String> 
     }
     formula.push_str(")(");
     Some(formula)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GROUPBY_CALLBACKS;
+    use crate::commands::spreadsheet::Spreadsheet;
+
+    #[test]
+    fn groupby_callback_adapter_keeps_shapes_modes_arity_and_errors() {
+        const LIMIT: usize = 10_000_000;
+        let one = "LAMBDA(mode,LAMBDA(x,IF(mode,SUM(x+1),42)))";
+        let two = "LAMBDA(mode,LAMBDA(x,y,SUM(x)+SUM(y)+mode))";
+        for (callbacks, mode, expression, expected) in [
+            (one.to_owned(), "TRUE", "fn({2;3})", "7"),
+            (one.to_owned(), "FALSE", "fn({2;3})", "42"),
+            (format!("HSTACK({one},{two})"), "TRUE", "COLUMNS(fn)", "2"),
+            (format!("HSTACK({one},{two})"), "TRUE", "ROWS(fn)", "1"),
+            (
+                format!("HSTACK({one},{two})"),
+                "TRUE",
+                "INDEX(fn,1,1)({2;3})",
+                "7",
+            ),
+            (
+                format!("HSTACK({one},{two})"),
+                "TRUE",
+                "INDEX(fn,1,2)({2;3},{10;20})",
+                "36",
+            ),
+            (format!("VSTACK({one},{two})"), "FALSE", "COLUMNS(fn)", "1"),
+            (format!("VSTACK({one},{two})"), "FALSE", "ROWS(fn)", "2"),
+            (
+                format!("VSTACK({one},{two})"),
+                "FALSE",
+                "INDEX(fn,1,1)({2;3})",
+                "42",
+            ),
+            (
+                format!("VSTACK({one},{two})"),
+                "FALSE",
+                "INDEX(fn,2,1)({2;3},{10;20})",
+                "35",
+            ),
+            (
+                format!("HSTACK({one},{one},{two})"),
+                "TRUE",
+                "INDEX(fn,1,3)({2;3},{10;20})",
+                "36",
+            ),
+            (
+                format!("VSTACK({one},{one},{two})"),
+                "TRUE",
+                "INDEX(fn,3,1)({2;3},{10;20})",
+                "36",
+            ),
+            (
+                format!("VSTACK(HSTACK({one},{two}),HSTACK({one},{two}))"),
+                "TRUE",
+                "fn",
+                "#VALUE!",
+            ),
+            ("0".into(), "TRUE", "fn", "#VALUE!"),
+            ("#DIV/0!".into(), "TRUE", "fn", "#DIV/0!"),
+            (
+                format!("HSTACK({one},#N/A)"),
+                "TRUE",
+                "INDEX(fn,1,2)",
+                "#N/A",
+            ),
+        ] {
+            let formula = format!("=LET(fn,{GROUPBY_CALLBACKS}{callbacks},{mode}),{expression})");
+            let mut book = Spreadsheet::new();
+            book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+            assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
+        }
+    }
 }

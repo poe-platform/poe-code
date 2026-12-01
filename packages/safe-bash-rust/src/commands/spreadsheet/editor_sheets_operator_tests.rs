@@ -767,3 +767,18 @@ fn sheets_excel_helpers_do_not_capture_authored_local_function_names() {
         }
     }
 }
+
+#[test]
+fn sheets_groupby_exports_standard_callback_expressions() {
+    for source in [
+        "=ARRAYFORMULA(GROUPBY({1;1;2},{2;3;4},LAMBDA(x,SUM(ADD(x,1))),0,0))",
+        "=ARRAYFORMULA(GROUPBY({1;1;2},{2;3;4},HSTACK(LAMBDA(x,SUM(ADD(x,1))),LAMBDA(x,SUM(ADD(x,2)))),0,0))",
+        "=LET(fn,LAMBDA(x,SUM(ADD(x,1))),ARRAYFORMULA(GROUPBY({1;1;2},{2;3;4},VSTACK(fn,fn),0,0)))",
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, source)], LIMIT).unwrap();
+        // GROUPBY evaluation lives in the editor integration; its public Excel
+        // spelling and callback lowering belong to the shared exporter.
+        standard_excel(&book);
+    }
+}

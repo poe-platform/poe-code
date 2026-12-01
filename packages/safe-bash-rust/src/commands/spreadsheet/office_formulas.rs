@@ -1250,7 +1250,9 @@ where
                                 self.expression(0, depth + 1, true)?
                             },
                         );
-                        callback_span = Some((argument_start, self.source.len()));
+                        if name != "GROUPBY" || args.len() == 3 {
+                            callback_span = Some((argument_start, self.source.len()));
+                        }
                         if name == "FLATTEN"
                             && let Some(edits) = self.flatten_edits.as_mut().map(|state| &mut state.changes)
                         {
@@ -1350,6 +1352,16 @@ where
                     })?;
                     state.changes.push((token_start, token_start - arguments_start, prefix.into()));
                     state.changes.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
+                }
+                if name == "GROUPBY"
+                    && let Some((start, end)) = callback_span
+                    && let Some(mode) = state.mode(self.lambda_depth)
+                {
+                    let prefix = xlsx_formulas::GROUPBY_CALLBACKS;
+                    self.nodes = self.nodes.checked_sub(prefix.len().div_ceil(std::mem::size_of::<Expr>()) + 2)
+                        .or_else(|| { self.limited = true; None })?;
+                    state.changes.push((start, 0, prefix.into()));
+                    state.changes.push((end, 0, format!("{},{mode})", if start == end { "0" } else { "" }).into()));
                 }
                 if matches!(name, "MAP" | "BYROW" | "BYCOL" | "REDUCE" | "SCAN" | "MAKEARRAY")
                     && let Some((start, end)) = callback_span

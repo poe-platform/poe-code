@@ -1013,3 +1013,30 @@ fn nested_label_and_manual_pivot_sorts_preserve_both_axis_hierarchies() {
         }
     }
 }
+
+#[test]
+fn discrete_group_label_sort_compares_labels_instead_of_group_ids() {
+    for (first, second, ascending) in [
+        (Value::Text("Zeta".into()), Value::Text("alpha".into()), ["alpha", "Zeta"]),
+        (Value::Number(10.), Value::Number(2.), ["2", "10"]),
+    ] {
+        let mut book=workbook("sum",true,&[]);
+        let mut pivot=book.options.pivots["SalesSummary"].clone();
+        pivot.columns=vec![16384];
+        pivot.groupings.push(super::PivotFieldGroup {field:16384,base:1,name:Some("Group".into()),parent:None,
+            group_by:"discrete".into(),start:0.,end:0.,interval:1.,auto_start:false,auto_end:false,labels:Vec::new(),
+            items:vec![(first,vec![Value::Text("A".into())]),(second,vec![Value::Text("B".into())])]});
+        scoped_sort(&mut pivot,Vec::new(),0);
+        let field=&mut pivot.layout.as_mut().unwrap().fields[0];
+        field.field=16384;field.value_sort=None;
+        for descending in [false,true] {
+            pivot.layout.as_mut().unwrap().fields[0].sort=if descending {"descending"} else {"ascending"}.into();
+            book.set_pivot("SalesSummary",Some(pivot.clone()),LIMIT).unwrap();
+            let expected=if descending {[ascending[1],ascending[0]]} else {ascending};
+            for reopened in [&book,&Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap(),
+                &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap()] {
+                assert_eq!([reopened.display(1,1,1,LIMIT).unwrap(),reopened.display(1,1,3,LIMIT).unwrap()],expected);
+            }
+        }
+    }
+}

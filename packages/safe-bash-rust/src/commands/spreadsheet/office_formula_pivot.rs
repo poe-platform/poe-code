@@ -30,19 +30,28 @@ mod calculation;
 mod item_values;
 
 type Groups = BTreeMap<Vec<Key>, (Vec<Value>, usize)>;
-type Items = BTreeMap<usize, BTreeMap<Key, (usize, Option<String>)>>;
+#[derive(Default)]
+struct Items {
+    fields: BTreeMap<usize, BTreeMap<Key, (usize, Option<String>)>>,
+    // Group IDs remain stable identities; discrete labels have ordinary typed
+    // sort keys. Calendar and interval groups retain their ordinal order.
+    labels: BTreeMap<usize, Vec<Key>>,
+}
 
 fn compare_items(a: &Key, b: &Key, field: usize, pivot: &PivotTable, items: &Items) -> std::cmp::Ordering {
     let sort = pivot.layout.as_ref().and_then(|l| l.fields.iter().find(|f| f.field == field))
         .map_or("ascending", |f| f.sort.as_str());
+    let labels = items.labels.get(&field);
+    let first = match a { Key::Group(i) => labels.and_then(|keys| keys.get(*i)).unwrap_or(a), _ => a };
+    let second = match b { Key::Group(i) => labels.and_then(|keys| keys.get(*i)).unwrap_or(b), _ => b };
     match sort {
-        "descending" => b.cmp(a),
+        "descending" => second.cmp(first),
         "manual" => {
-            let ranks = items.get(&field);
+            let ranks = items.fields.get(&field);
             let rank = |key| ranks.and_then(|r| r.get(key)).map_or(usize::MAX, |(i, _)| *i);
-            rank(a).cmp(&rank(b)).then_with(|| a.cmp(b))
+            rank(a).cmp(&rank(b)).then_with(|| first.cmp(second))
         }
-        _ => a.cmp(b),
+        _ => first.cmp(second),
     }
 }
 
@@ -443,7 +452,7 @@ impl Calculation<'_> {
         let mut keys = Vec::with_capacity(fields.len());
         for &field in fields {
             let (key,value)=self.pivot_field(groupings,source,row,field,depth)?;
-            let value = if let Some((_, Some(label))) = items.get(&field).and_then(|items| items.get(&key)) {
+            let value = if let Some((_, Some(label))) = items.fields.get(&field).and_then(|items| items.get(&key)) {
                 self.work = self.work.checked_sub(label.len())?;
                 Value::Text(label.clone())
             } else { value };
@@ -570,11 +579,19 @@ impl Calculation<'_> {
                 filters.push((filter.field, keys));
             }
         }
-        let mut items = Items::new();
+        let mut items = Items::default();
+        for (&field, group) in &groupings {
+            if group.group.group_by == "discrete" {
+                self.work = self.work.checked_sub(group.items.len().checked_mul(128)?)?;
+                let labels = group.items.iter().map(|value| selected_key(value, &mut self.work))
+                    .collect::<Option<Vec<_>>>()?;
+                items.labels.insert(field, labels);
+            }
+        }
         if let Some(layout) = &pivot.layout {
             for field in &layout.fields {
                 self.work = self.work.checked_sub(128)?;
-                let values = items.entry(field.field).or_default();
+                let values = items.fields.entry(field.field).or_default();
                 for item in field.items.iter() {
                     let value = super::super::pivot::field_item_value(item, &mut self.work)?;
                     let key = match groupings.get(&field.field) {
@@ -613,7 +630,7 @@ impl Calculation<'_> {
                 let (key, value) = self.pivot_field(
                     &groupings, (source_sheet, left), row, field, depth,
                 )?;
-                let values = items.entry(field).or_default();
+                let values = items.fields.entry(field).or_default();
                 let index = values.len();
                 if let std::collections::btree_map::Entry::Vacant(entry) = values.entry(key) {
                     let label = match value {

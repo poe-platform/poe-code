@@ -1,4 +1,4 @@
-import { chartColor } from "./calc-chart-color.js";
+import { chartColor, chartStyleColors } from "./calc-chart-color.js";
 import { calcRegression } from "./calc-regression.js";
 import { createFormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
@@ -186,7 +186,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     }
     const categories = await values(odf ? attributes(descendants(xml, "categories")[0])["cell-range-address"] : text(descendants(child(series, "cat"), "f")[0]), odf, includeHidden, true, categorySource);
     const labels = cartesian ? data.map(item => item.label) : categories;
-    const palette = odf ? ["004586", "ff420e", "ffd320", "579d1c", "7e0021", "83caff"] : ["4472c4", "ed7d31", "a5a5a5", "ffc000", "5b9bd5", "70ad47"];
+    const palette = odf ? ["004586", "ff420e", "ffd320", "579d1c", "7e0021", "83caff"] : chartStyleColors(Number(attributes(child(xml, "style")).val), cartesian ? data.length : numbers.length, book, tick) ?? ["4472c4", "ed7d31", "a5a5a5", "ffc000", "5b9bd5", "70ad47"];
     const points = children(series).filter(value => odfObject(value)?.name === (odf ? "data-point" : "dPt"));
     const colors = (cartesian ? data : numbers).map((_, index) => {
       const point = cartesian ? data[index]!.series : odf ? points[index] : points.find(point => Number(attributes(child(point, "idx")).val) === index);

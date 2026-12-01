@@ -38,3 +38,29 @@ export function chartColor(fill: ImportedValue | undefined, book: Workbook, tick
   }
   return channels.map(c => Math.round(clamp(c) * 255).toString(16).padStart(2, "0")).join("");
 }
+
+/** Built-in OOXML series palettes: six accents, monochrome, or one fading accent. */
+export function chartStyleColors(style: number, count: number, book: Workbook, tick: () => void): string[] | undefined {
+  const theme = book.unsupportedRecords?.find(record => record.kind === "theme")?.data;
+  if (!theme || !Number.isInteger(style) || style < 1 || style > 48) return undefined;
+  const colors = themeColors(metadataNode(theme)), variant = (style - 1) % 8;
+  const size = variant < 2 ? 6 : 1;
+  // LibreOffice's built-in chart formatter distributes cycles between -70% and +70%.
+  // Its chart tint/shade uses gamma 2.3 with integer scRGB channels (0..100000).
+  const tint = (hex: string, amount: number): string => amount === 0 ? hex.toLowerCase() : [0, 2, 4].map(offset => {
+    const channel = Number.parseInt(hex.slice(offset, offset + 2), 16);
+    const linear = Math.round((Math.trunc(channel * 100000 / 255) / 100000) ** 2.3 * 100000);
+    const changed = Math.trunc(amount < 0 ? linear * (1 + amount) : 100000 - (100000 - linear) * (1 - amount));
+    return Math.trunc(Math.round((changed / 100000) ** (1 / 2.3) * 100000) * 255 / 100000).toString(16).padStart(2, "0");
+  }).join("");
+  return Array.from({ length: count }, (_, index) => {
+    tick();
+    let color = colors[variant === 0 ? 1 : variant === 1 ? 4 + index % 6 : variant + 2]!;
+    if (variant === 0) {
+      const amounts = style < 41 ? [0.115, 0.45, 0.22, 0.075, 0.3, 0.7] : [0.95, 0.45, 0.22, 0.85, 0.3, 0.7];
+      color = tint(color, amounts[index % 6]!);
+    }
+    const amount = (Math.floor(index / size) + 1) / (Math.ceil(count / size) + 1) * 1.4 - 0.7;
+    return tint(color, Math.trunc(amount * 100000 + 0.5) / 100000);
+  });
+}

@@ -192,6 +192,7 @@ pub(super) fn write<S: AsRef<str>>(
     workbook: &super::Workbook,
     colors: &std::collections::BTreeMap<&super::ColorFilter, usize>,
     id: usize,
+    names: Option<&super::super::formulas::XlsxNames<'_>>,
     limit: usize,
 ) -> Option<String> {
     let sheet = sheets.get(table.sheet)?;
@@ -298,7 +299,7 @@ pub(super) fn write<S: AsRef<str>>(
             } else {
                 formula.into_owned()
             };
-            let formula = super::super::formulas::xlsx_variables(false, &formula, &mut remaining)?;
+            let formula = super::super::formulas::xlsx_variables(false, &formula, names.map(|n| (n, Some(table.sheet))), &mut remaining)?;
             let array = if column.array { r#" array="1""# } else { "" };
             write!(
                 output,

@@ -30,6 +30,7 @@ mod width;
 pub(super) use let_bindings::{lexical_tokens, xlsx_variables};
 #[path = "office_formula_xlsx.rs"]
 mod xlsx_formulas;
+pub(super) use xlsx_formulas::Names as XlsxNames;
 #[path = "office_formula_google.rs"]
 pub(super) mod google;
 #[path = "office_formula_array_shape.rs"]
@@ -486,7 +487,7 @@ struct Parser<'a, S> {
     lambda_depth: usize,
     pivot_fields: Option<&'a pivot_fields::Bindings<'a>>,
     local_tokens: Option<Vec<(usize, usize, bool)>>,
-    flatten_edits: Option<xlsx_formulas::Edits>,
+    flatten_edits: Option<xlsx_formulas::Edits<'a>>,
     name_tokens: Option<Vec<(usize, usize, Option<usize>)>>,
     export_names: Option<Vec<usize>>,
     position: (usize, i64, i64),

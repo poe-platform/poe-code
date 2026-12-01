@@ -480,6 +480,10 @@ pub(in crate::commands) fn write_cells(
     // Borrow authored cells. Only derived output needs a temporary export cell;
     // the workbook and its strings/styles are otherwise never cloned.
     let mut work = limit;
+    let sheet_names: Vec<_> = sheets.iter().map(|s| s.name.clone()).collect();
+    let formula_names = if spills.is_some() {
+        Some(super::formulas::XlsxNames::new(workbook, &sheet_names, &mut work)?)
+    } else { None };
     threaded_comments::validate(sheets, workbook, &mut work).ok()?;
     let mut filter_colors = BTreeMap::new();
     for filter in sheets
@@ -612,7 +616,7 @@ pub(in crate::commands) fn write_cells(
         let n = index + 1;
         add(
             format!("xl/tables/table{n}.xml"),
-            tables::write(table, sheets, workbook, &filter_colors, n, limit)?.into_bytes(),
+            tables::write(table, sheets, workbook, &filter_colors, n, formula_names.as_ref(), limit)?.into_bytes(),
         )?;
         if let Some(query) = &table.query {
             work = work.checked_sub(query.xml.len())?;
@@ -657,7 +661,6 @@ pub(in crate::commands) fn write_cells(
     let mut rels = vec![];
     let mut nodes = String::new();
     let mut names = String::new();
-    let sheet_names: Vec<_> = sheets.iter().map(|s| s.name.clone()).collect();
     for name in &workbook.names {
         write!(
             names,
@@ -704,12 +707,15 @@ pub(in crate::commands) fn write_cells(
                 &mut work,
             )?)
         } else if spills.is_some() && name.openformula.is_none() {
+            let bound = super::formulas::xlsx_bound_name(
+                name, &sheet_names, &workbook.names, &workbook.tables, &mut work,
+            )?;
             super::formula_arguments::rewrite(
-                expression.strip_prefix('=').unwrap_or(expression),
+                &bound,
                 super::formula_arguments::Syntax::Editor,
                 &[],
                 &mut work,
-            )?
+            )?.into_owned().into()
         } else {
             std::borrow::Cow::Borrowed(expression)
         };
@@ -725,7 +731,7 @@ pub(in crate::commands) fn write_cells(
             expression.into_owned()
         };
         let expression = if spills.is_some() {
-            super::formulas::xlsx_variables(true, &expression, &mut work)?
+            super::formulas::xlsx_variables(true, &expression, formula_names.as_ref().map(|n| (n, name.sheet)), &mut work)?
         } else {
             std::borrow::Cow::Borrowed(expression.as_ref())
         };
@@ -982,7 +988,7 @@ pub(in crate::commands) fn write_cells(
                                 std::borrow::Cow::Borrowed(f.as_str())
                             };
                             let formula = if spills.is_some() {
-                                super::formulas::xlsx_variables(false, &formula, &mut work)?
+                                super::formulas::xlsx_variables(false, &formula, formula_names.as_ref().map(|n| (n, Some(idx))), &mut work)?
                             } else {
                                 std::borrow::Cow::Borrowed(formula.as_ref())
                             };
@@ -1330,6 +1336,7 @@ pub(in crate::commands) fn write_cells(
                 workbook,
                 &formula_sheets,
                 &mut extensions,
+                formula_names.as_ref(),
                 &mut work,
             )?);
         }
@@ -1367,7 +1374,7 @@ pub(in crate::commands) fn write_cells(
             include_str!("xlsx/worksheet.xml"),
             hyperlinks = hyperlinks,
             scenarios = super::scenarios::write(sh.scenarios.as_ref(), &mut work)?,
-            validations = super::validation::write(&sh.validations, &mut work)?,
+            validations = super::validation::write(&sh.validations, formula_names.as_ref().map(|n| (n, Some(idx))), &mut work)?,
             conditional = conditional,
             extensions = if extensions.is_empty() {
                 String::new()

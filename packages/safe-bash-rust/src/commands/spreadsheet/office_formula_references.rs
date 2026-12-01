@@ -298,11 +298,10 @@ where
         // named callable whose declaration is outside this formula.
         let explicit_callback = sheet.is_none()
             && name.get(..7).is_some_and(|prefix| prefix.eq_ignore_ascii_case("_xleta."));
-        if let Some(state) = &mut self.flatten_edits {
-            state.preserve |= !explicit_callback && (state.array || state.context.is_some());
-        }
         let scope = match sheet {
-            None => self.scope.or_else(|| self.xlsx.then_some(self.position.0)),
+            None => self.scope.or_else(|| (self.xlsx
+                && !self.flatten_edits.as_ref().is_some_and(|state| state.named_expression))
+                .then_some(self.position.0)),
             Some("[0]") => None,
             Some(name) => match self.sheet(name) {
                 Some(index) => Some(index),
@@ -324,6 +323,9 @@ where
             });
         if index.is_none() && sheet.is_none() && (self.editor || self.local_tokens.is_some()) {
             if let Some(function) = super::super::function_names::eta(&name.to_ascii_uppercase()) {
+                if let Some(state) = &mut self.flatten_edits {
+                    state.preserve |= !explicit_callback && (state.array || state.context.is_some());
+                }
                 if explicit_callback
                     && let Some(state) = &mut self.flatten_edits
                     && let Some(context) = &state.context
@@ -344,7 +346,8 @@ where
             }
         }
         if let Some(state) = &mut self.flatten_edits {
-            state.preserve |= state.array || state.context.is_some();
+            state.preserve |= !index.is_some_and(|i| state.independent_names.get(i) == Some(&true))
+                && (state.array || state.context.is_some());
         }
         // Function-call probing also passes through here. Unknown call names
         // belong to function_expression; only bare identifiers are name tokens.

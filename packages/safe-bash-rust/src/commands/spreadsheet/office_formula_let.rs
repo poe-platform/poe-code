@@ -192,9 +192,10 @@ impl Calculation<'_> {
 pub(in crate::commands::spreadsheet) fn xlsx_variables<'a>(
     named_expression: bool,
     source: &'a str,
+    names: Option<(&super::XlsxNames<'_>, Option<usize>)>,
     work: &mut usize,
 ) -> Option<std::borrow::Cow<'a, str>> {
-    let flattened = super::xlsx_formulas::sheets_arrays(source, work, named_expression)?;
+    let flattened = super::xlsx_formulas::sheets_arrays(source, work, named_expression, names)?;
     let translated = matches!(&flattened, std::borrow::Cow::Owned(_));
     let source = flattened.as_ref();
     let (locals, intersections) = lexical_tokens(source, work)?;

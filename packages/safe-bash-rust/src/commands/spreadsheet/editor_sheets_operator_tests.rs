@@ -276,7 +276,11 @@ fn standard_excel(book: &Spreadsheet) -> Spreadsheet {
     let mut archive = crate::commands::structured::read_office_archive(&bytes);
     let sheet = std::str::from_utf8(&archive["xl/worksheets/sheet1.xml"]).unwrap();
     let parsed = crate::commands::structured::xml::parse(sheet, None, None).unwrap();
-    for node in super::xml_elements(&parsed.nodes, "f") {
+    let workbook = crate::commands::structured::xml::parse(
+        std::str::from_utf8(&archive["xl/workbook.xml"]).unwrap(), None, None,
+    ).unwrap();
+    for node in super::xml_elements(&parsed.nodes, "f").into_iter()
+        .chain(super::xml_elements(&workbook.nodes, "definedName")) {
         let formula = super::xml_text(node);
         for name in [
             "ADD",
@@ -402,7 +406,7 @@ fn sheets_operator_export_retains_literals_shadowing_and_dynamic_lambda_calls() 
     ] {
         // Lexical parameter prefixes may be added by xlsx_variables; check the
         // Sheets translation itself for byte-preserving fallback.
-        let result = xlsx_variables(false, source, &mut { LIMIT }).unwrap();
+        let result = xlsx_variables(false, source, None, &mut { LIMIT }).unwrap();
         assert!(!result.contains("_op_a"), "{result}");
         let normalized = result.replace("_xlpm.", "");
         assert_eq!(normalized, source, "{source}");
@@ -414,10 +418,10 @@ fn sheets_operator_export_retains_literals_shadowing_and_dynamic_lambda_calls() 
         "ARRAYFORMULA(Shift({1;2}))",
         "LET(fn,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(fn({1;2})))",
     ] {
-        let result = xlsx_variables(true, source, &mut { LIMIT }).unwrap();
+        let result = xlsx_variables(true, source, None, &mut { LIMIT }).unwrap();
         assert_eq!(result.replace("_xlpm.", ""), source, "{source}");
     }
-    assert!(xlsx_variables(false, "ADD(1,2)", &mut 1).is_none());
+    assert!(xlsx_variables(false, "ADD(1,2)", None, &mut 1).is_none());
     let formula = format!("=SUM({})", vec!["ADD(1,2)"; 40].join(","));
     let mut book = Spreadsheet::new();
     book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
@@ -634,13 +638,17 @@ fn sheets_operator_export_translates_explicit_array_context_in_named_expressions
 #[test]
 fn sheets_operator_excel_translation_reaches_tables_conditions_and_validation() {
     let mut book = Spreadsheet::new();
+    book.options.names.push(super::NamedExpression {
+        name: "Extra".into(), expression: "=2".into(), sheet: None,
+        openformula: None, position: (0, 0, 0), compiled: None,
+    });
     book.edit(
         &[(0, 0, 0, "Units"), (0, 0, 1, "Total"), (0, 1, 0, "2")],
         LIMIT,
     )
     .unwrap();
     book.add_table(0, "Orders", [0, 0, 1, 1], LIMIT).unwrap();
-    book.set_calculated_column(0, 1, "ADD([@Units],2)", false, LIMIT)
+    book.set_calculated_column(0, 1, "ARRAYFORMULA(ADD([@Units],Extra))", false, LIMIT)
         .unwrap();
     book.set_conditional_formats(
         vec![super::ConditionalFormat {
@@ -648,7 +656,7 @@ fn sheets_operator_excel_translation_reaches_tables_conditions_and_validation() 
             ranges: vec![[1, 0, 1, 1]],
             priority: 1,
             stop_if_true: false,
-            rule: super::ConditionalRule::Formula("ISBETWEEN(A2,2,4)".into()),
+            rule: super::ConditionalRule::Formula("ARRAYFORMULA(ISBETWEEN(A2,Extra,4))".into()),
             style: Default::default(),
             format: None,
         }],
@@ -671,8 +679,8 @@ fn sheets_operator_excel_translation_reaches_tables_conditions_and_validation() 
             error: None,
             prompt_title: None,
             prompt: None,
-            formula: Some("MINUS(3,1)".into()),
-            formula2: Some("ADD(8,2)".into()),
+            formula: Some("ARRAYFORMULA(MINUS(3,Extra-1))".into()),
+            formula2: Some("ARRAYFORMULA(ADD(8,Extra))".into()),
         });
     let bytes = book.export_xlsx(LIMIT).unwrap();
     let archive = crate::commands::structured::read_office_archive(&bytes);
@@ -852,8 +860,117 @@ fn sheets_callback_export_distinguishes_workbook_names_from_excel_tokens() {
 #[test]
 fn sheets_builtin_callback_export_does_not_repair_unknown_function_calls() {
     let source = "=LET(f,LAMBDA(x,ADD(x,1)+_xleta.SUM(x)),ARRAYFORMULA(f(1)))";
-    let exported = super::formulas::xlsx_variables(false, source, &mut { LIMIT }).unwrap();
+    let exported = super::formulas::xlsx_variables(false, source, None, &mut { LIMIT }).unwrap();
     assert!(exported.contains("ARRAYFORMULA("), "{exported}");
     assert!(exported.contains("ADD(_xlpm.x,1)"), "{exported}");
     assert!(exported.contains("_xleta.SUM(_xlpm.x)"), "{exported}");
+}
+
+#[test]
+fn sheets_operator_export_resolves_named_ranges_constants_and_aliases() {
+    let mut book = Spreadsheet::new();
+    for (name, expression, sheet) in [
+        ("Source", "=Sheet1!$A$1:$A$3", None),
+        ("Amount", "=2", None),
+        ("Alias", "=Source", None),
+    ] {
+        book.options.names.push(super::NamedExpression {
+            name: name.into(), expression: expression.into(), sheet,
+            openformula: None, position: (0, 0, 0), compiled: None,
+        });
+    }
+    book.edit(&[
+        (0,0,0,"1"), (0,1,0,"2"), (0,2,0,"3"),
+        (0,0,2,"=ARRAYFORMULA(ADD(Alias,Amount))"),
+        (0,0,4,"=LET(shift,LAMBDA(x,ADD(x,Amount)),ARRAYFORMULA(shift(Source)))"),
+    ], LIMIT).unwrap();
+    for cycle in 0..3 {
+        for column in [2,4] {
+            for (row, expected) in ["3","4","5"].iter().enumerate() {
+                assert_eq!(book.display(0,row,column,LIMIT).unwrap(), *expected, "cycle {cycle}");
+            }
+        }
+        book = standard_excel(&book);
+    }
+}
+
+#[test]
+fn sheets_named_range_export_keeps_global_and_local_scopes() {
+    let mut book = Spreadsheet::new();
+    book.add_sheet("Other sheet").unwrap();
+    for (name, expression, sheet) in [
+        ("Amount", "=2", None),
+        ("Amount", "=10", Some(0)),
+        ("Amount", "=20", Some(1)),
+        ("GlobalAlias", "=Amount", None),
+        ("NamedResult", "=ARRAYFORMULA(ADD(GlobalAlias,{1;2}))", None),
+    ] {
+        book.options.names.push(super::NamedExpression {
+            name: name.into(), expression: expression.into(), sheet,
+            openformula: None, position: (sheet.unwrap_or(0), 0, 0), compiled: None,
+        });
+    }
+    book.edit(&[
+        (0,0,0,"=ARRAYFORMULA(ADD(Amount,{1;2}))"),
+        (0,0,2,"=ARRAYFORMULA(ADD('Other sheet'!Amount,{1;2}))"),
+        (0,0,4,"=NamedResult"),
+        (0,0,6,"=ARRAYFORMULA(ADD([0]!Amount,{1;2}))"),
+    ], LIMIT).unwrap();
+    for cycle in 0..3 {
+        for (column, values) in [(0,["11","12"]),(2,["21","22"]),(4,["3","4"]),(6,["3","4"])] {
+            for (row, expected) in values.iter().enumerate() {
+                assert_eq!(book.display(0,row,column,LIMIT).unwrap(), *expected,
+                    "cycle {cycle}, {row},{column}");
+            }
+        }
+        book = standard_excel(&book);
+    }
+}
+
+#[test]
+fn sheets_export_preserves_callable_and_cyclic_name_dependencies() {
+    let mut book = Spreadsheet::new();
+    for (name, expression) in [
+        ("Shift", "=LAMBDA(x,ADD(x,1))"),
+        ("Alias", "=Shift"),
+        ("One", "=Two"), ("Two", "=One"),
+    ] {
+        book.options.names.push(super::NamedExpression {
+            name: name.into(), expression: expression.into(), sheet: None,
+            openformula: None, position: (0, 0, 0), compiled: None,
+        });
+    }
+    let sheets = vec!["Sheet1".to_owned()];
+    let mut work = LIMIT;
+    let names = super::formulas::XlsxNames::new(&book.options, &sheets, &mut work).unwrap();
+    for source in ["ARRAYFORMULA(Alias({1;2}))", "ARRAYFORMULA(ADD(One,1))"] {
+        let exported = super::formulas::xlsx_variables(false, source,
+            Some((&names, Some(0))), &mut work).unwrap();
+        assert_eq!(exported, source);
+    }
+    assert!(super::formulas::XlsxNames::new(&book.options, &sheets, &mut 1).is_none());
+}
+
+#[test]
+fn sheets_named_expression_analysis_does_not_capture_worksheet_callables() {
+    let mut book = Spreadsheet::new();
+    for (expression, sheet) in [("=2", None), ("=LAMBDA(x,ADD(x,1))", Some(0))] {
+        book.options.names.push(super::NamedExpression {
+            name: "Amount".into(), expression: expression.into(), sheet,
+            openformula: None, position: (0, 0, 0), compiled: None,
+        });
+    }
+    let sheets = vec!["Sheet1".to_owned()];
+    let mut work = LIMIT;
+    let names = super::formulas::XlsxNames::new(&book.options, &sheets, &mut work).unwrap();
+    let formula = "ARRAYFORMULA(ADD(Amount,1))";
+    let global = super::formulas::xlsx_variables(true, formula,
+        Some((&names, None)), &mut work).unwrap();
+    assert!(!global.contains("ARRAYFORMULA("), "{global}");
+    let local = super::formulas::xlsx_variables(true, formula,
+        Some((&names, Some(0))), &mut work).unwrap();
+    assert_eq!(local, formula);
+    let unknown = "LET(fn,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(BYROW({1,2},SUM)))";
+    let exported = super::formulas::xlsx_variables(false, unknown, None, &mut work).unwrap();
+    assert!(exported.contains("ARRAYFORMULA("), "{exported}");
 }

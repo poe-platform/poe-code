@@ -152,7 +152,7 @@ pub(super) fn read(nodes: &[xml::Node], work: &mut usize) -> Result<Vec<DataVali
     Ok(rules)
 }
 
-pub(super) fn write(rules: &[DataValidation], work: &mut usize) -> Option<String> {
+pub(super) fn write(rules: &[DataValidation], names: Option<(&super::formulas::XlsxNames<'_>, Option<usize>)>, work: &mut usize) -> Option<String> {
     if rules.is_empty() {
         return Some(String::new());
     }
@@ -203,7 +203,7 @@ pub(super) fn write(rules: &[DataValidation], work: &mut usize) -> Option<String
         xml.push('>');
         for (name, value) in [("formula1", &rule.formula), ("formula2", &rule.formula2)] {
             if let Some(value) = value {
-                let value = super::formulas::xlsx_variables(false, value, work)?;
+                let value = super::formulas::xlsx_variables(false, value, names, work)?;
                 write!(xml, "<{name}>{}</{name}>", model::escaped(&value)).ok()?;
             }
         }

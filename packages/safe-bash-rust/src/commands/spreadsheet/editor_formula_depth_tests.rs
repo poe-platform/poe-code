@@ -40,7 +40,7 @@ fn formula_rewriters_and_pivot_ast_enforce_nesting_limits_on_the_normal_stack() 
     for &(prefix, suffix) in NESTING {
         let valid = format!("{}1{}", prefix.repeat(90), suffix.repeat(90));
         assert!(
-            formulas::xlsx_variables(false, &format!("@{valid}"), &mut { LIMIT }).is_some(),
+            formulas::xlsx_variables(false, &format!("@{valid}"), None, &mut { LIMIT }).is_some(),
             "{prefix}"
         );
         assert!(
@@ -49,7 +49,7 @@ fn formula_rewriters_and_pivot_ast_enforce_nesting_limits_on_the_normal_stack() 
         );
         let excessive = format!("{}1{}", prefix.repeat(100), suffix.repeat(100));
         assert!(
-            formulas::xlsx_variables(false, &format!("@{excessive}"), &mut { LIMIT }).is_none(),
+            formulas::xlsx_variables(false, &format!("@{excessive}"), None, &mut { LIMIT }).is_none(),
             "{prefix}"
         );
         assert!(

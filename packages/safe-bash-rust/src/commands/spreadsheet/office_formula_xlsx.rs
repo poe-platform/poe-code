@@ -1,5 +1,61 @@
-use super::{Expr, Parser};
+use super::{Expr, Parser, Workbook};
 use std::borrow::Cow;
+
+// Share declaration analysis across all formula-bearing parts of an export.
+// Names that can return a callable or inherit ARRAYFORMULA still require a
+// workbook-wide calling convention. Plain values, references and their aliases
+// keep their authored tokens and scopes, including relative references.
+pub(in crate::commands::spreadsheet) struct Names<'a> {
+    book: &'a Workbook,
+    sheets: &'a [String],
+    independent: Vec<bool>,
+}
+
+impl<'a> Names<'a> {
+    pub(in crate::commands::spreadsheet) fn new(
+        book: &'a Workbook,
+        sheets: &'a [String],
+        work: &mut usize,
+    ) -> Option<Self> {
+        *work = work.checked_sub(book.names.len().checked_mul(64)?)?;
+        let mut dependencies = Vec::with_capacity(book.names.len());
+        for (index, name) in book.names.iter().enumerate() {
+            let source = name.compiled.as_ref().map(|c| c.expression.as_str())
+                .or(name.openformula.as_deref()).unwrap_or(&name.expression);
+            *work = work.checked_sub(source.len().checked_mul(book.names.len().checked_add(2)?)?)?;
+            let expression = super::parse(source, sheets, book, name.position, name.sheet,
+                false, Some(index), *work, true).ok()?;
+            let mut pending: Vec<_> = expression.as_ref().into_iter().collect();
+            let mut names = expression.as_ref().map(|_| Vec::new());
+            while let Some(expr) = pending.pop() {
+                *work = work.checked_sub(std::mem::size_of::<Expr>() + 32)?;
+                match expr {
+                    Expr::Value(_) | Expr::Ref(_) | Expr::Range(..) | Expr::External(..) => {}
+                    Expr::Name(index) => names.as_mut()?.push(*index),
+                    Expr::Group(child) | Expr::Unary(_, child) => pending.push(child),
+                    Expr::Binary(_, a, b) => pending.extend([a.as_ref(), b.as_ref()]),
+                    _ => { names = None; break; }
+                }
+            }
+            dependencies.push(names);
+        }
+        let mut independent = vec![false; book.names.len()];
+        loop {
+            let mut changed = false;
+            for (index, dependencies) in dependencies.iter().enumerate() {
+                *work = work.checked_sub(1 + dependencies.as_ref().map_or(0, Vec::len))?;
+                if !independent[index] && dependencies.as_ref().is_some_and(|names|
+                    names.iter().all(|&i| independent.get(i) == Some(&true)))
+                {
+                    independent[index] = true;
+                    changed = true;
+                }
+            }
+            if !changed { break; }
+        }
+        Some(Self { book, sheets, independent })
+    }
+}
 
 // Lower Sheets-only array and operator functions through the shared parser.
 // Keep source spans so literals, scoped names and unrelated formulas stay intact.
@@ -7,6 +63,7 @@ pub(super) fn sheets_arrays<'a>(
     source: &'a str,
     work: &mut usize,
     named_expression: bool,
+    names: Option<(&Names<'_>, Option<usize>)>,
 ) -> Option<Cow<'a, str>> {
     if ![
         "FLATTEN",
@@ -51,9 +108,9 @@ pub(super) fn sheets_arrays<'a>(
             editor: false,
             arrays: 0,
             uninterned_arrays: false,
-            sheets: std::iter::empty(),
-            names: &[],
-            tables: &[],
+            sheets: names.map_or(&[][..], |(n, _)| n.sheets).iter().map(String::as_str),
+            names: names.map_or(&[], |(n, _)| &n.book.names),
+            tables: names.map_or(&[], |(n, _)| &n.book.tables),
             bindings: None,
             operators: Vec::new(),
             name_stack: Vec::new(),
@@ -63,13 +120,14 @@ pub(super) fn sheets_arrays<'a>(
             local_tokens: Some(Vec::new()),
             flatten_edits: Some(Edits {
                 named_expression,
+                independent_names: names.map_or(&[], |(n, _)| &n.independent),
                 context: context.clone(),
                 ..Edits::default()
             }),
             name_tokens: None,
             export_names: None,
-            position: (0, 0, 0),
-            scope: None,
+            position: (names.and_then(|(_, scope)| scope).unwrap_or(0), 0, 0),
+            scope: names.and_then(|(_, scope)| scope),
             odf: false,
             xlsx: true,
             csv: false,
@@ -243,7 +301,8 @@ pub(super) const GROUPBY_CALLBACKS: &str = concat!(
 );
 
 #[derive(Default)]
-pub(super) struct Edits {
+pub(super) struct Edits<'a> {
+    pub(super) independent_names: &'a [bool],
     pub(super) changes: Vec<(usize, usize, Cow<'static, str>)>,
     pub(super) array: bool,
     pub(super) preserve: bool,
@@ -252,7 +311,7 @@ pub(super) struct Edits {
     pub(super) needs_context: bool,
 }
 
-impl Edits {
+impl Edits<'_> {
     pub(super) fn mode(&self, lambda_depth: usize) -> Option<String> {
         let context = self.context.as_deref()?;
         Some(if self.array {

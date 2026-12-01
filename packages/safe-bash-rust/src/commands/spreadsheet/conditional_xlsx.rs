@@ -57,6 +57,7 @@ fn formula(
     workbook: &model::Workbook,
     sheets: &[(String, String)],
     sheet: usize,
+    names: Option<&super::formulas::XlsxNames<'_>>,
     work: &mut usize,
 ) -> Option<String> {
     let source = source.trim().strip_prefix('=').unwrap_or(source.trim());
@@ -70,7 +71,7 @@ fn formula(
         work,
     )?
     .text;
-    let source = super::formulas::xlsx_variables(false, &source, work)?;
+    let source = super::formulas::xlsx_variables(false, &source, names.map(|n| (n, Some(sheet))), work)?;
     Some(source.into_owned())
 }
 
@@ -80,6 +81,7 @@ fn threshold_xml(
     workbook: &model::Workbook,
     sheets: &[(String, String)],
     extended: bool,
+    names: Option<&super::formulas::XlsxNames<'_>>,
     work: &mut usize,
 ) -> Option<String> {
     let (kind, value) = match value {
@@ -90,7 +92,7 @@ fn threshold_xml(
         ConditionalValue::Percentile(n) => ("percentile", Some(n.to_string())),
         ConditionalValue::Formula(source) => (
             "formula",
-            Some(formula(source, workbook, sheets, rule.sheet, work)?),
+            Some(formula(source, workbook, sheets, rule.sheet, names, work)?),
         ),
     };
     *work = work.checked_sub(128 + value.as_ref().map_or(0, |s| s.len().saturating_mul(6)))?;
@@ -122,6 +124,7 @@ fn icon_details(
     workbook: &model::Workbook,
     sheets: &[(String, String)],
     extended: bool,
+    names: Option<&super::formulas::XlsxNames<'_>>,
     work: &mut usize,
 ) -> Option<String> {
     let prefix = if extended { "x14:" } else { "" };
@@ -137,7 +140,7 @@ fn icon_details(
         }
     );
     for threshold in &set.thresholds {
-        let value = threshold_xml(&threshold.value, rule, workbook, sheets, extended, work)?;
+        let value = threshold_xml(&threshold.value, rule, workbook, sheets, extended, names, work)?;
         out.push_str(&value.replacen(
             "cfvo ",
             &format!("cfvo gte=\"{}\" ", usize::from(threshold.greater_equal)),
@@ -206,6 +209,7 @@ pub(super) fn write(
     workbook: &model::Workbook,
     sheets: &[(String, String)],
     extensions: &mut String,
+    names: Option<&super::formulas::XlsxNames<'_>>,
     work: &mut usize,
 ) -> Option<String> {
     *work = work.checked_sub(rule.ranges.len().checked_mul(128)?.checked_add(512)?)?;
@@ -218,7 +222,7 @@ pub(super) fn write(
                 usize::from(rule.stop_if_true),
                 id + 1
             );
-            ext.push_str(&icon_details(set, rule, workbook, sheets, true, work)?);
+            ext.push_str(&icon_details(set, rule, workbook, sheets, true, names, work)?);
             ext.push_str("</x14:cfRule><xm:sqref>");
             for (i, &[top, left, bottom, right]) in rule.ranges.iter().enumerate() {
                 if i > 0 {
@@ -281,7 +285,7 @@ pub(super) fn write(
             format!("type=\"timePeriod\" timePeriod=\"{}\"", escaped(period))
         }
         ConditionalRule::IconSet(set) => {
-            details = icon_details(set, rule, workbook, sheets, false, work)?;
+            details = icon_details(set, rule, workbook, sheets, false, names, work)?;
             "type=\"iconSet\"".into()
         }
         ConditionalRule::ColorScale { thresholds } => {
@@ -293,6 +297,7 @@ pub(super) fn write(
                     workbook,
                     sheets,
                     false,
+                    names,
                     work,
                 )?);
             }
@@ -329,6 +334,7 @@ pub(super) fn write(
                     workbook,
                     sheets,
                     false,
+                    names,
                     work,
                 )?);
             }
@@ -347,7 +353,7 @@ pub(super) fn write(
             );
             for (value, auto) in [(&bar.min, "autoMin"), (&bar.max, "autoMax")] {
                 if let Some(value) = value {
-                    ext.push_str(&threshold_xml(value, rule, workbook, sheets, true, work)?);
+                    ext.push_str(&threshold_xml(value, rule, workbook, sheets, true, names, work)?);
                 } else {
                     write!(ext, r#"<x14:cfvo type="{auto}"/>"#).ok()?;
                 }
@@ -541,7 +547,7 @@ pub(super) fn write(
     );
     out.push_str(&details);
     for source in formulas {
-        let source = formula(&source, workbook, sheets, rule.sheet, work)?;
+        let source = formula(&source, workbook, sheets, rule.sheet, names, work)?;
         *work = work.checked_sub(source.len().checked_mul(6)?)?;
         write!(out, "<formula>{}</formula>", escaped(&source)).ok()?;
     }

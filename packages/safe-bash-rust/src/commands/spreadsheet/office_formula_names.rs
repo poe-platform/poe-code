@@ -89,27 +89,28 @@ pub(in crate::commands::spreadsheet) fn xlsx_bound_name(
     tables: &[Table],
     work: &mut usize,
 ) -> Option<String> {
-    let compiled = name.compiled.as_ref()?;
+    let compiled = name.compiled.as_ref();
+    let expression = compiled.map(|c| c.expression.as_str())
+        .or(name.openformula.as_deref()).unwrap_or(&name.expression);
     let (tokens, valid) = name_references(
-        &compiled.expression,
+        expression,
         sheets,
         names,
         tables,
         name.position,
         name.sheet,
-        Some(&compiled.bindings),
+        compiled.map(|c| &c.bindings),
         work,
     )
     .ok()?;
     if !valid {
         return None;
     }
-    let mut source = compiled.expression.clone();
+    let mut source = expression.to_owned();
     for (start, length, resolved) in tokens.into_iter().rev() {
         if source.get(..start)?.trim_end().ends_with('!')
-            || !compiled
-                .bindings
-                .contains_key(source.get(start..start + length)?)
+            || compiled.is_some_and(|c| !c.bindings.contains_key(&source[start..start + length]))
+            || compiled.is_none() && resolved.is_none()
         {
             continue;
         }

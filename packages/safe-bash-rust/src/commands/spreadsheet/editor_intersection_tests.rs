@@ -73,7 +73,7 @@ fn explicit_intersection_excel_spelling_preserves_binding() {
         ("\"a@b\"", "\"a@b\""),
     ] {
         assert_eq!(
-            xlsx_variables(false, source, &mut { LIMIT }).unwrap(),
+            xlsx_variables(false, source, None, &mut { LIMIT }).unwrap(),
             expected,
             "{source}"
         );
@@ -229,5 +229,5 @@ fn explicit_intersection_whole_column_stays_sparse_and_limits_roll_back() {
     let nested = format!("={}1", "@".repeat(100));
     assert!(b.edit(&[(0, 0, 3, &nested)], LIMIT).is_err());
     assert_eq!(b.to_json(), before);
-    assert!(super::formulas::xlsx_variables(false, "SUM(@A:A)", &mut 1).is_none());
+    assert!(super::formulas::xlsx_variables(false, "SUM(@A:A)", None, &mut 1).is_none());
 }

@@ -2046,7 +2046,9 @@ function* formatMagickPropertyStringSteps<Step=never>(
       const disposal = resolvePixels ? Number(yield* resolvePixels("disposal")) : ((meta as RgbaImage).disposal ?? (img ??= getImage()).disposal);
       parts.push(["Undefined", "None", "Background", "Previous"][(typeof disposal === "number" ? disposal : disposal?.[context.sceneIdx ?? 0]) ?? 0] ?? "Undefined");
     } else if (token === "%k" || token === "%[k]" || token.toLowerCase() === "%[colors]") {
-      if (resolvePixels) {
+      if (context.ping && meta.format === "gif") {
+        short.k = "1";
+      } else if (resolvePixels) {
         short.k ??= yield* resolvePixels("colors");
       } else {
         img ??= getImage();
@@ -2131,6 +2133,12 @@ function* formatMagickPropertyStringSteps<Step=never>(
         if (value) parts.push(value);
         else if (context.analysis) warnUnknownMagickProperty(token, context.analysis);
       } else if (["mean", "min", "max", "minima", "maxima", "median", "standard-deviation", "skewness", "kurtosis", "entropy", "opaque", "type", "bit-depth"].includes(key)) {
+        // GIF ping has no pixel cache: native reports zero statistics while
+        // retaining the transparency flag from the graphic-control extension.
+        if (context.ping && meta.format === "gif") {
+          parts.push(key === "type" ? "Bilevel" : key === "opaque" ? meta.hasAlpha ? "False" : "True" : key === "bit-depth" ? meta.hasAlpha ? "1" : bitDepth : "0");
+          continue;
+        }
         if (key === "type" && context.ping && meta.format === "png") {
           const color = meta.properties?.["png:IHDR.color-type-orig"];
           if (color === "0" || color === "4") { parts.push("Grayscale"); continue; }

@@ -165,7 +165,11 @@ pub(super) fn prepare(
                 names.entry(name).or_insert_with(|| key.clone());
             }
         }
-        for name in &item.compiled.names {
+        for reference in &item.compiled.references {
+            let pivot_items::Reference::Name(name) = reference else {
+                item.references.push(None);
+                continue;
+            };
             let name = super::super::super::collation::key(name, false, &mut calc.work)?;
             calc.work = calc.work.checked_sub(128)?;
             item.references.push(

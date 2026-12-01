@@ -506,7 +506,7 @@ impl Calculation<'_> {
             self.work=self.work.checked_sub(formula.name.len()+128)?;
             if !names.insert(super::super::case_fold::sheet_key(&formula.name)) {return Some(Value::Error("#VALUE!"));}
             headers.insert(formula.field,formula.name.clone());
-            expressions.insert(formula.field,super::compile_pivot_formula(&formula.formula,&formula.bindings,&mut self.work).ok()?);
+            expressions.insert(formula.field,super::compile_pivot_formula(&formula.formula,&formula.bindings,None,&mut self.work).ok()?);
         }
         for (field, name) in &pivot.captions.fields {
             if let Some(header) = headers.get_mut(field) {

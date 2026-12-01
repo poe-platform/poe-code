@@ -3,7 +3,8 @@ use super::{case_fold::sheet_key, formulas};
 use std::collections::BTreeMap;
 
 /// A formula-defined category. References in `formula` are item names within
-/// `field`, independent of the current source header. Order controls precedence
+/// `field`, or bracketed one-based positions / signed sibling offsets. References
+/// are independent of the current source header. Order controls precedence
 /// where calculated categories on different axes intersect.
 #[derive(Clone)]
 pub struct PivotCalculatedItem {
@@ -37,6 +38,21 @@ impl PivotCalculatedItem {
         Ok(result)
     }
 
+    /// Qualify positional references with the current source header for Excel.
+    pub fn exported_formula(&self, field_name: &str, work: &mut usize) -> Option<String> {
+        let compiled = formulas::compile_pivot_item(&self.formula, work).ok()?;
+        *work = work.checked_sub(self.formula.len().checked_add(field_name.len().checked_mul(4)?)?)?;
+        let field = format!("'{}'", field_name.replace('\'', "''"));
+        let mut formula = self.formula.clone();
+        for (start, _, binding) in compiled.ast.tokens.into_iter().rev() {
+            if binding.is_some_and(|i| !matches!(compiled.references[i], formulas::PivotItemReference::Name(_))) {
+                *work = work.checked_sub(formula.len().checked_add(field.len())?)?;
+                formula.insert_str(start, &field);
+            }
+        }
+        Some(formula.trim_start().strip_prefix('=').unwrap_or(formula.trim_start()).to_owned())
+    }
+
     /// Compare typed identities with the same collation used by pivot groups.
     pub fn matches_item(&self, value: &super::Value<String>, work: &mut usize) -> Result<bool, String> {
         let original = super::pivot::selected_key(&self.item, work).ok_or("Pivot items exceed limit")?;
@@ -62,7 +78,8 @@ impl PivotCalculatedItem {
         let compiled = formulas::compile_pivot_item(&self.formula, work)?;
         let previous = super::collation::key(previous, false, work).ok_or("Pivot formula exceeds limit")?;
         let mut matching = std::collections::BTreeSet::new();
-        for (index, name) in compiled.names.iter().enumerate() {
+        for (index, reference) in compiled.references.iter().enumerate() {
+            let formulas::PivotItemReference::Name(name) = reference else { continue };
             if super::collation::key(name, false, work).ok_or("Pivot formula exceeds limit")? == previous {
                 matching.insert(index);
             }
@@ -145,7 +162,7 @@ impl PivotCalculatedField {
             }
         }
         bindings.insert(folded_name, Some(field));
-        let compiled = formulas::compile_pivot_formula(&formula, &bindings, work)?;
+        let compiled = formulas::compile_pivot_formula(&formula, &bindings, None, work)?;
         bindings.retain(|_, value| value.is_some_and(|field| compiled.fields.contains(&field)));
         let result = Self {
             field,
@@ -178,7 +195,7 @@ impl PivotCalculatedField {
                 return Err("Invalid calculated field binding".into());
             }
         }
-        formulas::compile_pivot_formula(&self.formula, &self.bindings, work)?;
+        formulas::compile_pivot_formula(&self.formula, &self.bindings, None, work)?;
         Ok(())
     }
 
@@ -189,7 +206,7 @@ impl PivotCalculatedField {
         fields: &BTreeMap<usize, String>,
         work: &mut usize,
     ) -> Option<String> {
-        let compiled = formulas::compile_pivot_formula(&self.formula, &self.bindings, work).ok()?;
+        let compiled = formulas::compile_pivot_formula(&self.formula, &self.bindings, None, work).ok()?;
         *work = work.checked_sub(self.formula.len().checked_mul(2)?)?;
         let mut formula = self.formula.clone();
         for (start, length, field) in compiled.tokens.into_iter().rev() {

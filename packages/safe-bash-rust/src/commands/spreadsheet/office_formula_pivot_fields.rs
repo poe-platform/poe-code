@@ -11,7 +11,24 @@ pub(in crate::commands::spreadsheet) struct Compiled {
     pub tokens: Vec<(usize, usize, Option<usize>)>,
 }
 
+pub(super) struct Bindings<'a> {
+    pub names: &'a BTreeMap<String, Option<usize>>,
+    pub positions: Option<&'a BTreeMap<String, usize>>,
+}
+
 impl<'a, S: Iterator<Item = &'a str> + Clone> Parser<'a, S> {
+    pub(super) fn pivot_position(&mut self) -> Option<Expr> {
+        let end = self.source.find(']')? + 1;
+        let token = &self.source[..end];
+        super::pivot_items::position(token).ok()?;
+        let binding = self.pivot_fields?.positions?.get(token).copied();
+        if let Some(tokens) = &mut self.name_tokens {
+            tokens.push((self.source.len(), end, binding));
+        }
+        self.source = &self.source[end..];
+        Some(Expr::PivotField(binding))
+    }
+
     pub(super) fn pivot_reference(&mut self, name: &str, length: usize) -> Expr {
         let decoded = name
             .strip_prefix('\'')
@@ -20,7 +37,7 @@ impl<'a, S: Iterator<Item = &'a str> + Clone> Parser<'a, S> {
         let name = decoded.as_deref().unwrap_or(name);
         let field = self
             .pivot_fields
-            .and_then(|fields| fields.get(&sheet_key(name)));
+            .and_then(|fields| fields.names.get(&sheet_key(name)));
         if let Some(tokens) = &mut self.name_tokens {
             tokens.push((self.source.len() + length, length, field.copied().flatten()));
         }
@@ -33,6 +50,7 @@ impl<'a, S: Iterator<Item = &'a str> + Clone> Parser<'a, S> {
 pub(in crate::commands::spreadsheet) fn compile(
     formula: &str,
     fields: &BTreeMap<String, Option<usize>>,
+    positions: Option<&BTreeMap<String, usize>>,
     work: &mut usize,
 ) -> Result<Compiled, String> {
     *work = work
@@ -44,6 +62,7 @@ pub(in crate::commands::spreadsheet) fn compile(
         .strip_prefix('=')
         .unwrap_or(formula.trim_start());
     let nodes = (*work / std::mem::size_of::<Expr>()).min(8192);
+    let bindings = Bindings { names: fields, positions };
     let mut parser = Parser {
         source,
         nodes,
@@ -61,7 +80,7 @@ pub(in crate::commands::spreadsheet) fn compile(
         name_stack: Vec::new(),
         locals: Vec::new(),
         lambda_depth: 0,
-        pivot_fields: Some(fields),
+        pivot_fields: Some(&bindings),
         local_tokens: None,
         flatten_edits: None,
         name_tokens: Some(Vec::new()),

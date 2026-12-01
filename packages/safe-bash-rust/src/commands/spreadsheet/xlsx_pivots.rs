@@ -459,9 +459,8 @@ pub(super) fn write(
             *work = work.checked_sub(item.formula.len().checked_mul(8)?.checked_add(512)?)?;
             let field = field_indexes.get(&item.field)?;
             let target = item_indexes.get(&index)?;
-            let formula = item.formula.trim_start();
-            let formula = formula.strip_prefix('=').unwrap_or(formula);
-            write!(calculated_items, r#"<calculatedItem field="{field}" formula="{}"><pivotArea cacheIndex="1" dataOnly="0" outline="0"><references count="1"><reference field="{field}" count="1"><x v="{target}"/></reference></references></pivotArea></calculatedItem>"#, escaped(formula)).ok()?;
+            let formula = item.exported_formula(formula_names.get(&item.field)?, work)?;
+            write!(calculated_items, r#"<calculatedItem field="{field}" formula="{}"><pivotArea cacheIndex="1" dataOnly="0" outline="0"><references count="1"><reference field="{field}" count="1"><x v="{target}"/></reference></references></pivotArea></calculatedItem>"#, escaped(&formula)).ok()?;
         }
         calculated_items.push_str("</calculatedItems>");
     }

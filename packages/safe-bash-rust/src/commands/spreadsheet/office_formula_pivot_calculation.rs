@@ -2,6 +2,7 @@
 //! (MPL-2.0, LICENSE.LibreOffice) supplies item/total/running-total contracts.
 //! Cache original aggregates separately: visiting a comparison item must never
 //! observe a value already converted into a percentage or running total.
+use super::super::pivot_items::Reference;
 use super::{Calculation, Coord, Groups, Key, Value};
 use crate::commands::spreadsheet::pivot::{PivotItem, PivotTable, selected_key};
 use std::{
@@ -110,9 +111,30 @@ impl Values<'_> {
             if let Some(item) = self.item_formulas.iter().rev()
                 .find(|item| paths[item.axis].and_then(|p| p.get(item.position)) == Some(&item.key))
             {
+                let current = paths[item.axis]?;
+                let mut siblings = Vec::new();
+                if item.compiled.references.iter().any(|r| !matches!(r, Reference::Name(_))) {
+                    // One entry per sibling at this field's depth, in displayed
+                    // key order. Descendants and subtotal rows do not count.
+                    for (path, _) in self.axes[item.axis].range::<[Key], _>(
+                        (Bound::Included(&current[..item.position]), Bound::Unbounded))
+                    {
+                        calc.work = calc.work.checked_sub(64 + path.len().checked_mul(32)?)?;
+                        if !path.starts_with(&current[..item.position]) { break; }
+                        if path.len() == item.position + 1 { siblings.push(&path[item.position]); }
+                    }
+                }
+                let position = siblings.iter().position(|key| **key == item.key);
                 let mut inputs = BTreeMap::new();
                 for (index, reference) in item.references.iter().enumerate() {
                     calc.work = calc.work.checked_sub(128 + lengths[item.axis].checked_mul(128)?)?;
+                    let reference = match item.compiled.references[index] {
+                        Reference::Name(_) => reference.as_ref(),
+                        Reference::At(n) => usize::try_from(i64::from(n) - 1).ok()
+                            .and_then(|i| siblings.get(i).copied()),
+                        Reference::Offset(n) => position.and_then(|i| usize::try_from(i as i64 + i64::from(n)).ok())
+                            .and_then(|i| siblings.get(i).copied()),
+                    };
                     let value = if let Some(reference) = reference {
                         let mut path = paths[item.axis]?.to_vec();
                         path[item.position] = reference.clone();

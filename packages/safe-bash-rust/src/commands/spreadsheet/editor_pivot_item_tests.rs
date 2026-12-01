@@ -185,7 +185,6 @@ fn calculated_pivot_items_cycles_missing_references_and_literal_tokens() {
     number(&book, row(&book, "X"), 1, 573.);
     let mut work = LIMIT;
     for formula in [
-        "Region[-1]",
         "Product[A]",
         "Sheet1!A1",
         "SUM(A1:B2)",
@@ -299,4 +298,89 @@ fn calculated_item_identity_matches_case_and_preserves_types() {
     let numeric = PivotCalculatedItem::new(0,Value::Number(1.),"1","Region",&mut { LIMIT }).unwrap();
     assert!(!numeric.matches_item(&Value::Text("1".into()),&mut { LIMIT }).unwrap());
     assert!(numeric.matches_item(&Value::Number(1.),&mut { LIMIT }).unwrap());
+}
+
+
+#[test]
+fn calculated_item_positions_follow_display_order_and_filters() {
+    // Formulon PositionalReferencesCountDisplayedItems, adapted to our
+    // alphabetically sorted axis. Calculated categories count as siblings too.
+    let mut book = workbook("sum", false, &[
+        (0, "TPrev", "Region[-1]"), (0, "UNext", "Region[+1]"),
+        (0, "VFar", "Region[-9]"), (0, "WFirst", "Region[1]"),
+    ]);
+    number(&book, row(&book, "TPrev"), 1, 350.);
+    number(&book, row(&book, "WFirst"), 1, 70.);
+    for name in ["UNext", "VFar", "Grand Total"] {
+        assert_eq!(book.display(1, row(&book, name), 1, LIMIT).unwrap(), "#REF!");
+    }
+    let mut pivot = book.options.pivots["SalesSummary"].clone();
+    pivot.filters.push(PivotFilter { field: 0, selected: Some(
+        ["North", "TPrev", "WFirst"].map(|s| Value::Text(s.into())).to_vec()),
+        label: None, value: None, date: None });
+    book.set_pivot("SalesSummary", Some(pivot), LIMIT).unwrap();
+    number(&book, row(&book, "TPrev"), 1, 210.);
+    number(&book, row(&book, "WFirst"), 1, 210.);
+    number(&book, row(&book, "Grand Total"), 1, 630.);
+}
+
+#[test]
+fn calculated_item_positions_round_trip_and_keep_ast_rename_spans() {
+    let mut book = workbook("sum", false, &[(0, "X", "Region[-1]+Region[1]+North")]);
+    book.edit(&[(0, 0, 0, "O'Brien")], LIMIT).unwrap();
+    for book in [Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap()] {
+        number(&book, row(&book, "X"), 1, 630.);
+        let item = &book.options.pivots["SalesSummary"].calculated_items[0];
+        assert_eq!(item.formula, "[-1]+[1]+North");
+        let mut item = item.clone();
+        item.rename_reference("North", Some("New"), &mut { LIMIT }).unwrap();
+        assert_eq!(item.formula, "[-1]+[1]+'New'");
+    }
+    let mut item = PivotCalculatedItem::new(0, Value::Text("X".into()),
+        "Region[1]+'[1]'+LEN(\"Region[-1]\")+Region['1']", "Region", &mut { LIMIT }).unwrap();
+    assert_eq!(item.exported_formula("O'Brien", &mut { LIMIT }).unwrap(),
+        "'O''Brien'[1]+'[1]'+LEN(\"Region[-1]\")+'1'");
+    item.rename_reference("[1]", Some("Literal"), &mut { LIMIT }).unwrap();
+    assert_eq!(item.formula, "[1]+'Literal'+LEN(\"Region[-1]\")+'1'");
+}
+
+#[test]
+fn calculated_item_positions_bounds_cycles_and_nested_siblings() {
+    for formula in ["Region[0]", "Region[+0]", "Region[2147483647]", "Region[-2147483648]"] {
+        let book = workbook("sum", false, &[(0, "X", formula)]);
+        assert_eq!(book.display(1, row(&book, "X"), 1, LIMIT).unwrap(), "#REF!", "{formula}");
+    }
+    for formula in ["Region[2147483648]", "Region[-2147483649]", "[+2147483648]", "[]", "[x]"] {
+        assert!(PivotCalculatedItem::new(0, Value::Text("X".into()), formula, "Region", &mut { LIMIT }).is_err(), "{formula}");
+    }
+    let mut book = workbook("sum", true, &[(1, "Prev", "Product[-1]"), (1, "First", "Product[1]")]);
+    let mut pivot = book.options.pivots["SalesSummary"].clone();
+    pivot.rows = vec![0, 1];
+    pivot.columns.clear();
+    book.set_pivot("SalesSummary", Some(pivot), LIMIT).unwrap();
+    for (region, expected) in [("East", 70.), ("North", 120.), ("South", 300.)] {
+        for label in ["First", "Prev"] {
+            let r = (0..30).find(|&r| book.display(1,r,0,LIMIT).unwrap()==region
+                && book.display(1,r,1,LIMIT).unwrap()==label).unwrap();
+            number(&book, r, 2, expected);
+        }
+    }
+}
+
+
+#[test]
+fn calculated_item_positions_on_columns_follow_source_category_changes() {
+    let mut book = workbook("sum", true, &[(1, "X", "Product[-1]-Product[1]")]);
+    let column = (1..12).find(|&c| book.display(1,0,c,LIMIT).unwrap()=="X").unwrap();
+    number(&book,row(&book,"North"),column,-30.);
+    number(&book,row(&book,"East"),column,-70.);
+    // Move A after B by editing its label. The positions now reach C and B;
+    // the original formula must not stay bound to its old import-time names.
+    book.edit(&[(0,1,1,"C"),(0,3,1,"C"),(0,5,1,"C")],LIMIT).unwrap();
+    number(&book,row(&book,"North"),column,30.);
+    // Quoted numeric content is a name; an unquoted integer is a position.
+    let mut book=workbook("sum",false,&[(0,"X","Region['1']+Region[1]")]);
+    book.edit(&[(0,5,0,"1")],LIMIT).unwrap();
+    number(&book,row(&book,"X"),1,140.);
 }

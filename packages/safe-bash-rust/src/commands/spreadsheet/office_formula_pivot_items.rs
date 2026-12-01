@@ -6,8 +6,25 @@ use crate::commands::spreadsheet::case_fold::sheet_key;
 use std::collections::BTreeMap;
 
 pub(in crate::commands::spreadsheet) struct Compiled {
-    pub names: Vec<String>,
+    pub references: Vec<Reference>,
     pub ast: pivot_fields::Compiled,
+}
+
+pub(in crate::commands::spreadsheet) enum Reference {
+    Name(String),
+    At(i32),
+    Offset(i32),
+}
+
+pub(super) fn position(token: &str) -> Result<Reference, String> {
+    let content = token.strip_prefix('[').and_then(|s| s.strip_suffix(']'))
+        .ok_or("Invalid calculated-item position")?.trim();
+    let digits = content.strip_prefix(['+', '-']).unwrap_or(content);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("Invalid calculated-item position".into());
+    }
+    let value = content.parse::<i32>().map_err(|_| "Calculated-item position is out of range")?;
+    Ok(if content.starts_with(['+', '-']) { Reference::Offset(value) } else { Reference::At(value) })
 }
 
 fn quoted(source: &str, start: usize, quote: u8) -> Result<usize, String> {
@@ -32,8 +49,8 @@ fn decode(name: &str) -> String {
 }
 
 /// Convert own-field qualifications into quoted item names. Strings, errors,
-/// numbers and function calls remain for the standard parser. Positional
-/// references remain unsupported until display-order bindings are available.
+/// numbers and function calls remain for the standard parser. Positions use
+/// bare brackets so source-header renames cannot change their field identity.
 pub(in crate::commands::spreadsheet) fn unqualify(
     formula: &str,
     field: &str,
@@ -97,9 +114,12 @@ pub(in crate::commands::spreadsheet) fn unqualify(
                     let name = formula[content..at].trim();
                     let digits = name.strip_prefix(['+', '-']).unwrap_or(name);
                     if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
-                        return Err(
-                            "Positional calculated-item references are not supported yet".into(),
-                        );
+                        if bytes.get(at) != Some(&b']') { return Err("Invalid calculated-item reference".into()); }
+                        let token = format!("[{name}]");
+                        position(&token)?;
+                        output.push_str(&token);
+                        at += 1;
+                        continue;
                     }
                     name.to_owned()
                 };
@@ -126,23 +146,35 @@ pub(in crate::commands::spreadsheet) fn compile(
 ) -> Result<Compiled, String> {
     // Let the real parser identify references, including quoted names and names
     // resembling cell addresses. Never interpret string/function tokens as items.
-    let parsed = pivot_fields::compile(formula, &BTreeMap::new(), work)?;
+    let parsed = pivot_fields::compile(formula, &BTreeMap::new(), Some(&BTreeMap::new()), work)?;
     let mut bindings = BTreeMap::new();
-    let mut names = Vec::new();
+    let mut positions = BTreeMap::new();
+    let mut references = Vec::new();
     for (start, length, _) in parsed.tokens {
         *work = work
             .checked_sub(length.saturating_mul(4).saturating_add(128))
             .ok_or("Pivot formula exceeds limit")?;
-        let name = decode(&formula[start..start + length]);
-        let key = sheet_key(&name);
-        if !bindings.contains_key(&key) {
-            bindings.insert(key, Some(names.len()));
-            names.push(name);
+        let token = &formula[start..start + length];
+        if token.starts_with('[') {
+            let reference = position(token)?;
+            positions.entry(token.to_owned()).or_insert_with(|| {
+                let index = references.len();
+                references.push(reference);
+                index
+            });
+        } else {
+            let name = decode(token);
+            let key = sheet_key(&name);
+            bindings.entry(key).or_insert_with(|| {
+                let index = references.len();
+                references.push(Reference::Name(name));
+                Some(index)
+            });
         }
     }
     Ok(Compiled {
-        ast: pivot_fields::compile(formula, &bindings, work)?,
-        names,
+        ast: pivot_fields::compile(formula, &bindings, Some(&positions), work)?,
+        references,
     })
 }
 

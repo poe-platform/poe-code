@@ -53,7 +53,7 @@ fn calculated_pivot_items_ignore_stale_counts_and_accept_namespace_prefixes() {
 fn unsupported_calculated_pivot_items_keep_saved_results() {
     let mut parts = read_office_archive(include_bytes!("../../../tests/fixtures/pivot-calculated-item.xlsx"));
     let cache = parts.get_mut("xl/pivotCache/pivotCacheDefinition1.xml").unwrap();
-    *cache = String::from_utf8(cache.clone()).unwrap().replace("East+West", "Region[-1]").into_bytes();
+    *cache = String::from_utf8(cache.clone()).unwrap().replace("East+West", "Other[-1]").into_bytes();
     let bytes = write_zip_stored(&parts.iter().map(|(k,v)| (k.as_str(),v.as_slice())).collect::<Vec<_>>());
     let book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
     assert!(book.options.pivots.is_empty());
@@ -61,6 +61,24 @@ fn unsupported_calculated_pivot_items_keep_saved_results() {
     assert_eq!(book.display(1,3,1,LIMIT).unwrap(), "30");
     assert_eq!(book.display(1,4,1,LIMIT).unwrap(), "60");
     assert_eq!(book.export_xlsx(LIMIT).unwrap(),bytes);
+}
+
+#[test]
+fn positional_calculated_pivot_items_import_as_live_formulas() {
+    for (formula, expected) in [("Region[+1]", "10"), ("Region[2]", "10"), ("Region[-1]", "#REF!")] {
+        let mut parts=read_office_archive(include_bytes!("../../../tests/fixtures/pivot-calculated-item.xlsx"));
+        let cache=parts.get_mut("xl/pivotCache/pivotCacheDefinition1.xml").unwrap();
+        *cache=String::from_utf8(cache.clone()).unwrap().replace("East+West",formula).into_bytes();
+        let bytes=write_zip_stored(&parts.iter().map(|(k,v)|(k.as_str(),v.as_slice())).collect::<Vec<_>>());
+        let mut book=Spreadsheet::import_xlsx(&bytes,LIMIT).unwrap();
+        assert_eq!(book.options.pivots.len(),1);
+        let combined=(0..8).find(|&r| book.display(1,r,0,LIMIT).unwrap()=="Combined").unwrap();
+        assert_eq!(book.display(1,combined,1,LIMIT).unwrap(),expected);
+        assert_eq!(book.export_xlsx(LIMIT).unwrap(),bytes);
+        book.edit(&[(0,1,1,"50"),(0,0,0,"Area")],LIMIT).unwrap();
+        let reopened=Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap();
+        assert_eq!(reopened.display(1,combined,1,LIMIT).unwrap(),if expected=="10" {"50"} else {expected});
+    }
 }
 
 #[test]

@@ -82,7 +82,7 @@ use crate::commands::spreadsheet::model::Workbook;
 mod pivot_fields;
 #[path = "office_formula_pivot_items.rs"]
 mod pivot_items;
-pub(super) use pivot_items::{compile as compile_pivot_item, unqualify as unqualify_pivot_item};
+pub(super) use pivot_items::{compile as compile_pivot_item, unqualify as unqualify_pivot_item, Reference as PivotItemReference};
 pub(super) use pivot_fields::compile as compile_pivot_formula;
 pub(super) use strings::number_to_text as pivot_item_number;
 #[path = "office_formula_operators.rs"]
@@ -480,7 +480,7 @@ struct Parser<'a, S> {
     name_stack: Vec<usize>,
     locals: Vec<String>,
     lambda_depth: usize,
-    pivot_fields: Option<&'a BTreeMap<String, Option<usize>>>,
+    pivot_fields: Option<&'a pivot_fields::Bindings<'a>>,
     local_tokens: Option<Vec<(usize, usize)>>,
     flatten_edits: Option<Vec<(usize, usize, &'static str)>>,
     name_tokens: Option<Vec<(usize, usize, Option<usize>)>>,
@@ -794,6 +794,10 @@ where
     fn atom_expression(&mut self, depth: usize) -> Option<Expr> {
         let node = if let Some(local) = self.local_reference() {
             local
+        } else if self.source.starts_with('[')
+            && self.pivot_fields.is_some_and(|fields| fields.positions.is_some())
+        {
+            self.pivot_position()?
         } else if (self.xlsx || self.editor) && !self.r1c1 && !self.odf && self.take("[0]!") {
             self.space();
             let name = self.word();

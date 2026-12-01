@@ -15,6 +15,12 @@ mod sparkline_authoring;
 #[cfg(test)]
 #[path = "spreadsheet/sparkline_authoring_tests.rs"]
 mod sparkline_authoring_tests;
+#[path = "spreadsheet/sparkline_membership.rs"]
+mod sparkline_membership;
+pub use sparkline_membership::regroup_sparklines;
+#[cfg(test)]
+#[path = "spreadsheet/sparkline_membership_tests.rs"]
+mod sparkline_membership_tests;
 #[path = "spreadsheet/drawings.rs"]
 pub(in crate::commands) mod drawings;
 pub use drawings::{

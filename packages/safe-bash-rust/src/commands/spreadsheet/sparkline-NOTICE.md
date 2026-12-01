@@ -14,3 +14,7 @@ Sparkline creation and lifecycle regressions follow LibreOffice's
 `sc/qa/unit/ucalc_sparkline.cxx` at
 `94a89768afa24e0b0626e417d2b771331157071b` (MPL-2.0), including splitting a
 rectangular data range into one sparkline per destination row or column.
+
+Grouping, ungrouping, and group removal also follow the same LibreOffice test
+file (`testUndoRedoGroupSparklines`, `testUndoRedoUngroupSparklines`, and
+`testUndoRedoDeleteSparklineGroup`). Source ranges and cell values are retained.

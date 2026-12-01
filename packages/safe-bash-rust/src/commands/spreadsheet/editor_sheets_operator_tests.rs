@@ -397,9 +397,8 @@ fn sheets_operator_export_retains_literals_shadowing_and_dynamic_lambda_calls() 
         "ADD(1,",
         "_xlfn.ADD(1,2)",
         "LET(ADD,LAMBDA(x,y,x-y),ADD(7,3))",
-        "LET(fn,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(fn({1;2})))",
-        "LET(fn,ARRAYFORMULA(LAMBDA(x,ADD(x,1))),fn({1;2}))",
-        "LET(fn,LAMBDA(x,ARRAYFORMULA(LAMBDA(y,ADD(x,y)))),fn(1)({2;3}))",
+        "LET(fn,LAMBDA(x,ADD(x,1)),fn(Amount))",
+        "LET(fn,LAMBDA(x,ADD(x,1)),Other(fn))",
     ] {
         // Lexical parameter prefixes may be added by xlsx_variables; check the
         // Sheets translation itself for byte-preserving fallback.
@@ -498,6 +497,80 @@ fn sheets_operator_export_translates_explicit_array_context_inside_lambdas() {
                     book.display(0, row, 3, LIMIT).unwrap(),
                     "{expression}: {row}, input {input}"
                 );
+            }
+        }
+    }
+}
+
+#[test]
+fn sheets_operator_excel_translation_tracks_local_call_context() {
+    for expression in [
+        "LAMBDA(x,ADD(x,1))(A1:A3)",
+        "ARRAYFORMULA(LAMBDA(x,ADD(x,1))(A1:A3))",
+        "LET(fn,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(fn(A1:A3)))",
+        "LET(fn,ARRAYFORMULA(LAMBDA(x,ADD(x,1))),fn(A1:A3))",
+        "LET(fn,LAMBDA(x,ADD(x,1)),HSTACK(IFERROR(fn(A1:A3),99),ARRAYFORMULA(fn(A1:A3))))",
+        "LET(fn,LAMBDA(x,ADD(x,1)),other,fn,ARRAYFORMULA(other(A1:A3)))",
+        "ARRAYFORMULA(LAMBDA(x,LAMBDA(y,ADD(x,y)))(10)(A1:A3))",
+        "LAMBDA(x,LAMBDA(y,ADD(x,y)))(10)(A1:A3)",
+        "LAMBDA(f,ARRAYFORMULA(f(A1:A3)))(LAMBDA(x,ADD(x,1)))",
+        "ARRAYFORMULA(IF(TRUE,LAMBDA(x,ADD(x,1)),LAMBDA(x,x))(A1:A3))",
+        "LAMBDA([x],ADD(IF(ISOMITTED(x),10,x),1))()",
+        "LET(fn,LAMBDA(self,n,IF(n=0,0,ADD(n,self(self,n-1)))),fn(fn,4))",
+        "LAMBDA(IF,LAMBDA(x,ADD(x,IF)))(10)(1)",
+        "LAMBDA(x,ADD(x,1))(1,2)",
+        "TYPE(LAMBDA(x,ADD(x,1))(1))",
+        "ARRAYFORMULA(LAMBDA(x,DIVIDE(x,2))(A1:A3))",
+        "ARRAYFORMULA(LAMBDA(x,ISBETWEEN(x,1,3,TRUE,FALSE))(A1:A3))",
+        "LAMBDA(x,ISBETWEEN(x,1,3,TRUE,FALSE))(A1:A3)",
+        r#"ARRAYFORMULA(LAMBDA(x,UPLUS(x))({"x",TRUE;0,#N/A}))"#,
+        r#"ARRAYFORMULA(LAMBDA(x,UMINUS(x))({1,TRUE;"$2",#N/A}))"#,
+        "TYPE(ARRAYFORMULA(LAMBDA(x,UPLUS(x))({TRUE})))",
+        "LAMBDA(x,ADD(x,1))(A:XFD)",
+        "ARRAYFORMULA(SUM(ADD(A1:A3,1)))",
+        "LAMBDA(x,ARRAYFORMULA(SUM(ADD(x,1))))(A1:A3)",
+        "LET(fn,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(SUM(fn(A1:A3))))",
+        "LET(fn,LAMBDA(x,ADD(x,1)),fn)",
+        "MAP(A1:A3,LAMBDA(x,ADD(x,1)))",
+        "LET(fn,LAMBDA(x,ADD(x,1)),MAP(A1:A3,fn))",
+        "BYROW({1,2;3,4},LAMBDA(row,SUM(ADD(row,1))))",
+        "ARRAYFORMULA(BYROW({1,2;3,4},LAMBDA(row,SUM(ADD(row,1)))))",
+        "ARRAYFORMULA(BYCOL({1,2;3,4},LAMBDA(col,SUM(ADD(col,1)))))",
+        "REDUCE(0,A1:A3,LAMBDA(acc,x,ADD(acc,x)))",
+        "SCAN(0,A1:A3,LAMBDA(acc,x,ADD(acc,x)))",
+        "MAKEARRAY(2,3,LAMBDA(r,c,ADD(r,c)))",
+        "LET(fn,LAMBDA(x,y,ADD(x,y)),MAP(A1:A3,fn))",
+        "LET(fn,LAMBDA(x,ADD(x,1)),MAP(A1:A3,42))",
+        "LET(fn,LAMBDA(x,ADD(x,1)),MAP(A1:A3,))",
+        "LET(fn,LAMBDA(x,ADD(x,1)),MAP(A1:A3,#N/A))",
+        "LET(fn,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(fn)(A1:A3))",
+        "LET(fn,LAMBDA(x,ARRAYFORMULA(LAMBDA(y,ADD(x,y)))),fn(1)({2;3}))",
+        "LET(_SC_0,10,fn,LAMBDA(x,ADD(x,_SC_0)),ARRAYFORMULA(fn(A1:A3)))",
+        "LET(_ſc_0,10,fn,LAMBDA(x,ADD(x,_ſc_0)),ARRAYFORMULA(fn(A1:A3)))",
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(
+            &[
+                (0, 0, 0, "1"),
+                (0, 1, 0, "2"),
+                (0, 2, 0, "3"),
+                (0, 0, 4, &format!("={expression}")),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        let mut reopened = standard_excel(&book);
+        for input in ["1", "9", "#N/A"] {
+            book.edit(&[(0, 0, 0, input)], LIMIT).unwrap();
+            reopened.edit(&[(0, 0, 0, input)], LIMIT).unwrap();
+            for row in 0..4 {
+                for column in 4..8 {
+                    assert_eq!(
+                        reopened.display(0, row, column, LIMIT).unwrap(),
+                        book.display(0, row, column, LIMIT).unwrap(),
+                        "{expression}: {row},{column}, input {input}"
+                    );
+                }
             }
         }
     }

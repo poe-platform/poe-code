@@ -1126,12 +1126,22 @@ where
             // A callable inherits its caller's array context, not the context
             // around its declaration. Only a wrapper in its body is definite.
             edits.array = name != "LAMBDA" && (edits.array || name == "ARRAYFORMULA");
-            edits.preserve |= edits.array && (super::function_names::name(name, false).is_none()
-                || matches!(name, "ISDATE" | "ISEMAIL" | "ISURL" | "REGEXEXTRACT" | "REGEXEXTRACT.XLSX"));
+            edits.preserve |= edits.array && super::function_names::name(name.strip_suffix(".XLSX").unwrap_or(name), false).is_none()
+                || (edits.array || edits.context.is_some() && self.lambda_depth > 0)
+                    && matches!(name, "ISDATE" | "ISEMAIL" | "ISURL" | "REGEXEXTRACT" | "REGEXEXTRACT.XLSX");
             previous
         });
         let node = if name == "LAMBDA" {
-            self.lambda_expression(depth)?
+            let node = self.lambda_expression(depth)?;
+            if let Some(state) = &mut self.flatten_edits
+                && let Some(context) = &state.context
+            {
+                self.nodes = self.nodes.checked_sub(2).or_else(|| { self.limited = true; None })?;
+                state.changes.push((token_start, token_start - arguments_start,
+                    format!("_xlfn.LAMBDA(_xlpm.{context},_xlfn.LAMBDA(").into()));
+                state.changes.push((self.source.len(), 0, ")".into()));
+            }
+            node
         } else {
             let fixed = match name {
                 "NORMSDIST" | "NORMSINV" | "GAMMA" | "GAMMALN" | "GAMMALN.PRECISE" | "INT"
@@ -1158,6 +1168,7 @@ where
                 _ => None,
             };
             let mut omitted_args = Vec::new();
+            let mut callback_span = None;
             let mut args = if name == "LET" {
                 self.let_arguments(depth)?
             } else {
@@ -1222,6 +1233,7 @@ where
                                 "_xlfn.LET(_xlpm._flatten_value,".into(),
                             ));
                         }
+                        let argument_start = self.source.len();
                         args.push(
                             if self.source.starts_with(')')
                                 || self.source.starts_with(if self.odf { ';' } else { ',' })
@@ -1238,6 +1250,7 @@ where
                                 self.expression(0, depth + 1, true)?
                             },
                         );
+                        callback_span = Some((argument_start, self.source.len()));
                         if name == "FLATTEN"
                             && let Some(edits) = self.flatten_edits.as_mut().map(|state| &mut state.changes)
                         {
@@ -1321,16 +1334,30 @@ where
                 if name == "ARRAYFORMULA" && args.len() == 1 {
                     state.changes.push((token_start, token_start - arguments_start, "(".into()));
                     state.changes.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
-                } else if let Some(prefix) = xlsx_formulas::operator(name, args.len(), state.array) {
-                    // An explicit wrapper inside a name/lambda fixes the mode;
-                    // otherwise it still depends on the invocation context.
-                    state.preserve |= !state.array && (self.lambda_depth > 0 || state.named_expression);
+                } else if let Some(mut prefix) = xlsx_formulas::operator(name, args.len(), state.array) {
+                    if !state.array && (self.lambda_depth > 0 || state.named_expression) {
+                        state.needs_context |= self.lambda_depth > 0;
+                        if let Some(mode) = state.mode(self.lambda_depth) {
+                            let expanded = xlsx_formulas::operator(name, args.len(), true)?;
+                            prefix = format!("IF({mode},{},{})(", &expanded[..expanded.len()-1], &prefix[..prefix.len()-1]);
+                        } else {
+                            state.preserve = true;
+                        }
+                    }
                     self.nodes = self.nodes.checked_sub(prefix.len().div_ceil(std::mem::size_of::<Expr>()) + omitted_args.len()).or_else(|| {
                         self.limited = true;
                         None
                     })?;
                     state.changes.push((token_start, token_start - arguments_start, prefix.into()));
                     state.changes.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
+                }
+                if matches!(name, "MAP" | "BYROW" | "BYCOL" | "REDUCE" | "SCAN" | "MAKEARRAY")
+                    && let Some((start, end)) = callback_span
+                    && let Some(mode) = state.mode(self.lambda_depth)
+                {
+                    self.nodes = self.nodes.checked_sub(2).or_else(|| { self.limited = true; None })?;
+                    state.changes.push((start, 0, if start == end { "(0" } else { "(" }.into()));
+                    state.changes.push((end, 0, format!(")({mode})").into()));
                 }
             }
             Expr::Call(name.into(), args)
@@ -1417,8 +1444,17 @@ where
                 )
             {
                 self.source = &self.source[1..];
+                let arguments_start = self.source.len();
                 let args = self.lambda_call_arguments(depth)?;
-                if let Some(state) = &mut self.flatten_edits { state.preserve |= state.array; }
+                if let Some(state) = &mut self.flatten_edits {
+                    state.needs_context |= state.array;
+                    if let Some(mode) = state.mode(self.lambda_depth) {
+                        self.nodes = self.nodes.checked_sub(2).or_else(|| { self.limited = true; None })?;
+                        // Select the original-arity closure before applying its
+                        // authored arguments, including omitted parameters.
+                        state.changes.push((arguments_start + 1, 1, format!("({mode})(").into()));
+                    } else { state.preserve |= state.array; }
+                }
                 left = Expr::Invoke(Box::new(left), args);
                 continue;
             }

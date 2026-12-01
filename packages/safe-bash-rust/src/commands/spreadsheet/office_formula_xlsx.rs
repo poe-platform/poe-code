@@ -37,53 +37,73 @@ pub(super) fn sheets_arrays<'a>(
     }) {
         return Some(Cow::Borrowed(source));
     }
-    let input = source.strip_prefix("msoxl:=").unwrap_or(source);
-    let input = input.strip_prefix('=').unwrap_or(input);
-    let nodes = (*work / std::mem::size_of::<Expr>()).min(8192);
-    let mut parser = Parser {
-        source: input,
-        nodes,
-        limited: false,
-        error: None,
-        raw_tail: false,
-        editor: false,
-        arrays: 0,
-        uninterned_arrays: false,
-        sheets: std::iter::empty(),
-        names: &[],
-        tables: &[],
-        bindings: None,
-        operators: Vec::new(),
-        name_stack: Vec::new(),
-        locals: Vec::new(),
-        lambda_depth: 0,
-        pivot_fields: None,
-        local_tokens: Some(Vec::new()),
-        flatten_edits: Some(Edits {
-            named_expression,
-            ..Edits::default()
-        }),
-        name_tokens: None,
-        export_names: None,
-        position: (0, 0, 0),
-        scope: None,
-        odf: false,
-        xlsx: true,
-        csv: false,
-        r1c1: false,
-        sizes: &[],
+    let mut context = None;
+    let (state, mut locals) = loop {
+        let input = source.strip_prefix("msoxl:=").unwrap_or(source);
+        let input = input.strip_prefix('=').unwrap_or(input);
+        let nodes = (*work / std::mem::size_of::<Expr>()).min(8192);
+        let mut parser = Parser {
+            source: input,
+            nodes,
+            limited: false,
+            error: None,
+            raw_tail: false,
+            editor: false,
+            arrays: 0,
+            uninterned_arrays: false,
+            sheets: std::iter::empty(),
+            names: &[],
+            tables: &[],
+            bindings: None,
+            operators: Vec::new(),
+            name_stack: Vec::new(),
+            locals: Vec::new(),
+            lambda_depth: 0,
+            pivot_fields: None,
+            local_tokens: Some(Vec::new()),
+            flatten_edits: Some(Edits {
+                named_expression,
+                context: context.clone(),
+                ..Edits::default()
+            }),
+            name_tokens: None,
+            export_names: None,
+            position: (0, 0, 0),
+            scope: None,
+            odf: false,
+            xlsx: true,
+            csv: false,
+            r1c1: false,
+            sizes: &[],
+        };
+        let parsed = parser.expression(0, 0, false).is_some();
+        parser.space();
+        *work =
+            work.checked_sub((nodes - parser.nodes).checked_mul(std::mem::size_of::<Expr>())?)?;
+        if parser.limited {
+            return None;
+        }
+        // Leave invalid formulas intact rather than accidentally repairing them.
+        if !parsed || parser.error.is_some() || !parser.source.is_empty() || parser.raw_tail {
+            return Some(Cow::Borrowed(source));
+        }
+        let state = parser.flatten_edits?;
+        if state.needs_context && context.is_none() && !named_expression {
+            *work = work.checked_sub(source.len().checked_mul(4)?)?;
+            let folded = super::super::case_fold::sheet_key(source);
+            let mut suffix = 0;
+            context = Some(loop {
+                *work = work.checked_sub(folded.len().checked_add(32)?)?;
+                let candidate = format!("_SC_{suffix}");
+                suffix += 1;
+                if !folded.contains(&candidate) {
+                    break candidate;
+                }
+            });
+            continue;
+        }
+        break (state, parser.local_tokens?);
     };
-    let parsed = parser.expression(0, 0, false).is_some();
-    parser.space();
-    *work = work.checked_sub((nodes - parser.nodes).checked_mul(std::mem::size_of::<Expr>())?)?;
-    if parser.limited {
-        return None;
-    }
-    // Leave invalid formulas intact rather than accidentally repairing them.
-    if !parsed || parser.error.is_some() || !parser.source.is_empty() || parser.raw_tail {
-        return Some(Cow::Borrowed(source));
-    }
-    let state = parser.flatten_edits?;
     if state.preserve {
         return Some(Cow::Borrowed(source));
     }
@@ -97,7 +117,6 @@ pub(super) fn sheets_arrays<'a>(
     let mut aliases: Vec<(&str, String)> = Vec::new();
     let mut folded_source = None;
     let mut suffix = 0;
-    let mut locals = parser.local_tokens?;
     locals.sort_unstable();
     locals.dedup();
     for (start, length, optional) in locals {
@@ -211,6 +230,21 @@ pub(super) struct Edits {
     pub(super) array: bool,
     pub(super) preserve: bool,
     pub(super) named_expression: bool,
+    pub(super) context: Option<String>,
+    pub(super) needs_context: bool,
+}
+
+impl Edits {
+    pub(super) fn mode(&self, lambda_depth: usize) -> Option<String> {
+        let context = self.context.as_deref()?;
+        Some(if self.array {
+            "TRUE".into()
+        } else if lambda_depth == 0 {
+            "FALSE".into()
+        } else {
+            format!("_xlpm.{context}")
+        })
+    }
 }
 
 // Sheets operator functions are scalar unless ARRAYFORMULA is active. Keep

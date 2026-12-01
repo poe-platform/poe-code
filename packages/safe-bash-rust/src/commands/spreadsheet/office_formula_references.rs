@@ -294,7 +294,11 @@ where
         }
         // A workbook name may contain a Sheets operator or callable whose
         // ARRAYFORMULA context is supplied here rather than at its declaration.
-        if let Some(state) = &mut self.flatten_edits { state.preserve |= state.array; }
+        // A local-call rewrite cannot change the calling convention of a
+        // named callable whose declaration is outside this formula.
+        if let Some(state) = &mut self.flatten_edits {
+            state.preserve |= state.array || state.context.is_some();
+        }
         let scope = match sheet {
             None => self.scope.or_else(|| self.xlsx.then_some(self.position.0)),
             Some("[0]") => None,

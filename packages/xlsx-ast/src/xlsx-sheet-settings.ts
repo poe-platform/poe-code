@@ -3,6 +3,7 @@ import type { ImportedValue, Sheet, UnsupportedRecord } from "@poe-code/spreadsh
 import { readXlsxMetadata } from "./xlsx-metadata.js";
 import { xlsxNamespaces } from "./xlsx-schema.js";
 import { encodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
+import { odfAttributes, odfChildren, odfNamespaces, odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { escapeXlsx, metadataNode, type Attributes, type ElementWriter, type MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 
 // Calibri 11pt, the default OOXML Normal font: seven pixels at 96 dpi.
@@ -146,6 +147,19 @@ export async function writeXlsxSheetSettings(sheet: Sheet,
     return values;
   }
   const baseline = printNodes(originalPrint), current = printNodes(currentPrint);
+  const tableProperties = odfChildren(sheet.view?.odf).find(value => {
+    charge();
+    const property = odfObject(value);
+    return property?.name === "table-properties" && property.namespace === odfNamespaces.style;
+  });
+  const tabColor = odfAttributes(tableProperties, odfNamespaces.table)["tab-color"];
+  if (tabColor !== undefined) {
+    charge(tabColor.length);
+    if (tabColor.length !== 7 || tabColor[0] !== "#" || [...tabColor.slice(1)].some(c => !"0123456789abcdefABCDEF".includes(c)))
+      throw new SsconvertError("unsupported-feature", "Invalid ODF worksheet tab color");
+    const properties = current.find(value => value.name === "sheetPr")!;
+    current[current.indexOf(properties)] = { ...properties, children: [node("tabColor", { rgb: "FF" + tabColor.slice(1).toUpperCase() }), ...properties.children] };
+  }
   const format = raw.get("sheetFormatPr")?.attributes;
   const originalWidth = Number(format?.defaultColWidth) > 0 ? Number(format!.defaultColWidth) * columnWidthPoints
     : Number(format?.baseColWidth) > 0 ? Number(format!.baseColWidth) * columnWidthPoints + 3.75 : undefined;

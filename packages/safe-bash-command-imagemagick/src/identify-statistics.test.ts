@@ -58,3 +58,27 @@ it("honors verbose precision without changing formatted or ordinary identify out
         expect((await runIdentifyCli(["/input.png"], input)).stdout).not.toContain("statistics:");
     }
 });
+
+// Native ImageMagick Q16-HDRI, float32 TIFF samples: -0.5, 0.25, 1.5, 2.
+it("preserves signed floating TIFF verbose statistics through every route", async () => {
+    const bytes = Buffer.from("49492a00080000000a0000010400010000000400000001010400010000000100000002010300010000002000000003010300010000000100000006010300010000000100000011010400010000008600000015010300010000000100000016010400010000000100000017010400010000001000000053010300010000000300000000000000000000bf0000803e0000c03f00000040", "hex");
+    const files = new Map([["/input.tiff", bytes]]), fs = new MemoryFileSystem();
+    await fs.writeFile("/input.tiff", bytes);
+    const verify = (stdout: string) => {
+        for (const line of ["min: -32767.5  (-0.5)", "max: 131070 (2)", "mean: 53247.2 (0.8125)", "standard deviation: 74930.7 (1.14337)", "kurtosis: -2.22768", "skewness: -0.0735011"]) expect(stdout).toContain(line);
+    };
+    const args = ["-verbose", "/input.tiff"];
+    verify(runIdentifyCliSync(args, files).stdout);
+    for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+        const result = await runIdentifyCli(args, input);
+        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+        verify(result.stdout);
+        expect((await runIdentifyCli(["-format", "%[min] %[max] %[mean]", "/input.tiff"], input)).stdout).toBe("-32767.5 131070 53247.2");
+        verify((await runMagickCli(["/input.tiff", "-verbose", "-identify", "null:"], input)).stdout);
+    }
+    const argumentValues = createCommandArguments(["identify", ...args]);
+    let stdout = "";
+    const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
+    expect(result.exitCode).toBe(0);
+    verify(stdout);
+});

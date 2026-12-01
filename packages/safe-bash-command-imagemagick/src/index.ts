@@ -1588,6 +1588,7 @@ function* formatVerboseIdentifySteps(image: MagickImage, scene: number | undefin
         next = next.value ? steps.next({
             data: image.data.subarray(next.value.position, next.value.position + next.value.length),
             data16: image.data16?.subarray(next.value.position, next.value.position + next.value.length),
+            evaluateSamples: image.evaluateSamples?.subarray(next.value.position, next.value.position + next.value.length),
             hueSamples: image.hueSamples?.subarray(next.value.position, next.value.position + next.value.length)
         }) : steps.next();
     }
@@ -9968,6 +9969,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                         next = next.value ? steps.next({
                             data: image.data.subarray(next.value.position, next.value.position + next.value.length),
                             data16: image.data16?.subarray(next.value.position, next.value.position + next.value.length),
+                            evaluateSamples: image.evaluateSamples?.subarray(next.value.position, next.value.position + next.value.length),
                             hueSamples: image.hueSamples?.subarray(next.value.position, next.value.position + next.value.length)
                         }) : steps.next();
                     }

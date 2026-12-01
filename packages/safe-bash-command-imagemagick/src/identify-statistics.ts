@@ -3,30 +3,44 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { rgbToCmyk } from "./colorspace-cmyk.js";
 import { formatSignificantMetric } from "./compare-kernel.js";
 
-type Pixels = { data: Uint8Array; data16?: Uint16Array | undefined; hueSamples?: Float64Array | undefined };
+type Pixels = { data: Uint8Array; data16?: Uint16Array | undefined; hueSamples?: Float64Array | undefined; evaluateSamples?: Float64Array | undefined };
 type Read = { position: number; length: number };
 
-export function* identifyStatisticsSteps(image: Pick<RgbaImage, "width" | "height" | "space" | "hasAlpha" | "depth" | "bitsPerSample">, precision = 6): Generator<Read | undefined, string, Pixels | undefined> {
+export function* identifyStatisticsSteps(image: Pick<RgbaImage, "width" | "height" | "space" | "hasAlpha" | "depth" | "bitsPerSample" | "properties">, precision = 6): Generator<Read | undefined, string, Pixels | undefined> {
     const gray = image.space === "b-w" || image.space === "grey16";
     const names = image.space === "cmyk" ? ["Cyan", "Magenta", "Yellow", "Black"] : gray ? ["Gray"] : ["Red", "Green", "Blue"];
     const channels = image.space === "cmyk" ? [0, 1, 2, 8] : gray ? [0] : [0, 1, 2];
     if (image.hasAlpha) { names.push("Alpha"); channels.push(3); }
-    const range = image.depth === "ushort" ? 65535 : 255;
-    const displayRange = 2 ** (image.bitsPerSample ?? (image.depth === "ushort" ? 16 : image.depth === "bit" ? 1 : 8)) - 1;
+    const floating = image.properties?.["quantum:format"] === "floating-point" || image.depth === "float" || image.depth === "double";
+    const range = image.depth === "ushort" || floating ? 65535 : 255;
+    const displayRange = floating ? 65535 : 2 ** (image.bitsPerSample ?? (image.depth === "ushort" ? 16 : image.depth === "bit" ? 1 : 8)) - 1;
     const histograms = channels.map(() => new Float64Array(range + 1));
     const count = image.width * image.height;
+    // Online central moments preserve signed working samples with constant memory.
+    const moments = channels.map(() => ({ min: Infinity, max: -Infinity, mean: 0, second: 0, third: 0, fourth: 0 }));
+    let workingSamples = false;
     for (let position = 0; position < count * 4; position += 2048) {
         yield;
         const length = Math.min(2048, count * 4 - position), chunk = yield { position, length };
-        const samples = chunk?.data16 ?? chunk?.data;
+        const samples = chunk?.evaluateSamples ?? chunk?.data16 ?? chunk?.data;
         if (!samples || samples.length !== length) throw new Error("Truncated statistics pixels");
-        const sampleRange = chunk!.data16 ? 65535 : 255;
+        const sampleRange = chunk!.evaluateSamples ? 255 : chunk!.data16 ? 65535 : 255;
+        workingSamples ||= chunk!.evaluateSamples !== undefined;
         for (let i = 0; i < length; i += 4) for (let c = 0; c < channels.length; c++) {
             const channel = channels[c]!;
             const value = image.space === "cmyk" && channel !== 3
                 ? (chunk!.hueSamples ? chunk!.hueSamples[i + (channel === 8 ? 3 : channel)]!
                     : rgbToCmyk(samples[i]! / sampleRange, samples[i + 1]! / sampleRange, samples[i + 2]! / sampleRange)[channel === 8 ? 3 : channel]!) * range
                 : samples[i + channel]! * range / sampleRange;
+            if (chunk!.evaluateSamples) {
+                const moment = moments[c]!, n = (position + i) / 4 + 1;
+                const delta = value - moment.mean, step = delta / n, term = delta * step * (n - 1);
+                moment.min = Math.min(moment.min, value); moment.max = Math.max(moment.max, value);
+                moment.fourth += term * step ** 2 * (n * n - 3 * n + 3) + 6 * step ** 2 * moment.second - 4 * step * moment.third;
+                moment.third += term * step * (n - 2) - 3 * step * moment.second;
+                moment.second += term;
+                moment.mean += step;
+            }
             histograms[c]![Math.max(0, Math.min(range, Math.round(value)))]!++;
         }
     }
@@ -48,6 +62,9 @@ export function* identifyStatisticsSteps(image: Pick<RgbaImage, "width" | "heigh
             if (value % 4096 === 0) yield;
             const delta = value - mean, frequency = histogram[value]!;
             second += frequency * delta ** 2; third += frequency * delta ** 3; fourth += frequency * delta ** 4;
+        }
+        if (workingSamples) {
+            ({ min, max, mean, second, third, fourth } = moments[results.length]!);
         }
         const deviation = Math.sqrt(second / Math.max(1, count - 1));
         results.push({ min, max, mean, median, deviation, kurtosis: deviation ? fourth / count / deviation ** 4 - 3 : 0, skewness: deviation ? third / count / deviation ** 3 : 0, entropy: distinct > 1 ? entropy / Math.log2(distinct) : 0 });
@@ -83,7 +100,9 @@ export async function identifyStoredStatistics(image: StoredRgbaImage, storage: 
             const data = new Uint8Array(bytes);
             const inks = image.space === "cmyk" && image.storedHueSamples !== undefined
                 ? await storage.read(image.storedHueSamples + position * 8, length * 8, { signal }) : undefined;
-            next = steps.next({ data, ...(size === 2 ? { data16: new Uint16Array(data.buffer) } : {}),
+            const working = image.storedEvaluateSamples !== undefined
+                ? await storage.read(image.storedEvaluateSamples + position * 8, length * 8, { signal }) : undefined;
+            next = steps.next({ data, ...(working ? { evaluateSamples: new Float64Array(new Uint8Array(working).buffer) } : {}), ...(size === 2 ? { data16: new Uint16Array(data.buffer) } : {}),
                 ...(inks ? { hueSamples: new Float64Array(new Uint8Array(inks).buffer) } : {}) });
         }
     }

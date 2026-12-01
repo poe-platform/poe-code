@@ -19,7 +19,7 @@ const numberFormats: Readonly<Record<number, string>> = {
 };
 
 /** Render numeric cells as displayed or in the standard format of their type. */
-export function xlsxDisplayText(raw: string, format: string | number | undefined, date1904: boolean, saveAsShown = true): string {
+export function xlsxDisplayText(raw: string, format: string | number | undefined, date1904: boolean, saveAsShown = true, valueFormat?: string): string {
   let pattern = typeof format === "number" ? numberFormats[format] : format;
   if (!raw.trim() || !Number.isFinite(Number(raw))) return raw;
   if (!pattern || pattern.toLowerCase() === "general") return xlsxGeneralNumber(Number(raw));
@@ -58,7 +58,8 @@ export function xlsxDisplayText(raw: string, format: string | number | undefined
       value = Math.sign(value) * (Math.floor(Math.abs(value)) + Math.floor(seconds) / 86400);
     }
   }
-  const display = calcDateDisplay(value, pattern, host);
+  // Typed ODS dates are already normalized to the engine's epoch.
+  const display = valueFormat ? undefined : calcDateDisplay(value, pattern, host);
   const result = formatText({ kind: "number", value: display?.value ?? value }, display?.pattern ?? pattern,
     display ? { ...host, book: { dateSystem: "1904" } } : host);
   return result.kind === "string" ? result.value : raw;

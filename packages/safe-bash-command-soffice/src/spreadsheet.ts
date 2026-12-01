@@ -97,7 +97,7 @@ export const calcFormulas: NonNullable<EngineConfig["formulas"]> = {
 /** Keep cells typed for CSV quoting while applying Calc's standard numeric formats. */
 export const standardCsvFormatting: FormattingCapability = {
   async format(value, pattern, context, options) {
-    if (value.kind === "number") return xlsxDisplayText(String(value.value), pattern, options?.dateSystem === "1904", false);
+    if (value.kind === "number") return xlsxDisplayText(String(value.value), pattern, options?.dateSystem === "1904", false, value.format);
     return createFormattingCapability().format(value, pattern, context, options);
   }
 };

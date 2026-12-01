@@ -63,9 +63,11 @@ for (const retained of [false, true]) for (const height of ["", 'ht="26"', 'ht="
 }
 
 it("paginates using expanded automatic row heights", async () => {
-  const automatic = await convert(workbook('ht="26"', 12), false);
-  const fixed = await convert(workbook('ht="26" customHeight="1"', 12), false);
-  assert.ok(automatic.pageCount > fixed.pageCount, `${automatic.pageCount} automatic pages, ${fixed.pageCount} fixed pages`);
+  // Fourteen wrapped rows overflow Calc's default printable height; fixed rows fit.
+  const automatic = await convert(workbook('ht="26"', 14), false);
+  const fixed = await convert(workbook('ht="26" customHeight="1"', 14), false);
+  assert.equal(automatic.pageCount, 2);
+  assert.equal(fixed.pageCount, 1);
 });
 
 it("measures the selected font and column width without expanding unwrapped rows", async () => {

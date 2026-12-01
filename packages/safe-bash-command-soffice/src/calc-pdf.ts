@@ -193,7 +193,15 @@ export const calcPdf: Codec = {
           ]) }] };
       }
       if (!sheet.view?.odf) {
-        sheet = { ...sheet, cells: sheet.cells.map(cell => {
+        // Calc's default page style uses 1077/1417 twips horizontally/vertically.
+        // Seed it before imported print settings so explicit margins (including
+        // chart-sheet margins) keep precedence over these PDF-only defaults.
+        sheet = { ...sheet, unsupportedRecords: [
+          { source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained", data: node("PrintInformation", {}, [
+            node("Margins", {}, Object.entries({ left: 1077 / 20, right: 1077 / 20, top: 1417 / 20, bottom: 1417 / 20,
+              header: 737 / 20, footer: 737 / 20 }).map(([name, Points]) => node(name, { Points })))
+          ]) }, ...(sheet.unsupportedRecords ?? [])
+        ], cells: sheet.cells.map(cell => {
           tick();
           const value = cell.cachedResult ?? cell.value;
           const format = cell.format ?? (value.kind === "number" ? value.format : undefined);

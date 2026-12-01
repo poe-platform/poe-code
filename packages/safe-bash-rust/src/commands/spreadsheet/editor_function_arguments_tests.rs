@@ -195,3 +195,24 @@ fn groupby_exports_standard_excel_formula_tokens() {
         "{sheet}"
     );
 }
+
+#[test]
+fn builtin_callback_factories_return_functions_without_losing_their_own_arity() {
+    for (formula, expected) in [
+        ("=LAMBDA(x,SUM)(0)({1;2})", "3"),
+        ("=LAMBDA(SUM)()({1;2})", "3"),
+        ("=LAMBDA(SUM)(1)", "#VALUE!"),
+        ("=LAMBDA(x,SUM)()", "#VALUE!"),
+        ("=LAMBDA(x,SUM)(1,2)", "#VALUE!"),
+        ("=LET(factory,LAMBDA(x,SUM),f,factory(0),f({1;2}))", "3"),
+        ("=BYROW({1,2},LAMBDA(x,SUM))", "#CALC!"),
+        ("=LAMBDA(x,PERCENTOF)(0)(2,4)", "0.5"),
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0,0,0,formula)], LIMIT).unwrap();
+        for cycle in 0..3 {
+            assert_eq!(book.display(0,0,0,LIMIT).unwrap(), expected, "{formula}, cycle {cycle}");
+            book = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        }
+    }
+}

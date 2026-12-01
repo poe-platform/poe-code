@@ -2412,10 +2412,10 @@ impl<'a> Calculation<'a> {
             Expr::Group(child) | Expr::Unary(b'+', child) => {
                 self.eval(child, pos, depth + 1, reference)
             }
-            Expr::Lambda(parameters, body) => self.lambda_value(parameters, body),
+            Expr::Lambda(parameters, body) => self.lambda_value(parameters, body, false),
             Expr::Function(name) => {
                 self.work = self.work.checked_sub(name.len() + std::mem::size_of::<Expr>())?;
-                self.lambda_value(&[], &Arc::new(Expr::Function(name.clone())))
+                self.lambda_value(&[], &Arc::new(Expr::Function(name.clone())), true)
             }
             Expr::Invoke(callee, args) => self.invoke(callee, args, pos, depth),
             Expr::Local(index) => self.local_value(*index, pos, depth, reference),

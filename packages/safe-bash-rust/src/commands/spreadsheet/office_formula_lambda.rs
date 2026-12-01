@@ -9,15 +9,16 @@ use std::sync::Arc;
 pub(super) struct Closure<'a> {
     pub(super) parameters: Vec<bool>,
     body: Arc<Expr>,
+    builtin: bool,
     locals: Vec<Arc<(Value, Option<Format<'a>>)>>,
     origin: Option<Coord>,
 }
 impl Closure<'_> {
     pub(super) fn aggregation_name(&self) -> &str {
-        if let Expr::Function(name) = self.body.as_ref() { name } else { "LAMBDA" }
+        if self.builtin && let Expr::Function(name) = self.body.as_ref() { name } else { "LAMBDA" }
     }
     pub(super) fn accepts(&self, count: usize, exact: bool) -> bool {
-        if let Expr::Function(name) = self.body.as_ref() {
+        if self.builtin && let Expr::Function(name) = self.body.as_ref() {
             return match name.as_str() {
                 "PERCENTOF" => count == 2,
                 "ARRAYTOTEXT" => (1..=2).contains(&count),
@@ -150,7 +151,7 @@ impl<'a, S: Iterator<Item = &'a str> + Clone> Parser<'a, S> {
     }
 }
 impl<'a> Calculation<'a> {
-    pub(super) fn lambda_value(&mut self, parameters: &[bool], body: &Arc<Expr>) -> Option<Value> {
+    pub(super) fn lambda_value(&mut self, parameters: &[bool], body: &Arc<Expr>, builtin: bool) -> Option<Value> {
         self.work = self
             .work
             .checked_sub(std::mem::size_of::<Closure>() + parameters.len() + 64)?;
@@ -162,6 +163,7 @@ impl<'a> Calculation<'a> {
         self.lambdas.push(Arc::new(Closure {
             parameters: parameters.to_vec(),
             body: body.clone(),
+            builtin,
             locals: self.locals.clone(),
             origin: self.name_origin,
         }));
@@ -243,7 +245,7 @@ impl<'a> Calculation<'a> {
         }
         let previous = std::mem::replace(&mut self.locals, locals);
         let origin = std::mem::replace(&mut self.name_origin, closure.origin);
-        let result = if let Expr::Function(name) = closure.body.as_ref() {
+        let result = if closure.builtin && let Expr::Function(name) = closure.body.as_ref() {
             let arguments = (closure.locals.len()..closure.locals.len() + count)
                 .map(Expr::Local).collect::<Vec<_>>();
             let name = match name.as_str() {

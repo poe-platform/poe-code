@@ -34,6 +34,18 @@ pub(super) fn selected_key(value: &Value<String>, work: &mut usize) -> Option<Ke
     })
 }
 
+pub(super) fn field_item_value(item: &super::RecordValue, work: &mut usize) -> Option<Value<String>> {
+    use super::RecordValue as R;
+    *work = work.checked_sub(64 + match item { R::String(s) | R::Error(s) => s.len(), _ => 0 })?;
+    Some(match item {
+        R::Blank => Value::Empty,
+        R::String(s) => Value::Text(s.clone()),
+        R::Error(s) => Value::Error(s.clone()),
+        R::Number(n) | R::Date(n) => Value::Number(*n),
+        R::Boolean(b) => Value::Bool(*b),
+    })
+}
+
 #[derive(Clone)]
 pub enum PivotItem {
     Previous,
@@ -344,6 +356,9 @@ pub struct PivotFieldLayout {
     pub outline: bool,
     pub repeat_labels: bool,
     pub blank_row: bool,
+    /// Shared cache items in the field's explicit item order.
+    pub items: std::sync::Arc<Vec<super::RecordValue>>,
+    pub sort: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -370,6 +385,8 @@ impl PivotLayout {
                 outline: self.outline,
                 repeat_labels: false,
                 blank_row: false,
+                items: std::sync::Arc::new(Vec::new()),
+                sort: "ascending".into(),
             })
     }
 }
@@ -647,6 +664,13 @@ impl Spreadsheet {
                 let mut seen = BTreeSet::new();
                 for field in &layout.fields {
                     *work = work.checked_sub(128).ok_or("Pivot layout exceeds limit")?;
+                    if !matches!(field.sort.as_str(), "manual" | "ascending" | "descending") {
+                        return Err("Invalid pivot field sort order".into());
+                    }
+                    for item in field.items.iter() {
+                        let value = field_item_value(item, work).ok_or("Pivot items exceed limit")?;
+                        selected_key(&value, work).ok_or("Invalid pivot item or limit exceeded")?;
+                    }
                     if field.value_sort.as_ref().is_some_and(|s| s.measure.is_some_and(|m| m >= pivot.values.len())) {
                         return Err("Invalid pivot sort measure".into());
                     }

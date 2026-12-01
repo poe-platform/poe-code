@@ -21,7 +21,12 @@ fn calculated_pivot_item_value_filters_import_as_live_reports() {
     assert_eq!(book.export_xlsx(LIMIT).unwrap(),bytes);
     book.edit(&[(0,1,1,"50")],LIMIT).unwrap();
     let reopened=Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap();
-    assert_eq!(reopened.display(1,1,1,LIMIT).unwrap(),"70");
+    // The fixture's manual item order is East, West, Combined. Filtering
+    // retains that order, so East precedes Combined after the source edit.
+    assert_eq!(reopened.display(1,1,0,LIMIT).unwrap(),"East");
+    assert_eq!(reopened.display(1,1,1,LIMIT).unwrap(),"50");
+    assert_eq!(reopened.display(1,2,0,LIMIT).unwrap(),"Combined");
+    assert_eq!(reopened.display(1,2,1,LIMIT).unwrap(),"70");
     assert_eq!(reopened.display(1,3,1,LIMIT).unwrap(),"120");
 }
 
@@ -124,7 +129,10 @@ fn unsupported_calculated_pivot_items_keep_saved_results() {
 
 #[test]
 fn positional_calculated_pivot_items_import_as_live_formulas() {
-    for (formula, expected) in [("Region[+1]", "10"), ("Region[2]", "10"), ("Region[-1]", "#REF!")] {
+    // The OOXML item order is East, West, Combined, with no sortType
+    // override (manual). Relative offsets use that order, not label order.
+    for (formula, expected, edited) in [("Region[+1]", "#REF!", "#REF!"),
+        ("Region[2]", "20", "20"), ("Region[-1]", "20", "20"), ("Region[1]", "10", "50")] {
         let mut parts=read_office_archive(include_bytes!("../../../tests/fixtures/pivot-calculated-item.xlsx"));
         let cache=parts.get_mut("xl/pivotCache/pivotCacheDefinition1.xml").unwrap();
         *cache=String::from_utf8(cache.clone()).unwrap().replace("East+West",formula).into_bytes();
@@ -136,7 +144,7 @@ fn positional_calculated_pivot_items_import_as_live_formulas() {
         assert_eq!(book.export_xlsx(LIMIT).unwrap(),bytes);
         book.edit(&[(0,1,1,"50"),(0,0,0,"Area")],LIMIT).unwrap();
         let reopened=Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap();
-        assert_eq!(reopened.display(1,combined,1,LIMIT).unwrap(),if expected=="10" {"50"} else {expected});
+        assert_eq!(reopened.display(1,combined,1,LIMIT).unwrap(),edited);
     }
 }
 

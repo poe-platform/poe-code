@@ -708,6 +708,32 @@ pub(super) fn retain(
                         .collect::<Result<Vec<_>, _>>()?
                         .into_iter()
                         .any(|value| value);
+                    let sort = attr(definition, "sortType").unwrap_or("manual");
+                    if !matches!(sort, "manual" | "ascending" | "descending") {
+                        return Err("Invalid XLSX pivot sort order".into());
+                    }
+                    let grouped = elements(&cache_fields[field].children, "groupItems");
+                    let shared = if grouped.is_empty() { elements(&cache_fields[field].children, "sharedItems") } else { grouped };
+                    let shared: Vec<_> = shared.first().map_or(&[][..], |s| s.children.as_slice())
+                        .iter().filter_map(|n| match n { xml::Node::Element(e) => Some(e), _ => None }).collect();
+                    let mut items = Vec::new();
+                    for item in elements(&definition.children, "item") {
+                        if attr(item, "t").is_some_and(|t| t != "data") { continue; }
+                        let node = shared.get(index(item, "x")?).copied().ok_or("Missing pivot shared item")?;
+                        let value = shared_value(node, imported.book.date1904)?;
+                        let bytes = match &value { Value::Text(s) | Value::Error(s) => s.len(), _ => 0 };
+                        imported.remaining = imported.remaining.checked_sub(bytes.saturating_mul(2) + 128)
+                            .ok_or("Pivot shared items exceed limit")?;
+                        use super::super::RecordValue as R;
+                        items.push(match value {
+                            Value::Empty => R::Blank,
+                            Value::Text(s) => R::String(s),
+                            Value::Error(s) => R::Error(s),
+                            Value::Bool(b) => R::Boolean(b),
+                            Value::Number(n) if node.tag.rsplit(':').next() == Some("d") => R::Date(n),
+                            Value::Number(n) => R::Number(n),
+                        });
+                    }
                     let scopes = elements(&definition.children, "autoSortScope");
                     let value_sort = if scopes.is_empty() || attr(definition, "sortType").unwrap_or("manual") == "manual" { None } else {
                         let [scope] = scopes.as_slice() else { return Err("Duplicate pivot sort scope".into()); };
@@ -763,6 +789,8 @@ pub(super) fn retain(
                     layout_fields.push(PivotFieldLayout {
                         value_sort,
                         field,
+                        items: std::sync::Arc::new(items),
+                        sort: sort.into(),
                         compact: flag(definition, "compact", true)?,
                         outline: flag(definition, "outline", true)?,
                         repeat_labels,

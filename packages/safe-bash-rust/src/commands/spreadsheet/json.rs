@@ -769,6 +769,33 @@ structure!(PivotFilter { field, selected; label = None, value = None, date = Non
 structure!(PivotDateFilter { operator, value, second });
 structure!(PivotValueFilter { operator, measure, value, second });
 structure!(PivotLabelFilter { operator, value, second });
+impl Codec for super::RecordValue {
+    fn json(&self) -> Json {
+        use super::RecordValue::*;
+        let (kind,value)=match self {
+            Blank => ("blank",Json::Null), String(s)=>("string",s.json()), Error(s)=>("error",s.json()),
+            Number(n)=>("number",n.json()), Date(n)=>("date",n.json()), Boolean(b)=>("boolean",b.json()),
+        };
+        object([("type",string(kind)),("value",value)])
+    }
+    fn read(v:&Json)->Result<Self> {
+        use super::RecordValue::*;
+        Ok(match std::string::String::read(field(v,"type")?)?.as_str() {
+            "blank" if v.get("value").is_none() => Blank,
+            "string" => String(Codec::read(field(v,"value")?)?),
+            "error" => Error(Codec::read(field(v,"value")?)?),
+            "number" => Number(Codec::read(field(v,"value")?)?),
+            "date" => Date(Codec::read(field(v,"value")?)?),
+            "boolean" => Boolean(Codec::read(field(v,"value")?)?),
+            _ => return Err("Invalid exact filter value".into()),
+        })
+    }
+}
+impl super::RecordValue {
+    pub fn to_json(&self)->Json { self.json() }
+    pub fn from_json(value:&Json)->Result<Self> { Self::read(value) }
+}
+
 structure!(PivotValueSort { measure, descending; scope = Vec::new() });
 structure!(PivotFieldLayout {
     field,
@@ -776,7 +803,9 @@ structure!(PivotFieldLayout {
     outline,
     repeat_labels,
     blank_row;
-    value_sort = None
+    value_sort = None,
+    items = Arc::new(Vec::new()),
+    sort = "ascending".into()
 });
 structure!(PivotLayout {
     compact,

@@ -85,6 +85,16 @@ const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relatio
 const XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 const SS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 #[derive(Clone, Debug, PartialEq)]
+pub enum RecordValue {
+    Blank,
+    String(String),
+    Number(f64),
+    Date(f64),
+    Boolean(bool),
+    Error(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum Value<S> {
     Empty,
     Text(S),

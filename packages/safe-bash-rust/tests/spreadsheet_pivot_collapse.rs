@@ -27,7 +27,8 @@ fn closedxml_collapsed_fields_show_group_aggregates_without_child_items() {
                     .ok()
             })
             .collect::<Vec<_>>();
-        assert_eq!(values, vec![442., 534., 805., 685., 755., 3221.]);
+        // Explicit manual items: Croissant, Doughnut, Bearclaw, Danish, Scone.
+        assert_eq!(values, vec![534., 685., 442., 805., 755., 3221.]);
     }
 }
 
@@ -449,6 +450,8 @@ fn collapsed_groups_replace_custom_subtotals_and_keep_weighted_grand_totals() {
         outline_data: false,
         indent: 1,
         fields: vec![PivotFieldLayout {
+            sort: "ascending".into(),
+            items: std::sync::Arc::new(Vec::new()),
             value_sort: None,
             field: 0,
             compact: false,

@@ -852,3 +852,145 @@ fn pivot_value_sort_scope_uses_calculated_items_and_derived_group_fields() {
     let reopened=Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap();
     assert_eq!(region_order(&reopened,false),vec!["North","South","East"]);
 }
+
+#[test]
+fn pivot_label_sort_imports_original_excel_reports_and_recalculates() {
+    // Formulon e49de9e5, Apache-2.0: original Excel autosort as5/as6.
+    // Expected orders come from the saved worksheet, independently of our exporter.
+    for (bytes,expected) in [
+        (include_bytes!("../../../tests/fixtures/pivot-autosort-5.xlsx").as_slice(),vec!["East","North","South","West"]),
+        (include_bytes!("../../../tests/fixtures/pivot-autosort-6.xlsx").as_slice(),vec!["West","South","North","East"]),
+    ] {
+        let mut book=Spreadsheet::import_xlsx(bytes,LIMIT).unwrap();
+        assert_eq!(book.options.pivots.len(),1);
+        let pivot=book.options.pivots.values().next().unwrap().clone();
+        let order=|book:&Spreadsheet| (pivot.row..pivot.row+10).filter_map(|r|{
+            let label=book.display(pivot.sheet,r,pivot.column,LIMIT).unwrap();
+            expected.contains(&label.as_str()).then_some(label)
+        }).collect::<Vec<_>>();
+        assert_eq!(order(&book),expected);
+        book.edit(&[(0,1,2,"500")],LIMIT).unwrap();
+        assert_eq!(order(&book),expected);
+        for reopened in [Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap(),
+            Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap()] {
+            assert_eq!(order(&reopened),expected);
+        }
+    }
+}
+
+#[test]
+fn pivot_manual_sort_appends_unlisted_items_in_source_order_before_filtering() {
+    // Formulon ManualSortAppendsUnlistedItemsInSourceOrder; the hidden first
+    // West record must still establish its rank and spelling.
+    let mut book=workbook("sum",false,&[]);
+    book.edit(&[(0,1,0,"West"),(0,1,2,"0"),(0,2,0,"East"),(0,2,2,"1"),
+        (0,3,0,"South"),(0,3,2,"1"),(0,4,0,"North"),(0,4,2,"1"),
+        (0,5,0,"WEST"),(0,5,2,"1")],LIMIT).unwrap();
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    scoped_sort(&mut pivot,Vec::new(),0);
+    let field=&mut pivot.layout.as_mut().unwrap().fields[0];
+    field.value_sort=None;field.sort="manual".into();
+    field.items=std::sync::Arc::new(vec![super::RecordValue::String("South".into())]);
+    pivot.filters.push(PivotFilter {field:2,selected:Some(vec![Value::Number(1.)]),label:None,date:None,value:None});
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    let check=|book:&Spreadsheet| {
+        let labels=(0..10).map(|r|book.display(1,r,0,LIMIT).unwrap())
+            .filter(|s|["South","West","East","North","WEST"].contains(&s.as_str())).collect::<Vec<_>>();
+        assert_eq!(labels,["South","West","East","North"]);
+    };
+    check(&book);
+    check(&Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap());
+    check(&Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap());
+}
+
+#[test]
+fn pivot_manual_sort_drives_running_totals_and_calculated_item_positions() {
+    let mut book=workbook("sum",false,&[(0,"X","Region[1]")]);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    scoped_sort(&mut pivot,Vec::new(),0);
+    let field=&mut pivot.layout.as_mut().unwrap().fields[0];
+    field.value_sort=None;field.sort="manual".into();
+    field.items=std::sync::Arc::new(vec![super::RecordValue::String("South".into())]);
+    book.set_pivot("SalesSummary",Some(pivot.clone()),LIMIT).unwrap();
+    number(&book,row(&book,"X"),1,350.);
+    pivot.values[0].calculation=Some(super::PivotCalculation {kind:"runTotal".into(),base_field:Some(0),base_item:None});
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    for (name,expected) in [("South",350.),("North",560.),("East",630.),("X",980.)] {
+        number(&book,row(&book,name),1,expected);
+    }
+    let reopened=Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap();
+    number(&reopened,row(&reopened,"X"),1,980.);
+}
+
+#[test]
+fn pivot_manual_sort_orders_group_items_independently_of_the_cache() {
+    let mut book=workbook("sum",true,&[]);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    pivot.columns=vec![16384];
+    pivot.groupings.push(super::PivotFieldGroup {field:16384,base:1,name:Some("Group".into()),parent:None,
+        group_by:"discrete".into(),start:0.,end:0.,interval:1.,auto_start:false,auto_end:false,labels:Vec::new(),
+        items:vec![(Value::Text("First".into()),vec![Value::Text("A".into())]),
+            (Value::Text("Second".into()),vec![Value::Text("B".into())])]});
+    scoped_sort(&mut pivot,Vec::new(),0);
+    let field=&mut pivot.layout.as_mut().unwrap().fields[0];
+    field.field=16384;field.value_sort=None;field.sort="manual".into();
+    field.items=std::sync::Arc::new(vec![super::RecordValue::String("Second".into()),super::RecordValue::String("First".into())]);
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    let check=|book:&Spreadsheet| {
+        let labels=(0..12).map(|c|book.display(1,1,c,LIMIT).unwrap())
+            .filter(|s|["First","Second"].contains(&s.as_str())).collect::<Vec<_>>();
+        assert_eq!(labels,["Second","First"]);
+    };
+    check(&book);
+    check(&Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap());
+    let mut reopened=Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap();
+    check(&reopened);
+    reopened.edit(&[(0,1,2,"121")],LIMIT).unwrap();
+    check(&Spreadsheet::import_xlsx(&reopened.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap());
+}
+
+#[test]
+fn nested_label_and_manual_pivot_sorts_preserve_both_axis_hierarchies() {
+    // Formulon NestedAscendingDescendingAndManualSortsPreserveHierarchy.
+    for columns in [false, true] {
+        for (sort, expected) in [
+            ("ascending", [("North", "A"), ("North", "B"), ("South", "A"), ("South", "B")]),
+            ("descending", [("South", "B"), ("South", "A"), ("North", "B"), ("North", "A")]),
+            ("manual", [("South", "B"), ("South", "A"), ("North", "B"), ("North", "A")]),
+        ] {
+            let mut book = workbook("sum", false, &[]);
+            let mut pivot = book.options.pivots["SalesSummary"].clone();
+            pivot.source[2] = 4;
+            pivot.values.truncate(1);
+            pivot.rows = if columns { vec![] } else { vec![0, 1] };
+            pivot.columns = if columns { vec![0, 1] } else { vec![] };
+            pivot.row_totals = false;
+            pivot.column_totals = false;
+            scoped_sort(&mut pivot, Vec::new(), 0);
+            let layout = pivot.layout.as_mut().unwrap();
+            layout.fields.clear();
+            for (id, labels) in [(0, ["South", "North"]), (1, ["B", "A"])] {
+                let mut field = layout.field(id);
+                field.sort = sort.into();
+                field.repeat_labels = true;
+                field.items = std::sync::Arc::new(labels.map(|s| super::RecordValue::String(s.into())).to_vec());
+                layout.fields.push(field);
+            }
+            book.set_pivot("SalesSummary", Some(pivot), LIMIT).unwrap();
+            for reopened in [&book, &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+                &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap()] {
+                let mut actual = Vec::new();
+                for i in 0..12 {
+                    let read = |j| if columns { reopened.display(1, j, i, LIMIT).unwrap() } else { reopened.display(1, i, j, LIMIT).unwrap() };
+                    let cells = (0..4).map(read).collect::<Vec<_>>();
+                    if let Some(j) = cells.iter().position(|s| ["North", "South"].contains(&s.as_str())) {
+                        if let Some(product) = cells.get(j + 1).filter(|s| ["A", "B"].contains(&s.as_str())) {
+                            actual.push((cells[j].clone(), product.clone()));
+                        }
+                    }
+                }
+                assert_eq!(actual, expected.map(|(a,b)| (a.to_string(), b.to_string())), "{sort}, columns={columns}");
+            }
+        }
+    }
+}

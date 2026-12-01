@@ -22,6 +22,7 @@ pub(super) struct Values<'a> {
     pub all_axes: [&'a Groups; 2],
     pub item_formulas: &'a [super::item_values::Item],
     pub active_items: BTreeSet<CacheKey>,
+    pub items: &'a super::Items,
     pub keys: [Vec<&'a [Key]>; 2],
     pub source: (usize, usize, usize),
     pub pos: Coord,
@@ -315,8 +316,9 @@ impl Values<'_> {
                         if !path.starts_with(&current[..item.position]) { break; }
                         if path.len() == item.position + 1 { siblings.push(path); }
                     }
+                    let field = [&self.pivot.rows, &self.pivot.columns][item.axis][item.position];
                     calc.work = calc.work.checked_sub(siblings.len().checked_mul(64 + siblings.len().max(1).ilog2() as usize * 32)?)?;
-                    siblings.sort_by(|a, b| super::value_order(a, b, item.axis, self.order).unwrap_or_else(|| a.cmp(b)));
+                    siblings.sort_by(|a, b| super::value_order(a, b, item.axis, self.order).unwrap_or_else(|| super::compare_items(&a[item.position], &b[item.position], field, self.pivot, self.items)));
                 }
                 let position = siblings.iter().position(|path| path[item.position] == item.key);
                 let mut inputs = BTreeMap::new();
@@ -557,7 +559,7 @@ impl Values<'_> {
             }
         }
         calc.work = calc.work.checked_sub(siblings.len().checked_mul(64 + siblings.len().max(1).ilog2() as usize * 32)?)?;
-        siblings.sort_by(|(a, _), (b, _)| super::value_order(a, b, axis, self.order).unwrap_or_else(|| a.cmp(b)));
+        siblings.sort_by(|(a, _), (b, _)| super::value_order(a, b, axis, self.order).unwrap_or_else(|| super::compare_items(&a[base], &b[base], fields[axis][base], self.pivot, self.items)));
         let mut values = Vec::with_capacity(siblings.len());
         for (_, id) in &siblings {
             values.push(self.aggregate(calc, at(Some(*id)), field, name)?);

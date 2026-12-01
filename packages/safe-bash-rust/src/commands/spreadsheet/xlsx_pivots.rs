@@ -121,9 +121,74 @@ pub(super) fn write(
         let name=formula_names.get(&field)?;
         *work = work.checked_sub(name.len().checked_mul(8)?)?;
         let filter = pivot.filters.iter().find(|filter| filter.field == field);
+        let field_layout = pivot.layout.as_ref().and_then(|l| l.fields.iter().find(|f| f.field == field));
+        let cached_values = match field_layout {
+            Some(layout) => layout.items.iter().map(|v| super::super::pivot::field_item_value(v, work)).collect::<Option<Vec<_>>>()?,
+            None => Vec::new(),
+        };
+        let mut date_items = std::collections::BTreeSet::new();
+        if let Some(layout) = field_layout {
+            for value in layout.items.iter() {
+                if let super::super::RecordValue::Date(n) = value {
+                    *work = work.checked_sub(96)?;
+                    date_items.insert(super::super::pivot::number_key(*n));
+                }
+            }
+        }
+        let item_xml = |value: &Value<String>, work: &mut usize| -> Option<String> {
+            if let Value::Number(n) = value
+                && date_items.contains(&super::super::pivot::number_key(*n)) {
+                // Cache dates use the workbook null date and the Gregorian calendar.
+                // Keep day and clock arithmetic separate: scaled modern serials exceed
+                // the display formatter's exact-integer range at subsecond precision.
+                *work = work.checked_sub(128)?;
+                let epoch = if book.date1904 { 24107 } else { 25569 };
+                let day = n.floor() as i64;
+                use crate::commands::coreutils::{civil_from_days, days_from_civil};
+                if !n.is_finite() || !(days_from_civil(1, 1, 1) + epoch..=days_from_civil(9999, 12, 31) + epoch).contains(&day) {
+                    return None;
+                }
+                let nanos = ((n - day as f64) * 86_400_000_000_000.).round() as i64;
+                let (year, month, day) = civil_from_days(day - epoch + nanos.div_euclid(86_400_000_000_000));
+                if !(1..=9999).contains(&year) { return None; }
+                let clock = nanos.rem_euclid(86_400_000_000_000);
+                let seconds = clock / 1_000_000_000;
+                return Some(format!(r#"<d v="{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:09}"/>"#,
+                    seconds / 3600, seconds / 60 % 60, seconds % 60, clock % 1_000_000_000));
+            }
+            item(value, work)
+        };
+        let mut canonical = BTreeMap::new();
+        for value in &cached_values {
+            canonical.entry(super::super::pivot::selected_key(value, work)?).or_insert(value);
+        }
+        if grouping.is_none() && field_layout.is_some_and(|l| !l.items.is_empty()) {
+            for row in top + 1..=bottom {
+                let v = value(row, left + field);
+                canonical.entry(super::super::pivot::selected_key(v, work)?).or_insert(v);
+            }
+        }
+        let canonical_value = |v, work: &mut usize| -> Option<&Value<String>> {
+            let key = super::super::pivot::selected_key(v, work)?;
+            Some(canonical.get(&key).copied().unwrap_or(v))
+        };
         // Shared items are needed for filter selections, including selected
         // values absent from today's source data. Unfiltered caches need none.
         let mut shared = BTreeMap::<String, (usize, bool)>::new();
+        if grouping.is_none() && field_layout.is_some_and(|l| !l.items.is_empty()) {
+            let selected = match filter.and_then(|f| f.selected.as_ref()) {
+                Some(values) => Some(values.iter().map(|v| super::super::pivot::selected_key(v, work))
+                    .collect::<Option<std::collections::BTreeSet<_>>>()?),
+                None => None,
+            };
+            for v in cached_values.iter().chain((top + 1..=bottom).map(|row| value(row, left + field))) {
+                let v = canonical_value(v, work)?;
+                let key = super::super::pivot::selected_key(v, work)?;
+                let visible = selected.as_ref().is_none_or(|s| s.contains(&key));
+                let index = shared.len();
+                shared.entry(item_xml(v, work)?).or_insert((index, visible));
+            }
+        }
         if let Some(values) = discrete_sources.get(&field) {
             let selected = match filter.and_then(|f| f.selected.as_ref()) {
                 Some(values) => Some(values.iter().map(|v| super::super::pivot::selected_key(v, work)).collect::<Option<std::collections::BTreeSet<_>>>()?),
@@ -139,14 +204,14 @@ pub(super) fn write(
             let mut selected_items = std::collections::BTreeSet::new();
             let mut selected_text = std::collections::BTreeSet::new();
             for v in selected {
-                selected_items.insert(item(v, work)?);
+                selected_items.insert(item_xml(canonical_value(v, work)?, work)?);
                 if let Value::Text(s) = v {
                     selected_text.insert(super::super::collation::key(s, false, work)?);
                 }
             }
             for row in top + 1..=bottom {
-                let v = value(row, left + field);
-                let xml = item(v, work)?;
+                let v = canonical_value(value(row, left + field), work)?;
+                let xml = item_xml(v, work)?;
                 let selected = selected_items.contains(&xml)
                     || if let Value::Text(s) = v {
                         selected_text.contains(&super::super::collation::key(s, false, work)?)
@@ -202,11 +267,11 @@ pub(super) fn write(
             };
             let mut keys = BTreeMap::new();
             for row in top + 1..=bottom {
-                let v = value(row, left + field);
+                let v = canonical_value(value(row, left + field), work)?;
                 let key = super::super::pivot::selected_key(v, work)?;
                 let visible = selected.as_ref().is_none_or(|s| s.contains(&key));
                 let index = shared.len();
-                let index = shared.entry(item(v, work)?).or_insert((index, visible)).0;
+                let index = shared.entry(item_xml(v, work)?).or_insert((index, visible)).0;
                 if collapsed_keys.contains(&key) {
                     collapsed_indexes.insert(index);
                 }
@@ -233,7 +298,7 @@ pub(super) fn write(
                 } else {
                     let index = shared.len();
                     let index = shared
-                        .entry(item(value, work)?)
+                        .entry(item_xml(value, work)?)
                         .or_insert((index, visible))
                         .0;
                     keys.insert(key, index);
@@ -269,6 +334,7 @@ pub(super) fn write(
             .map(|(xml, (index, selected))| (index, xml, selected))
             .collect();
         let mut grouping_xml=String::new();
+        let mut item_order = BTreeMap::new();
         if let Some(group)=grouping {
             let mut bounds:Option<(f64,f64,bool)>=None;
             let mut raw=std::collections::BTreeSet::new();
@@ -279,6 +345,20 @@ pub(super) fn write(
                 if group.name.is_none() {raw.insert(item(v,work)?);}
             }
             let mut resolved=group.resolve(bounds,book.date1904,work)?;
+            // Display order is independent of group cache indexes. Preserve explicit
+            // ranks, then append new groups in their first source occurrence order.
+            let mut ranks = BTreeMap::new();
+            for value in &cached_values {
+                *work = work.checked_sub(96)?;
+                let rank = ranks.len();
+                ranks.entry(resolved.selected_key(value, work)?).or_insert(rank);
+            }
+            for row in top + 1..=bottom {
+                *work = work.checked_sub(96)?;
+                let (key, _) = resolved.value(value(row, left + group.base), work)?;
+                let rank = ranks.len();
+                ranks.entry(key).or_insert(rank);
+            }
             let mut group_indexes=BTreeMap::new();
             for (index,value) in resolved.items.iter().enumerate() {
                 group_indexes.insert(super::super::pivot::selected_key(value,work)?,index);
@@ -308,6 +388,8 @@ pub(super) fn write(
                 for &(id,value) in scope_items {
                     if super::super::pivot::selected_key(value,work)?==key {sort_indexes.insert(id,index);}
                 }
+                *work = work.checked_sub(96)?;
+                item_order.insert(index, ranks.get(&resolved.selected_key(value, work)?).copied().unwrap_or(usize::MAX));
                 ordered.push((index,item(value,work)?,selected.as_ref().is_none_or(|s|s.contains(&key))));
             }
             let group=&resolved.group;
@@ -343,10 +425,16 @@ pub(super) fn write(
         ordered.sort_by_key(|(index, _, _)| *index);
         let mut shared_xml = String::new();
         let mut items = String::new();
-        for (index, xml, selected) in &ordered {
+        for (index, xml, _) in &ordered {
             if calculated_indexes.contains(index) {
                 write!(shared_xml, "{} f=\"1\"/>", xml.strip_suffix("/>")?).ok()?;
             } else { shared_xml.push_str(xml); }
+        }
+        if grouping.is_some() {
+            *work = work.checked_sub(ordered.len().checked_mul(ordered.len().max(1).ilog2() as usize + 1)?)?;
+            ordered.sort_by_key(|(index, _, _)| (item_order[index], *index));
+        }
+        for (index, _, selected) in &ordered {
             write!(
                 items,
                 r#"<item x="{index}"{}{}{} />"#,
@@ -399,6 +487,8 @@ pub(super) fn write(
         let value_sort = layout.as_ref().and_then(|l| l.value_sort.as_ref());
         if let Some(sort) = value_sort {
             write!(attributes, r#" sortType="{}""#, if sort.descending { "descending" } else { "ascending" }).ok()?;
+        } else {
+            write!(attributes, r#" sortType="{}""#, field_layout.map_or("ascending", |l| l.sort.as_str())).ok()?;
         }
         for (attribute, captions) in [("name", &pivot.captions.fields), ("subtotalCaption", &pivot.captions.subtotals)] {
             if let Some((_, name)) = captions.iter().find(|(index, _)| *index == field) {

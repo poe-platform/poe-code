@@ -30,6 +30,22 @@ mod calculation;
 mod item_values;
 
 type Groups = BTreeMap<Vec<Key>, (Vec<Value>, usize)>;
+type Items = BTreeMap<usize, BTreeMap<Key, (usize, Option<String>)>>;
+
+fn compare_items(a: &Key, b: &Key, field: usize, pivot: &PivotTable, items: &Items) -> std::cmp::Ordering {
+    let sort = pivot.layout.as_ref().and_then(|l| l.fields.iter().find(|f| f.field == field))
+        .map_or("ascending", |f| f.sort.as_str());
+    match sort {
+        "descending" => b.cmp(a),
+        "manual" => {
+            let ranks = items.get(&field);
+            let rank = |key| ranks.and_then(|r| r.get(key)).map_or(usize::MAX, |(i, _)| *i);
+            rank(a).cmp(&rank(b)).then_with(|| a.cmp(b))
+        }
+        _ => a.cmp(b),
+    }
+}
+
 type Order = [BTreeMap<Vec<Key>, usize>; 2];
 
 fn value_order(a: &[Key], b: &[Key], axis: usize, order: &Order) -> Option<std::cmp::Ordering> {
@@ -59,6 +75,7 @@ fn axis_groups<'a>(
     pivot: &'a PivotTable,
     rows: bool,
     subtotals: &BTreeMap<usize, &'a PivotSubtotal>,
+    items: &Items,
     order: &Order,
     collapsed: &BTreeMap<usize, BTreeSet<Key>>,
     work: &mut usize,
@@ -87,7 +104,10 @@ fn axis_groups<'a>(
         .collect();
     *work = work.checked_sub(entries.len().checked_mul(1 + entries.len().max(1).ilog2() as usize)?
         .checked_mul(fields.len().saturating_mul(64) + 32)?)?;
-    entries.sort_by(|(a, _), (b, _)| value_order(a, b, usize::from(!rows), order).unwrap_or_else(|| a.cmp(b)));
+    entries.sort_by(|(a, _), (b, _)| value_order(a, b, usize::from(!rows), order).unwrap_or_else(|| {
+        fields.iter().enumerate().map(|(i, &field)| compare_items(&a[i], &b[i], field, pivot, items))
+            .find(|o| !o.is_eq()).unwrap_or(std::cmp::Ordering::Equal)
+    }));
     let mut result: Vec<AxisGroup<'a>> = Vec::new();
     enum Frame {
         Walk(usize, usize, usize, Option<usize>),
@@ -415,6 +435,7 @@ impl Calculation<'_> {
         row: usize,
         fields: &[usize],
         groups: &mut Groups,
+        items: &Items,
         depth: usize,
     ) -> Option<usize> {
         self.work = self.work.checked_sub(fields.len().checked_mul(128)?)?;
@@ -422,6 +443,10 @@ impl Calculation<'_> {
         let mut keys = Vec::with_capacity(fields.len());
         for &field in fields {
             let (key,value)=self.pivot_field(groupings,source,row,field,depth)?;
+            let value = if let Some((_, Some(label))) = items.get(&field).and_then(|items| items.get(&key)) {
+                self.work = self.work.checked_sub(label.len())?;
+                Value::Text(label.clone())
+            } else { value };
             keys.push(key);
             labels.push(match value {
                 Value::Blank | Value::Empty => Value::Text("(blank)".into()),
@@ -545,6 +570,29 @@ impl Calculation<'_> {
                 filters.push((filter.field, keys));
             }
         }
+        let mut items = Items::new();
+        if let Some(layout) = &pivot.layout {
+            for field in &layout.fields {
+                self.work = self.work.checked_sub(128)?;
+                let values = items.entry(field.field).or_default();
+                for item in field.items.iter() {
+                    let value = super::super::pivot::field_item_value(item, &mut self.work)?;
+                    let key = match groupings.get(&field.field) {
+                        Some(group) => group.selected_key(&value, &mut self.work)?,
+                        None => selected_key(&value, &mut self.work)?,
+                    };
+                    let label = match value {
+                        super::super::model::Value::Text(s) => {
+                            self.work = self.work.checked_sub(s.len())?;
+                            Some(s.clone())
+                        }
+                        _ => None,
+                    };
+                    let index = values.len();
+                    values.entry(key).or_insert((index, label));
+                }
+            }
+        }
         let mut rows = Groups::new();
         let mut columns = Groups::new();
         self.work = self
@@ -559,6 +607,25 @@ impl Calculation<'_> {
         let mut source_rows = Vec::new();
         for row in top + 1..=bottom {
             self.tick(depth)?;
+            // Shared spelling and new manual items follow the whole source,
+            // including records hidden by report filters.
+            for &field in pivot.rows.iter().chain(&pivot.columns) {
+                let (key, value) = self.pivot_field(
+                    &groupings, (source_sheet, left), row, field, depth,
+                )?;
+                let values = items.entry(field).or_default();
+                let index = values.len();
+                if let std::collections::btree_map::Entry::Vacant(entry) = values.entry(key) {
+                    let label = match value {
+                        Value::Text(s) | Value::UninternedText(s) => {
+                            self.work = self.work.checked_sub(s.len())?;
+                            Some(s)
+                        }
+                        _ => None,
+                    };
+                    entry.insert((index, label));
+                }
+            }
             let mut included = true;
             for (field, selected) in &filters {
                 if !pivot.calculated_items.is_empty() && (pivot.rows.contains(field) || pivot.columns.contains(field)) { continue; }
@@ -682,6 +749,7 @@ impl Calculation<'_> {
                             row,
                             &fields[..length],
                             groups,
+                            &items,
                             depth,
                         )?));
                     }
@@ -727,6 +795,7 @@ impl Calculation<'_> {
                     all_axes: [&rows, &columns],
                     item_formulas: &item_formulas,
                     active_items: BTreeSet::new(),
+                    items: &items,
                     keys,
                     source: (source_sheet, left, right),
                     pos,
@@ -766,6 +835,7 @@ impl Calculation<'_> {
             all_axes: [&rows, &columns],
             item_formulas: &item_formulas,
             active_items: BTreeSet::new(),
+            items: &items,
             keys,
             source: (source_sheet, left, right),
             pos,
@@ -794,12 +864,13 @@ impl Calculation<'_> {
         let column_header_offset = usize::from(
             pivot.layout.is_some() && (!pivot.columns.is_empty() || column_position.is_some()),
         );
-        let row_groups = axis_groups(visible_rows, pivot, true, &subtotals, &order, &collapsed, &mut self.work)?;
+        let row_groups = axis_groups(visible_rows, pivot, true, &subtotals, &items, &order, &collapsed, &mut self.work)?;
         let column_groups = axis_groups(
             visible_columns,
             pivot,
             false,
             &subtotals,
+            &items,
             &order,
             &collapsed,
             &mut self.work,

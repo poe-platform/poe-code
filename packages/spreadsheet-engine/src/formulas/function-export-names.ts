@@ -18,6 +18,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "EXCEL.SORT": "_xlfn._xlws.SORT",
   "AGGREGATE": "_xlfn.AGGREGATE",
   "SINGLE": "_xlfn.SINGLE",
+  "SHEETS": "_xlfn.SHEETS",
   "IMFACT": "_xlfngnumeric.IMFACT",
   "IMGAMMA": "_xlfngnumeric.IMGAMMA",
   "IMIGAMMA": "_xlfngnumeric.IMIGAMMA",

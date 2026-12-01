@@ -1,3 +1,4 @@
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { mergeBBox } from "./text-glyphs.js";
 import type { ExtractTextOptions } from "./text.js";
 import { decodePdfString, decodeStoredPdfString, type PdfCosNode, type PdfCosDict } from "../ast.js";
@@ -123,19 +124,53 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
     for await (const part of family(word)) for (let i = 0; i < part.length; i++) yield part.charCodeAt(i);
     for (const char of `:${size}${color(word)}`) yield char.charCodeAt(0);
   }
+  // Store each resolved link once in annotation order. Two storage pages bound
+  // resident geometry/URI data; membership scans skip nonmatching URI bytes.
+  let links: PagedStorage | undefined, linksEnd = 0;
   async function link(word: PdfStoredTextWord) {
-    const [x0, y0, x1, y1] = word.bbox, x = (x0 + x1) / 2, y = (y0 + y1) / 2;
-    let uri: string | undefined;
-    for await (const annotation of page.annotations()) {
-      let rect = annotation.rect;
-      if (options.textTransform) {
-        const [a, b, c, d, e, f] = options.textTransform, [x0, y0, x1, y1] = rect;
-        rect = [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f];
+    if (!links) {
+      links = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: signal ?? new AbortController().signal }, 2);
+      const bytes = new Uint8Array(4096), view = new DataView(bytes.buffer);
+      for await (const annotation of page.annotations()) {
+        signal?.throwIfAborted();
+        if (!annotation.uri) continue;
+        let rect = annotation.rect;
+        if (options.textTransform) {
+          const [a, b, c, d, e, f] = options.textTransform, [x0, y0, x1, y1] = rect;
+          rect = [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f];
+        }
+        [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3]), annotation.uri.length]
+          .forEach((value, i) => view.setFloat64(i * 8, value));
+        await links.append(bytes.subarray(0, 40));
+        for (let at = 0; at < annotation.uri.length; at += 2048) {
+          if (at && at % 131072 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          signal?.throwIfAborted();
+          const count = Math.min(2048, annotation.uri.length - at);
+          for (let i = 0; i < count; i++) view.setUint16(i * 2, annotation.uri.charCodeAt(at + i));
+          await links.append(bytes.subarray(0, count * 2));
+        }
       }
-      if (annotation.uri && x >= Math.min(rect[0], rect[2]) && x < Math.max(rect[0], rect[2])
-        && y >= Math.min(rect[1], rect[3]) && y < Math.max(rect[1], rect[3])) { uri = annotation.uri; break; }
+      linksEnd = links.allocate(0);
     }
-    return uri;
+    const [x0, y0, x1, y1] = word.bbox, x = (x0 + x1) / 2, y = (y0 + y1) / 2;
+    for (let at = 8, work = 0; at < linksEnd;) {
+      if (++work % 256 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      signal?.throwIfAborted();
+      const bytes = await links.read(at, 40), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const units = view.getFloat64(32);
+      at += 40;
+      if (x >= view.getFloat64(0) && x < view.getFloat64(16) && y >= view.getFloat64(8) && y < view.getFloat64(24)) {
+        let uri = "";
+        for (let offset = 0; offset < units; offset += 2048) {
+          if (offset && offset % 131072 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
+          const bytes = await links.read(at + offset * 2, Math.min(2048, units - offset) * 2), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          for (let i = 0; i < bytes.length; i += 2) uri += String.fromCharCode(view.getUint16(i));
+        }
+        return uri;
+      }
+      at += units * 2;
+    }
+    return undefined;
   }
   async function* fragments(line: PdfStoredTextLine) {
     let firstWord = true;
@@ -229,5 +264,8 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
       if (!xml && options.flowing) yield "<br/>\n";
     }
   } catch (error) { failed = true; throw error; }
-  finally { if (!options.fontIndex) await names.close().catch(error => { if (!failed) throw error; }); }
+  finally {
+    const results = await Promise.allSettled([links?.close(), ...(!options.fontIndex ? [names.close()] : [])]);
+    if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
+  }
 }

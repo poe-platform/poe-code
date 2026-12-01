@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosString, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
@@ -129,6 +129,81 @@ it("escapes font names in positioned CSS and scales retained coloured text", asy
         expect(result).toContain('font-family:"Odd\\"\\\\\\a \\3c /style>\\3c script>bad\\3c /script>";');
         expect(result.split("</style>")).toHaveLength(2);
         expect(result).not.toContain("<script>");
+      } finally { await index.close(); }
+    }
+  } finally { await document.close(); await source.close(); }
+  expect(await fs.readdir("/scratch")).toEqual([]);
+});
+
+it.each([0, 1, 80])("enumerates %s page links once for many text fragments and cleans up on abort", async count => {
+  const original = PdfDocument.create(), p = original.addPage([200, 200]);
+  p.drawText("many text fragments sharing annotations", { x: 10, y: 100, size: 12 });
+  dictSet(p.dict, "Annots", cosArray(Array.from({ length: count }, (_, i) => cosDict({
+    Subtype: cosName("Link"), Rect: cosArray([0, 90, 200, 120].map(value => cosNumber(value))),
+    A: cosDict({ S: cosName("URI"), URI: cosString(`https://example.test/${i}${i ? "x".repeat(300) : ""}`) })
+  }))));
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
+  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
+  const document = await PdfRetainedDocument.open(source, storage);
+  try {
+    for await (const page of document.pages()) {
+      const originalAnnotations = page.annotations.bind(page);
+      const annotations = vi.spyOn(page, "annotations");
+      const index = await page.indexText(storage, { retainFontNames: true });
+      try {
+        const before = (await fs.readdir("/scratch")).sort();
+        let result = "";
+        for await (const part of streamHtmlPageText(document, page, index, storage, { xml: true, height: 200 })) result += part;
+        expect(result.includes('<a href="https://example.test/0">')).toBe(count > 0);
+        expect(annotations).toHaveBeenCalledTimes(1);
+        expect((await fs.readdir("/scratch")).sort()).toEqual(before);
+        const stopped = streamHtmlPageText(document, page, index, storage, { xml: true, height: 200 });
+        for await (const part of stopped) if (part.startsWith("    <text")) break;
+        expect((await fs.readdir("/scratch")).sort()).toEqual(before);
+        const controller = new AbortController(), reason = new Error("stop links");
+        const output = streamHtmlPageText(document, page, index, storage, { xml: true, height: 200, signal: controller.signal });
+        for await (const part of output) {
+          if (part.startsWith("    <text")) {
+            controller.abort(reason);
+            await expect((async () => { for await (const ignored of output) void ignored; })()).rejects.toBe(reason);
+            break;
+          }
+        }
+        expect((await fs.readdir("/scratch")).sort()).toEqual(before);
+        const building = new AbortController();
+        annotations.mockImplementation(async function* () {
+          yield* originalAnnotations();
+          building.abort(reason);
+        });
+        const interrupted = streamHtmlPageText(document, page, index, storage, { xml: true, height: 200, signal: building.signal });
+        await expect((async () => { for await (const ignored of interrupted) void ignored; })()).rejects.toBe(reason);
+        expect((await fs.readdir("/scratch")).sort()).toEqual(before);
+      } finally { await index.close(); }
+    }
+  } finally { await document.close(); await source.close(); }
+  expect(await fs.readdir("/scratch")).toEqual([]);
+});
+
+it.each([false, true])("preserves direct and named internal link destinations (named=%s)", async named => {
+  const original = PdfDocument.create(), p = original.addPage([200, 200]), target = original.addPage([200, 200]);
+  p.drawText("Jump", { x: 10, y: 100, size: 12 });
+  const destination = cosArray([target.ref, cosName("Fit")]);
+  dictSet(original.cos.resolveDict(original.cos.rootRef)!, "Dests", cosDict({ target: destination }));
+  dictSet(p.dict, "Annots", cosArray([cosDict({ Subtype: cosName("Link"),
+    Rect: cosArray([0, 90, 100, 120].map(value => cosNumber(value))),
+    ...(named ? { A: cosDict({ S: cosName("GoTo"), D: cosString("target") }) } : { Dest: destination })
+  })]));
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
+  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
+  const document = await PdfRetainedDocument.open(source, storage);
+  try {
+    for await (const page of document.pages()) {
+      if (page.index) break;
+      const index = await page.indexText(storage, { retainFontNames: true });
+      try {
+        let output = "";
+        for await (const part of streamHtmlPageText(document, page, index, storage, { xml: true, height: 200 })) output += part;
+        expect(output).toContain('<a href="#page2">Jump</a>');
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }

@@ -647,7 +647,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
   let faxOptions = 0;
   let sampleFormat = 1;
   let compression = 1;
-  let photometric = 2;
+  let photometric: number | undefined;
   let colorMap: number[] = [];
   let stripOffsets: number[] = [8];
   let stripByteCounts: number[] = [];
@@ -733,7 +733,11 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
   if (compression === 34676 && (photometric !== 32845 || bitsPerSample !== 16 || sampleFormat !== 2 || samplesPerPixel !== 3 || planar || predictor !== 1 || fillOrder !== 1)) throw new Error("Unsupported TIFF SGILog sample layout");
   if (predictor !== 1 && (predictor !== 2 || ![8, 16, 32, 64].includes(bitsPerSample))) throw new Error(`Unsupported TIFF predictor ${predictor} for ${bitsPerSample}-bit samples`);
 
+  if (photometric === undefined) throw new Error("Missing TIFF PhotometricInterpretation");
   const palette = photometric === 3, paletteSize = 2 ** bitsPerSample;
+  const cmyk = photometric === 5;
+  const colorSamples = cmyk ? 4 : photometric === 0 || photometric === 1 || palette ? 1 : 3;
+  if (samplesPerPixel < colorSamples) throw new Error("Invalid TIFF SamplesPerPixel for PhotometricInterpretation");
   if (palette && (colorMap.length !== paletteSize * 3 || ![1, 2, 4, 8, 16].includes(bitsPerSample))) throw new Error("Invalid or unsupported TIFF ColorMap");
   const packedSamples = palette && bitsPerSample < 8 || (photometric === 0 || photometric === 1) && (bitsPerSample === 1 || bitsPerSample === 2 || bitsPerSample === 4);
   const bytesPerSample = Math.max(1, bitsPerSample >>> 3);
@@ -909,8 +913,6 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     return combined[base] ?? 0;
   };
 
-  const cmyk = photometric === 5;
-  const colorSamples = cmyk ? 4 : photometric === 0 || photometric === 1 || palette ? 1 : 3;
   const hasAlpha = samplesPerPixel > colorSamples && (extraSample === undefined || extraSample === 1 || extraSample === 2);
   const rgba = new Uint8Array(width * height * 4);
   const data16 = bitsPerSample === 16 && sampleFormat !== 3 ? new Uint16Array(rgba.length) : undefined;

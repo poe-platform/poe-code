@@ -94,7 +94,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
   exifNext=exifSteps.next(bytes);
  }
  const exif=exifNext.value;
- let width=0,height=0,bits=8,compression=1,photometric=2,samples=1,rows=0,predictor=1,xRes=72,yRes=72,resUnit=2,tileWidth=0,tileHeight=0,orientation=1;
+ let width=0,height=0,bits=8,compression=1,photometric:number|undefined,samples=1,rows=0,predictor=1,xRes=72,yRes=72,resUnit=2,tileWidth=0,tileHeight=0,orientation=1;
  let xPosition=0,yPosition=0;
  let hasResolution=false;
  let planar=false;
@@ -149,7 +149,11 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  if(![1,3,4,5,6,7,8,32773,32946,34676].includes(compression))throw new Error(`Unsupported TIFF compression: ${compression}`);
  if(compression===34676&&(photometric!==32845||bits!==16||sampleFormat!==2||samples!==3||planar||predictor!==1||fillOrder!==1))throw new Error("Unsupported TIFF SGILog sample layout");
  if(predictor!==1&&(predictor!==2||![8,16,32,64].includes(bits)))throw new Error(`Unsupported TIFF predictor ${predictor} for ${bits}-bit samples`);
+ if(photometric===undefined)throw new Error("Missing TIFF PhotometricInterpretation");
  const palette=photometric===3,paletteSize=2**bits;
+ const cmyk=photometric===5;
+ const colorSamples=cmyk?4:photometric===0||photometric===1||palette?1:3;
+ if(samples<colorSamples)throw new Error("Invalid TIFF SamplesPerPixel for PhotometricInterpretation");
  if(palette&&(colorMap.count!==paletteSize*3||![1,2,4,8,16].includes(bits)))throw new Error("Invalid or unsupported TIFF ColorMap");
  const packedSamples=palette&&bits<8||(photometric===0||photometric===1)&&(bits===1||bits===2||bits===4);
  const sampleBytes=Math.max(1,bits>>>3),chunkSamples=planar?1:samples,pixelBytes=chunkSamples*sampleBytes,stride=width*pixelBytes,planeBytes=height*stride,total=planeBytes*(planar?samples:1);
@@ -311,8 +315,6 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
   if(destination<total)throw new Error("Truncated TIFF strips");
   await predict(combined,total,height*(planar?samples:1),stride);
  }
- const cmyk=photometric===5;
- const colorSamples=cmyk?4:photometric===0||photometric===1||palette?1:3;
  const hasAlpha=samples>colorSamples&&(extraSample===undefined||extraSample===1||extraSample===2);
  if(sampleFormat===3)properties["quantum:format"]="floating-point";
  const metadata:StoredRgbaImage={...(exif===undefined?{}:{exif}),...(icc===undefined?{}:{icc}),...(iptc===undefined?{}:{iptc}),...(xmp===undefined?{}:{xmp}),...(xPosition||yPosition?{virtualCanvas:{width,height,x:Math.round(xPosition*xRes),y:Math.round(yPosition*yRes)}}:{}),...(pages>1?{pages}:{}),properties,width,height,position:combined,format:"tiff",tiffCompression:compression,space:cmyk?"cmyk":!palette&&colorSamples===1?bits===16?"grey16":"b-w":bits===16?"rgb16":"srgb",channels:cmyk?hasAlpha?5:4:!palette&&colorSamples===1?hasAlpha?2:1:hasAlpha?4:3,depth:bits===16?"ushort":"uchar",bitsPerSample:bits,density:Math.max(1,Math.round(xRes*(resUnit===3?2.54:1))),...(hasResolution?{resolution:{x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}}:{}),hasAlpha,orientation};

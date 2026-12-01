@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, PdfPage } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
@@ -12,7 +12,7 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 // Only drawing1.xml changed: keep the first anchor (already at A10) to avoid overlap.
 const original = readFileSync(new URL("./fixtures/chart-built-in-style.xlsx", import.meta.url));
 
-for (const style of [10, 11]) it(`uses built-in chart style ${style} through both APIs and keeps live data`, async () => {
+for (const style of [10, 11]) it(`uses built-in chart style ${style} through both APIs and keeps live data`, async t => {
   let originalPicture: Uint8Array | undefined;
   let originalBarHeight = 0;
   for (const value of [10, 80]) {
@@ -23,6 +23,12 @@ for (const style of [10, 11]) it(`uses built-in chart style ${style} through bot
     const input = createStoredZipArchive(Object.fromEntries(entries));
     let reference: Uint8Array | undefined;
     for (const route of ["buffered", "command"]) {
+      const labels: string[] = [];
+      const drawText = PdfPage.prototype.drawText;
+      const drawTextMock = t.mock.method(PdfPage.prototype, "drawText", function (this: PdfPage, ...args: Parameters<typeof drawText>) {
+        labels.push(args[0]);
+        return drawText.apply(this, args);
+      });
       const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
       await fs.writeFile("/input.xlsx", input);
       const args = ["--convert-to", "pdf", "/input.xlsx"];
@@ -31,7 +37,10 @@ for (const style of [10, 11]) it(`uses built-in chart style ${style} through bot
         command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode.decode(bytes); } }
       });
+      drawTextMock.mock.restore();
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+      for (const label of ["Bar Chart", "Test number", "Sample length (mm)", "Batch 1", "Batch 2", "2", "7"])
+        assert.ok(labels.includes(label), `style ${style}: retains chart label ${label}`);
       const output = route === "buffered" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf");
       if (reference) assert.deepEqual(output, reference, "both APIs produce the same PDF");
       reference = output;

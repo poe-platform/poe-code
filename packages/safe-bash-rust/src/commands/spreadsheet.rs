@@ -10,6 +10,11 @@ pub mod chart;
 #[path = "spreadsheet/sparkline_render.rs"]
 mod sparkline_render;
 pub use sparkline_render::{Sparkline, SparklineGroup};
+#[path = "spreadsheet/sparkline_authoring.rs"]
+mod sparkline_authoring;
+#[cfg(test)]
+#[path = "spreadsheet/sparkline_authoring_tests.rs"]
+mod sparkline_authoring_tests;
 #[path = "spreadsheet/drawings.rs"]
 pub(in crate::commands) mod drawings;
 pub use drawings::{

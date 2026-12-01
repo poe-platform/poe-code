@@ -184,6 +184,7 @@ mod tests {
     const LIMIT: usize = 64 * 1024 * 1024;
     fn pivot(date: PivotDateFilter) -> PivotTable {
         PivotTable {
+            calculated_items: Vec::new(),
             calculated_fields: Vec::new(),
             groupings: Vec::new(),
             captions: PivotCaptions::default(),

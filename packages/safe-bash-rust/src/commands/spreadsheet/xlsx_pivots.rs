@@ -104,6 +104,7 @@ pub(super) fn write(
     let mut pages = String::new();
     let mut page_count = 0;
     let mut base_indexes = BTreeMap::new();
+    let mut item_indexes = BTreeMap::new();
     for field in field_ids {
         let grouping=pivot.groupings.iter().find(|g|g.field==field);
         let calculated=pivot.calculated_fields.iter().find(|f|f.field==field);
@@ -175,7 +176,9 @@ pub(super) fn write(
             None => std::collections::BTreeSet::new(),
         };
         let mut collapsed_indexes = std::collections::BTreeSet::new();
-        if grouping.is_none() && (!base_items.is_empty() || collapsed.is_some_and(|c| !c.items.is_empty())) {
+        let calculated_items: Vec<_> = pivot.calculated_items.iter().enumerate().filter(|(_, item)| item.field == field).collect();
+        let mut calculated_indexes = std::collections::BTreeSet::new();
+        if grouping.is_none() && (!base_items.is_empty() || collapsed.is_some_and(|c| !c.items.is_empty()) || !calculated_items.is_empty()) {
             let selected = filter.and_then(|f| f.selected.as_ref());
             let selected = match selected {
                 Some(values) => Some(
@@ -226,6 +229,18 @@ pub(super) fn write(
                     index
                 };
                 base_indexes.insert(measure, index);
+            }
+            for (id, formula) in calculated_items {
+                let key = super::super::pivot::selected_key(&formula.item, work)?;
+                let visible = selected.as_ref().is_none_or(|s| s.contains(&key));
+                let index = if let Some(index) = keys.get(&key) { *index } else {
+                    let index = shared.len();
+                    let index = shared.entry(item(&formula.item, work)?).or_insert((index, visible)).0;
+                    keys.insert(key, index);
+                    index
+                };
+                calculated_indexes.insert(index);
+                item_indexes.insert(id, index);
             }
         }
         let mut ordered: Vec<_> = shared
@@ -304,10 +319,13 @@ pub(super) fn write(
         let mut shared_xml = String::new();
         let mut items = String::new();
         for (index, xml, selected) in &ordered {
-            shared_xml.push_str(xml);
+            if calculated_indexes.contains(index) {
+                write!(shared_xml, "{} f=\"1\"/>", xml.strip_suffix("/>")?).ok()?;
+            } else { shared_xml.push_str(xml); }
             write!(
                 items,
-                r#"<item x="{index}"{}{} />"#,
+                r#"<item x="{index}"{}{}{} />"#,
+                if calculated_indexes.contains(index) { r#" f="1""# } else { "" },
                 if *selected { "" } else { r#" h="1""# },
                 if collapsed_indexes.contains(index) {
                     r#" sd="0""#
@@ -434,8 +452,21 @@ pub(super) fn write(
         Some(PivotSource::Missing) => return None,
     };
     *work = work.checked_sub(worksheet_source.len())?;
+    let mut calculated_items = String::new();
+    if !pivot.calculated_items.is_empty() {
+        write!(calculated_items, r#"<calculatedItems count="{}">"#, pivot.calculated_items.len()).ok()?;
+        for (index, item) in pivot.calculated_items.iter().enumerate() {
+            *work = work.checked_sub(item.formula.len().checked_mul(8)?.checked_add(512)?)?;
+            let field = field_indexes.get(&item.field)?;
+            let target = item_indexes.get(&index)?;
+            let formula = item.formula.trim_start();
+            let formula = formula.strip_prefix('=').unwrap_or(formula);
+            write!(calculated_items, r#"<calculatedItem field="{field}" formula="{}"><pivotArea cacheIndex="1" dataOnly="0" outline="0"><references count="1"><reference field="{field}" count="1"><x v="{target}"/></reference></references></pivotArea></calculatedItem>"#, escaped(formula)).ok()?;
+        }
+        calculated_items.push_str("</calculatedItems>");
+    }
     let cache = format!(
-        r#"{XML}<pivotCacheDefinition xmlns="{SS}" xmlns:r="{REL}" saveData="0" refreshOnLoad="1" createdVersion="3" refreshedVersion="3" minRefreshableVersion="3" recordCount="{}"><cacheSource type="worksheet"><worksheetSource {worksheet_source}/></cacheSource><cacheFields count="{field_count}">{cache_fields}</cacheFields></pivotCacheDefinition>"#,
+        r#"{XML}<pivotCacheDefinition xmlns="{SS}" xmlns:r="{REL}" saveData="0" refreshOnLoad="1" createdVersion="3" refreshedVersion="3" minRefreshableVersion="3" recordCount="{}"><cacheSource type="worksheet"><worksheetSource {worksheet_source}/></cacheSource><cacheFields count="{field_count}">{cache_fields}</cacheFields>{calculated_items}</pivotCacheDefinition>"#,
         bottom - top
     );
     let mut axes = String::new();

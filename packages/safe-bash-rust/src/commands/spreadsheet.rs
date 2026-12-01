@@ -625,7 +625,7 @@ mod pivot_dates;
 mod pivot_grouping;
 #[path = "spreadsheet/pivot_formulas.rs"]
 mod pivot_formulas;
-pub use pivot_formulas::PivotCalculatedField;
+pub use pivot_formulas::{PivotCalculatedField, PivotCalculatedItem};
 pub use pivot_grouping::PivotFieldGroup;
 pub use pivot_dates::PivotDateFilter;
 pub use pivot::{
@@ -663,6 +663,8 @@ mod editor_pivot_layout_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_pivot_calculation_tests.rs"]
 mod editor_pivot_calculation_tests;
+#[cfg(test)]
+mod editor_pivot_item_tests;
 
 #[cfg(test)]
 #[path = "spreadsheet/editor_filter_color_tests.rs"]

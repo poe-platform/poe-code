@@ -81,6 +81,7 @@ fn pivot_output_is_protected_and_failed_edits_are_atomic() {
     book.set_pivot(
         "pivot",
         Some(PivotTable {
+            calculated_items: Vec::new(),
             calculated_fields: Vec::new(),
             groupings: Vec::new(),
             captions: Default::default(),
@@ -161,6 +162,7 @@ fn pivot_aggregates_use_records_for_totals_and_preserve_types_and_errors() {
     book.set_pivot(
         "pivot",
         Some(PivotTable {
+            calculated_items: Vec::new(),
             calculated_fields: Vec::new(),
             groupings: Vec::new(),
             captions: Default::default(),
@@ -386,6 +388,7 @@ fn pivot_filters_and_disabled_totals_round_trip_with_typed_selections() {
     book.set_pivot(
         "pivot",
         Some(PivotTable {
+            calculated_items: Vec::new(),
             calculated_fields: Vec::new(),
             groupings: Vec::new(),
             captions: Default::default(),
@@ -562,6 +565,7 @@ fn pivot_sheet_deletion_shifts_both_bindings_and_column_deletion_shifts_fields()
     book.set_pivot(
         "pivot",
         Some(super::PivotTable {
+            calculated_items: Vec::new(),
             calculated_fields: Vec::new(),
             groupings: Vec::new(),
             captions: Default::default(),
@@ -682,6 +686,7 @@ fn pivot_typed_filter_items_survive_excel_string_escaping() {
         book.set_pivot(
             "pivot",
             Some(PivotTable {
+                calculated_items: Vec::new(),
                 calculated_fields: Vec::new(),
                 groupings: Vec::new(),
             captions: Default::default(),

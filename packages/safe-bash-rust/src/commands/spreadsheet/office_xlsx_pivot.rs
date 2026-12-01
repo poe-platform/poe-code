@@ -338,6 +338,49 @@ fn discrete_members(
     Ok((physical, values))
 }
 
+fn calculated_items(
+    cache: &[xml::Node], cache_fields: &[&xml::Element], pivot_fields: &[&xml::Element],
+    date1904: bool, work: &mut usize,
+) -> Option<Vec<super::super::PivotCalculatedItem>> {
+    let mut result = Vec::new();
+    for item in elements(cache, "calculatedItem") {
+        *work = work.checked_sub(256)?;
+        let areas = elements(&item.children, "pivotArea");
+        let [area] = areas.as_slice() else { return None; };
+        if flag(area, "grandRow", false).ok()? || flag(area, "grandCol", false).ok()?
+            || attr(area, "offset").is_some()
+            || attr(area, "type").is_some_and(|t| t != "normal")
+            || !elements(&area.children, "extLst").is_empty() { return None; }
+        let references = elements(&area.children, "reference");
+        let [reference] = references.as_slice() else { return None; };
+        if !flag(reference, "selected", true).ok()? { return None; }
+        for attribute in ["byPosition", "relative", "defaultSubtotal", "sumSubtotal", "countASubtotal",
+            "avgSubtotal", "maxSubtotal", "minSubtotal", "productSubtotal", "countSubtotal",
+            "stdDevSubtotal", "stdDevPSubtotal", "varSubtotal", "varPSubtotal"] {
+            if flag(reference, attribute, false).ok()? { return None; }
+        }
+        let field = index(reference, "field").ok()?;
+        if attr(item, "field").is_some() && index(item, "field").ok()? != field { return None; }
+        let indexes = elements(&reference.children, "x");
+        let [target] = indexes.as_slice() else { return None; };
+        let mut target = index(target, "v").ok()?;
+        if !flag(area, "cacheIndex", false).ok()? {
+            let items = elements(&pivot_fields.get(field)?.children, "item");
+            let target_item = items.get(target)?;
+            if attr(target_item, "t").is_some_and(|t| t != "data") { return None; }
+            target = index(target_item, "x").ok()?;
+        }
+        let cache_field = cache_fields.get(field)?;
+        let lists = elements(&cache_field.children, "sharedItems");
+        let [shared] = lists.as_slice() else { return None; };
+        let value = shared.children.iter().filter_map(|n| if let xml::Node::Element(e) = n { Some(e) } else { None }).nth(target)?;
+        let value = shared_value(value, date1904).ok()?;
+        let name = super::super::xlsx_string::decode(attr(cache_field, "name")?);
+        result.push(super::super::PivotCalculatedItem::new(field, value, attr(item, "formula")?, &name, work).ok()?);
+    }
+    Some(result)
+}
+
 pub(super) fn retain(
     imported: &mut Imported,
     entries: &BTreeMap<String, Vec<u8>>,
@@ -360,13 +403,6 @@ pub(super) fn retain(
                 return Err("Missing or ambiguous XLSX pivot cache".into());
             }
             let cache = load(entries, &caches[0], &mut imported.remaining)?;
-            if !elements(&cache, "calculatedItem").is_empty() {
-                // Item formulas add categories and affect totals. Rebuilding
-                // only the source rows would silently remove those results.
-                // Until item evaluation is supported, keep the saved cells and
-                // original package, as for caches with unavailable sources.
-                continue;
-            }
             let source_type = elements(&cache, "cacheSource")
                 .first()
                 .copied()
@@ -1129,8 +1165,15 @@ pub(super) fn retain(
                     }
                 }
             }
+            let Some(calculated_items) = calculated_items(&cache, &cache_fields, &pivot_fields,
+                imported.book.date1904, &mut imported.remaining) else {
+                // Keep the saved report for positional/intersection overrides
+                // and other item definitions that cannot yet be recalculated.
+                continue;
+            };
             let mut pivot = PivotTable {
-                calculated_fields: Vec::new(),
+                calculated_items,
+            calculated_fields: Vec::new(),
                 groupings,
                 collapsed,
                 captions,
@@ -1169,6 +1212,9 @@ pub(super) fn retain(
                         pivot.calculated_fields.push(definition);
                     }
                 }
+            }
+            if pivot.validate_calculated_items(&mut imported.remaining).is_err() {
+                continue;
             }
             if sheet == source_sheet
                 && source[0] <= location[2]

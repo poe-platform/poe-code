@@ -80,6 +80,9 @@ type Coord = (usize, usize, usize);
 use crate::commands::spreadsheet::model::Workbook;
 #[path = "office_formula_pivot_fields.rs"]
 mod pivot_fields;
+#[path = "office_formula_pivot_items.rs"]
+mod pivot_items;
+pub(super) use pivot_items::{compile as compile_pivot_item, unqualify as unqualify_pivot_item};
 pub(super) use pivot_fields::compile as compile_pivot_formula;
 #[path = "office_formula_operators.rs"]
 mod operators;

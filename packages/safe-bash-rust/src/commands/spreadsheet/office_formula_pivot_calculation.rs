@@ -15,6 +15,9 @@ type CacheKey = (Cell, usize, String);
 pub(super) struct Values<'a> {
     pub groups: &'a BTreeMap<Cell, Vec<usize>>,
     pub axes: [&'a Groups; 2],
+    pub all_axes: [&'a Groups; 2],
+    pub item_formulas: &'a [super::item_values::Item],
+    pub active_items: BTreeSet<CacheKey>,
     pub keys: [Vec<&'a [Key]>; 2],
     pub source: (usize, usize, usize),
     pub pos: Coord,
@@ -68,6 +71,17 @@ impl Values<'_> {
             calc.charge_value(value)?;
             return Some(value.clone());
         }
+        if !self.item_formulas.is_empty() {
+            if self.active_items.len() >= 128 || !self.active_items.insert(key.clone()) {
+                return Some(Value::Error("#REF!"));
+            }
+            let result = self.item_value(calc, cell, measure, name);
+            self.active_items.remove(&key);
+            let result = result?;
+            calc.charge_value(&result)?;
+            self.original.insert(key, result.clone());
+            return Some(result);
+        }
         let rows = self.groups.get(&cell).map_or(&[][..], Vec::as_slice);
         let field = self.pivot.values[measure].field;
         let result = if self.expressions.contains_key(&field) {
@@ -86,6 +100,73 @@ impl Values<'_> {
         calc.charge_value(&result)?;
         self.original.insert(key, result.clone());
         Some(result)
+    }
+
+    fn item_value(&mut self, calc: &mut Calculation<'_>, cell: Cell, measure: usize, name: &str) -> Option<Value> {
+        let paths = [cell.0.map(|id| self.keys[0][id]), cell.1.map(|id| self.keys[1][id])];
+        let lengths = [self.pivot.rows.len(), self.pivot.columns.len()];
+        if (0..2).all(|axis| paths[axis].is_some_and(|p| p.len() == lengths[axis])) {
+            calc.work = calc.work.checked_sub(self.item_formulas.len().checked_mul(64)?)?;
+            if let Some(item) = self.item_formulas.iter().rev()
+                .find(|item| paths[item.axis].and_then(|p| p.get(item.position)) == Some(&item.key))
+            {
+                let mut inputs = BTreeMap::new();
+                for (index, reference) in item.references.iter().enumerate() {
+                    calc.work = calc.work.checked_sub(128 + lengths[item.axis].checked_mul(128)?)?;
+                    let value = if let Some(reference) = reference {
+                        let mut path = paths[item.axis]?.to_vec();
+                        path[item.position] = reference.clone();
+                        if let Some((_, id)) = self.all_axes[item.axis].get(&path) {
+                            let at = if item.axis == 0 { (Some(*id), cell.1) } else { (cell.0, Some(*id)) };
+                            let value = self.aggregate(calc, at, measure, name)?;
+                            if blank(&value) { Value::Number(0.) } else { value }
+                        } else { Value::Number(0.) }
+                    } else { Value::Error("#REF!") };
+                    inputs.insert(index, value);
+                }
+                return calc.pivot_item_formula(&item.compiled, inputs, self.pos, self.depth);
+            }
+            let rows = self.groups.get(&cell).map_or(&[][..], Vec::as_slice);
+            return calc.pivot_aggregate(rows, (self.source.0, self.source.1 + self.pivot.values[measure].field),
+                name, self.pos, self.depth, &self.empty);
+        }
+        // Totals fold visible leaf values, including calculated categories.
+        // COUNT totals add the counts rather than counting the displayed cells.
+        let mut ids = [Vec::new(), Vec::new()];
+        for axis in 0..2 {
+            for (path, (_, id)) in self.axes[axis] {
+                calc.work = calc.work.checked_sub(path.len().checked_mul(64)?.checked_add(64)?)?;
+                if path.len() == lengths[axis] && paths[axis].is_none_or(|p| path.starts_with(p)) {
+                    ids[axis].push(*id);
+                }
+            }
+        }
+        let mut sum = super::super::summation::Sum::default();
+        let mut folded: Option<f64> = None;
+        for &row in &ids[0] {
+            for &column in &ids[1] {
+                calc.work = calc.work.checked_sub(64)?;
+                let value = self.aggregate(calc, (Some(row), Some(column)), measure, name)?;
+                match value {
+                    Value::Number(n) => {
+                        sum.add(n);
+                        folded = Some(match (name, folded) {
+                            ("MIN", Some(previous)) => previous.min(n),
+                            ("MAX", Some(previous)) => previous.max(n),
+                            ("PRODUCT", Some(previous)) => previous * n,
+                            _ => n,
+                        });
+                    }
+                    Value::Error(_) | Value::LiteralError(_) => return Some(value),
+                    _ => {}
+                }
+            }
+        }
+        Some(match name {
+            "SUM" | "COUNT" | "COUNTA" => number(sum.total()),
+            "MIN" | "MAX" | "PRODUCT" => folded.map_or_else(|| self.empty.clone(), number),
+            _ => Value::Error("#VALUE!"),
+        })
     }
 
     pub fn get(

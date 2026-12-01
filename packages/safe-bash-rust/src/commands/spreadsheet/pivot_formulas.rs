@@ -2,6 +2,60 @@
 use super::{case_fold::sheet_key, formulas};
 use std::collections::BTreeMap;
 
+/// A formula-defined category. References in `formula` are item names within
+/// `field`, independent of the current source header. Order controls precedence
+/// where calculated categories on different axes intersect.
+#[derive(Clone)]
+pub struct PivotCalculatedItem {
+    pub field: usize,
+    pub item: super::Value<String>,
+    pub formula: String,
+}
+
+impl PivotCalculatedItem {
+    pub fn new(
+        field: usize,
+        item: super::Value<String>,
+        formula: &str,
+        field_name: &str,
+        work: &mut usize,
+    ) -> Result<Self, String> {
+        let formula = formulas::unqualify_pivot_item(formula, field_name, work)?;
+        formulas::compile_pivot_item(&formula, work)?;
+        Ok(Self { field, item, formula })
+    }
+}
+
+impl super::PivotTable {
+    pub(super) fn validate_calculated_items(&self, work: &mut usize) -> Result<(), String> {
+        if self.calculated_items.is_empty() { return Ok(()); }
+        // These combinations need different total/filter semantics. The XLSX
+        // importer keeps their saved report until those semantics are supported.
+        let aggregate = |name: &str| matches!(name, "sum" | "count" | "countNums" | "min" | "max" | "product");
+        if !self.calculated_fields.is_empty() || !self.groupings.is_empty()
+            || self.filters.iter().any(|f| f.label.is_some() || f.date.is_some() || f.value.is_some())
+            || self.values.iter().any(|v| !aggregate(&v.aggregate))
+            || self.subtotals.iter().flat_map(|s| &s.aggregates).any(|a| a != "automatic" && !aggregate(a))
+        {
+            return Err("This combination of calculated pivot items is not supported yet".into());
+        }
+        for item in &self.calculated_items {
+            if !self.rows.contains(&item.field) && !self.columns.contains(&item.field) {
+                return Err("Calculated pivot items require a row or column field".into());
+            }
+            if matches!(item.item, super::Value::Error(_)) { return Err("Invalid calculated pivot item".into()); }
+            super::pivot::selected_key(&item.item, work).ok_or("Invalid calculated pivot item or limit exceeded")?;
+            if let super::Value::Text(s) = &item.item {
+                if s.is_empty() || s.encode_utf16().count() > 32767
+                    || s.chars().any(|c| c < ' ' && !matches!(c, '\t' | '\n' | '\r') || matches!(c, '\u{fffe}' | '\u{ffff}'))
+                { return Err("Invalid calculated pivot item name".into()); }
+            }
+            formulas::compile_pivot_item(&item.formula, work)?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone)]
 pub struct PivotCalculatedField {
     pub field: usize,

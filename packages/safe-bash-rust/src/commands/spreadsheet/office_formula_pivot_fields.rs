@@ -95,6 +95,9 @@ pub(in crate::commands::spreadsheet) fn compile(
                 referenced.insert(*field);
             }
             Expr::Group(child) | Expr::Unary(_, child) => pending.push(child),
+            Expr::Binary(":" | "!" | "~" | "~;", ..) => {
+                return Err("Pivot formulas cannot use worksheet reference operators".into());
+            }
             Expr::Binary(_, a, b) => {
                 pending.push(a);
                 pending.push(b);

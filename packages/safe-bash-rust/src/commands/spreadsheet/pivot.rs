@@ -389,6 +389,7 @@ pub struct PivotCollapsed {
 
 #[derive(Clone)]
 pub struct PivotTable {
+    pub calculated_items: Vec<super::PivotCalculatedItem>,
     pub calculated_fields: Vec<super::PivotCalculatedField>,
     pub groupings: Vec<super::PivotFieldGroup>,
     pub captions: PivotCaptions,
@@ -415,6 +416,7 @@ pub struct PivotTable {
 
 impl PivotTable {
     pub(super) fn remap_fields(&mut self, mut map: impl FnMut(usize)->usize) {
+        for item in &mut self.calculated_items { item.field = map(item.field); }
         for formula in &mut self.calculated_fields { formula.field=map(formula.field);for field in formula.bindings.values_mut().flatten() {*field=map(*field);} }
         for field in self.rows.iter_mut().chain(&mut self.columns) { *field=map(*field); }
         for value in &mut self.values {
@@ -578,6 +580,7 @@ impl Spreadsheet {
                     parent=ancestor.parent;
                 }
             }
+            pivot.validate_calculated_items(work)?;
             for formula in &pivot.calculated_fields {
                 formula.validate(work)?;
                 if !grouped.insert(formula.field) { return Err("Duplicate derived pivot field".into()); }

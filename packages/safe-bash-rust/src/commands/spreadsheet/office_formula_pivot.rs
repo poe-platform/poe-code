@@ -26,6 +26,8 @@ fn key(value: &Value, work: &mut usize) -> Option<Key> {
 
 #[path = "office_formula_pivot_calculation.rs"]
 mod calculation;
+#[path = "office_formula_pivot_item_values.rs"]
+mod item_values;
 
 type Groups = BTreeMap<Vec<Key>, (Vec<Value>, usize)>;
 
@@ -539,6 +541,7 @@ impl Calculation<'_> {
             self.tick(depth)?;
             let mut included = true;
             for (field, selected) in &filters {
+                if !pivot.calculated_items.is_empty() && (pivot.rows.contains(field) || pivot.columns.contains(field)) { continue; }
                 let (key,_)=self.pivot_field(&groupings,(source_sheet,left),row,*field,depth)?;
                 if !selected.contains(&key) {
                     included = false;
@@ -730,6 +733,13 @@ impl Calculation<'_> {
         if pivot.columns.is_empty() && columns.is_empty() {
             columns.insert(Vec::new(), (Vec::new(), 0));
         }
+        let item_formulas = item_values::prepare(self, pivot, &mut [&mut rows, &mut columns])?;
+        let visible = if item_formulas.is_empty() { None } else {
+            Some([item_values::visible(self, &rows, &pivot.rows, &filters)?,
+                item_values::visible(self, &columns, &pivot.columns, &filters)?])
+        };
+        let visible_rows = visible.as_ref().map_or(&rows, |v| &v[0]);
+        let visible_columns = visible.as_ref().map_or(&columns, |v| &v[1]);
         let axis = pivot.data_axis();
         let row_position = axis.filter(|a| a.rows).map(|a| a.position);
         let column_position = axis.filter(|a| !a.rows).map(|a| a.position);
@@ -738,9 +748,9 @@ impl Calculation<'_> {
         let column_header_offset = usize::from(
             pivot.layout.is_some() && (!pivot.columns.is_empty() || column_position.is_some()),
         );
-        let row_groups = axis_groups(&rows, pivot, true, &subtotals, &collapsed, &mut self.work)?;
+        let row_groups = axis_groups(visible_rows, pivot, true, &subtotals, &collapsed, &mut self.work)?;
         let column_groups = axis_groups(
-            &columns,
+            visible_columns,
             pivot,
             false,
             &subtotals,
@@ -920,7 +930,10 @@ impl Calculation<'_> {
         }
         let mut values = calculation::Values {
             groups: &groups,
-            axes: [&rows, &columns],
+            axes: [visible_rows, visible_columns],
+            all_axes: [&rows, &columns],
+            item_formulas: &item_formulas,
+            active_items: BTreeSet::new(),
             keys,
             source: (source_sheet, left, right),
             pos,

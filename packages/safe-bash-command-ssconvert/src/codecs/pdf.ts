@@ -683,6 +683,8 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         pdfRectangle(clipLeft, page.getHeight() - y - cellBox.height, clipWidth, cellBox.height), clip(), endPath());
       if (!wraps && !rotation && !vectorFill) page.pushOperators(PDFOperator.of(PDFOperatorNames.BeginMarkedContentSequence,
         [PDFName.of("Span"), pdf.context.obj({ActualText: PDFHexString.fromText(value)}).toString()]));
+      // Extend the cell hit area only over painted overflow, using the same glyphs and clip.
+      const linkBounds = {left: cellX, right: cellX + cellBox.width};
       let textOffset = 0;
       for (const [lineIndex, line] of lines.entries()) {
         const {run, glyphs, shapedValue} = line;
@@ -717,6 +719,17 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         textOffset = glyphOffset + line.logicalText.length;
         for (const [index, glyph] of glyphs.entries()) {
           tick();
+          if (cellBox.style.uri && !rotated) {
+            const face = glyph.paint?.selected ?? selected;
+            const scale = (glyph.paint?.size ?? size) / face.metrics.unitsPerEm;
+            const box = run!.glyphs[index]!.bbox;
+            const left = x + glyph.x + Math.min(0, (box.minX + Math.min(face.shear * box.minY, face.shear * box.maxY)) * scale);
+            const right = x + glyph.x + Math.max(run!.positions[index]!.xAdvance * scale, (box.maxX + Math.max(face.shear * box.minY, face.shear * box.maxY)) * scale);
+            if (Number.isFinite(left) && Number.isFinite(right)) {
+              linkBounds.left = Math.min(linkBounds.left, Math.max(clipLeft, left));
+              linkBounds.right = Math.max(linkBounds.right, Math.min(clipLeft + clipWidth, right));
+            }
+          }
           if (glyph.paint) {
             const {selected: face, size: pointSize, encoded, advance, underline, color} = glyph.paint;
             const resource = richResources.get(face.font)!;
@@ -824,7 +837,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       }
       if (!wraps && !rotation && !vectorFill) page.pushOperators(PDFOperator.of(PDFOperatorNames.EndMarkedContent));
       page.pushOperators(popGraphicsState());
-      return;
+      return linkBounds;
     }
     const color = fontStyle?.color ?? "000000";
     const ink = rgb(...[0, 2, 4].map(offset => parseInt(color.slice(offset, offset + 2), 16) / 255) as [number, number, number]);
@@ -1362,7 +1375,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             return extent;
           } : undefined;
           if (merge) page.pushOperators(...mergedClip);
-          await text(page, value, x, y, style.size * (cell.style?.xlsx ? 1 : printDisplayScale), alignment,
+          const linkBounds = await text(page, value, x, y, style.size * (cell.style?.xlsx ? 1 : printDisplayScale), alignment,
             {width, height, style, wrap, ...(cell.richText ? {richText: cell.richText} : {}), ...(!formula && (cell.value.kind === "error" || cell.value.kind === "number" && generalNumber === undefined) ? {hashOverflow: cell.value.kind} : {}), fillString: !formula && cell.value.kind === "string",
               ...(!formula && cell.value.kind === "number" && cell.format?.includes("*") ? {numberFormat: {value: cell.value.value, pattern: cell.format, dateSystem: book.dateSystem ?? "1900"}} : {}),
               ...(generalNumber === undefined ? {} : {generalNumber, zoom: Number(sheet.view?.zoom ?? 1)}),
@@ -1370,8 +1383,10 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           if (merge) page.pushOperators(popGraphicsState());
           if (style.uri && value) {
             // Annotations use page coordinates, outside the content stream's transform.
-            const left = Math.max(x, geometry.originX);
-            const right = Math.min(x + width, geometry.originX + pageLastColumn.start + pageLastColumn.size - pageColumn.start);
+            const left = Math.max(linkBounds?.left ?? x, geometry.originX);
+            const right = Math.min(linkBounds?.right ?? x + width, merge
+              ? geometry.originX + pageLastColumn.start + pageLastColumn.size - pageColumn.start
+              : geometry.originX + (layout.widthPoints - print.margins.right - geometry.originX) / layout.scaleX);
             const top = Math.max(y, geometry.originY);
             const bottom = Math.min(y + height, geometry.originY + pageLastRow.start + pageLastRow.size - pageRow.start);
             if (right > left && bottom > top) {

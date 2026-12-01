@@ -118,8 +118,9 @@ export function odfCellStyle(node: XmlElement, parent: ImportedValue | undefined
 /** Metadata effects use the same retained-record path as the other importers. */
 export async function odfSheetMetadata(sheet: XmlElement, charge: (n?: number) => void, roots: readonly XmlElement[] = [],
   sheetNames: readonly string[] = [], readText = createOdfTextReader(roots, charge),
-  children: (node: XmlElement) => Iterable<XmlElement> | AsyncIterable<XmlElement> = node => node.children, conditionalRegions: readonly ImportedValue[] = []): Promise<UnsupportedRecord[]> {
+  children: (node: XmlElement) => Iterable<XmlElement> | AsyncIterable<XmlElement> = node => node.children, conditionalRegions: readonly ImportedValue[] = [], rowBreaks: readonly number[] = []): Promise<UnsupportedRecord[]> {
   const objects: ImportedValue[] = [], regions: ImportedValue[] = [...conditionalRegions], print: ImportedValue[] = []; let row = 0, column = 0;
+  if (rowBreaks.length) print.push(gnode("hPageBreaks", {}, rowBreaks.map(pos => gnode("break", { pos, type: "manual" }))));
   const repeat = (n: XmlElement, name: string) => Number(attr(n, name, "table") ?? "1");
   async function rows(parent: XmlElement) {
     for await (const n of children(parent)) {

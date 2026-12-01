@@ -559,6 +559,7 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
       const sourceAxes = stored ? { ordinal: index, rows: stored.axes.axis(), columns: stored.axes.axis() } : undefined;
       if (sourceAxes) stored!.sheets.set(id, sourceAxes);
       let row = 0, column = 0, maxRow = 0, maxColumn = 0;
+      const rowBreaks: number[] = [];
       const columnDefaults: { start: number; end: number; name: string }[] = [];
       const sheetStyle = styles.resolve(attr(node, "style-name"), "table");
       function retain(n: XmlElement, extra: Readonly<Record<string, ImportedValue>> = {}) {
@@ -575,6 +576,13 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
           const start = axis === "row" ? row : column, maximum = axis === "row" ? MAX_SHEET_SIZE.rows : MAX_SHEET_SIZE.columns;
           if (count > maximum - start) limit(`${axis} extent`);
           const axisStyle = styles.resolve(attr(n, "style-name"), `table-${axis}`);
+          if (axis === "row" && axisStyle?.breakBefore === "page") {
+            for (let offset = 0; offset < count; offset++) {
+              pkg.charge();
+              if (++metadata > (context.limits.workbookNodes ?? Infinity)) limit("page breaks");
+              if (start + offset > 0) rowBreaks.push(start + offset);
+            }
+          }
           const defaultStyle = attr(n, "default-cell-style-name");
           const size = styles.axisSize(attr(n, "style-name"), axis);
           const hidden = attr(n, "visibility") !== undefined && attr(n, "visibility") !== "visible";
@@ -722,7 +730,7 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
       }
       await axes(node, "column"); await axes(node, "row");
       const translatedMetadata = [...await odfSheetMetadata(node, pkg.charge, styleRoots, declaredSheetNames, readText, childNodes,
-        await odfConditionalRegions(node, name, styles.resolve, context, pkg.charge, childNodes)), ...odfDatabaseRanges(spreadsheet, name, pkg.charge)];
+        await odfConditionalRegions(node, name, styles.resolve, context, pkg.charge, childNodes), rowBreaks), ...odfDatabaseRanges(spreadsheet, name, pkg.charge)];
       if (translatedMetadata.length > (context.limits.workbookNodes ?? Infinity) - metadata) limit("metadata");
       metadata += translatedMetadata.length; records.push(...translatedMetadata);
       for await (const n of childNodes(node)) if (!["table-column", "table-row", "table-column-group", "table-row-group", "table-header-rows", "table-header-columns", "table-columns", "table-rows", "named-expressions"].includes(n.localName)) retain(n);
@@ -865,7 +873,7 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
   return result;
 }
 
-interface OdfStyle { readonly format?: string; readonly style: Readonly<Record<string, ImportedValue>>; readonly display?: string; }
+interface OdfStyle { readonly breakBefore?: string; readonly format?: string; readonly style: Readonly<Record<string, ImportedValue>>; readonly display?: string; }
 export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number) => void) {
   const fonts = readOdfFontFaces(roots, charge);
   const aliases = new Map<string, string>();
@@ -930,7 +938,9 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     const parent = resolve(attr(node, "parent-style-name", style), family, next) ?? (family === "table-cell" ? defaultCell : undefined);
     const format = formats.get(attr(node, "data-style-name", style) ?? "") ?? parent?.format;
     const display = node.children.map(n => attr(n, "display", table)).find(v => v !== undefined) ?? parent?.display;
-    const result = { ...(format ? { format } : {}), style: { ...parent?.style, odf: data(node), gnumeric: odfCellStyle(node, parent?.style.gnumeric, charge, fonts), ...generalPrecision(node) }, ...(display ? { display } : {}) };
+    const rowProperties = node.children.find(n => style.includes(n.namespace) && ["properties", "table-row-properties"].includes(n.localName));
+    const breakBefore = family === "table-row" ? attr(rowProperties, "break-before", [urn + "xsl-fo-compatible:1.0", "http://www.w3.org/1999/XSL/Format"]) ?? parent?.breakBefore : undefined;
+    const result = { ...(breakBefore ? { breakBefore } : {}), ...(format ? { format } : {}), style: { ...parent?.style, odf: data(node), gnumeric: odfCellStyle(node, parent?.style.gnumeric, charge, fonts), ...generalPrecision(node) }, ...(display ? { display } : {}) };
     cache.set(key, result); return result;
   }
   function axisSize(name: string | undefined, axis: "row" | "column"): number | undefined {

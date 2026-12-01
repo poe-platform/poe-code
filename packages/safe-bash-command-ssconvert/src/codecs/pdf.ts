@@ -1131,11 +1131,10 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           orientation: settings.orientation ?? print.orientation, scale: settings.scale ?? print.scale, centerHorizontally: print.centerHorizontally,
           centerVertically: print.centerVertically, acrossThenDown: print.acrossThenDown }, context);
         tick(layout.pages.length);
-        // Calc skips empty automatic page regions before assigning page fields.
+        // Calc skips empty page regions before assigning page fields.
         // Formatting alone does not retain a region, even in an explicit range.
-        // Intentional breaks and the all-blank selection fallback remain intact.
-        if (sheet.view?.odf &&
-            ![...print.rowBreaks, ...print.columnBreaks].some(point => point.type === "manual" || point.type === "data-slice")) {
+        // Manual breaks still position content; they do not make blank regions printable.
+        if (sheet.view?.odf) {
           const populated = layout.pages.filter(({area: range}) => {
             tick();
             const visible = (cell: Sheet["cells"][number], merge: Range | undefined) => {

@@ -22,9 +22,9 @@ it.each([false, true])("removes an interior empty page before numbering (explici
   expect(pdf.getPageCount()).toBe(2);
   expect(runs.map(run => run.text)).toEqual(["Page 1 of 2", "FIRST", "Page 2 of 2", "LAST"]);
 });
-it("preserves intentional breaks and explicit blank selections", async () => {
+it("filters empty regions with manual breaks and preserves explicit blank selections", async () => {
   const book = await workbook('<g:hPageBreaks><g:break pos="60" type="manual"/></g:hPageBreaks>');
-  expect((await pdfText(await writePdf(book, [], context))).pdf.getPageCount()).toBeGreaterThan(2);
+  expect((await pdfText(await writePdf(book, [], context))).pdf.getPageCount()).toBe(2);
   const selected = {...await workbook(), names: [{name: "Print_Area", sheet: book.sheets[0]!.id, expression: "Sheet1!A61:A62"}]};
   const {pdf, runs} = await pdfText(await writePdf(selected, [], context));
   expect(pdf.getPageCount()).toBe(1);

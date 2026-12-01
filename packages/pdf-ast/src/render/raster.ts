@@ -205,6 +205,8 @@ export interface PdfCropRect {
 }
 
 export interface RenderToPngOptions {
+  /** Suppress glyph painting while retaining text clipping for nontext backgrounds. */
+  readonly hideText?: boolean | undefined;
   readonly cairoSolidColors?: boolean | undefined;
   readonly splashImageSampling?: boolean | undefined;
   readonly scale?: number | undefined;
@@ -1360,7 +1362,7 @@ function *renderDisplayListLayerSteps(
       try { (globalThis as { gc?: () => void }).gc?.(); } catch { /* Optional host GC hints must not interrupt rendering. */ }
     }
     if (++work % 16384 === 0) yield;
-    if (original.kind === "glyph" && (original.value.renderMode === 3 || (!original.value.outline && !original.value.unicode.trim()))) continue;
+    if (original.kind === "glyph" && (options.hideText || original.value.renderMode === 3 || (!original.value.outline && !original.value.unicode.trim()))) continue;
     if (knockout && !shapeOnly) {
       // Shape removes prior siblings independently of opacity. Render each
       // object against the initial group backdrop, never the previous sibling.
@@ -1643,7 +1645,7 @@ function *renderDisplayListLayerSteps(
   return { width, height, data: rgba };
 }
 
-export type PdfRasterWindowOptions = Pick<RenderToPngOptions, "splashImageSampling" | "scale" | "dpi" | "dpiX" | "background" | "transparent" | "antialiasText" | "antialiasVector" | "thinLineMode">;
+export type PdfRasterWindowOptions = Pick<RenderToPngOptions, "hideText" | "splashImageSampling" | "scale" | "dpi" | "dpiX" | "background" | "transparent" | "antialiasText" | "antialiasVector" | "thinLineMode">;
 
 /** Rasterize a window in the unrotated, scaled media-box pixel grid. Surface and
  * mask dimensions follow the window; evaluated operations/resources remain owned
@@ -1920,7 +1922,7 @@ export function *renderDisplayListToSvgSteps(
   const softMaskIds = new Map<PdfSoftMask, string>();
   const appendOperations = (operations: readonly PdfPaintOperation[]): void => {
     for (const original of operations) {
-      if (original.kind === "glyph" && (original.value.renderMode === 3 || (!original.value.outline && !original.value.unicode.trim()))) continue;
+      if (original.kind === "glyph" && (options.hideText || original.value.renderMode === 3 || (!original.value.outline && !original.value.unicode.trim()))) continue;
       const operation = original.kind === "glyph" ? { kind: "path" as const, value: glyphPaint(original.value) } : original;
       if ((original.kind === "group" && original.value.storedOperations) || original.value.softMask?.storedOperations) throw new Error("Stored captures require the asynchronous raster driver");
       if (original.value.storedClipPaths?.count) throw new Error("Stored clips require the asynchronous raster driver");

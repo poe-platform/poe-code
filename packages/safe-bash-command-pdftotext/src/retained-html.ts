@@ -1,7 +1,8 @@
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { htmlImageGeometry } from "./html-image-geometry.js";
 import { htmlCreationDate } from "./html-metadata.js";
 import { escapeHtmlXml, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfRetainedDecodedImage, PdfStagingStorage, PdfStagedOutputs, PdfError,
-  getPdfEncryptionInfo, encodeRetainedPng, encodeJpegChunks, streamHtmlPageText, type PdfOutputEntry, type PdfRetainedPage } from "@poe-code/pdf-ast";
+  getPdfEncryptionInfo, renderRetainedPagePixels, encodeRetainedPng, encodeJpegChunks, streamHtmlPageText, type PdfOutputEntry, type PdfRetainedPage } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { InputByteBudget, readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -75,6 +76,25 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
     if (!pageCount) throw new PdfError("E_CAPABILITY", "Page index out of bounds: 0");
     const doc = document;
     async function* images(firstPage: number, lastPage: number) {
+      if (plan.singleDocument && !plan.xmlMode) {
+        for await (const page of doc.pages()) {
+          if (page.index + 1 < firstPage) continue;
+          if (page.index + 1 > lastPage) break;
+          const name = `${plan.imageBase}${String(page.index + 1).padStart(3, "0")}.${plan.imageFmt}`;
+          async function* chunks() {
+            const imageStorage = new PagedStorage({ fs: context.fs, cwd: directory, env: {}, signal }, 4);
+            let failed = false;
+            try {
+              const bitmap = await renderRetainedPagePixels(page, storage, { scale: plan.zoom, hideText: true, signal, imageStorage, tileSize: 256 });
+              yield* plan.imageFmt === "jpg" ? encodeJpegChunks(bitmap.width, bitmap.height, bitmap.pixels, { signal })
+                : encodeRetainedPng(bitmap.width, bitmap.height, bitmap.pixels, storage, { signal });
+            } catch (error) { failed = true; throw error; }
+            finally { await imageStorage.close().catch(error => { if (!failed) throw error; }); }
+          }
+          yield { name, background: true as const, chunks };
+        }
+        return;
+      }
       let pageNumber = 0, number = 0;
       for await (const occurrence of doc.images({ firstPage, lastPage })) {
         await yieldTurn(signal);
@@ -84,7 +104,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         try {
           const chunks = () => plan.imageFmt === "jpg" ? encodeJpegChunks(decoded.width, decoded.height, decoded.rows(), { signal })
             : encodeRetainedPng(decoded.width, decoded.height, decoded.rows(), storage, { signal });
-          yield { name, matrix: occurrence.matrix, chunks };
+          yield { name, background: false as const, matrix: occurrence.matrix, chunks };
         } catch (failure) { imageFailed = true; throw failure; }
         finally { await decoded.close().catch(failure => { if (!imageFailed) throw failure; }); }
       }
@@ -92,7 +112,9 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
     async function* imageMarkup(page: number, geometry: ReturnType<typeof textPageGeometry>) {
       if (plan.ignoreImages) return;
       for await (const image of images(page, page)) {
-        const { left, top, width, height, style } = htmlImageGeometry(image.matrix, geometry, plan.zoom);
+        const { left, top, width, height, style } = image.background
+          ? { left: 0, top: 0, width: Math.round(geometry.width * plan.zoom), height: Math.round(geometry.height * plan.zoom), style: "position:absolute;left:0px;top:0px;" }
+          : htmlImageGeometry(image.matrix, geometry, plan.zoom);
         if (plan.xmlMode) yield `    <image top="${top}" left="${left}" width="${width}" height="${height}" src="`;
         else yield '  <img src="';
         if (plan.dataUrls) {

@@ -68,6 +68,6 @@ test("single HTML keeps image filenames relative to the requested output base", 
   page.drawImage(doc.embedRgbImage(1, 1, new Uint8Array([255, 0, 0])), { x: 0, y: 0, width: 8, height: 8 });
   const files = new Map([["input.pdf", doc.save()]]);
   assert.equal(runPdftohtmlCliSync(["-s", "input.pdf", "sub/report.html"], files).exitCode, 0);
-  assert.deepEqual([...files.keys()].sort(), ["input.pdf", "sub/report-1_1.png", "sub/report-html.html", "sub/reports.html"]);
-  assert.ok(new TextDecoder().decode(files.get("sub/report-html.html")).includes('src="report-1_1.png"'));
+  assert.deepEqual([...files.keys()].sort(), ["input.pdf", "sub/report-html.html", "sub/report001.png", "sub/reports.html"]);
+  assert.ok(new TextDecoder().decode(files.get("sub/report-html.html")).includes('src="report001.png"'));
 });

@@ -341,7 +341,7 @@ for (const flags of [[], ["-noframes"], ["-q"], ["-dataurls"], ["-xml"]]) test(`
     assert.ok(second.includes("Second"));
     assert.ok(!second.includes("Third"));
     assert.ok(!second.includes("Excluded"));
-    if (!flags.includes("-dataurls")) assert.ok(names.includes("report & title-2_1.png"));
+    if (!flags.includes("-dataurls")) assert.ok(names.includes("report & title002.png"));
   }
   await f.clean();
 });
@@ -383,12 +383,12 @@ for (const mode of [[], ["-xml"], ["-s"], ["-c"], ["-c", "-noframes"]]) {
       for (const page of [1, 2]) {
         const suffix = mode.includes("-xml") ? ".xml" : mode.includes("-s") ? "-html.html" : mode.includes("-c") && !mode.includes("-noframes") ? `-${page}.html` : mode.length === 0 ? "s.html" : ".html";
         for (const output of [await f.fs.readFile(`/sub/${base}${suffix}`), files.get(`/sub/${base}${suffix}`)!]) {
-          assert.ok(new TextDecoder().decode(output).includes(`src="${escaped}-${page}_1.png"`));
+          assert.ok(new TextDecoder().decode(output).includes(`src="${escaped}${mode.includes("-s") || mode.includes("-c") ? String(page).padStart(3, "0") : `-${page}_1`}.png"`));
         }
       }
     }
     for (const base of ["a", 'b & "title"']) for (const page of [1, 2]) {
-      const name = `/sub/${base}-${page}_1.png`;
+      const name = `/sub/${base}${mode.includes("-s") || mode.includes("-c") ? String(page).padStart(3, "0") : `-${page}_1`}.png`;
       assert.deepEqual(await f.fs.readFile(name), files.get(name));
     }
     await f.clean();

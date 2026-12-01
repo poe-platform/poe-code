@@ -19,7 +19,7 @@ import {
 import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { escapeHtmlXml, getPdfEncryptionInfo, PdfDocument, decodePdfString, dictGet, extractPageAnnotations, formatExtractedPageText, resolveDestinationPageIndex, type PdfCosDict, type PdfExtractedPage, type PdfTextBlock, type PdfTextLine, type PdfTextWord, encodeJpegSteps, encodePngSteps, extractDocumentImagesSteps } from "@poe-code/pdf-ast";
+import { escapeHtmlXml, getPdfEncryptionInfo, PdfDocument, decodePdfString, dictGet, extractPageAnnotations, formatExtractedPageText, resolveDestinationPageIndex, type PdfCosDict, type PdfExtractedPage, type PdfTextBlock, type PdfTextLine, type PdfTextWord, renderDisplayListToBitmapSteps, encodeJpegSteps, encodePngSteps, extractDocumentImagesSteps } from "@poe-code/pdf-ast";
 
 export interface PdftotextLimits {
   readonly maxInputBytes: number;
@@ -1104,10 +1104,18 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 const [a, b, c, d, e, f] = textTransform, [x0, y0, x1, y1] = annotation.rect;
                 return { ...annotation, rect: [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f] as const };
             });
-            const pageImages = ignoreImages ? [] : (yield* extractDocumentImagesSteps(doc.cos, { firstPage: p, lastPage: p, signal: signal }));
+            const pageImages = ignoreImages || parsed.singleDocument ? [] : (yield* extractDocumentImagesSteps(doc.cos, { firstPage: p, lastPage: p, signal: signal }));
             lines.push(!parsed.singleDocument ? `<a name=${p}></a><a id="page${p}"></a>` : `<a name=${p}></a><a id="page${p}"></a>\n<div class="page" id="page${p}-div" style="position:relative;width:${Math.trunc(width * zoom)}px;height:${Math.trunc(height * zoom)}px;">`);
             const fontStyles = new Map<string, number>(), fontRules: string[] = [];
             const stylePosition = lines.length;
+            if (parsed.singleDocument && !ignoreImages) {
+                const bitmap = yield* renderDisplayListToBitmapSteps(page.getDisplayList(), { scale: zoom, hideText: true });
+                const bytes = imageFmt === "jpg" ? yield* encodeJpegSteps(bitmap) : yield* encodePngSteps(bitmap);
+                const name = `${imageBase}${String(p).padStart(3, "0")}.${imageFmt}`;
+                if (!dataUrls && !stdoutOutput) files.set(imageDirectory + name, bytes);
+                const src = dataUrls ? `data:image/${imageFmt === "jpg" ? "jpeg" : "png"};base64,${bytesToBase64(bytes)}` : escapeHtmlXml(name);
+                lines.push(`  <img src="${src}" width="${Math.round(width * zoom)}" height="${Math.round(height * zoom)}" style="position:absolute;left:0px;top:0px;"/>`);
+            }
             for (let imgIdx = 0; imgIdx < pageImages.length; imgIdx++) {
                 yield;
                 const img = pageImages[imgIdx]!;

@@ -138,9 +138,14 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const hatches = new Map([...descendants(definitions, "hatch"), ...descendants(sourceDocument, "hatch")].map(value => [attributes(value).name, attributes(value)]));
     const bitmaps = new Map([...descendants(definitions, "fill-image"), ...descendants(sourceDocument, "fill-image")].map(value => [attributes(value).name, attributes(value)]));
     const plotNode = descendants(xml, odf ? "plot-area" : "plotArea")[0];
+    const barNode = child(plotNode, "barChart");
+    const horizontalBars = bar && !odf && attributes(child(barNode, "barDir")).val === "bar";
+    const grouping = bar && !odf ? attributes(child(barNode, "grouping")).val : undefined;
+    const stacked = grouping === "stacked" || grouping === "percentStacked";
+    const percentage = grouping === "percentStacked";
     if (!odf && (scatter || line || bar)) {
       const types = children(plotNode).filter(value => String(odfObject(value)?.name).endsWith("Chart"));
-      if (bar && (attributes(child(types[0], "barDir")).val !== "col" || attributes(child(types[0], "grouping")).val !== "clustered"))
+      if (bar && (!["col", "bar"].includes(attributes(child(types[0], "barDir")).val ?? "") || !["clustered", "stacked", "percentStacked"].includes(grouping ?? "")))
         throw new Error("Unsupported Calc Cartesian chart type");
       if (types.length !== 1 || (scatter ? !["lineMarker", "line", "marker"].includes(attributes(child(types[0], "scatterStyle")).val ?? "") : !bar && ![undefined, "standard"].includes(attributes(child(types[0], "grouping")).val)))
         throw new Error("Unsupported Calc Cartesian chart type");
@@ -612,15 +617,34 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       let left = plotX + 35;
       const bottom = height - plotY - plotHeight + 30;
       const right = plotX + plotWidth - 8, top = height - plotY - 8;
+      const count = Math.max(categories.length, ...data.map(item => item.numbers.length), 1);
+      const positive = Array<number>(count).fill(0), negative = Array<number>(count).fill(0);
+      const totals = Array<number>(count).fill(0);
+      if (percentage) for (const item of data) for (const [i, value] of item.numbers.entries()) {
+        tick(); totals[i]! += Math.abs(value);
+        if (!Number.isFinite(totals[i])) throw new Error("Invalid Calc bar total");
+      }
+      const ranges = data.map(item => item.numbers.map((value, i) => {
+        tick();
+        const amount = percentage ? (totals[i] ? value / totals[i]! : 0) : value;
+        const cumulative = amount < 0 ? negative : positive;
+        const start = stacked ? cumulative[i]! : 0, end = start + amount;
+        if (stacked) cumulative[i] = end;
+        if (bar && !Number.isFinite(end)) throw new Error("Invalid Calc bar total");
+        return { start, end };
+      }));
       let minimum = Infinity, maximum = -Infinity;
-      for (const item of data) for (const value of item.numbers) { tick(); if (!Number.isFinite(value)) continue; minimum = Math.min(minimum, value); maximum = Math.max(maximum, value); }
+      for (const item of stacked ? ranges.map(series => ({ numbers: series.flatMap(({ start, end }) => [start, end]) })) : data) for (const value of item.numbers) { tick(); if (!Number.isFinite(value)) continue; minimum = Math.min(minimum, value); maximum = Math.max(maximum, value); }
       if (!Number.isFinite(minimum)) { minimum = 0; maximum = 1; }
       const padding = (maximum - minimum || Math.abs(maximum) || 1) * 0.1;
       minimum = bar && minimum >= 0 ? 0 : minimum - padding; maximum = bar && maximum <= 0 ? 0 : maximum + padding;
       const step = 10 ** Math.floor(Math.log10((maximum - minimum) / 5));
       const spacing = [1, 2, 5, 10].find(n => n * step >= (maximum - minimum) / 5)! * step;
       minimum = Math.floor(minimum / spacing) * spacing; maximum = Math.ceil(maximum / spacing) * spacing;
-      const vertical = (value: number) => bottom + (value - minimum) / (maximum - minimum) * (top - bottom);
+      if (percentage) { minimum = minimum < 0 ? -1 : 0; maximum = maximum > 0 ? 1 : 0; }
+      const valuePosition = (value: number) => horizontalBars
+        ? left + (value - minimum) / (maximum - minimum) * (right - left)
+        : bottom + (value - minimum) / (maximum - minimum) * (top - bottom);
       const valueAxis = odf ? children(plotNode).find(value => odfObject(value)?.name === "axis" && attributes(value).dimension === "y") : child(plotNode, "valAx");
       const axisStyle = styles.get(attributes(valueAxis)["style-name"]);
       const axisProperties = attributes(child(axisStyle, "chart-properties"));
@@ -629,14 +653,17 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const explicitFormat = odf ? formats.formats.get(attributes(axisStyle)["data-style-name"] ?? "") : numberFormat.formatCode;
       const reference = odf ? attributes(series)["values-cell-range-address"] : text(child(child(child(series, "val"), "numRef"), "f"));
       const format = (linked ? cells(reference, odf, includeHidden).find(({ cell }) => cell?.format)?.cell?.format : undefined)
-        ?? explicitFormat ?? "General";
+        ?? explicitFormat ?? (percentage ? "0%" : "General");
       const ticks = [];
-      for (let value = minimum; value <= maximum; value += spacing) {
+      for (let value = minimum; value <= maximum; value += percentage ? 0.2 : spacing) {
         tick();
         const label = await formatting.format({ kind: "number", value: Number(value.toPrecision(8)) }, format, context, { dateSystem: book.dateSystem ?? "1900" });
         const width = measureStandard14TextWidth(label, "Helvetica", 8);
         ticks.push({ value, label, width });
-        left = Math.max(left, plotX + width + 5);
+        if (!horizontalBars) left = Math.max(left, plotX + width + 5);
+      }
+      if (horizontalBars) for (const label of categories) {
+        tick(); left = Math.max(left, plotX + measureStandard14TextWidth(label, "Helvetica", 8) + 5);
       }
       if (!(right > left && top > bottom)) throw new Error("Invalid Calc line chart plot area");
       if (!odf) {
@@ -645,24 +672,29 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         if (color) page.drawRect({ x: left, y: bottom, width: right - left, height: top - bottom, fill: rgb(`#${color}`) });
       }
       for (const { value, label, width } of ticks) {
-        tick(); const at = vertical(value);
-        page.drawLine({ x1: left, y1: at, x2: right, y2: at, stroke: { r: 0.8, g: 0.8, b: 0.8 }, strokeWidth: 0.4 });
-        page.drawText(label, { x: left - width - 5, y: at - 3, size: 8 });
+        tick(); const at = valuePosition(value);
+        page.drawLine({ x1: horizontalBars ? at : left, y1: horizontalBars ? bottom : at,
+          x2: horizontalBars ? at : right, y2: horizontalBars ? top : at, stroke: { r: 0.8, g: 0.8, b: 0.8 }, strokeWidth: 0.4 });
+        page.drawText(label, { x: horizontalBars ? at - width / 2 : left - width - 5, y: horizontalBars ? bottom - 14 : at - 3, size: 8 });
       }
       page.drawLine({ x1: left, y1: bottom, x2: left, y2: top, strokeWidth: 0.5 });
-      const count = Math.max(categories.length, ...data.map(item => item.numbers.length), 1);
-      const horizontal = (index: number) => left + (index + 0.5) / count * (right - left);
+      const categoryPosition = (index: number) => horizontalBars
+        ? bottom + (index + 0.5) / count * (top - bottom)
+        : left + (index + 0.5) / count * (right - left);
       for (let index = 0; index < count; index++) {
         tick(); const label = categories[index] ?? String(index + 1);
-        page.drawText(label, { x: horizontal(index) - label.length * 2, y: bottom - 14, size: 8 });
+        page.drawText(label, { x: horizontalBars ? left - measureStandard14TextWidth(label, "Helvetica", 8) - 5 : categoryPosition(index) - label.length * 2, y: horizontalBars ? categoryPosition(index) - 3 : bottom - 14, size: 8 });
       }
       for (const [index, item] of data.entries()) {
         if (bar) {
-          const groupWidth = (right - left) / count * 0.6, barWidth = groupWidth / data.length;
-          for (const [i, value] of item.numbers.entries()) {
+          const groupWidth = (horizontalBars ? top - bottom : right - left) / count * 0.6;
+          const barWidth = groupWidth / (stacked ? 1 : data.length);
+          for (const [i, { start, end }] of ranges[index]!.entries()) {
             tick();
-            drawFill(horizontal(i) - groupWidth / 2 + index * barWidth, vertical(Math.min(0, value)),
-              barWidth, Math.abs(vertical(value) - vertical(0)), paints[index] ?? {}, colors[index]!);
+            const category = categoryPosition(i) - groupWidth / 2 + (stacked ? 0 : index * barWidth);
+            const value = valuePosition(Math.min(start, end)), size = Math.abs(valuePosition(end) - valuePosition(start));
+            drawFill(horizontalBars ? value : category, horizontalBars ? category : value,
+              horizontalBars ? size : barWidth, horizontalBars ? barWidth : size, paints[index] ?? {}, colors[index]!);
           }
         } else {
           const segments: PdfPathSegment[] = [];
@@ -670,13 +702,13 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           for (const [i, value] of item.numbers.entries()) {
             tick();
             if (!Number.isFinite(value)) { if (blanks !== "span") connected = false; continue; }
-            segments.push({ kind: connected ? "line" : "move", x: horizontal(i), y: vertical(value) });
+            segments.push({ kind: connected ? "line" : "move", x: categoryPosition(i), y: valuePosition(value) });
             connected = true;
           }
           const paint = paints[index]!;
           if (segments.length && paint.stroke !== "none") page.drawPath(segments, { stroke: colors[index]!, strokeWidth: length(paint["stroke-width"], 1.5) });
           if (!odf) for (const [i, value] of item.numbers.entries()) {
-            tick(); if (Number.isFinite(value)) drawMarker(horizontal(i), vertical(value), scatterProperties[index]!, colors[index]!);
+            tick(); if (Number.isFinite(value)) drawMarker(categoryPosition(i), valuePosition(value), scatterProperties[index]!, colors[index]!);
           }
         }
       }
@@ -711,7 +743,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         for (const sign of [-1, 1]) page.drawLine({ x1: cx + radius * 0.7, y1: cy + sign * radius * 0.7, x2: left, y2: cy + sign * barHeight / 2, strokeWidth: 0.5 });
       }
     }
-    if (!odf && line) for (const axis of children(plotNode).filter(value => ["catAx", "valAx"].includes(String(odfObject(value)?.name)))) {
+    if (!odf && (line || bar)) for (const axis of children(plotNode).filter(value => ["catAx", "valAx"].includes(String(odfObject(value)?.name)))) {
       const title = child(axis, "title"), reference = child(child(title, "tx"), "strRef");
       const label = reference ? (await values(text(child(reference, "f")), false, true, true)).join(" ") : descendants(child(title, "tx"), "t").map(text).join("");
       if (!label) continue;

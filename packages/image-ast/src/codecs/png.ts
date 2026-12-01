@@ -483,7 +483,7 @@ export function encodePngImage(
   const orientation = options?.orientation ?? img.orientation;
   const exifChunk = img.exif || (options?.synthesizeExif !== false && orientation !== undefined)
     ? [makeChunk("eXIf", buildExifApp1Segment({ exif: img.exif, width: img.width, height: img.height, orientation, density, resolution }).subarray(6))]
-    : orientation !== undefined ? [makeChunk("orNT", Uint8Array.of(orientation))] : [];
+    : [];
   const background = img.backgroundColor === undefined ? undefined : backgroundChunk(img.backgroundColor, ihdr[8]!, colorType, exactPalette?.bytes ?? pngPalette?.bytes);
   const chunks = [
     PNG_SIGNATURE,
@@ -496,6 +496,7 @@ export function encodePngImage(
     ...(!options?.omitPngResolution && (resolution !== undefined || options?.density !== undefined) ? [makeChunk("pHYs", phys)] : []),
     ...(background ? [background] : []),
     ...exifChunk,
+    ...(orientation !== undefined ? [makeChunk("orNT", Uint8Array.of(orientation))] : []),
     ...textChunks(img.properties),
     ...rawProfileChunks({ ...img, density, resolution }),
     ...(img.xmp ? [xmpChunk(img.xmp, orientation)] : []),

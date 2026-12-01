@@ -320,7 +320,8 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   if ((image.exif || (options.synthesizeExif !== false && orientation !== undefined)) && !excludePngChunk("eXIf", options.pngExcludeChunks)) {
     const chunk = makeChunk("eXIf",buildExifApp1Segment({exif:image.exif,width:image.width,height:image.height,orientation,density,resolution}).subarray(6));
     for (let offset = 0; offset < chunk.length; offset += 4096) {signal.throwIfAborted(); yield chunk.subarray(offset, offset + 4096);}
-  } else if (orientation !== undefined && !image.exif && options.synthesizeExif === false && !excludePngChunk("orNT", options.pngExcludeChunks)) {
+  }
+  if (orientation !== undefined && !excludePngChunk("orNT", options.pngExcludeChunks)) {
     signal.throwIfAborted();
     yield makeChunk("orNT", Uint8Array.of(orientation));
   }

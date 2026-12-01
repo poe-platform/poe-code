@@ -14,7 +14,7 @@ it.each([false, true])("streams styled page markup in XML=%s without collecting 
   const document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
-      const index = await page.indexText(storage, { mode: "layout", retainFontNames: true });
+      const index = await page.indexText(storage, { mode: "layout", preserveSpaces: true, retainFontNames: true });
       try {
         let result = "";
         for await (const part of streamHtmlPageText(document, page, index, storage, { xml, zoom: 1, height: 200 })) {

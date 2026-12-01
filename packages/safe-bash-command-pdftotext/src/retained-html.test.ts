@@ -296,10 +296,18 @@ for (const mode of [[], ["-xml"]]) for (const [threshold, expected] of [[undefin
     const f = await fixture(input, args);
     assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
     assert.equal(f.stderr.length, 0);
-    assert.ok(new TextDecoder().decode(joined(f.stdout)).includes(mode.length ? `>${expected}</text>` : `${expected}<br/>`));
+    const retained = new TextDecoder().decode(joined(f.stdout));
     const buffered = await runPdftohtmlCli(args, new Map([["/input.pdf", input]]));
     assert.equal(buffered.exitCode, 0);
-    assert.ok(buffered.stdout.includes(mode.length ? `>${expected}</text>` : `${expected}<br/>`));
+    for (const output of [retained, buffered.stdout]) {
+      // Inferred spaces remain in flowing text; positioned XML keeps the
+      // individual word origins rather than substituting browser spaces.
+      if (mode.length) {
+        const words = expected.split(" ");
+        assert.equal(output.split("<text ").length - 1, words.length);
+        for (const word of words) assert.ok(output.includes(`>${word}</text>`));
+      } else assert.ok(output.includes(`${expected}<br/>`));
+    }
     await f.clean();
   });
 }

@@ -70,7 +70,8 @@ for (const mode of ["raw", "logical"] as const) for (const xml of [false, true])
           expect(output).toContain('<text top="88" left="10" width="6" height="12" font="0"><b>A</b></text>');
           expect(output).toContain('<text top="88" left="16" width="6" height="12" font="1">B</text>');
           expect(output).toContain('<text top="90" left="22" width="6" height="10" font="2">C</text>');
-          expect(output).toContain('<text top="90" left="28" width="16" height="10" font="3">D E</text>');
+          expect(output).toContain('<text top="90" left="28" width="6" height="10" font="3">D</text>');
+          expect(output).toContain('<text top="90" left="38" width="6" height="10" font="3">E</text>');
         } else {
           expect(output).toContain('.ft01{font-size:12px;font-family:"Courier";color:#000000;}');
           expect(output).toContain('.ft02{font-size:10px;font-family:"Courier";color:#000000;}');
@@ -78,7 +79,8 @@ for (const mode of ["raw", "logical"] as const) for (const xml of [false, true])
           expect(output).toContain('left:10px;white-space:pre;margin:0;" class="ft00"><b>A</b></p>');
           expect(output).toContain('left:16px;white-space:pre;margin:0;" class="ft01">B</p>');
           expect(output).toContain('left:22px;white-space:pre;margin:0;" class="ft02">C</p>');
-          expect(output).toContain('left:28px;white-space:pre;margin:0;" class="ft03">D E</p>');
+          expect(output).toContain('left:28px;white-space:pre;margin:0;" class="ft03">D</p>');
+          expect(output).toContain('left:38px;white-space:pre;margin:0;" class="ft03">E</p>');
         }
       } finally { await index.close(); }
     }

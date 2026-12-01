@@ -13,9 +13,10 @@ export function* htmlTextRuns(line: PdfTextLine, annotations: readonly PdfLinkAn
       const uri = annotations.find(({ rect, uri }) => uri
         && x >= Math.min(rect[0], rect[2]) && x < Math.max(rect[0], rect[2])
         && y >= Math.min(rect[1], rect[3]) && y < Math.max(rect[1], rect[3]))?.uri;
-      // Match retained HTML: preserve column-sized gaps in positioned output.
-      const columnGap = positioned && previous && glyph.bbox[0] - previous.bbox[2]
-        > Math.max(previous.type3FontSize ?? previous.fontSize, glyph.type3FontSize ?? glyph.fontSize) * 0.7;
+      // Source spaces are retained in words; inferred word gaps need their
+      // own positions even when smaller than the large-column threshold.
+      const columnGap = positioned && previous && (spaceBefore || glyph.bbox[0] - previous.bbox[2]
+        > Math.max(previous.type3FontSize ?? previous.fontSize, glyph.type3FontSize ?? glyph.fontSize) * 0.7);
       if (run && (columnGap || run.uri !== uri || run.fontName !== glyph.fontName || run.fontSize !== (glyph.type3FontSize ?? glyph.fontSize)
         || run.color.r !== glyph.color.r || run.color.g !== glyph.color.g || run.color.b !== glyph.color.b)) {
         yield run; run = undefined;

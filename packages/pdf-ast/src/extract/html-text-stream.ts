@@ -38,6 +38,8 @@ export function escapeHtmlXml(text: string): string {
 }
 
 /** Format styled text with replayable caller-backed word and font indexes.
+ * Build the index with preserveSpaces and retainFontNames to distinguish source
+ * spaces from inferred positioning gaps and retain style geometry.
  * The caller owns the document and text index throughout consumption. */
 export async function* streamHtmlPageText(document: PdfRetainedDocument, page: PdfRetainedPage, index: PdfRawTextIndex,
   storage: PdfIndexStorage, options: PdfHtmlPageTextOptions): AsyncGenerator<string, void, void> {
@@ -198,10 +200,10 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
         const { word } = fragment, size = Math.max(1, Math.round(word.fontSize * zoom));
         const identity = (await names.intern(fontKey(word, size))).index;
         const uri = await link(word);
-        // Logical lines can join separate columns. Positioned output must keep
-        // column-sized gaps rather than replacing them with a single space.
+        // HTML extraction retains source spaces. A word boundary without one
+        // is an inferred geometric gap, whose position a browser space loses.
         const columnGap = (xml || !options.flowing) && previous
-          && word.bbox[0] - previous.bbox[2] > Math.max(previous.fontSize, word.fontSize) * 0.7;
+          && (fragment.spaceBefore || word.bbox[0] - previous.bbox[2] > Math.max(previous.fontSize, word.fontSize) * 0.7);
         if (group && (group.identity !== identity || group.word.fontSize !== word.fontSize || group.uri !== uri || columnGap)) {
           yield { ...group, text }; group = undefined; count = 0;
         }

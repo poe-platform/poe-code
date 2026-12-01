@@ -32,7 +32,7 @@ export interface IdentifyRaster {
     readonly image: StoredRgbaImage;
     readonly storage: ImageByteStorage;
 }
-export type IdentifyFileReader = (path: string, page: number | undefined, verbose: boolean, custom?: (metadata: ImageMetadata, size: number, pixels: () => Promise<IdentifyRaster>) => Promise<string>, hullPrecision?: number, momentsPrecision?: number, statisticsPrecision?: number, rawInput?: (size: number) => ReturnType<typeof rawRasterInput>, transform?: (image: StoredRgbaImage, storage: PagedStorage) => Promise<StoredRgbaImage>, describe?: (metadata: ImageMetadata, pixels: () => Promise<IdentifyRaster>) => Promise<string>) => Promise<IdentifyInspection | undefined>;
+export type IdentifyFileReader = (path: string, page: number | undefined, verbose: boolean, custom?: (metadata: ImageMetadata, size: number, pixels: () => Promise<IdentifyRaster>) => Promise<string>, hullPrecision?: number, momentsPrecision?: number, statisticsPrecision?: number, rawInput?: (size: number) => ReturnType<typeof rawRasterInput>, transform?: (image: StoredRgbaImage, storage: PagedStorage) => Promise<StoredRgbaImage>, describe?: (metadata: ImageMetadata, pixels: () => Promise<IdentifyRaster>) => Promise<string>, fullRead?: boolean) => Promise<IdentifyInspection | undefined>;
 class ReadFailure extends Error {
     constructor(readonly reason: unknown) { super("Image read failed"); }
 }
@@ -51,7 +51,7 @@ export function identifyDisplayMetadata(metadata: ImageMetadata, coder?: string,
 export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, run: (reader: IdentifyFileReader, load: ImageInputReader) => Promise<T>): Promise<T> {
     const { filesystem: fs, cwd } = input, io = { signal };
     return withImageInputs(input, stdinBytes, signal, async (load) => {
-        const read: IdentifyFileReader = async (path, page, verbose, custom, hullPrecision, momentsPrecision, statisticsPrecision, rawInput, transform, describe) => {
+        const read: IdentifyFileReader = async (path, page, verbose, custom, hullPrecision, momentsPrecision, statisticsPrecision, rawInput, transform, describe, fullRead) => {
             const apng = path.toLowerCase().startsWith("apng:");
             const heifCoder = (["heic", "heif", "avif"] as const).find(coder => path.toLowerCase().startsWith(`${coder}:`));
             if (apng || heifCoder) path = path.slice(5);
@@ -107,6 +107,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                 if (transformed) metadata = { ...transformed, format: metadata.format, ...(metadata.pages === undefined ? {} : { pages: metadata.pages }) };
                                 if (custom)
                                     return { metadata, size, formatted: await custom(metadata, size, async () => ({ image: transformed ?? apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage })) };
+                                if (fullRead && !verbose && !transformed && !apngImage) await decodeFileImage(checked, storage, fs, cwd, signal, options);
                                 const image = verbose ? transformed ?? apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options) : undefined;
                                 const statistics = image ? await identifyStoredStatistics(image, storage, statisticsPrecision ?? 6, signal) : undefined;
                                 let histogram: string | undefined;

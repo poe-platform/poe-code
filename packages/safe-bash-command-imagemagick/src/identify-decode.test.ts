@@ -10,7 +10,7 @@ const invalid = readFileSync(new URL("./fixtures/invalid-pixels.heic", import.me
 const valid = new TextEncoder().encode("P3\n1 1\n255\n64 128 192\n");
 
 for (const mode of ["command", "sync", "buffered", "retained"] as const) {
-  for (const options of [[], ["-format", "%w"], ["+ping", "-format", "%w"], ["-ping", "+ping", "-format", "%w"],
+  for (const options of [[], ["+ping"], ["-ping", "+ping"], ["+ping", "-ping"], ["-format", "%w"], ["+ping", "-format", "%w"], ["-ping", "+ping", "-format", "%w"],
     ["-format", "%m|%w|%h|%[profiles]"], ["-ping", "-format", "%w"], ["+ping", "-ping", "-format", "%w"],
     ["-verbose"], ["-format", "%[fx:mean]"]]) {
     for (const good of [false, true]) it(`validates identify pixels (${mode}, ${options.join(" ")}, valid=${good})`, async () => {

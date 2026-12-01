@@ -9587,7 +9587,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
     if (listRes) return listRes;
     let cooperativeWork = 63;
     let verbose = false;
-    let ping = false;
+    let ping: boolean | undefined;
     let regardWarnings = false;
     let quiet = false;
     let moments = false;
@@ -9600,7 +9600,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
     let locateLimit = 0;
     let optionError = "";
     const readState = createDefaultState();
-    const targets: { path: string; originalInput: string; apngFrames?: RgbaImage[] | undefined; sceneCount?: number; inlineGeom?: string | undefined; outputScene?: number; listIndex: number; ping: boolean; readState: MagickState; customFormat: string | undefined; density: string | undefined; channelSelection: MagickFormatContext["channelSelection"] }[] = [];
+    const targets: { path: string; originalInput: string; apngFrames?: RgbaImage[] | undefined; sceneCount?: number; inlineGeom?: string | undefined; outputScene?: number; listIndex: number; ping: boolean | undefined; readState: MagickState; customFormat: string | undefined; density: string | undefined; channelSelection: MagickFormatContext["channelSelection"] }[] = [];
     for (let i = 0; i < argv.length; i++) {
         if (++cooperativeWork % 64 === 0)
             yield;
@@ -9750,7 +9750,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
     const analysis = { warnings: "", errors: "", readError: false, commandName: "identify" };
     for (let targetIndex = 0; targetIndex < targets.length; targetIndex++) {
         const target = targets[targetIndex]!;
-        const { customFormat, channelSelection, density, readState, ping } = target;
+        const { customFormat, channelSelection, density, readState, ping = false } = target;
         let inPath = target.path;
         yield;
         const bracketMatch = /^(.*)\[(\d+)\]$/.exec(inPath);
@@ -9815,7 +9815,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                             exitCode = 1;
                         }, metadata.format)) {
                             yield;
-                            targets.splice(targetIndex + ++offset, 0, { path: `${parsed.baseToken}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, outputScene: page === 0 ? zeroScene++ : page, listIndex: offset - 1, ping, readState, customFormat, channelSelection, density });
+                            targets.splice(targetIndex + ++offset, 0, { path: `${parsed.baseToken}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, outputScene: page === 0 ? zeroScene++ : page, listIndex: offset - 1, ping: target.ping, readState, customFormat, channelSelection, density });
                         }
                         for (let index = 1; index <= offset; index++) targets[targetIndex + index]!.sceneCount = offset;
                     }
@@ -9861,7 +9861,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             const attributes = await formatRetainedIdentify(identifyVerboseFormat(metadata), description, context, pixels, signal);
             const signature = await formatRetainedIdentify("%#", description, context, pixels, signal);
             return identifyVerboseDetails(description, baseInPath, attributes, signature);
-        });}};
+        }, target.ping === false);}};
         let bytes = baseInPath === "-" ? stdinBytes : files.get(inPath) ?? files.get(baseInPath);
         const byteLength = bytes?.byteLength;
         if (!bytes&&!inspected&&!inlineImage) {
@@ -9897,11 +9897,12 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             if (pageIdx === undefined && ["tiff", "gif", "apng", "ico", "cur", "pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "txt"].includes(meta.format) && (meta.pages ?? 1) > 1) {
                 for (let page = 1; page < meta.pages!; page++) {
                     yield;
-                    targets.splice(targetIndex + page, 0, { path: `${readerPath}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, sceneCount: meta.pages!, inlineGeom, listIndex: page, ping, readState, customFormat, channelSelection, density });
+                    targets.splice(targetIndex + page, 0, { path: `${readerPath}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, sceneCount: meta.pages!, inlineGeom, listIndex: page, ping: target.ping, readState, customFormat, channelSelection, density });
                 }
                 inPath = `${readerPath}[0]`;
             }
             const encoded=inspected?.bytes??bytes;
+            if (target.ping === false && (!inspected || inspected.bytes)) inlineImage ??= decodeImage(encoded!, inputOptions);
             const bitDepth = String(meta.bitsPerSample ?? (meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8));
             const spaceLabel = meta.space === "b-w" || meta.space === "grey16" ? "Gray" : meta.space === "cmyk" ? "CMYK" : "sRGB";
             if (customFormat !== undefined) {

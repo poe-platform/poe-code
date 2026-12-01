@@ -83,7 +83,11 @@ export function odfCellStyle(node: XmlElement, parent: ImportedValue | undefined
     if (h && align[h]) values.HAlign = "GNM_HALIGN_" + align[h];
     const v = attr(p, "vertical-align", "style"), vertical: Readonly<Record<string, string>> = { top: "TOP", middle: "CENTER", bottom: "BOTTOM", justify: "JUSTIFY" };
     if (v && vertical[v]) values.VAlign = "GNM_VALIGN_" + vertical[v];
-    const rotation = attr(p, "rotation-angle", "style"); if (rotation !== undefined && Number.isFinite(Number(rotation))) values.Rotation = Number(rotation);
+    const rotation = attr(p, "rotation-angle", "style");
+    if (rotation !== undefined && Number.isFinite(Number(rotation))) {
+      // ODF's clockwise quarter-turn uses 270; consumers use signed degrees.
+      values.Rotation = Number(rotation) === 270 ? -90 : Number(rotation);
+    }
     const shrink = attr(p, "shrink-to-fit", "style"); if (shrink !== undefined) values.ShrinkToFit = shrink === "true" ? 1 : 0;
     const size = distance(attr(p, "font-size", "fo")); if (size !== undefined) font.Unit = size;
     const weight = attr(p, "font-weight", "fo"); if (weight !== undefined) font.Bold = weight === "bold" || Number(weight) >= 600 ? 1 : 0;

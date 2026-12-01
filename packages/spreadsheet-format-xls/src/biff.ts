@@ -1,4 +1,6 @@
 import { readBiffHyperlink } from "./biff-hyperlinks.js";
+import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
+import { formatA1 } from "@poe-code/spreadsheet-ast";
 import { readBiffChart } from "./biff-chart.js";
 import { propertyRange } from "./biff-property-range.js";
 import { BiffStagedOutput } from "./biff-staged-output.js";
@@ -151,6 +153,7 @@ interface PendingCell { cell: Cell; xf: number; tokens?: FormulaTokens; arrays?:
 interface PendingExternalName { name: string; sheetIndex: number; tokens: FormulaTokens; arrays?: FormulaTail | undefined; revision: number; codepage: number; supported: boolean; record: FormulaRecord; }
 interface LegacyExternalLink { workbook?: string; sheet?: string; addin: boolean; names: PendingExternalName[]; }
 interface PendingSheet {
+  autoFilterColumns?: number;
   chart: boolean; ordinal: number; id: string; name: string; offset: number; visibility: "visible" | "hidden" | "very-hidden";
   hyperlinks: NonNullable<ReturnType<typeof readBiffHyperlink>>[];
   modernCells?: boolean; cells: PendingCell[]; merges: Range[]; rows: Map<number, AxisMetadata & { hardSize?: boolean }> | ReturnType<ReturnType<typeof createBiffCellSource>["rows"]>; columns: AxisMetadata[] | ReturnType<ReturnType<typeof createBiffCellSource>["columns"]>; labelRanges: LabelRange[];
@@ -595,6 +598,10 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
       await retain(record, unsupported, false); continue;
     }
     if (!sheet) { await retain(record, unsupported); continue; }
+    if (opcode === 0x9d) {
+      sheet.autoFilterColumns = data.u16(0);
+      await retain(record, sheet.unsupportedRecords, false); continue;
+    }
     if (opcode === 0x1b8 && ver === 8) {
       const link = readBiffHyperlink(data);
       if (link) { accountText(link.target); accountFormulaWork(data.bytes.length); sheet.hyperlinks.push(link); }
@@ -895,9 +902,27 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
   for (const index of finalizedNames.indices) {
     const at = index - 1;
     const name = names[at]!;
-    materializedNames.push({ name: name.name, expression: accountText(await nameBindings.expressionAsync(at + 1)),
+    const expression = accountText(await nameBindings.expressionAsync(at + 1));
+    materializedNames.push({ name: name.name, expression,
       ...(arrayFormulas.has(name.tokens) ? { arrayStringLiterals: true } : {}),
       ...(name.sheetIndex ? { sheet: nameSheets[at] ?? invalidBiff("invalid name sheet scope") } : {}) });
+    const filterSheet = name.flags & 0x20 && name.name === "_FilterDatabase" ? sheets.find(sheet => sheet.id === nameSheets[at]) : undefined;
+    if (filterSheet?.autoFilterColumns) {
+      const parsed = parseExpression(expression, { position: { sheet: filterSheet.name, row: 0, column: 0 },
+        maximumDepth: context.limits.formulaDepth, maximumLength: context.limits.inputBytes, signal: context.signal,
+        onWork: () => accountFormulaWork(1) });
+      const range = parsed.ok ? parsed.document.root : undefined;
+      if (range?.kind === "reference") {
+        const first = range.first, last = range.last ?? first;
+        if ([first, last].every(end => !end.workbook && (end.sheet === undefined || end.sheet === filterSheet.name)) &&
+          first.row && first.column && last.row && last.column &&
+          last.column.value - first.column.value + 1 === filterSheet.autoFilterColumns && last.row.value >= first.row.value) {
+          const area = `${formatA1(first.row.value, first.column.value)}:${formatA1(last.row.value, last.column.value)}`;
+          filterSheet.unsupportedRecords.push({ source: "Gnumeric_XmlIO:sax", kind: "Filters", disposition: "retained",
+            data: node("Filters", {}, "", [node("Filter", { Area: area })]) });
+        }
+      }
+    }
   }
   for (const name of finalizedNames.defaults) {
     accountText(name.name); accountText(name.expression);

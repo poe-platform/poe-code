@@ -1679,7 +1679,8 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       charge(); const index = name.sheet === undefined ? -1 : book.sheets.findIndex(s => s.id === name.sheet);
       if (name.sheet !== undefined && index < 0) continue;
       const sheet = book.sheets[index < 0 ? 0 : index]; if (!sheet) continue;
-      names += xml("definedName", { name: ["Print_Area", "Sheet_Title"].includes(name.name) ? "_xlnm." + name.name : name.name,
+      names += xml("definedName", { name: ["Print_Area", "Sheet_Title", "_FilterDatabase"].includes(name.name) ? "_xlnm." + name.name : name.name,
+        hidden: name.name === "_FilterDatabase" ? 1 : undefined,
         localSheetId: index < 0 ? undefined : index, ...formulaSemanticsAttributes(name.arrayStringLiterals, true, name.expression, name.position ? { ...name.position, sheet: book.sheets.find(s => s.id === name.position!.sheet)?.name ?? name.position.sheet } : undefined) },
         escapeXlsx(encodeXlsxString(exportXlsxFormula(book, name.expression, sheet, name.position?.row ?? 0, name.position?.column ?? 0, context, name.arrayStringLiterals, externalLinks))));
     }

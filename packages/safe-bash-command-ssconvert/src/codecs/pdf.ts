@@ -925,6 +925,8 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     await drawObject(page, first.object, fit ? 0 : 72, fit ? 0 : 72, Math.abs(rectangle.width), Math.abs(rectangle.height));
   } else {
     const chosen = settings.sheets.length ? settings.sheets : rendering?.sheets;
+    // Calc prints all sheets when none is selected (including all-false ODS files).
+    const odfSelection = book.sheets.some(sheet => { tick(); return sheet.view?.odfPrint === "true"; });
     const printedSheets: {
       sheet: Sheet;
       print: ReturnType<typeof sheetPrintSettings>;
@@ -941,6 +943,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     for (const sheet of book.sheets) {
       tick();
       if (chosen && !chosen.includes(sheet.id) || sheet.visibility && sheet.visibility !== "visible") continue;
+      if (!chosen && odfSelection && sheet.view?.odfPrint === "false") continue;
       const print = sheetPrintSettings(sheet, context);
       if (!chosen && print.doNotPrint) continue;
       if (sheet.cells.some(cell => cell.richText?.some(run => Object.keys(run.attributes).some(key => !["underline", "family", "size"].includes(key))))) unsupported("styled or merged cells");

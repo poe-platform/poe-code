@@ -760,7 +760,10 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
         size: { rows: extent(maxRow, DEFAULT_SHEET_SIZE.rows, MAX_SHEET_SIZE.rows),
           columns: extent(maxColumn, DEFAULT_SHEET_SIZE.columns, MAX_SHEET_SIZE.columns) },
         ...(sheetStyle?.display === "false" ? { visibility: "hidden" } : {}), rows, columns, merges, formulaGroups: groups, unsupportedRecords: records });
-      if (sheetStyle) sheets[sheets.length - 1] = { ...sheets[sheets.length - 1]!, view: { odf: sheetStyle.style.odf ?? null, gnumeric: viewAttributes } };
+      const print = attr(node, "print");
+      if (sheetStyle || print !== undefined) sheets[sheets.length - 1] = { ...sheets[sheets.length - 1]!, view: {
+        ...(sheetStyle ? { odf: sheetStyle.style.odf ?? null, gnumeric: viewAttributes } : {}),
+        ...(print !== undefined ? { odfPrint: print } : {}) } };
     }
     async function readNames(parent: XmlElement, sheet?: string) {
       for await (const container of childNodes(parent)) if (container.localName === "named-expressions" && table.includes(container.namespace)) for (const n of container.children) {
@@ -1487,7 +1490,8 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
       yield* names(sheet.id);
       } finally { await Promise.all([cursor.return(undefined), axisCursor.return(undefined)]); }
       }
-      yield* xml.stream("table:table", { "table:name": sheet.name, "table:style-name": sheetStyle }, tableContent());
+      yield* xml.stream("table:table", { "table:name": sheet.name, "table:style-name": sheetStyle,
+        ...(typeof sheet.view?.odfPrint === "string" ? { "table:print": sheet.view.odfPrint } : {}) }, tableContent());
     }
     }
     // Cell traversal registers styles before the document's style declarations.

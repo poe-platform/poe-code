@@ -23,7 +23,9 @@ positive/negative sections, standard format colors and fractions when converting
 ODS headers and footers keep their left, center and right text and dynamic sheet-name,
 page-number and page-count fields when converting to XLSX. Hidden headers and footers stay blank.
 Explicit print ranges become sheet-scoped print areas, including disjoint ranges,
-quoted sheet names and blank selections outside populated cells.
+quoted sheet names and blank selections outside populated cells. Sheet print flags
+survive ODS round trips; PDF export excludes unselected sheets when at least one
+sheet is selected, preserving Calc’s all-false fallback and all workbook data.
 XLSX-to-ODS exports preserve multi-section number formats, including red
 negatives, accounting formats and separate zero/text sections.
 ODS exports retain scientific notation and mixed, improper and fixed-denominator

@@ -46,6 +46,7 @@ function indexed(index: number): string {
   if (index === 65) return "FFFFFF"; if (index === 80) return "FFFF00";
   return palette[index - 8] ?? "000000";
 }
+export { indexed as readXlsxIndexedColor };
 export function tint(rgb: string, amount: number): string {
   if (Math.abs(amount) < 0.005) return rgb;
   const r = parseInt(rgb.slice(0, 2), 16), g = parseInt(rgb.slice(2, 4), 16), b = parseInt(rgb.slice(4, 6), 16);

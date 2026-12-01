@@ -49,9 +49,12 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
     };
     return xlsxHtmlFont(property("b"), attribute(font.children.find(node => node.localName === "color"), "rgb"), property("i"), property("u"), property("strike"));
   }) ?? [];
+  const palette = root?.children.find(node => node.localName === "colors")?.children.find(node => node.localName === "indexedColors")
+    ?.children.filter(node => node.localName === "rgbColor").slice(0, 64).map(node => attribute(node, "rgb")) ?? [];
   const fills = root?.children.find(node => node.localName === "fills")?.children.map(fill => {
     const pattern = fill.children.find(node => node.localName === "patternFill");
-    return xlsxHtmlFill(attribute(pattern, "patternType"), attribute(pattern?.children.find(node => node.localName === "fgColor"), "rgb"));
+    const color = pattern?.children.find(node => node.localName === "fgColor");
+    return xlsxHtmlFill(attribute(pattern, "patternType"), attribute(color, "rgb"), attribute(color, "indexed"), palette);
   }) ?? [];
   const parents = root?.children.find(node => node.localName === "cellStyleXfs")?.children ?? [];
   const cellFonts = root?.children.find(node => node.localName === "cellXfs")?.children.map(xf => {

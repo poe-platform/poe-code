@@ -1,3 +1,5 @@
+import { readXlsxIndexedColor } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
+
 /** Compact explicit font properties in bits 0–28 of the retained HTML cell index. */
 export function xlsxHtmlFont(bold: string | undefined, rgb: string | undefined, italic: string | undefined, underline: string | undefined, strike: string | undefined): bigint {
   let value = bold !== undefined && !["0", "false", "off"].includes(bold) ? 1n : 0n;
@@ -13,8 +15,17 @@ export function xlsxHtmlFont(bold: string | undefined, rgb: string | undefined, 
 }
 
 /** Solid fill occupies bits 29–53, keeping the combined style within a uint64. */
-export function xlsxHtmlFill(pattern: string | undefined, rgb: string | undefined): bigint {
-  if (pattern !== "solid" || rgb === undefined) return 0n;
+export function xlsxHtmlFill(pattern: string | undefined, rgb: string | undefined, indexed: string | undefined, palette: readonly (string | undefined)[]): bigint {
+  if (pattern !== "solid") return 0n;
+  if (rgb === undefined && indexed !== undefined) {
+    const index = Number(indexed);
+    // 64 and 65 are automatic system colors, not entries in the workbook palette.
+    if (!Number.isInteger(index) || index < 0 || index >= 64) return 0n;
+    const custom = palette[index];
+    rgb = custom && [6, 8].includes(custom.length) && [...custom].every(c => "0123456789abcdefABCDEF".includes(c))
+      ? (custom.length === 6 ? "FF" + custom : custom) : "FF" + readXlsxIndexedColor(index);
+  }
+  if (rgb === undefined) return 0n;
   if (rgb.length !== 8 || [...rgb].some(c => !"0123456789abcdefABCDEF".includes(c)))
     throw new Error("Invalid XLSX fill color");
   return (BigInt("0x" + rgb.slice(2)) + 1n) << 29n;

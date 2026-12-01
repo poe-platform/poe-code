@@ -90,6 +90,14 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
         return shortText(xml.text(attribute));
       return undefined;
     };
+    const palette: (string | undefined)[] = [];
+    for await (const node of xml.elements(xml.root)) if (await elementName(xml, node) === "indexedColors") {
+      for await (const color of xml.children(node)) if (await elementName(xml, color) === "rgbColor") {
+        palette.push(await attr(color, "rgb"));
+        if (palette.length === 64) break;
+      }
+      break;
+    }
     // Resolve fonts and fills before XFs, independent of part element order.
     for (const section of ["fonts", "fills", "cellStyleXfs", "cellXfs"]) {
       for await (const node of xml.elements(xml.root)) if (await elementName(xml, node) === section) {
@@ -111,7 +119,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
             let fill = 0n;
             for await (const pattern of xml.children(child)) if (await elementName(xml, pattern) === "patternFill") {
               for await (const color of xml.children(pattern)) if (await elementName(xml, color) === "fgColor")
-                fill = xlsxHtmlFill(await attr(pattern, "patternType"), await attr(color, "rgb"));
+                fill = xlsxHtmlFill(await attr(pattern, "patternType"), await attr(color, "rgb"), await attr(color, "indexed"), palette);
             }
             await fills.set(index++, fill);
           } else {

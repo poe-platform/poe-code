@@ -363,6 +363,29 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
             if (number === undefined) { failure ??= error("#VALUE!"); return; }
             v = numericResult(number);
           }
+          if (v.kind === "range" && (v.lastRow - v.firstRow + 1) * (v.lastColumn - v.firstColumn + 1) * v.sheets.length >
+            v.sheets.reduce((count, sheet) => count + indexes.get(sheet)!.size, 0)) {
+            // Blank coordinates do not contribute to SUM/PRODUCT. Visit stored
+            // cells in the same sheet/row/column order as matrix(), including
+            // temporary TABLE inputs, and evaluate the entire range before
+            // propagating its first error.
+            let failed = false;
+            for (const sheet of v.sheets) {
+              const cells: Cell[] = [];
+              for (const cell of indexes.get(sheet)!.values()) {
+                tick();
+                if (cell.row >= v.firstRow && cell.row <= v.lastRow && cell.column >= v.firstColumn && cell.column <= v.lastColumn) cells.push(cell);
+              }
+              cells.sort((a, b) => { tick(); return a.row - b.row || a.column - b.column; });
+              for (const cell of cells) {
+                const item = read(sheet, cell.row, cell.column);
+                if (failed) continue;
+                if (item.kind === "error") { failure ??= item; failed = true; }
+                else if (item.kind === "number") values.push(item.value);
+              }
+            }
+            return;
+          }
           for (const row of matrix(v).rows) for (const item of row) { tick(); if (item.kind === "error") { failure ??= item; return; } if (item.kind === "number") values.push(item.value); }
         };
         for (const arg of node.args) {

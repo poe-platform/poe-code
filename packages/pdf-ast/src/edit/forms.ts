@@ -774,7 +774,8 @@ function parseXfdfString(text: string, out: Map<string, string | boolean>): void
 
     if (rawTag.startsWith("?") || rawTag.startsWith("!")) continue;
     if (rawTag.startsWith("/")) {
-      const closeName = rawTag.slice(1).trim().toLowerCase();
+      const closeTag = rawTag.slice(1).trim();
+      const closeName = closeTag.slice(closeTag.indexOf(":") + 1).toLowerCase();
       if (closeName === "field" && fieldStack.length > 0) {
         fieldStack.pop();
       }
@@ -783,7 +784,8 @@ function parseXfdfString(text: string, out: Map<string, string | boolean>): void
     const selfClosing = rawTag.endsWith("/");
     const tagContent = selfClosing ? rawTag.slice(0, -1).trim() : rawTag;
     const spaceIdx = tagContent.indexOf(" ");
-    const tagName = (spaceIdx === -1 ? tagContent : tagContent.slice(0, spaceIdx)).toLowerCase();
+    const qualifiedName = spaceIdx === -1 ? tagContent : tagContent.slice(0, spaceIdx);
+    const tagName = qualifiedName.slice(qualifiedName.indexOf(":") + 1).toLowerCase();
 
     if (tagName === "field") {
       const nameAttr = extractAttributeValue(tagContent, "name") ?? "";
@@ -791,7 +793,8 @@ function parseXfdfString(text: string, out: Map<string, string | boolean>): void
         fieldStack.push(nameAttr);
       }
     } else if (tagName === "value" && !selfClosing && fieldStack.length > 0) {
-      const closeVal = text.indexOf("</value>", pos);
+      const closingTag = `</${qualifiedName.slice(0, qualifiedName.indexOf(":") + 1)}value>`;
+      const closeVal = text.indexOf(closingTag, pos);
       if (closeVal !== -1) {
         const rawVal = decodeFormDataEntities(text.slice(pos, closeVal));
         const fullFieldName = fieldStack.filter(Boolean).join(".");
@@ -807,7 +810,7 @@ function parseXfdfString(text: string, out: Map<string, string | boolean>): void
             }
           }
         }
-        pos = closeVal + "</value>".length;
+        pos = closeVal + closingTag.length;
       }
     }
   }
@@ -1019,7 +1022,7 @@ export function parseFormDataBytes(bytes: Uint8Array): Map<string, string | bool
     return out;
   }
 
-  if (trimmed.startsWith("<?xml") || trimmed.startsWith("<xfdf") || trimmed.includes("<fields")) {
+  if (trimmed.startsWith("<") || trimmed.includes("<fields")) {
     parseXfdfString(text, out);
     return out;
   }

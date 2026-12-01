@@ -72,3 +72,22 @@ it.each(["cancel","write","return","malformed"])("releases parser backing after 
   try{if(mode==="return"){expect((await rows.next()).done).toBe(false);await rows.return(undefined);}else if(mode==="malformed")await expect(rows.next()).rejects.toBeInstanceOf(RangeError);else await expect(rows.next()).rejects.toBe(reason);}
   finally{await rows.return(undefined);await source.close();}expect(await fs.readdir("/scratch")).toEqual([]);
 });
+
+it.each(["", "ns0:", "XF:"])("parses XFDF qualified names %s with and without a declaration", async prefix => {
+  for (const declaration of ["", '<?xml version="1.0"?>']) {
+    const text = `${declaration}<${prefix}xfdf xmlns${prefix ? `:${prefix.slice(0, -1)}` : ''}="http://ns.adobe.com/xfdf/"><${prefix}fields><${prefix}field name="parent"><${prefix}field name="child&amp;name"><${prefix}value>one&amp;two&#10;é</${prefix}value><${prefix}value>three</${prefix}value></${prefix}field><${prefix}field name="empty"><${prefix}value></${prefix}value></${prefix}field><${prefix}field name="flag"><${prefix}value>Off</${prefix}value></${prefix}field></${prefix}field></${prefix}fields></${prefix}xfdf>`;
+    const bytes = new TextEncoder().encode(text);
+    const expected = [["parent.child&name", "one&two\né,three"], ["parent.empty", ""], ["parent.flag", false]];
+    expect([...parseFormDataBytes(bytes)]).toEqual(expected);
+    const fs = createMemoryFileSystem();
+    await fs.mkdir("/scratch");
+    await fs.writeFile("/input", bytes);
+    const source = await PdfFileSource.open(fs, "/input", {chunkBytes: 7});
+    try {
+      const rows = [];
+      for await (const row of parseRetainedFormData(source, {fs, directory: "/scratch"})) rows.push([row.name, row.value]);
+      expect(rows).toEqual(expected);
+    } finally { await source.close(); }
+    expect(await fs.readdir("/scratch")).toEqual([]);
+  }
+});

@@ -60,21 +60,22 @@ export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfInd
   try{
     await text.load(source);const prefix=await text.prefix();
     if(prefix==="%FDF-"||(await text.indexOf("/FDF")>=0&&await text.indexOf("/Fields")>=0))await parseRetainedFdf(source,storage,set,signal);
-    else if(prefix==="<?xml"||prefix==="<xfdf"||await text.indexOf("<fields")>=0){
+    else if(prefix.startsWith("<")||await text.indexOf("<fields")>=0){
       let position=0,head=-1,field="";
       while(position<text.length){
         await checkpoint();const lt=await text.indexOf("<",position);if(lt<0)break;const gt=await text.indexOf(">",lt+1);if(gt<0)break;
         const raw=(await text.read(lt+1,gt)).trim();position=gt+1;
         if(raw.startsWith("?")||raw.startsWith("!"))continue;
         if(raw.startsWith("/")){
-          if(raw.slice(1).trim().toLowerCase()==="field"&&head!==-1){const row=(await readStoredRecord<{field:string;previous:number}>(state,head,signal)).value;field=row.field;head=row.previous;}continue;
+          const closeTag=raw.slice(1).trim();
+          if(closeTag.slice(closeTag.indexOf(":")+1).toLowerCase()==="field"&&head!==-1){const row=(await readStoredRecord<{field:string;previous:number}>(state,head,signal)).value;field=row.field;head=row.previous;}continue;
         }
-        const selfClosing=raw.endsWith("/"),tag=selfClosing?raw.slice(0,-1).trim():raw,space=tag.indexOf(" "),name=(space<0?tag:tag.slice(0,space)).toLowerCase();
+        const selfClosing=raw.endsWith("/"),tag=selfClosing?raw.slice(0,-1).trim():raw,space=tag.indexOf(" "),qualifiedName=space<0?tag:tag.slice(0,space),name=qualifiedName.slice(qualifiedName.indexOf(":")+1).toLowerCase();
         if(name==="field"){
           let part="";const at=tag.indexOf("name=");if(at>=0){const quote=tag[at+5];if(quote==='"'||quote==="'"){const end=tag.indexOf(quote,at+6);if(end>=0)part=decodeFormDataEntities(tag.slice(at+6,end));}}
           if(!selfClosing){head=await appendStoredRecord(state,{field,previous:head},-1,signal);field=field&&part?`${field}.${part}`:field||part;}
         }else if(name==="value"&&!selfClosing&&head!==-1){
-          const close=await text.indexOf("</value>",position);if(close>=0){const value=decodeFormDataEntities(await text.read(position,close));if(field)await set(field,value==="Off"?false:value==="Yes"||value==="On"?true:value,true);position=close+8;}
+          const closingTag=`</${qualifiedName.slice(0, qualifiedName.indexOf(":") + 1)}value>`,close=await text.indexOf(closingTag,position);if(close>=0){const value=decodeFormDataEntities(await text.read(position,close));if(field)await set(field,value==="Off"?false:value==="Yes"||value==="On"?true:value,true);position=close+closingTag.length;}
         }
       }
     }else{

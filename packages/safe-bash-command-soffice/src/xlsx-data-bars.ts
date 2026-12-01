@@ -13,6 +13,8 @@ export function xlsxDataBars(rule: MetadataNode, linked: MetadataNode | undefine
   if (!bar) return result;
   const unsupported = () => new SsconvertError("unsupported-feature", "Unsupported XLSX data bar threshold or attributes");
   const attributes = { ...classic?.attributes, ...bar.attributes };
+  const axisPosition = attributes.axisPosition ?? (extended ? "automatic" : "none");
+  if (!["automatic", "middle", "none"].includes(axisPosition)) throw unsupported();
   const numbers: number[] = [];
   for (const cell of cells) {
     tick(); const value = cell.cachedResult ?? cell.value;
@@ -39,21 +41,32 @@ export function xlsxDataBars(rule: MetadataNode, linked: MetadataNode | undefine
     throw unsupported();
   };
   const low = threshold(thresholds[0]), high = threshold(thresholds[1]);
-  const minLength = Number(attributes.minLength ?? 10) / 100, maxLength = Number(attributes.maxLength ?? 90) / 100;
+  // LibreOffice imports length limits from the classic rule; x14 supplies the axis mode.
+  const lengths = classic?.attributes ?? attributes;
+  const minLength = Number(lengths.minLength ?? 10) / 100, maxLength = Number(lengths.maxLength ?? 90) / 100;
   if (![minLength, maxLength].every(Number.isFinite) || minLength < 0 || maxLength > 1 || minLength > maxLength || low > high) throw unsupported();
   const colorNode = bar.children.find(node => node.name === "fillColor" || node.name === "color") ?? classic?.children.find(node => node.name === "color");
   const color = xlsxConditionalColor(colorNode, theme);
   if (!color) throw unsupported();
   const negative = xlsxConditionalColor(bar.children.find(node => node.name === "negativeFillColor"), theme) ?? [255, 0, 0];
+  const axisColor = xlsxConditionalColor(bar.children.find(node => node.name === "axisColor"), theme) ?? [0, 0, 0];
   for (const cell of cells) {
     tick(); const value = cell.cachedResult ?? cell.value;
     if (value.kind !== "number" || !Number.isFinite(value.value)) continue;
     const fraction = high === low ? 1 : Math.max(0, Math.min(1, (value.value - low) / (high - low)));
-    const end = minLength + (maxLength - minLength) * fraction;
-    const start = low < 0 ? (high <= 0 ? 1 : -low / (high - low)) : 0;
+    let start = 0, end = minLength + (maxLength - minLength) * fraction;
+    if (axisPosition === "middle") {
+      start = 0.5;
+      const magnitude = Math.max(Math.abs(low), Math.abs(high));
+      end = magnitude === 0 ? start : start + 0.5 * maxLength * Math.max(low, Math.min(high, value.value)) / magnitude;
+    } else if (axisPosition === "automatic") {
+      start = low < 0 ? (high <= 0 ? 1 : -low / (high - low)) : 0;
+      end = high === low ? (value.value === 0 ? start : value.value < 0 ? 0 : 1) : fraction;
+    }
     const reverse = attributes.direction === "rightToLeft";
     result.set(cell, { start: reverse ? 1 - start : start, end: reverse ? 1 - end : end,
       color: (value.value < 0 && extended && attributes.negativeBarColorSameAsPositive !== "1" ? negative : color).map(channel => channel / 255) as [number, number, number],
+      ...(axisPosition !== "none" && start > 0 && start < 1 ? { axisColor: axisColor.map(channel => channel / 255) as [number, number, number] } : {}),
       gradient: !["0", "false"].includes(attributes.gradient ?? "1"), showValue: !["0", "false"].includes(attributes.showValue ?? "1") });
   }
   return result;

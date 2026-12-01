@@ -176,6 +176,7 @@ export async function pdfExportOptions(options: readonly string[], context: Capa
   return options;
 }
 export interface PdfDataBar {
+  readonly axisColor?: readonly [number, number, number];
   readonly start: number;
   readonly end: number;
   readonly color: readonly [number, number, number];
@@ -1268,6 +1269,11 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             page.pushOperators(pushGraphicsState(), pdfRectangle(left, bottom, barWidth, barHeight), clip(), endPath(),
               PDFOperator.of(PDFOperatorNames.ShadingFill, [name]), popGraphicsState());
           } else page.drawRectangle({ x: left, y: bottom, width: barWidth, height: barHeight, color: rgb(...bar.color) });
+          if (bar.axisColor) {
+            const axisX = x + 2.2 + (width - 0.4) * bar.start;
+            page.drawLine({ start: { x: axisX, y: bottom }, end: { x: axisX, y: bottom + barHeight },
+              thickness: 0.5, color: rgb(...bar.axisColor) });
+          }
           if (merge) page.pushOperators(popGraphicsState());
         }
         const drawDiagonals = ({width, height, style, x, y}: typeof paintedCells[number]) => {

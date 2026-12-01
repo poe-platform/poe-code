@@ -8,6 +8,7 @@ export const JPEG_XMP_NAMESPACE = "http://ns.adobe.com/xap/1.0/\0";
 export interface JpegMetadataState {
   properties?: Record<string, string>;
   icc?: Uint8Array;
+  app1?: Uint8Array;
   photoshop?: Uint8Array;
   iptc?: Uint8Array;
   exif?: Uint8Array;
@@ -103,9 +104,11 @@ export function applyJpegMetadata(
         else if (units === 2) density = Math.round(xDensity * 2.54);
       }
     }
-  } else if (marker === 0xe1 && payload.length >= 8) {
+  } else if (marker === 0xe1) {
     if (new TextDecoder().decode(payload.subarray(0, JPEG_XMP_NAMESPACE.length)) === JPEG_XMP_NAMESPACE) {
       state.xmp = payload.slice(JPEG_XMP_NAMESPACE.length);
+    } else if (!(payload[0] === 69 && payload[1] === 120 && payload[2] === 105 && payload[3] === 102 && payload[4] === 0 && payload[5] === 0)) {
+      state.app1 = payload.slice();
     }
     // EXIF APP1
     if (payload[0] === 69 && payload[1] === 120 && payload[2] === 105 && payload[3] === 102 && payload[4] === 0 && payload[5] === 0) state.exif = payload.slice(6);

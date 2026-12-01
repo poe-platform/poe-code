@@ -245,6 +245,7 @@ export function decodePngImage(bytes: Uint8Array): RgbaImage {
     ...(meta.properties === undefined ? {} : {properties: meta.properties}),
     ...(meta.icc === undefined ? {} : {icc: meta.icc}),
     ...(meta.exif === undefined ? {} : {exif: meta.exif}),
+    ...(meta.app1 === undefined ? {} : {app1: meta.app1}),
     ...(meta.photoshop === undefined ? {} : {photoshop: meta.photoshop}),
     ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
     ...(meta.xmp === undefined ? {} : {xmp: meta.xmp}),

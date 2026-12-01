@@ -1971,7 +1971,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
     directory: short.d!, basename: short.t!, extension: short.e!,
     interlace: Object.entries(meta.properties ?? {}).find(([key]) => key.toLowerCase() === "interlace")?.[1] ?? context.interlace ?? (meta.isProgressive ? meta.format.toUpperCase() : "None"),
     scenes: short.n!,
-    profiles: [...(meta.photoshop ? ["8bim"] : []), ...(meta.exif ? ["exif"] : []), ...(meta.icc ? ["icc"] : []), ...(meta.iptc ? ["iptc"] : []), ...(meta.xmp ? ["xmp"] : []), ...Object.keys(meta.gifApplications ?? {}).map(name => `gif:${name.toLowerCase()}`)].join(","),
+    profiles: [...(meta.photoshop ? ["8bim"] : []), ...(meta.app1 ? ["app1"] : []), ...(meta.exif ? ["exif"] : []), ...(meta.icc ? ["icc"] : []), ...(meta.iptc ? ["iptc"] : []), ...(meta.xmp ? ["xmp"] : []), ...Object.keys(meta.gifApplications ?? {}).map(name => `gif:${name.toLowerCase()}`)].join(","),
     gamma: String(Number((meta.gamma ?? 1 / 2.2).toPrecision(6))),
     ...(meta.jpegSamplingFactor === undefined ? {} : { "jpeg:sampling-factor": meta.jpegSamplingFactor }),
     colorspace: space, channels: `${space.toLowerCase()}${meta.hasAlpha || meta.inactiveAlpha && meta.alphaBlend !== false ? "a" : " "} ${(meta.space === "b-w" || meta.space === "grey16" ? 1 : meta.space === "cmyk" ? 4 : 3) + (hasAlphaChannel ? 1 : 0) + (meta.isPalette ? 1 : 0) + (meta.readMask ? 1 : 0) + (meta.region || meta.writeMask || meta.storedWriteMask ? 1 : 0) + metaChannelCount}.${metaChannelCount}`,
@@ -6657,7 +6657,7 @@ function* resizeMaskedMagickImageSteps(img: RgbaImage, width: number, height: nu
 
 function* applyMagickResizeSteps(img: RgbaImage, geomStr: string, kernel: ResizeKernel | undefined, thumbnail = false, sample = false, scale = false, settings?: ResizeFilterSettings, sampleOffset?: { x: number; y: number }, preserveSamples = false, thumbnailPages?: number, channels?: readonly boolean[]): Generator<void, RgbaImage, void> {
     if (thumbnail) {
-        const { virtualCanvas: ignoredCanvas, xmp: ignoredXmp, ...reset } = applyMagickProfile(img, "exif");
+        const { virtualCanvas: ignoredCanvas, app1: ignoredApp1, xmp: ignoredXmp, ...reset } = applyMagickProfile(img, "exif");
         img = { ...reset, bitsPerSample: 8, virtualCanvas: { width: 0, height: 0, x: 0, y: 0 }, properties: updateMagickProperty(thumbnailProperties(reset, thumbnailPages), "comment") };
     }
     // Resize clones the native image and detaches its source blob, even at the same size.
@@ -6731,7 +6731,7 @@ async function resizeMaskedStoredMagickImage(image: StoredRgbaImage, backend: Pi
 
 async function resizeStoredMagickImage(image: StoredRgbaImage, backend: Pick<CompareFileSession, "storage">, options: ReturnType<typeof magickResizeOptions>, signal: AbortSignal, thumbnail = false, sample = false, scale = false, settings?: ResizeFilterSettings, sampleOffset?: { x: number; y: number }, preserveSamples = false, thumbnailPages?: number, channels?: readonly boolean[]): Promise<StoredRgbaImage> {
     if (thumbnail) {
-        const { virtualCanvas: ignoredCanvas, xmp: ignoredXmp, ...reset } = applyMagickProfile(image, "exif");
+        const { virtualCanvas: ignoredCanvas, app1: ignoredApp1, xmp: ignoredXmp, ...reset } = applyMagickProfile(image, "exif");
         image = { ...reset, bitsPerSample: 8, virtualCanvas: { width: 0, height: 0, x: 0, y: 0 }, properties: updateMagickProperty(thumbnailProperties(reset, thumbnailPages), "comment") };
     }
     image = { ...image, [magickInput]: { ...image[magickInput], blobSize: 0 } };
@@ -17226,7 +17226,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             const source = (image as MagickImage)[magickInput], scene = source?.sceneIdx ?? 0;
             Object.assign(canvas, {
                 format: image.format, depth: image.depth, ...(image.bitsPerSample === undefined ? {} : { bitsPerSample: image.bitsPerSample }),
-                ...(image.quality === undefined ? {} : { quality: image.quality }), photoshop: image.photoshop, icc: image.icc, iptc: image.iptc, exif: image.exif,
+                ...(image.quality === undefined ? {} : { quality: image.quality }), app1: image.app1, photoshop: image.photoshop, icc: image.icc, iptc: image.iptc, exif: image.exif,
                 [magickInput]: { filePath: source?.filePath, inputFormat: source?.inputFormat, byteLen: source?.byteLen, originalWidth: source?.originalWidth, originalHeight: source?.originalHeight, compression: source?.compression, delayTicks: source?.delayTicks, channelMask: mask },
                 delay: [image.delay?.[scene] ?? 0], delayTicks: image.delayTicks, ticksPerSecond: image.ticksPerSecond,
                 disposal: typeof image.disposal === "number" ? image.disposal : image.disposal?.[scene],
@@ -18142,10 +18142,14 @@ function applyMagickStrip<T extends ImageMetadata & { [magickInput]?: MagickForm
     return { ...rest, properties: updateMagickProperty(properties, "comment") } as T;
 }
 
-function applyMagickProfile<T extends { readonly photoshop?: Uint8Array; readonly icc?: Uint8Array; readonly iptc?: Uint8Array; readonly exif?: Uint8Array; readonly xmp?: Uint8Array; [magickInput]?: MagickFormatContext }>(image: T, name: string, profile?: Uint8Array): T {
+function applyMagickProfile<T extends { readonly app1?: Uint8Array; readonly photoshop?: Uint8Array; readonly icc?: Uint8Array; readonly iptc?: Uint8Array; readonly exif?: Uint8Array; readonly xmp?: Uint8Array; [magickInput]?: MagickFormatContext }>(image: T, name: string, profile?: Uint8Array): T {
     if (profile) {
         if (profile.length < 128 || String.fromCharCode(...profile.subarray(36, 40)) !== "acsp") throw new Error(`invalid ICC profile '${name}'`);
         return { ...image, icc: profile };
+    }
+    if (["app1", "*"].includes(name.toLowerCase())) {
+        const { app1: ignored, ...rest } = image;
+        image = rest as T;
     }
     if (["8bim", "*"].includes(name.toLowerCase())) {
         const { photoshop: ignored, ...rest } = image;
@@ -19441,7 +19445,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 const source = image[magickInput], scene = source?.sceneIdx ?? 0;
                 Object.assign(canvas, {
                     format: image.format, depth: image.depth, ...(image.bitsPerSample === undefined ? {} : { bitsPerSample: image.bitsPerSample }),
-                    ...(image.quality === undefined ? {} : { quality: image.quality }), photoshop: image.photoshop, icc: image.icc, iptc: image.iptc, exif: image.exif,
+                    ...(image.quality === undefined ? {} : { quality: image.quality }), app1: image.app1, photoshop: image.photoshop, icc: image.icc, iptc: image.iptc, exif: image.exif,
                     [magickInput]: { filePath: source?.filePath, inputFormat: source?.inputFormat, byteLen: source?.byteLen, originalWidth: source?.originalWidth, originalHeight: source?.originalHeight, compression: source?.compression, delayTicks: source?.delayTicks, channelMask: mask },
                     delay: [await image.storedDelay?.at(scene, { signal }) ?? image.delay?.[scene] ?? 0], delayTicks: image.delayTicks, ticksPerSecond: image.ticksPerSecond,
                     disposal: typeof image.disposal === "number" ? image.disposal : image.disposal?.[scene],

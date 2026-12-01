@@ -120,6 +120,7 @@ export interface RgbaImage {
   readonly gifCommentBytes?: Uint8Array | undefined;
   readonly gifApplications?: Readonly<Record<string, Uint8Array>> | undefined;
   readonly icc?: Uint8Array;
+  readonly app1?: Uint8Array;
   readonly photoshop?: Uint8Array;
   readonly iptc?: Uint8Array;
   readonly exif?: Uint8Array;
@@ -178,6 +179,7 @@ export interface ImageMetadata {
   readonly gifCommentBytes?: Uint8Array | undefined;
   readonly gifApplications?: Readonly<Record<string, Uint8Array>> | undefined;
   readonly icc?: Uint8Array;
+  readonly app1?: Uint8Array;
   readonly photoshop?: Uint8Array;
   readonly iptc?: Uint8Array;
   readonly exif?: Uint8Array;

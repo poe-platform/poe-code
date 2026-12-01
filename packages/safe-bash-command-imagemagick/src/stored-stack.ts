@@ -47,7 +47,7 @@ export interface MagickFormatContext {
 }
 export type StoredMagickImage = StoredRgbaImage & MetaChannels & { [magickInput]?: MagickFormatContext; alphaBlend?: boolean | undefined; alphaSeparate?: boolean | undefined };
 interface DelayRegion { position: number; length: number }
-interface FrameRecord { image: Omit<StoredMagickImage, "delay" | "storedDelay" | "photoshop" | "icc" | "iptc" | "gifApplications">; source?: MagickFormatContext; delays?: DelayRegion; profiles?: Partial<Record<"photoshop" | "icc" | "iptc", DelayRegion>>; gifApplications?: Record<string, DelayRegion> }
+interface FrameRecord { image: Omit<StoredMagickImage, "delay" | "storedDelay" | "app1" | "photoshop" | "icc" | "iptc" | "gifApplications">; source?: MagickFormatContext; delays?: DelayRegion; profiles?: Partial<Record<"app1" | "photoshop" | "icc" | "iptc", DelayRegion>>; gifApplications?: Record<string, DelayRegion> }
 
 /** Immutable frame records and frame indices live in caller backing. */
 export class StoredImageStack {
@@ -72,7 +72,7 @@ export class StoredImageStack {
     private async retain(image: StoredMagickImage): Promise<number> {
         const known = this.records.get(image);
         if (known !== undefined) return known;
-        const { delay, storedDelay, photoshop, icc, iptc, gifApplications, ...metadata } = image, source = storedDelay ?? delay;
+        const { delay, storedDelay, app1, photoshop, icc, iptc, gifApplications, ...metadata } = image, source = storedDelay ?? delay;
         let delays = source ? this.delayRegions.get(source) : undefined;
         if (source && !delays) {
             delays = { position: this.storage.allocate(source.length * 9), length: source.length };
@@ -87,8 +87,8 @@ export class StoredImageStack {
             }
             this.delayRegions.set(source, delays);
         }
-        const profiles: Partial<Record<"photoshop" | "icc" | "iptc", DelayRegion>> = {};
-        for (const [name, bytes] of Object.entries({ photoshop, icc, iptc })) {
+        const profiles: Partial<Record<"app1" | "photoshop" | "icc" | "iptc", DelayRegion>> = {};
+        for (const [name, bytes] of Object.entries({ app1, photoshop, icc, iptc })) {
             if (!bytes) continue;
             let region = this.profileRegions.get(bytes);
             if (!region) {
@@ -99,7 +99,7 @@ export class StoredImageStack {
                 }
                 this.profileRegions.set(bytes, region);
             }
-            profiles[name as "photoshop" | "icc" | "iptc"] = region;
+            profiles[name as "app1" | "photoshop" | "icc" | "iptc"] = region;
         }
         const applications: Record<string, DelayRegion> = {};
         for (const [name, bytes] of Object.entries(gifApplications ?? {})) {

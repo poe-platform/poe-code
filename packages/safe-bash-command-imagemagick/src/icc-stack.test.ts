@@ -3,7 +3,7 @@ import {MemoryFileSystem} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {StoredImageStack} from "./stored-stack.js";
 
-it.each(["photoshop", "icc", "iptc"] as const)("preserves %s bytes after retained frames leave the cache", async name => {
+it.each(["app1", "photoshop", "icc", "iptc"] as const)("preserves %s bytes after retained frames leave the cache", async name => {
   const signal = new AbortController().signal;
   const storage = new PagedStorage({fs:new MemoryFileSystem(),cwd:"/",env:{},signal},1);
   try {

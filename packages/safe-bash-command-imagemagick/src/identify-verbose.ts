@@ -47,7 +47,7 @@ export function identifyVerboseDetails(meta: ImageMetadata & Pick<RgbaImage, "in
             text += `    ${histogramLine(rgba, index, meta.hasAlpha).trimStart()}\n`;
         }
     }
-    const profiles: [string, Uint8Array | undefined][] = [["8bim", meta.photoshop], ["exif", meta.exif], ["icc", meta.icc], ["iptc", meta.iptc], ["xmp", meta.xmp], ...Object.entries(meta.gifApplications ?? {}).map(([name, bytes]): [string, Uint8Array] => [`gif:${name.toLowerCase()}`, bytes])];
+    const profiles: [string, Uint8Array | undefined][] = [["8bim", meta.photoshop], ["app1", meta.app1], ["exif", meta.exif], ["icc", meta.icc], ["iptc", meta.iptc], ["xmp", meta.xmp], ...Object.entries(meta.gifApplications ?? {}).map(([name, bytes]): [string, Uint8Array] => [`gif:${name.toLowerCase()}`, bytes])];
     const present = profiles.filter((entry): entry is [string, Uint8Array] => entry[1] !== undefined);
     if (present.length) {
         text += "  Profiles:\n";

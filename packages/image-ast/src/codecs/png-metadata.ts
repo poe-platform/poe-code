@@ -29,6 +29,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
   let icc: Uint8Array | undefined;
   let exifProfile: Uint8Array | undefined;
   let xmp: Uint8Array | undefined;
+  let app1: Uint8Array | undefined;
   let photoshop: Uint8Array | undefined;
   let iptc: Uint8Array | undefined;
   let orientation: number | undefined;
@@ -166,7 +167,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       const key = latin1(chunk.subarray(0, end));
       if (key === "XML:com.adobe.xmp") {
         xmp = value;
-      } else if (key === "Raw profile type xmp" || key === "Raw profile type exif" || key === "Raw profile type 8bim" || key === "Raw profile type iptc") {
+      } else if (key === "Raw profile type app1" || key === "Raw profile type xmp" || key === "Raw profile type exif" || key === "Raw profile type 8bim" || key === "Raw profile type iptc") {
         const lines = new TextDecoder().decode(value).split("\n");
         const size = lines[2]?.trim() ?? "";
         const length = Number(size);
@@ -182,6 +183,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
             bytes[i] = high * 16 + low;
           }
           if (valid && key === "Raw profile type xmp") xmp = bytes;
+          else if (valid && key === "Raw profile type app1") app1 = bytes;
           else if (valid && key === "Raw profile type 8bim") photoshop = bytes;
           else if (valid && key === "Raw profile type iptc") iptc = bytes;
           else if (valid) {
@@ -372,6 +374,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
     ...(Object.keys(properties).length ? {properties} : {}),
     ...(icc === undefined ? {} : {icc}),
     ...(exifProfile === undefined ? {} : {exif: exifProfile}),
+    ...(app1 === undefined ? {} : {app1}),
     ...(photoshop === undefined ? {} : {photoshop}),
     ...(iptc === undefined ? {} : {iptc}),
     ...(xmp === undefined ? {} : {xmp}),

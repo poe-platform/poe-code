@@ -133,6 +133,7 @@ export function readJpegMetadata(bytes: Uint8Array): ImageMetadata {
     ...(state.properties === undefined ? {} : {properties: state.properties}),
     ...(state.icc === undefined ? {} : {icc: state.icc}),
     ...(state.iptc === undefined ? {} : {iptc: state.iptc}),
+    ...(state.app1 === undefined ? {} : {app1: state.app1}),
     ...(state.photoshop === undefined ? {} : {photoshop: state.photoshop}),
     ...(state.exif === undefined ? {} : {exif: state.exif}),
     ...(state.xmp === undefined ? {} : {xmp: state.xmp}),
@@ -627,6 +628,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions, 
       ...(meta.properties === undefined ? {} : {properties: meta.properties}),
       ...(meta.icc === undefined ? {} : {icc: meta.icc}),
       ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
+      ...(meta.app1 === undefined ? {} : {app1: meta.app1}),
       ...(meta.photoshop === undefined ? {} : {photoshop: meta.photoshop}),
       ...(meta.exif === undefined ? {} : {exif: meta.exif}),
       ...(meta.xmp === undefined ? {} : {xmp: meta.xmp}),
@@ -686,6 +688,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions, 
     ...(meta.properties === undefined ? {} : {properties: meta.properties}),
     ...(meta.icc === undefined ? {} : {icc: meta.icc}),
     ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
+    ...(meta.app1 === undefined ? {} : {app1: meta.app1}),
     ...(meta.photoshop === undefined ? {} : {photoshop: meta.photoshop}),
     ...(meta.exif === undefined ? {} : {exif: meta.exif}),
     ...(meta.xmp === undefined ? {} : {xmp: meta.xmp}),
@@ -886,7 +889,7 @@ function scaleQuantTable(base: Uint8Array, quality: number): Uint8Array {
 }
 
 export function createJpegEncoder(
-  img: Pick<RgbaImage,"space"|"width"|"height"|"density"|"resolution"|"orientation"|"exif"|"xmp"|"icc"|"iptc"|"photoshop"|"properties">,
+  img: Pick<RgbaImage,"space"|"width"|"height"|"density"|"resolution"|"orientation"|"exif"|"xmp"|"icc"|"iptc"|"app1"|"photoshop"|"properties">,
   options?: {
     readonly synthesizeExif?: boolean;
     readonly jpegProgressive?: boolean;
@@ -991,6 +994,11 @@ export function createJpegEncoder(
 
   const photoshop = jpegPhotoshopPayload(img.photoshop, img.iptc, { density, resolution });
   if (photoshop) writeSegment(0xed, photoshop);
+
+  if (img.app1) {
+    if (img.app1.length > 65533) throw new RangeError("APP1 profile exceeds JPEG segment limit");
+    writeSegment(0xe1, img.app1);
+  }
 
   // Optional APP1 Exif
   if (img.exif || (options?.synthesizeExif !== false && orientation !== undefined && orientation >= 1 && orientation <= 8)) {

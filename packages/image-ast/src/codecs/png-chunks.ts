@@ -143,9 +143,9 @@ export function validPngTransparencyLength(colorType: number, length: number, pa
 }
 
 /** ImageMagick raw profiles are compressed text containing a length and hex rows. */
-export function* rawProfileChunks(image: Pick<ImageMetadata, "photoshop" | "iptc" | "density"> & { readonly resolution?: ImageMetadata["resolution"] }): Generator<Uint8Array> {
+export function* rawProfileChunks(image: Pick<ImageMetadata, "app1" | "photoshop" | "iptc" | "density"> & { readonly resolution?: ImageMetadata["resolution"] }): Generator<Uint8Array> {
   const photoshop = image.photoshop ? photoshopProfile(image.photoshop, image.iptc, image) : undefined;
-  for (const [name, bytes] of [["8bim", photoshop], ["iptc", image.iptc]] as const) {
+  for (const [name, bytes] of [["app1", image.app1], ["8bim", photoshop], ["iptc", image.iptc]] as const) {
     if (!bytes?.length) continue;
     const lines = [`\n${name}\n${String(bytes.length).padStart(8, " ")}\n`];
     for (let offset = 0; offset < bytes.length; offset += 36) {

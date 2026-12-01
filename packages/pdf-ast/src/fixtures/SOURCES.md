@@ -623,3 +623,13 @@ of figure text. SHA-256: `16ebd3ec6d9e410e40c7305737a98b7db50d0644765dd991ae29a9
 - Unchanged PDF.js regression fixture (Apache-2.0). Graphics-state `/TR` uses
   three distinct 256-entry sampled functions to render an RGB logo red on white;
   raw image extraction intentionally retains the dark source samples.
+
+`pdfbox-acroforms-rotation.pdf` is the unmodified Apache PDFBox
+`pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/interactive/form/AcroFormsRotation.pdf`
+at revision `289a0b2c5bb15f5657ec8caa12da34532bf72cb9` (Apache-2.0):
+https://raw.githubusercontent.com/apache/pdfbox/289a0b2c5bb15f5657ec8caa12da34532bf72cb9/pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/interactive/form/AcroFormsRotation.pdf
+SHA-256: `43e770cb78cfc976b3b951f7acd068cc8e7dc5260b728d9a22745cc45dd7b01f`.
+It covers independent multiline form appearances at all four quarter-turns on a
+rotated page. Tests derive explicit empty page Resources and unrotated controls
+in memory. `safe-bash-command-pdftotext/src/fixtures/acroforms-rotation-raw.txt`
+is the native Poppler raw extraction reference for both pages.

@@ -1,0 +1,63 @@
+acrobat.portrait.single.rotation0
+acrobat.portrait.single.rotation270
+acrobat.portrait.single.rotation90
+acrobat.portrait.multi.rotation0
+Lorem ipsum dolor sit amet, consetetur
+sadipscing elitr, sed diam nonumy
+eirmod tempor invidunt ut labore et
+dolore magna aliquyam erat, sed diam
+voluptua.
+acrobat.portrait.multi.rotation
+90
+Lorem ipsum dolor sit amet,
+consetetur sadipscing elitr,
+sed diam nonumy eirmod
+tempor invidunt ut labore et
+dolore magna aliquyam erat,
+sed diam voluptua.
+acrobat.portrait.single.rotation180
+acrobat.portrait.multi.rotation180
+Lorem ipsum dolor sit amet, consetetur
+sadipscing elitr, sed diam nonumy
+eirmod tempor invidunt ut labore et
+dolore magna aliquyam erat, sed diam
+voluptua.
+acrobat.portrait.multi.rotation
+270
+Lorem ipsum dolor sit amet,
+consetetur sadipscing elitr,
+sed diam nonumy eirmod
+tempor invidunt ut labore et
+dolore magna aliquyam erat,
+sed diam voluptua.acrobat.page90.single.rotation90
+acrobat.page90.single.rotation180
+acrobat.page90.single.rotation90
+acrobat.page90.single.rotation270
+acrobat.page90.multi.rotation90
+Lorem ipsum dolor sit amet, consetetur
+sadipscing elitr, sed diam nonumy
+eirmod tempor invidunt ut labore et
+dolore magna aliquyam erat, sed diam
+voluptua.
+acrobat.page90.multi.rotation270
+Lorem ipsum dolor sit amet, consetetur
+sadipscing elitr, sed diam nonumy
+eirmod tempor invidunt ut labore et
+dolore magna aliquyam erat, sed diam
+voluptua.
+acrobat.page90.multi.rotatio
+n180
+Lorem ipsum dolor sit amet,
+consetetur sadipscing elitr,
+sed diam nonumy eirmod
+tempor invidunt ut labore et
+dolore magna aliquyam erat,
+sed diam voluptua.
+acrobat.page90.multi.rotatio
+n0
+Lorem ipsum dolor sit amet,
+consetetur sadipscing elitr,
+sed diam nonumy eirmod
+tempor invidunt ut labore et
+dolore magna aliquyam erat,
+sed diam voluptua.

@@ -1,5 +1,5 @@
 import { formatBidiText, textDirectionBalance } from "./bidi-text.js";
-import { numericTextPart, logicalTextOrder, type LogicalOrderReply } from "./logical-text-order.js";
+import { numericTextPart, logicalLineGeometry, logicalTextOrder, type LogicalOrderReply } from "./logical-text-order.js";
 import { continuesTextFlow } from "./text-flow.js";
 import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
 import { textDirection, sameTextLine, textWordBreak, PdfTextWordSpacing, PdfTextGlyphOrder, mergeBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
@@ -199,7 +199,7 @@ export function extractPageFromDisplayList(
     const program = logicalTextOrder(lines.length, options.colSpacing, primaryLR); let reply: LogicalOrderReply;
     for (let step = program.next(); !step.done; step = program.next(reply)) {
       const request = step.value; reply = undefined;
-      if (request.kind === "line") { const line = lines[request.index]!; reply = { bbox: line.bbox, baseline: line.baselineY, numeric: numericTextPart(line.text), fontSize: line.words[0]?.fontSize ?? 12 }; }
+      if (request.kind === "line") { const line = lines[request.index]!; reply = { ...logicalLineGeometry(line.bbox, line.words[0]!.glyphs[0]!), numeric: numericTextPart(line.text), fontSize: line.words[0]?.fontSize ?? 12 }; }
       else { assignments[request.index] = request.region; joins[request.index] = request.join; }
     }
     const ordered = lines.map((line, index) => ({ line, region: assignments[index]!, join: joins[index]! }));

@@ -4,19 +4,19 @@ import {appendStoredRecord,readStoredRecord} from '../content/stored-record.js';
 import {mergeBBox} from './text-glyphs.js';
 import {PdfTextRecordOrder,type PdfTextRecordOrderOptions} from './text-record-order.js';
 import {glyphText} from './stored-text-glyphs.js';
-import {numericTextPart,logicalTextOrder,type LogicalOrderReply} from './logical-text-order.js';
+import {numericTextPart,logicalLineGeometry,logicalTextOrder,type LogicalOrderReply,type LogicalLine} from './logical-text-order.js';
 import {textDirectionBalance} from './bidi-text.js';
 import type {PdfOrderedTextGlyph} from './ordered-text-glyphs.js';
-interface Line {first:number;bbox:PdfRect;baseline:number;fontSize:number;numeric:boolean}
+interface Line extends LogicalLine {first:number}
 /** Glyph chains, learned columns and region assignments all use caller backing. */
 export async function* logicalTextGlyphs(input:AsyncIterable<PdfOrderedTextGlyph>,backing:PdfPixelStorage,storage:PdfIndexStorage,options:PdfTextRecordOrderOptions&{readonly colSpacing?:number|undefined}={}):AsyncGenerator<PdfOrderedTextGlyph,void,void>{
   const signal=options.signal??new AbortController().signal;
   let firstLine=-1,lastLine=-1,count=0,directionBalance=0;
-  let first=-1,last=-1,box:PdfRect|undefined,baseline=0,fontSize=0,numeric=true;
-  async function finish(){if(!box)return;lastLine=await appendStoredRecord(backing,{first,bbox:box,baseline,fontSize,numeric},lastLine,options.signal);if(firstLine===-1)firstLine=lastLine;count++;}
+  let first=-1,last=-1,box:PdfRect|undefined,reference:PdfOrderedTextGlyph|undefined,fontSize=0,numeric=true;
+  async function finish(){if(!box)return;lastLine=await appendStoredRecord(backing,{first,...logicalLineGeometry(box,reference!),fontSize,numeric},lastLine,options.signal);if(firstLine===-1)firstLine=lastLine;count++;}
   for await(const glyph of input){
     options.signal?.throwIfAborted();
-    if(glyph.lineStart){await finish();first=last=-1;box=undefined;numeric=true;baseline=glyph.baselineY;fontSize=glyph.fontSize;}
+    if(glyph.lineStart){await finish();first=last=-1;box=undefined;numeric=true;reference=glyph;fontSize=glyph.fontSize;}
     for await(const part of glyphText(glyph,signal)){directionBalance+=textDirectionBalance(part);if(numeric&&!numericTextPart(part))numeric=false;}
     last=await appendStoredRecord(backing,glyph,last,options.signal);if(first===-1)first=last;
     if(glyph.unicode!==' '&&glyph.unicode!=='\t')box=box?mergeBBox(box,glyph.bbox):[...glyph.bbox];

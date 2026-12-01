@@ -1,6 +1,7 @@
 import type { PdfRect } from '../ast.js';
+import { textDirection, type PdfTextGeometry } from './text-glyphs.js';
 
-export interface LogicalLine { bbox: PdfRect; baseline: number; fontSize: number; numeric?: boolean }
+export interface LogicalLine { bbox: PdfRect; baseline: number; fontSize: number; numeric?: boolean; orientation: number }
 export type LogicalOrderRequest =
   | { kind: 'line'; index: number }
   | { kind: 'assign'; index: number; region: number; join: boolean };
@@ -11,11 +12,35 @@ export function numericTextPart(text: string): boolean {
   return true;
 }
 
+/** Reading-order geometry is local to the text axis; output bounds stay in page space. */
+export function logicalLineGeometry(bbox: PdfRect, glyph: PdfTextGeometry): Pick<LogicalLine, 'bbox' | 'baseline' | 'orientation'> {
+  const { ux, uy, normal } = textDirection(glyph);
+  const orientation = Math.round(Math.atan2(uy, ux) / (Math.PI / 2)) & 3;
+  if (orientation === 0) return { bbox, baseline: glyph.baselineY, orientation };
+  const along = [], across = [];
+  for (const x of [bbox[0], bbox[2]]) for (const y of [bbox[1], bbox[3]]) {
+    along.push(x * ux + y * uy); across.push(-x * uy + y * ux);
+  }
+  return { bbox: [Math.min(...along), Math.min(...across), Math.max(...along), Math.max(...across)], baseline: normal, orientation };
+}
+
 /** Partition local whitespace before ordering columns. Geometry stays on the
  * driver's storage; only the pending spatial partitions live in memory. */
 export function* logicalTextOrder(count: number, colSpacing?: number, primaryLR = true): Generator<LogicalOrderRequest, void, LogicalOrderReply> {
   let region = 0;
-  const pending = [{ first: 0, end: count, left: -Infinity, right: Infinity }];
+  // Glyph sorting already keeps orientation pools contiguous. Partition each
+  // pool independently so another text axis cannot create a false gutter/band.
+  const pending: { first: number; end: number; left: number; right: number }[] = [];
+  let first = 0, orientation: number | undefined;
+  for (let index = 0; index < count; index++) {
+    const line = (yield { kind: 'line', index }) as LogicalLine;
+    if (orientation !== undefined && line.orientation !== orientation) {
+      pending.push({ first, end: index, left: -Infinity, right: Infinity }); first = index;
+    }
+    orientation = line.orientation;
+  }
+  pending.push({ first, end: count, left: -Infinity, right: Infinity });
+  pending.reverse();
   while (pending.length) {
     const area: (typeof pending)[number] = pending.pop()!;
     let first = -1, entries = 0, numbers = 0, bottom = Infinity, band = -1, bandTop = Infinity, bandFont = 0, bottomFont = 0;
@@ -187,7 +212,7 @@ export function* logicalTextOrder(count: number, colSpacing?: number, primaryLR 
           for (let neighbor = index + direction; neighbor >= 0 && neighbor < count; neighbor += direction) {
             const span = (yield { kind: 'line', index: neighbor }) as LogicalLine;
             const distance = Math.abs(span.baseline - line.baseline);
-            if (distance > line.fontSize * 1.9) break;
+            if (span.orientation !== line.orientation || distance > line.fontSize * 1.9) break;
             if (distance > 4 && !span.numeric && Math.abs(span.fontSize - line.fontSize) < 0.1
               && span.bbox[0] <= previous.bbox[0] + line.fontSize * 0.2 && span.bbox[2] >= line.bbox[2] - line.fontSize * 0.2) {
               join = true; break;

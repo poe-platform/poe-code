@@ -148,7 +148,7 @@ pub(super) fn rewrite<'a>(source: &'a str, work: &mut usize) -> Option<Cow<'a, s
     // arrays without capturing authored locals named IF, ROWS, CHOOSE, etc.
     // Visit after lowering: block counts alone do not determine array widths.
     let tokens = super::formulas::lexical_tokens(&output, work)?.0;
-    for (start, length) in tokens.into_iter().rev() {
+    for (start, length, _) in tokens.into_iter().rev() {
         let raw = &output[start..start + length];
         let token = raw.trim_start_matches('[').trim_end_matches(']');
         let token = if token

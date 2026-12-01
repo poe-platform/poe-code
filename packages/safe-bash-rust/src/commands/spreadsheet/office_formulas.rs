@@ -481,7 +481,7 @@ struct Parser<'a, S> {
     locals: Vec<String>,
     lambda_depth: usize,
     pivot_fields: Option<&'a pivot_fields::Bindings<'a>>,
-    local_tokens: Option<Vec<(usize, usize)>>,
+    local_tokens: Option<Vec<(usize, usize, bool)>>,
     flatten_edits: Option<xlsx_formulas::Edits>,
     name_tokens: Option<Vec<(usize, usize, Option<usize>)>>,
     export_names: Option<Vec<usize>>,

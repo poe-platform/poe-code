@@ -2,6 +2,65 @@ use super::Spreadsheet;
 const LIMIT: usize = 128 * 1024 * 1024;
 
 #[test]
+fn generated_helpers_do_not_repair_invalid_lambda_parameter_names() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[(
+            0,
+            0,
+            0,
+            r#"=LAMBDA(_xlfn.IFNA,REGEXEXTRACT("item-012","([a-z]+)-(\d+)"))(1)"#,
+        )],
+        LIMIT,
+    )
+    .unwrap();
+    assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), "#VALUE!");
+}
+
+#[test]
+fn sheets_capture_helpers_do_not_capture_authored_local_functions() {
+    for formula in [
+        r#"=LET(_xlfn.IFNA,LAMBDA(x,y,99),REGEXEXTRACT("item-012","([a-z]+)-(\d+)"))"#,
+        r#"=LET(_xlfn.REGEXEXTRACT,LAMBDA(x,y,z,99),REGEXEXTRACT("item-012","([a-z]+)-(\d+)"))"#,
+        r#"=LET(_xlfn.LAMBDA,LAMBDA(x,y,z,99),REGEXEXTRACT("item-012","([a-z]+)-(\d+)"))"#,
+        r#"=LET(_xlfn.IFNA,LAMBDA(x,y,"012"),REGEXEXTRACT("item-"&_xlfn.IFNA(1,2),"([a-z]+)-(\d+)"))"#,
+        r#"=LET(_xlfn.IFNA,LAMBDA(x,y,99),REGEXEXTRACT("item-012",{"([a-z]+)-(\d+)"}))"#,
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        let original = book.to_json();
+        let mut entries =
+            crate::commands::codecs::parse_zip_archive(&book.export_xlsx(LIMIT).unwrap()).unwrap();
+        for entry in &mut entries {
+            if entry.name.ends_with(".xml") {
+                entry.content = String::from_utf8(entry.content.clone())
+                    .unwrap()
+                    .replace("ssc:openformula=", "ssc:ignored=")
+                    .into_bytes();
+            }
+        }
+        assert_eq!(book.to_json(), original);
+        let standard = Spreadsheet::import_xlsx(
+            &crate::commands::codecs::serialize_zip_archive(&entries),
+            LIMIT,
+        )
+        .unwrap();
+        for current in [
+            &book,
+            &Spreadsheet::from_json(&original, LIMIT).unwrap(),
+            &standard,
+        ] {
+            assert_eq!(
+                current.display(0, 0, 0, LIMIT).unwrap(),
+                "item",
+                "{formula}"
+            );
+            assert_eq!(current.display(0, 0, 1, LIMIT).unwrap(), "012", "{formula}");
+        }
+    }
+}
+
+#[test]
 fn regex_scalar_contracts_and_excel_roundtrip() {
     let mut book = Spreadsheet::new();
     for (formula, expected) in [

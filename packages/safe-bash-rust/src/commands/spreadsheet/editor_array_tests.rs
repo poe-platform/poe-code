@@ -1,6 +1,99 @@
 // Adapted from IronCalc spill_functions and lookup_and_reference tests,
 // f93662006b8fb1c401dc870bbda26c5d60ac6037 (MIT; LICENSE.IronCalc).
 use super::Spreadsheet;
+
+#[test]
+fn function_namespace_rewrites_keep_authored_bindings_separate() {
+    for formula in [
+        "=LET(_xlfn.XLOOKUP,LAMBDA(x,y,z,99),XLOOKUP(2,{1;2},{10;20})+_xlfn.XLOOKUP(0,0,0))",
+        "=LET(XLOOKUP,LAMBDA(x,y,z,99),_xlfn.XLOOKUP(2,{1;2},{10;20})+XLOOKUP(0,0,0))",
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        assert_eq!(book.input(0, 0, 0), formula);
+        for current in [
+            &book,
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            assert_eq!(current.display(0, 0, 0, LIMIT).unwrap(), "119", "{formula}");
+        }
+    }
+}
+
+#[test]
+fn generated_sort_helpers_do_not_capture_authored_local_functions() {
+    for (formula, expected) in [
+        (
+            "=LET(IF,LAMBDA(x,y,z,99),SORT({3;1;2},1,TRUE))",
+            ["1", "2", "3"],
+        ),
+        (
+            "=LET(IF,LAMBDA(x,y,z,99),order,TRUE,SORT({3;1;2},1,order))",
+            ["1", "2", "3"],
+        ),
+        (
+            "=LET(_xlfn._xlws.SORT,LAMBDA(x,y,z,99),SORT({3;1;2},1,TRUE))",
+            ["1", "2", "3"],
+        ),
+        (
+            "=LET(IF,LAMBDA(x,y,z,99),SORT({3;1;2},{3;1;2},TRUE))",
+            ["1", "2", "3"],
+        ),
+        (
+            "=LAMBDA([IF],SORT({3;1;2},{3;1;2},TRUE))()",
+            ["1", "2", "3"],
+        ),
+        (
+            "=LAMBDA(_xlop.IF,SORT({3;1;2},{3;1;2},TRUE))()",
+            ["1", "2", "3"],
+        ),
+        (
+            "=LET(_fn_0,7,_xlop.IF,LAMBDA(x,y,z,99),order,TRUE,SORT(VSTACK(_fn_0,1,2),1,order))",
+            ["1", "2", "7"],
+        ),
+        (
+            "=LET(IF,LAMBDA(x,y,z,x+y+z),order,TRUE,SORT({3;1;2},1,order)+IF(1,2,3))",
+            ["7", "8", "9"],
+        ),
+        (
+            "=LET(IF,LAMBDA(x,y,z,5),LET(IF,LAMBDA(x,y,z,6),order,TRUE,SORT({3;1;2},1,order)+IF(1,2,3)))",
+            ["7", "8", "9"],
+        ),
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        let original = book.to_json();
+        let mut entries =
+            crate::commands::codecs::parse_zip_archive(&book.export_xlsx(LIMIT).unwrap()).unwrap();
+        for entry in &mut entries {
+            if entry.name.ends_with(".xml") {
+                entry.content = String::from_utf8(entry.content.clone())
+                    .unwrap()
+                    .replace("ssc:openformula=", "ssc:ignored=")
+                    .into_bytes();
+            }
+        }
+        assert_eq!(book.to_json(), original);
+        let standard = Spreadsheet::import_xlsx(
+            &crate::commands::codecs::serialize_zip_archive(&entries),
+            LIMIT,
+        )
+        .unwrap();
+        for current in [
+            &book,
+            &Spreadsheet::from_json(&original, LIMIT).unwrap(),
+            &standard,
+        ] {
+            for (row, expected) in expected.iter().enumerate() {
+                assert_eq!(
+                    current.display(0, row, 0, LIMIT).unwrap(),
+                    *expected,
+                    "{formula}"
+                );
+            }
+        }
+    }
+}
 const LIMIT: usize = 10_000_000;
 
 #[test]

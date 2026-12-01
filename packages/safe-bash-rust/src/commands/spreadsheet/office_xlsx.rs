@@ -319,7 +319,7 @@ pub(super) fn formula_tokens<'a>(
             break;
         }
         if let Ok(index) =
-            locals.binary_search_by_key(&(local_length - rest.len()), |(start, _)| *start)
+            locals.binary_search_by_key(&(local_length - rest.len()), |(start, _, _)| *start)
         {
             let length = locals[index].1;
             *work = work.checked_sub(length)?;
@@ -336,9 +336,13 @@ pub(super) fn formula_tokens<'a>(
                     .get(..6)
                     .is_some_and(|p| p.eq_ignore_ascii_case("_xlop."))
             {
-                output.push('[');
+                if locals[index].2 {
+                    output.push('[');
+                }
                 output.push_str(&token[6..]);
-                output.push(']');
+                if locals[index].2 {
+                    output.push(']');
+                }
             } else {
                 output.push_str(token);
             }

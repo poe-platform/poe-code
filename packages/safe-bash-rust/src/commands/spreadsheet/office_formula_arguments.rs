@@ -228,7 +228,7 @@ pub(in crate::commands) fn rewrite<'a>(
         } else if c == '(' {
             let mut range = word.unwrap_or((i, i));
             if locals
-                .binary_search_by_key(&range.0, |&(start, _)| start)
+                .binary_search_by_key(&range.0, |&(start, _, _)| start)
                 .is_ok()
             {
                 // A local function can shadow a built-in name. Its spelling and
@@ -488,6 +488,85 @@ pub(in crate::commands) fn rewrite<'a>(
     }
     if edits.is_empty() {
         return Some(Cow::Borrowed(source));
+    }
+    // Namespace rewrites and Sheets wrappers introduce function calls that an
+    // authored local could capture (for example IF in SORT, or _xlfn.IFNA in
+    // REGEXEXTRACT). Rename only bound authored tokens, leaving inserted calls
+    // and the original scope structure intact.
+    if !locals.is_empty() {
+        let mut generated = std::collections::BTreeSet::new();
+        for (_, _, text) in &edits {
+            *work = work.checked_sub(text.len().checked_mul(8)?)?;
+            let mut start = None;
+            for (i, c) in text
+                .char_indices()
+                .chain(std::iter::once((text.len(), '(')))
+            {
+                if c.is_alphanumeric() || matches!(c, '_' | '.' | '\\') {
+                    start.get_or_insert(i);
+                } else if !c.is_whitespace() {
+                    if c == '('
+                        && let Some(start) = start
+                    {
+                        let name = text[start..i].trim_end();
+                        *work = work.checked_sub(name.len().checked_mul(4)?.checked_add(64)?)?;
+                        generated.insert(super::case_fold::sheet_key(name));
+                    }
+                    start = None;
+                }
+            }
+        }
+        let mut aliases: Vec<(String, String)> = Vec::new();
+        let mut folded_source = None;
+        let mut suffix = 0usize;
+        for (start, length, _) in locals {
+            let raw = &source[start..start + length];
+            let bracketed = raw.starts_with('[') && raw.ends_with(']');
+            let token = if bracketed {
+                &raw[1..raw.len() - 1]
+            } else {
+                raw
+            };
+            let prefix = usize::from(token.get(..6).is_some_and(|prefix| {
+                prefix.eq_ignore_ascii_case("_xlpm.") || prefix.eq_ignore_ascii_case("_xlop.")
+            })) * 6;
+            *work = work.checked_sub(token.len().checked_mul(4)?)?;
+            let key = super::case_fold::sheet_key(&token[prefix..]);
+            if !generated.contains(&key) {
+                continue;
+            }
+            let alias = if let Some((_, alias)) = aliases.iter().find(|(name, _)| name == &key) {
+                alias.clone()
+            } else {
+                if folded_source.is_none() {
+                    *work = work.checked_sub(source.len().checked_mul(4)?)?;
+                    folded_source = Some(super::case_fold::sheet_key(source));
+                }
+                let folded = folded_source.as_ref()?;
+                let alias = loop {
+                    *work = work.checked_sub(folded.len().checked_add(32)?)?;
+                    // Dots are valid in LET names but invalid in LAMBDA
+                    // parameters. Keep that distinction instead of repairing
+                    // an invalid declaration as a side effect of normalization.
+                    let candidate = format!(
+                        "_FN_{suffix}{}",
+                        if key.contains('.') { ".N" } else { "" }
+                    );
+                    suffix += 1;
+                    if !folded.contains(&candidate) {
+                        break candidate;
+                    }
+                };
+                aliases.push((key, alias.clone()));
+                alias
+            };
+            // Retain optional-parameter brackets and _xlop./_xlpm. prefixes;
+            // a prefixed LET declaration is still an ordinary LET binding.
+            let from = start + usize::from(bracketed) + prefix;
+            let to = start + length - usize::from(bracketed);
+            *work = work.checked_sub(alias.len().checked_add(64)?)?;
+            edits.push((from, to, Cow::Owned(alias)));
+        }
     }
     *work = work.checked_sub(edits.len().checked_mul(edits.len().ilog2() as usize + 1)?)?;
     edits.sort_by_key(|(start, end, _)| (*start, *end));

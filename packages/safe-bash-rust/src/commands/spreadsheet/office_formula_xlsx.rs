@@ -100,7 +100,7 @@ pub(super) fn sheets_arrays<'a>(
     let mut locals = parser.local_tokens?;
     locals.sort_unstable();
     locals.dedup();
-    for (start, length) in locals {
+    for (start, length, optional) in locals {
         let raw = &source[source.len() - start..source.len() - start + length];
         let bracketed = raw.strip_prefix('[').and_then(|s| s.strip_suffix(']'));
         let name = super::let_bindings::unprefixed(bracketed.unwrap_or(raw));
@@ -157,7 +157,7 @@ pub(super) fn sheets_arrays<'a>(
         edits.push((
             start,
             length,
-            if state.optional_locals.contains(&start) {
+            if optional {
                 format!("[{alias}]").into()
             } else {
                 alias.into()
@@ -211,7 +211,6 @@ pub(super) struct Edits {
     pub(super) array: bool,
     pub(super) preserve: bool,
     pub(super) named_expression: bool,
-    pub(super) optional_locals: Vec<usize>,
 }
 
 // Sheets operator functions are scalar unless ARRAYFORMULA is active. Keep

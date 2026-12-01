@@ -38,7 +38,7 @@ impl<'a, S: Iterator<Item = &'a str> + Clone> Parser<'a, S> {
             .iter()
             .rposition(|local| same_name(local, unprefixed(name)))?;
         if let Some(tokens) = &mut self.local_tokens {
-            tokens.push((self.source.len(), name.len()));
+            tokens.push((self.source.len(), name.len(), false));
         }
         self.source = &self.source[name.len()..];
         Some(Expr::Local(index))
@@ -73,7 +73,7 @@ impl<'a, S: Iterator<Item = &'a str> + Clone> Parser<'a, S> {
                                 None
                             })?;
                         if let Some(tokens) = &mut self.local_tokens {
-                            tokens.push((self.source.len(), raw.len()));
+                            tokens.push((self.source.len(), raw.len(), false));
                         }
                         self.source = &self.source[raw.len()..];
                         if !valid {
@@ -199,25 +199,32 @@ pub(in crate::commands::spreadsheet) fn xlsx_variables<'a>(
     let source = flattened.as_ref();
     let (locals, intersections) = lexical_tokens(source, work)?;
     let mut edits = Vec::new();
-    for (start, length) in locals {
+    for (start, length, optional) in locals {
         let token = &source[start..start + length];
-        let optional = token.starts_with('[') && token.ends_with(']');
-        let name = if optional {
+        let bracketed = token.starts_with('[') && token.ends_with(']');
+        let name = if bracketed {
             &token[1..token.len() - 1]
         } else {
             token
         };
         // The token collector also preserves malformed tails. Leave them alone.
-        if name.is_empty() || identifier(name) != name || unprefixed(name) != name {
+        if name.is_empty() || identifier(name) != name {
+            continue;
+        }
+        if unprefixed(name) != name {
+            if !optional && name[..6].eq_ignore_ascii_case("_xlop.") {
+                *work = work.checked_sub(std::mem::size_of::<(usize, usize, &str)>())?;
+                edits.push((start, 6, "_xlpm."));
+            }
             continue;
         }
         *work = work.checked_sub(2 * std::mem::size_of::<(usize, usize, &str)>())?;
         edits.push((
             start,
-            usize::from(optional),
+            usize::from(bracketed),
             if optional { "_xlop." } else { "_xlpm." },
         ));
-        if optional {
+        if bracketed {
             edits.push((start + length - 1, 1, ""));
         }
     }
@@ -259,7 +266,7 @@ pub(in crate::commands::spreadsheet) fn xlsx_variables<'a>(
 pub(in crate::commands::spreadsheet) fn lexical_tokens(
     source: &str,
     work: &mut usize,
-) -> Option<(Vec<(usize, usize)>, Vec<(usize, usize)>)> {
+) -> Option<(Vec<(usize, usize, bool)>, Vec<(usize, usize)>)> {
     if !source.contains('@')
         && !source.char_indices().any(|(start, _)| {
             ["LET", "LAMBDA"].iter().any(|name| {
@@ -326,9 +333,9 @@ pub(in crate::commands::spreadsheet) fn lexical_tokens(
     // Preserve an unparsed tail verbatim instead of interpreting identifiers
     // in an incomplete formula as workbook names or table references.
     if !parser.source.is_empty() {
-        tokens.push((parser.source.len(), parser.source.len()));
+        tokens.push((parser.source.len(), parser.source.len(), false));
     }
-    for (start, _) in &mut tokens {
+    for (start, _, _) in &mut tokens {
         *start = length - *start;
     }
     tokens.sort_unstable();
@@ -390,6 +397,6 @@ mod tests {
         );
         let source = "LET(Orders,2,Sales,3,Orders+Sales)";
         let spans = super::lexical_tokens(source, &mut 100_000).unwrap().0;
-        assert_eq!(spans, vec![(4, 6), (13, 5), (21, 6), (28, 5)]);
+        assert_eq!(spans, vec![(4, 6, false), (13, 5, false), (21, 6, false), (28, 5, false)]);
     }
 }

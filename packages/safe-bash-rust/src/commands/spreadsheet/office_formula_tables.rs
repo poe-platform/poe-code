@@ -429,7 +429,7 @@ fn visit_references<'a>(
             .map_or(&source[index..index + end], |t| t.name);
         let tail = source[index + end..].trim_ascii_start();
         let local = locals
-            .partition_point(|(start, _)| *start <= index)
+            .partition_point(|(start, _, _)| *start <= index)
             .checked_sub(1)
             .is_some_and(|i| index < locals[i].0 + locals[i].1);
         if !tail.starts_with(['!', '(']) && !local {

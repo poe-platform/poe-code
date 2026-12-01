@@ -2791,7 +2791,7 @@ function* executeQpdfCli(
     }
   }
 
-  const inputVersion = decrypt && workingDoc.cos.encryption ? "1.7" : workingDoc.version;
+  const inputVersion = workingDoc.version;
   const outputVersion = forceVersion ?? (minVersion && Number(minVersion) > Number(inputVersion) ? minVersion : inputVersion);
   workingDoc.setVersion(outputVersion);
   if (forceVersion || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion)) {

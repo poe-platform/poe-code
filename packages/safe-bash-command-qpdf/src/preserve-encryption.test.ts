@@ -78,6 +78,29 @@ for (const path of ["buffered", "sync", "retained"]) {
     assert.equal(output.version, "2.0");
     assert.equal(output.cos.encryption?.revision, 6);
   });
+  for (const sourceVersion of ["1.4", "1.7", "2.0"]) {
+    for (const [flags, expectedVersion] of [
+      [[], sourceVersion],
+      [["--min-version=1.7"], sourceVersion === "1.4" ? "1.7" : sourceVersion],
+      [["--min-version=2.0"], "2.0"],
+      [["--force-version=1.7"], "1.7"]
+    ] as const) it(`${path}: decrypt preserves PDF ${sourceVersion} with ${flags.join(" ") || "default version"}`, async () => {
+      const source = PdfDocument.create();
+      source.addPage().drawText("Encrypted content", { x: 20, y: 40 });
+      source.setVersion(sourceVersion);
+      const input = encryptCosDocument(parseCosDocument(source.save()), {
+        userPassword: "reader", ownerPassword: "owner", revision: sourceVersion === "2.0" ? 6 : 3
+      });
+      assert.equal(PdfDocument.load(input, { password: "reader" }).version, sourceVersion);
+      const files = await run(path, ["in.pdf", "out.pdf", "--password=reader", "--decrypt", ...flags], input);
+      const bytes = files.get("out.pdf")!;
+      assert.equal(Buffer.from(bytes).subarray(0, 8).toString(), `%PDF-${expectedVersion}`);
+      const output = PdfDocument.load(bytes);
+      assert.equal(output.version, expectedVersion);
+      assert.equal(output.cos.encryption, undefined);
+      assert.equal(output.extractText(), source.extractText());
+    });
+  }
   for (const revision of [3, 6] as const) {
     for (const mode of ["copy", "rotate", "linearize", "pages", "split", "owner-only"]) {
       it(`${path}: preserves revision ${revision} encryption and permissions for ${mode}`, async () => {

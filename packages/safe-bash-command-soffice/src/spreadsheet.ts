@@ -10,6 +10,7 @@ import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
 import { createEngine, SsconvertError, type Diagnostic, type Input, type Destination, type WorkingFiles } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { calcOdsValues } from "./ods-values.js";
+import { calcXlsFormat } from "./xls-widths.js";
 import { xlsFormat } from "@poe-code/spreadsheet-format-xls";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 
@@ -185,7 +186,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
   filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles, cellOnly = target === "csv"): Promise<void> {
   const csv = starCalcCsvOptions(filterOptions);
   const xlsInput = "filename" in input && !!input.filename?.toLowerCase().endsWith(".xls");
-  const engine = createEngine({ formats: [target === "xlsx" ? calcOdsValues : calcOdsFormat, xlsxFormat, xlsFormat, { ...csvFormat,
+  const engine = createEngine({ formats: [target === "xlsx" ? calcOdsValues : calcOdsFormat, xlsxFormat, target === "csv" ? xlsFormat : calcXlsFormat(target), { ...csvFormat,
       services: csvFormat.services.map(service => !service.writeStream ? service : { ...service,
         async *writeStream(book, options, context, selection) {
           yield* service.writeStream!(await calcFormulas.recalculate(book, context), options, context, selection);

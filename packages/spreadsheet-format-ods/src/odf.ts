@@ -1507,7 +1507,9 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
             a["table:formula"] = expression(cell.formula, sheet, row, start);
             if (group) { range(group.range); a["table:number-matrix-columns-spanned"] = group.range.endColumn - start + 1; a["table:number-matrix-rows-spanned"] = group.range.endRow - row + 1; }
           }
-          a["table:content-validation-name"] = meta?.validation;
+          a["table:content-validation-name"] = metadata.find(m => {
+            xml.charge(); return m.validation !== undefined && start >= m.range.startColumn && start <= m.range.endColumn;
+          })?.validation;
           if (meta?.style) a["table:style-name"] = meta.style;
           let content = passive.get(key) ?? "";
           const annotation = annotations.get(key), originalAnnotation = originalAnnotations.get(key);
@@ -1532,7 +1534,13 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
             content += originalAnnotation ? xml.retained(originalAnnotation.node,0,undefined,false,body) : e("office:annotation", {}, body);
           }
           if (cell) {
-            const style = await cellStyles!.register(cell); if (style.name && !meta?.style) a["table:style-name"] = style.name;
+            const style = await cellStyles!.register(cell);
+            // Native maps already carry the complete base style; the translated
+            // conditional region is an overlay for other spreadsheet formats.
+            const nativeMaps = odfChildren(cell.style?.odf).some(child => {
+              xml.charge(); return odfObject(child)?.name === "map" && odfObject(child)?.namespace === odfNamespaces.style;
+            });
+            if (style.name && (!meta?.style || nativeMaps)) a["table:style-name"] = style.name;
             const value = cell.formula ? cell.cachedResult ?? cell.value : cell.value;
             if (value.kind === "number") {
               if (!Number.isFinite(value.value)) throw new SsconvertError("invalid-request", "Invalid OpenDocument numeric value");

@@ -15,7 +15,7 @@ export async function writeOdfRegion(node: ImportedValue, r: Range, id: string, 
   const children = odfChildren(node), baseAddress = quoteFormulaString(sheet.name, "'", odfGrammar) + "." + formatA1(r.startRow,r.startColumn);
   function expression(source: ImportedValue | undefined, name: string) {
     const n = odfChildren(source).find(n => odfObject(n)?.name === name), text = odfObject(n)?.text;
-    return typeof text === "string" ? formula(text.startsWith("=") ? text : "=" + text, sheet,r.startRow,r.startColumn).slice(4) : "";
+    return typeof text === "string" ? formula(text.startsWith("=") || text.startsWith("of:=") ? text : "=" + text, sheet,r.startRow,r.startColumn).slice(4) : "";
   }
   let maps = "", validationXml = "";
   for (const condition of children.filter(n => odfObject(n)?.name === "Condition")) {

@@ -382,3 +382,60 @@ fn value_arrays_preserve_each_upstream_typed_result() {
     book.edit(&[(0, 1, 8, "'20%")], 10_000_000).unwrap();
     assert_eq!(book.display(0, 1, 1, 1_000_000).unwrap(), "0.2");
 }
+
+#[test]
+fn numeric_text_extremes_recalculate_without_rounding_source_numbers() {
+    use super::Value;
+    const LIMIT: usize = 32 * 1024 * 1024;
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "9.9999999999999901E307"),
+            (0, 1, 0, "=1E-200*1E-110"),
+            (0, 0, 1, "=A1&\"\""),
+            (0, 1, 1, "=CONCAT(A1)"),
+            (0, 2, 1, "=CONCATENATE(-A1)"),
+            (0, 3, 1, "=TEXTJOIN(\"|\",TRUE,A1,-A1)"),
+            (0, 4, 1, "=A2&\"\""),
+            (0, 5, 1, "=COMPLEX(0,1E-200*1E-110)"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    let source = book.cell(0, 0, 0).unwrap().value.clone();
+    assert!(matches!(source, Some(Value::Number(n)) if n < 1E308));
+    for mut restored in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        for (row, expected) in [
+            "1E+308",
+            "1E+308",
+            "-1E+308",
+            "1E+308|-1E+308",
+            "0",
+            "1E-310i",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(
+                restored.display(0, row, 1, LIMIT).unwrap(),
+                expected,
+                "row {row}"
+            );
+        }
+        assert_eq!(restored.cell(0, 0, 0).unwrap().value, source);
+        assert!(
+            matches!(restored.cell(0, 1, 0).unwrap().value, Some(Value::Number(n)) if n > 0. && n.is_subnormal())
+        );
+        restored
+            .edit(&[(0, 0, 0, "1.2345678901234577E99")], LIMIT)
+            .unwrap();
+        assert_eq!(
+            restored.display(0, 0, 1, LIMIT).unwrap(),
+            "1.2345678901235E+99"
+        );
+    }
+}

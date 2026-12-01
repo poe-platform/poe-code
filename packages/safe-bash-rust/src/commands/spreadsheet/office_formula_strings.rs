@@ -24,10 +24,29 @@ pub(in crate::commands::spreadsheet) fn number_to_text(value: f64, width: i32) -
     }
     let formatted = format!("{:.14e}", value.abs());
     let (mantissa, exponent) = formatted.split_once('e').unwrap();
-    let exponent: i32 = exponent.parse().unwrap();
+    let mut exponent: i32 = exponent.parse().unwrap();
     let mut buffer = [0u8; 15];
     for (index, digit) in mantissa.bytes().filter(|&b| b != b'.').enumerate() {
         buffer[index] = digit;
+    }
+    // Apache POI NumberToTextConverter / NormalisedDecimal (581ef079),
+    // Apache-2.0; packages/office-package-rust/{LICENSE,NOTICE}.ApachePOI.
+    // Excel rounds the fifteenth digit again beyond E+/-98. Round the decimal
+    // digits, not the binary value, including a carry into the next exponent.
+    if exponent.abs() > 98 {
+        let mut carry = buffer[14] >= b'5';
+        buffer[14] = b'0';
+        for digit in buffer[..14].iter_mut().rev() {
+            if !carry {
+                break;
+            }
+            carry = *digit == b'9';
+            *digit = if carry { b'0' } else { *digit + 1 };
+        }
+        if carry {
+            buffer[0] = b'1';
+            exponent += 1;
+        }
     }
     let count = buffer.iter().rposition(|&b| b != b'0').unwrap() + 1;
     let digits = std::str::from_utf8(&buffer[..count]).unwrap();
@@ -77,6 +96,9 @@ pub(in crate::commands::spreadsheet) fn number_to_text(value: f64, width: i32) -
 
 pub(super) fn string(value: &Value) -> Cow<'_, str> {
     match value {
+        // Excel text coercion hides subnormals; complex arithmetic still needs
+        // their nonzero components and calls number_to_text directly.
+        Value::Number(n) if n.is_subnormal() => Cow::Borrowed("0"),
         Value::Number(n) => Cow::Owned(number_to_text(*n, 20)),
         Value::Bool(true) => Cow::Borrowed("TRUE"),
         Value::Bool(false) => Cow::Borrowed("FALSE"),
@@ -701,3 +723,7 @@ fn character_slices_and_trim_charge_before_allocating() {
         Some(Value::Error("#VALUE!"))
     ));
 }
+
+#[cfg(test)]
+#[path = "office_formula_strings_poi_tests.rs"]
+mod poi_tests;

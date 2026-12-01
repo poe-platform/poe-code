@@ -242,8 +242,8 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     const selected = await selectFont(family, bold, italic);
     const {font, metrics, shear, supported, ascentRatio, descentRatio} = selected;
     // Imported rich-text ranges use UTF-8 byte offsets, sizes use 1/1024pt.
-    const richStyles: {start: number; end: number; selected: typeof selected; size: number; underline: boolean}[] = [];
-    if (cellBox?.richText?.some(span => span.attributes.family !== undefined || span.attributes.size !== undefined)) {
+    const richStyles: {start: number; end: number; selected: typeof selected; size: number; underline: boolean; color: readonly [number, number, number]}[] = [];
+    if (cellBox?.richText?.some(span => ["family", "size", "bold", "italic", "color"].some(key => span.attributes[key] !== undefined))) {
       let byteOffset = 0, offset = 0;
       const boundaries = new Map<number, number>([[0, 0]]);
       for (const scalar of value) {
@@ -255,7 +255,14 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         const start = boundaries.get(span.start), end = boundaries.get(span.end);
         const runSize = span.attributes.size === undefined ? size : Number(span.attributes.size) / 1024 * size / cellBox.style.size;
         if (start === undefined || end === undefined || !Number.isFinite(runSize) || runSize <= 0) unsupported("rich-text range or size");
-        richStyles.push({start, end, selected: await selectFont(String(span.attributes.family ?? family), bold, italic), size: runSize,
+        const color = span.attributes.color;
+        const channels = typeof color === "string" ? color.split("x") : undefined;
+        if (color !== undefined && (!channels || channels.length !== 3 || channels.some(part => part.length !== 2 ||
+          [...part].some(char => !"0123456789abcdefABCDEF".includes(char))))) unsupported("rich-text color");
+        richStyles.push({start, end, selected: await selectFont(String(span.attributes.family ?? family),
+          span.attributes.bold === undefined ? bold : Number(span.attributes.bold) === 1,
+          span.attributes.italic === undefined ? italic : Number(span.attributes.italic) === 1), size: runSize,
+          color: channels ? [parseInt(channels[0]!, 16) / 255, parseInt(channels[1]!, 16) / 255, parseInt(channels[2]!, 16) / 255] : cellBox.style.foreground,
           underline: span.attributes.underline !== undefined && span.attributes.underline !== "none"});
       }
     }
@@ -373,20 +380,21 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             [x+tip,y-halfLine],[x+tip,y-halfTip]]};
       }
       const shapeLine = (shapedValue: string, offset = 0) => {
-        const glyphs: {x: number; y: number; paint?: {selected: typeof selected; size: number; encoded: string; advance: number; underline: boolean}}[] = [];
+        const glyphs: {x: number; y: number; paint?: {selected: typeof selected; size: number; encoded: string; advance: number; underline: boolean; color: readonly [number, number, number]}}[] = [];
         const markers: {x: number; carriageReturn: boolean}[] = [];
         let width = 0, displayWidth = 0;
         const advances: number[] = [];
         const runs: ReturnType<typeof shaper.shape>[] = [];
         if (richStyles.length) {
-          const pieces: {text: string; selected: typeof selected; size: number; underline: boolean}[] = [];
+          const pieces: {text: string; selected: typeof selected; size: number; underline: boolean; color: readonly [number, number, number]}[] = [];
           for (const scalar of shapedValue) {
             tick();
             const style = richStyles.find(style => {tick(); return style.start <= offset && offset < style.end;});
             const face = style?.selected ?? selected, pointSize = style?.size ?? size, underline = style?.underline ?? false;
+            const color = style?.color ?? cellBox.style.foreground;
             const previous = pieces.at(-1);
-            if (previous && previous.selected === face && previous.size === pointSize && previous.underline === underline) previous.text += scalar;
-            else pieces.push({text: scalar, selected: face, size: pointSize, underline});
+            if (previous && previous.selected === face && previous.size === pointSize && previous.underline === underline && previous.color === color) previous.text += scalar;
+            else pieces.push({text: scalar, selected: face, size: pointSize, underline, color});
             offset += scalar.length;
           }
           // Pure RTL runs paint in reverse font-run order. Mixed-direction
@@ -413,7 +421,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
               glyphs.push({x: width + Math.round(position.xOffset * scale) * printDisplayScale,
                 y: Math.round(position.yOffset * scale) * printDisplayScale,
                 paint: {selected: face, size: piece.size, encoded: encoded.slice(index * 4, index * 4 + 4),
-                  advance: Math.round(advance) * printDisplayScale, underline: piece.underline}});
+                  advance: Math.round(advance) * printDisplayScale, underline: piece.underline, color: piece.color}});
               advances.push(Math.round(advance));
               width += Math.round(advance) * printDisplayScale;
               displayWidth += Math.round(position.xAdvance * piece.size / size * cellBox.style.size / face.metrics.unitsPerEm / printDisplayScale) * printDisplayScale;
@@ -697,14 +705,14 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         for (const [index, glyph] of glyphs.entries()) {
           tick();
           if (glyph.paint) {
-            const {selected: face, size: pointSize, encoded, advance, underline} = glyph.paint;
+            const {selected: face, size: pointSize, encoded, advance, underline, color} = glyph.paint;
             const resource = richResources.get(face.font)!;
-            page.pushOperators(setFontAndSize(resource, pointSize), setTextMatrix(1, 0, face.shear, 1, x + glyph.x, baseline + glyph.y), showText(PDFHexString.of(encoded)));
+            page.pushOperators(setFillingRgbColor(...color), setFontAndSize(resource, pointSize), setTextMatrix(1, 0, face.shear, 1, x + glyph.x, baseline + glyph.y), showText(PDFHexString.of(encoded)));
             if (underline) {
               const underlineY = baseline + (face.metrics.underlinePosition ?? -100) * pointSize / face.metrics.unitsPerEm;
               page.pushOperators(endText());
               page.drawLine({start: {x: x + glyph.x, y: underlineY}, end: {x: x + glyph.x + advance, y: underlineY},
-                thickness: Math.max(0.5, (face.metrics.underlineThickness ?? 50) * pointSize / face.metrics.unitsPerEm), color: rgb(...cellBox.style.foreground)});
+                thickness: Math.max(0.5, (face.metrics.underlineThickness ?? 50) * pointSize / face.metrics.unitsPerEm), color: rgb(...color)});
               page.pushOperators(beginText(), setFillingRgbColor(...cellBox.style.foreground));
             }
             continue;
@@ -720,7 +728,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           }
           if (vectorFill && points.length > 0 && points.every(point => point === 0x200b) && run!.positions[index]!.xAdvance === 0) continue;
           page.pushOperators(setTextMatrix(1, 0, shear, 1, x + glyph.x, baseline + glyph.y), showText(PDFHexString.of(encoded.slice(index * 4, index * 4 + 4))));
-          const decorated = cellBox.richText?.some(span => span.start <= glyphOffset && span.end > glyphOffset && span.attributes.underline !== "none");
+          const decorated = cellBox.richText?.some(span => span.start <= glyphOffset && span.end > glyphOffset && span.attributes.underline !== undefined && span.attributes.underline !== "none");
           glyphOffset += String.fromCodePoint(...points).length;
           if (decorated) {
             const advance = run!.positions[index]!.xAdvance * size / metrics.unitsPerEm;
@@ -947,7 +955,13 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       if (!chosen && odfSelection && sheet.view?.odfPrint === "false") continue;
       const print = sheetPrintSettings(sheet, context);
       if (!chosen && print.doNotPrint) continue;
-      if (sheet.cells.some(cell => cell.richText?.some(run => Object.keys(run.attributes).some(key => !["underline", "family", "size"].includes(key))))) unsupported("styled or merged cells");
+      for (const cell of sheet.cells) for (const run of cell.richText ?? []) for (const [key, value] of Object.entries(run.attributes)) {
+        tick();
+        if (["underline", "family", "size", "color"].includes(key)) continue;
+        if (["bold", "italic"].includes(key) && [0, 1].includes(Number(value))) continue;
+        if (["subscript", "superscript"].includes(key) && Number(value) === 0) continue;
+        unsupported(`rich-text ${key}`);
+      }
       const mergeRows = createPrintMerges(sheet.merges ?? [], tick);
       const mergedCells = new Map<Sheet["cells"][number], Range>();
       const blankCells = createPrintBlankStyles(sheet, mergeRows, tick);

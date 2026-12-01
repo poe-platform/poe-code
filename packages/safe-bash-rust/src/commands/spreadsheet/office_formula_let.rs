@@ -193,7 +193,7 @@ pub(in crate::commands::spreadsheet) fn xlsx_variables<'a>(
     source: &'a str,
     work: &mut usize,
 ) -> Option<std::borrow::Cow<'a, str>> {
-    let flattened = super::xlsx_formulas::flatten(source, work)?;
+    let flattened = super::xlsx_formulas::sheets_arrays(source, work)?;
     let translated = matches!(&flattened, std::borrow::Cow::Owned(_));
     let source = flattened.as_ref();
     let (locals, intersections) = lexical_tokens(source, work)?;

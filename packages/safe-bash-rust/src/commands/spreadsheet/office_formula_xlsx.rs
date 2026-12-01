@@ -1,15 +1,16 @@
 use super::{Expr, Parser};
 use std::borrow::Cow;
 
-// Excel has no FLATTEN. Flatten each argument before stacking so unequal
+// Excel has no FLATTEN or ARRAY_CONSTRAIN. Flatten arguments before stacking so unequal
 // widths do not introduce padding. LET evaluates arguments in the original
 // array context; IF keeps scalar errors inside a one-cell matrix.
-pub(super) fn flatten<'a>(source: &'a str, work: &mut usize) -> Option<Cow<'a, str>> {
-    if !source
-        .as_bytes()
-        .windows(7)
-        .any(|s| s.eq_ignore_ascii_case(b"FLATTEN"))
-    {
+pub(super) fn sheets_arrays<'a>(source: &'a str, work: &mut usize) -> Option<Cow<'a, str>> {
+    if !["FLATTEN", "ARRAY_CONSTRAIN"].iter().any(|name| {
+        source
+            .as_bytes()
+            .windows(name.len())
+            .any(|s| s.eq_ignore_ascii_case(name.as_bytes()))
+    }) {
         return Some(Cow::Borrowed(source));
     }
     let input = source.strip_prefix("msoxl:=").unwrap_or(source);
@@ -80,3 +81,22 @@ pub(super) fn flatten<'a>(source: &'a str, work: &mut usize) -> Option<Cow<'a, s
     output.push_str(&source[copied..]);
     Some(Cow::Owned(output))
 }
+
+// Arguments stay outside the generated lambda's scope, so its local names cannot
+// capture authored names. Validate each size's shape/error before converting
+// either numeric value. INDEX preserves scalar singleton results; TAKE preserves
+// the rest of the array, including errors and blank positions.
+pub(super) const CONSTRAIN: &str = concat!(
+    "_xlfn.LAMBDA(_xlpm._ac_data,_xlpm._ac_rows,_xlpm._ac_columns,IF(AND(NOT(ISREF(_xlpm._ac_data)),",
+    "TYPE(_xlpm._ac_data)=16),_xlpm._ac_data,IF(IFERROR(ROWS(_xlpm._ac_rows)*COLUMNS(_xlpm._ac_rows)<>1,",
+    "FALSE),#VALUE!,IF(ISERROR(INDEX(_xlpm._ac_rows,1,1)),INDEX(_xlpm._ac_rows,1,1),",
+    "IF(IFERROR(ROWS(_xlpm._ac_columns)*COLUMNS(_xlpm._ac_columns)<>1,FALSE),#VALUE!,",
+    "IF(ISERROR(INDEX(_xlpm._ac_columns,1,1)),INDEX(_xlpm._ac_columns,1,1),_xlfn.LET(_xlpm._ac_r,",
+    "INT(IF(ISTEXT(INDEX(_xlpm._ac_rows,1,1)),VALUE(INDEX(_xlpm._ac_rows,1,1)),INDEX(_xlpm._ac_rows,1,",
+    "1))),_xlpm._ac_c,INT(IF(ISTEXT(INDEX(_xlpm._ac_columns,1,1)),VALUE(INDEX(_xlpm._ac_columns,1,1)),",
+    "INDEX(_xlpm._ac_columns,1,1))),IF(ISERROR(_xlpm._ac_r),_xlpm._ac_r,IF(ISERROR(_xlpm._ac_c),",
+    "_xlpm._ac_c,IF(MIN(_xlpm._ac_r,_xlpm._ac_c)<0,#NUM!,IF(MIN(_xlpm._ac_r,_xlpm._ac_c)=0,#REF!,",
+    "IF(MIN(_xlpm._ac_r,ROWS(_xlpm._ac_data))*MIN(_xlpm._ac_c,COLUMNS(_xlpm._ac_data))=1,",
+    "INDEX(_xlpm._ac_data,1,1),_xlfn.TAKE(_xlpm._ac_data,MIN(_xlpm._ac_r,ROWS(_xlpm._ac_data)),",
+    "MIN(_xlpm._ac_c,COLUMNS(_xlpm._ac_data)))))))))))))))(",
+);

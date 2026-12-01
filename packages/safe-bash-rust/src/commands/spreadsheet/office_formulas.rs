@@ -1148,6 +1148,7 @@ where
                 }
                 _ => None,
             };
+            let mut omitted_constrain_args = Vec::new();
             let mut args = if name == "LET" {
                 self.let_arguments(depth)?
             } else {
@@ -1216,6 +1217,9 @@ where
                             if self.source.starts_with(')')
                                 || self.source.starts_with(if self.odf { ';' } else { ',' })
                             {
+                                if name == "ARRAY_CONSTRAIN" && self.flatten_edits.is_some() {
+                                    omitted_constrain_args.push(self.source.len());
+                                }
                                 self.nodes = self.nodes.checked_sub(1).or_else(|| {
                                     self.limited = true;
                                     None
@@ -1286,6 +1290,23 @@ where
                     None
                 })?;
                 edits.push((token_start, token_start - arguments_start, "_xlfn.VSTACK("));
+            }
+            if name == "ARRAY_CONSTRAIN"
+                && args.len() == 3
+                && let Some(edits) = &mut self.flatten_edits
+            {
+                self.nodes = self.nodes.checked_sub(1 + omitted_constrain_args.len()).or_else(|| {
+                    self.limited = true;
+                    None
+                })?;
+                edits.push((
+                    token_start,
+                    token_start - arguments_start,
+                    xlsx_formulas::CONSTRAIN,
+                ));
+                // A missing ordinary argument is zero, not an omitted LAMBDA
+                // parameter (which TYPE/ISOMITTED would observe differently).
+                edits.extend(omitted_constrain_args.into_iter().map(|start| (start, 0, "0")));
             }
             Expr::Call(name.into(), args)
         };

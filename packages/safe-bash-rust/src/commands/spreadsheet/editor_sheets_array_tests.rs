@@ -175,100 +175,146 @@ fn sheets_flatten_export_respects_scopes_literals_and_invalid_input() {
 }
 
 #[test]
-fn sheets_flatten_export_covers_names_tables_conditions_and_validation() {
-    use super::model::NamedExpression;
-    let mut book = Spreadsheet::new();
-    book.options.names.push(NamedExpression {
-        name: "FlatItems".into(),
-        expression: "FLATTEN(Sheet1!$A$1:$B$2)".into(),
-        sheet: None,
-        openformula: None,
-        position: (0, 0, 0),
-        compiled: None,
-    });
-    book.edit(
-        &[
-            (0, 0, 0, "2"),
-            (0, 0, 1, "3"),
-            (0, 1, 0, "4"),
-            (0, 1, 1, "5"),
-            (0, 0, 4, "=SUM(FlatItems)"),
-            (0, 4, 0, "Units"),
-            (0, 4, 1, "Total"),
-            (0, 5, 0, "7"),
-        ],
-        LIMIT,
-    )
-    .unwrap();
-    book.add_table(0, "Orders", [4, 0, 5, 1], LIMIT).unwrap();
-    book.set_calculated_column(0, 1, "SUM(FLATTEN([@Units],2))", false, LIMIT)
-        .unwrap();
-    book.set_conditional_formats(
-        vec![super::ConditionalFormat {
-            sheet: 0,
-            ranges: vec![[0, 0, 1, 1]],
-            priority: 1,
-            stop_if_true: false,
-            rule: super::ConditionalRule::Formula("SUM(FLATTEN(A1:B2))>10".into()),
-            style: Default::default(),
-            format: None,
-        }],
-        LIMIT,
-    )
-    .unwrap();
-    book.sheets[0]
-        .validations
-        .push(super::validation::DataValidation {
-            ranges: vec![[0, 6, 0, 6]],
-            kind: "whole".into(),
-            operator: "between".into(),
-            allow_blank: true,
-            show_error: true,
-            show_input: false,
-            show_dropdown: false,
-            error_style: "stop".into(),
-            ime_mode: "noControl".into(),
-            error_title: None,
-            error: None,
-            prompt_title: None,
-            prompt: None,
-            formula: Some("SUM(FLATTEN(A1:B2))".into()),
-            formula2: Some("SUM(FLATTEN(A1:B2,100))".into()),
+fn sheets_arrays_export_covers_names_tables_conditions_and_validation() {
+    for constrain in [false, true] {
+        use super::model::NamedExpression;
+        let mut book = Spreadsheet::new();
+        book.options.names.push(NamedExpression {
+            name: "FlatItems".into(),
+            expression: if constrain {
+                "ARRAY_CONSTRAIN(Sheet1!$A$1:$B$2,2,2)"
+            } else {
+                "FLATTEN(Sheet1!$A$1:$B$2)"
+            }
+            .into(),
+            sheet: None,
+            openformula: None,
+            position: (0, 0, 0),
+            compiled: None,
         });
-    assert_eq!(book.display(0, 0, 4, LIMIT).unwrap(), "14");
-    assert_eq!(book.display(0, 5, 1, LIMIT).unwrap(), "9");
-    let json = book.to_json();
-    let bytes = book.export_xlsx(LIMIT).unwrap();
-    let archive = crate::commands::structured::read_office_archive(&bytes);
-    for (path, tags) in [
-        ("xl/workbook.xml", vec!["definedName"]),
-        (
-            "xl/worksheets/sheet1.xml",
-            vec!["formula", "formula1", "formula2"],
-        ),
-        ("xl/tables/table1.xml", vec!["calculatedColumnFormula"]),
-    ] {
-        let text = std::str::from_utf8(&archive[path]).unwrap();
-        let parsed = crate::commands::structured::xml::parse(text, None, None).unwrap();
-        for tag in tags {
-            let formulas = super::xml_elements(&parsed.nodes, tag);
-            assert!(!formulas.is_empty(), "{path}: {tag}");
-            for formula in formulas {
-                let text = super::xml_text(formula);
-                assert!(text.contains("_xlfn.TOCOL("), "{path}: {text}");
-                assert!(!text.contains("FLATTEN("), "{path}: {text}");
+        book.edit(
+            &[
+                (0, 0, 0, "2"),
+                (0, 0, 1, "3"),
+                (0, 1, 0, "4"),
+                (0, 1, 1, "5"),
+                (0, 0, 4, "=SUM(FlatItems)"),
+                (0, 4, 0, "Units"),
+                (0, 4, 1, "Total"),
+                (0, 5, 0, "7"),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        book.add_table(0, "Orders", [4, 0, 5, 1], LIMIT).unwrap();
+        book.set_calculated_column(
+            0,
+            1,
+            if constrain {
+                "SUM(ARRAY_CONSTRAIN([@Units],1,1),2)"
+            } else {
+                "SUM(FLATTEN([@Units],2))"
+            },
+            false,
+            LIMIT,
+        )
+        .unwrap();
+        book.set_conditional_formats(
+            vec![super::ConditionalFormat {
+                sheet: 0,
+                ranges: vec![[0, 0, 1, 1]],
+                priority: 1,
+                stop_if_true: false,
+                rule: super::ConditionalRule::Formula(
+                    if constrain {
+                        "SUM(ARRAY_CONSTRAIN(A1:B2,2,2))>10"
+                    } else {
+                        "SUM(FLATTEN(A1:B2))>10"
+                    }
+                    .into(),
+                ),
+                style: Default::default(),
+                format: None,
+            }],
+            LIMIT,
+        )
+        .unwrap();
+        book.sheets[0]
+            .validations
+            .push(super::validation::DataValidation {
+                ranges: vec![[0, 6, 0, 6]],
+                kind: "whole".into(),
+                operator: "between".into(),
+                allow_blank: true,
+                show_error: true,
+                show_input: false,
+                show_dropdown: false,
+                error_style: "stop".into(),
+                ime_mode: "noControl".into(),
+                error_title: None,
+                error: None,
+                prompt_title: None,
+                prompt: None,
+                formula: Some(
+                    if constrain {
+                        "SUM(ARRAY_CONSTRAIN(A1:B2,2,2))"
+                    } else {
+                        "SUM(FLATTEN(A1:B2))"
+                    }
+                    .into(),
+                ),
+                formula2: Some(
+                    if constrain {
+                        "SUM(ARRAY_CONSTRAIN(A1:B2,2,2),100)"
+                    } else {
+                        "SUM(FLATTEN(A1:B2,100))"
+                    }
+                    .into(),
+                ),
+            });
+        assert_eq!(book.display(0, 0, 4, LIMIT).unwrap(), "14");
+        assert_eq!(book.display(0, 5, 1, LIMIT).unwrap(), "9");
+        let json = book.to_json();
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        let archive = crate::commands::structured::read_office_archive(&bytes);
+        for (path, tags) in [
+            ("xl/workbook.xml", vec!["definedName"]),
+            (
+                "xl/worksheets/sheet1.xml",
+                vec!["formula", "formula1", "formula2"],
+            ),
+            ("xl/tables/table1.xml", vec!["calculatedColumnFormula"]),
+        ] {
+            let text = std::str::from_utf8(&archive[path]).unwrap();
+            let parsed = crate::commands::structured::xml::parse(text, None, None).unwrap();
+            for tag in tags {
+                let formulas = super::xml_elements(&parsed.nodes, tag);
+                assert!(!formulas.is_empty(), "{path}: {tag}");
+                for formula in formulas {
+                    let text = super::xml_text(formula);
+                    assert!(
+                        text.contains(if constrain {
+                            "_xlfn.TAKE("
+                        } else {
+                            "_xlfn.TOCOL("
+                        }),
+                        "{path}: {text}"
+                    );
+                    assert!(!text.contains("ARRAY_CONSTRAIN("), "{path}: {text}");
+                    assert!(!text.contains("FLATTEN("), "{path}: {text}");
+                }
             }
         }
+        assert_eq!(book.to_json(), json);
+        let mut reopened = standard_excel(&bytes);
+        assert_eq!(reopened.display(0, 0, 4, LIMIT).unwrap(), "14");
+        assert_eq!(reopened.display(0, 5, 1, LIMIT).unwrap(), "9");
+        reopened
+            .edit(&[(0, 0, 0, "12"), (0, 5, 0, "17")], LIMIT)
+            .unwrap();
+        assert_eq!(reopened.display(0, 0, 4, LIMIT).unwrap(), "24");
+        assert_eq!(reopened.display(0, 5, 1, LIMIT).unwrap(), "19");
     }
-    assert_eq!(book.to_json(), json);
-    let mut reopened = standard_excel(&bytes);
-    assert_eq!(reopened.display(0, 0, 4, LIMIT).unwrap(), "14");
-    assert_eq!(reopened.display(0, 5, 1, LIMIT).unwrap(), "9");
-    reopened
-        .edit(&[(0, 0, 0, "12"), (0, 5, 0, "17")], LIMIT)
-        .unwrap();
-    assert_eq!(reopened.display(0, 0, 4, LIMIT).unwrap(), "24");
-    assert_eq!(reopened.display(0, 5, 1, LIMIT).unwrap(), "19");
 }
 
 #[test]
@@ -710,4 +756,139 @@ fn sheets_constrain_scalar_formats_survive_let_references_and_reopening() {
             assert_eq!(copy.display(0, row, 3, LIMIT).unwrap(), "8.0000");
         }
     }
+}
+
+#[test]
+fn sheets_constrain_export_uses_excel_functions_and_preserves_values_and_types() {
+    for args in [
+        "A1:C3,2,2",
+        "A1:C3,200,100",
+        "A1:C3,1,1",
+        "A1:C3,2.9,1.9",
+        "A1:C3,TRUE,2",
+        "A1:C3,,2",
+        "A1:C3,-0.1,2",
+        "A1:C3,0,-1",
+        "A1:C3,\"$2\",1",
+        "A1:C3,\"150%\",1",
+        "A1:C3,\"\",1",
+        "A1:C3,\"bad\",NA()",
+        "A1:C3,NA(),{1;2}",
+        "A1:C3,{1;2},NA()",
+        "A1:C3,{1},{2}",
+        "A1:C3,{#N/A},1",
+        "A1:C3,1,{#REF!}",
+        "A1:C3,1,\"bad\"",
+        "A1:C3,A1:A2,1",
+        "A1:C3,A1,1",
+        "A99,1,1",
+        ",1,1",
+        "C1,0,0",
+        "NA(),0,0",
+        "{#N/A},0,0",
+        "\"\",1,1",
+        "{1,#N/A;TRUE,\"text\"},2,2",
+        "{TRUE},1,1",
+        "{\"word\"},1,1",
+        "A:C,2,1",
+        "ARRAY_CONSTRAIN(A1:C3,2,2),1,2",
+        "FLATTEN(A1:C3),2,1",
+        "LET(_constrain_data,7,_constrain_data),1,1",
+    ] {
+        let mut book = Spreadsheet::new();
+        let formula = format!("=ARRAY_CONSTRAIN({args})");
+        book.edit(
+            &[
+                (0, 0, 0, "1"),
+                (0, 1, 0, "2"),
+                (0, 2, 0, "3"),
+                (0, 0, 1, "TRUE"),
+                (0, 1, 1, "'"),
+                (0, 2, 1, "text"),
+                (0, 0, 2, "=NA()"),
+                (0, 1, 2, "5"),
+                (0, 2, 2, "6"),
+                (0, 0, 4, &formula),
+                (0, 10, 4, &format!("=TYPE({})", &formula[1..])),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        let json = book.to_json();
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        let archive = crate::commands::structured::read_office_archive(&bytes);
+        let sheet = std::str::from_utf8(&archive["xl/worksheets/sheet1.xml"]).unwrap();
+        assert!(
+            excel_formulas(sheet)
+                .iter()
+                .all(|f| !f.contains("ARRAY_CONSTRAIN(")),
+            "{args}: {sheet}"
+        );
+        assert_eq!(book.to_json(), json);
+        let mut reopened = standard_excel(&bytes);
+        for row in 0..12 {
+            for col in 4..8 {
+                assert_eq!(
+                    typed_value(&book, row, col),
+                    typed_value(&reopened, row, col),
+                    "{args}: {row},{col}"
+                );
+            }
+        }
+        book.edit(&[(0, 1, 0, "9")], LIMIT).unwrap();
+        reopened.edit(&[(0, 1, 0, "9")], LIMIT).unwrap();
+        for row in 0..12 {
+            for col in 4..8 {
+                assert_eq!(
+                    typed_value(&book, row, col),
+                    typed_value(&reopened, row, col),
+                    "edited {args}: {row},{col}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn sheets_constrain_export_respects_scopes_and_rejects_excessive_expansion() {
+    use super::formulas::xlsx_variables;
+    for source in [
+        "\"ARRAY_CONSTRAIN(1,2,3)\"",
+        "ARRAY_CONSTRAIN()",
+        "ARRAY_CONSTRAIN(1,2)",
+        "ARRAY_CONSTRAIN(,2)",
+        "ARRAY_CONSTRAIN(1,2,3,4)",
+        "ARRAY_CONSTRAIN(1,2,3) trailing",
+        "ARRAY_CONSTRAIN(1,2",
+    ] {
+        assert_eq!(xlsx_variables(source, &mut { LIMIT }).unwrap(), source);
+    }
+    for formula in [
+        "=LET(ARRAY_CONSTRAIN,LAMBDA(x,y,z,x+y+z),ARRAY_CONSTRAIN(2,3,4))",
+        "=LET(_constrain_data,8,ARRAY_CONSTRAIN(_constrain_data,1,1))",
+        "=LET(values,{1,2;3,4},ARRAY_CONSTRAIN(@values,1,1))",
+        "=LAMBDA(items,ARRAY_CONSTRAIN(items,1,2))({1,2})",
+        "=ARRAY_CONSTRAIN({1.2345678901234567,\"ARRAY_CONSTRAIN(2,3,4)\"},1,2)",
+        "=FLATTEN(ARRAY_CONSTRAIN({1,2;3,4},1,2),3)",
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        let reopened = standard_excel(&book.export_xlsx(LIMIT).unwrap());
+        for row in 0..4 {
+            for col in 0..3 {
+                assert_eq!(
+                    typed_value(&book, row, col),
+                    typed_value(&reopened, row, col),
+                    "{formula}: {row},{col}"
+                );
+            }
+        }
+    }
+    assert!(xlsx_variables("ARRAY_CONSTRAIN(1,2,3)", &mut 1).is_none());
+    let formula = format!("=SUM({})", vec!["ARRAY_CONSTRAIN(1,1,1)"; 20].join(","));
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+    let before = book.to_json();
+    assert!(book.export_xlsx(LIMIT).is_err());
+    assert_eq!(book.to_json(), before);
 }

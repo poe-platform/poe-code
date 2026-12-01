@@ -73,10 +73,9 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
       };
       let indent = 0;
       if (style.indent && !["center", "justify", "distributed"].includes(style.alignment)) {
-        for (const position of shaper.shape(metrics, normalizeFontText(" ", supported, tick)).positions) {
-          tick();
-          indent += position.xAdvance * style.size / metrics.unitsPerEm * displayScale * 3 * style.indent;
-        }
+        let digits = 0;
+        for (const digit of "0123456789") digits += Math.max(1, measure(digit) / displayScale);
+        indent = Math.min(65535, Math.round(style.indent * Math.floor((digits * 1024 + 5) / 10) / 1024)) * displayScale;
       }
       let lines = 0, widest = 0;
       for (const line of explicitLines) {

@@ -1,7 +1,7 @@
 import { readXlsxIndexedColor } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
 
-/** Compact explicit font properties in bits 0–28 of the retained HTML cell index. */
-export function xlsxHtmlFont(bold: string | undefined, rgb: string | undefined, italic: string | undefined, underline: string | undefined, strike: string | undefined): bigint {
+/** Emphasis/color use bits 0–28; size keeps its float64 representation above bit 63. */
+export function xlsxHtmlFont(bold: string | undefined, rgb: string | undefined, italic: string | undefined, underline: string | undefined, strike: string | undefined, size?: string): bigint {
   let value = bold !== undefined && !["0", "false", "off"].includes(bold) ? 1n : 0n;
   if (italic !== undefined && !["0", "false", "off"].includes(italic)) value |= 2n;
   if (underline !== undefined && underline !== "none") value |= 4n;
@@ -10,6 +10,12 @@ export function xlsxHtmlFont(bold: string | undefined, rgb: string | undefined, 
     if (rgb.length !== 8 || [...rgb].some(c => !"0123456789abcdefABCDEF".includes(c)))
       throw new Error("Invalid XLSX font color");
     value |= (BigInt("0x" + rgb.slice(2)) + 1n) << 4n;
+  }
+  const points = Number(size);
+  if (Number.isFinite(points) && points > 0) {
+    const bytes = new DataView(new ArrayBuffer(8));
+    bytes.setFloat64(0, points);
+    value |= bytes.getBigUint64(0) << 64n;
   }
   return value;
 }
@@ -41,6 +47,12 @@ export function xlsxHtmlCell(font: bigint, columns = 1, rows = 1): string {
   if (font & 4n) decorations.push("underline");
   if (font & 8n) decorations.push("line-through");
   if (decorations.length) styles.push("text-decoration:" + decorations.join(" "));
-  if (font >> 29n) styles.push("background-color:#" + ((font >> 29n) - 1n).toString(16).padStart(6, "0").toUpperCase());
+  const fill = (font >> 29n) & 0x1ffffffn;
+  if (fill) styles.push("background-color:#" + (fill - 1n).toString(16).padStart(6, "0").toUpperCase());
+  if (font >> 64n) {
+    const bytes = new DataView(new ArrayBuffer(8));
+    bytes.setBigUint64(0, font >> 64n);
+    styles.push(`font-size:${bytes.getFloat64(0)}pt`);
+  }
   return `<td${columns > 1 ? ` colspan="${columns}"` : ""}${rows > 1 ? ` rowspan="${rows}"` : ""}${styles.length ? ` style="${styles.join(";")}"` : ""}>`;
 }

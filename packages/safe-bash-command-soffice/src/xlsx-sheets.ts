@@ -47,7 +47,7 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
       const node = font.children.find(child => child.localName === name);
       return node ? attribute(node, "val") ?? (name === "u" ? "single" : "1") : undefined;
     };
-    return xlsxHtmlFont(property("b"), attribute(font.children.find(node => node.localName === "color"), "rgb"), property("i"), property("u"), property("strike"));
+    return xlsxHtmlFont(property("b"), attribute(font.children.find(node => node.localName === "color"), "rgb"), property("i"), property("u"), property("strike"), attribute(font.children.find(node => node.localName === "sz"), "val"));
   }) ?? [];
   const palette = root?.children.find(node => node.localName === "colors")?.children.find(node => node.localName === "indexedColors")
     ?.children.filter(node => node.localName === "rgbColor").slice(0, 64).map(node => attribute(node, "rgb")) ?? [];

@@ -27,7 +27,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
   let hasFormulas = false;
   const htmlLinks = input === "xlsx" && format === "html" ? [] as Map<string, string>[] : undefined;
   const htmlRowHeights = htmlLinks ? [] as Map<number, number>[] : undefined;
-  const htmlFonts = htmlLinks ? [] as IntegerTable[] : undefined;
+  const htmlFonts = htmlLinks ? [] as { properties: IntegerTable; sizes: IntegerTable }[] : undefined;
   const htmlMerges = htmlLinks ? [] as Range[][] : undefined;
   const htmlHiddenRows = htmlLinks ? [] as IntegerTable[] : undefined;
   const sheetNames = input === "xlsx" && (format === "html" || format === "pdf") ? [] as string[] : undefined;
@@ -109,7 +109,9 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
             const numeric = input === "csv" && format === "xlsx" && await table.isNumeric?.(row, cell);
             const href = covered ? undefined : htmlLinks?.[index]?.get(formatA1(row, cell));
             if (format === "html") {
-              yield xlsxHtmlCell(covered ? 0n : await htmlFonts?.[index]?.get((BigInt(row) << 32n) + BigInt(cell)) ?? 0n, span ? span.endColumn - cell + 1 : 1, span?.rowspan);
+              const key = (BigInt(row) << 32n) + BigInt(cell), font = htmlFonts?.[index];
+              const properties = covered ? 0n : (await font?.properties.get(key) ?? 0n) | ((await font?.sizes.get(key) ?? 0n) << 64n);
+              yield xlsxHtmlCell(properties, span ? span.endColumn - cell + 1 : 1, span?.rowspan);
               if (href !== undefined) yield `<a href="${escapeHtmlText(href)}">`;
             }
             else if (format === "docx") yield "<w:tc><w:p><w:r><w:t>";

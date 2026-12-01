@@ -72,3 +72,36 @@ it.each([
   });
   expect(readIccText(bytes, "desc")).toBe(expected);
 });
+
+it.each(["before", "after"])("prefers Apple localized text with dscm %s desc", order => {
+  const legacy = profile("desc", "Display").subarray(144);
+  const localized = profile("mluc", "Color LCD").subarray(144);
+  const bytes = new Uint8Array(156 + legacy.length + localized.length);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, bytes.length);
+  bytes.set(new TextEncoder().encode("acsp"), 36);
+  view.setUint32(128, 2);
+  const tags = order === "before" ? [["dscm", localized], ["desc", legacy]] as const
+    : [["desc", legacy], ["dscm", localized]] as const;
+  let offset = 156;
+  tags.forEach(([tag, payload], index) => {
+    bytes.set(new TextEncoder().encode(tag), 132 + index * 12);
+    view.setUint32(136 + index * 12, offset);
+    view.setUint32(140 + index * 12, payload.length);
+    bytes.set(payload, offset);
+    offset += payload.length;
+  });
+  expect(readIccText(bytes, "desc")).toBe("Color LCD");
+  const entry = order === "before" ? 132 : 144;
+  const localizedOffset = view.getUint32(entry + 4);
+  for (const [position, value] of [[entry + 4, 0xffffffff], [entry + 8, 0xffffffff],
+    [localizedOffset + 8, 0xffffffff], [localizedOffset + 12, 0],
+    [localizedOffset + 20, 0xffffffff], [localizedOffset + 24, 0xffffffff]]) {
+    const malformed = bytes.slice();
+    new DataView(malformed.buffer).setUint32(position!, value!);
+    expect(readIccText(malformed, "desc")).toBe("Display");
+  }
+  for (let length = 0; length < bytes.length; length++) {
+    expect(readIccText(bytes.subarray(0, length), "desc")).toBeUndefined();
+  }
+});

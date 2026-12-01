@@ -10,6 +10,9 @@ for (const encoded of [false, true]) {
   it.each([
     ["Adobe", "Japan1", undefined, ["H", "e", "", " ", "0︀", "逢󠄀"]],
     ["Adobe", "Japan1", `beginbfchar <${encoded ? "1029" : "0029"}> <00660069> endbfchar`, ["fi", "", "", "", "", ""]],
+    ["Adobe", "Identity", "/Identity-H", encoded ? ["ဩ", "၆", "￿", "ခ", "ღ", "ᑭ"] : [")", "F", "￿", "\u0001", "æ", "ѭ"]],
+    ["Adobe", "Identity", "/Identity-V", encoded ? ["ဩ", "၆", "￿", "ခ", "ღ", "ᑭ"] : [")", "F", "￿", "\u0001", "æ", "ѭ"]],
+    ["Adobe", "Identity", "/Unknown", ["", "", "", "", "", ""]],
     ["Adobe", "Identity", undefined, ["", "", "", "", "", ""]],
     ["Unknown", "Japan1", undefined, ["", "", "", "", "", ""]],
   ] as const)(`uses only evidenced CID Unicode with embedded encoding ${encoded}: %s/%s/%s`, async (registry, ordering, toUnicode, expected) => {
@@ -21,7 +24,7 @@ for (const encoded of [false, true]) {
       ))) : cosName("Identity-H"),
       DescendantFonts: cosArray([cosDict({ Subtype: cosName("CIDFontType0"), DW: cosNumber(600),
         CIDSystemInfo: original.cos.allocateObject(cosDict({ Registry: cosString(registry), Ordering: cosString(ordering), Supplement: cosNumber(4) })) })]),
-      ...(toUnicode ? { ToUnicode: original.cos.allocateObject(cosStream(new TextEncoder().encode(
+      ...(toUnicode ? { ToUnicode: toUnicode.startsWith("/") ? cosName(toUnicode.slice(1)) : original.cos.allocateObject(cosStream(new TextEncoder().encode(
         `begincodespacerange <0000> <ffff> endcodespacerange ${toUnicode}`
       ))) } : {}),
     });

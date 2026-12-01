@@ -69,6 +69,7 @@ export interface ResolvedPageFont {
   readonly cmap?: ParsedToUnicodeCMap | undefined;
   readonly cidUnicode?: readonly string[] | undefined;
   readonly isUtf16Encoding?: boolean;
+  readonly hasIdentityToUnicode?: boolean;
   readonly storedCMap?: StoredCMap | undefined;
   readonly storedEncodingCMap?: StoredCMap | undefined;
   readonly encodingCMap?: CMap | undefined;
@@ -128,6 +129,8 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
         let cmap: ParsedToUnicodeCMap | undefined;
         let storedCMap: StoredCMap | undefined;
         const toUniNode = (yield* resolve((yield* field(fObj, "ToUnicode"))));
+        const hasIdentityToUnicode = subtype === "Type0" && toUniNode?.kind === "name" &&
+            (toUniNode.decoded === "Identity-H" || toUniNode.decoded === "Identity-V");
         if (toUniNode?.kind === "stream") {
             try {
                 const value=yield {kind:"decode",stream:toUniNode,purpose:"unicode-cmap"};
@@ -523,6 +526,7 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
             cmap,
             cidUnicode,
             isUtf16Encoding,
+            hasIdentityToUnicode,
             encodingCMap,
             storedCMap,
             storedEncodingCMap,

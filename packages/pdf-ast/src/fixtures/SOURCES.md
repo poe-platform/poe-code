@@ -564,3 +564,9 @@ https://raw.githubusercontent.com/chromium/pdfium/a84323421e94f484faca52dd9d0279
 SHA-256: `c3c1ce9243f3ebb8914fc7b5e8b78a4f4011f2d0d65382e3ba4cc312bea5f3e2`.
 It covers UniGB-UTF16-V text without ToUnicode, CID widths and vertical metrics.
 Tests derive horizontal, ToUnicode and embedded Encoding controls in memory.
+
+- `pdfbox-solidconvertor.pdf`: Apache PDFBox `sample_fonts_solidconvertor.pdf`,
+  revision `289a0b2c5bb15f5657ec8caa12da34532bf72cb9`, Apache-2.0.
+  https://raw.githubusercontent.com/apache/pdfbox/289a0b2c5bb15f5657ec8caa12da34532bf72cb9/pdfbox/src/test/resources/input/sample_fonts_solidconvertor.pdf
+  SHA256: `7400ec41f4274975fc4ae2d3eea076a2910491a74c97a7c2dfa653a84eac9c0a`.
+  Czech nonembedded standard font fallback and embedded font rendering control.

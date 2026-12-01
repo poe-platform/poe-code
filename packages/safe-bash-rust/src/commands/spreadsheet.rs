@@ -51,6 +51,9 @@ pub use formulas::{TableReferenceMap, map_table_references, table_to_range_refer
 mod function_names;
 #[path = "spreadsheet/xlsx.rs"]
 mod model;
+#[path = "spreadsheet/rich_text_edit.rs"]
+mod rich_text_edit;
+pub use rich_text_edit::edit_text_runs;
 pub use model::legacy_buttons::{legacy_button_anchors, set_legacy_button_anchors};
 #[cfg(test)]
 #[path = "spreadsheet/office_name_order.rs"]

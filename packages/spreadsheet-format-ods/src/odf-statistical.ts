@@ -17,6 +17,12 @@ export function odfRangeAddresses(address: string, charge: (n?: number) => void)
 
 /** Use bounded formula evaluation, with one population across every group range. */
 export function odfStatisticalExpression(value: string, ranges: readonly string[], cell: string): string | undefined {
+  if (value === "duplicate") {
+    // Calc counts text separately (case-insensitively, without wildcards), and
+    // omits empty cells from the population. A blank target compares as zero.
+    const count = ranges.map(range => `SUMPRODUCT(IFERROR((${range}=${cell})*IF(ISTEXT(${cell});ISTEXT(${range});ISNUMBER(${range}));0))`).join("+");
+    return `AND(IF(ISTEXT(${cell});${cell}<>"";TRUE());(${count})>1)`;
+  }
   const average = ["above-average", "below-average", "above-equal-average", "below-equal-average"].find(name =>
     value === name || value === name + "()" || (name.startsWith("above-") && value === name + "("));
   if (average) return `AND(ISNUMBER(${cell});${cell}${average.startsWith("above") ? ">" : "<"}${average.includes("equal") ? "=" : ""}AVERAGE(${ranges.join(";")}))`;

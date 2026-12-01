@@ -56,3 +56,25 @@ it("resolves display names without overriding raw names or hiding inheritance cy
   const cycle = '<style:style style:name="encoded" style:display-name="plain" style:parent-style-name="plain" style:family="table-cell"/>';
   expect(() => readOdfStyles([root(cycle)], () => {}).resolve("plain")).toThrow("cyclic");
 });
+
+it.each([
+  [[10, "10", null, null], [false, false, false, false]],
+  [[10, 10, "10", null], [true, true, false, false]],
+  [[10, "10", "10", null], [false, true, true, false]],
+  [["Alpha", "ALPHA", "*", "?", "", ""], [true, true, false, false, false, false]],
+  [[0, null, null], [false, false, false]],
+  [[0, 0, null, "", "0"], [true, true, true, false, false]]
+])("evaluates duplicate populations with Calc text and blank semantics: %j", async (values, expected) => {
+  const cells = values.map((value, row) => ({ row, column: 0,
+    value: value === null ? { kind: "blank" as const } : typeof value === "string" ? { kind: "string" as const, value } : { kind: "number" as const, value } }));
+  const formulas = cells.map(cell => {
+    const source = odfStatisticalExpression("duplicate", ["[.$A$1:.$A$2]", `[.$A$3:.$A$${values.length}]`], `[.A${cell.row + 1}]`);
+    expect(source).toBeDefined();
+    const parsed = parseExpression("=" + source, { grammar: odfGrammar, position: { sheet: "S", row: cell.row, column: 1 } });
+    if (!parsed.ok) throw new Error("invalid duplicate formula");
+    return { row: cell.row, column: 1, value: { kind: "blank" as const }, formulaDirty: true,
+      formula: serializeExpression(parsed.document, gnumericGrammar) };
+  });
+  const book = await recalculateWorkbook({ sheets: [{ id: "S", name: "S", cells: [...cells, ...formulas] }] }, context);
+  expect(book.sheets[0]!.cells.filter(cell => cell.column === 1).map(cell => cell.value)).toEqual(expected.map(value => ({ kind: "boolean", value })));
+});

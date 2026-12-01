@@ -1,4 +1,4 @@
-import { xlsxHtmlMerge } from "./xlsx-html-merges.js";
+import { xlsxHtmlMerge, xlsxHtmlMergeRows } from "./xlsx-html-merges.js";
 import { xlsxHtmlFont, xlsxHtmlCell, xlsxHtmlFill } from "./xlsx-html-font.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { resolvePath } from "@poe-code/safe-fs/core";
@@ -28,7 +28,7 @@ export function* xlsxHtmlIndex(names: readonly string[]): Generator<string> {
   yield "</ul>\n";
 }
 
-export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: ReadonlyMap<string, Uint8Array>): Generator<string> {
+export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: ReadonlyMap<string, Uint8Array>, signal: AbortSignal): Generator<string> {
   const links = new Map<string, string>();
   const decoder = new TextDecoder();
   const slash = sheetPath.lastIndexOf("/");
@@ -115,25 +115,30 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
     if (target === undefined || !attributes.ref || (!target && !attributes.location)) continue;
     links.set(attributes.ref, target + (attributes.location ? `#${attributes.location}` : ""));
   }
-  const merges = (sheet.children.find(node => node.localName === "mergeCells")?.children ?? [])
-    .filter(node => node.localName === "mergeCell").map(node => xlsxHtmlMerge(attribute(node, "ref") ?? ""));
-  for (const merge of merges) rowCount = Math.max(rowCount, merge.endRow + 1);
-  for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
-    const row = rows[rowIndex] ?? [];
-    const active = merges.filter(merge => merge.row <= rowIndex && merge.endRow >= rowIndex);
-    let columns = row.length;
-    for (const merge of active) columns = Math.max(columns, merge.column + 1);
+  const ranges = (sheet.children.find(node => node.localName === "mergeCells")?.children ?? [])
+    .filter(node => node.localName === "mergeCell").map(node => {
+      signal.throwIfAborted(); return xlsxHtmlMerge(attribute(node, "ref") ?? "");
+    });
+  const merges = xlsxHtmlMergeRows(ranges, [...hiddenRows].sort((a, b) => a - b), signal);
+  for (let rowIndex = 0; rowIndex < Math.max(rowCount, merges.rows); rowIndex++) {
+    signal.throwIfAborted();
     if (hiddenRows.has(rowIndex)) continue;
+    const row = rows[rowIndex] ?? [], spans = merges.at(rowIndex);
+    const columns = Math.max(row.length, (spans.at(-1)?.endColumn ?? -1) + 1);
+    let spanIndex = 0;
     const height = rowHeights.get(rowIndex) ?? defaultHeight;
     yield Number.isFinite(height) && height >= 0 ? `  <tr style="height:${height}pt">` : "  <tr>";
     for (let column = 0; column < columns; column++) {
-      const merge = active.find(merge => column >= merge.column && column <= merge.endColumn);
-      if (merge && (rowIndex !== merge.row || column !== merge.column)) continue;
-      let spanRows = merge ? merge.endRow - merge.row + 1 : 1;
-      if (merge) for (const hidden of hiddenRows) if (hidden >= merge.row && hidden <= merge.endRow) spanRows--;
-      const value = row[column] ?? "";
-      const href = links.get(formatA1(rowIndex, column)), text = escapeHtmlText(value);
-      yield `${xlsxHtmlCell(fontByCell.get(formatA1(rowIndex, column)) ?? 0n, merge ? merge.endColumn - merge.column + 1 : 1, spanRows)}${href === undefined ? text : `<a href="${escapeHtmlText(href)}">${text}</a>`}</td>`;
+      signal.throwIfAborted();
+      while (spans[spanIndex] && spans[spanIndex]!.endColumn < column) spanIndex++;
+      const span = spans[spanIndex]?.startColumn === column ? spans[spanIndex] : undefined;
+      const address = formatA1(rowIndex, column);
+      const covered = span && span.startRow !== rowIndex;
+      if (!span || span.row === rowIndex) {
+        const href = covered ? undefined : links.get(address), text = covered ? "" : escapeHtmlText(row[column] ?? "");
+        yield `${xlsxHtmlCell(covered ? 0n : fontByCell.get(address) ?? 0n, span ? span.endColumn - column + 1 : 1, span?.rowspan)}${href === undefined ? text : `<a href="${escapeHtmlText(href)}">${text}</a>`}</td>`;
+      }
+      if (span) column = span.endColumn;
     }
     yield "</tr>\n";
   }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { test } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -16,10 +17,14 @@ function figurePdf(): Uint8Array {
   ] as const) page.drawText(text, { x: 302, y, size });
   return document.save();
 }
-const input = figurePdf();
+const inputs = [
+  ["synthetic", figurePdf()],
+  ["original", new Uint8Array(readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-tagged-toc.pdf", import.meta.url)))],
+  ["small figure", new Uint8Array(readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-tagged-toc-small-a.pdf", import.meta.url)))],
+] as const;
 
-for (const mode of ["logical", "layout", "bbox", "xml", "html"]) {
-  test(`preserves reference lines beside large figure text in ${mode} on every API`, async () => {
+for (const [fixture, input] of inputs) for (const mode of ["logical", "layout", "bbox", "xml", "html"]) {
+  test(`preserves reference lines beside large figure text in ${mode} on every API (${fixture})`, async () => {
     const html = mode === "xml" || mode === "html";
     const flags = mode === "logical" ? [] : mode === "html" ? ["-c", "-s", "-noframes", "-i"] : [`-${mode}`, ...(html ? ["-hidden", "-i"] : [])];
     const outputPath = html ? mode === "xml" ? "/output.xml" : "/output.html" : "/output.txt";
@@ -56,6 +61,15 @@ for (const mode of ["logical", "layout", "bbox", "xml", "html"]) {
         const text = output.replaceAll(/<[^>]*>/g, "").replaceAll("&#160;", " ");
         for (const line of ["References", "[1] Taco Hoekwater. LuaTEX. TUGboat,", "28(3):312–313, 2007.", "[2] Don Knuth. Comments on quality in"]) assert.ok(text.replaceAll(/\s+/g, "").includes(line.replaceAll(/\s+/g, "")), line);
         assert.ok(text.split(/\s+/).includes("A"));
+        if (mode === "layout") {
+          const references = ["References", "[1] Taco Hoekwater. LuaTEX. TUGboat,", "28(3):312–313, 2007.", "[2] Don Knuth. Comments on quality in"];
+          const rows = output.split("\n").map(row => row.trim().split(/\s+/).join(" "));
+          const positions = references.map(line => rows.findIndex(row => row.endsWith(line)));
+          assert.ok(positions.every(position => position >= 0), output);
+          assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
+          assert.equal(new Set(positions).size, references.length);
+          for (const position of positions) assert.equal(references.filter(line => rows[position]!.includes(line)).length, 1);
+        }
       }
     }
   });

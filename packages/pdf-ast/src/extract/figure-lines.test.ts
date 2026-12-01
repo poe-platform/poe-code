@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfRawTextIndex } from "./raw-text-index.js";
-import { extractPageFromDisplayList } from "./text.js";
+import { extractPageFromDisplayList, formatExtractedPageText } from "./text.js";
 
 for (const size of [99.08, 9.908]) for (const mode of ["logical", "layout", "bbox"] as const) {
   it(`keeps reference lines beside a ${size}pt figure in buffered and retained ${mode}`, async () => {
@@ -15,7 +15,8 @@ for (const size of [99.08, 9.908]) for (const mode of ["logical", "layout", "bbo
     page.drawText("Body", { x: 302, y: 480, size: 12 });
     page.drawText("1", { x: 330, y: 485.52, size: 7.92 });
     const display = page.getDisplayList();
-    const buffered = extractPageFromDisplayList(display, { mode }).blocks.flatMap(b => b.lines.map(l => l.text));
+    const extracted = extractPageFromDisplayList(display, { mode });
+    const buffered = extracted.blocks.flatMap(b => b.lines.map(l => l.text));
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
     const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: "/scratch" }, { mode });
     try {
@@ -26,6 +27,19 @@ for (const size of [99.08, 9.908]) for (const mode of ["logical", "layout", "bbo
           let text = ""; for await (const part of word.text()) text += part; words.push(text);
         }
         retained.push(words.join(" "));
+      }
+      if (mode === "layout") {
+        let retainedLayout = "";
+        for await (const chunk of index.layoutText()) retainedLayout += chunk;
+        for (const text of [formatExtractedPageText(extracted, { mode }), retainedLayout]) {
+          const rows = text.split("\n").map(line => line.trim());
+          const referenceRows = references.map(reference => rows.findIndex(row => row.endsWith(reference)));
+          expect(referenceRows.every(row => row >= 0)).toBe(true);
+          expect(referenceRows).toEqual([...referenceRows].sort((a, b) => a - b));
+          expect(new Set(referenceRows).size).toBe(references.length);
+          for (const row of referenceRows) expect(references.filter(reference => rows[row]!.includes(reference))).toHaveLength(1);
+          expect(rows).toContain("Body1");
+        }
       }
       for (const lines of [buffered, retained]) {
         for (const reference of references) expect(lines.some(line => line.includes(reference))).toBe(true);

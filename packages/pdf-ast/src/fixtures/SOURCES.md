@@ -610,3 +610,8 @@ https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c46987
 SHA-256: `759755768fbebf2b4ea36dcaa45520fbf66249d6a5844a5ebeecb62d5dfbb37c`.
 It covers tagged LaTeX table-of-contents entries below a larger heading,
 whose section numbers, titles and dot leaders must retain their logical grouping.
+
+`pdfjs-tagged-toc-small-a.pdf` is the control for that fixture: only the
+figure Form XObject 278 font-size operand changes from 160 to 16 (via qpdf).
+It verifies that layout preserves the same bibliography rows beside either size
+of figure text. SHA-256: `16ebd3ec6d9e410e40c7305737a98b7db50d0644765dd991ae29a98b224978f7`.

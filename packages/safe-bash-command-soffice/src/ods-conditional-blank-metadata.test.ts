@@ -44,15 +44,15 @@ for (const [formula, count] of [["TRUE()", 9], ["FALSE()", 0], ["[.A1]=1", 1], [
 
 // LibreOffice core sc/qa/unit/data/ods/tdf134161.ods
 // at 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0).
-it("exports the original workbook without treating retained conditions as static paint", async () => {
+it("refuses the original workbook with unsupported controls without replacing its destination", async () => {
   const { readFile } = await import("node:fs/promises");
   const input = await readFile(new URL("./fixtures/tdf134161.ods", import.meta.url));
   const original = new Uint8Array(input);
-  const files = new Map<string, Uint8Array>([["/input.ods", input]]);
+  const destination = new Uint8Array([1, 2, 3]);
+  const files = new Map<string, Uint8Array>([["/input.ods", input], ["/input.pdf", destination]]);
   const result = await runSofficeCli(["--convert-to", "pdf", "/input.ods"], files);
-  assert.equal(result.exitCode, 0, result.stderr);
-  const pdf = PdfDocument.load(files.get("/input.pdf")!);
-  assert.equal(pdf.pageCount, 7);
-  assert.ok(pdf.extractText().includes("VRSN"));
+  assert.notEqual(result.exitCode, 0);
+  assert.ok(result.stderr.includes("Unsupported ODS worksheet control in 'VRSN'"), result.stderr);
+  assert.equal(files.get("/input.pdf"), destination);
   assert.deepEqual(new Uint8Array(files.get("/input.ods")!), original);
 });

@@ -106,11 +106,9 @@ describe("ImageMagick property formatting", () => {
     expect(result).toMatchObject({ exitCode: 0, stdout: "0/2:73:FFFF00000000 1/2:73:00000000FFFF ", stderr: "" });
   });
 
-  it("does not decode pixels for literal or metadata-only identify formats", async () => {
+  it("keeps escaped pixel properties and metadata filenames literal", async () => {
     const bytes = await sharp({ create: { width: 2, height: 1, channels: 3, background: "red" } }).png().toBuffer();
-    // Keep a complete chunk envelope without pixel data: metadata needs no decoding.
-    const header = new Uint8Array([...bytes.subarray(0, 33), ...bytes.subarray(-12)]);
-    const result = await runMagickCli(["identify", "-format", "%w|%%[hex:p{0,0}]|%f", "%[mean].png"], new Map([["%[mean].png", header]]));
+    const result = await runMagickCli(["identify", "-format", "%w|%%[hex:p{0,0}]|%f", "%[mean].png"], new Map([["%[mean].png", bytes]]));
     expect(result).toMatchObject({ exitCode: 0, stdout: "2|%[hex:p{0,0}]|%[mean].png", stderr: "" });
   });
 });

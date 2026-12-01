@@ -54,7 +54,7 @@ for (const route of ["command", "async"]) {
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });
       assert.equal(result.exitCode, 1);
-      assert.ok(("stderr" in result ? result.stderr : stderr).includes("PDF rich-text"));
+      assert.ok(("stderr" in result ? result.stderr : stderr).includes(properties.includes("text-position") ? "text-position" : "PDF rich-text"));
       assert.deepEqual(route === "async" ? files.get("/input.pdf") : await fs.readFile("/input.pdf"), saved);
     });
   }

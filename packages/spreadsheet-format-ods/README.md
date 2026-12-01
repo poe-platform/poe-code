@@ -33,7 +33,10 @@ sheet is selected, preserving Calc’s all-false fallback and all workbook data.
 XLSX-to-ODS exports preserve multi-section number formats, including red
 negatives, accounting formats and separate zero/text sections.
 ODS exports retain scientific notation and mixed, improper and fixed-denominator
-fraction formats as numeric cells.
+fraction formats as numeric cells. Numeric text-position offsets and explicit script
+scales that the automatic-script model cannot represent produce an
+`odf-text-position-loss` diagnostic; the original ODF styles remain retained.
+Neutral `0% 100%` text remains supported.
 
 ```ts
 import { createEngine } from "poe-code/ssconvert/core";

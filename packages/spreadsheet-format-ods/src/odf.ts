@@ -40,6 +40,7 @@ import { writeOdfRegion } from "./odf-write-regions.js";
 import type { FormulaNode } from "@poe-code/spreadsheet-engine/formulas/ast";
 import { serialDate } from "@poe-code/spreadsheet-engine/formulas/functions/dates";
 import { readOdfFontFaces, createOdfTextReader, writeOdfRichText } from "./odf-rich-text.js";
+import { readOdfScriptPosition } from "./odf-text-position.js";
 import { readGnumericRichText } from "@poe-code/spreadsheet-engine/codecs/gnumeric-rich-text";
 
 const urn = "urn:oasis:names:tc:opendocument:xmlns:";
@@ -504,8 +505,9 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
     const calculation = children(spreadsheet, "calculation-settings")[0];
     const dateSystem = attr(children(calculation, "null-date")[0], "date-value")?.startsWith("1904") ? "1904" : "1900";
     const unsupportedRecords: UnsupportedRecord[] = [];
-    const styles = readOdfStyles(styleRoots, pkg.charge);
-    const readText = createOdfTextReader(styleRoots, pkg.charge);
+    const textPositionLosses = new Set<string>();
+    const styles = readOdfStyles(styleRoots, pkg.charge, textPositionLosses);
+    const readText = createOdfTextReader(styleRoots, pkg.charge, textPositionLosses);
     for (const r of styleRoots) for (const node of r.children) if (["styles", "automatic-styles", "master-styles", "font-face-decls", "font-decls"].includes(node.localName))
       unsupportedRecords.push(record(node, { packagePart: r === preparseRoot ? "content.xml" : "styles.xml" }));
     if (manifest) unsupportedRecords.push(record(manifest));
@@ -847,6 +849,8 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
       automaticLabelLookup: lookup !== "false", calculationMode: "automatic", unsupportedRecords,
       iteration: { enabled: attr(iteration, "status") === "enable", maximum: iterationMaximum,
         tolerance: Number(attr(iteration, "maximum-difference") ?? "0.001") } };
+    for (const position of textPositionLosses) await warning(
+      `Unsupported OpenDocument text-position "${position}": exact baseline offset and glyph scaling cannot be represented`, context, "odf-text-position-loss");
     if (stored) return stored.workbook(book);
     for (const sheet of book.sheets) cellIndexes.set(sheet.id, new Map(sheet.cells.map((cell, index) => {
       pkg.charge(); return [`${cell.row}:${cell.column}`, index];
@@ -908,8 +912,8 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
   return result;
 }
 
-interface OdfStyle { readonly maps?: readonly XmlElement[]; readonly breakBefore?: string; readonly format?: string; readonly style: Readonly<Record<string, ImportedValue>>; readonly display?: string; }
-export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number) => void) {
+interface OdfStyle { readonly textPosition?: string; readonly maps?: readonly XmlElement[]; readonly breakBefore?: string; readonly format?: string; readonly style: Readonly<Record<string, ImportedValue>>; readonly display?: string; }
+export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number) => void, textPositionLosses?: Set<string>) {
   const fonts = readOdfFontFaces(roots, charge);
   const aliases = new Map<string, string>();
   const nodes = new Map<string, XmlElement>(), formatNodes = new Map<string, XmlElement>(), formats = new Map<string, string>(); let defaultNode: XmlElement | undefined;
@@ -968,22 +972,27 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     return { odfDecimalPlaces: digits };
   }
   const defaultFormat = resolveFormat(attr(defaultNode, "data-style-name", style) ?? "");
-  const defaultCell: OdfStyle | undefined = defaultNode ? { style: { odf: data(defaultNode), gnumeric: odfCellStyle(defaultNode, undefined, charge, fonts), ...generalPrecision(defaultNode) }, ...(defaultFormat !== undefined ? { format: defaultFormat } : {}) } : undefined;
+  function textPosition(node: XmlElement | undefined): string | undefined {
+    return node?.children.map(p => attr(p, "text-position", style)).find(value => value !== undefined);
+  }
+  const defaultPosition = textPosition(defaultNode);
+  const defaultCell: OdfStyle | undefined = defaultNode ? { ...(defaultPosition === undefined ? {} : { textPosition: defaultPosition }), style: { odf: data(defaultNode), gnumeric: odfCellStyle(defaultNode, undefined, charge, fonts), ...generalPrecision(defaultNode) }, ...(defaultFormat !== undefined ? { format: defaultFormat } : {}) } : undefined;
   const cache = new Map<string, OdfStyle>();
-  function resolve(name: string | undefined, family = "table-cell", ancestors = new Set<string>()): OdfStyle | undefined {
+  function resolveStyle(name: string | undefined, family: string, ancestors = new Set<string>()): OdfStyle | undefined {
     if (!name) return undefined;
     const requested = family + ":" + name;
     const key = nodes.has(requested) ? requested : aliases.get(requested) ?? requested, cached = cache.get(key); if (cached) return cached;
     const node = nodes.get(key); if (!node) return undefined; charge();
     if (ancestors.has(key)) invalid("cyclic style inheritance");
     const next = new Set(ancestors); next.add(key);
-    const parent = resolve(attr(node, "parent-style-name", style), family, next) ?? (family === "table-cell" ? defaultCell : undefined);
+    const parent = resolveStyle(attr(node, "parent-style-name", style), family, next) ?? (family === "table-cell" ? defaultCell : undefined);
     const format = resolveFormat(attr(node, "data-style-name", style) ?? "") ?? parent?.format;
     const display = node.children.map(n => attr(n, "display", table)).find(v => v !== undefined) ?? parent?.display;
     const rowProperties = node.children.find(n => style.includes(n.namespace) && ["properties", "table-row-properties"].includes(n.localName));
     const breakBefore = family === "table-row" ? attr(rowProperties, "break-before", [urn + "xsl-fo-compatible:1.0", "http://www.w3.org/1999/XSL/Format"]) ?? parent?.breakBefore : undefined;
     const maps = children(node, "map", style);
-    const result = { maps: maps.length ? maps : parent?.maps ?? [], ...(breakBefore ? { breakBefore } : {}), ...(format ? { format } : {}), style: { ...parent?.style, odf: data(node), gnumeric: odfCellStyle(node, parent?.style.gnumeric, charge, fonts), ...generalPrecision(node) }, ...(display ? { display } : {}) };
+    const position = textPosition(node) ?? parent?.textPosition;
+    const result = { ...(position === undefined ? {} : { textPosition: position }), maps: maps.length ? maps : parent?.maps ?? [], ...(breakBefore ? { breakBefore } : {}), ...(format ? { format } : {}), style: { ...parent?.style, odf: data(node), gnumeric: odfCellStyle(node, parent?.style.gnumeric, charge, fonts), ...generalPrecision(node) }, ...(display ? { display } : {}) };
     cache.set(key, result); return result;
   }
   function axisSize(name: string | undefined, axis: "row" | "column"): number | undefined {
@@ -1002,7 +1011,11 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     }
     return undefined;
   }
-  return { resolve, axisSize, resolveFormat, defaultCell };
+  return { resolve(name: string | undefined, family = "table-cell") {
+    const result = resolveStyle(name, family);
+    readOdfScriptPosition(result?.textPosition ?? (family === "table-cell" ? defaultPosition : undefined), charge, textPositionLosses);
+    return result;
+  }, axisSize, resolveFormat, defaultCell };
 }
 function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
   const color = attr(children(node, "text-properties", style)[0], "color",

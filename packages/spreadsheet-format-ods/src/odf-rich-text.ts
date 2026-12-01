@@ -40,7 +40,7 @@ export function readOdfFontFaces(roots: readonly XmlElement[], charge: (amount?:
   return fonts;
 }
 
-export function createOdfTextReader(roots: readonly XmlElement[], charge: (amount?: number) => void) {
+export function createOdfTextReader(roots: readonly XmlElement[], charge: (amount?: number) => void, textPositionLosses?: Set<string>) {
   const styles = new Map<string, XmlElement>(), fonts = readOdfFontFaces(roots, charge);
   for (const root of roots) for (const container of root.children) for (const node of container.children) {
     charge();
@@ -74,7 +74,9 @@ export function createOdfTextReader(roots: readonly XmlElement[], charge: (amoun
         }
         const italic = attribute(p, "font-style", "fo"); if (italic !== undefined) result.italic = ["italic", "oblique"].includes(italic) ? 1 : 0;
         const strike = attribute(p, "text-line-through-style", "style"); if (strike !== undefined) result.strikethrough = strike === "none" ? 0 : 1;
-        const position = readOdfScriptPosition(attribute(p, "text-position", "style"), charge);
+        const sourcePosition = attribute(p, "text-position", "style");
+        if (sourcePosition !== undefined) result["odf-text-position"] = sourcePosition;
+        const position = readOdfScriptPosition(sourcePosition, charge);
         if (position !== undefined) {
           result.subscript = position === -1 ? 1 : 0;
           result.superscript = position === 1 ? 1 : 0;
@@ -96,7 +98,9 @@ export function createOdfTextReader(roots: readonly XmlElement[], charge: (amoun
   return (cell: XmlElement): { value: string; richText?: readonly RichTextRun[] } => {
     let value = "", offset = 0;
     const runs: RichTextRun[] = [];
-    function append(text: string, attributes: Readonly<Record<string, ImportedValue>>) {
+    function append(text: string, inherited: Readonly<Record<string, ImportedValue>>) {
+      const { "odf-text-position": position, ...attributes } = inherited;
+      if (text && typeof position === "string") readOdfScriptPosition(position, charge, textPositionLosses);
       charge(text.length); const start = offset; offset += new TextEncoder().encode(text).length; value += text;
       const keys = Object.keys(attributes); charge(keys.length);
       if (offset === start || !keys.length) return;

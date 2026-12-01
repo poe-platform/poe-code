@@ -8893,7 +8893,7 @@ function validateTgaFilenameFormat(token: string, metadata: ImageMetadata | unde
 }
 
 function* parseInputOperandSteps(token: string, files: Map<string, Uint8Array>, state: MagickState, stdinBytes?: Uint8Array, analysis?: { warnings: string }, registers?: ReadonlyMap<string, RgbaImage[]>): Generator<void, RgbaImage | undefined, void> {
-    const list = (yield* parseInputOperandsSteps(token, files, state, stdinBytes, undefined, undefined, registers, analysis));
+    const list = (yield* parseInputOperandsSteps(token, files, state, stdinBytes, undefined, registers, analysis));
     return list?.[0];
 }
 
@@ -8910,42 +8910,14 @@ function* applyInlineReadModifierSteps(img: RgbaImage, inlineGeom: string, filen
     return (yield* applyMagickResizeSteps(img, inlineGeom, kernel, false, false, false, settings, undefined, preserveSamples));
 }
 
-function inferMaxDecodeDimensionFromUpcomingTokens(
-    tokens: readonly string[],
-    startIdx: number,
-    kernel: ResizeKernel | undefined,
-    inlineGeom?: string
-): number | undefined {
-    // Point sampling requires the original pixels, not reduced JPEG IDCT averages.
-    if (kernel === "nearest") return undefined;
-    if (inlineGeom) {
-        const g = parseMagickGeometry(inlineGeom);
-        if (!g.hasOffset && !g.isPercent && g.areaLimit === undefined && (g.width !== undefined || g.height !== undefined)) {
-            const dim = Math.max(g.width ?? 0, g.height ?? 0);
-            if (dim >= 32) return dim;
-        }
-    }
-    const coordDependentOps = new Set([
-        "-copy", "-crop", "-chop", "-splice", "-trim", "-roll", "-shave", "-sort-pixels",
-        "-extent", "-border", "-frame", "-draw", "-annotate",
-        "-region", "-floodfill", "+floodfill", "-repage", "+repage", "-distort", "-sparse-color"
-    ]);
-    for (let k = startIdx; k < tokens.length; k++) {
-        const tok = tokens[k]!;
-        if (coordDependentOps.has(tok)) return undefined;
-        const filter = tok === "-filter" ? tokens[k + 1]
-            : tok === "-set" && tokens[k + 1]?.toLowerCase() === "option:filter" ? tokens[k + 2] : undefined;
-        if (filter !== undefined && ["point", "nearest"].includes(normalizeMagickKeyword(filter))) return undefined;
-        if (tok === "-resize" || tok === "-thumbnail" || tok === "-scale" || tok === "-sample") {
-            const geomStr = tokens[k + 1];
-            if (!geomStr) return undefined;
-            const g = parseMagickGeometry(geomStr);
-            if (!g.hasOffset && !g.isPercent && g.areaLimit === undefined && (g.width !== undefined || g.height !== undefined)) {
-                const dim = Math.max(g.width ?? 0, g.height ?? 0);
-                if (dim >= 32) return dim;
-            }
-            return undefined;
-        }
+function inlineMaxDecodeDimension(kernel: ResizeKernel | undefined, inlineGeom?: string): number | undefined {
+    // Explicit read geometry may reduce JPEG decoding; later operations must
+    // receive the full input samples. Point sampling requires original pixels.
+    if (kernel === "nearest" || !inlineGeom) return undefined;
+    const g = parseMagickGeometry(inlineGeom);
+    if (!g.hasOffset && !g.isPercent && g.areaLimit === undefined && (g.width !== undefined || g.height !== undefined)) {
+        const dim = Math.max(g.width ?? 0, g.height ?? 0);
+        if (dim >= 32) return dim;
     }
     return undefined;
 }
@@ -9084,7 +9056,7 @@ function* selectedInputPages(pageSpec: string | undefined, totalPages: number, o
     }
 }
 
-function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>, state: MagickState, stdinBytes?: Uint8Array, maxDecodeDimension?: number, extract?: string, registers?: ReadonlyMap<string, RgbaImage[]>, analysis?: { warnings: string }, onInvalidIndex?: (index: number) => void): Generator<void, RgbaImage[] | undefined, void> {
+function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>, state: MagickState, stdinBytes?: Uint8Array, extract?: string, registers?: ReadonlyMap<string, RgbaImage[]>, analysis?: { warnings: string }, onInvalidIndex?: (index: number) => void): Generator<void, RgbaImage[] | undefined, void> {
     if (token.slice(0, 4).toLowerCase() === "mpr:") {
         const { baseToken, pageSpec, inlineGeom = extract } = parseInputToken(token);
         const saved = registers?.get(baseToken.slice(4).toLowerCase());
@@ -9171,7 +9143,7 @@ function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>,
     const lower = baseToken.toLowerCase();
     if (lower.startsWith("tile:")) {
         if (!state.hasSize) throw new Error("must specify image size for TILE input");
-        const patterns = (yield* parseInputOperandsSteps(baseToken.slice(5), files, state, stdinBytes, undefined, undefined, registers, analysis, onInvalidIndex));
+        const patterns = (yield* parseInputOperandsSteps(baseToken.slice(5), files, state, stdinBytes, undefined, registers, analysis, onInvalidIndex));
         if (!patterns)
             return undefined;
         return yield* applyMod((yield* mapSteps(patterns, function* (pattern) {
@@ -9367,7 +9339,7 @@ function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>,
     }
     validateTgaFilenameFormat(baseToken, inputMeta);
     const pageIndices:number[]=[];for(const page of selectedInputPages(pageSpec,totalPages,onInvalidIndex,inputMeta?.format)){if(++work%16384===0)yield;pageIndices.push(page);}
-    const effectiveMaxDecodeDim = inferMaxDecodeDimensionFromUpcomingTokens([], 0, state.kernel, inlineGeom) ?? maxDecodeDimension;
+    const effectiveMaxDecodeDim = inlineMaxDecodeDimension(state.kernel, inlineGeom);
     const results: RgbaImage[] = [];
     for (const pageIdx of pageIndices) {
         if (++work % 16384 === 0)
@@ -14729,7 +14701,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 const { baseToken } = parseInputToken(inputName);
                 for (const filename of yield* mogrifyTargets(baseToken, files.keys())) {
                     const name = filename + inputName.slice(baseToken.length);
-                    const loaded = yield* parseInputOperandsSteps(name, files, state, stdinBytes, undefined, state.extract, registers, analysis);
+                    const loaded = yield* parseInputOperandsSteps(name, files, state, stdinBytes, state.extract, registers, analysis);
                     if (!loaded) throw new Error(`unable to open image '${name}'`);
                     for (const warning of loaded[0]?.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
                     for (let image of loaded) {
@@ -17440,8 +17412,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 const { baseToken } = parseInputToken(inputName);
                 for (const filename of yield* mogrifyTargets(baseToken, files.keys())) {
                     const name = filename + inputName.slice(baseToken.length);
-                    const maxDecodeDim = inferMaxDecodeDimensionFromUpcomingTokens(tokens, i + 1, state.kernel);
-                    const loaded = (yield* parseInputOperandsSteps(name, files, state, stdinBytes, maxDecodeDim, state.extract, registers, analysis));
+                    const loaded = (yield* parseInputOperandsSteps(name, files, state, stdinBytes, state.extract, registers, analysis));
                     if (!loaded) throw new Error(`unable to open image '${name}'`);
                     for (const warning of loaded[0]?.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
                     for (let image of loaded) {
@@ -21653,7 +21624,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             }
             if (!operandsOnly && (token === "(" || token === ")")) continue;
             const operand = !operandsOnly && token === "-read" ? tokens[++i] : token;
-            const captured = { ...state }, maxDecodeDimension = inferMaxDecodeDimensionFromUpcomingTokens(tokens, i + 1, state.kernel);
+            const captured = { ...state };
             stackStep(async (stack, backend) => {
                 if (operand === undefined) throw new Error("missing argument '-read'");
                 let names: string[];
@@ -21670,7 +21641,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                             if (captured.scene !== undefined) image = { ...image, [magickInput]: { ...image[magickInput], outputScene: captured.scene } };
                             for (const warning of image.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
                             await stack.push(captured.backgroundExplicit ? { ...image, backgroundColor: captured.background } : image);
-                        }, ...(maxDecodeDimension === undefined ? {} : { maxDecodeDimension }) });
+                        } });
                         if (!loaded) throw new Error(`unable to open image '${name}'`);
                         if (captured.page) syncedPages.add(captured.page);
                     }
@@ -22507,7 +22478,7 @@ async function applyStoredInlineReadModifier(image: StoredRgbaImage, inlineGeom:
     return image;
 }
 
-async function parseStoredCompareInput(token:string,state:MagickState,backend:CompareFileSession,signal:AbortSignal,readOptions:{inputFormat?:string;onInvalidIndex?:((index:number)=>void)|undefined;analysis?:{warnings:string}|undefined;registers?:ReadonlyMap<string, StoredImageStack>|undefined;source?:ImageByteSource|null|undefined;lastPage?:boolean;maxDecodeDimension?:number;extract?:string;visit?:(image:StoredRgbaImage)=>Promise<void>}={}):Promise<StoredRgbaImage|undefined>{
+async function parseStoredCompareInput(token:string,state:MagickState,backend:CompareFileSession,signal:AbortSignal,readOptions:{inputFormat?:string;onInvalidIndex?:((index:number)=>void)|undefined;analysis?:{warnings:string}|undefined;registers?:ReadonlyMap<string, StoredImageStack>|undefined;source?:ImageByteSource|null|undefined;lastPage?:boolean;extract?:string;visit?:(image:StoredRgbaImage)=>Promise<void>}={}):Promise<StoredRgbaImage|undefined>{
  const {baseToken,pageSpec,inlineGeom:inputGeometry}=parseInputToken(token),lower=baseToken.toLowerCase();let image:StoredRgbaImage|undefined;
  let inlineGeom=inputGeometry ?? readOptions.extract;
  const generatedGeometry = inlineGeom && ["xc:", "canvas:", "gradient:", "radial-gradient:"].some(prefix => lower.startsWith(prefix)) ? parseMagickGeometry(inlineGeom) : undefined;
@@ -22778,10 +22749,10 @@ async function parseStoredCompareInput(token:string,state:MagickState,backend:Co
    }
    let path=baseToken;const colon=path.indexOf(":");if(colon>0&&extToImageFormat(path.slice(0,colon)))path=path.slice(colon+1);
    if(readOptions.visit){
-    await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;const maxDecodeDimension=inferMaxDecodeDimensionFromUpcomingTokens([],0,state.kernel,inlineGeom)??readOptions.maxDecodeDimension;for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{}),...(maxDecodeDimension===undefined?{}:{maxDecodeDimension})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source);
+    await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;const maxDecodeDimension=inlineMaxDecodeDimension(state.kernel,inlineGeom);for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{}),...(maxDecodeDimension===undefined?{}:{maxDecodeDimension})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source);
     return image;
    }
-   image=await backend.load(path,metadata=>{validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);const maxDecodeDimension=inferMaxDecodeDimensionFromUpcomingTokens([],0,state.kernel,inlineGeom)??readOptions.maxDecodeDimension;return {coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{}),...(maxDecodeDimension===undefined?{}:{maxDecodeDimension})};},undefined,readOptions.source);
+   image=await backend.load(path,metadata=>{validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);const maxDecodeDimension=inlineMaxDecodeDimension(state.kernel,inlineGeom);return {coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{}),...(maxDecodeDimension===undefined?{}:{maxDecodeDimension})};},undefined,readOptions.source);
   }
  }
  if(image){image=await finish(image);await readOptions.visit?.(image);}
@@ -23585,7 +23556,7 @@ function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
                 } });
             } };
             else {
-                const images = yield* parseInputOperandsSteps(operand, files, operandSettings[operandIndex]!, stdinBytes, undefined, extract);
+                const images = yield* parseInputOperandsSteps(operand, files, operandSettings[operandIndex]!, stdinBytes, extract);
                 found = Boolean(images?.length);
                 for (let image of images ?? []) {
                     for (const operation of operandLevels[operandIndex]!) image = yield* operation.apply(image);
@@ -25064,7 +25035,7 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
         const coalesced = new Map<MontageInput[], RgbaImage[][]>();
         function* loadTiles(input: MontageInput): Generator<void, RgbaImage[] | undefined, void> {
             if (input.transforms[0]?.kind === "coalesce") return yield* transformTiles(undefined, input.transforms);
-            const loaded = yield* parseInputOperandsSteps(input.path, files, { ...state, ...input.size }, stdinBytes, undefined, undefined, undefined, analysis, index => {
+            const loaded = yield* parseInputOperandsSteps(input.path, files, { ...state, ...input.size }, stdinBytes, undefined, undefined, analysis, index => {
                 inputErrors += `montage: invalid image index ${index} '${parseInputToken(input.path).baseToken}'\n`;
             });
             if (!loaded) return;
@@ -25122,7 +25093,7 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
                 for (let index = 0; index < transform.operands.length; index++) {
                     const path = transform.operands[index]!;
                     const inputs = index === 0 ? [image] : yield* parseInputOperandsSteps(path, files,
-                        { ...transform.state, ...transform.sizes[index] }, stdinBytes, undefined, undefined, undefined, analysis);
+                        { ...transform.state, ...transform.sizes[index] }, stdinBytes, undefined, undefined, analysis);
                     if (!inputs) throw new Error(`unable to open image '${path}': No such file or directory`);
                     for (const input of inputs) layers.push(...yield* transformTiles(input, transform.transforms[index]!));
                 }

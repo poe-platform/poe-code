@@ -38,7 +38,7 @@ it.each(["tile:frames.gif", "tile:frames.gif[-1]", "frames.gif", "frames.gif[-1]
     expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["frames.gif", ...outputs].sort());
     for (const name of outputs) expect(decodeImage(await fs.readFile(`/${name}`))).toEqual(decodeImage(files.get(name)!));
 });
-it("preserves JPEG reduced DCT decoding and ordered settings", async () => {
+it("preserves JPEG conversion and ordered settings", async () => {
     const bytes = await sharp(Uint8Array.from({ length: 128 * 96 * 4 }, (_, i) => i * 37 % 256), { raw: { width: 128, height: 96, channels: 4 } }).jpeg().toBuffer();
     const files = new Map([["input", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input", bytes);

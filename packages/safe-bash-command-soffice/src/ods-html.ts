@@ -2,6 +2,7 @@ import { SsconvertError, type Cell } from "@poe-code/spreadsheet-engine";
 import { renderCellText } from "@poe-code/spreadsheet-engine/formatting";
 import { fixedNumber } from "@poe-code/spreadsheet-engine/formatting/number-format";
 import { cellValueFormat } from "@poe-code/spreadsheet-engine/workbook/value-format";
+import { createPrintBlankStyles } from "@poe-code/spreadsheet-engine/rendering/print/blank-styles";
 import type { Codec } from "@poe-code/spreadsheet-engine/codecs/types";
 import { odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { escapeHtmlText } from "./html.js";
@@ -46,6 +47,7 @@ export const odsHtml: Codec = {
         }
       }
       const cells = new Map<string, Cell>();
+      const blankStyles = createPrintBlankStyles(sheet, () => [], tick);
       let lastRow = -1, lastColumn = -1;
       for (const cell of sheet.cells) {
         tick();
@@ -58,6 +60,12 @@ export const odsHtml: Codec = {
         tick();
         if (!cells.has(`${merge.startRow}:${merge.startColumn}`)) continue;
         lastRow = Math.max(lastRow, merge.endRow); lastColumn = Math.max(lastColumn, merge.endColumn);
+      }
+      // Retain blank cell styles without letting them extend the used grid.
+      for (const cell of sheet.cells) {
+        tick();
+        if (cell.row <= lastRow && cell.column <= lastColumn)
+          cells.set(`${cell.row}:${cell.column}`, cell);
       }
       put(`<table><caption>${escapeHtmlText(sheet.name)}</caption>\n`);
       const rows = (sheet.rows ?? []).map(item => { tick(); return item; })
@@ -89,12 +97,13 @@ export const odsHtml: Codec = {
             text = String(Number(fixedNumber(value.value, precision, false, 0, "decimal")));
           }
           // The reader has already resolved named, parent and default cell styles.
-          const style = odfAttributes(cell?.style?.gnumeric);
+          const cellStyle = cell?.style ?? blankStyles.styleAt(row, column);
+          const style = odfAttributes(cellStyle?.gnumeric);
           const background = style.Shade === "1" && style.Back
             ? "#" + style.Back.split(":").map(channel => (Number.parseInt(channel, 16) >>> 8).toString(16).padStart(2, "0")).join("")
             : undefined;
           const css = background ? [`background-color:${background}`] : [];
-          const borders = odfChildren(odfChildren(cell?.style?.gnumeric).find(child => {
+          const borders = odfChildren(odfChildren(cellStyle?.gnumeric).find(child => {
             tick(); return odfObject(child)?.name === "StyleBorder";
           }));
           for (const border of borders) {
@@ -111,7 +120,7 @@ export const odsHtml: Codec = {
               .map(channel => (Number.parseInt(channel, 16) >>> 8).toString(16).padStart(2, "0")).join("");
             css.push(`border-${side.toLowerCase()}:${line} #${color}`);
           }
-          const font = odfAttributes(odfChildren(cell?.style?.gnumeric).find(child => {
+          const font = odfAttributes(odfChildren(cellStyle?.gnumeric).find(child => {
             tick(); return odfObject(child)?.name === "Font";
           }));
           let content = escapeHtmlText(text);

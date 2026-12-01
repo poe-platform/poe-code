@@ -106,6 +106,29 @@ it("bounds sparse row height metadata without expanding trailing repeats", async
   await assert.rejects(odsHtml.write!(book, [], context), /abort/i);
 });
 
+it("retains materialized blank and empty-string styles without extending the grid", async () => {
+  const { odsHtml } = await import("./ods-html.js");
+  const { defaultSsconvertLimits } = await import("@poe-code/spreadsheet-engine");
+  const style = { gnumeric: { attributes: [
+    { namespace: "", name: "Shade", value: "1" },
+    { namespace: "", name: "Back", value: "ffff:ffff:0" }
+  ] } };
+  const book = { sheets: [{ id: "grid", name: "Grid", cells: [
+    { row: 0, column: 0, value: { kind: "blank" as const }, style },
+    { row: 0, column: 1, value: { kind: "string" as const, value: "" }, style },
+    { row: 0, column: 2, value: { kind: "string" as const, value: "End" } },
+    { row: 1048575, column: 16383, value: { kind: "blank" as const }, style }
+  ] }] };
+  const output = await odsHtml.write!(book, [], { signal: new AbortController().signal,
+    limits: defaultSsconvertLimits, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" } });
+  const document = parse(new TextDecoder().decode(output));
+  assert.equal(elements(document, "tr").length, 1);
+  const cells = elements(document, "td");
+  assert.deepEqual(cells.map(text), ["", "", "End"]);
+  assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value),
+    ["background-color:#ffff00", "background-color:#ffff00", undefined]);
+});
+
 it("preserves the HTML destination when row geometry exceeds the output limit", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("./fixtures/row-heights-taller.ods", import.meta.url));
@@ -342,6 +365,52 @@ it("preserves inherited solid fills, white and transparent cells, links and hidd
     ["background-color:#12ab34", "background-color:#ffffff", undefined]);
   assert.deepEqual(elements(document, "a").map(a => a.attrs.find(attr => attr.name === "href")?.value),
     Array(3).fill("https://example.com/?a=1&b=2"));
+});
+
+// Same LibreOffice formula-across-sheets source as solid-fills. Only D4's
+// style changes to ce5; the text control additionally inserts a marker.
+it("preserves explicit blank fills inside the used grid with command/async parity", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const outputs: string[] = [];
+  for (const variant of ["solid-fills", "html-blank-fill", "html-text-fill"]) {
+    const source = new Uint8Array(await readFile(new URL(`./fixtures/${variant}.ods`, import.meta.url)));
+    const args = ["--headless", "--convert-to", "html", "/input.ods"];
+    const files = new Map([["/input.ods", source]]);
+    const result = await runSofficeCli(args, files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+    assert.equal(command.exitCode, 0);
+    assert.deepEqual(await fs.readFile("/input.html"), files.get("/input.html"));
+    assert.deepEqual(await fs.readFile("/input.ods"), source);
+    assert.deepEqual(files.get("/input.ods"), source);
+    const html = new TextDecoder().decode(files.get("/input.html"));
+    outputs.push(html);
+    assert.ok(html.length < 20000);
+    const table = elements(parse(html), "table")[1]!;
+    const rows = elements(table, "tr");
+    assert.equal(rows.length, 9);
+    const cells = elements(rows[3]!, "td");
+    assert.equal(cells.length, 7);
+    assert.equal(text(cells[3]!), variant === "html-text-fill" ? "marker" : "");
+    assert.equal(cells[3]!.attrs.find(attr => attr.name === "style")?.value,
+      variant === "solid-fills" ? undefined : "background-color:#ffff00");
+    assert.equal(text(cells[5]!), "");
+    assert.equal(cells[5]!.attrs.find(attr => attr.name === "style"), undefined);
+    const saved = encode("existing destination");
+    await fs.writeFile("/input.html", saved);
+    await assert.rejects(runSofficeFileCli(args, { filesystem: fs, limits: { maxOutputBytes: 100 },
+      stdout: { async write() {} }, stderr: { async write() {} } }), /limit/i);
+    assert.deepEqual(await fs.readFile("/input.html"), saved);
+    assert.deepEqual(await fs.readFile("/input.ods"), source);
+  }
+  assert.equal(outputs[2]!.replace(">marker</td>", "></td>"), outputs[1],
+    "adding content preserves fills, borders, merges and row geometry");
+  assert.equal(outputs[1]!.replace('<td style="background-color:#ffff00"></td>', "<td></td>"), outputs[0],
+    "the blank style changes only D4's fill");
 });
 
 // Same LibreOffice formula-across-sheets source as solid-fills. The control

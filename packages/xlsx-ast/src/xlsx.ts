@@ -458,6 +458,11 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     if (workbook.localName !== "workbook" || !spreadsheetNamespaces.has(workbook.namespace)) return { sheets: [] };
     const workbookRelations = await opc.relations(workbookPath);
     opc.charge(workbookRelations.length);
+    if (workbookRelations.some(relation => relation.type === relationships + "/revisionHeaders"
+      || relation.type === relationships + "/userNames")) {
+      await context.diagnostic?.({ code: "xlsx-revision-loss", severity: "warning",
+        message: "XLSX conversion does not preserve tracked-change history" });
+    }
     if (workbookRelations.some(relation => relation.type === relationships + "/powerPivotData")) {
       throw new SsconvertError("unsupported-feature", "Unsupported XLSX Power Pivot data model: conversion would lose embedded table data");
     }

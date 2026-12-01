@@ -1,4 +1,5 @@
 import { cosArray, cosDict, cosName, cosNumber, cosRef, cosStream, dictGet, type PdfCosDict, type PdfCosNode } from "../ast.js";
+import { encryptPdfBuffer } from "./security.js";
 import { PdfError } from "../errors.js";
 import { concatByteArrays, serializeCosNodeBytes, serializeCosNodeChunks, type SerializeCosStreamOptions } from "./writer.js";
 
@@ -181,7 +182,10 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
   const pageHintSize = 36 + pages.length * 16 + sharedRefs.reduce((n, refs) => n + refs.length * 4, 0);
   const outlineOffset = pageHintSize + 24 + shared.length * 4 + Math.ceil(shared.length / 8);
   const hintSize = outlineOffset + (outlineGroup.length ? 16 : 0);
-  const hintDict = cosDict({ Type: cosName("Hint"), Length: cosNumber(hintSize), S: cosNumber(pageHintSize), ...(outlineGroup.length ? { O: cosNumber(outlineOffset) } : {}), ...(options.encryptRef ? { Filter: cosName("Crypt"), DecodeParms: cosDict({ Type: cosName("CryptFilterDecodeParms"), Name: cosName("Identity") }) } : {}) });
+  // Legacy encryption cannot opt out with /Crypt /Identity. RC4 preserves
+  // the hint length, so encrypt its final bytes with the reserved object key.
+  const legacyEncryption = options.encryption && options.encryption.version < 4 ? options.encryption : undefined;
+  const hintDict = cosDict({ Type: cosName("Hint"), Length: cosNumber(hintSize), S: cosNumber(pageHintSize), ...(outlineGroup.length ? { O: cosNumber(outlineOffset) } : {}), ...(options.encryptRef && !legacyEncryption ? { Filter: cosName("Crypt"), DecodeParms: cosDict({ Type: cosName("CryptFilterDecodeParms"), Name: cosName("Identity") }) } : {}) });
   hintLength = prefix(2).length + nodeBytes(hintDict).length + 8 + hintSize + 10 + suffix.length;
   let offset = frontXref + xref(true).length;
   for (const id of open) { offsets.set(id, offset); offset += lengths.get(id)!; }
@@ -223,7 +227,7 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
   }
   yield* bytes(header); yield* bytes(prefix(1)); yield* bytes(nodeBytes(linear())); yield* bytes(suffix); yield* bytes(xref(true));
   for (const id of open) yield* object(id);
-  yield* bytes(prefix(2)); yield* bytes(nodeBytes(hintDict)); yield* bytes(encoder.encode("\nstream\n")); yield* bytes(hints); yield* bytes(encoder.encode("\nendstream")); yield* bytes(suffix);
+  yield* bytes(prefix(2)); yield* bytes(nodeBytes(hintDict)); yield* bytes(encoder.encode("\nstream\n")); yield* bytes(legacyEncryption ? encryptPdfBuffer(legacyEncryption, 2, 0, hints, hintDict) : hints); yield* bytes(encoder.encode("\nendstream")); yield* bytes(suffix);
   for (const id of order) if (!open.has(id)) yield* object(id);
   yield* bytes(xref(false));
 }

@@ -716,7 +716,7 @@ export function* prepareEncryptedCosDocumentSteps(doc: ParsedCosDocument, option
   const minimumVersion = revision === 6 ? (level?.kind === "number" && level.value >= 8 ? 1.7 : 2) : 1.4;
   return {
     objects: encryptedObjects, rootRef: doc.rootRef, infoRef: doc.infoRef,
-    encryptRef: cosRef(encryptObjNum),
+    encryptRef: cosRef(encryptObjNum), encryption: state,
     idArray: cosArray([cosHexString(idBytes), cosHexString(idBytes)]),
     version: options.encryption ? doc.version : Number(doc.version) < minimumVersion ? minimumVersion.toFixed(1) : doc.version,
   };

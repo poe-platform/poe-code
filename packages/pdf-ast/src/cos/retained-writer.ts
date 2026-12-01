@@ -30,7 +30,7 @@ export function pdfOutputStreamDictionary(value: PdfCosNode, length: number) {
   if (!hasLength) dict.entries.push({ key: cosName("Length"), value: cosNumber(length) });
   return dict;
 }
-export interface SerializeRetainedCosOptions extends Pick<SerializeCosOptions, "rootRef" | "infoRef" | "encryptRef" | "idArray" | "version" | "maxObjects" | "maxOutputBytes" | "maxRecursionDepth"> {
+export interface SerializeRetainedCosOptions extends Pick<SerializeCosOptions, "rootRef" | "infoRef" | "encryptRef" | "encryption" | "idArray" | "version" | "maxObjects" | "maxOutputBytes" | "maxRecursionDepth"> {
   /** Object numbers are ascending unless objectOrder is provided. */
   /** Emit a compressed cross-reference stream after the supplied direct objects. */
   readonly compressedObjects?: {

@@ -10,6 +10,7 @@ import {
   cosStream,
   dictGet,
   formatPdfNumber,
+  type PdfEncryptionState,
   type PdfCosArray,
   type PdfCosNode,
   type PdfCosRef,
@@ -25,6 +26,7 @@ export interface SerializeCosOptions {
   readonly rootRef: PdfCosRef;
   readonly infoRef?: PdfCosRef | undefined;
   readonly encryptRef?: PdfCosRef | undefined;
+  readonly encryption?: PdfEncryptionState | undefined;
   readonly idArray?: PdfCosArray | undefined;
   readonly version?: string | undefined;
   readonly normalizeContent?: boolean | undefined;

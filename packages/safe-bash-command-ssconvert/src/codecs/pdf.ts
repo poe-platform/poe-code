@@ -1123,7 +1123,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       const printColumns = printAxis("column", effectiveColumns(sheet), area.endColumn, objectRight);
       let startPage = print.firstPageNumber ?? nextPageNumber;
       for (const printArea of selectedAreas) {
-        const layout = layoutPrintPages({ area: printArea, startPage, defaultRowPoints: typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75,
+        let layout = layoutPrintPages({ area: printArea, startPage, defaultRowPoints: typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75,
           defaultColumnPoints: typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48,
           ...(printRows ? { rows: printRows } : {}), ...(printColumns ? { columns: printColumns } : {}),
           paper: { widthPoints: paper[0], heightPoints: paper[1] }, margins: print.margins, displayFormulas: sheetViewFlag(sheet, "displayFormulas"),
@@ -1131,6 +1131,37 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           orientation: settings.orientation ?? print.orientation, scale: settings.scale ?? print.scale, centerHorizontally: print.centerHorizontally,
           centerVertically: print.centerVertically, acrossThenDown: print.acrossThenDown }, context);
         tick(layout.pages.length);
+        // Calc skips empty automatic page regions before assigning page fields.
+        // Explicit selections and intentional breaks retain their blank pages.
+        if (sheet.view?.odf && !printAreas.length &&
+            ![...print.rowBreaks, ...print.columnBreaks].some(point => point.type === "manual" || point.type === "data-slice")) {
+          const populated = layout.pages.filter(({area: range}) => {
+            tick();
+            const visible = (cell: Sheet["cells"][number], merge: Range | undefined) => {
+              tick();
+              const bounds = merge ?? {startRow: cell.row, endRow: cell.row, startColumn: cell.column, endColumn: cell.column};
+              if (bounds.endRow < range.startRow || bounds.startRow > range.endRow || bounds.endColumn < range.startColumn || bounds.startColumn > range.endColumn ||
+                  !merge && hiddenRows.has(cell.row) || hiddenColumns.has(cell.column)) return false;
+              const firstRow = positions.row(bounds.startRow), lastRow = positions.row(bounds.endRow);
+              const firstColumn = positions.column(bounds.startColumn), lastColumn = positions.column(bounds.endColumn);
+              if (lastRow.start + lastRow.size <= firstRow.start || lastColumn.start + lastColumn.size <= firstColumn.start) return false;
+              if (cell.value.kind !== "blank") return true;
+              const style = cellPrintStyle(normalizePdfCellStyle(cell), tick);
+              return !!style.borders?.length || !!style.background && style.backgroundAlpha !== 0;
+            };
+            if (cells.some(cell => visible(cell, mergedCells.get(cell))) ||
+                blankCells.blankCells(range).some(({cell, merge}) => visible(cell, merge))) return true;
+            const left = positions.column(range.startColumn).start, top = positions.row(range.startRow).start;
+            const lastColumn = positions.column(range.endColumn), lastRow = positions.row(range.endRow);
+            return objects.some(({rectangle}) => {
+              tick();
+              return rectangle.x < lastColumn.start + lastColumn.size && rectangle.y < lastRow.start + lastRow.size &&
+                rectangle.x + rectangle.width > left && rectangle.y + rectangle.height > top;
+            });
+          });
+          layout = {...layout, pages: (populated.length ? populated : layout.pages.slice(0, 1))
+            .map((page, index) => ({...page, number: startPage + index}))};
+        }
         nextPageNumber = startPage + layout.pages.length;
         startPage = nextPageNumber;
         pageCount += layout.pages.length;

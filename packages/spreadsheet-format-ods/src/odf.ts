@@ -596,9 +596,10 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
             pkg.charge(); if (!table.includes(c.namespace) || !["table-cell", "covered-table-cell"].includes(c.localName)) continue;
             const repeat = integer(attr(c, "number-columns-repeated"));
             if (repeat > MAX_SHEET_SIZE.columns - cellColumn) limit("column extent");
-            if (c.localName === "covered-table-cell") { cellColumn += repeat; continue; }
             const source = attr(c, "formula");
             let value = typedValue(c, legacy, dateSystem, pkg.charge);
+            // Empty covered runs carry no cell data and must stay compact.
+            if (c.localName === "covered-table-cell" && !value && !source) { cellColumn += repeat; continue; }
             // Keep source until all sheets and label declarations are available.
             let expression = source && !["=", "of:=", "oooc:="].includes(source) ? source : undefined;
             const errorFlag = c.attributes.findIndex(a => a.localName === "error-value" && namespaces.OO_GNUM_NS_EXT!.includes(a.namespace));
@@ -1408,7 +1409,8 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
           if (start > col) yield e("table:table-cell", start - col > 1 ? { "table:number-columns-repeated": start - col } : {});
           const cell = cells.get(start), merge = merges.find(r => start >= r.startColumn && start <= r.endColumn);
           const meta = metadata.find(m => start >= m.range.startColumn && start <= m.range.endColumn);
-          if (merge && (row !== merge.startRow || start !== merge.startColumn)) {
+          const covered = merge && (row !== merge.startRow || start !== merge.startColumn);
+          if (covered && !cell) {
             const next = Math.min(merge.endColumn + 1, stops.find(s => s > start) ?? merge.endColumn + 1);
             yield e("table:covered-table-cell", next - start > 1 ? { "table:number-columns-repeated": next - start } : {}); col = next; continue;
           }
@@ -1418,7 +1420,7 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
             if (extended) a["gnm:error-value"] = cell.value.value;
             a["table:formula"] = "of:=" + cell.value.value;
           }
-          if (merge) { a["table:number-columns-spanned"] = merge.endColumn - merge.startColumn + 1; a["table:number-rows-spanned"] = merge.endRow - merge.startRow + 1; }
+          if (merge && !covered) { a["table:number-columns-spanned"] = merge.endColumn - merge.startColumn + 1; a["table:number-rows-spanned"] = merge.endRow - merge.startRow + 1; }
           const key = `${row}:${start}`;
           const group = sheet.formulaGroups?.find(g => g.kind === "array" && row >= g.range.startRow && row <= g.range.endRow && start >= g.range.startColumn && start <= g.range.endColumn);
           xml.charge(sheet.formulaGroups?.length ?? 0);
@@ -1489,7 +1491,7 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
           }
           const next = !cell && !merge && meta ? Math.min(meta.range.endColumn + 1, stops.find(s => s > start) ?? meta.range.endColumn + 1) : start + 1;
           if (next - start > 1) a["table:number-columns-repeated"] = next - start;
-          yield e("table:table-cell", a, content); col = next;
+          yield e(covered ? "table:covered-table-cell" : "table:table-cell", a, content); col = next;
         }
         if (col < columnCount) yield e("table:table-cell", { "table:number-columns-repeated": columnCount - col > 1 ? columnCount - col : undefined });
         }

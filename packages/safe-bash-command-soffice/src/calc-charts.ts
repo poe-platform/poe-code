@@ -365,18 +365,22 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       }
       if (paint.fill === "hatch") {
         const a = hatches.get(paint["fill-hatch-name"] ?? "");
-        if (!a || a.style !== "single") throw new Error("Unsupported Calc chart hatch");
+        if (!a || (a.style !== "single" && a.style !== "double")) throw new Error("Unsupported Calc chart hatch");
         const spacing = length(a.distance), angle = Number(a.rotation ?? 0) * Math.PI / 1800;
         if (!(spacing > 0) || !Number.isFinite(angle)) throw new Error("Invalid Calc chart hatch geometry");
-        const stroke = rgb(a.color ?? "#000000"), dx = Math.cos(angle), dy = Math.sin(angle);
+        const stroke = rgb(a.color ?? "#000000");
         const radius = Math.hypot(width, height) / 2, count = Math.ceil(radius / spacing);
-        tick(count * 2 + 1);
+        const families = a.style === "double" ? 2 : 1;
+        tick((count * 2 + 1) * families);
         // Space lines along their normal, then clip them to the chart rectangle.
         const lines: string[] = [];
-        for (let index = -count; index <= count; index++) {
-          tick();
-          const cx = x + width / 2 - dy * index * spacing, cy = y + height / 2 + dx * index * spacing;
-          lines.push(`${cx - dx * radius} ${cy - dy * radius} m ${cx + dx * radius} ${cy + dy * radius} l`);
+        for (let family = 0; family < families; family++) {
+          const direction = angle + family * Math.PI / 2, dx = Math.cos(direction), dy = Math.sin(direction);
+          for (let index = -count; index <= count; index++) {
+            tick();
+            const cx = x + width / 2 - dy * index * spacing, cy = y + height / 2 + dx * index * spacing;
+            lines.push(`${cx - dx * radius} ${cy - dy * radius} m ${cx + dx * radius} ${cy + dy * radius} l`);
+          }
         }
         operation = `${paint["fill-hatch-solid"] === "true" ? operation : ""} ${x} ${y} ${width} ${height} re W n ${stroke.r} ${stroke.g} ${stroke.b} RG 0.5 w ${lines.join(" ")} S`;
       }

@@ -90,12 +90,18 @@ it("omits empty explicit-range and paint-only regions without losing fills on po
 it("omits empty XLSX pages through both APIs and preserves populated continuations", async () => {
   const input = new Uint8Array(await readFile(new URL("./fixtures/merged-autofill.xlsx", import.meta.url)));
   const outputs = [];
-  for (const filled of [false, true]) {
+  for (const cell of [
+    "",
+    '<c r="AF52" t="n"><v>123</v></c>',
+    '<c r="AF52" t="inlineStr"><is><t/></is></c>',
+    '<c r="AF52" t="str"><f>""</f><v/></c>',
+    '<c r="AF52" t="inlineStr"><is><t xml:space="preserve"> </t></is></c>'
+  ]) {
     const entries = readZipArchiveEntries(input);
-    if (filled) {
+    if (cell) {
       const xml = new TextDecoder().decode(entries.get("xl/worksheets/sheet1.xml")!);
       assert.ok(xml.includes('</row></sheetData>'));
-      entries.set("xl/worksheets/sheet1.xml", new TextEncoder().encode(xml.replace('</row></sheetData>', '<c r="AF52" t="n"><v>123</v></c></row></sheetData>')));
+      entries.set("xl/worksheets/sheet1.xml", new TextEncoder().encode(xml.replace('</row></sheetData>', `${cell}</row></sheetData>`)));
     }
     const bytes = await convert(createStoredZipArchive(Object.fromEntries(entries)), "buffered", "xlsx");
     assert.deepEqual(await convert(createStoredZipArchive(Object.fromEntries(entries)), "command", "xlsx"), bytes);
@@ -103,10 +109,12 @@ it("omits empty XLSX pages through both APIs and preserves populated continuatio
   }
   const [original, filled] = outputs;
   assert.equal(original!.pageCount, 5);
-  assert.equal(filled!.pageCount, 6);
+  assert.deepEqual(outputs.map(pdf => pdf.pageCount), [5, 6, 5, 6, 6]);
   assert.ok(filled!.getPage(5).extractText().includes("123"));
   for (let page = 0; page < 5; page++) {
-    assert.equal(original!.getPage(page).extractText(), filled!.getPage(page).extractText());
-    assert.deepEqual(original!.getPage(page).evaluateDisplayList().paths, filled!.getPage(page).evaluateDisplayList().paths);
+    for (const variant of outputs.slice(1)) {
+      assert.equal(original!.getPage(page).extractText(), variant.getPage(page).extractText());
+      assert.deepEqual(original!.getPage(page).evaluateDisplayList().paths, variant.getPage(page).evaluateDisplayList().paths);
+    }
   }
 });

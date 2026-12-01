@@ -44,4 +44,18 @@ describe.each(["odf", "xlsx"])("%s empty pages", format => {
     expect((await pdfText(await writePdf(painted, [], context, rendering))).pdf.getPageCount()).toBe(2);
   });
 
+  it.each([
+    {value: "", formula: undefined, pages: 2},
+    {value: " ", formula: undefined, pages: 3},
+    {value: "", formula: '= ""', pages: 3}
+  ])("distinguishes empty literals from whitespace and formulas: %j", async ({value, formula, pages}) => {
+    const book = await workbook(), sheet = book.sheets[0]!;
+    const input = {...book, sheets: [{...sheet, cells: [...sheet.cells,
+      {row: 60, column: 0, value: {kind: "string" as const, value}, ...(formula === undefined ? {} : {formula})}]}]};
+    const {pdf, runs} = await pdfText(await writePdf(input, [], context, rendering));
+    expect(pdf.getPageCount()).toBe(pages);
+    expect(runs.filter(run => run.text.startsWith("Page ")).map(run => run.text))
+      .toEqual(Array.from({length: pages}, (_, index) => `Page ${index + 1} of ${pages}`));
+  });
+
 });

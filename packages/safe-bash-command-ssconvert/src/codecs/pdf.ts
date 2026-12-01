@@ -1145,7 +1145,9 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
               const firstRow = positions.row(bounds.startRow), lastRow = positions.row(bounds.endRow);
               const firstColumn = positions.column(bounds.startColumn), lastColumn = positions.column(bounds.endColumn);
               if (lastRow.start + lastRow.size <= firstRow.start || lastColumn.start + lastColumn.size <= firstColumn.start) return false;
-              return cell.value.kind !== "blank";
+              // Empty literals do not populate a page; formulas and whitespace do.
+              return cell.formula !== undefined || cell.value.kind !== "blank" &&
+                (cell.value.kind !== "string" || cell.value.value.length > 0);
             };
             if (cells.some(cell => visible(cell, mergedCells.get(cell)))) return true;
             const left = positions.column(range.startColumn).start, top = positions.row(range.startRow).start;

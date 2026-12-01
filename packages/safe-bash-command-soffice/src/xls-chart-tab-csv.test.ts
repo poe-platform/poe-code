@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
+import { readCfb } from "@poe-code/spreadsheet-format-xls/biff-binary";
+import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, runSofficeCli } from "./index.js";
+
+// Apache POI (Apache-2.0), test-data/spreadsheet/SimpleScatterChart.xls,
+// revision 52401ba0d834014c098a60873f24022ee401df3f.
+// The control removes only Chart1's BOUNDSHEET and chart substream, repairing
+// sheet/INDEX offsets and the CFB stream size; Sheet1's embedded chart remains.
+const original = readFileSync(new URL("./fixtures/SimpleScatterChart.xls", import.meta.url));
+const withoutTab = readFileSync(new URL("./fixtures/SimpleScatterChart-no-chart-tab.xls", import.meta.url));
+assert.equal(createHash("sha256").update(original).digest("hex"), "514e82ceda320555fd8ecf7b72de55e4aeb3641f778c6447fb5073b50a691444");
+const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
+  environment: { env: {}, locale: "C", timezone: "UTC" } };
+
+for (const route of ["sdk", "command"]) for (const chartTab of [true, false]) for (const edited of [false, true]) {
+  for (const selector of ["default", "1", "2", "-1", "3", "xlsx", "pdf", "cancel"]) {
+    test(`chart tab CSV (${route}, tab=${chartTab}, edited=${edited}, ${selector})`, async () => {
+      let input: Uint8Array = new Uint8Array(chartTab ? original : withoutTab);
+      if (edited) {
+        const streams = new Map(readCfb(input, context));
+        const workbook = streams.get("Workbook")!.slice();
+        const view = new DataView(workbook.buffer, workbook.byteOffset, workbook.byteLength);
+        const offset = chartTab ? 15675 : 15657;
+        assert.equal(view.getUint32(offset, true), 0x3fe00000);
+        view.setUint32(offset, 0x40040000, true);
+        streams.set("Workbook", workbook);
+        input = writeCfb(streams, context);
+      }
+      const csv = !["xlsx", "pdf"].includes(selector);
+      const output = `/out/input${selector === "2" ? "-Chart1" : ["1", "-1", "3"].includes(selector) ? "-Sheet1" : ""}.${csv ? "csv" : selector}`;
+      const saved = new TextEncoder().encode("existing destination");
+      const files = new Map([["/input.xls", input], [output, saved]]), fs = new MemoryFileSystem();
+      await fs.writeFile("/input.xls", input);
+      await fs.mkdir("/out");
+      await fs.writeFile(output, saved);
+      const format = !csv ? selector : ["default", "cancel"].includes(selector) ? "csv" :
+        `csv:Text - txt - csv (StarCalc):44,34,76,1,,,,,false,,,${selector}`;
+      const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xls"];
+      const controller = new AbortController();
+      if (selector === "cancel") controller.abort();
+      let stderr = "";
+      const execute = async () => route === "sdk" ? await runSofficeCli(args, files, "/", { signal: controller.signal }) :
+        await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+          ...createCommandArguments(args), signal: controller.signal, stdin: toByteSource(""),
+          stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+        });
+      if (selector === "cancel") {
+        await assert.rejects(execute, { name: "AbortError" });
+        assert.deepEqual(route === "sdk" ? files.get(output) : await fs.readFile(output), saved);
+        return;
+      }
+      const result = await execute();
+      const error = "stderr" in result ? result.stderr : stderr;
+      const missing = selector === "3" || selector === "2" && !chartTab;
+      const success = csv && !missing;
+      if (success) assert.equal(result.exitCode, 0, error);
+      else assert.notEqual(result.exitCode, 0);
+      if (!csv) assert.ok(error.includes("Unsupported BIFF chart"), error);
+      if (missing) assert.ok(error.includes(`Worksheet ${selector} does not exist`), error);
+      const actual = route === "sdk" ? files.get(output)! : await fs.readFile(output);
+      assert.deepEqual(actual, success ? new TextEncoder().encode(selector === "2" ? "\n" : `X,Y\n0,${edited ? "2.5" : "0.5"}\n1,1.5\n`) : saved);
+      if (selector === "-1" && chartTab) {
+        const chart = route === "sdk" ? files.get("/out/input-Chart1.csv")! : await fs.readFile("/out/input-Chart1.csv");
+        assert.deepEqual(chart, new TextEncoder().encode("\n"));
+      }
+      assert.deepEqual(route === "sdk" ? files.get("/input.xls") : await fs.readFile("/input.xls"), input);
+    });
+  }
+}

@@ -192,7 +192,16 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
   const csv = starCalcCsvOptions(filterOptions);
   const formulas = calcFormulas(input);
   const xlsInput = "filename" in input && !!input.filename?.toLowerCase().endsWith(".xls");
-  const engine = createEngine({ formats: [target === "xlsx" ? calcOdsValues : calcOdsFormat, xlsxFormat, target === "csv" || target === "html" ? xlsFormat : calcXlsFormat(target), { ...csvFormat,
+  const engine = createEngine({ formats: [target === "xlsx" ? calcOdsValues : calcOdsFormat, { ...xlsxFormat,
+      services: xlsxFormat.services.map(service => !xlsInput || !cellOnly || !service.writeStream ? service : { ...service,
+        async *writeStream(book, options, context) {
+          // This XLSX is only a cell-export intermediate. Keep every sheet in
+          // order, but do not require preserving BIFF chart-tab presentation.
+          yield* service.writeStream!({ ...book, unsupportedRecords: (book.unsupportedRecords ?? []).filter(record =>
+            record.source !== "biff" || record.kind !== "non-worksheet") }, options, context);
+        }
+      })
+    }, target === "csv" || target === "html" ? xlsFormat : calcXlsFormat(target), { ...csvFormat,
       services: csvFormat.services.map(service => !service.writeStream ? service : { ...service,
         async *writeStream(book, options, context, selection) {
           yield* service.writeStream!(await formulas.recalculate(book, context), options, context, selection);

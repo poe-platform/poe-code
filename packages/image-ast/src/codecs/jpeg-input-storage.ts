@@ -1,3 +1,4 @@
+import { jpegRowSampling, jpegUpsampleRow } from "./jpeg-upsampling.js";
 import { jpegSourceHash } from "./jpeg-source.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { readJpegFrame } from "./jpeg-frame.js";
@@ -317,6 +318,44 @@ export async function decodeJpegToStorage(
   let mcusY = 0;
   const components: StoredComponent[] = [];
 
+  async function writeRows(yStart: number, yEnd: number, strip: boolean): Promise<void> {
+    const width = outWidth, height = outHeight;
+    let work = 0;
+    const span = storedHueSamples !== undefined ? 128 : 1024;
+    for (let y = yStart; y < yEnd; y++) {
+      for (let xStart = 0; xStart < width; xStart += span) {
+        const xEnd = Math.min(width, xStart + span);
+        const planes: Uint8Array[] = [];
+        for (const comp of components) {
+          const sampling = jpegRowSampling(xStart, xEnd, y, width, height, comp.h, comp.v, maxH, maxV, options?.jpegFancyUpsampling !== false);
+          const stride = comp.blocksX * blockStep;
+          const pixels = strip ? comp.stripPixels! : comp.pixels!;
+          const row = strip ? sampling.row % (comp.v * blockStep * 3) : sampling.row;
+          const neighbor = strip ? sampling.neighbor % (comp.v * blockStep * 3) : sampling.neighbor;
+          const count = sampling.end - sampling.start;
+          const top = await pixels.read(row * stride + sampling.start, count);
+          const adjacent = sampling.neighbor === sampling.row ? top : await pixels.read(neighbor * stride + sampling.start, count);
+          planes.push(jpegUpsampleRow(top, adjacent, sampling, xStart, xEnd));
+        }
+        const rgba = new Uint8Array((xEnd - xStart) * 4);
+        const inks = storedHueSamples !== undefined ? new Float64Array(rgba.length) : undefined;
+        for (let x = 0; x < xEnd - xStart; x++) {
+          const yVal = planes[0]![x]!;
+          const cbVal = planes.length >= 3 ? planes[1]![x]! - 128 : 0;
+          const crVal = planes.length >= 3 ? planes[2]![x]! - 128 : 0;
+          const kVal = planes[3]?.[x];
+          const rgb = jpegColor(yVal, cbVal, crVal, kVal, true, colorEncoding.rgb, colorEncoding.adobeTransform);
+          rgba[x * 4] = rgb & 255; rgba[x * 4 + 1] = (rgb >>> 8) & 255; rgba[x * 4 + 2] = rgb >>> 16; rgba[x * 4 + 3] = 255;
+          if (inks && kVal !== undefined) inks.set(jpegCmyk(yVal, cbVal, crVal, kVal, colorEncoding.adobeTransform), x * 4);
+        }
+        await outRgba!.write((y * width + xStart) * 4, rgba);
+        if (inks && storedHueSamples !== undefined) await storage.write(storedHueSamples + (y * width + xStart) * 32, new Uint8Array(inks.buffer), { signal });
+        work += xEnd - xStart;
+        if (work >= 16384) { await defaultRuntime.yieldTurn(signal); work = 0; }
+      }
+    }
+  }
+
   let pos = 2;
   while (pos + 2 <= source.size) {
     if ((await reader.at(pos)) !== 0xff) {
@@ -373,7 +412,7 @@ export async function decodeJpegToStorage(
         if (meta.isProgressive) {
           comp.blocksFlat = await cache.allocate(comp.blocksX * comp.blocksY * 128);
         } else if (useStripDecode) {
-          comp.stripPixels = await cache.allocate(comp.blocksX * blockStep * comp.v * blockStep);
+          comp.stripPixels = await cache.allocate(comp.blocksX * blockStep * comp.v * blockStep * 3);
         } else {
           comp.pixels = await cache.allocate(comp.blocksX * blockStep * comp.blocksY * blockStep);
         }
@@ -426,8 +465,7 @@ export async function decodeJpegToStorage(
       const decodeAndStoreBaselineBlock = async (
         comp: StoredComponent,
         bx: number,
-        by: number,
-        stripVy: number
+        by: number
       ): Promise<void> => {
         await window.prepare(scan.position);
         const maxK = scan.decodeBaseline(comp, scratchCoeffs);
@@ -436,7 +474,7 @@ export async function decodeJpegToStorage(
         idctScaledBlock(scratchCoeffs, quant, blockOut, maxK, blockStep);
         const stride = comp.blocksX * blockStep;
         const dst = useStripDecode ? comp.stripPixels! : comp.pixels!;
-        const baseRow = (useStripDecode ? stripVy : by) * blockStep;
+        const baseRow = (useStripDecode ? by % (comp.v * 3) : by) * blockStep;
         const baseCol = bx * blockStep;
         for (let y = 0; y < blockStep; y++) {
           const dstOff = (baseRow + y) * stride + baseCol;
@@ -480,7 +518,7 @@ export async function decodeJpegToStorage(
               scan.decodeProgressive(comp, block);
               await comp.blocksFlat!.storeCoefficients(off * 2, block);
             } else {
-              await decodeAndStoreBaselineBlock(comp, bx, by, by % comp.v);
+              await decodeAndStoreBaselineBlock(comp, bx, by);
             }
             mcuCounter++;
           }
@@ -508,7 +546,7 @@ export async function decodeJpegToStorage(
                     scan.decodeProgressive(comp, block);
                     await comp.blocksFlat!.storeCoefficients(off * 2, block);
                   } else {
-                    await decodeAndStoreBaselineBlock(comp, bx, by, vy);
+                    await decodeAndStoreBaselineBlock(comp, bx, by);
                   }
                 }
               }
@@ -516,50 +554,9 @@ export async function decodeJpegToStorage(
             mcuCounter++;
           }
           if (useStripDecode && outRgba) {
-            const yStart = my * mcuRowH;
-            const yEnd = Math.min(outHeight, yStart + mcuRowH);
-            // Convert at most 1024 pixels per span. Plane bytes are owned before
-            // another cache read can evict them; no per-pixel Promise allocation.
-            const row = new Uint8Array(4096);
-            const inks = storedHueSamples === undefined ? undefined : new Float64Array(512);
-            const span = inks ? 128 : 1024;
-            const count = components.length === 1 ? 1 : components.length === 4 ? 4 : components.length >= 3 ? 3 : 0;
-            let work = 0;
-            for (let y = yStart; y < yEnd; y++) {
-              const ly = y - yStart;
-              for (let xStart = 0; xStart < outWidth; xStart += span) {
-                const xEnd = Math.min(outWidth, xStart + span);
-                const planes: { bytes: Uint8Array; start: number; h: number }[] = [];
-                for (let plane = 0; plane < count; plane++) {
-                  const comp = components[plane]!;
-                  const start = comp.h === maxH ? xStart : Math.floor(xStart * comp.h / maxH);
-                  const end = comp.h === maxH ? xEnd - 1 : Math.floor((xEnd - 1) * comp.h / maxH);
-                  const rowIndex = comp.v === maxV ? ly : Math.floor(ly * comp.v / maxV);
-                  planes.push({ bytes: await comp.stripPixels!.read(rowIndex * comp.blocksX * blockStep + start, end - start + 1), start, h: comp.h });
-                }
-                const sample = (plane: number, x: number) => {
-                  const entry = planes[plane]!;
-                  return entry.bytes[(entry.h === maxH ? x : Math.floor(x * entry.h / maxH)) - entry.start] ?? NaN;
-                };
-                for (let x = xStart; x < xEnd; x++) {
-                  const at = (x - xStart) * 4;
-                  if (components.length === 1) {
-                    const g = sample(0, x);
-                    row[at] = g; row[at + 1] = g; row[at + 2] = g;
-                  } else if (components.length >= 3) {
-                    const rgb = jpegColor(sample(0, x), sample(1, x) - 128, sample(2, x) - 128, components.length === 4 ? sample(3, x) : undefined, true, colorEncoding.rgb, colorEncoding.adobeTransform);
-                    if (inks) inks.set(jpegCmyk(sample(0, x), sample(1, x) - 128, sample(2, x) - 128, sample(3, x), colorEncoding.adobeTransform), at);
-                    row[at] = rgb & 255; row[at + 1] = (rgb >>> 8) & 255; row[at + 2] = rgb >>> 16;
-                  }
-                  row[at + 3] = 255;
-                }
-                if (components.length === 1 || components.length >= 3)
-                  await outRgba.write((y * outWidth + xStart) * 4, row.subarray(0, (xEnd - xStart) * 4));
-                if (inks && storedHueSamples !== undefined) await storage.write(storedHueSamples + (y * outWidth + xStart) * 32, new Uint8Array(inks.buffer, 0, (xEnd - xStart) * 32), { signal });
-                work += xEnd - xStart;
-                if (work >= 16384) { await defaultRuntime.yieldTurn(signal); work = 0; }
-              }
-            }
+            // Delay conversion until the following strip supplies the bottom halo.
+            if (my > 0) await writeRows((my - 1) * mcuRowH, Math.min(outHeight, my * mcuRowH), true);
+            if (my === mcusY - 1) await writeRows(my * mcuRowH, outHeight, true);
           }
         }
       }
@@ -599,10 +596,8 @@ export async function decodeJpegToStorage(
     };
   }
 
-  const compPixels = [];
   for (const comp of components) {
     if (!meta.isProgressive && comp.pixels) {
-      compPixels.push({ comp, pixels: comp.pixels, stride: comp.blocksX * blockStep });
       continue;
     }
     const pixels = await cache.allocate(comp.blocksX * 8 * comp.blocksY * 8);
@@ -622,80 +617,14 @@ export async function decodeJpegToStorage(
         }
       }
     }
-    compPixels.push({ comp, pixels, stride: comp.blocksX * 8 });
+    comp.pixels = pixels;
   }
 
-  const samplePlane = async (
-    plane: { readonly comp: StoredComponent; readonly pixels: Region; readonly stride: number },
-    x: number,
-    y: number
-  ): Promise<number> => {
-    const h = plane.comp.h;
-    const v = plane.comp.v;
-    if (h === maxH && v === maxV) {
-      return await plane.pixels.at(y * plane.stride + x);
-    }
-    const maxCx = Math.max(0, Math.ceil((width * h) / maxH) - 1);
-    const maxCy = Math.max(0, Math.ceil((height * v) / maxV) - 1);
-    const sx = ((x + 0.5) * h) / maxH - 0.5;
-    const sy = ((y + 0.5) * v) / maxV - 0.5;
-    const rawX0 = Math.floor(sx);
-    const rawY0 = Math.floor(sy);
-    const x0 = Math.max(0, Math.min(maxCx, rawX0));
-    const x1 = Math.max(0, Math.min(maxCx, rawX0 + 1));
-    const y0 = Math.max(0, Math.min(maxCy, rawY0));
-    const y1 = Math.max(0, Math.min(maxCy, rawY0 + 1));
-    const fx = Math.max(0, Math.min(1, sx - rawX0));
-    const fy = Math.max(0, Math.min(1, sy - rawY0));
-    const p00 = await plane.pixels.at(y0 * plane.stride + x0);
-    const p10 = await plane.pixels.at(y0 * plane.stride + x1);
-    const p01 = await plane.pixels.at(y1 * plane.stride + x0);
-    const p11 = await plane.pixels.at(y1 * plane.stride + x1);
-    const top = p00 + (p10 - p00) * fx;
-    const bot = p01 + (p11 - p01) * fx;
-    return top + (bot - top) * fy;
-  };
-
-  const rgba = await cache.allocate(width * height * 4);
+  outWidth = width; outHeight = height;
+  outRgba = await cache.allocate(width * height * 4);
   if (meta.space === "cmyk") storedHueSamples = storage.allocate(width * height * 32);
-  const inks = storedHueSamples === undefined ? undefined : new Float64Array(Math.min(width, 128) * 4);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const outIdx = (y * width + x) * 4;
-      if (compPixels.length === 1) {
-        const c0 = compPixels[0]!;
-        const g = await c0.pixels.at(y * c0.stride + x);
-        await rgba.set(outIdx, g);
-        await rgba.set(outIdx + 1, g);
-        await rgba.set(outIdx + 2, g);
-        await rgba.set(outIdx + 3, 255);
-      } else if (compPixels.length >= 3) {
-        const cY = compPixels[0]!;
-        const cCb = compPixels[1]!;
-        const cCr = compPixels[2]!;
-        const yVal = await samplePlane(cY, x, y);
-        const cbVal = (await samplePlane(cCb, x, y)) - 128;
-        const crVal = (await samplePlane(cCr, x, y)) - 128;
-
-        const cK = compPixels.length === 4 ? compPixels[3] : undefined;
-        const kVal = cK
-          ? await cK.pixels.at(
-              Math.floor((y * cK.comp.v) / maxV) * cK.stride + Math.floor((x * cK.comp.h) / maxH)
-            )
-          : undefined;
-        const rgb = jpegColor(yVal, cbVal, crVal, kVal, false, colorEncoding.rgb, colorEncoding.adobeTransform);
-        if (inks && kVal !== undefined) inks.set(jpegCmyk(yVal, cbVal, crVal, kVal, colorEncoding.adobeTransform), (x % 128) * 4);
-        await rgba.set(outIdx, rgb & 255);
-        await rgba.set(outIdx + 1, (rgb >>> 8) & 255);
-        await rgba.set(outIdx + 2, rgb >>> 16);
-        await rgba.set(outIdx + 3, 255);
-      }
-      if (inks && storedHueSamples !== undefined && (x % 128 === 127 || x === width - 1)) {
-        const start = x - x % 128;
-        await storage.write(storedHueSamples + (y * width + start) * 32, new Uint8Array(inks.buffer, 0, (x - start + 1) * 32), { signal });
-      }
-    }
-  }
+  await writeRows(0, height, false);
+  const rgba = outRgba;
 
   await cache.flush();
   return {

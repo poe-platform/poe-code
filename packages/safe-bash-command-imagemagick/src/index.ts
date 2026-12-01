@@ -9346,6 +9346,7 @@ function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>,
             yield;
         let img = decodeImage(rawBytes, {
             hdrPreserveScanlineOrder: true,
+            jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),
             coalesce: false,
             density: state.density,
             ...(effectiveMaxDecodeDim !== undefined ? { maxDecodeDimension: effectiveMaxDecodeDim } : {}),
@@ -22749,10 +22750,10 @@ async function parseStoredCompareInput(token:string,state:MagickState,backend:Co
    }
    let path=baseToken;const colon=path.indexOf(":");if(colon>0&&extToImageFormat(path.slice(0,colon)))path=path.slice(colon+1);
    if(readOptions.visit){
-    await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;const maxDecodeDimension=inlineMaxDecodeDimension(state.kernel,inlineGeom);for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{}),...(maxDecodeDimension===undefined?{}:{maxDecodeDimension})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source);
+    await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;const maxDecodeDimension=inlineMaxDecodeDimension(state.kernel,inlineGeom);for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{}),...(maxDecodeDimension===undefined?{}:{maxDecodeDimension})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source);
     return image;
    }
-   image=await backend.load(path,metadata=>{validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);const maxDecodeDimension=inlineMaxDecodeDimension(state.kernel,inlineGeom);return {coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{}),...(maxDecodeDimension===undefined?{}:{maxDecodeDimension})};},undefined,readOptions.source);
+   image=await backend.load(path,metadata=>{validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);const maxDecodeDimension=inlineMaxDecodeDimension(state.kernel,inlineGeom);return {jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{}),...(maxDecodeDimension===undefined?{}:{maxDecodeDimension})};},undefined,readOptions.source);
   }
  }
  if(image){image=await finish(image);await readOptions.visit?.(image);}

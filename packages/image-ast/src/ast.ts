@@ -384,6 +384,8 @@ export interface SharpInputOptions {
   readonly ignoreIcc?: boolean;
   readonly failOnError?: boolean;
   readonly failOn?: "none" | "truncated" | "error" | "warning";
+  /** Interpolate subsampled JPEG chroma, as libjpeg does by default. */
+  readonly jpegFancyUpsampling?: boolean;
   readonly maxDecodeDimension?: number;
   readonly raw?: {
     readonly width: number;

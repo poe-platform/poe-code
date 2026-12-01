@@ -2680,7 +2680,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       hasAlpha: false,
       isProgressive: false
     },
-    hash: "3a1c7dd210a7c61293c0ff6707fd54af6c69fde1ec91b75cb4859f2101fbc0cb"
+    hash: "a7a2bb167ca433beb094495ac533e3dd677bbf0a1b9626c69d2765f155056203"
   },
   {
     name: "synthetic c3 sampling1 progtrue sepfalse shrinkundefined",
@@ -2836,7 +2836,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       hasAlpha: false,
       isProgressive: false
     },
-    hash: "7195a874f4116a218fbd6a29bdd656743708fec2869f25aa7040c08e9100934d"
+    hash: "56ed1be2fc8fe5bc4e16b86bcfb2d3290e3f6226136c1378379b5cae5cf22695"
   },
   {
     name: "synthetic c3 sampling2 progfalse septrue shrinkundefined",
@@ -2914,7 +2914,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       hasAlpha: false,
       isProgressive: false
     },
-    hash: "641e0ed053759561186353db5385b4dba8482db6807e1a490dbafe96dc6ce10f"
+    hash: "364aa42fabcdcffe48a65bec45c0b893aa21366e8f9baf46e8fb7640c2be83a0"
   },
   {
     name: "synthetic c3 sampling2 progtrue sepfalse shrinkundefined",
@@ -3148,7 +3148,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       hasAlpha: false,
       isProgressive: false
     },
-    hash: "3e13ee179e8c56abd30778c23ed81bc24ef9100ddc2cbc150c522e923ec42e02"
+    hash: "98783debf1563cad5b86ec11d7201ba8faa49e53bb6528a5d2645f1f8e68de60"
   },
   {
     name: "synthetic c4 sampling1 progtrue sepfalse shrinkundefined",
@@ -3265,7 +3265,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       hasAlpha: false,
       isProgressive: false
     },
-    hash: "2507ede748b43b79ccfd44d969bb886c609d3cd8702dcf26f2d421004f48077e"
+    hash: "dfcc2253b87a1dd80edfbf5a5a6605556131739cc830eb08a6469f8d71a616b6"
   },
   {
     name: "synthetic c4 sampling2 progfalse sepfalse shrink4",
@@ -3304,7 +3304,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       hasAlpha: false,
       isProgressive: false
     },
-    hash: "edeb9e85e6e7ce9e7d5b700354d2868f9d31233f21109cc991859b2a7c48f6f1"
+    hash: "3617e8d4d1af04820ff34049e86db8a25edc8b4cf55ba94c2c91892e81936446"
   },
   {
     name: "synthetic c4 sampling2 progfalse septrue shrinkundefined",
@@ -3343,7 +3343,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       hasAlpha: false,
       isProgressive: false
     },
-    hash: "a14157df2d4347b19ddd6dada85d77d4b592799e579a599ac7b7a0df712dcbe4"
+    hash: "0863111bdf0c84796ef4244cec974a11c472e8ab5c96a4bbc518cab90d46c0f1"
   },
   {
     name: "synthetic c4 sampling2 progfalse septrue shrink4",
@@ -3382,7 +3382,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       hasAlpha: false,
       isProgressive: false
     },
-    hash: "bc02af9834b197cfacdb2262b2a6a86a1eb967de4a4e2e914045be82b0b05f34"
+    hash: "a7cc7c136085450625fd057df6101bb7eb50ac7294da7a336bf2960bd8dd28ef"
   },
   {
     name: "synthetic c4 sampling2 progtrue sepfalse shrinkundefined",
@@ -3421,7 +3421,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       hasAlpha: false,
       isProgressive: true
     },
-    hash: "2507ede748b43b79ccfd44d969bb886c609d3cd8702dcf26f2d421004f48077e"
+    hash: "dfcc2253b87a1dd80edfbf5a5a6605556131739cc830eb08a6469f8d71a616b6"
   },
   {
     name: "synthetic c4 sampling2 progtrue sepfalse shrink4",
@@ -3460,7 +3460,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       hasAlpha: false,
       isProgressive: true
     },
-    hash: "2507ede748b43b79ccfd44d969bb886c609d3cd8702dcf26f2d421004f48077e"
+    hash: "dfcc2253b87a1dd80edfbf5a5a6605556131739cc830eb08a6469f8d71a616b6"
   },
   {
     name: "subsampling threshold 512 c3",
@@ -3522,7 +3522,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       hasAlpha: false,
       isProgressive: false
     },
-    hash: "20801285dde9f797048adf0cca5fec0afe8b6e633dfe3fc838fc9846ef73320f"
+    hash: "52fee38b6160dff13ffde99149826cbe1ef28aede0d1b078fbc1d09123fc8164"
   },
   {
     name: "subsampling threshold 513 c3",
@@ -3553,7 +3553,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       hasAlpha: false,
       isProgressive: false
     },
-    hash: "61b84e766f4c0d544998f1d6867aa00bfe43720d1fea5d5304945abe9b50ddbe"
+    hash: "f012844f32a3fcb8f168222f0db5326d0b9fb77a447bbc953ddd3c2670a6ec0c"
   },
   {
     name: "subsampling threshold 513 c4",
@@ -3584,7 +3584,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       hasAlpha: false,
       isProgressive: false
     },
-    hash: "3eee1c806466a3d171196da9af080e2552348026e8bd28f4a9e6da3b5a7f3215"
+    hash: "dace4325e3ef9d7f0b58424a3d822b0b9fcc19780252a38ee7c7b7d917dfb4fa"
   },
   {
     name: "encoded truncated-1",

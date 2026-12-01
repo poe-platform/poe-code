@@ -1,3 +1,4 @@
+import { jpegRowSampling, jpegUpsampleRow } from "./jpeg-upsampling.js";
 import { jpegPhotoshopPayload } from "./photoshop.js";
 import { jpegSourceHash } from "./jpeg-source.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -392,6 +393,41 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
   let mcusY = 0;
   const components: ComponentSpec[] = [];
 
+  function writeRows(yStart: number, yEnd: number, strip: boolean): void {
+    const width = outWidth, height = outHeight;
+    const span = hueSamples ? 128 : 1024;
+    for (let y = yStart; y < yEnd; y++) {
+      for (let xStart = 0; xStart < width; xStart += span) {
+        const xEnd = Math.min(width, xStart + span);
+        const planes: Uint8Array[] = [];
+        for (const comp of components) {
+          const sampling = jpegRowSampling(xStart, xEnd, y, width, height, comp.h, comp.v, maxH, maxV, options?.jpegFancyUpsampling !== false);
+          const stride = comp.blocksX * blockStep;
+          const pixels = strip ? comp.stripPixels! : comp.pixels!;
+          const row = strip ? sampling.row % (comp.v * blockStep * 3) : sampling.row;
+          const neighbor = strip ? sampling.neighbor % (comp.v * blockStep * 3) : sampling.neighbor;
+          const count = sampling.end - sampling.start;
+          const top = pixels.subarray(row * stride + sampling.start, row * stride + sampling.start + count);
+          const adjacent = sampling.neighbor === sampling.row ? top : pixels.subarray(neighbor * stride + sampling.start, neighbor * stride + sampling.start + count);
+          planes.push(jpegUpsampleRow(top, adjacent, sampling, xStart, xEnd));
+        }
+        const rgba = new Uint8Array((xEnd - xStart) * 4);
+        const inks = hueSamples ? new Float64Array(rgba.length) : undefined;
+        for (let x = 0; x < xEnd - xStart; x++) {
+          const yVal = planes[0]![x]!;
+          const cbVal = planes.length >= 3 ? planes[1]![x]! - 128 : 0;
+          const crVal = planes.length >= 3 ? planes[2]![x]! - 128 : 0;
+          const kVal = planes[3]?.[x];
+          const rgb = jpegColor(yVal, cbVal, crVal, kVal, true, colorEncoding.rgb, colorEncoding.adobeTransform);
+          rgba[x * 4] = rgb & 255; rgba[x * 4 + 1] = (rgb >>> 8) & 255; rgba[x * 4 + 2] = rgb >>> 16; rgba[x * 4 + 3] = 255;
+          if (inks && kVal !== undefined) inks.set(jpegCmyk(yVal, cbVal, crVal, kVal, colorEncoding.adobeTransform), x * 4);
+        }
+        outRgba!.set(rgba, (y * width + xStart) * 4);
+        if (inks) hueSamples!.set(inks, (y * width + xStart) * 4);
+      }
+    }
+  }
+
   let pos = 2;
   while (pos + 2 <= bytes.length) {
     if (bytes[pos] !== 0xff) {
@@ -421,7 +457,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
         if (meta.isProgressive) {
           comp.blocksFlat = new Int16Array(comp.blocksX * comp.blocksY * 64);
         } else if (useStripDecode) {
-          comp.stripPixels = new Uint8Array(comp.blocksX * blockStep * comp.v * blockStep);
+          comp.stripPixels = new Uint8Array(comp.blocksX * blockStep * comp.v * blockStep * 3);
         } else {
           comp.pixels = new Uint8Array(comp.blocksX * blockStep * comp.blocksY * blockStep);
         }
@@ -462,14 +498,14 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
       const scan = createJpegScan(position => bytes[position], bytes.length, pos + segLen,
         dcTrees, acTrees, spectralStart, spectralEnd, approxHigh, approxLow);
       const blockOut = new Uint8Array(64);
-      const decodeAndStoreBaselineBlock = (comp: ComponentSpec, bx: number, by: number, stripVy: number): void => {
+      const decodeAndStoreBaselineBlock = (comp: ComponentSpec, bx: number, by: number): void => {
         const maxK = scan.decodeBaseline(comp, scratchCoeffs);
         const quant = quantTables[comp.qId];
         if (!quant) throw new Error("Missing JPEG quantization table");
         idctScaledBlock(scratchCoeffs, quant, blockOut, maxK, blockStep);
         const stride = comp.blocksX * blockStep;
         const dst = useStripDecode ? comp.stripPixels! : comp.pixels!;
-        const baseRow = (useStripDecode ? stripVy : by) * blockStep;
+        const baseRow = (useStripDecode ? by % (comp.v * 3) : by) * blockStep;
         const baseCol = bx * blockStep;
         for (let y = 0; y < blockStep; y++) {
           const dstOff = (baseRow + y) * stride + baseCol;
@@ -504,7 +540,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
               const off = (by * comp.blocksX + bx) * 64;
               scan.decodeProgressive(comp, comp.blocksFlat!.subarray(off, off + 64));
             } else {
-              decodeAndStoreBaselineBlock(comp, bx, by, by % comp.v);
+              decodeAndStoreBaselineBlock(comp, bx, by);
             }
             mcuCounter++;
           }
@@ -525,7 +561,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
                     const off = (by * comp.blocksX + bx) * 64;
                     scan.decodeProgressive(comp, comp.blocksFlat!.subarray(off, off + 64));
                   } else {
-                    decodeAndStoreBaselineBlock(comp, bx, by, vy);
+                    decodeAndStoreBaselineBlock(comp, bx, by);
                   }
                 }
               }
@@ -533,63 +569,9 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
             mcuCounter++;
           }
           if (useStripDecode && outRgba) {
-            const yStart = my * mcuRowH;
-            const yEnd = Math.min(outHeight, yStart + mcuRowH);
-            const c0 = components[0]!;
-            const s0 = c0.blocksX * blockStep;
-            if (components.length === 1) {
-              const p0 = c0.stripPixels!;
-              for (let y = yStart; y < yEnd; y++) {
-                const ly = y - yStart;
-                const rowIn = ly * s0;
-                let outIdx = y * outWidth * 4;
-                for (let x = 0; x < outWidth; x++) {
-                  const g = p0[rowIn + x]!;
-                  outRgba[outIdx] = g;
-                  outRgba[outIdx + 1] = g;
-                  outRgba[outIdx + 2] = g;
-                  outRgba[outIdx + 3] = 255;
-                  outIdx += 4;
-                }
-              }
-            } else if (components.length >= 3) {
-              const c1 = components[1]!;
-              const c2 = components[2]!;
-              const pY = c0.stripPixels!;
-              const pCb = c1.stripPixels!;
-              const pCr = c2.stripPixels!;
-              const sY = s0;
-              const sCb = c1.blocksX * blockStep;
-              const sCr = c2.blocksX * blockStep;
-              const hY = c0.h, vY = c0.v;
-              const hCb = c1.h, vCb = c1.v;
-              const hCr = c2.h, vCr = c2.v;
-              const hasK = components.length === 4;
-              const c3 = hasK ? components[3]! : undefined;
-              const pK = c3?.stripPixels;
-              const sK = c3 ? c3.blocksX * blockStep : 0;
-              for (let y = yStart; y < yEnd; y++) {
-                const ly = y - yStart;
-                const yRow = (vY === maxV ? ly : Math.floor((ly * vY) / maxV)) * sY;
-                const cbRow = (vCb === maxV ? ly : Math.floor((ly * vCb) / maxV)) * sCb;
-                const crRow = (vCr === maxV ? ly : Math.floor((ly * vCr) / maxV)) * sCr;
-                const kRow = c3 ? (c3.v === maxV ? ly : Math.floor((ly * c3.v) / maxV)) * sK : 0;
-                let outIdx = y * outWidth * 4;
-                for (let x = 0; x < outWidth; x++) {
-                  const yVal = pY[yRow + (hY === maxH ? x : Math.floor((x * hY) / maxH))]!;
-                  const cbVal = pCb[cbRow + (hCb === maxH ? x : Math.floor((x * hCb) / maxH))]! - 128;
-                  const crVal = pCr[crRow + (hCr === maxH ? x : Math.floor((x * hCr) / maxH))]! - 128;
-                  const kVal = hasK && pK && c3 ? Number(pK[kRow + (c3.h === maxH ? x : Math.floor((x * c3.h) / maxH))]) : undefined;
-                  const rgb=jpegColor(yVal,cbVal,crVal,kVal,true,colorEncoding.rgb, colorEncoding.adobeTransform);
-                  if (hueSamples && kVal !== undefined) hueSamples.set(jpegCmyk(yVal, cbVal, crVal, kVal, colorEncoding.adobeTransform), outIdx);
-                  outRgba[outIdx] = rgb&255;
-                  outRgba[outIdx + 1] = (rgb>>>8)&255;
-                  outRgba[outIdx + 2] = rgb>>>16;
-                  outRgba[outIdx + 3] = 255;
-                  outIdx += 4;
-                }
-              }
-            }
+            // Delay conversion until the following strip supplies the bottom halo.
+            if (my > 0) writeRows((my - 1) * mcuRowH, Math.min(outHeight, my * mcuRowH), true);
+            if (my === mcusY - 1) writeRows(my * mcuRowH, outHeight, true);
           }
         }
       }
@@ -628,9 +610,9 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
     };
   }
 
-  const compPixels = components.map(comp => {
+  for (const comp of components) {
     if (!meta.isProgressive && comp.pixels) {
-      return { comp, pixels: comp.pixels, stride: comp.blocksX * blockStep };
+      continue;
     }
     const pixels = new Uint8Array(comp.blocksX * 8 * comp.blocksY * 8);
     const blockOut = new Uint8Array(64);
@@ -649,71 +631,14 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
         }
       }
     }
-    return { comp, pixels, stride: comp.blocksX * 8 };
-  });
-
-  const samplePlane = (
-    plane: { readonly comp: ComponentSpec; readonly pixels: Uint8Array; readonly stride: number },
-    x: number,
-    y: number
-  ): number => {
-    const h = plane.comp.h;
-    const v = plane.comp.v;
-    if (h === maxH && v === maxV) {
-      return plane.pixels[y * plane.stride + x]!;
-    }
-    const maxCx = Math.max(0, Math.ceil((width * h) / maxH) - 1);
-    const maxCy = Math.max(0, Math.ceil((height * v) / maxV) - 1);
-    const sx = ((x + 0.5) * h) / maxH - 0.5;
-    const sy = ((y + 0.5) * v) / maxV - 0.5;
-    const rawX0 = Math.floor(sx);
-    const rawY0 = Math.floor(sy);
-    const x0 = Math.max(0, Math.min(maxCx, rawX0));
-    const x1 = Math.max(0, Math.min(maxCx, rawX0 + 1));
-    const y0 = Math.max(0, Math.min(maxCy, rawY0));
-    const y1 = Math.max(0, Math.min(maxCy, rawY0 + 1));
-    const fx = Math.max(0, Math.min(1, sx - rawX0));
-    const fy = Math.max(0, Math.min(1, sy - rawY0));
-    const p00 = plane.pixels[y0 * plane.stride + x0]!;
-    const p10 = plane.pixels[y0 * plane.stride + x1]!;
-    const p01 = plane.pixels[y1 * plane.stride + x0]!;
-    const p11 = plane.pixels[y1 * plane.stride + x1]!;
-    const top = p00 + (p10 - p00) * fx;
-    const bot = p01 + (p11 - p01) * fx;
-    return top + (bot - top) * fy;
-  };
-
-  const rgba = new Uint8Array(width * height * 4);
-  if (meta.space === "cmyk") hueSamples = new Float64Array(rgba.length);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const outIdx = (y * width + x) * 4;
-      if (compPixels.length === 1) {
-        const c0 = compPixels[0]!;
-        const g = c0.pixels[y * c0.stride + x]!;
-        rgba[outIdx] = g;
-        rgba[outIdx + 1] = g;
-        rgba[outIdx + 2] = g;
-        rgba[outIdx + 3] = 255;
-      } else if (compPixels.length >= 3) {
-        const cY = compPixels[0]!;
-        const cCb = compPixels[1]!;
-        const cCr = compPixels[2]!;
-        const yVal = samplePlane(cY, x, y);
-        const cbVal = samplePlane(cCb, x, y) - 128;
-        const crVal = samplePlane(cCr, x, y) - 128;
-
-        const cK=compPixels.length===4?compPixels[3]:undefined;
-        const kVal=cK?Number(cK.pixels[Math.floor((y * cK.comp.v) / maxV) * cK.stride + Math.floor((x * cK.comp.h) / maxH)]):undefined;
-        const rgb=jpegColor(yVal,cbVal,crVal,kVal,false,colorEncoding.rgb, colorEncoding.adobeTransform);
-        if (hueSamples && kVal !== undefined) hueSamples.set(jpegCmyk(yVal, cbVal, crVal, kVal, colorEncoding.adobeTransform), outIdx);
-        rgba[outIdx] = rgb&255;
-        rgba[outIdx + 1] = (rgb>>>8)&255;
-        rgba[outIdx + 2] = rgb>>>16;
-        rgba[outIdx + 3] = 255;
-      }
-    }
+    comp.pixels = pixels;
   }
+
+  outWidth = width; outHeight = height;
+  outRgba = new Uint8Array(width * height * 4);
+  if (meta.space === "cmyk") hueSamples = new Float64Array(outRgba.length);
+  writeRows(0, height, false);
+  const rgba = outRgba;
 
   return {
     width,

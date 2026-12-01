@@ -11158,6 +11158,9 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
             evaluate = true;
             const channels = state.channels, black = state.channelDefault || channels.k === true;
             apply = function* (im) {
+                // Extraction invalidates the decoded alpha type, but retains an explicit -type.
+                if (im[magickInput]?.imageType === "GrayscaleAlpha" && im[magickInput]?.inputType === undefined)
+                    im = { ...im, [magickInput]: { ...im[magickInput], imageType: undefined } };
                 im = yield* prepare16BitOutput(im);
                 if (im.alphaBlend !== true) im = yield* prepareInactiveAlphaOutput(im);
                 const data = im.data.slice(), data16 = im.data16?.slice();

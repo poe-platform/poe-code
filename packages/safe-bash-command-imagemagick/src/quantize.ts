@@ -386,6 +386,8 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
     const shift = cycle ? ((cycle.amount % palette.length) + palette.length) % palette.length : 0;
     // An unreduced palette still goes through native dither assignment.
     // Its six-bit cache can reuse a nearby color; later pixels diffuse that error.
+    // Keep native non-Apple CacheShift=2 on every host. Apple uses five bits,
+    // which changes assignments even when traversal and palette are identical.
     let needsDither = bins.size > requested;
     if (dither && bins.size <= requested) {
         const keys = new Set<number>();

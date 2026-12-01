@@ -85,7 +85,10 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       }
     } else if (type === "sRGB" && len === 1 && !hasIdat && !palette) {
       const intent = yield {position:dataStart,length:1};
-      if (intent[0]! <= 3) hasSrgb = true;
+      if (intent[0]! <= 3) {
+        hasSrgb = true;
+        properties["png:sRGB"] = `intent=${intent[0]} (${["Perceptual", "Relative", "Saturation", "Absolute"][intent[0]!]} Intent)`;
+      }
     } else if (type === "gAMA" && len === 4) {
       const chunk = yield {position:dataStart,length:4};
       const value = new DataView(chunk.buffer,chunk.byteOffset,4).getUint32(0);
@@ -283,7 +286,10 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
     } else if (type === "tRNS") {
       if (hasIdat || (colorType === 3 && !palette)) decodeWarnings.push("tRNS: out of place");
       else if (hasTrns) decodeWarnings.push("Duplicate PNG tRNS");
-      else if (validPngTransparencyLength(colorType, len, palette?.length)) hasTrns = true;
+      else if (validPngTransparencyLength(colorType, len, palette?.length)) {
+        hasTrns = true;
+        properties["png:tRNS"] = "chunk was found";
+      }
       else decodeWarnings.push("PNG tRNS invalid length");
     } else if (type === "tIME" && len === 7) {
       const chunk = yield {position:dataStart,length:7};

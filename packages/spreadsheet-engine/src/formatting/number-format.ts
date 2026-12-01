@@ -284,7 +284,8 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
   const hour = unit === "h" ? Math.floor(absoluteSeconds / 3600) : Math.floor(clock / 3600);
   const minute = unit === "m" ? Math.floor(absoluteSeconds / 60) : Math.floor((unit ? absoluteSeconds : clock) / 60) % 60;
   const second = unit === "s" ? absoluteSeconds : (unit ? absoluteSeconds : clock) % 60;
-  let result = "", minutes = false, secondsTriggerMinutes = true;
+  let result = unit && roundedUnits < 0 && absoluteSeconds > 0 ? host.unicodeMinus ? "−" : "-" : "";
+  let minutes = false, secondsTriggerMinutes = true;
   for (let index = 0; index < tokens.length; index++) {
     host.tick(); const token = tokens[index]!;
     if (token.literal) { result += token.text; continue; }
@@ -301,7 +302,7 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
     let number: number;
     if (elapsedToken) {
       number = c === "h" ? hour : c === "m" ? minute : second;
-      result += (roundedUnits < 0 && absoluteSeconds > 0 ? host.unicodeMinus ? "−" : "-" : "") + number.toString().padStart(count, "0");
+      result += number.toString().padStart(count, "0");
       minutes = c === "h" || c === "s" && secondsTriggerMinutes;
       if (c === "s") secondsTriggerMinutes = false;
       continue;

@@ -95,13 +95,16 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
         for await (const child of xml.children(node)) {
           if (await elementName(xml, child) !== (section === "fonts" ? "font" : "xf")) continue;
           if (section === "fonts") {
-            let bold: string | undefined, rgb: string | undefined;
+            let bold: string | undefined, rgb: string | undefined, italic: string | undefined, underline: string | undefined, strike: string | undefined;
             for await (const property of xml.children(child)) {
               const name = await elementName(xml, property);
               if (name === "b") bold = await attr(property, "val") ?? "1";
+              if (name === "i") italic = await attr(property, "val") ?? "1";
+              if (name === "u") underline = await attr(property, "val") ?? "single";
+              if (name === "strike") strike = await attr(property, "val") ?? "1";
               if (name === "color") rgb = await attr(property, "rgb");
             }
-            await fonts.set(index++, xlsxHtmlFont(bold, rgb));
+            await fonts.set(index++, xlsxHtmlFont(bold, rgb, italic, underline, strike));
           } else {
             const fontId = await attr(child, "fontId"), parentId = Number(await attr(child, "xfId") ?? 0);
             const inherited = Number.isSafeInteger(parentId) && parentId >= 0 ? await parentFonts.get(BigInt(parentId)) ?? 0n : 0n;

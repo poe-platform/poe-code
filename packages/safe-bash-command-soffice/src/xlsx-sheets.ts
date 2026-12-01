@@ -42,8 +42,11 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
   const styles = entries.get("xl/styles.xml");
   const root = styles ? parseXml(decoder.decode(styles)) : undefined;
   const fonts = root?.children.find(node => node.localName === "fonts")?.children.map(font => {
-    const bold = font.children.find(node => node.localName === "b");
-    return xlsxHtmlFont(bold ? attribute(bold, "val") ?? "1" : undefined, attribute(font.children.find(node => node.localName === "color"), "rgb"));
+    const property = (name: string) => {
+      const node = font.children.find(child => child.localName === name);
+      return node ? attribute(node, "val") ?? (name === "u" ? "single" : "1") : undefined;
+    };
+    return xlsxHtmlFont(property("b"), attribute(font.children.find(node => node.localName === "color"), "rgb"), property("i"), property("u"), property("strike"));
   }) ?? [];
   const parents = root?.children.find(node => node.localName === "cellStyleXfs")?.children ?? [];
   const cellFonts = root?.children.find(node => node.localName === "cellXfs")?.children.map(xf =>

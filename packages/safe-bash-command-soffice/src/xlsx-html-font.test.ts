@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 for (const route of ["command", "async", "sync"]) it(`preserves XLSX HTML font color and bold (${route})`, async () => {
   const outputs: string[] = [];
@@ -59,4 +59,38 @@ it("resolves inherited font IDs, explicit bold resets and implicit cell coordina
   const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 0);
   assert.deepEqual(await fs.readFile("/input.html"), expected);
+});
+
+for (const route of ["command", "async", "sync"]) it(`preserves XLSX HTML italic, underline and strike (${route})`, async () => {
+  const original = new Uint8Array(readFileSync(new URL("./fixtures/font-emphasis.xlsx", import.meta.url)));
+  let baseline = "";
+  for (const [properties, css] of [
+    ["", ""],
+    ["<i/>", ";font-style:italic"],
+    ["<u/>", ";text-decoration:underline"],
+    ["<strike/>", ";text-decoration:line-through"],
+    ['<i val="true"/><u val="single"/><strike val="on"/>', ";font-style:italic;text-decoration:underline line-through"],
+    ['<i val="0"/><u val="none"/><strike val="false"/>', ""],
+    ['<i val="false"/><strike val="off"/>', ""],
+    ['<i val="off"/><strike val="0"/>', ""]
+  ]) {
+    const entries = readZipArchiveEntries(original);
+    const styles = new TextDecoder().decode(entries.get("xl/styles.xml"));
+    entries.set("xl/styles.xml", new TextEncoder().encode(styles.replace("<b/>", "<b/>" + properties)));
+    const source = createStoredZipArchive(Object.fromEntries(entries));
+    const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
+    await fs.writeFile("/input.xlsx", source);
+    const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
+    });
+    assert.equal(result.exitCode, 0);
+    const html = new TextDecoder().decode(route === "command" ? await fs.readFile("/input.html") : files.get("/input.html"));
+    const cell = `<td style="font-weight:bold;color:#FF0000${css}">3</td>`;
+    assert.equal(html.split(cell).length - 1, 2, properties);
+    if (!properties) baseline = html;
+    assert.equal(css ? html.replaceAll(css!, "") : html, baseline, "Only the selected cells' font effects change");
+    assert.deepEqual(route === "command" ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx"), source);
+  }
 });

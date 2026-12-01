@@ -1,10 +1,13 @@
 /** Compact explicit font properties for the retained HTML cell index. */
-export function xlsxHtmlFont(bold: string | undefined, rgb: string | undefined): bigint {
+export function xlsxHtmlFont(bold: string | undefined, rgb: string | undefined, italic: string | undefined, underline: string | undefined, strike: string | undefined): bigint {
   let value = bold !== undefined && !["0", "false", "off"].includes(bold) ? 1n : 0n;
+  if (italic !== undefined && !["0", "false", "off"].includes(italic)) value |= 2n;
+  if (underline !== undefined && underline !== "none") value |= 4n;
+  if (strike !== undefined && !["0", "false", "off"].includes(strike)) value |= 8n;
   if (rgb !== undefined) {
     if (rgb.length !== 8 || [...rgb].some(c => !"0123456789abcdefABCDEF".includes(c)))
       throw new Error("Invalid XLSX font color");
-    value |= (BigInt("0x" + rgb.slice(2)) + 1n) << 1n;
+    value |= (BigInt("0x" + rgb.slice(2)) + 1n) << 4n;
   }
   return value;
 }
@@ -12,6 +15,11 @@ export function xlsxHtmlFont(bold: string | undefined, rgb: string | undefined):
 export function xlsxHtmlCell(font: bigint): string {
   const styles: string[] = [];
   if (font & 1n) styles.push("font-weight:bold");
-  if (font >> 1n) styles.push("color:#" + ((font >> 1n) - 1n).toString(16).padStart(6, "0").toUpperCase());
+  if (font >> 4n) styles.push("color:#" + ((font >> 4n) - 1n).toString(16).padStart(6, "0").toUpperCase());
+  if (font & 2n) styles.push("font-style:italic");
+  const decorations: string[] = [];
+  if (font & 4n) decorations.push("underline");
+  if (font & 8n) decorations.push("line-through");
+  if (decorations.length) styles.push("text-decoration:" + decorations.join(" "));
   return styles.length ? `<td style="${styles.join(";")}">` : "<td>";
 }

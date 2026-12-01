@@ -1311,10 +1311,12 @@ can close that document and its input before opening the next. Metadata comes
 from the first source unless `metadata` supplies an override; pass `{}` to keep
 only the default producer. Forms accumulate with the ordinary page-copy behavior.
 With `includeOutlines: true`, full-document selections flatten source outlines,
-preserving titles and destinations with source offsets and first-page fallbacks.
+preserving titles and destinations with source offsets. Entries without a resolved
+destination remain informational headings.
 Traversal frames, outline records, title strings, and page-reference indexes use
 caller storage. `document.streamOutlineDetails()` yields `pageIndex`, `level`, and
-a repeatable `title()` string stream. Consume titles before closing the outer
+a repeatable `title()` string stream. `pageIndex` is `undefined` when an entry has
+no resolved destination. Consume titles before closing the outer
 iterator; document closure also releases their backing. `outlineDetails()` and
 `outlines()` remain conveniences that collect one title at a time.
 

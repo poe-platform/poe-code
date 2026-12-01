@@ -11,8 +11,8 @@ import { PdfFileSource } from "../source.js";
 import { PdfError } from "../errors.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
 
-interface OutlineRecord { title: PdfCosNode; pageIndex: number; level: number }
-export interface PdfStreamedOutline { readonly title: () => AsyncGenerator<string, void, void>; readonly pageIndex: number; readonly level: number }
+interface OutlineRecord { title: PdfCosNode; pageIndex: number | undefined; level: number }
+export interface PdfStreamedOutline { readonly title: () => AsyncGenerator<string, void, void>; readonly pageIndex: number | undefined; readonly level: number }
 
 /** Flattens source outlines with caller-backed traversal, values and records. */
 export class PdfMergeOutlines {
@@ -116,14 +116,14 @@ export class PdfMergeOutlines {
       }
       return undefined;
     };
-    const destination = async (value: PdfCosNode | undefined): Promise<number> => {
+    const destination = async (value: PdfCosNode | undefined): Promise<number | undefined> => {
       let node = await resolve(value);
       if (node?.kind === "dict") node = await resolve(await this.field(node, "D") ?? await this.field(node, "Dest") ?? node);
       if (node?.kind === "string" || node?.kind === "name") {
         node = await resolve(await named(node));
         if (node?.kind === "dict") { const dest = await this.field(node, "D"); if (dest) node = await resolve(dest); }
       }
-      if (node?.kind !== "array" || !(node.storedItems?.length ?? node.items.length)) return 0;
+      if (node?.kind !== "array" || !(node.storedItems?.length ?? node.items.length)) return undefined;
       if (!pages) {
         async function* entries(): AsyncGenerator<PdfXRefEntry> {
           for await (const page of document.pages()) { pageCount++; if (page.reference) yield { objectNumber: page.reference.objectNumber, type: "uncompressed", offset: page.index }; }
@@ -132,9 +132,9 @@ export class PdfMergeOutlines {
       }
       const items = this.items(node); let first: PdfCosNode;
       try { first = (await items.next()).value!; } finally { await items.return(undefined); }
-      if (first.kind === "ref") return (await pages.get(first.objectNumber, this.signal))?.offset ?? 0;
+      if (first.kind === "ref") return (await pages.get(first.objectNumber, this.signal))?.offset;
       const number = await resolve(first);
-      return number?.kind === "number" && number.value >= 0 && number.value < pageCount ? Math.round(number.value) : 0;
+      return number?.kind === "number" && number.value >= 0 && number.value < pageCount ? Math.round(number.value) : undefined;
     };
     try {
       for await (const { dict: outline, level } of this.walk(document, await this.field(outlines, "First"), true)) {
@@ -143,7 +143,7 @@ export class PdfMergeOutlines {
         let nonempty = false; for await (const part of this.text(title)) if (part) { nonempty = true; break; }
         const index = await destination(await this.field(outline, "Dest") ?? await this.field(outline, "A"));
         if (nonempty || includeUntitled) {
-          const position = await appendStoredRecord(this.retained, { title, pageIndex: pageOffset + index, level }, this.last, this.signal);
+          const position = await appendStoredRecord(this.retained, { title, pageIndex: index === undefined ? undefined : pageOffset + index, level }, this.last, this.signal);
           if (this.first === -1) this.first = position;
           this.last = position; this.count++;
         }
@@ -151,10 +151,10 @@ export class PdfMergeOutlines {
     } catch (error) { failed = true; throw error; }
     finally { await pages?.close().catch(error => { if (!failed) throw error; }); }
   }
-  async *entries(): AsyncGenerator<{ title: string; pageIndex: number }, void, void> {
+  async *entries(): AsyncGenerator<{ title: string; pageIndex: number | undefined }, void, void> {
     for await (const { title, pageIndex } of this.details()) yield { title, pageIndex };
   }
-  async *details(): AsyncGenerator<{ title: string; pageIndex: number; level: number }, void, void> {
+  async *details(): AsyncGenerator<{ title: string; pageIndex: number | undefined; level: number }, void, void> {
     for await (const item of this.streamDetails()) { let title = ""; for await (const part of item.title()) title += part; yield { title, pageIndex: item.pageIndex, level: item.level }; }
   }
   async *streamDetails(): AsyncGenerator<PdfStreamedOutline, void, void> {
@@ -167,7 +167,7 @@ export class PdfMergeOutlines {
     const root = await target.allocate(), count = this.count; let ordinal = 0;
     for await (const item of this.streamDetails()) {
       await this.checkpoint(); ordinal++;
-      const ref = await target.allocate(), destination = await page(Math.min(pageCount - 1, Math.max(0, item.pageIndex))), encoder = new TextEncoder();
+      const ref = await target.allocate(), destination = item.pageIndex === undefined ? undefined : await page(Math.min(pageCount - 1, Math.max(0, item.pageIndex))), encoder = new TextEncoder();
       let utf16 = false;
       for await (const part of item.title()) utf16 ||= cosString(part).format === "hex";
       async function* body() {
@@ -176,7 +176,8 @@ export class PdfMergeOutlines {
           if (utf16) { let hex = ""; for (let at = 0; at < part.length; at++) hex += part.charCodeAt(at).toString(16).padStart(4, "0").toUpperCase(); yield encoder.encode(hex); }
           else { const bytes = serializeCosNodeBytes(cosString(part)); yield bytes.subarray(1, bytes.length - 1); }
         }
-        yield encoder.encode(`${utf16 ? ">" : ")"}\n/Parent ${root.objectNumber} 0 R\n/Dest [ ${destination.objectNumber} ${destination.generationNumber} R /Fit ]\n`);
+        yield encoder.encode(`${utf16 ? ">" : ")"}\n/Parent ${root.objectNumber} 0 R\n`);
+        if (destination) yield encoder.encode(`/Dest [ ${destination.objectNumber} ${destination.generationNumber} R /Fit ]\n`);
         if (ordinal > 1) yield encoder.encode(`/Prev ${ref.objectNumber - 1} 0 R\n`);
         if (ordinal < count) yield encoder.encode(`/Next ${ref.objectNumber + 1} 0 R\n`);
         yield encoder.encode(">>");

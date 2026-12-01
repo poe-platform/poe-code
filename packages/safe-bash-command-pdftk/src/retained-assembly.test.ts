@@ -19,7 +19,7 @@ it.each(["cat", "shuffle"].flatMap(operation => [[], ["A1-end", "Bend-1"], ["B2e
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
-it.each(["cat", "shuffle"].flatMap(operation => ["bookmarks", "name-title", "attachments", "sentinel", "forms", "inherited", "empty", "duplicate-handle", "encrypted", "stdin", "ids"].map(mode => ({ operation, mode }))))("preserves $operation $mode semantics", async ({ operation, mode }) => {
+it.each(["cat", "shuffle"].flatMap(operation => ["bookmarks", "name-title", "missing-destination", "attachments", "sentinel", "forms", "inherited", "empty", "duplicate-handle", "encrypted", "stdin", "ids"].map(mode => ({ operation, mode }))))("preserves $operation $mode semantics", async ({ operation, mode }) => {
   const a = PdfDocument.create(), b = PdfDocument.create(); a.setTitle("Primary"); b.setTitle("Secondary");
   for (const doc of [a, b]) {
     if (mode !== "empty") for (let i = 0; i < (doc === a ? 3 : 2); i++) doc.addPage().drawText(`Page ${i}`, { x: 20, y: 30 });
@@ -39,11 +39,13 @@ it.each(["cat", "shuffle"].flatMap(operation => ["bookmarks", "name-title", "att
   for (const source of ["first", "second"]) {
     const bytes = source === "first" ? first : second;
     const files = new Map([["input", bytes], ["info", new TextEncoder().encode("BookmarkBegin\nBookmarkTitle: Root\nBookmarkLevel: 1\nBookmarkPageNumber: 1\nBookmarkBegin\nBookmarkTitle: Child\nBookmarkLevel: 2\nBookmarkPageNumber: 2\n")], [mode === "sentinel" ? "-" : "payload.bin", Uint8Array.of(source === "first" ? 1 : 2, 0, 255)]]);
-    if (mode === "bookmarks" || mode === "name-title") await runPdftkCli(["input", "update_info", "info", "output", "out"], files);
+    if (mode === "bookmarks" || mode === "name-title" || mode === "missing-destination") await runPdftkCli(["input", "update_info", "info", "output", "out"], files);
     else if (mode === "attachments" || mode === "sentinel") await runPdftkCli(["input", "attach_files", mode === "sentinel" ? "-" : "payload.bin", "output", "out"], files);
-    if (mode === "name-title") {
+    if (mode === "name-title" || mode === "missing-destination") {
       const doc = PdfDocument.load(files.get("out")!); const catalog = doc.cos.resolveDict(doc.cos.rootRef)!, outlines = doc.cos.resolveDict(dictGet(catalog, "Outlines"))!, first = doc.cos.resolveDict(dictGet(outlines, "First"))!;
-      dictSet(first, "Title", cosName("Named title")); files.set("out", doc.save());
+      if (mode === "name-title") dictSet(first, "Title", cosName("Named title"));
+      else dictDelete(first, "Dest");
+      files.set("out", doc.save());
     }
     if (files.has("out")) { if (source === "first") first = files.get("out")!; else second = files.get("out")!; }
   }

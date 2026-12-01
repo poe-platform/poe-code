@@ -24,7 +24,7 @@ it("flattens nested outlines and resolves named destinations with exact merged b
   const chunks = []; for await (const bytes of copyRetainedPagesChunks(sources(), storage, { includeOutlines: true })) chunks.push(bytes);
   const root = cosDict({}), rootRef = expected.cos.allocateObject(root), items: { dict: ReturnType<typeof cosDict>; ref: typeof rootRef }[] = [];
   for (let i = 0; i < 4; i++) {
-    const dict = cosDict({ Title: cosString(i % 2 ? "fallback" : "日本語"), Parent: rootRef, Dest: cosArray([expected.getPage(i ^ 1).ref, cosName("Fit")]) });
+    const dict = cosDict({ Title: cosString(i % 2 ? "fallback" : "日本語"), Parent: rootRef, ...(i % 2 ? {} : { Dest: cosArray([expected.getPage(i ^ 1).ref, cosName("Fit")]) }) });
     const ref = expected.cos.allocateObject(dict), previous = items.at(-1);
     if (previous) { dictSet(previous.dict, "Next", ref); dictSet(dict, "Prev", previous.ref); } else dictSet(root, "First", ref);
     items.push({ dict, ref });
@@ -33,7 +33,7 @@ it("flattens nested outlines and resolves named destinations with exact merged b
   expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save()); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
-it.each(["direct", "round", "outside", "missing", "legacy", "tree", "action"])("preserves %s outline destination semantics", async mode => {
+it.each(["direct", "round", "outside", "missing", "absent", "legacy", "tree", "action"])("preserves %s outline destination semantics", async mode => {
   const { PdfMergeOutlines } = await import("./retained-merge-outlines.js"), { PdfMutableObjectStore } = await import("../cos/mutable-object-store.js"), { cosRef, dictGet } = await import("../ast.js");
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" }, original = PdfDocument.create();
   for (let i = 0; i < 3; i++) original.addPage([100, 100]);
@@ -49,7 +49,7 @@ it.each(["direct", "round", "outside", "missing", "legacy", "tree", "action"])("
     dictSet(catalog, "Names", cosDict({ Dests: tree })); dest = cosName("chapter");
   }
   if (mode === "action") dest = cosDict({ Dest: direct });
-  const item = original.cos.allocateObject(cosDict({ Title: cosString("target"), Dest: dest }));
+  const item = original.cos.allocateObject(cosDict({ Title: cosString("target"), ...(mode === "absent" ? {} : { Dest: dest }) }));
   dictSet(original.cos.resolveDict(item)!, "Next", item);
   dictSet(catalog, "Outlines", cosDict({ First: item })); await fs.writeFile("/input", original.save());
   const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage), outlines = new PdfMergeOutlines(storage, new AbortController().signal), target = new PdfMutableObjectStore(storage);
@@ -57,7 +57,8 @@ it.each(["direct", "round", "outside", "missing", "legacy", "tree", "action"])("
     await outlines.append(document, 0); await document.close(); await source.close();
     await outlines.finish(target, cosDict({}), 3, async index => cosRef(50 + index));
     const item = (await target.get(2))!.value, dest = item.kind === "dict" ? dictGet(item, "Dest") : undefined;
-    expect(dest?.kind === "array" && dest.items[0]).toMatchObject({ kind: "ref", objectNumber: mode === "missing" || mode === "outside" ? 50 : 52, generationNumber: 0 });
+    if (["absent", "missing", "outside"].includes(mode)) expect(dest).toBeUndefined();
+    else expect(dest?.kind === "array" && dest.items[0]).toMatchObject({ kind: "ref", objectNumber: 52, generationNumber: 0 });
   } finally { await document.close(); await source.close(); await outlines.close(); await target.close(); }
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
@@ -135,7 +136,7 @@ it.each(["complete", "return", "close", "limit", "cancel"])("owns retained outli
     if (mode === "limit") await expect(walk.next()).rejects.toThrow("limit");
     else {
       expect((await walk.next()).value).toEqual({ title: "parent", pageIndex: 1 });
-      if (mode === "complete") { expect((await walk.next()).value).toEqual({ title: "child", pageIndex: 0 }); expect((await walk.next()).done).toBe(true); }
+      if (mode === "complete") { expect((await walk.next()).value).toEqual({ title: "child", pageIndex: undefined }); expect((await walk.next()).done).toBe(true); }
       else if (mode === "close") { await document.close(); expect((await walk.next()).done).toBe(true); }
       else if (mode === "return") await walk.return(undefined);
       else { controller.abort(new Error("cancel outline")); await expect(walk.next()).rejects.toThrow("cancel outline"); }
@@ -157,7 +158,7 @@ it.each(["finish", "return", "document-close"])("retains outline levels and clos
   const details = document.outlineDetails();
   try {
     expect((await details.next()).value).toEqual({ title: "Named title", pageIndex: 1, level: 2 });
-    if (mode === "finish") { expect((await details.next()).value).toEqual({ title: "Last", pageIndex: 0, level: 1 }); expect((await details.next()).done).toBe(true); }
+    if (mode === "finish") { expect((await details.next()).value).toEqual({ title: "Last", pageIndex: undefined, level: 1 }); expect((await details.next()).done).toBe(true); }
     else if (mode === "return") await details.return();
     else await document.close();
   } finally { await details.return(); await document.close(); await source.close(); }

@@ -80,8 +80,8 @@ export class PdfRetainedDocument extends PdfRetainedReader {
     const work = visit(this); return work;
   }
 
-  outlines(): AsyncGenerator<{ title: string; pageIndex: number }, void, void> {
-    async function* visit(doc: PdfRetainedDocument): AsyncGenerator<{ title: string; pageIndex: number }, void, void> {
+  outlines(): AsyncGenerator<{ title: string; pageIndex: number | undefined }, void, void> {
+    async function* visit(doc: PdfRetainedDocument): AsyncGenerator<{ title: string; pageIndex: number | undefined }, void, void> {
       doc.assertOpen(); doc.walks.add(work);
       const storage = new PdfStagingStorage(doc.storage, doc.options.maxTraversalStagingBytes);
       const outlines = new PdfMergeOutlines(storage, doc.options.signal!, Infinity, doc.options.maxTraversalStagingBytes);
@@ -93,8 +93,8 @@ export class PdfRetainedDocument extends PdfRetainedReader {
     const work = visit(this); return work;
   }
 
-  outlineDetails(options: { readonly includeUntitled?: boolean; readonly includeNameTitles?: boolean } = {}): AsyncGenerator<{ title: string; pageIndex: number; level: number }, void, void> {
-    async function* visit(doc: PdfRetainedDocument): AsyncGenerator<{ title: string; pageIndex: number; level: number }, void, void> {
+  outlineDetails(options: { readonly includeUntitled?: boolean; readonly includeNameTitles?: boolean } = {}): AsyncGenerator<{ title: string; pageIndex: number | undefined; level: number }, void, void> {
+    async function* visit(doc: PdfRetainedDocument): AsyncGenerator<{ title: string; pageIndex: number | undefined; level: number }, void, void> {
       doc.assertOpen(); doc.walks.add(work);
       const storage = new PdfStagingStorage(doc.storage, doc.options.maxTraversalStagingBytes);
       const outlines = new PdfMergeOutlines(storage, doc.options.signal!, Infinity, doc.options.maxTraversalStagingBytes);

@@ -922,7 +922,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
     }
     interface OutlineItem {
         readonly title: string;
-        readonly pageNumber: number;
+        readonly pageNumber: number | undefined;
         readonly children: OutlineItem[];
     }
     const pageRefToNum = new Map<number, number>();
@@ -930,9 +930,9 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
         yield;
         pageRefToNum.set(doc.getPage(i).ref.objectNumber, i + 1);
     }
-    const resolveOutlineDestPage = (itemDict: PdfCosDict): number => {
+    const resolveOutlineDestPage = (itemDict: PdfCosDict): number | undefined => {
         const idx = resolveDestinationPageIndex(doc, dictGet(itemDict, "Dest") ?? dictGet(itemDict, "A"));
-        return idx !== undefined ? idx + 1 : 1;
+        return idx !== undefined ? idx + 1 : undefined;
     };
     const collectOutlines = (firstNode: import("@poe-code/pdf-ast").PdfCosNode | undefined, visited = new Set<number>()): OutlineItem[] => {
         const items: OutlineItem[] = [];
@@ -1064,7 +1064,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const emitXmlOutline = (items: readonly OutlineItem[], indent: string): void => {
                 lines.push(`${indent}<outline>`);
                 for (const it of items) {
-                    lines.push(`${indent}  <item page="${it.pageNumber}">${escapeHtmlXml(it.title)}</item>`);
+                    lines.push(`${indent}  <item${it.pageNumber === undefined ? "" : ` page="${it.pageNumber}"`}>${escapeHtmlXml(it.title)}</item>`);
                     if (it.children.length > 0) {
                         emitXmlOutline(it.children, `${indent}  `);
                     }
@@ -1212,7 +1212,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const emitHtmlOutline = (items: readonly OutlineItem[]): void => {
                 lines.push(`<ul>`);
                 for (const it of items) {
-                    lines.push(`<li><a href="#${it.pageNumber}">${escapeHtmlXml(it.title)}</a>`);
+                    lines.push(it.pageNumber === undefined ? `<li>${escapeHtmlXml(it.title)}` : `<li><a href="#${it.pageNumber}">${escapeHtmlXml(it.title)}</a>`);
                     if (it.children.length > 0) {
                         emitHtmlOutline(it.children);
                     }

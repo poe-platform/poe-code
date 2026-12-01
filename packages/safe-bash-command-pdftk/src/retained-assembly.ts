@@ -39,8 +39,10 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
     for await (const bookmark of source.streamOutlineDetails()) {
       await checkpoint();
       // Whole-document cat keeps one DFS list; ranges/shuffle index by target page.
-      const key = wholeDocumentCat ? 0n : BigInt(bookmark.pageIndex) * 2n, previous = await result.bookmarks.get(key + 1n);
-      const ref = await sourceBookmarks.allocate(cosDict({ Title: cosNumber(await titles.append(bookmark.title())), Level: cosNumber(bookmark.level), Page: cosNumber(bookmark.pageIndex + 1), Next: cosNumber(0) }));
+      // pdftk keeps its existing first-page fallback for bookmarks without a destination.
+      const pageIndex = bookmark.pageIndex ?? 0;
+      const key = wholeDocumentCat ? 0n : BigInt(pageIndex) * 2n, previous = await result.bookmarks.get(key + 1n);
+      const ref = await sourceBookmarks.allocate(cosDict({ Title: cosNumber(await titles.append(bookmark.title())), Level: cosNumber(bookmark.level), Page: cosNumber(pageIndex + 1), Next: cosNumber(0) }));
       if (previous) {
         const row = (await sourceBookmarks.get(Number(previous)))!;
         if (row.value.kind === "dict") { dictSet(row.value, "Next", cosNumber(ref.objectNumber)); await sourceBookmarks.set(row); }

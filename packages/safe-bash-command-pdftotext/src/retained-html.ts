@@ -150,9 +150,10 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         }
         depth = level;
         if (plan.xmlMode) yield* indent(depth + 1);
-        yield plan.xmlMode ? `<item page="${item.pageIndex + 1}">` : `<li><a href="#${item.pageIndex + 1}">`;
+        const page = item.pageIndex === undefined ? undefined : item.pageIndex + 1;
+        yield plan.xmlMode ? `<item${page === undefined ? "" : ` page="${page}"`}>` : page === undefined ? "<li>" : `<li><a href="#${page}">`;
         for await (const part of item.title()) yield escapeHtmlXml(part);
-        yield plan.xmlMode ? "</item>\n" : "</a>\n";
+        yield plan.xmlMode ? "</item>\n" : page === undefined ? "\n" : "</a>\n";
       }
       if (depth && !plan.xmlMode) yield "</li>\n";
       for (let at = depth; at > 0; at--) { if (plan.xmlMode) yield* indent(at); yield plan.xmlMode ? "</outline>\n" : at > 1 ? "</ul>\n</li>\n" : "</ul>\n"; }

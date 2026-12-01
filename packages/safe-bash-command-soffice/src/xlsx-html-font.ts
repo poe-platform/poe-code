@@ -1,4 +1,4 @@
-/** Compact explicit font properties for the retained HTML cell index. */
+/** Compact explicit font properties in bits 0–28 of the retained HTML cell index. */
 export function xlsxHtmlFont(bold: string | undefined, rgb: string | undefined, italic: string | undefined, underline: string | undefined, strike: string | undefined): bigint {
   let value = bold !== undefined && !["0", "false", "off"].includes(bold) ? 1n : 0n;
   if (italic !== undefined && !["0", "false", "off"].includes(italic)) value |= 2n;
@@ -12,14 +12,24 @@ export function xlsxHtmlFont(bold: string | undefined, rgb: string | undefined, 
   return value;
 }
 
+/** Solid fill occupies bits 29–53, keeping the combined style within a uint64. */
+export function xlsxHtmlFill(pattern: string | undefined, rgb: string | undefined): bigint {
+  if (pattern !== "solid" || rgb === undefined) return 0n;
+  if (rgb.length !== 8 || [...rgb].some(c => !"0123456789abcdefABCDEF".includes(c)))
+    throw new Error("Invalid XLSX fill color");
+  return (BigInt("0x" + rgb.slice(2)) + 1n) << 29n;
+}
+
 export function xlsxHtmlCell(font: bigint): string {
   const styles: string[] = [];
   if (font & 1n) styles.push("font-weight:bold");
-  if (font >> 4n) styles.push("color:#" + ((font >> 4n) - 1n).toString(16).padStart(6, "0").toUpperCase());
+  const color = (font >> 4n) & 0x1ffffffn;
+  if (color) styles.push("color:#" + (color - 1n).toString(16).padStart(6, "0").toUpperCase());
   if (font & 2n) styles.push("font-style:italic");
   const decorations: string[] = [];
   if (font & 4n) decorations.push("underline");
   if (font & 8n) decorations.push("line-through");
   if (decorations.length) styles.push("text-decoration:" + decorations.join(" "));
+  if (font >> 29n) styles.push("background-color:#" + ((font >> 29n) - 1n).toString(16).padStart(6, "0").toUpperCase());
   return styles.length ? `<td style="${styles.join(";")}">` : "<td>";
 }

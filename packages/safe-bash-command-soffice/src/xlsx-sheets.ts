@@ -1,4 +1,4 @@
-import { xlsxHtmlFont, xlsxHtmlCell } from "./xlsx-html-font.js";
+import { xlsxHtmlFont, xlsxHtmlCell, xlsxHtmlFill } from "./xlsx-html-font.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { escapeHtmlText } from "./html.js";
@@ -48,9 +48,16 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
     };
     return xlsxHtmlFont(property("b"), attribute(font.children.find(node => node.localName === "color"), "rgb"), property("i"), property("u"), property("strike"));
   }) ?? [];
+  const fills = root?.children.find(node => node.localName === "fills")?.children.map(fill => {
+    const pattern = fill.children.find(node => node.localName === "patternFill");
+    return xlsxHtmlFill(attribute(pattern, "patternType"), attribute(pattern?.children.find(node => node.localName === "fgColor"), "rgb"));
+  }) ?? [];
   const parents = root?.children.find(node => node.localName === "cellStyleXfs")?.children ?? [];
-  const cellFonts = root?.children.find(node => node.localName === "cellXfs")?.children.map(xf =>
-    fonts[Number(attribute(xf, "fontId") ?? attribute(parents[Number(attribute(xf, "xfId") ?? 0)], "fontId") ?? 0)] ?? 0n) ?? [];
+  const cellFonts = root?.children.find(node => node.localName === "cellXfs")?.children.map(xf => {
+    const parent = parents[Number(attribute(xf, "xfId") ?? 0)];
+    return (fonts[Number(attribute(xf, "fontId") ?? attribute(parent, "fontId") ?? 0)] ?? 0n)
+      | (fills[Number(attribute(xf, "fillId") ?? attribute(parent, "fillId") ?? 0)] ?? 0n);
+  }) ?? [];
   const sheet = parseXml(decoder.decode(entries.get(sheetPath)));
   const fontByCell = new Map<string, bigint>();
   const hiddenRows = new Set<number>();

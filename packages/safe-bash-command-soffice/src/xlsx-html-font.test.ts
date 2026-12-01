@@ -38,16 +38,16 @@ for (const route of ["command", "async", "sync"]) it(`preserves XLSX HTML font c
   assert.equal(outputs[0]!.replaceAll(' style="font-weight:bold;color:#FF0000"', "").replaceAll(' style="color:#FF0000"', ""), outputs[1]);
 });
 
-it("resolves inherited font IDs, explicit bold resets and implicit cell coordinates without whole-file I/O", async () => {
+it("resolves inherited font and fill IDs, explicit bold resets and implicit cell coordinates without whole-file I/O", async () => {
   const source = createStoredZipArchive(Object.fromEntries(Object.entries({
-    "xl/styles.xml": '<styleSheet><cellXfs><xf fontId="0"/><xf xfId="0"/><xf fontId="2"/></cellXfs><cellStyleXfs><xf fontId="1"/></cellStyleXfs><fonts><font/><font><b/><color rgb="FFFF0000"/></font><font><b val="0"/><color rgb="FF00AA00"/></font></fonts></styleSheet>',
+    "xl/styles.xml": '<styleSheet><cellXfs><xf fontId="0" fillId="0"/><xf xfId="0"/><xf fontId="2" fillId="0"/></cellXfs><cellStyleXfs><xf fontId="1" fillId="1"/></cellStyleXfs><fills><fill/><fill><patternFill patternType="solid"><fgColor rgb="FF000000"/></patternFill></fill></fills><fonts><font/><font><b/><color rgb="FFFF0000"/></font><font><b val="0"/><color rgb="FF00AA00"/></font></fonts></styleSheet>',
     "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row r="3"><c s="1" t="inlineStr"><is><t>bold &amp; red</t></is></c><c s="2" t="inlineStr"><is><t>green</t></is></c><c t="inlineStr"><is><t>ordinary</t></is></c></row></sheetData><hyperlinks><hyperlink ref="B3" location="sheet-1"/></hyperlinks></worksheet>'
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
   const files = new Map([["/input.xlsx", source]]), args = ["--convert-to", "html", "/input.xlsx"];
   assert.equal(runSofficeCliSync(args, files).exitCode, 0);
   const expected = files.get("/input.html")!;
   const html = new TextDecoder().decode(expected);
-  assert.ok(html.includes('<td style="font-weight:bold;color:#FF0000">bold &amp; red</td>'));
+  assert.ok(html.includes('<td style="font-weight:bold;color:#FF0000;background-color:#000000">bold &amp; red</td>'));
   assert.ok(html.includes('<td style="color:#00AA00"><a href="#sheet-1">green</a></td>'));
   assert.ok(html.includes("<td>ordinary</td>"));
   const fs = new MemoryFileSystem();
@@ -93,4 +93,27 @@ for (const route of ["command", "async", "sync"]) it(`preserves XLSX HTML italic
     assert.equal(css ? html.replaceAll(css!, "") : html, baseline, "Only the selected cells' font effects change");
     assert.deepEqual(route === "command" ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx"), source);
   }
+});
+
+for (const route of ["command", "async", "sync"]) it(`keeps white and black headings on their explicit or inherited fill (${route})`, async () => {
+  const source = createStoredZipArchive(Object.fromEntries(Object.entries({
+    "xl/styles.xml": '<styleSheet><cellXfs><xf fontId="0" fillId="0"/><xf fontId="1" fillId="1"/><xf fontId="2" xfId="0"/><xf fontId="1" fillId="0" xfId="0"/></cellXfs><cellStyleXfs><xf fillId="1"/></cellStyleXfs><fonts><font/><font><b/><color rgb="FFFFFFFF"/></font><font><color rgb="FF000000"/></font></fonts><fills><fill><patternFill patternType="none"><fgColor rgb="FFFF0000"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF666699"/><bgColor indexed="64"/></patternFill></fill></fills></styleSheet>',
+    ...Object.fromEntries([1, 2, 3].map(n => [`xl/worksheets/sheet${n}.xml`, '<worksheet><sheetData><row><c s="1" t="inlineStr"><is><t>White heading</t></is></c><c s="2" t="inlineStr"><is><t>Black heading</t></is></c><c t="inlineStr"><is><t>ordinary</t></is></c><c s="3" t="inlineStr"><is><t>reset</t></is></c></row><row hidden="1"><c s="1" t="inlineStr"><is><t>hidden</t></is></c></row></sheetData><hyperlinks><hyperlink ref="B1" location="sheet-1"/></hyperlinks></worksheet>']))
+  }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
+  const before = source.slice(), files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
+  await fs.writeFile("/input.xlsx", source);
+  const args = ["--convert-to", "html", "/input.xlsx"];
+  const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
+  });
+  assert.equal(result.exitCode, 0);
+  const output = route === "command" ? await fs.readFile("/input.html") : files.get("/input.html")!;
+  const html = new TextDecoder().decode(output);
+  for (const cell of ['<td style="font-weight:bold;color:#FFFFFF;background-color:#666699">White heading</td>', '<td style="color:#000000;background-color:#666699"><a href="#sheet-1">Black heading</a></td>', '<td>ordinary</td>', '<td style="font-weight:bold;color:#FFFFFF">reset</td>'])
+    assert.equal(html.split(cell).length - 1, 3, cell);
+  assert.ok(!html.includes("hidden"));
+  assert.deepEqual(source, before);
+  assert.equal(runSofficeCliSync(args, files).exitCode, 0);
+  assert.deepEqual(output, files.get("/input.html"));
 });

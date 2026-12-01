@@ -1,4 +1,4 @@
-import { xlsxHtmlFont } from "./xlsx-html-font.js";
+import { xlsxHtmlFont, xlsxHtmlFill } from "./xlsx-html-font.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
 import type { CellValue } from "@poe-code/spreadsheet-engine";
@@ -82,18 +82,19 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   };
   const formats = new IntegerTable(storage), styles = new IntegerTable(storage);
   const fonts = new IntegerTable(storage), parentFonts = new IntegerTable(storage), cellFonts = new IntegerTable(storage);
+  const fills = new IntegerTable(storage), parentFills = new IntegerTable(storage);
   if (htmlFonts && stylesXml) await parse(stylesXml, async xml => {
     const attr = async (node: RetainedXmlNode, wanted: string) => {
       for await (const attribute of xml.attributes(node)) if (await shortText(xml.raw(attribute.localName)) === wanted)
         return shortText(xml.text(attribute));
       return undefined;
     };
-    // Resolve fonts before XFs, independent of part element order.
-    for (const section of ["fonts", "cellStyleXfs", "cellXfs"]) {
+    // Resolve fonts and fills before XFs, independent of part element order.
+    for (const section of ["fonts", "fills", "cellStyleXfs", "cellXfs"]) {
       for await (const node of xml.elements(xml.root)) if (await elementName(xml, node) === section) {
         let index = 0n;
         for await (const child of xml.children(node)) {
-          if (await elementName(xml, child) !== (section === "fonts" ? "font" : "xf")) continue;
+          if (await elementName(xml, child) !== (section === "fonts" ? "font" : section === "fills" ? "fill" : "xf")) continue;
           if (section === "fonts") {
             let bold: string | undefined, rgb: string | undefined, italic: string | undefined, underline: string | undefined, strike: string | undefined;
             for await (const property of xml.children(child)) {
@@ -105,12 +106,27 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
               if (name === "color") rgb = await attr(property, "rgb");
             }
             await fonts.set(index++, xlsxHtmlFont(bold, rgb, italic, underline, strike));
+          } else if (section === "fills") {
+            let fill = 0n;
+            for await (const pattern of xml.children(child)) if (await elementName(xml, pattern) === "patternFill") {
+              for await (const color of xml.children(pattern)) if (await elementName(xml, color) === "fgColor")
+                fill = xlsxHtmlFill(await attr(pattern, "patternType"), await attr(color, "rgb"));
+            }
+            await fills.set(index++, fill);
           } else {
             const fontId = await attr(child, "fontId"), parentId = Number(await attr(child, "xfId") ?? 0);
             const inherited = Number.isSafeInteger(parentId) && parentId >= 0 ? await parentFonts.get(BigInt(parentId)) ?? 0n : 0n;
+            const inheritedFill = Number.isSafeInteger(parentId) && parentId >= 0 ? await parentFills.get(BigInt(parentId)) ?? 0n : 0n;
+            const fillId = Number(await attr(child, "fillId") ?? inheritedFill);
             const id = fontId === undefined ? Number(inherited) : Number(fontId);
-            if (Number.isSafeInteger(id) && id >= 0)
-              await (section === "cellStyleXfs" ? parentFonts : cellFonts).set(index, section === "cellStyleXfs" ? BigInt(id) : await fonts.get(BigInt(id)) ?? 0n);
+            if (section === "cellStyleXfs") {
+              if (Number.isSafeInteger(id) && id >= 0) await parentFonts.set(index, BigInt(id));
+              if (Number.isSafeInteger(fillId) && fillId >= 0) await parentFills.set(index, BigInt(fillId));
+            } else {
+              const font = Number.isSafeInteger(id) && id >= 0 ? await fonts.get(BigInt(id)) ?? 0n : 0n;
+              const fill = Number.isSafeInteger(fillId) && fillId >= 0 ? await fills.get(BigInt(fillId)) ?? 0n : 0n;
+              await cellFonts.set(index, font | fill);
+            }
             index++;
           }
         }

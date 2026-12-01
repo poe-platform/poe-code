@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { PdfDocument, cosArray, cosBool, cosDict, cosName, cosNumber, cosStream, cosString, decodePdfString, dictGet, dictSet } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosBool, cosDict, cosName, cosNumber, cosStream, cosString, decodePdfString, dictDelete, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -64,6 +64,8 @@ for (const backend of ["sync", "async", "retained"]) {
           const need = dictGet(form!, "NeedAppearances");
           assert.equal(need?.kind === "boolean" && need.value, true);
         } else assert.equal(annots, undefined);
+        // Inspect flattened page content without synthesizing the retained live widgets.
+        dictDelete(output.getPage(0).dict, "Annots");
         const text = output.extractText();
         assert.ok(text.includes("STAMP"));
         assert.equal(text.includes("abc"), scenario === "generate" || scenario === "two-step", text);

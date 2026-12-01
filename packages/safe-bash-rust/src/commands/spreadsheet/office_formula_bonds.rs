@@ -177,6 +177,12 @@ pub(super) fn calculate(
                 }
             }
             "COUPDAYBS" => a,
+            "COUPDAYSNC" if basis == 0 => {
+                // US 30/360 subtracts accrued days from the coupon period with
+                // both endpoints adjusted. A direct settlement-to-next count
+                // differs at February/31st endpoints and month-end settlement.
+                days(prev.max(0), next, basis, true, date1904) - a
+            }
             "COUPDAYSNC" => days(settlement, next, basis, false, date1904),
             "COUPDAYS" => {
                 if basis == 1 && prev != settlement {

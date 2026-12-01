@@ -255,17 +255,20 @@ fn coupon_dates_preserve_maturity_month_ends_and_day_count_bases() {
 }
 
 #[test]
-fn coupdaysnc_counts_the_interval_to_the_next_coupon() {
+fn coupdaysnc_applies_each_basis_to_the_remaining_coupon_period() {
+    // US 30/360 normalizes February's coupon endpoint to day 30. The old
+    // settlement-to-next expectations (2/1 days) were contradicted by the
+    // unchanged ExcelFinancialFunctions truth-value corpus below.
     for date1904 in [false, true] {
         let mut book = Spreadsheet::new();
         book.options.date1904 = date1904;
         for (settlement, maturity, frequency, basis, want) in [
-            ("DATE(2025,2,26)", "DATE(2025,8,28)", 2, 0, 2.),
-            ("DATE(2025,2,27)", "DATE(2025,8,28)", 2, 0, 1.),
-            ("DATE(2024,2,27)", "DATE(2024,8,29)", 2, 0, 2.),
-            ("DATE(2025,2,26)", "DATE(2025,8,31)", 2, 0, 2.),
-            ("DATE(2025,2,26)", "DATE(2025,2,28)", 1, 0, 2.),
-            ("DATE(2025,2,26)", "DATE(2025,8,28)", 4, 0, 2.),
+            ("DATE(2025,2,26)", "DATE(2025,8,28)", 2, 0, 4.),
+            ("DATE(2025,2,27)", "DATE(2025,8,28)", 2, 0, 3.),
+            ("DATE(2024,2,27)", "DATE(2024,8,29)", 2, 0, 3.),
+            ("DATE(2025,2,26)", "DATE(2025,8,31)", 2, 0, 4.),
+            ("DATE(2025,2,26)", "DATE(2025,2,28)", 1, 0, 4.),
+            ("DATE(2025,2,26)", "DATE(2025,8,28)", 4, 0, 4.),
             ("DATE(2025,2,26)", "DATE(2025,8,28)", 2, 1, 2.),
             ("DATE(2025,2,26)", "DATE(2025,8,28)", 2, 2, 2.),
             ("DATE(2025,2,26)", "DATE(2025,8,28)", 2, 3, 2.),
@@ -746,4 +749,61 @@ fn external_excel_bonds_recalculate_without_private_metadata() {
     book.edit(&[(0, 0, 0, "0.08")], LIMIT).unwrap();
     assert!(numeric(&book, 0, 1) > 100.);
     near(numeric(&book, 0, 2), 0.05);
+}
+
+// All original coupon-days-remaining truth values from ExcelFinancialFunctions
+// 97756a375769e45059c7d58fc51fc7e391bc4984 (Apache-2.0,
+// LICENSE.ExcelFinancialFunctions). Its README identifies these fixtures as
+// values obtained from Excel 2010. Dates become DATE calls; assertions retain
+// the original frequency, basis and expected numeric value.
+#[test]
+fn coupdaysnc_excel_financial_functions_truth_values() {
+    let date = |text: &str| {
+        let parts: Vec<_> = text.split(' ').next().unwrap().split('/').collect();
+        format!("DATE({},{},{})", parts[2], parts[0], parts[1])
+    };
+    let mut failures = Vec::new();
+    for line in
+        include_str!("../../../tests/fixtures/excel-financial-functions-coupdaysnc.test").lines()
+    {
+        if line.is_empty() {
+            continue;
+        }
+        let values: Vec<_> = line.split(',').collect();
+        let frequency = match values[2] {
+            "Annual" => 1,
+            "SemiAnnual" => 2,
+            "Quarterly" => 4,
+            _ => panic!("{line}"),
+        };
+        let basis = match values[3] {
+            "UsPsa30_360" => 0,
+            "ActualActual" => 1,
+            "Actual360" => 2,
+            "Actual365" => 3,
+            "Europ30_360" => 4,
+            _ => panic!("{line}"),
+        };
+        let formula = format!(
+            "=COUPDAYSNC({},{},{frequency},{basis})",
+            date(values[0]),
+            date(values[1])
+        );
+        let expected: f64 = values[4].parse().unwrap();
+        for date1904 in [false, true] {
+            let mut book = Spreadsheet::new();
+            book.options.date1904 = date1904;
+            book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+            let actual = numeric(&book, 0, 0);
+            if actual != expected {
+                failures.push(format!("{date1904}: {formula}: {actual} != {expected}"));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} discrepancies:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }

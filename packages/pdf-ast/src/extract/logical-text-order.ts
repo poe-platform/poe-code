@@ -104,6 +104,9 @@ export function* logicalTextOrder(count: number, colSpacing?: number, primaryLR 
         if (line.bbox[0] < area.left || line.bbox[0] >= area.right) continue;
         const distance = previous.baseline - line.baseline;
         if (distance > previous.fontSize * 1.5 || (distance > 4 && previous.fontSize > line.fontSize * 1.5)) {
+          // Prose before a larger heading is not itself a multiline heading.
+          // Keep its extents available when partitioning the following rows.
+          if (line.fontSize > top.fontSize + 0.1) break;
           rowEnd = headingEnd;
           nextRow = line;
           break;

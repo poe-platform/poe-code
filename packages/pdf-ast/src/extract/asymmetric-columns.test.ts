@@ -1,4 +1,6 @@
 import { expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { PdfDocument } from "../document.js";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import type { PdfDisplayList, PdfPlacedGlyph } from "../ast.js";
 import { PdfRawTextIndex } from "./raw-text-index.js";
@@ -11,7 +13,7 @@ function glyph(unicode: string, x: number, y: number, width: number): PdfPlacedG
 }
 
 for (const retained of [false, true]) {
-  async function extract(glyphs: PdfPlacedGlyph[], width = 960) {
+  async function extract(glyphs: readonly PdfPlacedGlyph[], width = 960) {
     if (!retained) {
       const display: PdfDisplayList = { pageIndex: 0, width, height: 540, rotation: 0, glyphs, paths: [], images: [], operations: [], annotations: [] };
       return formatExtractedPageText(extractPageFromDisplayList(display, { mode: "logical" }));
@@ -109,6 +111,14 @@ for (const retained of [false, true]) {
       "RESEARCH ARTICLE", "Title 1", "Title 2", "Title 3",
       "Sidebar 1", "Sidebar 2", "Body 1", "Body 2",
     ]);
+  });
+
+  it(`keeps tagged LaTeX contents entries together (retained=${retained})`, async () => {
+    const document = PdfDocument.load(new Uint8Array(readFileSync(new URL("../fixtures/pdfjs-tagged-toc.pdf", import.meta.url))));
+    const page = document.getPage(0).getDisplayList();
+    const output = await extract(page.glyphs, page.width);
+    expect(output).toContain("2.1 Mathematics . . . . . . . . . . . . .");
+    expect(output).toContain("Theorems . . . . . . . . . . . . . . .");
   });
 
   it(`keeps compact result tables in row order (retained=${retained})`, async () => {

@@ -602,3 +602,11 @@ The explicit-icc control renames DefaultRGB to ProfileRGB and selects it using
 `cs`/`scn`; explicit-no-intent additionally removes catalog OutputIntents.
 Poppler 26.08 reports pixel (100,155) at `-scale-to 1000` as (118,203,247) with
 the intent and (31,205,249) without it; MuPDF agrees within one channel level.
+
+`pdfjs-tagged-toc.pdf` is the unmodified Mozilla PDF.js
+`test/pdfs/bug1997343.pdf` at revision
+`9e2f31c8438ce32e38c4ef686c4698778315e708` (Apache-2.0):
+https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/bug1997343.pdf
+SHA-256: `759755768fbebf2b4ea36dcaa45520fbf66249d6a5844a5ebeecb62d5dfbb37c`.
+It covers tagged LaTeX table-of-contents entries below a larger heading,
+whose section numbers, titles and dot leaders must retain their logical grouping.

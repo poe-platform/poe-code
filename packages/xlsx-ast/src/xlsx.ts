@@ -492,6 +492,8 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     }
     const differentialStyles = child(styleRoot, "dxfs");
     if (differentialStyles) workbookRecords.push(record(differentialStyles, workbookRelations.find(relation => relation.type === relationships + "/styles")!.target));
+    const tableStyles = child(styleRoot, "tableStyles");
+    if (tableStyles && children(tableStyles, "tableStyle").length) workbookRecords.push(record(tableStyles, workbookRelations.find(relation => relation.type === relationships + "/styles")!.target));
     workbookRecords.push(...await readXlsxPivots(workbook, workbookRelations, opc, styleRoot, context));
     for (const type of ["theme", "externalLink"]) {
       for (const relation of workbookRelations.filter(r => r.type === relationships + "/" + type && !r.external))

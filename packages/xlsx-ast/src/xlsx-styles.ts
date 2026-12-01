@@ -106,6 +106,31 @@ export function readXlsxDifferentialFill(dxf: MetadataNode, theme: MetadataNode 
     ...(shade !== 1 && bg ? { PatternColor: gnumericColor(bg) } : {}) };
 }
 
+/** Sparse differential properties; omitted properties must not reset earlier styles. */
+export function readXlsxDifferentialStyle(dxf: MetadataNode, theme: MetadataNode | undefined): ImportedValue {
+  const colors = themeColors(theme), attributes: Record<string, string | number> = { ...readXlsxDifferentialFill(dxf, theme) };
+  const font: Record<string, string | number> = {}, borders: ImportedValue[] = [];
+  let family = "";
+  for (const p of child(dxf, "font")?.children ?? []) {
+    const val = attribute(p, "val");
+    if (p.name === "name" && val !== undefined) family = decodeXlsxString(val);
+    else if (p.name === "sz") font.Unit = number(val);
+    else if (p.name === "b") font.Bold = boolean(val, true) ? 1 : 0;
+    else if (p.name === "i") font.Italic = boolean(val, true) ? 1 : 0;
+    else if (p.name === "strike") font.StrikeThrough = boolean(val, true) ? 1 : 0;
+    else if (p.name === "u") font.Underline = underlines[val ?? "single"] ?? 1;
+    else if (p.name === "vertAlign") font.Script = val === "superscript" ? 1 : val === "subscript" ? -1 : 0;
+    else if (p.name === "color") { const rgb = color(p, colors); if (rgb) attributes.Fore = gnumericColor(rgb); }
+  }
+  for (const edge of child(dxf, "border")?.children ?? []) {
+    if (!["left", "right", "top", "bottom", "vertical", "horizontal"].includes(edge.name)) continue;
+    const style = borderStyles[attribute(edge, "style") ?? "none"];
+    if (style === undefined) throw new SsconvertError("unsupported-feature", "Unsupported XLSX table border style");
+    borders.push(record(edge.name[0]!.toUpperCase() + edge.name.slice(1), { Style: style, Color: gnumericColor(color(child(edge, "color"), colors) ?? "000000") }));
+  }
+  return record("Style", attributes, "", [record("Font", font, family), record("StyleBorder", {}, "", borders)]);
+}
+
 export function readXlsxString(node: XmlElement | undefined, context: CapabilityContext): { value: string; richText?: readonly RichTextRun[] } {
   let value = "", offset = 0; const runs: RichTextRun[] = [];
   for (const item of node?.children ?? []) {

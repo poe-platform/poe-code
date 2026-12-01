@@ -1,6 +1,7 @@
 import { odfRangeAddresses, odfStatisticalExpression } from "@poe-code/spreadsheet-format-ods/odf-statistical";
 import { formatA1 } from "@poe-code/spreadsheet-engine";
 import { xlsxConditionalSheets } from "./xlsx-conditional.js";
+import { xlsxTableSheets } from "./xlsx-table-styles.js";
 import { calcCharts } from "./calc-charts.js";
 import { calcShapes } from "./calc-shapes.js";
 import type { Codec, ImportedValue, CellValue, Sheet, Cell } from "@poe-code/spreadsheet-engine";
@@ -159,8 +160,8 @@ export const calcPdf: Codec = {
       return format ? { ...cell, format } : cell;
     }) }));
     const sheets: Sheet[] = [];
-    let materialized = book.sheets.reduce((total, sheet) => total + sheet.cells.length, 0);
-    const conditional = await xlsxConditionalSheets({ ...book, sheets: datedSheets }, context);
+    const conditional = await xlsxConditionalSheets({ ...book, sheets: xlsxTableSheets({ ...book, sheets: datedSheets }, context) }, context);
+    let materialized = conditional.sheets.reduce((total, sheet) => total + sheet.cells.length, 0);
     for (let sheet of conditional.sheets) {
       if (sheet.view?.xlsxDefaultStyle) {
         const defaultStyle = odfObject(sheet.view.xlsxDefaultStyle);

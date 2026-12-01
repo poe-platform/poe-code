@@ -377,6 +377,7 @@ export const xlsxSchemas: Readonly<Record<string, readonly XlsxSchemaNode[]>> = 
     ["PARTIAL_XF", "EXTLST", "XL_NS_SS", "extLst"],
     ["STYLE_INFO", "TABLE_STYLES", "XL_NS_SS", "tableStyles"],
     ["TABLE_STYLES", "TABLE_STYLE", "XL_NS_SS", "tableStyle"],
+    ["TABLE_STYLE", "TABLE_STYLE_ELEMENT", "XL_NS_SS", "tableStyleElement"],
     ["STYLE_INFO", "COLORS", "XL_NS_SS", "colors"],
     ["COLORS", "INDEXED_COLORS", "XL_NS_SS", "indexedColors"],
     ["INDEXED_COLORS", "INDEXED_RGB", "XL_NS_SS", "rgbColor"],

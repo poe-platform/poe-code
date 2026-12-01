@@ -42,3 +42,12 @@ it("preserves unrelated loss warnings beside retained conditional rules", async 
   await createXlsxWriter("2008")(changed, [], { ...context, diagnostic: async d => { diagnostics.push(d.message); } });
   expect(diagnostics).toEqual(["XLSX writer does not export sheet 'Data' record 'future'"]);
 });
+
+it("retains classic data-bar thresholds and colors through read and export", async () => {
+  const data = node("conditionalFormatting", { sqref: "A1:A3" }, [node("cfRule", { type: "dataBar", priority: "1" }, [
+    node("dataBar", { minLength: "10", maxLength: "90" }, [node("cfvo", { type: "min" }), node("cfvo", { type: "max" }), node("color", { theme: "2", tint: "-0.75" })])])]);
+  const book: Workbook = { sheets: [{ id: "s", name: "Data", cells: [], unsupportedRecords: [record("conditionalFormatting", data)] }] };
+  const first = await readXlsx(await createXlsxWriter("2008")(book, [], context), context);
+  const second = await readXlsx(await createXlsxWriter("2008")(first, [], context), context);
+  expect(metadataNode(second.sheets[0]!.unsupportedRecords!.find(r => r.kind === "conditionalFormatting")!.data)).toEqual(metadataNode(data));
+});

@@ -156,7 +156,8 @@ export const calcPdf: Codec = {
     }) }));
     const sheets: Sheet[] = [];
     let materialized = book.sheets.reduce((total, sheet) => total + sheet.cells.length, 0);
-    for (let sheet of await xlsxConditionalSheets({ ...book, sheets: datedSheets }, context)) {
+    const conditional = await xlsxConditionalSheets({ ...book, sheets: datedSheets }, context);
+    for (let sheet of conditional.sheets) {
       if (sheet.view?.xlsxDefaultStyle) {
         const defaultStyle = odfObject(sheet.view.xlsxDefaultStyle);
         const style = cellPrintStyle({ gnumeric: node("Style", {}, odfChildren(defaultStyle?.gnumeric)
@@ -609,6 +610,6 @@ export const calcPdf: Codec = {
     }) }));
     const laidOutSheets: Sheet[] = [];
     for (const sheet of paintedSheets) laidOutSheets.push(await calcRowHeights(sheet, context));
-    return writePdf({ ...book, sheets: laidOutSheets }, options, context, { shrinkToFit: true, alignVerticalOverflow: true, unicodeMinus: false, ignoreTrailingSpaces: true });
+    return writePdf({ ...book, sheets: laidOutSheets }, options, context, { dataBars: conditional.dataBars, shrinkToFit: true, alignVerticalOverflow: true, unicodeMinus: false, ignoreTrailingSpaces: true });
   }
 };

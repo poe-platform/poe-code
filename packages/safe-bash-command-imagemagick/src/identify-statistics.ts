@@ -13,7 +13,8 @@ export function* identifyStatisticsSteps(image: Pick<RgbaImage, "width" | "heigh
     if (image.hasAlpha) { names.push("Alpha"); channels.push(3); }
     // Reporting units follow decoded sample depth, never inherited text or arithmetic working planes.
     const floating = image.depth === "float" || image.depth === "double";
-    const range = image.depth === "ushort" || floating ? 65535 : 255;
+    // Native histogram resolution is Q16 even when display units are 8-bit.
+    const range = 65535;
     const displayRange = floating ? 65535 : 2 ** (image.bitsPerSample ?? (image.depth === "ushort" ? 16 : image.depth === "bit" ? 1 : 8)) - 1;
     const histograms = channels.map(() => new Float64Array(range + 1));
     const count = image.width * image.height;

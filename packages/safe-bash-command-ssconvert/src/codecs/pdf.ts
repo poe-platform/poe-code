@@ -9,7 +9,7 @@ import {printDiagonalBorders} from "@poe-code/spreadsheet-engine/rendering/print
 import {createPrintMerges} from "@poe-code/spreadsheet-engine/rendering/print/merges";
 import {justifyPrintLine} from "@poe-code/spreadsheet-engine/rendering/print/justify-line";
 import {wrapPrintLine} from "@poe-code/spreadsheet-engine/rendering/print/wrap-lines";
-import { PDFDocument, PDFHexString, PDFString, PDFName, PDFOperator, PDFOperatorNames, rgb, moveTo, lineTo, closePath, fill as fillPath, pushGraphicsState, popGraphicsState, concatTransformationMatrix, rectangle as pdfRectangle, clip, endPath, drawObject as drawPdfObject, beginText, endText, setFontAndSize, setTextMatrix, showText, setFillingRgbColor, setGraphicsState, type PDFPage, type PDFFont } from "pdf-lib";
+import { PDFDocument, PDFDict, PDFHexString, PDFString, PDFName, PDFOperator, PDFOperatorNames, rgb, moveTo, lineTo, closePath, fill as fillPath, pushGraphicsState, popGraphicsState, concatTransformationMatrix, rectangle as pdfRectangle, clip, endPath, drawObject as drawPdfObject, beginText, endText, setFontAndSize, setTextMatrix, showText, setFillingRgbColor, setGraphicsState, type PDFPage, type PDFFont } from "pdf-lib";
 import fontkit, {type Font} from "@pdf-lib/fontkit";
 import { admitTrueTypeFont, suppliedDefaultFont, serializePdf, decodePng, PdfError } from "safe-bash-pdf-engine";
 import { SsconvertError, type CapabilityContext } from "../contracts.js";
@@ -175,8 +175,17 @@ export async function pdfExportOptions(options: readonly string[], context: Capa
   if (book) optionsFor(book, options, context);
   return options;
 }
+export interface PdfDataBar {
+  readonly start: number;
+  readonly end: number;
+  readonly color: readonly [number, number, number];
+  readonly gradient: boolean;
+  readonly showValue: boolean;
+}
+export type PdfDataBars = ReadonlyMap<string, ReadonlyMap<string, PdfDataBar>>;
+
 export async function writePdf(book: Workbook, options: readonly string[], context: CapabilityContext,
-  rendering?: { readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean; readonly ignoreTrailingSpaces?: boolean }): Promise<Uint8Array> {
+  rendering?: { readonly dataBars?: PdfDataBars; readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean; readonly ignoreTrailingSpaces?: boolean }): Promise<Uint8Array> {
   let printDisplayScale = 72 / 96;
   const settings = optionsFor(book, options, context);
   const formatting = context.formatting ?? createFormattingCapability();
@@ -1239,6 +1248,28 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             ...(style.backgroundAlpha === 1 ? {} : {opacity: style.backgroundAlpha}) });
           if (merge) page.pushOperators(popGraphicsState());
         }
+        for (const {cell, merge, width, height, x, y} of paintedCells) {
+          const bar = rendering?.dataBars?.get(sheet.id)?.get(`${cell.row}:${cell.column}`);
+          if (!bar || bar.end === bar.start) continue;
+          tick();
+          const left = x + 2.2 + (width - 0.4) * Math.min(bar.start, bar.end);
+          const bottom = page.getHeight() - y - height + 0.2;
+          const barWidth = Math.max(0, width - 0.4) * Math.abs(bar.end - bar.start), barHeight = Math.max(0, height - 0.4);
+          if (merge) page.pushOperators(...mergedClip);
+          if (bar.gradient) {
+            const shading = pdf.context.register(pdf.context.obj({ ShadingType: 2, ColorSpace: "DeviceRGB",
+              Coords: bar.end > bar.start ? [left, bottom, left + barWidth, bottom] : [left + barWidth, bottom, left, bottom],
+              Function: { FunctionType: 2, Domain: [0, 1], C0: [...bar.color], C1: [1, 1, 1], N: 1 }, Extend: [true, true] }));
+            const resources = page.node.Resources()!;
+            let shadings = resources.lookupMaybe(PDFName.of("Shading"), PDFDict);
+            if (!shadings) { shadings = pdf.context.obj({}); resources.set(PDFName.of("Shading"), shadings); }
+            const name = PDFName.of(`DataBar${shading.objectNumber}`);
+            shadings.set(name, shading);
+            page.pushOperators(pushGraphicsState(), pdfRectangle(left, bottom, barWidth, barHeight), clip(), endPath(),
+              PDFOperator.of(PDFOperatorNames.ShadingFill, [name]), popGraphicsState());
+          } else page.drawRectangle({ x: left, y: bottom, width: barWidth, height: barHeight, color: rgb(...bar.color) });
+          if (merge) page.pushOperators(popGraphicsState());
+        }
         const drawDiagonals = ({width, height, style, x, y}: typeof paintedCells[number]) => {
           for (const line of printDiagonalBorders(style.borders ?? [], width, height, tick)) {
             tick();
@@ -1251,6 +1282,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         for (const painted of paintedCells) if (!painted.merge) drawDiagonals(painted);
         for (const {cell, merge, width, height, style, x, y} of paintedCells) {
           tick();
+          if (rendering?.dataBars?.get(sheet.id)?.get(`${cell.row}:${cell.column}`)?.showValue === false) continue;
           const formula = showFormulas ? printedFormulaText.get(cell) ?? cell.formula : undefined;
           if (!formula && cell.value.kind === "blank") continue;
           // gnm_cell_is_zero includes booleans and a strict 64-epsilon numeric tolerance.

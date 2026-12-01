@@ -1,8 +1,11 @@
+import { xlsxConditionalColor } from "./xlsx-conditional-color.js";
+import { xlsxDataBars } from "./xlsx-data-bars.js";
+import type { PdfDataBar } from "safe-bash-command-ssconvert/codecs/pdf";
 import { formatA1, parseA1, type Cell, type Sheet, type Workbook } from "@poe-code/spreadsheet-engine";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { metadataNode, type MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 import { odfAttributes, odfChildren, odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
-import { readXlsxColor, themeColors, readXlsxDifferentialFill, readXlsxDifferentialFontColor } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
+import { readXlsxDifferentialFill, readXlsxDifferentialFontColor } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import type { FormulaNode } from "@poe-code/spreadsheet-engine/formulas/ast";
 import { excelGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
@@ -98,18 +101,8 @@ async function colorScale(rule: MetadataNode, cells: readonly Cell[], theme: Met
       const result = calculated.sheets.at(-1)!.cells[0]!.value;
       value = result.kind === "number" ? result.value : NaN;
     } else if (type !== "num") throw unsupported();
-    const source = colors[index]!;
-    const rgb = readXlsxColor({ ...source, attributes: { ...source.attributes, tint: "0" } }, themeColors(theme));
-    if (!Number.isFinite(value) || !rgb) throw unsupported();
-    // Calc color-scale stops use floating HSL, unlike the integer cell-style tint path.
-    const channels = [0, 2, 4].map(i => Number.parseInt(rgb.slice(i, i + 2), 16) / 255);
-    const amount = Math.max(-1, Math.min(1, Number(source.attributes.tint ?? 0)));
-    if (!Number.isFinite(amount)) throw unsupported();
-    const low = Math.min(...channels), high = Math.max(...channels), light = (low + high) / 2, delta = high - low;
-    const next = amount < 0 ? light * (1 + amount) : light * (1 - amount) + amount;
-    const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * light - 1));
-    const chroma = (1 - Math.abs(2 * next - 1)) * saturation;
-    const color = channels.map(channel => Math.round(255 * (delta === 0 ? next : (channel - light) * chroma / delta + next)));
+    const color = xlsxConditionalColor(colors[index], theme);
+    if (!Number.isFinite(value) || !color) throw unsupported();
     stops.push({ value, type, color });
   }
   return cell => {
@@ -139,15 +132,16 @@ function bindCoordinates(node: FormulaNode, tick: () => void): FormulaNode {
 }
 
 /** Evaluate retained OOXML conditional formulas before painting, without changing source styles. */
-export async function xlsxConditionalSheets(book: Workbook, context: CapabilityContext): Promise<readonly Sheet[]> {
+export async function xlsxConditionalSheets(book: Workbook, context: CapabilityContext): Promise<{ sheets: readonly Sheet[]; dataBars: Map<string, Map<string, PdfDataBar>> }> {
   const tick = printWork(context);
+  const dataBars = new Map<string, Map<string, PdfDataBar>>();
   const metadata = (book.unsupportedRecords ?? []).filter(record => ["theme", "dxfs"].includes(record.kind)).map(record => metadataNode(record.data, tick));
   const theme = metadata.find(node => node?.name === "theme");
   const dxfs = metadata.find(node => node?.name === "dxfs" && node.namespace === main)?.children;
   let helper = "__Calc_xlsx_conditions";
   while (book.sheets.some(sheet => sheet.name === helper || sheet.id === helper)) { tick(); helper += "_"; }
   const evaluations: Cell[] = [];
-  const pending: { cell: Cell; rule: MetadataNode; overlay: Readonly<Record<string, string | number>>; format: string | undefined; font: MetadataNode | undefined }[] = [];
+  const pending: { sheet: string; bar?: PdfDataBar; cell: Cell; rule: MetadataNode; overlay: Readonly<Record<string, string | number>>; format: string | undefined; font: MetadataNode | undefined }[] = [];
   const operators: Record<string, string> = { equal: "=", notEqual: "<>", lessThan: "<", lessThanOrEqual: "<=", greaterThan: ">", greaterThanOrEqual: ">=" };
   for (const sheet of book.sheets) {
     const groups: MetadataNode[] = [];
@@ -171,10 +165,15 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
       return group.children.filter(rule => rule.name === "cfRule" && rule.namespace === group.namespace)
         .map(rule => ({ rule, ranges }));
     }).sort((a, b) => Number(a.rule.attributes.priority) - Number(b.rule.attributes.priority));
+    const linkedBars = new Map(rules.filter(({ rule }) => rule.namespace === extension && rule.attributes.type === "dataBar" && rule.attributes.id)
+      .map(({ rule }) => [rule.attributes.id!, rule]));
+    const linkedIds = new Set<string>();
+    for (const { rule } of rules) for (const ext of rule.children.filter(node => node.name === "extLst").flatMap(node => node.children))
+      for (const id of ext.children) if (id.name === "id" && id.namespace === extension) linkedIds.add(id.text);
     for (const { rule, ranges } of rules) {
       tick();
       const operator = operators[rule.attributes.operator ?? ""], type = rule.attributes.type;
-      if (!ranges.length || !["colorScale", "top10", "aboveAverage", "expression", "containsText"].includes(type ?? "") && (type !== "cellIs" || !operator && !["between", "notBetween"].includes(rule.attributes.operator ?? ""))) continue;
+      if (!ranges.length || !["dataBar", "colorScale", "top10", "aboveAverage", "expression", "containsText"].includes(type ?? "") && (type !== "cellIs" || !operator && !["between", "notBetween"].includes(rule.attributes.operator ?? ""))) continue;
       const cells = sheet.cells.filter(cell => {
         tick();
         return ranges.some(range => {
@@ -189,7 +188,17 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
           const overlay = fill(cell);
           if (!overlay) continue;
           evaluations.push({ row: evaluations.length, column: 0, value: { kind: "boolean", value: true } });
-          pending.push({ cell, rule, overlay, format: undefined, font: undefined });
+          pending.push({ sheet: sheet.id, cell, rule, overlay, format: undefined, font: undefined });
+        }
+        continue;
+      }
+      if (type === "dataBar") {
+        if (rule.namespace === extension && linkedIds.has(rule.attributes.id ?? "")) continue;
+        const id = rule.children.filter(node => node.name === "extLst").flatMap(node => node.children).flatMap(node => node.children)
+          .find(node => node.name === "id" && node.namespace === extension)?.text;
+        for (const [cell, bar] of xlsxDataBars(rule, id ? linkedBars.get(id) : undefined, cells, theme, tick)) {
+          evaluations.push({ row: evaluations.length, column: 0, value: { kind: "boolean", value: true } });
+          pending.push({ sheet: sheet.id, cell, rule, bar, overlay: {}, format: undefined, font: undefined });
         }
         continue;
       }
@@ -218,11 +227,11 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
         evaluations.push({ row: evaluations.length, column: 0, ...(statistical
           ? { value: { kind: "boolean", value: statistical(cell) } as const }
           : { value: { kind: "blank" } as const, formula: formula!, formulaDirty: true }) });
-        pending.push({ cell, rule, overlay, format, font: dxf?.children.find(node => node.name === "font" && node.namespace === main) });
+        pending.push({ sheet: sheet.id, cell, rule, overlay, format, font: dxf?.children.find(node => node.name === "font" && node.namespace === main) });
       }
     }
   }
-  if (!pending.length) return book.sheets;
+  if (!pending.length) return { sheets: book.sheets, dataBars };
   const calculated = await recalculateWorkbook({ ...book, sheets: [...book.sheets.map(sheet => ({ id: sheet.id, name: sheet.name,
     cells: sheet.cells.map(cell => ({ row: cell.row, column: cell.column, value: cell.cachedResult ?? cell.value })) })),
     { id: helper, name: helper, cells: evaluations }] }, context);
@@ -231,8 +240,14 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
   const fonts = new Map<Cell, Record<string, string | number>>();
   for (const result of calculated.sheets.at(-1)!.cells) {
     tick();
-    const { cell, rule, overlay, format, font } = pending[result.row]!;
+    const { sheet, bar, cell, rule, overlay, format, font } = pending[result.row]!;
     if (stopped.has(cell) || result.value.kind !== "boolean" || !result.value.value) continue;
+    if (bar) {
+      let bars = dataBars.get(sheet);
+      if (!bars) { bars = new Map(); dataBars.set(sheet, bars); }
+      const address = `${cell.row}:${cell.column}`;
+      if (!bars.has(address)) bars.set(address, bar);
+    }
     overlays.set(cell, { ...overlay, ...overlays.get(cell) });
     const properties: Record<string, string | number> = {};
     for (const field of font?.children ?? []) {
@@ -245,7 +260,7 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
     if (format !== undefined && !formats.has(cell)) formats.set(cell, format);
     if (["1", "true"].includes(rule.attributes.stopIfTrue ?? "")) stopped.add(cell);
   }
-  return book.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
+  return { dataBars, sheets: book.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
     const overlay = overlays.get(cell), font = fonts.get(cell);
     if (formats.has(cell)) cell = { ...cell, format: formats.get(cell)! };
     if ((!overlay || !Object.keys(overlay).length) && !font) return cell;
@@ -256,5 +271,5 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
     return { ...cell, style: { ...cell.style, gnumeric: { name: "Style", namespace: "http://www.gnumeric.org/v10.dtd", text: "",
       attributes: Object.entries({ ...odfAttributes(canonical), ...overlay }).map(([name, value]) => ({ name, namespace: "", value: String(value) })),
       children: fontNode ? [...children.filter(node => odfObject(node)?.name !== "Font"), fontNode] : children } } };
-  }) }));
+  }) })) };
 }

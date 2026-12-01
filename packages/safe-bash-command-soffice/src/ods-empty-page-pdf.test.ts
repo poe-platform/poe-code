@@ -98,7 +98,8 @@ it("omits empty XLSX pages through both APIs and preserves populated continuatio
     '<c r="AF52" t="inlineStr"><is><t xml:space="preserve"> </t></is></c>',
     '<c r="AF52" t="inlineStr"><is><r><t/></r></is></c>',
     '<c r="AF52" t="inlineStr"><is><r><rPr><b/></rPr><t/></r></is></c>',
-    '<c r="AF52" t="str"><v/></c>'
+    '<c r="AF52" t="str"><v/></c>',
+    '<c r="AF52" t="inlineStr"><is><r><rPr/><t/></r></is></c>'
   ]) {
     const entries = readZipArchiveEntries(input);
     if (cell) {
@@ -112,7 +113,7 @@ it("omits empty XLSX pages through both APIs and preserves populated continuatio
   }
   const [original, filled] = outputs;
   assert.equal(original!.pageCount, 5);
-  assert.deepEqual(outputs.map(pdf => pdf.pageCount), [5, 6, 5, 6, 6, 5, 6, 5]);
+  assert.deepEqual(outputs.map(pdf => pdf.pageCount), [5, 6, 5, 6, 6, 5, 6, 5, 6]);
   assert.ok(filled!.getPage(5).extractText().includes("123"));
   for (let page = 0; page < 5; page++) {
     for (const variant of outputs.slice(1)) {
@@ -124,7 +125,7 @@ it("omits empty XLSX pages through both APIs and preserves populated continuatio
 
 it("numbers retained empty rich-text pages in XLSX footers through both APIs", async () => {
   const input = new Uint8Array(await readFile(new URL("./fixtures/merged-autofill.xlsx", import.meta.url)));
-  for (const [properties, pages] of [["", 5], ["<rPr><b/></rPr>", 6]] as const) {
+  for (const [properties, pages] of [["", 5], ["<rPr/>", 6], ["<rPr><b/></rPr>", 6]] as const) {
     const entries = readZipArchiveEntries(input);
     let xml = new TextDecoder().decode(entries.get("xl/worksheets/sheet1.xml")!);
     xml = xml.replace('</row></sheetData>', `<c r="AF52" t="inlineStr"><is><r>${properties}<t/></r></is></c></row></sheetData>`);

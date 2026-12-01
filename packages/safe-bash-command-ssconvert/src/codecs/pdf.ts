@@ -1148,7 +1148,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
               // Plain empty literals do not populate a page; rich strings, formulas and whitespace do.
               return cell.formula !== undefined || cell.value.kind !== "blank" &&
                 (cell.value.kind !== "string" || cell.value.value.length > 0 ||
-                  cell.richText?.some(run => Object.keys(run.attributes).length > 0) === true);
+                  (cell.richText?.length ?? 0) > 0);
             };
             if (cells.some(cell => visible(cell, mergedCells.get(cell)))) return true;
             const left = positions.column(range.startColumn).start, top = positions.row(range.startRow).start;

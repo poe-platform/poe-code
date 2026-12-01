@@ -46,6 +46,7 @@ describe.each(["odf", "xlsx"])("%s empty pages", format => {
 
   it.each([
     {value: "", formula: undefined, pages: 2},
+    {value: "", formula: undefined, richText: [{start: 0, end: 0, attributes: {}}], pages: 3},
     {value: "", formula: undefined, richText: [{start: 0, end: 0, attributes: {bold: 1}}], pages: 3},
     {value: " ", formula: undefined, pages: 3},
     {value: "", formula: '= ""', pages: 3}

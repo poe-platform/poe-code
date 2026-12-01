@@ -5,7 +5,7 @@ import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
 import { PdfFileSource } from "../source.js";
 import { PdfStagingStorage } from "../staging-budget.js";
-import { textDirection, sameTextLine, textWordBreak, mergeBBox, textGlyphVisible } from "./text-glyphs.js";
+import { PdfTextAccentNormalizer, textDirection, sameTextLine, textWordBreak, mergeBBox, textGlyphVisible } from "./text-glyphs.js";
 import type { ExtractTextOptions } from "./text.js";
 
 export interface PdfRawTextOptions extends Omit<ExtractTextOptions, "mode"> {
@@ -40,6 +40,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
   const signal = options.signal ?? new AbortController().signal;
   const input = (async function* () {
     let replacement: PdfPlacedGlyph | undefined, admittedStored = false, turns = 0;
+    const accents = new PdfTextAccentNormalizer();
     async function* normalized(g: PdfPlacedGlyph) {
       let unicode = g.actualText ?? g.unicode;
       if (g.actualText === undefined && g.storedActualText) {
@@ -49,7 +50,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
         for await (const part of glyphText(g, signal)) { unicode += part.slice(0, 2 - unicode.length); if (unicode.length === 2) break; }
       }
       const value = { ...g, unicode };
-      if (unicode.length && textGlyphVisible(value, options)) yield value;
+      if (unicode.length && textGlyphVisible(value, options)) yield accents.push(value);
     }
     const upstream = Symbol.asyncIterator in glyphs ? glyphs[Symbol.asyncIterator]() : glyphs[Symbol.iterator]();
     let failed = false;

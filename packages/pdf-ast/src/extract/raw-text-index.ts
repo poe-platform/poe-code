@@ -9,7 +9,7 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { PdfRect, PdfRgbColor } from "../ast.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
-import { type PdfTextGeometry, textDirection, sameTextLine, textWordBreak, mergeBBox, textGlyphVisible, htmlTextAnchor, htmlTextBBox } from "./text-glyphs.js";
+import { PdfTextAccentNormalizer, type PdfTextGeometry, textDirection, sameTextLine, textWordBreak, mergeBBox, textGlyphVisible, htmlTextAnchor, htmlTextBBox } from "./text-glyphs.js";
 import type { ExtractTextOptions } from "./text.js";
 
 /** Retained extraction may borrow replacement text from caller-owned storage.
@@ -180,10 +180,12 @@ export class PdfRawTextIndex {
       else { block!.count++; block!.bbox = mergeBBox(block!.bbox, line.bbox!); }
       previousLine = { bbox: line.bbox!, baseline: line.baseline, fontSize: line.type3Size ?? line.fontSize }; line = undefined;
     };
+    const accents = new PdfTextAccentNormalizer();
     const accept = async (glyph: PdfRawTextGlyph) => {
       this.assertOpen();
       // Stored text is decoded below; visibility only inspects geometry.
       if (!textGlyphVisible(glyph, this.options)) return;
+      if (!ordered) glyph = accents.push(glyph);
       const text = glyphText(glyph, this.signal);
       try {
         let part = await text.next(); if (part.done) return;

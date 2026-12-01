@@ -163,9 +163,34 @@ export function coincidentTextGeometry(a: PdfTextGeometry, b: PdfTextGeometry): 
     && Math.abs(a.fontSize - b.fontSize) <= 0.000001 && !!a.vertical === !!b.vertical;
 }
 
+/** A separately painted spacing acute becomes a combining mark only when
+ * its advance lies inside the preceding letter. Keep the letter's selection
+ * bounds and baseline without changing the painted glyph or font mapping. */
+export class PdfTextAccentNormalizer {
+  private previous: PdfTextGeometry | undefined;
+  push(glyph: PdfPlacedGlyph): PdfPlacedGlyph {
+    const previous = this.previous;
+    this.previous = glyph.actualText === undefined && !glyph.storedActualText && /^\p{L}$/u.test(glyph.unicode)
+      ? { matrix: [...glyph.matrix], bbox: [...glyph.bbox], baselineY: glyph.baselineY,
+        advanceWidth: glyph.advanceWidth, fontSize: glyph.fontSize, ...(glyph.vertical ? { vertical: true } : {}) } : undefined;
+    if (!previous || glyph.unicode !== "\u00b4" || glyph.actualText !== undefined || glyph.storedActualText
+      || glyph.vertical || previous.vertical) return glyph;
+    const a = glyphDirection(previous), b = glyphDirection(glyph);
+    const offset = b.along - a.along, normal = b.normal - a.normal;
+    if (a.ux * b.ux + a.uy * b.uy < 0.999 || offset < 0
+      || glyph.advanceWidth <= 0 || offset + glyph.advanceWidth > previous.advanceWidth
+      || Math.abs(normal) > previous.fontSize * 0.1) return glyph;
+    return { ...glyph, unicode: "\u0301", bbox: [...previous.bbox], baselineY: previous.baselineY,
+      advanceWidth: previous.advanceWidth - offset,
+      matrix: [glyph.matrix[0], glyph.matrix[1], glyph.matrix[2], glyph.matrix[3],
+        glyph.matrix[4] + a.uy * normal, glyph.matrix[5] - a.ux * normal] };
+  }
+}
+
 /** Collapse ActualText runs and coincident text; raw order keeps all paint runs. */
 export class PdfTextGlyphNormalizer {
   private pending: PdfPlacedGlyph | undefined;
+  private readonly accents = new PdfTextAccentNormalizer();
   private readonly seen = new Map<string, PdfTextGeometry[]>();
   constructor(private readonly options: ExtractTextOptions = {}) {}
   *push(g: PdfPlacedGlyph): Generator<PdfPlacedGlyph, void, void> {
@@ -177,11 +202,11 @@ export class PdfTextGlyphNormalizer {
     }
     yield* this.finish();
     if (g.actualText !== undefined) this.pending = { ...g, unicode: g.actualText, bbox: [...g.bbox] };
-    else if (this.accept(g)) yield g;
+    else if (this.accept(g)) yield this.accents.push(g);
   }
   *finish(): Generator<PdfPlacedGlyph, void, void> {
     const value = this.pending; this.pending = undefined;
-    if (value && this.accept(value)) yield value;
+    if (value && this.accept(value)) yield this.accents.push(value);
   }
   private accept(glyph: PdfPlacedGlyph): boolean {
     // Unmapped painted glyphs still occupy space in a geometric line.

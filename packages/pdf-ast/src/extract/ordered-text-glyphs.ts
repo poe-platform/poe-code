@@ -3,7 +3,7 @@ import { TYPE3_WORD_BYTES, type3WordOrder, type Type3Word, type Type3OrderReply 
 import type {PdfPixelStorage} from '../ast.js';
 import type {PdfIndexStorage} from '../cos/object-index.js';
 import {appendStoredRecord,readStoredRecord} from '../content/stored-record.js';
-import {textDirection,sameTextLine,textWordBreak,PdfTextWordSpacing,PdfTextGlyphOrder,mergeBBox,textGlyphVisible,textGlyphKeys,coincidentTextGeometry} from './text-glyphs.js';
+import {PdfTextAccentNormalizer,textDirection,sameTextLine,textWordBreak,PdfTextWordSpacing,PdfTextGlyphOrder,mergeBBox,textGlyphVisible,textGlyphKeys,coincidentTextGeometry} from './text-glyphs.js';
 import {glyphText,glyphFontName,sameReplacement,sameGlyphText,type PdfTextGlyph} from './stored-text-glyphs.js';
 import {PdfTextRecordOrder,type PdfTextRecordOrderOptions} from './text-record-order.js';
 import type {ExtractTextOptions} from './text.js';
@@ -21,10 +21,13 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
     // Store collision chains with the glyph records, using the same storage
     // budget and fixed page cache as extraction. Hash matches are checked exactly.
     const seen = new IntegerTable(backing, 64);
+    const accents = new PdfTextAccentNormalizer();
     async function* stage(glyph:PdfTextGlyph){
       let prefix='';for await(const text of glyphText(glyph,signal)){prefix+=text.slice(0,2-prefix.length);if(prefix.length===2)break;}
       if(!prefix.length&&(glyph.actualText!==undefined||glyph.storedActualText))return;
       if(!textGlyphVisible({...glyph,unicode:prefix},options))return;
+      const normalized = accents.push(glyph);
+      if (normalized !== glyph) { glyph = normalized; prefix = glyph.unicode; }
       if(textDirection(glyph).diagonal&&(prefix===' '||prefix==='\t'))return;
       let textHash = 0;
       for await (const text of glyphText(glyph, signal)) for (let i = 0; i < text.length; i++) textHash = Math.imul(textHash ^ text.charCodeAt(i), 16777619) >>> 0;

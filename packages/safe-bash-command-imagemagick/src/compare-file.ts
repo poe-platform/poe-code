@@ -1,7 +1,7 @@
 import { isMpc, mpcCachePath, mpcHeader, mpcStoredPixels, mpcSource } from "./mpc.js";
 import { rawPartitionPaths } from "./raw-rgb.js";
 import { decodeMagickImage as decodeImage } from "./image-raster.js";
-import { magickInput } from "./stored-stack.js";
+import { magickInput, type StoredMagickImage } from "./stored-stack.js";
 import { encodeStoredImage, isRawCoder, type OutputEncodeOptions, type StoredRawImage } from "./raw-output.js";
 import { EncodedSnapshots } from "./encoded-snapshots.js";
 import { decodeFileImage } from "./image-raster.js";
@@ -208,6 +208,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                                     image = await retain(decodeImage(bytes, configured));
                                 }
                                 image = Object.assign(image, { [magickInput]: {
+                                    ...(image as StoredMagickImage)[magickInput],
                                     filePath: path, byteLen: checked.size, mtimeMs,
                                     ...(metadata && ["pbm", "pgm", "ppm", "pam"].includes(metadata.format) ? { inputFormat: metadata.format.toUpperCase() } : {}),
                                     originalWidth: metadata?.width ?? image.width, originalHeight: metadata?.height ?? image.height,

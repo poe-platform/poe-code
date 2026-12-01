@@ -2120,6 +2120,11 @@ function* formatMagickPropertyStringSteps<Step=never>(
         if (value) parts.push(value);
         else if (context.analysis) warnUnknownMagickProperty(token, context.analysis);
       } else if (["mean", "min", "max", "minima", "maxima", "median", "standard-deviation", "skewness", "kurtosis", "entropy", "opaque", "type", "bit-depth"].includes(key)) {
+        if (key === "type" && context.ping && meta.format === "png") {
+          const color = meta.properties?.["png:IHDR.color-type-orig"];
+          if (color === "0" || color === "4") { parts.push("Grayscale"); continue; }
+          if (color === "2" || color === "6") { parts.push(meta.hasAlpha ? "TrueColorAlpha" : "TrueColor"); continue; }
+        }
         if(resolvePixels){parts.push(yield*resolvePixels(property));continue;}
         img ??= getImage();
         pixels ??= yield* magickPixelPropertiesSteps(img, undefined, statistics, false, undefined, context.channelSelection, context.precision);
@@ -9350,6 +9355,7 @@ function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>,
         });
         // Native WebP frames have scene zero; keep the decode index for frame timing.
         const source: MagickFormatContext = {
+            ...(img as MagickImage)[magickInput],
             filePath: cleanToken, byteLen: rawBytes.byteLength,
             ...(inputMeta && ["pbm", "pgm", "ppm", "pam"].includes(inputMeta.format) ? { inputFormat: inputMeta.format.toUpperCase() } : {}),
             ...(img.format === "farbfeld" ? { inputFormat: lower.startsWith("farbfeld:") ? "FARBFELD" : "FF" } : {}),
@@ -10678,6 +10684,9 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
         evaluate = separationType || imageType === "optimize" || imageType === "bilevel" || (paletteType && !bilevelAlpha) || imageType === undefined && (token === "-grayscale" || ["cmyk", "prophoto", "adobe98", "displayp3", "log", "rgb", "srgb", "gray", "grey", "lineargray", "rec709luma", "rec601luma", "hsl", "lab", "cielab", "luv", "oklch", "lch", "lchab", "lchuv", "oklab", "ohta", "yuv", "yiq", "ydbdr", "ycbcr", "rec601ycbcr"].includes(space));
         const luminance = space === "lineargray" || space === "rec601luminance" || space === "rec709luminance";
         apply = function* (image) {
+            if (token === "-colorspace" && (space === "gray" || space === "grey")
+                && (image.space === "b-w" || image.space === "grey16") && image.gamma !== 1
+                && image[magickInput]?.imageType) return image;
             if (token === "-colorspace" && image.icc) {
                 const sourceSpace = image.magickColorspace ?? (image.space === "b-w" || image.space === "grey16" ? image.gamma === 1 ? "LinearGray" : "Gray" : image.space === "cmyk" ? "CMYK" : "sRGB");
                 const targetSpace = space === "grey" ? "gray" : space === "lab" ? "cielab" : space === "rgb" ? linearSpace.toLowerCase() : space;
@@ -11053,6 +11062,8 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
         else if (mode === "off" || mode === "opaque" || mode === "transparent") {
             evaluate = mode !== "transparent";
             apply = function* (im) {
+                if (mode === "off" && im[magickInput]?.imageType === "GrayscaleAlpha")
+                    im = { ...im, [magickInput]: { ...im[magickInput], imageType: undefined } };
                 // Off retains unblended or already associated alpha for subsequent operations.
                 if (mode === "off" && (im.alphaBlend === false || !im.hasAlpha && im.alphaAssociated === true) && (im.hasAlpha || im.inactiveAlpha))
                     return { ...im, hasAlpha: false, inactiveAlpha: true, alphaSeparate: false };

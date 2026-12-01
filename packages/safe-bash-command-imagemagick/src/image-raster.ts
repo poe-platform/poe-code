@@ -1,4 +1,5 @@
 import { decodeImage, type RgbaImage, type ImageMetadata, decodeImageToStorage, tryPdfDecode, UnsupportedStoredResource, UnsupportedImageFormat, type ImageByteSource, type ImageByteStorage, type SharpInputOptions, type StoredRgbaImage } from "@poe-code/image-ast/portable";
+import { magickInput } from "./stored-stack.js";
 import type { FileSystem } from "@poe-code/safe-fs/contracts";
 
 /** Native JPEG reads retain all 256 gray entries, including unused shades. */
@@ -9,10 +10,17 @@ export function jpegPalette<T extends Pick<ImageMetadata, "format" | "channels">
         : image;
 }
 
+/** The PNG decoder establishes gray types before inspecting pixel values. */
+function pngImageType<T extends ImageMetadata>(image: T): T {
+    const color = image.properties?.["png:IHDR.color-type-orig"];
+    if (image.format !== "png" || !(color === "4" || color === "0" && !image.hasAlpha)) return image;
+    return { ...image, [magickInput]: { imageType: image.hasAlpha ? "GrayscaleAlpha" : "Grayscale" } };
+}
+
 /** Raster file adapters keep PDF indexes and pixels in the caller's storage. */
 export async function decodeFileImage(source: ImageByteSource, storage: ImageByteStorage, filesystem: FileSystem, cwd: string, signal: AbortSignal, options: SharpInputOptions): Promise<StoredRgbaImage> {
     try {
-        const image = jpegPalette(await decodeImageToStorage(source, storage, signal, { ...options, hdrPreserveScanlineOrder: true }));
+        const image = pngImageType(jpegPalette(await decodeImageToStorage(source, storage, signal, { ...options, hdrPreserveScanlineOrder: true })));
         // Native WBMP admission compares each dimension with the entire file size.
         if (image.format === "wbmp" && (image.width > source.size || image.height > source.size)) throw new Error("insufficient image data in file");
         // ImageMagick imports WebP milliseconds as centisecond ticks.
@@ -57,7 +65,7 @@ function roundExrSamples(samples: Float32Array, data: Uint8Array, data16?: Uint1
 }
 
 export function decodeMagickImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
-    const image = jpegPalette(decodeImage(bytes, options));
+    const image = pngImageType(jpegPalette(decodeImage(bytes, options)));
     // Native WBMP admission compares each dimension with the entire file size.
     if (image.format === "wbmp" && (image.width > bytes.length || image.height > bytes.length)) throw new Error("insufficient image data in file");
     if (image.format === "webp" && image.delay) return { ...image, delay: image.delay.map(delay => Math.round(delay / 10) * 10) };

@@ -1,0 +1,56 @@
+import { expect, it } from "vitest";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createCommandArguments } from "safe-bash-contracts/command";
+import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
+
+// Native PNGs with identical black samples: fractional alpha, binary alpha,
+// opaque gray, and RGBA. ImageMagick classifies the decoder's type, not just pixels.
+const inputs = [
+    { name: "gray-transparent-key", base64: "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAAAAAA+i0toAAAAAnRSTlMAAHaTzTgAAAAMSURBVAjXY2BgYAAAAAQAASc0JwoAAAAASUVORK5CYII=", full: "Bilevel", ping: "Grayscale" },
+    { name: "binary-alpha", base64: "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAQAAACx6dw/AAAAD0lEQVQI12NgYGBgYPgPAAEGAQCl7/KiAAAAAElFTkSuQmCC", full: "GrayscaleAlpha", ping: "Grayscale" },
+    { name: "gray-alpha", base64: "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAQAAACx6dw/AAAAD0lEQVQI12NgYGBoYPgPAAKGAYAAD2f0AAAAAElFTkSuQmCC", full: "GrayscaleAlpha", ping: "Grayscale" },
+    { name: "gray", base64: "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAAAAAA+i0toAAAADElEQVQI12NgYGAAAAAEAAEnNCcKAAAAAElFTkSuQmCC", full: "Grayscale", ping: "Grayscale" },
+    { name: "rgba", base64: "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAYAAAAb4BS0AAAAEElEQVQI12NggIAGBgaG/wADjAGAcgQPSAAAAABJRU5ErkJggg==", full: "Bilevel", ping: "TrueColorAlpha" },
+];
+for (const mode of ["command", "buffered", "retained", "sync"] as const)
+for (const inspection of ["identify", "ping", "verbose", "info"] as const)
+it.each(inputs)(`${mode} ${inspection}: $name PNG type`, async ({ base64, full, ping }) => {
+    const bytes = new Uint8Array(Buffer.from(base64, "base64")), path = "/input.png";
+    const files = new Map<string, Uint8Array>([[path, bytes]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile(path, bytes);
+    const args = inspection === "info" ? [path, "-format", "%[type]", "info:"]
+        : [...(inspection === "ping" ? ["-ping"] : []), ...(inspection === "verbose" ? ["-verbose"] : ["-format", "%[type]"]), path];
+    const magick = inspection === "info";
+    let stdout = "", stderr = "";
+    const command = magick ? createMagickCommand() : createIdentifyCommand();
+    const argumentValues = createCommandArguments(args);
+    const result = mode === "command" ? await command.execute({
+        command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+        signal: new AbortController().signal, stdin: (async function* () {})(),
+        stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
+        stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
+    }) : mode === "sync" ? (magick ? runMagickCliSync : runIdentifyCliSync)(args, files)
+        : await (magick ? runMagickCli : runIdentifyCli)(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    expect(result.exitCode).toBe(0);
+    expect("stderr" in result ? result.stderr : stderr).toBe("");
+    const output = "stdout" in result ? result.stdout : stdout;
+    if (inspection === "verbose") expect(output).toContain(`Type: ${full}\n`);
+    else expect(output).toBe(inspection === "ping" ? ping : full);
+    expect(files.get(path)).toEqual(bytes);
+    expect(await filesystem.readFile(path)).toEqual(bytes);
+});
+
+for (const retained of [false, true])
+it.each([
+    { operations: ["-alpha", "off"], expected: "Bilevel" },
+    { operations: ["-type", "Bilevel"], expected: "Bilevel" },
+    { operations: ["-type", "Grayscale"], expected: "Grayscale" },
+    { operations: ["-colorspace", "Gray"], expected: "GrayscaleAlpha" },
+    { operations: ["-strip"], expected: "GrayscaleAlpha" },
+])(`PNG type follows operations (retained=${retained}): $operations`, async ({ operations, expected }) => {
+    const bytes = new Uint8Array(Buffer.from(inputs.find(input => input.name === "gray-alpha")!.base64, "base64"));
+    const files = new Map([["/input.png", bytes]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/input.png", bytes);
+    expect(await runMagickCli(["/input.png", ...operations, "-format", "%[type]", "info:"],
+        retained ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
+});

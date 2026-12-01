@@ -7,7 +7,7 @@ import { readCfb } from "@poe-code/spreadsheet-format-xls/biff-binary";
 import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeCli } from "./index.js";
+import { createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 // Apache POI (Apache-2.0), test-data/spreadsheet/SimpleScatterChart.xls,
 // revision 52401ba0d834014c098a60873f24022ee401df3f.
@@ -20,7 +20,7 @@ const context = { signal: new AbortController().signal, own() {}, limits: defaul
   environment: { env: {}, locale: "C", timezone: "UTC" } };
 
 for (const route of ["sdk", "command"]) for (const chartTab of [true, false]) for (const edited of [false, true]) {
-  for (const selector of ["default", "1", "2", "-1", "3", "xlsx", "pdf", "cancel"]) {
+  for (const selector of ["default", "1", "2", "-1", "3", "xlsx", "pdf", "html", "cancel"]) {
     test(`chart tab CSV (${route}, tab=${chartTab}, edited=${edited}, ${selector})`, async () => {
       let input: Uint8Array = new Uint8Array(chartTab ? original : withoutTab);
       if (edited) {
@@ -33,7 +33,7 @@ for (const route of ["sdk", "command"]) for (const chartTab of [true, false]) fo
         streams.set("Workbook", workbook);
         input = writeCfb(streams, context);
       }
-      const csv = !["xlsx", "pdf"].includes(selector);
+      const csv = !["xlsx", "pdf", "html"].includes(selector);
       const output = `/out/input${selector === "2" ? "-Chart1" : ["1", "-1", "3"].includes(selector) ? "-Sheet1" : ""}.${csv ? "csv" : selector}`;
       const saved = new TextEncoder().encode("existing destination");
       const files = new Map([["/input.xls", input], [output, saved]]), fs = new MemoryFileSystem();
@@ -74,3 +74,30 @@ for (const route of ["sdk", "command"]) for (const chartTab of [true, false]) fo
     });
   }
 }
+
+for (const route of ["sdk", "command", "sync"]) for (const existing of [false, true]) {
+  test(`chart tab HTML refuses without publishing (${route}, existing=${existing})`, async () => {
+    const saved = new TextEncoder().encode("existing destination");
+    const files = new Map<string, Uint8Array>([["/input.xls", original]]), fs = new MemoryFileSystem();
+    await fs.writeFile("/input.xls", original);
+    await fs.mkdir("/out");
+    if (existing) { files.set("/out/input.html", saved); await fs.writeFile("/out/input.html", saved); }
+    const args = ["--headless", "--convert-to", "html", "--outdir", "/out", "/input.xls"];
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "sdk" ? await runSofficeCli(args, files) :
+      await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+        ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+        stdout: { async write() {} }, stderr: { async write() {} }
+      });
+    assert.equal(result.exitCode, 1);
+    if (route !== "command") assert.deepEqual(files.get("/out/input.html"), existing ? saved : undefined);
+    else if (existing) assert.deepEqual(await fs.readFile("/out/input.html"), saved);
+    else assert.deepEqual(await fs.readdir("/out"), []);
+  });
+}
+
+for (const cat of [false, true]) test(`chart tab text extraction remains cell-only (cat=${cat})`, async () => {
+  const files = new Map<string, Uint8Array>([["/input.xls", original]]);
+  const result = await runSofficeCli(cat ? ["--cat", "/input.xls"] : ["--convert-to", "txt", "/input.xls"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(cat ? result.stdout : new TextDecoder().decode(files.get("/input.txt")), "X\tY\n0\t0.5\n1\t1.5\n");
+});

@@ -1075,7 +1075,7 @@ function* runSofficeSteps(
       const stem = baseName.replace(/\.[^.]+$/, "");
       let lowerIn = baseName.toLowerCase();
       if (lowerIn.endsWith(".xls") && targetExt !== "pdf") {
-        inputBytes = (yield () => convertSpreadsheet(inputBytes!, inputPath, "xlsx", undefined, signal, targetExt !== "xlsx"))!;
+        inputBytes = (yield () => convertSpreadsheet(inputBytes!, inputPath, "xlsx", undefined, signal, targetExt === "csv" || targetExt === "txt"))!;
         lowerIn += "x";
       }
       const outPath = resolvePath(cwd, outdir, `${stem}.${targetExt}`);

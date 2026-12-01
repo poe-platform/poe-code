@@ -28,6 +28,7 @@ for (const depth of [8, 16] as const) {
       const stored = await decodePngToStorage(source, storage, signal);
       const linear = ["linear", "invalid-srgb", "late-srgb", "bad-crc-srgb"].includes(variant);
       for (const image of [readPngMetadata(bytes), await readPngMetadataFromSource(source, signal), decoded, stored]) {
+        expect(image.renderingIntent).toBe(variant === "srgb" ? "Perceptual" : "Undefined");
         expect(image.gamma).toBe(variant === "absent" ? undefined : gamma);
         if (linear) expect(image).toHaveProperty("magickColorspace", "RGB");
         else expect(image).not.toHaveProperty("magickColorspace");

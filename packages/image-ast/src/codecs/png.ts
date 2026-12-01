@@ -234,6 +234,7 @@ export function decodePngImage(bytes: Uint8Array): RgbaImage {
     ...(meta.bitsPerSample === undefined ? {} : {bitsPerSample: meta.bitsPerSample}),
     ...(meta.backgroundColor === undefined ? {} : {backgroundColor: meta.backgroundColor}),
     density: meta.density,
+    ...(meta.renderingIntent === undefined ? {} : {renderingIntent: meta.renderingIntent}),
     ...(meta.gamma === undefined ? {} : {gamma: meta.gamma}),
     ...(meta.magickColorspace === undefined ? {} : {magickColorspace: meta.magickColorspace}),
     ...(meta.chromaticity === undefined ? {} : {chromaticity: meta.chromaticity}),

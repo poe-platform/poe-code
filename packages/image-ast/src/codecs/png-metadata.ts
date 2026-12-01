@@ -18,6 +18,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
   let density = 72;
   let gamma: number | undefined;
   let hasSrgb = false;
+  let renderingIntent = "Undefined";
   let chromaticity: Partial<Record<keyof NonNullable<ImageMetadata["chromaticity"]>, readonly [number, number]>> | undefined;
   let resolution: ImageMetadata["resolution"];
   let hasPhys = false;
@@ -89,7 +90,8 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       const intent = yield {position:dataStart,length:1};
       if (intent[0]! <= 3) {
         hasSrgb = true;
-        properties["png:sRGB"] = `intent=${intent[0]} (${["Perceptual", "Relative", "Saturation", "Absolute"][intent[0]!]} Intent)`;
+        renderingIntent = ["Perceptual", "Relative", "Saturation", "Absolute"][intent[0]!]!;
+        properties["png:sRGB"] = `intent=${intent[0]} (${renderingIntent} Intent)`;
       }
     } else if (type === "gAMA" && len === 4) {
       const chunk = yield {position:dataStart,length:4};
@@ -375,6 +377,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
     ...(xmp === undefined ? {} : {xmp}),
     ...(decodeWarnings.length ? {decodeWarnings} : {}),
     format: "png",
+    renderingIntent,
     ...(colorType === 3 || colorType === 0 && bitDepth <= 8 ? {isPalette: true, paletteSize: colorType === 3 ? palette!.length / 3 : 2 ** bitDepth} : {}),
     width,
     height,

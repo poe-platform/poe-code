@@ -172,10 +172,10 @@ export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (result > 0) { if ((x < 0) !== (y < 0)) result = Math.abs(y) - result; if (y < 0) result = -result; }
     return numericResult(result);
   },
-  QUOTIENT: (args, host) => {
+  ...Object.fromEntries(["QUOTIENT", "ODF.QUOTIENT"].map(name => [name, ((args, host) => {
     const y = numberArg(args, 1, host);
-    return y === 0 ? error("#DIV/0!") : numericResult(fakeTrunc(numberArg(args, 0, host) / y));
-  },
+    return y === 0 ? error(name === "ODF.QUOTIENT" ? "Err:502" : "#DIV/0!") : numericResult(fakeTrunc(numberArg(args, 0, host) / y));
+  }) satisfies FunctionImplementation])),
   MROUND: (args, host) => {
     const x = numberArg(args, 0, host), m = numberArg(args, 1, host);
     if (m === 0) return numericResult(0);

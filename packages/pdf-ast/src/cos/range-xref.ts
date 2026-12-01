@@ -12,6 +12,8 @@ export interface ReadCosXrefOptions extends ParseCosRangeOptions {
   readonly xrefMode?: "qpdf";
   /** Historical /Prev sections do not require their own xref-stream entry. */
   readonly previousRevision?: boolean;
+  /** Hybrid /XRefStm supplements may have their own entry in the classic table. */
+  readonly hybridSupplement?: boolean;
   /** Maximum rows in this revision, including free entries. */
   readonly maxEntries?: number;
   readonly maxDecodedBytes?: number;
@@ -186,7 +188,7 @@ export async function* readCosXrefRevision(source: PdfFileSource, offset: number
       }
     }
     await reader.finish();
-    if (!options.previousRevision && !foundSelf) options.onWarning?.("xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications");
+    if (!options.previousRevision && !options.hybridSupplement && !foundSelf) options.onWarning?.("xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications");
     signal?.throwIfAborted();
     return dict;
   } catch (error) { failed = true; throw error; }

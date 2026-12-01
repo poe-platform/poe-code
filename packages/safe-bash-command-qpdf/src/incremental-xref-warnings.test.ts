@@ -40,3 +40,42 @@ for (const historical of [false, true]) for (const check of [false, true]) {
     }
   });
 }
+
+// Apache PDFBox sampleForSpec.pdf, revision 289a0b2c5bb15f5657ec8caa12da34532bf72cb9:
+// pdfbox/src/test/resources/input/sampleForSpec.pdf (Apache-2.0).
+const hybrid = readFileSync(new URL("../../pdf-ast/src/fixtures/acrobat-hybrid-xref.pdf", import.meta.url));
+const missingSelf = Buffer.concat([
+  hybrid,
+  Buffer.from("\n44 0 obj\n<< /Type /XRef /Size 45 /Root 32 0 R /Prev 116 /Index [32 1] /W [1 4 2] /Length 7 >>\nstream\n"),
+  Buffer.from([1, 0, 0, 3, 110, 0, 0]),
+  Buffer.from(`\nendstream\nendobj\nstartxref\n${hybrid.length + 1}\n%%EOF\n`)
+]);
+
+for (const deficient of [false, true]) for (const rotate of [false, true]) for (const warningExit0 of [false, true]) {
+  it(`handles hybrid supplements without hiding active missing-self warnings: deficient=${deficient}, rotate=${rotate}, warningExit0=${warningExit0}`, async () => {
+    const input = deficient ? missingSelf : hybrid;
+    const args = ["in.pdf", ...(rotate ? ["--rotate=+90:1"] : []), ...(warningExit0 ? ["--warning-exit-0"] : []), "out.pdf"];
+    for (const run of [runQpdfCli, runQpdfCliSync, async (args: string[], files: Map<string, Uint8Array>) => {
+      const fs = createMemoryFileSystem();
+      await fs.mkdir("/scratch");
+      await fs.writeFile("/in.pdf", input);
+      const stderr: Uint8Array[] = [];
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} },
+        stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
+      files.set("out.pdf", await fs.readFile("/out.pdf"));
+      assert.deepEqual(await fs.readFile("/in.pdf"), new Uint8Array(input));
+      assert.deepEqual(await fs.readdir("/scratch"), []);
+      return { exitCode: result.exitCode, stderr: Buffer.concat(stderr).toString() };
+    }]) {
+      const files = new Map<string, Uint8Array>([["in.pdf", input]]);
+      const result = await run(args, files);
+      assert.equal(result.exitCode, deficient && !warningExit0 ? 3 : 0, result.stderr);
+      if (deficient) assert.ok(result.stderr.includes("xref entry for the xref stream itself is missing"), result.stderr);
+      else assert.equal(result.stderr, "");
+      assert.equal(PdfDocument.load(files.get("out.pdf")!).getPageCount(), 1);
+      const checked = await runQpdfCli(["--check", "out.pdf"], files);
+      assert.equal(checked.exitCode, 0, checked.stderr);
+    }
+  });
+}

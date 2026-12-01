@@ -136,7 +136,7 @@ export async function openPdfCrossReference(source: PdfFileSource, storage: PdfI
           metadata(trailer);
           const hybrid = link(trailer, "XRefStm", source.size, headerOffset);
           if (hybrid !== undefined && hybrid !== current) {
-            const supplement = yield* readCosXrefRevision(source, hybrid, { ...options, previousRevision: revisionCount > 1 });
+            const supplement = yield* readCosXrefRevision(source, hybrid, { ...options, previousRevision: revisionCount > 1, hybridSupplement: true });
             metadata(supplement);
           }
         }

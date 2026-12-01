@@ -912,16 +912,23 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     if (style.includes(n.namespace) && n.localName === "default-style" && attr(n, "family", style) === "table-cell") defaultNode = n;
     if (numberNs.includes(n.namespace) && name) formatNodes.set(name, n);
   }
-  // Collect all definitions before resolving maps: targets may follow their
-  // users or live in the other package part. Map targets supply one section.
+  // Resolve only formats used by cell styles. Map targets supply one section,
+  // not their own maps, so even cyclic map references stay bounded.
   const sections = new Map<string, string>();
-  for (const [name, node] of formatNodes) sections.set(name, numberFormat(node, charge));
-  for (const [name, node] of formatNodes) {
+  function section(name: string): string | undefined {
+    const cached = sections.get(name); if (cached !== undefined) return cached;
+    const node = formatNodes.get(name); if (!node) return undefined;
+    const result = numberFormat(node, charge);
+    sections.set(name, result); return result;
+  }
+  function resolveFormat(name: string): string | undefined {
+    const cached = formats.get(name); if (cached !== undefined) return cached;
+    const node = formatNodes.get(name); if (!node) return undefined;
     const mapped: string[] = [];
     for (const map of children(node, "map", style)) {
       charge();
       const condition = attr(map, "condition", style)?.trim();
-      const target = sections.get(attr(map, "apply-style-name", style) ?? "");
+      const target = section(attr(map, "apply-style-name", style) ?? "");
       if (!condition?.startsWith("value()") || target === undefined) continue;
       const comparison = condition.slice(7).trim();
       const operator = ["<=", ">=", "<>", "<", ">", "="].find(value => comparison.startsWith(value));
@@ -935,10 +942,10 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
       const maps = children(node, "map", style);
       if (mapped.length !== 3 || maps.some((map, index) => attr(map, "condition", style) !== ["value()>0", "value()<0", "value()=0"][index]))
         throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: more than two ODF number-format conditions");
-      mapped.splice(0, 3, ...maps.map(map => sections.get(attr(map, "apply-style-name", style)!)!));
+      mapped.splice(0, 3, ...maps.map(map => section(attr(map, "apply-style-name", style)!)!));
     }
-    const format = [...mapped, sections.get(name)!].join(";");
-    charge(format.length); formats.set(name, format);
+    const format = [...mapped, section(name)!].join(";");
+    charge(format.length); formats.set(name, format); return format;
   }
   function generalPrecision(node: XmlElement | undefined) {
     const precision = attr(children(node, "table-cell-properties", style)[0], "decimal-places", style);
@@ -947,7 +954,7 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     charge(digits + 1);
     return { odfDecimalPlaces: digits };
   }
-  const defaultFormat = formats.get(attr(defaultNode, "data-style-name", style) ?? "");
+  const defaultFormat = resolveFormat(attr(defaultNode, "data-style-name", style) ?? "");
   const defaultCell: OdfStyle | undefined = defaultNode ? { style: { odf: data(defaultNode), gnumeric: odfCellStyle(defaultNode, undefined, charge, fonts), ...generalPrecision(defaultNode) }, ...(defaultFormat !== undefined ? { format: defaultFormat } : {}) } : undefined;
   const cache = new Map<string, OdfStyle>();
   function resolve(name: string | undefined, family = "table-cell", ancestors = new Set<string>()): OdfStyle | undefined {
@@ -958,7 +965,7 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     if (ancestors.has(key)) invalid("cyclic style inheritance");
     const next = new Set(ancestors); next.add(key);
     const parent = resolve(attr(node, "parent-style-name", style), family, next) ?? (family === "table-cell" ? defaultCell : undefined);
-    const format = formats.get(attr(node, "data-style-name", style) ?? "") ?? parent?.format;
+    const format = resolveFormat(attr(node, "data-style-name", style) ?? "") ?? parent?.format;
     const display = node.children.map(n => attr(n, "display", table)).find(v => v !== undefined) ?? parent?.display;
     const rowProperties = node.children.find(n => style.includes(n.namespace) && ["properties", "table-row-properties"].includes(n.localName));
     const breakBefore = family === "table-row" ? attr(rowProperties, "break-before", [urn + "xsl-fo-compatible:1.0", "http://www.w3.org/1999/XSL/Format"]) ?? parent?.breakBefore : undefined;

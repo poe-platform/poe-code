@@ -77,3 +77,15 @@ fn valid_nested_formulas_keep_values_and_excel_roundtrip_behavior() {
         }
     }
 }
+
+#[test]
+fn formula_parsing_leaves_stack_space_for_its_host() {
+    // Session request/history frames also use the native thread's 2 MiB stack.
+    // Leave 256 KiB for that host instead of raising RUST_MIN_STACK.
+    std::thread::Builder::new()
+        .stack_size(1792 * 1024)
+        .spawn(excessive_formula_nesting_rejects_the_entire_edit_without_stack_overflow)
+        .unwrap()
+        .join()
+        .unwrap();
+}

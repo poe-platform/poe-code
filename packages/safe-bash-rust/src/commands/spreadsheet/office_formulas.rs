@@ -1323,79 +1323,96 @@ where
             if let Some(error) = error {
                 self.error.get_or_insert(error);
             }
-            if name == "FLATTEN"
-                && !args.is_empty()
-                && let Some(edits) = self.flatten_edits.as_mut().map(|state| &mut state.changes)
-            {
-                self.nodes = self.nodes.checked_sub(1).or_else(|| {
-                    self.limited = true;
-                    None
-                })?;
-                edits.push((token_start, token_start - arguments_start, "_xlfn.VSTACK(".into()));
-            }
-            if name == "ARRAY_CONSTRAIN"
-                && args.len() == 3
-                && let Some(edits) = self.flatten_edits.as_mut().map(|state| &mut state.changes)
-            {
-                self.nodes = self.nodes.checked_sub(1 + omitted_args.len()).or_else(|| {
-                    self.limited = true;
-                    None
-                })?;
-                edits.push((
-                    token_start,
-                    token_start - arguments_start,
-                    xlsx_formulas::CONSTRAIN.into(),
-                ));
-                // A missing ordinary argument is zero, not an omitted LAMBDA
-                // parameter (which TYPE/ISOMITTED would observe differently).
-                edits.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
-            }
-            if let Some(state) = &mut self.flatten_edits {
-                if name == "ARRAYFORMULA" && args.len() == 1 {
-                    state.changes.push((token_start, token_start - arguments_start, "(".into()));
-                    state.changes.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
-                } else if let Some(mut prefix) = xlsx_formulas::operator(name, args.len(), state.array) {
-                    if !state.array && (self.lambda_depth > 0 || state.named_expression) {
-                        state.needs_context |= self.lambda_depth > 0;
-                        if let Some(mode) = state.mode(self.lambda_depth) {
-                            let expanded = xlsx_formulas::operator(name, args.len(), true)?;
-                            prefix = format!("IF({mode},{},{})(", &expanded[..expanded.len()-1], &prefix[..prefix.len()-1]);
-                        } else {
-                            state.preserve = true;
-                        }
-                    }
-                    self.nodes = self.nodes.checked_sub(prefix.len().div_ceil(std::mem::size_of::<Expr>()) + omitted_args.len()).or_else(|| {
-                        self.limited = true;
-                        None
-                    })?;
-                    state.changes.push((token_start, token_start - arguments_start, prefix.into()));
-                    state.changes.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
-                }
-                if name == "GROUPBY"
-                    && let Some((start, end)) = callback_span
-                    && let Some(mode) = state.mode(self.lambda_depth)
-                {
-                    let prefix = xlsx_formulas::GROUPBY_CALLBACKS;
-                    self.nodes = self.nodes.checked_sub(prefix.len().div_ceil(std::mem::size_of::<Expr>()) + 2)
-                        .or_else(|| { self.limited = true; None })?;
-                    state.changes.push((start, 0, prefix.into()));
-                    state.changes.push((end, 0, format!("{},{mode})", if start == end { "0" } else { "" }).into()));
-                }
-                if matches!(name, "MAP" | "BYROW" | "BYCOL" | "REDUCE" | "SCAN" | "MAKEARRAY")
-                    && let Some((start, end)) = callback_span
-                    && let Some(mode) = state.mode(self.lambda_depth)
-                {
-                    self.nodes = self.nodes.checked_sub(2).or_else(|| { self.limited = true; None })?;
-                    state.changes.push((start, 0, if start == end { "(0" } else { "(" }.into()));
-                    state.changes.push((end, 0, format!(")({mode})").into()));
-                }
-            }
+            self.rewrite_function_call(
+                name, args.len(), token_start, arguments_start, &omitted_args, callback_span,
+            )?;
             Expr::Call(name.into(), args)
         };
         if let Some(state) = &mut self.flatten_edits {
             state.array = previous_array.unwrap_or(false);
         }
         Some(node)
+    }
+
+    // Export rewrites run after the arguments are parsed. Their string-building
+    // temporaries must not occupy every recursive function-parsing frame.
+    fn rewrite_function_call(
+        &mut self,
+        name: &str,
+        argument_count: usize,
+        token_start: usize,
+        arguments_start: usize,
+        omitted_args: &[usize],
+        callback_span: Option<(usize, usize)>,
+    ) -> Option<()> {
+        if name == "FLATTEN"
+            && argument_count > 0
+            && let Some(edits) = self.flatten_edits.as_mut().map(|state| &mut state.changes)
+        {
+            self.nodes = self.nodes.checked_sub(1).or_else(|| {
+                self.limited = true;
+                None
+            })?;
+            edits.push((token_start, token_start - arguments_start, "_xlfn.VSTACK(".into()));
+        }
+        if name == "ARRAY_CONSTRAIN"
+            && argument_count == 3
+            && let Some(edits) = self.flatten_edits.as_mut().map(|state| &mut state.changes)
+        {
+            self.nodes = self.nodes.checked_sub(1 + omitted_args.len()).or_else(|| {
+                self.limited = true;
+                None
+            })?;
+            edits.push((
+                token_start,
+                token_start - arguments_start,
+                xlsx_formulas::CONSTRAIN.into(),
+            ));
+            // A missing ordinary argument is zero, not an omitted LAMBDA
+            // parameter (which TYPE/ISOMITTED would observe differently).
+            edits.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
+        }
+        if let Some(state) = &mut self.flatten_edits {
+            if name == "ARRAYFORMULA" && argument_count == 1 {
+                state.changes.push((token_start, token_start - arguments_start, "(".into()));
+                state.changes.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
+            } else if let Some(mut prefix) = xlsx_formulas::operator(name, argument_count, state.array) {
+                if !state.array && (self.lambda_depth > 0 || state.named_expression) {
+                    state.needs_context |= self.lambda_depth > 0;
+                    if let Some(mode) = state.mode(self.lambda_depth) {
+                        let expanded = xlsx_formulas::operator(name, argument_count, true)?;
+                        prefix = format!("IF({mode},{},{})(", &expanded[..expanded.len()-1], &prefix[..prefix.len()-1]);
+                    } else {
+                        state.preserve = true;
+                    }
+                }
+                self.nodes = self.nodes.checked_sub(prefix.len().div_ceil(std::mem::size_of::<Expr>()) + omitted_args.len()).or_else(|| {
+                    self.limited = true;
+                    None
+                })?;
+                state.changes.push((token_start, token_start - arguments_start, prefix.into()));
+                state.changes.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
+            }
+            if name == "GROUPBY"
+                && let Some((start, end)) = callback_span
+                && let Some(mode) = state.mode(self.lambda_depth)
+            {
+                let prefix = xlsx_formulas::GROUPBY_CALLBACKS;
+                self.nodes = self.nodes.checked_sub(prefix.len().div_ceil(std::mem::size_of::<Expr>()) + 2)
+                    .or_else(|| { self.limited = true; None })?;
+                state.changes.push((start, 0, prefix.into()));
+                state.changes.push((end, 0, format!("{},{mode})", if start == end { "0" } else { "" }).into()));
+            }
+            if matches!(name, "MAP" | "BYROW" | "BYCOL" | "REDUCE" | "SCAN" | "MAKEARRAY")
+                && let Some((start, end)) = callback_span
+                && let Some(mode) = state.mode(self.lambda_depth)
+            {
+                self.nodes = self.nodes.checked_sub(2).or_else(|| { self.limited = true; None })?;
+                state.changes.push((start, 0, if start == end { "(0" } else { "(" }.into()));
+                state.changes.push((end, 0, format!(")({mode})").into()));
+            }
+        }
+        Some(())
     }
 
     fn expression_tail(

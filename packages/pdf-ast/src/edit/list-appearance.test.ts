@@ -37,7 +37,7 @@ for (const retained of [false, true]) for (const value of ["e", "b,d", ""]) {
     const target = output.cos.resolveDict(output.cos.resolveArray(dictGet(output.getPage(0).dict, "Annots"))!.items[0])!;
     const ap = output.cos.resolveDict(dictGet(target, "AP"))!, stream = output.cos.resolve(dictGet(ap, "N"))!;
     if (stream.kind !== "stream") throw new Error("missing appearance");
-    const content = Buffer.from(output.cos.decodeStream(stream)).toString();
+    const content = Buffer.from(output.cos.decodeStream(stream)).toString().replace(/<([0-9a-f]+)>/g, (_, hex: string) => `(${Buffer.from(hex, "hex").toString("latin1")})`);
     const highlights = content.split("0.75 g").length - 1;
     expect(highlights).toBe(value === "" ? 0 : value === "b,d" ? 2 : 1);
     for (const selected of value.split(",").filter(Boolean)) expect(content).toContain(`(Label ${selected}) Tj`);

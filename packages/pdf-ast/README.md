@@ -117,7 +117,9 @@ Set `attachmentPageIndex` to attach files only as PushPin annotations to a zero-
 page, leaving document-level attachments unchanged.
 
 `editRetainedDocument(input, storage, { generateAppearances: true })` regenerates
-form appearances using caller-backed traversal and streamed text operators. It
+form appearances using caller-backed traversal and streamed text operators. List
+boxes show clipped option rows and selected-row highlights, preserve their font
+resources, and scroll to the selection; combo boxes retain a single value. It
 preserves text, choice, button, password and comb fields, including existing
 appearances unless `NeedAppearances` requests regeneration. Individual COS
 values and default-appearance tokens retain their existing memory requirements.

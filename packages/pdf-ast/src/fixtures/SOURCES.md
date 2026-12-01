@@ -579,3 +579,10 @@ bounds, and no descriptor ascent/descent. It exercises text extraction bounds
 without clipping the rendered handwritten glyphs. The command regression also
 rewrites its content stream in memory to test half-size text.
 SHA-256: `9f197ad954ac7c36f24466e791102c78087b6329e072f701e609d7035cebbd24`.
+
+`qpdf-resource-from-dr.pdf` is the unmodified qpdf `qpdf/qtest/qpdf/resource-from-dr.pdf`
+at revision `534fa9a3c02378ea4725d9361dde16bf3d3d3d32` (Apache-2.0):
+https://raw.githubusercontent.com/qpdf/qpdf/534fa9a3c02378ea4725d9361dde16bf3d3d3d32/qpdf/qtest/qpdf/resource-from-dr.pdf
+SHA-256: `a277b1b65e9bf69b2afb9a6bb79eb867383f77dd0eaff63d9da5c0652f1c8d97`.
+It covers generated list-box option rows, selected-row highlighting, and inherited
+font resources. Tests derive isolated list and combo controls in memory.

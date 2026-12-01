@@ -46,7 +46,7 @@ for (const backend of ["sync", "async", "retained"]) {
         const ap = output.cos.resolveDict(dictGet(field, "AP"))!;
         const stream = output.cos.resolve(dictGet(ap, "N"))!;
         assert.equal(stream.kind, "stream"); if (stream.kind !== "stream") return;
-        const content = Buffer.from(output.cos.decodeStream(stream)).toString();
+        const content = Buffer.from(output.cos.decodeStream(stream)).toString().replace(/<([0-9a-f]+)>/g, (_, hex: string) => `(${Buffer.from(hex, "hex").toString("latin1")})`);
         assert.ok(content.includes(fill ? "(eight) Tj" : "(six) Tj"), content);
         assert.equal(content.includes("(five) Tj"), !combo, content);
         assert.equal(content.includes("0.75 g"), !combo, content);

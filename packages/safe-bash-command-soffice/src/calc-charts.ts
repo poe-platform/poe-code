@@ -695,6 +695,36 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       if (horizontalBars) for (const label of categories) {
         tick(); left = Math.max(left, plotX + measureStandard14TextWidth(label, "Helvetica", 8) + 5);
       }
+      if (!odf && (line || bar)) {
+        const titles = [];
+        for (const axis of children(plotNode).filter(value => ["catAx", "valAx"].includes(String(odfObject(value)?.name)))) {
+          const title = child(axis, "title"), reference = child(child(title, "tx"), "strRef");
+          const label = reference ? (await values(text(child(reference, "f")), false, true, true)).join(" ") : descendants(child(title, "tx"), "t").map(text).join("");
+          if (label) titles.push({ label, vertical: odfObject(axis)?.name === (horizontalBars ? "catAx" : "valAx") });
+        }
+        // Reserve title columns after the legend and before the tick labels.
+        for (const { label } of titles.filter(title => title.vertical)) {
+          const lines: string[] = [];
+          let line = "";
+          for (const word of label.split(" ")) {
+            tick(word.length);
+            const next = line ? `${line} ${word}` : word;
+            if (line && measureStandard14TextWidth(next, "Helvetica", 9) > top - bottom) {
+              lines.push(line);
+              line = word;
+            } else line = next;
+          }
+          if (line) lines.push(line);
+          for (const [index, line] of lines.entries()) {
+            const extent = measureStandard14TextWidth(line, "Helvetica", 9);
+            page.drawText(line, { x: plotX + 9 + index * 12, y: (bottom + top - extent) / 2, size: 9, rotateRadians: Math.PI / 2 });
+          }
+          left += lines.length * 12 + 4;
+        }
+        for (const { label } of titles.filter(title => !title.vertical))
+          page.drawText(label, { x: (left + right - measureStandard14TextWidth(label, "Helvetica", 9)) / 2,
+            y: height - plotY - plotHeight, size: 9 });
+      }
       if (!(right > left && top > bottom)) throw new Error("Invalid Calc line chart plot area");
       if (!odf) {
         const fill = child(child(plotNode, "spPr"), "solidFill");
@@ -772,14 +802,6 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         for (let index = numbers.length - 2; index < numbers.length; index++) { const h = Math.abs(numbers[index]!) / sum * barHeight; page.drawRect({ x: left, y: bottom, width: barWidth, height: h, fill: colors[index]! }); bottom += h; }
         for (const sign of [-1, 1]) page.drawLine({ x1: cx + radius * 0.7, y1: cy + sign * radius * 0.7, x2: left, y2: cy + sign * barHeight / 2, strokeWidth: 0.5 });
       }
-    }
-    if (!odf && (line || bar)) for (const axis of children(plotNode).filter(value => ["catAx", "valAx"].includes(String(odfObject(value)?.name)))) {
-      const title = child(axis, "title"), reference = child(child(title, "tx"), "strRef");
-      const label = reference ? (await values(text(child(reference, "f")), false, true, true)).join(" ") : descendants(child(title, "tx"), "t").map(text).join("");
-      if (!label) continue;
-      const vertical = odfObject(axis)?.name === (horizontalBars ? "catAx" : "valAx");
-      page.drawText(label, { x: vertical ? 10 : width / 2 - measureStandard14TextWidth(label, "Helvetica", 9) / 2,
-        y: vertical ? height / 2 : height - plotY - plotHeight, size: 9, rotateRadians: vertical ? Math.PI / 2 : 0 });
     }
     if (cartesian) for (const axis of children(plotNode).filter(value => odfObject(value)?.name === "axis")) {
       const title = child(axis, "title"), label = text(title);

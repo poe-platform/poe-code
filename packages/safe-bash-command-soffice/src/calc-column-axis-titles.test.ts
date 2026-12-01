@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { PdfDocument, PdfPage } from "@poe-code/pdf-ast";
+import { PdfDocument, PdfPage, measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
@@ -59,5 +59,53 @@ for (const variant of ["original", "changed", "reference", "horizontal"]) it(`re
     assert.deepEqual(labels.filter(([, options]) => options.size === 14).map(([label]) => label), ["Bar Chart"]);
     for (const label of ["Batch 1", "Batch 2", "2", "7"]) assert.ok(labels.some(([text]) => text === label), label);
     assert.ok(!labels.some(([label]) => label.includes("STALE") || label.includes("Sheet!")));
+  }
+});
+
+for (const position of ["r", "l"]) for (const long of [false, true]) it(`keeps vertical titles within the plot beside a ${position} legend (long=${long})`, async t => {
+  const entries = readZipArchiveEntries(original), encode = new TextEncoder(), decode = new TextDecoder();
+  const title = long ? "Measured values for the complete sample set" : "Test number";
+  entries.set("xl/charts/chart1.xml", encode.encode(decode.decode(entries.get("xl/charts/chart1.xml")!)
+    .replace("Test number", title).replace('<legendPos val="r"/>', `<legendPos val="${position}"/>`)));
+  const input = createStoredZipArchive(Object.fromEntries(entries));
+  const labels: Parameters<PdfPage["drawText"]>[] = [];
+  let chartHeight = 0;
+  const drawText = PdfPage.prototype.drawText;
+  t.mock.method(PdfPage.prototype, "drawText", function (this: PdfPage, ...args: Parameters<typeof drawText>) {
+    if (this.width < 500) { labels.push(args); chartHeight = this.height; }
+    return drawText.apply(this, args);
+  });
+  let reference: Uint8Array | undefined;
+  for (const route of ["sdk", "command"]) {
+    labels.length = 0;
+    const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
+    await fs.writeFile("/input.xlsx", input);
+    const args = ["--headless", "--convert-to", "pdf", "/input.xlsx"];
+    let stderr = "";
+    const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode.decode(bytes); } }
+    });
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    const output = route === "sdk" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf");
+    if (reference) assert.deepEqual(output, reference);
+    reference = output;
+    assert.equal(chartHeight, 2700000 / 12700);
+    const vertical = labels.filter(([, options]) => options.rotateRadians === Math.PI / 2);
+    assert.equal(vertical.map(([label]) => label).join(" "), title);
+    const bottom = labels.find(([label]) => label === "0")![1].y + 3;
+    const top = chartHeight - 38;
+    for (const [label, options] of vertical) {
+      const end = options.y + measureStandard14TextWidth(label, "Helvetica", options.size!);
+      assert.ok(options.y >= bottom, "title begins within plot height");
+      assert.ok(end <= top, "all title words fit within plot height");
+      assert.ok(Math.abs((options.y + end) / 2 - (bottom + top) / 2) < 0.001, "title is centered on the value axis");
+      assert.ok(options.x >= 9, "rotated glyphs remain inside chart");
+      assert.ok(options.x + 3 < Math.min(...labels.filter(([label]) => ["0", "10", "20", "30"].includes(label)).map(([, options]) => options.x)), "title clears tick labels");
+      if (position === "l") for (const [label, legend] of labels.filter(([label]) => label.startsWith("Batch ")))
+        assert.ok(options.x - 9 > legend.x + measureStandard14TextWidth(label, "Helvetica", 8), "title clears left legend");
+    }
+    assert.equal(vertical.length, long ? 2 : 1);
+    assert.equal(PdfDocument.load(output).pageCount, 1);
   }
 });

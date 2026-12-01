@@ -202,6 +202,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
     codecs: target === "pdf" ? [calcPdf] : target === "html" ? [odsHtml] : [],
     ...(target === "pdf" ? { formatting: "filename" in input && [".xlsx", ".ods"].some(extension => input.filename?.toLowerCase().endsWith(extension)) ? xlsxFormatting : createFormattingCapability("decimal"), fonts: (await import("./calc-fonts.js")).calcFonts
     } : {}),
+    ...(target === "html" ? { formatting: displayedCsvFormatting } : {}),
     formulas,
     ...(workingFiles ? { workingFiles } : {}),
     ...(target === "csv" ? { formatting: csv.saveAsShown ? displayedCsvFormatting : standardCsvFormatting } : {}) });

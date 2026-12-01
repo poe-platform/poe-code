@@ -76,3 +76,18 @@ it("bounds the validated XML-name cache across distinct retained elements", () =
       expect(fragment.length).toBeLessThanOrEqual(16384);
   } finally { spy.mockRestore(); }
 });
+
+it.each([false, true])("retains LibreOffice scientific attributes only in extended documents (%s)", async extended => {
+  const xml = createOdfXml(context(), extended);
+  const scientific = { name: "scientific-number", namespace: odfNamespaces.number!, attributes: [
+    { name: "exponent-lowercase", namespace: "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0", value: "true" }
+  ] };
+  const body = xml.retained(scientific);
+  expect(body.includes('loext:exponent-lowercase="true"')).toBe(extended);
+  const document = xml.document("office:document-styles", body);
+  expect(document.includes('xmlns:loext=')).toBe(extended);
+  async function* content() { yield body; }
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of xml.documentStream("office:document-styles", content())) chunks.push(chunk);
+  expect(Buffer.concat(chunks).toString()).toBe(document);
+});

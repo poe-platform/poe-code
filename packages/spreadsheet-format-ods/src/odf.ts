@@ -1028,12 +1028,39 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
       const requiredDecimals = Math.min(digits, integer(attr(n, "min-decimal-places", numberNs), digits));
       const interval = n.localName === "scientific-number" ? integer(attr(n, "exponent-interval", numberNs), 1) : 0;
       charge(digits + minimum + interval);
-      result += (attr(n, "grouping", numberNs) === "true" ? "#,##" : "") + "#".repeat(Math.max(0, interval - minimum))
+      let mask = (attr(n, "grouping", numberNs) === "true" ? "#,##" : "") + "#".repeat(Math.max(0, interval - minimum))
         + (minimum ? "0".repeat(minimum) : "#") + (digits ? "." + "0".repeat(requiredDecimals) + "#".repeat(digits - requiredDecimals) : "");
       if (n.localName === "scientific-number") {
         const exponentDigits = integer(attr(n, "min-exponent-digits", numberNs), 2);
-        charge(exponentDigits); result += (attr(n, "forced-exponent-sign", numberNs) === "false" ? "E-" : "E+") + "0".repeat(exponentDigits);
+        const exponent = attr(n, "exponent-lowercase", [odfEncryptionNamespace]) === "true" ? "e" : "E";
+        charge(exponentDigits);
+        const tokens = [...mask, exponent + (attr(n, "forced-exponent-sign", numberNs) === "false" ? "-" : "+"), ..."0".repeat(exponentDigits)];
+        const point = tokens.indexOf(".");
+        const boundary = point < 0 ? mask.length : point;
+        const literals = new Map<number, string>();
+        for (const embedded of children(n, "embedded-text", numberNs)) {
+          charge(embedded.text.length + 1);
+          const position = Number(attr(embedded, "position", numberNs));
+          if (!Number.isSafeInteger(position)) continue;
+          // Negative positions count decimal digits and the exponent token from
+          // the decimal point; positive positions count integer digits backwards.
+          let index = boundary;
+          if (position < 0) index += -position - (point < 0 ? 1 : 0);
+          else for (let remaining = position; index > 0 && remaining > 0;) {
+            charge(); index--;
+            if ("0#".includes(tokens[index]!)) remaining--;
+          }
+          if (index > tokens.length) continue;
+          literals.set(index, (literals.get(index) ?? "") + embedded.text);
+        }
+        mask = "";
+        for (let index = 0; index <= tokens.length; index++) {
+          const literal = literals.get(index);
+          if (literal) mask += '"' + literal.split('"').join('""') + '"';
+          mask += tokens[index] ?? "";
+        }
       }
+      result += mask;
     } else if (n.localName === "fraction") {
       const whole = attr(n, "min-integer-digits", numberNs);
       const integers = integer(whole, 0), numerator = integer(attr(n, "min-numerator-digits", numberNs), 1);

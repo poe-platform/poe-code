@@ -629,7 +629,7 @@ pub use pivot_formulas::{PivotCalculatedField, PivotCalculatedItem};
 pub use pivot_grouping::PivotFieldGroup;
 pub use pivot_dates::PivotDateFilter;
 pub use pivot::{
-    PivotCollapsed, PivotGroup, PivotCalculation, PivotCaptions, PivotDataAxis, PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotValueFilter, PivotLayout,
+    PivotCollapsed, PivotGroup, PivotCalculation, PivotCaptions, PivotDataAxis, PivotValueSort, PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotValueFilter, PivotLayout,
     PivotSource, PivotSubtotal, PivotTable, PivotValue,
 };
 

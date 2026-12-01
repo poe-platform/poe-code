@@ -16,6 +16,7 @@ type Cell = (Option<usize>, Option<usize>);
 type CacheKey = (Cell, usize, String);
 
 pub(super) struct Values<'a> {
+    pub order: &'a super::Order,
     pub groups: &'a BTreeMap<Cell, Vec<usize>>,
     pub axes: [&'a Groups; 2],
     pub all_axes: [&'a Groups; 2],
@@ -122,6 +123,41 @@ pub(super) fn filter_values<T>(condition: &crate::commands::spreadsheet::PivotVa
 
 
 impl Values<'_> {
+    /// Formulon e49de9e5 hierarchy_builder.h and pivot_evaluator.cpp
+    /// (Apache-2.0): sort siblings by aggregates, then by their typed labels.
+    pub fn sorted(&mut self, calc: &mut Calculation<'_>) -> Option<super::Order> {
+        let mut order = [BTreeMap::new(), BTreeMap::new()];
+        let Some(layout) = &self.pivot.layout else { return Some(order); };
+        for field in &layout.fields {
+            calc.work = calc.work.checked_sub(128)?;
+            let Some(sort) = &field.value_sort else { continue; };
+            let Some((axis, depth)) = [&self.pivot.rows, &self.pivot.columns].iter().enumerate()
+                .find_map(|(axis, fields)| fields.iter().position(|&f| f == field.field).map(|depth| (axis, depth))) else { continue; };
+            let measure = self.pivot.values.get(sort.measure?)?;
+            let name = crate::commands::spreadsheet::pivot::aggregate(&measure.aggregate)?;
+            calc.work = calc.work.checked_sub(self.axes[axis].len().checked_mul(64)?)?;
+            let ids: Vec<_> = self.axes[axis].iter().filter(|(path, _)| path.len() == depth + 1)
+                .map(|(_, (_, id))| *id).collect();
+            let mut scores = Vec::new();
+            for id in ids {
+                let cell = if axis == 0 { (Some(id), None) } else { (None, Some(id)) };
+                let score = self.aggregate(calc, cell, measure.field, name)?;
+                let score = super::key(&score, &mut calc.work)?;
+                let path = self.keys[axis][id];
+                calc.work = calc.work.checked_sub(path.len().checked_mul(160)?.checked_add(128)?)?;
+                scores.push((path, score));
+            }
+            calc.work = calc.work.checked_sub(scores.len().checked_mul(1 + scores.len().max(1).ilog2() as usize)?
+                .checked_mul((depth + 1).saturating_mul(64) + 32)?)?;
+            scores.sort_by(|(a, x), (b, y)| a[..depth].cmp(&b[..depth]).then_with(|| {
+                let cmp = x.cmp(y).then_with(|| a[depth].cmp(&b[depth]));
+                if sort.descending { cmp.reverse() } else { cmp }
+            }));
+            for (rank, (path, _)) in scores.into_iter().enumerate() { order[axis].insert(path.to_vec(), rank); }
+        }
+        Some(order)
+    }
+
     pub fn filtered(
         &mut self,
         calc: &mut Calculation<'_>,
@@ -262,19 +298,21 @@ impl Values<'_> {
                     {
                         calc.work = calc.work.checked_sub(64 + path.len().checked_mul(32)?)?;
                         if !path.starts_with(&current[..item.position]) { break; }
-                        if path.len() == item.position + 1 { siblings.push(&path[item.position]); }
+                        if path.len() == item.position + 1 { siblings.push(path); }
                     }
+                    calc.work = calc.work.checked_sub(siblings.len().checked_mul(64 + siblings.len().max(1).ilog2() as usize * 32)?)?;
+                    siblings.sort_by(|a, b| super::value_order(a, b, item.axis, self.order).unwrap_or_else(|| a.cmp(b)));
                 }
-                let position = siblings.iter().position(|key| **key == item.key);
+                let position = siblings.iter().position(|path| path[item.position] == item.key);
                 let mut inputs = BTreeMap::new();
                 for (index, reference) in item.references.iter().enumerate() {
                     calc.work = calc.work.checked_sub(128 + lengths[item.axis].checked_mul(128)?)?;
                     let reference = match item.compiled.references[index] {
                         Reference::Name(_) => reference.as_ref(),
                         Reference::At(n) => usize::try_from(i64::from(n) - 1).ok()
-                            .and_then(|i| siblings.get(i).copied()),
+                            .and_then(|i| siblings.get(i).map(|p| &p[item.position])),
                         Reference::Offset(n) => position.and_then(|i| usize::try_from(i as i64 + i64::from(n)).ok())
-                            .and_then(|i| siblings.get(i).copied()),
+                            .and_then(|i| siblings.get(i).map(|p| &p[item.position])),
                     };
                     let value = if let Some(reference) = reference {
                         let mut path = paths[item.axis]?.to_vec();
@@ -503,6 +541,8 @@ impl Values<'_> {
                 siblings.push((key, *id));
             }
         }
+        calc.work = calc.work.checked_sub(siblings.len().checked_mul(64 + siblings.len().max(1).ilog2() as usize * 32)?)?;
+        siblings.sort_by(|(a, _), (b, _)| super::value_order(a, b, axis, self.order).unwrap_or_else(|| a.cmp(b)));
         let mut values = Vec::with_capacity(siblings.len());
         for (_, id) in &siblings {
             values.push(self.aggregate(calc, at(Some(*id)), field, name)?);

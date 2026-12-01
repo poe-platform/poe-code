@@ -3,7 +3,7 @@
 use super::{
     ColorScaleThreshold, ConditionalFormat, ConditionalIcon, ConditionalRule, ConditionalValue,
     DataBar, IconSet, IconThreshold, PivotCollapsed, PivotCalculation, PivotCaptions, PivotDataAxis,
-    PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotValueFilter, PivotDateFilter, PivotLayout, PivotSource, PivotSubtotal, PivotTable,
+    PivotValueSort, PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotValueFilter, PivotDateFilter, PivotLayout, PivotSource, PivotSubtotal, PivotTable,
     PivotCalculatedItem, PivotCalculatedField, PivotFieldGroup, PivotValue, Spreadsheet, TextOperator, ValueOperator, model::*,
 };
 use mcp_protocol_rust::json::Value as Json;
@@ -769,12 +769,14 @@ structure!(PivotFilter { field, selected; label = None, value = None, date = Non
 structure!(PivotDateFilter { operator, value, second });
 structure!(PivotValueFilter { operator, measure, value, second });
 structure!(PivotLabelFilter { operator, value, second });
+structure!(PivotValueSort { measure, descending });
 structure!(PivotFieldLayout {
     field,
     compact,
     outline,
     repeat_labels,
-    blank_row
+    blank_row;
+    value_sort = None
 });
 structure!(PivotLayout {
     compact,

@@ -604,3 +604,151 @@ fn mixed_calculated_pivot_subtotals_recompute_even_when_a_leaf_ratio_is_an_error
     approximately(&book,row(&book,"X Total"),2,560./11.);
     approximately(&book,row(&book,"Grand Total"),2,1190./28.);
 }
+
+
+#[test]
+fn pivot_value_sort_orders_calculated_categories_on_both_axes() {
+    // Formulon e49de9e5 ACalculatedItemSortsByItsValue (Apache-2.0).
+    for columns in [false, true] {
+        for descending in [false, true] {
+            let mut book = workbook("sum", false, &[(0,"X","North+South")]);
+            let mut pivot = book.options.pivots["SalesSummary"].clone();
+            if columns { pivot.columns = vec![0]; pivot.rows.clear(); }
+            let mut layout = super::PivotLayout { compact: false, outline: false,
+                compact_data: false, outline_data: false, indent: 1, fields: Vec::new() };
+            let mut field = layout.field(0);
+            field.value_sort = Some(super::PivotValueSort {measure: Some(0), descending});
+            layout.fields.push(field); pivot.layout = Some(layout);
+            book.set_pivot("SalesSummary", Some(pivot), LIMIT).unwrap();
+            let order = |book: &Spreadsheet| {
+                let mut found = Vec::new();
+                for r in 0..15 { for c in 0..15 {
+                    let label = book.display(1,r,c,LIMIT).unwrap();
+                    if ["East","North","South","X"].contains(&label.as_str()) {
+                        found.push((if columns {c} else {r}, label));
+                    }
+                }}
+                found.sort(); found.into_iter().map(|(_,v)|v).collect::<Vec<_>>()
+            };
+            let expected = if descending {vec!["X","South","North","East"]} else {vec!["East","North","South","X"]};
+            assert_eq!(order(&book), expected, "column={columns} descending={descending}");
+            let reopened = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+            assert_eq!(order(&reopened), expected);
+            let reopened = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+            assert_eq!(order(&reopened), expected);
+        }
+    }
+}
+
+#[test]
+fn pivot_value_sort_uses_original_values_and_drives_running_totals() {
+    let mut book = workbook("sum", false, &[(0,"X","North+South")]);
+    let mut pivot = book.options.pivots["SalesSummary"].clone();
+    let mut layout = super::PivotLayout { compact: false, outline: false,
+        compact_data: false, outline_data: false, indent: 1, fields: Vec::new() };
+    let mut field = layout.field(0);
+    field.value_sort = Some(super::PivotValueSort {measure: Some(0), descending: true});
+    layout.fields.push(field); pivot.layout = Some(layout);
+    pivot.values[0].calculation = Some(super::PivotCalculation {kind: "runTotal".into(), base_field: Some(0), base_item: None});
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    for (name, total) in [("X",560.),("South",910.),("North",1120.),("East",1190.)] {
+        number(&book,row(&book,name),1,total);
+    }
+}
+
+#[test]
+fn pivot_value_sort_imports_original_excel_reports() {
+    // Original Excel reports from Formulon e49de9e5 (Apache-2.0),
+    // tests/fixtures/excel/pivot_autosort/as1..as4.xlsx. Expectations read
+    // independently from the saved worksheet cells, not our exporter.
+    for (bytes, labels, columns) in [
+        (include_bytes!("../../../tests/fixtures/pivot-autosort-1.xlsx").as_slice(), vec!["North","West","East","South"], false),
+        (include_bytes!("../../../tests/fixtures/pivot-autosort-2.xlsx").as_slice(), vec!["South","East","West","North"], false),
+        (include_bytes!("../../../tests/fixtures/pivot-autosort-3.xlsx").as_slice(), vec!["Fig","Pear","Apple"], true),
+        (include_bytes!("../../../tests/fixtures/pivot-autosort-4.xlsx").as_slice(), vec!["North","East","West","South"], false),
+    ] {
+        let mut book=Spreadsheet::import_xlsx(bytes,LIMIT).unwrap();
+        assert_eq!(book.options.pivots.len(),1);
+        let name=book.options.pivots.keys().next().unwrap().clone();
+        let pivot=&book.options.pivots[&name];
+        let (sheet,top,left)=(pivot.sheet,pivot.row,pivot.column);
+        let check=|book:&Spreadsheet| {
+            let mut found=Vec::new();
+            for r in top..top+15 { for c in left..left+15 {
+                let label=book.display(sheet,r,c,LIMIT).unwrap();
+                if labels.contains(&label.as_str()) { found.push((if columns {c} else {r},label)); }
+            }}
+            found.sort();
+            assert_eq!(found.into_iter().map(|(_,v)|v).collect::<Vec<_>>(),labels);
+        };
+        check(&book);
+        check(&Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap());
+        // A source edit must recalculate the imported sort, not reuse saved cells.
+        book.edit(&[(0,1,2,"500")],LIMIT).unwrap();
+        if columns { assert_eq!(book.display(sheet,top+1,left+1,LIMIT).unwrap(),"Apple"); }
+        else if book.options.pivots[&name].values.len()==1 {
+            let first=book.display(sheet,top+1,left,LIMIT).unwrap();
+            assert_eq!(first,if labels[0]=="North" {"North"} else {"East"});
+        }
+    }
+}
+
+#[test]
+fn pivot_value_sort_ties_and_nested_siblings_are_deterministic() {
+    let mut book=workbook("sum",false,&[]);
+    book.edit(&[(0,1,2,"90"),(0,3,2,"50")],LIMIT).unwrap();
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    pivot.rows=vec![0,1];
+    let mut layout=super::PivotLayout {compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
+    for f in [0,1] {
+        let mut field=layout.field(f);
+        field.value_sort=Some(super::PivotValueSort {measure:Some(0),descending:true});
+        layout.fields.push(field);
+    }
+    pivot.layout=Some(layout);
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    assert!(row(&book,"North")<row(&book,"South"));
+    assert!(row(&book,"South")<row(&book,"East"));
+    // Equal scores use descending labels within each parent, never mix parents.
+    assert_eq!(book.display(1,row(&book,"North"),1,LIMIT).unwrap(),"B");
+    assert_eq!(book.display(1,row(&book,"North")+1,1,LIMIT).unwrap(),"A");
+}
+
+#[test]
+fn pivot_value_sort_keeps_measure_identity_when_source_columns_are_deleted() {
+    for measure in [0,1] {
+        let mut book=workbook("sum",false,&[]);
+        let mut pivot=book.options.pivots["SalesSummary"].clone();
+        let mut layout=super::PivotLayout {compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
+        let mut field=layout.field(0);
+        field.value_sort=Some(super::PivotValueSort {measure:Some(measure),descending:true});
+        layout.fields.push(field);pivot.layout=Some(layout);
+        book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+        book.edit_axis(0,true,2,-1,LIMIT).unwrap();
+        let pivot=&book.options.pivots["SalesSummary"];
+        let sort=pivot.layout.as_ref().unwrap().field(0).value_sort.unwrap();
+        assert_eq!(sort.measure,if measure==0 {None} else {Some(0)});
+        if measure==0 {
+            assert_eq!(book.display(1,0,0,LIMIT).unwrap(),"#REF!");
+            let reopened=Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap();
+            assert_eq!(reopened.display(1,0,0,LIMIT).unwrap(),"#REF!");
+            assert!(book.export_xlsx(LIMIT).is_err());
+        } else {assert!(row(&book,"North")<row(&book,"East"));}
+    }
+}
+
+#[test]
+fn pivot_value_sort_calculated_measures_recompute_parent_ratios() {
+    let mut book=workbook("sum",false,&[(0,"X","North+South")]);
+    mixed_fields(&mut book,false);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    let mut layout=super::PivotLayout {compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
+    let mut field=layout.field(0);
+    field.value_sort=Some(super::PivotValueSort {measure:Some(0),descending:true});
+    layout.fields.push(field);pivot.layout=Some(layout);
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    assert!(row(&book,"South")<row(&book,"X"));
+    assert!(row(&book,"X")<row(&book,"North"));
+    assert!(row(&book,"North")<row(&book,"East"));
+    approximately(&book,row(&book,"X"),1,40.);
+}

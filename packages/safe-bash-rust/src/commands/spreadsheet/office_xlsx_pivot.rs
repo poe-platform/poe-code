@@ -3,7 +3,7 @@
 //! XlsxWriter 238e935a (LICENSE.XlsxWriter).
 use super::super::{
     PivotCalculation, PivotCaptions, PivotCollapsed, PivotDataAxis, PivotDateFilter,
-    PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotLayout, PivotSource,
+    PivotValueSort, PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotLayout, PivotSource,
     PivotFieldGroup, PivotSubtotal, PivotTable, PivotValue, PivotValueFilter, model::Value,
 };
 use super::{Imported, attr, elements, xml};
@@ -386,7 +386,7 @@ pub(super) fn retain(
     entries: &BTreeMap<String, Vec<u8>>,
 ) -> Result<(), String> {
     for (sheet, (_, path)) in imported.sources.iter().enumerate() {
-        for target in related(entries, path, "pivotTable", &mut imported.remaining)? {
+        'pivots: for target in related(entries, path, "pivotTable", &mut imported.remaining)? {
             let nodes = load(entries, &target, &mut imported.remaining)?;
             let root = elements(&nodes, "pivotTableDefinition")
                 .first()
@@ -696,10 +696,8 @@ pub(super) fn retain(
             if pivot_fields.len() != cache_fields.len() {
                 return Err("Invalid pivot field count".into());
             }
-            let layout_fields = pivot_fields
-                .iter()
-                .enumerate()
-                .map(|(field, definition)| {
+            let mut layout_fields = Vec::new();
+            for (field, definition) in pivot_fields.iter().enumerate() {
                     imported.remaining = imported
                         .remaining
                         .checked_sub(128)
@@ -710,15 +708,36 @@ pub(super) fn retain(
                         .collect::<Result<Vec<_>, _>>()?
                         .into_iter()
                         .any(|value| value);
-                    Ok(PivotFieldLayout {
+                    let scopes = elements(&definition.children, "autoSortScope");
+                    let value_sort = if scopes.is_empty() || attr(definition, "sortType").unwrap_or("manual") == "manual" { None } else {
+                        let [scope] = scopes.as_slice() else { return Err("Duplicate pivot sort scope".into()); };
+                        let areas = elements(&scope.children, "pivotArea");
+                        let [area] = areas.as_slice() else { return Err("Invalid pivot sort scope".into()); };
+                        let references = elements(&area.children, "reference");
+                        // A chosen row/column intersection requires a scoped sort key.
+                        // Keep its saved report until that scope can be recalculated.
+                        if references.len() != 1 || attr(area, "offset").is_some() { continue 'pivots; }
+                        let reference = references[0];
+                        if !matches!(attr(reference, "field"), Some("4294967294" | "-2")) { continue 'pivots; }
+                        let targets = elements(&reference.children, "x");
+                        let [target] = targets.as_slice() else { return Err("Invalid pivot sort measure".into()); };
+                        let measure = index(target, "v")?;
+                        if measure >= values.len() { return Err("Invalid pivot sort measure".into()); }
+                        let descending = match attr(definition, "sortType") {
+                            Some("ascending") => false, Some("descending") => true,
+                            _ => return Err("Invalid pivot sort order".into()),
+                        };
+                        Some(PivotValueSort { measure: Some(measure), descending })
+                    };
+                    layout_fields.push(PivotFieldLayout {
+                        value_sort,
                         field,
                         compact: flag(definition, "compact", true)?,
                         outline: flag(definition, "outline", true)?,
                         repeat_labels,
                         blank_row: flag(definition, "insertBlankRow", false)?,
-                    })
-                })
-                .collect::<Result<Vec<_>, String>>()?;
+                    });
+            }
             let legacy_layout = root.attrs.iter().any(|(key, value)| {
                 let Some((prefix, local)) = key.split_once(':') else {
                     return false;

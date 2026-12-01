@@ -324,9 +324,18 @@ pub struct PivotSubtotal {
     pub at_top: bool,
 }
 
+/// Order sibling categories by an original aggregate. A removed measure stays
+/// unresolved so a later value field cannot silently capture its identity.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PivotValueSort {
+    pub measure: Option<usize>,
+    pub descending: bool,
+}
+
 /// Excel stores layout on every cache field, including fields not on an axis.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PivotFieldLayout {
+    pub value_sort: Option<PivotValueSort>,
     pub field: usize,
     pub compact: bool,
     pub outline: bool,
@@ -352,6 +361,7 @@ impl PivotLayout {
             .or_else(|| self.fields.iter().find(|f| f.field == field))
             .cloned()
             .unwrap_or(PivotFieldLayout {
+                value_sort: None,
                 field,
                 compact: self.compact,
                 outline: self.outline,
@@ -631,6 +641,9 @@ impl Spreadsheet {
                 let mut seen = BTreeSet::new();
                 for field in &layout.fields {
                     *work = work.checked_sub(128).ok_or("Pivot layout exceeds limit")?;
+                    if field.value_sort.as_ref().is_some_and(|s| s.measure.is_some_and(|m| m >= pivot.values.len())) {
+                        return Err("Invalid pivot sort measure".into());
+                    }
                     if invalid_field(field.field)
                         || !seen.insert(field.field)
                     {
@@ -981,6 +994,9 @@ impl Spreadsheet {
                         layout.fields.retain_mut(|item| {
                             if let Some(f) = field(item.field) {
                                 item.field = f;
+                                if let Some(sort) = &mut item.value_sort {
+                                    sort.measure = sort.measure.and_then(|m| measures.get(m).copied().flatten());
+                                }
                                 true
                             } else {
                                 false

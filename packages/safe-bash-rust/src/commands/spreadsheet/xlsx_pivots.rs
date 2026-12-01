@@ -371,6 +371,10 @@ pub(super) fn write(
             u8::from(subtotal.is_some_and(|s| s.aggregates.iter().any(|a| a == "automatic"))),
             u8::from(data)
         );
+        let value_sort = layout.as_ref().and_then(|l| l.value_sort.as_ref());
+        if let Some(sort) = value_sort {
+            write!(attributes, r#" sortType="{}""#, if sort.descending { "descending" } else { "ascending" }).ok()?;
+        }
         for (attribute, captions) in [("name", &pivot.captions.fields), ("subtotalCaption", &pivot.captions.subtotals)] {
             if let Some((_, name)) = captions.iter().find(|(index, _)| *index == field) {
                 *work = work.checked_sub(name.len().checked_mul(8)?)?;
@@ -419,6 +423,11 @@ pub(super) fn write(
                 )
                 .ok()?;
             }
+        }
+        if let Some(sort) = value_sort {
+            let measure = sort.measure?;
+            if measure >= pivot.values.len() { return None; }
+            write!(pivot_fields, r#"<autoSortScope><pivotArea dataOnly="0" outline="0"><references count="1"><reference field="4294967294" count="1" selected="0"><x v="{measure}"/></reference></references></pivotArea></autoSortScope>"#).ok()?;
         }
         write!(pivot_fields, "{extension}</pivotField>").ok()?;
     }

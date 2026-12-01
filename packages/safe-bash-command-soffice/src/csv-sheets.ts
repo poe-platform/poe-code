@@ -9,6 +9,7 @@ import { calcFormulas, starCalcCsvOptions, starCalcCsvEncoder, standardCsvFormat
 /** Route each worksheet's CSV stream to its own output without buffering cells. */
 export async function convertCsvSheets(input: Input, filter: string | undefined, signal: AbortSignal,
   openSheet: (name: string) => ByteSink, workingFiles: WorkingFiles): Promise<void> {
+  const formulas = calcFormulas(input);
   const csv = starCalcCsvOptions(filter);
   const exporter = csvFormat.services.find(service => service.direction === "write" && service.id === "stf_assistant")!;
   let sink: ByteSink;
@@ -30,7 +31,7 @@ export async function convertCsvSheets(input: Input, filter: string | undefined,
   const engine = createEngine({ formats: [calcOdsFormat, xlsxFormat, { ...csvFormat, services: [{ ...exporter,
     writeWorkbookSource: writeSheets,
     async *writeStream(book, options, context) {
-      book = await calcFormulas.recalculate(book, context);
+      book = await formulas.recalculate(book, context);
       yield* writeSheets({ metadata: book, async *cells(id) {
         yield* book.sheets.find(sheet => sheet.id === id)!.cells;
       } }, options, context);

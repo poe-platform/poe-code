@@ -98,7 +98,9 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   }
   function read(sheet: Sheet, row: number, column: number): CellValue {
     tick(); const cell = indexes.get(sheet)?.get(`${row}:${column}`);
-    return cell ? calculate(cell, sheet) : blank;
+    const value = cell ? calculate(cell, sheet) : blank;
+    return typeof options === "object" && options.ignoreReferenceLineBreaks && !cell?.formula && !cell?.cachedResult && value.kind === "string"
+      ? { ...value, value: value.value.replaceAll("\n", "") } : value;
   }
   function external(request: ExternalFormulaRequest): Value {
     tick();

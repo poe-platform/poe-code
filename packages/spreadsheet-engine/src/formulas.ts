@@ -13,6 +13,8 @@ export interface ExternalReferencesCapability {
 }
 export interface FormulaRecalculationOptions {
   readonly force: boolean;
+  /** Calc XLSX compatibility: ignore line feeds when reading literal text cells. */
+  readonly ignoreReferenceLineBreaks?: boolean;
   /** Initial workbook loading evaluates dirty formulas even in manual mode. */
   readonly ignoreCalculationMode?: boolean;
   /** False settles existing dirty formulas without scheduling clean volatile formulas. */

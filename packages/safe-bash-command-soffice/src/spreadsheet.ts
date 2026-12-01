@@ -66,35 +66,39 @@ function compatibleSumif(node: FormulaNode): boolean {
   return number.length > 0 && [...number].every(char => "0123456789.eE+-".includes(char)) && Number.isFinite(Number(number));
 }
 
-export const calcFormulas: NonNullable<EngineConfig["formulas"]> = {
-  async recalculate(book, context) {
-    const preserved = new Map<string, Map<string, Cell>>();
-    const calculated = await recalculateWorkbook({ ...book, sheets: book.sheets.map(sheet => {
-      const caches = new Map<string, Cell>();
-      preserved.set(sheet.id, caches);
-      return { ...sheet, cells: sheet.cells.map(cell => {
-        if (!cell.formula || !cell.cachedResult) return cell;
-        const parsed = parseExpression(cell.formula, { workbook: book,
-          position: { sheet: sheet.id, row: cell.row, column: cell.column }, signal: context.signal,
-          maximumDepth: context.limits.formulaDepth });
-        if (parsed.ok) {
-          const root = parsed.document.root;
-          if (compatibleArithmetic(root) || compatibleWeeknum(root) || compatibleSumif(root)
-            || root.kind === "call" && root.name === "ROW" && root.args.every(compatibleRowArgument))
-            return { ...cell, formulaDirty: true };
-        }
-        // Keep dialect-sensitive caches as values during calculation so dirty
-        // arithmetic cannot enqueue their functions through dependency edges.
-        caches.set(`${cell.row}:${cell.column}`, cell);
-        const { formula: ignoredFormula, ...value } = cell;
-        return { ...value, value: cell.cachedResult, formulaDirty: false };
-      }) };
-    }) }, context, { force: false, queueVolatile: false, ignoreCalculationMode: true });
-    return { ...calculated, sheets: calculated.sheets.map(sheet => ({ ...sheet,
-      cells: sheet.cells.map(cell => preserved.get(sheet.id)?.get(`${cell.row}:${cell.column}`) ?? cell)
-    })) };
-  }
-};
+export function calcFormulas(input: Input): NonNullable<EngineConfig["formulas"]> {
+  const ignoreReferenceLineBreaks = "filename" in input && [".xlsx", ".xlsm", ".xltx", ".xltm"].some(extension => input.filename?.toLowerCase().endsWith(extension));
+  return {
+    async recalculate(book, context) {
+      const preserved = new Map<string, Map<string, Cell>>();
+      const calculated = await recalculateWorkbook({ ...book, sheets: book.sheets.map(sheet => {
+        const caches = new Map<string, Cell>();
+        preserved.set(sheet.id, caches);
+        return { ...sheet, cells: sheet.cells.map(cell => {
+          if (!cell.formula || !cell.cachedResult) return cell;
+          const parsed = parseExpression(cell.formula, { workbook: book,
+            position: { sheet: sheet.id, row: cell.row, column: cell.column }, signal: context.signal,
+            maximumDepth: context.limits.formulaDepth });
+          if (parsed.ok) {
+            const root = parsed.document.root;
+            if (compatibleArithmetic(root) || compatibleWeeknum(root) || compatibleSumif(root)
+              || root.kind === "call" && root.name === "ROW" && root.args.every(compatibleRowArgument))
+              return { ...cell, formulaDirty: true };
+          }
+          // Keep dialect-sensitive caches as values during calculation so dirty
+          // arithmetic cannot enqueue their functions through dependency edges.
+          caches.set(`${cell.row}:${cell.column}`, cell);
+          const { formula: ignoredFormula, ...value } = cell;
+          return { ...value, value: cell.cachedResult, formulaDirty: false };
+        }) };
+      }) }, context, { force: false, queueVolatile: false, ignoreCalculationMode: true,
+        ignoreReferenceLineBreaks });
+      return { ...calculated, sheets: calculated.sheets.map(sheet => ({ ...sheet,
+        cells: sheet.cells.map(cell => preserved.get(sheet.id)?.get(`${cell.row}:${cell.column}`) ?? cell)
+      })) };
+    }
+  };
+}
 
 /** Keep cells typed for CSV quoting while applying Calc's standard numeric formats. */
 export const standardCsvFormatting: FormattingCapability = {
@@ -186,18 +190,19 @@ export async function convertSpreadsheet(
 export async function convertSpreadsheetStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx" | "pdf" | "html",
   filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles, cellOnly = target === "csv"): Promise<void> {
   const csv = starCalcCsvOptions(filterOptions);
+  const formulas = calcFormulas(input);
   const xlsInput = "filename" in input && !!input.filename?.toLowerCase().endsWith(".xls");
   const engine = createEngine({ formats: [target === "xlsx" ? calcOdsValues : calcOdsFormat, xlsxFormat, target === "csv" || target === "html" ? xlsFormat : calcXlsFormat(target), { ...csvFormat,
       services: csvFormat.services.map(service => !service.writeStream ? service : { ...service,
         async *writeStream(book, options, context, selection) {
-          yield* service.writeStream!(await calcFormulas.recalculate(book, context), options, context, selection);
+          yield* service.writeStream!(await formulas.recalculate(book, context), options, context, selection);
         }
       })
     }],
     codecs: target === "pdf" ? [calcPdf] : target === "html" ? [odsHtml] : [],
     ...(target === "pdf" ? { formatting: "filename" in input && [".xlsx", ".ods"].some(extension => input.filename?.toLowerCase().endsWith(extension)) ? xlsxFormatting : createFormattingCapability("decimal"), fonts: (await import("./calc-fonts.js")).calcFonts
     } : {}),
-    formulas: calcFormulas,
+    formulas,
     ...(workingFiles ? { workingFiles } : {}),
     ...(target === "csv" ? { formatting: csv.saveAsShown ? displayedCsvFormatting : standardCsvFormatting } : {}) });
   const operation = { signal, async diagnostic(diagnostic: Diagnostic) {

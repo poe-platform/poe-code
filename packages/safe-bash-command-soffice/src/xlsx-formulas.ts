@@ -8,19 +8,30 @@ import { serializeExpression } from "@poe-code/spreadsheet-engine/formulas/seria
 import { rewriteReferences } from "@poe-code/spreadsheet-engine/formulas/rewriting";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 
-/** Fill missing caches only; existing cached formula results remain workbook inputs. */
+/** Fill missing caches and refresh direct references using Calc XLSX text semantics. */
 export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, string>, selected: string,
   signal: AbortSignal): Generator<void, Map<string, CellValue>> {
   const attribute = (node: XmlElement, name: string) => node.attributes.find(item => item.localName === name)?.value;
   const child = (node: XmlElement, name: string) => node.children.find(item => item.localName === name);
   const text = (node: XmlElement): string => node.localName === "t" ? node.text : node.children.map(text).join("");
-  const uncached = (node: XmlElement): boolean => {
+  const needsCalculation = (node: XmlElement): boolean => {
     const formula = child(node, "f"), value = child(node, "v");
     // An empty string cache is a valid result. Empty numeric <v/> is not.
-    return !!formula && !value?.text && (attribute(node, "t") !== "str" || !value);
+    if (!formula) return false;
+    if (!value?.text && (attribute(node, "t") !== "str" || !value)) return true;
+    // Direct references are safe to refresh; retain dialect-sensitive function caches.
+    if (!formula.text || attribute(node, "t") !== "str") return false;
+    const parsed = parseExpression("=" + formula.text, {
+      grammar: excelGrammar, maximumDepth: defaultSsconvertLimits.formulaDepth, signal,
+      position: { sheet: selected, row: 0, column: 0 }
+    });
+    if (!parsed.ok) return false;
+    let root = parsed.document.root;
+    while (root.kind === "parentheses") root = root.child;
+    return root.kind === "reference" && !root.first.workbook && !root.last?.workbook;
   };
   const selectedSheet = parseXml(entries.get(selected)!);
-  if (!child(selectedSheet, "sheetData")?.children.some(row => row.children.some(cell => cell.localName === "c" && uncached(cell)))) return new Map();
+  if (!child(selectedSheet, "sheetData")?.children.some(row => row.children.some(cell => cell.localName === "c" && needsCalculation(cell)))) return new Map();
   const sheets: Sheet[] = [];
   const sharedXml = entries.get("xl/sharedStrings.xml");
   const strings = sharedXml ? parseXml(sharedXml).children.filter(node => node.localName === "si").map(node => decodeXlsxString(text(node))) : [];
@@ -66,7 +77,7 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
         column = position.column + 1;
         const type = attribute(node, "t"), raw = child(node, "v")?.text ?? "";
         let formula: string | undefined;
-        if (uncached(node)) {
+        if (needsCalculation(node)) {
           const source = child(node, "f")!;
           if (source.text) formula = "=" + source.text;
           else if (attribute(source, "t") === "shared") {
@@ -96,7 +107,7 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
           : type === "e" ? { kind: "error", value: raw }
           : { kind: "number", value: Number(raw) };
         cells.push({ row: position.row, column: position.column, value,
-          ...(formula ? { formula, formulaDirty: true } : {}) });
+          ...(formula ? { formula, formulaDirty: true } : child(node, "f") ? { cachedResult: value } : {}) });
       }
       yield;
     }
@@ -104,7 +115,7 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
   }
   const calculated = yield* recalculateWorkbookSteps({ sheets,
     dateSystem: workbook && ["1", "true", "on"].includes(attribute(child(workbook, "workbookPr") ?? workbook, "date1904") ?? "") ? "1904" : "1900"
-  }, { signal, limits: defaultSsconvertLimits, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {} });
+  }, { signal, limits: defaultSsconvertLimits, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {} }, { force: false, ignoreReferenceLineBreaks: true });
   const results = new Map<string, CellValue>();
   for (const cell of calculated.sheets.find(sheet => sheet.id === selected)?.cells ?? []) {
     if (cell.formula) results.set(`${cell.row}:${cell.column}`, cell.value);

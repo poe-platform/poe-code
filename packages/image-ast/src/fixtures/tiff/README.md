@@ -40,3 +40,10 @@ https://raw.githubusercontent.com/python-pillow/Pillow/9990410f002fe8e8667511e53
 Source project license: HPND. SHA-256:
 `b7960b314cfcd89549e9e7546c1d1c47305d8f041e9d49764d32c145bcfd7a5a`.
 Used to verify exact XMP, IPTC and Photoshop retention in TIFF output.
+
+`g4-multi.tiff` is Pillow's three-page 3307×4677 Group4 fax sample:
+https://raw.githubusercontent.com/python-pillow/Pillow/9990410f002fe8e8667511e53f7454d71cb8fbda/Tests/images/g4-multi.tiff
+
+Source project license: HPND. SHA-256:
+`6144e85767fa00b58fb6c584d2c0e0afcc22843721010a5a1ea2402b1d258fd9`.
+Used to verify metadata-only TIFF reads without raster scratch allocations.

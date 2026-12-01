@@ -628,7 +628,7 @@ function decodeTiffLzw(src: Uint8Array, expectedLen: number): Uint8Array {
   return out;
 }
 
-export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magickColorspace?: "CIELab" } {
+export function readTiffHeader(bytes: Uint8Array, page = 0) {
   const le = bytes[0] === 0x49;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const steps = tiffPageSteps(bytes.length, page);
@@ -758,6 +758,43 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     const chunks = tiled ? Math.ceil(width / tileWidth) * Math.ceil(height / tileLength) : Math.ceil(height / (rowsPerStrip || height));
     if ((tiled ? tileOffsets : stripOffsets).length !== chunks || (tiled ? tileByteCounts : stripByteCounts).length !== chunks) throw new Error("Invalid TIFF SGILog strip or tile counts");
   }
+  const hasAlpha = samplesPerPixel > colorSamples && (extraSample === undefined || extraSample === 1 || extraSample === 2);
+  const density = resUnit === 3 ? Math.max(1, Math.round(xRes * 2.54)) : Math.max(1, Math.round(xRes));
+  if (sampleFormat === 3) properties["quantum:format"] = "floating-point";
+  const metadata: ImageMetadata & {magickColorspace?: "CIELab"} = {
+    width,
+    height,
+    ...(icc === undefined ? {} : { icc }),
+    ...(iptc === undefined ? {} : { iptc }),
+    ...(xmp === undefined ? {} : { xmp }),
+    ...(exif === undefined ? {} : { exif }),
+    ...(photometric === 8 ? { magickColorspace: "CIELab" as const } : {}),
+    format: "tiff",
+    tiffCompression: compression,
+    ...(xPosition || yPosition ? {virtualCanvas: {width, height, x: Math.round(xPosition * xRes), y: Math.round(yPosition * yRes)}} : {}),
+    ...(pages > 1 ? {pages} : {}),
+    space: cmyk ? "cmyk" :
+      !palette && colorSamples === 1
+        ? bitsPerSample === 16
+          ? "grey16"
+          : "b-w"
+        : bitsPerSample === 16
+          ? "rgb16"
+          : "srgb",
+    channels: cmyk ? hasAlpha ? 5 : 4 : !palette && colorSamples === 1 ? hasAlpha ? 2 : 1 : hasAlpha ? 4 : 3,
+    depth: sampleFormat === 3 ? bitsPerSample === 64 ? "double" : "float" : bitsPerSample === 16 ? "ushort" : "uchar",
+    bitsPerSample,
+    density,
+    ...(hasResolution ? {resolution: {x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}} : {}),
+    hasAlpha,
+    properties,
+    orientation
+  };
+  return {le,width,height,bitsPerSample,fillOrder,faxOptions,sampleFormat,compression,photometric,colorMap,stripOffsets,stripByteCounts,tileWidth,tileLength,tileOffsets,tileByteCounts,rowsPerStrip,samplesPerPixel,predictor,planar,extraSample,oldJpegStart,oldJpegLength,oldJpegTags,jpegTables,palette,paletteSize,cmyk,colorSamples,packedSamples,chunkSamples,bytesPerSample,bytesPerPixel,rowByteWidth,planeBytes,totalExpectedBytes,hasAlpha,metadata};
+}
+
+export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magickColorspace?: "CIELab" } {
+  const {le,width,height,bitsPerSample,fillOrder,faxOptions,sampleFormat,compression,photometric,colorMap,stripOffsets,stripByteCounts,tileWidth,tileLength,tileOffsets,tileByteCounts,rowsPerStrip,samplesPerPixel,predictor,planar,extraSample,oldJpegStart,oldJpegLength,oldJpegTags,jpegTables,palette,paletteSize,cmyk,colorSamples,packedSamples,chunkSamples,bytesPerSample,bytesPerPixel,rowByteWidth,planeBytes,totalExpectedBytes,hasAlpha,metadata} = readTiffHeader(bytes, page);
   const combined = new Uint8Array(totalExpectedBytes);
 
   const decompressChunk = (off: number, rawLen: number, expectedBytes: number, rowSamples: number): Uint8Array => {
@@ -941,12 +978,10 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     return combined[base] ?? 0;
   };
 
-  const hasAlpha = samplesPerPixel > colorSamples && (extraSample === undefined || extraSample === 1 || extraSample === 2);
   const rgba = new Uint8Array(width * height * 4);
   const data16 = bitsPerSample === 16 && sampleFormat !== 3 ? new Uint16Array(rgba.length) : undefined;
   const hueSamples = cmyk || photometric === 8 ? new Float64Array(rgba.length) : undefined;
   const evaluateSamples = sampleFormat === 3 ? new Float64Array(rgba.length) : undefined;
-  if (evaluateSamples) properties["quantum:format"] = "floating-point";
   for (const target of evaluateSamples ? [evaluateSamples] : data16 ? [rgba, data16] : [rgba]) {
     const high = target === data16, max = high ? 65535 : 255;
     for (let i = 0; i < width * height; i++) {
@@ -1022,39 +1057,5 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     if (working) for (let i = 0; i < data.length; i++) data[i] = Math.round(Math.max(0, Math.min(255, working[i]!)));
     metaChannels.push({ width, height, data, ...(working ? { evaluateSamples: working } : {}), ...(plane16 ? { data16: plane16 } : {}), format: "tiff", space: plane16 ? "grey16" : "b-w", channels: 1, hasAlpha: false, depth: working ? bitsPerSample === 64 ? "double" : "float" : plane16 ? "ushort" : "uchar", density: 72 });
   }
-  const density = resUnit === 3 ? Math.max(1, Math.round(xRes * 2.54)) : Math.max(1, Math.round(xRes));
-  return {
-    width,
-    height,
-    data: rgba,
-    ...(icc === undefined ? {} : { icc }),
-    ...(iptc === undefined ? {} : { iptc }),
-    ...(xmp === undefined ? {} : { xmp }),
-    ...(exif === undefined ? {} : { exif }),
-    ...(hueSamples ? { hueSamples } : {}),
-    ...(photometric === 8 ? { magickColorspace: "CIELab" as const } : {}),
-    ...(evaluateSamples ? { evaluateSamples } : {}),
-    ...(metaChannels.length ? { metaChannels } : {}),
-    ...(data16 ? {data16} : {}),
-    format: "tiff",
-    tiffCompression: compression,
-    ...(xPosition || yPosition ? {virtualCanvas: {width, height, x: Math.round(xPosition * xRes), y: Math.round(yPosition * yRes)}} : {}),
-    ...(pages > 1 ? {pages} : {}),
-    space: cmyk ? "cmyk" :
-      !palette && colorSamples === 1
-        ? bitsPerSample === 16
-          ? "grey16"
-          : "b-w"
-        : bitsPerSample === 16
-          ? "rgb16"
-          : "srgb",
-    channels: cmyk ? hasAlpha ? 5 : 4 : !palette && colorSamples === 1 ? hasAlpha ? 2 : 1 : hasAlpha ? 4 : 3,
-    depth: sampleFormat === 3 ? bitsPerSample === 64 ? "double" : "float" : bitsPerSample === 16 ? "ushort" : "uchar",
-    bitsPerSample,
-    density,
-    ...(hasResolution ? {resolution: {x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}} : {}),
-    hasAlpha,
-    properties,
-    orientation
-  };
+  return {...metadata, data: rgba, ...(hueSamples ? {hueSamples} : {}), ...(evaluateSamples ? {evaluateSamples} : {}), ...(metaChannels.length ? {metaChannels} : {}), ...(data16 ? {data16} : {})};
 }

@@ -133,12 +133,20 @@ it.each(["identity","version","read","abort"])("preserves output and closes hand
 it.each(vectors.filter(vector=>vector.spec.tiles&&vector.spec.bits!==12))("preserves TIFF metadata fields $spec",async vector=>{const bytes=fixture(vector.spec);expect(await readImageMetadataFromSource(source(bytes),new AbortController().signal,undefined,backing().storage)).toEqual({...vector.expected,tiffCompression:vector.spec.compression??1,resolution:{x:150,y:72,unit:"cm"},size:bytes.length});});
 
 // These historical vectors have short strips or too few strips for the image.
-it.each(vectors.filter(vector=>!vector.spec.tiles))("rejects incomplete legacy TIFF $spec",async ({spec})=>{
+it.each(vectors.filter(vector=>!vector.spec.tiles))("rejects incomplete legacy TIFF pixels while retaining header metadata $spec",async ({spec,expected})=>{
  const bytes=fixture(spec),{storage}=backing(),signal=new AbortController().signal;
  const error=spec.bits===12?"Unsupported TIFF predictor":spec.compression===5?(spec.mode==="clear"||spec.mode==="invalid"?"Invalid TIFF LZW dictionary code":"Truncated TIFF LZW pixels"):spec.compression===32773?(spec.mode==="runs"?"Truncated TIFF PackBits repeat run":"Truncated TIFF PackBits pixels"):spec.mode==="malformed"?"unexpected end of file":"Truncated TIFF strip";
  expect(()=>decodeTiffImage(bytes)).toThrow(error);
  await expect(decodeTiffToStorage(source(bytes),storage,signal)).rejects.toThrow(error);
- await expect(readImageMetadataFromSource(source(bytes),signal,undefined,backing().storage)).rejects.toThrow(error);
+ const metadataStorage=backing().storage;
+ const metadata=readImageMetadataFromSource(source(bytes),signal,undefined,metadataStorage);
+ if(spec.bits===12)await expect(metadata).rejects.toThrow(error);
+ else {
+  await expect(metadata).resolves.toMatchObject(expected);
+  expect(sharp(bytes).metadataSync()).toMatchObject(expected);
+ }
+ expect(metadataStorage.allocate).not.toHaveBeenCalled();
+ expect(metadataStorage.write).not.toHaveBeenCalled();
 });
 
 it.each(vectors.filter(vector=>vector.spec.tiles&&vector.spec.bits===12))("rejects unsupported packed TIFF predictor $spec",async ({spec})=>{

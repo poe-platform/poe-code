@@ -72,6 +72,7 @@ import {
   decodeBmpImage,
   decodeNetpbmImage,
   decodeTiffImage,
+  readTiffHeader,
   encodeBmpImage,
   encodePbm,
   encodePgm,
@@ -267,7 +268,7 @@ export function readImageMetadata(
       meta = readBmpMetadata(bytes);
       break;
     case "tiff": {
-      const decoded = decodeTiffImage(bytes, options?.page);
+      const { metadata: decoded } = readTiffHeader(bytes, options?.page);
       meta = {
         ...(decoded.icc === undefined ? {} : { icc: decoded.icc }),
         ...(decoded.iptc === undefined ? {} : { iptc: decoded.iptc }),

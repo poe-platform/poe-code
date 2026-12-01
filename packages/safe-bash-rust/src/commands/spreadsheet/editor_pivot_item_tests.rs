@@ -617,7 +617,7 @@ fn pivot_value_sort_orders_calculated_categories_on_both_axes() {
             let mut layout = super::PivotLayout { compact: false, outline: false,
                 compact_data: false, outline_data: false, indent: 1, fields: Vec::new() };
             let mut field = layout.field(0);
-            field.value_sort = Some(super::PivotValueSort {measure: Some(0), descending});
+            field.value_sort = Some(super::PivotValueSort {scope: Vec::new(), measure: Some(0), descending});
             layout.fields.push(field); pivot.layout = Some(layout);
             book.set_pivot("SalesSummary", Some(pivot), LIMIT).unwrap();
             let order = |book: &Spreadsheet| {
@@ -647,7 +647,7 @@ fn pivot_value_sort_uses_original_values_and_drives_running_totals() {
     let mut layout = super::PivotLayout { compact: false, outline: false,
         compact_data: false, outline_data: false, indent: 1, fields: Vec::new() };
     let mut field = layout.field(0);
-    field.value_sort = Some(super::PivotValueSort {measure: Some(0), descending: true});
+    field.value_sort = Some(super::PivotValueSort {scope: Vec::new(), measure: Some(0), descending: true});
     layout.fields.push(field); pivot.layout = Some(layout);
     pivot.values[0].calculation = Some(super::PivotCalculation {kind: "runTotal".into(), base_field: Some(0), base_item: None});
     book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
@@ -702,7 +702,7 @@ fn pivot_value_sort_ties_and_nested_siblings_are_deterministic() {
     let mut layout=super::PivotLayout {compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
     for f in [0,1] {
         let mut field=layout.field(f);
-        field.value_sort=Some(super::PivotValueSort {measure:Some(0),descending:true});
+        field.value_sort=Some(super::PivotValueSort {scope: Vec::new(), measure:Some(0),descending:true});
         layout.fields.push(field);
     }
     pivot.layout=Some(layout);
@@ -721,7 +721,7 @@ fn pivot_value_sort_keeps_measure_identity_when_source_columns_are_deleted() {
         let mut pivot=book.options.pivots["SalesSummary"].clone();
         let mut layout=super::PivotLayout {compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
         let mut field=layout.field(0);
-        field.value_sort=Some(super::PivotValueSort {measure:Some(measure),descending:true});
+        field.value_sort=Some(super::PivotValueSort {scope: Vec::new(), measure:Some(measure),descending:true});
         layout.fields.push(field);pivot.layout=Some(layout);
         book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
         book.edit_axis(0,true,2,-1,LIMIT).unwrap();
@@ -744,11 +744,111 @@ fn pivot_value_sort_calculated_measures_recompute_parent_ratios() {
     let mut pivot=book.options.pivots["SalesSummary"].clone();
     let mut layout=super::PivotLayout {compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
     let mut field=layout.field(0);
-    field.value_sort=Some(super::PivotValueSort {measure:Some(0),descending:true});
+    field.value_sort=Some(super::PivotValueSort {scope: Vec::new(), measure:Some(0),descending:true});
     layout.fields.push(field);pivot.layout=Some(layout);
     book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
     assert!(row(&book,"South")<row(&book,"X"));
     assert!(row(&book,"X")<row(&book,"North"));
     assert!(row(&book,"North")<row(&book,"East"));
     approximately(&book,row(&book,"X"),1,40.);
+}
+
+fn scoped_sort(pivot: &mut super::PivotTable, scope: Vec<(Option<usize>,Value<String>)>, measure: usize) {
+    let mut layout=super::PivotLayout {compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
+    let mut field=layout.field(0);
+    field.value_sort=Some(super::PivotValueSort {scope,measure:Some(measure),descending:true});
+    layout.fields.push(field);pivot.layout=Some(layout);
+}
+
+fn region_order(book: &Spreadsheet, columns: bool) -> Vec<String> {
+    let mut found=Vec::new();
+    for r in 0..20 {for c in 0..20 {
+        let text=book.display(1,r,c,LIMIT).unwrap();
+        if ["North","South","East"].contains(&text.as_str()) {found.push((if columns {c} else {r},text));}
+    }}
+    found.sort();found.dedup();found.into_iter().map(|(_,v)|v).collect()
+}
+
+#[test]
+fn pivot_value_sort_scope_handles_both_axes_nested_prefixes_and_measures() {
+    for columns in [false,true] {for (scope,measure,expected) in [
+        (vec![(Some(1),Value::Text("A".into()))],0,vec!["South","North","East"]),
+        (vec![(Some(1),Value::Text("A".into()))],1,vec!["East","South","North"]),
+        (vec![(Some(1),Value::Text("A".into())),(Some(3),Value::Number(4.))],0,vec!["North","South","East"]),
+        (vec![(Some(1),Value::Text("B".into()))],0,vec!["North","South","East"]),
+    ] {
+        let mut book=workbook("sum",true,&[]);
+        let mut pivot=book.options.pivots["SalesSummary"].clone();
+        pivot.columns=vec![1,3];
+        if columns {std::mem::swap(&mut pivot.rows,&mut pivot.columns);}
+        scoped_sort(&mut pivot,scope,measure);
+        book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+        assert_eq!(region_order(&book,columns),expected);
+        for reopened in [Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap(),
+            Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap()] {
+            assert_eq!(region_order(&reopened,columns),expected);
+        }
+    }}
+}
+
+#[test]
+fn pivot_value_sort_scope_absence_is_zero_and_never_captures_totals() {
+    for selected in ["B","Missing"] {
+        let mut book=workbook("sum",true,&[]);
+        book.edit(&[(0,2,2,"-90")],LIMIT).unwrap();
+        let mut pivot=book.options.pivots["SalesSummary"].clone();
+        scoped_sort(&mut pivot,vec![(Some(1),Value::Text(selected.into()))],0);
+        book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+        let expected=if selected=="B" {vec!["South","East","North"]} else {vec!["South","North","East"]};
+        assert_eq!(region_order(&book,false),expected);
+        let reopened=Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap();
+        assert_eq!(region_order(&reopened,false),expected);
+        let mut pivot=book.options.pivots["SalesSummary"].clone();
+        pivot.filters.push(PivotFilter {field:1,selected:Some(vec![Value::Text("A".into())]),label:None,value:None,date:None});
+        book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+        assert_eq!(region_order(&book,false),vec!["South","North","East"]);
+    }
+}
+
+#[test]
+fn pivot_value_sort_scope_tracks_column_edits_and_rejects_removed_fields() {
+    let mut book=workbook("sum",true,&[]);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    scoped_sort(&mut pivot,vec![(Some(1),Value::Text("B".into()))],0);
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    book.edit_axis(0,true,1,1,LIMIT).unwrap();
+    book.edit(&[(0,0,1,"Extra")],LIMIT).unwrap();
+    let sort=book.options.pivots["SalesSummary"].layout.as_ref().unwrap().field(0).value_sort.unwrap();
+    assert_eq!(sort.scope[0].0,Some(2));
+    assert_eq!(region_order(&book,false),vec!["North","South","East"]);
+    book.edit_axis(0,true,2,-1,LIMIT).unwrap();
+    let pivot=&book.options.pivots["SalesSummary"];
+    assert_eq!(pivot.layout.as_ref().unwrap().field(0).value_sort.unwrap().scope[0].0,None);
+    assert_eq!(book.display(1,0,0,LIMIT).unwrap(),"#REF!");
+    assert!(book.export_xlsx(LIMIT).is_err());
+    let reopened=Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap();
+    assert_eq!(reopened.display(1,0,0,LIMIT).unwrap(),"#REF!");
+}
+
+#[test]
+fn pivot_value_sort_scope_uses_calculated_items_and_derived_group_fields() {
+    let mut book=workbook("sum",true,&[(1,"Z","A-B")]);
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    scoped_sort(&mut pivot,vec![(Some(1),Value::Text("Z".into()))],0);
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    assert_eq!(region_order(&book,false),vec!["South","East","North"]);
+    let reopened=Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap();
+    assert_eq!(region_order(&reopened,false),vec!["South","East","North"]);
+
+    let mut pivot=book.options.pivots["SalesSummary"].clone();
+    pivot.calculated_items.clear();
+    pivot.columns=vec![16384,1];
+    pivot.groupings.push(super::PivotFieldGroup {field:16384,base:1,name:Some("Group".into()),parent:None,
+        group_by:"discrete".into(),start:0.,end:0.,interval:1.,auto_start:false,auto_end:false,labels:Vec::new(),
+        items:vec![(Value::Text("Chosen".into()),vec![Value::Text("B".into())])]});
+    scoped_sort(&mut pivot,vec![(Some(16384),Value::Text("Chosen".into()))],0);
+    book.set_pivot("SalesSummary",Some(pivot),LIMIT).unwrap();
+    assert_eq!(region_order(&book,false),vec!["North","South","East"]);
+    let reopened=Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap();
+    assert_eq!(region_order(&reopened,false),vec!["North","South","East"]);
 }

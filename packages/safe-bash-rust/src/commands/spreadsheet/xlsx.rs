@@ -84,7 +84,7 @@ fn text(s: &str) -> String {
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 const SS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Value<S> {
     Empty,
     Text(S),

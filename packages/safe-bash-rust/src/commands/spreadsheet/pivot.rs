@@ -326,14 +326,17 @@ pub struct PivotSubtotal {
 
 /// Order sibling categories by an original aggregate. A removed measure stays
 /// unresolved so a later value field cannot silently capture its identity.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PivotValueSort {
+    /// Opposite-axis field/item prefix. Empty selects the grand total.
+    /// A deleted field stays unresolved instead of capturing another field.
+    pub scope: Vec<(Option<usize>, Value<String>)>,
     pub measure: Option<usize>,
     pub descending: bool,
 }
 
 /// Excel stores layout on every cache field, including fields not on an axis.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PivotFieldLayout {
     pub value_sort: Option<PivotValueSort>,
     pub field: usize,
@@ -343,7 +346,7 @@ pub struct PivotFieldLayout {
     pub blank_row: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PivotLayout {
     pub compact: bool,
     pub outline: bool,
@@ -437,7 +440,10 @@ impl PivotTable {
         for subtotal in &mut self.subtotals {subtotal.field=map(subtotal.field);}
         for collapsed in &mut self.collapsed {collapsed.field=map(collapsed.field);}
         for (field,_) in self.captions.fields.iter_mut().chain(&mut self.captions.subtotals) {*field=map(*field);}
-        if let Some(layout)=&mut self.layout {for f in &mut layout.fields {f.field=map(f.field);}}
+        if let Some(layout)=&mut self.layout {for f in &mut layout.fields {
+            f.field=map(f.field);
+            if let Some(sort)=&mut f.value_sort {for (field,_) in &mut sort.scope {*field=field.map(&mut map);}}
+        }}
         for group in &mut self.groupings {group.field=map(group.field);group.base=map(group.base);group.parent=group.parent.map(&mut map);}
     }
 
@@ -643,6 +649,16 @@ impl Spreadsheet {
                     *work = work.checked_sub(128).ok_or("Pivot layout exceeds limit")?;
                     if field.value_sort.as_ref().is_some_and(|s| s.measure.is_some_and(|m| m >= pivot.values.len())) {
                         return Err("Invalid pivot sort measure".into());
+                    }
+                    if let Some(sort)=&field.value_sort {
+                        let mut seen=BTreeSet::new();
+                        for (field,item) in &sort.scope {
+                            *work=work.checked_sub(128).ok_or("Pivot sort scope exceeds limit")?;
+                            if field.is_some_and(|f| invalid_field(f) || !seen.insert(f)) {
+                                return Err("Invalid or duplicate pivot sort scope field".into());
+                            }
+                            selected_key(item,work).ok_or("Invalid pivot sort scope item or limit exceeded")?;
+                        }
                     }
                     if invalid_field(field.field)
                         || !seen.insert(field.field)
@@ -996,6 +1012,7 @@ impl Spreadsheet {
                                 item.field = f;
                                 if let Some(sort) = &mut item.value_sort {
                                     sort.measure = sort.measure.and_then(|m| measures.get(m).copied().flatten());
+                                    for (scope_field,_) in &mut sort.scope {*scope_field=scope_field.and_then(&field);}
                                 }
                                 true
                             } else {

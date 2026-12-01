@@ -769,7 +769,7 @@ structure!(PivotFilter { field, selected; label = None, value = None, date = Non
 structure!(PivotDateFilter { operator, value, second });
 structure!(PivotValueFilter { operator, measure, value, second });
 structure!(PivotLabelFilter { operator, value, second });
-structure!(PivotValueSort { measure, descending });
+structure!(PivotValueSort { measure, descending; scope = Vec::new() });
 structure!(PivotFieldLayout {
     field,
     compact,

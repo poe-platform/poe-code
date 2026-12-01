@@ -100,7 +100,17 @@ pub(super) fn write(
         formula_names.insert(field,name.clone());
     }
     let mut cache_fields = String::new();
-    let mut pivot_fields = String::new();
+    let mut field_xml = Vec::new();
+    let mut sort_items = BTreeMap::<usize, Vec<_>>::new();
+    let mut sort_indexes = BTreeMap::new();
+    for owner in pivot.layout.iter().flat_map(|layout| &layout.fields) {
+        if let Some(sort)=&owner.value_sort {
+            for (i,(field,value)) in sort.scope.iter().enumerate() {
+                *work=work.checked_sub(128)?;
+                sort_items.entry((*field)?).or_default().push(((owner.field,i),value));
+            }
+        }
+    }
     let mut pages = String::new();
     let mut page_count = 0;
     let mut base_indexes = BTreeMap::new();
@@ -151,6 +161,7 @@ pub(super) fn write(
                 shared.entry(xml).or_insert((index, true));
             }
         }
+        let scope_items=sort_items.get(&field).map_or(&[][..],Vec::as_slice);
         let base_items: Vec<_> = pivot
             .values
             .iter()
@@ -178,7 +189,7 @@ pub(super) fn write(
         let mut collapsed_indexes = std::collections::BTreeSet::new();
         let calculated_items: Vec<_> = pivot.calculated_items.iter().enumerate().filter(|(_, item)| item.field == field).collect();
         let mut calculated_indexes = std::collections::BTreeSet::new();
-        if grouping.is_none() && (!base_items.is_empty() || collapsed.is_some_and(|c| !c.items.is_empty()) || !calculated_items.is_empty()) {
+        if grouping.is_none() && (!base_items.is_empty() || collapsed.is_some_and(|c| !c.items.is_empty()) || !calculated_items.is_empty() || !scope_items.is_empty()) {
             let selected = filter.and_then(|f| f.selected.as_ref());
             let selected = match selected {
                 Some(values) => Some(
@@ -230,6 +241,16 @@ pub(super) fn write(
                 };
                 base_indexes.insert(measure, index);
             }
+            for &(id,value) in scope_items {
+                let key=super::super::pivot::selected_key(value,work)?;
+                let index=if let Some(index)=keys.get(&key) {*index} else {
+                    let visible=selected.as_ref().is_none_or(|s|s.contains(&key));
+                    let index=shared.len();
+                    let index=shared.entry(item(value,work)?).or_insert((index,visible)).0;
+                    keys.insert(key,index);index
+                };
+                sort_indexes.insert(id,index);
+            }
             for (id, formula) in calculated_items {
                 let key = super::super::pivot::selected_key(&formula.item, work)?;
                 let visible = selected.as_ref().is_none_or(|s| s.contains(&key));
@@ -268,6 +289,7 @@ pub(super) fn write(
                 extra.extend(filter.into_iter().flat_map(|f|f.selected.iter().flatten()).cloned());
                 extra.extend(collapsed.into_iter().flat_map(|c|&c.items).cloned());
                 extra.extend(base_items.iter().map(|(_,v)|(*v).clone()));
+                extra.extend(scope_items.iter().map(|(_,v)|(*v).clone()));
                 for v in extra {
                     let key=super::super::pivot::selected_key(&v,work)?;
                     if let std::collections::btree_map::Entry::Vacant(entry)=group_indexes.entry(key) {
@@ -282,6 +304,9 @@ pub(super) fn write(
                 if collapsed_keys.contains(&key) {collapsed_indexes.insert(index);}
                 for &(measure,base) in &base_items {
                     if super::super::pivot::selected_key(base,work)?==key {base_indexes.insert(measure,index);}
+                }
+                for &(id,value) in scope_items {
+                    if super::super::pivot::selected_key(value,work)?==key {sort_indexes.insert(id,index);}
                 }
                 ordered.push((index,item(value,work)?,selected.as_ref().is_none_or(|s|s.contains(&key))));
             }
@@ -411,6 +436,7 @@ pub(super) fn write(
         } else {
             ""
         };
+        let mut pivot_fields=String::new();
         write!(pivot_fields, "<pivotField{attributes}>").ok()?;
         if !axis.is_empty() || !collapsed_indexes.is_empty() {
             if ordered.is_empty() && subtotal_count == 0 {
@@ -424,12 +450,25 @@ pub(super) fn write(
                 .ok()?;
             }
         }
-        if let Some(sort) = value_sort {
-            let measure = sort.measure?;
-            if measure >= pivot.values.len() { return None; }
-            write!(pivot_fields, r#"<autoSortScope><pivotArea dataOnly="0" outline="0"><references count="1"><reference field="4294967294" count="1" selected="0"><x v="{measure}"/></reference></references></pivotArea></autoSortScope>"#).ok()?;
+        field_xml.push((field,pivot_fields,extension));
+    }
+    // Scope references may name fields serialized later in the cache.
+    let mut pivot_fields=String::new();
+    for (field,xml,extension) in field_xml {
+        pivot_fields.push_str(&xml);
+        if let Some(sort)=pivot.layout.as_ref().and_then(|layout|layout.fields.iter().find(|f|f.field==field)).and_then(|f|f.value_sort.as_ref()) {
+            let measure=sort.measure?;
+            if measure>=pivot.values.len() {return None;}
+            let opposite=if pivot.rows.contains(&field) {&pivot.columns} else {&pivot.rows};
+            if sort.scope.iter().enumerate().any(|(i,(f,_))|*f!=opposite.get(i).copied()) {return None;}
+            write!(pivot_fields,r#"<autoSortScope><pivotArea dataOnly="0" outline="0" cacheIndex="1"><references count="{}"><reference field="4294967294" count="1" selected="0"><x v="{measure}"/></reference>"#,sort.scope.len()+1).ok()?;
+            for (i,(scope_field,_)) in sort.scope.iter().enumerate() {
+                let index=sort_indexes.get(&(field,i))?;
+                write!(pivot_fields,r#"<reference field="{}" count="1" selected="0"><x v="{index}"/></reference>"#,field_indexes.get(&(*scope_field)?)?).ok()?;
+            }
+            pivot_fields.push_str("</references></pivotArea></autoSortScope>");
         }
-        write!(pivot_fields, "{extension}</pivotField>").ok()?;
+        write!(pivot_fields,"{extension}</pivotField>").ok()?;
     }
     for filter in &pivot.filters {
         if !pivot.rows.contains(&filter.field) && !pivot.columns.contains(&filter.field) {

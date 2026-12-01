@@ -564,3 +564,58 @@ fn mixed_calculated_fields_and_items_import_without_a_visible_source_measure() {
     assert_eq!(reopened.display(1,combined,1,LIMIT).unwrap(),"35");
     assert_eq!(reopened.display(1,4,1,LIMIT).unwrap(),"70");
 }
+
+#[test]
+fn pivot_value_sort_scope_uses_the_chosen_opposite_axis_member() {
+    // Formulon's original Excel autosort report (e49de9e5, Apache-2.0).
+    // Add a North selection using ISO/IEC 29500 pivotArea/reference metadata.
+    // An edit in South must not change a sort by North's amounts.
+    for cache_index in [false,true] {
+        let mut parts=read_office_archive(include_bytes!("../../../tests/fixtures/pivot-autosort-3.xlsx"));
+        let part=parts.get_mut("xl/pivotTables/pivotTable1.xml").unwrap();
+        let mut xml=String::from_utf8(part.clone()).unwrap();
+        xml=xml.replace("<autoSortScope><pivotArea ",&format!("<autoSortScope><pivotArea cacheIndex=\"{}\" ",u8::from(cache_index)));
+        xml=xml.replace("<references count=\"1\">",r#"<references count="2"><reference field="0" count="1" selected="0"><x v="1"/></reference>"#);
+        // The view puts North first; its cache index remains one.
+        xml=xml.replacen(r#"<item x="0"/><item x="1"/>"#,r#"<item x="1"/><item x="0"/>"#,1);
+        if !cache_index {xml=xml.replace(r#"<reference field="0" count="1" selected="0"><x v="1"/>"#,r#"<reference field="0" count="1" selected="0"><x v="0"/>"#);}
+        *part=xml.into_bytes();
+        let bytes=write_zip_stored(&parts.iter().map(|(k,v)|(k.as_str(),v.as_slice())).collect::<Vec<_>>());
+        let mut book=Spreadsheet::import_xlsx(&bytes,LIMIT).unwrap();
+        assert_eq!(book.options.pivots.len(),1,"selected-member sorting must stay live");
+        let pivot=book.options.pivots.values().next().unwrap().clone();
+        book.edit(&[(0,7,2,"1000")],LIMIT).unwrap();
+        let check=|book:&Spreadsheet| {
+            let labels=(1..=3).map(|c|book.display(pivot.sheet,pivot.row+1,pivot.column+c,LIMIT).unwrap()).collect::<Vec<_>>();
+            assert_eq!(labels,["Fig","Pear","Apple"]);
+        };
+        check(&book);
+        check(&Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap());
+        check(&Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap());
+    }
+}
+
+#[test]
+fn pivot_value_sort_scope_rejects_invalid_indexes_and_retains_unsupported_reports() {
+    for (reference, malformed) in [
+        (r#"<reference field="0"><x v="999"/></reference>"#,true),
+        (r#"<reference field="99"><x v="0"/></reference>"#,true),
+        (r#"<reference field="0"><x v="1"/></reference><reference field="0"><x v="2"/></reference>"#,true),
+        (r#"<reference field="0" relative="1"><x v="1"/></reference>"#,false),
+        (r#"<reference field="0" byPosition="1"><x v="1"/></reference>"#,false),
+        (r#"<reference field="0" sumSubtotal="1"><x v="1"/></reference>"#,false),
+        (r#"<reference field="0"><x v="1"/><x v="2"/></reference>"#,false),
+        (r#"<reference field="1"><x v="0"/></reference>"#,false),
+    ] {
+        let mut parts=read_office_archive(include_bytes!("../../../tests/fixtures/pivot-autosort-3.xlsx"));
+        let part=parts.get_mut("xl/pivotTables/pivotTable1.xml").unwrap();
+        *part=String::from_utf8(part.clone()).unwrap().replace("<references count=\"1\">",&format!("<references>{reference}")).into_bytes();
+        let bytes=write_zip_stored(&parts.iter().map(|(k,v)|(k.as_str(),v.as_slice())).collect::<Vec<_>>());
+        let result=Spreadsheet::import_xlsx(&bytes,LIMIT);
+        if malformed {assert!(result.is_err(),"{reference}");} else {
+            let book=result.unwrap();
+            assert!(book.options.pivots.is_empty(),"{reference}");
+            assert_eq!(book.export_xlsx(LIMIT).unwrap(),bytes);
+        }
+    }
+}

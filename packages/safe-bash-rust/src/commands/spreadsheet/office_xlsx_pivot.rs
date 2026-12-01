@@ -714,20 +714,51 @@ pub(super) fn retain(
                         let areas = elements(&scope.children, "pivotArea");
                         let [area] = areas.as_slice() else { return Err("Invalid pivot sort scope".into()); };
                         let references = elements(&area.children, "reference");
-                        // A chosen row/column intersection requires a scoped sort key.
-                        // Keep its saved report until that scope can be recalculated.
-                        if references.len() != 1 || attr(area, "offset").is_some() { continue 'pivots; }
-                        let reference = references[0];
-                        if !matches!(attr(reference, "field"), Some("4294967294" | "-2")) { continue 'pivots; }
-                        let targets = elements(&reference.children, "x");
-                        let [target] = targets.as_slice() else { return Err("Invalid pivot sort measure".into()); };
-                        let measure = index(target, "v")?;
-                        if measure >= values.len() { return Err("Invalid pivot sort measure".into()); }
+                        if attr(area,"offset").is_some() {continue 'pivots;}
+                        let mut measure=None;
+                        let mut selected=Vec::new();
+                        for reference in references {
+                            imported.remaining=imported.remaining.checked_sub(256).ok_or("Pivot sort scope exceeds limit")?;
+                            for attribute in ["byPosition","relative","sumSubtotal","countASubtotal","avgSubtotal",
+                                "maxSubtotal","minSubtotal","productSubtotal","countSubtotal","stdDevSubtotal",
+                                "stdDevPSubtotal","varSubtotal","varPSubtotal"] {
+                                if flag(reference,attribute,false)? {continue 'pivots;}
+                            }
+                            let targets=elements(&reference.children,"x");
+                            let [target]=targets.as_slice() else {continue 'pivots;};
+                            let mut target=index(target,"v")?;
+                            if matches!(attr(reference,"field"),Some("4294967294"|"-2")) {
+                                if target>=values.len() || measure.replace(target).is_some() {return Err("Invalid pivot sort measure".into());}
+                                continue;
+                            }
+                            let scope_field=index(reference,"field")?;
+                            if selected.iter().any(|(field,_)|*field==Some(scope_field)) {return Err("Duplicate pivot sort scope field".into());}
+                            let definition=pivot_fields.get(scope_field).ok_or("Invalid pivot sort scope field")?;
+                            if !flag(area,"cacheIndex",false)? {
+                                let items=elements(&definition.children,"item");
+                                let item=items.get(target).ok_or("Invalid pivot sort scope item")?;
+                                if attr(item,"t").is_some_and(|t|t!="data") {continue 'pivots;}
+                                target=index(item,"x")?;
+                            }
+                            let cache_field=cache_fields.get(scope_field).ok_or("Invalid pivot sort scope field")?;
+                            let grouped=elements(&cache_field.children,"groupItems");
+                            let shared=elements(&cache_field.children,"sharedItems");
+                            let list=grouped.first().or_else(||shared.first()).ok_or("Missing pivot sort scope items")?;
+                            let item=list.children.iter().filter_map(|n|if let xml::Node::Element(e)=n {Some(e)} else {None})
+                                .nth(target).ok_or("Invalid pivot sort scope item")?;
+                            let value=shared_value(item,imported.book.date1904)?;
+                            super::super::pivot::selected_key(&value,&mut imported.remaining).ok_or("Pivot sort scope exceeds limit")?;
+                            selected.push((Some(scope_field),value));
+                        }
+                        let measure=match measure {Some(m)=>m,None if values.len()==1=>0,None=>continue 'pivots};
+                        let opposite=if rows.contains(&field) {&columns} else {&rows};
+                        selected.sort_by_key(|(field,_)|opposite.iter().position(|f|Some(*f)==*field));
+                        if selected.iter().enumerate().any(|(i,(field,_))|*field!=opposite.get(i).copied()) {continue 'pivots;}
                         let descending = match attr(definition, "sortType") {
                             Some("ascending") => false, Some("descending") => true,
                             _ => return Err("Invalid pivot sort order".into()),
                         };
-                        Some(PivotValueSort { measure: Some(measure), descending })
+                        Some(PivotValueSort {scope: selected, measure: Some(measure), descending })
                     };
                     layout_fields.push(PivotFieldLayout {
                         value_sort,

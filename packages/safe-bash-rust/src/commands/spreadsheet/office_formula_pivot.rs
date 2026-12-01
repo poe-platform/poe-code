@@ -479,7 +479,9 @@ impl Calculation<'_> {
         }
         if pivot.layout.as_ref().is_some_and(|layout| layout.fields.iter().any(|field|
             (pivot.rows.contains(&field.field) || pivot.columns.contains(&field.field))
-            && field.value_sort.as_ref().is_some_and(|sort| sort.measure.is_none_or(|m| m >= pivot.values.len()))))
+            && field.value_sort.as_ref().is_some_and(|sort| sort.measure.is_none_or(|m| m >= pivot.values.len())
+                || sort.scope.iter().enumerate().any(|(i,(f,_))|
+                    f.is_none() || *f != (if pivot.rows.contains(&field.field) {&pivot.columns} else {&pivot.rows}).get(i).copied()))))
         { return Some(Value::Error("#REF!")); }
         self.work = self.work.checked_sub(128)?;
         self.pivot_sources
@@ -669,7 +671,8 @@ impl Calculation<'_> {
                                     .is_some_and(|c| c.kind.starts_with("percentOfParent"))
                             })
                         || length > 0 && pivot.layout.as_ref().is_some_and(|layout|
-                            layout.fields.iter().any(|f| f.field == fields[length - 1] && f.value_sort.is_some()))
+                            layout.fields.iter().any(|f| f.value_sort.as_ref().is_some_and(|sort|
+                                f.field == fields[length - 1] || sort.scope.iter().any(|(f,_)| *f == Some(fields[length - 1])))))
                         || length > 0 && subtotals.contains_key(&fields[length - 1])
                         || length > 0 && collapsed.contains_key(&fields[length - 1])
                     {

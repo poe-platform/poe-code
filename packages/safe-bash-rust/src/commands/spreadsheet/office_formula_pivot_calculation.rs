@@ -138,10 +138,25 @@ impl Values<'_> {
             calc.work = calc.work.checked_sub(self.axes[axis].len().checked_mul(64)?)?;
             let ids: Vec<_> = self.axes[axis].iter().filter(|(path, _)| path.len() == depth + 1)
                 .map(|(_, (_, id))| *id).collect();
+            let mut scope=Vec::new();
+            for (field,item) in &sort.scope {
+                calc.work=calc.work.checked_sub(128)?;
+                let field=(*field)?;
+                scope.push(match self.groupings.get(&field) {
+                    Some(group)=>group.selected_key(item,&mut calc.work)?,
+                    None=>crate::commands::spreadsheet::pivot::selected_key(item,&mut calc.work)?,
+                });
+            }
+            // Missing or filtered-out scope items never fall back to totals.
+            let opposite=if scope.is_empty() {Some(None)} else {self.axes[1-axis].get(&scope).map(|(_,id)|Some(*id))};
             let mut scores = Vec::new();
             for id in ids {
-                let cell = if axis == 0 { (Some(id), None) } else { (None, Some(id)) };
-                let score = self.aggregate(calc, cell, measure.field, name)?;
+                let score=if let Some(opposite)=opposite {
+                    let cell = if axis == 0 { (Some(id), opposite) } else { (opposite, Some(id)) };
+                    self.aggregate(calc, cell, measure.field, name)?
+                } else {Value::Empty};
+                // LibreOffice dptabres.cxx lcl_IsLess: absent data ranks as zero.
+                let score=if blank(&score) {Value::Number(0.)} else {score};
                 let score = super::key(&score, &mut calc.work)?;
                 let path = self.keys[axis][id];
                 calc.work = calc.work.checked_sub(path.len().checked_mul(160)?.checked_add(128)?)?;

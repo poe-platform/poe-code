@@ -733,7 +733,10 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
       const first = data.u16(0), last = data.u16(2), flags = data.u16(8);
       if (last < first || last > 256) invalidBiff("invalid column range");
       const width = data.u16(4) / 256 * await columnMetrics();
+      // COLINFO and XLSX share character units; retain them independently of
+      // the screen-pixel geometry used by the BIFF workbook model.
       for (let column = first; column <= Math.min(last, 255); column++) await sheet.columns.push({ index: column,
+        ...(width > 4 ? { style: { xlsxWidth: data.u16(4) / 256 } } : {}),
         sizePoints: width <= 0 ? Number(sheet.view.defaultColumnWidth ?? 48) : Math.max(4, width), hidden: width <= 0 || !!(flags & 1), outlineLevel: flags >> 8 & 7, collapsed: !!(flags & 0x1000) }); continue;
     }
     if (opcode === 0x12 || opcode === 0x63 || opcode === 0xdd) { await retain(record, sheet.unsupportedRecords, false); continue; }

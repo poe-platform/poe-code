@@ -1,7 +1,7 @@
 import fontkit from "@pdf-lib/fontkit";
 import type { CapabilityContext, Workbook } from "@poe-code/spreadsheet-engine";
 import type { FormatProvider } from "@poe-code/spreadsheet-engine/codecs/types";
-import { excelColumnWidthPoints } from "@poe-code/spreadsheet-engine/codecs/excel-column-width";
+import { xlsxColumnWidthPoints } from "@poe-code/spreadsheet-engine/codecs/excel-column-width";
 import { odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { cellPrintStyle } from "@poe-code/spreadsheet-engine/rendering/print/cell-style";
 import { xlsFormat } from "@poe-code/spreadsheet-format-xls";
@@ -30,10 +30,10 @@ export function calcXlsFormat(target: "pdf" | "xlsx"): FormatProvider {
       const characters = record!.kind === "STANDARDWIDTH" ? value
         : value * 256 + Math.trunc(40960 / Math.max(style.size * 20 - 15, 60) + 50);
       const twips = Math.trunc(characters * digitTwips / 256 - 0.5);
-      // XLSX's writer uses rounded pixel metrics. Encode the measured physical
+      // Encode the measured physical
       // width back into character units so native readers recover the same size.
       const width = target === "pdf" ? twips / 20
-        : Math.trunc((twips + 0.5) * 256 / digitTwips) / 256 * excelColumnWidthPoints(style.family, style.size);
+        : Math.trunc((twips + 0.5) * 256 / digitTwips) / 256 * xlsxColumnWidthPoints(style.family, style.size);
       return { ...sheet, view: { ...sheet.view, defaultColumnWidth: width } };
     }) };
   }

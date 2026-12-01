@@ -808,7 +808,9 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
     if (!Number.isSafeInteger(iterationMaximum) || iterationMaximum < 0) invalid("invalid iteration count");
     const lookup = attr(calculation, "automatic-find-labels");
     if (lookup !== undefined && !["true", "false"].includes(lookup)) invalid("invalid automatic label lookup setting");
+    const defaultStyle = (styles.resolve("Default") ?? styles.defaultCell)?.style.gnumeric;
     const book: Workbook = { sheets: readOdfLabelRanges(spreadsheet, sheets, context, pkg.charge), names, dateSystem,
+      ...(defaultStyle ? { view: { defaultStyle } } : {}),
       automaticLabelLookup: lookup !== "false", calculationMode: "automatic", unsupportedRecords,
       ...(iteration ? { iteration: { enabled: attr(iteration, "status") === "enable", maximum: iterationMaximum,
         tolerance: Number(attr(iteration, "maximum-difference") ?? "0.001") } } : {}) };

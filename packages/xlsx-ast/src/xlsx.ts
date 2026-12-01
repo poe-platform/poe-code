@@ -1,6 +1,6 @@
 import { odfDatabaseTables } from "./odf-database-tables.js";
 import {odfBorderExtent} from "@poe-code/spreadsheet-engine/codecs/odf-border-extent";
-import { excelColumnWidthPoints } from "@poe-code/spreadsheet-engine/codecs/excel-column-width";
+import { xlsxColumnWidthPoints as columnWidthPoints } from "@poe-code/spreadsheet-engine/codecs/excel-column-width";
 import { writeOdfCharts } from "./odf-chart.js";
 import { odfAttributes, odfChildren, odfNamespaces, odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { expandAxes } from "@poe-code/spreadsheet-ast";
@@ -480,7 +480,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     const strings = storedStrings ?? children(stringRoot, "si").map(node => readXlsxString(node, context));
     const { cells: cellStyles, normal } = await readXlsxStyles(styleRoot, theme, context);
     const normalFont = metadataNode(normal?.style.gnumeric, amount => opc.charge(amount ?? 1))?.children.find(node => node.name === "Font");
-    const xlsxColumnWidthPoints = excelColumnWidthPoints(normalFont?.text, normalFont ? Number(normalFont.attributes.Unit ?? 11) : undefined);
+    const xlsxColumnWidthPoints = columnWidthPoints(normalFont?.text || "Sans", Number(normalFont?.attributes.Unit ?? 10));
     workbook = await recognize(workbook, "xlsx_workbook_dtd", context);
     const date1904 = boolean(attr(child(workbook, "workbookPr"), "date1904")) || attr(child(workbook, "workbookPr"), "date1904") === "on";
     const workbookRecords: UnsupportedRecord[] = children(workbook, "workbookProtection").map(node => record(node, workbookPath));
@@ -1164,7 +1164,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       throw new SsconvertError("unsupported-feature", "Unsupported XLSX differential style table");
     const normalStyle = metadataNode(book.view?.xlsxNormalStyle ?? book.view?.defaultStyle, charge);
     const normalFont = normalStyle?.children.find(node => node.name === "Font");
-    const xlsxColumnWidthPoints = excelColumnWidthPoints(normalFont?.text, normalFont ? Number(normalFont.attributes.Unit ?? 11) : undefined);
+    const xlsxColumnWidthPoints = columnWidthPoints(normalFont?.text || "Sans", Number(normalFont?.attributes.Unit ?? 10));
     const styles = createXlsxStyles(xml, edition, namespace, charge, differentialNode?.children, normalStyle);
     const zip = createZipCodec(); const bounds = { ...zipLimits(context), maxArchiveBytes: context.limits.outputBytes,
       maxEntryBytes: context.limits.outputBytes, maxTotalBytes: context.limits.outputBytes, maxTextBytes: context.limits.outputBytes };

@@ -38,3 +38,14 @@ export function excelColumnWidthPoints(name = "Calibri", points = 11): number {
   for (const character of name) key += character >= "A" && character <= "Z" ? character.toLowerCase() : character;
   return Math.max(1, Math.round((widths.get(key) ?? 7) * points / 10)) * 72 / 96;
 }
+
+/** XLSX physical geometry uses the Normal font's digit advance in twips,
+ * before the screen-pixel rounding used by BIFF/Gnumeric. */
+export function xlsxColumnWidthPoints(name = "Sans", points = 10): number {
+  let key = "";
+  for (const character of name) key += character >= "A" && character <= "Z" ? character.toLowerCase() : character;
+  // Calibri/Carlito's tabular digits have an advance of 1038 / 2048 em.
+  const advance = key === "calibri" || key === "carlito" ? 1038 / 2048
+    : (widths.get(key) ?? 7) * 72 / 96 / 10;
+  return Math.max(1, Math.trunc(advance * points * 20)) / 20;
+}

@@ -1016,7 +1016,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             for (const block of extracted.blocks) {
                 if (++cooperativeWork % 64 === 0)
                     yield;
-                for (const line of block.lines) for (const run of htmlTextRuns(line, annots)) {
+                for (const line of block.lines) for (const run of htmlTextRuns(line, annots, true)) {
                     if (++cooperativeWork % 64 === 0)
                         yield;
                     const [x0, y0, x1, y1] = run.bbox;
@@ -1136,7 +1136,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                     yield;
                 for (const line of block.lines) {
                     let flowingText = "", previousSpace = false;
-                    for (const run of htmlTextRuns(line, annots)) {
+                    for (const run of htmlTextRuns(line, annots, parsed.singleDocument)) {
                         if (++cooperativeWork % 64 === 0)
                             yield;
                         const [x0, y1] = run.htmlAnchor ?? [run.bbox[0], run.bbox[3]];

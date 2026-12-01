@@ -1,9 +1,10 @@
 import { htmlTextAnchor, htmlTextBBox } from "@poe-code/pdf-ast";
-import type { PdfTextLine, PdfRect, PdfRgbColor, PdfLinkAnnotation } from "@poe-code/pdf-ast";
+import type { PdfTextLine, PdfRect, PdfRgbColor, PdfLinkAnnotation, PdfPlacedGlyph } from "@poe-code/pdf-ast";
 
 /** Keep the extractor's word spacing while splitting even within a word. */
-export function* htmlTextRuns(line: PdfTextLine, annotations: readonly PdfLinkAnnotation[]) {
+export function* htmlTextRuns(line: PdfTextLine, annotations: readonly PdfLinkAnnotation[], positioned: boolean) {
   let run: { htmlAnchor: readonly [number, number] | undefined; text: string; bbox: PdfRect; fontName: string; fontSize: number; color: PdfRgbColor; spaceBefore: boolean; uri: string | undefined } | undefined;
+  let previous: PdfPlacedGlyph | undefined;
   let firstWord = true;
   for (const word of line.words) {
     let spaceBefore = !firstWord; firstWord = false;
@@ -12,7 +13,10 @@ export function* htmlTextRuns(line: PdfTextLine, annotations: readonly PdfLinkAn
       const uri = annotations.find(({ rect, uri }) => uri
         && x >= Math.min(rect[0], rect[2]) && x < Math.max(rect[0], rect[2])
         && y >= Math.min(rect[1], rect[3]) && y < Math.max(rect[1], rect[3]))?.uri;
-      if (run && (run.uri !== uri || run.fontName !== glyph.fontName || run.fontSize !== (glyph.type3FontSize ?? glyph.fontSize)
+      // Match retained HTML: preserve column-sized gaps in positioned output.
+      const columnGap = positioned && previous && glyph.bbox[0] - previous.bbox[2]
+        > Math.max(previous.type3FontSize ?? previous.fontSize, glyph.type3FontSize ?? glyph.fontSize) * 0.7;
+      if (run && (columnGap || run.uri !== uri || run.fontName !== glyph.fontName || run.fontSize !== (glyph.type3FontSize ?? glyph.fontSize)
         || run.color.r !== glyph.color.r || run.color.g !== glyph.color.g || run.color.b !== glyph.color.b)) {
         yield run; run = undefined;
       }
@@ -22,6 +26,7 @@ export function* htmlTextRuns(line: PdfTextLine, annotations: readonly PdfLinkAn
         run.text += (spaceBefore ? " " : "") + glyph.unicode;
         run.bbox = [Math.min(run.bbox[0], bbox[0]), Math.min(run.bbox[1], bbox[1]), Math.max(run.bbox[2], bbox[2]), Math.max(run.bbox[3], bbox[3])];
       }
+      previous = glyph;
       spaceBefore = false;
     }
   }

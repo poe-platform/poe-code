@@ -797,6 +797,7 @@ where
     }
 
     fn atom_expression(&mut self, depth: usize) -> Option<Expr> {
+        let atom_start = self.source.len();
         let node = if let Some(local) = self.local_reference() {
             local
         } else if self.source.starts_with('[')
@@ -1050,6 +1051,18 @@ where
                 self.reference_or_name(None, &name)
             }
         };
+        if let Expr::Name(index) = &node
+            && let Some(state) = &mut self.flatten_edits
+            && state.independent_names.get(*index) == Some(&true)
+            && state.callable_names.get(*index) == Some(&true)
+            && let Some(context) = &state.context
+        {
+            // Include the entire scoped token. The factory refers to the single
+            // editable definition, preserving its original argument list.
+            self.nodes = self.nodes.checked_sub(2).or_else(|| { self.limited = true; None })?;
+            state.changes.push((atom_start, 0, format!("_xlfn.LAMBDA(_xlpm.{context},").into()));
+            state.changes.push((self.source.len(), 0, ")".into()));
+        }
         Some(node)
     }
 

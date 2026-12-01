@@ -2,13 +2,14 @@ use super::{Expr, Parser, Workbook};
 use std::borrow::Cow;
 
 // Share declaration analysis across all formula-bearing parts of an export.
-// Names that can return a callable or inherit ARRAYFORMULA still require a
-// workbook-wide calling convention. Plain values, references and their aliases
-// keep their authored tokens and scopes, including relative references.
+// Caller-dependent and higher-order names still require a workbook-wide calling
+// convention. Known value-returning lambdas can retain their public arity and
+// definition; only references to them need the local callable factory adapter.
 pub(in crate::commands::spreadsheet) struct Names<'a> {
     book: &'a Workbook,
     sheets: &'a [String],
     independent: Vec<bool>,
+    callable: Vec<bool>,
 }
 
 impl<'a> Names<'a> {
@@ -19,21 +20,42 @@ impl<'a> Names<'a> {
     ) -> Option<Self> {
         *work = work.checked_sub(book.names.len().checked_mul(64)?)?;
         let mut dependencies = Vec::with_capacity(book.names.len());
+        let mut callable = Vec::with_capacity(book.names.len());
+        let mut aliases = Vec::with_capacity(book.names.len());
         for (index, name) in book.names.iter().enumerate() {
             let source = name.compiled.as_ref().map(|c| c.expression.as_str())
                 .or(name.openformula.as_deref()).unwrap_or(&name.expression);
             *work = work.checked_sub(source.len().checked_mul(book.names.len().checked_add(2)?)?)?;
             let expression = super::parse(source, sheets, book, name.position, name.sheet,
                 false, Some(index), *work, true).ok()?;
-            let mut pending: Vec<_> = expression.as_ref().into_iter().collect();
+            let mut root = expression.as_ref();
+            while let Some(Expr::Group(child)) = root { root = Some(child); }
+            let alias = if let Some(Expr::Name(index)) = root { Some(*index) } else { None };
+            aliases.push(alias);
+            let body = if let Some(Expr::Lambda(_, body)) = root { Some(body.as_ref()) } else { root };
+            let function = matches!(root, Some(Expr::Lambda(..)));
+            callable.push(function);
+            let mut pending: Vec<_> = body.into_iter().map(|expr| (expr, false, true)).collect();
             let mut names = expression.as_ref().map(|_| Vec::new());
-            while let Some(expr) = pending.pop() {
+            while let Some((expr, array, result)) = pending.pop() {
                 *work = work.checked_sub(std::mem::size_of::<Expr>() + 32)?;
                 match expr {
                     Expr::Value(_) | Expr::Ref(_) | Expr::Range(..) | Expr::External(..) => {}
                     Expr::Name(index) => names.as_mut()?.push(*index),
-                    Expr::Group(child) | Expr::Unary(_, child) => pending.push(child),
-                    Expr::Binary(_, a, b) => pending.extend([a.as_ref(), b.as_ref()]),
+                    // An unconstrained parameter can itself be a callable.
+                    Expr::Local(_) if function && !result => {}
+                    Expr::Group(child) => pending.push((child, array, result)),
+                    Expr::Unary(op, child) => pending.push((child, array, result && !matches!(op, b'-' | b'%'))),
+                    Expr::Binary(_, a, b) => pending.extend([(a.as_ref(), array, false), (b.as_ref(), array, false)]),
+                    Expr::Call(name, args) if name == "ARRAYFORMULA" && args.len() == 1 =>
+                        pending.push((&args[0], true, result)),
+                    Expr::Call(name, args) if array && match name.as_str() {
+                        "UMINUS" | "UPLUS" | "UNARY_PERCENT" => args.len() == 1,
+                        "ADD" | "MINUS" | "DIVIDE" | "MULTIPLY" | "POW"
+                        | "EQ" | "NE" | "GT" | "GTE" | "LT" | "LTE" => args.len() == 2,
+                        "ISBETWEEN" => (3..=5).contains(&args.len()),
+                        _ => false,
+                    } => pending.extend(args.iter().map(|arg| (arg, array, result && name == "UPLUS"))),
                     _ => { names = None; break; }
                 }
             }
@@ -45,15 +67,17 @@ impl<'a> Names<'a> {
             for (index, dependencies) in dependencies.iter().enumerate() {
                 *work = work.checked_sub(1 + dependencies.as_ref().map_or(0, Vec::len))?;
                 if !independent[index] && dependencies.as_ref().is_some_and(|names|
-                    names.iter().all(|&i| independent.get(i) == Some(&true)))
+                    names.iter().all(|&i| independent.get(i) == Some(&true)
+                        && (aliases[index].is_some() || !callable[i])))
                 {
                     independent[index] = true;
+                    if let Some(alias) = aliases[index] { callable[index] = callable[alias]; }
                     changed = true;
                 }
             }
             if !changed { break; }
         }
-        Some(Self { book, sheets, independent })
+        Some(Self { book, sheets, independent, callable })
     }
 }
 
@@ -121,6 +145,7 @@ pub(super) fn sheets_arrays<'a>(
             flatten_edits: Some(Edits {
                 named_expression,
                 independent_names: names.map_or(&[], |(n, _)| &n.independent),
+                callable_names: names.map_or(&[], |(n, _)| &n.callable),
                 context: context.clone(),
                 ..Edits::default()
             }),
@@ -303,6 +328,7 @@ pub(super) const GROUPBY_CALLBACKS: &str = concat!(
 #[derive(Default)]
 pub(super) struct Edits<'a> {
     pub(super) independent_names: &'a [bool],
+    pub(super) callable_names: &'a [bool],
     pub(super) changes: Vec<(usize, usize, Cow<'static, str>)>,
     pub(super) array: bool,
     pub(super) preserve: bool,

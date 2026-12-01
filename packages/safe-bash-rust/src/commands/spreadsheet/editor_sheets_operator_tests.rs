@@ -934,6 +934,10 @@ fn sheets_export_preserves_callable_and_cyclic_name_dependencies() {
         ("Shift", "=LAMBDA(x,ADD(x,1))"),
         ("Alias", "=Shift"),
         ("One", "=Two"), ("Two", "=One"),
+        ("Identity", "=LAMBDA(x,x)"),
+        ("Positive", "=LAMBDA(x,+x)"),
+        ("ArrayPositive", "=LAMBDA(x,ARRAYFORMULA(UPLUS(x)))"),
+        ("Returned", "=LAMBDA(x,LAMBDA(y,ADD(x,y)))"),
     ] {
         book.options.names.push(super::NamedExpression {
             name: name.into(), expression: expression.into(), sheet: None,
@@ -943,10 +947,16 @@ fn sheets_export_preserves_callable_and_cyclic_name_dependencies() {
     let sheets = vec!["Sheet1".to_owned()];
     let mut work = LIMIT;
     let names = super::formulas::XlsxNames::new(&book.options, &sheets, &mut work).unwrap();
-    for source in ["ARRAYFORMULA(Alias({1;2}))", "ARRAYFORMULA(ADD(One,1))"] {
+    for source in [
+        "ARRAYFORMULA(Alias({1;2}))", "ARRAYFORMULA(ADD(One,1))",
+        "ARRAYFORMULA(Identity(LAMBDA(x,ADD(x,1)))({1;2}))",
+        "ARRAYFORMULA(Positive(LAMBDA(x,ADD(x,1)))({1;2}))",
+        "ARRAYFORMULA(ArrayPositive(LAMBDA(x,ADD(x,1)))({1;2}))",
+        "ARRAYFORMULA(Returned(1)({1;2}))",
+    ] {
         let exported = super::formulas::xlsx_variables(false, source,
             Some((&names, Some(0))), &mut work).unwrap();
-        assert_eq!(exported, source);
+        assert_eq!(exported.replace("_xlpm.", ""), source);
     }
     assert!(super::formulas::XlsxNames::new(&book.options, &sheets, &mut 1).is_none());
 }
@@ -973,4 +983,87 @@ fn sheets_named_expression_analysis_does_not_capture_worksheet_callables() {
     let unknown = "LET(fn,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(BYROW({1,2},SUM)))";
     let exported = super::formulas::xlsx_variables(false, unknown, None, &mut work).unwrap();
     assert!(exported.contains("ARRAYFORMULA("), "{exported}");
+}
+
+#[test]
+fn sheets_export_calls_explicit_array_named_functions_and_aliases() {
+    let mut book = Spreadsheet::new();
+    book.add_sheet("Other sheet").unwrap();
+    for (name, expression, sheet) in [
+        ("Adjustment", "=10", None),
+        ("Shift", "=LAMBDA(x,ARRAYFORMULA(ADD(x,Adjustment)))", None),
+        ("Alias", "=(NextAlias)", None),
+        ("NextAlias", "=(Shift)", None),
+        ("Shift", "=LAMBDA(x,ARRAYFORMULA(ADD(x,20)))", Some(0)),
+        ("Shift", "=LAMBDA(x,ARRAYFORMULA(ADD(x,30)))", Some(1)),
+    ] {
+        book.options.names.push(super::NamedExpression {
+            name: name.into(), expression: expression.into(), sheet,
+            openformula: None, position: (sheet.unwrap_or(0), 0, 0), compiled: None,
+        });
+    }
+    for (column, formula) in [
+        (2,"=ARRAYFORMULA(Shift(A1:A2))"),
+        (4,"=ARRAYFORMULA(Alias(A1:A2))"),
+        (6,"=LET(fn,Alias,ARRAYFORMULA(fn(A1:A2)))"),
+        (8,"=LET(fn,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(fn(Alias(A1:A2))))"),
+        (10,"=ARRAYFORMULA('Other sheet'!Shift(A1:A2))"),
+        (12,"=ARRAYFORMULA([0]!Shift(A1:A2))"),
+        (14,"=LET(fn,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(BYROW(A1:A2,Alias))+fn(2))"),
+    ] {
+        book.edit(&[(0,0,column,formula)], LIMIT).unwrap();
+    }
+    for cycle in 0..3 {
+        for input in ["1", "5", "#N/A"] {
+            book.edit(&[(0,0,0,input),(0,1,0,"2")], LIMIT).unwrap();
+            let reopened = standard_excel(&book);
+            for (column, offset) in [(2,20),(4,10),(6,10),(8,11),(10,30),(12,10),(14,13)] {
+                for row in 0..3 {
+                    let expected = if row == 2 { String::new() }
+                        else if row == 0 && input == "#N/A" { "#N/A".into() }
+                        else { (if row == 1 { 2 } else { input.parse::<i32>().unwrap() } + offset).to_string() };
+                    assert_eq!(book.display(0,row,column,LIMIT).unwrap(), expected, "source {row},{column}");
+                    assert_eq!(reopened.display(0,row,column,LIMIT).unwrap(), expected,
+                        "cycle {cycle}, input {input}, {row},{column}");
+                }
+            }
+        }
+        book = standard_excel(&book);
+    }
+}
+
+#[test]
+fn sheets_named_function_exports_keep_one_editable_definition() {
+    let mut book = Spreadsheet::new();
+    book.set_named_expression(None, super::NamedExpression {
+        name: "Shift".into(), expression: "=LAMBDA(x,ARRAYFORMULA(ADD(x,10)))".into(),
+        sheet: None, openformula: None, position: (0, 0, 0), compiled: None,
+    }, LIMIT).unwrap();
+    book.edit(&[
+        (0,0,0,"2"), (0,1,0,"3"),
+        (0,0,2,"=ARRAYFORMULA(Shift(A1:A2))"),
+        (0,0,4,"=Shift(A1:A2)"),
+        (0,0,6,"=LET(fn,Shift,ARRAYFORMULA(fn(A1:A2)))"),
+        (0,0,8,"=ARRAYFORMULA(Shift())"),
+        (0,0,10,"=ARRAYFORMULA(Shift(1,2))"),
+    ], LIMIT).unwrap();
+    let mut reopened = standard_excel(&book);
+    assert_eq!(reopened.options.names.len(), 1);
+    for (index, expression) in ["=LAMBDA(x,x+20)", "=LAMBDA(x,ARRAYFORMULA(ADD(x,30)))"].into_iter().enumerate() {
+        let mut definition = reopened.options.names[0].clone();
+        definition.expression = expression.into();
+        definition.openformula = None;
+        definition.name = "RenamedShift".into();
+        reopened.set_named_expression(Some(0), definition, LIMIT).unwrap();
+        for column in [2,4,6] {
+            for row in 0..2 {
+                assert_eq!(reopened.display(0,row,column,LIMIT).unwrap(),
+                    (22 + row + index * 10).to_string(), "{row},{column}");
+            }
+        }
+        for column in [8,10] {
+            assert_eq!(reopened.display(0,0,column,LIMIT).unwrap(), "#VALUE!");
+        }
+        reopened = standard_excel(&reopened);
+    }
 }

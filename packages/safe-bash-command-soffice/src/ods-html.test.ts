@@ -92,3 +92,65 @@ it("keeps the trading workbook's headings and U2 value in their original columns
   assert.equal(grid[1]![20], "$50,000");
   assert.ok(rows.length < 1000);
 });
+
+// LibreOffice/core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573,
+// sc/qa/unit/data/ods/tdf162262_summarybelow.ods (MPL-2.0).
+// SHA256: c8479d4660b402a82971f27d54ac3ae3777ea9a91f4281f9a6e0ca432dae2897.
+// The plain control removes only Result's text-properties from styles.xml.
+for (const route of ["sdk", "command"]) for (const variant of ["emphasis", "plain"]) {
+  it(`preserves subtotal emphasis and ordinary detail cells (${route}, ${variant})`, async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL(`./fixtures/subtotal-${variant}.ods`, import.meta.url));
+    const args = ["--headless", "--convert-to", "html", "/input.ods"];
+    let output: Uint8Array;
+    if (route === "sdk") {
+      const files = new Map<string, Uint8Array>([["/input.ods", source]]);
+      const result = await runSofficeCli(args, files);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(files.get("/input.ods"), source);
+      output = files.get("/input.html")!;
+    } else {
+      const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
+      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+        ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+        stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+      assert.equal(result.exitCode, 0);
+      assert.deepEqual(await fs.readFile("/input.ods"), new Uint8Array(source));
+      output = await fs.readFile("/input.html");
+    }
+    const rows = elements(parse(new TextDecoder().decode(output)), "tr");
+    assert.deepEqual(rows.map(row => elements(row, "td").map(text)), [
+      ["Name", "Number"], ["Grand Sum", "30"], ["a Sum", "3"], ["a", "3"],
+      ["b Sum", "2"], ["b", "2"], ["a Sum", "6"], ["a", "6"], ["c Sum", "15"],
+      ["c", "3"], ["c", "8"], ["c", "4"], ["b Sum", "4"], ["b", "4"]
+    ]);
+    for (const [row, node] of rows.entries()) for (const cell of elements(node, "td")) {
+      const styled = variant === "emphasis" && [1, 2, 4, 6, 8, 12].includes(row);
+      assert.equal(elements(cell, "b").length, styled ? 1 : 0, `row ${row} bold`);
+      assert.equal(elements(cell, "i").length, styled ? 1 : 0, `row ${row} italic`);
+      assert.equal(elements(cell, "u").length, styled ? 1 : 0, `row ${row} underline`);
+    }
+  });
+}
+
+it("renders inherited font emphasis and explicit resets without exposing cell markup", async () => {
+  const source = createStoredZipArchive({ "content.xml": encode(`<office:document-content
+    xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+    xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0">
+    <office:automatic-styles>
+      <style:style style:name="parent" style:family="table-cell"><style:text-properties fo:font-weight="bold" fo:font-style="italic" style:text-underline-style="solid"/></style:style>
+      <style:style style:name="child" style:family="table-cell" style:parent-style-name="parent"/>
+      <style:style style:name="reset" style:family="table-cell" style:parent-style-name="child"><style:text-properties fo:font-weight="normal" fo:font-style="normal" style:text-underline-style="none"/></style:style>
+    </office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Inherited">
+    <table:table-row>${["child", "reset"].map(style => `<table:table-cell table:style-name="${style}" office:value-type="string"><text:p>&lt;script&gt;&amp;</text:p></table:table-cell>`).join("")}</table:table-row>
+    </table:table></office:spreadsheet></office:body></office:document-content>`) });
+  const files = new Map([["/input.ods", source]]);
+  const result = await runSofficeCli(["--convert-to", "html", "/input.ods"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const document = parse(new TextDecoder().decode(files.get("/input.html")));
+  const cells = elements(document, "td");
+  assert.deepEqual(cells.map(text), ["<script>&", "<script>&"]);
+  assert.equal(elements(document, "script").length, 0);
+  for (const tag of ["b", "i", "u"]) assert.deepEqual(cells.map(cell => elements(cell, tag).length), [1, 0]);
+});

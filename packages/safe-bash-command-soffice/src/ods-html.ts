@@ -1,6 +1,7 @@
 import { SsconvertError, type Cell } from "@poe-code/spreadsheet-engine";
 import { renderCellText } from "@poe-code/spreadsheet-engine/formatting";
 import type { Codec } from "@poe-code/spreadsheet-engine/codecs/types";
+import { odfAttributes, odfChildren, odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { escapeHtmlText } from "./html.js";
 
 /** Render the used grid from A1; the ODS reader keeps repeated trailing blanks sparse. */
@@ -50,7 +51,15 @@ export const odsHtml: Codec = {
           if (merge && (row !== merge.startRow || column !== merge.startColumn)) continue;
           const cell = cells.get(`${row}:${column}`);
           const text = cell ? await renderCellText(cell, book, context, "preserve") : "";
-          put(`<td${merge ? ` rowspan="${merge.endRow - row + 1}" colspan="${merge.endColumn - column + 1}"` : ""}>${escapeHtmlText(text)}</td>`);
+          // The reader has already resolved named, parent and default cell styles.
+          const font = odfAttributes(odfChildren(cell?.style?.gnumeric).find(child => {
+            tick(); return odfObject(child)?.name === "Font";
+          }));
+          let content = escapeHtmlText(text);
+          if (["1", "2", "3", "4"].includes(font.Underline ?? "")) content = `<u>${content}</u>`;
+          if (font.Italic === "1") content = `<i>${content}</i>`;
+          if (font.Bold === "1") content = `<b>${content}</b>`;
+          put(`<td${merge ? ` rowspan="${merge.endRow - row + 1}" colspan="${merge.endColumn - column + 1}"` : ""}>${content}</td>`);
           if (merge) column = merge.endColumn;
         }
         put("</tr>\n");

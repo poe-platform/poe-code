@@ -223,16 +223,19 @@ function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats
     }
   }
 
-  const sheetBytes = sheetPath ? entries.get(sheetPath) :
-    entries.get("xl/worksheets/sheet1.xml") ??
-    [...entries.entries()].find(([k]) => k.startsWith("xl/worksheets/sheet"))?.[1];
-  if (sheetPath && !sheetBytes) throw new Error(`Missing worksheet: ${sheetPath}`);
-  if (!sheetBytes) return [];
-  const sheetXml = new TextDecoder().decode(sheetBytes);
-  const selected = sheetPath ?? (entries.has("xl/worksheets/sheet1.xml") ? "xl/worksheets/sheet1.xml" : [...entries.keys()].find(path => path.startsWith("xl/worksheets/sheet"))!);
+  const decoder = new TextDecoder();
+  const selected = sheetPath ?? xlsxSheets(
+    entries.has("xl/workbook.xml") ? decoder.decode(entries.get("xl/workbook.xml")) : undefined,
+    entries.has("xl/_rels/workbook.xml.rels") ? decoder.decode(entries.get("xl/_rels/workbook.xml.rels")) : undefined,
+    entries.keys()
+  )[0]?.path;
+  if (!selected) return [];
+  const sheetBytes = entries.get(selected);
+  if (!sheetBytes) throw new Error(`Missing worksheet: ${selected}`);
+  const sheetXml = decoder.decode(sheetBytes);
   let calculated = new Map<string, CellValue>();
   if (!exportFormulas) {
-    const calculation = calculateMissingXlsxFormulas(new Map([...entries].filter(([path]) => path.startsWith("xl/") && path.endsWith(".xml") || path === "xl/_rels/workbook.xml.rels")
+    const calculation = calculateMissingXlsxFormulas(new Map([...entries].filter(([path]) => path.endsWith(".xml") || path === "xl/_rels/workbook.xml.rels")
       .map(([path, bytes]) => [path, new TextDecoder().decode(bytes)])), selected, signal);
     let step = calculation.next();
     while (!step.done) step = calculation.next();

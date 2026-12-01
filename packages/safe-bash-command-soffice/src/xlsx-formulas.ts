@@ -1,3 +1,4 @@
+import { resolvePath } from "@poe-code/safe-fs/core";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import { defaultSsconvertLimits, parseA1, type Cell, type CellValue, type Sheet } from "@poe-code/spreadsheet-engine";
 import { recalculateWorkbookSteps } from "@poe-code/spreadsheet-engine/formulas/evaluator";
@@ -32,11 +33,11 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
   for (const metadata of sheetNames) {
     const relation = relationships.find(node => attribute(node, "Id") === attribute(metadata, "id"));
     const target = relation && attribute(relation, "Target");
-    if (target) metadataByPath.set(target.startsWith("/") ? target.slice(1) : "xl/" + target, metadata);
+    if (target) metadataByPath.set(resolvePath("/xl", target).slice(1), metadata);
   }
   // Workbook relationships define sheet order; ZIP member order has no spreadsheet meaning.
   for (const path of new Set([...metadataByPath.keys(), ...entries.keys()])) {
-    if (!path.startsWith("xl/worksheets/") || !path.endsWith(".xml")) continue;
+    if (!metadataByPath.has(path) && (!path.startsWith("xl/worksheets/") || !path.endsWith(".xml"))) continue;
     const xml = entries.get(path);
     if (xml === undefined) continue;
     signal.throwIfAborted();

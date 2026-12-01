@@ -38,15 +38,14 @@ async function elementName(xml: RetainedXmlDocument, node: RetainedXmlNode, rela
 /** XLSX cat keeps shared strings, cells and output spans in caller-owned storage. */
 export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[]): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
-  let shared: SofficeSnapshot | undefined, sheet: SofficeSnapshot | undefined, fallback: SofficeSnapshot | undefined, fallbackName: string | undefined;
+  let shared: SofficeSnapshot | undefined;
   let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined, relationshipsXml: SofficeSnapshot | undefined;
   const worksheets = new Map<string, SofficeSnapshot>();
   const sheetRelationships = new Map<string, SofficeSnapshot>();
   const formulaEntries = new Map<string, SofficeSnapshot>();
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
-      if (fallbackName === undefined && entry.name.startsWith("xl/worksheets/sheet")) fallbackName = entry.name;
-      const formulaEntry = ["xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/sharedStrings.xml"].includes(entry.name) || entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".xml");
+      const formulaEntry = entry.name.endsWith(".xml") || entry.name === "xl/_rels/workbook.xml.rels";
       const linkEntry = htmlLinks && entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".rels");
       const selected = linkEntry || formulaEntry || displayFormats && entry.name === "xl/styles.xml";
       const position = storage.allocate(0); let size = 0;
@@ -55,13 +54,11 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
       }
       if (linkEntry) sheetRelationships.set(entry.name, { position, size });
       if (formulaEntry) formulaEntries.set(entry.name, { position, size });
-      if (sheetNames && entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".xml")) worksheets.set(entry.name, { position, size });
+      if (entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".xml")) worksheets.set(entry.name, { position, size });
       if (entry.name === "xl/_rels/workbook.xml.rels") relationshipsXml = { position, size };
       if (entry.name === "xl/styles.xml") stylesXml = { position, size };
       if (entry.name === "xl/workbook.xml") workbookXml = { position, size };
       if (entry.name === "xl/sharedStrings.xml") shared = { position, size };
-      if (entry.name === "xl/worksheets/sheet1.xml") sheet = { position, size };
-      if (entry.name === fallbackName) fallback = { position, size };
     }
   });
   const strings = new IntegerTable(storage); let stringCount = 0;
@@ -134,7 +131,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
     return text + decoder.decode();
   };
   const selectedSheets: { name: string; source: SofficeSnapshot }[] = [];
-  if (sheetNames && workbookXml && relationshipsXml) {
+  if (workbookXml && relationshipsXml) {
     const targets = new Map<string, string>();
     await parse(relationshipsXml, async xml => {
       for await (const node of xml.elements(xml.root)) if (await elementName(xml, node, true) === "Relationship") {
@@ -155,14 +152,19 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           if (key === "name") name = await attributeText(xml, attribute);
           if (key === "id") id = await attributeText(xml, attribute);
         }
-        const source = worksheets.get(targets.get(id) ?? "");
+        const path = targets.get(id) ?? "";
+        const source = worksheets.get(path) ?? formulaEntries.get(path);
         if (!source) throw new Error(`Missing worksheet: ${name}`);
         selectedSheets.push({ name, source });
+        if (!sheetNames) break;
       }
     });
-  } else if (sheetNames) {
-    for (const [index, source] of Array.from(worksheets.values()).entries()) selectedSheets.push({ name: `Sheet${index + 1}`, source });
-  } else if (sheet ?? fallback) selectedSheets.push({ name: "Sheet1", source: (sheet ?? fallback)! });
+  } else {
+    for (const [index, source] of Array.from(worksheets.values()).entries()) {
+      selectedSheets.push({ name: `Sheet${index + 1}`, source });
+      if (!sheetNames) break;
+    }
+  }
   const empty = { position: 0, size: 0 };
   const output = new RetainedSpans(storage, signal, !document), tab = { position: await storage.append(Uint8Array.of(9)), size: 1 }, newline = { position: await storage.append(Uint8Array.of(10)), size: 1 };
   let formulaXml: Map<string, string> | undefined;

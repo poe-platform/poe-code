@@ -1,3 +1,4 @@
+import { resolveGlyphNameOptional } from "./standard14.js";
 import type { PdfPixelStorage } from "../ast.js";
 import { getGlyphsUnicode } from "../vendor/pdfjs-fonts.mjs";
 import { StoredNumberRangeTree } from "./stored-range-tree.js";
@@ -80,6 +81,5 @@ export async function type1NameUnicode(name: Type1Name): Promise<string | undefi
   if (typeof name !== "string")
     for (let i = 0; i < name.length; i++)
       text += String.fromCharCode((await name.source.byte(name.start + i))!);
-  const unicode = unicodeByName[text];
-  return unicode === undefined ? undefined : String.fromCodePoint(unicode);
+  return resolveGlyphNameOptional(text);
 }

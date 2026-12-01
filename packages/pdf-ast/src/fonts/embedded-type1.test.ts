@@ -93,131 +93,137 @@ function type1Program(accent = false, glyphName = "A") {
   };
 }
 
-it.each([
-  [false, false, false],
-  [true, false, false],
-  [false, true, false],
-  [true, true, false],
-  [true, false, true],
-  [true, true, true]
-])("Type1 Differences=%s ToUnicode=%s ligature=%s", async (remap, toUnicode, ligature) => {
-  const doc = PdfDocument.create();
-  const page = doc.addPage([100, 100]);
-  const { bytes, length1, length2 } = type1Program(false, ligature ? "fi" : "A");
-  const fontFile = doc.cos.allocateObject(
-    cosStream(bytes, {
-      dict: cosDict({
-        Length1: cosNumber(length1),
-        Length2: cosNumber(length2),
-        Length3: cosNumber(0)
+for (const [glyphName, unicode] of [
+  ["fi", "fi"], ["fl", "fl"], ["ff", "ff"], ["ffi", "ffi"], ["ffl", "ffl"],
+  ["f_f_i", "ffi"], ["uni00660069", "fi"], ["trademark", "™"]
+] as const) {
+  it.each([
+    [false, false, false],
+    [true, false, false],
+    [false, true, false],
+    [true, true, false],
+    [false, false, true],
+    [true, false, true],
+    [true, true, true]
+  ])(`Type1 ${glyphName} Differences=%s ToUnicode=%s ligature=%s`, async (remap, toUnicode, ligature) => {
+    const doc = PdfDocument.create();
+    const page = doc.addPage([100, 100]);
+    const { bytes, length1, length2 } = type1Program(false, ligature ? glyphName : "A");
+    const fontFile = doc.cos.allocateObject(
+      cosStream(bytes, {
+        dict: cosDict({
+          Length1: cosNumber(length1),
+          Length2: cosNumber(length2),
+          Length3: cosNumber(0)
+        })
       })
-    })
-  );
-  const font = doc.cos.allocateObject(
-    cosDict({
-      Type: cosName("Font"),
-      Subtype: cosName("Type1"),
-      BaseFont: cosName("TestTriangle"),
-      FirstChar: cosNumber(65),
-      LastChar: cosNumber(66),
-      Widths: cosArray([cosNumber(600), cosNumber(600)]),
-      ...(remap
-        ? {
-            Encoding: cosDict({
-              Differences: cosArray([cosNumber(66), cosName(ligature ? "fi" : "A")])
-            })
-          }
-        : {}),
-      ...(toUnicode
-        ? {
-            ToUnicode: doc.cos.allocateObject(
-              cosStream(
-                stringToBytes(
-                  `1 begincodespacerange <00> <ff> endcodespacerange 1 beginbfchar <${remap ? "42" : "41"}> <03a9> endbfchar`
+    );
+    const font = doc.cos.allocateObject(
+      cosDict({
+        Type: cosName("Font"),
+        Subtype: cosName("Type1"),
+        BaseFont: cosName("TestTriangle"),
+        FirstChar: cosNumber(65),
+        LastChar: cosNumber(66),
+        Widths: cosArray([cosNumber(600), cosNumber(600)]),
+        ...(remap
+          ? {
+              Encoding: cosDict({
+                Differences: cosArray([cosNumber(66), cosName(ligature ? glyphName : "A")])
+              })
+            }
+          : {}),
+        ...(toUnicode
+          ? {
+              ToUnicode: doc.cos.allocateObject(
+                cosStream(
+                  stringToBytes(
+                    `1 begincodespacerange <00> <ff> endcodespacerange 1 beginbfchar <${remap ? "42" : "41"}> <fb0100660069> endbfchar`
+                  )
                 )
               )
-            )
-          }
-        : {}),
-      FontDescriptor: cosDict({
-        Type: cosName("FontDescriptor"),
-        FontName: cosName("TestTriangle"),
-        Flags: cosNumber(32),
-        FontBBox: cosArray([0, 0, 600, 700].map((n) => cosNumber(n))),
-        ItalicAngle: cosNumber(0),
-        Ascent: cosNumber(700),
-        Descent: cosNumber(0),
-        CapHeight: cosNumber(700),
-        StemV: cosNumber(80),
-        FontFile: fontFile
+            }
+          : {}),
+        FontDescriptor: cosDict({
+          Type: cosName("FontDescriptor"),
+          FontName: cosName("TestTriangle"),
+          Flags: cosNumber(4),
+          FontBBox: cosArray([0, 0, 600, 700].map((n) => cosNumber(n))),
+          ItalicAngle: cosNumber(0),
+          Ascent: cosNumber(700),
+          Descent: cosNumber(0),
+          CapHeight: cosNumber(700),
+          StemV: cosNumber(80),
+          FontFile: fontFile
+        })
       })
-    })
-  );
-  dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F1: font }) }));
-  page.setRawContentStream(`BT /F1 100 Tf 10 10 Td (${remap ? "B" : "A"}) Tj ET`);
-  const glyph = PdfDocument.load(doc.save()).getPage(0).evaluateDisplayList().glyphs[0]!;
-  expect(glyph.unicode).toBe(toUnicode ? "Ω" : ligature ? "fi" : "A");
-  const segments = glyph.outline!.segments;
-  const vertices = new Set(
-    segments.flatMap((segment) =>
-      segment.kind === "line" ? [`${Math.round(segment.x)},${Math.round(segment.y)}`] : []
-    )
-  );
-  expect(vertices).toEqual(new Set(["10,10", "70,10", "40,80"]));
-  expect(segments.filter((segment) => segment.kind === "cubic")).toHaveLength(0);
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs"),
-    { PdfFileSource } = await import("../source.js"),
-    { PdfRetainedDocument } = await import("../retained-document.js"),
-    { readStoredPath } = await import("../content/stored-path.js");
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/input", doc.save());
-  const source = await PdfFileSource.open(fs, "/input"),
-    index = { fs, directory: "/scratch" },
-    retained = await PdfRetainedDocument.open(source, index);
-  const data = new Uint8Array(2 * 1024 * 1024);
-  let end = 0;
-  const storage = {
-    allocate(n: number) {
-      const at = end;
-      end += n;
-      return at;
-    },
-    async read(at: number, n: number) {
-      return data.slice(at, at + n);
-    },
-    async write(at: number, bytes: Uint8Array) {
-      data.set(bytes, at);
+    );
+    dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F1: font }) }));
+    page.setRawContentStream(`BT /F1 100 Tf 10 10 Td (${remap ? "B" : "A"}) Tj ET`);
+    const glyph = PdfDocument.load(doc.save()).getPage(0).evaluateDisplayList().glyphs[0]!;
+    expect(glyph.unicode).toBe(toUnicode ? "ﬁfi" : ligature ? unicode : "A");
+    const segments = glyph.outline!.segments;
+    const vertices = new Set(
+      segments.flatMap((segment) =>
+        segment.kind === "line" ? [`${Math.round(segment.x)},${Math.round(segment.y)}`] : []
+      )
+    );
+    expect(vertices).toEqual(new Set(["10,10", "70,10", "40,80"]));
+    expect(segments.filter((segment) => segment.kind === "cubic")).toHaveLength(0);
+    const { createMemoryFileSystem } = await import("@poe-code/safe-fs"),
+      { PdfFileSource } = await import("../source.js"),
+      { PdfRetainedDocument } = await import("../retained-document.js"),
+      { readStoredPath } = await import("../content/stored-path.js");
+    const fs = createMemoryFileSystem();
+    await fs.mkdir("/scratch");
+    await fs.writeFile("/input", doc.save());
+    const source = await PdfFileSource.open(fs, "/input"),
+      index = { fs, directory: "/scratch" },
+      retained = await PdfRetainedDocument.open(source, index);
+    const data = new Uint8Array(2 * 1024 * 1024);
+    let end = 0;
+    const storage = {
+      allocate(n: number) {
+        const at = end;
+        end += n;
+        return at;
+      },
+      async read(at: number, n: number) {
+        return data.slice(at, at + n);
+      },
+      async write(at: number, bytes: Uint8Array) {
+        data.set(bytes, at);
+      }
+    };
+    const whole = vi.spyOn(Type1Parser.prototype, "extractFontProgram").mockImplementation(() => {
+      throw Error("whole Type1 parser");
+    });
+    try {
+      const page = (await retained.pages().next()).value!;
+      let count = 0;
+      for await (const event of page.evaluateSteps(index, {
+        imageStorage: storage,
+        chunkBytes: 4096
+      })) {
+        if (event.operation.kind !== "glyph") continue;
+        count++;
+        const actual = event.operation.value;
+        expect(actual.unicode).toBe(glyph.unicode);
+        const path = [];
+        for await (const segment of readStoredPath(actual.outline!.storedSegments!))
+          path.push(segment);
+        expect(path).toEqual(segments);
+      }
+      expect(count).toBe(1);
+      expect(whole).not.toHaveBeenCalled();
+    } finally {
+      whole.mockRestore();
+      await retained.close();
+      await source.close();
     }
-  };
-  const whole = vi.spyOn(Type1Parser.prototype, "extractFontProgram").mockImplementation(() => {
-    throw Error("whole Type1 parser");
+    expect(await fs.readdir("/scratch")).toEqual([]);
   });
-  try {
-    const page = (await retained.pages().next()).value!;
-    let count = 0;
-    for await (const event of page.evaluateSteps(index, {
-      imageStorage: storage,
-      chunkBytes: 4096
-    })) {
-      if (event.operation.kind !== "glyph") continue;
-      count++;
-      const actual = event.operation.value;
-      expect(actual.unicode).toBe(glyph.unicode);
-      const path = [];
-      for await (const segment of readStoredPath(actual.outline!.storedSegments!))
-        path.push(segment);
-      expect(path).toEqual(segments);
-    }
-    expect(count).toBe(1);
-    expect(whole).not.toHaveBeenCalled();
-  } finally {
-    whole.mockRestore();
-    await retained.close();
-    await source.close();
-  }
-  expect(await fs.readdir("/scratch")).toEqual([]);
-});
+}
 
 it.each(["binary", "hex", "pfb", "wrong-length"])(
   "accepts the PDF.js-supported Type 1 %s container",

@@ -1,3 +1,4 @@
+import { resolveGlyphNameOptional } from "./standard14.js";
 import { PdfFontAllocation, type PdfFontAllocationOptions } from "./memory.js";
 import type { PdfPathSegment, PdfPixelStorage } from "../ast.js";
 import { createCffGlyphRenderer, type EmbeddedCffFont } from "./cff.js";
@@ -5,7 +6,6 @@ import {
   Stream,
   Type1Font,
   getEncoding,
-  getGlyphsUnicode,
   type Type1Properties
 } from "../vendor/pdfjs-fonts.mjs";
 
@@ -25,12 +25,11 @@ export function parseEmbeddedType1Font(
   const seacs = font.seacs;
   const mapping = font.getGlyphMapping(properties);
   const notdef = Math.max(0, charset.indexOf(".notdef", 1));
-  const unicodeByName = getGlyphsUnicode();
   const unicodeByCode = new Map<number, string>();
   for (const [code, gid] of mapping) {
     if (charset[gid] === ".notdef") continue;
-    const unicode = unicodeByName[charset[gid]!];
-    if (unicode !== undefined) unicodeByCode.set(code, String.fromCodePoint(unicode));
+    const unicode = resolveGlyphNameOptional(charset[gid]!);
+    if (unicode !== undefined) unicodeByCode.set(code, unicode);
   }
   const render = createCffGlyphRenderer(cff, options);
   const standardEncoding = getEncoding("StandardEncoding")!;

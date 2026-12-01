@@ -33,6 +33,10 @@ it.each([false,true])("matches native encoded glyph outlines with asynchronous r
       {async get(code){return differences.get(code);}}
     );
     expect(backed.unicodeByCode, name).toEqual(native.unicodeByCode);
+    if (remap && name === "Times-Roman") {
+      expect(native.unicodeByCode.get(66)).toBe("fi");
+      expect(backed.unicodeByCode.get(66)).toBe("fi");
+    }
     for (const code of [0, 32, 65, 66, 97, 198, 233]) {
       const actual = [];
       for await (const segment of backed.glyphSegments(code)) actual.push(segment);

@@ -1,3 +1,4 @@
+import { resolveGlyphNameOptional } from "./standard14.js";
 import type { PdfPathSegment } from "../ast.js";
 import {
   CFFParser,
@@ -172,8 +173,8 @@ export async function parseStoredCffFont(
       if (glyph === undefined) continue;
       glyphIds.set(code, glyph);
       const glyphLabel = await glyphName(glyph),
-        unicode = glyphLabel === undefined ? undefined : nativeUnicode[glyphLabel];
-      if (unicode !== undefined) unicodeByCode.set(code, String.fromCodePoint(unicode));
+        unicode = glyphLabel === undefined ? undefined : resolveGlyphNameOptional(glyphLabel);
+      if (unicode !== undefined) unicodeByCode.set(code, unicode);
     }
   const invalid = new StoredFontValues(storage, signal),
     stack = new StoredFontValues(storage, signal);

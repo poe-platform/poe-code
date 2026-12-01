@@ -1,3 +1,4 @@
+import { resolveGlyphNameOptional } from "./standard14.js";
 import { PdfFontAllocation, type PdfFontAllocationOptions } from "./memory.js";
 import { StoredFontOperands } from "./stored-operands.js";
 import type { PdfPathSegment, PdfPixelStorage } from "../ast.js";
@@ -217,15 +218,14 @@ export function parseEmbeddedCffFont(
   } else {
     const encoding = encodingName ? getEncoding(encodingName) : undefined;
     const glyphsByName = new Map(cff.charset.charset.map((name, gid) => [name, gid]));
-    const unicodeByName = getGlyphsUnicode();
     for (let code = 0; code < 256; code++) {
       const name = differences.get(code) ?? encoding?.[code];
       const gid = name === undefined ? cff.encoding?.encoding[code] : glyphsByName.get(name);
       if (gid === undefined) continue;
       glyphIds.set(code, gid);
       const glyphName = cff.charset.charset[gid];
-      const unicode = typeof glyphName === "string" ? unicodeByName[glyphName] : undefined;
-      if (unicode !== undefined) unicodeByCode.set(code, String.fromCodePoint(unicode));
+      const unicode = typeof glyphName === "string" ? resolveGlyphNameOptional(glyphName) : undefined;
+      if (unicode !== undefined) unicodeByCode.set(code, unicode);
     }
   }
   const renderGlyph = createCffGlyphRenderer(cff, options);

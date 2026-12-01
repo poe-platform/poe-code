@@ -31,3 +31,11 @@ The upward Courier form label exercises HTML anchors separately from selection b
 `BT /T1_0 24 Tf 72 700 Td <6e6f746902636174696f6e> Tj ET`, retaining its
 embedded fonts. Code 02 names the CFF `fi` glyph; extraction should produce
 `notification` while preserving the glyph's outline and advance.
+
+`meiryo-metrics.pdf` is Mozilla PDF.js's `issue8570.pdf` at revision
+9e2f31c8438ce32e38c4ef686c4698778315e708:
+https://github.com/mozilla/pdf.js/blob/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/issue8570.pdf
+
+SHA256: 86b6c3c00fa7c49164c5331680bf0e19be3728845256332ddb7fdd52d45895ab.
+See the PDF.js attribution in `packages/pdf-ast/THIRD_PARTY_NOTICES.md`.
+Its embedded font exceeds the HTML ascent/descent limits while its text selection bounds remain uncapped.

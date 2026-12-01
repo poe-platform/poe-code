@@ -558,3 +558,23 @@ for (const route of ["retained", "async", "sync"]) for (const firstPage of [1, 2
     }
   });
 }
+
+for (const noRoundCoord of [false, true]) test(`Meiryo HTML caps font metrics without changing text bounds (${noRoundCoord})`, async () => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/meiryo-metrics.pdf", import.meta.url)));
+  const args = ["-xml", "-stdout", "-i", ...(noRoundCoord ? ["-noroundcoord"] : []), "/input.pdf"];
+  const f = await fixture(input, args);
+  assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
+  const outputs = [new TextDecoder().decode(joined(f.stdout))];
+  for (const run of [runPdftohtmlCli, runPdftohtmlCliSync]) {
+    const result = await run(args, new Map([["/input.pdf", input]]));
+    assert.equal(result.exitCode, 0);
+    outputs.push(result.stdout);
+  }
+  for (const xml of outputs) {
+    for (const [top, width] of [[9.15, 255.603515], [54.15, 567], [99.15, 476.982422]] as const) assert.ok(xml.includes(`top="${noRoundCoord ? top.toFixed(6) : Math.round(top)}" left="${noRoundCoord ? "15.000000" : "15"}" width="${noRoundCoord ? width.toFixed(6) : Math.round(width)}" height="${noRoundCoord ? "39.150000" : "39"}"`), xml);
+  }
+  const word = PdfDocument.load(input).extractPage(0).blocks[0]!.lines[0]!.words[0]!;
+  assert.ok(Math.abs((word.bbox[3] - word.bbox[1]) * 1.5 - 40.5) < 0.000001);
+  assert.deepEqual(await f.fs.readFile("/input.pdf"), input);
+  await f.clean();
+});

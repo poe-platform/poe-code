@@ -127,4 +127,4 @@ export { serializeRetainedCosNodeChunks } from "./cos/retained-node-writer.js";
 
 export { retainedStampTransform } from "./edit/retained-stamps.js";
 
-export { htmlTextAnchor } from "./extract/text-glyphs.js";
+export { htmlTextAnchor, htmlTextBBox } from "./extract/text-glyphs.js";

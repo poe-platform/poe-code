@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { PdfDocument } from "../document.js";
 import { cosArray, cosDict, cosName, cosNumber } from "../ast.js";
+import { htmlTextBBox } from "./text-glyphs.js";
 import { resolvePageFonts } from "../fonts/resolve.js";
 
 for (const [size, bottom, top] of [[12, 117.516, 128.616], [20, 115.86, 134.36]] as const) {
@@ -29,6 +30,7 @@ for (const [name, matrix, bounds] of [
     expect(glyph.fontSize).toBe(12);
     expect(glyph.baselineY).toBe(120);
     bounds.forEach((value, index) => expect(glyph.bbox[index]).toBeCloseTo(value, 6));
+    expect(htmlTextBBox(glyph)).toEqual(glyph.bbox);
   });
 }
 
@@ -44,3 +46,15 @@ for (const cid of [false, true]) {
     expect(resolved.descent).toBe(-0.25);
   });
 }
+
+for (const [matrix, bbox, expected] of [
+  [[1, 0, 0, 1, 50, 50], [50, 41, 60, 72], [50, 42, 60, 71]],
+  [[0, 1, -1, 0, 50, 50], [28, 50, 59, 60], [29, 50, 58, 60]],
+  [[-1, 0, 0, -1, 50, 50], [40, 28, 50, 59], [40, 29, 50, 58]],
+  [[0, -1, 1, 0, 50, 50], [41, 40, 72, 50], [42, 40, 71, 50]],
+  [[1, 0, 0, 2, 50, 50], [50, 32, 60, 94], [50, 34, 60, 92]],
+] as const) it(`caps HTML metrics along the normal axis (${matrix})`, () => {
+  const glyph = { matrix, bbox, baselineY: 50, advanceWidth: 10, fontSize: 20 };
+  expect(htmlTextBBox(glyph)).toEqual(expected);
+  expect(glyph.bbox).toBe(bbox);
+});

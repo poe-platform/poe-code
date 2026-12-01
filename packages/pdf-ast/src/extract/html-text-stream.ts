@@ -165,8 +165,8 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
         if (group && (group.identity !== identity || group.word.fontSize !== word.fontSize || group.uri !== uri)) {
           yield { ...group, text }; group = undefined; count = 0;
         }
-        if (!group) group = { ...fragment, identity, uri };
-        else group = { ...group, word: { ...group.word, bbox: mergeBBox(group.word.bbox, word.bbox) } };
+        if (!group) group = { ...fragment, word: { ...word, bbox: word.htmlBBox ?? word.bbox }, identity, uri };
+        else group = { ...group, word: { ...group.word, bbox: mergeBBox(group.word.bbox, word.htmlBBox ?? word.bbox) } };
         count++;
       }
       if (group) yield { ...group, text };

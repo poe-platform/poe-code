@@ -95,8 +95,27 @@ export function* logicalTextOrder(count: number, colSpacing?: number, primaryLR 
       if (Math.abs(top.baseline - line.baseline) <= 4) { rowEnd = index + 1; rowEntries++; if (line.numeric) rowNumbers++; }
       else { nextRow = line; break; }
     }
+    // A heading can occupy several connected rows. End its block at a
+    // paragraph gap or a smaller font before considering the column gutter.
+    if (rowEntries === 1 && nextRow && gapRight > gapLeft) {
+      let previous = top, headingEnd = rowEnd;
+      for (let index = rowEnd; index < area.end; index++) {
+        const line = (yield { kind: 'line', index }) as LogicalLine;
+        if (line.bbox[0] < area.left || line.bbox[0] >= area.right) continue;
+        const distance = previous.baseline - line.baseline;
+        if (distance > previous.fontSize * 1.5 || (distance > 4 && previous.fontSize > line.fontSize * 1.5)) {
+          rowEnd = headingEnd;
+          nextRow = line;
+          break;
+        }
+        if (distance <= 4 || Math.abs(top.fontSize - line.fontSize) > 0.1
+          || Math.min(previous.bbox[2], line.bbox[2]) <= Math.max(previous.bbox[0], line.bbox[0])) break;
+        previous = line;
+        headingEnd = index + 1;
+      }
+    }
     // An isolated heading above columns is read before either column.
-    if (nextRow && ((rowEntries === 1 && top.baseline - nextRow.baseline > top.fontSize * 1.5) || (rowNumbers >= 2 && rowNumbers * 2 > rowEntries))) {
+    if (nextRow && ((rowEntries === 1 && (top.baseline - nextRow.baseline > top.fontSize * 1.5 || top.fontSize > nextRow.fontSize * 1.5)) || (rowNumbers >= 2 && rowNumbers * 2 > rowEntries))) {
       pending.push({ ...area, first: rowEnd }, { ...area, end: rowEnd });
       continue;
     }

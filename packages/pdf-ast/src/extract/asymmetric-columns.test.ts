@@ -96,6 +96,21 @@ for (const retained of [false, true]) {
     expect(await extract(glyphs, 612)).toBe("Title\nLeft first\nLeft second\n\nRight first\nRight second");
   });
 
+  it(`keeps a multiline article heading above lower columns (retained=${retained})`, async () => {
+    const glyphs = [glyph("RESEARCH ARTICLE", 200, 690, 100)];
+    for (let row = 0; row < 3; row++) glyphs.push({
+      ...glyph(`Title ${row + 1}`, 200, 668 - row * 22.5, 300), fontSize: 18,
+    });
+    for (let row = 0; row < 2; row++) glyphs.push(
+      glyph(`Sidebar ${row + 1}`, 36, 400 - row * 12, 100),
+      glyph(`Body ${row + 1}`, 200, 400 - row * 12, 300),
+    );
+    expect((await extract(glyphs, 612)).split("\n").filter(Boolean)).toEqual([
+      "RESEARCH ARTICLE", "Title 1", "Title 2", "Title 3",
+      "Sidebar 1", "Sidebar 2", "Body 1", "Body 2",
+    ]);
+  });
+
   it(`keeps compact result tables in row order (retained=${retained})`, async () => {
     const rows = [["Region", "LL Events", "Fraction"], ["No Cuts", "1413", "0.058"], ["LL-Enhanced", "43", "0.257"]];
     const glyphs = [glyph("Prose before the table", 27, 510, 650)];

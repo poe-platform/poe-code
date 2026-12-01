@@ -530,3 +530,27 @@ fn sheets_operator_excel_translation_reaches_tables_conditions_and_validation() 
     reopened.edit(&[(0, 1, 0, "7")], LIMIT).unwrap();
     assert_eq!(reopened.display(0, 1, 1, LIMIT).unwrap(), "9");
 }
+
+#[test]
+fn sheets_operator_export_keeps_other_arrayformula_functions() {
+    for source in [
+        r#"=ARRAYFORMULA(ISDATE({"2026-01-01";"bad"}))"#,
+        r#"=ARRAYFORMULA(ISEMAIL({"a@example.com";"bad"}))"#,
+        r#"=ARRAYFORMULA(ISURL({"https://example.com";"bad"}))"#,
+        r#"=ARRAYFORMULA(ADD(ISDATE({"2026-01-01";"bad"}),1))"#,
+        r#"=ARRAYFORMULA(REGEXEXTRACT({"abc-12";"de-3"},"(.*)-(.*)"))"#,
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, source)], LIMIT).unwrap();
+        let reopened = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        for row in 0..2 {
+            for col in 0..2 {
+                assert_eq!(
+                    reopened.display(0, row, col, LIMIT).unwrap(),
+                    book.display(0, row, col, LIMIT).unwrap(),
+                    "{source}: {row},{col}"
+                );
+            }
+        }
+    }
+}

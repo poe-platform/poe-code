@@ -1124,7 +1124,8 @@ where
         let previous_array = self.flatten_edits.as_mut().map(|edits| {
             let previous = edits.array;
             edits.array |= name == "ARRAYFORMULA";
-            edits.preserve |= edits.array && super::function_names::name(name, false).is_none();
+            edits.preserve |= edits.array && (super::function_names::name(name, false).is_none()
+                || matches!(name, "ISDATE" | "ISEMAIL" | "ISURL" | "REGEXEXTRACT" | "REGEXEXTRACT.XLSX"));
             previous
         });
         let node = if name == "LAMBDA" {

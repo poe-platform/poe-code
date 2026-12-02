@@ -50,8 +50,7 @@ for (const route of ["retained", "async", "sync"]) for (const xml of [false, tru
         assert.ok(output.includes(`family="${escaped}"`), name);
         assert.ok(output.includes(`${text}</text>`), name);
       } else {
-        const expected = full ? name.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\a ").replaceAll("<", "\\3c ") : family;
-        assert.ok(output.includes(`.ft${page}0{font-size:12px;font-family:"${expected}";`), name);
+        assert.ok(output.includes(`.ft${page}0{font-size:12px;font-family:"${family}";`), name);
         assert.ok(output.includes(`left:10px;white-space:pre;margin:0;" class="ft${page}0">${text}</p>`), name);
       }
     }

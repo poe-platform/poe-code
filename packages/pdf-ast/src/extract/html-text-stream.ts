@@ -100,7 +100,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
     } else yield* rawName(word);
   }
   async function* outputFamily(word: PdfStoredTextWord | undefined) {
-    if (options.fontFullName) { yield* family(word); return; }
+    if (xml && options.fontFullName) { yield* family(word); return; }
     // Match Poppler's ordered, last-occurrence style removal without retaining
     // arbitrarily large stored font names.
     const suffixes = ["-Regular", "-Bold", "-BoldOblique", "-BoldItalic", "-Oblique", "-Italic", "-Roman",

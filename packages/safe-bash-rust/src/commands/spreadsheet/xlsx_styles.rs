@@ -70,6 +70,20 @@ pub(super) fn write(
     limit: usize,
 ) -> Option<String> {
     let default = Style::default();
+    let normal = styles
+        .first()
+        .and_then(|(_, style)| *style)
+        .unwrap_or(&default);
+    let normal_family = if normal.family.is_empty() {
+        "Sans"
+    } else {
+        &normal.family
+    };
+    let normal_size = normal
+        .font
+        .iter()
+        .find(|(key, _)| *key == "Unit")
+        .map_or("10", |(_, value)| value.as_str());
     let mut custom = Vec::new();
     let mut custom_ids = BTreeMap::new();
     let mut fonts = BTreeMap::new();
@@ -126,7 +140,7 @@ pub(super) fn write(
             _ => "baseline",
         };
         let name = if style.family.is_empty() {
-            "Sans"
+            normal_family
         } else {
             &style.family
         };
@@ -142,7 +156,7 @@ pub(super) fn write(
             f("Bold", "0"),
             f("Italic", "0"),
             escaped(name),
-            f("Unit", "10"),
+            f("Unit", normal_size),
             f("StrikeThrough", "0")
         );
         let font_id = intern(font, &mut fonts)?;

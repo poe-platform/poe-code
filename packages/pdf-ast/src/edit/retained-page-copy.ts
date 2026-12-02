@@ -64,7 +64,7 @@ export interface PdfRetainedPageSelection {
   readonly indices: PdfRetainedPageIndices;
   /** Caller-owned first selected page identities, shared across batches. */
   readonly pageMap?: Pick<IntegerTable, "get" | "set">;
-  /** Copy navigation and attachments using pageMap instead of selecting pages. */
+  /** Copy source catalog entries using pageMap instead of selecting pages. */
   readonly copyCatalog?: boolean;
   /** Resolve source pages to zero-based output positions across selection batches. */
   readonly pageDestination?: (index: number) => number | undefined | Promise<number | undefined>;
@@ -197,6 +197,8 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     async function clone(node: PdfCosNode, depth = 0, content = false): Promise<PdfCosNode> {
       await checkpoint(depth);
       if (node.kind === "ref") {
+        const entry = await document.crossReference.index.get(node.objectNumber, signal);
+        if (!entry || entry.type === "free" || (entry.generationNumber ?? 0) !== node.generationNumber) return { kind: "null" };
         const found = await memo.get(BigInt(node.objectNumber)) ?? (copyCatalog ? await pageMap?.get(BigInt(node.objectNumber)) : undefined);
         if (found !== undefined) {
           if (found !== 0n) return cosRef(Number(found));
@@ -211,9 +213,10 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           }
           return cosRef(Number(reference));
         }
-        const entry = await document.crossReference.index.get(node.objectNumber, signal);
-        const original = entry && entry.type !== "free" ? await document.objects.get(node.objectNumber, entry.generationNumber ?? 0) : undefined;
+        const original = await document.objects.get(node.objectNumber, node.generationNumber);
         if (!original) return { kind: "null" };
+        const type = original.value.kind === "dict" ? dictGet(original.value, "Type") : undefined;
+        if (copyCatalog && type?.kind === "name" && (type.decoded === "Page" || type.decoded === "Pages")) return { kind: "null" };
         if (!original.stream && original.value.kind === "dict" && dictGet(original.value, "Linearized") !== undefined) mayLinearize = true;
         const reference = await store.allocate(); await memo.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));
         let value = await clone(original.value, depth + 1, content);
@@ -250,7 +253,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     }
     try {
       const sourceCatalog = await sourceValue(document.crossReference.rootRef);
-      if (options.preserveCatalog) {
+      if (options.preserveCatalog || copyCatalog) {
         await memo.set(BigInt(document.crossReference.rootRef.objectNumber), 1n);
         const sourceTree = sourceCatalog?.kind === "dict" ? dictGet(sourceCatalog, "Pages") : undefined;
         if (sourceTree?.kind === "ref") await memo.set(BigInt(sourceTree.objectNumber), 2n);
@@ -264,10 +267,10 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         copiedMetadata = true;
       }
       if (copyCatalog) {
-        const source = await sourceValue(document.crossReference.rootRef);
-        if (source?.kind === "dict") for (const key of ["Names", "Dests", "Outlines", "AF", "Metadata"]) {
-          const value = dictGet(source, key);
-          if (value) dictSet(catalog, key, await clone(value));
+        if (sourceCatalog?.kind === "dict") for (const { key, value } of sourceCatalog.entries) {
+          // Page assembly owns the page tree, selected forms and labels.
+          if (["Type", "Pages", "AcroForm", "PageLabels"].includes(key.decoded)) continue;
+          dictSet(catalog, key.decoded, await clone(value));
         }
         return;
       }

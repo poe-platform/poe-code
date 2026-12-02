@@ -244,7 +244,7 @@ export class PdfDocument {
   *copyPagesFromSteps(sourceDoc: PdfDocument, indices: readonly number[], options: {
     /** Collect first selected page identities across batches, or reuse them when copying navigation. */
     pageMap?: Map<number, PdfCosRef>;
-    /** Copy the source navigation and attachment graph without selecting pages. */
+    /** Copy source catalog entries using the selected page identities. */
     copyCatalog?: boolean;
     /** Preserve the complete source Info dictionary, including indirect values. */
     preserveInfo?: boolean;
@@ -261,7 +261,7 @@ export class PdfDocument {
     let work = 0;
 
     const memo = new Map<number, PdfCosRef>(options.copyCatalog ? options.pageMap : undefined);
-    if (options.preserveCatalog) {
+    if (options.preserveCatalog || options.copyCatalog) {
       memo.set(sourceDoc.cos.rootRef!.objectNumber, this.cos.rootRef!);
       const sourcePages = dictGet(sourceDoc.cos.resolveDict(sourceDoc.cos.rootRef)!, "Pages");
       const targetPages = dictGet(this.cos.resolveDict(this.cos.rootRef)!, "Pages");
@@ -290,13 +290,16 @@ export class PdfDocument {
       if (++work % 16 === 0) yield;
 
       if (node.kind === "ref") {
+        const original = sourceDoc.cos.objects.get(node.objectNumber);
+        if (!original || original.generationNumber !== node.generationNumber) return { kind: "null" };
         const existing = memo.get(node.objectNumber);
         if (existing) return existing;
-        if (!options.copyCatalog && sourcePageObjNums.has(node.objectNumber)) {
+        if (sourcePageObjNums.has(node.objectNumber)) {
           return { kind: "null" };
         }
-        const target = sourceDoc.cos.getObject(node.objectNumber);
-        if (!target) return { kind: "null" };
+        const target = original.value;
+        const type = target.kind === "dict" ? dictGet(target, "Type") : undefined;
+        if (options.copyCatalog && type?.kind === "name" && type.decoded === "Pages") return { kind: "null" };
         // Reserve object number first to handle cycles (e.g. Parent pointers)
         const placeholderRef = this.cos.allocateObject({ kind: "null" });
         memo.set(node.objectNumber, placeholderRef);
@@ -345,9 +348,10 @@ export class PdfDocument {
     if (options.copyCatalog) {
       const source = sourceDoc.cos.resolveDict(sourceDoc.cos.rootRef)!;
       const target = this.cos.resolveDict(this.cos.rootRef)!;
-      for (const key of ["Names", "Dests", "Outlines", "AF", "Metadata"]) {
-        const value = dictGet(source, key);
-        if (value) dictSet(target, key, yield* cloneNode(value));
+      for (const { key, value } of source.entries) {
+        // Page assembly owns the page tree, selected forms and labels.
+        if (["Type", "Pages", "AcroForm", "PageLabels"].includes(key.decoded)) continue;
+        dictSet(target, key.decoded, yield* cloneNode(value));
       }
       return [];
     }

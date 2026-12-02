@@ -282,7 +282,8 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
   const date = new Date(Date.UTC(use1904 ? 1904 : 1899, use1904 ? 0 : 11, use1904 ? 1 : 31) + (serial - (!use1904 && serial > 60 ? 1 : 0)) * 86400000);
   if (hasDate && (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999 || !Number.isFinite(date.getTime()))) return error("#VALUE!");
   const profile = host.locale ?? formattingLocale(host.context.environment.locale);
-  const calendar = host.dateLocale ? dateLocale(host.dateLocale).profile : profile;
+  const needsDateNames = tokens.some(token => !token.literal && token.text.length > 2 && "md".includes(token.text[0]!));
+  const calendar = host.dateLocale && needsDateNames ? dateLocale(host.dateLocale).profile : profile;
   const months = calendar.months, weekdays = calendar.weekdays;
   const absoluteSeconds = Math.floor(Math.abs(roundedUnits) / scale);
   const hour = unit === "h" ? Math.floor(absoluteSeconds / 3600) : Math.floor(clock / 3600);

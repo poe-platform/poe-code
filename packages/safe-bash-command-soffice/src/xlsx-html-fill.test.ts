@@ -7,7 +7,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 
 // Apache POI FormatChoiceTests.xlsx, commit 52401ba0d834014c098a60873f24022ee401df3f.
 // The control changes only solid fgColor indexed 47/42 to their explicit ARGB equivalents.
-for (const route of ["command", "async", "sync"]) it(`preserves indexed solid XLSX fills like explicit RGB (${route})`, async () => {
+for (const route of ["command", "async", "sync", "file"]) it(`preserves indexed solid XLSX fills like explicit RGB (${route})`, async () => {
   const outputs: string[] = [];
   for (const name of ["indexed-fills", "indexed-fills-rgb"]) {
     const source = new Uint8Array(readFileSync(new URL(`./fixtures/${name}.xlsx`, import.meta.url)));
@@ -15,20 +15,21 @@ for (const route of ["command", "async", "sync"]) it(`preserves indexed solid XL
     await fs.writeFile("/input.xlsx", source);
     const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
     let stderr = "";
-    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
+    const streams = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
+    const result = route === "file" ? await runSofficeFileCli(args, { filesystem: fs, ...streams }) : route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
       command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
-      signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
-      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      signal: new AbortController().signal, stdin: toByteSource(""), ...streams
     });
     assert.equal(result.exitCode, 0);
     assert.equal("stderr" in result ? result.stderr : stderr, "");
-    const html = new TextDecoder().decode(route === "command" ? await fs.readFile("/input.html") : files.get("/input.html"));
+    const html = new TextDecoder().decode((route === "command" || route === "file") ? await fs.readFile("/input.html") : files.get("/input.html"));
     outputs.push(html);
+    assert.equal(html.split('<table cellspacing="0">').length - 1, 2, "both sheets keep adjacent fills contiguous");
     assert.equal(html.split("background-color:#FFCC99").length - 1, 7);
     assert.equal(html.split("background-color:#CCFFCC").length - 1, 1);
     assert.ok(html.includes("font-style:italic"));
     assert.ok(html.indexOf('href="#sheet-1">Flags') < html.indexOf('href="#sheet-2">Tests'));
-    assert.deepEqual(route === "command" ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx"), source);
+    assert.deepEqual((route === "command" || route === "file") ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx"), source);
   }
   assert.equal(outputs[0], outputs[1], "All text, formatting and cell placement match the RGB control");
 });

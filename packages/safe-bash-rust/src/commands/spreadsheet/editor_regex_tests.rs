@@ -67,7 +67,7 @@ fn regex_scalar_contracts_and_excel_roundtrip() {
         (r#"=REGEXTEST("Hello","hello")"#, "FALSE"),
         (r#"=REGEXTEST("Hello","hello",1)"#, "TRUE"),
         (r#"=REGEXMATCH("abc123","[0-9]+")"#, "TRUE"),
-        (r#"=REGEXMATCH(TRUE,"^TRUE$")"#, "TRUE"),
+        (r#"=REGEXMATCH(TRUE,"^TRUE$")"#, "#VALUE!"),
         (r#"=REGEXTEST(123,"^123$")"#, "TRUE"),
         (
             r#"=_xlfn.REGEXEXTRACT("2024-01-15","(\d{4})-\d{2}-\d{2}")"#,

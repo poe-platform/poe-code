@@ -304,12 +304,21 @@ pub(in crate::commands) fn rewrite<'a>(
                     "HYPGEOMDIST" if argument_count(&source[i..], in_array, work)? == 4 => {
                         Some("HYPGEOMDIST")
                     }
+                    // Sheets regex inputs are text; blanks and source errors
+                    // retain their meaning. Bind once and check each array item.
+                    // Explicit Excel calls/modes keep their numeric coercion.
+                    "REGEXMATCH" if argument_count(&source[i..], in_array, work)? == 2 => {
+                        Some("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern))")
+                    }
+                    "REGEXREPLACE" if argument_count(&source[i..], in_array, work)? == 3 => {
+                        Some("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlpm._regex_replacement,_xlfn.REGEXREPLACE(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern,_xlpm._regex_replacement))")
+                    }
                     // Sheets returns all captures by default, or the whole match
                     // when there are no groups. Explicit Excel calls/modes retain
                     // Excel semantics. Bind arguments once, outside private scope;
                     // IFNA preserves invalid patterns and unsupported nested arrays.
                     "REGEXEXTRACT" if argument_count(&source[i..], in_array, work)? == 2 => {
-                        Some("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.IFNA(_xlfn.REGEXEXTRACT(_xlpm._regex_text,_xlpm._regex_pattern,2),_xlfn.REGEXEXTRACT(_xlpm._regex_text,_xlpm._regex_pattern,0)))")
+                        Some("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_value,IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlfn.IFNA(_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,2),_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,0))))")
                     }
                     "FLOOR" => Some("FLOOR"),
                     "CEILING" | "ECMA.CEILING" => Some("CEILING"),

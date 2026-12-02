@@ -60,7 +60,7 @@ fn text_consumers_share_numeric_coercion_and_keep_booleans() {
         ("=SUBSTITUTE(1E20,\"E+\",\" × 10^\")", "1 × 10^20"),
         ("=TEXTBEFORE(1E20,\"E\")", "1"),
         ("=TEXTAFTER(1E20,\"E\")", "+20"),
-        ("=REGEXREPLACE(1E20,\"E[+]\",\"e\")", "1e20"),
+        ("=REGEXREPLACE(1E20&\"\",\"E[+]\",\"e\")", "1e20"),
         ("=LOWER(1E20)", "1e+20"),
         ("=TRUE&FALSE", "TRUEFALSE"),
         ("=UPPER(TRUE)", "TRUE"),

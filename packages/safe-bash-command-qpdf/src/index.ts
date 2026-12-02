@@ -2094,7 +2094,11 @@ function* executeQpdfCli(
   }
 
   if (generateAppearances && !removeAcroform) {
-    (yield* generateDocumentFormAppearancesSteps(workingDoc.cos));
+    try { yield* generateDocumentFormAppearancesSteps(workingDoc.cos); }
+    catch (error) {
+      if (!(error instanceof PdfError) || error.code !== "E_CAPABILITY") throw error;
+      return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: ${error.message}\n` };
+    }
   }
 
   // Apply --flatten-annotations

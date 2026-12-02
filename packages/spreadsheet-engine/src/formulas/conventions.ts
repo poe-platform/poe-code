@@ -11,7 +11,7 @@ export const gnumericGrammar: FormulaGrammar = Object.freeze({
 });
 export const excelGrammar: FormulaGrammar = Object.freeze({ ...gnumericGrammar,
   id: "excel", stringEscape: "double", singleQuotedStrings: false, quotedErrors: false, functionPrefixes: Object.freeze(["_XLFN.", "_XLFNODF.", "_XLFNGNUMERIC."]),
-  functionPrefixAliases: Object.freeze({ "_XLFN.": Object.freeze({ ...excelStatisticsImports, "_XLWS.FILTER": "EXCEL.FILTER", "_XLWS.SORT": "EXCEL.SORT", "ERF.PRECISE": "ERF", "ERFC.PRECISE": "ERFC", "GAMMALN.PRECISE": "GAMMALN" }) }),
+  functionPrefixAliases: Object.freeze({ "_XLFN.": Object.freeze({ ...excelStatisticsImports, PDURATION: "ODF.PDURATION", "_XLWS.FILTER": "EXCEL.FILTER", "_XLWS.SORT": "EXCEL.SORT", "ERF.PRECISE": "ERF", "ERFC.PRECISE": "ERFC", "GAMMALN.PRECISE": "GAMMALN" }) }),
   functionAliases: Object.freeze({ MMULT: "EXCEL.MMULT", BESSELI: "EXCEL.BESSELI", BESSELJ: "EXCEL.BESSELJ", BESSELK: "EXCEL.BESSELK", BESSELY: "EXCEL.BESSELY" }),
   functionExportAliases: excelNumericFunctionNames, excelNumericHandlers: true
 });
@@ -21,7 +21,7 @@ export const odfGrammar: FormulaGrammar = Object.freeze({ ...gnumericGrammar,
   nativeNames: false, singleQuotedStrings: false, quotedLabels: "openformula", quotedErrors: false,
   absoluteSheetReferences: true, sheetSpans: false,
   functionPrefixAliases: Object.freeze({ "COM.MICROSOFT.": Object.freeze({ ...odfStatisticsImports, SORT: "EXCEL.SORT" }) }),
-  functionAliases: Object.freeze({ ...odfStatisticsImports, QUOTIENT: "ODF.QUOTIENT", TIME: "ODF.TIME", PDURATION: "G_DURATION", INDIRECT_XL: "INDIRECT", ADDRESS_XL: "ADDRESS", ERRORTYPE: "ERROR.TYPE", FORMULA: "GET.FORMULA", USDOLLAR: "DOLLAR", SUMPRODUCT: "ODF.SUMPRODUCT" }),
+  functionAliases: Object.freeze({ ...odfStatisticsImports, QUOTIENT: "ODF.QUOTIENT", TIME: "ODF.TIME", PDURATION: "ODF.PDURATION", INDIRECT_XL: "INDIRECT", ADDRESS_XL: "ADDRESS", ERRORTYPE: "ERROR.TYPE", FORMULA: "GET.FORMULA", USDOLLAR: "DOLLAR", SUMPRODUCT: "ODF.SUMPRODUCT" }),
   odfRoundingArguments: true,
   functionExportAliases: odfFunctionNames,
   booleanFunctions: true,

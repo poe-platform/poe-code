@@ -723,8 +723,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         const linked = odf ? axisProperties["link-data-style-to-source"] === "true" : ["1", "true"].includes(numberFormat.sourceLinked ?? "");
         const explicitFormat = odf ? formats.resolve(attributes(valueAxis)["style-name"], "chart")?.format : numberFormat.formatCode;
         const reference = odf ? attributes(axisData[0]?.series)["values-cell-range-address"] : text(child(child(child(axisData[0]?.series, "val"), "numRef"), "f"));
-        // ODF percentage axes use their own format even when the source cells contain currency.
-        const format = (linked && !(odf && percentage) ? cells(reference, odf, includeHidden).find(({ cell }) => cell?.format)?.cell?.format : undefined)
+        // Normalized percentage axes use their own format, not the source cells' units.
+        const format = (linked && !percentage ? cells(reference, odf, includeHidden).find(({ cell }) => cell?.format)?.cell?.format : undefined)
           ?? explicitFormat ?? (percentage ? "0%" : "General");
         const ticks = [];
         for (let value = minimum; value <= maximum; value += percentage ? 0.2 : spacing) {

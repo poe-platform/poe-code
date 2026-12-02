@@ -37,5 +37,6 @@ for (const route of ["command", "async", "sync", "retained"]) it(`preserves defa
     outputs.push(html);
   }
   assert.equal(outputs[0]!.replaceAll("font-size:10pt", "font-size:20pt"), outputs[1]);
-  assert.equal(outputs[0]!.replaceAll("font-size:13.25pt", "font-size:27.5pt"), outputs[2]);
+  // The inherited Normal font also determines the default column width.
+  assert.equal(outputs[0]!.replaceAll("font-size:13.25pt", "font-size:27.5pt").replaceAll("width:83px", "width:168px"), outputs[2]);
 });

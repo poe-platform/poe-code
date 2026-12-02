@@ -1,3 +1,4 @@
+import { escapeHtmlText } from "./html.js";
 import { readXlsxIndexedColor } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
 
 /** Emphasis/color use bits 0–28; size keeps its float64 representation above bit 63. */
@@ -42,7 +43,7 @@ export function xlsxHtmlAlignment(horizontal: string | undefined): bigint {
   return BigInt(Math.max(0, ["general", "left", "right", "center"].indexOf(horizontal ?? "general"))) << 54n;
 }
 
-export function xlsxHtmlCell(font: bigint, columns = 1, rows = 1): string {
+export function xlsxHtmlCell(font: bigint, columns = 1, rows = 1, family?: string): string {
   const styles: string[] = [];
   if (font & 1n) styles.push("font-weight:bold");
   const color = (font >> 4n) & 0x1ffffffn;
@@ -58,6 +59,15 @@ export function xlsxHtmlCell(font: bigint, columns = 1, rows = 1): string {
     const bytes = new DataView(new ArrayBuffer(8));
     bytes.setBigUint64(0, font >> 64n);
     styles.push(`font-size:${bytes.getFloat64(0)}pt`);
+  }
+  if (family) {
+    let escaped = "";
+    for (const character of family) {
+      const code = character.codePointAt(0)!;
+      escaped += character === "\\" || character === '"' ? "\\" + character
+        : code < 32 || code === 127 ? `\\${code.toString(16)} ` : character;
+    }
+    styles.push(`font-family:${escapeHtmlText('"' + escaped + '"')}`);
   }
   const alignment = ["", "left", "right", "center"][Number((font >> 54n) & 7n)] || (font & (1n << 57n) ? "right" : "");
   if (alignment) styles.push(`text-align:${alignment}`);

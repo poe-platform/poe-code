@@ -29,7 +29,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
   const htmlLinks = input === "xlsx" && format === "html" ? [] as Map<string, string>[] : undefined;
   const htmlColumns = htmlLinks ? [] as XlsxHtmlColumns[] : undefined;
   const htmlRowHeights = htmlLinks ? [] as Map<number, number>[] : undefined;
-  const htmlFonts = htmlLinks ? [] as { properties: IntegerTable; sizes: IntegerTable }[] : undefined;
+  const htmlFonts = htmlLinks ? [] as { properties: IntegerTable; sizes: IntegerTable; families: IntegerTable; names: IntegerTable }[] : undefined;
   const htmlMerges = htmlLinks ? [] as Range[][] : undefined;
   const htmlHiddenRows = htmlLinks ? [] as IntegerTable[] : undefined;
   const sheetNames = input === "xlsx" && (format === "html" || format === "pdf") ? [] as string[] : undefined;
@@ -118,7 +118,20 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
             if (format === "html") {
               const key = (BigInt(row) << 32n) + BigInt(cell), font = htmlFonts?.[index];
               const properties = covered ? 0n : (await font?.properties.get(key) ?? 0n) | ((await font?.sizes.get(key) ?? 0n) << 64n);
-              yield xlsxHtmlCell(properties, span ? span.endColumn - cell + 1 : 1, span?.rowspan);
+              const familyId = covered ? 0n : await font?.families.get(key) ?? 0n;
+              let family: string | undefined;
+              if (familyId && font) {
+                const position = Number(await font.names.get((familyId - 1n) * 2n) ?? 0n);
+                const size = Number(await font.names.get((familyId - 1n) * 2n + 1n) ?? 0n);
+                const decoder = new TextDecoder();
+                family = "";
+                for (let offset = 0; offset < size; offset += 16384) {
+                  signal.throwIfAborted();
+                  family += decoder.decode(await storage.read(position + offset, Math.min(16384, size - offset)), { stream: true });
+                }
+                family += decoder.decode();
+              }
+              yield xlsxHtmlCell(properties, span ? span.endColumn - cell + 1 : 1, span?.rowspan, family);
               if (href !== undefined) yield `<a href="${escapeHtmlText(href)}">`;
             }
             else if (format === "docx") yield "<w:tc><w:p><w:r><w:t>";

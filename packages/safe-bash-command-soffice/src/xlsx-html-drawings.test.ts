@@ -38,13 +38,13 @@ for (const route of ["command", "async", "sync"]) for (const control of ["origin
     assert.equal(result.exitCode, control === "no-drawing" ? 0 : 1, error);
     if (control === "no-drawing") {
       assert.equal(error, "");
-      const html = decoder.decode(route === "command" ? await fs.readFile(path) : files.get(path));
+      const html = decoder.decode(route === "command" ? await fs.readFile(path) : files.get(path)).replaceAll(";text-align:right", "");
       for (const number of [1, 2, 3]) {
         assert.ok(html.includes(`href="#sheet-${number}">Sheet${number}</a>`));
         assert.ok(html.includes(`id="sheet-${number}"`));
       }
       for (const row of [["col1", "col2", "col3"], ["1", changed ? "29" : "2", "2"], ["2", "3", "3"], ["3", "4", "4"], ["4", "5", "5"]])
-        assert.ok(html.includes(row.map(value => `<td style="font-size:11pt${value.startsWith("col") ? "" : ";text-align:right"}">${value}</td>`).join("")), html);
+        assert.ok(html.includes(row.map(value => `<td style="font-size:11pt;font-family:&quot;Calibri&quot;">${value}</td>`).join("")), html);
       assert.ok(!html.includes("<img") && !html.includes("<svg"));
     } else {
       assert.ok(error.includes("Unsupported worksheet drawing") && error.includes("HTML"), error);

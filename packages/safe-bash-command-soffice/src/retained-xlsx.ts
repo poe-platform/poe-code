@@ -40,7 +40,7 @@ async function elementName(xml: RetainedXmlDocument, node: RetainedXmlNode, rela
 }
 
 /** XLSX cat keeps shared strings, cells and output spans in caller-owned storage. */
-export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[], htmlFonts?: { properties: IntegerTable; sizes: IntegerTable }[], htmlHiddenRows?: IntegerTable[], htmlMerges?: Range[][], htmlRowHeights?: Map<number, number>[], htmlColumns?: XlsxHtmlColumns[]): Promise<SofficeSnapshot> {
+export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[], htmlFonts?: { properties: IntegerTable; sizes: IntegerTable; families: IntegerTable; names: IntegerTable }[], htmlHiddenRows?: IntegerTable[], htmlMerges?: Range[][], htmlRowHeights?: Map<number, number>[], htmlColumns?: XlsxHtmlColumns[]): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   let shared: SofficeSnapshot | undefined;
   let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined, relationshipsXml: SofficeSnapshot | undefined;
@@ -83,8 +83,17 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
     }
     return { position, size };
   };
+  const attributeText = async (xml: RetainedXmlDocument, node: RetainedXmlNode) => {
+    let text = "";
+    const decoder = new TextDecoder();
+    for await (const bytes of xml.text(node)) {
+      signal.throwIfAborted(); text += decoder.decode(bytes, { stream: true });
+    }
+    return text + decoder.decode();
+  };
   const formats = new IntegerTable(storage), styles = new IntegerTable(storage);
   const fonts = new IntegerTable(storage), parentFonts = new IntegerTable(storage), cellFonts = new IntegerTable(storage);
+  const fontNames = new IntegerTable(storage), cellFamilies = new IntegerTable(storage);
   const fontSizes = new IntegerTable(storage), cellFontSizes = new IntegerTable(storage);
   const parentAlignments = new IntegerTable(storage);
   const fills = new IntegerTable(storage), parentFills = new IntegerTable(storage);
@@ -131,7 +140,13 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
               if (name === "u") underline = await attr(property, "val") ?? "single";
               if (name === "strike") strike = await attr(property, "val") ?? "1";
               if (name === "sz") size = await attr(property, "val");
-              if (name === "name") family = await attr(property, "val");
+              if (name === "name") for await (const attribute of xml.attributes(property)) {
+                if (await shortText(xml.raw(attribute.localName)) !== "val") continue;
+                family = await attributeText(xml, attribute);
+                const value = await retain(xml.text(attribute));
+                await fontNames.set(index * 2n, BigInt(value.position));
+                await fontNames.set(index * 2n + 1n, BigInt(value.size));
+              }
               if (name === "color") rgb = await attr(property, "rgb");
             }
             const font = xlsxHtmlFont(bold, rgb, italic, underline, strike, size);
@@ -173,6 +188,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
               const font = Number.isSafeInteger(id) && id >= 0 ? await fonts.get(BigInt(id)) ?? 0n : 0n;
               const fill = Number.isSafeInteger(fillId) && fillId >= 0 ? await fills.get(BigInt(fillId)) ?? 0n : 0n;
               await cellFonts.set(index, font | fill | alignment);
+              if (Number.isSafeInteger(id) && id >= 0) await cellFamilies.set(index, BigInt(id) + 1n);
               const size = Number.isSafeInteger(id) && id >= 0 ? await fontSizes.get(BigInt(id)) : undefined;
               if (size) await cellFontSizes.set(index, size);
               const visibleFill = Number.isSafeInteger(fillId) && fillId >= 0 ? await visibleFills.get(BigInt(fillId)) ?? 0n : 0n;
@@ -227,14 +243,6 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
       await strings.set(BigInt(stringCount * 2), BigInt(value.position)); await strings.set(BigInt(stringCount * 2 + 1), BigInt(value.size)); stringCount++;
     }
   });
-  const attributeText = async (xml: RetainedXmlDocument, node: RetainedXmlNode) => {
-    let text = "";
-    const decoder = new TextDecoder();
-    for await (const bytes of xml.text(node)) {
-      signal.throwIfAborted(); text += decoder.decode(bytes, { stream: true });
-    }
-    return text + decoder.decode();
-  };
   const selectedSheets: { name: string; source: SofficeSnapshot }[] = [];
   if (workbookXml && relationshipsXml) {
     const targets = new Map<string, string>();
@@ -276,7 +284,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   const output = new RetainedSpans(storage, signal, !document), tab = { position: await storage.append(Uint8Array.of(9)), size: 1 }, newline = { position: await storage.append(Uint8Array.of(10)), size: 1 };
   let formulaXml: Map<string, string> | undefined;
   for (const [index, selected] of selectedSheets.entries()) {
-    const sheetFonts = htmlFonts ? { properties: new IntegerTable(storage), sizes: new IntegerTable(storage) } : undefined;
+    const sheetFonts = htmlFonts ? { properties: new IntegerTable(storage), sizes: new IntegerTable(storage), families: new IntegerTable(storage), names: fontNames } : undefined;
     if (sheetFonts) htmlFonts!.push(sheetFonts);
     const hiddenRows = htmlHiddenRows ? new IntegerTable(storage) : undefined;
     if (hiddenRows) htmlHiddenRows!.push(hiddenRows);
@@ -437,6 +445,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           if (sheetFonts && Number.isSafeInteger(style) && style >= 0) {
             const key = (BigInt(rows - 1) << 32n) + BigInt(columns - 1);
             await sheetFonts.properties.set(key, (await cellFonts.get(BigInt(style)) ?? 0n) | (["", "n"].includes(type) && value?.size ? 1n << 57n : 0n));
+            await sheetFonts.families.set(key, await cellFamilies.get(BigInt(style)) ?? 0n);
             const size = await cellFontSizes.get(BigInt(style));
             if (size) await sheetFonts.sizes.set(key, size);
           }

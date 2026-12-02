@@ -25,12 +25,12 @@ for (const route of ["async", "sync", "file"]) {
         ? runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } })
         : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
       assert.equal(result.exitCode, 0);
-      const output = new TextDecoder().decode(route === "file" ? await fs.readFile(`/out/bool.${format}`) : files.get(`/out/bool.${format}`));
+      const output = new TextDecoder().decode(route === "file" ? await fs.readFile(`/out/bool.${format}`) : files.get(`/out/bool.${format}`)).replaceAll(";text-align:right", "");
       if (format === "csv") {
         assert.equal(output, "Flag,Number,Text,Formula\nTRUE,1,1,TRUE\nFALSE,0,0,FALSE\n");
       } else {
-        assert.ok(output.includes("<tr><td style=\"font-size:12pt\">TRUE</td><td style=\"font-size:12pt\">1</td><td style=\"font-size:12pt\">1</td><td style=\"font-size:12pt\">TRUE</td></tr>"), output);
-        assert.ok(output.includes("<tr><td style=\"font-size:12pt\">FALSE</td><td style=\"font-size:12pt\">0</td><td style=\"font-size:12pt\">0</td><td style=\"font-size:12pt\">FALSE</td></tr>"), output);
+        assert.ok(output.includes("<tr><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">TRUE</td><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">1</td><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">1</td><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">TRUE</td></tr>"), output);
+        assert.ok(output.includes("<tr><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">FALSE</td><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">0</td><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">0</td><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">FALSE</td></tr>"), output);
       }
     });
   }

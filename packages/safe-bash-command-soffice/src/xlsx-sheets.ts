@@ -76,13 +76,17 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
     return visibleFills[Number(attribute(xf, "fillId") ?? attribute(parent, "fillId") ?? 0)] ||
       visibleBorders[Number(attribute(xf, "borderId") ?? attribute(parent, "borderId") ?? 0)];
   }) ?? [];
+  const cellFamilies: (string | undefined)[] = [];
   const cellFonts = root?.children.find(node => node.localName === "cellXfs")?.children.map(xf => {
     const parent = parents[Number(attribute(xf, "xfId") ?? 0)];
+    const fontId = Number(attribute(xf, "fontId") ?? attribute(parent, "fontId") ?? 0);
+    cellFamilies.push(attribute(root?.children.find(node => node.localName === "fonts")?.children[fontId]?.children.find(node => node.localName === "name"), "val"));
     const alignment = xf.children.find(node => node.localName === "alignment") ?? parent?.children.find(node => node.localName === "alignment");
-    return xlsxHtmlAlignment(attribute(alignment, "horizontal")) | (fonts[Number(attribute(xf, "fontId") ?? attribute(parent, "fontId") ?? 0)] ?? 0n)
+    return xlsxHtmlAlignment(attribute(alignment, "horizontal")) | (fonts[fontId] ?? 0n)
       | (fills[Number(attribute(xf, "fillId") ?? attribute(parent, "fillId") ?? 0)] ?? 0n);
   }) ?? [];
   const sheet = parseXml(decoder.decode(entries.get(sheetPath)));
+  const familyByCell = new Map<string, string | undefined>();
   const fontByCell = new Map<string, bigint>();
   const hiddenRows = new Set<number>();
   const defaultHeight = Number(attribute(sheet.children.find(node => node.localName === "sheetFormatPr"), "defaultRowHeight"));
@@ -112,6 +116,7 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
         cell.children.some(node => node.localName === "f" ||
           (node.localName === "v" && node.text !== "" && !["s", "str", "inlineStr"].includes(type ?? ""))))
         rowCount = rowIndex + 1;
+      familyByCell.set(formatA1(rowIndex, column), cellFamilies[Number(attribute(cell, "s") ?? 0)]);
       fontByCell.set(formatA1(rowIndex, column++), (cellFonts[Number(attribute(cell, "s") ?? 0)] ?? 0n) | ([undefined, "n"].includes(type) && cell.children.some(node => node.localName === "v" && node.text !== "") ? 1n << 57n : 0n));
     }
     rowIndex++;
@@ -155,7 +160,7 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
       const covered = span && span.startRow !== rowIndex;
       if (!span || span.row === rowIndex) {
         const href = covered ? undefined : links.get(address), text = covered ? "" : escapeHtmlText(row[column] ?? "");
-        yield `${xlsxHtmlCell(covered ? 0n : fontByCell.get(address) ?? 0n, span ? span.endColumn - column + 1 : 1, span?.rowspan)}${href === undefined ? text : `<a href="${escapeHtmlText(href)}">${text}</a>`}</td>`;
+        yield `${xlsxHtmlCell(covered ? 0n : fontByCell.get(address) ?? 0n, span ? span.endColumn - column + 1 : 1, span?.rowspan, covered ? undefined : familyByCell.get(address))}${href === undefined ? text : `<a href="${escapeHtmlText(href)}">${text}</a>`}</td>`;
       }
       if (span) column = span.endColumn;
     }

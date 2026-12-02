@@ -99,3 +99,20 @@ fn absent_headers_do_not_gain_sheet_names_or_page_numbers() {
         book = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
     }
 }
+
+#[test]
+fn header_only_workbooks_retain_their_theme_without_drawings() {
+    // Apache POI HeaderFooterComplexFormats.xlsx (Apache-2.0), already used by
+    // the soffice header-color regression corpus.
+    let bytes = include_bytes!("../../safe-bash-command-soffice/src/fixtures/HeaderFooterComplexFormats.xlsx");
+    let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+    assert!(book.options.drawings.is_empty());
+    assert!(book.sheets.iter().all(|s| s.drawing.is_none()));
+    let theme = book.options.theme.as_deref().expect("Header theme must survive import");
+    assert!(theme.contains("1F497D"));
+    let book = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+    let saved = book.export_xlsx(LIMIT).unwrap();
+    assert_eq!(print_fields(&saved), print_fields(bytes));
+    let reopened = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
+    assert_eq!(reopened.options.theme, book.options.theme);
+}

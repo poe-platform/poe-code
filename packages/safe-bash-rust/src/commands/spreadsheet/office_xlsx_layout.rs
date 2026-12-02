@@ -1233,7 +1233,7 @@ pub(super) fn retain(
             }
         }
     }
-    if (!imported.book.drawings.is_empty() || imported.sheets.iter().any(|sheet| sheet.drawing.is_some()))
+    if (!imported.book.drawings.is_empty() || imported.sheets.iter().any(|sheet| sheet.drawing.is_some() || sheet.header_footer.is_some()))
         && let Some(path) = &imported.theme_path
     {
         imported.book.theme = Some(super::super::drawings::import_theme(

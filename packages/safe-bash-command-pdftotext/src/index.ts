@@ -1179,7 +1179,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                             if (id === undefined) {
                                 id = fontStyles.size; fontStyles.set(key, id);
                                 let cssFamily = family;
-                                if (!parsed.fontFullName) for (const suffix of ["-Regular", "-Bold", "-BoldOblique", "-BoldItalic", "-Oblique", "-Italic", "-Roman"]) {
+                                if (!parsed.fontFullName) for (const suffix of ["-Regular", "-Bold", "-BoldOblique", "-BoldItalic", "-Oblique", "-Italic", "-Roman", ",Regular", ",Bold", ",BoldOblique", ",BoldItalic", ",Oblique", ",Italic", ",Roman"]) {
                                     const position = cssFamily.lastIndexOf(suffix);
                                     if (position >= 0) { cssFamily = cssFamily.slice(0, position); break; }
                                 }

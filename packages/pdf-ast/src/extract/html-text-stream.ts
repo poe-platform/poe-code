@@ -99,11 +99,14 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
       else yield* chunks(decodePdfString(selected));
     } else yield* rawName(word);
   }
-  async function* xmlFamily(word: PdfStoredTextWord | undefined) {
+  async function* outputFamily(word: PdfStoredTextWord | undefined) {
     if (options.fontFullName) { yield* family(word); return; }
     // Match Poppler's ordered, last-occurrence style removal without retaining
     // arbitrarily large stored font names.
-    const suffixes = ["-Regular", "-Bold", "-BoldOblique", "-BoldItalic", "-Oblique", "-Italic", "-Roman"];
+    const suffixes = ["-Regular", "-Bold", "-BoldOblique", "-BoldItalic", "-Oblique", "-Italic", "-Roman",
+      // PDFMaker also separates family and style with a comma. Normalize that
+      // syntax for quoted CSS families, while preserving XML font reporting.
+      ...(!xml ? [",Regular", ",Bold", ",BoldOblique", ",BoldItalic", ",Oblique", ",Italic", ",Roman"] : [])];
     const positions = suffixes.map(() => -1);
     let offset = 0, tail = "";
     for await (const part of family(word)) {
@@ -225,11 +228,11 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
         if (!identity.added) continue;
         if (xml) {
           yield `    <fontspec id="${identity.index}" size="${size}" family="`;
-          for await (const part of xmlFamily(word)) yield escapeHtmlXml(part);
+          for await (const part of outputFamily(word)) yield escapeHtmlXml(part);
           yield `" color="${color(word)}"/>\n`;
         } else {
           yield `.${fontClass(identity.index)}{font-size:${size}px;font-family:"`;
-          for await (const part of xmlFamily(word)) yield part.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\a ").replaceAll("\r", "\\d ").replaceAll("\f", "\\c ").replaceAll("<", "\\3c ");
+          for await (const part of outputFamily(word)) yield part.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\a ").replaceAll("\r", "\\d ").replaceAll("\f", "\\c ").replaceAll("<", "\\3c ");
           yield `";color:${color(word)};}\n`;
         }
       }

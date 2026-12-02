@@ -220,7 +220,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     });
     const regressionLegends: { label: string; color: { r: number; g: number; b: number }; strokeWidth: number }[] = [];
     const scatterProperties = data.map(item => {
-      if (!scatter && !(line && !odf)) return {};
+      if (!scatter && !line) return {};
       if (odf) return attributes(child(styles.get(attributes(item.series)["style-name"]), "chart-properties"));
       const marker = child(item.series, "marker"), symbol = attributes(child(marker, "symbol")).val ?? (line ? "none" : "circle");
       const mode = attributes(descendants(xml, "scatterStyle")[0]).val;
@@ -258,7 +258,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     let plotX = odf ? length(plot.x, 8) : 8, plotY = odf ? length(plot.y, 8) : 30;
     let plotWidth = odf ? length(plot.width, width - (legend ? 50 : 16)) : width - 16;
     let plotHeight = odf ? length(plot.height, height - 16) : height - 40;
-    const swatchWidth = scatter || (line && !odf) ? 18 : 6;
+    const swatchWidth = odf && line ? Math.max(18, ...scatterProperties.map(properties =>
+      properties["symbol-type"] === "named-symbol" ? length(properties["symbol-width"], 7) : 0)) : scatter || line ? 18 : 6;
     const legendOffsets: { x: number; y: number }[] = [];
     let legendLeft = 0, legendTop = 0;
     if (legend && !odf && colors.length) {
@@ -289,8 +290,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     }
     const document = PdfDocument.create(), page = document.addPage([width, height]);
     function drawMarker(x: number, y: number, properties: Record<string, string>, color: { r: number; g: number; b: number }) {
+      if (properties["symbol-type"] !== "named-symbol" || properties["symbol-name"] === "none") return;
       const width = length(properties["symbol-width"], 7), height = length(properties["symbol-height"], 7);
-      if (properties["symbol-name"] === "none") return;
       if (properties["symbol-name"] === "circle") {
         const segments: PdfPathSegment[] = Array.from({ length: 32 }, (_, i) => ({ kind: i ? "line" : "move",
           x: x + Math.cos(i * Math.PI / 16) * width / 2, y: y + Math.sin(i * Math.PI / 16) * height / 2 }));
@@ -299,6 +300,11 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       } else if (properties["symbol-name"] === "diamond") {
         page.drawPath([{ kind: "move", x, y: y + height / 2 }, { kind: "line", x: x + width / 2, y },
           { kind: "line", x, y: y - height / 2 }, { kind: "line", x: x - width / 2, y }, { kind: "close" }], { fill: color });
+      } else if (properties["symbol-name"] === "arrow-down" || properties["symbol-name"] === "arrow-up") {
+        const direction = properties["symbol-name"] === "arrow-up" ? 1 : -1;
+        page.drawPath([{ kind: "move", x, y: y + direction * height / 2 },
+          { kind: "line", x: x + width / 2, y: y - direction * height / 2 },
+          { kind: "line", x: x - width / 2, y: y - direction * height / 2 }, { kind: "close" }], { fill: color });
       } else if (properties["symbol-name"] === "asterisk") {
         // Six arms with the same proportions as Calc's named asterisk (256-unit square).
         const innerY = 10 * Math.sqrt(3), outerY = 108 / Math.sqrt(3);
@@ -818,8 +824,8 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           }
           const paint = paints[index]!;
           if (segments.length && paint.stroke !== "none") page.drawPath(segments, { stroke: colors[index]!, strokeWidth: length(paint["stroke-width"], 1.5) });
-          if (!odf) for (const [i, value] of item.numbers.entries()) {
-            tick(); if (Number.isFinite(value)) drawMarker(categoryPosition(i, categoryCount), valuePosition(value), scatterProperties[index]!, colors[index]!);
+          for (const point of segments) {
+            tick(); if (point.kind === "move" || point.kind === "line") drawMarker(point.x, point.y, scatterProperties[index]!, colors[index]!);
           }
         }
       }
@@ -894,7 +900,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         if (regression) {
           if (regression.strokeWidth) page.drawLine({ x1: left, y1: row - 2, x2: left + swatchWidth, y2: row - 2, stroke: color, strokeWidth: regression.strokeWidth });
         } else if (bar || area) drawFill(left, row - 5, 6, 6, paints[index] ?? {}, color);
-        else if (scatter || (line && !odf)) {
+        else if (scatter || line) {
           const paint = paints[index]!;
           const properties = scatterProperties[index]!;
           if (paint.stroke !== "none") page.drawLine({ x1: left, y1: row - 2, x2: left + swatchWidth, y2: row - 2,

@@ -19,7 +19,9 @@ const styleDefaults: Readonly<Record<string, AttributeRule>> = {
   Rotation: value => value.trim() !== "" && Number.isInteger(Number(value)) && Math.abs(Number(value)) <= 90, Shade: ["0", "1"], Indent: value => value.trim() !== "" && Number.isInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 2147483647, Locked: ["0", "1"], Hidden: ["0", "1"], Fore: validColor,
   Back: validColor, PatternColor: validColor, Format: "General"
 };
-const fontDefaults: Readonly<Record<string, AttributeRule>> = {Unit: value => value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) > 0, Bold: ["0", "1"], Italic: ["0", "1"], Underline: ["0", "1", "2", "3", "4"], StrikeThrough: ["0", "1"], Script: "0"};
+const fontDefaults: Readonly<Record<string, AttributeRule>> = {Unit: value => value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) > 0, Bold: ["0", "1"], Italic: ["0", "1"], Underline: ["0", "1", "2", "3", "4"], StrikeThrough: ["0", "1"], Script: "0",
+  // Charset is legacy encoding metadata; cell text is already Unicode.
+  Charset: value => value.length > 0 && Array.from(value).every(char => "0123456789".includes(char)) && Number(value) <= 255};
 
 export interface CellPrintBorder {
   readonly side: "Top" | "Bottom" | "Left" | "Right" | "Diagonal" | "Rev-Diagonal";
@@ -146,7 +148,7 @@ export function cellPrintStyle(style: Readonly<Record<string, ImportedValue>> | 
     // A leading dash invokes native legacy X11 font decoding, not a family name.
     if (text.startsWith("-") || (text.length > 0 && text.trim() === "") || (biff && text.length === 0)) fail();
     if (text.length > 0) family = text;
-    selected = attributes(font, fontDefaults, biff ? {} : fontValues);
+    selected = attributes(font, fontDefaults, {Charset: "0", ...(biff ? {} : fontValues)});
   } else if (biff) fail();
   const foreground = colorChannels(effects.Fore!), background = colorChannels(effects.Back!);
   return {...(uri === undefined ? {} : {uri}), ...(effects.ShrinkToFit === "1" ? {shrinkToFit: true} : {}), ...(Number(effects.Rotation) ? {rotation: Number(effects.Rotation)} : {}), ...(borders.length ? {borders} : {}), ...(effects.WrapText === "1" ? {wrap: true} : {}), alignment: alignments[effects.HAlign as keyof typeof alignments], verticalAlignment: verticalAlignments[effects.VAlign as keyof typeof verticalAlignments], family, bold: selected.Bold === "1", italic: selected.Italic === "1", size: Number(selected.Unit), underline: Number(selected.Underline), indent: Number(effects.Indent), strikeThrough: selected.StrikeThrough === "1",

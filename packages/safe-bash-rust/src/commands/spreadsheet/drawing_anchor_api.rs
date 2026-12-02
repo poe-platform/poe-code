@@ -239,6 +239,25 @@ pub(in crate::commands::spreadsheet) fn set(
 }
 
 impl WorksheetDrawing {
+    /// Exclude hidden chart frames without changing document-order anchors
+    /// used for editing and stable placement identities.
+    pub fn visible_anchors(
+        &self,
+        sheet: &Sheet<String>,
+        work: &mut usize,
+    ) -> Result<Vec<DrawingAnchor>, String> {
+        self.validate(work)?;
+        let nodes = parse(&self.xml, work)?;
+        root(&nodes)?
+            .children
+            .iter()
+            .filter_map(|node| match node {
+                Node::Element(anchor) if !hidden(anchor) => Some(read(anchor, sheet, work)),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Read anchors in document order, resolving fixed sizes and positions
     /// against the sheet's sparse row/column sizes and hidden axes.
     pub fn anchors(
@@ -316,4 +335,12 @@ impl WorksheetDrawing {
         }
         Ok(())
     }
+}
+
+pub(super) fn hidden(anchor: &Element) -> bool {
+    child(anchor, "graphicFrame")
+        .and_then(|frame| child(frame, "nvGraphicFramePr"))
+        .and_then(|properties| child(properties, "cNvPr"))
+        .and_then(|properties| attribute(properties, "hidden"))
+        .is_some_and(|value| matches!(value, "1" | "true"))
 }

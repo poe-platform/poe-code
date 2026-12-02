@@ -284,3 +284,49 @@ fn drawings_clip_at_worksheet_edges_and_zero_size_does_not_add_pages() {
         );
     }
 }
+
+#[test]
+fn hidden_drawings_do_not_expand_print_range_or_render() {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    for bytes in [
+        include_bytes!("fixtures/drawings/image01.xlsx").as_slice(),
+        include_bytes!("fixtures/charts/chart_bar01.xlsx").as_slice(),
+    ] {
+        let mut parts = parse_zip_archive(bytes).unwrap();
+        let drawing = parts
+            .iter_mut()
+            .find(|p| p.name == "xl/drawings/drawing1.xml")
+            .unwrap();
+        drawing.content = std::str::from_utf8(&drawing.content)
+            .unwrap()
+            .replace("<xdr:cNvPr ", "<xdr:cNvPr hidden=\"1\" ")
+            .into_bytes();
+        let mut book = Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap();
+        book.sheets[0].cells.clear();
+        assert_eq!(range(&book), None);
+        let coordinates = DrawingCoordinates::new(
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            [30., 15.],
+            &BTreeSet::new(),
+            &mut { LIMIT },
+        )
+        .unwrap();
+        assert!(
+            coordinates
+                .render_charts(&book, 0, [0., 0., 2000., 2000.], LIMIT)
+                .unwrap()
+                .is_empty()
+        );
+        if let Some(drawing) = &book.sheets[0].drawing {
+            assert!(
+                drawing
+                    .render(&book, 0, &coordinates, [0., 0., 2000., 2000.], &mut {
+                        LIMIT
+                    })
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+    }
+}

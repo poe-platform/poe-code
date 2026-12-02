@@ -144,12 +144,12 @@ impl Spreadsheet {
             }
         }
         let mut anchors = if let Some(drawing) = &source.drawing {
-            drawing.anchors(source, &mut work)?
+            drawing.visible_anchors(source, &mut work)?
         } else {
             Vec::new()
         };
         if let Some(drawing) = self.options.drawings.get(&sheet) {
-            anchors.extend(drawing.anchors(source, &mut work)?);
+            anchors.extend(drawing.visible_anchors(source, &mut work)?);
         }
         for anchor in anchors {
             charge(&mut work, 64)?;

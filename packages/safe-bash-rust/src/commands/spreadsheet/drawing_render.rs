@@ -91,6 +91,9 @@ impl DrawingCoordinates {
         let query_budget = work / 4 / positions.len().max(1);
         let mut views = Vec::new();
         for (index, (anchor, position)) in anchors.zip(positions).enumerate() {
+            if anchor_api::hidden(anchor) {
+                continue;
+            }
             let bounds = self.bounds(&position)?;
             let [x, y, width, height] = bounds;
             if width <= 0.

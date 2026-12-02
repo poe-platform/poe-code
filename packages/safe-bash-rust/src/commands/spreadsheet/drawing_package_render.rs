@@ -194,6 +194,27 @@ fn transform(
 }
 
 impl Drawing {
+    /// Visible placements use the renderer's alternate-content selection and
+    /// object visibility. Hidden objects do not enlarge printable sheet bounds.
+    pub fn visible_anchors(
+        &self,
+        sheet: &super::super::Sheet<String>,
+        work: &mut usize,
+    ) -> Result<Vec<super::super::DrawingAnchor>, String> {
+        let (_, bytes) = self.parts.get(&self.root).ok_or("Missing drawing root")?;
+        let nodes = super::super::drawings::parse(&office_xml::decode(bytes)?, work)?;
+        let mut visible = Vec::new();
+        anchors(&nodes, &mut Vec::new(), true, &mut 0, &mut visible, work)?;
+        visible
+            .into_iter()
+            .filter_map(|(_, scopes)| {
+                let anchor = scopes.last().copied()?;
+                (!children(anchor).find(|e| object(e)).is_some_and(hidden))
+                    .then(|| super::super::drawings::anchor_api::read(anchor, sheet, work))
+            })
+            .collect()
+    }
+
     /// Display visible images, text boxes and mixed charts in authored stacking order.
     /// The same sparse coordinates can be shared with frozen panes and previews.
     /// Unsupported objects return a per-object error; source parts stay intact.

@@ -52,7 +52,8 @@ for (const variant of ["original", "range", "sum", "cache", "dirty", "uncached"]
       assert.equal(result.exitCode, 0);
       assert.equal("stderr" in result ? result.stderr : stderr, "");
       const output = route === "async" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);
-      if (reference) assert.deepEqual(output, reference);
+      if (reference) assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
+        format === "xlsx" ? readZipArchiveEntries(reference) : reference);
       reference = output;
       if (format === "csv") {
         assert.equal(new TextDecoder().decode(output), `1000,1,${expected}\n2000,2,\n3000,3,\n${editedRange ? 4500 : 4000},4,\n5000,${variant === "sum" ? 7 : 5},\n`);

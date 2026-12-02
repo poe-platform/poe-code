@@ -72,7 +72,8 @@ for (const variant of ["original", "edited", "dirty", "uncached"]) for (const fo
       assert.equal(result.exitCode, 0);
       assert.equal("stderr" in result ? result.stderr : stderr, "");
       const output = route === "buffered" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);
-      if (reference) assert.deepEqual(output, reference);
+      if (reference) assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
+        format === "xlsx" ? readZipArchiveEntries(reference) : reference);
       reference = output;
       const expected = variant === "original" ? [11, 10] : [12, 11];
       if (format === "xlsx") {

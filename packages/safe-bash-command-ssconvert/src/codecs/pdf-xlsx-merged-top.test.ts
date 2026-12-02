@@ -43,28 +43,29 @@ it("extends C355's merged top across D355 without moving its internal right edge
   } finally {lines.mockRestore();}
 });
 
-it.each(["covered-style", "hidden-covered", "hidden-anchor", "clipped", "gnumeric"])("preserves merged border visibility and existing edges (%s)", async mode => {
+it.each(["covered-style", "covered-no-anchor-top", "unmerged-covered", "hidden-covered", "hidden-anchor", "clipped", "gnumeric"])("preserves merged border visibility and existing edges (%s)", async mode => {
   const {readGnumeric} = await import("./gnumeric.js");
   const book = await readGnumeric(new TextEncoder().encode(`<g:Workbook xmlns:g="http://www.gnumeric.org/v10.dtd"><g:Sheets><g:Sheet><g:Name>One</g:Name>
     <g:Styles><g:StyleRegion startRow="0" endRow="0" startCol="0" endCol="0"><g:Style><g:StyleBorder>
-    <g:Top Style="1" Color="0:0:0"/><g:Left Style="1" Color="0:0:0"/><g:Right Style="1" Color="0:0:0"/>
+    ${mode === "covered-no-anchor-top" ? "" : '<g:Top Style="1" Color="0:0:0"/>'}<g:Left Style="1" Color="0:0:0"/><g:Right Style="1" Color="0:0:0"/>
     </g:StyleBorder></g:Style></g:StyleRegion>
-    ${mode === "covered-style" ? '<g:StyleRegion startRow="0" endRow="0" startCol="1" endCol="1"><g:Style><g:StyleBorder><g:Top Style="5" Color="FFFF:0:0"/><g:Right Style="5" Color="FFFF:0:0"/></g:StyleBorder></g:Style></g:StyleRegion>' : ''}
+    ${["covered-style", "covered-no-anchor-top", "unmerged-covered"].includes(mode) ? '<g:StyleRegion startRow="0" endRow="0" startCol="1" endCol="1"><g:Style><g:StyleBorder><g:Top Style="5" Color="FFFF:0:0"/><g:Right Style="5" Color="FFFF:0:0"/></g:StyleBorder></g:Style></g:StyleRegion>' : ''}
     </g:Styles><g:Cells><g:Cell Row="0" Col="0" ValueType="60">anchor</g:Cell></g:Cells></g:Sheet></g:Sheets></g:Workbook>`), context);
   const sheet = book.sheets[0]!;
   const lines = vi.spyOn(PDFPage.prototype, "drawLine");
   try {
     await writePdf({...book, names: [{name: "Print_Area", sheet: sheet.id, expression: mode === "clipped" ? "$B$1" : "$A$1:$B$1"}],
       sheets: [{...sheet, view: {xlsx: mode !== "gnumeric"},
-        merges: [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 1}],
+        merges: mode === "unmerged-covered" ? [] : [{startRow: 0, endRow: 0, startColumn: 0, endColumn: 1}],
         ...(mode.startsWith("hidden-") ? {columns: [{index: mode === "hidden-anchor" ? 0 : 1, hidden: true}]} : {})}]}, [], context);
     const strokes = lines.mock.calls.map(([line]) => line!);
     const horizontal = strokes.filter(line => line.start.y === line.end.y);
     const vertical = strokes.filter(line => line.start.x === line.end.x);
     if (mode === "hidden-anchor") expect(strokes).toHaveLength(0);
-    else if (mode === "covered-style") {
-      expect(horizontal.some(line => line.thickness === 2.5 && line.color && "red" in line.color && line.color.red === 1)).toBe(true);
-      expect(vertical).toHaveLength(2);
+    else if (["covered-style", "covered-no-anchor-top", "unmerged-covered"].includes(mode)) {
+      expect(horizontal.some(line => line.thickness === 2.5 && line.color && "red" in line.color && line.color.red === 1)).toBe(mode === "unmerged-covered");
+      expect(horizontal).toHaveLength(mode === "covered-no-anchor-top" ? 0 : 2);
+      expect(vertical).toHaveLength(mode === "unmerged-covered" ? 3 : 2);
       expect(vertical.some(line => line.thickness === 2.5)).toBe(true);
     } else {
       expect(horizontal).toHaveLength(1);

@@ -1465,16 +1465,16 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             }
             tick(); const cell = indexedCells.get(`${row}:${column}`);
             const borders = cellPrintStyle(cell ? normalizePdfCellStyle(cell) : blankCells.styleAt(row, column), tick).borders ?? [];
-            // Calc extends the anchor's top across an XLSX merge, but does not
-            // move its internal right edge to the far side of the rectangle.
+            // Calc uses the anchor's top across an XLSX merge, ignoring covered
+            // tops without moving the internal right edge to the far side.
             const xlsxMerge = xlsxMerges?.(row).find(range => {tick(); return row === range.startRow
               && column > range.startColumn && column <= range.endColumn;});
-            if (xlsxMerge && !hiddenRows.has(row) && !hiddenColumns.has(xlsxMerge.startColumn)
-              && !borders.some(border => {tick(); return border.side === "Top";})) {
+            if (xlsxMerge && !hiddenRows.has(row) && !hiddenColumns.has(xlsxMerge.startColumn)) {
               const anchor = indexedCells.get(`${row}:${xlsxMerge.startColumn}`);
               const style = anchor ? normalizePdfCellStyle(anchor) : blankCells.styleAt(row, xlsxMerge.startColumn);
               const top = cellPrintStyle(style, tick).borders?.find(border => {tick(); return border.side === "Top";});
-              if (top) return [...borders, top];
+              const edges = borders.filter(border => {tick(); return border.side !== "Top";});
+              return top ? [...edges, top] : edges;
             }
             return borders;
           }, column: positions.column, row: positions.row, hiddenRows, hiddenColumns,

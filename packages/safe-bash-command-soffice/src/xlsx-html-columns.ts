@@ -33,14 +33,16 @@ export function* xlsxHtmlColumns(columns: XlsxHtmlColumns, count: number, signal
   const ranges = columns.ranges.filter(range => Number.isSafeInteger(range.min) && Number.isSafeInteger(range.max)
     && range.min >= 1 && range.max >= range.min && range.max <= 16384 && validWidth(range.width))
     .sort((a, b) => a.min - b.min);
-  if (!count || (!ranges.some(range => range.min <= count) && !validWidth(columns.defaultWidth))) return;
+  if (!count) return;
   yield "<colgroup>\n";
   let next = 1;
   function* col(span: number, width: number | undefined): Generator<string> {
     // HTML caps a col element's span at 1000.
     for (let remaining = span; remaining > 0; remaining -= 1000) {
       signal.throwIfAborted();
-      yield `<col span="${Math.min(remaining, 1000)}"${validWidth(width) ? ` style="width:${Math.round(width * (columns.digitWidth ?? 7))}px"` : ""}>\n`;
+      // Implicit XLSX columns use eight Normal-style digits plus five pixels of padding.
+      const pixels = validWidth(width) ? width * (columns.digitWidth ?? 7) : 8 * (columns.digitWidth ?? 7) + 5;
+      yield `<col span="${Math.min(remaining, 1000)}" style="width:${Math.round(pixels)}px">\n`;
     }
   }
   for (const range of ranges) {

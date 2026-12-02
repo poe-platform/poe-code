@@ -195,7 +195,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   return { blocks, width, height };
 }
 
-function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes), textCells?: Set<string>): string[][] {
+function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes), textCells?: Set<string>, numericCells?: Set<string>): string[][] {
   const formats = new Map<number, string>();
   const styles: number[] = [];
   let date1904 = false;
@@ -269,6 +269,7 @@ function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats
       const type = result ? result.kind === "string" ? "str" : result.kind === "boolean" ? "b" : result.kind === "error" ? "e" : "n" : cell.attributes.find(attr => attr.localName === "t")?.value ?? "n";
       if (["s", "inlineStr", "str"].includes(type)) textCells?.add(`${rows.length}:${rowCells.length}`);
       const raw = result ? result.kind === "blank" ? "" : String(result.kind === "boolean" ? Number(result.value) : result.value) : cell.children.find(node => node.localName === "v" && !node.attributes.length)?.text ?? "";
+      if (type === "n" && raw !== "") numericCells?.add(`${rows.length}:${rowCells.length}`);
       if (type === "inlineStr") rowCells.push(decodeXlsxString(cell.children.find(node => node.localName === "is")?.children.find(node => node.localName === "t")?.text ?? "").replaceAll("\r\n", "\n"));
       else if (type === "s") rowCells.push(sharedStrings[Number.parseInt(raw, 10)] ?? "");
       else if (type === "str") rowCells.push((result ? raw : decodeXlsxString(raw)).replaceAll("\r\n", "\n"));
@@ -1146,9 +1147,10 @@ function* runSofficeSteps(
         for (const [index, sheet] of sheets.entries()) {
           if (parseXml(decoder.decode(entries.get(sheet.path))).localName !== "worksheet")
             throw new Error("Unsupported non-worksheet sheet: export would lose workbook tabs, including chart sheets");
-          const rows = parseXlsxRows(inputBytes, signal, true, false, sheet.path, entries);
+          const numericCells = new Set<string>();
+          const rows = parseXlsxRows(inputBytes, signal, true, false, sheet.path, entries, undefined, numericCells);
           html += `<h1 id="sheet-${index + 1}">Sheet ${index + 1}: <em>${escapeHtmlText(sheet.name)}</em></h1>\n<table cellspacing="0">\n`;
-          for (const row of xlsxHtmlRows(rows, sheet.path, entries, signal)) html += row;
+          for (const row of xlsxHtmlRows(rows, sheet.path, entries, signal, numericCells)) html += row;
           html += "</table>\n";
         }
         outBytes = new TextEncoder().encode(html + "</body></html>\n");

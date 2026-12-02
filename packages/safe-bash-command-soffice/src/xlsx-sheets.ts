@@ -30,7 +30,7 @@ export function* xlsxHtmlIndex(names: readonly string[]): Generator<string> {
   yield "</ul>\n";
 }
 
-export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: ReadonlyMap<string, Uint8Array>, signal: AbortSignal): Generator<string> {
+export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: ReadonlyMap<string, Uint8Array>, signal: AbortSignal, numericCells: ReadonlySet<string>): Generator<string> {
   const links = new Map<string, string>();
   const decoder = new TextDecoder();
   const slash = sheetPath.lastIndexOf("/");
@@ -131,7 +131,8 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
         rowCount = rowIndex + 1;
       borderByCell.set(formatA1(rowIndex, column), cellBorders[Number(attribute(cell, "s") ?? 0)]);
       familyByCell.set(formatA1(rowIndex, column), cellFamilies[Number(attribute(cell, "s") ?? 0)]);
-      fontByCell.set(formatA1(rowIndex, column++), (cellFonts[Number(attribute(cell, "s") ?? 0)] ?? 0n) | ([undefined, "n"].includes(type) && cell.children.some(node => node.localName === "v" && node.text !== "") ? 1n << 57n : 0n));
+      const numeric = numericCells.has(`${rowIndex}:${column}`);
+      fontByCell.set(formatA1(rowIndex, column++), (cellFonts[Number(attribute(cell, "s") ?? 0)] ?? 0n) | (numeric ? 1n << 57n : 0n));
     }
     rowIndex++;
   }

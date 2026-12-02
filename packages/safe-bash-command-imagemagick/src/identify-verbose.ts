@@ -1,5 +1,6 @@
 import type { ImageMetadata, RgbaImage } from "@poe-code/image-ast/portable";
 import { readExifTextProperties } from "./exif-text.js";
+import { readIccText } from "./icc-text.js";
 import { histogramColorNames } from "./histogram-color-names.js";
 import { histogramLine } from "./text-output.js";
 
@@ -58,6 +59,12 @@ export function identifyVerboseDetails(meta: ImageMetadata & Pick<RgbaImage, "in
         for (const [name, bytes] of present) text += `    Profile-${name}: ${bytes.length + (name === "exif" ? 6 : 0)} bytes\n`;
     }
     const properties: Record<string, string> = { ...(meta.exif ? readExifTextProperties(meta.exif) : {}), ...meta.properties, signature };
+    if (meta.icc) {
+        for (const [key, tag] of [["icc:description", "desc"], ["icc:copyright", "cprt"]] as const) {
+            const value = readIccText(meta.icc, tag);
+            if (value !== undefined) properties[key] ??= value;
+        }
+    }
     text += "  Properties:\n";
     for (const [key, value] of Object.entries(properties).sort(([left], [right]) => left.localeCompare(right))) text += `    ${key}: ${value}\n`;
     return text;

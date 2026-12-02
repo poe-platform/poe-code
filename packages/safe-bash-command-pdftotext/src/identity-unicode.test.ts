@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { SaxesParser } from "saxes";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, createPdftohtmlCommand, runPdftotextCli, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
@@ -34,8 +35,18 @@ for (const mode of ["default", "layout", "raw", "bbox", "html"]) {
       for (const word of ["Verdana:", "Sans", "serif:", "pokusný", "češtinou", "ěščřžýáíé"])
         assert.ok(output.includes(`>${word}</word>`), word);
     } else {
+      let text = output;
+      if (html) {
+        const parser = new SaxesParser(), runs: string[] = [];
+        let insideText = false, run = "";
+        parser.on("opentag", tag => { if (tag.name === "text") { insideText = true; run = ""; } });
+        parser.on("text", value => { if (insideText) run += value; });
+        parser.on("closetag", tag => { if (tag.name === "text") { runs.push(run); insideText = false; } });
+        parser.write(output).close();
+        text = runs.join(" ");
+      }
       for (const font of ["Verdana", "Sans serif"])
-        assert.ok(output.includes(`${font}: Toto je pokusný text s češtinou – ěščřžýáíé`), output);
+        assert.ok(text.includes(`${font}: Toto je pokusný text s češtinou – ěščřžýáíé`), output);
     }
     assert.deepEqual(await fs.readdir("/scratch"), []);
   });

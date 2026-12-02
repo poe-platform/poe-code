@@ -36,6 +36,10 @@ for (const route of ["retained", "async", "sync"]) for (const xml of [false, tru
     assert.ok(text?.includes(xml ? `top="139" left="15" width="${wordSpacing ? 169 : 151}" height="14"` : 'top:139px;left:15px;'));
     const italic = output.split("\n").find(line => line.includes("<i> F</i>"));
     assert.ok(italic?.includes(xml ? 'top="139" left="330"' : 'top:139px;left:330px;'), output);
-    assert.ok(output.includes(xml ? '>gap only</text>' : '>gap only</p>'));
+    // Inferred gaps keep separate positions; source spaces above stay in one run.
+    for (const [word, left] of [['gap', 15], ['only', 53]] as const) {
+      const run = output.split('\n').find(line => line.includes(xml ? `>${word}</text>` : `>${word}</p>`));
+      assert.ok(run?.includes(xml ? `left="${left}"` : `left:${left}px;`), output);
+    }
   });
 }

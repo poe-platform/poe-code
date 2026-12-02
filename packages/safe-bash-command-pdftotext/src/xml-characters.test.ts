@@ -39,7 +39,8 @@ test("pdftohtml emits parseable XML for opaque fallback glyphs", async () => {
     assert.equal(counts.get("pdf2xml"), 1);
     assert.equal(counts.get("page"), 1);
     assert.equal(counts.get("fontspec"), 2);
-    assert.equal(counts.get("text"), 2);
+    // Positioned output splits inferred gaps while retaining both source fonts.
+    assert.equal(counts.get("text"), 5);
     assert.ok(xml.includes("&amp;"));
     assert.ok(xml.includes("&quot;"));
   }

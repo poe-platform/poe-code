@@ -13,7 +13,7 @@ pub use print_headers::{PrintHeaderFields, PrintHeaderRun, print_header_runs};
 #[path = "spreadsheet/print_paper.rs"]
 mod print_paper;
 pub use print_paper::print_paper_size;
-pub use print_layout::{PrintAxis, PrintBand, PrintLayout, PrintPage, PrintPageSettings};
+pub use print_layout::{PrintAxis, PrintBand, PrintLayout, PrintPage, PrintPageSettings, print_cell_text};
 pub use model::{Print, Scale};
 #[path = "spreadsheet/chart.rs"]
 pub mod chart;

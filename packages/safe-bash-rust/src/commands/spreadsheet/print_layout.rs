@@ -9,6 +9,29 @@ use super::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Apply Excel's print-error policy to a calculated cell's display text.
+/// Text that resembles an error is unchanged. This borrows text and never
+/// changes a value or formula. Gnumeric print-cell.c uses the same typed-error
+/// distinction and renders dashes as em dash, hair space, em dash.
+pub fn print_cell_text<'a>(
+    value: Option<&super::Value<String>>,
+    displayed: &'a str,
+    errors: Option<&str>,
+) -> Result<&'a str, String> {
+    let replacement = match errors {
+        None | Some("displayed") => displayed,
+        Some("blank") => "",
+        Some("dash") => "—\u{200a}—",
+        Some("NA") => "#N/A",
+        _ => return Err("Expected displayed, blank, dash or NA print errors".into()),
+    };
+    Ok(if matches!(value, Some(super::Value::Error(_))) {
+        replacement
+    } else {
+        displayed
+    })
+}
+
 /// One physical page's body on a worksheet axis. Indices are inclusive and
 /// retain source identities, including hidden positions between visible cells.
 #[derive(Clone, Debug, PartialEq)]

@@ -237,7 +237,8 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
         }
         axisParts.push(xml(horizontal ? "c:catAx" : "c:valAx", {}, xml("c:axId", { val: horizontal ? 1 : 2 }) +
           xml("c:scaling", {}, xml("c:orientation", { val: "minMax" })) + xml("c:axPos", { val: horizontal ? "b" : "l" }) +
-          (child(axis, "grid") ? xml("c:majorGridlines", {}, xml("c:spPr", {}, xml("a:ln", {}, xml("a:solidFill", {}, color("#000000"))))) : "") + title(child(axis, "title")) +
+          (child(axis, "grid") ? xml("c:majorGridlines", {}, xml("c:spPr", {}, xml("a:ln", {}, xml("a:solidFill", {},
+            color(properties(child(axis, "grid"), "graphic-properties")["stroke-color"] ?? "#000000"))))) : "") + title(child(axis, "title")) +
           xml("c:numFmt", { formatCode: format, sourceLinked: linked ? 1 : 0 }) + xml("c:tickLblPos", { val: "nextTo" }) +
           xml("c:crossAx", { val: horizontal ? 2 : 1 }) + xml("c:crosses", { val: "autoZero" }) +
           (horizontal ? xml("c:lblOffset", { val: 100 }) : xml("c:crossBetween", { val: line ? "midCat" : "between" }))));

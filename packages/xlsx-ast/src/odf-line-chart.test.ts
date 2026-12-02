@@ -20,6 +20,27 @@ function changed(before: string, after: string): Uint8Array {
   return createStoredZipArchive(Object.fromEntries(entries));
 }
 
+for (const edition of ["2006", "2008"] as const) for (const streamed of [false, true])
+it(`preserves explicit major-grid colors (${edition}, streamed: ${streamed})`, async () => {
+  const outputs: Map<string, Uint8Array>[] = [];
+  for (const color of ["b3b3b3", "ff0000"]) {
+    const input = changed('<style:graphic-properties svg:stroke-color="#b3b3b3"/>',
+      `<style:graphic-properties svg:stroke-color="#${color}"/>`);
+    const book = await readOdf(input, context);
+    const chunks: Uint8Array[] = [];
+    if (streamed) for await (const chunk of createXlsxStreamWriter(edition)(book, [], context)) chunks.push(chunk);
+    const bytes = streamed ? Buffer.concat(chunks) : await createXlsxWriter(edition)(book, [], context);
+    const entries = readZipArchiveEntries(bytes);
+    const chart = new TextDecoder().decode(entries.get("xl/charts/odf1-1.xml")!);
+    const grid = `<c:majorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="${color}"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>`;
+    expect(chart).toContain(grid);
+    // Everything except the grid color, including grouping, ranges and cells, stays identical.
+    entries.set("xl/charts/odf1-1.xml", new TextEncoder().encode(chart.replace(grid, "")));
+    outputs.push(entries);
+  }
+  expect(outputs[1]).toEqual(outputs[0]);
+});
+
 for (const edition of ["2006", "2008"] as const) for (const streamed of [false, true]) for (const percentage of [true, false])
 it(`exports live ODS line charts (${edition}, streamed: ${streamed}, percentage: ${percentage})`, async () => {
   const book = await readOdf(percentage ? original : changed('chart:percentage="true"', 'chart:percentage="false"'), context);

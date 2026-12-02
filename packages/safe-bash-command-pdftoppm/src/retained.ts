@@ -82,7 +82,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
         try {
         const swapAxes = cairo && !(scaleToX > 0 || scaleToY > 0) && (attributes.rotation === 90 || attributes.rotation === 270);
         const bitmap = await renderRetainedPagePixels(page, storage, { dpiX: swapAxes ? dpiY : dpiX, dpiY: swapAxes ? dpiX : dpiY, useCropBox: plan.useCropBox, hideAnnotations: plan.hideAnnotations, transparent: plan.transparent,
-          cairoSolidColors: cairo, splashImageSampling: !cairo, antialiasText: plan.antialiasText, antialiasVector: plan.antialiasVector, thinLineMode: plan.thinLineMode, tileSize: 256, signal, imageStorage, onWarning,
+          cairoSolidColors: cairo, splashImageSampling: !cairo, antialiasText: !cairo && plan.colorMode === "mono" ? false : plan.antialiasText, antialiasVector: plan.antialiasVector, thinLineMode: plan.thinLineMode, tileSize: 256, signal, imageStorage, onWarning,
           ...(plan.hasCrop ? { cropRect: { x: plan.cropX, y: plan.cropY, width: plan.cropW, height: plan.cropH } } : {}) });
         pixelIterator = bitmap.pixels[Symbol.asyncIterator]();
         const ownedPixels = { [Symbol.asyncIterator]: () => pixelIterator! };

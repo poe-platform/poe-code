@@ -4,7 +4,7 @@ import { test, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, PdfRetainedPage, decodePng, encodePng, encodeJpeg, cosName, cosStream, cosDict, cosArray, cosNumber, dictSet } from "@poe-code/pdf-ast";
-import { createPdftoppmCommand, runPdftoppmCli, createPdftocairoCommand, runPdftocairoCli, runPdftocairoCliSync } from "./index.js";
+import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync, createPdftocairoCommand, runPdftocairoCli, runPdftocairoCliSync } from "./index.js";
 function pdf() {
   const doc = PdfDocument.create();
   for (const rotation of [0, 90]) {
@@ -612,3 +612,38 @@ test.each([72, 144])("retained compound thin strokes match buffered rendering at
     await f.clean();
   }
 });
+
+for (const mode of ["mono", "gray", "rgb"] as const) for (const path of ["retained", "async", "sync"] as const) {
+  test(`${mode} text antialiasing policy (${path})`, async () => {
+    const doc = PdfDocument.create(), page = doc.addPage([120, 30]);
+    page.drawText("1 Introduction", { x: 5, y: 10, size: 12 });
+    page.drawRect({ x: 102, y: 5, width: 10, height: 20, fill: { r: 0.5, g: 0.5, b: 0.5 } });
+    const input = doc.save();
+    const outputs: Uint8Array[] = [];
+    for (const aa of [[], ["-aa", "yes"], ["-aa", "no"]]) {
+      const args = ["-png", ...(mode === "rgb" ? [] : [`-${mode}`]), "-r", "144", "-singlefile", ...aa, "in.pdf", "out"];
+      if (path === "retained") {
+        const f = await fixture(input, args);
+        assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
+        outputs.push(decodePng(await f.fs.readFile("/out.png")).data);
+        await f.clean();
+      } else {
+        const files = new Map([["in.pdf", input]]);
+        const run = path === "sync" ? runPdftoppmCliSync : runPdftoppmCli;
+        assert.equal((await run(args, files)).exitCode, 0);
+        outputs.push(decodePng(files.get("out.png")!).data);
+      }
+    }
+    assert.deepEqual(outputs[0], outputs[1]);
+    if (mode === "mono") {
+      assert.deepEqual(outputs[0], outputs[2]);
+      let black = 0;
+      for (let y = 10; y < 50; y++) for (let x = 204; x < 224; x++) {
+        if (outputs[0]![(y * 240 + x) * 4] === 0) black++;
+      }
+      assert.equal(black, 400);
+    } else {
+      assert.notDeepEqual(outputs[0], outputs[2]);
+    }
+  });
+}

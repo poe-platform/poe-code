@@ -160,7 +160,7 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 hideAnnotations,
                 transparent,
                 cairoSolidColors: cairo, splashImageSampling: !cairo,
-                antialiasText,
+                antialiasText: !cairo && colorMode === "mono" ? false : antialiasText,
                 antialiasVector,
                 thinLineMode,
             }));

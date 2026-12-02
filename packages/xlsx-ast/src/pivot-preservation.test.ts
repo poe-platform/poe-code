@@ -7,7 +7,7 @@ import { createXlsxWriter, readXlsx } from "./xlsx.js";
 
 const context: CapabilityContext = { signal: new AbortController().signal, own() {},
   environment: { env: {}, locale: "C", timezone: "UTC" },
-  limits: { inputBytes: 1000000, outputBytes: 1000000, cells: 100, sheets: 10, operations: 1000000 } };
+  limits: { inputBytes: 1000000, outputBytes: 1000000, cells: 10000, sheets: 10, operations: 1000000 } };
 const fixture = () => readFile(new URL("./fixtures/regional-sales-pivot.xlsx", import.meta.url));
 const attribute = (node: XmlElement, name: string) => node.attributes.find(a => a.localName === name)?.value;
 const element = (node: XmlElement, name: string) => node.children.find(n => n.localName === name)!;
@@ -119,4 +119,43 @@ it("rejects an external pivot cache-record relationship without opening the targ
   const rels = "xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels";
   original.set(rels, encoder.encode(decoder.decode(original.get(rels)).replace('Target="pivotCacheRecords1.xml"', 'Target="https://example.test/cache.xml" TargetMode="External"')));
   await expect(readXlsx(createStoredZipArchive(Object.fromEntries(original)), context)).rejects.toThrow("pivot metadata or relationship");
+});
+
+for (const edition of ["2006", "2008"] as const) it(`rewrites revision-tagged filters without losing the pivot (${edition})`, async () => {
+  const original = readZipArchiveEntries(await readFile(new URL("./fixtures/pivot-filter-revision.xlsx", import.meta.url)));
+  const book = await readXlsx(createStoredZipArchive(Object.fromEntries(original)), context);
+  const bytes = await createXlsxWriter(edition)(book, [], context);
+  const saved = readZipArchiveEntries(bytes), reopened = await readXlsx(bytes, context);
+  expect(reopened.sheets.map(sheet => sheet.name)).toEqual(["Sheet2", "Sheet1"]);
+  expect(reopened.sheets.map(sheet => sheet.cells.map(cell => cell.value))).toEqual(book.sheets.map(sheet => sheet.cells.map(cell => cell.value)));
+  const filter = element(part(saved, "xl/worksheets/sheet2.xml"), "autoFilter");
+  expect(attribute(filter, "ref")).toBe("A1:C7");
+  expect(filter.attributes.some(a => a.localName === "uid")).toBe(false);
+  const caches = element(part(saved, "xl/workbook.xml"), "pivotCaches");
+  const cache = linked(saved, "xl/workbook.xml", attribute(caches.children[0]!, "id"), "pivotCacheDefinition");
+  const table = linked(saved, "xl/worksheets/sheet1.xml", "pivot1", "pivotTable");
+  expect(content(part(saved, table))).toEqual(content(part(original, "xl/pivotTables/pivotTable1.xml")));
+  expect(content(part(saved, cache))).toEqual(content(part(original, "xl/pivotCache/pivotCacheDefinition1.xml")));
+  expect(linked(saved, table, "rId1", "pivotCacheDefinition")).toBe(cache);
+  const records = linked(saved, cache, attribute(part(saved, cache), "id"), "pivotCacheRecords");
+  expect(content(part(saved, records))).toEqual(content(part(original, "xl/pivotCache/pivotCacheRecords1.xml")));
+});
+
+it.each([
+  ["revision", "http://schemas.microsoft.com/office/spreadsheetml/2014/revision", "uid", true],
+  ["xr", "urn:unknown", "uid", false],
+  ["xr", "http://schemas.microsoft.com/office/spreadsheetml/2014/revision", "other", false],
+  ["r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id", false]
+])("handles filter attribute %s:%s/%s by namespace and local name", async (prefix, namespace, name, supported) => {
+  const original = readZipArchiveEntries(await readFile(new URL("./fixtures/pivot-filter-revision.xlsx", import.meta.url)));
+  const path = "xl/worksheets/sheet2.xml";
+  const source = new TextDecoder().decode(original.get(path));
+  const start = source.indexOf("<autoFilter ");
+  const filter = source.slice(start).replace("<autoFilter ", `<autoFilter xmlns:${prefix}="${namespace}" `)
+    .replace("xr:uid=", `${prefix}:${name}=`);
+  original.set(path, new TextEncoder().encode(source.slice(0, start) + filter));
+  const book = await readXlsx(createStoredZipArchive(Object.fromEntries(original)), context);
+  const output = createXlsxWriter("2006")(book, [], context);
+  if (supported) await expect(output).resolves.toBeInstanceOf(Uint8Array);
+  else await expect(output).rejects.toThrow("XLSX metadata namespace or relationship");
 });

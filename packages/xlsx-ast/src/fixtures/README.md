@@ -10,3 +10,11 @@ Its worksheet has no cells; its 122,880-byte embedded Power Pivot model contains
 `TheTable` with 500 rows.
 
 Source: https://github.com/Hugoberry/pbixray/blob/c5da940b45d2806c8f8d3e109f0d1909117a7db0/data/null_data_id.xlsx
+
+`pivot-filter-revision.xlsx` is LibreOffice/core's
+`sc/qa/unit/data/xlsx/pivot-table/PivotTableFormatsGrandTotal.xlsx` at revision
+`8d2c7f9d472e7445b58f10df5fb1a365ebbb5573` (MPL-2.0). It contains an Excel
+revision-tagged auto-filter, a live pivot and a static copy of the report.
+SHA-256: `3c5efcd383bacbc80478feb8778b4534d9421ae034fe8f0b72af310b886be2e3`.
+
+Source: https://github.com/LibreOffice/core/blob/8d2c7f9d472e7445b58f10df5fb1a365ebbb5573/sc/qa/unit/data/xlsx/pivot-table/PivotTableFormatsGrandTotal.xlsx

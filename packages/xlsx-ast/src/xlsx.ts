@@ -412,9 +412,12 @@ function range(source: string | undefined): Range {
   return { startRow: first.row, startColumn: first.column, endRow: last.row, endColumn: last.column };
 }
 function data(node: XmlElement): ImportedValue {
-  const qualified = node.attributes.filter(a => a.namespace && a.namespace !== "http://www.w3.org/2000/xmlns/");
-  return { name: node.localName, namespace: node.namespace, attributes: Object.fromEntries(node.attributes
-    .filter(a => a.namespace !== "http://www.w3.org/2000/xmlns/").map(a => [a.name, a.value])),
+  // Excel's filter revision identity has no filtering semantics in a rewritten package.
+  const attributes = node.attributes.filter(a => a.namespace !== "http://www.w3.org/2000/xmlns/"
+    && !(node.localName === "autoFilter" && spreadsheetNamespaces.has(node.namespace)
+      && a.localName === "uid" && a.namespace === "http://schemas.microsoft.com/office/spreadsheetml/2014/revision"));
+  const qualified = attributes.filter(a => a.namespace);
+  return { name: node.localName, namespace: node.namespace, attributes: Object.fromEntries(attributes.map(a => [a.name, a.value])),
     ...(qualified.length ? { attributeNamespaces: Object.fromEntries(qualified.map(a => [a.name, a.namespace])) } : {}),
     text: node.text, children: node.children.map(data) };
 }

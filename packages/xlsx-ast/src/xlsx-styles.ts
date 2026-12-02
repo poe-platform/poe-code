@@ -175,9 +175,11 @@ export async function readXlsxStyles(root: XmlElement | undefined, theme: XmlEle
     context.signal.throwIfAborted();
     const result: Materialized = { explicitFormat: attribute(xf, "numFmtId") === undefined ? parent?.explicitFormat ?? false : explicitFormats.has(number(attribute(xf, "numFmtId"))), attributes: { HAlign: "GNM_HALIGN_GENERAL", VAlign: "GNM_VALIGN_BOTTOM", WrapText: 0, ShrinkToFit: 0, Rotation: 0, Shade: 0, Indent: 0, Locked: 1, Hidden: 0, Fore: "0:0:0", Back: "FFFF:FFFF:FFFF", PatternColor: "0:0:0", ...parent?.attributes }, font: { Unit: 10, Bold: 0, Italic: 0, Underline: 0, StrikeThrough: 0, Script: 0, ...parent?.font }, family: parent?.family ?? "Sans", border: [], borderSource: parent?.borderSource, readingOrder: number(attribute(child(xf, "alignment"), "readingOrder"), parent?.readingOrder ?? 0), format: (attribute(xf, "numFmtId") === undefined ? undefined : formats.get(number(attribute(xf, "numFmtId")))) ?? parent?.format ?? "General" };
     const fontId = attribute(xf, "fontId"), font = fontId === undefined ? undefined : fonts[number(fontId)];
+    if (font) delete result.font.Charset;
     for (const p of font?.children ?? []) {
       const val = attribute(p, "val");
       if (p.localName === "name" && val !== undefined) result.family = decodeXlsxString(val);
+      else if (p.localName === "charset" && val !== undefined) result.font.Charset = val;
       else if (p.localName === "sz") result.font.Unit = number(val);
       else if (p.localName === "b") result.font.Bold = boolean(val, true) ? 1 : 0;
       else if (p.localName === "i") result.font.Italic = boolean(val, true) ? 1 : 0;

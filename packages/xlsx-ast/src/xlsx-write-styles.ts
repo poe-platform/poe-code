@@ -93,6 +93,7 @@ export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", n
       const font = xml("font", {}, xml("b", { val: Number(fa.Bold ?? 0) }) + xml("i", { val: Number(fa.Italic ?? 0) }) +
         xml("u", { val: ["none", "single", "double", "singleAccounting", "doubleAccounting"][Number(fa.Underline ?? 0)] ?? "none" }) +
         xml("color", { rgb: rgb(a.Fore, "FF000000") }) + xml("name", { val: encodeXlsxString(f?.text || "Sans") }) +
+        (fa.Charset === undefined ? "" : xml("charset", { val: fa.Charset })) +
         xml("vertAlign", { val: Number(fa.Script) > 0 ? "superscript" : Number(fa.Script) < 0 ? "subscript" : "baseline" }) +
         xml("sz", { val: Number(fa.Unit ?? 10) }) + xml("strike", { val: Number(fa.StrikeThrough ?? 0) }));
       const shade = Number(a.Shade ?? 0);

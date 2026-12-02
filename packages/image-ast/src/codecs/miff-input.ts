@@ -31,6 +31,7 @@ function* miffFrameHeader(size: number): Generator<MiffRead, MiffHeader, Uint8Ar
         text += char;
     }
     const fields = new Map<string, string>();
+    const profileNames: string[] = [];
     let index = 0;
     while (index < text.length) {
         while (index < text.length && text.charCodeAt(index) <= 32) index++;
@@ -43,7 +44,9 @@ function* miffFrameHeader(size: number): Generator<MiffRead, MiffHeader, Uint8Ar
         if (delimiter) index++;
         const valueStart = index;
         while (index < text.length && (delimiter ? text[index] !== delimiter : text.charCodeAt(index) > 32)) index++;
-        fields.set(key, text.slice(valueStart, index));
+        const value = text.slice(valueStart, index);
+        if (key === "profile") profileNames.push(value.toLowerCase());
+        else fields.set(key, value);
         if (delimiter) index++;
     }
     // MIFF stores user properties alongside structural image fields.
@@ -93,6 +96,28 @@ function* miffFrameHeader(size: number): Generator<MiffRead, MiffHeader, Uint8Ar
         }
         montage = { geometry, directory };
     }
+    const profiles: { icc?: Uint8Array; iptc?: Uint8Array; exif?: Uint8Array; xmp?: Uint8Array } = {};
+    for (const name of profileNames) {
+        if (size - offset < 4) throw new Error("Truncated MIFF profile length");
+        const prefix = yield { offset, length: 4 };
+        if (prefix.length !== 4) throw new Error("Truncated MIFF profile length");
+        const length = new DataView(prefix.buffer, prefix.byteOffset, 4).getUint32(0);
+        offset += 4;
+        if (length > size - offset) throw new Error("Truncated MIFF profile");
+        if (name === "icc" || name === "iptc" || name === "exif" || name === "xmp") {
+            let profile = new Uint8Array(length);
+            for (let position = 0; position < length; position += 8192) {
+                const count = Math.min(8192, length - position);
+                const bytes = yield { offset: offset + position, length: count };
+                if (bytes.length !== count) throw new Error("Truncated MIFF profile");
+                profile.set(bytes, position);
+            }
+            // The shared EXIF representation starts at the TIFF header.
+            if (name === "exif" && profile[0] === 69 && profile[1] === 120 && profile[2] === 105 && profile[3] === 102 && profile[4] === 0 && profile[5] === 0) profile = profile.subarray(6);
+            profiles[name] = profile;
+        }
+        offset += length;
+    }
     if (indexed && size - offset < colors * 3 * sampleBytes) throw new Error("Truncated MIFF palette");
     if (compression === "None" && size - offset < (indexed ? colors * 3 * sampleBytes : 0) + width * height * pixelBytes) throw new Error("Truncated MIFF raster");
     const renderingIntent = fields.get("rendering-intent");
@@ -121,7 +146,7 @@ function* miffFrameHeader(size: number): Generator<MiffRead, MiffHeader, Uint8Ar
     const [x = 0, y = x] = (fields.get("resolution") ?? "").split("x").map(Number);
     const unit = fields.get("units") === "PixelsPerInch" ? "inch" : fields.get("units") === "PixelsPerCentimeter" ? "cm" : "unknown";
     const resolution: ImageMetadata["resolution"] = Number.isFinite(x) && Number.isFinite(y) && x > 0 && y > 0 ? { x, y, unit } : undefined;
-    return { metadata: { ...(montage ? { montage } : {}), metaChannelCount, ...(renderingIntent ? { renderingIntent } : {}), ...(Object.keys(chromaticity).length ? { chromaticity } : {}), ...(Number.isFinite(gamma) ? { gamma } : {}), disposal, ...(orientation ? { orientation } : {}), ...(virtualCanvas ? { virtualCanvas } : {}), delay: [delay * 1000 / ticksPerSecond], ticksPerSecond, ...(Object.keys(properties).length ? { properties } : {}), format: "miff", width, height, channels, hasAlpha, depth: floating ? "float" : depth === 32 ? "uint" : depth === 16 ? "ushort" : "uchar", bitsPerSample: depth, space: cmyk ? "cmyk" : gray ? "b-w" : "srgb", magickColorspace: colorspace, density: resolution ? x * (unit === "cm" ? 2.54 : 1) : 72, ...(resolution ? { resolution } : fields.has("units") ? { magickUnits: unit } : {}), size, ...(indexed ? { isPalette: true } : {}) }, offset, colors: indexed ? colors : 0, pixelBytes, compression };
+    return { metadata: { ...profiles, ...(montage ? { montage } : {}), metaChannelCount, ...(renderingIntent ? { renderingIntent } : {}), ...(Object.keys(chromaticity).length ? { chromaticity } : {}), ...(Number.isFinite(gamma) ? { gamma } : {}), disposal, ...(orientation ? { orientation } : {}), ...(virtualCanvas ? { virtualCanvas } : {}), delay: [delay * 1000 / ticksPerSecond], ticksPerSecond, ...(Object.keys(properties).length ? { properties } : {}), format: "miff", width, height, channels, hasAlpha, depth: floating ? "float" : depth === 32 ? "uint" : depth === 16 ? "ushort" : "uchar", bitsPerSample: depth, space: cmyk ? "cmyk" : gray ? "b-w" : "srgb", magickColorspace: colorspace, density: resolution ? x * (unit === "cm" ? 2.54 : 1) : 72, ...(resolution ? { resolution } : fields.has("units") ? { magickUnits: unit } : {}), size, ...(indexed ? { isPalette: true } : {}) }, offset, colors: indexed ? colors : 0, pixelBytes, compression };
 }
 
 /** Scan adjacent frames without retaining their rasters. */

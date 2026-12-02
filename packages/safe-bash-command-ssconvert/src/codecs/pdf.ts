@@ -1041,15 +1041,35 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         const style = cellPrintStyle(normalizePdfCellStyle(cell), tick);
         return !!style.borders?.length || !!style.background && style.backgroundAlpha !== 0;
       };
+      const trailingBlanks = new Set<Sheet["cells"][number]>();
+      if (sheet.view?.xlsx && rendering?.skipEmptyPages) {
+        // Calc stops looking for trailing attributes after 84 visually empty
+        // rows in a column. Nearby blank form borders still extend the area.
+        const lastRows = new Map<number, number>(), stopped = new Set<number>();
+        for (const cell of cells) {
+          tick();
+          if (cell.value.kind !== "blank" || cell.formula !== undefined)
+            lastRows.set(cell.column, Math.max(lastRows.get(cell.column) ?? 0, mergedCells.get(cell)?.endRow ?? cell.row));
+        }
+        for (const cell of [...cells].sort((a, b) => {tick(); return a.row - b.row;})) {
+          tick();
+          if (cell.value.kind !== "blank" || cell.formula !== undefined || hiddenRows.has(cell.row) || hiddenColumns.has(cell.column) || !hasPrintContent(cell)) continue;
+          const lastRow = lastRows.get(cell.column) ?? 0;
+          if (cell.row <= lastRow) continue;
+          if (cell.row - lastRow - 1 >= 84) stopped.add(cell.column);
+          if (stopped.has(cell.column)) trailingBlanks.add(cell);
+          else lastRows.set(cell.column, mergedCells.get(cell)?.endRow ?? cell.row);
+        }
+      }
       let area = getCellsExtent({...sheet, cells: cells.filter(cell => {
-        tick(); return !hiddenRows.has(cell.row) && !hiddenColumns.has(cell.column) && hasPrintContent(cell);
+        tick(); return !hiddenRows.has(cell.row) && !hiddenColumns.has(cell.column) && !trailingBlanks.has(cell) && hasPrintContent(cell);
       })});
       const borderExtent = odfBorderExtent(sheet, tick);
       if (borderExtent) area = {startRow: Math.min(area.startRow, borderExtent.startRow), startColumn: Math.min(area.startColumn, borderExtent.startColumn),
         endRow: Math.max(area.endRow, borderExtent.endRow), endColumn: Math.max(area.endColumn, borderExtent.endColumn)};
       for (const [cell, range] of mergedCells) {
         tick();
-        if (hiddenRows.has(cell.row) || hiddenColumns.has(cell.column) || !hasPrintContent(cell)) continue;
+        if (hiddenRows.has(cell.row) || hiddenColumns.has(cell.column) || trailingBlanks.has(cell) || !hasPrintContent(cell)) continue;
         area = {...area, endRow: Math.max(area.endRow, range.endRow), endColumn: Math.max(area.endColumn, range.endColumn)};
       }
       const cellEndRow = area.endRow < area.startRow ? 0 : positions.row(area.endRow);

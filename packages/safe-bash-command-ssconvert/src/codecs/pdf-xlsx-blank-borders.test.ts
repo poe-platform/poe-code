@@ -93,3 +93,37 @@ it.each(["$A$1", "$A$1:$A$11", "$A$1,$A$10:$A$11"])("honors explicit XLSX print 
     expect(pdf.getPageCount()).toBe(expression.includes(",") ? 2 : 1);
   } finally {lines.mockRestore();}
 });
+
+// Apache POI (Apache-2.0), test-data/spreadsheet/GeneralFormatTests.xlsx at
+// 52401ba0d834014c098a60873f24022ee401df3f; SHA256
+// 607ff06ff0295d0920d81b27e09b91e86301b9f3862d1d22b093f8f8c5a4de28.
+it("ignores distant blank borders after a long empty run in Calc's implicit print area", async () => {
+  const book = await readXlsx(await readFile(new URL("../fixtures/xlsx-blank-borders/GeneralFormatTests.xlsx", import.meta.url)), context);
+  const sheet = book.sheets[1]!;
+  expect(sheet.name).toBe("Tests");
+  const border = sheet.cells.find(cell => cell.row === 354 && cell.column === 2)!;
+  expect(border.value.kind).toBe("blank");
+  const original = await pdfText(await writePdf(book, [], context, {skipEmptyPages: true}));
+  const control = await pdfText(await writePdf({...book, sheets: [book.sheets[0]!, {...sheet,
+    cells: sheet.cells.filter(cell => cell !== border)}]}, [], context, {skipEmptyPages: true}));
+  expect(original.pdf.getPageCount()).toBe(3);
+  expect(original.runs).toEqual(control.runs);
+  expect(original.runs.filter(run => run.page === 3).map(run => run.text)).toContain("73");
+  expect(original.runs.filter(run => run.page === 3).map(run => run.text)).not.toContain("74");
+});
+
+it.each([83, 84])("Calc's implicit extent stops after %s unformatted blank rows", async gap => {
+  const book = await readXlsx(await input(), context), sheet = book.sheets[0]!;
+  const border = sheet.cells.find(cell => cell.value.kind === "blank" && cell.style)!;
+  const moved = {...sheet, cells: [sheet.cells[0]!, {...border, row: gap + 1}]};
+  const lines = vi.spyOn(PDFPage.prototype, "drawLine");
+  try {
+    // Scaling keeps the border on a populated page, independently of empty-page suppression.
+    await writePdf({...book, sheets: [moved]}, ["scale=25"], context, {skipEmptyPages: true});
+    expect(lines.mock.calls.length > 0).toBe(gap < 84);
+    lines.mockClear();
+    await writePdf({...book, sheets: [moved], names: [{name: "Print_Area", sheet: sheet.id,
+      expression: `$A$1:$A$${gap + 2}`} ]}, ["scale=25"], context, {skipEmptyPages: true});
+    expect(lines.mock.calls.length).toBeGreaterThan(0);
+  } finally {lines.mockRestore();}
+});

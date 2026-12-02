@@ -144,6 +144,7 @@ fn color(node: Option<&Element>, colors: &[String], fallback: &str) -> String {
 }
 struct Series<'a> {
     index: usize,
+    order: u32,
     node: &'a Element,
     name: String,
     values: Vec<f64>,
@@ -237,13 +238,19 @@ pub(in crate::commands::spreadsheet) fn render(
         for node in children(group, "ser") {
             let i = series_index;
             series_index += 1;
+            // API ordinals follow plot order; authored IDs keep automatic paint
+            // and fallback names stable when a series moves to another plot.
+            let identity = val(node, "idx").and_then(|s| s.parse::<u32>().ok());
+            let order = val(node, "order")
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(i as u32);
             let tx = child(node, "tx");
             let name = points(tx, work)?
                 .into_iter()
                 .flatten()
                 .next()
                 .or_else(|| tx.and_then(|t| child(t, "v")).map(text))
-                .unwrap_or_else(|| format!("Series {}", i + 1));
+                .unwrap_or_else(|| format!("Series {}", identity.map_or(i as u64, u64::from) + 1));
             let values = numeric(points(
                 child(node, if kind == "scatter" { "yVal" } else { "val" }),
                 work,
@@ -256,7 +263,7 @@ pub(in crate::commands::spreadsheet) fn render(
             };
             let categories = points(child(node, "cat"), work)?;
             let shape = child(node, "spPr");
-            let fallback = &colors[i % colors.len()];
+            let fallback = &colors[identity.map_or(i, |id| id as usize) % colors.len()];
             let paint = if matches!(kind, "line" | "scatter") {
                 let line = color(shape.and_then(|p| main_child(p, "ln")), &colors, fallback);
                 // A hidden line does not hide automatic markers or their legend key.
@@ -277,6 +284,7 @@ pub(in crate::commands::spreadsheet) fn render(
             }
             series.push(Series {
                 index: i,
+                order,
                 node,
                 name,
                 values,
@@ -509,9 +517,11 @@ pub(in crate::commands::spreadsheet) fn render(
                 })
                 .collect()
         } else {
-            plots
-                .iter()
-                .flat_map(|p| &p.series)
+            pay(work, series_index.saturating_mul(64))?;
+            let mut ordered: Vec<_> = plots.iter().flat_map(|p| &p.series).collect();
+            ordered.sort_by_key(|s| s.order);
+            ordered
+                .into_iter()
                 .map(|s| (s.name.clone(), s.color.clone()))
                 .collect()
         };

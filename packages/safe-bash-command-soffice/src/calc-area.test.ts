@@ -67,7 +67,7 @@ for (const route of ["bytes", "filesystem"]) for (const quantity of [88, 176]) {
       if (series === 3) assert.equal(upper, 1, "top boundary is 100% at every quarter");
     }
     const printed = pdf.extractText().split(/\s/u).join("").split(",").join("");
-    for (const amount of [String(quantity * 49990), "3149650", "1599800", "2504850", "1073"])
+    for (const amount of [String(quantity * 49990), "3149650", "1599800", "2504850", String(1073 + quantity - 88)])
       assert.ok(printed.includes(amount), `table retains ${amount}`);
     const picture = pdf.getPage(0).evaluateDisplayList().images[0]!;
     const chartTop = picture.matrix[5] + picture.matrix[3];

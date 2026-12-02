@@ -86,7 +86,7 @@ keep nested-form traversal state in caller storage. `--list-attachments` and
 `--show-attachment` use caller-backed name traversal and key indexes, decoding
 attachment payloads sequentially and validating all attachments before publishing
 stdout. Listings print `key -> object,generation` for the embedded-file stream,
-matching native qpdf. Add `--verbose` to include descriptions, preferred and platform-specific names, stream references, dates, MIME types, and stored checksums. Binary extraction preserves the original bytes.
+matching native qpdf. Add `--verbose` to include descriptions, preferred and platform-specific names, stream references, dates, MIME types, and stored checksums. `--show-attachment=key` selects an exact attachment key, never a preferred filename. Binary extraction preserves the original bytes.
 
 `--json=1` and `--json=2` use retained input and caller-backed object, page,
 outline and attachment traversal. Default `--json` (version 2) emits top-level document sections and page records, with COS objects in `qpdf`. Version 1 emits page records, encryption details, `objects`, and `objectinfo` by default. `--json-key` emits only the requested top-level sections plus `version` and

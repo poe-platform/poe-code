@@ -1608,7 +1608,7 @@ function* executeQpdfCli(
     const entries = collectDocumentAttachments(baseDoc);
 
     if (showAttachmentKey !== undefined) {
-      const found = entries.find((e) => e.key === showAttachmentKey || e.filename === showAttachmentKey);
+      const found = entries.find((e) => e.key === showAttachmentKey);
       if (!found) {
         return { exitCode: 2, stdout: "", stderr: `qpdf: attachment ${showAttachmentKey} not found\n` };
       }

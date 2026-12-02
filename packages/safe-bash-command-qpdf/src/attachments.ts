@@ -134,7 +134,7 @@ export async function* attachmentChunks(document: PdfRetainedDocument, storage: 
   try {
     for await (const attachment of retainedAttachments(document, storage, signal)) {
       hasAttachments = true;
-      const selected = key !== undefined && !found && (attachment.key === key || attachment.filename === key);
+      const selected = key !== undefined && !found && attachment.key === key;
       if (selected) found = true;
       for await (const bytes of document.objects.decodeStream(attachment.reference.objectNumber, attachment.reference.generationNumber)) {
         signal.throwIfAborted(); if (selected) yield bytes;

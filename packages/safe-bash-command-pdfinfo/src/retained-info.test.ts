@@ -30,7 +30,7 @@ for (const flags of [[], ["-box"], ["-custom"], ["-meta"], ["-js"], ["-struct-te
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
     });
-    assert.deepEqual({ exitCode: result.exitCode, stdout, stderr }, expected);
+    assert.deepEqual({ exitCode: result.exitCode, stdout, stderr }, { exitCode: expected.exitCode, stdout: expected.stdout, stderr: expected.stderr });
     assert.deepEqual(await fs.readdir("/tmp"), []);
   });
 }

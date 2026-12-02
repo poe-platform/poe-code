@@ -9,7 +9,7 @@ export interface PdfRetainedDestination {
   /** Missing for a malformed destination; named-entry order is preserved. */
   readonly target?: { readonly pageNumber: number; readonly kind: string; readonly operands: readonly (number | null)[] };
 }
-export interface PdfRetainedUrl { readonly pageNumber: number; readonly url: string }
+export interface PdfRetainedUrl { readonly pageNumber: number; readonly url: string; readonly urlBytes: Uint8Array }
 export interface PdfUrlSelection { readonly firstPage?: number; readonly lastPage?: number }
 interface Options { maxDepth: number; maxStagingBytes?: number; signal?: AbortSignal }
 
@@ -94,7 +94,7 @@ export async function* walkRetainedUrls(document: PdfRetainedDocument, storage: 
         if (resolved?.value.kind !== "dict" || resolved.stream) return;
         if (resolved.reference && !(await seen.intern(`${resolved.reference.objectNumber}:${resolved.reference.generationNumber}`)).added) return;
         const uri = (await document.lookup(dictGet(resolved.value, "URI")))?.value;
-        if (uri?.kind === "string") yield { pageNumber: page.index + 1, url: decodePdfString(uri) };
+        if (uri?.kind === "string") yield { pageNumber: page.index + 1, url: new TextDecoder().decode(uri.bytes), urlBytes: uri.bytes };
         const next = (await document.lookup(dictGet(resolved.value, "Next")))?.value;
         if (next?.kind === "array") for (const item of next.items) yield* action(item, depth + 1);
         else if (next) yield* action(dictGet(resolved.value, "Next"), depth + 1);

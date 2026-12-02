@@ -4,13 +4,13 @@ import { cosArray, cosDict, cosName, cosNumber, cosString, dictSet } from "../as
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
-async function fixture(count = 3, maxTraversalStagingBytes = Infinity) {
+async function fixture(count = 3, maxTraversalStagingBytes = Infinity, uriBytes = new TextEncoder().encode("https://example.test/a")) {
   const original=PdfDocument.create();const pages=Array.from({length:count},()=>original.addPage());const root=original.cos.resolveDict(original.cos.rootRef)!;
   dictSet(root,"Dests",cosDict({legacy:cosArray([pages[count-1]!.ref,cosName("Fit")]),invalid:cosNumber(5)}));
   const pairs=[];for(let i=0;i<count;i++)pairs.push(cosString(`page${i+1}`),cosDict({D:cosArray([pages[i]!.ref,cosName("XYZ")])}));
   pairs.push(cosString("numeric"),cosArray([cosNumber(1),cosName("FitH")]),cosString("missing"),cosArray([cosNumber(-10)]));
   const tree=original.cos.allocateObject(cosDict({Names:cosArray(pairs)}));dictSet(original.cos.resolveDict(tree)!,"Kids",cosArray([tree]));dictSet(root,"Names",cosDict({Dests:tree}));
-  const uri=original.cos.allocateObject(cosDict({URI:cosString("https://example.test/a")}));const next=original.cos.allocateObject(cosDict({URI:cosString("https://example.test/b")}));dictSet(original.cos.resolveDict(uri)!,"Next",cosArray([next,uri]));dictSet(pages[0]!.pageDict,"Annots",cosArray([cosDict({A:uri}),cosDict({A:uri})]));
+  const uri=original.cos.allocateObject(cosDict({URI:cosString(uriBytes)}));const next=original.cos.allocateObject(cosDict({URI:cosString("https://example.test/b")}));dictSet(original.cos.resolveDict(uri)!,"Next",cosArray([next,uri]));dictSet(pages[0]!.pageDict,"Annots",cosArray([cosDict({A:uri}),cosDict({A:uri})]));
   dictSet(pages[1]!.pageDict,"Annots",cosArray([cosDict({A:next})]));
   const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",original.save());const source=await PdfFileSource.open(fs,"/input");const document=await PdfRetainedDocument.open(source,{fs,directory:"/scratch"},{maxTraversalStagingBytes});
   return {document,fs,source,async close(){await document.close();await source.close();expect(await fs.readdir("/scratch")).toEqual([]);}};
@@ -24,7 +24,7 @@ it("closes suspended destination walks with a caller-backed page index",async()=
 });
 it("deduplicates URL action cycles per annotation and selects pages",async()=>{
   const f=await fixture();const all=[];for await(const row of f.document.urls())all.push(row);
-  expect(all).toEqual([{pageNumber:1,url:"https://example.test/a"},{pageNumber:1,url:"https://example.test/b"},{pageNumber:1,url:"https://example.test/a"},{pageNumber:1,url:"https://example.test/b"},{pageNumber:2,url:"https://example.test/b"}]);
+  expect(all.map(({ pageNumber, url }) => ({ pageNumber, url }))).toEqual([{pageNumber:1,url:"https://example.test/a"},{pageNumber:1,url:"https://example.test/b"},{pageNumber:1,url:"https://example.test/a"},{pageNumber:1,url:"https://example.test/b"},{pageNumber:2,url:"https://example.test/b"}]);
   const selected=[];for await(const row of f.document.urls({firstPage:2,lastPage:2}))selected.push(row);expect(selected).toEqual([all[4]]);await f.close();
 });
 
@@ -36,4 +36,14 @@ it("validates URL page ranges before acquiring traversal storage",async()=>{
 });
 it("closes suspended URL action walks with the document",async()=>{
   const f=await fixture();const rows=f.document.urls();expect((await rows.next()).value?.url).toBe("https://example.test/a");await f.close();expect((await rows.next()).done).toBe(true);
+});
+
+it("preserves raw URI bytes and decodes UTF-8 only for display", async () => {
+  for (const uriBytes of [new Uint8Array([0xa5, 0xc7]), new TextEncoder().encode("https://example.test/é中")]) {
+    const f = await fixture(3, Infinity, uriBytes);
+    const row = (await f.document.urls().next()).value!;
+    expect(row.urlBytes).toEqual(uriBytes);
+    expect(row.url).toBe(new TextDecoder().decode(uriBytes));
+    await f.close();
+  }
 });

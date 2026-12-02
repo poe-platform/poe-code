@@ -442,7 +442,7 @@ without decoding page contents.
 `doc.destinations()` visits legacy and name-tree destinations in stored order.
 Each entry has a `name` and, when valid, a `target` containing `pageNumber` and
 `kind`, and `operands` (numeric coordinates/zoom or `null`). Page references use a caller-backed index; malformed named entries remain
-visible without a target. `doc.urls({ firstPage, lastPage })` visits annotation
+visible without a target. `doc.urls({ firstPage, lastPage })` exposes original URI octets in `urlBytes` and UTF-8 display text in `url`, and visits annotation
 URI actions and their chains, yielding `pageNumber` and `url`. Cycles are tracked
 in caller storage, with URL deduplication scoped to each annotation. Both walks
 release their indexes on completion, return, error or document closure.

@@ -32,6 +32,8 @@ export interface PdfinfoInspectionOptions {
 }
 
 export interface PdfinfoCliResult {
+  /** Exact output bytes for -url; stdout is its UTF-8 display text. */
+  readonly stdoutBytes?: Uint8Array;
   readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;
@@ -848,8 +850,9 @@ function dumpDests(doc: PdfDocument, cos: ParsedCosDocument, firstPage = 1, last
   return out;
 }
 
-function dumpUrls(doc: PdfDocument, cos: ParsedCosDocument, firstPage: number, lastPage: number): string {
-  let out = "Page  Type          URL\n";
+function dumpUrls(doc: PdfDocument, cos: ParsedCosDocument, firstPage: number, lastPage: number): Uint8Array {
+  const encoder = new TextEncoder();
+  const chunks: Uint8Array[] = [encoder.encode("Page  Type          URL\n")];
   for (let p = firstPage; p <= lastPage; p++) {
     const page = doc.getPage(p - 1);
     const annots = cos.resolveArray(dictGet(page.pageDict, "Annots"));
@@ -863,7 +866,7 @@ function dumpUrls(doc: PdfDocument, cos: ParsedCosDocument, firstPage: number, l
           visited.add(action);
           const uri = cos.resolve(dictGet(action, "URI"));
           if (uri?.kind === "string") {
-            out += `${String(p).padStart(4, " ")}  Annotation    ${decodePdfString(uri)}\n`;
+            chunks.push(encoder.encode(`${String(p).padStart(4, " ")}  Annotation    `), uri.bytes, encoder.encode("\n"));
           }
           const nextNode = cos.resolve(dictGet(action, "Next"));
           if (nextNode?.kind === "array") {
@@ -876,6 +879,9 @@ function dumpUrls(doc: PdfDocument, cos: ParsedCosDocument, firstPage: number, l
       }
     }
   }
+  const out = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
+  let offset = 0;
+  for (const chunk of chunks) { out.set(chunk, offset); offset += chunk.length; }
   return out;
 }
 
@@ -1054,7 +1060,8 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
 
   if (args.url) {
     const effectiveLast = args.lastPageExplicit ? lastPage : pageCount;
-    return { exitCode: 0, stdout: dumpUrls(doc, cos, firstPage, effectiveLast), stderr: "" };
+    const stdoutBytes = dumpUrls(doc, cos, firstPage, effectiveLast);
+    return { exitCode: 0, stdout: new TextDecoder().decode(stdoutBytes), stdoutBytes, stderr: "" };
   }
 
   // Ordinary inspection output
@@ -1308,8 +1315,11 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
     }
     if (args.url) {
       await emit("Page  Type          URL\n");
-      for await (const url of doc.urls({ firstPage, lastPage: args.lastPageExplicit ? lastPage : pageCount }))
-        await emit(`${String(url.pageNumber).padStart(4, " ")}  Annotation    ${url.url}\n`);
+      for await (const url of doc.urls({ firstPage, lastPage: args.lastPageExplicit ? lastPage : pageCount })) {
+        await emit(`${String(url.pageNumber).padStart(4, " ")}  Annotation    `);
+        await emit(url.urlBytes);
+        await emit("\n");
+      }
       return { exitCode: 0 };
     }
     const emitInfo = (text: string) => {

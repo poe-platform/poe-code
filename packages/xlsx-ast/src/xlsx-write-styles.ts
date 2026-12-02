@@ -3,6 +3,34 @@ import type { Cell, ImportedValue } from "@poe-code/spreadsheet-ast";
 import { cellValueFormat } from "@poe-code/spreadsheet-engine/workbook/value-format";
 import { escapeXlsx, metadataNode, type ElementWriter, type MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 import { encodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
+import { dateLocales } from "@poe-code/spreadsheet-engine/formatting/date-locale";
+
+// XLSX consumers require hexadecimal LCIDs, not the internal language-country tags.
+// Export support does not imply that the local renderer supports that locale's names.
+function xlsxNumberFormat(format: string, charge: (amount?: number) => void): string {
+  let result = "", quoted = false;
+  for (let index = 0; index < format.length; index++) {
+    charge(); const c = format[index]!;
+    if (!quoted && ["\\", "_", "*"].includes(c)) { result += c + (format[++index] ?? ""); continue; }
+    if (c === '"') { quoted = !quoted; result += c; continue; }
+    if (quoted || c !== "[") { result += c; continue; }
+    let end = index + 1;
+    while (end < format.length && format[end] !== "]") { charge(); end++; }
+    const tag = format.slice(index + 1, end);
+    if (tag.startsWith("$-") && end < format.length) {
+      const locale = tag.slice(2).toUpperCase();
+      if (locale && [...locale].every(c => "0123456789ABCDEF".includes(c))) result += `[${tag}]`;
+      else {
+        const lcid = locale === "FR-FR" || locale === "FR" ? "40C" : Object.entries(dateLocales)
+          .find(([, value]) => `${value.language}-${value.country}`.toUpperCase() === locale)?.[0];
+        if (!lcid) throw new SsconvertError("unsupported-feature", `Unsupported XLSX date locale: ${tag.slice(2)}`);
+        result += `[$-${lcid}]`;
+      }
+    } else result += format.slice(index, end + 1);
+    index = end;
+  }
+  return result;
+}
 
 const builtinFormats = new Map<string, number>(Object.entries({ General: 0, "0": 1, "0.00": 2, "#,##0": 3, "#,##0.00": 4,
   "0%": 9, "0.00%": 10, "0.00E+00": 11, "# ?/?": 12, "# ??/??": 13, "d-mmm-yy": 15, "d-mmm": 16, "mmm-yy": 17,
@@ -83,7 +111,7 @@ export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", n
       if (index === 0) defaultXf = xml("xf", attrs, properties);
       xfs.push(xml("xf", { applyAlignment: 1, applyBorder: 1, applyFont: 1, applyFill: 1, applyNumberFormat: 1, ...attrs, xfId: 0 }, properties));
     }
-    return xml("styleSheet", { xmlns: namespace }, (custom.size ? xml("numFmts", { count: custom.size }, [...custom].map(([formatCode, numFmtId]) => xml("numFmt", { formatCode, numFmtId })).join("")) : "") +
+    return xml("styleSheet", { xmlns: namespace }, (custom.size ? xml("numFmts", { count: custom.size }, [...custom].map(([formatCode, numFmtId]) => xml("numFmt", { formatCode: xlsxNumberFormat(formatCode, charge), numFmtId })).join("")) : "") +
       xml("fonts", { count: fonts.length }, fonts.join("")) + xml("fills", { count: fills.length }, fills.join("")) + xml("borders", { count: borders.length }, borders.join("")) +
       xml("cellStyleXfs", { count: 1 }, defaultXf) + xml("cellXfs", { count: xfs.length }, xfs.join("")) +
       xml("cellStyles", { count: 1 }, xml("cellStyle", { name: "Normal", xfId: 0, builtinId: 0 })) +

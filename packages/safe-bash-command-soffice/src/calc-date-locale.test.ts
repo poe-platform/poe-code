@@ -62,7 +62,7 @@ for (const frenchNumeric of [false, true]) for (const english of [false, true]) 
       } else {
         const zip = readZipArchiveEntries(output);
         assert.ok(decoder.decode(zip.get("xl/styles.xml")).includes(`[$-${lcid}]`));
-        if (frenchNumeric) assert.ok(decoder.decode(zip.get("xl/styles.xml")).includes("[$-fr-FR]"));
+        if (frenchNumeric) assert.ok(decoder.decode(zip.get("xl/styles.xml")).includes("[$-40C]"));
         const sheet = decoder.decode(zip.get("xl/worksheets/sheet1.xml"));
         assert.ok(sheet.includes("<v>45356</v>"));
         assert.ok(sheet.includes('ref="H6:I6"'));

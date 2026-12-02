@@ -575,3 +575,55 @@ for (const [alignment, expected] of [["start", "left"], ["center", "center"], ["
     assert.deepEqual(elements(document, "tr").map(row => row.attrs.find(attr => attr.name === "style")?.value), ["height:30pt"]);
   });
 }
+
+// LibreOffice/core Duration.ods at 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573
+// (MPL-2.0). Controls replace D's formulas with typed literals and widen columns;
+// explicit differs only by assigning right alignment to the seven numeric cells.
+it("automatically right-aligns numbers while keeping numeric-looking strings left", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const outputs: Uint8Array[] = [];
+  for (const variant of ["general", "explicit"]) {
+    const source = new Uint8Array(await readFile(new URL(`./fixtures/alignment-${variant}.ods`, import.meta.url)));
+    const files = new Map([["/input.ods", source]]);
+    const args = ["--headless", "--convert-to", "html", "/input.ods"];
+    const result = await runSofficeCli(args, files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+    assert.equal(command.exitCode, 0);
+    const output = files.get("/input.html")!;
+    outputs.push(output);
+    assert.deepEqual(await fs.readFile("/input.html"), output);
+    assert.deepEqual(await fs.readFile("/input.ods"), source);
+    assert.deepEqual(files.get("/input.ods"), source);
+    const rows = elements(parse(new TextDecoder().decode(output)), "tr");
+    const values = ["42", "42", "-42", "0", "1234.5", "-42", "1.25", "001.25", "-0.125", "100"];
+    assert.equal(rows.length, values.length);
+    for (const [index, row] of rows.entries()) {
+      const cells = elements(row, "td");
+      assert.equal(text(cells[3]!), values[index]);
+      assert.equal(cells[3]!.attrs.find(attr => attr.name === "style")?.value,
+        [1, 5, 7].includes(index) ? undefined : "text-align:right");
+      for (const cell of cells.slice(0, 3)) assert.equal(cell.attrs.find(attr => attr.name === "style")?.value, "text-align:center");
+    }
+  }
+  assert.deepEqual(outputs[0], outputs[1]);
+});
+
+it("uses cached value types for General alignment", async () => {
+  const { odsHtml } = await import("./ods-html.js");
+  const { defaultSsconvertLimits } = await import("@poe-code/spreadsheet-engine");
+  const book = { sheets: [{ id: "grid", name: "Grid", cells: [
+    { row: 0, column: 0, value: { kind: "blank" as const }, cachedResult: { kind: "number" as const, value: 42 } },
+    { row: 0, column: 1, value: { kind: "number" as const, value: 42 }, cachedResult: { kind: "string" as const, value: "42" } }
+  ].map(cell => ({ ...cell, style: { gnumeric: { attributes: [
+    { namespace: "", name: "HAlign", value: "GNM_HALIGN_GENERAL" }
+  ] } } })) }] };
+  const output = await odsHtml.write!(book, [], { signal: new AbortController().signal,
+    limits: defaultSsconvertLimits, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" } });
+  const cells = elements(parse(new TextDecoder().decode(output)), "td");
+  assert.deepEqual(cells.map(text), ["42", "42"]);
+  assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value), ["text-align:right", undefined]);
+});

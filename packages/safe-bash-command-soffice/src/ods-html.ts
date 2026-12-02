@@ -127,6 +127,8 @@ export const odsHtml: Codec = {
             GNM_HALIGN_RIGHT: "right", GNM_HALIGN_JUSTIFY: "justify"
           };
           if (style.HAlign && alignment[style.HAlign]) css.push(`text-align:${alignment[style.HAlign]}`);
+          else if ((!style.HAlign || style.HAlign === "GNM_HALIGN_GENERAL") && value?.kind === "number")
+            css.push("text-align:right");
           const borders = odfChildren(odfChildren(cellStyle?.gnumeric).find(child => {
             tick(); return odfObject(child)?.name === "StyleBorder";
           }));

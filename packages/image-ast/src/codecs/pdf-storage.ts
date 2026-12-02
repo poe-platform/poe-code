@@ -49,12 +49,14 @@ export async function* encodePdfFromStorage(image:StoredRgbaImage,storage:ImageB
  const {resolution,density}=page;
  const scale=resolution?.unit==="cm"?2.54:resolution?.unit==="meter"?0.0254:1;
  const x=(resolution?.x??density)*scale,y=(resolution?.y??density)*scale;
+ // ImageMagick defaults both PDF axes when either resolution axis is unset.
+ const xDensity=x>0&&y>0?x:72,yDensity=x>0&&y>0?y:72;
  const canvas=page.virtualCanvas;
  const pageWidth=canvas?.width||width,pageHeight=canvas?.height||height;
  // Fit in pixel geometry first, then convert both page and image to points.
  const fit=Math.min(1,pageWidth/width,pageHeight/height);
- const drawnWidth=Math.max(1,Math.round(width*fit))*72/(x>0?x:72),drawnHeight=Math.max(1,Math.round(height*fit))*72/(y>0?y:72);
- yield object(first,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth*72/(x>0?x:72)} ${pageHeight*72/(y>0?y:72)}] /Resources << /XObject << /Im0 ${first+2} 0 R >> >> /Contents ${first+1} 0 R >>`);
+ const drawnWidth=Math.max(1,Math.round(width*fit))*72/xDensity,drawnHeight=Math.max(1,Math.round(height*fit))*72/yDensity;
+ yield object(first,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth*72/xDensity} ${pageHeight*72/yDensity}] /Resources << /XObject << /Im0 ${first+2} 0 R >> >> /Contents ${first+1} 0 R >>`);
  const content=`q\n${drawnWidth} 0 0 ${drawnHeight} ${canvas?.x??0} ${canvas?.y??0} cm\n/Im0 Do\nQ\n`;
  yield object(first+1,`<< /Length ${encoder.encode(content).length} >>\nstream\n${content}endstream`);
  for(const alpha of pixels.alpha?[false,true]:[false]){

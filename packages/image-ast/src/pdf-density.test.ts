@@ -10,7 +10,9 @@ for (const retained of [false, true]) {
         { resolution: { x: 100, y: 50, unit: "cm" }, density: 254, size: [30 * 72 / 254, 15 * 72 / 127] },
         { resolution: { x: 10000, y: 5000, unit: "meter" }, density: 254, size: [30 * 72 / 254, 15 * 72 / 127] },
         { resolution: { x: 144, y: 72, unit: "unknown" }, density: 144, size: [15, 15] },
-        { resolution: { x: 0, y: 144, unit: "inch" }, density: 0, size: [30, 7.5] },
+        { resolution: { x: 0, y: 144, unit: "inch" }, density: 0, size: [30, 15] },
+        { resolution: { x: 144, y: 0, unit: "inch" }, density: 144, size: [30, 15] },
+        { resolution: { x: 0, y: 0, unit: "inch" }, density: 0, size: [30, 15] },
     ] satisfies { resolution?: ImageMetadata["resolution"]; density: number; size: number[] }[]) {
         it(`preserves PDF physical size from stored resolution (${resolution?.unit ?? "density"}, ${density}, retained=${retained})`, async () => {
             const image = { width: 30, height: 15, format: "png" as const, space: "srgb" as const,

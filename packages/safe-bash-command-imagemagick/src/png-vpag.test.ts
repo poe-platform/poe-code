@@ -68,3 +68,44 @@ for (const mode of ["command", "async", "sync"] as const) {
     expect(output.data).toEqual(pixels);
   });
 }
+
+for (const mode of ["command", "async", "sync"] as const) {
+  for (const operation of ["identify", "ping", "flatten"] as const) {
+    it.each([8, 10])(`rejects vpAg length %s without changing files (${mode}, ${operation})`, async length => {
+      const chunks: Uint8Array[] = [input.subarray(0, 8)];
+      for (let offset = 8; offset < input.length;) {
+        const size = new DataView(input.buffer, input.byteOffset + offset).getUint32(0);
+        const type = new TextDecoder().decode(input.subarray(offset + 4, offset + 8));
+        if (type === "vpAg") {
+          const payload = new Uint8Array(length);
+          payload.set(input.subarray(offset + 8, offset + 16));
+          chunks.push(makeChunk(type, payload));
+        } else chunks.push(input.subarray(offset, offset + size + 12));
+        offset += size + 12;
+      }
+      const source = Uint8Array.from(Buffer.concat(chunks)), original = source.slice();
+      const sentinel = new TextEncoder().encode("preserve existing output");
+      const files = new Map([["/input.png", source], ["/out.png", sentinel.slice()]]);
+      const fs = new MemoryFileSystem();
+      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+      const convert = operation === "flatten";
+      const args = convert ? ["/input.png", "-background", "white", "-flatten", "/out.png"]
+        : [...(operation === "ping" ? ["-ping"] : []), "-format", "%wx%h|%[page]|%X|%Y", "/input.png"];
+      let stderr = "";
+      const result = mode === "command"
+        ? await (convert ? createMagickCommand() : createIdentifyCommand()).execute({
+          command: convert ? "magick" : "identify", args: createCommandArguments(args).args,
+          cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+          stdout: { write: async () => {} },
+          stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
+        })
+        : mode === "sync" ? (convert ? runConvertCliSync(args, files) : runIdentifyCliSync(args, files))
+          : await (convert ? runConvertCli(args, files) : runIdentifyCli(args, files));
+      expect(result.exitCode).not.toBe(0);
+      expect("stderr" in result ? result.stderr : stderr).toContain("vpAg");
+      expect(mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(sentinel);
+      expect(mode === "command" ? await fs.readFile("/input.png") : files.get("/input.png")).toEqual(original);
+      expect(source).toEqual(original);
+    });
+  }
+}

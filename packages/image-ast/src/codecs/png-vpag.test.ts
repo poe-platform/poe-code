@@ -5,17 +5,15 @@ import { readPngMetadataFromSource } from "./png-storage.js";
 
 it.each([0, 1])("reads only pixel vpAg dimensions (unit=%s)", async unit => {
   const png = encodePngImage({ width: 4, height: 1, data: new Uint8Array(16) });
-  for (const length of [8, 9, 10]) {
-    const payload = new Uint8Array(length), view = new DataView(payload.buffer);
-    view.setUint32(0, 128); view.setUint32(4, 96);
-    if (length > 8) payload[8] = unit;
-    const bytes = Uint8Array.from([...png.subarray(0, 33), ...makeChunk("vpAg", payload), ...png.subarray(33)]);
-    const expected = length === 9 && unit === 0 ? { width: 128, height: 96, x: 0, y: 0 } : undefined;
-    for (const metadata of [readPngMetadata(bytes), await readPngMetadataFromSource({ size: bytes.length,
-      async read(position, count) { return bytes.subarray(position, position + count); } }, new AbortController().signal)]) {
-      expect(metadata).toMatchObject({ width: 4, height: 1 });
-      expect(metadata.virtualCanvas).toEqual(expected);
-    }
+  const payload = new Uint8Array(9), view = new DataView(payload.buffer);
+  view.setUint32(0, 128); view.setUint32(4, 96);
+  payload[8] = unit;
+  const bytes = Uint8Array.from([...png.subarray(0, 33), ...makeChunk("vpAg", payload), ...png.subarray(33)]);
+  const expected = unit === 0 ? { width: 128, height: 96, x: 0, y: 0 } : undefined;
+  for (const metadata of [readPngMetadata(bytes), await readPngMetadataFromSource({ size: bytes.length,
+    async read(position, count) { return bytes.subarray(position, position + count); } }, new AbortController().signal)]) {
+    expect(metadata).toMatchObject({ width: 4, height: 1 });
+    expect(metadata.virtualCanvas).toEqual(expected);
   }
 });
 
@@ -32,4 +30,15 @@ it.each([false, true])("uses the last canvas dimensions and preserves offsets (v
     expect(readPngMetadata(bytes).virtualCanvas).toEqual({ width: first ? 200 : 128, height: first ? 150 : 96,
       x: offset ? -2 : 7, y: offset ? 3 : 8 });
   }
+});
+
+it.each([8, 10])("rejects malformed vpAg payload length %s", async length => {
+  const png = encodePngImage({ width: 4, height: 1, data: new Uint8Array(16) });
+  const payload = new Uint8Array(length), view = new DataView(payload.buffer);
+  view.setUint32(0, 128); view.setUint32(4, 96);
+  const bytes = Uint8Array.from([...png.subarray(0, 33), ...makeChunk("vpAg", payload), ...png.subarray(33)]);
+  expect(() => readPngMetadata(bytes)).toThrow("vpAg");
+  await expect(readPngMetadataFromSource({ size: bytes.length,
+    async read(position, count) { return bytes.subarray(position, position + count); } },
+  new AbortController().signal)).rejects.toThrow("vpAg");
 });

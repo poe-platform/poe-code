@@ -287,7 +287,8 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
         const view = new DataView(chunk.buffer,chunk.byteOffset,chunk.byteLength);
         pixelOffset = {x:view.getInt32(0),y:view.getInt32(4)};
       }
-    } else if (type === "vpAg" && len === 9) {
+    } else if (type === "vpAg") {
+      if (len !== 9) throw new Error("PNG vpAg: invalid payload length (expected 9 bytes)");
       const chunk = yield {position:dataStart,length:9};
       if (chunk[8] === 0) {
         const view = new DataView(chunk.buffer,chunk.byteOffset,chunk.byteLength);

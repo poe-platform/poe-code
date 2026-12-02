@@ -15228,7 +15228,10 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             i = pixelOperation.end;
             if (t === "-type") state.inputType = normalizeMagickKeyword(tokens[i]!);
             const palette = t === "-type" && ["palette", "palettealpha", "palettematte", "palettebilevelalpha", "palettebilevelmatte"].includes(normalizeMagickKeyword(tokens[i] ?? ""));
+            const opaquePalette = palette && normalizeMagickKeyword(tokens[i]!) === "palette";
             stack = yield* mapMagickImagesSteps(stack, function* (image) {
+                if (opaquePalette && image.isPalette && !image.hasAlpha && !image.magickColorspace
+                    && (image.indexedColors?.length ?? 2 ** (image.bitsPerSample ?? 8)) <= 256) return image;
                 const mask = image[magickInput]?.channelMask;
                 const settings = { ...state, channels: mask ?? createDefaultState().channels,
                     channelExplicit: mask !== undefined, channelDefault: mask?.default ?? true };
@@ -19249,9 +19252,12 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             const settings = { ...state };
             if (token === "-type") state.inputType = normalizeMagickKeyword(tokens[i]!);
             const palette = token === "-type" && ["palette", "palettealpha", "palettematte", "palettebilevelalpha", "palettebilevelmatte"].includes(normalizeMagickKeyword(tokens[i] ?? ""));
+            const opaquePalette = palette && normalizeMagickKeyword(tokens[i]!) === "palette";
             const bilevel = token === "-monochrome" || token === "-type" && normalizeMagickKeyword(tokens[i] ?? "") === "bilevel";
             steps.push(Object.assign(async (image: StoredRgbaImage | undefined, backend: CompareFileSession): Promise<StoredRgbaImage | undefined> => {
                 if (!image) return;
+                if (opaquePalette && image.isPalette && !image.hasAlpha && !image.magickColorspace
+                    && (image.indexedColors?.length ?? 2 ** (image.bitsPerSample ?? 8)) <= 256) return image;
                 const mask = image[magickInput]?.channelMask;
                 const imageSettings = { ...settings, channels: mask ?? createDefaultState().channels,
                     channelExplicit: mask !== undefined, channelDefault: mask?.default ?? true };

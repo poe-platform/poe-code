@@ -13,8 +13,8 @@ it("uses the unchanged upstream GeoTIFF", () => {
 });
 
 for (const mode of ["command", "sync", "buffered", "retained"] as const) {
-  for (const control of ["original", "one-index", "palette", "rounded"] as const) {
-    it(`retains TIFF palette colors through ${mode}, ${control}`, async () => {
+  for (const type of [[], ["-type", "Palette"]]) for (const control of ["original", "one-index", "palette", "rounded"] as const) {
+    it(`retains TIFF palette colors through ${mode}, ${control}, ${type.join(" ")}`, async () => {
       const bytes = new Uint8Array(original), view = new DataView(bytes.buffer);
       if (control === "one-index") bytes[2060] = 1;
       if (control === "palette" || control === "rounded") for (let i = 0; i < 600; i++) bytes[2060 + i] = i % 256;
@@ -24,7 +24,7 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
       for (const [format, depth] of [["rgba", 16], ["png", 16], ["tiff", 16], ["tiff", undefined], ["rgba", 8], ["png", 8], ["tiff", 8]] as const) {
         const files = new Map([["/in.tif", bytes]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.tif", bytes);
-        const args = ["/in.tif", ...(depth === undefined ? [] : ["-depth", String(depth)]), `${format}:/out`];
+        const args = ["/in.tif", ...type, ...(depth === undefined ? [] : ["-depth", String(depth)]), `${format}:/out`];
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
@@ -41,4 +41,26 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
       }
     });
   }
+}
+
+for (const mode of ["sync", "buffered", "retained"] as const) {
+  it.each([
+    ["-colors", "256"],
+    ["-type", "PaletteAlpha"],
+    ["-type", "TrueColor", "-type", "Palette"]
+  ])(`still quantizes indexed TIFF for %j through ${mode}`, async (...options) => {
+    const bytes = new Uint8Array(original);
+    bytes[2060] = 1;
+    const files = new Map([["/in.tif", bytes]]), fs = new MemoryFileSystem();
+    await fs.writeFile("/in.tif", bytes);
+    for (const [path, operations] of [["/before", []], ["/after", options]] as const) {
+      const args = ["/in.tif", ...operations, "-depth", "16", `rgba:${path}`];
+      const result = mode === "sync" ? runMagickCliSync(args, files)
+        : await runMagickCli(args, mode === "retained" ? {filesystem: fs, cwd: "/"} : files);
+      expect(result).toMatchObject({exitCode: 0, stderr: ""});
+    }
+    const before = mode === "retained" ? await fs.readFile("/before") : files.get("/before")!;
+    const after = mode === "retained" ? await fs.readFile("/after") : files.get("/after")!;
+    expect(after).not.toEqual(before);
+  });
 }

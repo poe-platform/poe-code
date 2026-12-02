@@ -777,6 +777,7 @@ export function readTiffHeader(bytes: Uint8Array, page = 0) {
     ...(photometric === 8 ? { magickColorspace: "CIELab" as const } : {}),
     format: "tiff",
     tiffCompression: compression,
+    ...(palette ? { isPalette: true } : {}),
     ...(xPosition || yPosition ? {virtualCanvas: {width, height, x: Math.round(xPosition * xRes), y: Math.round(yPosition * yRes)}} : {}),
     ...(pages > 1 ? {pages} : {}),
     space: cmyk ? "cmyk" :

@@ -735,7 +735,9 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           if (!horizontalBars && !onRight) left = Math.max(left, plotX + width + 5);
         }
         if (onRight) right -= Math.max(0, ...ticks.map(tick => tick.width)) + 5;
-        scales.push({ valueAxis, axisData, onRight, ticks, valuePosition });
+        const majorGrid = odf ? children(valueAxis).find(value => odfObject(value)?.name === "grid" && attributes(value).class === "major") : undefined;
+        const gridColor = attributes(child(styles.get(attributes(majorGrid)["style-name"]), "graphic-properties"))["stroke-color"];
+        scales.push({ valueAxis, axisData, onRight, ticks, valuePosition, gridStroke: gridColor ? rgb(gridColor) : { r: 0.8, g: 0.8, b: 0.8 } });
       }
       const valuePosition = scales[0]!.valuePosition;
       if (horizontalBars) for (const label of categories) {
@@ -782,7 +784,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       for (const scale of scales) for (const { value, label, width } of scale.ticks) {
         tick(); const at = scale.valuePosition(value);
         if (!scale.onRight || child(scale.valueAxis, "majorGridlines")) page.drawLine({ x1: horizontalBars ? at : left, y1: horizontalBars ? bottom : at,
-          x2: horizontalBars ? at : right, y2: horizontalBars ? top : at, stroke: { r: 0.8, g: 0.8, b: 0.8 }, strokeWidth: 0.4 });
+          x2: horizontalBars ? at : right, y2: horizontalBars ? top : at, stroke: scale.gridStroke, strokeWidth: 0.4 });
         page.drawText(label, { x: horizontalBars ? at - width / 2 : scale.onRight ? right + 5 : left - width - 5, y: horizontalBars ? bottom - 14 : at - 3, size: 8 });
       }
       page.drawLine({ x1: left, y1: bottom, x2: left, y2: top, strokeWidth: 0.5 });

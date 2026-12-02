@@ -11,7 +11,7 @@ export interface HtmlPlan {
   readonly inputPath: string; readonly outPath: string; readonly companionPath: string | undefined; readonly imageDirectory: string; readonly imageBase: string;
   readonly singleDocument: boolean; readonly complex: boolean; readonly noframes: boolean; readonly quiet: boolean; readonly fontFullName: boolean; readonly hidden: boolean; readonly noRoundCoord: boolean; readonly xmlMode: boolean; readonly stdoutOutput: boolean; readonly ignoreImages: boolean; readonly dataUrls: boolean; readonly nodrm: boolean;
   readonly firstPage: number; readonly lastPage: number; readonly zoom: number; readonly wordBreakThreshold: number;
-  readonly imageFmt: "png" | "jpg"; readonly encoding: string; readonly password: string;
+  readonly imageFmt: "png" | "jpg"; readonly encoding: string; readonly userPassword: string | undefined; readonly ownerPassword: string | undefined;
 }
 export function parseHtmlArguments(argv: readonly string[], hasStdin = false): HtmlPlan | { exitCode: number; stdout: string; stderr: string } {
     let singleDocument = false;
@@ -32,7 +32,8 @@ export function parseHtmlArguments(argv: readonly string[], hasStdin = false): H
     let wordBreakThreshold = 0.1;
     let imageFmt: "png" | "jpg" = "png";
     let encoding = "UTF-8";
-    let password = "";
+    let userPassword: string | undefined;
+    let ownerPassword: string | undefined;
     const positionals: string[] = [];
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i]!;
@@ -101,8 +102,10 @@ export function parseHtmlArguments(argv: readonly string[], hasStdin = false): H
             }
             encoding = nextEnc;
         }
-        else if (arg === "-upw" || arg === "-opw")
-            password = argv[++i] ?? "";
+        else if (arg === "-upw")
+            userPassword = argv[++i] ?? "";
+        else if (arg === "-opw")
+            ownerPassword = argv[++i] ?? "";
         else if (arg === "-p" ||
             arg === "-nomerge") {
             // Flag options
@@ -136,5 +139,5 @@ export function parseHtmlArguments(argv: readonly string[], hasStdin = false): H
     complex = complexPages;
     const imageDirectory = outPath.slice(0, outPath.lastIndexOf("/") + 1);
     const imageBase = outPath.slice(imageDirectory.length, singleDocument && !xmlMode && !noframes && !stdoutOutput ? -10 : outPath.endsWith(".html") ? -5 : -4);
-    return { imageBase, complex, noframes, quiet, inputPath, outPath, companionPath, imageDirectory, singleDocument: singleDocument || complex, fontFullName, hidden, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, nodrm, firstPage, lastPage, zoom, wordBreakThreshold, imageFmt, encoding, password };
+    return { imageBase, complex, noframes, quiet, inputPath, outPath, companionPath, imageDirectory, singleDocument: singleDocument || complex, fontFullName, hidden, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, nodrm, firstPage, lastPage, zoom, wordBreakThreshold, imageFmt, encoding, userPassword, ownerPassword };
 }

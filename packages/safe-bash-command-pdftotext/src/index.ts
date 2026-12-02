@@ -19,7 +19,7 @@ import {
 import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { escapeHtmlXml, getPdfEncryptionInfo, PdfDocument, decodePdfString, dictGet, extractPageAnnotations, formatExtractedPageText, resolveDestinationPageIndex, type PdfCosDict, type PdfExtractedPage, type PdfTextBlock, type PdfTextLine, type PdfTextWord, renderDisplayListToBitmapSteps, encodeJpegSteps, encodePngSteps, extractDocumentImagesSteps } from "@poe-code/pdf-ast";
+import { escapeHtmlXml, getPdfEncryptionInfo, PdfPasswordError, PdfDocument, decodePdfString, dictGet, extractPageAnnotations, formatExtractedPageText, resolveDestinationPageIndex, type PdfCosDict, type PdfExtractedPage, type PdfTextBlock, type PdfTextLine, type PdfTextWord, renderDisplayListToBitmapSteps, encodeJpegSteps, encodePngSteps, extractDocumentImagesSteps } from "@poe-code/pdf-ast";
 
 export interface PdftotextLimits {
   readonly maxInputBytes: number;
@@ -896,19 +896,30 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
     let cooperativeWork = 63;
     const parsed = parseHtmlArguments(argv, files.has("-"));
     if ("exitCode" in parsed) return parsed;
-    const { inputPath, outPath, imageDirectory, imageBase, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, firstPage, lastPage, zoom, imageFmt, encoding, password } = parsed;
+    const { inputPath, outPath, imageDirectory, imageBase, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, firstPage, lastPage, zoom, imageFmt, encoding } = parsed;
     const pdfBytes = files.get(inputPath);
     if (!pdfBytes) {
         return { exitCode: 1, stdout: "", stderr: `I/O Error: Couldn't open file '${inputPath}'\n` };
     }
-    let doc: PdfDocument;
+    let doc: PdfDocument | undefined, authenticatedOwner = false;
     try {
-        doc = PdfDocument.load(pdfBytes, password ? { password } : undefined);
+        for (const [owner, password] of [[true, parsed.ownerPassword], [false, parsed.userPassword ?? ""]] as const) {
+            if (password === undefined) continue;
+            try { doc = PdfDocument.load(pdfBytes, { password }); }
+            catch (error) { if (error instanceof PdfPasswordError) continue; throw error; }
+            const info = doc.cos.encryption ? getPdfEncryptionInfo(doc.cos.encryption) : undefined;
+            if (!info || (owner ? info.ownerPasswordMatched : info.userPasswordMatched)) {
+                authenticatedOwner = owner;
+                break;
+            }
+            doc = undefined;
+        }
     }
     catch (err) {
         return { exitCode: 1, stdout: "", stderr: `PDF Error: ${(err as Error).message}\n` };
     }
-    if (!parsed.nodrm && doc.cos.encryption && !doc.cos.encryption.permissions.copy && !getPdfEncryptionInfo(doc.cos.encryption).ownerPasswordMatched) {
+    if (!doc) return { exitCode: 1, stdout: "", stderr: "Command Line Error: Incorrect password\n" };
+    if (!parsed.nodrm && doc.cos.encryption && !doc.cos.encryption.permissions.copy && !authenticatedOwner) {
         return { exitCode: 1, stdout: "", stderr: "Permission Error: Copying of text from this document is not allowed.\n" };
     }
     const totalPages = Math.max(1, doc.pageCount);

@@ -1,7 +1,7 @@
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { htmlImageGeometry } from "./html-image-geometry.js";
 import { htmlCreationDate } from "./html-metadata.js";
-import { escapeHtmlXml, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfRetainedDecodedImage, PdfStagingStorage, PdfStagedOutputs, PdfError,
+import { escapeHtmlXml, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfRetainedDecodedImage, PdfStagingStorage, PdfStagedOutputs, PdfError, PdfPasswordError,
   getPdfEncryptionInfo, renderRetainedPagePixels, encodeRetainedPng, encodeJpegChunks, streamHtmlPageText, type PdfOutputEntry, type PdfRetainedPage } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { InputByteBudget, readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
@@ -63,8 +63,20 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
     }
     let pageCount = 0;
     try {
-      document = await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", ...(plan.password ? { password: plan.password } : {}) });
-      if (!plan.nodrm && document.encryption && !document.encryption.permissions.copy && !getPdfEncryptionInfo(document.encryption).ownerPasswordMatched) {
+      let authenticatedOwner = false;
+      for (const [owner, password] of [[true, plan.ownerPassword], [false, plan.userPassword ?? ""]] as const) {
+        if (password === undefined) continue;
+        try { document = await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", password }); }
+        catch (error) { signal.throwIfAborted(); if (error instanceof PdfPasswordError) continue; throw error; }
+        const info = document.encryption ? getPdfEncryptionInfo(document.encryption) : undefined;
+        if (!info || (owner ? info.ownerPasswordMatched : info.userPasswordMatched)) {
+          authenticatedOwner = owner;
+          break;
+        }
+        await document.close(); document = undefined;
+      }
+      if (!document) return await error("Command Line Error: Incorrect password\n", 1);
+      if (!plan.nodrm && document.encryption && !document.encryption.permissions.copy && !authenticatedOwner) {
         return await error("Permission Error: Copying of text from this document is not allowed.\n", 1);
       }
       for await (const ignored of document.pages()) { void ignored; pageCount++; }

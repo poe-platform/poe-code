@@ -22,9 +22,9 @@ export async function* encodeTiffFromStorage(image:StoredRgbaImage,storage:Image
  const pageOptions={...options};
   if (pageOptions.tiffIntegerDepth === undefined && pageOptions.tiffCompression !== "jpeg" && page.space !== "cmyk") {
    if (page.bitsPerSample === 16 || page.depth === "ushort") pageOptions.tiffIntegerDepth = 16;
-   else if (tiffChannels(page) === 1 && (page.bitsPerSample === 1 || page.bitsPerSample === 2 || page.bitsPerSample === 4)) pageOptions.tiffIntegerDepth = page.bitsPerSample;
+   else if (tiffChannels(page) <= 2 && (page.bitsPerSample === 1 || page.bitsPerSample === 2 || page.bitsPerSample === 4)) pageOptions.tiffIntegerDepth = page.bitsPerSample;
   }
-  if ((pageOptions.tiffIntegerDepth ?? 8) < 8 && (pageOptions.tiffCompression === "jpeg" || tiffChannels(page) !== 1 || page.storedMetaChannels?.length)) pageOptions.tiffIntegerDepth = 8;
+  if ((pageOptions.tiffIntegerDepth ?? 8) < 8 && (pageOptions.tiffCompression === "jpeg" || tiffChannels(page) > 2 || page.storedMetaChannels?.length)) pageOptions.tiffIntegerDepth = 8;
  const group4=pageOptions.tiffCompression === "ccittfax4";
  const highDepth=!group4 && page.space !== "cmyk" && !pageOptions.tiffFloatDepth && (pageOptions.tiffIntegerDepth ?? 8) > 8 && !!page.storedData16;
  const channels=createTiffLayout(page,pageOptions).channels;

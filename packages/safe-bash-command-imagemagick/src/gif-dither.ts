@@ -19,7 +19,14 @@ export function* gifDitherSteps(image: { width: number; height: number }, method
                 if (!colors.has(key)) colors.set(key, bytes.slice(i, i + 4));
             }
             response = undefined;
-        } else response = yield step.value;
+        } else {
+            response = yield step.value;
+            // GIF classifies alpha before palette selection, not after diffusion.
+            if (response) {
+                response = response.slice();
+                for (let i = 3; i < response.length; i += 4) response[i] = response[i]! >= 128 ? 255 : 0;
+            }
+        }
     }
     const palette = [...colors.values()].sort((a, b) => remapColorOrder(b[0]!, b[1]!, b[2]!) - remapColorOrder(a[0]!, a[1]!, a[2]!));
     const cache = new Map<number, Uint8Array>();
@@ -38,8 +45,9 @@ export function* gifDitherSteps(image: { width: number; height: number }, method
         if (++work % 1024 === 0) yield;
         const input = (yield { kind: "read", position, length: 4 })!;
         const target = Float64Array.from(input), x = position / 4 % image.width;
+        target[3] = input[3]! >= 128 ? 255 : 0;
         // Match the quantizer’s single transparent entry without hidden RGB error.
-        if (input[3] === 0) target[0] = target[1] = target[2] = 0;
+        if (target[3] === 0) target[0] = target[1] = target[2] = 0;
         let key = 0;
         for (let c = 0; c < 4; c++) {
             if (method === "riemersma") for (let i = 0; i < 16; i++) target[c]! += weights[i]! * queue[i * 4 + c]!;

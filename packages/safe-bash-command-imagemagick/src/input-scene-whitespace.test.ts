@@ -21,7 +21,11 @@ for (const mode of ["buffered", "retained", "command", "sync"] as const) {
         ["-2--1 ", [2, 3, 0]], ["2-1 ", [2, 1, 0]],
         ["1-2 ,3", [1, 2, 3]], ["1-2 ,", [1, 2, 0]],
         ["1-2,3 ", [1, 2, 3]], ["-1 ", [3]],
-        ["1-2\t", []], ["1-2\n", []], ["1-2\r", []], ["1-2z", []]
+        ["1-2\t", []], ["1-2\n", []], ["1-2\r", []], ["1-2z", []],
+        ["1-2,3\t", []], ["2-1\r", []], ["1--1\t", []],
+        ["-2--1\t", [0, 1, 2, 3]], ["-2--1\n", [0, 1, 2, 3]],
+        ["-2--1\r", [0, 1, 2, 3]], ["-2-1\t", [0, 1, 2, 3]],
+        ["3,-2--1\t", [0, 1, 2, 3]], ["3,1-2\t", [0, 1, 2, 3]]
     ] as const) {
         it(`${mode}: input scenes [${spec}] preserve frame pixels, dimensions, delays and invalid destinations`, async () => {
             const files = new Map([["in.gif", fixture], ["out.gif", fixture]]);
@@ -55,7 +59,7 @@ for (const mode of ["buffered", "retained", "command", "sync"] as const) {
 }
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
-    it.each(["1-2\t", "1-2\n", "1-2\r", "1-2z"])(`${mode}: identify rejects malformed range [%s]`, async spec => {
+    it.each(["1-2\t", "1-2\n", "1-2\r", "1-2z", "1-2,3\t", "2-1\r", "1--1\t"])(`${mode}: identify rejects malformed range [%s]`, async spec => {
         const files = new Map([["in.gif", fixture]]);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.gif", fixture);
@@ -64,6 +68,18 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
         expect(result.exitCode).toBe(1);
         expect(result.stdout).toBe("");
+        expect(files.get("in.gif")).toEqual(fixture);
+        expect(await filesystem.readFile("/in.gif")).toEqual(fixture);
+    });
+    it.each(["-2--1\t", "-2--1\n", "-2--1\r", "-2-1\t", "3,-2--1\t", "3,1-2\t"])(`${mode}: identify preserves all frames for read geometry [%s]`, async spec => {
+        const files = new Map([["in.gif", fixture]]);
+        const filesystem = new MemoryFileSystem();
+        await filesystem.writeFile("/in.gif", fixture);
+        const args = ["-format", "%s:%wx%h:%T:%D;", `in.gif[${spec}]`];
+        const result = mode === "sync" ? runIdentifyCliSync(args, files)
+            : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toBe("0:4x3:7:Undefined;1:4x3:11:Undefined;2:4x3:17:Undefined;3:4x3:23:Undefined;");
         expect(files.get("in.gif")).toEqual(fixture);
         expect(await filesystem.readFile("/in.gif")).toEqual(fixture);
     });

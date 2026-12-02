@@ -8975,9 +8975,9 @@ function parseInputToken(token:string):{baseToken:string;pageSpec?:string;inline
         }
         const scenes = inside.trimEnd().split(",");
         const validScenes = scenes.every(entry => /^-?\d+$/.test(entry) || /^-?\d+--?\d+$/.test(entry));
-        // Control whitespace after a range belongs to the filename, not crop geometry.
-        // ASCII spaces were normalized above; a single index still permits read geometry.
-        if (validScenes && inside !== inside.trimEnd() && scenes.some(entry => entry.includes("-", 1))) return { baseToken: token };
+        // Control whitespace makes a leading nonnegative range part of the filename.
+        // Negative ranges and lists starting with a single index remain read geometry.
+        if (validScenes && inside !== inside.trimEnd() && !scenes[0]!.startsWith("-") && scenes[0]!.includes("-")) return { baseToken: token };
         if (validScenes && inside === inside.trimEnd()) {
             pageSpec = inside;
             // Native selects frame zero after a range with trailing ASCII spaces.

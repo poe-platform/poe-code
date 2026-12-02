@@ -10,7 +10,11 @@ const fixture = Uint8Array.from(Buffer.from("R0lGODlhBAADAPAAAP8AAAAAACH/C05FVFN
 for (const mode of ["buffered", "retained", "command", "sync"] as const) {
     for (const [spec, pages] of [
         ["1,3", [1, 3]], ["1, 3", [1, 3]], [" 1 ", [1]],
-        [" 1 , 3 ", [1, 3]], ["1 - 3", [1, 2, 3]], ["1 3", []]
+        [" 1 , 3 ", [1, 3]], ["1 - 3", [1, 2, 3]], ["1 3", []],
+        ["3,0-1", [3, 0, 1]], ["2-3,0-1", [2, 3, 0, 1]],
+        ["3-2,0", [3, 2, 0]], ["1,1-2", [1, 1, 2]],
+        ["-1,0-1", [3, 0, 1]], ["0,-2--1", [0, 2, 3]],
+        [" 3 , 0 - 1 ", [3, 0, 1]], ["0-1,4", []]
     ] as const) {
         it(`${mode}: input scenes [${spec}] preserve frame pixels, dimensions, delays and invalid destinations`, async () => {
             const files = new Map([["in.gif", fixture], ["out.gif", fixture]]);

@@ -16,6 +16,33 @@ function* numbers(node: PdfCosNode | undefined, limit: number): FrameWork<number
   return values;
 }
 
+/** Invalid old geometry is replaceable; it must not prevent regeneration. */
+function* existingFrame(widget: PdfCosDict): FrameWork<{ bbox: number[]; matrix: number[] } | undefined> {
+  const ap = yield dictGet(widget, "AP");
+  const normal = yield ap?.kind === "dict" ? dictGet(ap, "N") : undefined;
+  // Retained readers expose the stream dictionary without loading its bytes.
+  const dict = normal?.kind === "stream" ? normal.dict : normal;
+  if (dict?.kind !== "dict") return;
+  const geometry: number[][] = [];
+  for (const [key, length] of [["BBox", 4], ["Matrix", 6]] as const) {
+    const node = yield dictGet(dict, key);
+    if (key === "Matrix" && !node) { geometry.push([1, 0, 0, 1, 0, 0]); continue; }
+    if (node?.kind !== "array" || node.items.length !== length) return;
+    const values: number[] = [];
+    for (const item of node.items) {
+      const value = yield item;
+      if (value?.kind !== "number" || !Number.isFinite(value.value)) return;
+      values.push(value.value);
+    }
+    geometry.push(values);
+  }
+  const [bbox, matrix] = geometry as [number[], number[]];
+  const width = bbox[2]! - bbox[0]!, height = bbox[3]! - bbox[1]!;
+  const determinant = matrix[0]! * matrix[3]! - matrix[1]! * matrix[2]!;
+  if (width <= 0 || height <= 0 || !Number.isFinite(width) || !Number.isFinite(height) || !Number.isFinite(determinant) || determinant === 0) return;
+  return { bbox, matrix };
+}
+
 function color(values: number[], stroke = false): string {
   const operator = values.length === 1 ? "g" : values.length === 3 ? "rg" : values.length === 4 ? "k" : undefined;
   if (!operator) throw new PdfError("E_PARSE", "Invalid PDF form decoration color");
@@ -23,16 +50,24 @@ function color(values: number[], stroke = false): string {
 }
 
 /** Resolve widget geometry and decoration for both appearance writers. */
-export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, height: number): FrameWork<{ width: number; height: number; matrix: number[]; content: string }> {
+export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, height: number): FrameWork<{ width: number; height: number; bbox: number[]; matrix: number[]; content: string }> {
   const mk = yield dictGet(widget, "MK"), bs = yield dictGet(widget, "BS");
   const rotationNode = yield mk?.kind === "dict" ? dictGet(mk, "R") : undefined;
   const rotation = rotationNode?.kind === "number" ? ((rotationNode.value % 360) + 360) % 360 : 0;
   // Lay out text and decorations in the unrotated box, then map that box into
   // the widget rectangle using the appearance XObject's matrix.
-  const matrix = rotation === 90 ? [0, 1, -1, 0, width, 0]
+  let matrix = rotation === 90 ? [0, 1, -1, 0, width, 0]
     : rotation === 180 ? [-1, 0, 0, -1, width, height]
     : rotation === 270 ? [0, -1, 1, 0, 0, height] : [1, 0, 0, 1, 0, 0];
   if (rotation === 90 || rotation === 270) [width, height] = [height, width];
+  let bbox = [0, 0, width, height];
+  if (rotationNode === undefined) {
+    const existing = yield* existingFrame(widget);
+    if (existing) {
+      ({ bbox, matrix } = existing);
+      width = bbox[2]! - bbox[0]!; height = bbox[3]! - bbox[1]!;
+    }
+  }
   const background = yield* numbers(mk?.kind === "dict" ? dictGet(mk, "BG") : undefined, 4);
   const borderColor = yield* numbers(mk?.kind === "dict" ? dictGet(mk, "BC") : undefined, 4);
   let output = background.length ? `${color(background)} 0 0 ${width} ${height} re f ` : "";
@@ -60,5 +95,6 @@ export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, hei
     }
   }
   // Keep decoration colors, stroke width and dash isolated from text graphics state.
-  return { width, height, matrix, content: output ? `q ${output}Q\n` : "" };
+  const origin = bbox[0] || bbox[1] ? `1 0 0 1 ${bbox[0]} ${bbox[1]} cm\n` : "";
+  return { width, height, bbox, matrix, content: origin + (output ? `q ${output}Q\n` : "") };
 }

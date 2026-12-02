@@ -70,7 +70,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
     }
     const decoration = formAppearanceFrameSteps(target.value, width, height);
     let step = decoration.next();
-    while (!step.done) step = decoration.next(await resolve(step.value));
+    while (!step.done) step = decoration.next((await document.lookup(step.value))?.value);
     ({ width, height } = step.value);
     const form = await locate(formLocation);
     const appearance = defaultAppearanceSteps(target.value, listField ?? target.value, form?.value.kind === "dict" ? form.value : cosDict({}), height);
@@ -92,7 +92,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       while (!nextEncoding.done) { await checkpoint(); nextEncoding = encoding.next(await resolve(nextEncoding.value)); }
       encodeCharacter = nextEncoding.value;
     }
-    const ap = await stream(cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"), FormType: cosNumber(1), BBox: cosArray([0, 0, width, height].map(v => cosNumber(v))), Matrix: cosArray(step.value.matrix.map(v => cosNumber(v))), Resources: cosDict({ Font: cosDict({ F1: font }) }) }),
+    const ap = await stream(cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"), FormType: cosNumber(1), BBox: cosArray(step.value.bbox.map(v => cosNumber(v))), Matrix: cosArray(step.value.matrix.map(v => cosNumber(v))), Resources: cosDict({ Font: cosDict({ F1: font }) }) }),
       list?.chunks ?? serializeFormAppearanceChunks(text, { width, height, frame: step.value.content, fontSize: da.fontSize, ...(encodeCharacter ? { encodeCharacter } : {}), ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: frame.q, ...(frame.maxLen === undefined ? {} : { maxLength: frame.maxLen }), comb: !!(frame.ff & (1 << 24)), password: !!(frame.ff & (1 << 13)), multiline: !!(frame.ff & (1 << 12)), signal }));
     dictSet(target.value, "AP", cosDict({ N: ap })); await store.set(target.owner);
   }

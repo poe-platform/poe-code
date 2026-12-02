@@ -362,7 +362,7 @@ function synthesizeTextAppearanceStream(
       Type: cosName("XObject"),
       Subtype: cosName("Form"),
       FormType: cosNumber(1),
-      BBox: cosArray([cosNumber(0), cosNumber(0), cosNumber(width), cosNumber(height)]),
+      BBox: cosArray(step.value.bbox.map(v => cosNumber(v))),
       Matrix: cosArray(step.value.matrix.map(v => cosNumber(v))),
       Resources: cosDict({
         Font: cosDict({ F1: font }),

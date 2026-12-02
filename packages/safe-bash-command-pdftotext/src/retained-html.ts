@@ -5,6 +5,7 @@ import { escapeHtmlXml, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfRet
   getPdfEncryptionInfo, renderRetainedPagePixels, encodeRetainedPng, encodeJpegChunks, streamHtmlPageText, type PdfOutputEntry, type PdfRetainedPage } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { InputByteBudget, readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
+import { isFsError } from "safe-bash-contracts/errors";
 import { resolvePath } from "safe-bash-contracts/path";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { applyPopplerOutputEncoding } from "./output-encoding.js";
@@ -122,6 +123,17 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
     async function* imageMarkup(page: number, geometry: ReturnType<typeof textPageGeometry>) {
       if (plan.ignoreImages) return;
       for await (const image of images(page, page)) {
+        // Publish stdout sidecars before emitting their references so a failed image
+        // does not discard the document or leave a broken reference in its markup.
+        if (plan.stdoutOutput && !plan.dataUrls) {
+          const name = plan.imageDirectory + image.name;
+          try { await publishPdfOutput(context, resolvePath(context.cwd, name), image.chunks(), signal); }
+          catch (failure) {
+            signal.throwIfAborted(); if (!isFsError(failure)) throw failure;
+            await error(`I/O Error: Couldn't open html file '${name}'\n`, 0);
+            continue;
+          }
+        }
         const { left, top, width, height, style } = image.background
           ? { left: 0, top: 0, width: Math.round(geometry.width * plan.zoom), height: Math.round(geometry.height * plan.zoom), style: "position:absolute;left:0px;top:0px;" }
           : htmlImageGeometry(image.matrix, geometry, plan.zoom);
@@ -231,7 +243,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       // Reserve the input's original map position without retaining its bytes.
       // If an output replaces it, last-payload selection preserves publication order.
       if (!plan.stdoutOutput) yield { name: plan.inputPath, chunks: [] };
-      if (!plan.ignoreImages && !plan.dataUrls) {
+      if (!plan.stdoutOutput && !plan.ignoreImages && !plan.dataUrls) {
         for await (const image of images(plan.firstPage, endPage)) {
           const name = plan.imageDirectory + image.name;
           if (name === plan.inputPath) inputReplaced = true;

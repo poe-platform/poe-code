@@ -36,7 +36,7 @@ export type IdentifyFileReader = (path: string, page: number | undefined, verbos
 class ReadFailure extends Error {
     constructor(readonly reason: unknown) { super("Image read failed"); }
 }
-/** Native identify exposes source palettes and normalized HEIF orientation. */
+/** Native identify exposes source palettes and loaded HEIF metadata. */
 export function identifyDisplayMetadata(metadata: ImageMetadata, coder?: string, header?: Uint8Array): ImageMetadata {
     if (metadata.format === "tiff" && metadata.properties?.["tiff:photometric"] === "palette")
         return { ...metadata, isPalette: true, paletteSize: 2 ** (metadata.bitsPerSample ?? 8) };
@@ -46,7 +46,8 @@ export function identifyDisplayMetadata(metadata: ImageMetadata, coder?: string,
         && String.fromCharCode(...header.subarray(4, 12)) === "ftypmif3") metadata = { ...metadata, format: coder };
     const swap = metadata.orientation !== undefined && metadata.orientation >= 5 && metadata.orientation <= 8;
     const { width, height } = metadata.heifCleanAperture ?? metadata;
-    return { ...metadata, width: swap ? height : width, height: swap ? width : height, orientation: 1 };
+    // Native HEIF loads monochrome luma into RGB, including metadata-only ping.
+    return { ...metadata, space: "srgb", channels: metadata.hasAlpha ? 4 : 3, width: swap ? height : width, height: swap ? width : height, orientation: 1 };
 }
 export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, run: (reader: IdentifyFileReader, load: ImageInputReader) => Promise<T>): Promise<T> {
     const { filesystem: fs, cwd } = input, io = { signal };

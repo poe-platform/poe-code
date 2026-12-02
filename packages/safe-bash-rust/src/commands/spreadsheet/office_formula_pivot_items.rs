@@ -197,6 +197,12 @@ impl Calculation<'_> {
             value @ (Value::Number(_) | Value::Error(_) | Value::LiteralError(_)) => value,
             Value::Bool(b) => Value::Number(f64::from(b)),
             Value::Blank | Value::Empty => Value::Number(0.),
+            value @ (Value::Text(_) | Value::UninternedText(_)) => {
+                // Excel's original calc_items.xlsx evaluates East&West as a
+                // number, and includes that number in the pivot totals.
+                self.charge_value(&value)?;
+                value.numeric().map(Value::number).unwrap_or(Value::Error("#VALUE!"))
+            }
             _ => Value::Error("#VALUE!"),
         })
     }

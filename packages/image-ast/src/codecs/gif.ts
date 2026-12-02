@@ -309,11 +309,13 @@ export function encodeGifImage(img:RgbaImage,options:GifOptions={}):Uint8Array {
      headerImage = { ...img, backgroundColor: { r: data[i * 4]!, g: data[i * 4 + 1]!, b: data[i * 4 + 2]!, a: 255 } }; break;
    }
  }
+ // Optimized frames can introduce transparent pixels after palette collection.
+ if (layout.frames > 1 && (options.optimizeFrames || options.gifTransdiff)) palette.add(0, 0, 0, 0);
  palette.finish();const chunks:Uint8Array[]=[gifHeader(headerImage,options,layout,palette)];
  for(let frame=0;frame<layout.frames;frame++){
   const start=frame*layout.framePixels, rectangle=img.gifFrames?.[frame], count=rectangle ? rectangle.width*rectangle.height : layout.framePixels;
   const pixel=(i:number)=>start+(rectangle?Math.floor(i/rectangle.width)*img.width+i%rectangle.width:i);let transparent=false;
-  for(let i=0;i<count;i++)if(data[pixel(i)*4+3]!<128){transparent=true;break;}
+  for(let i=0;i<count;i++)if(palette.hasTransparency && palette.index(data[pixel(i)*4]!,data[pixel(i)*4+1]!,data[pixel(i)*4+2]!,data[pixel(i)*4+3]!)===255){transparent=true;break;}
 
     let left = rectangle?.x ?? img.virtualCanvas?.x ?? 0, top = rectangle?.y ?? img.virtualCanvas?.y ?? 0, width = rectangle?.width ?? layout.width, height = rectangle?.height ?? layout.frameHeight;
     let cropped = false, empty = false;

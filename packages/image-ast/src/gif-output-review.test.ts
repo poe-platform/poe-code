@@ -103,13 +103,11 @@ const vectors: { spec: Spec; options: GifOptions; hash?: string }[] = [
   },
   {
     spec: { width: 451, height: 1, colors: 254 },
-    options: {},
-    hash: "5bc10bbfc86986e5d9753edb64e0ffd64dc6db4a5016bd42bd1fa5bcc223f314"
+    options: {}
   },
   {
     spec: { width: 1025, height: 1, colors: 254 },
-    options: {},
-    hash: "309d7e90184d07e9c964c400ea90c31f016394c97622401ee0a3c16b6f3a8214"
+    options: {}
   },
   {
     spec: { width: 2, height: 4, colors: 1, mode: "grid" },
@@ -167,8 +165,7 @@ const vectors: { spec: Spec; options: GifOptions; hash?: string }[] = [
   },
   {
     spec: { width: 255, height: 4, colors: 254, mode: "alpha" },
-    options: { pageHeight: 1, delay: [12, 35], loop: 2 },
-    hash: "053a693b4f88544f176f5ae43af3b7033ae92bb0d1879948232df26ad06242b0"
+    options: { pageHeight: 1, delay: [12, 35], loop: 2 }
   },
   {
     spec: { width: 256, height: 4, colors: 255, mode: "grid" },
@@ -429,7 +426,8 @@ it.each(vectors)(
             channels++;
           }
       }
-      expect(error / channels).toBeLessThan(4);
+      if (vector.spec.colors <= 255) expect(error).toBe(0);
+      else expect(error / channels).toBeLessThan(4);
     }
     expect(image.data).toEqual(before);
     expect(storage.allocate).not.toHaveBeenCalled();
@@ -557,4 +555,14 @@ it("truncates millisecond delays to GIF centiseconds in buffered and stored outp
   for (const bytes of [encodeGifImage(image), Buffer.concat(chunks)]) {
     expect(decodeGifImage(bytes, { animated: true }).delay).toEqual([0, 10, 10, 40, 290]);
   }
+});
+
+it.each([{ optimizeFrames: true }, { gifTransdiff: true }])("reserves transparency for optimized opaque animations: %j", async options => {
+  const { image, stored, storage } = backing({ width: 255, height: 2, pageHeight: 1, colors: 255, mode: "grid" });
+  image.data.set(image.data.subarray(4, 8), 255 * 4);
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of encodeGifFromStorage(stored, storage, new AbortController().signal, options)) chunks.push(chunk);
+  const bytes = encodeGifImage(image, options);
+  expect(Buffer.concat(chunks)).toEqual(Buffer.from(bytes));
+  expect(decodeGifImage(bytes, { animated: true }).data).toEqual(image.data);
 });

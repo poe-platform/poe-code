@@ -15,6 +15,26 @@ it.each([false, true])("uses every opaque PNG palette entry, white=%s", white =>
   }
 });
 
+for (const transparent of [false, true]) for (const white of [false, true]) {
+  it.each([254, 255, ...(transparent ? [] : [256])])(`preserves exact GIF capacity, transparent=${transparent}, white=${white}, colors=%i`, count => {
+    const palette = new GifPalette();
+    const colors = Array.from({ length: count }, (_, i) => [128, 128, i]);
+    if (white) colors[0] = [255, 255, 255];
+    for (const [r, g, b] of colors) palette.add(r!, g!, b!, 255);
+    if (transparent) palette.add(12, 34, 56, 0);
+    palette.finish();
+    for (const [r, g, b] of colors) {
+      const index = palette.index(r!, g!, b!, 255);
+      expect([...palette.bytes.subarray(index * 3, index * 3 + 3)]).toEqual([r, g, b]);
+      if (transparent) expect(index).not.toBe(255);
+    }
+    if (transparent) {
+      expect(palette.index(12, 34, 56, 0)).toBe(255);
+      expect([...palette.bytes.subarray(765)]).toEqual([12, 34, 56]);
+    }
+  });
+}
+
 it("still quantizes PNG palettes with more than 256 opaque colors", () => {
   const pngPalette = new GifPalette(), gifPalette = new GifPalette();
   const colors = Array.from({ length: 257 }, (_, i) => [128, 128 + (i >>> 8), i & 255]);

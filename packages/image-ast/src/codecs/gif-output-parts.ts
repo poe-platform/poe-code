@@ -36,6 +36,7 @@ export class GifPalette {
     this.bytes.set([255, 255, 255], 254 * 3);
     this.colors.set(0xffffff, 254);
   }
+  get hasTransparency(): boolean { return this.hasTransparentColor; }
   add(r: number, g: number, b: number, a: number) {
     if (!this.forceOpaque && a < 128) {
       if (!this.hasTransparentColor) {
@@ -54,15 +55,15 @@ export class GifPalette {
     const key = (r << 16) | (g << 8) | b,
       existing = this.colors.get(key);
     if (existing !== undefined) this.used.add(existing);
-    // Keep one overflow color so PNG can distinguish 256 exact colors from more.
+    // Keep one overflow color to distinguish 256 exact colors from more.
     else if (this.missing.size < 257) this.missing.add(key);
   }
   finish() {
-    if (this.used.size + this.missing.size <= 254) {
+    const capacity = this.hasTransparentColor ? 255 : 256;
+    if (this.used.size + this.missing.size <= capacity) {
       let probe = 1;
       for (const key of this.missing) {
-        while (probe < 254 && this.used.has(probe)) probe++;
-        if (probe >= 254) break;
+        while (this.used.has(probe)) probe = (probe + 1) % capacity;
         this.used.add(probe);
         this.colors.set(key, probe);
         this.bytes.set([(key >>> 16) & 255, (key >>> 8) & 255, key & 255], probe * 3);
@@ -78,19 +79,7 @@ export class GifPalette {
   /** PNG has no fixed table size: omit unused entries and remap raster indices. */
   finishPng(backgroundColor?: RgbaImage["backgroundColor"], exact = false) {
     if (exact && this.used.size + this.missing.size > 256) throw new Error("Cannot write PNG8 or color-type 3; colormap is NULL");
-    const count = this.used.size + this.missing.size;
-    if (!this.hasTransparentColor && count > 254 && count <= 256) {
-      // Opaque PNG can use all 256 entries; GIF reserves white and transparency.
-      const colors = [...this.colors.keys()].filter(key => this.used.has(this.colors.get(key)!));
-      colors.push(...this.missing);
-      this.colors.clear();
-      this.used.clear();
-      colors.forEach((key, index) => {
-        this.colors.set(key, index);
-        this.used.add(index);
-        this.bytes.set([key >>> 16, (key >>> 8) & 255, key & 255], index * 3);
-      });
-    } else this.finish();
+    this.finish();
     const used = this.quantized ? new Set<number>() : this.used;
     if (this.quantized) {
       for (let i = 0; i < this.quantized.length; i++) {

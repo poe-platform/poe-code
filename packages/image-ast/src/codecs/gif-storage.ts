@@ -54,6 +54,8 @@ export async function* encodeGifFromStorage(
       }
     }
   }
+  // Optimized frames can introduce transparent pixels after palette collection.
+  if (layout.frames > 1 && (options.optimizeFrames || options.gifTransdiff)) palette.add(0, 0, 0, 0);
   palette.finish();
   signal.throwIfAborted();
   yield gifHeader(headerImage, options, layout, palette, await image.storedGifFrame?.at(0) ?? image.gifFrames?.[0]);
@@ -63,11 +65,13 @@ export async function* encodeGifFromStorage(
     const count = rectangle ? rectangle.width * rectangle.height : layout.framePixels;
     const pixel = (i: number) => start + (rectangle ? Math.floor(i / rectangle.width) * image.width + i % rectangle.width : i);
     let transparent = false;
-    for (let i = 0; i < count; i++)
-      if ((await pixels.pixel(pixel(i))) >>> 24 < 128) {
+    for (let i = 0; i < count; i++) {
+      const p = await pixels.pixel(pixel(i));
+      if (palette.hasTransparency && palette.index(p & 255, (p >>> 8) & 255, (p >>> 16) & 255, p >>> 24) === 255) {
         transparent = true;
         break;
       }
+    }
     signal.throwIfAborted();
     const frameDelay = options.delay === undefined
       ? await image.storedDelay?.at(frame, {signal})

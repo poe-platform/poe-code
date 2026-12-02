@@ -671,8 +671,14 @@ impl<'a> Evaluator<'a> {
                 );
             }
         }
+        let mut date_formats = BTreeMap::new();
         if !self.query.no_format {
             for (id, pattern) in &self.query.formats {
+                if matches!(self.kinds[*id], Kind::Date | Kind::Time | Kind::DateTime) {
+                    charge(self.work, 96)?;
+                    date_formats.insert(*id, pattern.as_str());
+                    continue;
+                }
                 if let Some(pattern) = format_pattern(pattern, self.kinds[*id], self.work)? {
                     column_formats.insert(*id, pattern);
                 }
@@ -708,8 +714,15 @@ impl<'a> Evaluator<'a> {
                     cached.insert(pivot.copy(self.work)?, values);
                 }
                 let value = &cached[pivot][*id];
+                let date_format = if let Value::Number(n) = value
+                    && let Some(pattern) = date_formats.get(id)
+                {
+                    date_pattern(pattern, *n, self.date1904, self.work)?
+                } else {
+                    None
+                };
                 let output_format = if matches!(value, Value::Number(_) | Value::Bool(_))
-                    && let Some(pattern) = column_formats.get(id)
+                    && let Some(pattern) = date_format.as_ref().or_else(|| column_formats.get(id))
                 {
                     let kind = match self.kinds[*id] {
                         Kind::Date => FormatKind::Date,
@@ -719,6 +732,7 @@ impl<'a> Evaluator<'a> {
                         _ => FormatKind::Number,
                     };
                     let pattern = if let Value::Number(n) = value
+                        && date_format.is_none()
                         && *n < 0.
                         && !self.date1904
                         && !self.query.no_format
@@ -803,8 +817,163 @@ fn unix_day(serial: f64, date1904: bool) -> Option<i64> {
     (day >= days_from_civil(1, 1, 1) as f64 && day < days_from_civil(10000, 1, 1) as f64)
         .then_some(day as i64)
 }
-// Google uses ICU patterns. Translate their quoting and Boolean display
-// strings before handing numeric/date rendering to the existing Rust formatter.
+// ICU fields are independent: M is always a month, m a minute, h a 12-hour
+// clock, and H a 24-hour clock. Excel's tokens depend on neighboring fields.
+// Derive a literal Excel display format per result while retaining its numeric
+// value and temporal type, including through XLSX and nested QUERY calls.
+fn date_pattern(
+    pattern: &str,
+    serial: f64,
+    date1904: bool,
+    work: &mut usize,
+) -> Result<Option<Arc<str>>> {
+    charge(work, pattern.len().saturating_mul(16).saturating_add(256))?;
+    let Some(day) = unix_day(serial, date1904) else {
+        return Ok(None);
+    };
+    let (year, month, date) = civil_from_days(day);
+    let millis = (serial.rem_euclid(1.) * 86400000.).round() as u64 % 86400000;
+    let hour = millis / 3600000;
+    let weekday = (day + 4).rem_euclid(7) as usize;
+    let mut output = String::new();
+    let mut quoted = false;
+    let mut chars = pattern.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\'' {
+            if chars.peek() == Some(&'\'') {
+                chars.next();
+                output.push('\'');
+            } else {
+                quoted = !quoted;
+            }
+            continue;
+        }
+        if quoted || !c.is_ascii_alphabetic() {
+            output.push(c);
+            continue;
+        }
+        let mut count = 1;
+        while chars.peek() == Some(&c) {
+            chars.next();
+            count += 1;
+        }
+        let number = match c {
+            'y' | 'Y' => {
+                // The current English/US query locale starts weeks on Sunday
+                // and assigns the week containing January 1 to the new year.
+                let year = if c == 'Y' {
+                    civil_from_days(day + 6 - weekday as i64).0
+                } else {
+                    year
+                };
+                Some(if count == 2 { year % 100 } else { year } as u64)
+            }
+            'M' | 'L' if count <= 2 => Some(month.into()),
+            'M' | 'L' if count <= 5 => {
+                let name = [
+                    "January",
+                    "February",
+                    "March",
+                    "April",
+                    "May",
+                    "June",
+                    "July",
+                    "August",
+                    "September",
+                    "October",
+                    "November",
+                    "December",
+                ][month as usize - 1];
+                output.push_str(
+                    &name[..match count {
+                        3 => 3,
+                        5 => 1,
+                        _ => name.len(),
+                    }],
+                );
+                None
+            }
+            'd' => Some(date.into()),
+            'D' => Some((day - days_from_civil(year, 1, 1) + 1) as u64),
+            'E' if count <= 6 => {
+                let name = [
+                    "Sunday",
+                    "Monday",
+                    "Tuesday",
+                    "Wednesday",
+                    "Thursday",
+                    "Friday",
+                    "Saturday",
+                ][weekday];
+                output.push_str(
+                    &name[..match count {
+                        4 => name.len(),
+                        5 => 1,
+                        6 => 2,
+                        _ => 3,
+                    }],
+                );
+                None
+            }
+            'Q' | 'q' if count <= 5 => {
+                let quarter = (month - 1) / 3 + 1;
+                match count {
+                    3 => {
+                        output.push_str(&format!("Q{quarter}"));
+                        None
+                    }
+                    4 => {
+                        output.push_str(
+                            ["1st quarter", "2nd quarter", "3rd quarter", "4th quarter"]
+                                [quarter as usize - 1],
+                        );
+                        None
+                    }
+                    5 => {
+                        output.push_str(&quarter.to_string());
+                        None
+                    }
+                    _ => Some(quarter.into()),
+                }
+            }
+            'H' => Some(hour),
+            'h' => Some(if hour % 12 == 0 { 12 } else { hour % 12 }),
+            'K' => Some(hour % 12),
+            'k' => Some(if hour == 0 { 24 } else { hour }),
+            'm' => Some(millis / 60000 % 60),
+            's' => Some(millis / 1000 % 60),
+            'S' => {
+                let fraction = format!("{:03}", millis % 1000);
+                output.push_str(&fraction[..count.min(3)]);
+                output.extend(std::iter::repeat_n('0', count.saturating_sub(3)));
+                None
+            }
+            'a' if count <= 5 => {
+                output.push_str(if count == 5 {
+                    if hour >= 12 { "p" } else { "a" }
+                } else if hour >= 12 {
+                    "PM"
+                } else {
+                    "AM"
+                });
+                None
+            }
+            _ => return Ok(None),
+        };
+        if let Some(number) = number {
+            output.push_str(&format!("{number:0count$}"));
+        }
+    }
+    if quoted {
+        return Ok(None);
+    }
+    charge(work, output.len().saturating_mul(3).saturating_add(64))?;
+    Ok(Some(Arc::from(
+        output.chars().flat_map(|c| ['\\', c]).collect::<String>(),
+    )))
+}
+
+// Translate ICU numeric quoting and Boolean display strings to Excel masks.
 fn format_pattern(pattern: &str, kind: Kind, work: &mut usize) -> Result<Option<Arc<str>>> {
     charge(work, pattern.len().saturating_mul(8).saturating_add(256))?;
     if matches!(kind, Kind::Text | Kind::Null) {
@@ -835,28 +1004,11 @@ fn format_pattern(pattern: &str, kind: Kind, work: &mut usize) -> Result<Option<
         } else if quoted || matches!(c, '_' | '*' | '"' | '\\' | '[' | ']' | '@') {
             output.push('\\');
             output.push(c);
-        } else if kind == Kind::Number {
+        } else {
             if c.is_alphabetic() && c != 'E' || c == '/' {
                 output.push('\\');
             }
             output.push(c);
-        } else {
-            match c {
-                'y' | 'Y' => output.push('y'),
-                'M' | 'L' | 'm' => output.push('m'),
-                'd' | 'H' | 'h' | 's' => output.push(c.to_ascii_lowercase()),
-                'a' => output.push_str("AM/PM"),
-                'E' => {
-                    let mut count = 1;
-                    while chars.peek() == Some(&'E') {
-                        chars.next();
-                        count += 1;
-                    }
-                    output.push_str(if count >= 4 { "dddd" } else { "ddd" });
-                }
-                c if c.is_ascii_alphabetic() => return Ok(None),
-                c => output.push(c),
-            }
         }
     }
     if quoted {

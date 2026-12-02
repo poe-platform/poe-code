@@ -4,6 +4,7 @@ import {expect, it, vi} from "vitest";
 import {PDFPage} from "pdf-lib";
 import {suppliedDefaultFont} from "safe-bash-pdf-engine";
 import type {CapabilityContext} from "../contracts.js";
+import type {Workbook} from "../workbook.js";
 import {defaultSsconvertLimits} from "../engine.js";
 import {readXlsx} from "./xlsx.js";
 import {writePdf} from "./pdf.js";
@@ -125,5 +126,43 @@ it.each([83, 84])("Calc's implicit extent stops after %s unformatted blank rows"
     await writePdf({...book, sheets: [moved], names: [{name: "Print_Area", sheet: sheet.id,
       expression: `$A$1:$A$${gap + 2}`} ]}, ["scale=25"], context, {skipEmptyPages: true});
     expect(lines.mock.calls.length).toBeGreaterThan(0);
+  } finally {lines.mockRestore();}
+});
+
+it("retains C355's border in an explicit print range", async () => {
+  const book = await readXlsx(await readFile(new URL("../fixtures/xlsx-blank-borders/GeneralFormatTests.xlsx", import.meta.url)), context);
+  const sheet = book.sheets[1]!;
+  const selected = {...book, names: [{name: "Print_Area", sheet: sheet.id, expression: "Tests!$A$1:$D$355"}],
+    sheets: book.sheets};
+  const lines = vi.spyOn(PDFPage.prototype, "drawLine");
+  try {
+    const reference = await pdfText(await writePdf(selected, ["scale=25"], context));
+    const strokes = [...lines.mock.calls];
+    lines.mockClear();
+    const result = await pdfText(await writePdf(selected, ["scale=25"], context, {skipEmptyPages: true}));
+    expect(reference.pdf.getPageCount()).toBe(3);
+    expect(result.pdf.getPageCount()).toBe(3);
+    expect(lines.mock.calls).toEqual(strokes);
+    const control = {...selected, sheets: [book.sheets[0]!, {...selected.sheets[1]!,
+      cells: sheet.cells.map(cell => cell.row === 354 && cell.column === 2 ? ({row: cell.row, column: cell.column, value: cell.value}) : cell)}]};
+    expect((await pdfText(await writePdf(control, ["scale=25"], context, {skipEmptyPages: true}))).pdf.getPageCount()).toBe(2);
+  } finally {lines.mockRestore();}
+});
+
+it.each(["visible", "hidden-row", "hidden-column", "merged", "merged-hidden"])("retains explicit border pages using print visibility (%s)", async mode => {
+  const book = await readXlsx(await readFile(fixture), context);
+  const border = book.sheets[0]!.cells.find(cell => cell.value.kind === "blank" && cell.style)!;
+  const merged = mode.startsWith("merged");
+  const selected: Workbook = {names: [{name: "Print_Area", sheet: "one", expression: "Sheet1!$A$1:$B$121"}],
+    sheets: [{id: "one", name: "Sheet1", view: {xlsx: true}, cells: [
+      {row: 0, column: 0, value: {kind: "string", value: "body"}}, {...border, row: 60, column: 1}],
+    ...(merged ? {merges: [{startRow: 60, endRow: 120, startColumn: 1, endColumn: 1}]} : {}),
+    ...(mode === "hidden-row" || mode === "merged-hidden" ? {rows: [{index: 60, hidden: true, repetitions: merged ? 61 : 1}]} : {}),
+    ...(mode === "hidden-column" ? {columns: [{index: 1, hidden: true}]} : {})}]};
+  const lines = vi.spyOn(PDFPage.prototype, "drawLine");
+  try {
+    const result = await pdfText(await writePdf(selected, [], context, {skipEmptyPages: true}));
+    expect(result.pdf.getPageCount()).toBe(mode === "merged" ? 3 : mode === "visible" ? 2 : 1);
+    expect(lines.mock.calls.length > 0).toBe(mode === "merged" || mode === "visible");
   } finally {lines.mockRestore();}
 });

@@ -56,3 +56,11 @@ it.each(["rows", "columns"])("does not expand whole-axis fills on %s", async axi
     repetitions: axis === "rows" ? 1048576 : 16384, style: sheet.cells[1]!.style}]}]};
   expect((await PDFDocument.load(await writePdf(input, [], context))).getPageCount()).toBe(1);
 });
+
+it.each(["visible", "rows", "columns", "transparent", "unpainted"])("filters explicit XLSX fill pages by visible ink (%s)", async mode => {
+  const book = workbook(mode === "unpainted" ? "0" : "1", mode === "transparent" ? "FFFF:FFFF:0:0" : "FFFF:FFFF:0");
+  const sheet = book.sheets[0]!;
+  const selected: Workbook = {...book, names: [{name: "Print_Area", sheet: sheet.id, expression: "Sheet1!$A$1:$B$101"}],
+    sheets: [{...sheet, ...(mode === "rows" || mode === "columns" ? {[mode]: [{index: mode === "rows" ? 100 : 1, hidden: true}]} : {})}]};
+  expect((await PDFDocument.load(await writePdf(selected, [], context, {skipEmptyPages: true}))).getPageCount()).toBe(mode === "visible" ? 2 : 1);
+});

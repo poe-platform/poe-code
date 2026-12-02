@@ -49,6 +49,7 @@ impl Default for Spreadsheet {
 impl Spreadsheet {
     /// Compare authored formulas and cached values in selected table columns.
     /// Headers, totals and formatting are ignored; array results are included.
+    /// Relocated formulas compare by value because axis edits rewrite references.
     pub fn table_column_inputs_match(&self, table: usize, other: &Self, other_table: usize, columns: &[usize], limit: usize) -> Result<bool, String> {
         let table = self.options.tables.get(table).ok_or("Table no longer exists")?;
         let other_table = other.options.tables.get(other_table).ok_or("Table no longer exists")?;
@@ -93,8 +94,11 @@ impl Spreadsheet {
         let mut work = limit;
         let before = inputs(self, table, columns, &mut work)?;
         let after = inputs(other, other_table, columns, &mut work)?;
+        let relocated = table.sheet != other_table.sheet || table.area[..2] != other_table.area[..2];
         Ok(before.len() == after.len() && before.iter().zip(&after).all(|((key, (formula, value)), (other_key, (other_formula, other_value)))| {
-            key == other_key && formula == other_formula && match (value, other_value) {
+            key == other_key
+                && (formula == other_formula || relocated && formula.is_some() && other_formula.is_some())
+                && match (value, other_value) {
                 (None, None) => true,
                 (Some(model::Value::Number(a)), Some(model::Value::Number(b))) => a == b,
                 (Some(model::Value::Bool(a)), Some(model::Value::Bool(b))) => a == b,

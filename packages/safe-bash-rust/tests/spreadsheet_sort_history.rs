@@ -40,3 +40,33 @@ fn sort_input_comparison_tracks_spilled_values_without_changing_caches() {
     assert!(!original.table_column_inputs_match(0,&next,0,&[0],LIMIT).unwrap());
     assert_eq!(next.to_json(),saved);
 }
+
+#[test]
+fn table_sort_inputs_follow_relocated_formula_values() {
+    let limit = 10_000_000;
+    for columns in [false, true] {
+        for formula in ["=A3", "=$A$3", "=A$3", "=$A3"] {
+            let mut book = Spreadsheet::new();
+            book.edit(&[(0,1,1,"Item"),(0,1,2,"Amount"),(0,2,0,"10"),
+                (0,2,1,"Paper"),(0,2,2,formula)], limit).unwrap();
+            book.add_table(0,"Orders",[1,1,2,2],limit).unwrap();
+            let mut moved = book.clone();
+            moved.edit_axis(0,columns,0,1,limit).unwrap();
+            assert!(book.table_column_inputs_match(0,&moved,0,&[1],limit).unwrap());
+            assert!(moved.table_column_inputs_match(0,&book,0,&[1],limit).unwrap());
+            assert!(book.table_column_inputs_match(0,&moved,0,&[1],1).is_err());
+            let row = 2 + usize::from(!columns);
+            let column = 2 + usize::from(columns);
+            let mut dependency = moved.clone();
+            dependency.edit(&[(0,row,usize::from(columns),"11")],limit).unwrap();
+            assert!(!book.table_column_inputs_match(0,&dependency,0,&[1],limit).unwrap());
+            let mut edited = moved.clone();
+            edited.edit(&[(0,row,column,"=10")],limit).unwrap();
+            // In-place formula edits still invalidate the original input even
+            // when their calculated result happens to be unchanged.
+            assert!(!moved.table_column_inputs_match(0,&edited,0,&[1],limit).unwrap());
+            edited.edit(&[(0,row,column,"=11")],limit).unwrap();
+            assert!(!book.table_column_inputs_match(0,&edited,0,&[1],limit).unwrap());
+        }
+    }
+}

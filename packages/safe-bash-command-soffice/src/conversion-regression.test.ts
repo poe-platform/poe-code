@@ -36,7 +36,13 @@ it("preserves RFC 4180 quoted commas, escaped quotes, embedded newlines, and whi
 
 for (const extension of ["ods", "odp"]) {
   it(`extracts ${extension} content for ${extension === "ods" ? "HTML, text" : "PDF, HTML, text"}, and cat`, async () => {
-    const source = createStoredZipArchive({ "content.xml": encode('<office:document><text:p>Hello OpenDocument</text:p><table:table><table:table-row><table:table-cell><text:p>Cell</text:p></table:table-cell></table:table-row></table:table></office:document>') });
+    const content = extension === "ods" ? `<office:document-content
+      xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+      xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="Sheet1">
+      ${["Hello OpenDocument", "Cell"].map(value => `<table:table-row><table:table-cell office:value-type="string"><text:p>${value}</text:p></table:table-cell></table:table-row>`).join("")}
+      </table:table></office:spreadsheet></office:body></office:document-content>`
+      : '<office:document><text:p>Hello OpenDocument</text:p><table:table><table:table-row><table:table-cell><text:p>Cell</text:p></table:table-cell></table:table-row></table:table></office:document>';
+    const source = createStoredZipArchive({ "content.xml": encode(content) });
     for (const target of extension === "ods" ? ["html", "txt"] : ["pdf", "html", "txt"]) {
       const files = new Map([[`/source.${extension}`, source]]);
       const result = await runSofficeCli(["--convert-to", target, `/source.${extension}`], files);
@@ -45,7 +51,7 @@ for (const extension of ["ods", "odp"]) {
       const text = target === "pdf" ? PdfDocument.load(output).extractText() : decode(output);
       assert.match(text, /Hello OpenDocument/);
       assert.match(text, /Cell/);
-      if (target === "txt") assert.equal(text, "Hello OpenDocument\n\nCell\n");
+      if (target === "txt") assert.equal(text, extension === "ods" ? "Hello OpenDocument\nCell\n" : "Hello OpenDocument\n\nCell\n");
     }
     const result = await runSofficeCli(["--cat", `/source.${extension}`], new Map([[`/source.${extension}`, source]]));
     assert.equal(result.stdout, "Hello OpenDocument\nCell\n");

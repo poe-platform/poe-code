@@ -642,7 +642,7 @@ function parseQpdfArguments(argv: readonly string[]) {
   let minVersion: string | undefined;
   let forceVersion: string | undefined;
   let objectStreamsMode: "preserve" | "disable" | "generate" = "preserve";
-  let streamDataMode: "uncompress" | "compress" | "preserve" = "compress";
+  let streamDataMode: "uncompress" | "compress" | "preserve" | undefined;
   let decrypt = false;
   let password: string | undefined;
   let passwordFile: string | undefined;
@@ -900,7 +900,6 @@ function parseQpdfArguments(argv: readonly string[]) {
       replaceInput = true;
     } else if (arg === "--qdf") {
       qdf = true;
-      streamDataMode = "uncompress";
     } else if (arg === "--generate-appearances") {
       generateAppearances = true;
     } else if (arg.startsWith("--normalize-content=")) {
@@ -1108,7 +1107,7 @@ function parseQpdfArguments(argv: readonly string[]) {
     objectStreamsMode,
     minVersion,
     forceVersion,
-    streamDataMode,
+    streamDataMode: streamDataMode ?? (qdf ? "uncompress" : "compress"),
     decrypt,
     passwordFile,
     password,

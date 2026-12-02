@@ -77,7 +77,7 @@ for (const api of ["command", "async", "sync"] as const) for (const check of [fa
   });
 }
 
-for (const api of ["command", "async", "sync"] as const) for (const valid of [false, true]) for (const operation of ["check", "uncompress", "split", "preserve", "qdf", "normalize", "qdf-preserve", "qdf-compress"] as const) for (const warningExit0 of [false, true]) {
+for (const api of ["command", "async", "sync"] as const) for (const valid of [false, true]) for (const operation of ["check", "uncompress", "split", "preserve", "qdf", "normalize", "qdf-preserve", "qdf-compress", "preserve-qdf", "compress-qdf", "uncompress-preserve-qdf", "preserve-uncompress-qdf", "check-preserve-qdf", "normalize-preserve-qdf"] as const) for (const warningExit0 of [false, true]) {
   it(`${api} rejects invalid Flate distances without overwriting output: valid=${valid} operation=${operation} warningExit0=${warningExit0}`, async () => {
     const compressed = valid ? deflateSync(Buffer.from("q\nQ\n")) : Buffer.from(corruptFlate.payload, "base64");
     if (!valid) assert.throws(() => inflateSync(compressed), /invalid distance too far back/);
@@ -86,13 +86,19 @@ for (const api of ["command", "async", "sync"] as const) for (const valid of [fa
     dictSet(doc.getPages()[0]!.pageDict, "Contents", content);
     const input = doc.save(), original = input.slice(), existing = new TextEncoder().encode("existing output");
     const files = new Map([["in.pdf", input], ["out.pdf", existing]]);
-    const preserves = operation === "preserve" || operation === "qdf-preserve" || operation === "qdf-compress";
-    const check = operation === "check", reject = !valid && !preserves;
+    const preserves = operation === "preserve" || operation === "qdf-preserve" || operation === "qdf-compress" || operation === "preserve-qdf" || operation === "compress-qdf" || operation === "uncompress-preserve-qdf";
+    const check = operation === "check" || operation === "check-preserve-qdf", reject = !valid && !preserves;
     const flags = {
       check: ["--check"], uncompress: ["--stream-data=uncompress"], split: ["--stream-data=uncompress", "--split-pages"], preserve: [],
       qdf: ["--qdf"], normalize: ["--normalize-content=y"],
       "qdf-preserve": ["--qdf", "--stream-data=preserve", "--normalize-content=n"],
-      "qdf-compress": ["--qdf", "--compress-streams=y", "--normalize-content=n"]
+      "qdf-compress": ["--qdf", "--compress-streams=y", "--normalize-content=n"],
+      "preserve-qdf": ["--stream-data=preserve", "--normalize-content=n", "--qdf"],
+      "compress-qdf": ["--compress-streams=y", "--normalize-content=n", "--qdf"],
+      "uncompress-preserve-qdf": ["--stream-data=uncompress", "--stream-data=preserve", "--normalize-content=n", "--qdf"],
+      "preserve-uncompress-qdf": ["--stream-data=preserve", "--stream-data=uncompress", "--normalize-content=n", "--qdf"],
+      "check-preserve-qdf": ["--check", "--stream-data=preserve", "--normalize-content=n", "--qdf"],
+      "normalize-preserve-qdf": ["--stream-data=preserve", "--normalize-content=y", "--qdf"]
     }[operation];
     const args = [...(warningExit0 ? ["--warning-exit-0"] : []), ...flags, "in.pdf", ...(check ? [] : ["out.pdf"])];
     let result;

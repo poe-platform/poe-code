@@ -1054,6 +1054,23 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
           }
         }
         const formatted = { ...cell, ...await style(pending.xf) };
+        if (cell.richText) {
+          const runs: RichTextRun[] = [];
+          for (const run of cell.richText) {
+            accountFormulaWork(1);
+            const font = await fontTable.get(Number(run.attributes["biff-font-index"]));
+            if (!font) invalidBiff("invalid rich string font index");
+            const attrs = font.attributes;
+            runs.push({ start: run.start, end: run.end, attributes: {
+              family: font.name, size: attrs.Unit! * 1024, bold: attrs.Bold!, italic: attrs.Italic!,
+              ...(attrs.StrikeThrough ? { strikethrough: attrs.StrikeThrough } : {}),
+              underline: ["none", "single", "double", "singleAccounting", "doubleAccounting"][attrs.Underline!]!,
+              ...(attrs.Script === 1 ? { superscript: 1 } : attrs.Script === -1 ? { subscript: 1 } : {}),
+              color: color(font.color).split(":").map(component => (Number.parseInt(component, 16) >> 8).toString(16).padStart(2, "0")).join("x")
+            } });
+          }
+          formatted.richText = runs;
+        }
         for (const link of sheet.hyperlinks) {
           accountFormulaWork(1);
           const r = link.range;

@@ -177,6 +177,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const includeHidden = odf || !(line || bar) ? plotProperties["include-hidden-cells"] === "true" : ["0", "false"].includes(attributes(child(child(xml, "chart"), "plotVisOnly")).val ?? "");
     const blanks = attributes(child(child(xml, "chart"), "dispBlanksAs")).val ?? "gap";
     if (!odf && line && !["gap", "span", "zero"].includes(blanks)) throw new Error("Unsupported Calc line blank handling");
+    if (!odf && scatter && !["gap", "span", "zero"].includes(blanks)) throw new Error("Unsupported Calc scatter blank handling");
     if (area && plotProperties.percentage !== "true") throw new Error("Unsupported Calc area chart stacking");
     const data: { series: ImportedValue; numbers: number[]; domain: number[]; label: string }[] = [];
     for (const current of cartesian ? allSeries : [series]) {
@@ -184,8 +185,13 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const numbers = raw.map(Number);
       if (numbers.some(n => !Number.isFinite(n))) throw new Error("Invalid Calc chart data");
       if (!odf && line && blanks !== "zero") for (const [index, value] of raw.entries()) if (value === "") numbers[index] = NaN;
-      const domain = scatter ? (await values(odf ? attributes(child(current, "domain"))["cell-range-address"] : text(descendants(child(current, "xVal"), "f")[0]), odf, includeHidden)).map(Number) : [];
+      const rawDomain = scatter ? await values(odf ? attributes(child(current, "domain"))["cell-range-address"] : text(descendants(child(current, "xVal"), "f")[0]), odf, includeHidden) : [];
+      const domain = rawDomain.map(Number);
       if (scatter && (domain.length !== numbers.length || domain.some(n => !Number.isFinite(n)))) throw new Error("Invalid Calc scatter domain");
+      // Keep missing coordinates paired and in place so gaps cannot shift observations.
+      if (!odf && scatter && blanks !== "zero") for (const [index, value] of raw.entries()) {
+        if (value === "" || rawDomain[index] === "") numbers[index] = domain[index] = NaN;
+      }
       if (scatter && attributes(current).class && attributes(current).class !== "chart:scatter") throw new Error("Unsupported Calc chart type");
       if (numbers.length) data.push({ series: current, numbers, domain, label: cartesian ? (odf ? (await values(attributes(current)["label-cell-address"], true, includeHidden, true)).filter(Boolean).join(" ") : child(child(current, "tx"), "strRef") ? (await values(text(child(child(child(current, "tx"), "strRef"), "f")), false, includeHidden, true)).join(" ") : text(child(child(current, "tx"), "v"))) : "" });
     }
@@ -556,9 +562,10 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         if (properties.logarithmic === "true") throw new Error("Unsupported Calc scatter logarithmic axis");
         let minimum = Infinity, maximum = -Infinity;
         for (const item of data) for (const value of dimension === "x" ? item.domain : item.numbers) {
-          tick(); minimum = Math.min(minimum, value); maximum = Math.max(maximum, value);
+          tick(); if (!Number.isFinite(value)) continue;
+          minimum = Math.min(minimum, value); maximum = Math.max(maximum, value);
         }
-        if (!data.length) { minimum = 0; maximum = 1; }
+        if (!Number.isFinite(minimum)) { minimum = 0; maximum = 1; }
         const padding = (maximum - minimum || Math.abs(maximum) || 1) * 0.1;
         minimum = dimension === "y" && minimum >= 0 ? 0 : minimum - padding;
         maximum = dimension === "y" && maximum <= 0 ? 0 : maximum + padding;
@@ -593,10 +600,15 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         if (properties["symbol-type"] !== "named-symbol" || !["square", "asterisk", "circle", "none"].includes(properties["symbol-name"] ?? "") || !["none", "solid"].includes(paint.stroke ?? "solid"))
           throw new Error("Unsupported Calc scatter series style");
         if (paint.stroke !== "none") {
-          const segments: PdfPathSegment[] = item.numbers.map((value, i) => {
-            tick(); return { kind: i ? "line" : "move", x: horizontal(item.domain[i]!), y: vertical(value) };
-          });
-          page.drawPath(segments, { stroke: paint["stroke-color"] ? rgb(paint["stroke-color"]) : colors[index]!,
+          const segments: PdfPathSegment[] = [];
+          let connected = false;
+          for (const [i, value] of item.numbers.entries()) {
+            tick();
+            if (!Number.isFinite(value)) { if (blanks !== "span") connected = false; continue; }
+            segments.push({ kind: connected ? "line" : "move", x: horizontal(item.domain[i]!), y: vertical(value) });
+            connected = true;
+          }
+          if (segments.length) page.drawPath(segments, { stroke: paint["stroke-color"] ? rgb(paint["stroke-color"]) : colors[index]!,
             strokeWidth: length(paint["stroke-width"], 1.5) });
         }
         for (const curve of children(item.series).filter(value => odfObject(value)?.name === "regression-curve")) {
@@ -636,6 +648,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         }
         for (const [i, value] of item.numbers.entries()) {
           tick();
+          if (!Number.isFinite(value)) continue;
           drawMarker(horizontal(item.domain[i]!), vertical(value), properties, colors[index]!);
         }
       }

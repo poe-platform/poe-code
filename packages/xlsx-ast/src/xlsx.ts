@@ -1414,7 +1414,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
             const lastColumn = Math.min(endColumn, usedColumn);
             if (data.row <= lastRow && data.column <= lastColumn) regions = [{
               name: "StyleRegion", attributes: { startRow: String(data.row), endRow: String(lastRow),
-                startCol: String(data.column), endCol: String(lastColumn) }, children: [node], text: "", namespace: ""
+                startCol: String(data.column), endCol: String(lastColumn), ...(typeof data.format === "string" ? { Format: data.format } : {}) }, children: [node], text: "", namespace: ""
             }];
           }
         }

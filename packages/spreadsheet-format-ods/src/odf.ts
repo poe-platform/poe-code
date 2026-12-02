@@ -724,7 +724,7 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
                 const column = edges[i]!;
                 const name = explicitStyle ?? columnDefaults.find(d => column >= d.start && column < d.end)?.name;
                 const resolved = styles.resolve(name) ?? styles.defaultCell;
-                if (resolved) retain(c, { row, column, rows: count, columns: edges[i + 1]! - column, styleName: name ?? "", style: resolved.style });
+                if (resolved) retain(c, { row, column, rows: count, columns: edges[i + 1]! - column, styleName: name ?? "", style: resolved.style, ...(resolved.format !== undefined ? { format: resolved.format } : {}) });
               }
             }
             if (expression) {

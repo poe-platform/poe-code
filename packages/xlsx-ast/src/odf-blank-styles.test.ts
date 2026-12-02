@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { readOdf } from "@poe-code/spreadsheet-format-ods/odf";
 import { createXlsxWriter, createXlsxStreamWriter, readXlsx } from "./xlsx.js";
-import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
+import { createStoredZipArchive, readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 
 it("preserves the source blank borders without values", async () => {
   const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
@@ -33,7 +33,7 @@ for (const kind of ["table-cell", "covered-table-cell"]) for (const streamed of 
   const book: Workbook = { sheets: [{ id: "Sheet1", name: "Sheet1", size: { rows: 1048576, columns: 16384 },
     cells: [{ row: 2, column: 1, value: { kind: "number", value: 7 } }],
     unsupportedRecords: [{ source: "Gnumeric_OpenCalc:openoffice", kind, disposition: "retained",
-      data: { row: 0, column: 0, rows: 1048576, columns: 16384, style } }] }] };
+      data: { row: 0, column: 0, rows: 1048576, columns: 16384, style, format: "yyyy.mm.dd" } }] }] };
   const source = { metadata: { ...book, sheets: book.sheets.map(sheet => ({ ...sheet, cells: [] })) },
     async *cells() { yield* book.sheets[0]!.cells; } };
   const chunks: Uint8Array[] = [];
@@ -44,6 +44,8 @@ for (const kind of ["table-cell", "covered-table-cell"]) for (const streamed of 
   expect(cells.filter(cell => cell.value.kind === "blank")).toHaveLength(5);
   expect(cells.find(cell => cell.row === 2 && cell.column === 1)?.value).toEqual({ kind: "number", value: 7 });
   expect(cells[0]!.style?.gnumeric).toBeDefined();
+  expect(cells.filter(cell => cell.value.kind === "blank").map(cell => cell.format)).toEqual(Array(5).fill("yyyy.mm.dd"));
+  expect(cells.find(cell => cell.value.kind === "number")?.format).not.toBe("yyyy.mm.dd");
   await expect(createXlsxWriter("2008")(book, [], { ...context, limits: { ...context.limits, cells: 4 } })).rejects.toThrow("styled cells");
 });
 
@@ -81,4 +83,28 @@ for (const streamed of [false, true]) it(`preserves explicit empty covered style
     }
   }
   expect(checked).toBe(75);
+});
+
+for (const streamed of [false, true]) it(`preserves ODS empty date formats through XLSX (streamed: ${streamed})`, async () => {
+  const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
+    environment: { env: {}, locale: "C", timezone: "UTC" } };
+  const input = createStoredZipArchive({ "content.xml": new TextEncoder().encode(`<office:document-content
+    xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0">
+    <office:automatic-styles>
+      <number:date-style style:name="date"><number:year number:style="long"/><number:text>.</number:text><number:month number:style="long"/><number:text>.</number:text><number:day number:style="long"/></number:date-style>
+      <style:style style:name="blank" style:family="table-cell" style:data-style-name="date"/>
+    </office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Data">
+      <table:table-row><table:table-cell table:style-name="blank"/><table:table-cell table:style-name="blank" office:value-type="float" office:value="45356"/></table:table-row>
+    </table:table></office:spreadsheet></office:body></office:document-content>`) });
+  const book = await readOdf(input, context);
+  expect(book.sheets[0]!.cells).toHaveLength(1);
+  expect(book.sheets[0]!.unsupportedRecords!.find(record => record.kind === "table-cell")!.data).toMatchObject({ format: 'yyyy"."mm"."dd' });
+  const chunks: Uint8Array[] = [];
+  if (streamed) for await (const chunk of createXlsxStreamWriter("2008")(book, [], context)) chunks.push(chunk);
+  const output = streamed ? Buffer.concat(chunks) : await createXlsxWriter("2008")(book, [], context);
+  const cells = (await readXlsx(output, context)).sheets[0]!.cells;
+  expect(cells.map(cell => [cell.value, cell.format])).toEqual([
+    [{ kind: "blank" }, 'yyyy"."mm"."dd'], [{ kind: "number", value: 45356 }, 'yyyy"."mm"."dd']
+  ]);
 });

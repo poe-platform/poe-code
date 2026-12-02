@@ -91,6 +91,23 @@ impl Positions {
             i64::try_from(offset).map_err(|_| "Chart position exceeds coordinate limits")?,
         ))
     }
+    fn boundary(&self, index: usize) -> Result<i128, String> {
+        if index == self.maximum {
+            Ok(index as i128 * self.default + self.changes.last().map_or(0, |v| v.1))
+        } else {
+            self.position(index, 0)
+        }
+    }
+    fn covered(&self, start: i128, end: i128) -> Result<Option<[usize; 2]>, String> {
+        let start = start.max(0);
+        let end = end.min(self.boundary(self.maximum)?);
+        if end <= start {
+            return Ok(None);
+        }
+        // End positions are exclusive. One EMU avoids adding a blank cell
+        // when a drawing or merged region ends exactly at a boundary.
+        Ok(Some([self.locate(start)?.0, self.locate(end - 1)?.0]))
+    }
 }
 /// Sparse visible worksheet coordinates, reusable across chart panes and placement.
 pub struct DrawingCoordinates {
@@ -98,6 +115,48 @@ pub struct DrawingCoordinates {
     rows: Positions,
 }
 impl DrawingCoordinates {
+    /// Trim hidden/filtered edge cells from an inclusive worksheet rectangle.
+    /// Interior hidden positions retain their original worksheet identities.
+    pub fn visible_cells(
+        &self,
+        [top, left, bottom, right]: [usize; 4],
+    ) -> Result<Option<[usize; 4]>, String> {
+        if top > bottom
+            || left > right
+            || bottom >= self.rows.maximum
+            || right >= self.columns.maximum
+        {
+            return Err("Invalid worksheet range".into());
+        }
+        let rows = self
+            .rows
+            .covered(self.rows.boundary(top)?, self.rows.boundary(bottom + 1)?)?;
+        let columns = self.columns.covered(
+            self.columns.boundary(left)?,
+            self.columns.boundary(right + 1)?,
+        )?;
+        Ok(rows
+            .zip(columns)
+            .map(|([top, bottom], [left, right])| [top, left, bottom, right]))
+    }
+
+    pub(in crate::commands::spreadsheet) fn covered_cells(
+        &self,
+        anchor: &DrawingAnchor,
+    ) -> Result<Option<[usize; 4]>, String> {
+        let [x, y, width, height] = self.bounds(anchor)?;
+        // Negative absolute positions are valid DrawingML. Clip to the sheet.
+        let rows = self
+            .rows
+            .covered(emu(y.max(0.), 9525.)?, emu((y + height).max(0.), 9525.)?)?;
+        let columns = self
+            .columns
+            .covered(emu(x.max(0.), 9525.)?, emu((x + width).max(0.), 9525.)?)?;
+        Ok(rows
+            .zip(columns)
+            .map(|([top, bottom], [left, right])| [top, left, bottom, right]))
+    }
+
     /// Axis sizes and defaults are points; returned bounds and placements use CSS pixels.
     /// Effective display sizes may differ from stored sizes without editing the workbook.
     pub fn new(

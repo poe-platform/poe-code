@@ -4,7 +4,7 @@
 //! GPL-2.0-or-later; see LICENSE.GNUMERIC. Unlike Gnumeric's compute_group,
 //! oversized cells continue on following pages instead of losing their tail.
 use super::{
-    Axis,
+    Axis, DrawingCoordinates, Spreadsheet,
     model::{Print, Scale},
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -50,6 +50,115 @@ fn charge(work: &mut usize, amount: usize) -> Result<(), String> {
         .checked_sub(amount)
         .ok_or("Print layout exceeds limit")?;
     Ok(())
+}
+
+impl Spreadsheet {
+    /// Printable content bounds, without an explicit print area. Uses the same
+    /// measured axes as rendering; never materializes a dense worksheet or
+    /// recalculates formulas. Empty sheets return None.
+    ///
+    /// Content/fill/border/merge rules adapt Univer worksheet.ts
+    /// getCellMatrixPrintRange, 4767b3b309467c283bbd52b725536ca73861e0fc.
+    /// Copyright 2023-present DreamNum Co., Ltd.; Apache-2.0, LICENSE.Univer.
+    /// Also includes live array/pivot output, tables and preserved drawings.
+    /// Whole-axis formatting alone does not create printable cells.
+    pub fn print_range(
+        &self,
+        sheet: usize,
+        coordinates: &DrawingCoordinates,
+        limit: usize,
+    ) -> Result<Option<[usize; 4]>, String> {
+        let source = self.sheets.get(sheet).ok_or("Unknown print worksheet")?;
+        let mut work = limit;
+        let mut result: Option<[usize; 4]> = None;
+        let mut include = |area, work: &mut usize| -> Result<(), String> {
+            charge(work, 64)?;
+            if let Some([top, left, bottom, right]) = coordinates.visible_cells(area)? {
+                result = Some(result.map_or([top, left, bottom, right], |a| {
+                    [
+                        a[0].min(top),
+                        a[1].min(left),
+                        a[2].max(bottom),
+                        a[3].max(right),
+                    ]
+                }));
+            }
+            Ok(())
+        };
+        for (&(row, column), cell) in &source.cells {
+            charge(&mut work, 64)?;
+            let printable = cell.formula.is_some()
+                || cell.rich_text.is_some()
+                || cell.value.as_ref().is_some_and(|value| match value {
+                    super::model::Value::Empty => false,
+                    super::model::Value::Text(text) => !text.is_empty(),
+                    _ => true,
+                })
+                || self.cell_style(sheet, row, column).is_some_and(|style| {
+                    style
+                        .attributes
+                        .iter()
+                        .any(|(key, value)| *key == "Back" && !value.is_empty())
+                        && !style
+                            .attributes
+                            .iter()
+                            .any(|(key, value)| *key == "Shade" && value == "0")
+                        || style
+                            .borders
+                            .iter()
+                            .any(|(_, kind, _)| (1..=13).contains(kind))
+                });
+            if printable {
+                include([row, column, row, column], &mut work)?;
+            }
+        }
+        let extent = |[row, column, width, height]: [usize; 4]| -> Result<[usize; 4], String> {
+            let bottom = height.checked_sub(1).and_then(|h| row.checked_add(h));
+            let right = width.checked_sub(1).and_then(|w| column.checked_add(w));
+            Ok([
+                row,
+                column,
+                bottom.ok_or("Invalid print range height")?,
+                right.ok_or("Invalid print range width")?,
+            ])
+        };
+        for &[row, column, rows, columns] in source.merges.iter() {
+            include(extent([row, column, columns, rows])?, &mut work)?;
+        }
+        for array in &source.arrays {
+            include(extent(array.range)?, &mut work)?;
+        }
+        for table in self
+            .options
+            .tables
+            .iter()
+            .filter(|table| table.sheet == sheet)
+        {
+            include(table.area, &mut work)?;
+        }
+        for ranges in [&self.spills.ranges, &self.spills.pivot_ranges] {
+            for (&(_, row, column), &[width, height]) in
+                ranges.range((sheet, 0, 0)..=(sheet, usize::MAX, usize::MAX))
+            {
+                include(extent([row, column, width, height])?, &mut work)?;
+            }
+        }
+        let mut anchors = if let Some(drawing) = &source.drawing {
+            drawing.anchors(source, &mut work)?
+        } else {
+            Vec::new()
+        };
+        if let Some(drawing) = self.options.drawings.get(&sheet) {
+            anchors.extend(drawing.anchors(source, &mut work)?);
+        }
+        for anchor in anchors {
+            charge(&mut work, 64)?;
+            if let Some(area) = coordinates.covered_cells(&anchor)? {
+                include(area, &mut work)?;
+            }
+        }
+        Ok(result)
+    }
 }
 impl PrintAxis<'_> {
     fn measure(&self, work: &mut usize) -> Result<Measured<'_>, String> {

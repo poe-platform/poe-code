@@ -1187,7 +1187,8 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     const normalStyle = metadataNode(book.view?.xlsxNormalStyle ?? book.view?.defaultStyle, charge);
     const normalFont = normalStyle?.children.find(node => node.name === "Font");
     const xlsxColumnWidthPoints = columnWidthPoints(normalFont?.text || "Sans", Number(normalFont?.attributes.Unit ?? 10));
-    const styles = createXlsxStyles(xml, edition, namespace, charge, differentialNode?.children, normalStyle);
+    const tableStyles = metadataNode(book.unsupportedRecords?.find(record => record.kind === "tableStyles")?.data, charge);
+    const styles = createXlsxStyles(xml, edition, namespace, charge, differentialNode?.children, normalStyle, tableStyles);
     const zip = createZipCodec(); const bounds = { ...zipLimits(context), maxArchiveBytes: context.limits.outputBytes,
       maxEntryBytes: context.limits.outputBytes, maxTotalBytes: context.limits.outputBytes, maxTextBytes: context.limits.outputBytes };
     if (closed) throw new SsconvertError("invalid-request", "XLSX writer is closed");

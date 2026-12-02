@@ -84,7 +84,7 @@ export function createXlsxXml(context: CapabilityContext) {
   }
   return { element, stream, charge };
 }
-export interface MetadataNode { readonly name: string; readonly namespace: string; readonly attributes: Readonly<Record<string, string>>; readonly text: string; readonly children: readonly MetadataNode[]; }
+export interface MetadataNode { readonly name: string; readonly namespace: string; readonly attributes: Readonly<Record<string, string>>; readonly attributeNamespaces?: Readonly<Record<string, string>>; readonly text: string; readonly children: readonly MetadataNode[]; }
 /** The workbook stores both parsed Gnumeric attribute arrays and OOXML attribute maps. */
 export function metadataNode(value: ImportedValue | undefined, charge?: (amount?: number) => void): MetadataNode | undefined {
   const active = new Set<object>();
@@ -112,7 +112,14 @@ export function metadataNode(value: ImportedValue | undefined, charge?: (amount?
           if (typeof value === "string") attributes[name] = value;
         }
       }
+      const attributeNamespaces: Record<string, string> = Object.create(null) as Record<string, string>;
+      if (source.attributeNamespaces && typeof source.attributeNamespaces === "object" && !Array.isArray(source.attributeNamespaces))
+        for (const [name, namespace] of Object.entries(source.attributeNamespaces)) {
+          charge?.(name.length + (typeof namespace === "string" ? namespace.length : 1));
+          if (typeof namespace === "string" && Object.hasOwn(attributes, name)) attributeNamespaces[name] = namespace;
+        }
       return { name: source.name, namespace: typeof source.namespace === "string" ? source.namespace : "",
+        ...(Object.keys(attributeNamespaces).length ? { attributeNamespaces } : {}),
         attributes, text: typeof source.text === "string" ? source.text : "",
         children: Array.isArray(source.children) ? source.children.flatMap(value => { const child = visit(value); return child ? [child] : []; }) : [] };
     } finally { active.delete(value); }

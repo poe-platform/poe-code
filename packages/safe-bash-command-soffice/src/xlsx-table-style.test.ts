@@ -101,3 +101,31 @@ it("refuses an unavailable table style without replacing an existing PDF", async
   assert.deepEqual(files.get("/input.pdf"), existing);
   assert.deepEqual(files.get("/input.xlsx"), input);
 });
+
+// Book1_custom.xlsx from the same LibreOffice revision, with revision metadata removed.
+// Original SHA256: 04fab5c43604fc59a084c240960bc16b35b23357ced56047944559ab44273747.
+for (const fixture of ["custom-table-style", "table-style", "table-style-no-stripes", "table-style-none"]) it(`retains ${fixture} through XLSX conversion and reopening`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${fixture}.xlsx`, import.meta.url)));
+  const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.xlsx"];
+  const files = new Map([["/input.xlsx", input]]);
+  const result = await runSofficeCli(args, files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/input.xlsx"), input);
+  const saved = files.get("/out/input.xlsx")!;
+  const fs = new MemoryFileSystem();
+  await fs.mkdir("/out");
+  await fs.writeFile("/input.xlsx", input);
+  const command = await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+    stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
+  });
+  assert.equal(command.exitCode, 0);
+  assert.deepEqual(await fs.readFile("/out/input.xlsx"), saved);
+  const reopened = new Map([["/input.xlsx", saved]]);
+  const csvArgs = ["--convert-to", "csv", "/input.xlsx"];
+  assert.equal((await runSofficeCli(csvArgs, files)).exitCode, 0);
+  const csvResult = await runSofficeCli(csvArgs, reopened);
+  assert.equal(csvResult.exitCode, 0, csvResult.stderr);
+  assert.deepEqual(reopened.get("/input.csv"), files.get("/input.csv"));
+  if (fixture === "custom-table-style") assert.ok(new TextDecoder().decode(reopened.get("/input.csv")).includes("Summary,,,382"));
+});

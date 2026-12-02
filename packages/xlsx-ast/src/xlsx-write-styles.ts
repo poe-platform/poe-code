@@ -54,7 +54,7 @@ function alignment(value: string | undefined, fallback: string): string {
   if (value === "GNM_HALIGN_CENTER_ACROSS_SELECTION") return "centerContinuous";
   return value === undefined ? fallback : value.toLowerCase().split("_").at(-1) ?? fallback;
 }
-export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", namespace: string, charge: (amount?: number) => void, retained: readonly MetadataNode[] = [], normal?: MetadataNode) {
+export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", namespace: string, charge: (amount?: number) => void, retained: readonly MetadataNode[] = [], normal?: MetadataNode, tableStyles?: MetadataNode) {
   const styles: { format: string; node?: MetadataNode }[] = [{ format: normal?.attributes.Format ?? "General", ...(normal ? { node: normal } : {}) }];
   const dxfs: MetadataNode[] = [...retained];
   const differentialIds = new Map<string, number>();
@@ -134,7 +134,24 @@ export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", n
           vertical: a.VAlign === undefined ? undefined : alignment(a.VAlign, "bottom")
         });
         return xml("dxf", {}, content);
-      }).join("")) : ""));
+      }).join("")) : "") + (tableStyles ? renderTableStyles(tableStyles) : ""));
+  }
+  function renderTableStyles(node: MetadataNode): string {
+    charge();
+    if (node.namespace !== namespace || !["tableStyles", "tableStyle", "tableStyleElement"].includes(node.name))
+      throw new SsconvertError("unsupported-feature", "Unsupported XLSX table style element");
+    const attributes = { ...node.attributes };
+    for (const name of Object.keys(attributes)) {
+      charge();
+      if (name === "xmlns" || name.startsWith("xmlns:"))
+        throw new SsconvertError("unsupported-feature", "Unsupported XLSX table style namespace declaration");
+      if (!name.includes(":") || name === "xml:space") continue;
+      const binding = node.attributeNamespaces?.[name], prefix = name.split(":")[0]!;
+      if (!binding || prefix === "xml" || attributes[`xmlns:${prefix}`] && attributes[`xmlns:${prefix}`] !== binding)
+        throw new SsconvertError("unsupported-feature", "Unsupported XLSX table style attribute namespace");
+      attributes[`xmlns:${prefix}`] = binding;
+    }
+    return xml(node.name, attributes, escapeXlsx(node.text) + node.children.map(renderTableStyles).join(""));
   }
   function render(node: MetadataNode): string {
     charge();

@@ -6,7 +6,7 @@ use safe_bash_rust::commands::{
     spreadsheet::{Spreadsheet, Value},
 };
 const LIMIT: usize = 128 * 1024 * 1024;
-fn check(bytes: &[u8]) {
+fn check(bytes: &[u8], report_count: usize) {
     let mut parts = parse_zip_archive(bytes).unwrap();
     // Disconnect the report from its pivot definition to read Excel's stored
     // worksheet values without recalculating the pivot through this engine.
@@ -18,7 +18,13 @@ fn check(bytes: &[u8]) {
         !book.options.pivots.is_empty(),
         "the report must be live, not a preserved cache"
     );
-    let sheet = book.options.pivots.values().next().unwrap().sheet;
+    assert_eq!(book.options.pivots.len(), report_count);
+    let sheets: std::collections::BTreeSet<_> = book
+        .options
+        .pivots
+        .values()
+        .map(|pivot| pivot.sheet)
+        .collect();
     book.edit(&[(1, 100, 12, "Unrelated edit")], LIMIT).unwrap();
     for book in [
         &book,
@@ -26,28 +32,30 @@ fn check(bytes: &[u8]) {
         &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
     ] {
         let mut differences = Vec::new();
-        for row in 0..64 {
-            for column in 0..16 {
-                let want = expected
-                    .cell(sheet, row, column)
-                    .and_then(|c| c.value.clone())
-                    .unwrap_or(Value::Empty);
-                let got = book
-                    .cell(sheet, row, column)
-                    .and_then(|c| c.value.clone())
-                    .unwrap_or(Value::Empty);
-                let same = match (&want, &got) {
-                    (Value::Number(a), Value::Number(b)) => {
-                        (a - b).abs() <= a.abs().max(1.) * 1e-14
+        for &sheet in &sheets {
+            for row in 0..64 {
+                for column in 0..16 {
+                    let want = expected
+                        .cell(sheet, row, column)
+                        .and_then(|c| c.value.clone())
+                        .unwrap_or(Value::Empty);
+                    let got = book
+                        .cell(sheet, row, column)
+                        .and_then(|c| c.value.clone())
+                        .unwrap_or(Value::Empty);
+                    let same = match (&want, &got) {
+                        (Value::Number(a), Value::Number(b)) => {
+                            (a - b).abs() <= a.abs().max(1.) * 1e-14
+                        }
+                        _ => want == got,
+                    };
+                    if !same {
+                        differences.push(format!(
+                            "Sheet {sheet} R{}C{}: Excel={want:?}, engine={got:?}",
+                            row + 1,
+                            column + 1
+                        ));
                     }
-                    _ => want == got,
-                };
-                if !same {
-                    differences.push(format!(
-                        "R{}C{}: Excel={want:?}, engine={got:?}",
-                        row + 1,
-                        column + 1
-                    ));
                 }
             }
         }
@@ -58,13 +66,23 @@ macro_rules! case {
     ($name:ident) => {
         #[test]
         fn $name() {
-            check(include_bytes!(concat!(
-                "fixtures/formulon-pivot-calculated/",
-                stringify!($name),
-                ".xlsx"
-            )));
+            check(
+                include_bytes!(concat!(
+                    "fixtures/formulon-pivot-calculated/",
+                    stringify!($name),
+                    ".xlsx"
+                )),
+                1,
+            );
         }
     };
+}
+#[test]
+fn cf3_formula_shapes_all_twelve_reports() {
+    check(
+        include_bytes!("fixtures/formulon-pivot-calculated/cf3_formula_shapes.xlsx"),
+        12,
+    );
 }
 case!(calc_items);
 case!(calc_items2);

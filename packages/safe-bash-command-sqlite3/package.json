@@ -30,5 +30,12 @@
     "safe-bash-contracts": "*",
     "@poe-code/safe-fs": "*",
     "@sqlite.org/sqlite-wasm": "3.50.4-build1"
+  },
+  "poeCode": {
+    "packageLint": {
+      "sourceExclude": [
+        "src/fixtures/fsdir"
+      ]
+    }
   }
 }

@@ -28,7 +28,7 @@ interface OdfChartParts {
   readonly drawing: string;
 }
 
-/** Translate cell-anchored ODF column charts; validate everything before the ZIP writer starts. */
+/** Translate cell-anchored ODF column and line charts before the ZIP writer starts. */
 export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: number, xml: ElementWriter,
   charge: (amount?: number) => void, context: CapabilityContext, cells: (sheet: Sheet) => Iterable<Cell> | AsyncIterable<Cell>): Promise<OdfChartParts | undefined> {
   const parts: { name: string; content: string | Uint8Array; type?: string }[] = [];
@@ -72,7 +72,8 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
         .map(value => styleXml({ ...odfObject(value), children: odfChildren(value).filter(value =>
           ["styles", "automatic-styles"].includes(String(odfObject(value)?.name))) })), charge);
       const chart = descendants(source, "chart").find(n => n.attributes.class);
-      if (!chart || chart.attributes.class !== "chart:bar") unsupported("only column charts are supported");
+      if (!chart || !["chart:bar", "chart:line"].includes(chart.attributes.class!)) unsupported("only column and line charts are supported");
+      const line = chart.attributes.class === "chart:line";
       const styles = new Map([...descendants(definitions, "style"), ...descendants(source, "style")].map(n => [n.attributes.name, n]));
       const properties = (node: MetadataNode | undefined, kind: string) => attrs(child(styles.get(attrs(node)["style-name"]), kind));
       if (chart.children.some(n => !["title", "legend", "plot-area", "table"].includes(n.name)) ||
@@ -80,16 +81,17 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
       const plot = child(chart, "plot-area"), plotStyle = properties(plot, "chart-properties");
       const percentage = plotStyle.percentage === "true";
       if (!plot || ["three-dimensional", "vertical"].some(key => plotStyle[key] === "true") ||
-        plotStyle.stacked === "true" && !percentage) unsupported("unsupported column chart layout");
+        plotStyle.stacked === "true" && !percentage) unsupported("unsupported chart layout");
+      if (line && plotStyle.interpolation && plotStyle.interpolation !== "none") unsupported("unsupported line chart interpolation");
       const series = plot.children.filter(n => n.name === "series");
-      if (!series.length || series.some(n => n.attributes.class && n.attributes.class !== "chart:bar")) unsupported("unsupported column chart series");
+      if (!series.length || series.some(n => n.attributes.class && n.attributes.class !== chart.attributes.class)) unsupported("unsupported chart series");
       if (descendants(chart, "regression-curve").length || descendants(chart, "error-indicator").length) unsupported("chart trendline or error bars");
       const id = `odf${number}-${anchors.length + 1}`, images: string[] = [];
       function color(value: string | undefined): string {
         if (!value || value.length !== 7 || value[0] !== "#" || [...value.slice(1).toLowerCase()].some(c => !"0123456789abcdef".includes(c))) unsupported("invalid chart color");
         return xml("a:srgbClr", { val: value.slice(1) });
       }
-      function paint(node: MetadataNode | undefined): string {
+      function paint(node: MetadataNode | undefined, lineSeries = false): string {
         const p = properties(node, "graphic-properties");
         let fill = "";
         if (p.fill === "none") fill = xml("a:noFill");
@@ -139,9 +141,25 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
         else if (p["fill-color"]) fill = xml("a:solidFill", {}, color(p["fill-color"]));
         let stroke = "";
         if (p.stroke === "none") stroke = xml("a:ln", {}, xml("a:noFill"));
-        else if (p.stroke === "solid") stroke = xml("a:ln", { w: p["stroke-width"] ? length(p["stroke-width"]) : undefined }, xml("a:solidFill", {}, color(p["stroke-color"] ?? "#000000")));
+        else if (p.stroke === "solid" || !p.stroke && lineSeries) stroke = xml("a:ln", { w: p["stroke-width"] ? length(p["stroke-width"]) : undefined }, xml("a:solidFill", {}, color(p["stroke-color"] ?? "#000000")));
         else if (p.stroke) unsupported("unsupported chart stroke");
         return fill || stroke ? xml("c:spPr", {}, fill + stroke) : "";
+      }
+      function marker(node: MetadataNode): string {
+        const p = { ...plotStyle, ...properties(node, "chart-properties") };
+        if (!p["symbol-type"] || p["symbol-type"] === "automatic") return "";
+        if (p["symbol-type"] === "none") return xml("c:marker", {}, xml("c:symbol", { val: "none" }));
+        const symbols: Record<string, string> = { square: "square", diamond: "diamond", "arrow-down": "triangle", "arrow-up": "triangle",
+          circle: "circle", "x": "x", plus: "plus", asterisk: "star", "horizontal-bar": "dash" };
+        const symbol = symbols[p["symbol-name"] ?? ""];
+        if (p["symbol-type"] !== "named-symbol" || !symbol) unsupported("unsupported line chart marker");
+        const width = length(p["symbol-width"]), height = length(p["symbol-height"]);
+        // DrawingML markers have a single integer point size; match Calc's rounding.
+        const size = Math.ceil(width / 12700);
+        if (width !== height || size < 2 || size > 72) unsupported("unsupported line chart marker size");
+        const g = properties(node, "graphic-properties");
+        return xml("c:marker", {}, xml("c:symbol", { val: symbol }) + xml("c:size", { val: size }) +
+          (g["fill-color"] ? xml("c:spPr", {}, xml("a:solidFill", {}, color(g["fill-color"]))) : ""));
       }
       function rich(node: MetadataNode | undefined): string {
         const p = properties(node, "text-properties");
@@ -184,11 +202,12 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
       const catRef = parsedCategories.ok && parsedCategories.document.root.kind === "reference" ? parsedCategories.document.root : undefined;
       const multi = catRef?.last && catRef.first.row?.value !== catRef.last.row?.value && catRef.first.column?.value !== catRef.last.column?.value;
       const seriesXml = series.map((s, index) => {
-        if (s.children.some(n => n.name !== "data-point") || s.children.some(n => n.attributes["style-name"])) unsupported("unsupported column chart point style");
+        if (s.children.some(n => n.name !== "data-point") || s.children.some(n => n.attributes["style-name"])) unsupported("unsupported chart point style");
         return xml("c:ser", {}, xml("c:idx", { val: index }) + xml("c:order", { val: index }) +
-          xml("c:tx", {}, xml("c:strRef", {}, xml("c:f", {}, reference(s.attributes["label-cell-address"])))) + paint(s) +
+          xml("c:tx", {}, xml("c:strRef", {}, xml("c:f", {}, reference(s.attributes["label-cell-address"])))) + paint(s, line) + (line ? marker(s) : "") +
           xml("c:cat", {}, xml(multi ? "c:multiLvlStrRef" : "c:strRef", {}, xml("c:f", {}, categoryFormula))) +
-          xml("c:val", {}, xml("c:numRef", {}, xml("c:f", {}, reference(s.attributes["values-cell-range-address"])))));
+          xml("c:val", {}, xml("c:numRef", {}, xml("c:f", {}, reference(s.attributes["values-cell-range-address"])))) +
+          (line ? xml("c:smooth", { val: 0 }) : ""));
       }).join("");
       const axisParts: string[] = [];
       for (const axis of axes) {
@@ -221,14 +240,16 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
           (child(axis, "grid") ? xml("c:majorGridlines", {}, xml("c:spPr", {}, xml("a:ln", {}, xml("a:solidFill", {}, color("#000000"))))) : "") + title(child(axis, "title")) +
           xml("c:numFmt", { formatCode: format, sourceLinked: linked ? 1 : 0 }) + xml("c:tickLblPos", { val: "nextTo" }) +
           xml("c:crossAx", { val: horizontal ? 2 : 1 }) + xml("c:crosses", { val: "autoZero" }) +
-          (horizontal ? xml("c:lblOffset", { val: 100 }) : xml("c:crossBetween", { val: "between" }))));
+          (horizontal ? xml("c:lblOffset", { val: 100 }) : xml("c:crossBetween", { val: line ? "midCat" : "between" }))));
       }
       const axisXml = axisParts.join("");
       const legend = child(chart, "legend");
       const content = xml("c:chartSpace", { "xmlns:c": chartNamespace, "xmlns:a": drawingNamespace, "xmlns:r": relationships },
         xml("c:chart", {}, title(child(chart, "title")) + xml("c:plotArea", {}, layout(child(plot, "coordinate-region") ?? plot, true) +
-          xml("c:barChart", {}, xml("c:barDir", { val: "col" }) + xml("c:grouping", { val: percentage ? "percentStacked" : "clustered" }) + seriesXml +
-            xml("c:gapWidth", { val: 150 }) + (percentage ? xml("c:overlap", { val: 100 }) : "") + xml("c:axId", { val: 1 }) + xml("c:axId", { val: 2 })) + axisXml + paint(child(plot, "wall"))) +
+          xml(line ? "c:lineChart" : "c:barChart", {}, (line ? "" : xml("c:barDir", { val: "col" })) +
+            xml("c:grouping", { val: percentage ? "percentStacked" : line ? "standard" : "clustered" }) + seriesXml +
+            (line ? xml("c:smooth", { val: 0 }) : xml("c:gapWidth", { val: 150 }) + (percentage ? xml("c:overlap", { val: 100 }) : "")) +
+            xml("c:axId", { val: 1 }) + xml("c:axId", { val: 2 })) + axisXml + paint(child(plot, "wall"))) +
           (legend ? xml("c:legend", {}, xml("c:legendPos", { val: "r" }) + layout(legend) + xml("c:overlay", { val: 0 }) + paint(legend)) : "") +
           xml("c:plotVisOnly", { val: plotStyle["include-hidden-cells"] === "true" ? 0 : 1 }) + xml("c:dispBlanksAs", { val: "gap" })) + paint(chart));
       parts.push({ name: `xl/charts/${id}.xml`, content, type: "application/vnd.openxmlformats-officedocument.drawingml.chart+xml" });
@@ -237,8 +258,13 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
       const row = Number(data?.row ?? 0), column = Number(data?.column ?? 0);
       if (!(width > 0 && height > 0) || !Number.isSafeInteger(row) || !Number.isSafeInteger(column) || row < 0 || column < 0) unsupported("invalid chart anchor");
       const chartId = `rId${anchors.length + 1}`;
-      anchors.push(xml("xdr:oneCellAnchor", {}, xml("xdr:from", {}, xml("xdr:col", {}, String(column)) + xml("xdr:colOff", {}, String(length(frameAttrs.x))) +
-        xml("xdr:row", {}, String(row)) + xml("xdr:rowOff", {}, String(length(frameAttrs.y)))) + xml("xdr:ext", { cx: width, cy: height }) +
+      // Sheet drawings use absolute coordinates, not offsets within the first cell.
+      // Calc discards oversized cell offsets on import.
+      const absolute = data?.row === undefined && data?.column === undefined;
+      anchors.push(xml(absolute ? "xdr:absoluteAnchor" : "xdr:oneCellAnchor", {},
+        (absolute ? xml("xdr:pos", { x: length(frameAttrs.x), y: length(frameAttrs.y) }) :
+          xml("xdr:from", {}, xml("xdr:col", {}, String(column)) + xml("xdr:colOff", {}, String(length(frameAttrs.x))) +
+            xml("xdr:row", {}, String(row)) + xml("xdr:rowOff", {}, String(length(frameAttrs.y))))) + xml("xdr:ext", { cx: width, cy: height }) +
         xml("xdr:graphicFrame", { macro: "" }, xml("xdr:nvGraphicFramePr", {}, xml("xdr:cNvPr", { id: anchors.length + 1, name: frameAttrs.name ?? id }) + xml("xdr:cNvGraphicFramePr")) +
           xml("xdr:xfrm", {}, xml("a:off", { x: 0, y: 0 }) + xml("a:ext", { cx: 0, cy: 0 })) + xml("a:graphic", {}, xml("a:graphicData", { uri: chartNamespace },
             xml("c:chart", { "xmlns:c": chartNamespace, "r:id": chartId })))) + xml("xdr:clientData")));

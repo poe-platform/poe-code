@@ -27,6 +27,10 @@ titles, legends, gradient and bitmap fills, and linked or explicit axis number f
 when exported to XLSX. Percentage-stacked columns normalize each category to 100%
 and retain percentage axis formats. Orthogonal double hatches with 0.76 mm spacing
 retain their grid pattern, foreground color and transparent or solid background.
+Embedded ODF line charts export with standard or percentage-stacked grouping,
+live source ranges, colored lines and markers, and their original placement.
+Percentage axes retain percent formats; standard lines use linked source formats,
+including currency.
 Other unsupported worksheet drawings fail with an unsupported-feature error instead
 of saving a workbook that loses them.
 Standard BIFF/XLS line-chart sheets retain their source ranges, titles, series markers,

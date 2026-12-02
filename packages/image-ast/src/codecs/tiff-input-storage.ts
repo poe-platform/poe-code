@@ -122,7 +122,7 @@ export async function readTiffHeaderFromSource(source:ImageByteSource,signal:Abo
    continue;
   }
   const start=n*size<=offsetSize?p+valueOffset:await number(p+valueOffset,offsetSize),available=Math.max(0,Math.min(n,Math.floor((source.size-start)/size)));
-  const values:Values={count:available,async at(index){if(index<0||index>=available)return undefined;const at=start+index*size;if(type!==5)return number(at,size);const num=await number(at,4),den=await number(at+4,4);return den>0?num/den:num;}};
+  const values:Values={count:available,async at(index){if(index<0||index>=available)return undefined;const at=start+index*size;if(type!==5)return number(at,size);const num=await number(at,4),den=await number(at+4,4);return den>0?num/den:tag===282||tag===283?0:num;}};
   const first=await values.at(0)??0;
   if([512,515,519,520,521,529,530,532].includes(tag)){
    if(n>6||available!==n)throw new Error("Invalid TIFF old-style JPEG tag");
@@ -142,7 +142,7 @@ export async function readTiffHeaderFromSource(source:ImageByteSource,signal:Abo
   else if(tag===262)photometric=first;else if(tag===273&&available)offsets=values;
   else if(tag===274&&first>=1&&first<=8)orientation=first;else if(tag===277&&first>0)samples=first;
   else if(tag===278&&first>0)rows=first;else if(tag===279&&available)counts=values;
-  else if(tag===282&&first>0){xRes=first;hasResolution=true;}else if(tag===283&&first>0){yRes=first;hasResolution=true;}else if(tag===296&&(first===1||first===2||first===3))resUnit=first;
+  else if(tag===282){xRes=first;hasResolution=true;}else if(tag===283){yRes=first;hasResolution=true;}else if(tag===296&&(first===1||first===2||first===3))resUnit=first;
   else if(tag===284)planar=first===2;
   else if(tag===286)xPosition=first;else if(tag===287)yPosition=first;
   else if(tag===292||tag===293)faxOptions=first;

@@ -537,7 +537,7 @@ function readTiffTagValues(
     else if (type === 5) {
       const num = view.getUint32(off, le);
       const den = view.getUint32(off + 4, le);
-      values.push(den > 0 ? num / den : num);
+      values.push(den > 0 ? num / den : [282, 283].includes(view.getUint16(entryPos, le)) ? 0 : num);
     }
     else values.push(view.getUint8(off));
   }
@@ -717,8 +717,8 @@ export function readTiffHeader(bytes: Uint8Array, page = 0) {
     else if (tag === 277 && first > 0) samplesPerPixel = first;
     else if (tag === 278 && first > 0) rowsPerStrip = first;
     else if (tag === 279 && vals.length > 0) stripByteCounts = vals;
-    else if (tag === 282 && first > 0) { xRes = first; hasResolution = true; }
-    else if (tag === 283 && first > 0) { yRes = first; hasResolution = true; }
+    else if (tag === 282) { xRes = first; hasResolution = true; }
+    else if (tag === 283) { yRes = first; hasResolution = true; }
     else if (tag === 284) planar = first === 2;
     else if (tag === 286) xPosition = first;
     else if (tag === 287) yPosition = first;

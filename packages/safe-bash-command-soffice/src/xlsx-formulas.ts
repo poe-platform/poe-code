@@ -50,30 +50,28 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
     const target = relation && attribute(relation, "Target");
     if (target) metadataByPath.set(resolvePath("/xl", target).slice(1), metadata);
   }
-  const tableData = (node: XmlElement): ImportedValue => ({ name: node.localName, namespace: node.namespace,
-    attributes: Object.fromEntries(node.attributes.map(item => [item.localName, item.value])),
-    text: node.text, children: node.children.map(tableData) });
-  const calculationRecords = (path: string): UnsupportedRecord[] => {
+  const pivotRecords = (path: string): UnsupportedRecord[] => {
     const slash = path.lastIndexOf("/"), rels = entries.get(path.slice(0, slash + 1) + "_rels/" + path.slice(slash + 1) + ".rels");
     if (!rels) return [];
     const result: UnsupportedRecord[] = [];
     for (const relation of parseXml(rels).children) {
       const type = attribute(relation, "Type")?.split("/").at(-1);
-      if (!["table", "pivotTable", "pivotCacheDefinition"].includes(type ?? "") || attribute(relation, "TargetMode") === "External") continue;
+      if (!["pivotTable", "pivotCacheDefinition"].includes(type ?? "") || attribute(relation, "TargetMode") === "External") continue;
       const target = attribute(relation, "Target");
       if (!target) continue;
       const source = resolvePath("/" + path.slice(0, slash), target).slice(1), xml = entries.get(source);
-      if (!xml) throw new Error(`Missing XLSX ${type} definition`);
-      if (type === "table") {
-        result.push({ source, kind: "table", disposition: "retained", data: tableData(parseXml(xml)) });
-        continue;
-      }
+      if (!xml) throw new Error("Missing XLSX pivot definition");
       const cache = workbook && child(workbook, "pivotCaches")?.children.find(node => attribute(node, "id") === attribute(relation, "Id"));
       result.push({ source, kind: type === "pivotTable" ? "pivotTableDefinition" : "pivotCacheDefinition", disposition: "retained",
         data: { xml, ...(cache ? { cacheId: attribute(cache, "cacheId")! } : {}) } });
     }
     return result;
   };
+  const tableData = (node: XmlElement): ImportedValue => ({
+    name: node.localName, namespace: node.namespace, text: node.text,
+    attributes: Object.fromEntries(node.attributes.map(item => [item.name, item.value])),
+    children: node.children.map(tableData)
+  });
   // Workbook relationships define sheet order; ZIP member order has no spreadsheet meaning.
   for (const path of new Set([...metadataByPath.keys(), ...entries.keys()])) {
     if (!metadataByPath.has(path) && (!path.startsWith("xl/worksheets/") || !path.endsWith(".xml"))) continue;
@@ -83,7 +81,25 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
     const cells: Cell[] = [];
     const metadata = metadataByPath.get(path) ?? sheetNames[sheets.length];
     const name = metadata ? attribute(metadata, "name") ?? "Sheet1" : `Sheet${sheets.length + 1}`;
-    const rows = child(path === selected ? selectedSheet : parseXml(xml), "sheetData")?.children.filter(node => node.localName === "row") ?? [];
+    const worksheet = path === selected ? selectedSheet : parseXml(xml);
+    const rows = child(worksheet, "sheetData")?.children.filter(node => node.localName === "row") ?? [];
+    const records = hasPivots ? pivotRecords(path) : [];
+    const tableParts = child(worksheet, "tableParts")?.children.filter(node => node.localName === "tablePart") ?? [];
+    if (tableParts.length) {
+      const slash = path.lastIndexOf("/"), rels = entries.get(path.slice(0, slash + 1) + "_rels/" + path.slice(slash + 1) + ".rels");
+      const relations = rels ? parseXml(rels).children : [];
+      for (const part of tableParts) {
+        signal.throwIfAborted();
+        const relation = relations.find(node => attribute(node, "Id") === attribute(part, "id")
+          && attribute(node, "Type")?.endsWith("/table") && attribute(node, "TargetMode") !== "External");
+        const target = relation && attribute(relation, "Target");
+        const source = target && resolvePath("/" + path.slice(0, slash), target).slice(1);
+        const table = source && entries.get(source);
+        if (!source || !table) throw new Error("Missing XLSX table definition");
+        records.push({ source, kind: "table", disposition: "retained", data: tableData(parseXml(table)) });
+        yield;
+      }
+    }
     const shared = new Map<string, { expression: string; row: number; column: number }>();
     for (const row of rows) {
       signal.throwIfAborted();
@@ -139,16 +155,15 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
       }
       yield;
     }
-    sheets.push({ id: path, name, cells,
+    sheets.push({ id: path, name, cells, unsupportedRecords: records,
       rows: rows.flatMap((row, index) => ["1", "true"].includes(attribute(row, "hidden") ?? "")
-        ? [{ index: Number(attribute(row, "r") ?? index + 1) - 1, hidden: true }] : []),
-      unsupportedRecords: calculationRecords(path) });
+        ? [{ index: Number(attribute(row, "r") ?? index + 1) - 1, hidden: true }] : []) });
   }
   const context = { textGeneralNumber: calcTextGeneralNumber, signal, limits: defaultSsconvertLimits, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {} };
   const calculated = yield* recalculateWorkbookSteps({ sheets,
     dateSystem: workbook && ["1", "true", "on"].includes(attribute(child(workbook, "workbookPr") ?? workbook, "date1904") ?? "") ? "1904" : "1900"
   }, context, { force: false, ignoreReferenceLineBreaks: true });
-  const refreshed = hasPivots ? yield* refreshXlsxPivotValues({ ...calculated, unsupportedRecords: calculationRecords("xl/workbook.xml") }, context) : calculated;
+  const refreshed = hasPivots ? yield* refreshXlsxPivotValues({ ...calculated, unsupportedRecords: pivotRecords("xl/workbook.xml") }, context) : calculated;
   const results = new Map<string, CellValue>();
   const before = calculated.sheets.find(sheet => sheet.id === selected);
   for (const [index, cell] of (refreshed.sheets.find(sheet => sheet.id === selected)?.cells ?? []).entries()) {

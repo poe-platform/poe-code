@@ -454,7 +454,7 @@ pub struct PrintLayout {
     pub headings: [f64; 2],
     rows: Vec<PrintBand>,
     columns: Vec<PrintBand>,
-    margins: [f64; 4],
+    pub margins: [f64; 4],
     usable: [f64; 2],
     center: [bool; 2],
     across_then_down: bool,

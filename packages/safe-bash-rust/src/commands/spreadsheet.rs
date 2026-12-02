@@ -7,6 +7,9 @@ pub use drawing_package::{Drawing, DrawingTextBox};
 pub use package::XlsxPackage;
 #[path = "spreadsheet/print_layout.rs"]
 mod print_layout;
+#[path = "spreadsheet/print_headers.rs"]
+mod print_headers;
+pub use print_headers::{PrintHeaderFields, PrintHeaderRun, print_header_runs};
 #[path = "spreadsheet/print_paper.rs"]
 mod print_paper;
 pub use print_paper::print_paper_size;

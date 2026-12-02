@@ -17,7 +17,7 @@ fn argb(source: &str) -> Option<String> {
     })
 }
 impl Palette {
-    pub(super) fn read(
+    pub(in super::super) fn read(
         theme: &[xml::Node],
         styles: &[xml::Node],
         work: &mut usize,
@@ -64,6 +64,14 @@ impl Palette {
             }
         }
         Ok(result)
+    }
+    pub(in super::super) fn theme_color(&self, index: usize, tint: f64) -> Option<String> {
+        let color = self.theme.get(index)?;
+        if tint == 0. {
+            return Some(color.clone());
+        }
+        let rgb = colors::hex_with_tint_to_rgb(&format!("#{}", &color[2..]), tint.clamp(-1., 1.));
+        Some(format!("FF{}", &rgb[1..]))
     }
     pub(in super::super) fn resolve(&self, element: &xml::Element) -> Option<String> {
         if matches!(attr(element, "auto"), Some("1" | "true")) {

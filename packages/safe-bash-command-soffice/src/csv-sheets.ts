@@ -1,5 +1,6 @@
 import { createEngine, type Input, type WorkingFiles, type Cell, type Sheet } from "@poe-code/spreadsheet-engine";
 import type { Codec } from "@poe-code/spreadsheet-engine/codecs/types";
+import { odfAttributes } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { calcOdsFormat } from "./ods-formulas.js";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
@@ -15,6 +16,18 @@ export async function convertCsvSheets(input: Input, filter: string | undefined,
   const exporter = csvFormat.services.find(service => service.direction === "write" && service.id === "stf_assistant")!;
   let sink: ByteSink;
   const writeSheets: NonNullable<Codec["writeWorkbookSource"]> = async function* (source, options, context) {
+    if (csv.saveAsShown) {
+      const original = source;
+      source = { ...source, async *cells(id) {
+        for await (const cell of original.cells(id)) {
+          context.signal.throwIfAborted();
+          // Resolve system dates here, retaining explicit custom yy formats.
+          const formatId = odfAttributes(cell.style?.xlsx).numFmtId;
+          const format = formatId === "14" ? "m/d/yyyy" : formatId === "22" ? "m/d/yyyy h:mm" : undefined;
+          yield format ? { ...cell, format } : cell;
+        }
+      } };
+    }
     const sheets = csv.sheet === -1 ? source.metadata.sheets : source.metadata.sheets.slice(csv.sheet - 1, csv.sheet);
     if (!sheets.length) throw new RangeError(`Worksheet ${csv.sheet} does not exist`);
     for (const sheet of sheets) {

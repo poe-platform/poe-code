@@ -3,6 +3,7 @@ import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { xlsxDisplayText } from "./xlsx-dates.js";
+import { parseHtmlBlocks } from "./html.js";
 import { runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 for (const date1904 of [false, true]) for (const format of ["csv", "html"]) {
@@ -31,7 +32,8 @@ for (const date1904 of [false, true]) for (const format of ["csv", "html"]) {
     }
     const text = new TextDecoder().decode(output);
     if (format === "csv") assert.equal(text, "Date,Number,Formula\n2024-01-01,12.345,42\n2024-01-02,0.5,7\n");
-    else for (const value of ["2024-01-01", "2024-01-02", "12.35", "0.5", "42"]) assert.ok(text.includes(`<td>${value}</td>`), text);
+    else assert.deepEqual(parseHtmlBlocks(text).find(block => block.kind === "table")?.rows,
+      [["Date", "Number", "Formula"], ["2024-01-01", "12.35", "42"], ["2024-01-02", "0.5", "7"]]);
   });
 }
 
@@ -79,7 +81,7 @@ for (const route of ["sync", "async", "file"]) for (const date1904 of [false, tr
         : ["1/15/2024", "1/15/2024 12:00", "1/15/1924", "2024-01-15", "01/15/24"];
       const text = new TextDecoder().decode(output);
       if (extension === "csv") assert.equal(text, `${values.join(",")}\n`);
-      else assert.ok(text.includes(`<tr>${values.map(value => `<td>${value}</td>`).join("")}</tr>`), text);
+      else assert.deepEqual(parseHtmlBlocks(text).find(block => block.kind === "table")?.rows, [values]);
     });
   }
 }

@@ -186,7 +186,7 @@ impl<K: Key, V: Codec> Codec for BTreeMap<K, V> {
         read_map(v, V::read)
     }
 }
-fn read_map<K: Key, V>(v: &Json, read: impl Fn(&Json) -> Result<V>) -> Result<BTreeMap<K, V>> {
+fn read_map<K: Key, V>(v: &Json, mut read: impl FnMut(&Json) -> Result<V>) -> Result<BTreeMap<K, V>> {
     let Json::Object(fields) = v else {
         return Err("Expected workbook map".into());
     };
@@ -283,6 +283,7 @@ fn style_json(style: &Option<Arc<Style>>, definitions: &BTreeMap<&Style, &str>) 
 fn read_style(
     value: &Json,
     definitions: &BTreeMap<String, Arc<Style>>,
+    inline: &mut BTreeSet<Arc<Style>>,
 ) -> Result<Option<Arc<Style>>> {
     if let Json::String(_) = value {
         let id = String::read(value)?;
@@ -291,6 +292,14 @@ fn read_style(
             .cloned()
             .map(Some)
             .ok_or_else(|| format!("Unknown workbook style: {id}"))
+    } else if matches!(value, Json::Object(_)) {
+        // Share repeated inline styles without adding definitions to the
+        // authored model (which would invalidate its retained XLSX fingerprint).
+        let style = Style::read(value)?;
+        if let Some(shared) = inline.get(&style) { return Ok(Some(shared.clone())); }
+        let style = Arc::new(style);
+        inline.insert(style.clone());
+        Ok(Some(style))
     } else {
         Option::<Arc<Style>>::read(value)
     }
@@ -304,7 +313,7 @@ impl Axis {
             ("style", style_json(&self.style, definitions)),
         ])
     }
-    fn read_styles(v: &Json, definitions: &BTreeMap<String, Arc<Style>>) -> Result<Self> {
+    fn read_styles(v: &Json, definitions: &BTreeMap<String, Arc<Style>>, inline: &mut BTreeSet<Arc<Style>>) -> Result<Self> {
         if !matches!(v, Json::Object(_)) {
             return Err("Expected workbook object".into());
         }
@@ -312,7 +321,7 @@ impl Axis {
             size: Codec::read(v.get("size").unwrap_or(&Json::Null))?,
             hidden: Codec::read(v.get("hidden").unwrap_or(&Json::Null))?,
             level: Codec::read(v.get("level").unwrap_or(&Json::Null))?,
-            style: read_style(v.get("style").unwrap_or(&Json::Null), definitions)?,
+            style: read_style(v.get("style").unwrap_or(&Json::Null), definitions, inline)?,
         })
     }
 }
@@ -644,7 +653,7 @@ impl Sheet<String> {
             ("frozen_columns", self.frozen_columns.json()),
         ])
     }
-    fn read_styles(v: &Json, definitions: &BTreeMap<String, Arc<Style>>) -> Result<Self> {
+    fn read_styles(v: &Json, definitions: &BTreeMap<String, Arc<Style>>, inline: &mut BTreeSet<Arc<Style>>) -> Result<Self> {
         if !matches!(v, Json::Object(_)) {
             return Err("Expected workbook object".into());
         }
@@ -661,13 +670,13 @@ impl Sheet<String> {
             print: Codec::read(v.get("print").unwrap_or(&Json::Null))?,
             filter: Codec::read(v.get("filter").unwrap_or(&Json::Null))?,
             cells: read_map(v.get("cells").unwrap_or(&Json::Null), |value| {
-                TypedCell::read_styles(value, definitions)
+                TypedCell::read_styles(value, definitions, inline)
             })?,
             rows: read_map(v.get("rows").unwrap_or(&Json::Null), |value| {
-                Axis::read_styles(value, definitions)
+                Axis::read_styles(value, definitions, inline)
             })?,
             columns: read_map(v.get("columns").unwrap_or(&Json::Null), |value| {
-                Axis::read_styles(value, definitions)
+                Axis::read_styles(value, definitions, inline)
             })?,
             merges: Codec::read(v.get("merges").unwrap_or(&Json::Null))?,
             arrays: Codec::read(v.get("arrays").unwrap_or(&Json::Null))?,
@@ -1277,7 +1286,7 @@ impl Codec for TypedCell<String> {
         self.json_style(self.style.json())
     }
     fn read(v: &Json) -> Result<Self> {
-        Self::read_styles(v, &BTreeMap::new())
+        Self::read_styles(v, &BTreeMap::new(), &mut BTreeSet::new())
     }
 }
 impl TypedCell<String> {
@@ -1333,7 +1342,7 @@ impl TypedCell<String> {
             ("phonetics", self.phonetics.json()),
         ])])
     }
-    fn read_styles(v: &Json, definitions: &BTreeMap<String, Arc<Style>>) -> Result<Self> {
+    fn read_styles(v: &Json, definitions: &BTreeMap<String, Arc<Style>>, inline: &mut BTreeSet<Arc<Style>>) -> Result<Self> {
         let a = items(v)?;
         if a.len() != 1 {
             return Err("Expected one atomic cell batch".into());
@@ -1372,7 +1381,7 @@ impl TypedCell<String> {
             formula_display: optional!(formula_display),
             format: optional!(format),
             value_format: optional!(value_format),
-            style: read_style(v.get("style").unwrap_or(&Json::Null), definitions)?,
+            style: read_style(v.get("style").unwrap_or(&Json::Null), definitions, inline)?,
             rich_text: optional!(rich_text),
             phonetics: optional!(phonetics),
         })
@@ -1450,7 +1459,7 @@ impl TypedCell<String> {
 impl Spreadsheet {
     /// Decode an atomic cell, including references to this workbook's imported styles.
     pub fn cell_from_json(&self, value: &Json) -> Result<TypedCell<String>> {
-        TypedCell::read_styles(value, &self.options.styles)
+        TypedCell::read_styles(value, &self.options.styles, &mut BTreeSet::new())
     }
     pub(super) fn intern_import_styles(&mut self, mut work: usize) -> Result<()> {
         let mut styles = BTreeMap::<&Style, (usize, &Arc<Style>)>::new();
@@ -1544,12 +1553,13 @@ impl Spreadsheet {
             }
         }
         let options = Workbook::read(field(value, "options")?)?;
+        let mut inline_styles = BTreeSet::new();
         let mut book = Self {
             spills: Default::default(),
             source_package: value.get("xlsx_package").map(|v| super::XlsxPackage::from_json(v, limit).map(Arc::new)).transpose()?,
             sheets: items(field(value, "sheets")?)?
                 .iter()
-                .map(|s| Sheet::read_styles(s, &options.styles))
+                .map(|s| Sheet::read_styles(s, &options.styles, &mut inline_styles))
                 .collect::<Result<_>>()?,
             options,
         };

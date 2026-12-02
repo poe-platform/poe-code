@@ -367,6 +367,8 @@ pub struct PivotLayout {
     pub outline: bool,
     pub compact_data: bool,
     pub outline_data: bool,
+    /// Suppress the extra caption row when Values is the only column field.
+    pub hide_values_row: bool,
     pub indent: u8,
     pub fields: Vec<PivotFieldLayout>,
 }
@@ -515,7 +517,9 @@ impl PivotTable {
         (
             (self.columns.len()
                 + usize::from(axis.is_some_and(|a| !a.rows))
-                + usize::from(self.layout.is_some()))
+                + usize::from(self.layout.as_ref().is_some_and(|l| {
+                    !l.hide_values_row || !self.columns.is_empty()
+                })))
             .max(1),
             self.row_slots().last().map_or(1, |&(column, _)| column + 1),
         )

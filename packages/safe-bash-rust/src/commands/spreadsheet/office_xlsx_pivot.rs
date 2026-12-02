@@ -496,11 +496,11 @@ pub(super) fn retain(
                     None,
                 )
             };
-            let location = elements(&root.children, "location")
+            let location_node = elements(&root.children, "location")
                 .first()
                 .copied()
                 .ok_or("Missing pivot location")?;
-            let location = area(attr(location, "ref").ok_or("Missing pivot location range")?)?;
+            let location = area(attr(location_node, "ref").ok_or("Missing pivot location range")?)?;
             let name = attr(root, "name").ok_or("Missing pivot name")?.to_owned();
             let cache_fields = elements(&cache, "cacheField");
             let source_fields=source[3]-source[1]+1;
@@ -834,6 +834,12 @@ pub(super) fn retain(
                 outline: flag(root, "outline", false)?,
                 compact_data: flag(root, "compactData", true)?,
                 outline_data: flag(root, "outlineData", false)?,
+                hide_values_row: elements(&root.children, "pivotTableDefinition")
+                    .into_iter()
+                    .map(|extension| flag(extension, "hideValuesRow", false))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_iter()
+                    .any(|value| value),
                 indent: attr(root, "indent")
                     .map(|value| value.parse::<u8>())
                     .transpose()
@@ -1293,6 +1299,60 @@ pub(super) fn retain(
                 row_totals: !matches!(attr(root, "colGrandTotals"), Some("0" | "false")),
                 column_totals: !matches!(attr(root, "rowGrandTotals"), Some("0" | "false")),
             };
+            let (header_rows, label_columns) = pivot.header_size();
+            let data_axis = pivot.data_axis();
+            let slots = pivot.row_slots();
+            if let Some(layout) = &pivot.layout {
+                // Excel can omit localized default captions from the definition.
+                // Capture them from the saved report before its result cells are cleared.
+                let cached = |row: usize, column: usize| {
+                    let row = location[0].checked_add(row)?;
+                    let column = location[1].checked_add(column)?;
+                    if row > location[2] || column > location[3] { return None; }
+                    match imported.sheets[sheet].cells.get(&(row, column))?.value.as_ref()? {
+                        Value::Text(text) => Some(text.clone()),
+                        _ => None,
+                    }
+                };
+                let offset = |name, default| attr(location_node, name).and_then(|s| s.parse::<usize>().ok()).unwrap_or(default);
+                let first_data_row = offset("firstDataRow", header_rows);
+                let first_data_col = offset("firstDataCol", label_columns);
+                let first_header_row = offset("firstHeaderRow", usize::from(header_rows > 1));
+                let grouped = layout.fields.iter().any(|field| field.compact);
+                if grouped && !pivot.rows.is_empty() && attr(root, "rowHeaderCaption").is_none() {
+                    if let Some(caption) = first_data_row.checked_sub(1).and_then(|r| cached(r, 0)) {
+                        pivot.captions.row_header = Some(caption);
+                    }
+                }
+                if grouped && first_header_row > 0 && first_data_row > 1 && attr(root, "colHeaderCaption").is_none() {
+                    if let Some(caption) = cached(0, first_data_col) { pivot.captions.column_header = Some(caption); }
+                }
+                if attr(root, "grandTotalCaption").is_none() {
+                    for (tag, rows) in [("rowItems", true), ("colItems", false)] {
+                        if rows && (!pivot.row_totals || data_axis.is_some_and(|a| a.rows) && pivot.values.len() > 1)
+                            || !rows && !pivot.column_totals { continue; }
+                        let Some(items) = elements(&root.children, tag).first().copied() else { continue; };
+                        let items = elements(&items.children, "i");
+                        let start = if rows { first_data_row } else { first_data_col };
+                        let extent = if rows { location[2] - location[0] + 1 } else { location[3] - location[1] + 1 };
+                        // Refreshable exports may contain only placeholder axis items.
+                        if extent.checked_sub(start) != Some(items.len()) { continue; }
+                        let caption = items.iter().enumerate().filter(|(_, item)| attr(item, "t") == Some("grand"))
+                            .find_map(|(index, _)| {
+                                if rows {
+                                    let slot = slots.get(usize::from(data_axis.is_some_and(|a| a.rows && a.position == 0))).map_or(0, |s| s.0);
+                                    cached(start.checked_add(index)?, slot)
+                                } else {
+                                    cached(first_header_row.checked_add(usize::from(data_axis.is_some_and(|a| !a.rows && a.position == 0)))?, start.checked_add(index)?)
+                                }
+                            });
+                        if let Some(caption) = caption { pivot.captions.grand_total = Some(caption); break; }
+                    }
+                }
+                for caption in [&pivot.captions.row_header, &pivot.captions.column_header, &pivot.captions.grand_total].into_iter().flatten() {
+                    imported.remaining = imported.remaining.checked_sub(caption.len().saturating_mul(2)).ok_or("Pivot captions exceed limit")?;
+                }
+            }
             pivot.remap_fields(|field|field_map.get(field).copied().unwrap_or(usize::MAX));
             if cache_fields.iter().any(|field| attr(field,"formula").is_some()) {
                 let mut formula_fields = Vec::new();

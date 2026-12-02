@@ -813,7 +813,8 @@ structure!(PivotLayout {
     compact_data,
     outline_data,
     indent,
-    fields
+    fields;
+    hide_values_row = false
 });
 structure!(PivotCaptions {
     fields,

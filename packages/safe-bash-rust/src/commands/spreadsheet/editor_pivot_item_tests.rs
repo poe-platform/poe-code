@@ -680,7 +680,7 @@ fn pivot_value_sort_orders_calculated_categories_on_both_axes() {
             let mut book = workbook("sum", false, &[(0,"X","North+South")]);
             let mut pivot = book.options.pivots["SalesSummary"].clone();
             if columns { pivot.columns = vec![0]; pivot.rows.clear(); }
-            let mut layout = super::PivotLayout { compact: false, outline: false,
+            let mut layout = super::PivotLayout { hide_values_row: false, compact: false, outline: false,
                 compact_data: false, outline_data: false, indent: 1, fields: Vec::new() };
             let mut field = layout.field(0);
             field.value_sort = Some(super::PivotValueSort {scope: Vec::new(), measure: Some(0), descending});
@@ -710,7 +710,7 @@ fn pivot_value_sort_orders_calculated_categories_on_both_axes() {
 fn pivot_value_sort_uses_original_values_and_drives_running_totals() {
     let mut book = workbook("sum", false, &[(0,"X","North+South")]);
     let mut pivot = book.options.pivots["SalesSummary"].clone();
-    let mut layout = super::PivotLayout { compact: false, outline: false,
+    let mut layout = super::PivotLayout { hide_values_row: false, compact: false, outline: false,
         compact_data: false, outline_data: false, indent: 1, fields: Vec::new() };
     let mut field = layout.field(0);
     field.value_sort = Some(super::PivotValueSort {scope: Vec::new(), measure: Some(0), descending: true});
@@ -765,7 +765,7 @@ fn pivot_value_sort_ties_and_nested_siblings_are_deterministic() {
     book.edit(&[(0,1,2,"90"),(0,3,2,"50")],LIMIT).unwrap();
     let mut pivot=book.options.pivots["SalesSummary"].clone();
     pivot.rows=vec![0,1];
-    let mut layout=super::PivotLayout {compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
+    let mut layout=super::PivotLayout { hide_values_row: false,compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
     for f in [0,1] {
         let mut field=layout.field(f);
         field.value_sort=Some(super::PivotValueSort {scope: Vec::new(), measure:Some(0),descending:true});
@@ -785,7 +785,7 @@ fn pivot_value_sort_keeps_measure_identity_when_source_columns_are_deleted() {
     for measure in [0,1] {
         let mut book=workbook("sum",false,&[]);
         let mut pivot=book.options.pivots["SalesSummary"].clone();
-        let mut layout=super::PivotLayout {compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
+        let mut layout=super::PivotLayout { hide_values_row: false,compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
         let mut field=layout.field(0);
         field.value_sort=Some(super::PivotValueSort {scope: Vec::new(), measure:Some(measure),descending:true});
         layout.fields.push(field);pivot.layout=Some(layout);
@@ -808,7 +808,7 @@ fn pivot_value_sort_calculated_measures_recompute_parent_ratios() {
     let mut book=workbook("sum",false,&[(0,"X","North+South")]);
     mixed_fields(&mut book,false);
     let mut pivot=book.options.pivots["SalesSummary"].clone();
-    let mut layout=super::PivotLayout {compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
+    let mut layout=super::PivotLayout { hide_values_row: false,compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
     let mut field=layout.field(0);
     field.value_sort=Some(super::PivotValueSort {scope: Vec::new(), measure:Some(0),descending:true});
     layout.fields.push(field);pivot.layout=Some(layout);
@@ -820,7 +820,7 @@ fn pivot_value_sort_calculated_measures_recompute_parent_ratios() {
 }
 
 fn scoped_sort(pivot: &mut super::PivotTable, scope: Vec<(Option<usize>,Value<String>)>, measure: usize) {
-    let mut layout=super::PivotLayout {compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
+    let mut layout=super::PivotLayout { hide_values_row: false,compact:false,outline:false,compact_data:false,outline_data:false,indent:1,fields:Vec::new()};
     let mut field=layout.field(0);
     field.value_sort=Some(super::PivotValueSort {scope,measure:Some(measure),descending:true});
     layout.fields.push(field);pivot.layout=Some(layout);

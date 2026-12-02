@@ -883,7 +883,9 @@ impl Calculation<'_> {
         let on_rows = row_position.is_some();
         let (header_rows, label_columns) = pivot.header_size();
         let column_header_offset = usize::from(
-            pivot.layout.is_some() && (!pivot.columns.is_empty() || column_position.is_some()),
+            pivot.layout.as_ref().is_some_and(|l| {
+                !pivot.columns.is_empty() || column_position.is_some() && !l.hide_values_row
+            }),
         );
         let row_groups = axis_groups(visible_rows, pivot, true, &subtotals, &items, &order, &collapsed, &mut self.work)?;
         let column_groups = axis_groups(

@@ -145,7 +145,7 @@ fn collapsing_preserves_values_before_between_and_after_hidden_fields_on_both_ax
                     rows: on_rows,
                     position,
                 });
-                pivot.layout = mode.map(|(compact, outline)| PivotLayout {
+                pivot.layout = mode.map(|(compact, outline)| PivotLayout { hide_values_row: false,
                     compact,
                     outline,
                     compact_data: compact,
@@ -443,7 +443,7 @@ fn collapsed_groups_replace_custom_subtotals_and_keep_weighted_grand_totals() {
         aggregates: vec!["sum".into(), "average".into()],
         at_top: false,
     }];
-    pivot.layout = Some(PivotLayout {
+    pivot.layout = Some(PivotLayout { hide_values_row: false,
         compact: false,
         outline: false,
         compact_data: false,

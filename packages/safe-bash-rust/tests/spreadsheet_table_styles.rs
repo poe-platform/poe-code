@@ -95,7 +95,9 @@ fn absent_and_unnamed_table_styles_remain_distinct() {
         let book = Spreadsheet::import_xlsx(&workbook(source), LIMIT).unwrap();
         let expected = !source.is_empty();
         assert_eq!(style(&book).is_some(), expected);
-        let restored = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        let mut restored = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        assert!(table_xml(&restored.export_xlsx(LIMIT).unwrap()).contains(source));
+        restored.edit(&[(0, 1, 1, "15")], LIMIT).unwrap();
         let xml = table_xml(&restored.export_xlsx(LIMIT).unwrap());
         assert_eq!(xml.contains("<tableStyleInfo"), expected);
         assert!(!xml.contains("TableStyleMedium"));
@@ -108,7 +110,9 @@ fn absent_and_unnamed_table_styles_remain_distinct() {
 #[test]
 fn table_style_names_preserve_xml_escaping_without_changing_cells() {
     let source = "<tableStyleInfo name=\"A &amp; B &quot;Theme&quot;\" showFirstColumn=\"true\"/>";
-    let book = Spreadsheet::import_xlsx(&workbook(source), LIMIT).unwrap();
+    let mut book = Spreadsheet::import_xlsx(&workbook(source), LIMIT).unwrap();
+    assert!(table_xml(&book.export_xlsx(LIMIT).unwrap()).contains(source));
+    book.edit(&[(0, 1, 1, "15")], LIMIT).unwrap();
     let saved = book.to_json();
     let output = book.export_xlsx(LIMIT).unwrap();
     let xml = table_xml(&output);

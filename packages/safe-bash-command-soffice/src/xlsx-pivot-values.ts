@@ -5,7 +5,7 @@ import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 
 const attribute = (node: XmlElement, name: string) => node.attributes.find(a => a.localName === name)?.value;
 const child = (node: XmlElement, name: string) => node.children.find(n => n.localName === name);
-type Item = { fields: [number, CellValue][]; type: string };
+type Item = { fields: [number, CellValue][]; type: string; measure?: number };
 
 /** Refresh worksheet-backed members and sums; metadata remains editable. */
 export function* refreshXlsxPivotValues(book: Workbook, context: CapabilityContext): Generator<void, Workbook> {
@@ -42,14 +42,24 @@ export function* refreshXlsxPivotValues(book: Workbook, context: CapabilityConte
       const sourceRef = worksheet && attribute(worksheet, "ref"), targetRef = location && attribute(location, "ref");
       const fields = child(pivot, "pivotFields")?.children ?? [], data = child(pivot, "dataFields")?.children ?? [];
       const cacheFields = cache && child(cache, "cacheFields")?.children;
-      // Preserve existing behavior for layouts whose calculation is not implemented.
+      const unsupported = () => new SsconvertError("unsupported-feature", "XLSX pivot refresh requires a compatible saved layout");
+      const multiple = data.length > 1;
+      const rowFields = child(pivot, "rowFields")?.children ?? [];
+      const measuresOnRows = rowFields.length === 1 && attribute(rowFields[0]!, "x") === "-2"
+        && ["1", "true"].includes(attribute(pivot, "dataOnRows") ?? "");
+      // Other multi-measure layouts must not silently export stale amounts.
+      if (multiple && !measuresOnRows) throw unsupported();
+      // Keep the existing single-measure behavior for unsupported calculations.
       if (!sourceSheet || !sourceRef || !targetRef || !location || !cacheFields || attribute(source!, "type") !== "worksheet"
-        || data.length !== 1 || (attribute(data[0]!, "subtotal") ?? "sum") !== "sum"
-        || (attribute(data[0]!, "showDataAs") ?? "normal") !== "normal"
+        || !data.length || data.some(field => (attribute(field, "subtotal") ?? "sum") !== "sum"
+          || (attribute(field, "showDataAs") ?? "normal") !== "normal")
         || child(pivot, "filters") || child(pivot, "pageFields") || child(pivot, "calculatedItems")
         || cacheFields.some(field => child(field, "fieldGroup") || attribute(field, "formula")
           || child(field, "sharedItems")?.children.some(item => !["n", "s", "b", "m"].includes(item.localName)))
-        || fields.some(field => child(field, "items")?.children.some(item => ["1", "true"].includes(attribute(item, "h") ?? "")))) continue;
+        || fields.some(field => child(field, "items")?.children.some(item => ["1", "true"].includes(attribute(item, "h") ?? "")))) {
+        if (multiple) throw unsupported();
+        continue;
+      }
       const shared = cacheFields.map(field => (child(field, "sharedItems")?.children ?? []).map((item): CellValue => {
         const value = attribute(item, "v") ?? "";
         return item.localName === "n" ? { kind: "number", value: Number(value) }
@@ -59,6 +69,14 @@ export function* refreshXlsxPivotValues(book: Workbook, context: CapabilityConte
       const axis = (name: "row" | "col"): Item[] | undefined => {
         const indices = (child(pivot, name + "Fields")?.children ?? []).map(field => Number(attribute(field, "x")));
         if (!indices.length) return [{ fields: [], type: "grand" }];
+        if (name === "row" && measuresOnRows) {
+          const items = child(pivot, "rowItems")?.children ?? [];
+          const measures = items.map(item => Number(attribute(item, "i") ?? 0));
+          if (items.length !== data.length || new Set(measures).size !== data.length
+            || items.some(item => (attribute(item, "t") ?? "data") !== "data")
+            || measures.some(index => !Number.isSafeInteger(index) || index < 0 || index >= data.length)) return undefined;
+          return measures.map(measure => ({ fields: [], type: "data", measure }));
+        }
         if (indices.some(index => !Number.isSafeInteger(index) || index < 0 || !fields[index])) return undefined;
         const items = child(pivot, name + "Items")?.children;
         if (!items) return undefined;
@@ -84,15 +102,15 @@ export function* refreshXlsxPivotValues(book: Workbook, context: CapabilityConte
         return result;
       };
       const rows = axis("row"), columns = axis("col");
-      if (!rows || !columns) continue;
+      if (!rows || !columns) { if (multiple) throw unsupported(); continue; }
       const [start, end = start] = sourceRef.split(":"), first = parseA1(start!), last = parseA1(end!);
       const [targetStart, targetEnd = targetStart] = targetRef.split(":"), origin = parseA1(targetStart!), extent = parseA1(targetEnd!);
       const firstRow = origin.row + Number(attribute(location, "firstDataRow") ?? 0);
       const firstColumn = origin.column + Number(attribute(location, "firstDataCol") ?? 0);
-      const dataField = Number(attribute(data[0]!, "fld"));
-      if (![firstRow, firstColumn, dataField].every(Number.isSafeInteger) || dataField < 0
-        || first.column + dataField > last.column || firstRow < origin.row || firstColumn < origin.column
-        || firstRow + rows.length - 1 > extent.row || firstColumn + columns.length - 1 > extent.column) continue;
+      const dataFields = data.map(field => Number(attribute(field, "fld")));
+      if (![firstRow, firstColumn, ...dataFields].every(Number.isSafeInteger)
+        || dataFields.some(field => field < 0 || first.column + field > last.column) || firstRow < origin.row || firstColumn < origin.column
+        || firstRow + rows.length - 1 > extent.row || firstColumn + columns.length - 1 > extent.column) { if (multiple) throw unsupported(); continue; }
       const sourceRows = new Map<number, Map<number, CellValue>>();
       for (const [index, cell] of sourceSheet.cells.entries()) {
         tick();
@@ -112,7 +130,7 @@ export function* refreshXlsxPivotValues(book: Workbook, context: CapabilityConte
       // Rebind its detail slots and subtotal prefixes together, before writing amounts.
       const refreshAxis = (items: Item[], name: "row" | "col") => {
         const indices = (child(pivot, name + "Fields")?.children ?? []).map(field => Number(attribute(field, "x")));
-        if (!indices.length) return;
+        if (!indices.length || name === "row" && measuresOnRows) return;
         const key = (values: Item["fields"]) => JSON.stringify(values.map(([field, value]) =>
           [field, value.kind, value.kind === "blank" ? null : value.value]));
         const current = new Map<string, Item["fields"]>();
@@ -127,7 +145,9 @@ export function* refreshXlsxPivotValues(book: Workbook, context: CapabilityConte
         const unsupported = () => new SsconvertError("unsupported-feature", "XLSX pivot member refresh requires a compatible saved layout");
         // Changing the footprint could overwrite ordinary worksheet cells. Refuse
         // layouts we cannot safely rebind instead of emitting inconsistent totals.
-        if (details.length !== current.size || details.some(item => item.fields.length !== indices.length)
+        const shrink = multiple && indices.length === 1 && items.every(item => item.type === "data")
+          && current.size < details.length;
+        if ((!shrink && details.length !== current.size) || details.some(item => item.fields.length !== indices.length)
           || items.some(item => item.type === "blank")
           || (name === "row" ? firstColumn - origin.column < indices.length : firstRow - origin.row < indices.length)) throw unsupported();
         const orders = indices.map((field, depth) => {
@@ -161,6 +181,18 @@ export function* refreshXlsxPivotValues(book: Workbook, context: CapabilityConte
           }
           return 0;
         });
+        if (shrink) {
+          for (const [index, item] of items.entries()) {
+            tick();
+            const next = tuples[index];
+            item.fields = next ?? [];
+            if (!next) item.type = "blank";
+            const row = name === "row" ? firstRow + index : firstRow - 1;
+            const column = name === "row" ? origin.column : firstColumn + index;
+            updates.set(`${row}:${column}`, next?.[0]?.[1] ?? { kind: "blank" });
+          }
+          return;
+        }
         const prefixes = new Map<string, Item["fields"]>();
         const reversePrefixes = new Map<string, string>();
         for (const [index, item] of details.entries()) {
@@ -214,14 +246,17 @@ export function* refreshXlsxPivotValues(book: Workbook, context: CapabilityConte
         }
         for (const [c, column] of columns.entries()) {
           tick();
-          if (row.type === "blank" || column.type === "blank") continue;
+          if (row.type === "blank" || column.type === "blank") {
+            if (multiple) updates.set(`${firstRow + r}:${firstColumn + c}`, { kind: "blank" });
+            continue;
+          }
           let sum = 0, count = 0;
           for (const [index, values] of matchingRows.entries()) {
             tick();
             if ((index + 1) % 256 === 0) yield;
             if (!matches(column, values)) continue;
             count++;
-            const value = values.get(dataField);
+            const value = values.get(dataFields[row.measure ?? 0]!);
             if (value?.kind === "number") sum += value.value;
           }
           updates.set(`${firstRow + r}:${firstColumn + c}`, count ? Number.isFinite(sum)

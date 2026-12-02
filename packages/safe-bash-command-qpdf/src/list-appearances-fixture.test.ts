@@ -7,7 +7,7 @@ import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 for (const backend of ["sync", "async", "retained"]) for (const mode of ["original", "list", "combo"]) {
-  it(`generates list-box rows and selection in the LibreOffice ${mode} form (${backend})`, async () => {
+  it(`${mode === "original" ? "rejects unsupported glyphs in" : "generates list-box rows and selection in"} the LibreOffice ${mode} form (${backend})`, async () => {
     const original = readFileSync(new URL("../../pdf-ast/src/fixtures/qpdf-resource-from-dr.pdf", import.meta.url));
     const doc = PdfDocument.load(original), form = doc.cos.resolveDict(dictGet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm"))!;
     const fields = doc.cos.resolveArray(dictGet(form, "Fields"))!;
@@ -24,12 +24,25 @@ for (const backend of ["sync", "async", "retained"]) for (const mode of ["origin
     if (backend === "retained") {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
       const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      const execution = createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(chunk) { errors.push(chunk); } } });
+      if (mode === "original") {
+        await assert.rejects(async () => execution, { code: "E_CAPABILITY", message: 'Form font cannot encode "π"' });
+        await assert.rejects(fs.stat("/out.pdf"), { code: "ENOENT" });
+        assert.deepEqual(await fs.readdir("/scratch"), []);
+        return;
+      }
+      const result = await execution;
       assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(errors).toString(), "");
       bytes = await fs.readFile("/out.pdf"); assert.equal(Buffer.compare(await fs.readFile("/in.pdf"), preserved), 0); assert.deepEqual(await fs.readdir("/scratch"), []);
     } else {
-      const files = new Map([["in.pdf", input]]), result = await (backend === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);
+      const files = new Map([["in.pdf", input]]);
+      if (mode === "original") {
+        await assert.rejects(async () => (backend === "sync" ? runQpdfCliSync : runQpdfCli)(args, files), { code: "E_CAPABILITY", message: 'Form font cannot encode "π"' });
+        assert.equal(files.has("out.pdf"), false);
+        return;
+      }
+      const result = await (backend === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);
       assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stderr, ""); bytes = files.get("out.pdf")!;
     }
     assert.equal(Buffer.compare(input, preserved), 0);

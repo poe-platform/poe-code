@@ -29,7 +29,9 @@ for (const mode of ["text", "multiline", "unicode", "password", "comb", "choice"
   const args = ["in.pdf", "out.pdf", "--generate-appearances", ...(mode === "flatten" ? ["--flatten-annotations"] : []), ...(mode === "linearize" ? ["--linearize"] : []),
     ...(mode === "remove" ? ["--remove-acroform"] : []), ...(mode === "qdf" ? ["--qdf"] : []), ...(mode.startsWith("json") ? ["--json", ...(mode === "json-inline" ? ["--externalize-inline-images"] : [])] : []), ...(mode === "selection" ? ["--pages", ".", "1,1", "--"] : []), ...(mode === "split" ? ["--split-pages"] : []),
     ...(mode === "labels" ? ["--set-page-labels=1:D"] : []), ...(mode === "overlay" ? ["--overlay", "in.pdf", "--"] : []), ...(mode === "uncompress" ? ["--stream-data=uncompress"] : []), ...(mode === "encrypted" ? ["--password=secret", "--decrypt"] : [])];
-  const files = new Map([["in.pdf", input]]), expected = await runQpdfCli(args, files);
+  const files = new Map([["in.pdf", input]]);
+  if (mode === "unicode") await assert.rejects(runQpdfCli(args, files), { code: "E_CAPABILITY", message: 'Form font cannot encode "😀"' });
+  const expected = mode === "unicode" ? undefined : await runQpdfCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
   let pending = 0, peak = 0;
   const guarded = new Proxy(fs, { get(owner, key) {
@@ -44,8 +46,17 @@ for (const mode of ["text", "multiline", "unicode", "password", "comb", "choice"
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const carrier = createCommandArguments(args), errors: Uint8Array[] = [], output: Uint8Array[] = [];
-  const actual = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
+  const execution = createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
     signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
+  if (mode === "unicode") {
+    await assert.rejects(async () => execution, { code: "E_CAPABILITY", message: 'Form font cannot encode "😀"' });
+    assert.equal(files.has("out.pdf"), false);
+    await assert.rejects(fs.stat("/out.pdf"), { code: "ENOENT" });
+    assert.deepEqual(await fs.readdir("/scratch"), []);
+    return;
+  }
+  const actual = await execution;
+  assert.ok(expected);
   assert.equal(actual.exitCode, expected.exitCode); assert.equal(Buffer.concat(errors).toString(), expected.stderr); assert.equal(Buffer.concat(output).toString(), expected.stdout);
   for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await fs.readFile(`/${name}`), bytes);
   assert.equal(pending, 0); assert.ok(peak <= 65536); assert.deepEqual(await fs.readdir("/scratch"), []);

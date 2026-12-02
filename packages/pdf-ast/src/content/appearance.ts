@@ -813,6 +813,49 @@ function* markupAppearance(annot: PdfCosDict, subtype: string, onAllocation?: (b
       const points = yield* numbers(dictGet(annot, "L"));
       if (!points || points.length !== 4) throw new PdfError("E_PARSE", "Invalid PDF markup line");
       if (stroke) path([{kind:"move",x:points[0]!,y:points[1]!},{kind:"line",x:points[2]!,y:points[3]!}],"S");
+      const endings = yield* resolveArray(dictGet(annot, "LE"));
+      if (stroke && endings) {
+        const cursor = new PdfArrayCursor(endings);
+        const fill = color(yield* numbers(dictGet(annot, "IC")), false);
+        const dx = points[2]! - points[0]!, dy = points[3]! - points[1]!;
+        const length = Math.hypot(dx, dy), ux = length ? dx / length : 1, uy = length ? dy / length : 0;
+        const size = 6 * width, radius = size / 2;
+        for (let i = 0; i < 2; i++) {
+          const item = yield* cursor.next();
+          if (item.done) break;
+          const ending = yield* resolveNode(item.value);
+          if (ending?.kind !== "name") continue;
+          const name = ending.decoded, x = points[i * 2]!, y = points[i * 2 + 1]!;
+          // Local positive x points into the line at either endpoint.
+          const sign = i === 0 ? 1 : -1, a = ux * sign, b = uy * sign;
+          const point = (xx: number, yy: number) => ({ x: x + a * xx - b * yy, y: y + b * xx + a * yy });
+          const polygon = (vertices: number[][], closed: boolean) => {
+            const segments: PdfPathSegment[] = vertices.map((v, index) => ({ kind: index ? "line" : "move", ...point(v[0]!, v[1]!) }));
+            if (closed) segments.push({ kind: "close" });
+            path(segments, closed && fill ? "b" : "S");
+          };
+          if (name === "Circle") {
+            const k = radius * 0.5522847498;
+            const cubic = (x1: number, y1: number, x2: number, y2: number, xx: number, yy: number): PdfPathSegment => {
+              const p1 = point(x1, y1), p2 = point(x2, y2);
+              return { kind: "cubic", x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, ...point(xx, yy) };
+            };
+            path([{kind:"move", ...point(radius, 0)}, cubic(radius,k,k,radius,0,radius),
+              cubic(-k,radius,-radius,k,-radius,0), cubic(-radius,-k,-k,-radius,0,-radius),
+              cubic(k,-radius,radius,-k,radius,0), {kind:"close"}], fill ? "b" : "S");
+          } else if (name === "Square") polygon([[-radius,-radius],[radius,-radius],[radius,radius],[-radius,radius]], true);
+          else if (name === "Diamond") polygon([[-radius,0],[0,-radius],[radius,0],[0,radius]], true);
+          else if (["OpenArrow", "ClosedArrow", "ROpenArrow", "RClosedArrow"].includes(name)) {
+            const back = name.startsWith("R") ? -size : size;
+            polygon([[back,-radius],[0,0],[back,radius]], name === "ClosedArrow" || name === "RClosedArrow");
+          } else if (name === "Butt") polygon([[0,-radius],[0,radius]], false);
+          else if (name === "Slash") polygon([[-radius/2,-radius],[radius/2,radius]], false);
+          else continue;
+          // Endings can extend beyond Rect, especially reversed arrows.
+          const margin = size + width;
+          bounds = [Math.min(bounds[0]!,x-margin),Math.min(bounds[1]!,y-margin),Math.max(bounds[2]!,x+margin),Math.max(bounds[3]!,y+margin)];
+        }
+      }
     } else if (subtype === "Polygon" || subtype === "PolyLine") {
       const points = yield* numbers(dictGet(annot, "Vertices"));
       if (!points || points.length < 4 || points.length % 2) throw new PdfError("E_PARSE", "Invalid PDF markup vertices");

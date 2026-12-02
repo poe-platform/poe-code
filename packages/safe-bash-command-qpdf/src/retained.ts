@@ -268,7 +268,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         for await (const object of retainedCosObjects(document, storage, { signal })) {
           if (!object.stream) continue;
           try {
-            for await (const chunk of document.objects.decodeStream(object.objectNumber, object.generationNumber, { stopBeforeImageCodec: true })) void chunk;
+            for await (const chunk of document.objects.decodeStream(object.objectNumber, object.generationNumber, { stopBeforeImageCodec: true, rejectInvalidDistances: true })) void chunk;
           } catch (error) {
             signal.throwIfAborted();
             if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
@@ -437,6 +437,17 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     const normalizeContent = options.normalizeContentFlag ?? (options.qdf || options.streamDataMode === "uncompress");
     const inputVersion = document.crossReference.version;
     const outputVersion = options.forceVersion ?? (options.minVersion && Number(options.minVersion) > Number(inputVersion) ? options.minVersion : inputVersion);
+    for await (const object of retainedCosObjects(editedGraph?.document ?? document, storage, { signal })) {
+      if (!object.stream) continue;
+      try {
+        for await (const chunk of (editedGraph?.document ?? document).objects.decodeStream(object.objectNumber, object.generationNumber, { stopBeforeImageCodec: true, rejectInvalidDistances: normalizeContent || options.streamDataMode === "uncompress" })) void chunk;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+        if (normalizeContent || options.streamDataMode === "uncompress") return await diagnostic(`qpdf: ${inputName}: object ${object.objectNumber}: ${error.message}\n`);
+        onWarning(`object ${object.objectNumber}: ${error.message}; preserving encoded stream; resulting file may have problems`);
+      }
+    }
     if (options.splitPagesGroup !== undefined) {
       if (!editedGraph) for await (const object of retainedCosObjects(document, storage, { signal })) {
         if (object.stream) for await (const ignored of object.stream.chunks) void ignored;
@@ -476,16 +487,6 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         }
       }
       return await success();
-    }
-    for await (const object of retainedCosObjects(editedGraph?.document ?? document, storage, { signal })) {
-      if (!object.stream) continue;
-      try {
-        for await (const chunk of (editedGraph?.document ?? document).objects.decodeStream(object.objectNumber, object.generationNumber, { stopBeforeImageCodec: true })) void chunk;
-      } catch (error) {
-        signal.throwIfAborted();
-        if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
-        onWarning(`object ${object.objectNumber}: ${error.message}; preserving encoded stream; resulting file may have problems`);
-      }
     }
     const producer = saveRetainedDocumentChunks(editedGraph?.document ?? document, storage, { ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, compressStreams: options.streamDataMode === "compress", qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && document.encryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && document.encryption ? { omitId: true } : {}), version: outputVersion, removeAdobeExtension: Boolean(options.forceVersion) || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion) });
     try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { signal, maxInputBytes: limits.maxOutputBytes }); }

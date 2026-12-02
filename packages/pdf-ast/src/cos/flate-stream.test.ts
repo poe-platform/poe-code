@@ -24,6 +24,21 @@ async function collect(input: AsyncIterable<Uint8Array>) {
 }
 
 describe("bounded PDF Flate inflation", () => {
+  it("rejects invalid backward distances only when requested", async () => {
+    const bytes = Uint8Array.of(120, 156, 3, 2, 0, 0, 0, 0, 1);
+    expect(await collect(inflatePdfChunks(chunks(bytes, 1)))).toEqual(new Uint8Array(3));
+    expect(decodeFlate(bytes)).toEqual(new Uint8Array(3));
+    await expect(collect(inflatePdfChunks(chunks(bytes, 1), { rejectInvalidDistances: true }))).rejects.toThrow("invalid distance too far back");
+    expect(() => decodeFlate(bytes, undefined, Infinity, true)).toThrow("invalid distance too far back");
+  });
+
+  it("does not reject checksum-only corruption during distance validation", async () => {
+    const plain = new TextEncoder().encode("q\nQ\n");
+    const bytes = deflate(plain); bytes[bytes.length - 1] = bytes[bytes.length - 1]! ^ 1;
+    expect(await collect(inflatePdfChunks(chunks(bytes, 1), { rejectInvalidDistances: true }))).toEqual(plain);
+    expect(decodeFlate(bytes, undefined, Infinity, true)).toEqual(plain);
+  });
+
   it.each([0, 1, 9])("matches zlib/raw/gzip decoding at compression level %i", async level => {
     const bytes = new TextEncoder().encode("Repeated PDF content and unicode. ".repeat(100));
     for (const encoded of [deflate(bytes, { level }), deflateRaw(bytes, { level }), gzip(bytes, { level })]) {

@@ -586,7 +586,7 @@ export async function runQpdfCli(
             const value = cos.resolve(dictGet(stream.dict, key));
             if (value) entries.push({ key: cosName(key), value: value.kind === "array" ? cosArray(value.items.map(resolveParameter)) : resolveParameter(value) });
           }
-          for await (const chunk of decodePdfStreamChunks({ kind: "dict", entries }, async function* () { yield stream.rawBytes; }, { ...(signal ? { signal } : {}), maxDecodedBytes: cos.maxDecompressedBytes, stopBeforeImageCodec: true })) void chunk;
+          for await (const chunk of decodePdfStreamChunks({ kind: "dict", entries }, async function* () { yield stream.rawBytes; }, { ...(signal ? { signal } : {}), maxDecodedBytes: cos.maxDecompressedBytes, stopBeforeImageCodec: true, rejectInvalidDistances: parsed.options.check || parsed.options.streamDataMode === "uncompress" || parsed.options.qdf || parsed.options.normalizeContentFlag === true })) void chunk;
         } catch (error) { step = steps.throw(error); continue; }
       }
       step = steps.next();
@@ -1150,7 +1150,7 @@ export function runQpdfCliSync(
     while (!step.done) {
       if (step.value) {
         const { cos, stream } = step.value;
-        try { decodeStreamObject(stream, cos.maxDecompressedBytes, node => cos.resolve(node)); }
+        try { decodeStreamObject(stream, cos.maxDecompressedBytes, node => cos.resolve(node), parsed.options.check || parsed.options.streamDataMode === "uncompress" || parsed.options.qdf || parsed.options.normalizeContentFlag === true); }
         catch (error) { step = steps.throw(error); continue; }
       }
       step = steps.next();
@@ -2782,6 +2782,7 @@ function* executeQpdfCli(
     try { yield { cos: workingDoc.cos, stream: object.value }; }
     catch (error) {
       if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+      if (streamDataMode === "uncompress" || qdf || normalizeContentFlag) return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: object ${object.objectNumber}: ${error.message}\n` };
       onWarning(`object ${object.objectNumber}: ${error.message}; preserving encoded stream; resulting file may have problems`);
     }
   }

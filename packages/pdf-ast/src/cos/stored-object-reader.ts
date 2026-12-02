@@ -41,7 +41,7 @@ export async function openStoredPdfObjectReader(store: PdfMutableObjectStore, st
       return { objectNumber: number, generationNumber: generation, value: object.value, ...(object.stream?.decoded ? { decoded: true } : {}), span: { start: 0, end: 0 },
         ...(object.stream ? { stream: { start: 0, end: object.stream.length } } : {}) };
     },
-    async *decodeStream(number, generation = 0, decodeOptions: Pick<PdfStreamDecodeOptions, "stopBeforeImageCodec" | "raw"> = {}) {
+    async *decodeStream(number, generation = 0, decodeOptions: Pick<PdfStreamDecodeOptions, "stopBeforeImageCodec" | "raw" | "rejectInvalidDistances"> = {}) {
       check(); validateIdentity(number, generation);
       const object = number === 0 ? undefined : await store.get(number);
       if (object?.generationNumber !== generation || !object.stream || object.value.kind !== "dict") throw new PdfError("E_PARSE", "Expected an indexed PDF stream");

@@ -6,6 +6,8 @@ import { readBytes } from "@poe-code/safe-fs/contracts";
 import { PdfError } from "../errors.js";
 
 export interface PdfInflateOptions {
+  /** Reject invalid backward references instead of recovering them with zero bytes. */
+  readonly rejectInvalidDistances?: boolean;
   readonly chunkBytes?: number;
   readonly maxDecodedBytes?: number;
   readonly signal?: AbortSignal;
@@ -117,7 +119,7 @@ class Output {
   }
 }
 
-function* zlibBody(input: Input, output?: Output): Step<void> {
+function* zlibBody(input: Input, output?: Output, rejectInvalidDistances = false): Step<void> {
   let last = false;
   try {
     while (!last) {
@@ -185,6 +187,7 @@ function* zlibBody(input: Input, output?: Output): Step<void> {
         const extra = distanceCode < 4 ? 0 : (distanceCode >>> 1) - 1;
         const distance = (distanceCode < 4 ? distanceCode + 1 : ((2 + (distanceCode & 1)) << extra) + 1) + (yield* input.bits(extra));
         if (!output) continue;
+        if (rejectInvalidDistances && distance > output.total) throw new PdfError("E_CAPABILITY", "Invalid FlateDecode compressed stream: invalid distance too far back");
         output.admit(length);
         for (let i = 0; i < length; i++) {
           const value = distance > output.total ? 0 : output.history[(output.total - distance) % output.history.length]!;
@@ -198,6 +201,16 @@ function* zlibBody(input: Input, output?: Output): Step<void> {
     if (!(error instanceof Truncated && output && output.total > 0)) throw error instanceof Truncated ? invalid() : error;
   }
   if (output) yield* output.finish();
+}
+
+/** Validate wrapped DEFLATE with the same bounded history used by streaming readers.
+ * Keep checksum and truncation recovery compatible with the PDF decoder. */
+export function validateFlateDistances(bytes: Uint8Array, maximum: number): void {
+  if (bytes.length < 2 || (bytes[0]! & 15) !== 8 || ((bytes[0]! << 8) | bytes[1]!) % 31 !== 0 || (bytes[1]! & 32)) return;
+  const input = new Input();
+  input.bytes = bytes.subarray(2);
+  input.eof = true;
+  for (const chunk of zlibBody(input, new Output(64 * 1024, maximum), true)) void chunk;
 }
 
 // Count the compressed bytes after the zlib header without expanding matches.
@@ -251,7 +264,7 @@ export async function* inflatePdfChunks(input: AsyncIterable<Uint8Array>, option
     if (zlib && !(prefix[1]! & 32)) {
       const cursor = new Input();
       cursor.bytes = remainder;
-      const work = zlibBody(cursor, new Output(chunkBytes, maximum));
+      const work = zlibBody(cursor, new Output(chunkBytes, maximum), options.rejectInvalidDistances);
       let turns = 0;
       try {
         let step = work.next();

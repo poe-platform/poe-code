@@ -1,3 +1,4 @@
+import { validateFlateDistances } from "./flate-stream.js";
 import { decodeCcittFax } from "./ccitt.js";
 export { decodeCcittFax } from "./ccitt.js";
 import { createByteCodec, transformBytes, ByteCodecError } from "@poe-code/compression";
@@ -51,8 +52,10 @@ class BoundedFlateStream extends FlateStream {
 export function decodeFlate(
   bytes: Uint8Array,
   parms?: PdfFilterDecodeParms,
-  maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES
+  maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES,
+  rejectInvalidDistances = false
 ): Uint8Array {
+  if (rejectInvalidDistances) validateFlateDistances(bytes, maxDecodedBytes);
   let inflated: Uint8Array;
   try {
     inflated = new BoundedFlateStream(bytes, maxDecodedBytes).getBytes();
@@ -476,12 +479,13 @@ export function decodePdfFilter(
   filterName: string,
   bytes: Uint8Array,
   parms?: PdfFilterDecodeParms,
-  maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES
+  maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES,
+  rejectInvalidDistances = false
 ): Uint8Array {
   switch (filterName) {
     case "FlateDecode":
     case "Fl":
-      return decodeFlate(bytes, parms, maxDecodedBytes);
+      return decodeFlate(bytes, parms, maxDecodedBytes, rejectInvalidDistances);
     case "LZWDecode":
     case "LZW":
       return decodeLzw(bytes, parms);
@@ -513,11 +517,12 @@ export function decodePdfFilterPipeline(
   filters: readonly string[],
   bytes: Uint8Array,
   parmsList?: readonly (PdfFilterDecodeParms | undefined)[],
-  maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES
+  maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES,
+  rejectInvalidDistances = false
 ): Uint8Array {
   let current = bytes;
   for (let i = 0; i < filters.length; i++) {
-    current = decodePdfFilter(filters[i]!, current, parmsList?.[i], maxDecodedBytes);
+    current = decodePdfFilter(filters[i]!, current, parmsList?.[i], maxDecodedBytes, rejectInvalidDistances);
   }
   return current;
 }
@@ -553,7 +558,8 @@ export function extractDecodeParms(
 export function decodeStreamObject(
   stream: PdfCosStream,
   maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES,
-  resolve: (node: PdfCosNode | undefined) => PdfCosNode | undefined = n => n
+  resolve: (node: PdfCosNode | undefined) => PdfCosNode | undefined = n => n,
+  rejectInvalidDistances = false
 ): Uint8Array {
   const filterNode = resolve(dictGet(stream.dict, "Filter") ?? dictGet(stream.dict, "F"));
   if (!filterNode) return stream.rawBytes;
@@ -561,7 +567,7 @@ export function decodeStreamObject(
   const parmsNode = resolve(dictGet(stream.dict, "DecodeParms") ?? dictGet(stream.dict, "DP"));
   if (filterNode.kind === "name") {
     const parms = parmsNode?.kind === "dict" ? extractDecodeParms(parmsNode, resolve) : undefined;
-    return decodePdfFilter(filterNode.decoded, stream.rawBytes, parms, maxDecodedBytes);
+    return decodePdfFilter(filterNode.decoded, stream.rawBytes, parms, maxDecodedBytes, rejectInvalidDistances);
   }
   if (filterNode.kind === "array") {
     const filters: string[] = [];
@@ -593,7 +599,7 @@ export function decodeStreamObject(
         }
       }
     }
-    return decodePdfFilterPipeline(filters, stream.rawBytes, parmsList, maxDecodedBytes);
+    return decodePdfFilterPipeline(filters, stream.rawBytes, parmsList, maxDecodedBytes, rejectInvalidDistances);
   }
   return stream.rawBytes;
 }

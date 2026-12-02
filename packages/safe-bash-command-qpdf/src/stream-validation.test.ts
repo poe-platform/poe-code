@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { deflateSync } from "node:zlib";
+import corruptFlate from "./fixtures/invalid-flate-distance.json" with { type: "json" };
+import { deflateSync, inflateSync } from "node:zlib";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, PdfRetainedDocument, cosName, cosStream, cosDict, dictSet, dictGet } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -72,6 +73,47 @@ for (const api of ["command", "async", "sync"] as const) for (const check of [fa
       if (api === "async") await assert.rejects(runQpdfCli(args, files), { code: "E_LIMIT" });
       else assert.throws(() => runQpdfCliSync(args, files), { code: "E_LIMIT" });
       assert.equal(files.has("out.pdf"), false);
+    }
+  });
+}
+
+for (const api of ["command", "async", "sync"] as const) for (const valid of [false, true]) for (const operation of ["check", "uncompress", "split", "preserve"] as const) for (const warningExit0 of [false, true]) {
+  it(`${api} rejects invalid Flate distances without overwriting output: valid=${valid} operation=${operation} warningExit0=${warningExit0}`, async () => {
+    const compressed = valid ? deflateSync(Buffer.from("q\nQ\n")) : Buffer.from(corruptFlate.payload, "base64");
+    if (!valid) assert.throws(() => inflateSync(compressed), /invalid distance too far back/);
+    const doc = PdfDocument.create(); doc.addPage();
+    const content = doc.cos.allocateObject(cosStream(compressed, { dict: cosDict({ Filter: cosName("FlateDecode") }) }));
+    dictSet(doc.getPages()[0]!.pageDict, "Contents", content);
+    const input = doc.save(), original = input.slice(), existing = new TextEncoder().encode("existing output");
+    const files = new Map([["in.pdf", input], ["out.pdf", existing]]);
+    const check = operation === "check", reject = !valid && operation !== "preserve";
+    const args = [...(warningExit0 ? ["--warning-exit-0"] : []), ...(check ? ["--check", "in.pdf"] : [...(operation === "preserve" ? [] : ["--stream-data=uncompress"]), ...(operation === "split" ? ["--split-pages"] : []), "in.pdf", "out.pdf"])];
+    let result;
+    if (api === "command") {
+      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+      await fs.writeFile("/in.pdf", input); await fs.writeFile("/out.pdf", existing);
+      const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+      const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+        stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
+      result = { ...status, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
+      assert.deepEqual(await fs.readFile("/in.pdf"), original);
+      files.set("out.pdf", await fs.readFile("/out.pdf"));
+      assert.deepEqual(await fs.readdir("/scratch"), []);
+      if (reject) assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["in.pdf", "out.pdf", "scratch"]);
+    } else result = await (api === "async" ? runQpdfCli(args, files) : runQpdfCliSync(args, files));
+    assert.equal(result.exitCode, reject ? 2 : 0, result.stderr);
+    assert.deepEqual(input, original);
+    if (reject) {
+      assert.match(result.stderr, /object \d+.*FlateDecode.*invalid distance too far back/);
+      assert.ok(!result.stdout.includes("No syntax or stream encoding errors"));
+      assert.deepEqual(files.get("out.pdf"), existing);
+      assert.deepEqual([...files.keys()], ["in.pdf", "out.pdf"]);
+    } else assert.equal(result.stderr, "");
+    if (operation === "preserve") {
+      const saved = PdfDocument.load(files.get("out.pdf")!);
+      const stream = saved.cos.resolve(dictGet(saved.getPages()[0]!.pageDict, "Contents"));
+      assert.equal(stream?.kind, "stream");
+      if (stream?.kind === "stream") assert.deepEqual(stream.rawBytes, new Uint8Array(compressed));
     }
   });
 }

@@ -142,7 +142,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const barNode = child(plotNode, "barChart");
     const horizontalBars = bar && !odf && attributes(child(barNode, "barDir")).val === "bar";
     const grouping = bar && !odf ? attributes(child(barNode, "grouping")).val : undefined;
-    const percentage = odf ? bar && plotProperties.percentage === "true" : grouping === "percentStacked";
+    const percentage = odf ? (bar || line) && plotProperties.percentage === "true" : grouping === "percentStacked";
     const stacked = percentage || grouping === "stacked";
     if (!odf && (scatter || line || bar)) {
       const types = children(plotNode).filter(value => String(odfObject(value)?.name).endsWith("Chart"));
@@ -682,7 +682,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         tick(); totals[i]! += Math.abs(value);
         if (!Number.isFinite(totals[i])) throw new Error("Invalid Calc bar total");
       }
-      const ranges = bar ? data.map(item => item.numbers.map((value, i) => {
+      const ranges = bar || percentage ? data.map(item => item.numbers.map((value, i) => {
         tick();
         const amount = percentage ? (totals[i] ? value / totals[i]! : 0) : value;
         const cumulative = amount < 0 ? negative : positive;
@@ -701,7 +701,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         for (const item of stacked ? ranges.map(series => ({ numbers: series.flatMap(({ start, end }) => [start, end]) })) : axisData) for (const value of item.numbers) { tick(); if (!Number.isFinite(value)) continue; minimum = Math.min(minimum, value); maximum = Math.max(maximum, value); }
         if (!Number.isFinite(minimum)) { minimum = 0; maximum = 1; }
         const padding = (maximum - minimum || Math.abs(maximum) || 1) * 0.1;
-        minimum = (bar || lineGroups.length > 0) && minimum >= 0 ? 0 : minimum - padding; maximum = (bar || lineGroups.length > 0) && maximum <= 0 ? 0 : maximum + padding;
+        minimum = (bar || percentage || lineGroups.length > 0) && minimum >= 0 ? 0 : minimum - padding; maximum = (bar || percentage || lineGroups.length > 0) && maximum <= 0 ? 0 : maximum + padding;
         if (minimum === maximum) maximum = minimum + 1;
         const intervals = lineGroups.length ? 9 : 5;
         const step = 10 ** Math.floor(Math.log10((maximum - minimum) / intervals));
@@ -810,7 +810,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           const categoryCount = group ? lineCategories.get(group.categoryAxis)!.count : count;
           const segments: PdfPathSegment[] = [];
           let connected = false;
-          for (const [i, value] of item.numbers.entries()) {
+          for (const [i, value] of (percentage ? ranges[index]!.map(range => range.end) : item.numbers).entries()) {
             tick();
             if (!Number.isFinite(value)) { if (blanks !== "span") connected = false; continue; }
             segments.push({ kind: connected ? "line" : "move", x: categoryPosition(i, categoryCount), y: valuePosition(value) });

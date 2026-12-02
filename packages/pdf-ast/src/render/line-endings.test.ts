@@ -42,7 +42,7 @@ it.each([[30, 50, 80, 50], [50, 30, 50, 80], [30, 30, 80, 80], [80, 80, 30, 30]]
   const reference = PdfDocument.create().addPage([110, 100]);
   const [x, y, endX, endY] = points as [number, number, number, number];
   const length = Math.hypot(endX-x, endY-y), a = (endX-x)/length, b = (endY-y)/length;
-  reference.setRawContentStream(`1 0 0 RG 2 w ${x} ${y} m ${endX} ${endY} l S
+  reference.setRawContentStream(`1 0 0 RG 2 w ${x} ${y} m ${endX - a * 12} ${endY - b * 12} l S
     q ${a} ${b} ${-b} ${a} ${x} ${y} cm 12 -6 m 0 0 l 12 6 l S Q
     q ${-a} ${-b} ${b} ${-a} ${endX} ${endY} cm 12 -6 m 0 0 l 12 6 l h S Q`);
   expect(page.renderToBitmap({scale: 2}).data).toEqual(reference.renderToBitmap({scale: 2}).data);
@@ -94,4 +94,21 @@ it("does not clip endpoints to a tight annotation rectangle", () => {
 it("renders coincident endpoints without invalid geometry", () => {
   const { page } = fixture(["Circle", "ClosedArrow"], 0, [50, 50, 50, 50]);
   expect(page.renderToBitmap().data.some(v => v < 255)).toBe(true);
+});
+
+it.each(["Circle", "Square", "Diamond", "ClosedArrow"])("keeps the shaft out of transparent %s interiors", ending => {
+  const { page } = fixture([ending, ending]);
+  page.setRawContentStream("0 1 1 rg 0 0 110 100 re f");
+  const bitmap = page.renderToBitmap({scale: 2});
+  const pixel = (x: number, y: number) => [...bitmap.data.slice((y*bitmap.width+x)*4,(y*bitmap.width+x)*4+3)];
+  expect(pixel(ending === "ClosedArrow" ? 72 : 66,100)).toEqual([0,255,255]);
+  expect(pixel(ending === "ClosedArrow" ? 147 : 153,100)).toEqual([0,255,255]);
+  expect(pixel(110,100)).toEqual([255,0,0]);
+});
+
+it("omits the shaft when closed endings overlap on a short line", () => {
+  const { page } = fixture(["ClosedArrow", "ClosedArrow"], 0, [50, 50, 58, 50]);
+  const reference = PdfDocument.create().addPage([110, 100]);
+  reference.setRawContentStream("1 0 0 RG 2 w 62 44 m 50 50 l 62 56 l h S 46 56 m 58 50 l 46 44 l h S");
+  expect(page.renderToBitmap({scale: 2}).data).toEqual(reference.renderToBitmap({scale: 2}).data);
 });

@@ -812,20 +812,32 @@ function* markupAppearance(annot: PdfCosDict, subtype: string, onAllocation?: (b
     } else if (subtype === "Line") {
       const points = yield* numbers(dictGet(annot, "L"));
       if (!points || points.length !== 4) throw new PdfError("E_PARSE", "Invalid PDF markup line");
-      if (stroke) path([{kind:"move",x:points[0]!,y:points[1]!},{kind:"line",x:points[2]!,y:points[3]!}],"S");
       const endings = yield* resolveArray(dictGet(annot, "LE"));
-      if (stroke && endings) {
-        const cursor = new PdfArrayCursor(endings);
-        const fill = color(yield* numbers(dictGet(annot, "IC")), false);
+      if (stroke) {
+        const names: string[] = [];
+        if (endings) {
+          const cursor = new PdfArrayCursor(endings);
+          for (let i = 0; i < 2; i++) {
+            const item = yield* cursor.next();
+            if (item.done) break;
+            const ending = yield* resolveNode(item.value);
+            names.push(ending?.kind === "name" ? ending.decoded : "None");
+          }
+        }
+        const fill = !!endings && color(yield* numbers(dictGet(annot, "IC")), false);
         const dx = points[2]! - points[0]!, dy = points[3]! - points[1]!;
         const length = Math.hypot(dx, dy), ux = length ? dx / length : 1, uy = length ? dy / length : 0;
         const size = 6 * width, radius = size / 2;
-        for (let i = 0; i < 2; i++) {
-          const item = yield* cursor.next();
-          if (item.done) break;
-          const ending = yield* resolveNode(item.value);
-          if (ending?.kind !== "name") continue;
-          const name = ending.decoded, x = points[i * 2]!, y = points[i * 2 + 1]!;
+        // Hollow closed endings must reveal the page, not the shaft underneath.
+        const inset = (name: string | undefined) => name === "ClosedArrow" ? size
+          : name === "Circle" || name === "Square" || name === "Diamond" ? radius : 0;
+        const start = inset(names[0]), end = inset(names[1]);
+        if (length >= start + end) path([
+          {kind:"move",x:points[0]! + ux * start,y:points[1]! + uy * start},
+          {kind:"line",x:points[2]! - ux * end,y:points[3]! - uy * end}
+        ],"S");
+        for (let i = 0; i < names.length; i++) {
+          const name = names[i]!, x = points[i * 2]!, y = points[i * 2 + 1]!;
           // Local positive x points into the line at either endpoint.
           const sign = i === 0 ? 1 : -1, a = ux * sign, b = uy * sign;
           const point = (xx: number, yy: number) => ({ x: x + a * xx - b * yy, y: y + b * xx + a * yy });

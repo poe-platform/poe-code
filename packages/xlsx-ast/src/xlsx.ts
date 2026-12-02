@@ -413,10 +413,14 @@ function range(source: string | undefined): Range {
   return { startRow: first.row, startColumn: first.column, endRow: last.row, endColumn: last.column };
 }
 function data(node: XmlElement): ImportedValue {
-  // Excel's filter revision identity has no filtering semantics in a rewritten package.
+  // Revision identities have no table or filtering semantics in a rewritten package.
+  // Ignorable only declares optional namespaces; unsupported attributes and children
+  // still pass through to the writer, which rejects their semantics.
   const attributes = node.attributes.filter(a => a.namespace !== "http://www.w3.org/2000/xmlns/"
-    && !(node.localName === "autoFilter" && spreadsheetNamespaces.has(node.namespace)
-      && a.localName === "uid" && a.namespace === "http://schemas.microsoft.com/office/spreadsheetml/2014/revision"));
+    && !(spreadsheetNamespaces.has(node.namespace) && (
+      ["autoFilter", "table"].includes(node.localName) && a.localName === "uid" && a.namespace === "http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
+      || node.localName === "tableColumn" && a.localName === "uid" && a.namespace === "http://schemas.microsoft.com/office/spreadsheetml/2016/revision3"
+      || node.localName === "table" && a.localName === "Ignorable" && a.namespace === "http://schemas.openxmlformats.org/markup-compatibility/2006")));
   const qualified = attributes.filter(a => a.namespace);
   return { name: node.localName, namespace: node.namespace, attributes: Object.fromEntries(attributes.map(a => [a.name, a.value])),
     ...(qualified.length ? { attributeNamespaces: Object.fromEntries(qualified.map(a => [a.name, a.namespace])) } : {}),

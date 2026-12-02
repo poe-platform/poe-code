@@ -21,11 +21,11 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
   let filters = "", rules = "", conditionalRules = "";
   const parts: ControlPart[] = [];
   const handled = new Set(["PrintInformation", "SheetLayout", "Styles", "tableParts", "pivotTableDefinition"]);
-  const render = (node: MetadataNode): string => {
+  const render = (node: MetadataNode, root = false): string => {
     charge();
     if (node.namespace !== namespace || Object.keys(node.attributes).some(name => name === "xmlns" || name.includes(":") && name !== "xml:space"))
       throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: XLSX metadata namespace or relationship");
-    return xml(node.name, node.attributes, escapeXlsx(node.text) + node.children.map(render).join(""));
+    return xml(node.name, root ? { ...node.attributes, xmlns: namespace } : node.attributes, escapeXlsx(node.text) + node.children.map(child => render(child)).join(""));
   };
   // Horizontal lines divide rows; vertical lines divide columns. Gnumeric's
   // XLSX importer reverses these despite its XML and print consumers' semantics.
@@ -237,7 +237,7 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
     if (node?.namespace === namespace && record.kind === "table") {
       const name = `tables/table${number}-${parts.length + 1}.xml`;
       parts.push({ name, relation: "table", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml",
-        content: xml("table", { ...node.attributes, xmlns: namespace }, node.children.map(render).join("")) });
+        content: render(node, true) });
       continue;
     }
     // Retained relationship IDs cannot be copied into a new package without their targets.

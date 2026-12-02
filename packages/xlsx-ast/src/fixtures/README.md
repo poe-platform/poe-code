@@ -18,3 +18,10 @@ revision-tagged auto-filter, a live pivot and a static copy of the report.
 SHA-256: `3c5efcd383bacbc80478feb8778b4534d9421ae034fe8f0b72af310b886be2e3`.
 
 Source: https://github.com/LibreOffice/core/blob/8d2c7f9d472e7445b58f10df5fb1a365ebbb5573/sc/qa/unit/data/xlsx/pivot-table/PivotTableFormatsGrandTotal.xlsx
+
+`table-revision.xlsx` is LibreOffice/core's `sc/qa/unit/data/xlsx/Book1_custom.xlsx`
+at revision `8d2c7f9d472e7445b58f10df5fb1a365ebbb5573` (MPL-2.0). It contains
+Table1, revision annotations on the table, filter and columns, and a structured
+SUBTOTAL formula. SHA-256: `04fab5c43604fc59a084c240960bc16b35b23357ced56047944559ab44273747`.
+
+Source: https://github.com/LibreOffice/core/blob/8d2c7f9d472e7445b58f10df5fb1a365ebbb5573/sc/qa/unit/data/xlsx/Book1_custom.xlsx

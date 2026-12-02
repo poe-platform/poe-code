@@ -71,6 +71,22 @@ export const odsHtml: Codec = {
           cells.set(`${cell.row}:${cell.column}`, cell);
       }
       put(`<table><caption>${escapeHtmlText(sheet.name)}</caption>\n`);
+      const columns = (sheet.columns ?? []).map(item => { tick(); return item; })
+        .sort((a, b) => { tick(); return a.index - b.index; });
+      if (columns.length && lastColumn >= 0) {
+        put("<colgroup>");
+        let columnIndex = 0;
+        for (let column = 0; column <= lastColumn; column++) {
+          tick();
+          while (columnIndex < columns.length && columns[columnIndex]!.index + (columns[columnIndex]!.repetitions ?? 1) <= column) {
+            tick(); columnIndex++;
+          }
+          const metadata = columns[columnIndex];
+          const width = metadata && metadata.index <= column ? metadata.sizePoints : undefined;
+          put(width === undefined ? "<col>" : `<col style="width:${width}pt">`);
+        }
+        put("</colgroup>\n");
+      }
       const rows = (sheet.rows ?? []).map(item => { tick(); return item; })
         .sort((a, b) => { tick(); return a.index - b.index; });
       let rowIndex = 0;

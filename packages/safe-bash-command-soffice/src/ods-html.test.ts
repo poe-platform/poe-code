@@ -477,3 +477,58 @@ it("preserves inherited per-side borders and resets alongside borderless blank c
     assert.ok(styles[1]?.includes(`border-${border}`), styles[1]);
   }
 });
+
+// LibreOffice/core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0),
+// sc/qa/unit/data/ods/opencl/financial/Duration.ods, with formula caches removed.
+// The wide control changes only the repeated column width from 0.889in to 1.5in.
+it("preserves repeated ODS column widths through command and async SDK exports", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const outputs: string[] = [];
+  for (const [variant, width] of [["column-widths", 64.008], ["column-widths-wide", 108]] as const) {
+    const source = new Uint8Array(await readFile(new URL(`./fixtures/${variant}.ods`, import.meta.url)));
+    const args = ["--headless", "--convert-to", "html", "/input.ods"];
+    const files = new Map([["/input.ods", source]]);
+    const result = await runSofficeCli(args, files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+    assert.equal(command.exitCode, 0);
+    assert.deepEqual(await fs.readFile("/input.html"), files.get("/input.html"));
+    assert.deepEqual(await fs.readFile("/input.ods"), source);
+    assert.deepEqual(files.get("/input.ods"), source);
+    const html = new TextDecoder().decode(files.get("/input.html"));
+    outputs.push(html);
+    const columns = elements(parse(html), "col");
+    assert.equal(columns.length, 4);
+    for (const column of columns) {
+      const style = column.attrs.find(attr => attr.name === "style")?.value;
+      assert.ok(style);
+      assert.ok(style.startsWith("width:") && style.endsWith("pt"), style);
+      assert.ok(Math.abs(Number.parseFloat(style.slice(6)) - width) < 0.001, style);
+    }
+  }
+  assert.notEqual(outputs[0], outputs[1]);
+  assert.equal(outputs[0]!.slice(outputs[0]!.indexOf("<tr")), outputs[1]!.slice(outputs[1]!.indexOf("<tr")),
+    "the width-only control preserves all rows, cell values and formats");
+});
+
+it("bounds sparse repeated column widths to the used grid", async () => {
+  const { odsHtml } = await import("./ods-html.js");
+  const { defaultSsconvertLimits } = await import("@poe-code/spreadsheet-engine");
+  const book = { sheets: [{ id: "grid", name: "Grid", cells: [
+    { row: 0, column: 4, value: { kind: "string" as const, value: "End" } }
+  ], columns: [{ index: 3, repetitions: 16381, sizePoints: 108 }, { index: 1, repetitions: 2, sizePoints: 30 }] },
+  { id: "empty", name: "Empty", cells: [], columns: [{ index: 0, repetitions: 16384, sizePoints: 108 }] }] };
+  const controller = new AbortController();
+  const context = { signal: controller.signal, limits: defaultSsconvertLimits, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" } };
+  const output = await odsHtml.write!(book, [], context);
+  assert.ok(output.length < 1000);
+  const columns = elements(parse(new TextDecoder().decode(output)), "col");
+  assert.deepEqual(columns.map(column => column.attrs.find(attr => attr.name === "style")?.value),
+    [undefined, "width:30pt", "width:30pt", "width:108pt", "width:108pt"]);
+  await assert.rejects(odsHtml.write!(book, [], { ...context, limits: { ...context.limits, workbookWork: 15 } }), /work limit/);
+  controller.abort();
+  await assert.rejects(odsHtml.write!(book, [], context), /abort/i);
+});

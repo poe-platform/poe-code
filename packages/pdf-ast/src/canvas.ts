@@ -753,7 +753,7 @@ export class PdfPage {
     this.cosDoc.requiresFullRewrite = true;
   }
 
-  evaluateDisplayList(options?: { readonly hideAnnotations?: boolean | undefined }): PdfDisplayList {
+  evaluateDisplayList(options?: { readonly hideAnnotations?: boolean | undefined; readonly skipImages?: boolean | undefined }): PdfDisplayList {
     const { width, height } = this.getSize();
     const baseNodes: PdfContentNode[] = [{ kind: "graphics-group", ops: [...this.getContentAst()] }];
     const pageRes = this.getResourcesDict();
@@ -786,11 +786,12 @@ export class PdfPage {
       cosDoc: this.cosDoc,
       resourcesDict: evalResourcesDict,
       annotations: extractPageAnnotations(this.cosDoc, this.pageDict),
+      skipImages: options?.skipImages,
     }), cropBox: [cropBox[0] - originX, cropBox[1] - originY, cropBox[2] - originX, cropBox[3] - originY] };
   }
 
   extractPage(options?: ExtractTextOptions): PdfExtractedPage {
-    const dl = this.evaluateDisplayList();
+    const dl = this.evaluateDisplayList({ skipImages: true });
     const extracted = extractPageFromDisplayList(dl, options);
     const tables = extractTablesFromDisplayList(dl);
     return {

@@ -1066,6 +1066,7 @@ export interface PdfContentEvaluationOptions {
   readonly cosDoc?: ParsedCosDocument | undefined;
   readonly resourcesDict?: PdfCosDict | undefined;
   readonly annotations?: readonly PdfLinkAnnotation[] | undefined;
+  readonly skipImages?: boolean | undefined;
   /** Intrinsic mesh geometry and shading surfaces, admitted before allocation.
    * Resource decoding and color/function state have separate owners. */
   readonly onShadingAllocation?: ((bytes: number) => void) | undefined;
@@ -1184,7 +1185,7 @@ function closeEvaluationIterators(iterators: ReadonlyArray<Pick<Iterator<unknown
  * Retained geometry and composite captures can use caller backing.
  * The driver owns
  * resource admission and cursor cleanup, including on early return or failure. */
-export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, "nodes"> & { readonly geometryStorage?: PdfPixelStorage | undefined; readonly geometrySignal?: AbortSignal | undefined; readonly skipImages?: boolean | undefined }): EvaluationWork {
+export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, "nodes"> & { readonly geometryStorage?: PdfPixelStorage | undefined; readonly geometrySignal?: AbortSignal | undefined }): EvaluationWork {
   const fonts: FontScope = [params.resourcesDict];
   function* selectedFont(scopes: FontScope, name: string): EvaluationWork<ResolvedPageFont | undefined> {
     for (const resources of scopes) {

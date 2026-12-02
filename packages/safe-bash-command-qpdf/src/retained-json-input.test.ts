@@ -95,7 +95,9 @@ for (const mode of ["slow", "cancel", "write", "input-limit", "output-limit"]) i
   const carrier = createCommandArguments(["-", mode === "slow" ? "-" : "out.pdf", "--json-input", "--stream-data=preserve"]);
   const execute = async () => createQpdfCommand({ limits: mode === "input-limit" ? { maxInputBytes: 10000 } : mode === "output-limit" ? { maxOutputBytes: 10 } : {} }).execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
     signal: controller.signal, stdin: (async function* () {
-      yield encode(json.slice(0, -2) + ',"obj:9 0 R":{"stream":{"dict":{},"data":"');
+      const input = JSON.parse(json);
+      input.objects["obj:1 0 R"].value["/Payload"] = "9 0 R";
+      yield encode(JSON.stringify(input).slice(0, -2) + ',"obj:9 0 R":{"stream":{"dict":{},"data":"');
       for (let n = 0; n < 32; n++) yield chunk;
       yield encode('"}}}}');
     })(), stdout: { async write(bytes) { output += bytes.length; await Promise.resolve(); } }, stderr: { async write() {} } });

@@ -1,3 +1,4 @@
+import { discardUnreachableRetainedObjects } from "../cos/garbage-collection.js";
 import { serializeRetainedObjectStreams } from "../cos/retained-object-streams.js";
 import { serializeLinearizedRetainedChunks } from "../cos/retained-linearization.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -21,6 +22,8 @@ export interface RetainedPageRotation {
 
 export interface SaveRetainedDocumentOptions {
   readonly linearize?: boolean;
+  /** Drop objects outside the output trailer and page graph. */
+  readonly removeUnreferencedObjects?: boolean;
   readonly qdf?: boolean;
   /** Retained snapshots keep their encoded streams; normalization prevents packing. */
   readonly normalizeContent?: boolean;
@@ -127,7 +130,9 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
         continue;
       }
       if (!object.stream && object.value.kind === "dict" && dictGet(object.value, "Linearized") !== undefined) mayLinearize = true;
-      await objects.set(object);
+      // The writer emits a direct Length; its old indirect value is not a root.
+      await objects.set(object.stream && object.value.kind === "dict"
+        ? { ...object, value: pdfOutputStreamDictionary(object.value, object.stream.length) } : object);
     }
     if (options.removeInfo && infoRef) {
       const found = await document.lookup(infoRef), object = found?.reference ? await objects.get(found.reference.objectNumber) : undefined;
@@ -200,7 +205,9 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
       }
     }
     const ref = document.crossReference;
-    const configured = { ...options, trailer: ref.trailer, rootRef: ref.rootRef, infoRef, idArray: options.omitId ? undefined : ref.idArray, version: options.objectStreams === "generate" && Number.parseFloat(options.version ?? ref.version) < 1.5 ? "1.5" : options.version ?? ref.version, signal };
+    const configured = { ...options, linearize: options.linearize || (!options.qdf && mayLinearize), trailer: ref.trailer, rootRef: ref.rootRef, infoRef, idArray: options.omitId ? undefined : ref.idArray, version: options.objectStreams === "generate" && Number.parseFloat(options.version ?? ref.version) < 1.5 ? "1.5" : options.version ?? ref.version, signal };
+    // The flattened Kids array is serialized from caller-backed page references.
+    if (options.removeUnreferencedObjects) await discardUnreachableRetainedObjects(objects, storage, configured, signal, references());
     async function* ordinary() {
       if (mayLinearize || options.qdf) yield* serializeLinearizedRetainedChunks(objects, storage, configured, output);
       else yield* serializeRetainedCosDocumentChunks({ ...configured, objects: output() }, storage);

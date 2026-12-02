@@ -46,6 +46,8 @@ import { parseTrueTypeFont } from "./fonts/truetype.js";
 import { renderDisplayListToBitmap, renderDisplayListToPng, type RenderToPngOptions, type RgbaBitmap } from "./render/raster.js";
 
 export interface SavePdfOptions {
+  /** Fully rewrite only objects reachable from the output trailer and pages. */
+  readonly removeUnreferencedObjects?: boolean | undefined;
   readonly linearize?: boolean | undefined;
   readonly normalizeContent?: boolean | undefined;
   readonly qdf?: boolean | undefined;
@@ -738,26 +740,26 @@ export class PdfDocument {
     return buildSemanticAstFromPages(extractedPages, tablesByPage, displayLists);
   }
 
-  private prepareSave(): void {
+  private prepareSave(removeUnreferencedObjects = false): void {
     this.syncPageTree();
     if (this.cos.requiresFullRewrite) {
       pruneUnusedXObjects(this.cos, this.pages);
-      discardUnreachableObjects(this.cos);
     }
+    if (this.cos.requiresFullRewrite || removeUnreferencedObjects) discardUnreachableObjects(this.cos);
   }
 
   /** Write owned chunks under sink backpressure without collecting the PDF output. */
   async *saveStream(options: SavePdfStreamOptions = {}, storage?: PdfOutputStorage): AsyncGenerator<Uint8Array, void, void> {
     const { signal } = options;
     signal?.throwIfAborted();
-    this.prepareSave();
+    this.prepareSave(options.removeUnreferencedObjects);
     if (options.encrypt) {
       const prepared = await drainWorkAsync(prepareEncryptedCosDocumentSteps(this.cos, options.encrypt), signal);
       yield* serializeCosDocumentChunks({ ...prepared, chunkBytes: options.chunkBytes, maxOutputBytes: options.maxOutputBytes, signal }, storage);
       return;
     }
     const objects = [...this.cos.objects.values()].sort((a, b) => a.objectNumber - b.objectNumber);
-    if (options.incremental && !options.qdf && !this.cos.requiresFullRewrite && this.cos.bytes.length > 0) {
+    if (options.incremental && !options.removeUnreferencedObjects && !options.qdf && !this.cos.requiresFullRewrite && this.cos.bytes.length > 0) {
       let turns = 0;
       for (const chunk of appendIncrementalRevisionChunks(this.cos.bytes, this.cos, objects, {
         ...(options.chunkBytes === undefined ? {} : { chunkBytes: options.chunkBytes }),
@@ -790,14 +792,14 @@ export class PdfDocument {
     yield;
 
 
-    this.prepareSave();
+    this.prepareSave(options.removeUnreferencedObjects);
     if (options.encrypt) {
       return (yield* encryptCosDocumentSteps(this.cos, options.encrypt));
     }
     const allObjects: PdfIndirectObject[] = [...this.cos.objects.values()].sort(
       (a, b) => a.objectNumber - b.objectNumber
     );
-    if (options.incremental && !options.qdf && !this.cos.requiresFullRewrite && this.cos.bytes.length > 0) {
+    if (options.incremental && !options.removeUnreferencedObjects && !options.qdf && !this.cos.requiresFullRewrite && this.cos.bytes.length > 0) {
       return appendIncrementalRevision(this.cos.bytes, this.cos, allObjects);
     }
     return (yield* serializeCosDocumentSteps({

@@ -1,6 +1,7 @@
+import { PdfDocument } from "../document.js";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { cosArray, cosDict, cosNumber, cosRef } from "../ast.js";
+import { cosArray, cosDict, cosNumber, cosRef, cosStream } from "../ast.js";
 import { PdfMutableObjectStore } from "./mutable-object-store.js";
 import { discardUnreachableRetainedObjects } from "./garbage-collection.js";
 
@@ -22,3 +23,21 @@ it("preserves shared resources and trailer roots while sweeping detached cycles 
   } finally { await store.close(); }
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
+
+for (const streamed of [false, true]) for (const incremental of [false, true]) {
+  it(`prunes buffered save objects after page preparation (streamed=${streamed}, incremental=${incremental})`, async () => {
+    const original = PdfDocument.create(); original.addPage();
+    const orphan = original.cos.allocateObject(cosStream(new TextEncoder().encode("deleted content")));
+    const input = original.save(), doc = PdfDocument.load(input);
+    expect(doc.cos.objects.has(orphan.objectNumber)).toBe(true);
+    const options = { removeUnreferencedObjects: true, incremental };
+    const chunks = [];
+    if (streamed) for await (const bytes of doc.saveStream(options)) chunks.push(bytes);
+    else chunks.push(doc.save(options));
+    const bytes = new Uint8Array(Buffer.concat(chunks)), saved = PdfDocument.load(bytes);
+    expect(saved.getPageCount()).toBe(1);
+    expect(saved.cos.objects.has(orphan.objectNumber)).toBe(false);
+    expect(new TextDecoder().decode(bytes)).not.toContain("deleted content");
+    expect(PdfDocument.load(input).cos.objects.has(orphan.objectNumber)).toBe(true);
+  });
+}

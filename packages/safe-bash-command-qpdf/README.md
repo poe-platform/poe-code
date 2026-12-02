@@ -43,6 +43,9 @@ The workspace entrypoint exports `qpdfCommands()` for plugin registration,
 
 Missing output parent directories are created recursively. Attachment and raw/filtered stream output preserves binary bytes. Only input file operands count as file reads; existing output files and filenames matching option values are not preloaded.
 
+Ordinary rewrites discard unreachable objects, including deleted pages and their
+unreferenced content streams. Live trailer metadata and shared resources remain.
+
 Ordinary rewrites, `--decrypt`, and removal of info, metadata, structure, forms or
 page labels, plus `--rotate`, `--overlay`, `--underlay` and `--flatten-annotations` page edits, use retained random-access input and caller-backed output staging,
 including stdin/stdout, password-protected input and `--replace-input`. File

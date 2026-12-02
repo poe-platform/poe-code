@@ -2482,15 +2482,6 @@ function* executeQpdfCli(
     }
   }
 
-  // Apply --linearize marker object
-  if (linearize) {
-    const linDict: PdfCosDict = cosDict({
-      Linearized: cosNumber(1),
-      N: cosNumber(workingDoc.getPageCount())
-    });
-    workingDoc.cos.allocateObject(linDict);
-  }
-
   // Apply --remove-page-labels and --set-page-labels
   let pageLabels;
   try { pageLabels = parseQpdfPageLabels(pageLabelSpecs, workingDoc.getPageCount()); }
@@ -2848,10 +2839,14 @@ function* executeQpdfCli(
     return { exitCode: 0, stdout: "", stderr: "" };
   }
 
-  // Save final PDF
+  // Save final PDF. Preserve the existing linearization choice before sweeping
+  // its obsolete marker along with other objects outside the live trailer graph.
+  const wasLinearized = [...workingDoc.cos.objects.values()].some(({ value }) => value.kind === "dict" && dictGet(value, "Linearized"));
   yield* compressStreams(workingDoc);
   let outBytes = (yield* workingDoc.saveSteps({
+    removeUnreferencedObjects: true,
     qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent,
+    linearize: linearize || (!qdf && wasLinearized),
     objectStreams: objectStreamsMode
   }));
 
@@ -2867,7 +2862,8 @@ function* executeQpdfCli(
       trailer: workingDoc.cos.trailer,
       rootRef: workingDoc.cos.rootRef,
       infoRef: workingDoc.cos.infoRef,
-      version: outputVersion, qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent
+      version: outputVersion, qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent,
+      linearize: linearize || (!qdf && wasLinearized)
     }));
   }
 

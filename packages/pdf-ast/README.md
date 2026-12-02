@@ -1163,7 +1163,12 @@ of dictionary parsing; existing snapshots survive deletion and replacement.
 object graph with the ordinary document-save page-tree behavior: inherited page
 attributes become explicit, page parents point to the root, and the root's
 `Kids` array streams from caller-backed reference records. Object snapshots and
-encoded payloads remain on caller storage. Authenticated input saves without
+encoded payloads remain on caller storage. Set `removeUnreferencedObjects: true`
+to keep only objects reachable from the output trailer and pages; shared resources
+and application trailer references remain. The same option is available on
+`PdfDocument.save` and `saveStream` and forces a full rewrite even when
+`incremental: true` is supplied.
+Authenticated input saves without
 output encryption. Use `maxPages`, `maxObjects`, `maxOutputBytes`,
 `maxRecursionDepth`, `chunkBytes` and `signal` to control the operation; keep the
 source/document open while consuming it and stage bytes before publication.

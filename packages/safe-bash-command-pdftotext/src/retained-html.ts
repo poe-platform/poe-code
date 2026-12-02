@@ -241,6 +241,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       if (high) yield encoder.encode(applyPopplerOutputEncoding(high, plan.encoding));
     }
     let inputReplaced = plan.outPath === plan.inputPath;
+    let outlinePath: string | undefined;
     async function* entries(): AsyncGenerator<PdfOutputEntry> {
       // Reserve the input's original map position without retaining its bytes.
       // If an output replaces it, last-payload selection preserves publication order.
@@ -266,6 +267,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
             if (!first.done) {
               hasOutline = true;
               const name = stem + "-outline.html";
+              outlinePath = name;
               if (name === plan.inputPath) inputReplaced = true;
               async function* outlineDocument() {
                 yield '<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title>Document Outline</title></head>\n<body>\n';
@@ -294,13 +296,22 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       } else yield { name: plan.outPath, chunks: encoded(markup()) };
     }
     outputs = await PdfStagedOutputs.create(storage, entries(), { signal });
+    let outlineFailed = false;
     for await (const output of outputs.entries()) {
       if (!plan.stdoutOutput && output.name === plan.inputPath && !inputReplaced) continue;
       if (plan.stdoutOutput && output.name === plan.outPath) for await (const bytes of output.contents()) await writeBytes(stdout, bytes, signal);
-      else try { await publishPdfOutput(context, resolvePath(context.cwd, output.name), output.contents(), signal); }
+      else try {
+        const stem = plan.outPath.slice(0, -5);
+        // Navigation was staged before publication; omit the optional link if its target failed.
+        const contents = outlineFailed && output.name === stem + "_ind.html"
+          ? encoded(htmlNavigation(stem, plan.firstPage, endPage, true, plan.complex)) : output.contents();
+        await publishPdfOutput(context, resolvePath(context.cwd, output.name), contents, signal);
+      }
       catch (failure) {
         signal.throwIfAborted(); if (!(failure instanceof Error) || !("code" in failure)) throw failure;
-        return await error(`I/O Error: Couldn't open html file '${output.name}'\n`, 0);
+        const result = await error(`I/O Error: Couldn't open html file '${output.name}'\n`, 0);
+        if (output.name !== outlinePath) return result;
+        outlineFailed = true;
       }
     }
     if (plan.complex && !plan.quiet) {

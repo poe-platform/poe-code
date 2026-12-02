@@ -65,3 +65,10 @@ https://raw.githubusercontent.com/chromium/pdfium/a84323421e94f484faca52dd9d0279
 SHA256: e2b954b03b4c971bfee4e5d79712b2f32d13b54536799d0d0256d5fd13b79b9a.
 `pdfium-empty-xref-vector.pdf` is a clean qpdf rewrite with
 `q 1 0 0 rg 20 140 100 30 re f Q` prepended to paint a red rectangle.
+`outline-destination.pdf` and `outline-removed.pdf` derive from veraPDF's
+`veraPDF-corpus` at `bb75f4f0073d9350dfd058c0162a367e6fadf25e`,
+`PDF_A-2b/6.6 Metadata/6.6.2 Metadata streams/6.6.2.3 Schemas/6.6.2.3.1 General/veraPDF test suite 6-6-2-3-1-t09-fail-d.pdf`.
+The original SHA-256 is `217a2c71a81222d29a652e65a689b7b9c6aa4202d4f41b73f45118440e08cbdd`.
+The first adds a page-one `/Fit` outline destination; the second removes the
+catalog outline. Both preserve the vector page and cover optional outline
+publication failures on the filesystem command route.

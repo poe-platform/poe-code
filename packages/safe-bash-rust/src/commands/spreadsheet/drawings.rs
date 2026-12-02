@@ -15,6 +15,9 @@ const LIMIT: &str = "Chart exceeds its work limit";
 pub(super) mod anchor_api;
 #[path = "chart_authoring.rs"]
 mod authoring;
+#[path = "chart_combination.rs"]
+mod combination;
+pub use combination::ChartPlot;
 #[path = "drawing_objects.rs"]
 mod objects;
 #[path = "chart_types.rs"]

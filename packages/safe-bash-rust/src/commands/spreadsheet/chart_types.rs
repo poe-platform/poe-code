@@ -6,7 +6,7 @@
 use super::inspection::chart_child;
 use super::*;
 
-fn child_mut<'a>(parent: &'a mut Element, name: &str) -> Option<&'a mut Element> {
+pub(super) fn child_mut<'a>(parent: &'a mut Element, name: &str) -> Option<&'a mut Element> {
     parent.children.iter_mut().find_map(|node| match node {
         Node::Element(e) if e.namespace == CHART && local(e) == name => Some(e),
         _ => None,
@@ -27,7 +27,7 @@ fn attr(e: &mut Element, key: &str, value: &str) {
         e.attrs.push((key.into(), value.into()));
     }
 }
-fn value(e: &mut Element, name: &str, value: &str) {
+pub(super) fn value(e: &mut Element, name: &str, value: &str) {
     if let Some(child) = child_mut(e, name) {
         attr(child, "val", value);
     } else {
@@ -62,7 +62,7 @@ fn order(
     });
     Ok(())
 }
-fn horizontal(kind: ChartKind) -> bool {
+pub(super) fn horizontal(kind: ChartKind) -> bool {
     matches!(
         kind,
         ChartKind::Bar | ChartKind::StackedBar | ChartKind::PercentStackedBar

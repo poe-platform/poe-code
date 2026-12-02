@@ -4,14 +4,14 @@ import { odsHtml } from "./ods-html.js";
 import { calcOdsFormat } from "./ods-formulas.js";
 import { calcPdf } from "./calc-pdf.js";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
-import type { FormulaNode } from "@poe-code/spreadsheet-engine/formulas/ast";
+import type { FormulaNode, FormulaParseOptions } from "@poe-code/spreadsheet-engine/formulas/ast";
 import type { EngineConfig, Cell } from "@poe-code/spreadsheet-engine";
 import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
 import { createFormattingCapability, type FormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { fixedNumber } from "@poe-code/spreadsheet-engine/formatting/number-format";
 import { xlsxDisplayText, calcTextGeneralNumber, calcDateDisplay } from "./xlsx-dates.js";
 import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
-import { createEngine, SsconvertError, type Diagnostic, type Input, type Destination, type WorkingFiles } from "@poe-code/spreadsheet-engine";
+import { createEngine, SsconvertError, resolveName, type Diagnostic, type Input, type Destination, type WorkingFiles } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { calcOdsValues } from "./ods-values.js";
 import { calcXlsFormat } from "./xls-widths.js";
@@ -69,6 +69,52 @@ function compatibleSumif(node: FormulaNode): boolean {
   return number.length > 0 && [...number].every(char => "0123456789.eE+-".includes(char)) && Number.isFinite(Number(number));
 }
 
+/** Dirty XLS reference expressions can be refreshed without admitting Calc's other function dialects. */
+function compatibleXlsExpression(node: FormulaNode, options: FormulaParseOptions, insideName: boolean): boolean {
+  if (compatibleArithmetic(node)) return true;
+  switch (node.kind) {
+    case "literal": return node.value.kind === "string" || node.value.kind === "boolean";
+    case "unary": case "parentheses": return compatibleXlsExpression(node.child, options, insideName);
+    case "binary": return ["+", "-", "*", "/", "^", "=", "&"].includes(node.op)
+      && compatibleXlsExpression(node.left, options, insideName) && compatibleXlsExpression(node.right, options, insideName);
+    case "name": {
+      // Qualify direct named ranges and OFFSET/COUNTA ranges, not nested name dialects.
+      if (insideName || node.workbook || node.sheet || node.relocation || !options.workbook) return false;
+      const name = resolveName(options.workbook, node.name, options.position.sheet);
+      if (!name) return false;
+      const namedOptions = { ...options,
+        position: name.position ?? { sheet: name.sheet ?? options.workbook.sheets[0]!.id, row: 0, column: 0 } };
+      const parsed = parseExpression(name.expression, namedOptions);
+      return parsed.ok && compatibleXlsExpression(parsed.document.root, namedOptions, true);
+    }
+    case "call": {
+      if (!node.args.every(child => compatibleXlsExpression(child, options, insideName))) return false;
+      switch (node.name) {
+        case "NOW": case "TODAY": return node.args.length === 0;
+        case "IF": return node.args.length >= 2 && node.args.length <= 3;
+        case "ROW": return node.args.length <= 1;
+        case "ISNA": return node.args.length === 1;
+        case "CONCATENATE": case "COUNTA": return node.args.length > 0;
+        case "OFFSET": return node.args.length >= 3 && node.args.length <= 5;
+        case "INDEX": return node.args.length >= 2 && node.args.length <= 4;
+        case "MATCH": return node.args.length === 3 && node.args[2]?.kind === "literal"
+          && node.args[2].value.kind === "number" && node.args[2].value.value === 0;
+        case "ADDRESS": {
+          const [, , mode, a1, sheet] = node.args;
+          return node.args.length >= 2 && node.args.length <= 5
+            && (!mode || mode.kind === "literal" && mode.value.kind === "number" && [1, 2, 3, 4].includes(mode.value.value))
+            && (!a1 || a1.kind === "literal" && (a1.value.kind === "boolean" && a1.value.value || a1.value.kind === "number" && a1.value.value === 1))
+            && (!sheet || sheet.kind === "literal" && sheet.value.kind === "string" && !sheet.value.value.includes("["));
+        }
+        // ADDRESS supplies a local A1 reference, avoiding external/dialect-specific text.
+        case "INDIRECT": return node.args.length === 1 && node.args[0]?.kind === "call" && node.args[0].name === "ADDRESS";
+        default: return false;
+      }
+    }
+    default: return false;
+  }
+}
+
 export function calcFormulas(input: Input): NonNullable<EngineConfig["formulas"]> {
   const ignoreReferenceLineBreaks = "filename" in input && [".xlsx", ".xlsm", ".xltx", ".xltm"].some(extension => input.filename?.toLowerCase().endsWith(extension));
   const xlsInput = "filename" in input && input.filename?.toLowerCase().endsWith(".xls");
@@ -80,15 +126,18 @@ export function calcFormulas(input: Input): NonNullable<EngineConfig["formulas"]
         preserved.set(sheet.id, caches);
         return { ...sheet, cells: sheet.cells.map(cell => {
           if (!cell.formula || !cell.cachedResult) return cell;
-          const parsed = parseExpression(cell.formula, { workbook: book,
+          const options = { workbook: book,
             position: { sheet: sheet.id, row: cell.row, column: cell.column }, signal: context.signal,
-            maximumDepth: context.limits.formulaDepth });
+            maximumDepth: context.limits.formulaDepth };
+          const parsed = parseExpression(cell.formula, options);
           if (parsed.ok) {
             const root = parsed.document.root;
             if (compatibleArithmetic(root) || compatibleWeeknum(root) || compatibleSumif(root)
               || xlsInput && root.kind === "call" && ["TODAY", "NOW"].includes(root.name) && root.args.length === 0
               || root.kind === "call" && root.name === "ROW" && root.args.every(compatibleRowArgument))
               return { ...cell, formulaDirty: true };
+            // Keep compatible clean formulas in the dependency graph as well.
+            if (xlsInput && compatibleXlsExpression(root, options, false)) return cell;
           }
           // Keep dialect-sensitive caches as values during calculation so dirty
           // arithmetic cannot enqueue their functions through dependency edges.

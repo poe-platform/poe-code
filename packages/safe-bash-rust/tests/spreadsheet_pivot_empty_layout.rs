@@ -109,3 +109,64 @@ fn recordless_parents_are_leaves_across_layout_subtotals_spacing_and_collapse() 
         }
     }
 }
+
+#[test]
+fn recordless_column_categories_do_not_gain_subtotals() {
+    let mut book = Spreadsheet::import_xlsx(
+        include_bytes!("fixtures/formulon-pivot-calculated/op_emptyrow_show_all.xlsx"),
+        LIMIT,
+    )
+    .unwrap();
+    let (id, mut pivot) = book
+        .options
+        .pivots
+        .iter()
+        .next()
+        .map(|(id, p)| (id.clone(), p.clone()))
+        .unwrap();
+    pivot.rows.clear();
+    pivot.columns = vec![0, 1];
+    pivot.values.truncate(1);
+    pivot.data_axis = None;
+    pivot.captions = Default::default();
+    pivot.subtotals = vec![PivotSubtotal {
+        field: 0,
+        aggregates: vec!["sum".into(), "count".into()],
+        at_top: false,
+    }];
+    book.set_pivot(&id, Some(pivot.clone()), LIMIT).unwrap();
+    for book in [
+        &book,
+        &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+    ] {
+        let grid: Vec<_> = (0..5)
+            .map(|r| {
+                (0..12)
+                    .map(|c| {
+                        book.display(pivot.sheet, pivot.row + r, pivot.column + c, LIMIT)
+                            .unwrap()
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert_eq!(
+            &grid[1][..9],
+            [
+                "",
+                "East",
+                "North",
+                "North Sum",
+                "North Count",
+                "South",
+                "South Sum",
+                "South Count",
+                "Grand Total"
+            ]
+        );
+        assert_eq!(
+            &grid[3][..9],
+            ["", "", "90", "90", "1", "50", "50", "1", "140"]
+        );
+    }
+}

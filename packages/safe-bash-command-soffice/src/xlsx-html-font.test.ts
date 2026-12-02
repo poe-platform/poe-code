@@ -30,7 +30,7 @@ for (const route of ["command", "async", "sync"]) it(`preserves XLSX HTML font c
       assert.ok(!html.includes("font-weight:bold"));
       assert.ok(!html.includes("#FF0000"));
     }
-    assert.ok(html.includes("<td style=\"font-size:11pt;font-family:&quot;Calibri&quot;\">1</td>"));
+    assert.ok(html.includes("<td style=\"color:#000000;font-size:11pt;font-family:&quot;Calibri&quot;\">1</td>"));
     for (const n of [1, 2, 3]) assert.ok(html.includes(`href="#sheet-${n}"`));
     assert.deepEqual(files.get("/input.xlsx"), source);
   }

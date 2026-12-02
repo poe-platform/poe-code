@@ -1,6 +1,6 @@
 import { xlsxHtmlColumns, xlsxHtmlDigitWidth } from "./xlsx-html-columns.js";
 import { xlsxHtmlMerge, xlsxHtmlMergeRows } from "./xlsx-html-merges.js";
-import { xlsxHtmlFont, xlsxHtmlCell, xlsxHtmlFill, xlsxHtmlAlignment, xlsxHtmlBorder } from "./xlsx-html-font.js";
+import { xlsxHtmlFont, xlsxHtmlFontColor, xlsxHtmlCell, xlsxHtmlFill, xlsxHtmlAlignment, xlsxHtmlBorder } from "./xlsx-html-font.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { escapeHtmlText } from "./html.js";
@@ -44,15 +44,19 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(attr => attr.localName === name)?.value;
   const styles = entries.get("xl/styles.xml");
   const root = styles ? parseXml(decoder.decode(styles)) : undefined;
+  const palette = root?.children.find(node => node.localName === "colors")?.children.find(node => node.localName === "indexedColors")
+    ?.children.filter(node => node.localName === "rgbColor").slice(0, 64).map(node => attribute(node, "rgb")) ?? [];
+  const theme = entries.get("xl/theme/theme1.xml");
+  const colors = themeColors(theme ? parseXml(decoder.decode(theme)) : undefined);
   const fonts = root?.children.find(node => node.localName === "fonts")?.children.map(font => {
     const property = (name: string) => {
       const node = font.children.find(child => child.localName === name);
       return node ? attribute(node, "val") ?? (name === "u" ? "single" : "1") : undefined;
     };
-    return xlsxHtmlFont(property("b"), attribute(font.children.find(node => node.localName === "color"), "rgb"), property("i"), property("u"), property("strike"), attribute(font.children.find(node => node.localName === "sz"), "val"));
+    const color = font.children.find(node => node.localName === "color");
+    const rgb = xlsxHtmlFontColor(attribute(color, "rgb"), attribute(color, "indexed"), attribute(color, "theme"), attribute(color, "tint"), colors, palette);
+    return xlsxHtmlFont(property("b"), rgb, property("i"), property("u"), property("strike"), attribute(font.children.find(node => node.localName === "sz"), "val"));
   }) ?? [];
-  const palette = root?.children.find(node => node.localName === "colors")?.children.find(node => node.localName === "indexedColors")
-    ?.children.filter(node => node.localName === "rgbColor").slice(0, 64).map(node => attribute(node, "rgb")) ?? [];
   const fills = root?.children.find(node => node.localName === "fills")?.children.map(fill => {
     const pattern = fill.children.find(node => node.localName === "patternFill");
     const color = pattern?.children.find(node => node.localName === "fgColor");
@@ -77,8 +81,6 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
     return visibleFills[Number(attribute(xf, "fillId") ?? attribute(parent, "fillId") ?? 0)] ||
       visibleBorders[Number(attribute(xf, "borderId") ?? attribute(parent, "borderId") ?? 0)];
   }) ?? [];
-  const theme = entries.get("xl/theme/theme1.xml");
-  const colors = themeColors(theme ? parseXml(decoder.decode(theme)) : undefined);
   const borders = root?.children.find(node => node.localName === "borders")?.children ?? [];
   const cellBorders: string[] = [];
   const cellFamilies: (string | undefined)[] = [];

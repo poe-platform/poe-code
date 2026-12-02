@@ -1,6 +1,18 @@
 import { escapeHtmlText } from "./html.js";
 import { readXlsxIndexedColor, tint } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
 
+export function xlsxHtmlFontColor(rgb: string | undefined, indexed: string | undefined, theme: string | undefined, amount: string | undefined, colors: readonly string[], palette: readonly (string | undefined)[]): string | undefined {
+  if (rgb === undefined) {
+    const color = indexed !== undefined ? palette[Number(indexed)] ?? readXlsxIndexedColor(Number(indexed))
+      : theme !== undefined ? colors[Number(theme)] : undefined;
+    if (color !== undefined) rgb = color.length === 6 ? "FF" + color : color;
+  }
+  if (rgb === undefined) return undefined;
+  if (rgb.length !== 8 || [...rgb].some(c => !"0123456789abcdefABCDEF".includes(c)))
+    throw new Error("Invalid XLSX font color");
+  return amount === undefined ? rgb : "FF" + tint(rgb.slice(2).toUpperCase(), Number(amount));
+}
+
 /** Emphasis/color use bits 0–28; size keeps its float64 representation above bit 63. */
 export function xlsxHtmlFont(bold: string | undefined, rgb: string | undefined, italic: string | undefined, underline: string | undefined, strike: string | undefined, size?: string): bigint {
   let value = bold !== undefined && !["0", "false", "off"].includes(bold) ? 1n : 0n;

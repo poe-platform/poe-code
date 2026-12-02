@@ -1,7 +1,7 @@
 import type { XlsxHtmlColumns } from "./xlsx-html-columns.js";
 import { xlsxHtmlDigitWidth } from "./xlsx-html-columns.js";
 import { xlsxHtmlMerge } from "./xlsx-html-merges.js";
-import { xlsxHtmlFont, xlsxHtmlFill, xlsxHtmlAlignment, xlsxHtmlBorder } from "./xlsx-html-font.js";
+import { xlsxHtmlFont, xlsxHtmlFontColor, xlsxHtmlFill, xlsxHtmlAlignment, xlsxHtmlBorder } from "./xlsx-html-font.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
 import type { CellValue, Range } from "@poe-code/spreadsheet-engine";
@@ -161,7 +161,8 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
                 await fontNames.set(index * 2n, BigInt(value.position));
                 await fontNames.set(index * 2n + 1n, BigInt(value.size));
               }
-              if (name === "color") rgb = await attr(property, "rgb");
+              if (name === "color") rgb = xlsxHtmlFontColor(await attr(property, "rgb"), await attr(property, "indexed"),
+                await attr(property, "theme"), await attr(property, "tint"), colors, palette);
             }
             const font = xlsxHtmlFont(bold, rgb, italic, underline, strike, size);
             if (Number(index) === normalFont) digitWidth = xlsxHtmlDigitWidth(family, size, bold, italic);

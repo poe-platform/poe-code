@@ -44,7 +44,7 @@ for (const route of ["command", "async", "sync"]) for (const control of ["origin
         assert.ok(html.includes(`id="sheet-${number}"`));
       }
       for (const row of [["col1", "col2", "col3"], ["1", changed ? "29" : "2", "2"], ["2", "3", "3"], ["3", "4", "4"], ["4", "5", "5"]])
-        assert.ok(html.includes(row.map(value => `<td style="font-size:11pt;font-family:&quot;Calibri&quot;">${value}</td>`).join("")), html);
+        assert.ok(html.includes(row.map(value => `<td style="color:#000000;font-size:11pt;font-family:&quot;Calibri&quot;">${value}</td>`).join("")), html);
       assert.ok(!html.includes("<img") && !html.includes("<svg"));
     } else {
       assert.ok(error.includes("Unsupported worksheet drawing") && error.includes("HTML"), error);

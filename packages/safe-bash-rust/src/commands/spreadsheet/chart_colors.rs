@@ -16,6 +16,60 @@ fn fill(e: &Element) -> bool {
             "noFill" | "solidFill" | "gradFill" | "blipFill" | "pattFill" | "grpFill"
         )
 }
+// A filled series uses spPr paint; lines/scatter use spPr/ln. Move the
+// authored primary paint when that meaning changes, retaining line details.
+pub(super) fn convert_paint(series: &mut Element, to_line: bool) -> Result<(), String> {
+    let Some(shape) = super::types::child_mut(series, "spPr") else {
+        return Ok(());
+    };
+    let source = if to_line {
+        Some(&*shape)
+    } else {
+        main_child(shape, "ln")
+    };
+    let Some(source) = source else { return Ok(()) };
+    let paints: Vec<_> = source
+        .children
+        .iter()
+        .filter(|n| matches!(n, Node::Element(e) if fill(e)))
+        .cloned()
+        .collect();
+    if paints.is_empty() {
+        return Ok(());
+    }
+    if to_line
+        && paints
+            .iter()
+            .any(|n| matches!(n, Node::Element(e) if matches!(local(e), "blipFill" | "grpFill")))
+    {
+        return Err("This series fill cannot be converted to a line paint".into());
+    }
+    shape
+        .children
+        .retain(|n| !matches!(n, Node::Element(e) if fill(e)));
+    let target = if to_line {
+        let line = ensure_child(
+            shape,
+            MAIN,
+            "ln",
+            &["effectLst", "effectDag", "scene3d", "sp3d", "extLst"],
+        );
+        line.children
+            .retain(|n| !matches!(n, Node::Element(e) if fill(e)));
+        line
+    } else {
+        // The old stroke remains a valid outline on a filled series.
+        shape
+    };
+    let index = if to_line {
+        0
+    } else {
+        target.children.iter().position(|n| matches!(n, Node::Element(e) if e.namespace == MAIN && matches!(local(e), "ln" | "effectLst" | "effectDag" | "scene3d" | "sp3d" | "extLst"))).unwrap_or(target.children.len())
+    };
+    target.children.splice(index..index, paints);
+    target.self_closing = false;
+    Ok(())
+}
 fn rgb(s: &str) -> bool {
     s.len() == 6 && s.bytes().all(|c| c.is_ascii_hexdigit())
 }

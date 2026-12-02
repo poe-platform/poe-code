@@ -178,6 +178,10 @@ fn series(
     kind: ChartKind,
     work: &mut usize,
 ) -> Result<(), String> {
+    let to_line = matches!(kind, ChartKind::Line | ChartKind::Scatter);
+    if matches!(old, ChartKind::Line | ChartKind::Scatter) != to_line {
+        super::colors::convert_paint(e, to_line)?;
+    }
     if (old == ChartKind::Scatter) != (kind == ChartKind::Scatter) {
         let fields = if kind == ChartKind::Scatter {
             [("cat", "xVal"), ("val", "yVal")]

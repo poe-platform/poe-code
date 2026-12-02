@@ -575,7 +575,7 @@ export async function runQpdfCli(
       await yieldTurn(signal);
       signal?.throwIfAborted();
       if (step.value) {
-        const { cos, stream } = step.value;
+        const { cos, stream, rejectInvalidDistances } = step.value;
         try {
           const resolveParameter = (node: PdfCosNode): PdfCosNode => {
             const resolved = cos.resolve(node) ?? cosNull();
@@ -586,7 +586,7 @@ export async function runQpdfCli(
             const value = cos.resolve(dictGet(stream.dict, key));
             if (value) entries.push({ key: cosName(key), value: value.kind === "array" ? cosArray(value.items.map(resolveParameter)) : resolveParameter(value) });
           }
-          for await (const chunk of decodePdfStreamChunks({ kind: "dict", entries }, async function* () { yield stream.rawBytes; }, { ...(signal ? { signal } : {}), maxDecodedBytes: cos.maxDecompressedBytes, stopBeforeImageCodec: true, rejectInvalidDistances: parsed.options.check || parsed.options.streamDataMode === "uncompress" || parsed.options.qdf || parsed.options.normalizeContentFlag === true })) void chunk;
+          for await (const chunk of decodePdfStreamChunks({ kind: "dict", entries }, async function* () { yield stream.rawBytes; }, { ...(signal ? { signal } : {}), maxDecodedBytes: cos.maxDecompressedBytes, stopBeforeImageCodec: true, rejectInvalidDistances })) void chunk;
         } catch (error) { step = steps.throw(error); continue; }
       }
       step = steps.next();
@@ -1149,8 +1149,8 @@ export function runQpdfCliSync(
     let step = steps.next();
     while (!step.done) {
       if (step.value) {
-        const { cos, stream } = step.value;
-        try { decodeStreamObject(stream, cos.maxDecompressedBytes, node => cos.resolve(node), parsed.options.check || parsed.options.streamDataMode === "uncompress" || parsed.options.qdf || parsed.options.normalizeContentFlag === true); }
+        const { cos, stream, rejectInvalidDistances } = step.value;
+        try { decodeStreamObject(stream, cos.maxDecompressedBytes, node => cos.resolve(node), rejectInvalidDistances); }
         catch (error) { step = steps.throw(error); continue; }
       }
       step = steps.next();
@@ -1174,7 +1174,7 @@ function* executeQpdfCli(
   options: NonNullable<ReturnType<typeof parseQpdfArguments>["options"]>,
   files: Map<string, Uint8Array>,
   warnings: Set<string>
-): Generator<void | { cos: ParsedCosDocument; stream: PdfCosStream }, QpdfCliResult> {
+): Generator<void | { cos: ParsedCosDocument; stream: PdfCosStream; rejectInvalidDistances: boolean }, QpdfCliResult> {
   const {
     check,
     showNpages,
@@ -1495,7 +1495,7 @@ function* executeQpdfCli(
     for (const object of baseDoc.cos.objects.values()) {
       yield;
       if (object.value.kind !== "stream") continue;
-      try { yield { cos: baseDoc.cos, stream: object.value }; }
+      try { yield { cos: baseDoc.cos, stream: object.value, rejectInvalidDistances: true }; }
       catch (error) {
         if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
         return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: object ${object.objectNumber}: ${error.message}\n` };
@@ -2776,21 +2776,22 @@ function* executeQpdfCli(
     };
   }
 
-  for (const object of workingDoc.cos.objects.values()) {
-    yield;
-    if (object.value.kind !== "stream") continue;
-    try { yield { cos: workingDoc.cos, stream: object.value }; }
-    catch (error) {
-      if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
-      if (streamDataMode === "uncompress" || qdf || normalizeContentFlag) return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: object ${object.objectNumber}: ${error.message}\n` };
-      onWarning(`object ${object.objectNumber}: ${error.message}; preserving encoded stream; resulting file may have problems`);
-    }
-  }
-
   const shouldNormalizeContent =
     normalizeContentFlag !== undefined
       ? normalizeContentFlag
       : qdf || streamDataMode === "uncompress";
+  const requiresDecodedStreams = streamDataMode === "uncompress" || shouldNormalizeContent;
+
+  for (const object of workingDoc.cos.objects.values()) {
+    yield;
+    if (object.value.kind !== "stream") continue;
+    try { yield { cos: workingDoc.cos, stream: object.value, rejectInvalidDistances: requiresDecodedStreams }; }
+    catch (error) {
+      if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+      if (requiresDecodedStreams) return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: object ${object.objectNumber}: ${error.message}\n` };
+      onWarning(`object ${object.objectNumber}: ${error.message}; preserving encoded stream; resulting file may have problems`);
+    }
+  }
 
   function* compressStreams(document: PdfDocument): Generator<void, void, void> {
     if (streamDataMode !== "compress" || shouldNormalizeContent) return;

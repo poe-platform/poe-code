@@ -77,7 +77,7 @@ for (const api of ["command", "async", "sync"] as const) for (const check of [fa
   });
 }
 
-for (const api of ["command", "async", "sync"] as const) for (const valid of [false, true]) for (const operation of ["check", "uncompress", "split", "preserve"] as const) for (const warningExit0 of [false, true]) {
+for (const api of ["command", "async", "sync"] as const) for (const valid of [false, true]) for (const operation of ["check", "uncompress", "split", "preserve", "qdf", "normalize", "qdf-preserve", "qdf-compress"] as const) for (const warningExit0 of [false, true]) {
   it(`${api} rejects invalid Flate distances without overwriting output: valid=${valid} operation=${operation} warningExit0=${warningExit0}`, async () => {
     const compressed = valid ? deflateSync(Buffer.from("q\nQ\n")) : Buffer.from(corruptFlate.payload, "base64");
     if (!valid) assert.throws(() => inflateSync(compressed), /invalid distance too far back/);
@@ -86,8 +86,15 @@ for (const api of ["command", "async", "sync"] as const) for (const valid of [fa
     dictSet(doc.getPages()[0]!.pageDict, "Contents", content);
     const input = doc.save(), original = input.slice(), existing = new TextEncoder().encode("existing output");
     const files = new Map([["in.pdf", input], ["out.pdf", existing]]);
-    const check = operation === "check", reject = !valid && operation !== "preserve";
-    const args = [...(warningExit0 ? ["--warning-exit-0"] : []), ...(check ? ["--check", "in.pdf"] : [...(operation === "preserve" ? [] : ["--stream-data=uncompress"]), ...(operation === "split" ? ["--split-pages"] : []), "in.pdf", "out.pdf"])];
+    const preserves = operation === "preserve" || operation === "qdf-preserve" || operation === "qdf-compress";
+    const check = operation === "check", reject = !valid && !preserves;
+    const flags = {
+      check: ["--check"], uncompress: ["--stream-data=uncompress"], split: ["--stream-data=uncompress", "--split-pages"], preserve: [],
+      qdf: ["--qdf"], normalize: ["--normalize-content=y"],
+      "qdf-preserve": ["--qdf", "--stream-data=preserve", "--normalize-content=n"],
+      "qdf-compress": ["--qdf", "--compress-streams=y", "--normalize-content=n"]
+    }[operation];
+    const args = [...(warningExit0 ? ["--warning-exit-0"] : []), ...flags, "in.pdf", ...(check ? [] : ["out.pdf"])];
     let result;
     if (api === "command") {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
@@ -109,7 +116,7 @@ for (const api of ["command", "async", "sync"] as const) for (const valid of [fa
       assert.deepEqual(files.get("out.pdf"), existing);
       assert.deepEqual([...files.keys()], ["in.pdf", "out.pdf"]);
     } else assert.equal(result.stderr, "");
-    if (operation === "preserve") {
+    if (preserves) {
       const saved = PdfDocument.load(files.get("out.pdf")!);
       const stream = saved.cos.resolve(dictGet(saved.getPages()[0]!.pageDict, "Contents"));
       assert.equal(stream?.kind, "stream");

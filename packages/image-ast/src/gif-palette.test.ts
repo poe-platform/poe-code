@@ -1,6 +1,37 @@
 import { expect, it } from "vitest";
 import { GifPalette } from "./codecs/gif-output-parts.js";
 
+it.each([false, true])("uses every opaque PNG palette entry, white=%s", white => {
+  const palette = new GifPalette();
+  const colors = Array.from({ length: 256 }, (_, i) => [128, 128, i]);
+  if (white) colors[0] = [255, 255, 255];
+  for (const [r, g, b] of colors) palette.add(r!, g!, b!, 255);
+  const png = palette.finishPng({ r: 12, g: 34, b: 56, a: 255 });
+  expect(png.bytes.length).toBe(768);
+  expect(png.transparency).toBeUndefined();
+  for (const [r, g, b] of colors) {
+    const index = png.indices[palette.index(r!, g!, b!, 255)]!;
+    expect([...png.bytes.subarray(index * 3, index * 3 + 3)]).toEqual([r, g, b]);
+  }
+});
+
+it("still quantizes PNG palettes with more than 256 opaque colors", () => {
+  const pngPalette = new GifPalette(), gifPalette = new GifPalette();
+  const colors = Array.from({ length: 257 }, (_, i) => [128, 128 + (i >>> 8), i & 255]);
+  for (const [r, g, b] of colors) {
+    pngPalette.add(r!, g!, b!, 255);
+    gifPalette.add(r!, g!, b!, 255);
+  }
+  const png = pngPalette.finishPng();
+  gifPalette.finish();
+  expect(png.bytes.length).toBeLessThanOrEqual(768);
+  for (const [r, g, b] of colors) {
+    const index = png.indices[pngPalette.index(r!, g!, b!, 255)]!;
+    const gifIndex = gifPalette.index(r!, g!, b!, 255);
+    expect(png.bytes.subarray(index * 3, index * 3 + 3)).toEqual(gifPalette.bytes.subarray(gifIndex * 3, gifIndex * 3 + 3));
+  }
+});
+
 it("retains dominant source colors after exceeding the exact palette capacity", () => {
   const palette = new GifPalette();
   const colors = [

@@ -281,7 +281,7 @@ export function encodePngImage(
   const bitDepth = requestedColor === 3 ? 8 : coder === "png48" || coder === "png64" ? 16 : coder ? 8 : options?.pngBitDepth;
   // Working precision must not promote a source with an eight-bit sample depth.
   let data16 = bitDepth === 16 ? img.data16 ?? Uint16Array.from(data, value => value * 257) : bitDepth === 8 || bitDepth === 1 || (img.bitsPerSample ?? 16) <= 8 ? undefined : img.data16;
-  const palette = (coder === "png8" || requestedColor === 3) ? new GifPalette() : undefined;
+  const palette = (coder === "png8" || requestedColor === 3) ? new GifPalette(undefined, requestedColor === 3) : undefined;
   if (palette) {
     for (let i = 0; i < data.length; i += 4) palette.add(data[i]!, data[i + 1]!, data[i + 2]!, data[i + 3]!);
   }

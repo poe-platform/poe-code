@@ -21,7 +21,7 @@ export class GifPalette {
   private readonly histogram = new Float64Array(32768 * 4);
   private quantized?: Uint8Array;
   private hasTransparentColor = false;
-  constructor(transparentColor?: GifOptions["transparentColor"]) {
+  constructor(transparentColor?: GifOptions["transparentColor"], private readonly forceOpaque = false) {
     if (transparentColor) {
       this.bytes.set([transparentColor.r, transparentColor.g, transparentColor.b], 255 * 3);
       this.hasTransparentColor = true;
@@ -37,7 +37,7 @@ export class GifPalette {
     this.colors.set(0xffffff, 254);
   }
   add(r: number, g: number, b: number, a: number) {
-    if (a < 128) {
+    if (!this.forceOpaque && a < 128) {
       if (!this.hasTransparentColor) {
         this.bytes.set([r, g, b], 255 * 3);
         this.hasTransparentColor = true;
@@ -54,7 +54,8 @@ export class GifPalette {
     const key = (r << 16) | (g << 8) | b,
       existing = this.colors.get(key);
     if (existing !== undefined) this.used.add(existing);
-    else if (this.missing.size < 255) this.missing.add(key);
+    // Keep one overflow color so PNG can distinguish 256 exact colors from more.
+    else if (this.missing.size < 257) this.missing.add(key);
   }
   finish() {
     if (this.used.size + this.missing.size <= 254) {
@@ -76,7 +77,19 @@ export class GifPalette {
   }
   /** PNG has no fixed table size: omit unused entries and remap raster indices. */
   finishPng(backgroundColor?: RgbaImage["backgroundColor"]) {
-    this.finish();
+    const count = this.used.size + this.missing.size;
+    if (!this.hasTransparentColor && count > 254 && count <= 256) {
+      // Opaque PNG can use all 256 entries; GIF reserves white and transparency.
+      const colors = [...this.colors.keys()].filter(key => this.used.has(this.colors.get(key)!));
+      colors.push(...this.missing);
+      this.colors.clear();
+      this.used.clear();
+      colors.forEach((key, index) => {
+        this.colors.set(key, index);
+        this.used.add(index);
+        this.bytes.set([key >>> 16, (key >>> 8) & 255, key & 255], index * 3);
+      });
+    } else this.finish();
     const used = this.quantized ? new Set<number>() : this.used;
     if (this.quantized) {
       for (let i = 0; i < this.quantized.length; i++) {
@@ -90,14 +103,14 @@ export class GifPalette {
     const bytes = new Uint8Array(entries.length * 3);
     entries.forEach((entry, index) => {
       indices[entry] = index;
-      bytes.set(entry === 255 ? [backgroundColor?.r ?? 255, backgroundColor?.g ?? 255, backgroundColor?.b ?? 255] : this.bytes.subarray(entry * 3, entry * 3 + 3), index * 3);
+      bytes.set(entry === 255 && this.hasTransparentColor ? [backgroundColor?.r ?? 255, backgroundColor?.g ?? 255, backgroundColor?.b ?? 255] : this.bytes.subarray(entry * 3, entry * 3 + 3), index * 3);
     });
     const transparency = this.hasTransparentColor ? new Uint8Array(entries.length).fill(255) : undefined;
     if (transparency) transparency[indices[255]!] = 0;
     return { bytes, indices, transparency };
   }
   index(r: number, g: number, b: number, a: number) {
-    if (a < 128) return 255;
+    if (!this.forceOpaque && a < 128) return 255;
     if (this.quantized) {
       if (r === 255 && g === 255 && b === 255) return 254;
       return this.quantized[((r >>> 3) << 10) | ((g >>> 3) << 5) | (b >>> 3)]!;

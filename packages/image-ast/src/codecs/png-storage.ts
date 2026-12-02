@@ -238,7 +238,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   };
   const coder = options.pngCoder === "png00" ? undefined : options.pngCoder;
   const requestedColor = coder ? undefined : options.pngColorType;
-  const palette = (coder === "png8" || requestedColor === 3) ? new GifPalette() : undefined;
+  const palette = (coder === "png8" || requestedColor === 3) ? new GifPalette(undefined, requestedColor === 3) : undefined;
   if (palette) {
     for (let offset = 0; offset < width * height * 4; offset += 4096) {
       const bytes = await read(position + offset, Math.min(4096, width * height * 4 - offset));

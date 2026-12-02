@@ -122,8 +122,8 @@ impl Spreadsheet {
                 right.ok_or("Invalid print range width")?,
             ])
         };
-        for &[row, column, rows, columns] in source.merges.iter() {
-            include(extent([row, column, columns, rows])?, &mut work)?;
+        for &range in source.merges.iter() {
+            include(extent(range)?, &mut work)?;
         }
         for array in &source.arrays {
             include(extent(array.range)?, &mut work)?;

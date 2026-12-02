@@ -56,7 +56,7 @@ fn print_range_combines_spills_values_zero_and_false() {
 #[test]
 fn blank_merged_template_and_cell_fills_are_printable() {
     let mut book = Spreadsheet::new();
-    book.sheets[0].merges.push([4, 3, 2, 3]);
+    book.merge_cells(0, &[[4, 3, 3, 2]], false, LIMIT).unwrap();
     assert_eq!(range(&book), Some([4, 3, 5, 5]));
     book.edit(&[(0, 1, 7, "'")], LIMIT).unwrap();
     book.sheets[0].cells.get_mut(&(1, 7)).unwrap().style = Some(Arc::new(Style {

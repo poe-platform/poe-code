@@ -5,6 +5,14 @@ import { streamRawTextChunks } from "./raw-text-stream.js";
 import { PdfRawTextIndex } from "./raw-text-index.js";
 import { extractPageFromDisplayList, formatExtractedPageText } from "./text.js";
 
+it("keeps a leading source space with its new line instead of the preceding baseline", () => {
+  const document = PdfDocument.create(), page = document.addPage();
+  page.drawText("Before", { x: 20, y: 60, size: 12 });
+  page.drawText(" Name", { x: 20, y: 40, size: 12 });
+  const extracted = extractPageFromDisplayList(page.getDisplayList(), { preserveSpaces: true });
+  expect(extracted.blocks.flatMap(block => block.lines.map(line => line.text.trim()))).toEqual(["Before", "Name"]);
+});
+
 for (const size of [99.08, 9.908]) for (const mode of ["logical", "layout", "bbox"] as const) {
   it(`keeps reference lines beside a ${size}pt figure in buffered and retained ${mode}`, async () => {
     const document = PdfDocument.create(), page = document.addPage([612, 792]);

@@ -105,6 +105,7 @@ export function extractPageFromDisplayList(
       lastGroup.push(g);
     } else {
       lineGlyphGroups.push([g]);
+      if (g.unicode === " " || g.unicode === "\t") previousNonSpace = undefined;
     }
   }
 

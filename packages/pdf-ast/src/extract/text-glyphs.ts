@@ -266,7 +266,7 @@ export function htmlTextBBox(glyph: PdfTextGeometry): [number, number, number, n
   if (glyph.vertical) return box;
   const { ux, uy } = glyphDirection(glyph);
   if (Math.abs(ux) > 1e-6 && Math.abs(uy) > 1e-6) return box;
-  const size = glyph.fontSize * Math.hypot(glyph.matrix[2], glyph.matrix[3]) / (Math.hypot(glyph.matrix[0], glyph.matrix[1]) || 1);
+  const size = Math.abs(glyph.fontSize) * Math.hypot(glyph.matrix[2], glyph.matrix[3]) / (Math.hypot(glyph.matrix[0], glyph.matrix[1]) || 1);
   const axis = Math.abs(ux) < 1e-6 ? 0 : 1, origin = glyph.matrix[axis + 4]!;
   const positive = axis === 0 ? uy < 0 : ux > 0;
   box[axis] = Math.max(box[axis]!, origin - size * (positive ? 0.4 : 1.05));

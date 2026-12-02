@@ -197,7 +197,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
     }
     try {
       for await (const fragment of fragments(line)) {
-        const { word } = fragment, size = Math.max(1, Math.round(word.fontSize * zoom));
+        const { word } = fragment, size = Math.max(1, Math.round(Math.abs(word.fontSize) * zoom));
         const identity = (await names.intern(fontKey(word, size))).index;
         const uri = await link(word);
         // HTML extraction retains source spaces. A word boundary without one
@@ -220,7 +220,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
       if (!xml) yield '<style type="text/css">\np {margin: 0; padding: 0;}\n';
       for await (const block of index.blocks()) for await (const line of block.lines()) for await (const { word } of fragments(line)) {
         signal?.throwIfAborted();
-        const size = Math.max(1, Math.round((word?.fontSize ?? 12) * zoom));
+        const size = Math.max(1, Math.round(Math.abs(word?.fontSize ?? 12) * zoom));
         const identity = await names.intern(fontKey(word, size));
         if (!identity.added) continue;
         if (xml) {

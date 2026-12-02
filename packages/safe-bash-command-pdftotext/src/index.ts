@@ -1034,7 +1034,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                         }
                     }
                     const rawFontSize = run.fontSize;
-                    const scaledSize = Math.max(1, Math.round(rawFontSize * zoom));
+                    const scaledSize = Math.max(1, Math.round(Math.abs(rawFontSize) * zoom));
                     const color = "#" + [run.color.r, run.color.g, run.color.b].map(value => Math.max(0, Math.min(255, Math.round(value * 255))).toString(16).padStart(2, "0")).join("");
                     const specKey = `${fullFamily}:${scaledSize}${color}`;
                     let specId = fontSpecIdByKey.get(specKey);
@@ -1171,7 +1171,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                             : styledHtmlText;
                         if (!parsed.singleDocument) flowingText += separator + innerText;
                         else {
-                            const size = Math.max(1, Math.round(run.fontSize * zoom));
+                            const size = Math.max(1, Math.round(Math.abs(run.fontSize) * zoom));
                             const rgb = run.color;
                             const color = "#" + [rgb?.r ?? 0, rgb?.g ?? 0, rgb?.b ?? 0].map(value => Math.max(0, Math.min(255, Math.round(value * 255))).toString(16).padStart(2, "0")).join("");
                             const key = `${family}:${size}${color}`;

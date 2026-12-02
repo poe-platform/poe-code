@@ -17,9 +17,10 @@ const modes = [
   { command: 'pdftohtml', flags: ['-noframes', '-i'], output: '/result.html' },
 ];
 
-for (const { command, flags, output } of modes) for (const control of ['negative', 'positive', 'first-six']) {
-  test(`${command} ${flags} completes for ${control} Type3 sizes`, async () => {
-    const input = control === 'positive' ? positive : original;
+for (const font of ['Type3', 'Helvetica']) for (const { command, flags, output } of modes) for (const control of ['negative', 'positive', 'first-six']) {
+  test(`${command} ${flags} completes for ${control} ${font} sizes`, async () => {
+    const input = (control === 'positive' ? positive : original).slice();
+    if (font === 'Helvetica') input[sizeOffset + 1] = 'H'.charCodeAt(0);
     const args = [...flags, '-f', control === 'first-six' ? '1' : '7', '-l', control === 'first-six' ? '6' : '7', '/input.pdf', output];
     const fs = createMemoryFileSystem(); await fs.writeFile('/input.pdf', input);
     const carrier = createCommandArguments(args);
@@ -33,11 +34,20 @@ for (const { command, flags, output } of modes) for (const control of ['negative
     assert.deepEqual(await fs.readdir('/scratch'), []);
     const retained = new TextDecoder().decode(await fs.readFile(output));
     assert.ok(retained.length > 0);
+    if (command === 'pdftohtml' && (flags.includes('-xml') || flags.includes('-c'))) {
+      assert.ok(retained.includes(flags.includes('-xml') ? 'size="15"' : 'font-size:15px'), retained);
+      assert.ok(!retained.includes(flags.includes('-xml') ? 'size="1"' : 'font-size:1px'), retained);
+      for (const letter of ['A', 'B', 'C']) assert.ok(retained.includes(letter), retained);
+      if (flags.includes('-xml')) for (const text of retained.split('<text ').slice(1)) {
+        const height = Number(text.split('height="')[1]!.split('"')[0]);
+        assert.ok(height > 1, text);
+      }
+    }
     if (command === 'pdftotext') {
       const sdk = extractPdfToTextBytes(input, args.slice(0, -2));
       assert.equal(sdk.exitCode, 0);
       assert.equal(sdk.output, retained);
-      if (control !== 'first-six') assert.equal(retained, control === 'negative' ? 'C B A\n\f' : 'ABC\n\f');
+      if (font === 'Type3' && control !== 'first-six') assert.equal(retained, control === 'negative' ? 'C B A\n\f' : 'ABC\n\f');
     }
     for (const run of command === 'pdftotext' ? [runPdftotextCli] : [runPdftohtmlCli, runPdftohtmlCliSync]) {
       const files = new Map([['/input.pdf', input]]);

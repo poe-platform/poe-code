@@ -1,6 +1,7 @@
 import fontkit, { type Font } from "@pdf-lib/fontkit";
 import type { CapabilityContext, Sheet } from "@poe-code/spreadsheet-engine";
 import { odfAttributes, odfChildren, odfNamespaces, odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
+import { createFormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { cellPrintStyle } from "@poe-code/spreadsheet-engine/rendering/print/cell-style";
 import { createFontShaper } from "@poe-code/spreadsheet-engine/rendering/print/font-shaping";
 import { normalizeFontText } from "@poe-code/spreadsheet-engine/rendering/print/font-normalization";
@@ -15,6 +16,7 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
   const xlsx = sheet.view?.xlsx || sheet.view?.xlsxDefaultStyle || sheet.view?.xlsxFormat;
   const displayScale = sheet.view?.odf || sheet.view?.xlsx || sheet.view?.biff ? 1 : 72 / 96;
   const tick = printWork(context), shaper = createFontShaper(context, tick);
+  const formatting = context.formatting ?? createFormattingCapability();
   const fonts = new Map<string, { metrics: Font; supported: ReadonlySet<number> }>();
   let fontBytes = 0;
   const rows = new Map((sheet.rows ?? []).map(row => { tick(); return [row.index, row] as const; }));
@@ -28,7 +30,7 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
     for (const cell of sheet.cells) {
       tick();
       const row = rows.get(cell.row);
-      if (row?.hidden || odfAttributes(row?.style?.gnumeric).HardSize === "1" || (cell.value.kind !== "string" && cell.value.kind !== "number")) continue;
+      if (row?.hidden || odfAttributes(row?.style?.gnumeric).HardSize === "1" || cell.value.kind === "blank") continue;
       const optimal = odfChildren(row?.style?.odf).some(property => {
         tick();
         return odfObject(property)?.name === "table-row-properties" &&
@@ -41,9 +43,9 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
       const style = cellPrintStyle(canonical ? { gnumeric: { ...canonical,
         attributes: (Array.isArray(canonical.attributes) ? canonical.attributes : []).filter(attribute => odfObject(attribute)?.name !== "Format") } } : undefined, tick);
       if (style.alignment === "fill") continue;
-      const wrap = style.wrap || style.alignment === "justify" ||
-        style.verticalAlignment === "justify" || style.verticalAlignment === "distributed";
-      const value = context.formatting ? await context.formatting.format(cell.value, cell.format ?? "General", context) : String(cell.value.value);
+      const wrap = cell.value.kind === "string" && (style.wrap || style.alignment === "justify" ||
+        style.verticalAlignment === "justify" || style.verticalAlignment === "distributed");
+      const value = await formatting.format(cell.value, cell.format ?? "General", context);
       const explicitLines = splitPrintLines(value, tick);
       if (!optimal && style.rotation) continue;
       const width = columns.distance(cell.column, cell.column);

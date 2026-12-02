@@ -1164,6 +1164,7 @@ fn cartesian(
                         Position::Point {
                             x,
                             y,
+                            plot: [left, top, pw, ph],
                             area_base: (kind == "area").then(|| {
                                 if stacked {
                                     value.map(bases[i])

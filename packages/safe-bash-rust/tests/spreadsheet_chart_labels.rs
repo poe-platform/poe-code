@@ -211,6 +211,102 @@ fn center(label: &str) -> [f64; 2] {
     let p: Vec<_> = s.split_whitespace().map(|n| n.parse().unwrap()).collect();
     [p[0], p[1]]
 }
+fn rectangle_attributes(element: &str) -> [f64; 4] {
+    ["x", "y", "width", "height"].map(|a| {
+        element
+            .split(&format!("{a}=\""))
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    })
+}
+
+#[test]
+fn automatic_point_labels_stay_clear_of_axes_and_legend() {
+    for bytes in [fixture!("05"), fixture!("08")] {
+        let b = book(bytes);
+        let before = b.to_json();
+        for width in [320., 480.] {
+            for rotation in [0, 45] {
+                let xml = source(&b)
+                    .replace("axPos val=\"l\"", "axPos val=\"r\"")
+                    .replace("<c:dLbls>", &format!("<c:dLbls><c:numFmt formatCode=\"0.00000000\" sourceLinked=\"0\"/><c:txPr><a:bodyPr rot=\"{}\"/><a:lstStyle/><a:p><a:pPr><a:defRPr/></a:pPr></a:p></c:txPr>", rotation * 60000));
+                let svg = b.render_chart(0, &xml, [width, 288.], LIMIT).unwrap();
+                let clip = svg
+                    .split("<clipPath ")
+                    .nth(1)
+                    .unwrap()
+                    .split("<rect ")
+                    .nth(1)
+                    .unwrap();
+                let [left, top, pw, ph] = rectangle_attributes(clip);
+                // The first series has no authored position; later series do.
+                for label in labels(&svg).into_iter().take(5) {
+                    let [_, _, width, height] =
+                        rectangle_attributes(label.split("<rect ").nth(1).unwrap());
+                    let bounds = safe_bash_rust::commands::spreadsheet::chart::oriented_bounds(
+                        safe_bash_rust::commands::spreadsheet::chart::OrientedRectangle {
+                            center: center(label),
+                            width,
+                            height,
+                            angle: f64::from(rotation).to_radians(),
+                        },
+                    );
+                    assert!(
+                        bounds.x >= left - 0.002
+                            && bounds.y >= top - 0.002
+                            && bounds.x + bounds.width <= left + pw + 0.002
+                            && bounds.y + bounds.height <= top + ph + 0.002,
+                        "automatic label overlaps axis/legend space: {bounds:?}, plot {left},{top},{pw},{ph}"
+                    );
+                }
+            }
+        }
+        assert_eq!(b.to_json(), before);
+    }
+}
+
+#[test]
+fn automatic_layout_preserves_authored_positions_and_excel_content() {
+    let mut b = book(fixture!("08"));
+    let xml = source(&b).replace(
+        "<c:dLbls>",
+        "<c:dLbls><c:numFmt formatCode=\"0.00000000\" sourceLinked=\"0\"/>",
+    );
+    *b.options
+        .drawings
+        .get_mut(&0)
+        .unwrap()
+        .charts
+        .values_mut()
+        .next()
+        .unwrap() = xml.clone();
+    let automatic = render(&b);
+    let explicit = b
+        .render_chart(
+            0,
+            &xml.replace("<c:dLbls>", "<c:dLbls><c:dLblPos val=\"r\"/>"),
+            [480., 288.],
+            LIMIT,
+        )
+        .unwrap();
+    assert!(center(labels(&automatic)[4])[0] < center(labels(&explicit)[4])[0]);
+    assert_eq!(source(&b), xml);
+    let reopened = book(&b.export_xlsx(LIMIT).unwrap());
+    assert_eq!(render(&reopened), automatic);
+    assert!(!source(&reopened).contains("dLblPos"));
+
+    // An oversized label has no fitting candidate. Keep its content and the
+    // existing canvas fallback instead of hiding it or changing the workbook.
+    let long = xml.replace("0.00000000", &format!("&quot;{}&quot;", "w".repeat(100)));
+    let svg = b.render_chart(0, &long, [120., 100.], LIMIT).unwrap();
+    assert_eq!(labels(&svg).len(), 5);
+    assert!(!svg.contains("NaN") && !svg.contains("Infinity"));
+}
 fn rect(svg: &str) -> [f64; 4] {
     let s = svg
         .split("data-series=\"0\"")

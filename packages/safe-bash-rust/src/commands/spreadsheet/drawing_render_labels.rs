@@ -88,6 +88,7 @@ pub(super) enum Position {
         x: f64,
         y: f64,
         area_base: Option<f64>,
+        plot: [f64; 4],
     },
     Pie {
         center: [f64; 2],
@@ -345,13 +346,52 @@ impl<'a> Labels<'a> {
                     (category, p, None)
                 }
             }
-            Position::Point { x, y, area_base } => {
-                match requested.unwrap_or(if area_base.is_some() { "ctr" } else { "r" }) {
-                    "t" => (x, y - h / 2. - 4., None),
-                    "b" => (x, y + h / 2. + 4., None),
-                    "l" => (x - w / 2. - 4., y, None),
-                    "ctr" => (x, area_base.map_or(y, |b| (b + y) / 2.), None),
-                    _ => (x + w / 2. + 4., y, None),
+            Position::Point {
+                x,
+                y,
+                area_base,
+                plot: [left, top, width, height],
+            } => {
+                let desired =
+                    match requested.unwrap_or(if area_base.is_some() { "ctr" } else { "r" }) {
+                        "t" => (x, y - h / 2. - 4., None),
+                        "b" => (x, y + h / 2. + 4., None),
+                        "l" => (x - w / 2. - 4., y, None),
+                        "ctr" => (x, area_base.map_or(y, |b| (b + y) / 2.), None),
+                        _ => (x + w / 2. + 4., y, None),
+                    };
+                // Automatic point labels may change sides to avoid axis and
+                // legend space. Explicit positions retain their authored offset.
+                if requested.is_none()
+                    && area_base.is_none()
+                    && x >= left
+                    && x <= left + width
+                    && y >= top
+                    && y <= top + height
+                {
+                    let dx = w / 2. + 4.;
+                    let dy = h / 2. + 4.;
+                    [
+                        (dx, 0.),
+                        (-dx, 0.),
+                        (0., -dy),
+                        (0., dy),
+                        (dx, -dy),
+                        (-dx, -dy),
+                        (dx, dy),
+                        (-dx, dy),
+                    ]
+                    .into_iter()
+                    .map(|(dx, dy)| (x + dx, y + dy, None))
+                    .find(|(x, y, _)| {
+                        x - w / 2. >= left
+                            && x + w / 2. <= left + width
+                            && y - h / 2. >= top
+                            && y + h / 2. <= top + height
+                    })
+                    .unwrap_or(desired)
+                } else {
+                    desired
                 }
             }
             Position::Pie {

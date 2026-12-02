@@ -49,7 +49,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   const formulaEntries = new Map<string, SofficeSnapshot>();
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
-      const formulaEntry = entry.name.endsWith(".xml") || entry.name === "xl/_rels/workbook.xml.rels";
+      const formulaEntry = entry.name.endsWith(".xml") || entry.name.endsWith(".rels");
       const linkEntry = htmlLinks && entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".rels");
       const selected = linkEntry || formulaEntry || displayFormats && entry.name === "xl/styles.xml";
       const position = storage.allocate(0); let size = 0;
@@ -271,6 +271,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
       await strings.set(BigInt(stringCount * 2), BigInt(value.position)); await strings.set(BigInt(stringCount * 2 + 1), BigInt(value.size)); stringCount++;
     }
   });
+  let hasPivots = false;
   const selectedSheets: { name: string; source: SofficeSnapshot }[] = [];
   if (workbookXml && relationshipsXml) {
     const targets = new Map<string, string>();
@@ -281,6 +282,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           const name = await shortText(xml.raw(attribute.localName));
           if (name === "Id") id = await attributeText(xml, attribute);
           if (name === "Target") target = await attributeText(xml, attribute);
+          if (name === "Type" && (await attributeText(xml, attribute)).endsWith("/pivotCacheDefinition")) hasPivots = true;
         }
         targets.set(id, resolvePath("/xl", target).slice(1));
       }
@@ -378,7 +380,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
       if (!exportFormulas) {
         for await (const node of xml.elements(xml.root)) if (await elementName(xml, node) === "f") { hasFormulas = true; break; }
       }
-      if (hasFormulas) {
+      if (hasFormulas || hasPivots && !exportFormulas) {
         if (!formulaXml) {
           formulaXml = new Map();
           for (const [name, snapshot] of formulaEntries) {

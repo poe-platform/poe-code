@@ -1,3 +1,5 @@
+import { refreshXlsxPivotValues } from "./xlsx-pivot-values.js";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { odsHtml } from "./ods-html.js";
 import { calcOdsFormat } from "./ods-formulas.js";
 import { calcPdf } from "./calc-pdf.js";
@@ -94,7 +96,10 @@ export function calcFormulas(input: Input): NonNullable<EngineConfig["formulas"]
         }) };
       }) }, context, { force: false, queueVolatile: false, ignoreCalculationMode: true,
         ignoreReferenceLineBreaks });
-      return { ...calculated, sheets: calculated.sheets.map(sheet => ({ ...sheet,
+      const refresh = refreshXlsxPivotValues(calculated, context);
+      let step = refresh.next();
+      while (!step.done) { await yieldTurn(context.signal); step = refresh.next(); }
+      return { ...step.value, sheets: step.value.sheets.map(sheet => ({ ...sheet,
         cells: sheet.cells.map(cell => preserved.get(sheet.id)?.get(`${cell.row}:${cell.column}`) ?? cell)
       })) };
     }

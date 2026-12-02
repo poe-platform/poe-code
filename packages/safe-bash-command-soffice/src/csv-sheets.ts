@@ -1,4 +1,4 @@
-import { createEngine, type Input, type WorkingFiles } from "@poe-code/spreadsheet-engine";
+import { createEngine, type Input, type WorkingFiles, type Cell, type Sheet } from "@poe-code/spreadsheet-engine";
 import type { Codec } from "@poe-code/spreadsheet-engine/codecs/types";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { calcOdsFormat } from "./ods-formulas.js";
@@ -29,7 +29,19 @@ export async function convertCsvSheets(input: Input, filter: string | undefined,
     }
   };
   const engine = createEngine({ formats: [calcOdsFormat, xlsxFormat, { ...csvFormat, services: [{ ...exporter,
-    writeWorkbookSource: writeSheets,
+    async *writeWorkbookSource(source, options, context) {
+      if (source.metadata.unsupportedRecords?.some(record => record.kind === "pivotCacheDefinition")) {
+        const sheets: Sheet[] = [];
+        for (const sheet of source.metadata.sheets) {
+          const cells: Cell[] = [];
+          for await (const cell of source.cells(sheet.id)) { context.signal.throwIfAborted(); cells.push(cell); }
+          sheets.push({ ...sheet, cells });
+        }
+        const book = await formulas.recalculate({ ...source.metadata, sheets }, context);
+        source = { ...source, async *cells(id) { yield* book.sheets.find(sheet => sheet.id === id)!.cells; } };
+      }
+      yield* writeSheets(source, options, context);
+    },
     async *writeStream(book, options, context) {
       book = await formulas.recalculate(book, context);
       yield* writeSheets({ metadata: book, async *cells(id) {

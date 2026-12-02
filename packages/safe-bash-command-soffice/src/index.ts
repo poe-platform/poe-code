@@ -235,7 +235,7 @@ function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats
   const sheetXml = decoder.decode(sheetBytes);
   let calculated = new Map<string, CellValue>();
   if (!exportFormulas) {
-    const calculation = calculateMissingXlsxFormulas(new Map([...entries].filter(([path]) => path.endsWith(".xml") || path === "xl/_rels/workbook.xml.rels")
+    const calculation = calculateMissingXlsxFormulas(new Map([...entries].filter(([path]) => path.endsWith(".xml") || path.endsWith(".rels"))
       .map(([path, bytes]) => [path, new TextDecoder().decode(bytes)])), selected, signal);
     let step = calculation.next();
     while (!step.done) step = calculation.next();
@@ -262,10 +262,10 @@ function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats
       }
       if (!Number.isSafeInteger(column)) throw new RangeError("Column index exceeds safe storage addressing");
       while (rowCells.length < column - 1) rowCells.push("");
-      if (!cell.children.length) { rowCells.push(""); continue; }
+      const result = calculated.get(`${rows.length}:${rowCells.length}`);
+      if (!cell.children.length && !result) { rowCells.push(""); continue; }
       const formula = exportFormulas ? cell.children.find(node => node.localName === "f")?.text : undefined;
       if (formula) { textCells?.add(`${rows.length}:${rowCells.length}`); rowCells.push("=" + formula); contentColumns = rowCells.length; continue; }
-      const result = calculated.get(`${rows.length}:${rowCells.length}`);
       const type = result ? result.kind === "string" ? "str" : result.kind === "boolean" ? "b" : result.kind === "error" ? "e" : "n" : cell.attributes.find(attr => attr.localName === "t")?.value ?? "n";
       if (["s", "inlineStr", "str"].includes(type)) textCells?.add(`${rows.length}:${rowCells.length}`);
       const raw = result ? result.kind === "blank" ? "" : String(result.kind === "boolean" ? Number(result.value) : result.value) : cell.children.find(node => node.localName === "v" && !node.attributes.length)?.text ?? "";

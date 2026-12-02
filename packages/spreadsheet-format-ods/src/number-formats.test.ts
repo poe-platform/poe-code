@@ -41,6 +41,14 @@ const cases = [
   ...[-2, 0, 2].map(value => ({ name: `positive negative zero maps ${value}`, tag: "text-style", body: '<number:text-content/><style:map style:condition="value()&gt;0" style:apply-style-name="positive"/><style:map style:condition="value()&lt;0" style:apply-style-name="negative"/><style:map style:condition="value()=0" style:apply-style-name="zero"/>',
     extra: '<number:number-style style:name="positive"><number:number/></number:number-style><number:number-style style:name="negative"><number:text>(</number:text><number:number/><number:text>)</number:text></number:number-style><number:number-style style:name="zero"><number:text>zero</number:text></number:number-style>',
     value, format: 'General;"("0")";"zero";@', text: value < 0 ? '(2)' : value ? '2' : 'zero' })),
+  ...["number", "loext"].flatMap(prefix => [-49990, 49990, 0, "memo"].map(value => ({
+    name: `${prefix} literal sections ${value}`, tag: "text-style",
+    body: `<${prefix}:text>label: </${prefix}:text><number:text-content/><style:map style:condition="value()&gt;0" style:apply-style-name="positive"/><style:map style:condition="value()&lt;0" style:apply-style-name="negative"/><style:map style:condition="value()=0" style:apply-style-name="zero"/>`,
+    extra: `<number:number-style style:name="positive"><${prefix}:text> </${prefix}:text><number:number number:grouping="true" number:decimal-places="0"/><number:text> Ft </number:text></number:number-style><number:number-style style:name="negative"><${prefix}:text>-</${prefix}:text><loext:fill-character>_</loext:fill-character><number:number number:grouping="true" number:decimal-places="0"/><number:text> Ft </number:text></number:number-style><number:number-style style:name="zero"><${prefix}:text>zero Ft</${prefix}:text></number:number-style>`,
+    value, format: '" "#,##0" Ft ";"-"#,##0" Ft ";"zero Ft";"label: "@',
+    text: typeof value === "string" ? "label: memo" : value < 0 ? "-49,990 Ft " : value ? " 49,990 Ft " : 'zero Ft'
+  }))),
+  { name: "extension literal decorates automatic precision", body: '<loext:text>pre</loext:text><number:number/><loext:text>post</loext:text>', value: 12.5, format: '"pre"0"post"', text: 'pre13post' },
   { name: "mixed fraction", body: '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:max-denominator-value="9"/>', value: .5, format: '# ?/?', text: '1/2 ' },
   { name: "improper fraction", body: '<number:fraction number:min-numerator-digits="1" number:min-denominator-digits="1"/>', value: 1.5, format: '?/?', text: ' 3/2 ' },
   { name: "fixed denominator", body: '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:denominator-value="8"/>', value: 1.5, format: '# ?/8', text: '1  4/8 ' }
@@ -53,7 +61,7 @@ for (const part of ["content.xml", "styles.xml"]) it.each(cases)(`imports $name 
     ${part === "content.xml" ? definitions : ""}
     <style:style style:name="cell" style:family="table-cell" style:data-style-name="format"/>
     </office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Formats"><table:table-row>
-    <table:table-cell table:style-name="cell" office:value-type="float" office:value="${item.value}"/>
+    <table:table-cell table:style-name="cell" office:value-type="${typeof item.value === "string" ? "string" : "float"}" office:${typeof item.value === "string" ? "string-value" : "value"}="${item.value}"/>
     </table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`;
   const codec = createZipCodec(), entries = [];
   for (const [name, xml] of [["content.xml", content], ["styles.xml", `<office:document-styles ${namespaces}><office:styles>${part === "styles.xml" ? definitions : ""}</office:styles></office:document-styles>`]]) {
@@ -62,7 +70,7 @@ for (const part of ["content.xml", "styles.xml"]) it.each(cases)(`imports $name 
   }
   const bytes = await codec.writeZipArchive({ entries, comment: new Uint8Array() }, limits, context.signal);
   const book = await readOdf(bytes, context), cell = book.sheets[0]!.cells[0]!;
-  expect(cell.value).toEqual({ kind: "number", value: item.value });
+  expect(cell.value).toEqual({ kind: typeof item.value === "string" ? "string" : "number", value: item.value });
   expect(cell.format).toBe(item.format);
   expect(await renderCellText(cell, book, item.name.startsWith("scientific") ? { ...context, formatting: createFormattingCapability("decimal") } : context, "preserve")).toBe(item.text);
 });

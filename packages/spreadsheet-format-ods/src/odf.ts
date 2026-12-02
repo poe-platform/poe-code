@@ -49,6 +49,7 @@ const namespaces: Readonly<Record<string, readonly string[]>> = {
   OO_NS_TABLE: [urn + "table:1.0", "http://openoffice.org/2000/table"],
   OO_NS_TEXT: [urn + "text:1.0", "http://openoffice.org/2000/text"],
   OO_NS_STYLE: [urn + "style:1.0", "http://openoffice.org/2000/style"],
+  OO_NS_LOEXT: [odfEncryptionNamespace],
   OO_NS_NUMBER: [urn + "datastyle:1.0", "http://openoffice.org/2000/datastyle"],
   OO_NS_DRAW: [urn + "drawing:1.0", "http://openoffice.org/2000/drawing"],
   OO_NS_CHART: [urn + "chart:1.0", "http://openoffice.org/2000/chart"],
@@ -1029,7 +1030,7 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
     ? ["hours", "minutes", "seconds"].find(unit => node.children.some(child =>
       numberNs.includes(child.namespace) && child.localName === unit)) : undefined;
   for (const n of node.children) {
-    charge(); if (!numberNs.includes(n.namespace)) continue;
+    charge(); if (!numberNs.includes(n.namespace) && !(n.namespace === odfEncryptionNamespace && n.localName === "text")) continue;
     const long = attr(n, "style", numberNs) === "long";
     if (n.localName === "text" || n.localName === "currency-symbol") {
       // An empty currency-symbol means the default currency in the supported
@@ -1046,7 +1047,8 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
       // Keep explicit precision and decorated, grouped or padded formats intact.
       if (node.localName === "number-style" && n.localName === "number" && decimals === undefined && minimum === 1
         && attr(n, "grouping", numberNs) !== "true" && attr(n, "min-decimal-places", numberNs) === undefined
-        && n.children.length === 0 && node.children.every(child => child === n || !numberNs.includes(child.namespace))) {
+        && n.children.length === 0 && node.children.every(child => child === n || (!numberNs.includes(child.namespace)
+          && !(child.namespace === odfEncryptionNamespace && child.localName === "text")))) {
         result += "General"; continue;
       }
       const requiredDecimals = Math.min(digits, integer(attr(n, "min-decimal-places", numberNs), digits));

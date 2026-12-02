@@ -13599,6 +13599,11 @@ function* prepareMagickOutput(image: RgbaImage, format: ImageFormat, dither: Mag
         const scene = (image as MagickImage)[magickInput]?.sceneIdx ?? 0;
         return { ...image, depth: image.data16 && image.bitsPerSample === 16 ? "ushort" : image.depth, delay: [image.delay?.[scene] ?? image.delay?.[0] ?? 0], disposal: typeof image.disposal === "number" ? image.disposal : image.disposal?.[scene] ?? 0 };
     }
+    // Honor explicit TIFF color components on the output copy, preserving working Gray space.
+    if (format === "tiff" && (image.space === "b-w" || image.space === "grey16")
+        && ["truecolor", "truecoloralpha"].includes((image as MagickImage)[magickInput]?.inputType ?? "")) {
+        image = { ...image, space: "srgb", channels: image.hasAlpha ? 4 : 3 };
+    }
     if (format === "tiff" && image.space === "srgb" && ["undefined", "optimize"].includes((image as MagickImage)[magickInput]?.inputType ?? "undefined")) {
         const samples = image.data16 ?? image.data;
         let gray = true;
@@ -13714,6 +13719,11 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
         const frame = { ...image, depth: image.storedData16 && image.bitsPerSample === 16 ? "ushort" as const : image.depth, delay: [await image.storedDelay?.at(scene, { signal }) ?? image.delay?.[scene] ?? image.delay?.[0] ?? 0], disposal: typeof image.disposal === "number" ? image.disposal : image.disposal?.[scene] ?? 0 };
         delete frame.storedDelay;
         return frame;
+    }
+    // Honor explicit TIFF color components on the output copy, preserving working Gray space.
+    if (format === "tiff" && (image.space === "b-w" || image.space === "grey16")
+        && ["truecolor", "truecoloralpha"].includes((image as StoredMagickImage)[magickInput]?.inputType ?? "")) {
+        image = { ...image, space: "srgb", channels: image.hasAlpha ? 4 : 3 };
     }
     if (format === "tiff" && image.space === "srgb" && ["undefined", "optimize"].includes((image as StoredMagickImage)[magickInput]?.inputType ?? "undefined")) {
         const size = image.storedData16 ? 2 : 1, start = image.storedData16?.position ?? image.position;

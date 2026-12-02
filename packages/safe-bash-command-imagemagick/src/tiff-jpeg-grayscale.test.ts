@@ -9,6 +9,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     for (const quality of [[], ["-quality", "90"]]) {
         it.each([
             { options: [], compression: "JPEG", channels: 1 },
+            { options: ["-type", "TrueColor"], compression: "JPEG", channels: 3 },
+            { options: ["-type", "TrueColorAlpha"], compression: "JPEG", channels: 3 },
+            { options: ["-type", "TrueColor"], compression: "None", channels: 3 },
+            { options: ["-type", "TrueColor", "-type", "Grayscale"], compression: "JPEG", channels: 1 },
+            { options: ["-colorspace", "sRGB", "-type", "Grayscale"], compression: "JPEG", channels: 1 },
             { options: ["-type", "Grayscale"], compression: "JPEG", channels: 1 },
             { options: ["-colorspace", "sRGB", "-type", "TrueColor"], compression: "JPEG", channels: 3 },
             { options: ["-type", "Grayscale"], compression: "None", channels: 1 },
@@ -19,7 +24,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const input = encodeTiffImage({ width, height, data, space: "b-w", hasAlpha: false, format: "tiff", channels: 1, depth: "uchar", density: 72 }, { tiffIntegerDepth: 4 });
             const files = new Map([["/in.tif", input]]), fs = new MemoryFileSystem();
             await fs.writeFile("/in.tif", input);
-            const argv = ["/in.tif", ...options, ...quality, "-compress", compression, "/out.tif"];
+            const argv = ["/in.tif", ...options, ...quality, "-compress", compression, "-write", "/copy.tif", "-format", "%[colorspace]", "-write", "info:/space", "/out.tif"];
             let stderr = "";
             const argumentValues = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
@@ -31,9 +36,14 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode, stderr).toBe(0);
             const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out.tif") : files.get("/out.tif")!;
+            const copy = mode === "command" || mode === "retained" ? await fs.readFile("/copy.tif") : files.get("/copy.tif")!;
+            expect(copy).toEqual(bytes);
+            const space = mode === "command" || mode === "retained" ? await fs.readFile("/space") : files.get("/space")!;
+            expect(new TextDecoder().decode(space)).toBe(options.includes("sRGB") && options.includes("TrueColor") ? "sRGB" : "Gray");
+            expect(mode === "command" || mode === "retained" ? await fs.readFile("/in.tif") : files.get("/in.tif")).toEqual(input);
             const header = readTiffHeader(bytes);
             expect(header.samplesPerPixel).toBe(channels);
-            expect(header.photometric).toBe(channels === 1 ? 1 : 6);
+            expect(header.photometric).toBe(channels === 1 ? 1 : compression === "JPEG" ? 6 : 2);
             if (compression === "JPEG") {
                 expect(header.bitsPerSample).toBe(8);
                 for (const [i, offset] of header.stripOffsets.entries()) {

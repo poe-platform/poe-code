@@ -379,7 +379,8 @@ function parsePdfStructure(bytes: Uint8Array): {
 
   const info = new Map<string, string>();
   const infoRefs = [...text.matchAll(/\/Info\s+(\d+)\s+\d+\s+R/g)];
-  let infoSourceText = text;
+  // Missing or unresolved Info must not expose unrelated dictionaries as metadata.
+  let infoSourceText = "";
   if (infoRefs.length > 0) {
     const activeObjNum = infoRefs.at(-1)![1]!;
     const objMatches = [...text.matchAll(new RegExp(`(?:^|[\\r\\n])\\s*${activeObjNum}\\s+0\\s+obj\\b([\\s\\S]*?)endobj`, "g"))];
@@ -389,7 +390,7 @@ function parsePdfStructure(bytes: Uint8Array): {
   }
   let fullText = text;
   // No password authentication is supported here; never inspect protected Info.
-  let infoScanText = encrypted ? "" : infoSourceText;
+  const infoScanText = encrypted ? "" : infoSourceText;
   const flateRe = /<<[\s\S]*?\/Filter\s*\/FlateDecode[\s\S]*?>>\s*stream\r?\n/g;
   while (!encrypted && flateRe.exec(text) !== null) {
     const dataStart = flateRe.lastIndex;
@@ -403,7 +404,6 @@ function parsePdfStructure(bytes: Uint8Array): {
       if (inflated) {
         const decodedInflated = new TextDecoder("utf-8", { fatal: false }).decode(inflated);
         fullText += "\n" + decodedInflated;
-        infoScanText += "\n" + decodedInflated;
       }
     }
   }

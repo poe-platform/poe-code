@@ -2,7 +2,7 @@ import { calcTextGeneralNumber } from "./xlsx-dates.js";
 import { refreshXlsxPivotValues } from "./xlsx-pivot-values.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
-import { defaultSsconvertLimits, parseA1, type Cell, type CellValue, type Sheet, type UnsupportedRecord } from "@poe-code/spreadsheet-engine";
+import { defaultSsconvertLimits, parseA1, type Cell, type CellValue, type ImportedValue, type Sheet, type UnsupportedRecord } from "@poe-code/spreadsheet-engine";
 import { recalculateWorkbookSteps } from "@poe-code/spreadsheet-engine/formulas/evaluator";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { excelGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
@@ -50,17 +50,24 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
     const target = relation && attribute(relation, "Target");
     if (target) metadataByPath.set(resolvePath("/xl", target).slice(1), metadata);
   }
-  const pivotRecords = (path: string): UnsupportedRecord[] => {
+  const tableData = (node: XmlElement): ImportedValue => ({ name: node.localName, namespace: node.namespace,
+    attributes: Object.fromEntries(node.attributes.map(item => [item.localName, item.value])),
+    text: node.text, children: node.children.map(tableData) });
+  const calculationRecords = (path: string): UnsupportedRecord[] => {
     const slash = path.lastIndexOf("/"), rels = entries.get(path.slice(0, slash + 1) + "_rels/" + path.slice(slash + 1) + ".rels");
     if (!rels) return [];
     const result: UnsupportedRecord[] = [];
     for (const relation of parseXml(rels).children) {
       const type = attribute(relation, "Type")?.split("/").at(-1);
-      if (!["pivotTable", "pivotCacheDefinition"].includes(type ?? "") || attribute(relation, "TargetMode") === "External") continue;
+      if (!["table", "pivotTable", "pivotCacheDefinition"].includes(type ?? "") || attribute(relation, "TargetMode") === "External") continue;
       const target = attribute(relation, "Target");
       if (!target) continue;
       const source = resolvePath("/" + path.slice(0, slash), target).slice(1), xml = entries.get(source);
-      if (!xml) throw new Error("Missing XLSX pivot definition");
+      if (!xml) throw new Error(`Missing XLSX ${type} definition`);
+      if (type === "table") {
+        result.push({ source, kind: "table", disposition: "retained", data: tableData(parseXml(xml)) });
+        continue;
+      }
       const cache = workbook && child(workbook, "pivotCaches")?.children.find(node => attribute(node, "id") === attribute(relation, "Id"));
       result.push({ source, kind: type === "pivotTable" ? "pivotTableDefinition" : "pivotCacheDefinition", disposition: "retained",
         data: { xml, ...(cache ? { cacheId: attribute(cache, "cacheId")! } : {}) } });
@@ -132,13 +139,16 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
       }
       yield;
     }
-    sheets.push({ id: path, name, cells, ...(hasPivots ? { unsupportedRecords: pivotRecords(path) } : {}) });
+    sheets.push({ id: path, name, cells,
+      rows: rows.flatMap((row, index) => ["1", "true"].includes(attribute(row, "hidden") ?? "")
+        ? [{ index: Number(attribute(row, "r") ?? index + 1) - 1, hidden: true }] : []),
+      unsupportedRecords: calculationRecords(path) });
   }
   const context = { textGeneralNumber: calcTextGeneralNumber, signal, limits: defaultSsconvertLimits, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {} };
   const calculated = yield* recalculateWorkbookSteps({ sheets,
     dateSystem: workbook && ["1", "true", "on"].includes(attribute(child(workbook, "workbookPr") ?? workbook, "date1904") ?? "") ? "1904" : "1900"
   }, context, { force: false, ignoreReferenceLineBreaks: true });
-  const refreshed = hasPivots ? yield* refreshXlsxPivotValues({ ...calculated, unsupportedRecords: pivotRecords("xl/workbook.xml") }, context) : calculated;
+  const refreshed = hasPivots ? yield* refreshXlsxPivotValues({ ...calculated, unsupportedRecords: calculationRecords("xl/workbook.xml") }, context) : calculated;
   const results = new Map<string, CellValue>();
   const before = calculated.sheets.find(sheet => sheet.id === selected);
   for (const [index, cell] of (refreshed.sheets.find(sheet => sheet.id === selected)?.cells ?? []).entries()) {

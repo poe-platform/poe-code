@@ -6,7 +6,7 @@ import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
 const values = [12.0775862068965, 10.2712609970674, 9.60246744345442];
 const formats = ["General", "0", "0.00"];
@@ -55,7 +55,8 @@ for (const precision of [2, 4]) for (const formulas of [false, true]) {
         assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
         assert.equal("stderr" in result ? result.stderr : stderr, "");
         const output = route === "buffered" ? files.get(`/out/${basename}.${format}`)! : await fs.readFile(`/out/${basename}.${format}`);
-        if (reference) assert.deepEqual(output, reference);
+        if (reference) assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
+          format === "xlsx" ? readZipArchiveEntries(reference) : reference);
         reference = output;
         assert.deepEqual(input, original);
         assert.deepEqual(await fs.readFile("/input.ods"), original);

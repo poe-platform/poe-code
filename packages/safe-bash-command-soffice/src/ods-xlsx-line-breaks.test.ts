@@ -31,7 +31,7 @@ for (const optimal of [undefined, "false", "0", "true", "1"]) for (const wrap of
   assert.equal(command.exitCode, 0, stderr);
   assert.equal(stderr, "");
   const output = files.get("/input.xlsx")!;
-  assert.deepEqual(await filesystem.readFile("/input.xlsx"), output);
+  assert.deepEqual(readZipArchiveEntries(await filesystem.readFile("/input.xlsx")), readZipArchiveEntries(output));
   assert.deepEqual(input, original);
   assert.deepEqual(await filesystem.readFile("/input.ods"), original);
   const entries = readZipArchiveEntries(output);

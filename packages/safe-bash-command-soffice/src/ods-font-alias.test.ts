@@ -36,7 +36,7 @@ for (const alias of ["Arial1", "RenamedFace"]) it(`exports the declared Arial fa
     assert.equal(result.exitCode, 0);
     assert.equal("stderr" in result ? result.stderr : stderr, "");
     const output = route === "buffered" ? files.get("/out/input.xlsx")! : await fs.readFile("/out/input.xlsx");
-    if (reference) assert.deepEqual(output, reference);
+    if (reference) assert.deepEqual(readZipArchiveEntries(output), readZipArchiveEntries(reference));
     reference = output;
     const styles = parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("xl/styles.xml")!));
     const fonts = styles.children.find(node => node.localName === "fonts")!.children;

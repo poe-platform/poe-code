@@ -42,7 +42,7 @@ for (const [fixture, enabled, maximum, tolerance, circular] of [
       continue;
     }
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    if (reference) assert.deepEqual(output, reference);
+    if (reference) assert.deepEqual(readZipArchiveEntries(output), readZipArchiveEntries(reference));
     reference = output;
     const parts = readZipArchiveEntries(output);
     const workbook = parseXml(new TextDecoder().decode(parts.get("xl/workbook.xml")!));

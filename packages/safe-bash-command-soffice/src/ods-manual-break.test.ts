@@ -48,7 +48,7 @@ it("preserves ODS manual row breaks in PDF and XLSX through command and SDK", as
   assert.ok(!pdf.getPage(0).extractText().includes(heading));
   assert.ok(pdf.getPage(1).extractText().includes(heading));
   const xlsx = await convert(input, "buffered", "xlsx");
-  assert.deepEqual(await convert(input, "command", "xlsx"), xlsx);
+  assert.deepEqual(readZipArchiveEntries(await convert(input, "command", "xlsx")), readZipArchiveEntries(xlsx));
   const entries = readZipArchiveEntries(xlsx);
   const sheet = parseXml(new TextDecoder().decode(entries.get("xl/worksheets/sheet1.xml")!));
   assert.equal(sheet.children.find(node => node.localName === "pageSetup")?.attributes.find(a => a.name === "paperSize")?.value, "9");

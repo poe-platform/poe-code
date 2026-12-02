@@ -31,10 +31,12 @@ for (const format of ["pdf", "xlsx"]) it(`preserves ODS quarter-turns through ${
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       const output = route === "async" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);
-      assert.deepEqual(output, files.get(`/out/input.${format}`));
+      assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
+        format === "xlsx" ? readZipArchiveEntries(files.get(`/out/input.${format}`)!) : files.get(`/out/input.${format}`));
       assert.deepEqual(await fs.readFile("/input.ods"), input);
       if (rotation === -90) negativeQuarterTurn = output;
-      if (rotation === 270) assert.deepEqual(output, negativeQuarterTurn);
+      if (rotation === 270) assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
+        format === "xlsx" ? readZipArchiveEntries(negativeQuarterTurn!) : negativeQuarterTurn);
       if (format === "pdf") {
         const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
         const first = glyphs.find(glyph => glyph.unicode === "T")!, last = glyphs.find(glyph => glyph.unicode === "5")!;

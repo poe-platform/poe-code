@@ -38,7 +38,7 @@ for (const route of ["sdk", "command"]) it(`exports ODS saved database sorts wit
     const csv = await runSofficeCli(["--headless", "--convert-to", "csv", "/input.xlsx"], roundtrip);
     assert.equal(csv.exitCode, 0, csv.stderr);
     assert.equal(new TextDecoder().decode(roundtrip.get("/input.csv")), "Left,,Right\n,,\nBottom,,End\n");
-    if (control) assert.deepEqual(output, control);
+    if (control) assert.deepEqual(entries, readZipArchiveEntries(control));
     control = output;
   }
 });

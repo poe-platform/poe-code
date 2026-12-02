@@ -92,7 +92,7 @@ pub(in crate::commands::spreadsheet) fn xlsx_bound_name(
     let compiled = name.compiled.as_ref();
     let expression = compiled.map(|c| c.expression.as_str())
         .or(name.openformula.as_deref()).unwrap_or(&name.expression);
-    let (tokens, valid) = name_references(
+    let (mut tokens, mut valid) = name_references(
         expression,
         sheets,
         names,
@@ -103,10 +103,24 @@ pub(in crate::commands::spreadsheet) fn xlsx_bound_name(
         work,
     )
     .ok()?;
+    let mut source = expression.to_owned();
+    // Excel cell formulas require grouped unions, but a defined name (including
+    // Print_Titles) may contain an ungrouped list of references. Validate that
+    // list in a group using the same AST, retaining binding-token offsets.
+    if !valid && !expression.starts_with("of:=")
+        && super::operators::separator(expression, ',').is_some()
+    {
+        *work = work.checked_sub(expression.len().checked_add(12)?)?;
+        let formula = expression.strip_prefix("msoxl:=").unwrap_or(expression);
+        source = format!("msoxl:=({})", formula.strip_prefix('=').unwrap_or(formula));
+        (tokens, valid) = name_references(
+            &source, sheets, names, tables, name.position, name.sheet,
+            compiled.map(|c| &c.bindings), work,
+        ).ok()?;
+    }
     if !valid {
         return None;
     }
-    let mut source = expression.to_owned();
     for (start, length, resolved) in tokens.into_iter().rev() {
         if source.get(..start)?.trim_end().ends_with('!')
             || compiled.is_some_and(|c| !c.bindings.contains_key(&source[start..start + length]))

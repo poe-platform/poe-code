@@ -376,10 +376,10 @@ pub(super) fn formula_tokens<'a>(
             && remaining == rest.len()
         {
             *work = work.checked_sub(1)?;
-            output.push(if operator == '!' && syntax != Syntax::XlsxImport {
-                ' '
-            } else {
-                operator
+            output.push(match operator {
+                '!' if syntax != Syntax::XlsxImport => ' ',
+                '~' if syntax != Syntax::XlsxImport => ',',
+                _ => operator,
             });
             rest = &rest[length..];
             operators.pop();

@@ -68,7 +68,18 @@ macro_rules! case {
 }
 case!(calc_items);
 case!(calc_items2);
+case!(calc_items_column);
+case!(cf1_price_amt_per_qty);
 case!(cf2_div_zero_error_caption);
+case!(cf3_quoted_names_if);
+case!(cf4_function_average_count);
+case!(cf5_nested_calc_field);
+case!(ci1_item_sum_two_items);
+case!(ci2_item_with_count);
+case!(ci3_item_positional_refs);
+case!(ci4_items_row_and_column);
+case!(ci4b_intersection_row_item_first);
+case!(ci4c_intersection_column_item_first);
 
 #[test]
 fn error_captions_can_be_cleared_or_empty_and_do_not_change_other_aggregates() {
@@ -112,3 +123,45 @@ fn error_captions_can_be_cleared_or_empty_and_do_not_change_other_aggregates() {
     }
 }
 
+#[test]
+fn localized_measure_totals_follow_measure_names_and_source_edits() {
+    let mut book = Spreadsheet::import_xlsx(
+        include_bytes!("fixtures/formulon-pivot-calculated/ci4_items_row_and_column.xlsx"),
+        LIMIT,
+    )
+    .unwrap();
+    let (id, mut pivot) = book
+        .options
+        .pivots
+        .iter()
+        .next()
+        .map(|(id, p)| (id.clone(), p.clone()))
+        .unwrap();
+    assert_eq!(
+        pivot.captions.measure_total,
+        Some(("全体の ".into(), String::new()))
+    );
+    pivot.values[0].name = "売上 _x0041_".into();
+    pivot.values.swap(0, 1);
+    book.set_pivot(&id, Some(pivot.clone()), LIMIT).unwrap();
+    book.edit(&[(pivot.source_sheet, 1, 2, "100")], LIMIT)
+        .unwrap();
+    for book in [
+        &book,
+        &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+    ] {
+        assert_eq!(
+            book.display(pivot.sheet, 16, 0, LIMIT).unwrap(),
+            "全体の Summe von Qty"
+        );
+        assert_eq!(
+            book.display(pivot.sheet, 17, 0, LIMIT).unwrap(),
+            "全体の 売上 _x0041_"
+        );
+        assert_eq!(
+            book.options.pivots[&id].captions.measure_total,
+            pivot.captions.measure_total
+        );
+    }
+}

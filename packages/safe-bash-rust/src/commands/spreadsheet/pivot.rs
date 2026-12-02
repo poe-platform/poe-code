@@ -398,6 +398,8 @@ impl PivotLayout {
 pub struct PivotCaptions {
     /// Text shown for aggregate errors; None keeps the original error.
     pub error: Option<String>,
+    /// Localized prefix and suffix around each measure name in row grand totals.
+    pub measure_total: Option<(String, String)>,
     pub subtotals: Vec<(usize, String)>,
     pub fields: Vec<(usize, String)>,
     pub row_header: Option<String>,
@@ -657,6 +659,7 @@ impl Spreadsheet {
                 .chain(pivot.captions.data.iter())
                 .chain(pivot.captions.grand_total.iter())
                 .chain(pivot.captions.error.iter())
+                .chain(pivot.captions.measure_total.iter().flat_map(|(prefix, suffix)| [prefix, suffix]))
             {
                 *work = work
                     .checked_sub(caption.len().saturating_add(64))

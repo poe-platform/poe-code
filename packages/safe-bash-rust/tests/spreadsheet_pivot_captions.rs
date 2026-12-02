@@ -73,6 +73,7 @@ fn report_captions_roundtrip_and_reject_invalid_edits_atomically() {
         .unwrap();
     pivot.captions = PivotCaptions {
         error: None,
+        measure_total: None,
         subtotals: vec![],
         fields: vec![(0, "Region renamed".into()), (5, "Dormant field".into())],
         row_header: Some("row header".into()),

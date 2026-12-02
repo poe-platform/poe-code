@@ -1125,7 +1125,13 @@ impl Calculation<'_> {
                 let slot = slots
                     .get(usize::from(row_position == Some(0)))
                     .map_or(0, |s| s.0);
-                let label = if let Some(caption) = &pivot.captions.grand_total {
+                let measure_caption = pivot.captions.measure_total.as_ref()
+                    .filter(|_| pivot.layout.is_some() && on_rows && pivot.values.len() > 1);
+                let label = if let Some((prefix, suffix)) = measure_caption {
+                    let name = &pivot.values[row_group.measure].name;
+                    self.work = self.work.checked_sub(prefix.len().checked_add(name.len())?.checked_add(suffix.len())?)?;
+                    format!("{prefix}{name}{suffix}")
+                } else if let Some(caption) = &pivot.captions.grand_total {
                     self.work = self.work.checked_sub(caption.len())?;
                     caption.clone()
                 } else if pivot.layout.is_some() && on_rows && pivot.values.len() > 1 {

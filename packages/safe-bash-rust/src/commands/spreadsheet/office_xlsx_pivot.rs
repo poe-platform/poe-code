@@ -697,7 +697,7 @@ pub(super) fn retain(
                     calculation,
                     field: field_index,
                     aggregate: aggregate.into(),
-                    name: name.into(),
+                    name: super::super::xlsx_string::decode(name),
                 });
             }
             let pivot_fields = elements(&root.children, "pivotFields")
@@ -1255,6 +1255,7 @@ pub(super) fn retain(
                 .ok_or("Pivot definitions exceed limit")?;
             filters.sort_by_key(|filter| value_order.get(&filter.field).copied());
             let mut captions = PivotCaptions {
+                measure_total: None,
                 error: if flag(root, "showError", false)? { Some(super::super::xlsx_string::decode(attr(root, "errorCaption").unwrap_or(""))) } else { None },
                 subtotals: Vec::new(),
                 fields: Vec::new(),
@@ -1350,6 +1351,40 @@ pub(super) fn retain(
                                 }
                             });
                         if let Some(caption) = caption { pivot.captions.grand_total = Some(caption); break; }
+                    }
+                }
+                // Multi-measure row totals have their own localized caption,
+                // independent of the ordinary grand-total column heading.
+                if pivot.column_totals && !pivot.rows.is_empty()
+                    && data_axis.is_some_and(|a| a.rows) && pivot.values.len() > 1 {
+                    if let Some(axis) = elements(&root.children, "rowItems").first() {
+                        let items = elements(&axis.children, "i");
+                        let extent = location[2] - location[0] + 1;
+                        let complete = extent.checked_sub(first_data_row) == Some(items.len());
+                        let placeholders = items.len() == pivot.values.len()
+                            && items.iter().all(|item| attr(item, "t") == Some("grand"));
+                        let start = if complete { Some(first_data_row) }
+                            else if placeholders { extent.checked_sub(items.len()) }
+                            else { None };
+                        if let Some(start) = start {
+                            let slot = slots.get(usize::from(data_axis.is_some_and(|a| a.position == 0))).map_or(0, |s| s.0);
+                            let mut template = None;
+                            let mut valid = true;
+                            let mut measures = BTreeSet::new();
+                            for (index, item) in items.iter().enumerate().filter(|(_, item)| attr(item, "t") == Some("grand")) {
+                                imported.remaining = imported.remaining.checked_sub(128).ok_or("Pivot captions exceed limit")?;
+                                let measure = attr(item, "i").unwrap_or("0").parse::<usize>().ok();
+                                let Some((measure, name)) = measure.and_then(|i| pivot.values.get(i).map(|v| (i, v.name.as_str()))) else { valid = false; break; };
+                                let Some(caption) = cached(start + index, slot) else { valid = false; break; };
+                                if name.is_empty() { valid = false; break; }
+                                let Some((prefix, suffix)) = caption.split_once(name) else { valid = false; break; };
+                                let current = (prefix.to_owned(), suffix.to_owned());
+                                imported.remaining = imported.remaining.checked_sub(caption.len().saturating_mul(2)).ok_or("Pivot captions exceed limit")?;
+                                if template.as_ref().is_some_and(|old| *old != current) || !measures.insert(measure) { valid = false; break; }
+                                template = Some(current);
+                            }
+                            if valid && measures.len() == pivot.values.len() { pivot.captions.measure_total = template; }
+                        }
                     }
                 }
                 for caption in [&pivot.captions.row_header, &pivot.captions.column_header, &pivot.captions.grand_total].into_iter().flatten() {

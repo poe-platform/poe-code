@@ -272,6 +272,15 @@ function normalizePdfDate(raw: string): string {
   return `${yyyy}:${mm}:${dd} ${hh}:${min}:${ss}${tz}`;
 }
 
+function normalizeXmpDate(raw: string): string {
+  const value = raw.trim();
+  const date = value.slice(0, 10).split("-");
+  if (date.length !== 3 || date[0]!.length !== 4 || date[1]!.length !== 2 || date[2]!.length !== 2
+    || date.some(part => [...part].some(char => char < "0" || char > "9"))
+    || (value.length > 10 && value[10] !== "T") || Number.isNaN(Date.parse(value))) return raw;
+  return date.join(":") + (value.length > 10 ? ` ${value.slice(11)}` : "");
+}
+
 function readBalancedLiteralString(text: string, openParenIndex: number): { raw: string; endIndex: number } {
   let depth = 0;
   let i = openParenIndex;
@@ -448,7 +457,9 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   ]);
   const admitProperty = (namespace: string, name: string, value: string): void => {
     const tag = properties.get(namespace)?.get(name);
-    if (tag && !info.has(tag) && value && (!encrypted || tag === "CreateDate" || tag === "ModifyDate")) info.set(tag, value);
+    if (tag && !info.has(tag) && value && (!encrypted || tag === "CreateDate" || tag === "ModifyDate")) {
+      info.set(tag, tag === "CreateDate" || tag === "ModifyDate" ? normalizeXmpDate(value) : value);
+    }
   };
   for (const xml of xmlStreams) {
     resources.admit("retained", xml.length * 8);

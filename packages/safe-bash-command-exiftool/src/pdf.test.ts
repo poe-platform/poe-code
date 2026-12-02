@@ -13,14 +13,14 @@ const decoder = new TextDecoder();
 test("PDF RDF attributes and elements agree across command, typed and sync reads", async () => {
   const expected = {
     SourceFile: "input.pdf", Producer: "veraPDF Test Builder 1.0 ",
-    CreateDate: "2016-02-01T13:19:21+01:00", ModifyDate: "2016-02-01T13:19:21+01:00",
+    CreateDate: "2016:02:01 13:19:21+01:00", ModifyDate: "2016:02:01 13:19:21+01:00",
   };
   for (const form of ["attributes", "elements"]) {
     const bytes = await readFile(new URL(`./fixtures/verapdf-rdf-${form}.pdf`, import.meta.url));
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.pdf", bytes);
     const typed = createExiftoolArguments({ files: ["input.pdf"], format: "json", tags: ["Producer", "CreateDate", "ModifyDate"] }, { signal: new AbortController().signal });
-    for (const args of [["-j", "-Producer", "-CreateDate", "-ModifyDate", "input.pdf"], typed.args]) {
+    for (const args of [["-j", "-Producer", "-CreateDate", "-ModifyDate", "input.pdf"], ["-j", "-n", "-CreateDate", "-ModifyDate", "-Producer", "input.pdf"], typed.args]) {
       const result = await invoke(args, fs, args === typed.args ? typed : undefined);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(JSON.parse(result.stdout), [expected]);
@@ -29,6 +29,26 @@ test("PDF RDF attributes and elements agree across command, typed and sync reads
     const all = await invoke(["-j", "input.pdf"], fs);
     assert.equal(JSON.parse(all.stdout)[0].Creator, "veraPDF Test Builder");
     assert.deepEqual(await fs.readFile("/input.pdf"), new Uint8Array(bytes));
+  }
+});
+
+test("PDF XMP date rendering retains timezone, precision and malformed values", async () => {
+  for (const [value, expected] of [
+    ["2025-02-08T20:53:52.123Z", "2025:02:08 20:53:52.123Z"],
+    ["2025-02-08T20:53:52+05:30", "2025:02:08 20:53:52+05:30"],
+    ["2025-02-08T20:53:52", "2025:02:08 20:53:52"],
+    ["2025-02-08", "2025:02:08"],
+    ["not-a-date", "not-a-date"],
+    ["2025-02-08Tbad", "2025-02-08Tbad"],
+  ]) {
+    const bytes = new TextEncoder().encode(`%PDF-1.7\n1 0 obj\n<< /Type /Metadata /Subtype /XML >>\nstream\n<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:CreateDate="${value}" xmp:ModifyDate="${value}"/></rdf:RDF>\nendstream\nendobj\n%%EOF`);
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/input.pdf", bytes);
+    for (const numeric of [[], ["-n"]]) {
+      const result = await invoke(["-j", ...numeric, "-CreateDate", "-ModifyDate", "input.pdf"], fs);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "input.pdf", CreateDate: expected, ModifyDate: expected }]);
+    }
   }
 });
 
@@ -55,7 +75,7 @@ test("PDF XMP resolves namespaces and entities without importing nested history 
       const args = ["-j", "-Producer", "-Creator", "-Title", "-Author", "-CreateDate", "-ModifyDate", "namespaces.pdf"];
       const result = await invoke(args, fs);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "namespaces.pdf", Producer: "Café & Co ", Creator: "Builder", Title: "Info title", Author: "Info author", CreateDate: "2016-02-01T13:19:21+01:00" }]);
+      assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "namespaces.pdf", Producer: "Café & Co ", Creator: "Builder", Title: "Info title", Author: "Info author", CreateDate: "2016:02:01 13:19:21+01:00" }]);
       const edited = await invoke(["-overwrite_original", "-Author=New author", "namespaces.pdf"], fs);
       assert.equal(edited.exitCode, 0, edited.stderr);
       const updated = await fs.readFile("/namespaces.pdf");
@@ -339,19 +359,21 @@ test("PDF encryption names are decoded and ordinary metadata text remains readab
 });
 
 for (const [fixture, modifyDate] of [
-  ["pdfjs-issue19484_1.pdf", "2025-02-13T11:52:24-06:00"],
-  ["pdfjs-issue19484_2.pdf", "2025-02-13T12:30:19-06:00"],
+  ["pdfjs-issue19484_1.pdf", "2025:02:13 11:52:24-06:00"],
+  ["pdfjs-issue19484_2.pdf", "2025:02:13 12:30:19-06:00"],
 ]) {
   test(`protected PDF hides document tags but retains readable XMP dates: ${fixture}`, async () => {
     const bytes = await readFile(new URL(`../../pdf-ast/src/fixtures/${fixture}`, import.meta.url));
     const fs = createMemoryFileSystem();
     await fs.writeFile("/protected.pdf", bytes);
-    const result = await invoke(["-j", "-s", "-n", "-PageCount", "-Creator", "-CreateDate", "-ModifyDate", "protected.pdf"], fs);
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), [{
-      SourceFile: "protected.pdf",
-      CreateDate: "2025-02-08T20:53:52-06:00",
-      ModifyDate: modifyDate,
-    }]);
+    for (const numeric of [[], ["-n"]]) {
+      const result = await invoke(["-j", "-s", ...numeric, "-PageCount", "-Creator", "-CreateDate", "-ModifyDate", "protected.pdf"], fs);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), [{
+        SourceFile: "protected.pdf",
+        CreateDate: "2025:02:08 20:53:52-06:00",
+        ModifyDate: modifyDate,
+      }]);
+    }
   });
 }

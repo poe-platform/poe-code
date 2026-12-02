@@ -504,3 +504,52 @@ for (const [fixture, modifyDate] of [
     }
   });
 }
+
+test("XMP-only PDF dates match ExifTool through command, typed and sync APIs", async () => {
+  const bytes = await readFile(new URL("fixtures/xmp-date-elements.pdf", import.meta.url));
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/elements.pdf", bytes);
+  const expected = [{
+    SourceFile: "elements.pdf",
+    CreateDate: "2016:02:01 13:19:21+01:00",
+    ModifyDate: "2016:02:01 13:19:21+01:00",
+  }];
+  for (const numeric of [false, true]) {
+    const argv = createExiftoolArguments({
+      files: ["elements.pdf"], tags: ["CreateDate", "ModifyDate"], format: "json", numeric,
+    }, { signal: new AbortController().signal });
+    for (const args of [argv, ["-j", ...(numeric ? ["-n"] : []), "-CreateDate", "-ModifyDate", "elements.pdf"]]) {
+      const result = await invoke(Array.isArray(args) ? args : args.args, fs, Array.isArray(args) ? undefined : args);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(JSON.parse(result.stdout), expected);
+    }
+    assert.deepEqual(JSON.parse(evalSyncExiftool(undefined, argv.args, () => bytes)!), expected);
+  }
+  assert.ok(bytes.equals(await fs.readFile("/elements.pdf")));
+});
+
+for (const [raw, expected] of [
+  ["2025-02-08T20:53:52.125-06:30", "2025:02:08 20:53:52.125-06:30"],
+  ["2025-02-08T20:53:52Z", "2025:02:08 20:53:52Z"],
+  ["2025-02-08T20:53:52", "2025:02:08 20:53:52"],
+  ["2025-02-08T20:53+01:30", "2025:02:08 20:53+01:30"],
+  ["2025-02-08", "2025:02:08"],
+  ["2025-02", "2025:02"],
+  ["2025", "2025"],
+  ["not a date", "not a date"],
+  ["2025-02-08Tbroken", "2025-02-08Tbroken"],
+]) {
+  test(`XMP PDF date rendering preserves precision and offset: ${raw}`, async () => {
+    const fs = createMemoryFileSystem();
+    const pdf = decoder.decode(createTwoPagePdfBytes())
+      .replace("/Title (Original Financial Report)", "/CreationDate (D:20240315143000+02'00')")
+      + `\n10 0 obj\n<< /Type /Metadata /Subtype /XML >>\nstream\n<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><rdf:Description><xmp:CreateDate>${raw}</xmp:CreateDate><xmp:ModifyDate>${raw}</xmp:ModifyDate></rdf:Description></rdf:RDF>\nendstream\nendobj`;
+    await fs.writeFile("/dates.pdf", new TextEncoder().encode(pdf));
+    const result = await invoke(["-j", "-n", "-CreateDate", "-ModifyDate", "dates.pdf"], fs);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), [{
+      SourceFile: "dates.pdf", CreateDate: "2024:03:15 14:30:00+02:00", ModifyDate: expected,
+    }]);
+  });
+}

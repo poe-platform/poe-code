@@ -305,7 +305,7 @@ function encodePdfDate(value: string): string {
 function normalizeXmpDate(raw: string): string {
   const value = raw.trim();
   const date = value.slice(0, 10).split("-");
-  if (date.length !== 3 || date[0]!.length !== 4 || date[1]!.length !== 2 || date[2]!.length !== 2
+  if ((date.length !== 2 && date.length !== 3) || date[0]!.length !== 4 || date[1]!.length !== 2 || (date.length === 3 && date[2]!.length !== 2)
     || date.some(part => [...part].some(char => char < "0" || char > "9"))
     || (value.length > 10 && value[10] !== "T") || Number.isNaN(Date.parse(value))) return raw;
   return date.join(":") + (value.length > 10 ? ` ${value.slice(11)}` : "");

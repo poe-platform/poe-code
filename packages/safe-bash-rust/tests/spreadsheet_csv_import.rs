@@ -63,6 +63,20 @@ fn imports_decode_utf_boms_without_replacing_invalid_characters() {
         le.extend_from_slice(&u.to_le_bytes());
         be.extend_from_slice(&u.to_be_bytes());
     }
+    // The encoding marker is removed once; a second BOM belongs to the field.
+    for bytes in [
+        vec![0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf, b'x'],
+        vec![0xff, 0xfe, 0xff, 0xfe, b'x', 0],
+        vec![0xfe, 0xff, 0xfe, 0xff, 0, b'x'],
+    ] {
+        assert_eq!(
+            Spreadsheet::import_csv(&bytes, ',', false, LIMIT)
+                .unwrap()
+                .display(0, 0, 0, LIMIT)
+                .unwrap(),
+            "\u{feff}x"
+        );
+    }
     for bytes in [utf8, le, be] {
         assert_eq!(
             Spreadsheet::import_csv(&bytes, '\t', false, LIMIT)

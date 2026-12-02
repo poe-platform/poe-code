@@ -23,7 +23,9 @@ impl Spreadsheet {
                 return Err("Invalid UTF-16 delimited text".into());
             }
             let little = bytes[0] == 0xff;
-            let units: Vec<_> = bytes[2..]
+            // The delimited reader removes one BOM. Keep this encoding marker
+            // until then so a following literal U+FEFF is not also removed.
+            let units: Vec<_> = bytes
                 .chunks_exact(2)
                 .map(|pair| {
                     if little {

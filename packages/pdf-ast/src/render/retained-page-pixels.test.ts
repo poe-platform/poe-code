@@ -103,3 +103,35 @@ it("admits driver scratch before page access and preserves producer errors throu
   await expect(image.pixels[Symbol.asyncIterator]().next()).rejects.toBe(reason);
   expect(await f.storage.fs.readdir("/scratch")).toEqual(before); await f.close();
 });
+
+it("does not store text paints suppressed in page backgrounds", async () => {
+  const { StoredOperationsWriter } = await import("../content/stored-operations.js");
+  const append = vi.spyOn(StoredOperationsWriter.prototype, "append");
+  const f = await fixture();
+  const imageStorage = new PagedStorage({ fs: f.storage.fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
+  try {
+    const expected = renderDisplayListToBitmap(f.page.evaluateDisplayList(), { scale: 1, hideText: true });
+    const image = await renderRetainedPagePixels(f.retained, f.storage, { scale: 1, hideText: true, tileSize: 8, imageStorage });
+    const chunks = []; for await (const chunk of image.pixels) chunks.push(chunk);
+    expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.data);
+    expect(append.mock.calls.some(([operation]) => operation.kind === "glyph" || operation.textSource)).toBe(false);
+  } finally { append.mockRestore(); await imageStorage.close(); await f.close(); }
+});
+
+it("reduces a retained image once across page tiles", async () => {
+  const doc = PdfDocument.create(), page = doc.addPage([16, 16]);
+  const rgb = Uint8Array.from({ length: 80 * 80 * 3 }, (_, i) => i % 251);
+  page.drawImage(doc.embedRgbImage(80, 80, rgb), { x: 0, y: 0, width: 16, height: 16 });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
+  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+  const document = await PdfRetainedDocument.open(source, storage), retained = (await document.pages().next()).value!;
+  const imageStorage = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
+  const allocate = vi.spyOn(imageStorage, "allocate");
+  try {
+    const image = await renderRetainedPagePixels(retained, storage, { scale: 1, tileSize: 8, imageStorage });
+    const chunks = []; for await (const chunk of image.pixels) chunks.push(chunk);
+    expect(new Uint8Array(Buffer.concat(chunks))).toEqual(renderDisplayListToBitmap(page.evaluateDisplayList(), { scale: 1 }).data);
+    for (const size of [40 * 40 * 4, 20 * 20 * 4]) expect(allocate.mock.calls.filter(([length]) => length === size)).toHaveLength(1);
+  } finally { await imageStorage.close(); await document.close(); await source.close(); }
+  expect(await fs.readdir("/scratch")).toEqual([]);
+});

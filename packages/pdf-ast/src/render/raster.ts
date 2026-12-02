@@ -1279,6 +1279,10 @@ function containsBackdropGroup(operations: readonly PdfPaintOperation[]): boolea
 }
 
 type RetainedImageSampler = Awaited<ReturnType<typeof prepareRetainedImageSampler>>;
+/** One sampler (16 KiB of pixel cache) shared by sequential page windows. */
+export interface RetainedImageSamplerCache {
+  current?: { image: PdfEvaluatedImage; widthScale: number; heightScale: number; sampler: RetainedImageSampler };
+}
 interface RasterImageInput {
   signal?: AbortSignal | undefined;
   pathRequest?: (() => Promise<void>) | undefined;
@@ -1717,7 +1721,7 @@ function rasterWindowScale(page: Pick<PdfDisplayList, "width" | "height">, windo
  * resources and nested captures still have the evaluator's memory ownership. */
 export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "width" | "height" | "origin">,
   operations: (() => AsyncIterable<PdfPaintOperation>) | PdfStoredOperations, window: PdfCropRect,
-  options: PdfRasterWindowOptions & { readonly signal?: AbortSignal } = {}): Promise<RgbaBitmap> {
+  options: PdfRasterWindowOptions & { readonly signal?: AbortSignal } = {}, samplerCache: RetainedImageSamplerCache = {}): Promise<RgbaBitmap> {
   const scale = rasterWindowScale(page, window, options);
   const { signal } = options; signal?.throwIfAborted();
   async function* cursor(): AsyncGenerator<PdfPaintOperation, void, void> {
@@ -1755,7 +1759,17 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
       let sampled = false;
       if (images.request) {
         const request = images.request; images.request = undefined;
-        if (request.kind === "prepare") images.sampler = await prepareRetainedImageSampler(request.image,request.widthScale,request.heightScale,signal);
+        if (request.kind === "prepare") {
+          const cached = samplerCache.current, image = request.image;
+          if (cached && cached.image.storedRgba!.storage === image.storedRgba!.storage
+            && cached.image.storedRgba!.position === image.storedRgba!.position
+            && cached.image.width === image.width && cached.image.height === image.height
+            && cached.widthScale === request.widthScale && cached.heightScale === request.heightScale) images.sampler = cached.sampler;
+          else {
+            images.sampler = await prepareRetainedImageSampler(image, request.widthScale, request.heightScale, signal);
+            samplerCache.current = { image, widthScale: request.widthScale, heightScale: request.heightScale, sampler: images.sampler };
+          }
+        }
         else { sampled = true; await request.sampler.sample(request.u,request.v,request.smooth,request.out); }
       }
       if (sampled ? ++samples % 1024 === 0 : ++ticks % 32 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); }

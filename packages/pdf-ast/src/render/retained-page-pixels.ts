@@ -5,7 +5,7 @@ import { PdfFileSource } from "../source.js";
 import { PdfStagingStorage } from "../staging-budget.js";
 import { PdfError } from "../errors.js";
 import { StoredOperationsWriter } from "../content/stored-operations.js";
-import { getBitmapCropRect, getDisplayListCropBox, renderOperationStreamWindow, type RenderToPngOptions } from "./raster.js";
+import { getBitmapCropRect, getDisplayListCropBox, renderOperationStreamWindow, type RenderToPngOptions, type RetainedImageSamplerCache } from "./raster.js";
 
 export interface PdfRetainedPixelOptions extends Omit<RenderToPngOptions, "hideAnnotations">, PdfRetainedPageEvaluationOptions {
   readonly tileSize?: number;
@@ -62,9 +62,11 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
     let source: PdfFileSource | undefined, failed = false;
     async function* tiles() {
       let work = 0;
+      const samplerCache: RetainedImageSamplerCache = {};
       const paints = options.imageStorage ? new StoredOperationsWriter(options.imageStorage, signal) : undefined;
       if (paints) for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes })) {
-        if (!event.captured) await paints.append(event.operation);
+        const operation = event.operation;
+        if (!event.captured && !(options.hideText && (operation.kind === "glyph" || operation.textSource))) await paints.append(operation);
         if (++work % 256 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
         signal?.throwIfAborted();
       }
@@ -74,7 +76,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
         signal?.throwIfAborted();
         const tile = await renderOperationStreamWindow(geometry, stored ?? async function* () {
           for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes })) if (!event.captured) yield event.operation;
-        }, { x, y, width: Math.min(tileSize, width - x), height: Math.min(tileSize, height - y) }, { ...options, scale: scaleX, dpiX });
+        }, { x, y, width: Math.min(tileSize, width - x), height: Math.min(tileSize, height - y) }, { ...options, scale: scaleX, dpiX }, samplerCache);
         yield tile.data;
       }
     }

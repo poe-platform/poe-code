@@ -28,6 +28,6 @@ it.each([false, true])("matches Poppler CMYK JPEG extraction (retained=%s)", asy
   expect(Array.from(actual.data.slice(0, 4))).toEqual(Array.from(expected.data.slice(0, 4)));
   // Independent JPEG IDCTs can differ by a sample; reject profile/sampling shifts.
   const errors = actual.data.map((value, i) => Math.abs(value - expected.data[i]!));
-  expect(Math.max(...errors)).toBeLessThanOrEqual(2);
+  expect(errors.reduce((maximum, error) => Math.max(maximum, error), 0)).toBeLessThanOrEqual(2);
   expect(errors.reduce((sum, value) => sum + value, 0) / errors.length).toBeLessThan(0.1);
 });

@@ -113,6 +113,9 @@ export function parseHtmlArguments(argv: readonly string[], hasStdin = false): H
         else if (!arg.startsWith("-") || arg === "-") {
             positionals.push(arg);
         }
+        else {
+            return { exitCode: 1, stdout: "", stderr: `Command Line Error: Unknown option '${arg}'\n` };
+        }
     }
     const inputPath = positionals[0] ?? (hasStdin ? "-" : undefined);
     if (!inputPath) {

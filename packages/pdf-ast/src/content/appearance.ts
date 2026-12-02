@@ -823,13 +823,52 @@ function* markupAppearance(annot: PdfCosDict, subtype: string, onAllocation?: (b
       if (subtype === "Polygon") segments.push({kind:"close"});
       path(segments, fill ? stroke ? "b" : "f" : "S");
     } else if (subtype === "Text") {
-      // A folded note with ruled lines, anchored at the annotation's top left.
+      // Standard Text icons, anchored at the annotation's top left.
       const x=bounds[0]!+1, y=bounds[3]!-23;
       bounds=[x-1,y-1,x+23,y+23];
       state("w",[1]); color([0],true); color(c ?? [1,1,0],false);
-      path([{kind:"move",x,y},{kind:"line",x:x+22,y},{kind:"line",x:x+22,y:y+16},{kind:"line",x:x+16,y:y+22},{kind:"line",x,y:y+22},{kind:"close"}],"b");
-      path([{kind:"move",x:x+16,y:y+22},{kind:"line",x:x+16,y:y+16},{kind:"line",x:x+22,y:y+16}],"S");
-      for (const dy of [5,9,13]) path([{kind:"move",x:x+4,y:y+dy},{kind:"line",x:x+13,y:y+dy}],"S");
+      const name = yield* resolveNode(dictGet(annot, "Name"));
+      const icon = name?.kind === "name" ? name.decoded : "Note";
+      if (icon === "Key") {
+        path([{kind:"move",x:x+12,y:y+14},
+          {kind:"cubic",x1:x+16,y1:y+24,x2:x+1,y2:y+25,x:x+1,y:y+17},
+          {kind:"cubic",x1:x+1,y1:y+12,x2:x+6,y2:y+10,x:x+9,y:y+12},
+          {kind:"line",x:x+18,y:y+1},{kind:"line",x:x+22,y:y+1},{kind:"line",x:x+22,y:y+5},
+          {kind:"line",x:x+19,y:y+5},{kind:"line",x:x+19,y:y+8},{kind:"close"}],"b");
+        path([{kind:"rect",x:x+5,y:y+16,width:3,height:3}],"S");
+      } else if (icon === "Comment") {
+        path([{kind:"move",x,y:y+22},{kind:"line",x:x+22,y:y+22},{kind:"line",x:x+22,y:y+6},
+          {kind:"line",x:x+10,y:y+6},{kind:"line",x:x+3,y},{kind:"line",x:x+3,y:y+6},
+          {kind:"line",x,y:y+6},{kind:"close"}],"b");
+        for (const dy of [11,15,19]) path([{kind:"move",x:x+4,y:y+dy},{kind:"line",x:x+18,y:y+dy}],"S");
+      } else if (icon === "Help") {
+        path([{kind:"move",x:x+11,y:y+22},
+          {kind:"cubic",x1:x+25.7,y1:y+22,x2:x+25.7,y2:y,x:x+11,y},
+          {kind:"cubic",x1:x-3.7,y1:y,x2:x-3.7,y2:y+22,x:x+11,y:y+22}],"b");
+        state("w",[2]);
+        path([{kind:"move",x:x+7,y:y+16},
+          {kind:"cubic",x1:x+7,y1:y+21,x2:x+17,y2:y+20,x:x+15,y:y+15},
+          {kind:"cubic",x1:x+14,y1:y+12,x2:x+10,y2:y+13,x:x+10,y:y+8}],"S");
+        path([{kind:"move",x:x+10,y:y+4},{kind:"line",x:x+10,y:y+6}],"S");
+      } else if (icon === "Paragraph" || icon === "NewParagraph") {
+        path([{kind:"move",x:x+20,y:y+22},{kind:"line",x:x+9,y:y+22},
+          {kind:"cubic",x1:x-1,y1:y+22,x2:x-1,y2:y+10,x:x+9,y:y+10},
+          {kind:"line",x:x+10,y:y+10},{kind:"line",x:x+10,y:y+2},{kind:"line",x:x+13,y:y+2},
+          {kind:"line",x:x+13,y:y+19},{kind:"line",x:x+16,y:y+19},{kind:"line",x:x+16,y:y+2},
+          {kind:"line",x:x+19,y:y+2},{kind:"line",x:x+19,y:y+19},{kind:"line",x:x+20,y:y+19},{kind:"close"}],"b");
+        if (icon === "NewParagraph") {
+          path([{kind:"move",x,y:y+5},{kind:"line",x:x+7,y:y+5},
+            {kind:"move",x:x+4,y:y+8},{kind:"line",x:x+7,y:y+5},{kind:"line",x:x+4,y:y+2}],"S");
+        }
+      } else if (icon === "Insert") {
+        path([{kind:"move",x,y:y+2},{kind:"line",x:x+11,y:y+21},{kind:"line",x:x+22,y:y+2},
+          {kind:"line",x:x+11,y:y+12},{kind:"close"}],"b");
+      } else {
+        // Missing and unrecognized names retain the default folded Note.
+        path([{kind:"move",x,y},{kind:"line",x:x+22,y},{kind:"line",x:x+22,y:y+16},{kind:"line",x:x+16,y:y+22},{kind:"line",x,y:y+22},{kind:"close"}],"b");
+        path([{kind:"move",x:x+16,y:y+22},{kind:"line",x:x+16,y:y+16},{kind:"line",x:x+22,y:y+16}],"S");
+        for (const dy of [5,9,13]) path([{kind:"move",x:x+4,y:y+dy},{kind:"line",x:x+13,y:y+dy}],"S");
+      }
     } else if (subtype === "Ink") {
       bounds=bounds.map((v,i)=>v+(i<2 ? -width/2 : width/2));
       const lists=yield* resolveArray(dictGet(annot,"InkList"));

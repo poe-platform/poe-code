@@ -225,8 +225,9 @@ When `/AP /N` is absent or null, Highlight, Underline, StrikeOut, Squiggly,
 Square, Circle, Ink and Line annotations render from their geometry, colors, border
 widths/dashes and opacity. Highlights use Multiply blending. Generated geometry
 is limited to 65,536 coordinate values/segments per annotation; malformed or
-excessive geometry fails explicitly. Text annotations display a note icon; FreeText
-annotations render their contents with default appearance fonts/colors, wrapping,
+excessive geometry fails explicitly. Text annotations honor the standard Note, Key,
+Comment, Help, NewParagraph, Paragraph and Insert icon names, defaulting to Note;
+FreeText annotations render their contents with default appearance fonts/colors, wrapping,
 alignment, background, border and opacity.
 Text and choice widgets without normal appearances render their inherited
 values, default fonts and colors, background and solid/dashed/underline borders.

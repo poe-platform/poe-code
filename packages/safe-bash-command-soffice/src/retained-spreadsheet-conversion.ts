@@ -29,7 +29,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
   const htmlLinks = input === "xlsx" && format === "html" ? [] as Map<string, string>[] : undefined;
   const htmlColumns = htmlLinks ? [] as XlsxHtmlColumns[] : undefined;
   const htmlRowHeights = htmlLinks ? [] as Map<number, number>[] : undefined;
-  const htmlFonts = htmlLinks ? [] as { properties: IntegerTable; sizes: IntegerTable; families: IntegerTable; names: IntegerTable }[] : undefined;
+  const htmlFonts = htmlLinks ? [] as { properties: IntegerTable; sizes: IntegerTable; families: IntegerTable; names: IntegerTable; borders: IntegerTable; borderText: IntegerTable }[] : undefined;
   const htmlMerges = htmlLinks ? [] as Range[][] : undefined;
   const htmlHiddenRows = htmlLinks ? [] as IntegerTable[] : undefined;
   const sheetNames = input === "xlsx" && (format === "html" || format === "pdf") ? [] as string[] : undefined;
@@ -131,7 +131,14 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
                 }
                 family += decoder.decode();
               }
-              yield xlsxHtmlCell(properties, span ? span.endColumn - cell + 1 : 1, span?.rowspan, family);
+              const borderId = covered ? 0n : await font?.borders.get(key) ?? 0n;
+              let borders: string | undefined;
+              if (borderId && font) {
+                const position = Number(await font.borderText.get((borderId - 1n) * 2n) ?? 0n);
+                const size = Number(await font.borderText.get((borderId - 1n) * 2n + 1n) ?? 0n);
+                if (size) borders = new TextDecoder().decode(await storage.read(position, size));
+              }
+              yield xlsxHtmlCell(properties, span ? span.endColumn - cell + 1 : 1, span?.rowspan, family, borders);
               if (href !== undefined) yield `<a href="${escapeHtmlText(href)}">`;
             }
             else if (format === "docx") yield "<w:tc><w:p><w:r><w:t>";

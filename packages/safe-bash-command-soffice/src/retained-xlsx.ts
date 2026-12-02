@@ -1,7 +1,7 @@
 import type { XlsxHtmlColumns } from "./xlsx-html-columns.js";
 import { xlsxHtmlDigitWidth } from "./xlsx-html-columns.js";
 import { xlsxHtmlMerge } from "./xlsx-html-merges.js";
-import { xlsxHtmlFont, xlsxHtmlFill, xlsxHtmlAlignment } from "./xlsx-html-font.js";
+import { xlsxHtmlFont, xlsxHtmlFill, xlsxHtmlAlignment, xlsxHtmlBorder } from "./xlsx-html-font.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
 import type { CellValue, Range } from "@poe-code/spreadsheet-engine";
@@ -40,7 +40,7 @@ async function elementName(xml: RetainedXmlDocument, node: RetainedXmlNode, rela
 }
 
 /** XLSX cat keeps shared strings, cells and output spans in caller-owned storage. */
-export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[], htmlFonts?: { properties: IntegerTable; sizes: IntegerTable; families: IntegerTable; names: IntegerTable }[], htmlHiddenRows?: IntegerTable[], htmlMerges?: Range[][], htmlRowHeights?: Map<number, number>[], htmlColumns?: XlsxHtmlColumns[]): Promise<SofficeSnapshot> {
+export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[], htmlFonts?: { properties: IntegerTable; sizes: IntegerTable; families: IntegerTable; names: IntegerTable; borders: IntegerTable; borderText: IntegerTable }[], htmlHiddenRows?: IntegerTable[], htmlMerges?: Range[][], htmlRowHeights?: Map<number, number>[], htmlColumns?: XlsxHtmlColumns[]): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   let shared: SofficeSnapshot | undefined;
   let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined, relationshipsXml: SofficeSnapshot | undefined;
@@ -99,6 +99,20 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   const fills = new IntegerTable(storage), parentFills = new IntegerTable(storage);
   const visibleFills = new IntegerTable(storage), visibleBorders = new IntegerTable(storage);
   const parentBorders = new IntegerTable(storage), visibleStyles = new IntegerTable(storage);
+  const borderText = new IntegerTable(storage), cellBorders = new IntegerTable(storage);
+  const colors = ["FFFFFF", "000000", "000000", "000000", "000000", "000000", "000000", "000000", "000000", "000000", "000000", "000000"];
+  const theme = formulaEntries.get("xl/theme/theme1.xml");
+  if (htmlFonts && theme) await parse(theme, async xml => {
+    for await (const node of xml.elements(xml.root)) {
+      const index = ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"].indexOf(await shortText(xml.raw(node.localName)));
+      if (index < 0) continue;
+      for await (const color of xml.children(node)) {
+        const key = await shortText(xml.raw(color.localName)) === "sysClr" ? "lastClr" : "val";
+        for await (const attribute of xml.attributes(color)) if (await shortText(xml.raw(attribute.localName)) === key)
+          colors[index] = await shortText(xml.text(attribute));
+      }
+    }
+  });
   let digitWidth = 7;
   if (htmlFonts && stylesXml) await parse(stylesXml, async xml => {
     const attr = async (node: RetainedXmlNode, wanted: string) => {
@@ -165,8 +179,21 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
             }
             await fills.set(index++, fill);
           } else if (section === "borders") {
-            for await (const side of xml.children(child)) if (![undefined, "none"].includes(await attr(side, "style")))
-              await visibleBorders.set(index, 1n);
+            const edges = new Map<string, string>();
+            for await (const side of xml.children(child)) {
+              const name = await elementName(xml, side), style = await attr(side, "style");
+              if (![undefined, "none"].includes(style)) await visibleBorders.set(index, 1n);
+              if (!["top", "bottom", "left", "right"].includes(name)) continue;
+              let rgb: string | undefined, indexed: string | undefined, theme: string | undefined, amount: string | undefined;
+              for await (const color of xml.children(side)) if (await elementName(xml, color) === "color") {
+                rgb = await attr(color, "rgb"); indexed = await attr(color, "indexed");
+                theme = await attr(color, "theme"); amount = await attr(color, "tint");
+              }
+              edges.set(name, xlsxHtmlBorder(name, style, rgb, indexed, theme, amount, colors, palette));
+            }
+            const bytes = new TextEncoder().encode(["top", "bottom", "left", "right"].map(side => edges.get(side)).filter(Boolean).join(";"));
+            await borderText.set(index * 2n, BigInt(await storage.append(bytes)));
+            await borderText.set(index * 2n + 1n, BigInt(bytes.length));
             index++;
           } else {
             const fontId = await attr(child, "fontId"), parentId = Number(await attr(child, "xfId") ?? 0);
@@ -188,6 +215,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
               const font = Number.isSafeInteger(id) && id >= 0 ? await fonts.get(BigInt(id)) ?? 0n : 0n;
               const fill = Number.isSafeInteger(fillId) && fillId >= 0 ? await fills.get(BigInt(fillId)) ?? 0n : 0n;
               await cellFonts.set(index, font | fill | alignment);
+              if (Number.isSafeInteger(borderId) && borderId >= 0) await cellBorders.set(index, BigInt(borderId) + 1n);
               if (Number.isSafeInteger(id) && id >= 0) await cellFamilies.set(index, BigInt(id) + 1n);
               const size = Number.isSafeInteger(id) && id >= 0 ? await fontSizes.get(BigInt(id)) : undefined;
               if (size) await cellFontSizes.set(index, size);
@@ -284,7 +312,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   const output = new RetainedSpans(storage, signal, !document), tab = { position: await storage.append(Uint8Array.of(9)), size: 1 }, newline = { position: await storage.append(Uint8Array.of(10)), size: 1 };
   let formulaXml: Map<string, string> | undefined;
   for (const [index, selected] of selectedSheets.entries()) {
-    const sheetFonts = htmlFonts ? { properties: new IntegerTable(storage), sizes: new IntegerTable(storage), families: new IntegerTable(storage), names: fontNames } : undefined;
+    const sheetFonts = htmlFonts ? { properties: new IntegerTable(storage), sizes: new IntegerTable(storage), families: new IntegerTable(storage), names: fontNames, borders: new IntegerTable(storage), borderText } : undefined;
     if (sheetFonts) htmlFonts!.push(sheetFonts);
     const hiddenRows = htmlHiddenRows ? new IntegerTable(storage) : undefined;
     if (hiddenRows) htmlHiddenRows!.push(hiddenRows);
@@ -445,6 +473,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           if (sheetFonts && Number.isSafeInteger(style) && style >= 0) {
             const key = (BigInt(rows - 1) << 32n) + BigInt(columns - 1);
             await sheetFonts.properties.set(key, (await cellFonts.get(BigInt(style)) ?? 0n) | (["", "n"].includes(type) && value?.size ? 1n << 57n : 0n));
+            await sheetFonts.borders.set(key, await cellBorders.get(BigInt(style)) ?? 0n);
             await sheetFonts.families.set(key, await cellFamilies.get(BigInt(style)) ?? 0n);
             const size = await cellFontSizes.get(BigInt(style));
             if (size) await sheetFonts.sizes.set(key, size);

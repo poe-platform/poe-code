@@ -1,5 +1,5 @@
 import { escapeHtmlText } from "./html.js";
-import { readXlsxIndexedColor } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
+import { readXlsxIndexedColor, tint } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
 
 /** Emphasis/color use bits 0–28; size keeps its float64 representation above bit 63. */
 export function xlsxHtmlFont(bold: string | undefined, rgb: string | undefined, italic: string | undefined, underline: string | undefined, strike: string | undefined, size?: string): bigint {
@@ -43,7 +43,7 @@ export function xlsxHtmlAlignment(horizontal: string | undefined): bigint {
   return BigInt(Math.max(0, ["general", "left", "right", "center"].indexOf(horizontal ?? "general"))) << 54n;
 }
 
-export function xlsxHtmlCell(font: bigint, columns = 1, rows = 1, family?: string): string {
+export function xlsxHtmlCell(font: bigint, columns = 1, rows = 1, family?: string, borders?: string): string {
   const styles: string[] = [];
   if (font & 1n) styles.push("font-weight:bold");
   const color = (font >> 4n) & 0x1ffffffn;
@@ -71,5 +71,20 @@ export function xlsxHtmlCell(font: bigint, columns = 1, rows = 1, family?: strin
   }
   const alignment = ["", "left", "right", "center"][Number((font >> 54n) & 7n)] || (font & (1n << 57n) ? "right" : "");
   if (alignment) styles.push(`text-align:${alignment}`);
+  if (borders) styles.push(borders);
   return `<td${columns > 1 ? ` colspan="${columns}"` : ""}${rows > 1 ? ` rowspan="${rows}"` : ""}${styles.length ? ` style="${styles.join(";")}"` : ""}>`;
+}
+
+export function xlsxHtmlBorder(side: string, style: string | undefined, rgb: string | undefined, indexed: string | undefined, theme: string | undefined, amount: string | undefined, colors: readonly string[], palette: readonly (string | undefined)[]): string {
+  const styles: Readonly<Record<string, string>> = {
+    thin: "1px solid", medium: "2px solid", thick: "3px solid", hair: "1px solid",
+    dotted: "1px dotted", dashed: "1px dashed", double: "3px double",
+    mediumDashed: "2px dashed", dashDot: "1px dashed", mediumDashDot: "2px dashed",
+    dashDotDot: "1px dashed", mediumDashDotDot: "2px dashed", slantDashDot: "2px dashed"
+  };
+  const css = styles[style ?? "none"];
+  if (!css) return "";
+  const color = rgb ?? (indexed !== undefined ? palette[Number(indexed)] ?? readXlsxIndexedColor(Number(indexed)) : theme !== undefined ? colors[Number(theme)] : undefined) ?? "000000";
+  if (![6, 8].includes(color.length) || [...color].some(c => !"0123456789abcdefABCDEF".includes(c))) throw new Error("Invalid XLSX border color");
+  return `border-${side}:${css} #${tint(color.slice(-6).toUpperCase(), Number(amount ?? 0))}`;
 }

@@ -27,7 +27,8 @@ for (const backend of ["sync", "async", "retained"]) for (const mode of ["origin
       const execution = createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(chunk) { errors.push(chunk); } } });
       if (mode === "original") {
-        await assert.rejects(async () => execution, { code: "E_CAPABILITY", message: 'Form font cannot encode "π"' });
+        assert.equal((await execution).exitCode, 2);
+        assert.equal(Buffer.concat(errors).toString(), 'qpdf: in.pdf: Form font cannot encode "π"\n');
         await assert.rejects(fs.stat("/out.pdf"), { code: "ENOENT" });
         assert.deepEqual(await fs.readdir("/scratch"), []);
         return;
@@ -38,7 +39,9 @@ for (const backend of ["sync", "async", "retained"]) for (const mode of ["origin
     } else {
       const files = new Map([["in.pdf", input]]);
       if (mode === "original") {
-        await assert.rejects(async () => (backend === "sync" ? runQpdfCliSync : runQpdfCli)(args, files), { code: "E_CAPABILITY", message: 'Form font cannot encode "π"' });
+        const result = await (backend === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);
+        assert.equal(result.exitCode, 2);
+        assert.equal(result.stderr, 'qpdf: in.pdf: Form font cannot encode "π"\n');
         assert.equal(files.has("out.pdf"), false);
         return;
       }

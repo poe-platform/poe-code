@@ -30,8 +30,7 @@ for (const mode of ["text", "multiline", "unicode", "password", "comb", "choice"
     ...(mode === "remove" ? ["--remove-acroform"] : []), ...(mode === "qdf" ? ["--qdf"] : []), ...(mode.startsWith("json") ? ["--json", ...(mode === "json-inline" ? ["--externalize-inline-images"] : [])] : []), ...(mode === "selection" ? ["--pages", ".", "1,1", "--"] : []), ...(mode === "split" ? ["--split-pages"] : []),
     ...(mode === "labels" ? ["--set-page-labels=1:D"] : []), ...(mode === "overlay" ? ["--overlay", "in.pdf", "--"] : []), ...(mode === "uncompress" ? ["--stream-data=uncompress"] : []), ...(mode === "encrypted" ? ["--password=secret", "--decrypt"] : [])];
   const files = new Map([["in.pdf", input]]);
-  if (mode === "unicode") await assert.rejects(runQpdfCli(args, files), { code: "E_CAPABILITY", message: 'Form font cannot encode "😀"' });
-  const expected = mode === "unicode" ? undefined : await runQpdfCli(args, files);
+  const expected = await runQpdfCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
   let pending = 0, peak = 0;
   const guarded = new Proxy(fs, { get(owner, key) {
@@ -49,7 +48,10 @@ for (const mode of ["text", "multiline", "unicode", "password", "comb", "choice"
   const execution = createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
     signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
   if (mode === "unicode") {
-    await assert.rejects(async () => execution, { code: "E_CAPABILITY", message: 'Form font cannot encode "😀"' });
+    assert.equal(expected.exitCode, 2);
+    assert.equal(expected.stderr, 'qpdf: in.pdf: Form font cannot encode "😀"\n');
+    assert.equal((await execution).exitCode, expected.exitCode);
+    assert.equal(Buffer.concat(errors).toString(), expected.stderr);
     assert.equal(files.has("out.pdf"), false);
     await assert.rejects(fs.stat("/out.pdf"), { code: "ENOENT" });
     assert.deepEqual(await fs.readdir("/scratch"), []);

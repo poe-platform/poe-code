@@ -364,7 +364,7 @@ it("preserves inherited solid fills, white and transparent cells, links and hidd
   const cells = elements(document, "td");
   assert.deepEqual(cells.map(text), ["child", "white", "transparent"]);
   assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value),
-    ["background-color:#12ab34", "background-color:#ffffff", undefined]);
+    ['background-color:#12ab34;font-family:"Sans"', 'background-color:#ffffff;font-family:"Sans"', 'font-family:"Sans"']);
   assert.deepEqual(elements(document, "a").map(a => a.attrs.find(attr => attr.name === "href")?.value),
     Array(3).fill("https://example.com/?a=1&b=2"));
 });
@@ -399,7 +399,7 @@ it("preserves explicit blank fills inside the used grid with command/async parit
     assert.equal(cells.length, 7);
     assert.equal(text(cells[3]!), variant === "html-text-fill" ? "marker" : "");
     assert.equal(cells[3]!.attrs.find(attr => attr.name === "style")?.value,
-      variant === "solid-fills" ? undefined : variant === "html-text-fill" ? "background-color:#ffff00;text-align:center" : "background-color:#ffff00");
+      variant === "solid-fills" ? undefined : variant === "html-text-fill" ? 'background-color:#ffff00;text-align:center;font-family:"Arial"' : "background-color:#ffff00");
     assert.equal(text(cells[5]!), "");
     assert.equal(cells[5]!.attrs.find(attr => attr.name === "style"), undefined);
     const saved = encode("existing destination");
@@ -409,7 +409,7 @@ it("preserves explicit blank fills inside the used grid with command/async parit
     assert.deepEqual(await fs.readFile("/input.html"), saved);
     assert.deepEqual(await fs.readFile("/input.ods"), source);
   }
-  assert.equal(outputs[2]!.replace(';text-align:center">marker</td>', '"></td>'), outputs[1],
+  assert.equal(outputs[2]!.replace(';text-align:center;font-family:&quot;Arial&quot;">marker</td>', '"></td>'), outputs[1],
     "adding content preserves fills, borders, merges and row geometry");
   assert.equal(outputs[1]!.replace('<td style="background-color:#ffff00"></td>', "<td></td>"), outputs[0],
     "the blank style changes only D4's fill");
@@ -474,7 +474,7 @@ it("preserves inherited per-side borders and resets alongside borderless blank c
   assert.deepEqual(cells.map(text), ["", "child", "reset"]);
   const styles = cells.map(td => td.attrs.find(attr => attr.name === "style")?.value);
   assert.equal(styles[0], undefined);
-  assert.equal(styles[2], undefined);
+  assert.equal(styles[2], 'font-family:"Sans"');
   for (const border of ["top:1.5pt solid #123456", "bottom:3pt double #ff0000", "left:0.75pt dashed #00ff00", "right:0.5pt dotted #0000ff"]) {
     assert.ok(styles[1]?.includes(`border-${border}`), styles[1]);
   }
@@ -571,7 +571,7 @@ for (const [alignment, expected] of [["start", "left"], ["center", "center"], ["
     const document = parse(new TextDecoder().decode(files.get("/alignment.html")));
     const cells = elements(document, "td");
     assert.deepEqual(cells.map(text), ["42", "42", "42", "42"]);
-    assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value),
+    assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value.split(";").find(value => value.startsWith("text-align:"))),
       [`text-align:${expected}`, `text-align:${expected}`, `text-align:${expected}`, "text-align:left"]);
     assert.deepEqual(elements(document, "col").map(col => col.attrs.find(attr => attr.name === "style")?.value), Array(4).fill("width:100pt"));
     assert.deepEqual(elements(document, "tr").map(row => row.attrs.find(attr => attr.name === "style")?.value), ["height:30pt"]);
@@ -606,9 +606,9 @@ it("automatically right-aligns numbers while keeping numeric-looking strings lef
     for (const [index, row] of rows.entries()) {
       const cells = elements(row, "td");
       assert.equal(text(cells[3]!), values[index]);
-      assert.equal(cells[3]!.attrs.find(attr => attr.name === "style")?.value,
+      assert.equal(cells[3]!.attrs.find(attr => attr.name === "style")?.value.split(";").find(value => value.startsWith("text-align:")),
         [1, 5, 7].includes(index) ? undefined : "text-align:right");
-      for (const cell of cells.slice(0, 3)) assert.equal(cell.attrs.find(attr => attr.name === "style")?.value, "text-align:center");
+      for (const cell of cells.slice(0, 3)) assert.equal(cell.attrs.find(attr => attr.name === "style")?.value.split(";").find(value => value.startsWith("text-align:")), "text-align:center");
     }
   }
   assert.deepEqual(outputs[0], outputs[1]);
@@ -627,7 +627,7 @@ it("uses cached value types for General alignment", async () => {
     limits: defaultSsconvertLimits, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" } });
   const cells = elements(parse(new TextDecoder().decode(output)), "td");
   assert.deepEqual(cells.map(text), ["42", "42"]);
-  assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value), ["text-align:right", undefined]);
+  assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value.split(";").find(value => value.startsWith("text-align:"))), ["text-align:right", undefined]);
 });
 
 for (const [alignment, expected] of [["center", "center"], ["end", "right"], ["start", "left"], ["justify", "justify"], [undefined, undefined]]) {
@@ -669,7 +669,7 @@ for (const [alignment, expected] of [["center", "center"], ["end", "right"], ["s
     assert.equal(rows.length, 1);
     assert.equal(rows[0]!.attrs.find(attr => attr.name === "style")?.value, "height:24pt");
     assert.deepEqual(cells.map(text), ["42", "42", "42", "42", "42", "", "End"]);
-    assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value),
+    assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value.split(";").find(value => value.startsWith("text-align:"))),
       [expected ?? "right", expected ?? "right", expected ?? "right", "left", "right", undefined, expected].map(value => value ? `text-align:${value}` : undefined));
     const { runSofficeCliSync } = await import("./index.js");
     const saved = encode("existing destination"); files.set("/input.html", saved);

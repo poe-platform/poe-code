@@ -146,9 +146,22 @@ export const odsHtml: Codec = {
               .map(channel => (Number.parseInt(channel, 16) >>> 8).toString(16).padStart(2, "0")).join("");
             css.push(`border-${side.toLowerCase()}:${line} #${color}`);
           }
-          const font = odfAttributes(odfChildren(cellStyle?.gnumeric).find(child => {
+          const fontNode = odfChildren(cellStyle?.gnumeric).find(child => {
             tick(); return odfObject(child)?.name === "Font";
-          }));
+          });
+          const font = odfAttributes(fontNode), family = odfObject(fontNode)?.text;
+          if (typeof family === "string" && family) {
+            let escaped = "";
+            for (const character of family) {
+              tick();
+              const code = character.codePointAt(0)!;
+              escaped += character === "\\" || character === '"' ? "\\" + character
+                : code < 32 || code === 127 ? `\\${code.toString(16)} ` : character;
+            }
+            css.push(`font-family:"${escaped}"`);
+          }
+          if (font.Unit !== undefined && Number.isFinite(Number(font.Unit)) && Number(font.Unit) >= 0)
+            css.push(`font-size:${Number(font.Unit)}pt`);
           let content = escapeHtmlText(text);
           if (["1", "2", "3", "4"].includes(font.Underline ?? "")) content = `<u>${content}</u>`;
           if (font.Italic === "1") content = `<i>${content}</i>`;

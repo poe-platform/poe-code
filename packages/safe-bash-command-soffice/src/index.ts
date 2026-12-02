@@ -969,8 +969,10 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
       }
       if (name === "convert-to") convertSpec = value;
       if (name === "outdir") outdir = value;
-    } else if (arg.startsWith("-")) {
+    } else if (equals < 0 && ["headless", "invisible", "nologo", "nodefault", "nolockcheck", "norestore", "nofirststartwizard"].includes(name)) {
       continue;
+    } else if (arg.startsWith("-")) {
+      return { exitCode: 1, stdout: "", stderr: `Error in option: ${arg}\n` };
     } else {
       inputs.push(arg);
     }

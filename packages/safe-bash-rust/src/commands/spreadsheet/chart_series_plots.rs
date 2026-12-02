@@ -274,9 +274,7 @@ pub fn set_chart_series_plots(
             Node::Element(e)
                 if e.namespace == CHART
                     && matches!(local(&e), "catAx" | "dateAx" | "valAx" | "serAx") =>
-            {
-                ()
-            }
+            {}
             node => area_rest.push(node),
         }
     }

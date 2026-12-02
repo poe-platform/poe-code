@@ -25,6 +25,8 @@ export function* webpMetadataSteps(size:number):Generator<MetadataRead,ImageMeta
   let hasAlpha = false;
   let density = 72;
   let orientation: number | undefined;
+  let resolution: ImageMetadata["resolution"];
+  let magickUnits: ImageMetadata["magickUnits"];
   let icc: Uint8Array | undefined;
   let xmp: Uint8Array | undefined;
   let exifProfile: Uint8Array | undefined;
@@ -83,6 +85,8 @@ export function* webpMetadataSteps(size:number):Generator<MetadataRead,ImageMeta
       const exif = yield* exifMetadataSteps(chunkSize,dataStart);
       if (exif.orientation !== undefined) orientation = exif.orientation;
       if (exif.density !== undefined) density = exif.density;
+      if (exif.resolution !== undefined) resolution = exif.resolution;
+      if (exif.magickUnits !== undefined) magickUnits = exif.magickUnits;
     }
     pos = dataStart + chunkSize + (chunkSize & 1);
   }
@@ -100,6 +104,8 @@ export function* webpMetadataSteps(size:number):Generator<MetadataRead,ImageMeta
     depth: "uchar",
     density,
     hasAlpha,
+    ...(resolution === undefined ? {} : { resolution }),
+    ...(magickUnits === undefined ? {} : { magickUnits }),
     ...(orientation !== undefined ? { orientation } : {}),
     ...(icc === undefined ? {} : { icc }),
     ...(xmp === undefined ? {} : { xmp }),

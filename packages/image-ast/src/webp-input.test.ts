@@ -807,7 +807,7 @@ it.each(vectors)("preserves WebP $name", async (v) => {
     }
   };
   const { position, ...meta } = await decodeWebpToStorage(source, storage, signal);
-  const expected = { ...v.meta, ...(v.meta.orientation === undefined ? {} : { exif: buildExifApp1Segment({ orientation: v.meta.orientation, density: v.meta.density }).subarray(6) }) };
+  const expected = { ...v.meta, ...(v.meta.orientation === undefined ? {} : { resolution: { x: v.meta.density, y: v.meta.density, unit: "inch" }, exif: buildExifApp1Segment({ orientation: v.meta.orientation, density: v.meta.density }).subarray(6) }) };
   expect(meta).toEqual(expected);
   expect(
     createHash("sha256")

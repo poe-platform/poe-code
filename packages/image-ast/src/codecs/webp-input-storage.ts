@@ -182,6 +182,8 @@ export async function decodeWebpToStorage(
     return { ...decoded, density: meta.density, ...(meta.orientation === undefined ? {} : { orientation: meta.orientation }),
       ...(meta.xmp === undefined ? {} : { xmp: meta.xmp }),
       ...(meta.icc === undefined ? {} : { icc: meta.icc }),
+      ...(meta.resolution === undefined ? {} : { resolution: meta.resolution }),
+      ...(meta.magickUnits === undefined ? {} : { magickUnits: meta.magickUnits }),
       ...(meta.exif === undefined ? {} : { exif: meta.exif }),
       delay: meta.delay!, loop: meta.loop!, disposal: frame.disposal,
       virtualCanvas: { width, height, x: frame.x, y: frame.y } };
@@ -208,6 +210,8 @@ export async function decodeWebpToStorage(
     hasAlpha,
     ...(meta.xmp === undefined ? {} : { xmp: meta.xmp }),
     ...(meta.icc === undefined ? {} : { icc: meta.icc }),
+    ...(meta.resolution === undefined ? {} : { resolution: meta.resolution }),
+    ...(meta.magickUnits === undefined ? {} : { magickUnits: meta.magickUnits }),
     ...(meta.exif === undefined ? {} : { exif: meta.exif })
   };
   for (let at = 12; at + 8 <= source.size; ) {

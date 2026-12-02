@@ -386,6 +386,8 @@ export function decodeWebpImage(bytes: Uint8Array, options?: { readonly page?: n
     return { ...decoded, density: meta.density, ...(meta.orientation === undefined ? {} : { orientation: meta.orientation }),
       ...(meta.icc === undefined ? {} : { icc: meta.icc }),
       ...(meta.xmp === undefined ? {} : { xmp: meta.xmp }),
+      ...(meta.resolution === undefined ? {} : { resolution: meta.resolution }),
+      ...(meta.magickUnits === undefined ? {} : { magickUnits: meta.magickUnits }),
       ...(meta.exif === undefined ? {} : { exif: meta.exif }),
       delay: meta.delay!, loop: meta.loop!, disposal: frame.disposal,
       virtualCanvas: { width: meta.width, height: meta.height, x: frame.x, y: frame.y } };
@@ -429,6 +431,8 @@ export function decodeWebpImage(bytes: Uint8Array, options?: { readonly page?: n
               ...(meta.icc === undefined ? {} : { icc: meta.icc }),
               ...(meta.xmp === undefined ? {} : { xmp: meta.xmp }),
               ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
+              ...(meta.resolution === undefined ? {} : { resolution: meta.resolution }),
+              ...(meta.magickUnits === undefined ? {} : { magickUnits: meta.magickUnits }),
               ...(meta.exif === undefined ? {} : { exif: meta.exif })
             };
           }
@@ -452,6 +456,8 @@ export function decodeWebpImage(bytes: Uint8Array, options?: { readonly page?: n
             ...(meta.icc === undefined ? {} : { icc: meta.icc }),
             ...(meta.xmp === undefined ? {} : { xmp: meta.xmp }),
             ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
+            ...(meta.resolution === undefined ? {} : { resolution: meta.resolution }),
+            ...(meta.magickUnits === undefined ? {} : { magickUnits: meta.magickUnits }),
             ...(meta.exif === undefined ? {} : { exif: meta.exif })
           };
         }

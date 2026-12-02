@@ -368,7 +368,7 @@ it.each(vectors)("preserves frozen WebP output %j", async (v) => {
   expect(reads).toBeGreaterThan(0);
   expect(result.length).toBe(v.length);
   expect(createHash("sha256").update(result).digest("hex")).toBe(v.hash);
-  expect(readWebpMetadata(result)).toEqual({ ...v.metadata, ...(v.metadata.orientation === undefined ? {} : { exif: buildExifApp1Segment({ orientation: v.metadata.orientation, density: v.metadata.density }).subarray(6) }) });
+  expect(readWebpMetadata(result)).toEqual({ ...v.metadata, ...(v.metadata.orientation === undefined ? {} : { resolution: { x: v.metadata.density, y: v.metadata.density, unit: "inch" }, exif: buildExifApp1Segment({ orientation: v.metadata.orientation, density: v.metadata.density }).subarray(6) }) });
   expect(encodeWebpImage(image)).toEqual(result);
 });
 

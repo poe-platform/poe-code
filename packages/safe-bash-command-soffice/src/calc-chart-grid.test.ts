@@ -73,6 +73,11 @@ it("omits ODS major gridlines when the axis has no major grid, preserving all ot
     assert.equal(result.exitCode, 0, result.stderr);
     const drawing = lines.mock.calls.map(call => call.arguments[0]);
     assert.equal(drawing.some(line => line.strokeWidth === 0.4), gridClass === "major");
+    const vertical = drawing.find(line => line.strokeWidth === 0.5 && line.x1 === line.x2)!;
+    assert.ok(vertical);
+    const baseline = drawing.find(line => line.strokeWidth === 0.5 && line.y1 === vertical.y1 && line.y2 === vertical.y1 && line.x1 === vertical.x1 && line.x2 > line.x1);
+    assert.ok(baseline, "category axis remains visible independently of major grids");
+    assert.deepEqual(baseline.stroke, { r: 179 / 255, g: 179 / 255, b: 179 / 255 });
     const unchanged = {
       lines: drawing.filter(line => line.strokeWidth !== 0.4),
       paths: paths.mock.calls.filter(call => call.arguments[1]?.strokeWidth !== 0.4).map(call => call.arguments),
@@ -82,5 +87,36 @@ it("omits ODS major gridlines when the axis has no major grid, preserving all ot
     if (reference) assert.deepEqual(unchanged, reference);
     reference = unchanged;
     assert.deepEqual(files.get("/chart.ods"), input);
+  }
+});
+
+it("preserves category axis color and hidden strokes without a major grid", async t => {
+  const page = Object.getPrototypeOf(PdfDocument.create().addPage()) as ReturnType<PdfDocument["addPage"]>;
+  const lines = t.mock.method(page, "drawLine");
+  for (const hidden of [false, true]) {
+    const entries = readZipArchiveEntries(original), path = "Object 2/content.xml";
+    let xml = new TextDecoder().decode(entries.get(path)!);
+    const root = parseXml(xml);
+    const styles = root.children.find(node => node.localName === "automatic-styles")!;
+    const style = styles.children.find(node => node.attributes.some(attr => attr.localName === "name" && attr.value === "ch4"))!;
+    const paint = style.children.find(node => node.localName === "graphic-properties")!;
+    const element = `<${paint.name} ${paint.attributes.map(attr => `${attr.name}="${attr.value}"`).join(" ")}/>`;
+    const start = xml.indexOf('<style:style style:name="ch4"'), end = xml.indexOf('</style:style>', start);
+    assert.ok(start >= 0 && end > start && xml.slice(start, end).includes(element));
+    xml = xml.slice(0, start) + xml.slice(start, end).replace(element,
+      `<${paint.name} svg:stroke-color="#ff0000"${hidden ? ' draw:stroke="none"' : ""}/>`
+    ) + xml.slice(end);
+    const grid = '<chart:grid chart:style-name="ch6" chart:class="major"/>';
+    assert.ok(xml.includes(grid));
+    entries.set(path, new TextEncoder().encode(xml.replace(grid, "")));
+    const files = new Map([["/chart.ods", createStoredZipArchive(Object.fromEntries(entries))]]);
+    lines.mock.resetCalls();
+    const result = await runSofficeCli(["--headless", "--convert-to", "pdf", "/chart.ods"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const drawing = lines.mock.calls.map(call => call.arguments[0]);
+    assert.equal(drawing.some(line => line.strokeWidth === 0.4), false);
+    const baseline = drawing.filter(line => line.strokeWidth === 0.5 && line.y1 === line.y2 && line.x2 > line.x1);
+    assert.equal(baseline.length, hidden ? 0 : 1);
+    if (!hidden) assert.deepEqual(baseline[0]!.stroke, { r: 1, g: 0, b: 0 });
   }
 });

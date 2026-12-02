@@ -789,6 +789,12 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       }
       page.drawLine({ x1: left, y1: bottom, x2: left, y2: top, strokeWidth: 0.5 });
       if (scales.some(scale => scale.onRight)) page.drawLine({ x1: right, y1: bottom, x2: right, y2: top, strokeWidth: 0.5 });
+      if (odf && !horizontalBars) {
+        const axis = children(plotNode).find(value => odfObject(value)?.name === "axis" && attributes(value).dimension === "x");
+        const paint = attributes(child(styles.get(attributes(axis)["style-name"]), "graphic-properties"));
+        if (axis && paint.stroke !== "none") page.drawLine({ x1: left, y1: bottom, x2: right, y2: bottom,
+          stroke: paint["stroke-color"] ? rgb(paint["stroke-color"]) : { r: 0, g: 0, b: 0 }, strokeWidth: length(paint["stroke-width"], 0.5) });
+      }
       const categoryPosition = (index: number, categoryCount = count) => horizontalBars
         ? bottom + (index + 0.5) / categoryCount * (top - bottom)
         : left + (index + 0.5) / categoryCount * (right - left);

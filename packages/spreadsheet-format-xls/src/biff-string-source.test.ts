@@ -14,7 +14,7 @@ test("decodes shared strings lazily across reused CONTINUE payloads", async () =
   } };
   const strings = readBiffStrings(source, 2, context, 1252);
   expect(reads).toBe(0);
-  expect((await strings.next()).value).toEqual({ text: "aβ", richText: [{ start: 0, end: 2, attributes: { "biff-font-index": 2 } }] });
+  expect((await strings.next()).value).toEqual({ text: "aβ", richText: [{ start: 0, end: 3, attributes: { "biff-font-index": 2 } }] });
   expect(reads).toBe(2);
   expect((await strings.next()).value).toEqual({ text: "c" });
   expect((await strings.next()).done).toBe(true);
@@ -139,7 +139,7 @@ test('reads non-SST Unicode and legacy values lazily from borrowed record window
     scratch.fill(0); scratch.set(bytes); return new Binary(scratch.subarray(0, bytes.length));
   }, context, 1252);
   expect(reads).toBe(0);
-  expect(await cursor.unicode(2)).toEqual({ text: 'aβ', richText: [{ start: 0, end: 2, attributes: { 'biff-font-index': 2 } }] });
+  expect(await cursor.unicode(2)).toEqual({ text: 'aβ', richText: [{ start: 0, end: 3, attributes: { 'biff-font-index': 2 } }] });
   expect(reads).toBe(2);
   expect(await cursor.legacy(await cursor.word())).toBe('xyz');
   expect(reads).toBe(2);
@@ -158,4 +158,35 @@ test.each(['read', 'abort-before', 'abort-after', 'truncated'] as const)('preser
   if (mode === 'truncated') await expect(cursor.legacy(1)).rejects.toThrow('truncated');
   else await expect(cursor.legacy(1)).rejects.toBe(failure);
   expect(calls).toBe(mode === 'abort-before' ? 0 : 1);
+});
+
+
+test.each([
+  { text: "填表日期：91 年 06 月17日", starts: [0, 5, 8, 10, 13, 14, 16], offsets: [0, 15, 18, 22, 25, 28, 30, 33] },
+  { text: "A😀年Z", starts: [0, 1, 3, 4], offsets: [0, 1, 5, 8, 9] },
+  { text: "ASCII", starts: [0, 2], offsets: [0, 2, 5] },
+  { text: "年😀", starts: [], offsets: [] }
+])("translates BIFF rich-text positions for $text", async ({ text, starts, offsets }) => {
+  const word = (value: number) => [value & 255, value >> 8];
+  const bytes = Uint8Array.from([...word(text.length), starts.length ? 9 : 1,
+    ...(starts.length ? word(starts.length) : []),
+    ...Array.from({ length: text.length }, (_, i) => word(text.charCodeAt(i))).flat(),
+    ...starts.flatMap((start, i) => [...word(start), ...word(i + 2)])]);
+  const expected = { text, ...(starts.length ? { richText: starts.map((_, i) => ({
+    start: offsets[i], end: offsets[i + 1], attributes: { "biff-font-index": i + 2 }
+  })) } : {}) };
+  const cursor = new BiffStrings([new Binary(bytes)], context, 1252);
+  expect(cursor.unicode(cursor.word())).toEqual(expected);
+  const actual = [];
+  for await (const value of readBiffStrings((async function* () { yield new Binary(bytes); })(), 1, context, 1252)) actual.push(value);
+  expect(actual).toEqual([expected]);
+});
+
+
+test("rejects a rich run inside a supplementary character", async () => {
+  const bytes = Uint8Array.of(2, 0, 9, 1, 0, 0x3d, 0xd8, 0, 0xde, 1, 0, 2, 0);
+  const cursor = new BiffStrings([new Binary(bytes)], context, 1252);
+  expect(() => cursor.unicode(cursor.word())).toThrow("surrogate pair");
+  const strings = readBiffStrings((async function* () { yield new Binary(bytes); })(), 1, context, 1252);
+  await expect(strings.next()).rejects.toThrow("surrogate pair");
 });

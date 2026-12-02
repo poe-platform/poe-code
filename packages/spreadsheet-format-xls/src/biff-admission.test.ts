@@ -39,7 +39,7 @@ test("BIFF admission preserves continued Unicode text and rich runs", () => {
     new Binary(Uint8Array.of(1, 0xb2, 3, 0, 0, 2, 0))
   ], { ...base, work() { work++; }, retain(bytes) { retained += bytes; } }, 1252);
   expect(cursor.unicode(2)).toEqual({ text: "aβ", richText: [
-    { start: 0, end: 2, attributes: { "biff-font-index": 2 } }
+    { start: 0, end: 3, attributes: { "biff-font-index": 2 } }
   ] });
   expect(work).toBeGreaterThan(2);
   expect(retained).toBeGreaterThan(4);

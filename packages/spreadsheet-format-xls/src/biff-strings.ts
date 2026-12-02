@@ -101,8 +101,22 @@ export class StringDecoder {
       runs.push({ start, font });
     }
     for (let i = 0; i < extensionLength; i++) yield* this.byte();
-    return { text: characters.join(""), ...(runs.length ? { richText: runs.map((run, index) => ({ start: run.start,
-      end: runs[index + 1]?.start ?? length, attributes: { "biff-font-index": run.font } })) } : {}) };
+    const text = characters.join("");
+    if (!runs.length) return { text };
+    // BIFF counts UTF-16 code units; AST rich-text ranges count UTF-8 bytes.
+    let characterOffset = 0, byteOffset = 0;
+    for (const run of runs) {
+      while (characterOffset < run.start) {
+        const point = text.codePointAt(characterOffset)!;
+        characterOffset += point > 0xffff ? 2 : 1;
+        byteOffset += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+      }
+      if (characterOffset !== run.start) invalidBiff("rich string run splits a surrogate pair");
+      run.start = byteOffset;
+    }
+    const byteLength = new TextEncoder().encode(text).length;
+    return { text, richText: runs.map((run, index) => ({ start: run.start,
+      end: runs[index + 1]?.start ?? byteLength, attributes: { "biff-font-index": run.font } })) };
   }
   *shared(): StringSteps<StringValue> { return yield* this.unicode(yield* this.word()); }
 }

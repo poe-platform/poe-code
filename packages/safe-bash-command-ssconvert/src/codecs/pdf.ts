@@ -1222,6 +1222,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       const indexedCells = new Map<string, Sheet["cells"][number]>();
       for (const cell of sheet.cells) {tick(); indexedCells.set(`${cell.row}:${cell.column}`, cell);}
       const odfMerges = sheet.view?.odf ? createPrintMerges(sheet.merges ?? [], tick) : undefined;
+      const xlsxMerges = sheet.view?.xlsx ? createPrintMerges(sheet.merges ?? [], tick) : undefined;
       const textSpan = createPrintSpans({...sheet, cells}, positions.column, tick);
       const showFormulas = sheetViewFlag(sheet, "displayFormulas"), hideZero = sheetViewFlag(sheet, "hideZero");
       for (const pageGeometry of layout.pages) {
@@ -1463,7 +1464,19 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
               });
             }
             tick(); const cell = indexedCells.get(`${row}:${column}`);
-            return cellPrintStyle(cell ? normalizePdfCellStyle(cell) : blankCells.styleAt(row, column), tick).borders ?? [];
+            const borders = cellPrintStyle(cell ? normalizePdfCellStyle(cell) : blankCells.styleAt(row, column), tick).borders ?? [];
+            // Calc extends the anchor's top across an XLSX merge, but does not
+            // move its internal right edge to the far side of the rectangle.
+            const xlsxMerge = xlsxMerges?.(row).find(range => {tick(); return row === range.startRow
+              && column > range.startColumn && column <= range.endColumn;});
+            if (xlsxMerge && !hiddenRows.has(row) && !hiddenColumns.has(xlsxMerge.startColumn)
+              && !borders.some(border => {tick(); return border.side === "Top";})) {
+              const anchor = indexedCells.get(`${row}:${xlsxMerge.startColumn}`);
+              const style = anchor ? normalizePdfCellStyle(anchor) : blankCells.styleAt(row, xlsxMerge.startColumn);
+              const top = cellPrintStyle(style, tick).borders?.find(border => {tick(); return border.side === "Top";});
+              if (top) return [...borders, top];
+            }
+            return borders;
           }, column: positions.column, row: positions.row, hiddenRows, hiddenColumns,
           merges: sheet.merges ?? [], spans
         }, tick)) {

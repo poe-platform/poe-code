@@ -114,7 +114,7 @@ export async function* encodeTiffFromStorage(image:StoredRgbaImage,storage:Image
    }
   }
   async function* encode() {
-   if(pageOptions.tiffCompression === "jpeg") {yield* encodeJpegFromStorage({...block,space:"srgb"},blockStorage,signal,{...pageOptions,chromaSubsampling:"4:4:4"});return;}
+   if(pageOptions.tiffCompression === "jpeg") {yield* encodeJpegFromStorage({...block,space:channels === 1 ? "b-w" : "srgb"},blockStorage,signal,{...pageOptions,chromaSubsampling:"4:4:4"});return;}
    const compressor=createTiffCompressor(pageOptions,columns,pageOptions.tiffPlanar ? 1 : channels);
    const encodeInteger=createTiffIntegerEncoder(pageOptions.tiffIntegerDepth,pageOptions.tiffEndian !== "msb",columns*(pageOptions.tiffPlanar ? 1 : channels));
    try {

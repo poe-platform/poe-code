@@ -24,7 +24,8 @@ export function createTiffLayout(
   if (jpeg && (bits !== 8 || options?.tiffSigned)) throw new Error("Integer TIFF with JPEG compression requires unsigned 8-bit samples");
   if (jpeg && options?.tiffPlanar) throw new Error("Planar TIFF does not support JPEG compression");
   const metaCount = jpeg || group4 ? 0 : (img.metaChannels ?? img.storedMetaChannels)?.length ?? 0;
-  const channels = group4 ? 1 : jpeg ? 3 : tiffChannels(img) + metaCount, hasAlpha = !group4 && !jpeg && img.hasAlpha;
+  const channels = group4 ? 1 : jpeg ? tiffChannels({...img, hasAlpha: false}) : tiffChannels(img) + metaCount, hasAlpha = !group4 && !jpeg && img.hasAlpha;
+  const ycbcr = jpeg && channels === 3;
   const extras = (hasAlpha ? 1 : 0) + metaCount;
   const bpsSize = Math.ceil(Math.max(8, channels * 2) / alignment) * alignment;
   const extrasSize = extras * 2 > offsetBytes ? Math.ceil(extras * 2 / alignment) * alignment : 0;
@@ -64,7 +65,7 @@ export function createTiffLayout(
   ] as const).flatMap(([tag, type, bytes]) => bytes?.length ? [{ tag, type, bytes, size: bytes.length > offsetBytes ? Math.ceil(bytes.length / alignment) * alignment : 0 }] : []);
   const profileSize = profiles.reduce((sum, profile) => sum + profile.size, 0);
   const subfileType = Object.entries(tiffSubfileTypes).find(([, name]) => name === img.properties?.["tiff:subfiletype"])?.[0];
-  const numEntries = (subfileType ? 1 : 0) + profiles.length + (predictor ? 1 : 0) + (options?.tiffFillOrder === "lsb" ? 1 : 0) + (extras ? 16 : 15) - (hasResolution ? 0 : 3) + (positions ? 2 : 0) + (comment ? 1 : 0) + (jpeg ? 1 : 0) + (tile ? 1 : 0) + (!group4 && (options?.tiffFloatDepth || options?.tiffIntegerDepth || options?.tiffSigned) ? 1 : 0);
+  const numEntries = (subfileType ? 1 : 0) + profiles.length + (predictor ? 1 : 0) + (options?.tiffFillOrder === "lsb" ? 1 : 0) + (extras ? 16 : 15) - (hasResolution ? 0 : 3) + (positions ? 2 : 0) + (comment ? 1 : 0) + (ycbcr ? 1 : 0) + (tile ? 1 : 0) + (!group4 && (options?.tiffFloatDepth || options?.tiffIntegerDepth || options?.tiffSigned) ? 1 : 0);
   const tableSize = Math.ceil((countBytes + numEntries * entryBytes + offsetBytes) / alignment) * alignment;
   const directorySize = tableSize + bpsSize + extrasSize + 16 + commentSize + stripArraySize + positionSize + profileSize;
   const pixelOffset = offset === 0 ? (big ? 16 : 8) : offset + directorySize;
@@ -98,7 +99,7 @@ export function createTiffLayout(
   entries.push([257, 4, 1, height]); // ImageLength
   entries.push([258, 3, channels, channels === 1 ? bits : channels === 2 ? bits * 0x10001 : bpsOffset]); // BitsPerSample
   entries.push([259, 3, 1, ({ none: 1, lzw: 5, deflate: 8, packbits: 32773, jpeg: 7, ccittfax4: 4 })[options?.tiffCompression ?? "none"]]);
-  entries.push([262, 3, 1, group4 ? 0 : jpeg ? 6 : img.space === "cmyk" ? 5 : tiffChannels(img) < 3 ? 1 : 2]); // YCbCr, separated CMYK, BlackIsZero or RGB
+  entries.push([262, 3, 1, group4 ? 0 : ycbcr ? 6 : img.space === "cmyk" ? 5 : tiffChannels(img) < 3 ? 1 : 2]); // YCbCr, separated CMYK, BlackIsZero or RGB
   if (options?.tiffFillOrder === "lsb") entries.push([266, 3, 1, 2]); // FillOrder
   if (!tile) entries.push([273, big ? 16 : 4, stripCount, stripCount === 1 ? pixelOffset : yResOffset + 8 + commentSize]); // StripOffsets
   entries.push([274, 3, 1, orientation]); // Orientation
@@ -121,7 +122,7 @@ export function createTiffLayout(
     entries.push([324, big ? 16 : 4, stripCount, stripCount === 1 ? pixelOffset : yResOffset + 8 + commentSize]);
     entries.push([325, big ? 16 : 4, stripCount, stripCount === 1 ? pixelBytes : yResOffset + 8 + commentSize + stripCount * offsetBytes]);
   }
-  if (jpeg) entries.push([530, 3, 2, 0x00010001]); // YCbCrSubSampling
+  if (ycbcr) entries.push([530, 3, 2, 0x00010001]); // YCbCrSubSampling
   if (!group4 && options?.tiffFloatDepth) entries.push([339, 3, 1, 3]); // IEEE floating point
   else if (!group4 && (options?.tiffIntegerDepth || options?.tiffSigned)) entries.push([339, 3, 1, options?.tiffSigned ? 2 : 1]);
   if (extras) entries.push([338, 3, extras, extrasOffset]); // ExtraSamples

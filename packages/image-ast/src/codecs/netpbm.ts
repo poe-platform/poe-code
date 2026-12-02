@@ -461,7 +461,7 @@ export function encodeTiffImage(img:RgbaImage,options?:Parameters<typeof createT
    for(let y=0;y<Math.min(height,page.height-row);y++) data.set(page.data.subarray(((row+y)*page.width+left)*4,((row+y)*page.width+Math.min(left+columns,page.width))*4),y*columns*4);
    block={...page,width:columns,height,data};
   } else block={...page,height,data:page.data.subarray(row*page.width*4,(row+height)*page.width*4)};
-  chunks.push(encodeJpegImage({...block,space:"srgb"}, {...pageOptions,chromaSubsampling:"4:4:4"}));
+  chunks.push(encodeJpegImage({...block,space:channels === 1 ? "b-w" : "srgb"}, {...pageOptions,chromaSubsampling:"4:4:4"}));
   }
   else {
    const compressor=createTiffCompressor(pageOptions,columns,pageOptions.tiffPlanar ? 1 : channels);

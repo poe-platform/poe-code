@@ -707,7 +707,7 @@ export function encodeImage(
         ...(options.density === undefined ? {} : {density: options.density}),
         ...(orientation !== undefined ? { orientation } : {})
       });
-      return { data, format: "tiff", channels: options.tiffCompression === "jpeg" ? 3 : tiffChannels(img) };
+      return { data, format: "tiff", channels: tiffChannels(options.tiffCompression === "jpeg" ? {...img, hasAlpha: false} : img) };
     }
     case "pdf": {
       const data = encodePdfImage(img);

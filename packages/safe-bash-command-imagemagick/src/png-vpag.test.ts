@@ -8,21 +8,58 @@ import { createIdentifyCommand, createMagickCommand, runConvertCli, runConvertCl
 // ImageMagick www/image/black.png, with only vpAg dimensions and its CRC changed.
 const input = Uint8Array.from(Buffer.from("89504e470d0a1a0a0000000d494844520000004000000040010000000082124c7300000002624b47440000aa8d2332000000097048597300000048000000480046c96b3e00000009767041670000008000000060006e9fc2760000000f4944415478da63601805a3807c000002400001e04d1d440000000049454e44ae426082", "hex"));
 
-for (const mode of ["command", "async", "sync"] as const) {
-  it.each([false, true])(`identifies virtual page separately from raster dimensions (${mode}, ping=%s)`, async ping => {
-    const files = new Map([["/input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    const args = [...(ping ? ["-ping"] : []), "-format", "%wx%h %[page]", "/input.png"];
-    let stdout = "";
-    const result = mode === "command" ? await createIdentifyCommand().execute({ command: "identify",
-      args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
-      stdin: (async function* () {})(), signal: new AbortController().signal,
-      stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } }, stderr: { write: async () => {} } })
-      : mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, files);
-    expect(result.exitCode).toBe(0);
-    expect("stdout" in result ? result.stdout : stdout).toBe("64x64 128x96");
-  });
+for (const [pageWidth, pageHeight] of [[128, 96], [0, 0], [0, 96], [128, 0]]) {
+  const payload = new Uint8Array(9), view = new DataView(payload.buffer);
+  view.setUint32(0, pageWidth!); view.setUint32(4, pageHeight!);
+  const offset = Buffer.from(input).indexOf("vpAg") - 4;
+  const source = Uint8Array.from(Buffer.concat([input.subarray(0, offset), makeChunk("vpAg", payload), input.subarray(offset + 21)]));
+  const width = pageWidth || 64, height = pageHeight || 64;
+  const geometry = `${width}x${height}+0+0`;
+  for (const mode of ["command", "async", "sync"] as const) {
+    it.each(["copy", "flatten"])(`preserves PNG pixels for page ${pageWidth}x${pageHeight} (${mode}, %s)`, async operation => {
+      const files = new Map([["/input.png", source]]), fs = new MemoryFileSystem();
+      await fs.writeFile("/input.png", source);
+      const args = ["/input.png", ...(operation === "flatten" ? ["-background", "white", "-flatten"] : []), "/out.png"];
+      const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        stdin: (async function* () {})(), signal: new AbortController().signal,
+        stdout: { write: async () => {} }, stderr: { write: async () => {} } })
+        : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
+      expect(result.exitCode).toBe(0);
+      const decoded = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+      const rasterWidth = operation === "copy" ? 64 : width, rasterHeight = operation === "copy" ? 64 : height;
+      expect([decoded.width, decoded.height]).toEqual([rasterWidth, rasterHeight]);
+      if (operation === "copy") expect(decoded.virtualCanvas).toEqual(width === 64 && height === 64 ? undefined : { width, height, x: 0, y: 0 });
+      const pixels = new Uint8Array(rasterWidth * rasterHeight * 4);
+      for (let y = 0; y < rasterHeight; y++) for (let x = 0; x < rasterWidth; x++) {
+        const value = x < 64 && y < 64 ? 0 : 255;
+        pixels.set([value, value, value, 255], (y * rasterWidth + x) * 4);
+      }
+      expect(decoded.data).toEqual(pixels);
+    });
+    it.each(["format", "ping", "summary", "verbose"])(`identifies PNG page ${pageWidth}x${pageHeight} (${mode}, %s)`, async output => {
+      const files = new Map([["/input.png", source]]), fs = new MemoryFileSystem();
+      await fs.writeFile("/input.png", source);
+      const args = [...(output === "ping" ? ["-ping"] : []),
+        ...(output === "format" || output === "ping" ? ["-format", "%[page]|%g|%W|%H"] : output === "verbose" ? ["-verbose"] : []), "/input.png"];
+      let stdout = "", stderr = "";
+      const result = mode === "command" ? await createIdentifyCommand().execute({ command: "identify",
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        stdin: (async function* () {})(), signal: new AbortController().signal,
+        stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
+        stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } } })
+        : mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, files);
+      expect(result.exitCode).toBe(0);
+      expect("stderr" in result ? result.stderr : stderr).toBe("");
+      const actual = "stdout" in result ? result.stdout : stdout;
+      if (output === "verbose") expect(actual).toContain(`Page geometry: ${geometry}`);
+      else if (output === "summary") expect(actual).toContain(` PNG 64x64 ${geometry} `);
+      else expect(actual).toBe(`${width}x${height}|${geometry}|${width}|${height}`);
+    });
+  }
+}
 
+for (const mode of ["command", "async", "sync"] as const) {
   it.each(["copy", "flatten", "repage", "explicit", "original", "canvas", "physical", "background"])(`preserves PNG page and flatten pixels (${mode}, %s)`, async operation => {
     let source = input;
     if (["original", "canvas", "physical", "background"].includes(operation)) {

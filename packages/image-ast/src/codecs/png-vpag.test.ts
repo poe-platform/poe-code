@@ -3,17 +3,19 @@ import { canvasChunk, makeChunk } from "./png-chunks.js";
 import { encodePngImage, readPngMetadata } from "./png.js";
 import { readPngMetadataFromSource } from "./png-storage.js";
 
-it.each([0, 1])("reads only pixel vpAg dimensions (unit=%s)", async unit => {
+it.each([[128, 96], [0, 0], [0, 96], [128, 0]])("reads pixel vpAg dimensions with raster fallback (%sx%s)", async (width, height) => {
   const png = encodePngImage({ width: 4, height: 1, data: new Uint8Array(16) });
-  const payload = new Uint8Array(9), view = new DataView(payload.buffer);
-  view.setUint32(0, 128); view.setUint32(4, 96);
-  payload[8] = unit;
-  const bytes = Uint8Array.from([...png.subarray(0, 33), ...makeChunk("vpAg", payload), ...png.subarray(33)]);
-  const expected = unit === 0 ? { width: 128, height: 96, x: 0, y: 0 } : undefined;
-  for (const metadata of [readPngMetadata(bytes), await readPngMetadataFromSource({ size: bytes.length,
-    async read(position, count) { return bytes.subarray(position, position + count); } }, new AbortController().signal)]) {
-    expect(metadata).toMatchObject({ width: 4, height: 1 });
-    expect(metadata.virtualCanvas).toEqual(expected);
+  for (const unit of [0, 1]) {
+    const payload = new Uint8Array(9), view = new DataView(payload.buffer);
+    view.setUint32(0, width); view.setUint32(4, height);
+    payload[8] = unit;
+    const bytes = Uint8Array.from([...png.subarray(0, 33), ...makeChunk("vpAg", payload), ...png.subarray(33)]);
+    const expected = unit === 0 ? { width: width || 4, height: height || 1, x: 0, y: 0 } : undefined;
+    for (const metadata of [readPngMetadata(bytes), await readPngMetadataFromSource({ size: bytes.length,
+      async read(position, count) { return bytes.subarray(position, position + count); } }, new AbortController().signal)]) {
+      expect(metadata).toMatchObject({ width: 4, height: 1 });
+      expect(metadata.virtualCanvas).toEqual(expected);
+    }
   }
 });
 

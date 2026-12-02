@@ -45,7 +45,7 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
         style.verticalAlignment === "justify" || style.verticalAlignment === "distributed";
       const value = context.formatting ? await context.formatting.format(cell.value, cell.format ?? "General", context) : cell.value.value;
       const explicitLines = splitPrintLines(value, tick);
-      if (!optimal && (style.rotation || !wrap && explicitLines.length < 2)) continue;
+      if (!optimal && style.rotation) continue;
       const width = columns.distance(cell.column, cell.column);
       if (!width) continue;
       const key = JSON.stringify([style.family, style.bold, style.italic]);
@@ -87,11 +87,13 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
       // Match the painter's ascent/descent and reserve its one-point grid margin.
       const lineHeight = (metrics.ascent - metrics.descent) / metrics.unitsPerEm * style.size * displayScale;
       const angle = (style.rotation ?? 0) * Math.PI / 180;
-      const height = Math.ceil((style.rotation ? widest * Math.abs(Math.sin(angle)) + lineHeight * Math.abs(Math.cos(angle)) : lineHeight * lines) + 1);
+      const measuredHeight = (style.rotation ? widest * Math.abs(Math.sin(angle)) + lineHeight * Math.abs(Math.cos(angle)) : lineHeight * lines) + 1;
+      const height = Math.ceil(measuredHeight);
       measuredHeights.set(cell.row, Math.max(measuredHeights.get(cell.row) ?? 0, height));
       if (optimal && style.rotation) rotatedOptimalRows.add(cell.row);
       const current = row?.sizePoints ?? (typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75);
-      if (height > current) rows.set(cell.row, { ...row, index: cell.row, sizePoints: height });
+      // Avoid rounding an already fitting single line above its saved height.
+      if ((!wrap && explicitLines.length === 1 ? measuredHeight : height) > current) rows.set(cell.row, { ...row, index: cell.row, sizePoints: height });
     }
     // Saved optimal heights are stale; use the tallest measured cell in rotated rows.
     for (const index of rotatedOptimalRows) {

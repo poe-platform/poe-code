@@ -290,9 +290,9 @@ export function decodeGifImage(
 
 /** Explicit in-memory convenience; file workflows use the retained encoder. */
 export function encodeGifImage(img:RgbaImage,options:GifOptions={}):Uint8Array {
- const layout=gifLayout(img,options),palette=new GifPalette(options.transparentColor),data=img.data;
+ const layout=gifLayout(img,options),palette=new GifPalette(options.transparentColor, false, img.isPalette !== false && layout.frames === 1 && !options.optimizeFrames ? img.pngPalette : undefined),data=img.data;
  for(let i=0;i<img.width*img.height;i++)palette.add(data[i*4]!,data[i*4+1]!,data[i*4+2]!,data[i*4+3]!);
- if(img.backgroundColor){const c=img.backgroundColor;palette.add(c.r,c.g,c.b,255);}
+ if(img.backgroundColor && !palette.retainsPalette){const c=img.backgroundColor;palette.add(c.r,c.g,c.b,255);}
  // Full-canvas frames that restore/clear after every display share an empty base.
  // Previous disposal lets us crop their transparent margins without leaving trails.
  let resetFrames = !!options.optimizeFrames && layout.frames > 1 && !(img.virtualCanvas?.x || img.virtualCanvas?.y);

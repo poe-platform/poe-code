@@ -21,7 +21,22 @@ export class GifPalette {
   private readonly histogram = new Float64Array(32768 * 4);
   private quantized?: Uint8Array;
   private hasTransparentColor = false;
-  constructor(transparentColor?: GifOptions["transparentColor"], private readonly forceOpaque = false) {
+  private retained?: Map<number, number> | undefined;
+  constructor(private readonly transparentColor?: GifOptions["transparentColor"], private readonly forceOpaque = false, original?: RgbaImage["pngPalette"]) {
+    // An existing partial-alpha colormap is not quantized: GIF selects its
+    // first lowest-alpha entry as transparent and keeps the other colors opaque.
+    if (original?.transparency?.some(alpha => alpha > 0 && alpha < 255)) {
+      let transparent = 0;
+      for (let i = 1; i < original.transparency.length; i++) {
+        if (original.transparency[i]! < original.transparency[transparent]!) transparent = i;
+      }
+      this.retained = new Map();
+      let opaque = 0;
+      for (let i = 0; i < original.bytes.length / 3; i++) {
+        const key = (original.bytes[i * 3]! * 65536 + original.bytes[i * 3 + 1]! * 256 + original.bytes[i * 3 + 2]!) * 256 + (original.transparency[i] ?? 255);
+        if (!this.retained.has(key)) this.retained.set(key, i === transparent ? 255 : opaque++);
+      }
+    }
     if (transparentColor) {
       this.bytes.set([transparentColor.r, transparentColor.g, transparentColor.b], 255 * 3);
       this.hasTransparentColor = true;
@@ -36,8 +51,10 @@ export class GifPalette {
     this.bytes.set([255, 255, 255], 254 * 3);
     this.colors.set(0xffffff, 254);
   }
-  get hasTransparency(): boolean { return this.hasTransparentColor; }
+  get hasTransparency(): boolean { return this.hasTransparentColor || this.retained !== undefined; }
+  get retainsPalette(): boolean { return this.retained !== undefined; }
   add(r: number, g: number, b: number, a: number) {
+    if (this.retained && !this.retained.has((r * 65536 + g * 256 + b) * 256 + a)) this.retained = undefined;
     if (!this.forceOpaque && a < 128) {
       if (!this.hasTransparentColor) {
         this.bytes.set([r, g, b], 255 * 3);
@@ -59,6 +76,10 @@ export class GifPalette {
     else if (this.missing.size < 257) this.missing.add(key);
   }
   finish() {
+    if (this.retained) {
+      for (const [key, index] of this.retained) if (index !== 255 || !this.transparentColor) this.bytes.set([key >>> 24, (key >>> 16) & 255, (key >>> 8) & 255], index * 3);
+      return;
+    }
     const capacity = this.hasTransparentColor ? 255 : 256;
     if (this.used.size + this.missing.size <= capacity) {
       let probe = 1;
@@ -100,6 +121,13 @@ export class GifPalette {
     return { bytes, indices, transparency };
   }
   index(r: number, g: number, b: number, a: number) {
+    if (this.retained) {
+      const exact = this.retained.get((r * 65536 + g * 256 + b) * 256 + a);
+      if (exact !== undefined) return exact;
+      // Background colors have no alpha identity in the source colormap.
+      for (const [key, index] of this.retained) if (key >>> 8 === ((r << 16) | (g << 8) | b)) return index;
+      return 0;
+    }
     if (!this.forceOpaque && a < 128) return 255;
     if (this.quantized) {
       if (r === 255 && g === 255 && b === 255) return 254;

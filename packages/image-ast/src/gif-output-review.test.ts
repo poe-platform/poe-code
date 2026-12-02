@@ -558,8 +558,8 @@ it("truncates millisecond delays to GIF centiseconds in buffered and stored outp
 });
 
 it.each([{ optimizeFrames: true }, { gifTransdiff: true }])("reserves transparency for optimized opaque animations: %j", async options => {
-  const { image, stored, storage } = backing({ width: 255, height: 2, pageHeight: 1, colors: 255, mode: "grid" });
-  image.data.set(image.data.subarray(4, 8), 255 * 4);
+  const { image, stored, storage } = backing({ width: 255, height: 2, pageHeight: 1, colors: 255 });
+  image.data.set(image.data.subarray(254 * 4, 255 * 4), 255 * 4);
   const chunks: Uint8Array[] = [];
   for await (const chunk of encodeGifFromStorage(stored, storage, new AbortController().signal, options)) chunks.push(chunk);
   const bytes = encodeGifImage(image, options);

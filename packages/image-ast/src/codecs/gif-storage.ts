@@ -26,13 +26,13 @@ export async function* encodeGifFromStorage(
   )
     throw new RangeError("Invalid GIF backing allocation");
   const pixels = new Pixels(image, storage, signal),
-    palette = new GifPalette(options.transparentColor),
+    palette = new GifPalette(options.transparentColor, false, image.isPalette !== false && layout.frames === 1 && !options.optimizeFrames ? image.pngPalette : undefined),
     previousPixels = new Pixels(image, storage, signal);
   for (let i = 0; i < length / 4; i++) {
     const p = await pixels.pixel(i);
     palette.add(p & 255, (p >>> 8) & 255, (p >>> 16) & 255, p >>> 24);
   }
-  if (image.backgroundColor) {
+  if (image.backgroundColor && !palette.retainsPalette) {
     const c = image.backgroundColor;
     palette.add(c.r, c.g, c.b, 255);
   }

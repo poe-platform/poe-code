@@ -8973,7 +8973,12 @@ function parseInputToken(token:string):{baseToken:string;pageSpec?:string;inline
             if (entries.at(-1) === "") entries[entries.length - 1] = "0";
             inside = entries.filter(entry => entry !== "").join(",");
         }
-        if (inside.split(",").every(entry => /^-?\d+$/.test(entry) || /^-?\d+--?\d+$/.test(entry))) {
+        const scenes = inside.trimEnd().split(",");
+        const validScenes = scenes.every(entry => /^-?\d+$/.test(entry) || /^-?\d+--?\d+$/.test(entry));
+        // Control whitespace after a range belongs to the filename, not crop geometry.
+        // ASCII spaces were normalized above; a single index still permits read geometry.
+        if (validScenes && inside !== inside.trimEnd() && scenes.some(entry => entry.includes("-", 1))) return { baseToken: token };
+        if (validScenes && inside === inside.trimEnd()) {
             pageSpec = inside;
             // Native selects frame zero after a range with trailing ASCII spaces.
             // A trailing single index (including a negative one) does not do this.

@@ -9,7 +9,7 @@ const fixture = Uint8Array.from(Buffer.from("R0lGODlhBAADAPAAAP8AAAAAACH/C05FVFN
 
 for (const mode of ["buffered", "retained", "command", "sync"] as const) {
     for (const [spec, width, height] of [
-        ["", 4, 3], ["+2+1", 4, 3], ["+2", 4, 3], ["+0+0", 4, 3], ["2x1+1+1", 2, 1]
+        ["", 4, 3], ["+2+1", 4, 3], ["+2", 4, 3], ["+0+0", 4, 3], ["2x1+1+1", 2, 1], ["2x1+1+1 ", 2, 1]
     ] as const) {
         it(`${mode}: read geometry [${spec}] preserve frame pixels, dimensions, delays`, async () => {
             const files = new Map([["in.gif", fixture], ["out.gif", fixture]]);

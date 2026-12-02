@@ -76,7 +76,8 @@ export class GifPalette {
     return this.used.size === 1 ? this.used.values().next().value! : 0;
   }
   /** PNG has no fixed table size: omit unused entries and remap raster indices. */
-  finishPng(backgroundColor?: RgbaImage["backgroundColor"]) {
+  finishPng(backgroundColor?: RgbaImage["backgroundColor"], exact = false) {
+    if (exact && this.used.size + this.missing.size > 256) throw new Error("Cannot write PNG8 or color-type 3; colormap is NULL");
     const count = this.used.size + this.missing.size;
     if (!this.hasTransparentColor && count > 254 && count <= 256) {
       // Opaque PNG can use all 256 entries; GIF reserves white and transparency.

@@ -22,6 +22,17 @@ export function readJpegPhotoshop(payload: Uint8Array): Uint8Array | undefined {
   return profile.slice();
 }
 
+export function readPhotoshopResolution(profile: Uint8Array): ImageMetadata["resolution"] {
+  for (const resource of resources(profile)) {
+    if (resource.id !== 0x03ed || resource.data.length !== 16) continue;
+    const view = new DataView(resource.data.buffer, resource.data.byteOffset, 16);
+    const x = view.getUint32(0) / 65536, y = view.getUint32(8) / 65536;
+    if (!x || !y) continue;
+    // Values are always pixels/inch; the horizontal display unit applies to both axes.
+    return view.getUint16(4) === 2 ? { x: x / 2.54, y: y / 2.54, unit: "cm" } : { x, y, unit: "inch" };
+  }
+}
+
 /** Reconcile editable IPTC and resolution while preserving other resource bytes. */
 export function photoshopProfile(photoshop: Uint8Array | undefined, iptc: Uint8Array | undefined, metadata?: { readonly density: number; readonly resolution?: ImageMetadata["resolution"] }): Uint8Array | undefined {
   const blocks: Uint8Array[] = [];

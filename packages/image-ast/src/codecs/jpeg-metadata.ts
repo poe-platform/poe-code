@@ -1,4 +1,4 @@
-import { readJpegPhotoshop } from "./photoshop.js";
+import { readJpegPhotoshop, readPhotoshopResolution } from "./photoshop.js";
 import { readJpegIptc } from "./iptc.js";
 import type { ImageMetadata } from "../ast.js";
 import { JpegTables } from "./jpeg-tables.js";
@@ -53,6 +53,14 @@ export function applyJpegMetadata(
     state.properties.comment = (state.properties.comment ?? "") + new TextDecoder().decode(payload);
   }
   let { width, height, channels, isProgressive, density, orientation } = state;
+  // Wait for all headers so EXIF and JFIF retain precedence in either order.
+  if (marker === 0xda && !state.resolution && state.photoshop) {
+    const resolution = readPhotoshopResolution(state.photoshop);
+    if (resolution) {
+      state.resolution = resolution;
+      density = resolution.x * (resolution.unit === "cm" ? 2.54 : 1);
+    }
+  }
   if (marker === 0xe2 && !state.duplicateIcc && payload.length >= 14 && new TextDecoder().decode(payload.subarray(0, 12)) === "ICC_PROFILE\0") {
     const index = payload[12]!, count = payload[13]!;
     if (state.iccParts?.has(index)) {

@@ -60,3 +60,47 @@ it.each(["png", "jpeg"] as const)("uses encoder density overrides for Photoshop 
   expect(decodeImage(bytes).photoshop).toEqual(expected);
   expect(image.photoshop).toEqual(new Uint8Array(Buffer.from("3842494d03ed00000000001000480000000100010048000000010001", "hex")));
 });
+
+function resolutionJpeg(x = 200, y = 100, unit = 1, length = 16) {
+  const block = new Uint8Array(Buffer.from("3842494d03ed00000000001000c80000000100010064000000010001", "hex"));
+  const view = new DataView(block.buffer);
+  view.setUint32(12, x * 65536);
+  view.setUint32(20, y * 65536);
+  view.setUint16(16, unit);
+  view.setUint32(8, length);
+  const payload = new Uint8Array([...new TextEncoder().encode("Photoshop 3.0\0"), ...block]);
+  const parts = [jpeg.subarray(0, 2), Uint8Array.of(255, 237, 0, payload.length + 2), payload];
+  let at = 2;
+  while (jpeg[at + 1] !== 218) {
+    const end = at + 2 + (jpeg[at + 2]! << 8 | jpeg[at + 3]!);
+    if (jpeg[at + 1]! < 224) parts.push(jpeg.subarray(at, end));
+    at = end;
+  }
+  return new Uint8Array([...parts.flatMap(part => [...part]), ...jpeg.subarray(at)]);
+}
+
+it.each([1, 2, 0, 3])("imports Photoshop resolution and display units (%s) in both metadata readers", async unit => {
+  const bytes = resolutionJpeg(200.5, 100.25, unit), before = bytes.slice();
+  const source = { size: bytes.length, async read(at: number, length: number) { return bytes.slice(at, at + length); } };
+  for (const image of [readJpegMetadata(bytes), await readJpegMetadataFromSource(source, new AbortController().signal), decodeImage(bytes)]) {
+    expect(image.resolution).toEqual({ x: 200.5 / (unit === 2 ? 2.54 : 1), y: 100.25 / (unit === 2 ? 2.54 : 1), unit: unit === 2 ? "cm" : "inch" });
+    expect(image.density).toBe(200.5);
+    expect(image.photoshop).toEqual(bytes.slice(20, 48));
+  }
+  expect(bytes).toEqual(before);
+});
+
+it.each([[0, 100, 16], [200, 0, 16], [200, 100, 15], [200, 100, 17]])("ignores invalid Photoshop resolution (%s, %s, %s)", (x, y, length) => {
+  const image = readJpegMetadata(resolutionJpeg(x, y, 1, length));
+  expect(image.resolution).toBeUndefined();
+  expect(image.density).toBe(72);
+});
+
+it.each([true, false])("keeps JFIF density ahead of Photoshop regardless of order (%s)", before => {
+  const bytes = resolutionJpeg();
+  const jfif = Uint8Array.of(255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 1, 1, 0, 150, 0, 75, 0, 0);
+  const at = before ? 2 : 48;
+  const image = readJpegMetadata(new Uint8Array([...bytes.subarray(0, at), ...jfif, ...bytes.subarray(at)]));
+  expect(image.resolution).toEqual({ x: 150, y: 75, unit: "inch" });
+  expect(image.density).toBe(150);
+});

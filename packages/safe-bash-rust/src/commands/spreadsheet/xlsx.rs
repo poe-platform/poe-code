@@ -376,6 +376,8 @@ pub struct HeaderFooter {
     pub align_with_margins: Option<bool>,
 }
 pub struct Sheet<S> {
+    /// VML header/footer pictures and their related media, independent of grid drawings.
+    pub header_images: Option<Arc<super::Drawing>>,
     /// Authored chart-sheet document; None denotes a cell worksheet.
     pub chart_sheet: Option<String>,
     pub header_footer: Option<HeaderFooter>,
@@ -1359,7 +1361,7 @@ pub(in crate::commands) fn write_cells(
         }
         if let Some(drawing) = preserved.get(&idx).or(sh.drawing.as_deref()) {
             if drawings.contains_key(&idx) { return None; }
-            let (target, parts) = drawing.export(idx + 1, &mut work).ok()?;
+            let (target, parts) = drawing.export(&format!("xl/drawings/sheet{}", idx + 1), &mut work).ok()?;
             for (name, kind, bytes) in parts {
                 sheet_types.push(format!(r#"<Override PartName="/{}" ContentType="{}"/>"#, xml_escape_text(&name), xml_escape_text(&kind)));
                 add(name, bytes)?;
@@ -1369,6 +1371,15 @@ pub(in crate::commands) fn write_cells(
         }
         if !sh.comments.is_empty() || sh.legacy_buttons.is_some() {
             drawing_tag.push_str(r#"<legacyDrawing r:id="rId2"/>"#);
+        }
+        if let Some(images) = sh.header_images.as_ref() {
+            let (target, parts) = images.export(&format!("xl/drawings/header{}", idx + 1), &mut work).ok()?;
+            for (name, kind, bytes) in parts {
+                sheet_types.push(format!(r#"<Override PartName="/{}" ContentType="{}"/>"#, xml_escape_text(&name), xml_escape_text(&kind)));
+                add(name, bytes)?;
+            }
+            write!(sheet_rels, r#"<Relationship Id="headerImages" Type="{REL}/vmlDrawing" Target="/{}"/>"#, xml_escape_text(&target)).ok()?;
+            drawing_tag.push_str(r#"<legacyDrawingHF r:id="headerImages"/>"#);
         }
         let file = format!(
             include_str!("xlsx/worksheet.xml"),

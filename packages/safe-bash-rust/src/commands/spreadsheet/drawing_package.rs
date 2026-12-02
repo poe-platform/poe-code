@@ -391,6 +391,10 @@ impl Drawing {
         Ok(result)
     }
 
+    pub(super) fn is_vml(&self) -> bool {
+        self.parts.get(&self.root).is_some_and(|(kind, _)| kind == "application/vnd.openxmlformats-officedocument.vmlDrawing")
+    }
+
     fn validate(&self) -> Result<(), String> {
         let (_, bytes) = self
             .parts
@@ -398,7 +402,8 @@ impl Drawing {
             .ok_or("Missing drawing root part")?;
         let drawing = root(bytes)?;
         const DRAWING: &str = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
-        if drawing.namespace != DRAWING || drawing.tag.rsplit(':').next() != Some("wsDr") {
+        if if self.is_vml() { !drawing.namespace.is_empty() || drawing.tag != "xml" }
+            else { drawing.namespace != DRAWING || drawing.tag.rsplit(':').next() != Some("wsDr") } {
             return Err("Invalid DrawingML root".into());
         }
         let mut pending = vec![&drawing];
@@ -494,7 +499,7 @@ impl Drawing {
     // names avoids growing paths on successive import/edit/export cycles.
     pub(super) fn export(
         &self,
-        sheet: usize,
+        prefix: &str,
         work: &mut usize,
     ) -> Result<(String, Vec<(String, String, Vec<u8>)>), String> {
         let mut names = BTreeMap::new();
@@ -507,7 +512,7 @@ impl Drawing {
             let ext = name.rsplit_once('.').map_or("bin", |(_, ext)| ext);
             names.insert(
                 name.clone(),
-                format!("xl/drawings/sheet{sheet}/part{index}.{ext}"),
+                format!("{prefix}/part{index}.{ext}"),
             );
         }
         for name in self.parts.keys().filter(|n| !n.ends_with(".rels")) {

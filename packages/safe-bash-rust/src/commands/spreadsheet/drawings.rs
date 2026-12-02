@@ -514,6 +514,14 @@ impl Spreadsheet {
         if let Some(theme) = &self.options.theme {
             validate_theme(theme, work)?;
         }
+        for sheet in &self.sheets {
+            if sheet.drawing.as_ref().is_some_and(|d| d.is_vml()) {
+                return Err("Worksheet drawing must use DrawingML".into());
+            }
+            if sheet.header_images.as_ref().is_some_and(|d| !d.is_vml()) {
+                return Err("Header/footer images must use VML".into());
+            }
+        }
         for (&sheet, drawing) in &self.options.drawings {
             if sheet >= self.sheets.len() {
                 return Err("Unknown drawing worksheet".into());

@@ -37,6 +37,7 @@ pub(in crate::commands::spreadsheet) fn parse(
                         | "pageSetup"
                         | "headerFooter"
                         | "drawing"
+                        | "legacyDrawingHF"
                         | "extLst"
                 )
             {
@@ -54,7 +55,7 @@ pub(in crate::commands::spreadsheet) fn parse(
         for (name, _) in &element.attrs {
             if name.contains(':')
                 && matches!(name.rsplit(':').next(), Some("id" | "embed" | "link"))
-                && !(roots[0].children.iter().any(|node| matches!(node, Node::Element(drawing) if std::ptr::eq(drawing, element) && local(drawing) == "drawing")))
+                && !(roots[0].children.iter().any(|node| matches!(node, Node::Element(drawing) if std::ptr::eq(drawing, element) && matches!(local(drawing), "drawing" | "legacyDrawingHF"))))
             {
                 return Err(
                     "Unsupported chart sheet relationship; importing would lose content".into(),
@@ -118,7 +119,7 @@ pub(in crate::commands::spreadsheet) fn write(
         })
         .unwrap();
     root.children.retain(
-        |node| !matches!(node, Node::Element(e) if e.namespace == SS && local(e) == "drawing"),
+        |node| !matches!(node, Node::Element(e) if e.namespace == SS && matches!(local(e), "drawing" | "legacyDrawingHF")),
     );
     if !drawing.is_empty() {
         let wrapped = format!(r#"<chartsheet xmlns="{SS}" xmlns:r="{REL}">{drawing}</chartsheet>"#);

@@ -160,6 +160,7 @@ impl Spreadsheet {
             comments: Vec::new(),
             threaded_comments: None,
             legacy_buttons: None,
+            header_images: None,
             drawing: None,
             chart_sheet: None,
             named_sheet_views: None,

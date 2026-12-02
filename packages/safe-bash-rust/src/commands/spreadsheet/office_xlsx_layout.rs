@@ -849,7 +849,7 @@ pub(super) fn retain(
             Vec::new()
         };
         if sheet.chart_sheet.is_some() && elements(&rels, "Relationship").iter().any(|rel| {
-            attr(rel, "Type").and_then(|s| s.rsplit('/').next()) != Some("drawing")
+            !matches!(attr(rel, "Type").and_then(|s| s.rsplit('/').next()), Some("drawing" | "vmlDrawing"))
                 || attr(rel, "TargetMode") == Some("External")
         }) {
             return Err("Unsupported chart sheet relationship; importing would lose content".into());
@@ -942,6 +942,18 @@ pub(super) fn retain(
                 tooltip: tooltip.map(str::to_owned),
             });
         }
+        for header in elements(&nodes, "legacyDrawingHF") {
+            if sheet.header_images.is_some() { return Err("Duplicate header/footer image drawing".into()); }
+            let id = attr(header, "id").ok_or("Missing header/footer image relationship")?;
+            let target = relationships.get(id).copied().filter(|r|
+                matches!(attr(r, "TargetMode"), None | Some("Internal"))
+                && attr(r, "Type").is_some_and(|t| t.ends_with("/vmlDrawing")))
+                .and_then(|r| attr(r, "Target")).ok_or("Invalid header/footer image relationship")?;
+            let target = crate::vfs::resolve_posix_path(&format!("/{directory}"), target);
+            let images = super::super::Drawing::read(entries, &target, &mut imported.remaining)?;
+            if !images.is_vml() { return Err("Invalid header/footer VML drawing".into()); }
+            sheet.header_images = Some(std::sync::Arc::new(images));
+        }
         for drawing in elements(&nodes, "drawing") {
             let unsupported = || {
                 format!(
@@ -965,6 +977,7 @@ pub(super) fn retain(
                 return Err("Duplicate worksheet drawing".into());
             }
             let preserved = super::super::Drawing::read(entries, &target, &mut imported.remaining)?;
+            if preserved.is_vml() { return Err("Worksheet drawing must use DrawingML".into()); }
             if sheet.chart_sheet.is_none() && preserved.editable_chart_only()? {
                 let definition = super::super::drawings::import(entries, &target, &mut imported.remaining)?;
                 if !definition.charts.is_empty() {

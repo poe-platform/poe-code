@@ -1378,7 +1378,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           // gnm_cell_is_zero includes booleans and a strict 64-epsilon numeric tolerance.
           if (!formula && hideZero && (cell.value.kind === "number" ? Math.abs(cell.value.value) < 64 * Number.EPSILON :
             cell.value.kind === "boolean" && !cell.value.value)) continue;
-          let generalNumber = !formula && cell.value.kind === "number" && (cell.format === undefined || cell.format === "General") &&
+          let generalNumber = !formula && cell.value.kind === "number" && (cell.format === undefined || cell.format.toLowerCase() === "general") &&
             (context.formatting !== undefined || cell.displayedText === undefined) ? cell.value.value : undefined;
           // ODF General precision rounds only the printed value. Keep the cell
           // and its explicit formats intact for calculation and other exports.

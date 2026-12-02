@@ -39,7 +39,7 @@ export function createFormattingCapability(rounding?: "decimal"): FormattingCapa
     const host = { ...formatHost(context, options), ...(rounding ? { rounding } : {}) };
     const result = formatText(value, pattern, host);
     let text = result.kind === "error" && options.unicodeMinus ? "" : localizedValueText(result, formattingLocale(context.environment.locale));
-    if (value.kind === "number" && pattern === "General" && options.generalLayout)
+    if (value.kind === "number" && pattern.toLowerCase() === "general" && options.generalLayout)
       text = formatGeneralNumber(value.value, text, options.generalLayout.width, options.generalLayout.measure, context.environment.locale, host.tick, options.unicodeMinus ?? false, rounding);
     return checkedText(text, context);
   } });

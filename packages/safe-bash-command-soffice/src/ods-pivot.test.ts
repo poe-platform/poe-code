@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, runSofficeCli } from "./index.js";
+
+// LibreOffice core (MPL-2.0), sc/qa/unit/data/ods/tdf123225_pivotTable_row_col_items.ods,
+// revision 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573.
+const original = new Uint8Array(readFileSync(new URL("./fixtures/pivot-row-col-items.ods", import.meta.url)));
+assert.equal(createHash("sha256").update(original).digest("hex"), "00078bc801924bb5a295bdd6e816d371ab35d01e4eab5dde5f666f38335337b3");
+// Identical package except removal of the data-pilot-tables subtree from content.xml.
+const control = new Uint8Array(readFileSync(new URL("./fixtures/pivot-row-col-items-control.ods", import.meta.url)));
+const decoder = new TextDecoder();
+
+for (const route of ["map", "command"]) {
+  const input = original;
+  for (const existing of [false, true]) test(`ODS pivot refuses editable export (${route}, existing=${existing})`, async () => {
+    const saved = new TextEncoder().encode("existing output");
+    const files = new Map<string, Uint8Array>([["/input.ods", input]]), fs = new MemoryFileSystem();
+    await fs.writeFile("/input.ods", input);
+    await fs.mkdir("/out");
+    if (existing) { files.set("/out/input.xlsx", saved); await fs.writeFile("/out/input.xlsx", saved); }
+    const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.ods"];
+    let stderr = "", stdout = "";
+    const result = route === "map" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
+      stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
+    });
+    assert.equal(result.exitCode, 1);
+    assert.ok(("stderr" in result ? result.stderr : stderr).includes("Unsupported OpenDocument pivot"));
+    assert.equal("stdout" in result ? result.stdout : stdout, "");
+    if (existing) assert.deepEqual(route === "map" ? files.get("/out/input.xlsx") : await fs.readFile("/out/input.xlsx"), saved);
+    else if (route === "map") assert.equal(files.has("/out/input.xlsx"), false);
+    else assert.deepEqual(await fs.readdir("/out"), []);
+    assert.deepEqual(route === "map" ? files.get("/input.ods") : await fs.readFile("/input.ods"), input);
+  });
+}
+
+for (const format of ["xlsx", "pdf", "html", "csv", "csv:Text - txt - csv (StarCalc):44,34,76,1,,,,,false,,,1", "csv:Text - txt - csv (StarCalc):44,34,76,1,,,,,false,,,2"]) {
+  test(`ODS pivot value exports and no-pivot control (${format})`, async () => {
+    let expected: Uint8Array | undefined;
+    for (const input of format === "xlsx" ? [control] : [control, original]) {
+      const files = new Map([["/input.ods", input]]);
+      const result = await runSofficeCli(["--convert-to", format, "/input.ods"], files);
+      assert.equal(result.exitCode, 0, result.stderr);
+      const output = [...files].find(([path]) => path !== "/input.ods")![1];
+      assert.ok(output.length > 0);
+      if (expected) assert.deepEqual(output, expected, "pivot metadata does not affect value export");
+      expected = output;
+      assert.deepEqual(files.get("/input.ods"), input);
+    }
+  });
+}

@@ -232,7 +232,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
       throw new SsconvertError("unsupported-feature", diagnostic.message);
     if (!cellOnly && ["biff-chart-loss", "biff-activex-loss"].includes(diagnostic.code))
       throw new SsconvertError("unsupported-feature", diagnostic.message);
-    if (!cellOnly && target === "xlsx" && diagnostic.code === "biff-pivot-loss")
+    if (!cellOnly && target === "xlsx" && ["biff-pivot-loss", "odf-pivot-loss"].includes(diagnostic.code))
       throw new SsconvertError("unsupported-feature", diagnostic.message);
     if (target === "xlsx" && ["odf-conditional-loss", "xlsx-conditional-loss", "xlsx-revision-loss"].includes(diagnostic.code))
       throw new SsconvertError("unsupported-feature", diagnostic.message);

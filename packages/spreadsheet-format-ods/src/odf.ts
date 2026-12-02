@@ -502,6 +502,8 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
     const root = await recognize(raw, legacy ? "ooo1_content_dtd" : "opendoc_content_dtd", context, pkg.charge, xmlStorage);
     const body = children(root, "body", office)[0], spreadsheet = legacy ? body : children(body, "spreadsheet", office)[0];
     if (!spreadsheet) invalid("missing spreadsheet body");
+    if (children(spreadsheet, "data-pilot-tables").some(node => children(node, "data-pilot-table").length))
+      await warning("Unsupported OpenDocument pivot definitions cannot be preserved during editable conversion", context, "odf-pivot-loss");
     const calculation = children(spreadsheet, "calculation-settings")[0];
     const dateSystem = attr(children(calculation, "null-date")[0], "date-value")?.startsWith("1904") ? "1904" : "1900";
     const unsupportedRecords: UnsupportedRecord[] = [];

@@ -21,8 +21,8 @@ export async function convertCsvSheets(input: Input, filter: string | undefined,
       source = { ...source, async *cells(id) {
         for await (const cell of original.cells(id)) {
           context.signal.throwIfAborted();
-          // Resolve system dates here, retaining explicit custom yy formats.
-          const formatId = odfAttributes(cell.style?.xlsx).numFmtId;
+          // Resolve implicit system dates; explicit definitions can reuse builtin IDs.
+          const formatId = cell.style?.xlsxExplicitNumberFormat ? undefined : odfAttributes(cell.style?.xlsx).numFmtId;
           const format = formatId === "14" ? "m/d/yyyy" : formatId === "22" ? "m/d/yyyy h:mm" : undefined;
           yield format ? { ...cell, format } : cell;
         }

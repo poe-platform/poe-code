@@ -64,16 +64,18 @@ for (const edition of ["2006", "2008"] as const) {
     }
   });
 }
-it("ignores attempts to redefine native builtin number formats", async () => {
+it("honors explicit definitions of builtin number formats", async () => {
   const messages: string[] = [];
   const { cells: styles } = await readXlsxStyles(xml(`<styleSheet xmlns="${ss}"><numFmts><numFmt numFmtId="2" formatCode="0.000"/></numFmts><cellXfs><xf numFmtId="2"/></cellXfs></styleSheet>`), undefined, { ...context, async diagnostic(d) { messages.push(d.message); } });
-  expect(styles[0]!.format).toBe("0.00");
-  expect(messages).toEqual(["Ignoring attempt to override number format 2"]);
+  expect(styles[0]!.format).toBe("0.000");
+  expect(styles[0]!.style.xlsxExplicitNumberFormat).toBe(true);
+  expect(messages).toEqual([]);
 });
-it("inherits omitted font and format from the referenced parent XF", async () => {
-  const root = xml(`<styleSheet xmlns="${ss}"><fonts><font><name val="Inherited"/><sz val="17"/></font></fonts><cellStyleXfs><xf fontId="0" numFmtId="2"/></cellStyleXfs><cellXfs><xf xfId="0"/></cellXfs></styleSheet>`);
+it.each([false, true])("inherits omitted font and format from the referenced parent XF (explicit=%s)", async explicit => {
+  const root = xml(`<styleSheet xmlns="${ss}">${explicit ? '<numFmts><numFmt numFmtId="2" formatCode="0.000"/></numFmts>' : ""}<fonts><font><name val="Inherited"/><sz val="17"/></font></fonts><cellStyleXfs><xf fontId="0" numFmtId="2"/></cellStyleXfs><cellXfs><xf xfId="0"/></cellXfs></styleSheet>`);
   const { cells: result } = await readXlsxStyles(root, undefined, context);
-  expect(result[0]!.format).toBe("0.00");
+  expect(result[0]!.format).toBe(explicit ? "0.000" : "0.00");
+  expect(result[0]!.style.xlsxExplicitNumberFormat).toBe(explicit);
   expect(result[0]!.style.gnumeric).toMatchObject({ children: [{ name: "Font", text: "Inherited", attributes: [{ name: "Unit", value: "17" }, { name: "Bold", value: "0" }, { name: "Italic", value: "0" }, { name: "Underline", value: "0" }, { name: "StrikeThrough", value: "0" }, { name: "Script", value: "0" }] }] });
 });
 it("resolves theme color indices by native named order and integer HSL tint", async () => {

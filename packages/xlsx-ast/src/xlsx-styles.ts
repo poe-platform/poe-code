@@ -162,17 +162,18 @@ export async function readXlsxStyles(root: XmlElement | undefined, theme: XmlEle
   if (!root) return { cells: [] };
   if (root.localName !== "styleSheet" || !xlsxNamespaces.XL_NS_SS!.includes(root.namespace)) throw new SsconvertError("io", "E Invalid XLSX: unsupported styleSheet namespace");
   const colors = themeColors(theme), formats = new Map(Object.entries(builtins).map(([id, format]) => [Number(id), format]));
+  const explicitFormats = new Set<number>();
   for (const fmt of children(child(root, "numFmts"), "numFmt")) {
     const id = number(attribute(fmt, "numFmtId")), code = attribute(fmt, "formatCode"); if (code === undefined) continue;
-    if (formats.has(id)) { const message = `Ignoring attempt to override number format ${id}`; await context.diagnostic?.({ code: "xlsx", severity: "warning", message, bytes: new TextEncoder().encode(message + "\n") }); }
-    else formats.set(id, code);
+    formats.set(id, code);
+    explicitFormats.add(id);
   }
   const fonts = children(child(root, "fonts"), "font"), fills = children(child(root, "fills"), "fill"), borders = children(child(root, "borders"), "border");
   const parentXfs = children(child(root, "cellStyleXfs"), "xf");
-  type Materialized = { attributes: Record<string, string | number>; font: Record<string, string | number>; family: string; border: ImportedValue[]; borderSource: XmlElement | undefined; readingOrder: number; format: string };
+  type Materialized = { attributes: Record<string, string | number>; font: Record<string, string | number>; family: string; border: ImportedValue[]; borderSource: XmlElement | undefined; readingOrder: number; format: string; explicitFormat: boolean };
   function materialize(xf: XmlElement, parent?: Materialized): Materialized {
     context.signal.throwIfAborted();
-    const result: Materialized = { attributes: { HAlign: "GNM_HALIGN_GENERAL", VAlign: "GNM_VALIGN_BOTTOM", WrapText: 0, ShrinkToFit: 0, Rotation: 0, Shade: 0, Indent: 0, Locked: 1, Hidden: 0, Fore: "0:0:0", Back: "FFFF:FFFF:FFFF", PatternColor: "0:0:0", ...parent?.attributes }, font: { Unit: 10, Bold: 0, Italic: 0, Underline: 0, StrikeThrough: 0, Script: 0, ...parent?.font }, family: parent?.family ?? "Sans", border: [], borderSource: parent?.borderSource, readingOrder: number(attribute(child(xf, "alignment"), "readingOrder"), parent?.readingOrder ?? 0), format: (attribute(xf, "numFmtId") === undefined ? undefined : formats.get(number(attribute(xf, "numFmtId")))) ?? parent?.format ?? "General" };
+    const result: Materialized = { explicitFormat: attribute(xf, "numFmtId") === undefined ? parent?.explicitFormat ?? false : explicitFormats.has(number(attribute(xf, "numFmtId"))), attributes: { HAlign: "GNM_HALIGN_GENERAL", VAlign: "GNM_VALIGN_BOTTOM", WrapText: 0, ShrinkToFit: 0, Rotation: 0, Shade: 0, Indent: 0, Locked: 1, Hidden: 0, Fore: "0:0:0", Back: "FFFF:FFFF:FFFF", PatternColor: "0:0:0", ...parent?.attributes }, font: { Unit: 10, Bold: 0, Italic: 0, Underline: 0, StrikeThrough: 0, Script: 0, ...parent?.font }, family: parent?.family ?? "Sans", border: [], borderSource: parent?.borderSource, readingOrder: number(attribute(child(xf, "alignment"), "readingOrder"), parent?.readingOrder ?? 0), format: (attribute(xf, "numFmtId") === undefined ? undefined : formats.get(number(attribute(xf, "numFmtId")))) ?? parent?.format ?? "General" };
     const fontId = attribute(xf, "fontId"), font = fontId === undefined ? undefined : fonts[number(fontId)];
     for (const p of font?.children ?? []) {
       const val = attribute(p, "val");
@@ -214,7 +215,7 @@ export async function readXlsxStyles(root: XmlElement | undefined, theme: XmlEle
   }
   const parents = parentXfs.map(xf => materialize(xf));
   function style(xf: XmlElement, result: Materialized): Style {
-    return { format: result.format, style: { xlsx: sourceRecord(xf), gnumeric: record("Style", result.attributes, "", [record("Font", result.font, result.family), ...(result.border.length ? [record("StyleBorder", {}, "", result.border)] : [])]) } };
+    return { format: result.format, style: { xlsx: sourceRecord(xf), xlsxExplicitNumberFormat: result.explicitFormat, gnumeric: record("Style", result.attributes, "", [record("Font", result.font, result.family), ...(result.border.length ? [record("StyleBorder", {}, "", result.border)] : [])]) } };
   }
   const cells = children(child(root, "cellXfs"), "xf").map(xf => {
     const parentId = attribute(xf, "xfId"), result = materialize(xf, parentId === undefined ? undefined : parents[number(parentId)]);

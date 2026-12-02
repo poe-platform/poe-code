@@ -79,3 +79,15 @@ for (const retained of [false, true]) {
     } finally {await storage.close();}
   });
 }
+
+for (const retained of [false, true]) {
+  it(`scales 8-bit palette alpha independently of ColorMap precision, retained=${retained}`, async () => {
+    const bytes = fixture(3, 2), signal = new AbortController().signal;
+    const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+    try {
+      const image = retained ? await decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal, {page: 1}) : decodeTiffImage(bytes, 1);
+      const data = "position" in image ? await storage.read(image.storedData16!.position, 16) : new Uint8Array(image.data16!.buffer);
+      expect(Array.from(new Uint16Array(data.buffer, data.byteOffset, 8))).toEqual([0, 32639, 0, 32639, 0, 32639, 0, 32639]);
+    } finally {await storage.close();}
+  });
+}

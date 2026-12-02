@@ -351,6 +351,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  const raster=new Raster(combined,total,storage,signal);
  const sampleBuffer=new Uint8Array(8),sampleView=new DataView(sampleBuffer.buffer);
  const readSample=async(at:number,high:boolean)=>{
+  if(high&&sampleBytes===1)return (await raster.at(at))*257;
   if(high)return (await raster.at(at+(le?1:0)))*256+await raster.at(at+(le?0:1));
   if(sampleFormat!==3&&bits!==32)return raster.at(at+(sampleBytes===2&&le?1:0));
   if(bits!==16&&bits!==32&&bits!==64)throw new Error(`Unsupported floating-point TIFF sample width: ${bits}`);
@@ -364,7 +365,8 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  for(let channel=colorSamples+Number(hasAlpha)-1;channel<samples;channel++) {
  const meta=channel>=colorSamples+Number(hasAlpha);
  const output=new Output(meta?{...metadata,position:combined,space:bits===16?"grey16":"b-w",channels:1,hasAlpha:false}:{...metadata,position:combined},width,height,storage,signal);
- const storedData16=bits===16&&sampleFormat!==3?{position:allocate(width*height*8),length:width*height*4}:undefined;
+ // Palette precision is independent of index width; extra planes keep their source depth.
+ const storedData16=((palette&&!meta)||bits===16)&&sampleFormat!==3?{position:allocate(width*height*8),length:width*height*4}:undefined;
  const storedEvaluateSamples=sampleFormat===3?allocate(width*height*32):undefined;
  const evaluated=new Float64Array(storedEvaluateSamples===undefined?0:512);
  let evaluatedUsed=0,evaluatedOffset=0;

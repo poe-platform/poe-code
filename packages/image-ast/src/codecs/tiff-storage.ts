@@ -21,7 +21,7 @@ export async function* encodeTiffFromStorage(image:StoredRgbaImage,storage:Image
  if(!Number.isSafeInteger(width)||width<=0||!Number.isSafeInteger(height)||height<=0||!Number.isSafeInteger(length)||!Number.isSafeInteger(position)||position<0||!Number.isSafeInteger(position+length)) throw new RangeError("Invalid TIFF backing dimensions");
  const pageOptions={...options};
   if (pageOptions.tiffIntegerDepth === undefined && pageOptions.tiffCompression !== "jpeg" && page.space !== "cmyk") {
-   if (page.bitsPerSample === 16 || page.depth === "ushort") pageOptions.tiffIntegerDepth = 16;
+   if (page.bitsPerSample === 16 || page.depth === "ushort" || (page.properties?.["tiff:photometric"] === "palette" && page.storedData16 !== undefined)) pageOptions.tiffIntegerDepth = 16;
    else if (tiffChannels(page) <= 2 && (page.bitsPerSample === 1 || page.bitsPerSample === 2 || page.bitsPerSample === 4)) pageOptions.tiffIntegerDepth = page.bitsPerSample;
   }
   if ((pageOptions.tiffIntegerDepth ?? 8) < 8 && (pageOptions.tiffCompression === "jpeg" || tiffChannels(page) > 2 || page.storedMetaChannels?.length)) pageOptions.tiffIntegerDepth = 8;

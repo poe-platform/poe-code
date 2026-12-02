@@ -442,7 +442,7 @@ export function encodeTiffImage(img:RgbaImage,options?:Parameters<typeof createT
   if(page.space === "cmyk" && page.hueSamples?.length !== page.width*page.height*4) throw new Error("Invalid TIFF CMYK samples");
   const pageOptions={...options};
   if (pageOptions.tiffIntegerDepth === undefined && pageOptions.tiffCompression !== "jpeg" && page.space !== "cmyk") {
-   if (page.bitsPerSample === 16 || page.depth === "ushort") pageOptions.tiffIntegerDepth = 16;
+   if (page.bitsPerSample === 16 || page.depth === "ushort" || (page.properties?.["tiff:photometric"] === "palette" && page.data16 !== undefined)) pageOptions.tiffIntegerDepth = 16;
    else if (tiffChannels(page) <= 2 && (page.bitsPerSample === 1 || page.bitsPerSample === 2 || page.bitsPerSample === 4)) pageOptions.tiffIntegerDepth = page.bitsPerSample;
   }
   if ((pageOptions.tiffIntegerDepth ?? 8) < 8 && (pageOptions.tiffCompression === "jpeg" || tiffChannels(page) > 2 || page.metaChannels?.length)) pageOptions.tiffIntegerDepth = 8;
@@ -977,6 +977,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     if (sampleFormat === 3) return readTiffFloat(sampleView, base, bitsPerSample, le) * 255;
     // ImageMagick imports both integer formats as unsigned bits into float Q16 samples.
     if (bitsPerSample === 32) return Math.round(Math.fround(sampleView.getUint32(base, le) / 65537) / 257);
+    if (high && bytesPerSample === 1) return (combined[base] ?? 0) * 257;
     if (high) return (combined[base + (le ? 1 : 0)] ?? 0) * 256 + (combined[base + (le ? 0 : 1)] ?? 0);
     if (bytesPerSample === 2) {
       return le ? (combined[base + 1] ?? 0) : (combined[base] ?? 0);
@@ -985,7 +986,8 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
   };
 
   const rgba = new Uint8Array(width * height * 4);
-  const data16 = bitsPerSample === 16 && sampleFormat !== 3 ? new Uint16Array(rgba.length) : undefined;
+  // TIFF ColorMap entries are 16-bit even when their indices are packed or 8-bit.
+  const data16 = (palette || bitsPerSample === 16) && sampleFormat !== 3 ? new Uint16Array(rgba.length) : undefined;
   const hueSamples = cmyk || photometric === 8 ? new Float64Array(rgba.length) : undefined;
   const evaluateSamples = sampleFormat === 3 ? new Float64Array(rgba.length) : undefined;
   for (const target of evaluateSamples ? [evaluateSamples] : data16 ? [rgba, data16] : [rgba]) {
@@ -1051,7 +1053,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
   const metaChannels: RgbaImage[] = [];
   for (let channel = colorSamples + Number(hasAlpha); channel < samplesPerPixel; channel++) {
     const data = new Uint8Array(rgba.length);
-    const plane16 = data16 ? new Uint16Array(rgba.length) : undefined;
+    const plane16 = bitsPerSample === 16 && data16 ? new Uint16Array(rgba.length) : undefined;
     const working = evaluateSamples ? new Float64Array(rgba.length) : undefined;
     for (const target of working ? [working] : plane16 ? [data, plane16] : [data]) {
       const high = target === plane16;

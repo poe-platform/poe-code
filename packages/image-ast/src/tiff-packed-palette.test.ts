@@ -1,10 +1,11 @@
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {deflateSync} from "node:zlib";
-import {expect, it} from "vitest";
+import {expect, it, vi} from "vitest";
 import {MemoryFileSystem} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
-import {decodeTiffImage} from "./codecs/netpbm.js";
+import {encodeTiffFromStorage} from "./codecs/tiff-storage.js";
+import {decodeTiffImage, encodeTiffImage} from "./codecs/netpbm.js";
 import {decodeTiffToStorage} from "./codecs/tiff-input-storage.js";
 
 function fixture(bits: number, little: boolean, fillOrder: number, compression: number, tiled: boolean, width = tiled ? 19 : 11, photometric = 3) {
@@ -176,3 +177,56 @@ for (const retained of [false, true]) {
     } finally {await storage.close();}
   });
 }
+
+for (const bits of [1, 2, 4, 8]) for (const little of [false, true]) {
+  it(`preserves ColorMap precision independently of ${bits}-bit indices, LE=${little}`, async () => {
+    const {bytes, paletteCountAt, width, height} = fixture(bits, little, 1, 1, false);
+    const view = new DataView(bytes.buffer), colors = 2 ** bits;
+    const paletteAt = view.getUint32(paletteCountAt + 4, little);
+    const color = (index: number, channel: number) => (64923 + index * 224 + channel * 137) % 65536;
+    for (let channel = 0; channel < 3; channel++) for (let index = 0; index < colors; index++) {
+      view.setUint16(paletteAt + (channel * colors + index) * 2, color(index, channel), little);
+    }
+    const expected = Array.from({length: width * height}, (_, i) => {
+      const index = (i % width + Math.floor(i / width) * 3) % colors;
+      return [color(index, 0), color(index, 1), color(index, 2), 65535];
+    }).flat();
+    const signal = new AbortController().signal, fs = new MemoryFileSystem();
+    const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
+    try {
+      const buffered = decodeTiffImage(bytes);
+      const retained = await decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal);
+      for (const image of [buffered, retained]) expect(image).toMatchObject({bitsPerSample: bits, depth: "uchar"});
+      expect(Array.from(buffered.data16 ?? [])).toEqual(expected);
+      expect(retained.storedData16).toBeDefined();
+      const high = await storage.read(retained.storedData16!.position, expected.length * 2);
+      expect(Array.from(new Uint16Array(high.buffer, high.byteOffset, expected.length))).toEqual(expected);
+      for (const depth of [undefined, 8, 16] as const) {
+        const options = depth === undefined ? {} : {tiffIntegerDepth: depth};
+        const output = encodeTiffImage(buffered, options);
+        const chunks: Uint8Array[] = [];
+        for await (const chunk of encodeTiffFromStorage(retained, storage, signal, options)) chunks.push(chunk);
+        for (const encoded of [output, Buffer.concat(chunks)]) {
+          const decoded = decodeTiffImage(encoded);
+          if (depth === 8) expect(Array.from(decoded.data)).toEqual(expected.map(value => Math.round(value / 257)));
+          else expect(Array.from(decoded.data16 ?? [])).toEqual(expected);
+        }
+      }
+    } finally {await storage.close();}
+  });
+}
+
+it("accounts for the palette color plane in retained storage", async () => {
+  const {bytes, width, height} = fixture(8, true, 1, 1, false);
+  const signal = new AbortController().signal;
+  const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+  const allocate = storage.allocate.bind(storage), reason = new Error("storage budget exhausted");
+  const allocation = vi.spyOn(storage, "allocate").mockImplementation(length => {
+    if (length === width * height * 8) throw reason;
+    return allocate(length);
+  });
+  try {
+    await expect(decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal)).rejects.toBe(reason);
+    expect(allocation).toHaveBeenCalledWith(width * height * 8);
+  } finally {await storage.close();}
+});

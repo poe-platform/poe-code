@@ -647,3 +647,43 @@ for (const mode of ["mono", "gray", "rgb"] as const) for (const path of ["retain
     }
   });
 }
+
+// Acrobat PDFMaker embedded Arial Bold checkbox, openpreserve/format-corpus
+// 366f068cec399d0cdfd61fa473de3ab6dc858098, govdocs1-error-pdfs/error_set_1/225188.pdf.
+// Reduced to the original glyph operator, font resources, and a 10pt page.
+for (const path of ["retained", "async", "sync"] as const) for (const flags of [["-mono"], ["-mono", "-aa", "no"], ["-aa", "no"]]) {
+  test.each([72, 96, 144, 300])(`keeps embedded checkbox contours closed (${path}, ${flags.join(" ")}, %s DPI)`, async dpi => {
+    const input = new Uint8Array(readFileSync(new URL("./fixtures/embedded-checkbox.pdf", import.meta.url)));
+    const original = input.slice();
+    const args = [...flags, "-png", "-singlefile", "-r", String(dpi), "in.pdf", "out"];
+    const files = new Map([["in.pdf", input]]);
+    assert.equal(runPdftoppmCliSync(args, files).exitCode, 0);
+    const expected = files.get("out.png")!;
+    let output: Uint8Array;
+    if (path === "retained") {
+      const f = await fixture(input, args);
+      assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
+      output = await f.fs.readFile("/out.png");
+      assert.deepEqual(await f.fs.readFile("/in.pdf"), original);
+      await f.clean();
+    } else {
+      const run = path === "sync" ? runPdftoppmCliSync : runPdftoppmCli;
+      assert.equal((await run(args, files)).exitCode, 0);
+      output = files.get("out.png")!;
+    }
+    assert.deepEqual(output, expected);
+    assert.deepEqual(input, original);
+    const image = decodePng(output);
+    const black = (x: number, y: number) => image.data[(y * image.width + x) * 4] === 0;
+    let left = image.width, right = -1, top = image.height, bottom = -1;
+    for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
+      if (black(x, y)) { left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y); }
+    }
+    assert.ok(right - left >= 4 && bottom - top >= 5, "checkbox must remain visible");
+    // A pixel count alone also accepts fragments. Require all four complete
+    // sides and an open white interior, with solid (never dithered) edges.
+    for (let x = left; x <= right; x++) assert.ok(black(x, top) && black(x, bottom));
+    for (let y = top; y <= bottom; y++) assert.ok(black(left, y) && black(right, y));
+    for (let y = top + 1; y < bottom; y++) for (let x = left + 1; x < right; x++) assert.ok(!black(x, y));
+  });
+}

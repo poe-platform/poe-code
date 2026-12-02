@@ -992,19 +992,24 @@ function *fillEdgesScanline4x4Steps(
   groupAlpha?: Float32Array,
   thinStrokeWidths?: readonly [number, number],
   thinLineShape?: number,
-  degenerateEdges?: Iterable<Edge | undefined>
+  degenerateEdges?: Iterable<Edge | undefined>,
+  alignGlyphStems = false
 ): Generator<void, void, void> {
   edges = yield* cacheEdgesSteps(edges);
   if (degenerateEdges) degenerateEdges = yield* cacheEdgesSteps(degenerateEdges);
-  if (thinStrokeWidths) {
+  if (thinStrokeWidths || alignGlyphStems) {
     const outline = edges;
+    // Unhinted embedded glyphs can have stems thinner than half a pixel.
+    // Before binary text coverage, keep opposing axis-aligned stem edges at
+    // least one pixel apart, just as for thin stroked paths. Antialiased text
+    // retains its original outline and coverage.
     // Cache coordinates, not the complete outline. Replaying on eviction keeps
     // correction independent of path size, including stored/streamed geometry.
     const xs = new Map<number, number>(), ys = new Map<number, number>();
     let comparisons = 0;
     function* align(value: number, horizontal: boolean): Generator<undefined, number, void> {
-      const strokeWidth = thinStrokeWidths![horizontal ? 1 : 0];
-      if (strokeWidth >= 1) return value;
+      const strokeWidth = thinStrokeWidths?.[horizontal ? 1 : 0] ?? 1;
+      if (!alignGlyphStems && strokeWidth >= 1) return value;
       const positions = horizontal ? ys : xs;
       const cached = positions.get(value);
       if (cached !== undefined) return cached;
@@ -1021,8 +1026,9 @@ function *fillEdgesScanline4x4Steps(
           if (!b) { yield; continue; }
           if (++comparisons % 16384 === 0) yield;
           const other = horizontal ? b.y0 : b.x0;
+          const separation = Math.abs(position - other);
           if (Math.abs(other - (horizontal ? b.y1 : b.x1)) > 1e-7 ||
-              Math.abs(Math.abs(position - other) - strokeWidth) > 1e-7) continue;
+              (alignGlyphStems ? separation < 1e-7 || separation >= 1 : Math.abs(separation - strokeWidth) > 1e-7)) continue;
           const otherStart = horizontal ? b.x0 : b.y0, otherEnd = horizontal ? b.x1 : b.y1;
           if ((end - start) * (otherEnd - otherStart) >= 0 ||
               Math.max(Math.min(start, end), Math.min(otherStart, otherEnd)) >= Math.min(Math.max(start, end), Math.max(otherStart, otherEnd))) continue;
@@ -1530,7 +1536,7 @@ function *renderDisplayListLayerSteps(
         const edges = fillEdges ?? screenFillEdges(path.segments, toScreen, path.storedSegments, images);
         const clipScreen: [number, number, number, number] | undefined = path.clipRect ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
         (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, transferColor(options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.transferMaps), shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (original.kind === "glyph" ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha, undefined, undefined,
-          screenFillEdges(path.segments, toScreen, path.storedSegments, images, true)));
+          screenFillEdges(path.segments, toScreen, path.storedSegments, images, true), original.kind === "glyph" && !aaTxt));
       }
       if (path.strokeColor) {
         const strokeAlpha = shapeOnly ? 1 : path.strokeAlpha ?? 1;

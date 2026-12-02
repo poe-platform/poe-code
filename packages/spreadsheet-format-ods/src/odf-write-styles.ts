@@ -1,3 +1,4 @@
+import { dateLocale } from "@poe-code/spreadsheet-engine/formatting/date-locale";
 import { ZipDirectoryIndex, ZipWriteChain } from "@poe-code/office-package";
 import { encodeTextStream } from "@poe-code/spreadsheet-engine/encoding/encode-stream";
 import type { Cell, ImportedValue, Workbook } from "@poe-code/spreadsheet-ast";
@@ -98,7 +99,8 @@ export async function createOdfStyles(xml: ReturnType<typeof createOdfXml>, exte
         if (tag) body += e("number:" + tag, { "number:style": long ? "long" : "short", "number:textual": textualMonth ? "true" : undefined });
         else body += e("number:text", {}, xml.escape(token.text.repeat(n)));
       }
-      return { kind, xml: e("number:" + kind + "-style", { "style:name": name, "number:truncate-on-overflow": elapsed ? "false" : undefined }, properties + body + maps) };
+      const locale = section.locale ? dateLocale(section.locale) : undefined;
+      return { kind, xml: e("number:" + kind + "-style", { "style:name": name, "number:language": locale?.language, "number:country": locale?.country, "number:truncate-on-overflow": elapsed ? "false" : undefined }, properties + body + maps) };
     }
     if (kind === "string") return { kind, xml: e("number:text-style", { "style:name": name }, properties + tokens.map(t => !t.literal && t.text === "@" ? e("number:text-content") : e("number:text", {}, xml.escape(t.text))).join("") + maps) };
     if (raw.includes("e") || raw.includes("/")) {

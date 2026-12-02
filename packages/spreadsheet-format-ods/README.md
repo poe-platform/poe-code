@@ -13,6 +13,9 @@ durations longer than 24 hours and abbreviated forms such as `PT30M` or `P1DT2H`
 Days, hours, minutes and seconds have fixed meanings; calendar years and months
 remain unsupported. Invalid duration text retains the cell's fallback text.
 Date exports preserve abbreviated month and weekday names and two-digit years.
+Explicit Hungarian, English (US/UK), and German date locales retain their language
+through displayed text and XLSX formats; other explicit date locales are retained
+but require a supported formatting profile to render.
 Styled time exports preserve fractional seconds. Elapsed formats such as
 `[hh]:mm:ss`, `[mm]:ss` and `[ss]` keep total hours, minutes and seconds
 without wrapping. Values too large for finite

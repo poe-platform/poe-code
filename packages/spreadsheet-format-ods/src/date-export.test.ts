@@ -8,6 +8,8 @@ const context: CapabilityContext = { signal: new AbortController().signal, own()
   environment: { env: {}, locale: "C", timezone: "UTC" }, limits: defaultSsconvertLimits };
 
 for (const profile of ["strict", "extended"] as const) it.each([
+  { format: '[$-40E]yyyy". "mmmm" "d"."', value: 45356, display: "2024. március 5." },
+  { format: '[$-409]yyyy". "mmmm" "d"."', value: 45356, display: "2024. March 5." },
   { format: "m/d/yy", value: 45352, display: "3/1/24" },
   { format: "d-mmm-yy", value: 45352, display: "1-Mar-24" },
   { format: "ddd d mmm", value: 45352, display: "Fri 1 Mar" },

@@ -1,3 +1,4 @@
+import { dateLocales } from "@poe-code/spreadsheet-engine/formatting/date-locale";
 import { odfRangeAddresses } from "./odf-statistical.js";
 import { createOdfXmlStorage } from "./odf-xml-storage.js";
 import { createOdfSource } from "./odf-source.js";
@@ -1110,6 +1111,14 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
     }
     else if (n.localName === "am-pm") result += "AM/PM";
     else if (n.localName === "text-content") result += "@";
+  }
+  const language = attr(node, "language", numberNs), country = attr(node, "country", numberNs);
+  if (node.localName === "date-style" && language && language !== "none") {
+    const locale = Object.entries(dateLocales).find(([, locale]) => locale.language === language && (!country || locale.country === country));
+    const tag = locale?.[0] ?? language + (country ? "-" + country : "");
+    if (![...tag].every(c => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-".includes(c)))
+      throw new SsconvertError("unsupported-feature", "Unsupported OpenDocument date locale");
+    result = `[$-${tag}]` + result;
   }
   return (color && colors[color] ? `[${colors[color]}]` : "") + (result || "General");
 }

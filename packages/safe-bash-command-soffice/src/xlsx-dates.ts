@@ -1,3 +1,4 @@
+import { dateLocale } from "@poe-code/spreadsheet-engine/formatting/date-locale";
 import { formatText, type FormatHost } from "@poe-code/spreadsheet-engine/formatting/number-format";
 import { parseFormatSections, selectFormatSection } from "@poe-code/spreadsheet-engine/formatting/sections";
 import { scanFormat } from "@poe-code/spreadsheet-engine/formatting/numeric";
@@ -42,7 +43,7 @@ export function xlsxDisplayText(raw: string, format: string | number | undefined
     const date = tokens.some(token => token === "y" || token === "d") || !time && tokens.includes("m");
     if (!date && !time) return xlsxGeneralNumber(value);
     const iso = scanFormat(section.pattern, host).map(token => token.text.toLowerCase()).join("").startsWith("yyyy-mm-dd");
-    pattern = date ? iso ? "yyyy-mm-dd" : "mm/dd/yyyy" : "hh:mm:ss AM/PM";
+    pattern = date ? iso ? "yyyy-mm-dd" : section.locale ? dateLocale(section.locale).standardDate : "mm/dd/yyyy" : "hh:mm:ss AM/PM";
     if (date && (time || !Number.isInteger(value))) pattern += " hh:mm:ss";
     if (!date && (value < 0 || value >= 1)) pattern = "[hh]:mm:ss";
     // Calc keeps up to seven fractional digits, with at least two. Round away
@@ -141,5 +142,5 @@ export function calcDateDisplay(value: number, pattern: string, host: FormatHost
   // Render on the 1904 calendar, which has no phantom Excel leap day.
   let selected = section.pattern;
   if (section.fill) selected = selected.slice(0, section.fill.offset) + "*" + section.fill.character + selected.slice(section.fill.offset);
-  return { value: day + 24107 + units / (86400 * scale), pattern: selected };
+  return { value: day + 24107 + units / (86400 * scale), pattern: (section.locale ? `[$-${section.locale}]` : "") + selected };
 }

@@ -1,3 +1,4 @@
+import { dateLocale } from "./date-locale.js";
 import type { CellValue } from "@poe-code/spreadsheet-ast";
 import { SsconvertError, type CapabilityContext } from "../contracts.js";
 import { error, numeric } from "../formulas/values.js";
@@ -14,6 +15,7 @@ export interface FormatHost {
   readonly fillLayout?: { readonly width: number; readonly measure: (text: string) => number };
   readonly rounding?: "decimal";
   readonly locale?: FormattingLocaleProfile;
+  readonly dateLocale?: string;
   tick(): void;
 }
 
@@ -280,7 +282,8 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
   const date = new Date(Date.UTC(use1904 ? 1904 : 1899, use1904 ? 0 : 11, use1904 ? 1 : 31) + (serial - (!use1904 && serial > 60 ? 1 : 0)) * 86400000);
   if (hasDate && (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999 || !Number.isFinite(date.getTime()))) return error("#VALUE!");
   const profile = host.locale ?? formattingLocale(host.context.environment.locale);
-  const months = profile.months, weekdays = profile.weekdays;
+  const calendar = host.dateLocale ? dateLocale(host.dateLocale).profile : profile;
+  const months = calendar.months, weekdays = calendar.weekdays;
   const absoluteSeconds = Math.floor(Math.abs(roundedUnits) / scale);
   const hour = unit === "h" ? Math.floor(absoluteSeconds / 3600) : Math.floor(clock / 3600);
   const minute = unit === "m" ? Math.floor(absoluteSeconds / 60) : Math.floor((unit ? absoluteSeconds : clock) / 60) % 60;
@@ -310,7 +313,7 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
     }
     if (c === "y") number = count <= 2 ? date.getUTCFullYear() % 100 : date.getUTCFullYear();
     else if (c === "d") {
-      if (count > 2) { result += count === 3 ? profile.shortWeekdays[date.getUTCDay()]! : weekdays[date.getUTCDay()]!; continue; }
+      if (count > 2) { result += count === 3 ? calendar.shortWeekdays[date.getUTCDay()]! : weekdays[date.getUTCDay()]!; continue; }
       number = date.getUTCDate();
     } else if (c === "h") { number = ampm ? hour % 12 || 12 : hour; minutes = true; }
     else if (c === "s") { number = second; if (secondsTriggerMinutes) { minutes = true; secondsTriggerMinutes = false; } }
@@ -319,7 +322,7 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
       if (count <= 2 && (minutes || next === "s")) { number = minute; secondsTriggerMinutes = false; }
       else if (count > 2) {
         const month = months[date.getUTCMonth()]!;
-        result += count === 3 ? month.slice(0, 3) : count === 5 ? month[0] : month; continue;
+        result += count === 3 ? ("shortMonths" in calendar ? calendar.shortMonths?.[date.getUTCMonth()] : undefined) ?? month.slice(0, 3) : count === 5 ? month[0] : month; continue;
       } else number = date.getUTCMonth() + 1;
       minutes = false;
     }
@@ -359,6 +362,7 @@ export function formatText(value: CellValue, pattern: string, host: FormatHost):
     return boundedText(sections.length === 4 && sections[3]!.pattern === "" ? "" : value.value, host);
   }
   const selected = selectFormatSection(sections, n), section = selected.section.pattern;
+  if (selected.section.locale) host = { ...host, dateLocale: selected.section.locale };
   const amount = selected.magnitude ? Math.abs(n) : n;
   const result = formatNumberSection(amount, section, host);
   const fill = selected.section.fill, layout = host.fillLayout;

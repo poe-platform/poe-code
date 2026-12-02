@@ -4,6 +4,7 @@ import type { FormatHost } from "./number-format.js";
 
 export interface FormatSection {
   readonly pattern: string;
+  readonly locale?: string;
   readonly fill?: { readonly offset: number; readonly character: string };
   readonly color?: string;
   readonly condition?: { readonly operator: string; readonly value: number };
@@ -13,12 +14,12 @@ export class FormatSyntaxError extends Error {}
 /** Scan XL syntax without interpreting characters inside quotes or escapes. */
 export function parseFormatSections(pattern: string, host: FormatHost): readonly FormatSection[] {
   const sections: FormatSection[] = [];
-  let output = "", quoted = false, color: string | undefined;
+  let output = "", quoted = false, color: string | undefined, locale: string | undefined;
   let condition: FormatSection["condition"], fill: FormatSection["fill"];
   const finish = () => {
-    sections.push({ pattern: output, ...(fill ? {fill} : {}), ...(color === undefined ? {} : { color }),
+    sections.push({ pattern: output, ...(locale ? { locale } : {}), ...(fill ? {fill} : {}), ...(color === undefined ? {} : { color }),
       ...(condition === undefined ? {} : { condition }) });
-    output = ""; color = undefined; condition = undefined; fill = undefined;
+    output = ""; locale = undefined; color = undefined; condition = undefined; fill = undefined;
   };
   for (let index = 0; index < pattern.length; index++) {
     host.tick(); const c = pattern[index]!;
@@ -46,6 +47,9 @@ export function parseFormatSections(pattern: string, host: FormatHost): readonly
       const value = numericText(tag.slice(operator.length));
       if (value === undefined || condition) throw new FormatSyntaxError("Invalid format condition");
       condition = { operator, value };
+    } else if (tag.startsWith("$-")) {
+      // GOffice's built-in/system date and time markers are not LCIDs.
+      if (!["f800", "f8f1", "f8f2", "f8fa", "f400", "f4f1", "f4f2"].includes(lower.slice(2))) locale = tag.slice(2);
     } else if (tag.startsWith("$")) {
       const dash = tag.lastIndexOf("-"), currency = tag.slice(1, dash < 0 ? tag.length : dash);
       // GOffice's currency/LCID tag emits the symbol under the explicit

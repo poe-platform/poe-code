@@ -5,6 +5,9 @@ mod package;
 mod drawing_package;
 pub use drawing_package::{Drawing, DrawingTextBox};
 pub use package::XlsxPackage;
+#[path = "spreadsheet/print_layout.rs"]
+mod print_layout;
+pub use print_layout::{PrintAxis, PrintBand};
 #[path = "spreadsheet/chart.rs"]
 pub mod chart;
 #[path = "spreadsheet/sparkline_render.rs"]

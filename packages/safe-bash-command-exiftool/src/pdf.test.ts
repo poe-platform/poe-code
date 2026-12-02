@@ -1,16 +1,75 @@
 import assert from "node:assert/strict";
+import type { CommandArguments } from "safe-bash-contracts/command";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { createExiftoolCommand } from "./index.js";
+import { createExiftoolCommand, createExiftoolArguments, evalSyncExiftool } from "./index.js";
 
 const decoder = new TextDecoder();
 
-async function invoke(args: string[], fs = createMemoryFileSystem()) {
+// veraPDF corpus bb75f4f0073d9350dfd058c0162a367e6fadf25e,
+// PDF_A-1b/6.7 Metadata/6.7.2 Properties/veraPDF test suite 6-7-2-t09-pass-m.pdf.
+// The element control moves only the supported RDF attributes into property elements.
+test("PDF RDF attributes and elements agree across command, typed and sync reads", async () => {
+  const expected = {
+    SourceFile: "input.pdf", Producer: "veraPDF Test Builder 1.0 ",
+    CreateDate: "2016-02-01T13:19:21+01:00", ModifyDate: "2016-02-01T13:19:21+01:00",
+  };
+  for (const form of ["attributes", "elements"]) {
+    const bytes = await readFile(new URL(`./fixtures/verapdf-rdf-${form}.pdf`, import.meta.url));
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/input.pdf", bytes);
+    const typed = createExiftoolArguments({ files: ["input.pdf"], format: "json", tags: ["Producer", "CreateDate", "ModifyDate"] }, { signal: new AbortController().signal });
+    for (const args of [["-j", "-Producer", "-CreateDate", "-ModifyDate", "input.pdf"], typed.args]) {
+      const result = await invoke(args, fs, args === typed.args ? typed : undefined);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), [expected]);
+      assert.deepEqual(JSON.parse(evalSyncExiftool(undefined, args, () => bytes)!), [expected]);
+    }
+    const all = await invoke(["-j", "input.pdf"], fs);
+    assert.equal(JSON.parse(all.stdout)[0].Creator, "veraPDF Test Builder");
+    assert.deepEqual(await fs.readFile("/input.pdf"), new Uint8Array(bytes));
+  }
+});
+
+test("PDF XMP resolves namespaces and entities without importing nested history or overriding Info", async () => {
+  const { deflateSync } = await import("node:zlib");
+  for (const compressed of [false, true]) {
+    for (const attributes of [false, true]) {
+      const properties = attributes
+        ? 'p:Producer="Café &amp; Co&#32;" m:CreatorTool="Builder" m:CreateDate="2016-02-01T13:19:21+01:00"'
+        : '';
+      const children = attributes ? '' : '<p:Producer><![CDATA[Café & Co ]]></p:Producer><m:CreatorTool>Builder</m:CreatorTool><m:CreateDate>2016-02-01T13:19:21+01:00</m:CreateDate>';
+      const xml = `<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:p="http://ns.adobe.com/pdf/1.3/" xmlns:m="http://ns.adobe.com/xap/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <r:Description xmlns:h="urn:history"><h:Versions><r:Seq><r:li><r:Description m:CreatorTool="Old" m:ModifyDate="old"/></r:li></r:Seq></h:Versions></r:Description>
+        <r:Description ${properties}>${children}<dc:title><r:Alt><r:li> XMP title </r:li></r:Alt></dc:title><dc:creator><r:Seq><r:li>XMP author</r:li></r:Seq></dc:creator></r:Description>
+        <r:Description xmlns:m="urn:wrong" m:ModifyDate="wrong"><m:ModifyDate>wrong</m:ModifyDate></r:Description>
+      </r:RDF>`;
+      const stream = compressed ? deflateSync(new TextEncoder().encode(xml)) : new TextEncoder().encode(xml);
+      const bytes = new Uint8Array(Buffer.concat([
+        Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Title (Info title) /Author (Info author) >>\nendobj\n2 0 obj\n<< /Type /Metadata /Subtype /XML /Length ${stream.length}${compressed ? " /Filter /FlateDecode" : ""} >>\nstream\n`),
+        stream, Buffer.from('\nendstream\nendobj\ntrailer << /Info 1 0 R >>\n%%EOF'),
+      ]));
+      const fs = createMemoryFileSystem();
+      await fs.writeFile("/namespaces.pdf", bytes);
+      const args = ["-j", "-Producer", "-Creator", "-Title", "-Author", "-CreateDate", "-ModifyDate", "namespaces.pdf"];
+      const result = await invoke(args, fs);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "namespaces.pdf", Producer: "Café & Co ", Creator: "Builder", Title: "Info title", Author: "Info author", CreateDate: "2016-02-01T13:19:21+01:00" }]);
+      const edited = await invoke(["-overwrite_original", "-Author=New author", "namespaces.pdf"], fs);
+      assert.equal(edited.exitCode, 0, edited.stderr);
+      const updated = await fs.readFile("/namespaces.pdf");
+      assert.deepEqual(updated.subarray(0, bytes.length), bytes);
+    }
+  }
+});
+
+async function invoke(args: readonly string[], fs = createMemoryFileSystem(), argumentValues?: CommandArguments) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const res = await createExiftoolCommand().execute({ command: "exiftool",
     args,
+    ...(argumentValues ? { argumentValues } : {}),
     cwd: "/",
     env: {},
     fs,
@@ -77,7 +136,7 @@ for (const [info, xmp, expected] of [
     const fs = createMemoryFileSystem();
     const pdf = decoder.decode(createTwoPagePdfBytes())
       .replace("/Title (Original Financial Report)", info)
-      + (xmp ? `<pdf:PDFVersion>${xmp}</pdf:PDFVersion>` : "");
+      + (xmp ? `\n6 0 obj\n<< /Type /Metadata /Subtype /XML >>\nstream\n<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdf:PDFVersion>${xmp}</pdf:PDFVersion></rdf:Description></rdf:RDF>\nendstream\nendobj` : "");
     await fs.writeFile("/version.pdf", new TextEncoder().encode(pdf));
     const result = await invoke(["-j", "-s", "-n", "-PDFVersion", "version.pdf"], fs);
     assert.equal(result.exitCode, 0, result.stderr);

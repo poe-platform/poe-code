@@ -1,3 +1,4 @@
+import { parseXmlSteps, type XmlElement } from "@poe-code/safe-fs/xml";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { exiftoolRegistry } from "./registry.js";
 import type { Resources } from "./resources.js";
@@ -292,7 +293,7 @@ function readBalancedLiteralString(text: string, openParenIndex: number): { raw:
   return { raw: text.slice(openParenIndex + 1), endIndex: text.length };
 }
 
-function parsePdfStructure(bytes: Uint8Array): {
+function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   version: string;
   pageCount: number;
   encrypted: boolean;
@@ -304,6 +305,7 @@ function parsePdfStructure(bytes: Uint8Array): {
     throw new Error("Invalid PDF header");
   }
   // Scan PDF tokens, not string/comment/stream contents. Names may use #xx escapes.
+  const xmlStreams: string[] = [];
   let encrypted = false;
   const delimiters = "\0\t\n\f\r ()<>[]{}/%";
   let postScriptCreator: string | undefined;
@@ -341,6 +343,7 @@ function parsePdfStructure(bytes: Uint8Array): {
         const end = text.indexOf("endstream", i);
         if (end >= 0) {
           const stream = text.slice(i, end).trimStart();
+          if (stream.startsWith("<")) xmlStreams.push(new TextDecoder().decode(bytes.subarray(i, end)).trim());
           if (stream.startsWith("%!PS-Adobe-")) {
             for (const line of stream.split("\r").join("\n").split("\n")) {
               if (line === "%%EndComments" || (line && !line.startsWith("%"))) break;
@@ -388,7 +391,6 @@ function parsePdfStructure(bytes: Uint8Array): {
       infoSourceText = objMatches.at(-1)![1]!;
     }
   }
-  let fullText = text;
   // No password authentication is supported here; never inspect protected Info.
   const infoScanText = encrypted ? "" : infoSourceText;
   const flateRe = /<<[\s\S]*?\/Filter\s*\/FlateDecode[\s\S]*?>>\s*stream\r?\n/g;
@@ -403,7 +405,7 @@ function parsePdfStructure(bytes: Uint8Array): {
       const inflated = tryInflatePdfStream(rawSlice);
       if (inflated) {
         const decodedInflated = new TextDecoder("utf-8", { fatal: false }).decode(inflated);
-        fullText += "\n" + decodedInflated;
+        if (decodedInflated.trimStart().startsWith("<")) xmlStreams.push(decodedInflated.trim());
       }
     }
   }
@@ -437,23 +439,50 @@ function parsePdfStructure(bytes: Uint8Array): {
     }
   }
 
-  // Extract XMP metadata tags as fallback when absent from /Info
-  const xmpTagPairs: ReadonlyArray<readonly [string, RegExp]> = [
-    ["PDFVersion", /<pdf:PDFVersion\b[^>]*>([\s\S]*?)<\/pdf:PDFVersion>/i],
-    ["Title", /<dc:title\b[^>]*>[\s\S]*?<rdf:li\b[^>]*>([\s\S]*?)<\/rdf:li>/i],
-    ["Author", /<dc:creator\b[^>]*>[\s\S]*?<rdf:li\b[^>]*>([\s\S]*?)<\/rdf:li>/i],
-    ["Description", /<dc:description\b[^>]*>[\s\S]*?<rdf:li\b[^>]*>([\s\S]*?)<\/rdf:li>/i],
-    ["Keywords", /<pdf:Keywords\b[^>]*>([\s\S]*?)<\/pdf:Keywords>/i],
-    ["Producer", /<pdf:Producer\b[^>]*>([\s\S]*?)<\/pdf:Producer>/i],
-    ["Creator", /<xmp:CreatorTool\b[^>]*>([\s\S]*?)<\/xmp:CreatorTool>/i],
-    ["CreateDate", /<xmp:CreateDate\b[^>]*>([\s\S]*?)<\/xmp:CreateDate>/i],
-    ["ModifyDate", /<xmp:ModifyDate\b[^>]*>([\s\S]*?)<\/xmp:ModifyDate>/i],
-  ];
-  for (const [tag, re] of xmpTagPairs) {
-    if (!info.has(tag) && (!encrypted || tag === "CreateDate" || tag === "ModifyDate")) {
-      const xm = re.exec(fullText);
-      if (xm && xm[1]) {
-        info.set(tag, xm[1].trim());
+  // Only top-level RDF properties belong to the document; history entries do not.
+  const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+  const properties = new Map([
+    ["http://ns.adobe.com/pdf/1.3/", new Map([["PDFVersion", "PDFVersion"], ["Keywords", "Keywords"], ["Producer", "Producer"]])],
+    ["http://ns.adobe.com/xap/1.0/", new Map([["CreatorTool", "Creator"], ["CreateDate", "CreateDate"], ["ModifyDate", "ModifyDate"]])],
+    ["http://purl.org/dc/elements/1.1/", new Map([["title", "Title"], ["creator", "Author"], ["description", "Description"]])],
+  ]);
+  const admitProperty = (namespace: string, name: string, value: string): void => {
+    const tag = properties.get(namespace)?.get(name);
+    if (tag && !info.has(tag) && value && (!encrypted || tag === "CreateDate" || tag === "ModifyDate")) info.set(tag, value);
+  };
+  for (const xml of xmlStreams) {
+    resources.admit("retained", xml.length * 8);
+    let root: XmlElement;
+    try {
+      const parser = parseXmlSteps(xml, { onElement() { resources.admit("retained", 256); } });
+      let step = parser.next();
+      while (!step.done) {
+        resources.admit("work", step.value);
+        step = parser.next();
+      }
+      root = step.value;
+    } catch (error) {
+      // Other PDF streams need not be XML, and malformed XMP is not metadata.
+      if (error instanceof SyntaxError) continue;
+      throw error;
+    }
+    const graphs = root.namespace === rdf && root.localName === "RDF" ? [root]
+      : root.namespace === "adobe:ns:meta/" && root.localName === "xmpmeta"
+        ? root.children.filter(child => child.namespace === rdf && child.localName === "RDF") : [];
+    for (const graph of graphs) {
+      for (const description of graph.children) {
+        if (description.namespace !== rdf || description.localName !== "Description") continue;
+        for (const attribute of description.attributes) admitProperty(attribute.namespace, attribute.localName, attribute.value);
+        for (const property of description.children) {
+          if (!property.children.length) {
+            admitProperty(property.namespace, property.localName, property.text);
+          } else {
+            const container = property.children[0]!;
+            if (container.namespace !== rdf || !["Alt", "Seq", "Bag"].includes(container.localName)) continue;
+            const item = container.children.find(child => child.namespace === rdf && child.localName === "li");
+            if (item && !item.children.length) admitProperty(property.namespace, property.localName, item.text);
+          }
+        }
       }
     }
   }
@@ -464,7 +493,7 @@ function parsePdfStructure(bytes: Uint8Array): {
 export function inspectPdf(bytes: Uint8Array, resources: Resources): { readonly tags: readonly MetadataTag[] } {
   resources.admit("work", bytes.length * 4 + 256);
   resources.admit("decoded", bytes.length + 256);
-  const { version, pageCount, info, encrypted, postScriptCreator } = parsePdfStructure(bytes);
+  const { version, pageCount, info, encrypted, postScriptCreator } = parsePdfStructure(bytes, resources);
   const tags: MetadataTag[] = [];
 
   tags.push(makeTag("PDFVersion", info.get("PDFVersion") ?? version));
@@ -517,7 +546,7 @@ export function editPdf(
     }
   }
 
-  const { info, encrypted } = parsePdfStructure(bytes);
+  const { info, encrypted } = parsePdfStructure(bytes, resources);
   if (encrypted) throw new Error("Encrypted PDF metadata is not supported");
   if (!info.has("Producer")) {
     info.set("Producer", "@poe-code/pdf-ast");

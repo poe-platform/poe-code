@@ -121,3 +121,37 @@ test("PDF decompressed streams supply XMP fallback but never Info fields", async
     assert.equal(JSON.parse(result.stdout)[0].Title, info ? "Original Financial Report" : "XMP title");
   }
 });
+
+for (const date of ["D:20201231123456Z", "D:20201231123456+05'30'", "D:20201231123456-06'00'", "D:20201231", "D:2020", ""]) {
+  for (const assignment of [undefined, "2024:06:15 09:08:07-03:30", "2024:06:15"]) {
+    test(`PDF date storage survives all edit routes: ${date || "absent"}, assignment ${assignment}`, async () => {
+      const fields = date ? `/CreationDate (${date}) /ModDate (${date})` : "";
+      const original = new TextEncoder().encode(decoder.decode(createTwoPagePdfBytes()).replace("/Subject (Q3 Audit)", fields));
+      const assignments = [{ name: "Author", operation: "set" as const, value: "QA author" },
+        ...(assignment ? [{ name: "CreateDate", operation: "set" as const, value: assignment }] : [])];
+      const typed = createExiftoolArguments({ files: ["input.pdf"], assignments, destination: "edited.pdf" }, { signal: new AbortController().signal });
+      const args = ["-Author=QA author", ...(assignment ? [`-CreateDate=${assignment}`] : []), "-o", "edited.pdf", "input.pdf"];
+      const expectedCreate = assignment === "2024:06:15" ? "D:20240615" : assignment ? "D:20240615090807-03'30'" : date;
+      for (const route of ["command", "typed", "sync"]) {
+        const fs = createMemoryFileSystem();
+        await fs.writeFile("/input.pdf", original);
+        let edited: Uint8Array | undefined;
+        if (route === "sync") {
+          assert.ok(evalSyncExiftool(undefined, args, path => path.endsWith("input.pdf") ? original : undefined, (_path, bytes) => { edited = bytes; return true; }));
+        } else {
+          const result = await invoke(route === "typed" ? typed.args : args, fs, route === "typed" ? typed : undefined);
+          assert.equal(result.exitCode, 0, result.stderr);
+          edited = await fs.readFile("/edited.pdf");
+        }
+        assert.ok(edited);
+        assert.deepEqual(edited.subarray(0, original.length), original);
+        assert.deepEqual(await fs.readFile("/input.pdf"), original);
+        const appended = decoder.decode(edited.subarray(original.length));
+        for (const [key, expected] of [["CreationDate", expectedCreate], ["ModDate", date]]) {
+          if (expected) assert.ok(appended.includes(`/${key} (${expected})`), `${route}: ${appended}`);
+          else assert.ok(!appended.includes(`/${key} `), appended);
+        }
+      }
+    });
+  }
+}

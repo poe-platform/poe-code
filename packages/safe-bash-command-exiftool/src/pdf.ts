@@ -272,6 +272,32 @@ function normalizePdfDate(raw: string): string {
   return `${yyyy}:${mm}:${dd} ${hh}:${min}:${ss}${tz}`;
 }
 
+// Preserve PDF scalars verbatim, including timezone and omitted date components.
+// Assignments and XMP fallbacks use ExifTool or ISO presentation syntax.
+function encodePdfDate(value: string): string {
+  if (value.startsWith("D:")) return value;
+  let date = "";
+  let offset = "";
+  for (const char of value.trim()) {
+    if (char === "+" || (char === "-" && date.length >= 8)) {
+      offset = char;
+    } else if (char >= "0" && char <= "9") {
+      if (offset) offset += char;
+      else date += char;
+    } else if (char === "Z") {
+      offset = "Z";
+    } else if (!":- T'".includes(char)) {
+      return value;
+    }
+  }
+  if (![4, 6, 8, 10, 12, 14].includes(date.length)) return value;
+  if (offset && offset !== "Z") {
+    if (offset.length !== 3 && offset.length !== 5) return value;
+    offset = offset.slice(0, 3) + "'" + (offset.slice(3) || "00") + "'";
+  }
+  return "D:" + date + offset;
+}
+
 function normalizeXmpDate(raw: string): string {
   const value = raw.trim();
   const date = value.slice(0, 10).split("-");
@@ -430,19 +456,13 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
     if (nextChar === "(") {
       const { raw, endIndex } = readBalancedLiteralString(infoScanText, afterKey);
       const decoded = decodePdfLiteralString(raw);
-      info.set(
-        key,
-        key === "CreateDate" || key === "ModifyDate" ? normalizePdfDate(decoded) : decoded
-      );
+      info.set(key, decoded);
       keyRegex.lastIndex = endIndex;
     } else if (nextChar === "<" && infoScanText[afterKey + 1] !== "<") {
       const closeAngle = infoScanText.indexOf(">", afterKey + 1);
       if (closeAngle > afterKey) {
         const decoded = decodePdfHexString(infoScanText.slice(afterKey + 1, closeAngle));
-        info.set(
-          key,
-          key === "CreateDate" || key === "ModifyDate" ? normalizePdfDate(decoded) : decoded
-        );
+        info.set(key, decoded);
         keyRegex.lastIndex = closeAngle + 1;
       }
     }
@@ -525,7 +545,7 @@ export function inspectPdf(bytes: Uint8Array, resources: Resources): { readonly 
   ]) {
     const val = info.get(key);
     if (val !== undefined && val !== "") {
-      tags.push(makeTag(key, val));
+      tags.push(makeTag(key, key === "CreateDate" || key === "ModifyDate" ? normalizePdfDate(val) : val));
     }
   }
 
@@ -566,7 +586,8 @@ export function editPdf(
   let modified = false;
   for (const a of assignments) {
     const canonical = exiftoolRegistry.tags.find((t) => t.toLowerCase() === a.name.toLowerCase()) ?? a.name;
-    const current = info.get(canonical) ?? "";
+    const stored = info.get(canonical) ?? "";
+    const current = canonical === "CreateDate" || canonical === "ModifyDate" ? normalizePdfDate(stored) : stored;
     let nextValue: string | undefined;
 
     if (a.operation === "set") {
@@ -610,7 +631,7 @@ export function editPdf(
 
   const infoEntries = Array.from(info.entries())
     .flatMap(([k, v]) => {
-      const encoded = encodePdfLiteralString(v);
+      const encoded = encodePdfLiteralString(k === "CreateDate" || k === "ModifyDate" ? encodePdfDate(v) : v);
       if (k === "CreateDate") return [`/CreateDate ${encoded}`, `/CreationDate ${encoded}`];
       if (k === "ModifyDate") return [`/ModifyDate ${encoded}`, `/ModDate ${encoded}`];
       return [`/${k} ${encoded}`];

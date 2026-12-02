@@ -396,6 +396,8 @@ impl PivotLayout {
 /// Authored captions are separate from source field names and value labels.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PivotCaptions {
+    /// Text shown for aggregate errors; None keeps the original error.
+    pub error: Option<String>,
     pub subtotals: Vec<(usize, String)>,
     pub fields: Vec<(usize, String)>,
     pub row_header: Option<String>,
@@ -654,6 +656,7 @@ impl Spreadsheet {
                 .chain(pivot.captions.column_header.iter())
                 .chain(pivot.captions.data.iter())
                 .chain(pivot.captions.grand_total.iter())
+                .chain(pivot.captions.error.iter())
             {
                 *work = work
                     .checked_sub(caption.len().saturating_add(64))

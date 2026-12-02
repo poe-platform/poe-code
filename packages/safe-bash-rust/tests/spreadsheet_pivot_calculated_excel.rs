@@ -68,3 +68,47 @@ macro_rules! case {
 }
 case!(calc_items);
 case!(calc_items2);
+case!(cf2_div_zero_error_caption);
+
+#[test]
+fn error_captions_can_be_cleared_or_empty_and_do_not_change_other_aggregates() {
+    let mut book = Spreadsheet::import_xlsx(
+        include_bytes!("fixtures/formulon-pivot-calculated/cf2_div_zero_error_caption.xlsx"),
+        LIMIT,
+    )
+    .unwrap();
+    let (id, mut pivot) = book
+        .options
+        .pivots
+        .iter()
+        .next()
+        .map(|(id, p)| (id.clone(), p.clone()))
+        .unwrap();
+    for caption in [
+        Some("項目 _x0041_\t\n".to_owned()),
+        Some(String::new()),
+        None,
+    ] {
+        pivot.captions.error = caption.clone();
+        book.set_pivot(&id, Some(pivot.clone()), LIMIT).unwrap();
+        for book in [
+            &book,
+            &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            assert_eq!(book.options.pivots[&id].captions.error, caption);
+            for row in 3..7 {
+                let want = caption
+                    .clone()
+                    .map(Value::Text)
+                    .unwrap_or(Value::Error("#DIV/0!".into()));
+                assert_eq!(
+                    book.cell(pivot.sheet, row, 3).unwrap().value.as_ref(),
+                    Some(&want)
+                );
+            }
+            assert_eq!(book.display(pivot.sheet, 6, 1, LIMIT).unwrap(), "630");
+        }
+    }
+}
+

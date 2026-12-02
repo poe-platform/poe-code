@@ -833,6 +833,7 @@ structure!(PivotCaptions {
     column_header,
     data,
     grand_total;
+    error = None,
     subtotals = Vec::new()
 });
 structure!(PivotFieldGroup { field, base, name, parent, group_by, start, end, interval, auto_start, auto_end, labels; items = Vec::new() });

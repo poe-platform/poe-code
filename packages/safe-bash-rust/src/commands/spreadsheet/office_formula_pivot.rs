@@ -1188,7 +1188,11 @@ impl Calculation<'_> {
                         .unwrap_or(&field.aggregate),
                 )?;
                 let value = values.get(self, (row_group.id, column_group.id), measure, name)?;
-                result[row][label_columns + column] = value;
+                result[row][label_columns + column] = if matches!(value, Value::Error(_) | Value::LiteralError(_))
+                    && let Some(caption) = &pivot.captions.error {
+                    self.work = self.work.checked_sub(caption.len())?;
+                    Value::Text(caption.clone())
+                } else { value };
             }
         }
         self.pivot_indents.insert(pos, indents);

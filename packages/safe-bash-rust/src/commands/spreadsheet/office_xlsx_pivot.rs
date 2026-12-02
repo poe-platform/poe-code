@@ -1255,6 +1255,7 @@ pub(super) fn retain(
                 .ok_or("Pivot definitions exceed limit")?;
             filters.sort_by_key(|filter| value_order.get(&filter.field).copied());
             let mut captions = PivotCaptions {
+                error: if flag(root, "showError", false)? { Some(super::super::xlsx_string::decode(attr(root, "errorCaption").unwrap_or(""))) } else { None },
                 subtotals: Vec::new(),
                 fields: Vec::new(),
                 row_header: attr(root, "rowHeaderCaption").map(super::super::xlsx_string::decode),

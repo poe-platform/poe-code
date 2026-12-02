@@ -804,11 +804,12 @@ pub(super) fn write(
         // ignore this attribute and use the explicit per-field flags above.
         r#"compact="0" compactData="0" outline="0" outlineData="0" xmlns:ssc="urn:poe-code:spreadsheet:pivots:1" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="ssc" ssc:legacyLayout="1""#.into()
     };
-    let mut caption_attributes = String::new();
+    let mut caption_attributes = format!(r#" showError="{}""#, u8::from(pivot.captions.error.is_some()));
     for (attribute, caption) in [
         ("rowHeaderCaption", &pivot.captions.row_header),
         ("colHeaderCaption", &pivot.captions.column_header),
         ("grandTotalCaption", &pivot.captions.grand_total),
+        ("errorCaption", &pivot.captions.error),
     ] {
         if let Some(caption) = caption {
             *work = work.checked_sub(caption.len().checked_mul(8)?)?;

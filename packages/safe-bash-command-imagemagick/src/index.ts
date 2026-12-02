@@ -1928,7 +1928,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
   const sampleDepth = meta.bitsPerSample ?? (meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8);
   const bitDepth = String(context.ping && meta.format === "png" ? Math.max(8, sampleDepth) : sampleDepth);
   const space = meta.magickColorspace ?? (meta.space === "b-w" || meta.space === "grey16" ? meta.gamma === 1 ? "LinearGray" : "Gray" : meta.space === "cmyk" ? "CMYK" : "sRGB");
-  const compression = context.compression ?? (meta.format === "tiff" ? ({ 1: "None", 3: "Fax", 4: "Group4", 5: "LZW", 6: "JPEG", 7: "JPEG", 8: "Zip", 32773: "RLE", 32946: "Zip", 34676: "RLE" } as Record<number, string>)[meta.tiffCompression ?? 1] : undefined) ?? (meta.tgaCompression === "rle" ? "RLE" : undefined) ?? ({ ppm: "Undefined", png: "Zip", jpeg: "JPEG", gif: "LZW", heic: "HEVC", heif: "HEVC", avif: "AV1" } as Partial<Record<ImageFormat, string>>)[meta.format] ?? "None";
+  const compression = context.compression ?? (meta.format === "tiff" ? ({ 1: "None", 3: "Fax", 4: "Group4", 5: "LZW", 6: "JPEG", 7: "JPEG", 8: "Zip", 32773: "RLE", 32946: "Zip", 34676: "RLE" } as Record<number, string>)[meta.tiffCompression ?? 1] : undefined) ?? (meta.tgaCompression === "rle" ? "RLE" : undefined) ?? ({ ppm: "Undefined", webp: "Undefined", png: "Zip", jpeg: "JPEG", gif: "LZW", heic: "HEVC", heif: "HEVC", avif: "AV1" } as Partial<Record<ImageFormat, string>>)[meta.format] ?? "None";
   const page = meta.virtualCanvas ?? { width: meta.width, height: meta.height, x: 0, y: 0 };
   // Native formats page dimensions as unsigned 64-bit size_t values.
   const pageWidth = page.width < 0 ? Number(BigInt.asUintN(64, BigInt(page.width))).toExponential(16) : String(page.width);

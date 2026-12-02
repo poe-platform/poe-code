@@ -3,6 +3,74 @@ use crate::commands::archive::office::csv::Csv;
 use std::collections::BTreeMap;
 
 impl Spreadsheet {
+    /// Import CSV/TSV into a new workbook. Conversion uses the editor's typed
+    /// entry rules; disabling it preserves every nonempty field as literal text.
+    pub fn import_csv(
+        bytes: &[u8],
+        separator: char,
+        convert: bool,
+        limit: usize,
+    ) -> Result<Self, String> {
+        use std::borrow::Cow;
+        if !matches!(separator, ',' | '\t') {
+            return Err("Expected a comma or tab separator".into());
+        }
+        if bytes.len() > limit {
+            return Err("Delimited import exceeds its limit".into());
+        }
+        let source = if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
+            if bytes.len() % 2 != 0 {
+                return Err("Invalid UTF-16 delimited text".into());
+            }
+            let little = bytes[0] == 0xff;
+            let units: Vec<_> = bytes[2..]
+                .chunks_exact(2)
+                .map(|pair| {
+                    if little {
+                        u16::from_le_bytes([pair[0], pair[1]])
+                    } else {
+                        u16::from_be_bytes([pair[0], pair[1]])
+                    }
+                })
+                .collect();
+            Cow::Owned(String::from_utf16(&units).map_err(|_| "Invalid UTF-16 delimited text")?)
+        } else {
+            Cow::Borrowed(
+                std::str::from_utf8(bytes)
+                    .map_err(|_| "Expected UTF-8 or BOM-marked UTF-16 delimited text")?,
+            )
+        };
+        let rows = super::delimited::limited(&source, separator, limit)?;
+        if rows.len() > 1_048_576 || rows.iter().any(|row| row.len() > 16_384) {
+            return Err("Delimited data is outside the worksheet".into());
+        }
+        let edits: Vec<_> = rows
+            .into_iter()
+            .enumerate()
+            .flat_map(|(row, fields)| {
+                fields
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(move |(column, value)| {
+                        (!value.is_empty()).then(|| {
+                            (
+                                row,
+                                column,
+                                if convert { value } else { format!("'{value}") },
+                            )
+                        })
+                    })
+            })
+            .collect();
+        let inputs: Vec<_> = edits
+            .iter()
+            .map(|(row, column, text)| (0, *row, *column, text.as_str()))
+            .collect();
+        let mut book = Self::new();
+        book.edit(&inputs, limit)?;
+        Ok(book)
+    }
+
     /// Export one complete worksheet as UTF-8 CSV or TSV, including hidden cells
     /// and calculated spills. Formatting does not truncate values to cell widths.
     pub fn export_csv(

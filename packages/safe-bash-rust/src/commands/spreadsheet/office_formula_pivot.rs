@@ -244,10 +244,14 @@ fn axis_groups<'a>(
                             start -= 1;
                         }
                         *work = work.checked_sub(320)?;
+                        // A showAll member may end before the last grouping field.
+                        // Like Formulon's AxisWalk::node, only actual parents
+                        // receive group headings, subtotals and separating rows.
+                        let has_children = entries[start].0.len() > depth + 1;
                         let layout = pivot.layout.as_ref().map(|l| l.field(fields[depth]));
                         let subtotal = subtotals
                             .get(&fields[depth])
-                            .filter(|_| depth + 1 < fields.len());
+                            .filter(|_| has_children);
                         let top = subtotal.is_some_and(|s| {
                             s.at_top
                                 && layout.as_ref().is_none_or(|l| {
@@ -256,11 +260,11 @@ fn axis_groups<'a>(
                                         && (measure.is_some() || count == 1)
                                 })
                         });
-                        if depth + 1 < fields.len() && layout.as_ref().is_some_and(|l| l.blank_row)
+                        if has_children && layout.as_ref().is_some_and(|l| l.blank_row)
                         {
                             stack.push(Frame::Blank);
                         }
-                        if depth + 1 < fields.len()
+                        if has_children
                             && collapsed
                                 .get(&fields[depth])
                                 .is_some_and(|items| items.contains(&entries[start].0[depth]))
@@ -286,7 +290,7 @@ fn axis_groups<'a>(
                             stack.push(Frame::Subtotal(start, depth + 1, measure, true));
                         } else if rows
                             && layout.as_ref().is_some_and(|l| l.outline)
-                            && (depth + 1 < fields.len() || position == Some(depth + 1))
+                            && (has_children || position == Some(depth + 1))
                         {
                             stack.push(Frame::Header(start, depth + 1, measure, false));
                         }

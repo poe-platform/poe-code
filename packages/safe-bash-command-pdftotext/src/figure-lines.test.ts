@@ -62,7 +62,7 @@ for (const [fixture, input] of inputs) for (const mode of ["logical", "layout", 
         for (const line of ["References", "[1] Taco Hoekwater. LuaTEX. TUGboat,", "28(3):312–313, 2007.", "[2] Don Knuth. Comments on quality in"]) assert.ok(text.replaceAll(/\s+/g, "").includes(line.replaceAll(/\s+/g, "")), line);
         assert.ok(text.split(/\s+/).includes("A"));
         if (mode === "layout") {
-          const references = ["References", "[1] Taco Hoekwater. LuaTEX. TUGboat,", "28(3):312–313, 2007.", "[2] Don Knuth. Comments on quality in"];
+          const references = ["References", "[1] Taco Hoekwater. LuaTEX. TUGboat,", "28(3):312–313, 2007.", "[2] Don Knuth. Comments on quality in", ...(fixture === "synthetic" ? [] : ["publishing. TUGboat, 5(1):67–67, May 1984."])];
           const rows = output.split("\n").map(row => row.trim().split(/\s+/).join(" "));
           const positions = references.map(line => rows.findIndex(row => row.endsWith(line)));
           assert.ok(positions.every(position => position >= 0), output);

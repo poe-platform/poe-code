@@ -308,12 +308,9 @@ export function formatExtractedPageText(
     const vertical = (line: PdfTextLine) => line.words[0]?.glyphs[0]?.vertical === true;
     const allLines = page.blocks.flatMap(b => b.lines).sort((a, b) => {
       if (vertical(a) && vertical(b)) return b.bbox[0] - a.bbox[0] || b.baselineY - a.baselineY;
-      const dy = b.baselineY - a.baselineY;
-      // Poppler groups layout rows strictly within half a font size.
-      // Finished lines already contain superscripts; a large neighboring figure
-      // must not expand the baseline tolerance of smaller text.
-      if (Math.abs(dy) >= Math.min(Math.abs(a.words[0]?.fontSize ?? 12), Math.abs(b.words[0]?.fontSize ?? 12)) * 0.5) return dy;
-      return a.bbox[0] - b.bbox[0];
+      // Physical layout starts at the top edge, so mixed-size rows use the
+      // font of the geometrically first line rather than the smallest font.
+      return b.bbox[3] - a.bbox[3] || a.bbox[0] - b.bbox[0];
     });
     const columns = new Map<PdfTextLine, number>();
     if (!(options.fixedPitch !== undefined && options.fixedPitch > 0)) {
@@ -336,16 +333,32 @@ export function formatExtractedPageText(
     const rows: PdfTextLine[][] = [];
     for (const l of allLines) {
       const lastRow = rows[rows.length - 1];
-      if (lastRow && !vertical(l) && !vertical(lastRow[0]!) && Math.abs(lastRow[0]!.baselineY - l.baselineY) < Math.min(Math.abs(lastRow[0]!.words[0]?.fontSize ?? 12), Math.abs(l.words[0]?.fontSize ?? 12)) * 0.5) {
+      if (lastRow && !vertical(l) && !vertical(lastRow[0]!) && Math.abs(lastRow[0]!.baselineY - l.baselineY) < Math.abs(lastRow[0]!.words[0]?.fontSize ?? 12) * 0.5) {
         lastRow.push(l);
       } else {
         rows.push([l]);
       }
     }
-    return rows
+    // A tall figure can collect several lines in the same baseline band.
+    // Split occupied columns and gaps beyond half the preceding font size,
+    // but keep overlapping glyph fragments on the same baseline together.
+    const outputRows: PdfTextLine[][] = [];
+    for (const row of rows) {
+      row.sort((a, b) => a.bbox[0] - b.bbox[0]);
+      let outputRow: PdfTextLine[] = [];
+      for (const line of row) {
+        const previous = outputRow.at(-1);
+        if (!previous || (previous.baselineY !== line.baselineY && (columns.size ? columns.get(line)! < columns.get(previous)! + previous.text.length : line.bbox[0] < previous.bbox[2]))
+          || Math.abs(previous.baselineY - line.baselineY) > Math.abs(previous.words[0]?.fontSize ?? 12) * 0.5) {
+          outputRow = [];
+          outputRows.push(outputRow);
+        }
+        outputRow.push(line);
+      }
+    }
+    return outputRows
       .map((row, rowIdx) => {
         if (vertical(row[0]!)) return formatBidiText(row[0]!.text, primaryLR);
-        row.sort((a, b) => a.bbox[0] - b.bbox[0]);
         const pitch = options.fixedPitch !== undefined && options.fixedPitch > 0 ? options.fixedPitch : 6;
         let lineStr = "", visualLength = 0;
         if (options.fixedPitch !== undefined && options.fixedPitch > 0) {
@@ -363,10 +376,10 @@ export function formatExtractedPageText(
           }
         }
         let prefixNewlines = "";
-        if (rowIdx > 0 && !vertical(rows[rowIdx - 1]![0]!)) {
-          const prevY = rows[rowIdx - 1]![0]!.baselineY;
+        if (rowIdx > 0 && !vertical(outputRows[rowIdx - 1]![0]!)) {
+          const prevY = outputRows[rowIdx - 1]![0]!.baselineY;
           const curY = row[0]!.baselineY;
-          const previous = rows[rowIdx - 1]!.at(-1)!;
+          const previous = outputRows[rowIdx - 1]!.at(-1)!;
           // Poppler truncates the gap in preceding-font units and caps it at five returns.
           const fontSize = previous.words[0]?.fontSize ?? 12;
           const blankCount = options.lineSpacing !== undefined && options.lineSpacing > 0

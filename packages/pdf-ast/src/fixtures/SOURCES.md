@@ -645,3 +645,18 @@ is the native Poppler raw extraction reference for both pages.
 
 - `pdfjs-issue7891.pdf`: Mozilla PDF.js `test/pdfs/issue7891_bc0.pdf` at revision `9e2f31c8438ce32e38c4ef686c4698778315e708`, https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/issue7891_bc0.pdf (SHA256 `e1059c2ab842bb77b89dfae40aa01ffd27914579639ab7728772886fdc44a316`). Image painted inside an ExtGState luminosity soft-mask form.
 - `pdfjs-issue7891-poppler.png`: Native Poppler `pdfimages -png` reference extraction from a qpdf-normalized copy of that PDF; normalization preserves the image samples.
+
+## Mixed-font physical layout
+
+Three one-page controls derived from page 3 of openpreserve/format-corpus
+`ebooks/iBooks Author 1.1 (190)/lorem-ipsum-openprintcopypw.pdf` at revision
+`366f068cec399d0cdfd61fa473de3ab6dc858098`:
+https://raw.githubusercontent.com/openpreserve/format-corpus/366f068cec399d0cdfd61fa473de3ab6dc858098/ebooks/iBooks%20Author%201.1%20%28190%29/lorem-ipsum-openprintcopypw.pdf
+(source SHA-256 `964ef0fed1d9757e6b06f6197503b3e06223435d1a943e8a44ab5a1fd921716a`).
+They retain the Georgia font/resources and replace the content stream with two
+text fragments, serialized by qpdf. Native Poppler 26.08 emits
+`tudin line   tas line\n\f` for all three.
+
+- `layout-mixed-small-boundary.pdf`: left/right 16/8 pt, right baseline raised 4 pt; SHA-256 `a6998ee2495f9dd815e0f89f27ab8b059fd2d00944549603b348bb0e143bb1ac`.
+- `layout-small-left-4.pdf`: left/right 8/16 pt, right baseline raised 4 pt; SHA-256 `08bccb2ee81ff696dac23d9432a7093eeacf01d3f245c76f5915fdb12b935a67`.
+- `layout-large-left-12.pdf`: left/right 32/16 pt, right baseline raised 12 pt; SHA-256 `2f1ec10def3e90f7388298ab890b16e38c39b05d6e7aba56974243c30ed57475`.

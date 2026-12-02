@@ -387,13 +387,35 @@ export class PdfRawTextIndex {
       }catch(error){failed=true;throw error;}finally{await horizontal.close().catch(error=>{if(!failed)throw error;});}
       for(let position=firstLayoutLine;position;position=(await read(position))[0]!)yield position;
     }
-    const order=await PdfTextRecordOrder.create(columnLines(),async(a,b)=>{const x=await read(a,72),y=await read(b,72),dy=y[7]!-x[7]!;return x[8]&&y[8]?y[3]!-x[3]!||dy:Math.abs(dy)>=Math.min(Math.abs((await read(x[1]!))[7]!), Math.abs((await read(y[1]!))[7]!))*0.5?dy:x[3]!-y[3]!;},this.storage,sortOptions);
-    const cursor=order.values();let failed=false,previousY:number|undefined,previousEndY=0,previousFontSize=12,previousVertical=false;
+    const order=await PdfTextRecordOrder.create(columnLines(),async(a,b)=>{const x=await read(a,72),y=await read(b,72);return x[8]&&y[8]?y[3]!-x[3]!||y[7]!-x[7]!:y[6]!-x[6]!||x[3]!-y[3]!;},this.storage,sortOptions);
+    // Sort each top-edge baseline band left to right, then split occupied
+    // columns back into distinct output rows. All ordering stays in backing.
+    async function* fragments(){
+      const source=order.values();let failed=false;
+      try{
+        let next=await source.next(),pending=next.done?undefined:{position:next.value,record:await read(next.value,72)};
+        while(pending){
+          const reference=pending.record[7]!,size=Math.abs((await read(pending.record[1]!))[7]!),vertical=!!pending.record[8];
+          async function* band(){do{yield pending!.position;next=await source.next();pending=next.done?undefined:{position:next.value,record:await read(next.value,72)};}while(pending&&!vertical&&!pending.record[8]&&Math.abs(reference-pending.record[7]!)<size*0.5);}
+          const sorted=await PdfTextRecordOrder.create(band(),async(a,b)=>(await read(a))[3]!-(await read(b))[3]!,storage,sortOptions);let bandFailed=false;
+          try{
+            let previous:number[]|undefined,previousSize=0;
+            for await(const position of sorted.values()){
+              const record=await read(position,fixed||vertical?72:88);
+              const rowStart=!previous||(record[7]!==previous[7]&&(fixed||vertical?record[3]!<previous[5]!:record[10]!<previous[10]!+previous[9]!))||Math.abs(previous[7]!-record[7]!)>previousSize*0.5;
+              yield {position,record,rowStart};
+              previous=record;previousSize=Math.abs((await read(record[1]!))[7]!);
+            }
+          }catch(error){bandFailed=true;throw error;}finally{await sorted.close().catch(error=>{if(!bandFailed)throw error;});}
+        }
+      }catch(error){failed=true;throw error;}finally{await source.return().catch(error=>{if(!failed)throw error;});}
+    }
+    const cursor=fragments();let failed=false,previousY:number|undefined,previousEndY=0,previousFontSize=12,previousVertical=false;
     try{
-      let next=await cursor.next(),pending=next.done?undefined:{position:next.value,record:await read(next.value,72)};
+      let next=await cursor.next(),pending=next.done?undefined:next.value;
       let rows=0;
-      while(pending){assertOpen();if(++rows%64===0){await new Promise<void>(resolve=>setTimeout(resolve,0));assertOpen();}const reference=pending.record[7]!,referenceSize=Math.abs((await read(pending.record[1]!))[7]!),vertical=!!pending.record[8];
-        async function* group(){do{yield pending!.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,record:await read(next.value,72)};}while(pending&&!vertical&&!pending.record[8]&&Math.abs(reference-pending.record[7]!)<Math.min(referenceSize,Math.abs((await read(pending.record[1]!))[7]!))*0.5);}
+      while(pending){assertOpen();if(++rows%64===0){await new Promise<void>(resolve=>setTimeout(resolve,0));assertOpen();}const reference=pending.record[7]!,vertical=!!pending.record[8];
+        async function* group(){do{yield pending!.position;next=await cursor.next();pending=next.done?undefined:next.value;}while(pending&&!pending.rowStart);}
         const row=await PdfTextRecordOrder.create(group(),async(a,b)=>(await read(a))[3]!-(await read(b))[3]!,this.storage,sortOptions);let rowFailed=false;
         try{
           let baseline=reference;for await(const position of row.values()){baseline=(await read(position))[7]!;break;}

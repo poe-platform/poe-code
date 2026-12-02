@@ -130,13 +130,34 @@ export function* refreshXlsxPivotValues(book: Workbook, context: CapabilityConte
         if (details.length !== current.size || details.some(item => item.fields.length !== indices.length)
           || items.some(item => item.type === "blank")
           || (name === "row" ? firstColumn - origin.column < indices.length : firstRow - origin.row < indices.length)) throw unsupported();
+        const orders = indices.map((field, depth) => {
+          const order = new Map<string, number>();
+          // Field items carry the saved manual order, independently of cache indices.
+          for (const item of child(fields[field]!, "items")?.children ?? []) {
+            tick();
+            const index = attribute(item, "x"), value = index === undefined ? undefined : shared[field]?.[Number(index)];
+            if (value) order.set(key([[field, value]]), order.size);
+          }
+          for (const tuple of current.values()) {
+            tick();
+            const member = key([tuple[depth]!]);
+            if (!order.has(member)) order.set(member, order.size);
+          }
+          return order;
+        });
         const tuples = [...current.values()].sort((a, b) => {
           tick();
           for (let i = 0; i < indices.length; i++) {
+            const sortType = attribute(fields[indices[i]!]!, "sortType");
+            if (sortType !== "ascending" && sortType !== "descending") {
+              const comparison = orders[i]!.get(key([a[i]!]))! - orders[i]!.get(key([b[i]!]))!;
+              if (comparison) return comparison;
+              continue;
+            }
             const left = a[i]![1], right = b[i]![1];
             const comparison = left.kind === "number" && right.kind === "number" ? left.value - right.value
               : String(left.kind === "blank" ? "" : left.value).localeCompare(String(right.kind === "blank" ? "" : right.value));
-            if (comparison) return attribute(fields[indices[i]!]!, "sortType") === "descending" ? -comparison : comparison;
+            if (comparison) return sortType === "descending" ? -comparison : comparison;
           }
           return 0;
         });

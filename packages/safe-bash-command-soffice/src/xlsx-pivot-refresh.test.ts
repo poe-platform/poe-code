@@ -17,16 +17,21 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 const original = new Uint8Array(readFileSync(new URL("./fixtures/pivot-grand-totals.xlsx", import.meta.url)));
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 const escape = (s: string) => s.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-function serialize(node: XmlElement, value: number, refresh: boolean, rewrite: boolean, address = "B2"): string {
+function serialize(node: XmlElement, value: number, refresh: boolean, rewrite: boolean, address = "B2", sort?: { field: XmlElement; type: string }): string {
   const attributes = node.attributes.filter(a => !(rewrite && node.localName === "autoFilter" && a.localName === "uid"));
-  const extra = node.localName === "pivotCacheDefinition" && refresh ? ' refreshOnLoad="1"' : "";
+  const extra = node === sort?.field ? ` sortType="${sort.type}"` : node.localName === "pivotCacheDefinition" && refresh ? ' refreshOnLoad="1"' : "";
   const changed = node.localName === "c" && node.attributes.some(a => a.name === "r" && a.value === address);
-  return `<${node.name}${attributes.map(a => ` ${a.name}="${escape(a.value)}"`).join("")}${extra}>${changed ? `<v>${value}</v>` : node.content.map(c => c.kind === "element" ? serialize(c, value, refresh, rewrite, address) : escape(c.text)).join("")}</${node.name}>`;
+  return `<${node.name}${attributes.map(a => ` ${a.name}="${escape(a.value)}"`).join("")}${extra}>${changed ? `<v>${value}</v>` : node.content.map(c => c.kind === "element" ? serialize(c, value, refresh, rewrite, address, sort) : escape(c.text)).join("")}</${node.name}>`;
 }
-function input(value: number, refresh: boolean, rewrite = false, address = "B2"): Uint8Array {
+function input(value: number, refresh: boolean, rewrite = false, address = "B2", sortType?: string): Uint8Array {
   const entries = readZipArchiveEntries(original);
   for (const path of ["xl/worksheets/sheet2.xml", "xl/pivotCache/pivotCacheDefinition1.xml"])
     entries.set(path, new TextEncoder().encode(serialize(parseXml(decode(entries.get(path)!)), value, refresh, rewrite, address)));
+  if (sortType) {
+    const path = "xl/pivotTables/pivotTable1.xml", pivot = parseXml(decode(entries.get(path)!));
+    const field = pivot.children.find(node => node.localName === "pivotFields")!.children[0]!;
+    entries.set(path, new TextEncoder().encode(serialize(pivot, value, false, false, address, { field, type: sortType })));
+  }
   return createStoredZipArchive(Object.fromEntries(entries));
 }
 async function convert(source: Uint8Array, format: string, route: string) {
@@ -166,9 +171,9 @@ it("refuses member growth without overwriting the destination", () => {
 
 it("refreshes column members and their amounts together", async () => {
   const rows = decode(await convert(input(2, false, false, "C7"), "csv", "bytes")).split("\n").map(row => row.split(","));
-  assert.deepEqual(rows[3]?.slice(3, 7), ["1", "2", "3", "Grand Total"]);
-  assert.deepEqual(rows[8]?.slice(3, 7), ["", "3", "", "3"]);
-  assert.deepEqual(rows[13]?.slice(3, 7), ["15", "3", "8", "26"]);
+  assert.deepEqual(rows[3]?.slice(3, 7), ["1", "3", "2", "Grand Total"]);
+  assert.deepEqual(rows[8]?.slice(3, 7), ["", "", "3", "3"]);
+  assert.deepEqual(rows[13]?.slice(3, 7), ["15", "8", "3", "26"]);
   assert.deepEqual(rows[16]?.slice(3, 7), ["1", "3", "4", "Grand Total"]);
 });
 
@@ -178,4 +183,20 @@ it("refreshes outer member labels and subtotal labels together", async () => {
   assert.equal(rows[12]?.[1], "99 Total");
   assert.equal(rows[12]?.[6], "3");
   assert.equal(rows[13]?.[6], "26");
+});
+
+for (const sortType of [undefined, "manual", "ascending", "descending"]) it(`refreshes row members with ${sortType ?? "default"} ordering`, async () => {
+  const source = input(-1, false, false, "A2", sortType);
+  for (const route of ["sync", "bytes", "file", "command"]) {
+    const rows = decode(await convert(source, "csv", route)).trimEnd().split("\n").map(row => row.split(","));
+    const labels = sortType === "ascending" ? ["-1", "2", "6", "7"]
+      : sortType === "descending" ? ["7", "6", "2", "-1"] : ["2", "6", "7", "-1"];
+    assert.deepEqual(rows.slice(6, 10).map(row => row[2]), labels);
+    assert.deepEqual(rows.slice(6, 10).map(row => row[3]), labels.map(label => label === "-1" ? "8" : label === "2" ? "1" : ""));
+    assert.equal(rows[10]?.[3], "9");
+    assert.equal(rows[10]?.[6], "17");
+    assert.equal(rows[13]?.[6], "26");
+    const control = decode(await convert(original, "csv", route)).trimEnd().split("\n").map(row => row.split(","));
+    assert.deepEqual(rows.slice(15), control.slice(15));
+  }
 });

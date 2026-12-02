@@ -1,6 +1,7 @@
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, dictSet, renderDisplayListToPngSteps } from "@poe-code/pdf-ast";
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import type { Workbook, Sheet, ImportedValue, CapabilityContext } from "@poe-code/spreadsheet-engine";
+import { SsconvertError } from "@poe-code/spreadsheet-engine";
 import { odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/pagination";
 
@@ -62,6 +63,8 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
     while (pending.length) {
       tick();
       const value = pending.pop();
+      if (is(value, "table", "detective"))
+        throw new SsconvertError("unsupported-feature", "ODS PDF export would lose formula-tracing arrows and range markers");
       if (is(value, "draw", "frame") && odfChildren(value).some(child => is(child, "draw", "image")) &&
         !odfChildren(value).some(child => is(child, "draw", "object")))
         throw new Error(`Unsupported ODS worksheet photo in '${sheet.name}': PDF export would lose images`);

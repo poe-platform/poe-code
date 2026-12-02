@@ -39,6 +39,8 @@ export const odsHtml: Codec = {
         while (pending.length) {
           tick();
           const node = pending.pop();
+          if (odfObject(node)?.name === "detective" && odfObject(node)?.namespace === odfNamespaces.table)
+            throw new SsconvertError("unsupported-feature", "ODS HTML export would lose formula-tracing arrows and range markers");
           if (odfObject(node)?.name === "frame" && [odfNamespaces.draw, "http://openoffice.org/2000/drawing"].includes(String(odfObject(node)?.namespace)))
             throw new SsconvertError("unsupported-feature", "ODS HTML export would lose worksheet drawings (including embedded charts and images)");
           if (record.kind === "p" && odfObject(node)?.name === "a" && [odfNamespaces.text, "http://openoffice.org/2000/text"].includes(String(odfObject(node)?.namespace))) {

@@ -262,6 +262,7 @@ function* runPdfimagesCliSteps(argv: readonly string[], files: Map<string, Uint8
     }
     const allExtracted = (yield* extractDocumentImagesSteps(doc.cos, {
         separateMasks: true,
+        deferJpxPixels: listOnly || useJp2,
         preserveCmyk: useTiff,
         firstPage,
         ...(lastPage > 0 ? { lastPage } : {}),
@@ -418,7 +419,7 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
     async function* images() {
       let idx = 0;
       for await (const occurrence of doc.images({ firstPage: selection.firstPage, lastPage: endPage, separateMasks: true })) {
-        const decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, applyMasks: false, preserveCmyk: selection.useTiff, stencilAsBitmap: true });
+        const decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, deferJpxPixels: selection.listOnly || selection.useJp2, applyMasks: false, preserveCmyk: selection.useTiff, stencilAsBitmap: true });
         let imageFailed = false;
         try {
           if (decoded.width < selection.minWidth || decoded.height < selection.minHeight) continue;

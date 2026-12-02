@@ -1,3 +1,4 @@
+import { readJpxHeader } from "./jpx-header.js";
 import { createIccColorTransform } from "../content/icc-color.js";
 import type { PdfResourceRequest } from "../content/stored-dictionary.js";
 import { applyImageMaskPixel } from "./mask-pixel.js";
@@ -1141,6 +1142,8 @@ export function *decodeInlineImageNodeToRgbaSteps(
 }
 
 export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
+    /** Defer JPX pixels when masks are extracted separately; bitmap access still decodes. */
+    readonly deferJpxPixels?: boolean;
     readonly firstPage?: number;
     readonly lastPage?: number;
     readonly signal?: AbortSignal | undefined;
@@ -1173,6 +1176,35 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
             byteAlign: align?.kind === "boolean" && align.value,
         };
     }
+    function* imageSteps(stream: PdfCosStream, resources: PdfCosDict | undefined, decode: () => Generator<void, DecodedDisplayImage, void>): Generator<void, DecodedDisplayImage, void> {
+        if (!options.deferJpxPixels || !options.separateMasks) return yield* decode();
+        const filters = yield* extractStreamFilterListSteps(doc, stream.dict);
+        if ((yield* resolveEncodingKindSteps(filters)) !== "jpx") return yield* decode();
+        if (filters.indexOf("JPXDecode") !== filters.length - 1) throw new PdfError("E_CAPABILITY", "Filters after JPEG 2000 are unsupported");
+        const bytes = yield* extractRawJpegFromStreamSteps(doc, stream, filters);
+        const header = readJpxHeader(bytes.length, doc.maxDecompressedBytes);
+        let step = header.next();
+        while (!step.done) {
+            options.signal?.throwIfAborted(); yield;
+            const { offset, length } = step.value;
+            step = header.next(bytes.subarray(offset, offset + length));
+        }
+        const metadata = step.value;
+        const csNode = dictGet(stream.dict, "ColorSpace") ?? dictGet(stream.dict, "CS");
+        if (!csNode && ![1, 3, 4].includes(metadata.components)) throw new PdfError("E_CAPABILITY", "Unsupported JPEG 2000 component count");
+        const color: ResolvedColorSpace = csNode ? yield* resolveColorSpaceInfoSteps(doc, csNode, resources)
+            : { colorSpace: metadata.components === 1 ? "gray" : metadata.components === 4 ? "cmyk" : "rgb", components: metadata.components };
+        if (color.components !== metadata.components) throw new PdfError("E_PARSE", "JPEG 2000 color component mismatch");
+        let pixels: Uint8Array | undefined;
+        return { ...metadata, colorSpace: color.colorSpace, get rgba() {
+            if (!pixels) {
+                const program = decode(); let next = program.next();
+                while (!next.done) { options.signal?.throwIfAborted(); next = program.next(); }
+                pixels = next.value.rgba;
+            }
+            return pixels;
+        } };
+    }
     let imageIndex = 0;
     for (let pageNumber = startPage; pageNumber <= endPage; pageNumber++) {
         yield;
@@ -1194,7 +1226,8 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
             const isMask = imageMaskNode?.kind === "boolean" && imageMaskNode.value;
             const source = options.separateMasks || options.separateSoftMasks ? { ...xobjStream, dict: { ...dict, entries: dict.entries.filter(entry =>
                 entry.key.decoded !== "SMask" && !(options.separateMasks && entry.key.decoded === "Mask")) } } : xobjStream;
-            const { width, height, bitsPerComponent, rgba, colorSpace } = (yield* decodeXObjectImageToRgbaSteps(doc, source, activeRes, undefined, options.preserveCmyk, true));
+            const decoded = yield* imageSteps(source, activeRes, () => decodeXObjectImageToRgbaSteps(doc, source, activeRes, undefined, options.preserveCmyk, true));
+            const { width, height, bitsPerComponent, colorSpace } = decoded;
             const interpolate = interpNode?.kind === "boolean" ? interpNode.value : false;
             const csNode = dictGet(dict, "ColorSpace") ?? dictGet(dict, "CS");
             const csInfo: ResolvedColorSpace = isMask
@@ -1247,7 +1280,7 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
                 xPpi,
                 yPpi,
                 byteLength: xobjStream.rawBytes.byteLength,
-                bitmap: { width, height, data: rgba },
+                bitmap: { width, height, get data() { return decoded.rgba; } },
                 ...(rawJpegBytes !== undefined ? { rawJpegBytes } : {}),
                 ...(rawEncodedBytes !== undefined ? { rawEncodedBytes } : {}),
                 ...(jbig2GlobalsBytes !== undefined ? { jbig2GlobalsBytes } : {}),
@@ -1351,7 +1384,8 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
                         const isInlineMask = inlineIm?.kind === "boolean" && inlineIm.value;
                         const interpNode = dictGet(dict, "I") ?? dictGet(dict, "Interpolate");
                         const csNode = dictGet(dict, "CS") ?? dictGet(dict, "ColorSpace");
-                        const { width, height, bitsPerComponent, rgba, colorSpace } = (yield* decodeInlineImageNodeToRgbaSteps(doc, dict, node.data, activeRes, undefined, options.preserveCmyk, true));
+                        const decoded = yield* imageSteps({ kind: "stream", dict, rawBytes: node.data }, activeRes, () => decodeInlineImageNodeToRgbaSteps(doc, dict, node.data, activeRes, undefined, options.preserveCmyk, true));
+                        const { width, height, bitsPerComponent, colorSpace } = decoded;
                         const interpolate = interpNode?.kind === "boolean" ? interpNode.value : false;
                         const csInfo: ResolvedColorSpace = isInlineMask
                             ? { colorSpace: "gray", colorSpaceLabel: "-", components: 1 }
@@ -1391,7 +1425,7 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
                             xPpi,
                             yPpi,
                             byteLength,
-                            bitmap: { width, height, data: rgba },
+                            bitmap: { width, height, get data() { return decoded.rgba; } },
                             ...(encoding === "ccitt" ? { ccittParams: faxParams(codecParams(dict, filters, encoding)) } : {}),
                             ...(encoding === "jpeg" ? { rawJpegBytes: encodedBytes } : {}),
                             ...(["jpx", "jbig2", "ccitt"].includes(encoding) ? { rawEncodedBytes: encodedBytes } : {}),
@@ -1568,7 +1602,7 @@ export function decodeInlineImageNodeToRgba(
 
 export function extractDocumentImages(
   doc: ParsedCosDocument,
-  options: { readonly firstPage?: number; readonly lastPage?: number; readonly separateMasks?: boolean; readonly separateSoftMasks?: boolean; readonly preserveCmyk?: boolean } = {}
+  options: Parameters<typeof extractDocumentImagesSteps>[1] = {}
 ): PdfExtractedImage[] {
   const steps = extractDocumentImagesSteps(doc, options);
   let next = steps.next();

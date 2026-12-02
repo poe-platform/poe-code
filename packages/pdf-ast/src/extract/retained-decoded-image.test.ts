@@ -382,3 +382,24 @@ it("admits the combined mask dimensions before allocating output and cleans stag
     finally { await image.close(); }
   } finally { await f.close(); }
 });
+
+it("defers JPX pixels while preserving native bytes, row decoding, limits and cancellation", async () => {
+  const bytes = fixture("rgb-lossless.jp2");
+  const f = await open(bytes, cosDict({ Filter: cosName("JPXDecode") }));
+  const options = { deferJpxPixels: true, applyMasks: false };
+  const baseline = await f.storage.fs.readdir("/scratch");
+  await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { ...options, maxOutputBytes: 191 })).rejects.toThrow("limit");
+  await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { ...options, maxStagingBytes: bytes.length - 1 })).rejects.toThrow("limit");
+  expect(await f.storage.fs.readdir("/scratch")).toEqual(baseline);
+  const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, options);
+  expect(await collect(image.nativeContents())).toEqual(bytes);
+  expect(await collect(image.rows())).toEqual(f.expected.rgba);
+  await image.close();
+  const controller = new AbortController();
+  const cancelled = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { ...options, signal: controller.signal });
+  controller.abort(new Error("cancel native JPX"));
+  await expect(collect(cancelled.nativeContents())).rejects.toThrow("cancel native JPX");
+  await cancelled.close();
+  expect(await f.storage.fs.readdir("/scratch")).toEqual(baseline);
+  await f.close();
+});

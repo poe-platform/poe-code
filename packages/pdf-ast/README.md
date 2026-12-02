@@ -8,8 +8,11 @@ and retained rendering. Fallback typefaces may differ from the original font.
 
 `renderDisplayListToBitmapSteps`, encoding `...Steps` functions, and
 `extractDocumentImagesSteps` expose bounded work generators for responsive
-page and pixel processing. Synchronous APIs remain available. Indexed images
-apply Decode in the index domain, clamp to the declared palette, and evaluate
+page and pixel processing. Synchronous APIs remain available. With
+`separateMasks: true, deferJpxPixels: true`, image extraction reads JPX headers
+and encoded bytes first; accessing `bitmap.data` decodes pixels. Retained image owners
+accept `applyMasks: false, deferJpxPixels: true` to defer decoding until `rows()`.
+Indexed images apply Decode in the index domain, clamp to the declared palette, and evaluate
 color-key masks against the original packed samples. Invalid palettes and malformed
 Decode values fail rendering; a null Decode value uses the default mapping.
 Page rendering applies graphics-state `TR`/`TR2` color transfer functions, including

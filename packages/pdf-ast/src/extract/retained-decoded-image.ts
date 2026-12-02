@@ -11,6 +11,7 @@ import type { ResolvedColorSpace } from "./images.js";
 import { openRetainedImageColor } from "./retained-color.js";
 import type { PdfRetainedImage } from "./retained-images.js";
 import { PdfRetainedJpeg } from "./retained-jpeg.js";
+import { readJpxHeader } from "./jpx-header.js";
 import { PdfRetainedJpx } from "./retained-jpx.js";
 import { PdfRetainedJbig2 } from "./retained-jbig2.js";
 import { applyRetainedImageMask } from "./retained-mask.js";
@@ -18,6 +19,8 @@ import { decodeRetainedSampleRows } from "./retained-samples.js";
 
 type Input = Pick<PdfRetainedImage, "dict" | "resources" | "contents">;
 export interface PdfRetainedImageDecodeOptions {
+  /** Read JPX headers now and decode pixels only if rows are requested (without masks). */
+  readonly deferJpxPixels?: boolean;
   /** Extract stencil bits as black/white pixels without applying /Decode. */
   readonly stencilAsBitmap?: boolean;
   /** Extract CMYK ink rows without RGB conversion or alpha masks. */
@@ -210,6 +213,29 @@ export class PdfRetainedDecodedImage {
       const decode = stencil && options.stencilAsBitmap ? [[1, 0] as const] : await pairs(dict);
       const colorTransform = parameter?.kind === "dict" ? await resolve(dictGet(parameter, "ColorTransform")) : undefined;
       const codecOptions = { preserveCmyk: options.preserveCmyk ?? false, onDecoderAllocation: charge, maxWorkingBytes: workingLimit - budget.working, maxOutputBytes: outputLimit, ...(signal ? { signal } : {}) };
+      if (encoding === "jpx" && options.deferJpxPixels && options.applyMasks === false) {
+        if (index !== filters.length - 1) throw new PdfError("E_CAPABILITY", "Filters after JPEG 2000 are unsupported");
+        charge(84);
+        const header = readJpxHeader(samples.size, outputLimit);
+        let step = header.next(), requests = 0;
+        while (!step.done) {
+          if (++requests % 4096 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          signal?.throwIfAborted();
+          const { offset, length } = step.value;
+          step = header.next(await samples.read(offset, length, signal));
+        }
+        const metadata = step.value;
+        if (!colorNode) {
+          if (![1, 3, 4].includes(metadata.components)) throw new PdfError("E_CAPABILITY", "Unsupported JPEG 2000 component count");
+          color = { colorSpace: metadata.components === 1 ? "gray" : metadata.components === 4 ? "cmyk" : "rgb", components: metadata.components };
+        }
+        if (color.components !== metadata.components) throw new PdfError("E_PARSE", "JPEG 2000 color component mismatch");
+        async function* rows(): AsyncGenerator<Uint8Array> {
+          const decoded = await PdfRetainedDecodedImage.decode(document, image, storage, { ...options, deferJpxPixels: false }, budget, depth);
+          try { yield* decoded.rows(); } finally { await decoded.close(); }
+        }
+        return new PdfRetainedDecodedImage(metadata.width, metadata.height, metadata.bitsPerComponent, color, encoding, rows, cleanup, nativeSource, globals);
+      }
       if (encoding === "jpeg" || encoding === "jpx" || encoding === "jbig2") {
         charge(65536);
         codecBacking=new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal:signal??new AbortController().signal},2);

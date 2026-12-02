@@ -49,7 +49,9 @@ async function recalculateOds(book: Workbook, context: CapabilityContext): Promi
               } else if (node.kind === "literal" && node.value.kind !== "number" && node.value.kind !== "error") nonnumeric = true;
               else if (node.kind === "name" || node.kind === "table-column") unsupported = true;
             });
-            compatible = reference && !unsupported && !(aggregate && nonnumeric);
+            // Numeric constants can be edited without refreshing their saved
+            // results, just like formulas that reference other cells.
+            compatible = (reference || !nonnumeric) && !unsupported && !(aggregate && nonnumeric);
           }
         }
         if (compatible) return { ...cell, formulaDirty: true };

@@ -49,3 +49,38 @@ it("defaults ODS major grids to black and preserves explicit colors, series and 
     if (color === undefined) assert.deepEqual(pdf, blackPdf, "omitted color renders identically to explicit black");
   }
 });
+
+it("omits ODS major gridlines when the axis has no major grid, preserving all other drawing", async t => {
+  const page = Object.getPrototypeOf(PdfDocument.create().addPage()) as ReturnType<PdfDocument["addPage"]>;
+  const lines = t.mock.method(page, "drawLine"), paths = t.mock.method(page, "drawPath"), labels = t.mock.method(page, "drawText");
+  let reference: unknown;
+  for (const gridClass of ["major", "minor", undefined]) {
+    const entries = readZipArchiveEntries(original), path = "Object 2/content.xml";
+    const xml = new TextDecoder().decode(entries.get(path)!);
+    const root = parseXml(xml);
+    const grids = (node: typeof root): typeof root[] => [
+      ...(node.localName === "grid" ? [node] : []), ...node.children.flatMap(grids)
+    ];
+    const grid = grids(root).find(node => node.attributes.some(attr => attr.localName === "class" && attr.value === "major"))!;
+    assert.ok(grid);
+    const element = `<${grid.name} ${grid.attributes.map(attr => `${attr.name}="${attr.value}"`).join(" ")}/>`;
+    assert.ok(xml.includes(element));
+    entries.set(path, new TextEncoder().encode(xml.replace(element, gridClass ? element.replace('chart:class="major"', `chart:class="${gridClass}"`) : "")));
+    const input = createStoredZipArchive(Object.fromEntries(entries));
+    const files = new Map([["/chart.ods", input]]);
+    lines.mock.resetCalls(); paths.mock.resetCalls(); labels.mock.resetCalls();
+    const result = await runSofficeCli(["--headless", "--convert-to", "pdf", "/chart.ods"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const drawing = lines.mock.calls.map(call => call.arguments[0]);
+    assert.equal(drawing.some(line => line.strokeWidth === 0.4), gridClass === "major");
+    const unchanged = {
+      lines: drawing.filter(line => line.strokeWidth !== 0.4),
+      paths: paths.mock.calls.filter(call => call.arguments[1]?.strokeWidth !== 0.4).map(call => call.arguments),
+      labels: labels.mock.calls.map(call => call.arguments),
+      pages: PdfDocument.load(files.get("/chart.pdf")!).pageCount
+    };
+    if (reference) assert.deepEqual(unchanged, reference);
+    reference = unchanged;
+    assert.deepEqual(files.get("/chart.ods"), input);
+  }
+});

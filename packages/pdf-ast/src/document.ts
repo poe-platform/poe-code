@@ -294,7 +294,7 @@ export class PdfDocument {
           return { kind: "null" };
         }
         const target = sourceDoc.cos.getObject(node.objectNumber);
-        if (!target) return cosRef(0);
+        if (!target) return { kind: "null" };
         // Reserve object number first to handle cycles (e.g. Parent pointers)
         const placeholderRef = this.cos.allocateObject({ kind: "null" });
         memo.set(node.objectNumber, placeholderRef);

@@ -213,7 +213,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         }
         const entry = await document.crossReference.index.get(node.objectNumber, signal);
         const original = entry && entry.type !== "free" ? await document.objects.get(node.objectNumber, entry.generationNumber ?? 0) : undefined;
-        if (!original) return cosRef(0);
+        if (!original) return { kind: "null" };
         if (!original.stream && original.value.kind === "dict" && dictGet(original.value, "Linearized") !== undefined) mayLinearize = true;
         const reference = await store.allocate(); await memo.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));
         let value = await clone(original.value, depth + 1, content);

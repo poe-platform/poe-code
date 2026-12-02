@@ -68,7 +68,7 @@ pub(super) fn group(plot: &Element, pairs: &[[&Element; 2]]) -> Option<usize> {
             .all(|a| val(a, "axId").is_some_and(|id| ids.contains(&id)))
     })
 }
-fn ordered(pair: [&Element; 2]) -> Result<([&Element; 2], ChartKind), String> {
+pub(super) fn ordered(pair: [&Element; 2]) -> Result<([&Element; 2], ChartKind), String> {
     let mut pair = pair;
     let numeric = pair.iter().all(|a| local(a) == "valAx");
     if numeric {

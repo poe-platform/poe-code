@@ -68,7 +68,7 @@ pub(super) fn horizontal(kind: ChartKind) -> bool {
         ChartKind::Bar | ChartKind::StackedBar | ChartKind::PercentStackedBar
     )
 }
-fn circular(kind: ChartKind) -> bool {
+pub(super) fn circular(kind: ChartKind) -> bool {
     matches!(kind, ChartKind::Pie | ChartKind::Doughnut)
 }
 fn percent(kind: ChartKind) -> bool {
@@ -172,7 +172,7 @@ fn labels(e: &mut Element, kind: ChartKind) {
         remove(e, &["showLeaderLines", "leaderLines"]);
     }
 }
-fn series(
+pub(super) fn series(
     e: &mut Element,
     old: ChartKind,
     kind: ChartKind,
@@ -524,6 +524,152 @@ pub(super) fn axis(
     order(e, &known, allowed, work)
 }
 
+/// Convert group metadata independently of its series, so mixed-source series
+/// can each use their own original type before being assembled into a plot.
+pub(super) fn plot_type(
+    group: &mut Element,
+    old: ChartKind,
+    kind: ChartKind,
+    ids: &[String],
+    work: &mut usize,
+) -> Result<(), String> {
+    let count = group
+        .children
+        .iter()
+        .filter(|n| matches!(n, Node::Element(e) if e.namespace == CHART && local(e) == "ser"))
+        .count();
+    if count == 0 {
+        return Err("A chart needs at least one series".into());
+    }
+    if kind == ChartKind::Pie && count != 1 {
+        return Err("A pie chart needs exactly one series".into());
+    }
+    if old != kind {
+        rename(group, group_name(kind));
+        if group_name(kind) == "barChart" {
+            value(
+                group,
+                "barDir",
+                if horizontal(kind) { "bar" } else { "col" },
+            );
+            if grouping(kind) != "clustered" {
+                value(group, "overlap", "100");
+            } else if matches!(grouping(old), "stacked" | "percentStacked") {
+                remove(group, &["overlap"]);
+            }
+        }
+        if !circular(kind) && kind != ChartKind::Scatter {
+            value(group, "grouping", grouping(kind));
+        }
+        if kind == ChartKind::Scatter {
+            value(group, "scatterStyle", "lineMarker");
+        }
+        if circular(kind) {
+            if chart_child(group, "varyColors").is_none() {
+                value(group, "varyColors", "1");
+            }
+            if chart_child(group, "firstSliceAng").is_none() {
+                value(group, "firstSliceAng", "0");
+            }
+            if kind == ChartKind::Doughnut && chart_child(group, "holeSize").is_none() {
+                value(group, "holeSize", "50");
+            }
+        }
+        if kind == ChartKind::Line && chart_child(group, "marker").is_none() {
+            value(group, "marker", "1");
+        }
+        if let Some(e) = child_mut(group, "dLbls") {
+            labels(e, kind);
+        }
+    }
+    remove(group, &["axId"]);
+    if !circular(kind) {
+        for id in ids {
+            group.children.push(node(
+                &prefix(group),
+                "axId",
+                vec![("val".into(), id.clone())],
+                vec![],
+            ));
+        }
+    }
+    let known = [
+        "barDir",
+        "grouping",
+        "scatterStyle",
+        "varyColors",
+        "ser",
+        "dLbls",
+        "gapWidth",
+        "overlap",
+        "serLines",
+        "dropLines",
+        "hiLowLines",
+        "upDownBars",
+        "marker",
+        "smooth",
+        "firstSliceAng",
+        "holeSize",
+        "axId",
+        "extLst",
+    ];
+    let allowed = match kind {
+        ChartKind::Line => &[
+            "grouping",
+            "varyColors",
+            "ser",
+            "dLbls",
+            "dropLines",
+            "hiLowLines",
+            "upDownBars",
+            "marker",
+            "smooth",
+            "axId",
+            "extLst",
+        ][..],
+        ChartKind::Area => &[
+            "grouping",
+            "varyColors",
+            "ser",
+            "dLbls",
+            "dropLines",
+            "axId",
+            "extLst",
+        ][..],
+        ChartKind::Pie => &["varyColors", "ser", "dLbls", "firstSliceAng", "extLst"][..],
+        ChartKind::Doughnut => &[
+            "varyColors",
+            "ser",
+            "dLbls",
+            "firstSliceAng",
+            "holeSize",
+            "extLst",
+        ][..],
+        ChartKind::Scatter => &[
+            "scatterStyle",
+            "varyColors",
+            "ser",
+            "dLbls",
+            "axId",
+            "extLst",
+        ][..],
+        _ => &[
+            "barDir",
+            "grouping",
+            "varyColors",
+            "ser",
+            "dLbls",
+            "gapWidth",
+            "overlap",
+            "serLines",
+            "axId",
+            "extLst",
+        ][..],
+    };
+    order(group, &known, allowed, work)?;
+    Ok(())
+}
+
 /// Change one supported plot's type while retaining its series, compatible
 /// formatting and chart-level metadata. Pie conversion requires one series.
 /// Combined/unsupported plots fail explicitly. A no-op returns the original XML.
@@ -637,132 +783,14 @@ pub fn set_chart_kind(source: &str, kind: ChartKind, work: &mut usize) -> Result
             series(e, old, kind, work)?;
         }
     }
-    rename(&mut group, group_name(kind));
-    if group_name(kind) == "barChart" {
-        value(
-            &mut group,
-            "barDir",
-            if horizontal(kind) { "bar" } else { "col" },
-        );
-        if grouping(kind) != "clustered" {
-            value(&mut group, "overlap", "100");
-        } else if matches!(grouping(old), "stacked" | "percentStacked") {
-            remove(&mut group, &["overlap"]);
-        }
-    }
-    if !circular(kind) && kind != ChartKind::Scatter {
-        value(&mut group, "grouping", grouping(kind));
-    }
-    if kind == ChartKind::Scatter {
-        value(&mut group, "scatterStyle", "lineMarker");
-    }
+    plot_type(&mut group, old, kind, &ids, work)?;
     if circular(kind) {
-        if chart_child(&group, "varyColors").is_none() {
-            value(&mut group, "varyColors", "1");
-        }
-        if chart_child(&group, "firstSliceAng").is_none() {
-            value(&mut group, "firstSliceAng", "0");
-        }
-        if kind == ChartKind::Doughnut && chart_child(&group, "holeSize").is_none() {
-            value(&mut group, "holeSize", "50");
-        }
-    }
-    if kind == ChartKind::Line && chart_child(&group, "marker").is_none() {
-        value(&mut group, "marker", "1");
-    }
-    if let Some(e) = child_mut(&mut group, "dLbls") {
-        labels(e, kind);
-    }
-    remove(&mut group, &["axId"]);
-    if !circular(kind) {
-        for id in &ids {
-            group.children.push(node(
-                &prefix(&group),
-                "axId",
-                vec![("val".into(), id.clone())],
-                vec![],
-            ));
-        }
+        axes.clear();
+    } else {
         for (i, e) in axes.iter_mut().enumerate() {
             axis(e, i == 0, old, kind, work)?;
         }
-    } else {
-        axes.clear();
     }
-    let known = [
-        "barDir",
-        "grouping",
-        "scatterStyle",
-        "varyColors",
-        "ser",
-        "dLbls",
-        "gapWidth",
-        "overlap",
-        "serLines",
-        "dropLines",
-        "hiLowLines",
-        "upDownBars",
-        "marker",
-        "smooth",
-        "firstSliceAng",
-        "holeSize",
-        "axId",
-        "extLst",
-    ];
-    let allowed = match kind {
-        ChartKind::Line => &[
-            "grouping",
-            "varyColors",
-            "ser",
-            "dLbls",
-            "dropLines",
-            "hiLowLines",
-            "upDownBars",
-            "marker",
-            "smooth",
-            "axId",
-            "extLst",
-        ][..],
-        ChartKind::Area => &[
-            "grouping",
-            "varyColors",
-            "ser",
-            "dLbls",
-            "dropLines",
-            "axId",
-            "extLst",
-        ][..],
-        ChartKind::Pie => &["varyColors", "ser", "dLbls", "firstSliceAng", "extLst"][..],
-        ChartKind::Doughnut => &[
-            "varyColors",
-            "ser",
-            "dLbls",
-            "firstSliceAng",
-            "holeSize",
-            "extLst",
-        ][..],
-        ChartKind::Scatter => &[
-            "scatterStyle",
-            "varyColors",
-            "ser",
-            "dLbls",
-            "axId",
-            "extLst",
-        ][..],
-        _ => &[
-            "barDir",
-            "grouping",
-            "varyColors",
-            "ser",
-            "dLbls",
-            "gapWidth",
-            "overlap",
-            "serLines",
-            "axId",
-            "extLst",
-        ][..],
-    };
-    order(&mut group, &known, allowed, work)?;
     plot.children
         .insert(position.min(plot.children.len()), Node::Element(group));
     let axis_position=plot.children.iter().position(|n|matches!(n,Node::Element(e) if e.namespace==CHART && matches!(local(e),"dTable"|"spPr"|"extLst"))).unwrap_or(plot.children.len());

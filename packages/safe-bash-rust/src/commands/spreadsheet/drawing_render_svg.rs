@@ -144,6 +144,7 @@ fn color(node: Option<&Element>, colors: &[String], fallback: &str) -> String {
 }
 struct Series<'a> {
     index: usize,
+    identity: usize,
     order: u32,
     node: &'a Element,
     name: String,
@@ -284,6 +285,7 @@ pub(in crate::commands::spreadsheet) fn render(
             }
             series.push(Series {
                 index: i,
+                identity: identity.map_or(i, |id| id as usize),
                 order,
                 node,
                 name,
@@ -1120,7 +1122,9 @@ fn cartesian(
                         "triangle" => "triangle-up",
                         "plus" => "cross",
                         "star" => "asterisk",
-                        "auto" => ["square", "diamond", "triangle-up", "x", "circle"][s.index % 5],
+                        "auto" => {
+                            ["square", "diamond", "triangle-up", "x", "circle"][s.identity % 5]
+                        }
                         other => other,
                     };
                     let size = point_marker

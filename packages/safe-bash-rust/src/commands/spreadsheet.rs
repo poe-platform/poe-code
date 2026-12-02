@@ -25,7 +25,7 @@ mod sparkline_membership_tests;
 pub(in crate::commands) mod drawings;
 pub use drawings::{
     ChartLabelOptions, ChartLabels, ChartLabelProperty, ChartLabelEdit, set_chart_labels,
-    set_chart_series_identities, ChartColor, ChartDefinition, ChartKind, ChartPlot, ChartSeries, ChartInfo, ChartPlotInfo, ChartSource, ChartSourceRole, DrawingAnchor, DrawingCoordinates, DrawingMarker, RenderedChart, RenderedDrawing,
+    set_chart_series_plots, set_chart_series_identities, ChartColor, ChartDefinition, ChartKind, ChartPlot, ChartSeries, ChartInfo, ChartPlotInfo, ChartSource, ChartSourceRole, DrawingAnchor, DrawingCoordinates, DrawingMarker, RenderedChart, RenderedDrawing,
     WorksheetDrawing, map_chart_formulas, inspect_chart, set_chart_title, set_chart_kind, set_chart_plot_kind, set_chart_plot_axis, set_chart_legend, set_chart_series_colors,
 };
 #[path = "spreadsheet/delimited.rs"]

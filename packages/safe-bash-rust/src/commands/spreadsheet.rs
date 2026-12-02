@@ -231,6 +231,8 @@ const LIMIT: &str = "document exceeds byte limit";
 #[path = "spreadsheet/editor.rs"]
 mod editor;
 pub use editor::Spreadsheet;
+#[path = "spreadsheet/editor_csv.rs"]
+mod editor_csv;
 #[path = "spreadsheet/date_series.rs"]
 mod date_series;
 pub use date_series::DateSeries;

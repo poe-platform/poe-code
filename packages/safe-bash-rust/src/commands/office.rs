@@ -12,7 +12,7 @@ pub(in crate::commands) mod case_fold;
 #[path = "office_collation.rs"]
 pub(super) mod collation;
 #[path = "office_csv.rs"]
-pub(super) mod csv;
+pub(in crate::commands) mod csv;
 #[path = "office_dates.rs"]
 pub(in crate::commands) mod dates;
 #[path = "office_format.rs"]

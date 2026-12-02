@@ -48,6 +48,8 @@ XLSX imports retain range, named, and table pivot definitions and filter selecti
 
 `map_grid_references` visits resolved cells, ranges, and whole-axis formula references using the Excel parser. Callers can bind them to stable grid identities or remap coordinates while preserving absolute markers, strings, structured references, external workbooks, and unchanged formula spelling.
 
+`export_csv` downloads one worksheet as UTF-8 CSV or TSV with calculated values, full number formats, conditional formats, spills, and pivots. Hidden rows and columns remain included. Formatting-only blank cells do not expand the output, and export does not change the workbook or its retained Excel package. The separator must be comma or tab; output and worksheet traversal are bounded by the supplied limit.
+
 ```rust
 use safe_bash_rust::commands::spreadsheet::Spreadsheet;
 
@@ -55,6 +57,8 @@ let mut book = Spreadsheet::new();
 book.edit(&[(0, 0, 0, "12"), (0, 0, 1, "=A1*2")], 10_000_000)?;
 assert_eq!(book.display(0, 0, 1, 10_000)?, "24");
 let xlsx = book.export_xlsx(10_000_000)?;
+let csv = book.export_csv(0, ',', 10_000_000)?;
+let tsv = book.export_csv(0, '\t', 10_000_000)?;
 ```
 
 Markdown and GFM heading identifiers preserve Unicode and follow their respective duplicate-ID rules. CommonMark and disabled identifier extensions leave automatic IDs empty. Enabled heading attributes preserve authored IDs, classes and properties in JSON; HTML keeps supported passive attributes and rejects unsupported ones before publication. Optional ATX closing hashes do not become heading text. Markdown inputs normalize CRLF/CR line endings and replace NUL with U+FFFD, matching the JavaScript reader; only one initial BOM is removed.

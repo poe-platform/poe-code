@@ -162,7 +162,14 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
       }
     }
     return { exitCode: 0 };
-  } catch (failure) { failed = true; throw failure; }
+  } catch (failure) {
+    failed = true;
+    signal.throwIfAborted();
+    if (failure instanceof PdfError && (failure.code === "E_PARSE" || failure.code === "E_CAPABILITY")) {
+      return await error(`pdftotext: '${inputPath}': PDF Error: ${failure.message}\n`, 1);
+    }
+    throw failure;
+  }
   finally {
     const closed = await Promise.allSettled([document?.close(), source?.close(), result?.close()]);
     if (!failed) for (const entry of closed) if (entry.status === "rejected") await Promise.reject(entry.reason);

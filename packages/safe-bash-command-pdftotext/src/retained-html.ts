@@ -62,25 +62,23 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       return await error(`I/O Error: Couldn't open file '${plan.inputPath}'\n`, 1);
     }
     let pageCount = 0;
-    try {
-      let authenticatedOwner = false;
-      for (const [owner, password] of [[true, plan.ownerPassword], [false, plan.userPassword ?? ""]] as const) {
-        if (password === undefined) continue;
-        try { document = await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", password }); }
-        catch (error) { signal.throwIfAborted(); if (error instanceof PdfPasswordError) continue; throw error; }
-        const info = document.encryption ? getPdfEncryptionInfo(document.encryption) : undefined;
-        if (!info || (owner ? info.ownerPasswordMatched : info.userPasswordMatched)) {
-          authenticatedOwner = owner;
-          break;
-        }
-        await document.close(); document = undefined;
+    let authenticatedOwner = false;
+    for (const [owner, password] of [[true, plan.ownerPassword], [false, plan.userPassword ?? ""]] as const) {
+      if (password === undefined) continue;
+      try { document = await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", password }); }
+      catch (error) { signal.throwIfAborted(); if (error instanceof PdfPasswordError) continue; throw error; }
+      const info = document.encryption ? getPdfEncryptionInfo(document.encryption) : undefined;
+      if (!info || (owner ? info.ownerPasswordMatched : info.userPasswordMatched)) {
+        authenticatedOwner = owner;
+        break;
       }
-      if (!document) return await error("Command Line Error: Incorrect password\n", 1);
-      if (!plan.nodrm && document.encryption && !document.encryption.permissions.copy && !authenticatedOwner) {
-        return await error("Permission Error: Copying of text from this document is not allowed.\n", 1);
-      }
-      for await (const ignored of document.pages()) { void ignored; pageCount++; }
-    } catch (failure) { signal.throwIfAborted(); return await error(`PDF Error: ${(failure as Error).message}\n`, 1); }
+      await document.close(); document = undefined;
+    }
+    if (!document) return await error("Command Line Error: Incorrect password\n", 1);
+    if (!plan.nodrm && document.encryption && !document.encryption.permissions.copy && !authenticatedOwner) {
+      return await error("Permission Error: Copying of text from this document is not allowed.\n", 1);
+    }
+    for await (const ignored of document.pages()) { void ignored; pageCount++; }
     const totalPages = Math.max(1, pageCount), endPage = plan.lastPage > 0 ? Math.min(totalPages, plan.lastPage) : totalPages;
     if (plan.firstPage > totalPages || (plan.lastPage > 0 && plan.firstPage > endPage)) {
       return await error(`Command Line Error: Wrong page range given: the first page (${plan.firstPage}) can not be after the last page (${endPage}).\n`, 99);
@@ -279,7 +277,14 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       for (let page = plan.firstPage; page <= endPage; page++) await writeBytes(stdout, encoder.encode(`Page-${page}\n`), signal);
     }
     return { exitCode: 0 };
-  } catch (failure) { failed = true; throw failure; }
+  } catch (failure) {
+    failed = true;
+    signal.throwIfAborted();
+    if (failure instanceof PdfError && (failure.code === "E_PARSE" || failure.code === "E_CAPABILITY")) {
+      return await error(`pdftohtml: '${plan.inputPath}': PDF Error: ${failure.message}\n`, 1);
+    }
+    throw failure;
+  }
   finally {
     const closed = await Promise.allSettled([fontIndex?.close(), outputs?.close(), document?.close(), source?.close()]);
     if (!failed) for (const result of closed) if (result.status === "rejected") await Promise.reject(result.reason);

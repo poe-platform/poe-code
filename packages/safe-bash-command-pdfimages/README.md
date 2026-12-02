@@ -49,3 +49,5 @@ remain optional buffering conveniences.
 Output parent directories must already exist. Only input file operands count as file reads; existing output files and filenames matching option values are not preloaded.
 
 Unknown options, missing option values, invalid numeric values, and extra operands return exit code `99`. Extraction requires an image root; `-list` accepts only the PDF filename. Use `-` as the PDF filename to read stdin. Empty PDF input returns exit code `1`. PDFs without usable pages return exit code `99`; valid pages without images succeed.
+
+Malformed page content makes commands return status 1 with a PDF diagnostic naming the command and input, before publishing staged output files. Cancellation and resource-limit failures remain separate errors. The buffered APIs (`runPdfimagesCli` and `runPdfimagesCliSync`) can throw `PdfError` while extracting page content; async calls reject with the same typed error as synchronous calls. Callers should handle `E_PARSE` and `E_CAPABILITY` without swallowing cancellation, resource limits or unrelated exceptions.

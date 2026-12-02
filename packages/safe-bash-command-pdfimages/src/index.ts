@@ -491,7 +491,14 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
       catch (failure) { signal.throwIfAborted(); if (!(failure instanceof Error) || !("code" in failure)) throw failure; return await error(`I/O Error: Couldn't open image file '${entry.name}'\n`, 2); }
     }
     return { exitCode: 0 };
-  } catch (failure) { failed = true; throw failure; } finally {
+  } catch (failure) {
+    failed = true;
+    signal.throwIfAborted();
+    if (failure instanceof PdfError && (failure.code === "E_PARSE" || failure.code === "E_CAPABILITY")) {
+      return await error(`pdfimages: '${"inputPath" in plan ? plan.inputPath : "-"}': PDF Error: ${failure.message}\n`, 1);
+    }
+    throw failure;
+  } finally {
     const results = await Promise.allSettled([outputs?.close(), seen?.close(), document?.close(), source?.close(), invocation.close()]);
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
   }

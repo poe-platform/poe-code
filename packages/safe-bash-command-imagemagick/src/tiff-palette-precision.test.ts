@@ -64,3 +64,43 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     expect(after).not.toEqual(before);
   });
 }
+
+for (const mode of ["command", "sync", "buffered", "retained"] as const) {
+  it.each(["rgba", "png"])(`quantizes interpolated TIFF palettes through ${mode} to %s`, async format => {
+    const bytes = new Uint8Array(original);
+    for (let i = 0; i < 600; i++) bytes[2060 + i] = i % 256;
+    const outputs: Uint8Array[] = [];
+    for (const operations of [
+      ["-resize", "90x60!"],
+      ["-resize", "90x60!", "-type", "Palette"],
+      ["-resize", "90x60!", "-type", "TrueColor", "-type", "Palette"],
+      ["-resize", "90x60!", "-colors", "256"],
+      ["-filter", "point", "-resize", "90x60!"],
+      ["-filter", "point", "-resize", "90x60!", "-type", "Palette"]
+    ]) {
+      const files = new Map([["/in.tif", bytes]]), fs = new MemoryFileSystem();
+      await fs.writeFile("/in.tif", bytes);
+      const args = ["/in.tif", ...operations, ...(format === "rgba" ? ["-depth", "16"] : []), `${format}:/out`];
+      const argumentValues = createCommandArguments(args);
+      let stderr = "";
+      const result = mode === "command" ? await createMagickCommand().execute({
+        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        stdin: (async function* () {})(), signal: new AbortController().signal,
+        stdout: {async write() {}}, stderr: {async write(chunk) {stderr += new TextDecoder().decode(chunk);}}
+      }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? {filesystem: fs, cwd: "/"} : files);
+      expect(result.exitCode).toBe(0);
+      expect("stderr" in result ? result.stderr : stderr).toBe("");
+      const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+      const samples = format === "rgba" ? output : decodeImage(output).data;
+      const pixelBytes = format === "rgba" ? 8 : 4;
+      outputs.push(samples);
+      const colors = new Set<string>();
+      for (let i = 0; i < samples.length; i += pixelBytes) colors.add(Array.from(samples.subarray(i, i + pixelBytes)).join(","));
+      if (outputs.length === 1) expect(colors.size).toBeGreaterThan(256);
+      else expect(colors.size).toBe(outputs.length >= 5 ? 254 : 255);
+      if (format === "png" && outputs.length === 2) expect(output[25]).toBe(3);
+    }
+    expect(outputs[4]).toEqual(outputs[5]);
+    expect(bytes).toEqual(new Uint8Array(original).map((value, index) => index >= 2060 ? (index - 2060) % 256 : value));
+  });
+}

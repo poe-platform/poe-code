@@ -62,7 +62,8 @@ for (const fontSize of [11, 16]) for (const bothUnwrapped of [false, true]) it(`
       assert.equal(new Set(lines.slice(0, 3).map(glyph => glyph.baselineY)).size, 1);
       assert.equal(new Set(lines.slice(3).map(glyph => glyph.baselineY)).size, bothUnwrapped ? 1 : 3);
       const clip = lines[0]!.clipRect!;
-      assert.equal(clip[3] - clip[1], 15, "first row retains its 15pt height");
+      assert.equal(clip[3] - clip[1], source === "xlsx" && fontSize === 16 ? 19 : 15,
+        "XLSX automatic rows fit enlarged text; direct XLS retains its saved height");
       // XLSX may auto-fit the taller control after export; direct XLS retains source rows.
       if (source === "xls" || fontSize === 11)
         assert.ok(Math.abs(lines[0]!.baselineY - lines[5]!.baselineY - 45) < 0.01, "bottom-aligned second row stays in place");

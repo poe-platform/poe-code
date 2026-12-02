@@ -8975,6 +8975,9 @@ function parseInputToken(token:string):{baseToken:string;pageSpec?:string;inline
         }
         if (inside.split(",").every(entry => /^-?\d+$/.test(entry) || /^-?\d+--?\d+$/.test(entry))) {
             pageSpec = inside;
+            // Native selects frame zero after a range with trailing ASCII spaces.
+            // A trailing single index (including a negative one) does not do this.
+            if (bracketMatch[2]!.endsWith(" ") && inside.split(",").at(-1)!.includes("-", 1)) pageSpec += ",0";
         }
         else {
             const geometry = parseMagickGeometry(inside);

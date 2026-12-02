@@ -14,7 +14,8 @@ it.each([
   // Native inherits the preceding scene number for a later range ending at zero.
   ["0-1,1-0", "0;1;1;1;"],
   ["-1,0-1", "1;0;1;"], ["1,-2--1", "1;0;1;"],
-  [" 1 , 0 - 1 ", "1;0;1;"]
+  [" 1 , 0 - 1 ", "1;0;1;1;"],
+  ["0-1 ", "0;1;1;"], ["-2--1 ", "0;1;1;"], ["1,0-1,", "1;0;1;1;"]
 ])("identifies ordered input scenes [%s] across SDK and commands", async (selector, stdout) => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/movie.gif", bytes);

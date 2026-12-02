@@ -58,7 +58,7 @@ function miffPixels(bytes: Uint8Array, channels: number, sampleBytes: number, co
     return encoded.subarray(0, length);
 }
 
-function miffHeader(image: Pick<RgbaImage, "orientation" | "montage" | "renderingIntent" | "chromaticity" | "properties" | "width" | "height" | "space" | "hasAlpha" | "virtualCanvas" | "resolution" | "magickUnits" | "density" | "disposal" | "loop" | "delayTicks" | "ticksPerSecond"> & { magickColorspace?: string }, depth: 8 | 16 | 32, compression: OutputEncodeOptions["miffCompression"], delay: number | undefined, loop: number | undefined, metaCount: number, colors = 0): Uint8Array {
+function miffHeader(image: Pick<RgbaImage, "exif" | "xmp" | "orientation" | "montage" | "renderingIntent" | "chromaticity" | "properties" | "width" | "height" | "space" | "hasAlpha" | "virtualCanvas" | "resolution" | "magickUnits" | "density" | "disposal" | "loop" | "delayTicks" | "ticksPerSecond"> & { magickColorspace?: string }, depth: 8 | 16 | 32, compression: OutputEncodeOptions["miffCompression"], delay: number | undefined, loop: number | undefined, metaCount: number, colors = 0): Uint8Array {
     const { width, height } = image;
     const page = image.virtualCanvas ?? { width, height, x: 0, y: 0 };
     let properties = image.montage ? `montage=${image.montage.geometry}\n` : "";
@@ -67,6 +67,9 @@ function miffHeader(image: Pick<RgbaImage, "orientation" | "montage" | "renderin
     for (const key of ["comment", "label", "compression", "orientation"] as const) {
         const value = image.properties?.[key];
         if (value !== undefined) properties += `${key}={${value.replaceAll("\\", "\\\\").replaceAll("{", "\\{").replaceAll("}", "\\}")}}\n`;
+    }
+    for (const name of ["exif", "xmp"] as const) {
+        if (image[name]) properties += `profile=${name}\n`;
     }
     const renderingIntent = ["Saturation", "Perceptual", "Relative", "Absolute"].find(intent => intent.toLowerCase() === image.renderingIntent?.toLowerCase());
     if (renderingIntent) properties += `rendering-intent=${renderingIntent}\n`;
@@ -97,6 +100,22 @@ function miffHeader(image: Pick<RgbaImage, "orientation" | "montage" | "renderin
     let offset = header.length;
     for (const name of names) { bytes.set(name, offset); offset += name.length; bytes[offset++] = 255; }
     return bytes;
+}
+
+// MIFF stores profiles after the montage directory and before the colormap.
+function* miffProfiles(image: Pick<RgbaImage, "exif" | "xmp">): Generator<Uint8Array> {
+    for (const name of ["exif", "xmp"] as const) {
+        const profile = image[name];
+        if (!profile) continue;
+        // The AST stores EXIF as TIFF bytes; MIFF expects the Exif signature too.
+        const length = profile.length + (name === "exif" ? 6 : 0);
+        if (length > 0xffffffff) throw new RangeError("MIFF profile is too large");
+        const size = new Uint8Array(4);
+        new DataView(size.buffer).setUint32(0, length);
+        yield size;
+        if (name === "exif") yield Uint8Array.of(69, 120, 105, 102, 0, 0);
+        for (let offset = 0; offset < profile.length; offset += 4096) yield profile.slice(offset, offset + 4096);
+    }
 }
 
 function miffPaletteMatches(pixels: Uint8Array | Uint16Array, indices: Uint8Array, palette: Uint8Array): boolean {
@@ -144,6 +163,7 @@ export function encodeMiffImage(image: RgbaImage, requestedDepth?: 8 | 16, reque
         const packed = miffPixels(planes[0]!, channels, depth / 8, compression, planes.slice(1), inks, palette ? page.pngIndices : undefined);
         chunks.push(header);
         length += header.length;
+        for (const chunk of miffProfiles(page)) { chunks.push(chunk); length += chunk.length; }
         if (palette && depth !== 32) { const colormap = miffColormap(palette, depth); chunks.push(colormap); length += colormap.length; }
         const compressor = compression === "zip" || compression === "bzip" ? createMiffCompressor(page.width * (channels + meta.length) * (depth / 8), compression) : undefined;
         try {
@@ -187,6 +207,12 @@ export async function* encodeMiffFromStorage(image: StoredRgbaImage, storage: Im
         }
         const channels = palette ? page.hasAlpha ? 2 : 1 : miffChannels(page);
         yield miffHeader(page, depth, compression, await page.storedDelay?.at(0, { signal }) ?? page.delay?.[0], loop ?? image.loop, meta.length, palette ? palette.length / 3 : 0);
+        let profileChunks = 0;
+        for (const chunk of miffProfiles(page)) {
+            if (profileChunks++ % 16 === 0) await defaultRuntime.yieldTurn(signal);
+            signal.throwIfAborted();
+            yield chunk;
+        }
         if (palette && depth !== 32) yield miffColormap(palette, depth);
         const compressor = compression === "zip" || compression === "bzip" ? createMiffCompressor(page.width * (channels + meta.length) * (depth / 8), compression) : undefined;
         try {

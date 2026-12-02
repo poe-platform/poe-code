@@ -517,8 +517,10 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     }
     const titleNode = child(odf ? xml : child(xml, "chart"), "title");
     const titleReference = !odf && child(child(titleNode, "tx"), "strRef");
+    const automaticTitle = titleNode && !["1", "true"].includes(attributes(child(child(xml, "chart"), "autoTitleDeleted")).val ?? "")
+      ? (allSeries.length === 1 ? data[0]?.label : "") || "Chart Title" : "";
     const title = titleReference ? (await values(text(child(titleReference, "f")), false, true, true)).join(" ")
-      : odf ? text(titleNode) : descendants(child(titleNode, "tx"), "t").map(text).join("") || (titleNode ? "Chart Title" : "");
+      : odf ? text(titleNode) : descendants(child(titleNode, "tx"), "t").map(text).join("") || automaticTitle;
     if (title) page.drawText(title, { x: width / 2 - title.length * 3.5, y: height - 18, size: 14 });
     // Feed retained chart styles to the same ODF number-format reader as cells.
     function styleXml(value: ImportedValue): XmlElement {

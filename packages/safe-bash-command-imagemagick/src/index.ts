@@ -9725,7 +9725,13 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             }
             for (const name of names) {
                 yield;
-                const { baseToken } = parseInputToken(name);
+                let baseToken: string;
+                try { ({ baseToken } = parseInputToken(name)); }
+                catch {
+                    // Keep malformed operands for the per-target diagnostic below.
+                    targets.push({ path: name, originalInput: name, listIndex: 0, ping, readState: { ...readState }, customFormat, channelSelection, density });
+                    continue;
+                }
                 let paths: string[];
                 if (output) {
                     paths = [baseToken];

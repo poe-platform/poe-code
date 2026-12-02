@@ -6,11 +6,19 @@ import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentify
 const gif = Buffer.from("R0lGODlhAgABAPAAAAD/AAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAAAAAACwAAAAAAgABAAACAgQKACH5BAAAAAAALAAAAAABAAEAgP8AAAAAAAICRAEAOw==", "base64");
 
 for (const route of ["sync", "buffered", "filesystem", "identify", "magick"] as const) {
-  it.each(["2,1", "1,2"])(`${route}: keeps valid scenes around invalid index [%s]`, async selector => {
+  it.each([
+    { selector: "2,1", later: true, list: false, stdout: "1;0;", error: "invalid image index 2" },
+    { selector: "1,2", later: true, list: false, stdout: "1;0;", error: "invalid image index 2" },
+    ...[false, true].flatMap(later => [false, true].map(list => ({
+      selector: "1 3", later, list, stdout: later ? "1;" : "", error: "invalid image index '1 3'"
+    })))
+  ])(`${route}: handles invalid selector $selector (later=$later, list=$list)`, async ({ selector, later, list, stdout: expectedOutput, error }) => {
     const files = new Map([["/clip.gif", gif], ["/a.ppm", Buffer.from("P3\n1 1\n255\n255 0 0\n")]]);
+    const inputs = [`/clip.gif[${selector}]`, ...(later ? [selector === "1 3" ? "/clip.gif[1]" : "/a.ppm"] : [])];
+    if (list) files.set("/inputs.txt", Buffer.from(inputs.map(input => `"${input}"`).join("\n")));
     const fs = new MemoryFileSystem();
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-    const args = ["-format", "%s;", `/clip.gif[${selector}]`, "/a.ppm"];
+    const args = ["-format", "%s;", ...(list ? ["@/inputs.txt"] : inputs)];
     let result;
     if (route === "sync") result = runIdentifyCliSync(args, files);
     else if (route === "buffered") result = await runIdentifyCli(args, files);
@@ -27,8 +35,10 @@ for (const route of ["sync", "buffered", "filesystem", "identify", "magick"] as 
       });
       result = { ...status, stdout, stderr };
     }
-    expect(result.stdout).toBe("1;0;");
+    expect(result.stdout).toBe(expectedOutput);
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("invalid image index 2");
+    expect(result.stderr).toContain(error);
+    expect(files.get("/clip.gif")).toEqual(gif);
+    expect(await fs.readFile("/clip.gif")).toEqual(new Uint8Array(gif));
   });
 }

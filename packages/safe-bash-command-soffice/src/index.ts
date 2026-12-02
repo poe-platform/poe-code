@@ -270,7 +270,12 @@ function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats
       if (["s", "inlineStr", "str"].includes(type)) textCells?.add(`${rows.length}:${rowCells.length}`);
       const raw = result ? result.kind === "blank" ? "" : String(result.kind === "boolean" ? Number(result.value) : result.value) : cell.children.find(node => node.localName === "v" && !node.attributes.length)?.text ?? "";
       if (type === "n" && raw !== "") numericCells?.add(`${rows.length}:${rowCells.length}`);
-      if (type === "inlineStr") rowCells.push(decodeXlsxString(cell.children.find(node => node.localName === "is")?.children.find(node => node.localName === "t")?.text ?? "").replaceAll("\r\n", "\n"));
+      if (type === "inlineStr") {
+        const parts = cell.children.find(node => node.localName === "is")?.children.flatMap(node =>
+          node.localName === "t" ? [node.text] : node.localName === "r"
+            ? node.children.filter(child => child.localName === "t").map(child => child.text) : []) ?? [];
+        rowCells.push(decodeXlsxString(parts.join("")).replaceAll("\r\n", "\n"));
+      }
       else if (type === "s") rowCells.push(sharedStrings[Number.parseInt(raw, 10)] ?? "");
       else if (type === "str") rowCells.push((result ? raw : decodeXlsxString(raw)).replaceAll("\r\n", "\n"));
       else if (type === "b") rowCells.push(raw === "1" || raw === "true" ? "TRUE" : "FALSE");

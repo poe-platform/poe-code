@@ -71,6 +71,7 @@ function compatibleSumif(node: FormulaNode): boolean {
 
 export function calcFormulas(input: Input): NonNullable<EngineConfig["formulas"]> {
   const ignoreReferenceLineBreaks = "filename" in input && [".xlsx", ".xlsm", ".xltx", ".xltm"].some(extension => input.filename?.toLowerCase().endsWith(extension));
+  const xlsInput = "filename" in input && input.filename?.toLowerCase().endsWith(".xls");
   return {
     async recalculate(book, context) {
       const preserved = new Map<string, Map<string, Cell>>();
@@ -85,6 +86,7 @@ export function calcFormulas(input: Input): NonNullable<EngineConfig["formulas"]
           if (parsed.ok) {
             const root = parsed.document.root;
             if (compatibleArithmetic(root) || compatibleWeeknum(root) || compatibleSumif(root)
+              || xlsInput && root.kind === "call" && ["TODAY", "NOW"].includes(root.name) && root.args.length === 0
               || root.kind === "call" && root.name === "ROW" && root.args.every(compatibleRowArgument))
               return { ...cell, formulaDirty: true };
           }
@@ -203,6 +205,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
   filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles, cellOnly = target === "csv"): Promise<void> {
   const csv = starCalcCsvOptions(filterOptions);
   const formulas = calcFormulas(input);
+  const now = Date.now();
   const xlsInput = "filename" in input && !!input.filename?.toLowerCase().endsWith(".xls");
   const engine = createEngine({ formats: [target === "xlsx" ? calcOdsValues : calcOdsFormat, { ...xlsxFormat,
       services: xlsxFormat.services.map(service => !xlsInput || !cellOnly || !service.writeStream ? service : { ...service,
@@ -224,7 +227,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
     ...(target === "pdf" ? { formatting: "filename" in input && [".xlsx", ".ods"].some(extension => input.filename?.toLowerCase().endsWith(extension)) ? xlsxFormatting : createFormattingCapability("decimal"), fonts: (await import("./calc-fonts.js")).calcFonts
     } : {}),
     ...(target === "html" ? { formatting: displayedCsvFormatting } : {}),
-    formulas, textGeneralNumber: calcTextGeneralNumber,
+    formulas, clock: { now: () => now }, textGeneralNumber: calcTextGeneralNumber,
     ...(workingFiles ? { workingFiles } : {}),
     ...(target === "csv" ? { formatting: csv.saveAsShown ? displayedCsvFormatting : standardCsvFormatting } : {}) });
   const operation = { signal, async diagnostic(diagnostic: Diagnostic) {

@@ -12,6 +12,7 @@ import { calcTextGeneralNumber } from "./xlsx-dates.js";
 export async function convertCsvSheets(input: Input, filter: string | undefined, signal: AbortSignal,
   openSheet: (name: string) => ByteSink, workingFiles: WorkingFiles): Promise<void> {
   const formulas = calcFormulas(input);
+  const now = Date.now();
   const csv = starCalcCsvOptions(filter);
   const exporter = csvFormat.services.find(service => service.direction === "write" && service.id === "stf_assistant")!;
   let sink: ByteSink;
@@ -42,7 +43,7 @@ export async function convertCsvSheets(input: Input, filter: string | undefined,
       yield encoder.encode(decoder.decode());
     }
   };
-  const engine = createEngine({ textGeneralNumber: calcTextGeneralNumber, formats: [calcOdsFormat, xlsxFormat, { ...csvFormat, services: [{ ...exporter,
+  const engine = createEngine({ clock: { now: () => now }, textGeneralNumber: calcTextGeneralNumber, formats: [calcOdsFormat, xlsxFormat, { ...csvFormat, services: [{ ...exporter,
     async *writeWorkbookSource(source, options, context) {
       if (source.metadata.unsupportedRecords?.some(record => record.kind === "pivotCacheDefinition")) {
         const sheets: Sheet[] = [];

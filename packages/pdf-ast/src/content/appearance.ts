@@ -46,7 +46,7 @@ function* field(dict: PdfCosDict, key: string): AppearanceWork<PdfCosNode | unde
   return value;
 }
 
-function* widgetAppearance(annot: PdfCosDict, resources: PdfCosDict, allocate?: (bytes: number) => void): AppearanceWork<PdfContentNode | undefined> {
+function* widgetAppearance(annot: PdfCosDict, resources: PdfCosDict, allocate?: (bytes: number) => void, regenerate = false): AppearanceWork<PdfContentNode | undefined> {
   function* inherited(key: string): AppearanceWork<PdfCosNode | undefined> {
     let current: PdfCosDict | undefined = annot;
     for (let depth = 0; current && depth < 128; depth++) {
@@ -67,7 +67,15 @@ function* widgetAppearance(annot: PdfCosDict, resources: PdfCosDict, allocate?: 
   const radio = button && !push && (flags & 32768) !== 0;
   const stateNode = button ? yield* resolveNode(yield* field(annot, "AS")) : undefined;
   // Appearance state belongs to this widget; a parent value can select a sibling.
-  const checked = stateNode?.kind === "name" && stateNode.decoded !== "Off";
+  let checked = stateNode?.kind === "name" && stateNode.decoded !== "Off";
+  if (button && !push && regenerate) {
+    const value = yield* inherited("V");
+    const ap = yield* resolveDict(yield* field(annot, "AP"));
+    const normal = ap ? yield* resolveDict(yield* field(ap, "N")) : undefined;
+    checked = value?.kind === "name" && value.decoded !== "Off" && (normal
+      ? (yield* field(normal, value.decoded)) !== undefined
+      : stateNode?.kind === "name" && stateNode.decoded === value.decoded);
+  }
   function* numbers(node: PdfCosNode | undefined): AppearanceWork<number[]> {
     const value = yield* resolveArray(node);
     if (!value) return [];
@@ -588,7 +596,7 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
         (subNode?.kind === "name" && subNode.decoded === "Widget") ||
         Boolean(dictGet(annotDict, "FT") || dictGet(annotDict, "T") || parentDict);
       if (regenerate && isWidget) {
-        const widget = yield* widgetAppearance(annotDict, evalResourcesDict, onAllocation);
+        const widget = yield* widgetAppearance(annotDict, evalResourcesDict, onAllocation, true);
         if (widget) { yield { kind: "appearance", nodes: [widget] }; continue; }
       }
 

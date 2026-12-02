@@ -196,7 +196,19 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       const appearance = await resolve(dictGet(field.value, "AP")), hasNormal = appearance?.kind === "dict" && dictGet(appearance, "N") !== undefined;
       if (!force && hasNormal) continue;
       if (inherited.ft === "Btn") {
-        dictSet(field.value, "AS", cosName(value?.kind === "name" ? value.decoded : value?.kind === "string" ? decodePdfString(value) : "Off"));
+        const state = value?.kind === "name" ? value.decoded : value?.kind === "string" ? decodePdfString(value) : "Off";
+        if (kids?.value.kind === "array") for (let i = 0; i < kids.value.items.length; i++) {
+          await checkpoint(); const kid = await locate(itemLocation(kids.location, i, kids.value.items[i]!));
+          if (kid?.value.kind !== "dict") continue;
+          const normal = await locate(child(child(kid.location, "AP"), "N"));
+          if (!force && normal?.value.kind === "dict") continue;
+          const saved = await resolve(dictGet(kid.value, "AS"));
+          const selected = state !== "Off" && (normal?.value.kind === "dict"
+            ? dictGet(normal.value, state) !== undefined
+            : saved?.kind === "name" && saved.decoded === state);
+          dictSet(kid.value, "AS", cosName(selected ? state : "Off")); await store.set(kid.owner);
+        }
+        dictSet(field.value, "AS", cosName(state));
         if (!hasNormal) {
           const name = await onValue(field.location), dict = cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"), BBox: cosArray([0, 0, 12, 12].map(v => cosNumber(v))) });
           const on = await stream(dict, [new TextEncoder().encode("q 0 0 0 rg 2 2 8 8 re f Q\n")]);

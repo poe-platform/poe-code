@@ -588,6 +588,20 @@ export function* generateDocumentFormAppearancesSteps(doc: ParsedCosDocument): G
             : vNode?.kind === "string"
               ? decodePdfString(vNode)
               : "Off";
+        const kids = doc.resolveArray(dictGet(entry.dict, "Kids"));
+        if (kids) for (const kid of kids.items) {
+          if (++work % 16 === 0) yield;
+          const widget = doc.resolveDict(kid);
+          if (!widget) continue;
+          const ap = doc.resolveDict(dictGet(widget, "AP"));
+          const normal = ap ? doc.resolveDict(dictGet(ap, "N")) : undefined;
+          if (!forceAll && normal) continue;
+          const state = doc.resolve(dictGet(widget, "AS"));
+          const selected = stateStr !== "Off" && (normal
+            ? dictGet(normal, stateStr) !== undefined
+            : state?.kind === "name" && state.decoded === stateStr);
+          dictSet(widget, "AS", cosName(selected ? stateStr : "Off"));
+        }
         dictSet(entry.dict, "AS", cosName(stateStr));
         if (!hasApN) {
           const onVal = resolveCheckboxOnValue(doc, entry.dict);

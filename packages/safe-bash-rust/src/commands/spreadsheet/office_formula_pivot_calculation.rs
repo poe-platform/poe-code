@@ -349,6 +349,7 @@ impl Values<'_> {
                 return calc.pivot_item_formula(&item.compiled, inputs, self.pos, self.depth);
             }
             let rows = self.groups.get(&cell).map_or(&[][..], Vec::as_slice);
+            let field = self.groupings.get(&field).map_or(field, |group| group.group.base);
             return calc.pivot_aggregate(rows, (self.source.0, self.source.1 + field),
                 name, self.pos, self.depth, &self.empty);
         }

@@ -371,7 +371,9 @@ fn calculated_items(
             if !seen.insert(selected_field) { return None; }
             let indexes = elements(&reference.children, "x");
             if attr(reference, "count").is_some() && index(reference, "count").ok()? != indexes.len() { return None; }
-            let lists = elements(&cache_fields.get(selected_field)?.children, "sharedItems");
+            let cache_field = cache_fields.get(selected_field)?;
+            let grouped = elements(&cache_field.children, "groupItems");
+            let lists = if grouped.is_empty() { elements(&cache_field.children, "sharedItems") } else { grouped };
             let [shared] = lists.as_slice() else { return None; };
             *work = work.checked_sub(shared.children.len().checked_mul(8)?)?;
             let shared: Vec<_> = shared.children.iter().filter_map(|n| if let xml::Node::Element(e) = n { Some(e) } else { None }).collect();

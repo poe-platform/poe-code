@@ -328,7 +328,7 @@ pub(super) fn write(
                 };
                 sort_indexes.insert(id,index);
             }
-            for (id, value) in calculated_scope {
+            for &(id, value) in &calculated_scope {
                 let key = super::super::pivot::selected_key(value, work)?;
                 let index = if let Some(index) = keys.get(&key) { *index } else {
                     let visible = selected.as_ref().is_none_or(|s| s.contains(&key));
@@ -406,6 +406,7 @@ pub(super) fn write(
                 extra.extend(collapsed.into_iter().flat_map(|c|&c.items).cloned());
                 extra.extend(base_items.iter().map(|(_,v)|(*v).clone()));
                 extra.extend(scope_items.iter().map(|(_,v)|(*v).clone()));
+                extra.extend(calculated_scope.iter().map(|(_,v)|(*v).clone()));
                 for v in extra {
                     let key=super::super::pivot::selected_key(&v,work)?;
                     if let std::collections::btree_map::Entry::Vacant(entry)=group_indexes.entry(key) {
@@ -423,6 +424,9 @@ pub(super) fn write(
                 }
                 for &(id,value) in scope_items {
                     if super::super::pivot::selected_key(value,work)?==key {sort_indexes.insert(id,index);}
+                }
+                for &(id, scope_value) in &calculated_scope {
+                    if super::super::pivot::selected_key(scope_value,work)?==key {calculated_scope_indexes.insert(id,index);}
                 }
                 *work = work.checked_sub(96)?;
                 item_order.insert(index, ranks.get(&resolved.selected_key(value, work)?).copied().unwrap_or(usize::MAX));

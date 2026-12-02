@@ -110,14 +110,18 @@ impl super::PivotTable {
         // These combinations need different total/filter semantics. The XLSX
         // importer keeps their saved report until those semantics are supported.
         let aggregate = |name: &str| matches!(name, "sum" | "count" | "countNums" | "min" | "max" | "product");
-        if !self.groupings.is_empty()
-            || self.values.iter().any(|v| !aggregate(&v.aggregate))
+        if self.values.iter().any(|v| !aggregate(&v.aggregate))
             || self.subtotals.iter().flat_map(|s| &s.aggregates).any(|a| a != "automatic" && !aggregate(a))
         {
             return Err("This combination of calculated pivot items is not supported yet".into());
         }
         let mut identities = std::collections::BTreeSet::new();
         for item in &self.calculated_items {
+            // Formulon calculated_edit.cpp: only the target field must be
+            // ungrouped; grouping independent source fields is allowed.
+            if self.groupings.iter().any(|g| g.field == item.field || g.base == item.field) {
+                return Err("Calculated pivot items require an ungrouped source field".into());
+            }
             if !self.rows.contains(&item.field) && !self.columns.contains(&item.field) {
                 return Err("Calculated pivot items require a row or column field".into());
             }
@@ -125,7 +129,7 @@ impl super::PivotTable {
             let mut fields = std::collections::BTreeSet::new();
             for (field, values) in &item.scope {
                 *work = work.checked_sub(128).ok_or("Pivot scope exceeds limit")?;
-                if field.is_some_and(|f| f == item.field || f >= 16_384 || !fields.insert(f)) {
+                if field.is_some_and(|f| f == item.field || f >= 32_768 || !fields.insert(f)) {
                     return Err("Invalid calculated pivot item scope".into());
                 }
                 for value in values {

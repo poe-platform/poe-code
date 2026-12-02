@@ -791,7 +791,7 @@ impl Calculation<'_> {
         if pivot.columns.is_empty() && columns.is_empty() {
             columns.insert(Vec::new(), (Vec::new(), 0));
         }
-        let item_formulas = item_values::prepare(self, pivot, &mut [&mut rows, &mut columns], (source_sheet, left, top, bottom), depth)?;
+        let item_formulas = item_values::prepare(self, pivot, &mut [&mut rows, &mut columns], &groupings, (source_sheet, left, top, bottom), depth)?;
         let unsorted_order = [BTreeMap::new(), BTreeMap::new()];
         let mut visible = if item_formulas.is_empty() { None } else {
             Some([item_values::visible(self, &rows, &pivot.rows, &filters, &pivot.filters)?,

@@ -18,6 +18,7 @@ pub(super) fn prepare(
     calc: &mut Calculation<'_>,
     pivot: &PivotTable,
     axes: &mut [&mut Groups; 2],
+    groupings: &BTreeMap<usize, super::ResolvedGroup>,
     source: (usize, usize, usize, usize),
     depth: usize,
 ) -> Option<Vec<Item>> {
@@ -60,11 +61,34 @@ pub(super) fn prepare(
                 level.entry(key.clone()).or_insert_with(|| label.clone());
             }
         }
+        // Grouped levels keep the source hierarchy. Expanding every group
+        // label independently would put A under B's manual group, or months
+        // under unrelated year/quarter prefixes. Independent fields still
+        // get the empty intersections required by calculated items.
+        let bases: Vec<_> = fields.iter().map(|f| groupings.get(f).map_or(*f, |g| g.group.base)).collect();
+        let mut relations = Vec::new();
+        for depth in 0..fields.len() {
+            calc.work = calc.work.checked_sub(depth.checked_mul(64)?.checked_add(128)?)?;
+            let previous: Vec<_> = (0..depth).filter(|&i| bases[i] == bases[depth]).collect();
+            let mut allowed = BTreeMap::<Vec<Key>, BTreeSet<Key>>::new();
+            if !previous.is_empty() {
+                for path in groups.keys().filter(|p| p.len() == fields.len()) {
+                    calc.work = calc.work.checked_sub((previous.len() + 1).checked_mul(160)?)?;
+                    allowed.entry(previous.iter().map(|&i| path[i].clone()).collect())
+                        .or_default().insert(path[depth].clone());
+                }
+            }
+            relations.push((previous, allowed));
+        }
         let mut paths = vec![(Vec::<Key>::new(), Vec::<Value>::new())];
-        for level in levels {
+        for (level, (previous, allowed)) in levels.into_iter().zip(relations) {
             let mut next = Vec::new();
             for (prefix, labels) in paths {
+                calc.work = calc.work.checked_sub(previous.len().checked_mul(160)?)?;
+                let related: Vec<_> = previous.iter().map(|&i| prefix[i].clone()).collect();
                 for (key, label) in &level {
+                    calc.work = calc.work.checked_sub(64)?;
+                    if !previous.is_empty() && !allowed.get(&related).is_some_and(|keys| keys.contains(key)) { continue; }
                     calc.work = calc
                         .work
                         .checked_sub((prefix.len() + 1).checked_mul(256)?)?;
@@ -145,9 +169,13 @@ pub(super) fn prepare(
         let mut scope = Vec::new();
         for (field, values) in &item.scope {
             calc.work = calc.work.checked_sub(128)?;
+            let field = (*field)?;
             let (axis, position) = [&pivot.rows, &pivot.columns].iter().enumerate()
-                .find_map(|(axis, fields)| fields.iter().position(|f| Some(*f) == *field).map(|p| (axis, p)))?;
-            let keys = values.iter().map(|v| selected_key(v, &mut calc.work)).collect::<Option<BTreeSet<_>>>()?;
+                .find_map(|(axis, fields)| fields.iter().position(|f| *f == field).map(|p| (axis, p)))?;
+            let keys = values.iter().map(|v| match groupings.get(&field) {
+                Some(group) => group.selected_key(v, &mut calc.work),
+                None => selected_key(v, &mut calc.work),
+            }).collect::<Option<BTreeSet<_>>>()?;
             scope.push((axis, position, keys));
         }
         items.push(Item {

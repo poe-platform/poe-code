@@ -278,12 +278,16 @@ function encodePdfDate(value: string): string {
   if (value.startsWith("D:")) return value;
   let date = "";
   let offset = "";
+  let fraction = false;
   for (const char of value.trim()) {
     if (char === "+" || (char === "-" && date.length >= 8)) {
       offset = char;
     } else if (char >= "0" && char <= "9") {
       if (offset) offset += char;
-      else date += char;
+      else if (!fraction) date += char;
+    } else if (char === "." && date.length === 14 && !offset && !fraction) {
+      // PDF Info has whole-second precision; retain the timezone after the fraction.
+      fraction = true;
     } else if (char === "Z") {
       offset = "Z";
     } else if (!":- T'".includes(char)) {

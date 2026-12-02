@@ -122,16 +122,30 @@ test("PDF decompressed streams supply XMP fallback but never Info fields", async
   }
 });
 
-for (const date of ["D:20201231123456Z", "D:20201231123456+05'30'", "D:20201231123456-06'00'", "D:20201231", "D:2020", ""]) {
-  for (const assignment of [undefined, "2024:06:15 09:08:07-03:30", "2024:06:15"]) {
+for (const date of ["D:20201231123456Z", "D:20201231123456+05'30'", "D:20201231123456-06'00'", "D:20201231", "D:2020", "", "2016-02-01T13:19:21.125-06:30"]) {
+  for (const [assignment, encodedAssignment] of [[undefined, undefined],
+    ["2024:06:15 09:08:07-03:30", "D:20240615090807-03'30'"], ["2024:06:15", "D:20240615"],
+    ["2024:02:29 23:59:58.125-06:30", "D:20240229235958-06'30'"],
+    ["2024-02-29T23:59:58.123456+05:30", "D:20240229235958+05'30'"],
+    ["2024:02:29 23:59:58.0Z", "D:20240229235958Z"],
+    ["2024:02:29 23:59:58.999", "D:20240229235958"]]) {
     test(`PDF date storage survives all edit routes: ${date || "absent"}, assignment ${assignment}`, async () => {
-      const fields = date ? `/CreationDate (${date}) /ModDate (${date})` : "";
-      const original = new TextEncoder().encode(decoder.decode(createTwoPagePdfBytes()).replace("/Subject (Q3 Audit)", fields));
+      const xmp = date.includes("T");
+      const fields = date && !xmp ? `/CreationDate (${date}) /ModDate (${date})` : "";
+      const original = new TextEncoder().encode(decoder.decode(createTwoPagePdfBytes()).replace("/Subject (Q3 Audit)", fields)
+        + (xmp ? `
+6 0 obj
+<< /Type /Metadata /Subtype /XML >>
+stream
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:CreateDate="${date}" xmp:ModifyDate="${date}"/></rdf:RDF>
+endstream
+endobj` : ""));
       const assignments = [{ name: "Author", operation: "set" as const, value: "QA author" },
         ...(assignment ? [{ name: "CreateDate", operation: "set" as const, value: assignment }] : [])];
       const typed = createExiftoolArguments({ files: ["input.pdf"], assignments, destination: "edited.pdf" }, { signal: new AbortController().signal });
       const args = ["-Author=QA author", ...(assignment ? [`-CreateDate=${assignment}`] : []), "-o", "edited.pdf", "input.pdf"];
-      const expectedCreate = assignment === "2024:06:15" ? "D:20240615" : assignment ? "D:20240615090807-03'30'" : date;
+      const storedDate = xmp ? "D:20160201131921-06'30'" : date;
+      const expectedCreate = encodedAssignment ?? storedDate;
       for (const route of ["command", "typed", "sync"]) {
         const fs = createMemoryFileSystem();
         await fs.writeFile("/input.pdf", original);
@@ -147,7 +161,7 @@ for (const date of ["D:20201231123456Z", "D:20201231123456+05'30'", "D:202012311
         assert.deepEqual(edited.subarray(0, original.length), original);
         assert.deepEqual(await fs.readFile("/input.pdf"), original);
         const appended = decoder.decode(edited.subarray(original.length));
-        for (const [key, expected] of [["CreationDate", expectedCreate], ["ModDate", date]]) {
+        for (const [key, expected] of [["CreationDate", expectedCreate], ["ModDate", storedDate]]) {
           if (expected) assert.ok(appended.includes(`/${key} (${expected})`), `${route}: ${appended}`);
           else assert.ok(!appended.includes(`/${key} `), appended);
         }

@@ -11,6 +11,7 @@ import { normalizeStandard14FontName, type Standard14FontName } from "./standard
 export interface StandardFontOutlines {
   readonly encoding: readonly string[];
   readonly defaultUnicode: ReadonlyMap<number, string>;
+  getAdvanceWidth1000(codePoint: number): number | undefined;
   getGlyphOutline(codePoint: number, vertical?: boolean): PdfPathSegment[];
 }
 
@@ -76,6 +77,10 @@ export function getStandardFontOutlines(name: string, options: Pick<PdfFontAlloc
   const font: StandardFontOutlines = {
     encoding,
     defaultUnicode,
+    getAdvanceWidth1000(codePoint) {
+      const gid = glyphIds.get(codePoint);
+      return gid === undefined ? undefined : cff.widths[gid];
+    },
     getGlyphOutline(codePoint, vertical = false) {
       const gid = glyphIds.get(codePoint);
       if (gid === undefined) {

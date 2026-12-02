@@ -633,3 +633,10 @@ It covers independent multiline form appearances at all four quarter-turns on a
 rotated page. Tests derive explicit empty page Resources and unrotated controls
 in memory. `safe-bash-command-pdftotext/src/fixtures/acroforms-rotation-raw.txt`
 is the native Poppler raw extraction reference for both pages.
+
+### pdfjs-ArialNarrow.pdf
+
+- Source: https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/bug1671312_ArialNarrow.pdf
+- SHA-256: `665ee9f8a2f7c235509217afdd302d152af520097dbfc29259c22deb11fafa62`
+- Unchanged PDF.js regression fixture (Apache-2.0). Nonembedded ArialNarrow
+  requires narrower substitute outlines while retaining authored text advances.

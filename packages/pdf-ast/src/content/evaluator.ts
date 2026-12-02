@@ -2347,8 +2347,14 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                   if (ttAdv !== undefined) advance1000 = ttAdv;
                 }
                 if (glyphOutline.length > 0 || storedGlyph?.count) {
+                  // Fit substitute outlines to narrower PDF advances without changing
+                  // text positions, embedded programs, or vertical glyph geometry.
+                  const substituteWidth = font.standardOutlines && !vertical && cp !== undefined
+                    ? font.standardOutlines.getAdvanceWidth1000(cp) : undefined;
+                  const outlineScale = substituteWidth && advance1000 > 0 && advance1000 < substituteWidth
+                    ? advance1000 / substituteWidth : 1;
                   const textSpaceMatrix = multiplyMatrices(
-                    [st.fontSize * scaleH, 0, 0, st.fontSize, originX, st.rise + originY],
+                    [st.fontSize * scaleH * outlineScale, 0, 0, st.fontSize, originX, st.rise + originY],
                     totalMatrix
                   );
                   const transformedGlyphSegs: PdfPathSegment[] = [];

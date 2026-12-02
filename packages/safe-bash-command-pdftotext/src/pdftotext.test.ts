@@ -548,7 +548,7 @@ describe("safe-bash-command-pdftotext", () => {
     const xmlRes = await runPdftohtmlCli(["-xml", "-stdout", "img.pdf"], files);
     assert.equal(xmlRes.exitCode, 0);
     assert.match(xmlRes.stdout, /<image top="120" left="15" width="15" height="15" src="img-1_1\.png"\/>/);
-    assert.equal(files.has("img-1_1.png"), false);
+    assert.equal(files.has("img-1_1.png"), true);
     assert.equal((await runPdftohtmlCli(["-xml", "img.pdf", "img.xml"], files)).exitCode, 0);
     assert.ok(files.has("img-1_1.png"));
     assert.equal(files.get("img-1_1.png")![0], 0x89);
@@ -585,7 +585,7 @@ describe("safe-bash-command-pdftotext", () => {
     assert.match(xmlRes.stdout, /<b>BoldHeading<\/b>/);
     assert.match(xmlRes.stdout, /<i>ItalicNote<\/i>/);
     assert.match(xmlRes.stdout, /src="styled-1_1\.jpg"/);
-    assert.equal(files.has("styled-1_1.jpg"), false);
+    assert.equal(files.has("styled-1_1.jpg"), true);
     assert.equal((await runPdftohtmlCli(["-xml", "-fmt", "jpg", "styled.pdf", "styled.xml"], files)).exitCode, 0);
     assert.equal(files.get("styled-1_1.jpg")?.[0], 0xff);
     assert.equal(files.get("styled-1_1.jpg")?.[1], 0xd8);

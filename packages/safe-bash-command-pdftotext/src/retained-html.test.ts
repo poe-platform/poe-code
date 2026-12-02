@@ -75,7 +75,7 @@ for (const mode of [[], ["-xml"]]) for (const image of [[], ["-i"], ["-dataurls"
     assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, expected.exitCode);
     assert.deepEqual(joined(f.stdout), new TextEncoder().encode(expected.stdout));
     assert.deepEqual(joined(f.stderr), new TextEncoder().encode(expected.stderr));
-    assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: 0 }); await f.clean();
+    assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: image.includes("-i") || image.includes("-dataurls") ? 0 : 1 }); await f.clean();
   });
 }
 
@@ -129,7 +129,7 @@ for (const args of [["-f", "9", "input.pdf", "-"], ["-fmt", "bad", "input.pdf"],
 for (const input of [new Uint8Array(), new TextEncoder().encode("not a PDF")]) test(`retained HTML preserves malformed input diagnostics (${input.length})`, async () => {
   const args = ["input.pdf", "-"], expected = await runPdftohtmlCli(args, new Map([["input.pdf", input]])), f = await fixture(input, args);
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, expected.exitCode);
-  assert.equal(new TextDecoder().decode(joined(f.stderr)), expected.stderr); await f.clean();
+  assert.equal(new TextDecoder().decode(joined(f.stderr)), `pdftohtml: 'input.pdf': ${expected.stderr}`); await f.clean();
 });
 test("retained HTML cancellation at a slow sink releases staged outputs", async () => {
   const doc = PdfDocument.create(); doc.addPage().drawText("cancel output", { x: 10, y: 100 });

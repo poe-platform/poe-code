@@ -16,7 +16,9 @@ for (const mode of [[], ["-xml"]]) {
         assert.ok(files.has("sub/report-1_1.png"));
         assert.ok(new TextDecoder().decode(files.get(mode.length === 0 ? "sub/reports.html" : "sub/report.html")).includes('src="report-1_1.png"'));
       } else {
-        assert.deepEqual([...files.keys()], ["in.pdf"]);
+        const name = output[0] === "-" ? "--1_1.png" : "in-1_1.png";
+        assert.deepEqual([...files.keys()], ["in.pdf", name]);
+        assert.ok(result.stdout.includes(`src="${name}"`));
         assert.ok(result.stdout.includes("<image") || result.stdout.includes("<img"));
       }
       assert.equal(files.has("report-1_1.png"), false);

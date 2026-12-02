@@ -57,3 +57,11 @@ Its embedded font exceeds the HTML ascent/descent limits while its text selectio
 `type3-unused-m.pdf` adds an unused 600-unit `m` glyph to font object 4 in
 `pdfjs-issue18768.pdf`. Pages 5–6 render identically; both fonts export at 15px
 in native Poppler, regardless of whether that unused glyph is present.
+
+`pdfium-empty-xref.pdf` is Chromium PDFium’s `testing/resources/empty_xref.pdf`
+at a84323421e94f484faca52dd9d027934eba42ab8. Copyright 2014 The PDFium Authors;
+BSD terms are in `packages/pdf-ast/licenses/PDFIUM-BSD.txt`.
+https://raw.githubusercontent.com/chromium/pdfium/a84323421e94f484faca52dd9d027934eba42ab8/testing/resources/empty_xref.pdf
+SHA256: e2b954b03b4c971bfee4e5d79712b2f32d13b54536799d0d0256d5fd13b79b9a.
+`pdfium-empty-xref-vector.pdf` is a clean qpdf rewrite with
+`q 1 0 0 rg 20 140 100 30 re f Q` prepended to paint a red rectangle.

@@ -1015,7 +1015,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 const img = pageImages[imgIdx]!;
                 const imgBytes = imageFmt === "jpg" ? (yield* encodeJpegSteps(img.bitmap)) : (yield* encodePngSteps(img.bitmap));
                 const imgFile = `${imageBase}-${p}_${imgIdx + 1}.${imageFmt}`;
-                if (!dataUrls && !stdoutOutput) {
+                if (!dataUrls) {
                     files.set(imageDirectory + imgFile, imgBytes);
                 }
                 const mime = imageFmt === "jpg" ? "image/jpeg" : "image/png";
@@ -1123,7 +1123,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 const bitmap = yield* renderDisplayListToBitmapSteps(page.getDisplayList(), { scale: zoom, hideText: true });
                 const bytes = imageFmt === "jpg" ? yield* encodeJpegSteps(bitmap) : yield* encodePngSteps(bitmap);
                 const name = `${imageBase}${String(p).padStart(3, "0")}.${imageFmt}`;
-                if (!dataUrls && !stdoutOutput) files.set(imageDirectory + name, bytes);
+                if (!dataUrls) files.set(imageDirectory + name, bytes);
                 const src = dataUrls ? `data:image/${imageFmt === "jpg" ? "jpeg" : "png"};base64,${bytesToBase64(bytes)}` : escapeHtmlXml(name);
                 lines.push(`  <img src="${src}" width="${Math.round(width * zoom)}" height="${Math.round(height * zoom)}" style="position:absolute;left:0px;top:0px;"/>`);
             }
@@ -1132,7 +1132,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 const img = pageImages[imgIdx]!;
                 const imgBytes = imageFmt === "jpg" ? (yield* encodeJpegSteps(img.bitmap)) : (yield* encodePngSteps(img.bitmap));
                 const imgFile = `${imageBase}-${p}_${imgIdx + 1}.${imageFmt}`;
-                if (!dataUrls && !stdoutOutput) {
+                if (!dataUrls) {
                     files.set(imageDirectory + imgFile, imgBytes);
                 }
                 const mime = imageFmt === "jpg" ? "image/jpeg" : "image/png";

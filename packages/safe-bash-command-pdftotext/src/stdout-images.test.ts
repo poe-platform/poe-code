@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { decodePng, PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createCommandArguments } from "safe-bash-contracts";
+import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
+
+async function runRetained(args: string[], files: Map<string, Uint8Array>) {
+  const fs = createMemoryFileSystem();
+  await fs.mkdir("/out");
+  for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+  const carrier = createCommandArguments(args); let stdout = "", stderr = "";
+  const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    stdin: (async function* () {})(), signal: new AbortController().signal,
+    stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } });
+  for (const directory of ["/", "/out/"]) for (const entry of await fs.readdir(directory)) {
+    if (entry.type === "file") files.set(directory + entry.name, await fs.readFile(directory + entry.name));
+  }
+  assert.deepEqual(await fs.readdir("/scratch"), []);
+  return { ...result, stdout, stderr };
+}
+
+for (const run of [runRetained, runPdftohtmlCli, runPdftohtmlCliSync]) {
+  test(`stdout publishes real PDF backgrounds (${run.name})`, async () => {
+    for (const vector of [false, true]) {
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/pdfium-empty-xref${vector ? "-vector" : ""}.pdf`, import.meta.url)));
+      for (const output of [[], ["/out/result.html"], ["/out/result"]]) {
+        const files = new Map([["/input.pdf", input.slice()]]);
+        const result = await run(["-s", "-stdout", "/input.pdf", ...output], files);
+        assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stderr, "");
+        assert.ok(result.stdout.startsWith("<!DOCTYPE html>"));
+        assert.ok(result.stdout.endsWith("</html>\n"));
+        const base = output.length ? "/out/result" : "/input";
+        assert.ok(result.stdout.includes(`src="${output.length ? "result" : "input"}001.png"`));
+        const image = files.get(base + "001.png"); assert.ok(image, "referenced background must be published");
+        const bitmap = decodePng(image);
+        assert.equal(bitmap.width, 300); assert.equal(bitmap.height, 300);
+        const pixel = (60 * bitmap.width + 60) * 4;
+        assert.deepEqual([...bitmap.data.slice(pixel, pixel + 4)], vector ? [255, 0, 0, 255] : [255, 255, 255, 255]);
+        assert.deepEqual(files.get("/input.pdf"), input);
+        assert.equal(files.size, 2, "stdout does not create an HTML file");
+      }
+    }
+  });
+
+  test(`stdout image controls and page selection (${run.name})`, async () => {
+    const doc = PdfDocument.create(); doc.addPage([20, 30]);
+    doc.addPage([20, 30]).drawImage(doc.embedRgbImage(1, 1, new Uint8Array([255, 0, 0])), { x: 2, y: 3, width: 4, height: 5 });
+    const input = doc.save();
+    for (const mode of [["-s"], [], ["-xml"]]) for (const control of [[], ["-i"], ["-dataurls"]]) {
+      const files = new Map([["/input.pdf", input.slice()]]);
+      const result = await run([...mode, "-stdout", "-f", "2", "-l", "2", ...control, "/input.pdf", "/out/result.html"], files);
+      assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stderr, "");
+      assert.deepEqual(files.get("/input.pdf"), input);
+      if (control.includes("-i")) { assert.ok(!result.stdout.includes('src="')); assert.equal(files.size, 1); }
+      else if (control.includes("-dataurls")) { assert.ok(result.stdout.includes('src="data:image/png;base64,')); assert.equal(files.size, 1); }
+      else {
+        const name = mode.includes("-s") ? "result002.png" : "result-2_1.png";
+        assert.ok(result.stdout.includes(`src="${name}"`));
+        const image = files.get("/out/" + name); assert.ok(image);
+        assert.ok(decodePng(image).width > 0); assert.equal(files.size, 2);
+      }
+    }
+    const files = new Map([["/input.pdf", input.slice()]]);
+    const result = await run(["-s", "-stdout", "-f", "3", "/input.pdf"], files);
+    assert.equal(result.exitCode, 99); assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "Command Line Error: Wrong page range given: the first page (3) can not be after the last page (2).\n");
+    assert.equal(files.size, 1); assert.deepEqual(files.get("/input.pdf"), input);
+  });
+}

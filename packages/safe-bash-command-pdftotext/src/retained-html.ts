@@ -131,9 +131,6 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
           yield `data:image/${plan.imageFmt === "jpg" ? "jpeg" : "png"};base64,`;
           yield* base64(image.chunks(), signal);
         } else {
-          // External images were encoded during staging. Stdout still validates
-          // their codecs, preserving failures even though it has no image files.
-          if (plan.stdoutOutput) for await (const ignored of image.chunks()) void ignored;
           yield escapeHtmlXml(image.name);
         }
         yield plan.xmlMode ? '"/>\n' : `" width="${width}" height="${height}"${plan.singleDocument ? ` style="${style}"` : ""}/>\n`;
@@ -234,7 +231,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       // Reserve the input's original map position without retaining its bytes.
       // If an output replaces it, last-payload selection preserves publication order.
       if (!plan.stdoutOutput) yield { name: plan.inputPath, chunks: [] };
-      if (!plan.ignoreImages && !plan.dataUrls && !plan.stdoutOutput) {
+      if (!plan.ignoreImages && !plan.dataUrls) {
         for await (const image of images(plan.firstPage, endPage)) {
           const name = plan.imageDirectory + image.name;
           if (name === plan.inputPath) inputReplaced = true;
@@ -266,7 +263,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
     outputs = await PdfStagedOutputs.create(storage, entries(), { signal });
     for await (const output of outputs.entries()) {
       if (!plan.stdoutOutput && output.name === plan.inputPath && !inputReplaced) continue;
-      if (plan.stdoutOutput) for await (const bytes of output.contents()) await writeBytes(stdout, bytes, signal);
+      if (plan.stdoutOutput && output.name === plan.outPath) for await (const bytes of output.contents()) await writeBytes(stdout, bytes, signal);
       else try { await publishPdfOutput(context, resolvePath(context.cwd, output.name), output.contents(), signal); }
       catch (failure) {
         signal.throwIfAborted(); if (!(failure instanceof Error) || !("code" in failure)) throw failure;

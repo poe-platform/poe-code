@@ -627,3 +627,51 @@ it("uses cached value types for General alignment", async () => {
   assert.deepEqual(cells.map(text), ["42", "42"]);
   assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value), ["text-align:right", undefined]);
 });
+
+for (const [alignment, expected] of [["center", "center"], ["end", "right"], ["start", "left"], ["justify", "justify"], [undefined, undefined]]) {
+  it(`preserves resolved ODS HTML horizontal alignment (${alignment ?? "unspecified"}) with command/SDK parity`, async () => {
+    const namespaces = `xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+      xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+      xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"`;
+    const paragraph = alignment ? `<style:paragraph-properties fo:text-align="${alignment}"/>` : "";
+    const source = createStoredZipArchive({
+      "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles>
+        <style:default-style style:family="table-cell">${paragraph}</style:default-style>
+        <style:style style:name="named" style:family="table-cell">${paragraph}</style:style>
+      </office:styles></office:document-styles>`),
+      "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles>
+        <style:style style:name="child" style:family="table-cell" style:parent-style-name="named"/>
+        <style:style style:name="left" style:family="table-cell" style:parent-style-name="child"><style:paragraph-properties fo:text-align="left"/></style:style>
+        <style:style style:name="right" style:family="table-cell" style:parent-style-name="child"><style:paragraph-properties fo:text-align="right"/></style:style>
+        <style:style style:name="row" style:family="table-row"><style:table-row-properties style:row-height="24pt"/></style:style>
+      </office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Alignment">
+        <table:table-row table:style-name="row">${[undefined, "named", "child", "left", "right"].map(style =>
+          `<table:table-cell${style ? ` table:style-name="${style}"` : ""} office:value-type="float" office:value="42"><text:p>42</text:p></table:table-cell>`).join("")}
+        <table:table-cell/>${cell("End")}</table:table-row>
+      </table:table></office:spreadsheet></office:body></office:document-content>`)
+    });
+    const args = ["--headless", "--convert-to", "html", "/input.ods"];
+    const files = new Map([["/input.ods", source]]);
+    const result = await runSofficeCli(args, files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+    assert.equal(command.exitCode, 0);
+    assert.deepEqual(await fs.readFile("/input.html"), files.get("/input.html"));
+    assert.deepEqual(await fs.readFile("/input.ods"), source);
+    assert.deepEqual(files.get("/input.ods"), source);
+    const document = parse(new TextDecoder().decode(files.get("/input.html")));
+    const rows = elements(document, "tr"), cells = elements(document, "td");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]!.attrs.find(attr => attr.name === "style")?.value, "height:24pt");
+    assert.deepEqual(cells.map(text), ["42", "42", "42", "42", "42", "", "End"]);
+    assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value),
+      [expected ?? "right", expected ?? "right", expected ?? "right", "left", "right", undefined, expected].map(value => value ? `text-align:${value}` : undefined));
+    const { runSofficeCliSync } = await import("./index.js");
+    const saved = encode("existing destination"); files.set("/input.html", saved);
+    assert.notEqual(runSofficeCliSync(args, files).exitCode, 0);
+    assert.deepEqual(files.get("/input.html"), saved);
+  });
+}

@@ -16,13 +16,13 @@ export function* htmlTextRuns(line: PdfTextLine, annotations: readonly PdfLinkAn
       // Source spaces are retained in words; inferred word gaps need their
       // own positions even when smaller than the large-column threshold.
       const columnGap = positioned && previous && (spaceBefore || glyph.bbox[0] - previous.bbox[2]
-        > Math.max(previous.type3FontSize ?? previous.fontSize, glyph.type3FontSize ?? glyph.fontSize) * 0.7);
-      if (run && (columnGap || run.uri !== uri || run.fontName !== glyph.fontName || run.fontSize !== (glyph.type3FontSize ?? glyph.fontSize)
+        > Math.max(previous.type3HtmlFontSize ?? previous.fontSize, glyph.type3HtmlFontSize ?? glyph.fontSize) * 0.7);
+      if (run && (columnGap || run.uri !== uri || run.fontName !== glyph.fontName || run.fontSize !== (glyph.type3HtmlFontSize ?? glyph.fontSize)
         || run.color.r !== glyph.color.r || run.color.g !== glyph.color.g || run.color.b !== glyph.color.b)) {
         yield run; run = undefined;
       }
       const bbox = htmlTextBBox(glyph);
-      if (!run) run = { htmlAnchor: htmlTextAnchor({ ...glyph, bbox }), text: glyph.unicode, bbox, fontName: glyph.fontName, fontSize: glyph.type3FontSize ?? glyph.fontSize, color: glyph.color, spaceBefore, uri };
+      if (!run) run = { htmlAnchor: htmlTextAnchor({ ...glyph, bbox }), text: glyph.unicode, bbox, fontName: glyph.fontName, fontSize: glyph.type3HtmlFontSize ?? glyph.fontSize, color: glyph.color, spaceBefore, uri };
       else {
         run.text += (spaceBefore ? " " : "") + glyph.unicode;
         run.bbox = [Math.min(run.bbox[0], bbox[0]), Math.min(run.bbox[1], bbox[1]), Math.max(run.bbox[2], bbox[2]), Math.max(run.bbox[3], bbox[3])];

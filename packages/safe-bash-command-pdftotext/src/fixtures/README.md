@@ -53,3 +53,7 @@ Its embedded font exceeds the HTML ascent/descent limits while its text selectio
 `pdfjs-issue18768.pdf` is the negative Type3 font-size regression from
 [Mozilla PDF.js](https://github.com/mozilla/pdf.js/blob/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/issue18768_word_spaces.pdf)
 (Apache-2.0). SHA-256: `fe2ac9bb8ac27d140cc4d3f29b7bf5ab636f096f37a2139f7b7ca23799d93769`.
+
+`type3-unused-m.pdf` adds an unused 600-unit `m` glyph to font object 4 in
+`pdfjs-issue18768.pdf`. Pages 5–6 render identically; both fonts export at 15px
+in native Poppler, regardless of whether that unused glyph is present.

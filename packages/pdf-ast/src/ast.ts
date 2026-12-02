@@ -264,6 +264,8 @@ export interface PdfPlacedGlyph {
   readonly fontSize: number;
   /** Type 3 size estimate used only for text extraction, never painting. */
   readonly type3FontSize?: number;
+  /** Type 3 size for HTML export, independent of plain-text calibration. */
+  readonly type3HtmlFontSize?: number;
   readonly type3AdvanceWidth?: number;
   readonly fontName: string;
   readonly color: PdfRgbColor;

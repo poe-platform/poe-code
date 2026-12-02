@@ -87,6 +87,7 @@ export interface ResolvedPageFont {
   readonly descent: number;
   readonly fontMatrix?: Matrix6 | undefined;
   readonly type3TextScale?: number;
+  readonly type3HtmlScale?: number;
   readonly type3WidthScale?: number;
   readonly charProcs?: PdfCosDict | undefined;
   readonly fontResources?: PdfCosDict | undefined;
@@ -518,6 +519,26 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
                 yield* setWidth(code, width ?? 0);
             }
         }
+        let type3HtmlScale = 1;
+        if (subtype === "Type3") {
+            // HTML uses the font box first; TextOutputDev's generic-letter
+            // estimate is only suitable for plain-text extraction.
+            const box = yield* resolveArray(yield* field(fObj, "FontBBox"), true);
+            let bottom = 0, top = 0;
+            if (box) {
+                const cursor = arrayCursor(box);
+                for (let i = 0; i < 4 && cursor.remaining; i++) {
+                    const value = yield* resolve(yield* cursor.next());
+                    if (value?.kind === "number") {
+                        if (i === 1) bottom = value.value;
+                        if (i === 3) top = value.value;
+                    }
+                }
+            }
+            const height = (top - bottom) * textMatrixY;
+            type3HtmlScale = height > 0 ? height
+                : (type3WidthPriority === 3 ? type3TextScale : 1) * (textMatrixX ? Math.abs(textMatrixY / textMatrixX) : 1);
+        }
         fonts.set(fName, {
             name: fName,
             baseFont,
@@ -538,7 +559,7 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
             ascent: ascent?.kind === "number" && ascent.value !== 0 ? Math.abs(ascent.value) / 1000 : subtype === "Type3" ? 0.95 : metrics.ascender / 1000,
             descent: descent?.kind === "number" && descent.value !== 0 ? -Math.abs(descent.value) / 1000 : subtype === "Type3" ? -0.35 : metrics.descender / 1000,
             fontMatrix,
-            ...(subtype === "Type3" ? { type3TextScale: type3TextScale * (textMatrixX ? Math.abs(textMatrixY / textMatrixX) : 1), type3WidthScale: type3Scale1000 ? textMatrixX * 1000 / type3Scale1000 : 1 } : {}),
+            ...(subtype === "Type3" ? { type3HtmlScale, type3TextScale: type3TextScale * (textMatrixX ? Math.abs(textMatrixY / textMatrixX) : 1), type3WidthScale: type3Scale1000 ? textMatrixX * 1000 / type3Scale1000 : 1 } : {}),
             charProcs,
             fontResources,
             embeddedTrueType,

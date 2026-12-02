@@ -45,6 +45,7 @@ import {
   decodePdfString,
   decodePdfStreamChunks,
   decodeStreamObject,
+  pdfImageCodec,
   type ParsedCosDocument,
   type PdfCosStream,
   cosDict,
@@ -2775,7 +2776,15 @@ function* executeQpdfCli(
   for (const object of workingDoc.cos.objects.values()) {
     yield;
     if (object.value.kind !== "stream") continue;
-    try { yield { cos: workingDoc.cos, stream: object.value, rejectInvalidDistances: requiresDecodedStreams }; }
+    try {
+      yield { cos: workingDoc.cos, stream: object.value, rejectInvalidDistances: requiresDecodedStreams };
+      const filter = workingDoc.cos.resolve(dictGet(object.value.dict, "Filter") ?? dictGet(object.value.dict, "F"));
+      const filters = filter?.kind === "array" ? filter.items.map(item => workingDoc.cos.resolve(item)) : [filter];
+      if (streamDataMode === "uncompress" && !filters.some(item => item?.kind === "name" && pdfImageCodec(item.decoded))) {
+        const bytes = workingDoc.cos.decodeStream(object.value);
+        workingDoc.cos.objects.set(object.objectNumber, { ...object, value: cosStream(bytes, { dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => !["Filter", "DecodeParms", "Length"].includes(entry.key.decoded)) } }) });
+      }
+    }
     catch (error) {
       if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
       if (requiresDecodedStreams) return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: object ${object.objectNumber}: ${error.message}\n` };

@@ -15,7 +15,6 @@ for (const [number, object] of encodedDocument.cos.objects) {
 }
 const encodedInput = encodedDocument.save();
 for (const encoded of [false, true]) for (const path of ["buffered", "sync", "retained"]) for (const mode of ["default", "compress", "preserve", "uncompress"]) for (const split of [false, true]) {
-  if (encoded && mode === "uncompress") continue;
   it(`${path}: ${mode} image streams (split=${split}, encoded=${encoded})`, async () => {
     const source = encoded ? encodedInput : input;
     const files = new Map<string, Uint8Array>([["in.pdf", source]]);
@@ -38,7 +37,7 @@ for (const encoded of [false, true]) for (const path of ["buffered", "sync", "re
       assert.ok(images.length > 0);
       for (const object of images) {
         if (object.value.kind !== "stream") assert.fail("stream");
-        const compressed = encoded || mode === "default" || mode === "compress";
+        const compressed = mode !== "uncompress" && (encoded || mode === "default" || mode === "compress");
         const filter = dictGet(object.value.dict, "Filter");
         assert.equal(filter?.kind === "name" ? filter.decoded : undefined, compressed ? "FlateDecode" : undefined);
         assert.equal(object.value.rawBytes.length < 100, compressed);

@@ -59,18 +59,20 @@ impl Spreadsheet {
         }
         let mut work = limit;
         let coordinates = self.drawing_coordinates(sheet, &mut work)?;
-        coordinates.render_charts(self, sheet, area, work)
+        coordinates.render_charts(self, sheet, area, false, work)
     }
 }
 
 impl DrawingCoordinates {
     /// Render intersecting charts using current calculated values. The source
     /// workbook is unchanged. The area and returned bounds are CSS pixels.
+    /// Printing skips nonprinting anchors before refreshing chart values.
     pub fn render_charts(
         &self,
         book: &Spreadsheet,
         sheet: usize,
         area: [f64; 4],
+        printing: bool,
         limit: usize,
     ) -> Result<Vec<RenderedChart>, String> {
         let source = book.sheets.get(sheet).ok_or("Unknown chart worksheet")?;
@@ -91,7 +93,7 @@ impl DrawingCoordinates {
         let query_budget = work / 4 / positions.len().max(1);
         let mut views = Vec::new();
         for (index, (anchor, position)) in anchors.zip(positions).enumerate() {
-            if anchor_api::hidden(anchor) {
+            if anchor_api::hidden(anchor) || (printing && !anchor_api::prints_with_sheet(anchor)) {
                 continue;
             }
             let bounds = self.bounds(&position)?;

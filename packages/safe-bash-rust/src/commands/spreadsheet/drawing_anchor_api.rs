@@ -238,12 +238,27 @@ pub(in crate::commands::spreadsheet) fn set(
     anchors::validate(anchor)
 }
 
+// ECMA-376 CT_AnchorClientData: the unqualified XML boolean defaults to true.
+pub(in crate::commands::spreadsheet) fn prints_with_sheet(anchor: &Element) -> bool {
+    !anchor.children.iter().any(|node| match node {
+        Node::Element(node) if node.namespace == super::DRAWING && local(node) == "clientData" => {
+            matches!(
+                attribute(node, "fPrintsWithSheet").map(str::trim),
+                Some("false" | "0")
+            )
+        }
+        _ => false,
+    })
+}
+
 impl WorksheetDrawing {
     /// Exclude hidden chart frames without changing document-order anchors
-    /// used for editing and stable placement identities.
+    /// used for editing and stable placement identities. Printing also excludes
+    /// frames whose clientData disables printing.
     pub fn visible_anchors(
         &self,
         sheet: &Sheet<String>,
+        printing: bool,
         work: &mut usize,
     ) -> Result<Vec<DrawingAnchor>, String> {
         self.validate(work)?;
@@ -252,7 +267,11 @@ impl WorksheetDrawing {
             .children
             .iter()
             .filter_map(|node| match node {
-                Node::Element(anchor) if !hidden(anchor) => Some(read(anchor, sheet, work)),
+                Node::Element(anchor)
+                    if !hidden(anchor) && (!printing || prints_with_sheet(anchor)) =>
+                {
+                    Some(read(anchor, sheet, work))
+                }
                 _ => None,
             })
             .collect()

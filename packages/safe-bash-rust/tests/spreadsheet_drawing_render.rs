@@ -26,7 +26,7 @@ fn render(book: &Spreadsheet) -> Vec<RenderedDrawing> {
         .drawing
         .as_ref()
         .unwrap()
-        .render(book, 0, &coordinates, [0., 0., 2000., 2000.], &mut {
+        .render(book, 0, &coordinates, [0., 0., 2000., 2000.], false, &mut {
             LIMIT
         })
         .unwrap()
@@ -141,7 +141,7 @@ fn clipped_rotated_images_keep_their_local_pixels_and_transform() {
         .drawing
         .as_ref()
         .unwrap()
-        .render(&book, 0, &coordinates(&book), area, &mut { LIMIT })
+        .render(&book, 0, &coordinates(&book), area, false, &mut { LIMIT })
         .unwrap();
     assert_eq!(views.len(), 1);
     assert_eq!(views[0].bounds, area);
@@ -164,22 +164,39 @@ fn drawing_culling_hidden_objects_and_budget_failures_do_not_mutate_sources() {
     let coordinates = coordinates(&book);
     assert!(
         drawing
-            .render(&book, 0, &coordinates, [1000., 1000., 100., 100.], &mut {
-                LIMIT
-            })
+            .render(
+                &book,
+                0,
+                &coordinates,
+                [1000., 1000., 100., 100.],
+                false,
+                &mut { LIMIT }
+            )
             .unwrap()
             .is_empty()
     );
     assert!(
         drawing
-            .render(&book, 0, &coordinates, [0., 0., 1000., 1000.], &mut 1)
+            .render(
+                &book,
+                0,
+                &coordinates,
+                [0., 0., 1000., 1000.],
+                false,
+                &mut 1
+            )
             .is_err()
     );
     assert!(
         drawing
-            .render(&book, 0, &coordinates, [0., 0., f64::INFINITY, 1.], &mut {
-                LIMIT
-            })
+            .render(
+                &book,
+                0,
+                &coordinates,
+                [0., 0., f64::INFINITY, 1.],
+                false,
+                &mut { LIMIT }
+            )
             .is_err()
     );
     let hidden = altered(
@@ -276,6 +293,7 @@ fn unknown_offscreen_objects_do_not_report_visible_failures() {
                 0,
                 &coordinates(&book),
                 [1000., 1000., 100., 100.],
+                false,
                 &mut { LIMIT }
             )
             .unwrap()

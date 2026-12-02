@@ -1,4 +1,5 @@
 //! Display retained worksheet assets as bounded SVG without changing their XML.
+use super::super::drawings::anchor_api::prints_with_sheet;
 use super::super::{DrawingCoordinates, RenderedDrawing, Spreadsheet};
 use super::*;
 use std::fmt::Write;
@@ -195,10 +196,11 @@ fn transform(
 
 impl Drawing {
     /// Visible placements use the renderer's alternate-content selection and
-    /// object visibility. Hidden objects do not enlarge printable sheet bounds.
+    /// object visibility. Printing also excludes anchors whose clientData disables printing.
     pub fn visible_anchors(
         &self,
         sheet: &super::super::Sheet<String>,
+        printing: bool,
         work: &mut usize,
     ) -> Result<Vec<super::super::DrawingAnchor>, String> {
         let (_, bytes) = self.parts.get(&self.root).ok_or("Missing drawing root")?;
@@ -209,8 +211,9 @@ impl Drawing {
             .into_iter()
             .filter_map(|(_, scopes)| {
                 let anchor = scopes.last().copied()?;
-                (!children(anchor).find(|e| object(e)).is_some_and(hidden))
-                    .then(|| super::super::drawings::anchor_api::read(anchor, sheet, work))
+                (!children(anchor).find(|e| object(e)).is_some_and(hidden)
+                    && (!printing || prints_with_sheet(anchor)))
+                .then(|| super::super::drawings::anchor_api::read(anchor, sheet, work))
             })
             .collect()
     }
@@ -218,12 +221,14 @@ impl Drawing {
     /// Display visible images, text boxes and mixed charts in authored stacking order.
     /// The same sparse coordinates can be shared with frozen panes and previews.
     /// Unsupported objects return a per-object error; source parts stay intact.
+    /// Printing skips nonprinting anchors before evaluating their content.
     pub fn render(
         &self,
         book: &Spreadsheet,
         sheet: usize,
         coordinates: &DrawingCoordinates,
         area: [f64; 4],
+        printing: bool,
         work: &mut usize,
     ) -> Result<Vec<RenderedDrawing>, String> {
         let sheet_source = book.sheets.get(sheet).ok_or("Unknown drawing worksheet")?;
@@ -252,6 +257,9 @@ impl Drawing {
         let mut next = 0;
         for (ordinal, mut scopes) in visible {
             let anchor = *scopes.last().ok_or("Missing drawing anchor")?;
+            if printing && !prints_with_sheet(anchor) {
+                continue;
+            }
             let position = super::super::drawings::anchor_api::read(anchor, sheet_source, work)?;
             let mut bounds = coordinates.bounds(&position)?;
             let object = children(anchor).find(|e| object(e));

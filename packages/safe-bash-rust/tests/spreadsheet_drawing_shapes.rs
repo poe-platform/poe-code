@@ -23,9 +23,14 @@ fn render(
         .drawing
         .as_ref()
         .unwrap()
-        .render(book, sheet, &coordinates, [0., 0., 4000., 6000.], &mut {
-            LIMIT
-        })
+        .render(
+            book,
+            sheet,
+            &coordinates,
+            [0., 0., 4000., 6000.],
+            false,
+            &mut { LIMIT },
+        )
         .unwrap()
 }
 
@@ -262,7 +267,14 @@ fn colors_unicode_and_malformed_shapes_have_bounded_safe_output() {
             .drawing
             .as_ref()
             .unwrap()
-            .render(&book, 0, &coordinates, [0., 0., 1000., 1000.], &mut 0)
+            .render(
+                &book,
+                0,
+                &coordinates,
+                [0., 0., 1000., 1000.],
+                false,
+                &mut 0
+            )
             .is_err()
     );
 }
@@ -435,6 +447,7 @@ fn geometry_outside_the_anchor_is_visible_and_follows_flips_and_rotation() {
                 0,
                 &coordinates,
                 [expected[0] + 1., expected[1] + 1., 1., 1.],
+                false,
                 &mut { LIMIT },
             )
             .unwrap();
@@ -460,9 +473,14 @@ fn gallery_renders_all_presets_in_one_bounded_batch() {
         .drawing
         .as_ref()
         .unwrap()
-        .render(&book, 0, &coordinates, [0., 0., 2000., 10000.], &mut {
-            LIMIT
-        })
+        .render(
+            &book,
+            0,
+            &coordinates,
+            [0., 0., 2000., 10000.],
+            false,
+            &mut { LIMIT },
+        )
         .unwrap();
     assert_eq!(views.len(), 187);
     for view in views {
@@ -797,6 +815,7 @@ fn repeated_empty_runs_charge_inherited_font_allocations_before_copying() {
         0,
         &coordinates,
         [0., 0., 1000., 1000.],
+        false,
         &mut { 8 * 1024 * 1024 },
     );
     let errors = match result {
@@ -1151,7 +1170,7 @@ fn group_render_area(
         .drawing
         .as_ref()
         .unwrap()
-        .render(book, 0, &coordinates, area, &mut { LIMIT })
+        .render(book, 0, &coordinates, area, false, &mut { LIMIT })
         .unwrap()
 }
 
@@ -1448,7 +1467,14 @@ fn group_nesting_and_work_limits_preserve_sources() {
             .drawing
             .as_ref()
             .unwrap()
-            .render(&book, 0, &coordinates, [0., 0., 1000., 1000.], &mut 1024)
+            .render(
+                &book,
+                0,
+                &coordinates,
+                [0., 0., 1000., 1000.],
+                false,
+                &mut 1024
+            )
             .is_err()
     );
     assert_eq!(book.to_json(), before);

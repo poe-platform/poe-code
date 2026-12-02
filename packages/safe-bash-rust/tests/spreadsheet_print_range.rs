@@ -314,18 +314,83 @@ fn hidden_drawings_do_not_expand_print_range_or_render() {
         .unwrap();
         assert!(
             coordinates
-                .render_charts(&book, 0, [0., 0., 2000., 2000.], LIMIT)
+                .render_charts(&book, 0, [0., 0., 2000., 2000.], false, LIMIT)
                 .unwrap()
                 .is_empty()
         );
         if let Some(drawing) = &book.sheets[0].drawing {
             assert!(
                 drawing
-                    .render(&book, 0, &coordinates, [0., 0., 2000., 2000.], &mut {
-                        LIMIT
-                    })
+                    .render(
+                        &book,
+                        0,
+                        &coordinates,
+                        [0., 0., 2000., 2000.],
+                        false,
+                        &mut { LIMIT }
+                    )
                     .unwrap()
                     .is_empty()
+            );
+        }
+    }
+}
+
+#[test]
+fn nonprinting_drawings_stay_visible_but_do_not_expand_print_bounds() {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    // ECMA-376 CT_AnchorClientData defaults fPrintsWithSheet to true.
+    // Extend the Excel-authored XlsxWriter image and chart reference workbooks.
+    for bytes in [
+        include_bytes!("fixtures/drawings/image01.xlsx").as_slice(),
+        include_bytes!("fixtures/drawings/image06.xlsx").as_slice(),
+        include_bytes!("fixtures/charts/chart_bar01.xlsx").as_slice(),
+    ] {
+        for flag in ["false", "0", " false ", "true", "1", ""] {
+            let mut parts = parse_zip_archive(bytes).unwrap();
+            let part = parts
+                .iter_mut()
+                .find(|p| p.name == "xl/drawings/drawing1.xml")
+                .unwrap();
+            let xml = std::str::from_utf8(&part.content).unwrap();
+            assert!(xml.contains("<xdr:clientData/>"));
+            let client = if flag.is_empty() {
+                "<xdr:clientData/>".into()
+            } else {
+                format!(r#"<xdr:clientData fPrintsWithSheet="{flag}"/>"#)
+            };
+            part.content = xml.replace("<xdr:clientData/>", &client).into_bytes();
+            let mut book = Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap();
+            book.sheets[0].cells.clear();
+            let coordinates = DrawingCoordinates::new(
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                [30., 15.],
+                &BTreeSet::new(),
+                &mut { LIMIT },
+            )
+            .unwrap();
+            let views = if let Some(drawing) = &book.sheets[0].drawing {
+                drawing
+                    .render(
+                        &book,
+                        0,
+                        &coordinates,
+                        [0., 0., 2000., 2000.],
+                        false,
+                        &mut { LIMIT },
+                    )
+                    .unwrap()
+            } else {
+                coordinates
+                    .render_charts(&book, 0, [0., 0., 2000., 2000.], false, LIMIT)
+                    .unwrap()
+            };
+            assert!(!views.is_empty(), "screen objects disappeared: {flag}");
+            assert_eq!(
+                range(&book).is_some(),
+                !matches!(flag.trim(), "false" | "0"),
+                "print flag {flag}"
             );
         }
     }

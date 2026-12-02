@@ -116,7 +116,7 @@ fn effective_sizes_control_chart_visibility_without_changing_stored_rows() {
     .unwrap();
     let area = [256., 480., 480., 20.];
     assert!(book.render_charts(0, area, LIMIT).unwrap().is_empty());
-    let charts = layout.render_charts(&book, 0, area, LIMIT).unwrap();
+    let charts = layout.render_charts(&book, 0, area, false, LIMIT).unwrap();
     assert_eq!(charts.len(), 1);
     assert_eq!(charts[0].bounds, [256., 220., 480., 288.]);
     assert!(

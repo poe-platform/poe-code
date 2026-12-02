@@ -11,7 +11,7 @@ import type {StoredCMap} from "./stored-cmap.js";
 import type { StoredCidMap } from "./stored-cid-map.js";
 import { FontWidths } from "./widths.js";
 import { PdfFontAllocation, type PdfFontAllocationOptions } from "./memory.js";
-import { getEncoding, getGlyphsUnicode, getMetrics, type Type1Properties, type CMap } from "../vendor/pdfjs-fonts.mjs";
+import { getEncoding, getMetrics, type Type1Properties, type CMap } from "../vendor/pdfjs-fonts.mjs";
 import { parseEmbeddedType1Font } from "./type1.js";
 import { parseEmbeddedCffFont, type EmbeddedCffFont } from "./cff.js";
 import { getStandardFontOutlines, type StandardFontOutlines } from "./standard-outlines.js";
@@ -20,7 +20,7 @@ import type { ParsedCosDocument } from "../cos/parser.js";
 import { PdfError } from "../errors.js";
 import { parseCharacterCMap, parseToUnicodeCMap, type ParsedToUnicodeCMap } from "./cmap.js";
 import { parseTrueTypeFont, type ParsedTrueTypeFont } from "./truetype.js";
-import { buildFontEncodingDifferencesMap, buildFontEncodingGlyphNamesMap, normalizeStandard14FontName, STANDARD_14_FONTS } from "./standard14.js";
+import { buildFontEncodingDifferencesMap, buildFontEncodingGlyphNamesMap, resolveGlyphNameOptional, normalizeStandard14FontName, STANDARD_14_FONTS } from "./standard14.js";
 type Matrix6 = [number, number, number, number, number, number];
 export type FontResolutionRequest = {kind:"dictionary-value";dict:PdfCosDict;key:string} | PdfDictionaryEntryRequest | {kind:"font-encoding";array:PdfCosArray} | {kind:"font-label";lookup:(code:number)=>Promise<string|undefined>;code:number} | {kind:"array-item"; items:PdfStoredItems; position:number} | {kind:"font-width-set";widths:StoredFontWidths;first:number;width:number;last?:number} | {kind:"truetype-map";font:StoredTrueTypeFont;code?:number;name?:string} | { kind: "resolve"; node: PdfCosNode | undefined; storeRootArray?:boolean; storeRootDictionary?:boolean; arrayPathPrefix?:readonly string[] } | { kind: "decode"; stream: PdfCosStream; encodingName?: string | undefined; differences?: ReadonlyMap<number,string>; storedEncoding?:StoredFontEncoding; type1Properties?: Type1Properties; purpose?: "type1" | "cid-map" | "unicode-cmap" | "encoding-cmap" | "truetype" | "cff" };
 export type FontResolutionResult = StoredFontEncoding | StoredCffFont | StoredTrueTypeFont | PdfCosNode | Uint8Array | StoredCidMap | StoredCMap | ParsedToUnicodeCMap | CMap | undefined;
@@ -169,12 +169,11 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
         const baseEncoding = encNode?.kind === "dict" ? (yield* resolve((yield* field(encNode, "BaseEncoding")))) : encNode;
         const encoding = subtype !== "Type0" && baseEncoding?.kind === "name" ? getEncoding(baseEncoding.decoded) : undefined;
         if (encoding) {
-            const unicodeByName = getGlyphsUnicode();
             // Explicit Differences (including empty labels) and ToUnicode take precedence.
             for (let code = 0; code < encoding.length; code++) {
-                const unicode = unicodeByName[encoding[code]!];
+                const unicode = resolveGlyphNameOptional(encoding[code]!);
                 if (unicode !== undefined && !differences.has(code))
-                    differences.set(code, String.fromCodePoint(unicode));
+                    differences.set(code, unicode);
             }
         }
         function* glyphName(code:number):Generator<FontResolutionRequest,string|undefined,FontResolutionResult>{

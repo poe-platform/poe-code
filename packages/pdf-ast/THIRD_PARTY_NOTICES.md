@@ -98,6 +98,12 @@ fixture from Mozilla PDF.js revision `9e2f31c8438ce32e38c4ef686c4698778315e708`,
 `test/pdfs/issue10084_reduced.pdf` (Apache-2.0). SHA256:
 `7920065ec84e4b2fa3224736ce9f1dd35623be1d147a0204512a65a1ac78fb5e`.
 
+`src/fixtures/pdfjs-openoffice.pdf` is the named MacRoman TrueType ligature
+regression fixture from Mozilla PDF.js revision
+`9e2f31c8438ce32e38c4ef686c4698778315e708`, `test/pdfs/openoffice.pdf`
+(Apache-2.0). SHA256:
+`5c9841d641406b074f16087442a62f652057a607364b7aa82f8b4851f7e2acfc`.
+
 # PDFium/Foxit standard fonts
 
 `src/fonts/standard-font-data.ts` contains base64-encoded, unmodified CFF font

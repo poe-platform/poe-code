@@ -86,3 +86,75 @@ fn external_cache_ranges_obey_limits_and_missing_links_are_errors() {
     book.edit(&[(0, 0, 1, "=[2]Catalog!A1")], LIMIT).unwrap();
     assert_eq!(book.display(0, 0, 1, LIMIT).unwrap(), "#REF!");
 }
+
+// Excel's base-path relationship types are documented in MS-OI29500, 2.1.13:
+// https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/69a5e5d3-7894-49c2-99d7-db87b61f4302
+#[test]
+fn excel_base_paths_keep_offline_values_and_relationships_after_edits() {
+    for kind in [
+        "xlStartup",
+        "xlAlternateStartup",
+        "xlLibrary",
+        "xlPathMissing",
+    ] {
+        let mut parts = parse_zip_archive(SOURCE).unwrap();
+        let relationships = parts
+            .iter_mut()
+            .find(|p| p.name == "xl/externalLinks/_rels/externalLink1.xml.rels")
+            .unwrap();
+        relationships.content = String::from_utf8(relationships.content.clone()).unwrap()
+            .replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath",
+                &format!("http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/{kind}"))
+            .into_bytes();
+        let expected = relationships.content.clone();
+        let bytes = safe_bash_rust::commands::codecs::serialize_zip_archive(&parts);
+        let mut book = Spreadsheet::import_xlsx(&bytes, LIMIT)
+            .unwrap_or_else(|error| panic!("{kind}: {error}"));
+        for units in [4, 5] {
+            book = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+            book.source_package = None;
+            book.edit(&[(0, 1, 1, &units.to_string())], LIMIT).unwrap();
+            assert_eq!(book.display(0, 0, 1, LIMIT).unwrap(), "120", "{kind}");
+            assert_eq!(
+                book.display(0, 2, 1, LIMIT).unwrap(),
+                (120 * units).to_string(),
+                "{kind}"
+            );
+            let bytes = book.export_xlsx(LIMIT).unwrap();
+            let saved = parse_zip_archive(&bytes).unwrap();
+            assert_eq!(
+                saved
+                    .iter()
+                    .find(|p| p.name == "xl/externalLinks/_rels/externalLink1.xml.rels")
+                    .unwrap()
+                    .content,
+                expected,
+                "{kind}"
+            );
+            book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+        }
+    }
+}
+
+#[test]
+fn special_paths_still_require_matching_external_relationships() {
+    for (old, new) in [
+        ("TargetMode=\"External\"", "TargetMode=\"Internal\""),
+        ("Id=\"rId1\"", "Id=\"other\""),
+        ("Target=\"prices.xlsx\"", "Target=\"\""),
+    ] {
+        let mut parts = parse_zip_archive(SOURCE).unwrap();
+        let relationships = parts
+            .iter_mut()
+            .find(|p| p.name == "xl/externalLinks/_rels/externalLink1.xml.rels")
+            .unwrap();
+        let source = String::from_utf8(relationships.content.clone()).unwrap();
+        assert!(source.contains(old));
+        relationships.content = source.replace(old, new)
+            .replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath",
+                "http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/xlStartup")
+            .into_bytes();
+        let bytes = safe_bash_rust::commands::codecs::serialize_zip_archive(&parts);
+        assert!(Spreadsheet::import_xlsx(&bytes, LIMIT).is_err(), "{new}");
+    }
+}

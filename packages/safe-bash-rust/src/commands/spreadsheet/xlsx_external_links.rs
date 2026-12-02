@@ -40,7 +40,13 @@ impl ExternalLink {
         if !elements(&rels, "Relationship").iter().any(|rel| {
             attr(rel, "Id") == Some(id)
                 && attr(rel, "TargetMode") == Some("External")
-                && attr(rel, "Type").and_then(|v| v.rsplit('/').next()) == Some("externalLinkPath")
+                && attr(rel, "Type").is_some_and(|kind| {
+                    kind.rsplit('/').next() == Some("externalLinkPath")
+                        || matches!(
+                            kind.strip_prefix("http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/"),
+                            Some("xlStartup" | "xlAlternateStartup" | "xlLibrary" | "xlPathMissing")
+                        )
+                })
                 && attr(rel, "Target").is_some_and(|v| !v.is_empty())
         }) {
             return Err("Invalid external workbook relationship".into());

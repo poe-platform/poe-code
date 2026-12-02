@@ -23,9 +23,9 @@
   {
     "name": "named-and-associated",
     "flags": "--show-attachment=payload.bin",
-    "status": 0,
-    "stdout": "AAH/",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: attachment payload.bin not found\n"
   },
   {
     "name": "named-and-associated",
@@ -79,9 +79,9 @@
   {
     "name": "sorted",
     "flags": "--show-attachment=actual.bin",
-    "status": 0,
-    "stdout": "QUJD",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: attachment actual.bin not found\n"
   },
   {
     "name": "sorted",
@@ -107,9 +107,9 @@
   {
     "name": "duplicates",
     "flags": "--show-attachment=actual.bin",
-    "status": 0,
-    "stdout": "QUJD",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: attachment actual.bin not found\n"
   },
   {
     "name": "duplicates",
@@ -135,9 +135,9 @@
   {
     "name": "unsorted",
     "flags": "--show-attachment=actual.bin",
-    "status": 0,
-    "stdout": "QUJD",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: attachment actual.bin not found\n"
   },
   {
     "name": "unsorted",
@@ -219,9 +219,9 @@
   {
     "name": "bad-type",
     "flags": "--show-attachment=actual.bin",
-    "status": 0,
-    "stdout": "QUJD",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: attachment actual.bin not found\n"
   },
   {
     "name": "bad-type",
@@ -359,9 +359,9 @@
   {
     "name": "invalid-key",
     "flags": "--show-attachment=actual.bin",
-    "status": 0,
-    "stdout": "QUJD",
-    "stderr": ""
+    "status": 2,
+    "stdout": "",
+    "stderr": "qpdf: attachment actual.bin not found\n"
   },
   {
     "name": "invalid-key",

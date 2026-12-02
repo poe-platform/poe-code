@@ -7952,7 +7952,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
             let mut out = String::new();
             for (k, fname, _, data) in doc.attachments {
                 if let Some(key) = show {
-                    if k == key || fname == key {
+                    if k == key {
                         return ok_out(&crate::vfs::bytes_to_stream_string(&data));
                     }
                 } else {
@@ -24545,7 +24545,6 @@ mod media_unit_tests {
         for (args, expected) in [
             (vec!["in.pdf", "--list-attachments"], "notes -> 5,0\n"),
             (vec!["in.pdf", "--show-attachment=notes"], "notes"),
-            (vec!["in.pdf", "--show-attachment=display.txt"], "notes"),
             (
                 vec!["--empty", "--list-attachments"],
                 " has no embedded files\n",
@@ -24561,6 +24560,17 @@ mod media_unit_tests {
                 (0, expected, "")
             );
         }
+        let result = cmd_media_doc(
+            "qpdf",
+            &media_args(&["in.pdf", "--show-attachment=display.txt"]),
+            "",
+            "/",
+            &fs,
+        );
+        assert_eq!(result.exit_code, 2);
+        assert_eq!(result.stdout, "");
+        assert_eq!(result.stderr, "qpdf: attachment display.txt not found\n");
+        assert_eq!(fs.read_file("/in.pdf").unwrap(), pdf.as_bytes());
     }
 
     #[test]

@@ -445,9 +445,8 @@ impl<'a> PageSource<'a> {
             if !seen.insert(file.key.clone()) {
                 continue;
             }
-            let filename = super::pdf_string::decode(&file.filename);
             if let Some(key) = show {
-                if key == file.key || key == filename {
+                if key == file.key {
                     return Some(Some(crate::vfs::bytes_to_stream_string(
                         &self.objects.decoded_stream(file.stream)?,
                     )));

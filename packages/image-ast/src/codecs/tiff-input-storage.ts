@@ -97,7 +97,7 @@ export async function readTiffHeaderFromSource(source:ImageByteSource,signal:Abo
  const exif=exifNext.value;
  let width=0,height=0,bits=8,compression=1,photometric:number|undefined,samples=1,rows=0,predictor=1,xRes=72,yRes=72,resUnit=2,tileWidth=0,tileHeight=0,orientation=1;
  let xPosition=0,yPosition=0;
- let hasResolution=false;
+ let hasXResolution=false,hasYResolution=false;
  let planar=false;
  let fillOrder=1,faxOptions=0;
  let colorMap=empty;
@@ -142,7 +142,7 @@ export async function readTiffHeaderFromSource(source:ImageByteSource,signal:Abo
   else if(tag===262)photometric=first;else if(tag===273&&available)offsets=values;
   else if(tag===274&&first>=1&&first<=8)orientation=first;else if(tag===277&&first>0)samples=first;
   else if(tag===278&&first>0)rows=first;else if(tag===279&&available)counts=values;
-  else if(tag===282){xRes=first;hasResolution=true;}else if(tag===283){yRes=first;hasResolution=true;}else if(tag===296&&(first===1||first===2||first===3))resUnit=first;
+  else if(tag===282){xRes=first;hasXResolution=true;}else if(tag===283){yRes=first;hasYResolution=true;}else if(tag===296&&(first===1||first===2||first===3))resUnit=first;
   else if(tag===284)planar=first===2;
   else if(tag===286)xPosition=first;else if(tag===287)yPosition=first;
   else if(tag===292||tag===293)faxOptions=first;
@@ -177,7 +177,7 @@ export async function readTiffHeaderFromSource(source:ImageByteSource,signal:Abo
  if(tiled&&(!Number.isSafeInteger(tileWidth)||!Number.isSafeInteger(tileHeight)||!Number.isSafeInteger(tileBytes)))throw new RangeError("Invalid TIFF tile dimensions");
  const hasAlpha=samples>colorSamples&&(extraSample===undefined||extraSample===1||extraSample===2);
  if(sampleFormat===3)properties["quantum:format"]="floating-point";
- const metadata:RetainedImageMetadata & {magickColorspace?:"CIELab"}={...(exif===undefined?{}:{exif}),...(icc===undefined?{}:{icc}),...(iptc===undefined?{}:{iptc}),...(xmp===undefined?{}:{xmp}),...(xPosition||yPosition?{virtualCanvas:{width,height,x:Math.round(xPosition*xRes),y:Math.round(yPosition*yRes)}}:{}),...(pages>1?{pages}:{}),properties,width,height,format:"tiff",...(photometric===8?{magickColorspace:"CIELab" as const}:{}),tiffCompression:compression,...(palette?{isPalette:true}:{}),space:cmyk?"cmyk":!palette&&colorSamples===1?bits===16?"grey16":"b-w":bits===16?"rgb16":"srgb",channels:cmyk?hasAlpha?5:4:!palette&&colorSamples===1?hasAlpha?2:1:hasAlpha?4:3,depth:sampleFormat===3?bits===64?"double":"float":bits===16?"ushort":"uchar",bitsPerSample:bits,density:Math.max(1,Math.round(xRes*(resUnit===3?2.54:1))),...(hasResolution?{resolution:{x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}}:{}),hasAlpha,orientation};
+ const metadata:RetainedImageMetadata & {magickColorspace?:"CIELab"}={...(exif===undefined?{}:{exif}),...(icc===undefined?{}:{icc}),...(iptc===undefined?{}:{iptc}),...(xmp===undefined?{}:{xmp}),...(xPosition||yPosition?{virtualCanvas:{width,height,x:Math.round(xPosition*xRes),y:Math.round(yPosition*yRes)}}:{}),...(pages>1?{pages}:{}),properties,width,height,format:"tiff",...(photometric===8?{magickColorspace:"CIELab" as const}:{}),tiffCompression:compression,...(palette?{isPalette:true}:{}),space:cmyk?"cmyk":!palette&&colorSamples===1?bits===16?"grey16":"b-w":bits===16?"rgb16":"srgb",channels:cmyk?hasAlpha?5:4:!palette&&colorSamples===1?hasAlpha?2:1:hasAlpha?4:3,depth:sampleFormat===3?bits===64?"double":"float":bits===16?"ushort":"uchar",bitsPerSample:bits,density:Math.max(1,Math.round(xRes*(resUnit===3?2.54:1))),...(hasXResolution||hasYResolution?{resolution:{x:hasXResolution?xRes:0,y:hasYResolution?yRes:0,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}}:{}),hasAlpha,orientation};
  return {tiled,tileStride,tileBytes,reader,byte,le,width,height,bits,compression,photometric,samples,rows,predictor,tileWidth,tileHeight,planar,fillOrder,faxOptions,colorMap,sampleFormat,extraSample,oldJpegStart,oldJpegLength,oldJpegTags,jpegTables,offsets,counts,tileOffsets,tileCounts,palette,paletteSize,cmyk,colorSamples,packedSamples,chunkSamples,sampleBytes,pixelBytes,stride,planeBytes,total,hasAlpha,metadata};
 }
 

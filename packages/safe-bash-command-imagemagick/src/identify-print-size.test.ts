@@ -18,6 +18,8 @@ for (const route of ["command", "retained", "async", "sync"]) {
         ["tiny-density.tif", "2.56e+06x20000", "PixelsPerInch"],
         ["large-density.tif", "0.000256x2e-06", "PixelsPerInch"],
         ["undefined-unit.tif", "9.03317x0.141143", "Undefined"],
+        ["missing-x.tif", undefined, "PixelsPerCentimeter"],
+        ["missing-y.tif", undefined, "PixelsPerCentimeter"],
         ["zero-x.tif", undefined, "PixelsPerCentimeter"],
         ["invalid-x.tif", undefined, "PixelsPerCentimeter"],
         ["invalid-y.tif", undefined, "PixelsPerCentimeter"],

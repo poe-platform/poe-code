@@ -669,7 +669,7 @@ export function readTiffHeader(bytes: Uint8Array, page = 0) {
   let predictor = 1;
   let xRes = 72, yRes = 72;
   let xPosition = 0, yPosition = 0;
-  let hasResolution = false;
+  let hasXResolution = false, hasYResolution = false;
   let resUnit = 2;
   let orientation = 1;
   const properties: Record<string,string> = {"tiff:endian": le ? "lsb" : "msb"};
@@ -717,8 +717,8 @@ export function readTiffHeader(bytes: Uint8Array, page = 0) {
     else if (tag === 277 && first > 0) samplesPerPixel = first;
     else if (tag === 278 && first > 0) rowsPerStrip = first;
     else if (tag === 279 && vals.length > 0) stripByteCounts = vals;
-    else if (tag === 282) { xRes = first; hasResolution = true; }
-    else if (tag === 283) { yRes = first; hasResolution = true; }
+    else if (tag === 282) { xRes = first; hasXResolution = true; }
+    else if (tag === 283) { yRes = first; hasYResolution = true; }
     else if (tag === 284) planar = first === 2;
     else if (tag === 286) xPosition = first;
     else if (tag === 287) yPosition = first;
@@ -792,7 +792,7 @@ export function readTiffHeader(bytes: Uint8Array, page = 0) {
     depth: sampleFormat === 3 ? bitsPerSample === 64 ? "double" : "float" : bitsPerSample === 16 ? "ushort" : "uchar",
     bitsPerSample,
     density,
-    ...(hasResolution ? {resolution: {x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}} : {}),
+    ...(hasXResolution || hasYResolution ? {resolution: {x:hasXResolution?xRes:0,y:hasYResolution?yRes:0,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}} : {}),
     hasAlpha,
     properties,
     orientation

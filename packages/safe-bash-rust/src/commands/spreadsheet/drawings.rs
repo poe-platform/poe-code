@@ -18,6 +18,9 @@ mod authoring;
 #[path = "chart_combination.rs"]
 mod combination;
 pub use combination::ChartPlot;
+#[path = "chart_axes.rs"]
+mod axes;
+pub use axes::set_chart_plot_axis;
 #[path = "drawing_objects.rs"]
 mod objects;
 #[path = "chart_types.rs"]

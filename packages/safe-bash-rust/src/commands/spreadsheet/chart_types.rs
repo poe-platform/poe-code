@@ -319,7 +319,7 @@ fn series(
     };
     order(e, &known, allowed, work)
 }
-fn default_axis(
+pub(super) fn default_axis(
     id: &str,
     other: &str,
     numeric: bool,
@@ -335,7 +335,7 @@ fn default_axis(
     };
     Ok(axis)
 }
-fn axis(
+pub(super) fn axis(
     e: &mut Element,
     category: bool,
     old: ChartKind,

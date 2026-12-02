@@ -24,6 +24,8 @@ pub struct ChartSource {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChartPlotInfo {
     pub kind: Option<ChartKind>,
+    /// Primary/secondary axis pair, or None for circular/unknown axis layouts.
+    pub secondary_axis: Option<bool>,
     /// Number of series, in the same plot order as sources, colors and labels.
     pub series: usize,
 }
@@ -184,10 +186,12 @@ pub fn inspect_chart(source: &str, work: &mut usize) -> Result<ChartInfo, String
             _ => None,
         }));
     }
+    let axes = chart_child(chart, "plotArea").and_then(|area| axes::pairs(area).ok());
     let plots = plots(chart).map(|plot| {
         pay(work, 64)?;
         Ok(ChartPlotInfo {
             kind: plot_kind(plot),
+            secondary_axis: axes.as_ref().and_then(|axes| axes::group(plot, axes)).map(|group| group == 1),
             series: plot.children.iter().filter(|n| matches!(n, Node::Element(e) if e.namespace == CHART && local(e) == "ser")).count(),
         })
     }).collect::<Result<Vec<_>, String>>()?;

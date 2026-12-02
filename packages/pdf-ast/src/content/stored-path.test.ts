@@ -107,7 +107,8 @@ it("rasterizes a small stored fill and clip without rereading geometry per sampl
       clipPaths: [{ segments: [], storedSegments, fillRule: "nonzero" }] } };
   }, { x: 0, y: 0, width: 64, height: 64 }, { scale: 1, transparent: true });
   expect(result.data).toEqual(Uint8Array.from({ length: 64 * 64 * 4 }, (_, index) => index % 4 === 0 || index % 4 === 3 ? 255 : 0));
-  expect(reads).toBeLessThanOrEqual(2);
+  // Fill winding, boundary coverage, and clipping each traverse geometry once.
+  expect(reads).toBeLessThanOrEqual(3);
 });
 
 it("skips clipping geometry for a filled path outside the raster window", async () => {

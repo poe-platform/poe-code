@@ -1215,7 +1215,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const stem = outPath.slice(0, -5);
             for (const index of [false, true]) {
                 const name = index ? stem + "_ind.html" : outPath;
-                files.set(name, new TextEncoder().encode(applyPopplerOutputEncoding([...htmlNavigation(stem, firstPage, endPage, index, parsed.complex)].join(""), encoding)));
+                files.set(name, new TextEncoder().encode(applyPopplerOutputEncoding([...htmlNavigation(stem, firstPage, endPage, index, parsed.complex, parsed.complex && outlineTree.length > 0)].join(""), encoding)));
             }
         }
         if (outlineTree.length > 0) {
@@ -1223,7 +1223,9 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const emitHtmlOutline = (items: readonly OutlineItem[]): void => {
                 lines.push(`<ul>`);
                 for (const it of items) {
-                    lines.push(it.pageNumber === undefined ? `<li>${escapeHtmlXml(it.title)}` : `<li><a href="#${it.pageNumber}">${escapeHtmlXml(it.title)}</a>`);
+                    const framed = parsed.complex && !parsed.noframes;
+                    const href = framed ? `${escapeHtmlXml(outPath.slice(outPath.lastIndexOf("/") + 1, -5))}-${it.pageNumber}.html#${it.pageNumber}` : `#${it.pageNumber}`;
+                    lines.push(it.pageNumber === undefined ? `<li>${escapeHtmlXml(it.title)}` : `<li><a href="${href}"${framed ? ' target="contents"' : ""}>${escapeHtmlXml(it.title)}</a>`);
                     if (it.children.length > 0) {
                         emitHtmlOutline(it.children);
                     }
@@ -1237,6 +1239,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
         outputText = lines.join("\n") + "\n";
     }
     outputText = applyPopplerOutputEncoding(outputText, encoding);
+    if (parsed.complex && !parsed.noframes && outlineTree.length > 0) files.set(outPath.slice(0, -5) + "-outline.html", new TextEncoder().encode(outputText));
     if (stdoutOutput) return { exitCode: 0, stdout: outputText, stderr: "" };
     if (!parsed.complex || parsed.noframes) files.set(!xmlMode && !parsed.noframes && !parsed.singleDocument ? outPath.slice(0, -5) + "s.html" : outPath, new TextEncoder().encode(outputText));
     let progress = "";

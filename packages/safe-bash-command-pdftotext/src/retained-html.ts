@@ -170,7 +170,9 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         depth = level;
         if (plan.xmlMode) yield* indent(depth + 1);
         const page = item.pageIndex === undefined ? undefined : item.pageIndex + 1;
-        yield plan.xmlMode ? `<item${page === undefined ? "" : ` page="${page}"`}>` : page === undefined ? "<li>" : `<li><a href="#${page}">`;
+        const framed = plan.complex && !plan.noframes;
+        const href = framed ? `${escapeHtmlXml(plan.outPath.slice(plan.outPath.lastIndexOf("/") + 1, -5))}-${page}.html#${page}` : `#${page}`;
+        yield plan.xmlMode ? `<item${page === undefined ? "" : ` page="${page}"`}>` : page === undefined ? "<li>" : `<li><a href="${href}"${framed ? ' target="contents"' : ""}>`;
         for await (const part of item.title()) yield escapeHtmlXml(part);
         yield plan.xmlMode ? "</item>\n" : page === undefined ? "\n" : "</a>\n";
       }
@@ -256,9 +258,28 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       }
       if (!plan.noframes && !plan.xmlMode && !plan.stdoutOutput && (plan.complex || !plan.singleDocument)) {
         const stem = plan.outPath.slice(0, -5);
+        let hasOutline = false;
+        if (plan.complex) {
+          const parts = outlines();
+          try {
+            const first = await parts.next();
+            if (!first.done) {
+              hasOutline = true;
+              const name = stem + "-outline.html";
+              if (name === plan.inputPath) inputReplaced = true;
+              async function* outlineDocument() {
+                yield '<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title>Document Outline</title></head>\n<body>\n';
+                yield first.value!;
+                yield* parts;
+                yield "</body>\n</html>\n";
+              }
+              yield { name, chunks: encoded(outlineDocument()) };
+            }
+          } finally { await parts.return(); }
+        }
         if (stem + "_ind.html" === plan.inputPath) inputReplaced = true;
         yield { name: plan.outPath, chunks: encoded(htmlNavigation(stem, plan.firstPage, endPage, false, plan.complex)) };
-        yield { name: stem + "_ind.html", chunks: encoded(htmlNavigation(stem, plan.firstPage, endPage, true, plan.complex)) };
+        yield { name: stem + "_ind.html", chunks: encoded(htmlNavigation(stem, plan.firstPage, endPage, true, plan.complex, hasOutline)) };
         if (!plan.complex) {
           const name = stem + "s.html";
           if (name === plan.inputPath) inputReplaced = true;

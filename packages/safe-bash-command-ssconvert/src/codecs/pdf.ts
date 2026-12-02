@@ -1171,7 +1171,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           centerVertically: print.centerVertically, acrossThenDown: print.acrossThenDown }, context);
         tick(layout.pages.length);
         // Calc skips empty page regions before assigning page fields.
-        // Explicit XLSX ranges retain allocated blank cells with printable ink.
+        // Explicit XLSX ranges retain blank-cell borders, but fills alone do not keep a page.
         // Implicit areas still use Calc's empty-page and trailing-attribute rules.
         // Manual breaks still position content; they do not make blank regions printable.
         if (sheet.view?.odf || rendering?.skipEmptyPages) {
@@ -1185,7 +1185,8 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
               const firstRow = positions.row(bounds.startRow), lastRow = positions.row(bounds.endRow);
               const firstColumn = positions.column(bounds.startColumn), lastColumn = positions.column(bounds.endColumn);
               if (lastRow.start + lastRow.size <= firstRow.start || lastColumn.start + lastColumn.size <= firstColumn.start) return false;
-              if (sheet.view?.xlsx && printAreas.length && cell.value.kind === "blank" && hasPrintContent(cell)) return true;
+              if (sheet.view?.xlsx && printAreas.length && cell.value.kind === "blank" &&
+                  cellPrintStyle(normalizePdfCellStyle(cell), tick).borders?.length) return true;
               // Plain empty literals do not populate a page; rich strings, formulas and whitespace do.
               return cell.formula !== undefined || cell.value.kind !== "blank" &&
                 (cell.value.kind !== "string" || cell.value.value.length > 0 ||

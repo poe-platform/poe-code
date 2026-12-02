@@ -57,10 +57,15 @@ it.each(["rows", "columns"])("does not expand whole-axis fills on %s", async axi
   expect((await PDFDocument.load(await writePdf(input, [], context))).getPageCount()).toBe(1);
 });
 
-it.each(["visible", "rows", "columns", "transparent", "unpainted"])("filters explicit XLSX fill pages by visible ink (%s)", async mode => {
+it.each(["visible", "rows", "columns", "transparent", "unpainted", "text"])("skips fill-only explicit XLSX pages while retaining text (%s)", async mode => {
   const book = workbook(mode === "unpainted" ? "0" : "1", mode === "transparent" ? "FFFF:FFFF:0:0" : "FFFF:FFFF:0");
   const sheet = book.sheets[0]!;
   const selected: Workbook = {...book, names: [{name: "Print_Area", sheet: sheet.id, expression: "Sheet1!$A$1:$B$101"}],
-    sheets: [{...sheet, ...(mode === "rows" || mode === "columns" ? {[mode]: [{index: mode === "rows" ? 100 : 1, hidden: true}]} : {})}]};
-  expect((await PDFDocument.load(await writePdf(selected, [], context, {skipEmptyPages: true}))).getPageCount()).toBe(mode === "visible" ? 2 : 1);
+    sheets: [{...sheet, cells: sheet.cells.map(cell => mode === "text" && cell.row === 100 ? {...cell, value: {kind: "string", value: "END"}} : cell),
+      ...(mode === "rows" || mode === "columns" ? {[mode]: [{index: mode === "rows" ? 100 : 1, hidden: true}]} : {})}]};
+  const rectangles = vi.spyOn(PDFPage.prototype, "drawRectangle");
+  try {
+    expect((await PDFDocument.load(await writePdf(selected, [], context, {skipEmptyPages: true}))).getPageCount()).toBe(mode === "text" ? 2 : 1);
+    expect(rectangles.mock.calls).toHaveLength(mode === "text" ? 1 : 0);
+  } finally {rectangles.mockRestore();}
 });

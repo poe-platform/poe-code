@@ -7,7 +7,7 @@ const attribute = (node: XmlElement, name: string) => node.attributes.find(a => 
 const child = (node: XmlElement, name: string) => node.children.find(n => n.localName === name);
 type Item = { fields: [number, CellValue][]; type: string };
 
-/** Refresh worksheet-backed sums in their saved layout; metadata remains editable. */
+/** Refresh worksheet-backed members and sums; metadata remains editable. */
 export function* refreshXlsxPivotValues(book: Workbook, context: CapabilityContext): Generator<void, Workbook> {
   const caches = new Map<string, XmlElement>();
   let work = 0;
@@ -108,6 +108,82 @@ export function* refreshXlsxPivotValues(book: Workbook, context: CapabilityConte
         return value.kind === expected.kind && (value.kind === "blank" || expected.kind !== "blank" && value.value === expected.value);
       });
       const records = [...sourceRows.values()];
+      // A saved axis is safe to reuse only while it still covers the source tuples.
+      // Rebind its detail slots and subtotal prefixes together, before writing amounts.
+      const refreshAxis = (items: Item[], name: "row" | "col") => {
+        const indices = (child(pivot, name + "Fields")?.children ?? []).map(field => Number(attribute(field, "x")));
+        if (!indices.length) return;
+        const key = (values: Item["fields"]) => JSON.stringify(values.map(([field, value]) =>
+          [field, value.kind, value.kind === "blank" ? null : value.value]));
+        const current = new Map<string, Item["fields"]>();
+        for (const values of records) {
+          tick();
+          const tuple: Item["fields"] = indices.map(field => [field, values.get(field) ?? { kind: "blank" }]);
+          current.set(key(tuple), tuple);
+        }
+        const details = items.filter(item => item.type === "data");
+        const saved = new Set(details.map(item => key(item.fields)));
+        if (current.size === saved.size && [...current.keys()].every(value => saved.has(value))) return;
+        const unsupported = () => new SsconvertError("unsupported-feature", "XLSX pivot member refresh requires a compatible saved layout");
+        // Changing the footprint could overwrite ordinary worksheet cells. Refuse
+        // layouts we cannot safely rebind instead of emitting inconsistent totals.
+        if (details.length !== current.size || details.some(item => item.fields.length !== indices.length)
+          || items.some(item => item.type === "blank")
+          || (name === "row" ? firstColumn - origin.column < indices.length : firstRow - origin.row < indices.length)) throw unsupported();
+        const tuples = [...current.values()].sort((a, b) => {
+          tick();
+          for (let i = 0; i < indices.length; i++) {
+            const left = a[i]![1], right = b[i]![1];
+            const comparison = left.kind === "number" && right.kind === "number" ? left.value - right.value
+              : String(left.kind === "blank" ? "" : left.value).localeCompare(String(right.kind === "blank" ? "" : right.value));
+            if (comparison) return attribute(fields[indices[i]!]!, "sortType") === "descending" ? -comparison : comparison;
+          }
+          return 0;
+        });
+        const prefixes = new Map<string, Item["fields"]>();
+        const reversePrefixes = new Map<string, string>();
+        for (const [index, item] of details.entries()) {
+          for (let depth = 1; depth <= indices.length; depth++) {
+            tick();
+            const old = key(item.fields.slice(0, depth)), next = tuples[index]!.slice(0, depth);
+            const previous = prefixes.get(old);
+            if (previous && key(previous) !== key(next)) throw unsupported();
+            const previousKey = reversePrefixes.get(key(next));
+            if (previousKey !== undefined && previousKey !== old) throw unsupported();
+            reversePrefixes.set(key(next), old);
+            prefixes.set(old, next);
+          }
+        }
+        let previous: Item["fields"] = [];
+        for (const [index, item] of items.entries()) {
+          tick();
+          if (item.type === "grand") { previous = []; continue; }
+          const next = prefixes.get(key(item.fields));
+          if (!next) throw unsupported();
+          for (let depth = 0; depth < indices.length; depth++) {
+            const row = name === "row" ? firstRow + index : firstRow - indices.length + depth;
+            const column = name === "row" ? origin.column + depth : firstColumn + index;
+            let value: CellValue = { kind: "blank" };
+            if (depth < next.length) {
+              value = next[depth]![1];
+              if (item.type !== "data" && depth === next.length - 1) {
+                const oldLabel = sheet.cells.find(cell => { tick(); return cell.row === row && cell.column === column; })?.value;
+                const oldValue = item.fields[depth]![1];
+                const label = oldValue.kind === "blank" ? "" : String(oldValue.value);
+                if (oldLabel?.kind !== "string" || !oldLabel.value.startsWith(label)) throw unsupported();
+                value = { kind: "string", value: (value.kind === "blank" ? "" : String(value.value)) + oldLabel.value.slice(label.length) };
+              } else if (depth < indices.length - 1 && key(previous.slice(0, depth + 1)) === key(next.slice(0, depth + 1))) {
+                value = { kind: "blank" };
+              }
+            }
+            updates.set(`${row}:${column}`, value);
+          }
+          item.fields = next;
+          previous = item.type === "data" ? next : [];
+        }
+      };
+      refreshAxis(rows, "row");
+      refreshAxis(columns, "col");
       for (const [r, row] of rows.entries()) {
         const matchingRows = [];
         for (const [index, values] of records.entries()) {
@@ -135,8 +211,12 @@ export function* refreshXlsxPivotValues(book: Workbook, context: CapabilityConte
     }
     sheets.push(updates.size ? { ...sheet, cells: sheet.cells.map(cell => {
       const value = updates.get(`${cell.row}:${cell.column}`);
+      updates.delete(`${cell.row}:${cell.column}`);
       return value ? { ...cell, value } : cell;
-    }) } : sheet);
+    }).concat([...updates].map(([address, value]) => {
+      const [row, column] = address.split(":").map(Number);
+      return { row: row!, column: column!, value };
+    })) } : sheet);
   }
   return { ...book, sheets };
 }

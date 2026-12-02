@@ -237,6 +237,9 @@ fn compact_values_on_rows_do_not_overwrite_group_or_grand_total_labels() {
         .next()
         .map(|(id, p)| (id.clone(), p.clone()))
         .unwrap();
+    // Exercise the automatic measure caption rather than the caption retained
+    // from the original workbook's single grand-total row.
+    pivot.captions.grand_total = None;
     let layout = pivot.layout.as_mut().unwrap();
     layout.indent = 1;
     layout.compact_data = true;

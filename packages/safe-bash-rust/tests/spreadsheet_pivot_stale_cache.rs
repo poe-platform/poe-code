@@ -39,10 +39,11 @@ fn valid_derived_fields_still_recalculate() {
     let mut book = Spreadsheet::import_xlsx(ORIGINAL, LIMIT).unwrap();
     assert_eq!(book.options.pivots.len(), 2);
     assert!(book.options.pivots.values().all(|pivot| pivot.groupings.len() == 1));
-    assert_eq!(book.display(0, 2, 2, LIMIT).unwrap(), "20");
+    // Csoport1 is the first data row (Excel C2), after one header row.
+    assert_eq!(book.display(0, 1, 2, LIMIT).unwrap(), "20");
     book.edit(&[(1, 1, 1, "102")], LIMIT).unwrap();
-    assert_eq!(book.display(0, 2, 2, LIMIT).unwrap(), "120");
+    assert_eq!(book.display(0, 1, 2, LIMIT).unwrap(), "120");
     let saved = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
     assert_eq!(saved.options.pivots.len(), 2);
-    assert_eq!(saved.display(0, 2, 2, LIMIT).unwrap(), "120");
+    assert_eq!(saved.display(0, 1, 2, LIMIT).unwrap(), "120");
 }

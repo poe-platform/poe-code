@@ -287,6 +287,12 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
         const view = new DataView(chunk.buffer,chunk.byteOffset,chunk.byteLength);
         pixelOffset = {x:view.getInt32(0),y:view.getInt32(4)};
       }
+    } else if (type === "vpAg" && len === 9) {
+      const chunk = yield {position:dataStart,length:9};
+      if (chunk[8] === 0) {
+        const view = new DataView(chunk.buffer,chunk.byteOffset,chunk.byteLength);
+        virtualCanvas = {width:view.getUint32(0),height:view.getUint32(4),x:virtualCanvas?.x ?? 0,y:virtualCanvas?.y ?? 0};
+      }
     } else if (type === "caNv" && len === 16) {
       const chunk = yield {position:dataStart,length:16};
       const view = new DataView(chunk.buffer,chunk.byteOffset,chunk.byteLength);

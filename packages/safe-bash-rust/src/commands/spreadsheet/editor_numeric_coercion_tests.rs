@@ -98,8 +98,8 @@ fn numeric_text_arrays_and_table_sources_survive_reopening() {
         Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
     ] {
         for (r, e) in [
-            (1, "1E+20 USD"),
-            (2, "0.000000000000000001 USD"),
+            (1, "1E+200.000000000000000001 USD"),
+            (2, ""),
             (4, "1E+20 USD"),
             (5, "0.000000000000000001 USD"),
             (7, "5"),
@@ -108,7 +108,10 @@ fn numeric_text_arrays_and_table_sources_survive_reopening() {
             assert_eq!(reopened.display(0, r, 2, LIMIT).unwrap(), e);
         }
         reopened.edit(&[(0, 1, 0, "1.5E-18")], LIMIT).unwrap();
-        assert_eq!(reopened.display(0, 1, 2, LIMIT).unwrap(), "1.5E-18 USD");
+        assert_eq!(
+            reopened.display(0, 1, 2, LIMIT).unwrap(),
+            "1.5E-180.000000000000000001 USD"
+        );
         reopened.rename_table(0, "Costs", LIMIT).unwrap();
         assert_eq!(reopened.display(0, 4, 2, LIMIT).unwrap(), "1.5E-18 USD");
     }

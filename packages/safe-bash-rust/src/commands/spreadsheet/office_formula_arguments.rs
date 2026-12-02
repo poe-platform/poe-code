@@ -291,6 +291,13 @@ pub(in crate::commands) fn rewrite<'a>(
             };
             let export_name = if syntax == Syntax::Editor {
                 match name.as_str() {
+                    // Sheets joins ranges in row order. Excel's modern CONCAT
+                    // has that contract; imported legacy CONCATENATE stays intact.
+                    "CONCATENATE"
+                        if (1..=255).contains(&argument_count(&source[i..], in_array, work)?) =>
+                    {
+                        Some("_xlfn.CONCAT")
+                    }
                     // An incomplete legacy call may be closed by the editor
                     // afterward. Keep its four-argument Excel spelling until
                     // the closing parenthesis adds the modern default below.

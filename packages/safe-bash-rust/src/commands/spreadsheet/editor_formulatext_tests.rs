@@ -155,20 +155,20 @@ fn formula_text_preserves_typed_constants_across_excel_import() {
 }
 
 #[test]
-fn concatenate_broadcasts_typed_arguments_and_preserves_error_order() {
+fn concatenate_joins_typed_arguments_and_preserves_error_order() {
     let mut b = Spreadsheet::new();
     b.edit(
         &[(0, 0, 0, "=CONCATENATE({\"a\",TRUE;2,#N/A},\"!\")")],
         LIMIT,
     )
     .unwrap();
-    for (r, c, e) in [(0, 0, "a!"), (0, 1, "TRUE!"), (1, 0, "2!"), (1, 1, "#N/A")] {
+    for (r, c, e) in [(0, 0, "#N/A"), (0, 1, ""), (1, 0, ""), (1, 1, "")] {
         assert_eq!(b.display(0, r, c, LIMIT).unwrap(), e);
     }
     b.edit(&[(0, 0, 0, "=CONCATENATE({#DIV/0!,\"a\"},NA())")], LIMIT)
         .unwrap();
     assert_eq!(b.display(0, 0, 0, LIMIT).unwrap(), "#DIV/0!");
-    assert_eq!(b.display(0, 0, 1, LIMIT).unwrap(), "#N/A");
+    assert_eq!(b.display(0, 0, 1, LIMIT).unwrap(), "");
     for (f, e) in [
         ("=CONCATENATE()", "#ERROR!"),
         ("=CONCATENATE(TRUE,FALSE,Z1,0.1+0.2)", "TRUEFALSE0.3"),

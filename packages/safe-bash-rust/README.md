@@ -8,6 +8,8 @@ Named calculated pivot items update from source edits, including hidden-item ref
 
 `move_formula_references` tracks cell identities through rectangular cuts, including absolute, reversed, cross-sheet and whole-axis references. Overwritten bindings become `#REF!`, overlapping moves preserve source identities, and formulas moved across sheets keep references to cells left behind. Text and external workbook tokens stay intact; affected 3D references return a bounded error.
 
+`CONCATENATE` joins ranges and arrays in row order like Google Sheets. JSON keeps the authored expression; Excel downloads use `CONCAT`. Imported Excel formulas keep their original array behavior.
+
 Excel external links retain cached values and relationship metadata, including startup folders, alternate startup folders, libraries, and missing paths. Edits recalculate from the stored cache without fetching external files.
 
 Calendar autofill recognizes monthly, quarterly and yearly date sequences, including month ends and leap years. It preserves time fractions and the workbook's 1900/1904 date system, supports reverse fills, and rejects dates outside the supported calendar. Detection has an explicit work budget; each generated date takes constant time and memory.

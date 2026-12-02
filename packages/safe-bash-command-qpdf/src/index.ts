@@ -1349,6 +1349,7 @@ function* executeQpdfCli(
     }
     const updatedBytes = (yield* serializeCosDocumentSteps({
       objects: [...baseDoc.cos.objects.values()],
+      trailer: baseDoc.cos.trailer,
       rootRef: baseDoc.cos.rootRef,
       infoRef: baseDoc.cos.infoRef,
     }));
@@ -2857,6 +2858,7 @@ function* executeQpdfCli(
     workingDoc.cos.encryption = undefined;
     outBytes = (yield* serializeCosDocumentSteps({
       objects: [...workingDoc.cos.objects.values()],
+      trailer: workingDoc.cos.trailer,
       rootRef: workingDoc.cos.rootRef,
       infoRef: workingDoc.cos.infoRef,
       version: outputVersion, qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent

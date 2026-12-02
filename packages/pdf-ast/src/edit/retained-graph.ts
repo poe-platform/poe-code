@@ -66,7 +66,7 @@ export async function editRetainedDocument(source: PdfRetainedDocument, storage:
       const ref = page.reference ?? await store.allocate(page.dict), bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
       view.setFloat64(0, ref.objectNumber); view.setFloat64(8, ref.generationNumber); await pages.write(pages.allocate(16), bytes); count++;
     }
-    const configured = { rootRef: source.crossReference.rootRef, version: source.crossReference.version, ...(source.crossReference.idArray ? { idArray: source.crossReference.idArray } : {}), signal, pageReferences,
+    const configured = { trailer: source.crossReference.trailer, rootRef: source.crossReference.rootRef, version: source.crossReference.version, ...(source.crossReference.idArray ? { idArray: source.crossReference.idArray } : {}), signal, pageReferences,
       ...(options.maxPages === undefined ? {} : { maxPages: options.maxPages }), ...(options.maxRecursionDepth === undefined ? {} : { maxRecursionDepth: options.maxRecursionDepth }) };
     document = await PdfRetainedDocument.openStore(store, storage, { ...configured, ...(infoRef ? { infoRef } : {}) });
     if (options.infoUpdates) {

@@ -1,3 +1,4 @@
+import { applicationTrailer } from "./application-trailer.js";
 import { qdfOutput } from "./qdf-writer.js";
 import { linearizedOutput, type LinearizationObject } from "./linearized-writer.js";
 import type { FileSystem } from "@poe-code/safe-fs/contracts";
@@ -12,6 +13,7 @@ import {
   formatPdfNumber,
   type PdfEncryptionState,
   type PdfCosArray,
+  type PdfCosDict,
   type PdfCosNode,
   type PdfCosRef,
   type PdfIndirectObject,
@@ -22,6 +24,7 @@ import { decodeStreamObject, encodeFlate } from "./filters.js";
 import type { ParsedCosDocument } from "./parser.js";
 
 export interface SerializeCosOptions {
+  readonly trailer?: PdfCosDict | undefined;
   readonly objects: readonly PdfIndirectObject[];
   readonly rootRef: PdfCosRef;
   readonly infoRef?: PdfCosRef | undefined;
@@ -415,6 +418,7 @@ function* serializeCosDocumentOutput(options: SerializeCosStreamOptions): Genera
       const compXref = encodeFlate(xrefRaw);
       const xrefStreamNode = cosStream(compXref, {
         dict: cosDict({
+          ...applicationTrailer(options.trailer),
           Type: cosName("XRef"),
           Size: cosNumber(size),
           W: cosArray([cosNumber(1), cosNumber(4), cosNumber(2)]),
@@ -472,6 +476,7 @@ function* serializeCosDocumentOutput(options: SerializeCosStreamOptions): Genera
   }
 
   const trailerDict = cosDict({
+    ...applicationTrailer(options.trailer),
     Size: cosNumber(size),
     Root: options.rootRef,
     Info: options.infoRef,
@@ -571,6 +576,8 @@ export function* appendIncrementalRevisionChunks(
     yield* emit(textEncoder.encode(`${num} 1\n${String(entry.offset).padStart(10, "0")} ${String(entry.generation).padStart(5, "0")} n \n`));
   }
   const trailerDict = cosDict({
+    ...applicationTrailer(doc.trailer),
+    ID: doc.idArray,
     Size: cosNumber(maxObjNum + 1), Root: doc.rootRef, Info: doc.infoRef,
     Prev: cosNumber(doc.revisions[0]?.xrefOffset ?? 0),
   });

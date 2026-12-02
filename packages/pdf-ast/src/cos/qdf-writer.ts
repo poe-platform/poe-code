@@ -1,3 +1,4 @@
+import { applicationTrailer } from "./application-trailer.js";
 import { cosDict, cosName, cosNumber, cosRef, dictGet, type PdfCosNode } from "../ast.js";
 import { PdfError } from "../errors.js";
 import type { LinearizationObject } from "./linearized-writer.js";
@@ -116,6 +117,6 @@ export function* qdfOutput(ids: readonly number[], options: Omit<SerializeCosStr
   yield* text(`xref\n0 ${next}\n0000000000 65535 f \n`);
   for (let i = 1; i < next; i++) yield* text(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`);
   yield* text("trailer ");
-  yield* node(cosDict({ Size: cosNumber(next), Root: remap(options.rootRef), Info: options.infoRef ? remap(options.infoRef) : undefined, ID: options.idArray }));
+  yield* node(cosDict({ ...Object.fromEntries(Object.entries(applicationTrailer(options.trailer)).map(([key, value]) => [key, remap(value)])), Size: cosNumber(next), Root: remap(options.rootRef), Info: options.infoRef ? remap(options.infoRef) : undefined, ID: options.idArray }));
   yield* text(`\nstartxref\n${xref}\n%%EOF\n`);
 }

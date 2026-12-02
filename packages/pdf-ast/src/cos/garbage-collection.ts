@@ -1,3 +1,4 @@
+import { applicationTrailer } from "./application-trailer.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { PdfMutableObjectStore } from "./mutable-object-store.js";
 import type { PdfIndexStorage } from "./object-index.js";
@@ -9,7 +10,7 @@ import type { ParsedCosDocument } from "./parser.js";
 export function discardUnreachableObjects(doc: ParsedCosDocument): void {
   const reachable = new Set<number>();
   const visited = new Set<PdfCosNode>();
-  const pending: PdfCosNode[] = [doc.rootRef];
+  const pending: PdfCosNode[] = [doc.rootRef, ...Object.values(applicationTrailer(doc.trailer))];
   if (doc.infoRef) pending.push(doc.infoRef);
   if (doc.idArray) pending.push(doc.idArray);
   while (pending.length > 0) {
@@ -39,7 +40,7 @@ export function discardUnreachableObjects(doc: ParsedCosDocument): void {
 /** Sweep the edited retained graph without retaining document-wide membership or payloads. */
 export async function discardUnreachableRetainedObjects(
   store: PdfMutableObjectStore, storage: PdfIndexStorage,
-  roots: Pick<ParsedCosDocument, "rootRef" | "infoRef" | "idArray">, signal: AbortSignal
+  roots: Pick<ParsedCosDocument, "rootRef" | "infoRef" | "idArray"> & Partial<Pick<ParsedCosDocument, "trailer">>, signal: AbortSignal
 ): Promise<void> {
   const reachable = new PdfReferenceSet(storage, Infinity, signal);
   const queue = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
@@ -64,6 +65,7 @@ export async function discardUnreachableRetainedObjects(
   }
   try {
     await enqueue(roots.rootRef);
+    for (const value of Object.values(applicationTrailer(roots.trailer))) await enqueue(value);
     if (roots.infoRef) await enqueue(roots.infoRef);
     if (roots.idArray) await enqueue(roots.idArray);
     for (let index = 0; index < count; index++) {

@@ -39,6 +39,7 @@ export class ParsedCosDocument {
   readonly bytes: Uint8Array;
   readonly objects: Map<number, PdfIndirectObject>;
   readonly revisions: readonly PdfRevision[];
+  trailer: PdfCosDict | undefined;
   rootRef: PdfCosRef;
   infoRef?: PdfCosRef | undefined;
   encryptRef?: PdfCosRef | undefined;
@@ -66,6 +67,7 @@ export class ParsedCosDocument {
     this.bytes = params.bytes;
     this.objects = params.objects;
     this.revisions = params.revisions;
+    this.trailer = params.revisions[0]?.trailer;
     this.rootRef = params.rootRef;
     this.infoRef = params.infoRef;
     this.encryptRef = params.encryptRef;
@@ -686,6 +688,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
 
   const startXrefIdx = findLastSubsequence(bytes, STARTXREF_BYTES);
   const revisions: PdfRevision[] = [];
+  let repairedTrailer: PdfCosDict | undefined;
   const mergedXref = new Map<number, PdfXRefEntry>();
   let rootRef: PdfCosRef | undefined;
   let infoRef: PdfCosRef | undefined;
@@ -820,6 +823,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
     });
     const preferred = encrypted.length ? encrypted : candidates;
     const trailer = preferred.find(dict => dictGet(dict, "ID")?.kind === "array") ?? preferred[0];
+    repairedTrailer = trailer;
     const root = trailer && dictGet(trailer, "Root");
     const info = trailer && dictGet(trailer, "Info");
     const encrypt = trailer && dictGet(trailer, "Encrypt");
@@ -849,6 +853,8 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
     maxDecompressedBytes,
     maxRecursionDepth,
   });
+
+  doc.trailer ??= repairedTrailer;
 
   if (encryptNode) {
     const encryptDict = doc.resolveDict(encryptNode);

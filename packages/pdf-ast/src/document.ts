@@ -772,7 +772,7 @@ export class PdfDocument {
       return;
     }
     yield* serializeCosDocumentChunks({
-      objects, rootRef: this.cos.rootRef, infoRef: this.cos.infoRef, idArray: this.cos.idArray, version: this.cos.version,
+      trailer: this.cos.trailer, objects, rootRef: this.cos.rootRef, infoRef: this.cos.infoRef, idArray: this.cos.idArray, version: this.cos.version,
       qdf: options.qdf, normalizeContent: options.normalizeContent, objectStreams: options.objectStreams, linearize: options.linearize,
       chunkBytes: options.chunkBytes, maxOutputBytes: options.maxOutputBytes, signal,
     }, storage);
@@ -801,6 +801,7 @@ export class PdfDocument {
       return appendIncrementalRevision(this.cos.bytes, this.cos, allObjects);
     }
     return (yield* serializeCosDocumentSteps({
+      trailer: this.cos.trailer,
       objects: allObjects,
       rootRef: this.cos.rootRef,
       infoRef: this.cos.infoRef,

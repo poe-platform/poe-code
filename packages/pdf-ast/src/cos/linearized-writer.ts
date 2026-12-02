@@ -1,3 +1,4 @@
+import { applicationTrailer } from "./application-trailer.js";
 import { cosArray, cosDict, cosName, cosNumber, cosRef, cosStream, dictGet, type PdfCosDict, type PdfCosNode } from "../ast.js";
 import { encryptPdfBuffer } from "./security.js";
 import { PdfError } from "../errors.js";
@@ -152,7 +153,7 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
   const fixed = (value: number) => ({ ...cosNumber(value), raw: String(value).padStart(10, "0") });
   let total = 0, hintOffset = 0, hintLength = 0, firstEnd = 0, mainXref = 0;
   const linear = () => cosDict({ Linearized: cosNumber(1), L: fixed(total), H: cosArray([fixed(hintOffset), fixed(hintLength)]), O: cosNumber(numbers.get(pages[0]!)!), E: fixed(firstEnd), N: cosNumber(pages.length), T: fixed(packed.size ? mainXref : mainXref + encoder.encode(`xref\n0 ${size}\n`).length - 1) });
-  const trailer = (front: boolean) => cosDict({ Size: cosNumber(size), Root: remap(options.rootRef), Info: options.infoRef ? remap(options.infoRef) : undefined, Encrypt: options.encryptRef ? remap(options.encryptRef) : undefined, ID: options.idArray, Prev: front ? fixed(mainXref) : undefined });
+  const trailer = (front: boolean) => cosDict({ ...Object.fromEntries(Object.entries(applicationTrailer(options.trailer)).map(([key, value]) => [key, remap(value)])), Size: cosNumber(size), Root: remap(options.rootRef), Info: options.infoRef ? remap(options.infoRef) : undefined, Encrypt: options.encryptRef ? remap(options.encryptRef) : undefined, ID: options.idArray, Prev: front ? fixed(mainXref) : undefined });
   const version = options.version ?? "1.7";
   const header = encoder.encode(`%PDF-${packed.size && Number.parseFloat(version) < 1.5 ? "1.5" : version}\n%\x81\x81\x81\x81\n\n`);
   const frontXref = header.length + prefix(1).length + nodeBytes(linear()).length + suffix.length;

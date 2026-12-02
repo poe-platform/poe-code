@@ -1,3 +1,4 @@
+import { applicationTrailer } from "./application-trailer.js";
 import { stageDeflatedPdf } from "./deflate-staging.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { cosArray, cosDict, cosNumber, cosName, type PdfCosNode } from "../ast.js";
@@ -30,7 +31,7 @@ export function pdfOutputStreamDictionary(value: PdfCosNode, length: number) {
   if (!hasLength) dict.entries.push({ key: cosName("Length"), value: cosNumber(length) });
   return dict;
 }
-export interface SerializeRetainedCosOptions extends Pick<SerializeCosOptions, "rootRef" | "infoRef" | "encryptRef" | "encryption" | "idArray" | "version" | "maxObjects" | "maxOutputBytes" | "maxRecursionDepth"> {
+export interface SerializeRetainedCosOptions extends Pick<SerializeCosOptions, "trailer" | "rootRef" | "infoRef" | "encryptRef" | "encryption" | "idArray" | "version" | "maxObjects" | "maxOutputBytes" | "maxRecursionDepth"> {
   /** Object numbers are ascending unless objectOrder is provided. */
   /** Emit a compressed cross-reference stream after the supplied direct objects. */
   readonly compressedObjects?: {
@@ -167,7 +168,7 @@ export async function* serializeRetainedCosDocumentChunks(options: SerializeReta
       let compressionFailed = false;
       try {
         yield* emit(encoder.encode(`${xrefObjectNumber} 0 obj\n`));
-        yield* node(cosDict({ Type: cosName("XRef"), Size: cosNumber(size), W: cosArray([cosNumber(1), cosNumber(4), cosNumber(2)]), Root: options.rootRef, Info: options.infoRef, ID: options.idArray, Filter: cosName("FlateDecode"), Length: cosNumber(compressed.size) }));
+        yield* node(cosDict({ ...applicationTrailer(options.trailer), Type: cosName("XRef"), Size: cosNumber(size), W: cosArray([cosNumber(1), cosNumber(4), cosNumber(2)]), Root: options.rootRef, Info: options.infoRef, ID: options.idArray, Filter: cosName("FlateDecode"), Length: cosNumber(compressed.size) }));
         yield* emit(encoder.encode("\nstream\n"));
         for await (const bytes of compressed.stream(0, compressed.size, signal)) yield* emit(bytes);
         yield* emit(encoder.encode(`\nendstream\nendobj\n\nstartxref\n${xrefOffset}\n%%EOF`));
@@ -185,7 +186,7 @@ export async function* serializeRetainedCosDocumentChunks(options: SerializeReta
       yield* emit(encoder.encode(position ? `${String(position).padStart(10, "0")} ${String(generation).padStart(5, "0")} n \n` : "0000000000 65535 f \n"));
     }
     yield* emit(encoder.encode("trailer\n"));
-    yield* node(cosDict({ Size: cosNumber(size), Root: options.rootRef, Info: options.infoRef, Encrypt: options.encryptRef, ID: options.idArray }));
+    yield* node(cosDict({ ...applicationTrailer(options.trailer), Size: cosNumber(size), Root: options.rootRef, Info: options.infoRef, Encrypt: options.encryptRef, ID: options.idArray }));
     yield* emit(encoder.encode(`\n\nstartxref\n${xrefOffset}\n%%EOF`));
     await options.onComplete?.(offset, xrefOffset);
   } catch (error) { failed = true; throw error; }

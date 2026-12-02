@@ -846,7 +846,10 @@ remain caller-owned; this API does not make the document object graph lazy.
 `doc.saveStream(options, storage)` yields owned PDF output chunks;
 `doc.saveTo(sink, options, storage)` awaits each sink write. Both retain the
 existing save options, including encryption, incremental revisions, object
-streams, normalization, and linearization. Standard saves stream directly.
+streams, normalization, and linearization. Rewrites preserve application trailer
+references such as LibreOffice hybrid-document `/AdditionalStreams`, including
+their embedded data, while discarding the stale `/DocChecksum`. Standard saves
+stream directly.
 Linearization needs `{ fs, directory }` storage to replay the final length and
 hint offsets; its retained staging is removed when iteration ends or fails.
 `chunkBytes`, `maxOutputBytes`, and `signal` control output delivery. File

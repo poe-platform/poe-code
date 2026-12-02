@@ -200,7 +200,7 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
       }
     }
     const ref = document.crossReference;
-    const configured = { ...options, rootRef: ref.rootRef, infoRef, idArray: options.omitId ? undefined : ref.idArray, version: options.objectStreams === "generate" && Number.parseFloat(options.version ?? ref.version) < 1.5 ? "1.5" : options.version ?? ref.version, signal };
+    const configured = { ...options, trailer: ref.trailer, rootRef: ref.rootRef, infoRef, idArray: options.omitId ? undefined : ref.idArray, version: options.objectStreams === "generate" && Number.parseFloat(options.version ?? ref.version) < 1.5 ? "1.5" : options.version ?? ref.version, signal };
     async function* ordinary() {
       if (mayLinearize || options.qdf) yield* serializeLinearizedRetainedChunks(objects, storage, configured, output);
       else yield* serializeRetainedCosDocumentChunks({ ...configured, objects: output() }, storage);

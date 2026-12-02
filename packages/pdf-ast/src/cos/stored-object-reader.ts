@@ -1,4 +1,5 @@
-import { cosDict, cosNumber, type PdfCosArray, type PdfCosRef, type PdfXRefEntry } from "../ast.js";
+import { applicationTrailer } from "./application-trailer.js";
+import { cosDict, cosNumber, type PdfCosArray, type PdfCosDict, type PdfCosRef, type PdfXRefEntry } from "../ast.js";
 import { PdfError } from "../errors.js";
 import { PdfObjectIndex, type PdfIndexStorage } from "./object-index.js";
 import type { PdfMutableObjectStore } from "./mutable-object-store.js";
@@ -7,6 +8,7 @@ import { resolvePdfStreamDictionary } from "./filter-dictionary.js";
 import { decodePdfStreamChunks, type PdfStreamDecodeOptions } from "./filter-stream.js";
 
 export interface OpenStoredPdfOptions extends OpenPdfObjectReaderOptions {
+  readonly trailer?: PdfCosDict | undefined;
   readonly rootRef: PdfCosRef;
   readonly infoRef?: PdfCosRef;
   readonly version?: string;
@@ -58,6 +60,6 @@ export async function openStoredPdfObjectReader(store: PdfMutableObjectStore, st
     },
     async close() { closed = true; await index.close(); },
   };
-  const trailer = cosDict({ Root: options.rootRef, ...(options.idArray ? { ID: options.idArray } : {}), ...(options.infoRef ? { Info: options.infoRef } : {}), Size: cosNumber(maximum + 1) });
+  const trailer = cosDict({ ...applicationTrailer(options.trailer), Root: options.rootRef, ...(options.idArray ? { ID: options.idArray } : {}), ...(options.infoRef ? { Info: options.infoRef } : {}), Size: cosNumber(maximum + 1) });
   return { reader, crossReference: { rootRef: options.rootRef, ...(options.idArray ? { idArray: options.idArray } : {}), ...(options.infoRef ? { infoRef: options.infoRef } : {}), version: options.version ?? "1.7", trailer, index, xrefOffset: 0, revisionCount: 0 }, close: reader.close };
 }

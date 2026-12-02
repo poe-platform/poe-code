@@ -715,7 +715,7 @@ export function* prepareEncryptedCosDocumentSteps(doc: ParsedCosDocument, option
   // R6 is also supported by PDF 1.7 Adobe extension level 8.
   const minimumVersion = revision === 6 ? (level?.kind === "number" && level.value >= 8 ? 1.7 : 2) : 1.4;
   return {
-    objects: encryptedObjects, rootRef: doc.rootRef, infoRef: doc.infoRef,
+    trailer: doc.trailer, objects: encryptedObjects, rootRef: doc.rootRef, infoRef: doc.infoRef,
     encryptRef: cosRef(encryptObjNum), encryption: state,
     idArray: cosArray([cosHexString(idBytes), cosHexString(idBytes)]),
     version: options.encryption ? doc.version : Number(doc.version) < minimumVersion ? minimumVersion.toFixed(1) : doc.version,

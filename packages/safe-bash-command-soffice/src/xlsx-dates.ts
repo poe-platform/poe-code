@@ -81,18 +81,17 @@ function xlsxGeneralNumber(value: number): string {
   return sign + digits.slice(0, point) + "." + digits.slice(point);
 }
 
-/** Calc TEXT General admits short decimal fractions down to 1E-9, unlike raw CSV. */
+/** Calc TEXT uses fixed decimals for small fractions, not width-dependent General display. */
 export function calcTextGeneralNumber(value: number): string {
-  const magnitude = Math.abs(value);
-  if (magnitude >= 1e-9 && magnitude <= 1e-4) {
-    // SvNumberformat's unlimited General precision uses decimal notation only
-    // when rounding to 16 decimal places does not discard significant digits.
-    const rounded = Number(value.toFixed(16));
-    const minimum = Math.min(magnitude, Math.abs(rounded));
-    const tolerance = Math.max(minimum * 2 ** -48, 10 ** Math.floor(Math.log10(minimum)) * 5e-15);
-    if (Math.abs(value - rounded) < tolerance) return xlsxGeneralNumber(value);
-  }
-  return rendered({ kind: "number", value });
+  let magnitude = Math.abs(value);
+  if (magnitude === 0 || magnitude > 1e-4) return rendered({ kind: "number", value });
+  // Calc's preview formatter retains 15 significant digits, at most 300 decimal places.
+  if (magnitude < 1e-286) magnitude = Math.round(magnitude * 1e300) / 1e300;
+  if (magnitude === 0) return "0";
+  const [coefficient, power] = magnitude.toExponential(14).split("e");
+  let digits = coefficient!.split(".").join("");
+  while (digits.endsWith("0")) digits = digits.slice(0, -1);
+  return (value < 0 ? "-" : "") + "0." + "0".repeat(-Number(power) - 1) + digits;
 }
 
 /** Strict ISO dates only: do not guess locale-dependent dates or normalize invalid days. */

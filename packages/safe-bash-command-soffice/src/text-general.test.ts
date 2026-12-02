@@ -7,14 +7,17 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 import { xlsxMetadata } from "./xlsx-parts.js";
 
 const decode = new TextDecoder(), encode = new TextEncoder();
-it("keeps short decimal fractions and nearby scientific TEXT General thresholds", async () => {
+it("keeps Calc TEXT General fractions decimal across exponent and precision boundaries", async () => {
   const cases: [number, string][] = [
     [0, "0"], [1e-4, "0.0001"], [1e-5, "0.00001"], [1e-8, "0.00000001"],
-    [1e-9, "0.000000001"], [1e-10, "1E-10"], [1e-15, "1E-15"],
-    [1.2345678e-9, "0.0000000012345678"], [1.234567891e-9, "1.234567891E-09"],
-    [9.999999999e-10, "9.999999999E-10"]
+    [1e-9, "0.000000001"], [1e-10, "0.0000000001"], [1e-14, "0.00000000000001"], [1e-15, "0.000000000000001"],
+    [1e-16, "0.0000000000000001"], [1e-30, "0." + "0".repeat(29) + "1"],
+    [1e-300, "0." + "0".repeat(299) + "1"], [1e-301, "0"], [5e-301, "0." + "0".repeat(299) + "1"],
+    [1.234567890123456e-10, "0.000000000123456789012346"],
+    [1.2345678e-9, "0.0000000012345678"], [1.234567891e-9, "0.000000001234567891"],
+    [9.999999999e-10, "0.0000000009999999999"]
   ];
-  const signed = cases.flatMap(([value, text]) => [[value, text], [-value, value === 0 ? text : `-${text}`]] as const);
+  const signed = cases.flatMap(([value, text]) => [[value, text], [-value, text === "0" ? text : `-${text}`]] as const);
   const rows = signed.map(([value], index) => `<row r="${index + 1}"><c r="A${index + 1}" t="str"><f>TEXT(${value},"General")</f></c></row>`).join("");
   const source = createStoredZipArchive({ "xl/worksheets/sheet1.xml": encode.encode(`<worksheet><sheetData>${rows}</sheetData></worksheet>`) });
   const files = new Map([["/input.xlsx", source]]);
@@ -23,10 +26,14 @@ it("keeps short decimal fractions and nearby scientific TEXT General thresholds"
   assert.equal(decode.decode(files.get("/input.csv")!), signed.map(([, text]) => text).join("\n") + "\n");
 });
 
+for (const [value, decimal] of [[1e-9, "0.000000001"], [1.234567891e-9, "0.000000001234567891"],
+  [9.999999999e-10, "0.0000000009999999999"], [1e-10, "0.0000000001"]] as const)
 for (const cached of [false, true]) for (const pattern of ["General", "0.000000000"]) {
-  it(`exports shared TEXT decimal strings with ${pattern} (cached=${cached})`, async () => {
+  if (value !== 1e-9 && pattern !== "General") continue;
+  const expected = pattern === "General" ? decimal : value.toFixed(9);
+  it(`exports ${value} shared TEXT decimal strings with ${pattern} (cached=${cached})`, async () => {
     const cells = `<row r="1"><c r="A1" t="str"><f t="shared" ref="A1:A3" si="0">TEXT(C1,B1)</f><v>master cache</v></c><c r="B1" t="inlineStr"><is><t>General</t></is></c><c r="C1" t="inlineStr"><is><t>master cache</t></is></c></row>` +
-      [2, 3].map(row => `<row r="${row}"><c r="A${row}" t="str"><f t="shared" si="0"/>${cached ? `<v>${row === 2 ? "" : "-"}0.000000001</v>` : ""}</c><c r="B${row}" t="inlineStr"><is><t>${pattern}</t></is></c><c r="C${row}"><v>${row === 2 ? "" : "-"}1.0000000000000001E-9</v></c></row>`).join("");
+      [2, 3].map(row => `<row r="${row}"><c r="A${row}" t="str"><f t="shared" si="0"/>${cached ? `<v>${row === 2 ? "" : "-"}${expected}</v>` : ""}</c><c r="B${row}" t="inlineStr"><is><t>${pattern}</t></is></c><c r="C${row}"><v>${row === 2 ? "" : "-"}${value}</v></c></row>`).join("");
     const metadata = xlsxMetadata("Tests");
     const input = createStoredZipArchive(Object.fromEntries(Object.entries({ ...metadata,
       "xl/workbook.xml": metadata["xl/workbook.xml"].replace("<sheets>", '<workbookPr date1904="1"/><sheets>'),
@@ -59,8 +66,8 @@ for (const cached of [false, true]) for (const pattern of ["General", "0.0000000
           for (const row of [1, 2, 3]) assert.ok(text.includes(`TEXT(C${row},B${row})`), text);
         } else text = extension === "pdf" ? PdfDocument.load(output).extractText() : decode.decode(output);
         assert.ok(text.includes("master cache"), text);
-        assert.ok(text.includes("0.000000001"), text);
-        assert.ok(text.includes("-0.000000001"), text);
+        assert.ok(text.includes(expected), text);
+        assert.ok(text.includes(`-${expected}`), text);
 
       }
     }

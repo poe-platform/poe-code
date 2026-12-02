@@ -1616,14 +1616,14 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       };
       for await (const c of columnInfo.values()) {
         const importedColumn = metadataNode(c.style?.gnumeric, charge);
-        if (c.index > nextColumn) appendColumn(nextColumn + 1, c.index, { style: columnDefaultStyle, width: metadata.defaultColumnWidth / xlsxColumnWidthPoints });
+        if (c.index > nextColumn && columnDefaultStyle) appendColumn(nextColumn + 1, c.index, { style: columnDefaultStyle });
         appendColumn(c.index + 1, c.index + 1, {
           style: styleRecord(c.style) ? styles.register(c.style ? { style: c.style } : {}) : columnDefaultStyle,
-          width: typeof c.style?.xlsxWidth === "number" ? c.style.xlsxWidth : (c.sizePoints ?? metadata.defaultColumnWidth) / xlsxColumnWidthPoints,
+          width: typeof c.style?.xlsxWidth === "number" ? c.style.xlsxWidth : c.sizePoints === undefined ? undefined : c.sizePoints / xlsxColumnWidthPoints,
           customWidth: c.sizePoints === undefined || importedColumn?.name === "ColInfo" && !Number(importedColumn.attributes.HardSize) ? undefined : 1, hidden: c.hidden ? 1 : undefined, outlineLevel: c.outlineLevel || undefined, collapsed: c.collapsed ? 1 : undefined });
         nextColumn = c.index + 1;
       }
-      if (nextColumn < columns) appendColumn(nextColumn + 1, columns, { style: columnDefaultStyle, width: metadata.defaultColumnWidth / xlsxColumnWidthPoints });
+      if (nextColumn < columns && columnDefaultStyle) appendColumn(nextColumn + 1, columns, { style: columnDefaultStyle });
       if (columnRun) cols += xml("col", { min: columnRun.first, max: columnRun.last, ...columnRun.attributes });
       const rels: { id: string; type: string; target: string; external?: boolean }[] = [];
       const sheetPivots = pivots.sheet(sheet, index + 1);
@@ -1660,7 +1660,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         yield metadata.properties;
         yield xml("dimension", { ref: dimension });
         yield xml("sheetViews", {}, xml("sheetView", viewAttrs, pane + selection));
-        yield metadata.format; yield xml("cols", {}, cols);
+        yield metadata.format; if (cols) yield xml("cols", {}, cols);
         yield* sheetData();
         yield metadata.protection; yield metadata.filters;
         if (sheet.merges?.length) yield xml("mergeCells", {}, sheet.merges.map(r => xml("mergeCell", { ref: rangeText(r) })).join(""));

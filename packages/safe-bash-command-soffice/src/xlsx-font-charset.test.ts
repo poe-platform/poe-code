@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
 
 for (const route of ["async", "command"]) it(`prints preserved XLSX font charsets without changing output (${route})`, async () => {
@@ -32,7 +32,13 @@ for (const route of ["async", "command"]) it(`prints preserved XLSX font charset
   // sc/qa/unit/data/xlsx/tdf122716_font_with_charset.xlsx
   // SHA256 466ae7b3fb4dfb5c8ad658c3473275847a17fc5a954717fa333ae6dfb81f7633.
   const original = new Uint8Array(await readFile(new URL("./fixtures/font-charset.xlsx", import.meta.url)));
-  assert.ok(PdfDocument.load(await convert(original, "pdf")).extractText().includes("Šampūnas"));
+  const originalPdf = await convert(original, "pdf");
+  assert.ok(PdfDocument.load(originalPdf).extractText().includes("Šampūnas"));
+  assert.deepEqual(await convert(await convert(original, "xlsx"), "pdf"), originalPdf);
+  const sentinel = new TextEncoder().encode("existing output");
+  const files = new Map([["/input.xlsx", original], ["/out/input.xlsx", sentinel]]);
+  assert.equal(runSofficeCliSync(["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.xlsx"], files).exitCode, 1);
+  assert.deepEqual(files.get("/out/input.xlsx"), sentinel);
 
   for (const format of ["pdf", "csv", "html"]) {
     let reference: Uint8Array | undefined;

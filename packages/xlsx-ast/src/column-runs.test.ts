@@ -20,7 +20,7 @@ for (const edition of ["2006", "2008"] as const) {
     for (let repeat = 0; repeat < 3; repeat++) {
       const bytes = await createXlsxWriter(edition)(book, [], context);
       const xml = await worksheet(bytes);
-      expect(xml.split("<col ").length - 1).toBe(1);
+      expect(xml.split("<col ").length - 1).toBe(0);
       expect(xml.length).toBeLessThan(10000);
       book = await readXlsx(bytes, context);
       expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: 42 });
@@ -45,7 +45,7 @@ for (const edition of ["2006", "2008"] as const) {
     expect(xml).toContain('<col min="9" max="10"');
     expect(xml).toContain('<col min="11" max="12"');
     expect(xml).toContain('<col min="13" max="13"');
-    expect(xml).toContain('<col min="14" max="16384"');
+    expect(xml).not.toContain('<col min="14" max="16384"');
     const first = await readXlsx(bytes, context);
     const second = await readXlsx(await createXlsxWriter(edition)(first, [], context), context);
     expect(second.sheets[0]!.columns).toEqual(first.sheets[0]!.columns);

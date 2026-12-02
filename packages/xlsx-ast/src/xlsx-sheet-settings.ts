@@ -163,12 +163,12 @@ export async function writeXlsxSheetSettings(sheet: Sheet,
   const format = raw.get("sheetFormatPr")?.attributes;
   const originalWidth = Number(format?.defaultColWidth) > 0 ? Number(format!.defaultColWidth) * columnWidthPoints
     : Number(format?.baseColWidth) > 0 ? Number(format!.baseColWidth) * columnWidthPoints + 3.75 : undefined;
-  const defaultColumnWidth = typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : originalWidth ?? 48;
+  const defaultColumnWidth = typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : originalWidth;
   const originalHeight = format?.defaultRowHeight === undefined ? undefined : Number(format.defaultRowHeight);
   const defaultRowHeight = typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : originalHeight ?? 12.75;
   baseline.push(node("sheetFormatPr", { defaultColWidth: originalWidth === undefined ? undefined : originalWidth / columnWidthPoints,
     defaultRowHeight: originalHeight ?? 12.75, outlineLevelRow: format?.outlineLevelRow, outlineLevelCol: format?.outlineLevelCol }));
-  current.push(node("sheetFormatPr", { defaultColWidth: typeof sheet.view?.defaultColumnWidth === "number" || originalWidth !== undefined || !format ? defaultColumnWidth / columnWidthPoints : undefined,
+  current.push(node("sheetFormatPr", { defaultColWidth: defaultColumnWidth === undefined ? undefined : defaultColumnWidth / columnWidthPoints,
     defaultRowHeight, outlineLevelRow: (axisOutline?.rows ?? sheet.rows?.reduce((maximum, row) => { charge(); return Math.max(maximum, row.outlineLevel ?? 0); }, 0)) || undefined,
     outlineLevelCol: (axisOutline?.columns ?? sheet.columns?.reduce((maximum, column) => { charge(); return Math.max(maximum, column.outlineLevel ?? 0); }, 0)) || undefined }));
   const view = sheet.view?.gnumeric && typeof sheet.view.gnumeric === "object" && !Array.isArray(sheet.view.gnumeric) ? sheet.view.gnumeric as Readonly<Record<string, ImportedValue>> : {};
@@ -310,6 +310,6 @@ export async function writeXlsxSheetSettings(sheet: Sheet,
   }
   const output = new Map<string, string>();
   for (const value of current) output.set(value.name, await render(merge(raw.get(value.name), baseline.find(n => n.name === value.name), value)));
-  return { handled, properties: output.get("sheetPr")!, format: output.get("sheetFormatPr")!, protection: output.get("sheetProtection")!, defaultColumnWidth,
+  return { handled, properties: output.get("sheetPr")!, format: output.get("sheetFormatPr")!, protection: output.get("sheetProtection")!,
     print: ["printOptions", "pageMargins", "pageSetup", "headerFooter"].map(name => output.get(name) ?? "").join("") };
 }

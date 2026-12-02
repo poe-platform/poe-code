@@ -17,7 +17,7 @@ pub(super) mod anchor_api;
 mod authoring;
 #[path = "chart_combination.rs"]
 mod combination;
-pub use combination::ChartPlot;
+pub use combination::{ChartPlot, set_chart_series_identities};
 #[path = "chart_axes.rs"]
 mod axes;
 pub use axes::set_chart_plot_axis;

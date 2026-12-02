@@ -184,3 +184,72 @@ impl Spreadsheet {
         Ok(drawing)
     }
 }
+
+/// Assign input-series identities to a newly constructed grouped chart. The
+/// list maps each input series to its global plot-order ordinal. Both automatic
+/// paint and legend order use the input identity; sources and plot order stay put.
+pub fn set_chart_series_identities(
+    source: &str,
+    order: &[usize],
+    work: &mut usize,
+) -> Result<String, String> {
+    pay(work, order.len().saturating_mul(128))?;
+    let mut identities = vec![None; order.len()];
+    for (input, &output) in order.iter().enumerate() {
+        let slot = identities
+            .get_mut(output)
+            .ok_or("Invalid chart series order")?;
+        if slot.replace(input).is_some() {
+            return Err("Duplicate chart series ordinal".into());
+        }
+    }
+    let mut nodes = parse(source, work)?;
+    let space = root(&nodes)?;
+    if space.namespace != CHART || local(space) != "chartSpace" {
+        return Err("Unsupported chart definition".into());
+    }
+    let space = nodes
+        .iter_mut()
+        .find_map(|n| match n {
+            Node::Element(e) => Some(e),
+            _ => None,
+        })
+        .unwrap();
+    let chart = child_mut(space, "chart").ok_or("Missing chart definition")?;
+    let area = child_mut(chart, "plotArea").ok_or("Missing chart plot area")?;
+    let mut count = 0;
+    let mut changed = false;
+    for plot in area.children.iter_mut().filter_map(|n| match n {
+        Node::Element(e) if e.namespace == CHART && local(e).ends_with("Chart") => Some(e),
+        _ => None,
+    }) {
+        for series in plot.children.iter_mut().filter_map(|n| match n {
+            Node::Element(e) if e.namespace == CHART && local(e) == "ser" => Some(e),
+            _ => None,
+        }) {
+            pay(work, 64)?;
+            let identity = identities
+                .get(count)
+                .and_then(|i| *i)
+                .ok_or("Expected an identity for every chart series")?
+                .to_string();
+            count += 1;
+            for name in ["idx", "order"] {
+                let e = super::inspection::chart_child(series, name)
+                    .ok_or("Missing chart series identity")?;
+                if attribute(e, "val") != Some(identity.as_str()) {
+                    changed = true;
+                    value(series, name, &identity);
+                }
+            }
+        }
+    }
+    if count == 0 || count != identities.len() {
+        return Err("Expected an identity for every chart series".into());
+    }
+    if !changed {
+        pay(work, source.len())?;
+        return Ok(source.into());
+    }
+    serialize(&nodes, work)
+}

@@ -16,7 +16,7 @@ export function createTiffLayout(
   const countBytes = big ? 8 : 2, entryBytes = big ? 20 : 12;
   const littleEndian = options?.tiffEndian !== "msb";
   const group4 = options?.tiffCompression === "ccittfax4";
-  const bits = group4 ? 1 : options?.tiffFloatDepth ?? options?.tiffIntegerDepth ?? 8, sampleBytes = bits / 8;
+  const bits = group4 ? 1 : options?.tiffFloatDepth ?? options?.tiffIntegerDepth ?? 8;
   const predictor = tiffPredictor(options);
   const jpeg = options?.tiffCompression === "jpeg";
   if (jpeg && img.space === "cmyk") throw new Error("CMYK TIFF does not support JPEG compression");
@@ -36,7 +36,8 @@ export function createTiffLayout(
   const stripCount = stripsPerPlane * (options?.tiffPlanar ? channels : 1);
   const chunkChannels = options?.tiffPlanar ? 1 : channels;
   const stripArraySize = stripCount > 1 ? stripCount * offsetBytes * 2 : 0;
-  const pixelBytes = stripSizes?.reduce((sum, size) => sum + size, 0) ?? (group4 ? Math.ceil((tile?.width ?? width) / 8) * (tile ? stripCount * tile.height : height) : (tile ? stripCount * tile.width * tile.height * chunkChannels : width * height * channels) * sampleBytes);
+  const rowBytes = Math.ceil((tile?.width ?? width) * chunkChannels * bits / 8);
+  const pixelBytes = stripSizes?.reduce((sum, size) => sum + size, 0) ?? rowBytes * (tile ? stripCount * tile.height : height * (options?.tiffPlanar ? channels : 1));
   const density = Math.max(1, Math.round(options?.density ?? img.density ?? 72));
   const resolution = options?.density === undefined ? img.resolution : undefined;
   const hasResolution = resolution !== undefined || options?.density !== undefined;
@@ -168,7 +169,7 @@ export function createTiffLayout(
   if (stripCount > 1) {
     let stripOffset = pixelOffset;
     for (let strip = 0; strip < stripCount; strip++) {
-      const size = stripSizes?.[strip] ?? (tile ? tile.width * tile.height : width * Math.min(rowsPerStrip, height - (strip % stripsPerPlane) * rowsPerStrip)) * chunkChannels * sampleBytes;
+      const size = stripSizes?.[strip] ?? rowBytes * (tile ? tile.height : Math.min(rowsPerStrip, height - (strip % stripsPerPlane) * rowsPerStrip));
       const at = yResOffset + 8 + commentSize - ifdOffset + strip * offsetBytes;
       if (big) {
         view.setBigUint64(at, BigInt(stripOffset), littleEndian);

@@ -14,13 +14,14 @@ type TiffCompressionOptions = Pick<OutputEncodeOptions, "tiffCompression" | "tif
 export function tiffPredictor(options?: TiffCompressionOptions): 1 | 2 | undefined {
   if (options?.tiffCompression !== "lzw" && options?.tiffCompression !== "deflate") return undefined;
   if (options.tiffFloatDepth) return undefined;
+  if ((options.tiffIntegerDepth ?? 8) < 8) return 1;
   return options.tiffPredictor ?? (options.tiffIntegerDepth === 32 ? 1 : 2);
 }
 
 export function createTiffCompressor(options: TiffCompressionOptions | undefined, columns: number, channels: number) {
   if (options?.tiffCompression === "ccittfax4") return createGroup4Compressor(columns);
   const method = options?.tiffCompression, sampleBytes = (options?.tiffFloatDepth ?? options?.tiffIntegerDepth ?? 8) / 8;
-  const rowBytes = columns * channels * sampleBytes, little = options?.tiffEndian !== "msb";
+  const rowBytes = Math.ceil(columns * channels * sampleBytes), little = options?.tiffEndian !== "msb";
   const previous = tiffPredictor(options) === 2 ? new Uint32Array(channels) : undefined;
   let sample = 0;
   const deflate = method === "deflate" ? createByteCodec({ direction: "encode", format: "zlib", chunkSize: 4096 }) : undefined;

@@ -583,7 +583,7 @@ export interface OutputEncodeOptions {
   readonly netpbmAscii?: boolean;
   readonly tiffBig?: boolean | undefined;
   readonly tiffScene?: number | undefined;
-  readonly tiffIntegerDepth?: 8 | 16 | 32;
+  readonly tiffIntegerDepth?: 1 | 2 | 4 | 8 | 16 | 32;
   readonly tiffSigned?: boolean;
   readonly tiffFloatDepth?: 16 | 32 | 64;
   readonly tiffPlanar?: boolean;

@@ -123,7 +123,7 @@ export function extractPageFromDisplayList(
         continue;
       }
       const gap = textDirection(g).along - (textDirection(prev).along + textDirection(prev).advance);
-      const colSplitThreshold = Math.max(prev.fontSize, g.fontSize) * (options.colSpacing ?? 0.7);
+      const colSplitThreshold = Math.max(Math.abs(prev.fontSize), Math.abs(g.fontSize)) * (options.colSpacing ?? 0.7);
       if ((options.mode === "logical" || options.mode === "layout" || options.mode === undefined) && gap > colSplitThreshold) {
         subLines.push([g]);
       } else {
@@ -311,7 +311,7 @@ export function formatExtractedPageText(
       const dy = b.baselineY - a.baselineY;
       // Finished lines already contain superscripts; a large neighboring figure
       // must not expand the baseline tolerance of smaller text.
-      if (Math.abs(dy) > Math.min(a.words[0]?.fontSize ?? 12, b.words[0]?.fontSize ?? 12) * 0.45) return dy;
+      if (Math.abs(dy) > Math.min(Math.abs(a.words[0]?.fontSize ?? 12), Math.abs(b.words[0]?.fontSize ?? 12)) * 0.45) return dy;
       return a.bbox[0] - b.bbox[0];
     });
     const columns = new Map<PdfTextLine, number>();
@@ -335,7 +335,7 @@ export function formatExtractedPageText(
     const rows: PdfTextLine[][] = [];
     for (const l of allLines) {
       const lastRow = rows[rows.length - 1];
-      if (lastRow && !vertical(l) && !vertical(lastRow[0]!) && Math.abs(lastRow[0]!.baselineY - l.baselineY) <= Math.min(lastRow[0]!.words[0]?.fontSize ?? 12, l.words[0]?.fontSize ?? 12) * 0.45) {
+      if (lastRow && !vertical(l) && !vertical(lastRow[0]!) && Math.abs(lastRow[0]!.baselineY - l.baselineY) <= Math.min(Math.abs(lastRow[0]!.words[0]?.fontSize ?? 12), Math.abs(l.words[0]?.fontSize ?? 12)) * 0.45) {
         lastRow.push(l);
       } else {
         rows.push([l]);

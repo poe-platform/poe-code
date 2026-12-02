@@ -387,12 +387,13 @@ export class PdfRawTextIndex {
       }catch(error){failed=true;throw error;}finally{await horizontal.close().catch(error=>{if(!failed)throw error;});}
       for(let position=firstLayoutLine;position;position=(await read(position))[0]!)yield position;
     }
-    const order=await PdfTextRecordOrder.create(columnLines(),async(a,b)=>{const x=await read(a,72),y=await read(b,72),dy=y[7]!-x[7]!;return x[8]&&y[8]?y[3]!-x[3]!||dy:Math.abs(dy)>Math.min((await read(x[1]!))[7]!, (await read(y[1]!))[7]!)*0.45?dy:x[3]!-y[3]!;},this.storage,sortOptions);
+    const order=await PdfTextRecordOrder.create(columnLines(),async(a,b)=>{const x=await read(a,72),y=await read(b,72),dy=y[7]!-x[7]!;return x[8]&&y[8]?y[3]!-x[3]!||dy:Math.abs(dy)>Math.min(Math.abs((await read(x[1]!))[7]!), Math.abs((await read(y[1]!))[7]!))*0.45?dy:x[3]!-y[3]!;},this.storage,sortOptions);
     const cursor=order.values();let failed=false,previousY:number|undefined,previousEndY=0,previousFontSize=12,previousVertical=false;
     try{
       let next=await cursor.next(),pending=next.done?undefined:{position:next.value,record:await read(next.value,72)};
-      while(pending){const reference=pending.record[7]!,referenceSize=(await read(pending.record[1]!))[7]!,vertical=!!pending.record[8];
-        async function* group(){while(pending&&(vertical||!pending.record[8]&&Math.abs(reference-pending.record[7]!)<=Math.min(referenceSize,(await read(pending.record[1]!))[7]!)*0.45)){yield pending.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,record:await read(next.value,72)};if(vertical)break;}}
+      let rows=0;
+      while(pending){assertOpen();if(++rows%64===0){await new Promise<void>(resolve=>setTimeout(resolve,0));assertOpen();}const reference=pending.record[7]!,referenceSize=Math.abs((await read(pending.record[1]!))[7]!),vertical=!!pending.record[8];
+        async function* group(){do{yield pending!.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,record:await read(next.value,72)};}while(pending&&!vertical&&!pending.record[8]&&Math.abs(reference-pending.record[7]!)<=Math.min(referenceSize,Math.abs((await read(pending.record[1]!))[7]!))*0.45);}
         const row=await PdfTextRecordOrder.create(group(),async(a,b)=>(await read(a))[3]!-(await read(b))[3]!,this.storage,sortOptions);let rowFailed=false;
         try{
           let baseline=reference;for await(const position of row.values()){baseline=(await read(position))[7]!;break;}

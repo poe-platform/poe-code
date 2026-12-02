@@ -49,3 +49,7 @@ https://github.com/mozilla/pdf.js/blob/9e2f31c8438ce32e38c4ef686c4698778315e708/
 SHA256: 86b6c3c00fa7c49164c5331680bf0e19be3728845256332ddb7fdd52d45895ab.
 See the PDF.js attribution in `packages/pdf-ast/THIRD_PARTY_NOTICES.md`.
 Its embedded font exceeds the HTML ascent/descent limits while its text selection bounds remain uncapped.
+
+`pdfjs-issue18768.pdf` is the negative Type3 font-size regression from
+[Mozilla PDF.js](https://github.com/mozilla/pdf.js/blob/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/issue18768_word_spaces.pdf)
+(Apache-2.0). SHA-256: `fe2ac9bb8ac27d140cc4d3f29b7bf5ab636f096f37a2139f7b7ca23799d93769`.

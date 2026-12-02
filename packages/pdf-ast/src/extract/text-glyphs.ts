@@ -53,14 +53,15 @@ export function textDirection(g: PdfTextGeometry) {
 
 export function sameTextLine(reference: PdfTextGeometry, current: PdfTextGeometry, raw = false): boolean {
   const a = textDirection(reference), b = textDirection(current);
+  const referenceSize = Math.abs(reference.fontSize), currentSize = Math.abs(current.fontSize);
   // Raised, reduced-size glyphs (Word/Quartz citations use 0.66em at
   // +0.46em) belong to the body baseline. Keep ordinary line spacing strict.
-  const superscript = reference.fontSize < current.fontSize * 0.8 && a.normal > b.normal
-    || current.fontSize < reference.fontSize * 0.8 && b.normal > a.normal;
+  const superscript = referenceSize < currentSize * 0.8 && a.normal > b.normal
+    || currentSize < referenceSize * 0.8 && b.normal > a.normal;
   // A large figure glyph must not absorb multiple small-text baselines.
   // Cap the offset at the smaller em, preserving ordinary raised citations.
-  const tolerance = Math.min(reference.fontSize, current.fontSize,
-    Math.max(reference.fontSize, current.fontSize) * (a.diagonal || b.diagonal || superscript ? 0.5 : 0.45));
+  const tolerance = Math.min(referenceSize, currentSize,
+    Math.max(referenceSize, currentSize) * (a.diagonal || b.diagonal || superscript ? 0.5 : 0.45));
   return a.ux * b.ux + a.uy * b.uy > 0.85
     && (raw && (a.diagonal || b.diagonal) ? Math.abs(b.normal - a.normal) < tolerance : Math.abs(b.normal - a.normal) <= tolerance);
 }
@@ -74,17 +75,17 @@ export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometr
     const gap = a.uy !== 0
       ? current.matrix[4] - previous.matrix[4] - (previous.bbox[3] - previous.bbox[1])
       : current.matrix[4] - previous.matrix[4] - a.advance * a.ux;
-    return Math.abs(gap) > previous.fontSize * 0.2;
+    return Math.abs(gap) > Math.abs(previous.fontSize) * 0.2;
   }
   // A leading raised marker ends before the full-size footnote text even
   // when their horizontal bounds overlap. Interior citations stay attached.
   if (!raw && lineStart && lineStart.fontSize === previous.fontSize
-    && previous.fontSize < current.fontSize * 0.8 && a.normal > b.normal
-    && Math.abs(textDirection(lineStart).normal - a.normal) < previous.fontSize * 0.1) return true;
+    && Math.abs(previous.fontSize) < Math.abs(current.fontSize) * 0.8 && a.normal > b.normal
+    && Math.abs(textDirection(lineStart).normal - a.normal) < Math.abs(previous.fontSize) * 0.1) return true;
   // Poppler starts a word at gaps above 0.1em. Font bounding-box height
   // varies independently of word spacing, so tall fonts must not raise this
   // cutoff; small TJ/Td kerning adjustments still stay within the word.
-  return b.along - a.along - a.advance > Math.max(Math.max(previous.fontSize, current.fontSize) * 0.1, minWordGap);
+  return b.along - a.along - a.advance > Math.max(Math.max(Math.abs(previous.fontSize), Math.abs(current.fontSize)) * 0.1, minWordGap);
 }
 
 /** Poppler coalesces uniformly spaced single-character words. A line with
@@ -95,7 +96,7 @@ export class PdfTextWordSpacing {
   private fontSize = 0;
   observe(glyph: PdfTextGlyph): void {
     if (glyph.unicode === " " || glyph.unicode === "\t") { this.previous = undefined; return; }
-    this.fontSize ||= glyph.fontSize;
+    this.fontSize ||= Math.abs(glyph.fontSize);
     const units = glyph.storedUnicode ? glyph.storedUnicode.byteLength / 2 : glyph.unicode.length;
     if (units > (glyph.unicode.codePointAt(0)! > 0xffff ? 2 : 1)) this.minimum = 0;
     if (this.previous) {
@@ -182,7 +183,7 @@ export class PdfTextAccentNormalizer {
     const offset = b.along - a.along, normal = b.normal - a.normal;
     if (a.ux * b.ux + a.uy * b.uy < 0.999 || offset < 0
       || glyph.advanceWidth <= 0 || offset + glyph.advanceWidth > previous.advanceWidth
-      || Math.abs(normal) > previous.fontSize * 0.1) return glyph;
+      || Math.abs(normal) > Math.abs(previous.fontSize) * 0.1) return glyph;
     return { ...glyph, unicode: "\u0301", bbox: [...previous.bbox], baselineY: previous.baselineY,
       advanceWidth: previous.advanceWidth - offset,
       matrix: [glyph.matrix[0], glyph.matrix[1], glyph.matrix[2], glyph.matrix[3],

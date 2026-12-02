@@ -98,8 +98,10 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
   const cursor=global.values();let failed=false;
   try{
     let next=await cursor.next(),pending=next.done?undefined:{position:next.value,glyph:await read(next.value)};
-    while(pending){const reference=pending.glyph;
-      async function* group(){while(pending){if(!sameTextLine(reference,pending.glyph))break;yield pending.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,glyph:await read(next.value)};}}
+    let groups=0;
+    while(pending){signal.throwIfAborted();if(++groups%64===0){await new Promise<void>(resolve=>setTimeout(resolve,0));signal.throwIfAborted();}const reference=pending.glyph;
+      // Always consume the seed, including degenerate geometry that is not on its own line.
+      async function* group(){do{yield pending!.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,glyph:await read(next.value)};}while(pending&&sameTextLine(reference,pending.glyph));}
       const line=await PdfTextRecordOrder.create(group(),async(left,right)=>textDirection(await read(left)).along-textDirection(await read(right)).along,storage,options);let lineFailed=false;
       const output = line.values();
       try {
@@ -124,7 +126,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
         for await (const position of line.values()) {
           const glyph = await read(position), space = glyph.unicode === ' ' || glyph.unicode === '\t';
           const gap = previous ? textDirection(glyph).along - textDirection(previous).along - textDirection(previous).advance : 0;
-          if (previous && !space && options.mode !== 'bbox' && gap > Math.max(previous.fontSize, glyph.fontSize) * (options.colSpacing ?? 0.7)) {
+          if (previous && !space && options.mode !== 'bbox' && gap > Math.max(Math.abs(previous.fontSize), Math.abs(glyph.fontSize)) * (options.colSpacing ?? 0.7)) {
             yield* emit(); count = 0; spacing = new PdfTextWordSpacing();
           }
           count++;

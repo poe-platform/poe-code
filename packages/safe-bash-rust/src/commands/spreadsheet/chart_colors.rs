@@ -1,5 +1,5 @@
 //! Primary series paint follows XlsxWriter's chart writers (see LICENSE.XlsxWriter).
-use super::inspection::{chart_child, chart_kind};
+use super::inspection::{chart_child, plot_kind, plots};
 use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,28 +59,20 @@ fn inspect(series: &Element, line: bool) -> ChartColor {
     }
 }
 pub(super) fn series_colors(chart: &Element) -> Vec<ChartColor> {
-    let Some(kind) = chart_kind(chart) else {
-        return vec![];
-    };
-    let plot = chart_child(chart, "plotArea")
-        .unwrap()
-        .children
-        .iter()
-        .find_map(|n| match n {
-            Node::Element(e) if e.namespace == CHART && local(e).ends_with("Chart") => Some(e),
-            _ => None,
-        })
-        .unwrap();
-    let line = matches!(kind, ChartKind::Line | ChartKind::Scatter);
-    plot.children
-        .iter()
-        .filter_map(|n| match n {
+    let mut result = Vec::new();
+    for plot in plots(chart) {
+        let Some(kind) = plot_kind(plot) else {
+            return vec![];
+        };
+        let line = matches!(kind, ChartKind::Line | ChartKind::Scatter);
+        result.extend(plot.children.iter().filter_map(|n| match n {
             Node::Element(e) if e.namespace == CHART && local(e) == "ser" => Some(inspect(e, line)),
             _ => None,
-        })
-        .collect()
+        }));
+    }
+    result
 }
-/// Change primary paints by series ordinal in a single supported plot. None
+/// Change primary paints by global series ordinal across supported plots. None
 /// restores automatic paint. Explicit markers and point overrides remain intact.
 /// Validate the whole batch before editing; unchanged edits return original XML.
 pub fn set_chart_series_colors(
@@ -119,10 +111,6 @@ pub fn set_chart_series_colors(
         pay(work, source.len())?;
         return Ok(source.into());
     }
-    let line = matches!(
-        chart_kind(chart),
-        Some(ChartKind::Line | ChartKind::Scatter)
-    );
     let space = nodes
         .iter_mut()
         .find_map(|n| match n {
@@ -132,76 +120,72 @@ pub fn set_chart_series_colors(
         .unwrap();
     let chart = ensure_child(space, CHART, "chart", &[]);
     let area = ensure_child(chart, CHART, "plotArea", &[]);
-    let plot = area
-        .children
-        .iter_mut()
-        .find_map(|n| match n {
-            Node::Element(e) if e.namespace == CHART && local(e).ends_with("Chart") => Some(e),
-            _ => None,
-        })
-        .unwrap();
-    for (index, series) in plot
-        .children
-        .iter_mut()
-        .filter_map(|n| match n {
+    let mut index = 0;
+    for plot in area.children.iter_mut().filter_map(|n| match n {
+        Node::Element(e) if e.namespace == CHART && local(e).ends_with("Chart") => Some(e),
+        _ => None,
+    }) {
+        let line = matches!(plot_kind(plot), Some(ChartKind::Line | ChartKind::Scatter));
+        for series in plot.children.iter_mut().filter_map(|n| match n {
             Node::Element(e) if e.namespace == CHART && local(e) == "ser" => Some(e),
             _ => None,
-        })
-        .enumerate()
-    {
-        let Some(color) = requested.get(&index) else {
-            continue;
-        };
-        let shape = ensure_child(
-            series,
-            CHART,
-            "spPr",
-            &[
-                "invertIfNegative",
-                "pictureOptions",
-                "marker",
-                "explosion",
-                "dPt",
-                "dLbls",
-                "trendline",
-                "errBars",
-                "cat",
-                "val",
-                "xVal",
-                "yVal",
-                "smooth",
-                "extLst",
-            ],
-        );
-        let paint = if line {
-            ensure_child(
-                shape,
-                MAIN,
-                "ln",
-                &["effectLst", "effectDag", "scene3d", "sp3d", "extLst"],
-            )
-        } else {
-            shape
-        };
-        paint
-            .children
-            .retain(|n| !matches!(n, Node::Element(e) if fill(e)));
-        if let ChartColor::Rgb(color) = color {
-            let replacement = parse(
-                &format!(
-                    r#"<a:solidFill xmlns:a="{MAIN}"><a:srgbClr val="{}"/></a:solidFill>"#,
-                    &color[1..]
-                ),
-                work,
-            )?
-            .remove(0);
-            let index = if line {
-                0
-            } else {
-                paint.children.iter().position(|n| matches!(n, Node::Element(e) if e.namespace == MAIN && matches!(local(e), "ln" | "effectLst" | "effectDag" | "scene3d" | "sp3d" | "extLst"))).unwrap_or(paint.children.len())
+        }) {
+            let ordinal = index;
+            index += 1;
+            let Some(color) = requested.get(&ordinal) else {
+                continue;
             };
-            paint.children.insert(index, replacement);
-            paint.self_closing = false;
+            let shape = ensure_child(
+                series,
+                CHART,
+                "spPr",
+                &[
+                    "invertIfNegative",
+                    "pictureOptions",
+                    "marker",
+                    "explosion",
+                    "dPt",
+                    "dLbls",
+                    "trendline",
+                    "errBars",
+                    "cat",
+                    "val",
+                    "xVal",
+                    "yVal",
+                    "smooth",
+                    "extLst",
+                ],
+            );
+            let paint = if line {
+                ensure_child(
+                    shape,
+                    MAIN,
+                    "ln",
+                    &["effectLst", "effectDag", "scene3d", "sp3d", "extLst"],
+                )
+            } else {
+                shape
+            };
+            paint
+                .children
+                .retain(|n| !matches!(n, Node::Element(e) if fill(e)));
+            if let ChartColor::Rgb(color) = color {
+                let replacement = parse(
+                    &format!(
+                        r#"<a:solidFill xmlns:a="{MAIN}"><a:srgbClr val="{}"/></a:solidFill>"#,
+                        &color[1..]
+                    ),
+                    work,
+                )?
+                .remove(0);
+                let index = if line {
+                    0
+                } else {
+                    paint.children.iter().position(|n| matches!(n, Node::Element(e) if e.namespace == MAIN && matches!(local(e), "ln" | "effectLst" | "effectDag" | "scene3d" | "sp3d" | "extLst"))).unwrap_or(paint.children.len())
+                };
+                paint.children.insert(index, replacement);
+                paint.self_closing = false;
+            }
         }
     }
     serialize(&nodes, work)

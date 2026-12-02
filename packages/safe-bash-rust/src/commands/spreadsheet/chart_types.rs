@@ -768,3 +768,214 @@ pub fn set_chart_kind(source: &str, kind: ChartKind, work: &mut usize) -> Result
     );
     serialize(&nodes, work)
 }
+
+/// Change one plot in a combination, retaining every other plot and any axes
+/// they share. Series ordinals stay stable. Rotating a shared axis requires a
+/// separate axis; changing a circular plot creates axes without reusing IDs.
+pub fn set_chart_plot_kind(
+    source: &str,
+    plot_index: usize,
+    kind: ChartKind,
+    work: &mut usize,
+) -> Result<String, String> {
+    let mut nodes = parse(source, work)?;
+    let space = root(&nodes)?;
+    if space.namespace != CHART || local(space) != "chartSpace" {
+        return Err("Unsupported chart definition".into());
+    }
+    let chart = chart_child(space, "chart").ok_or("Missing chart definition")?;
+    let group = super::inspection::plots(chart)
+        .nth(plot_index)
+        .ok_or("Unknown chart plot")?;
+    let old = super::inspection::plot_kind(group).ok_or("Unsupported chart plot type")?;
+    if old == kind {
+        pay(work, source.len())?;
+        return Ok(source.into());
+    }
+    let ids: BTreeSet<_> = group
+        .children
+        .iter()
+        .filter_map(|n| match n {
+            Node::Element(e) if e.namespace == CHART && local(e) == "axId" => {
+                attribute(e, "val").map(str::to_owned)
+            }
+            _ => None,
+        })
+        .collect();
+    let others: BTreeSet<_> = super::inspection::plots(chart)
+        .enumerate()
+        .filter(|(i, _)| *i != plot_index)
+        .flat_map(|(_, p)| p.children.iter())
+        .filter_map(|n| match n {
+            Node::Element(e) if e.namespace == CHART && local(e) == "axId" => {
+                attribute(e, "val").map(str::to_owned)
+            }
+            _ => None,
+        })
+        .collect();
+    if !circular(kind) && horizontal(old) != horizontal(kind) && !ids.is_disjoint(&others) {
+        return Err("Plots sharing an axis must keep the same orientation".into());
+    }
+    // Reuse the existing conversion on a bounded, isolated plot. Chart-level
+    // metadata stays in the original tree; only the converted plot/axes return.
+    let mut isolated = parse(source, work)?;
+    let space = isolated
+        .iter_mut()
+        .find_map(|n| match n {
+            Node::Element(e) => Some(e),
+            _ => None,
+        })
+        .unwrap();
+    let area = child_mut(child_mut(space, "chart").unwrap(), "plotArea").unwrap();
+    let mut ordinal = 0;
+    area.children.retain(|n| match n {
+        Node::Element(e) if e.namespace == CHART && local(e).ends_with("Chart") => {
+            let keep = ordinal == plot_index;
+            ordinal += 1;
+            keep
+        }
+        Node::Element(e)
+            if e.namespace == CHART
+                && matches!(local(e), "catAx" | "dateAx" | "valAx" | "serAx") =>
+        {
+            chart_child(e, "axId")
+                .and_then(|e| attribute(e, "val"))
+                .is_some_and(|id| ids.contains(id))
+        }
+        _ => true,
+    });
+    let converted_xml = set_chart_kind(&serialize(&isolated, work)?, kind, work)?;
+    drop(isolated);
+    let mut converted = parse(&converted_xml, work)?;
+    drop(converted_xml);
+    let space = converted
+        .iter_mut()
+        .find_map(|n| match n {
+            Node::Element(e) => Some(e),
+            _ => None,
+        })
+        .unwrap();
+    let area = child_mut(child_mut(space, "chart").unwrap(), "plotArea").unwrap();
+    let mut replacement = None;
+    let mut axes = Vec::new();
+    for node in std::mem::take(&mut area.children) {
+        if let Node::Element(e) = node {
+            if e.namespace == CHART && local(&e).ends_with("Chart") {
+                replacement = Some(e);
+            } else if e.namespace == CHART && matches!(local(&e), "catAx" | "dateAx" | "valAx") {
+                axes.push(e);
+            }
+        }
+    }
+    drop(converted);
+    let mut replacement = replacement.ok_or("Missing converted chart plot")?;
+    let space = nodes
+        .iter_mut()
+        .find_map(|n| match n {
+            Node::Element(e) => Some(e),
+            _ => None,
+        })
+        .unwrap();
+    let area = child_mut(child_mut(space, "chart").unwrap(), "plotArea").unwrap();
+    if circular(old) && !circular(kind) {
+        let used: BTreeSet<_> = walk(&area.children)
+            .filter(|e| e.namespace == CHART && local(e) == "axId")
+            .filter_map(|e| attribute(e, "val").map(str::to_owned))
+            .collect();
+        if used.len() > 2 {
+            return Err("This chart already uses primary and secondary axes".into());
+        }
+        let previous: Vec<_> = replacement
+            .children
+            .iter()
+            .filter_map(|n| match n {
+                Node::Element(e) if e.namespace == CHART && local(e) == "axId" => {
+                    attribute(e, "val").map(str::to_owned)
+                }
+                _ => None,
+            })
+            .collect();
+        let mut next = Vec::new();
+        let mut candidate = 1usize;
+        while next.len() < previous.len() {
+            pay(work, 64)?;
+            let id = candidate.to_string();
+            candidate += 1;
+            if !used.contains(&id) {
+                next.push(id);
+            }
+        }
+        let mapping: BTreeMap<_, _> = previous.into_iter().zip(next).collect();
+        for node in &mut replacement.children {
+            if let Node::Element(e) = node
+                && e.namespace == CHART
+                && local(e) == "axId"
+                && let Some(id) = attribute(e, "val").and_then(|id| mapping.get(id))
+            {
+                attr(e, "val", id);
+            }
+        }
+        for (index, axis) in axes.iter_mut().enumerate() {
+            for name in ["axId", "crossAx"] {
+                if let Some(e) = child_mut(axis, name)
+                    && let Some(id) = attribute(e, "val").and_then(|id| mapping.get(id))
+                {
+                    attr(e, "val", id);
+                }
+            }
+            if !used.is_empty() {
+                if index == 0 {
+                    axis.children.insert(
+                        2,
+                        node(
+                            &prefix(axis),
+                            "delete",
+                            vec![("val".into(), "1".into())],
+                            vec![],
+                        ),
+                    );
+                    value(axis, "tickLblPos", "none");
+                    remove(axis, &["crosses"]);
+                } else {
+                    value(axis, "axPos", if horizontal(kind) { "t" } else { "r" });
+                    value(axis, "crosses", "max");
+                    remove(axis, &["majorGridlines"]);
+                }
+            }
+        }
+    }
+    let position = area.children.iter().enumerate().filter(|(_,n)| matches!(n, Node::Element(e) if e.namespace == CHART && local(e).ends_with("Chart")))
+        .nth(plot_index).map(|(i,_)|i).unwrap();
+    area.children[position] = Node::Element(replacement);
+    area.children.retain_mut(|node| {
+        let Node::Element(e) = node else {
+            return true;
+        };
+        if e.namespace != CHART || !matches!(local(e), "catAx" | "dateAx" | "valAx") {
+            return true;
+        }
+        let Some(id) = chart_child(e, "axId").and_then(|e| attribute(e, "val")) else {
+            return true;
+        };
+        if !ids.contains(id) {
+            return true;
+        }
+        let replacement = axes
+            .iter()
+            .position(|e| chart_child(e, "axId").and_then(|e| attribute(e, "val")) == Some(id))
+            .map(|i| axes.remove(i));
+        if others.contains(id) {
+            return true;
+        }
+        if let Some(replacement) = replacement {
+            *e = replacement;
+            true
+        } else {
+            false
+        }
+    });
+    let position = area.children.iter().position(|n| matches!(n, Node::Element(e) if e.namespace == CHART && matches!(local(e), "dTable" | "spPr" | "extLst"))).unwrap_or(area.children.len());
+    area.children
+        .splice(position..position, axes.into_iter().map(Node::Element));
+    serialize(&nodes, work)
+}

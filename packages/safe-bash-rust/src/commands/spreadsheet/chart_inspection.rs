@@ -22,16 +22,23 @@ pub struct ChartSource {
     pub formula: String,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChartPlotInfo {
+    pub kind: Option<ChartKind>,
+    /// Number of series, in the same plot order as sources, colors and labels.
+    pub series: usize,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChartInfo {
     /// Literal title text. Linked titles remain editable through `sources`.
     pub title: Option<String>,
     /// Combined and unsupported plot types retain their sources and return None.
     pub kind: Option<ChartKind>,
+    pub plots: Vec<ChartPlotInfo>,
     /// Legend position (r, l, t, b or tr). None means hidden.
     pub legend: Option<String>,
     /// Same document order as `map_chart_formulas`, including extension formulas.
     pub sources: Vec<ChartSource>,
-    /// Primary paints in series order; empty for combined or unsupported plots.
+    /// Primary paints in series order; empty if any plot is unsupported.
     pub series_colors: Vec<ChartColor>,
     /// Series defaults and authored point overrides after label inheritance.
     pub series_labels: Vec<ChartLabels>,
@@ -42,18 +49,24 @@ pub(super) fn chart_child<'a>(element: &'a Element, name: &str) -> Option<&'a El
         _ => None,
     })
 }
-pub(super) fn chart_kind(chart: &Element) -> Option<ChartKind> {
-    let plots: Vec<_> = chart_child(chart, "plotArea")?
-        .children
-        .iter()
+pub(super) fn plots(chart: &Element) -> impl Iterator<Item = &Element> {
+    chart_child(chart, "plotArea")
+        .into_iter()
+        .flat_map(|area| area.children.iter())
         .filter_map(|n| match n {
             Node::Element(e) if e.namespace == CHART && local(e).ends_with("Chart") => Some(e),
             _ => None,
         })
-        .collect();
-    let [plot] = plots.as_slice() else {
+}
+pub(super) fn chart_kind(chart: &Element) -> Option<ChartKind> {
+    let mut groups = plots(chart);
+    let first = groups.next()?;
+    if groups.next().is_some() {
         return None;
-    };
+    }
+    plot_kind(first)
+}
+pub(super) fn plot_kind(plot: &Element) -> Option<ChartKind> {
     Some(match local(plot) {
         "barChart" => {
             let grouping = chart_child(plot, "grouping")
@@ -171,7 +184,15 @@ pub fn inspect_chart(source: &str, work: &mut usize) -> Result<ChartInfo, String
             _ => None,
         }));
     }
+    let plots = plots(chart).map(|plot| {
+        pay(work, 64)?;
+        Ok(ChartPlotInfo {
+            kind: plot_kind(plot),
+            series: plot.children.iter().filter(|n| matches!(n, Node::Element(e) if e.namespace == CHART && local(e) == "ser")).count(),
+        })
+    }).collect::<Result<Vec<_>, String>>()?;
     Ok(ChartInfo {
+        plots,
         title,
         kind,
         legend,

@@ -22,7 +22,7 @@ pub use combination::ChartPlot;
 mod objects;
 #[path = "chart_types.rs"]
 mod types;
-pub use types::set_chart_kind;
+pub use types::{set_chart_kind, set_chart_plot_kind};
 #[path = "drawing_anchors.rs"]
 pub(super) mod anchors;
 #[path = "drawing_geometry.rs"]
@@ -45,7 +45,7 @@ mod inspection;
 pub(super) mod render;
 pub use anchor_api::{DrawingAnchor, DrawingMarker};
 pub use authoring::{ChartDefinition, ChartKind, ChartSeries};
-pub use inspection::{ChartInfo, ChartSource, ChartSourceRole, inspect_chart, set_chart_title};
+pub use inspection::{ChartInfo, ChartPlotInfo, ChartSource, ChartSourceRole, inspect_chart, set_chart_title};
 pub use render::{RenderedChart, RenderedDrawing};
 
 /// One worksheet drawing part and its chart relationships. Keeping the full

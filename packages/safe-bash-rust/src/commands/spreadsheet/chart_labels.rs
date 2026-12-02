@@ -1,6 +1,6 @@
 //! Editable label contents follow XlsxWriter's chart.py writers and element
 //! order (238e935a6980b648f7d7d09832f52e6b0565c2e8; see LICENSE.XlsxWriter).
-use super::inspection::{chart_child, chart_kind};
+use super::inspection::{chart_child, plot_kind, plots};
 use super::*;
 
 /// Effective settings after chart, series, and point inheritance. Custom text
@@ -137,54 +137,46 @@ fn index(point: &Element) -> Result<usize, String> {
         .and_then(|s| s.parse().ok())
         .ok_or_else(|| "Invalid data label index".into())
 }
-fn plot(chart: &Element) -> Option<&Element> {
-    chart_kind(chart)?;
-    chart_child(chart, "plotArea")?
-        .children
-        .iter()
-        .find_map(|n| match n {
-            Node::Element(e) if e.namespace == CHART && local(e).ends_with("Chart") => Some(e),
-            _ => None,
-        })
-}
 pub(super) fn series_labels(chart: &Element, work: &mut usize) -> Result<Vec<ChartLabels>, String> {
-    let Some(group) = plot(chart) else {
-        return Ok(vec![]);
-    };
     let mut result = Vec::new();
-    for series in children(group, "ser") {
-        pay(work, 256)?;
-        let mut defaults = ChartLabelOptions::default();
-        let mut points: BTreeMap<usize, Vec<&Element>> = BTreeMap::new();
-        for parent in [group, series] {
-            for labels in children(parent, "dLbls") {
-                apply(labels, &mut defaults, work)?;
-                for point in children(labels, "dLbl") {
-                    pay(work, 128)?;
-                    points.entry(index(point)?).or_default().push(point);
+    for group in plots(chart) {
+        if plot_kind(group).is_none() {
+            return Ok(vec![]);
+        }
+        for series in children(group, "ser") {
+            pay(work, 256)?;
+            let mut defaults = ChartLabelOptions::default();
+            let mut points: BTreeMap<usize, Vec<&Element>> = BTreeMap::new();
+            for parent in [group, series] {
+                for labels in children(parent, "dLbls") {
+                    apply(labels, &mut defaults, work)?;
+                    for point in children(labels, "dLbl") {
+                        pay(work, 128)?;
+                        points.entry(index(point)?).or_default().push(point);
+                    }
                 }
             }
+            let points = points
+                .into_iter()
+                .map(|(index, nodes)| {
+                    pay(
+                        work,
+                        defaults
+                            .separator
+                            .len()
+                            .saturating_add(defaults.position.as_ref().map_or(0, String::len))
+                            .saturating_add(defaults.number_format.as_ref().map_or(0, String::len))
+                            .saturating_add(128),
+                    )?;
+                    let mut options = defaults.clone();
+                    for node in nodes {
+                        apply(node, &mut options, work)?;
+                    }
+                    Ok((index, options))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            result.push(ChartLabels { defaults, points });
         }
-        let points = points
-            .into_iter()
-            .map(|(index, nodes)| {
-                pay(
-                    work,
-                    defaults
-                        .separator
-                        .len()
-                        .saturating_add(defaults.position.as_ref().map_or(0, String::len))
-                        .saturating_add(defaults.number_format.as_ref().map_or(0, String::len))
-                        .saturating_add(128),
-                )?;
-                let mut options = defaults.clone();
-                for node in nodes {
-                    apply(node, &mut options, work)?;
-                }
-                Ok((index, options))
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        result.push(ChartLabels { defaults, points });
     }
     Ok(result)
 }
@@ -339,10 +331,15 @@ pub fn set_chart_labels(
         pay(work, source.len())?;
         return Ok(source.into());
     }
-    let kind = chart_kind(chart).ok_or("Unsupported chart data labels")?;
-    let group = plot(chart).unwrap();
     let infos = series_labels(chart, work)?;
-    let series: Vec<_> = children(group, "ser").collect();
+    let mut series = Vec::new();
+    for group in plots(chart) {
+        let kind = plot_kind(group).ok_or("Unsupported chart data labels")?;
+        for s in children(group, "ser") {
+            pay(work, 64)?;
+            series.push((kind, s));
+        }
+    }
     let mut requested = BTreeMap::new();
     for edit in edits {
         infos.get(edit.series).ok_or("Invalid data label series")?;
@@ -352,7 +349,8 @@ pub fn set_chart_labels(
         if requested.contains_key(&(edit.series, edit.point)) {
             return Err("Duplicate data label target".into());
         }
-        let labels = chart_child(series[edit.series], "dLbls");
+        let (kind, series) = series[edit.series];
+        let labels = chart_child(series, "dLbls");
         let target = if let Some(point) = edit.point {
             labels.and_then(|labels| {
                 children(labels, "dLbl").find(|e| e.namespace == CHART && index(e) == Ok(point))
@@ -388,20 +386,18 @@ pub fn set_chart_labels(
         .unwrap();
     let chart = ensure_child(space, CHART, "chart", &[]);
     let area = ensure_child(chart, CHART, "plotArea", &[]);
-    let group = area
-        .children
-        .iter_mut()
-        .find_map(|n| match n {
-            Node::Element(e) if e.namespace == CHART && local(e).ends_with("Chart") => Some(e),
-            _ => None,
-        })
-        .unwrap();
-    for (ordinal, series) in group
+    for (ordinal, series) in area
         .children
         .iter_mut()
         .filter_map(|n| match n {
-            Node::Element(e) if e.namespace == CHART && local(e) == "ser" => Some(e),
+            Node::Element(e) if e.namespace == CHART && local(e).ends_with("Chart") => Some(e),
             _ => None,
+        })
+        .flat_map(|group| {
+            group.children.iter_mut().filter_map(|n| match n {
+                Node::Element(e) if e.namespace == CHART && local(e) == "ser" => Some(e),
+                _ => None,
+            })
         })
         .enumerate()
     {

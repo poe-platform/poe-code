@@ -25,6 +25,10 @@ XLSX export and PDF printing, including Calibri workbooks.
 BIFF8 standard line-chart sheets retain their source ranges, titles and series
 for XLSX conversion and Calc PDF printing, including hidden chart tabs.
 Unsupported charts remain explicitly marked as unrepresented.
+BIFF8 worksheet pictures remain explicitly marked as unrepresented and emit a
+`biff-picture-loss` diagnostic. Soffice refuses lossy HTML, XLSX and PDF exports
+before replacing output; cell-only CSV export and comment-only workbooks remain
+available.
 With the engine's `workingFiles` capability, retained XLS imports keep CFB FAT,
 sector-chain and directory traversal indexes in caller storage. Compound stream
 payloads are read in bounded ranges with one FAT and one data sector cached;

@@ -108,6 +108,7 @@ export async function readBiffMetadataSource(records: BiffRecordSequence, revisi
   return next.value;
 }
 function* metadataSteps(length: number, revision: number, codepage: number, context: CapabilityContext): Generator<number, BiffMetadata, BiffRecord | undefined> {
+  const result: UnsupportedRecord[] = [];
   const print: Record<string, ImportedValue> = { vcenter: 0, hcenter: 0, grid: 0, titles: 0, monochrome: 0, draft: 0 };
   // Excel import defaults (LibreOffice xlpage.hxx EXC_MARGIN_DEFAULT_*), in mm.
   // Paper and orientation belong to the printer when SETUP leaves them unset.
@@ -161,6 +162,8 @@ function* metadataSteps(length: number, revision: number, codepage: number, cont
         if (type === 0x15 && length >= 6) { objectType = data.u16(at + 4); lastObject = data.u16(at + 6); }
         at += 4 + length; if (!type) break;
       }
+      if (objectType === 8) result.push({ source: "biff", kind: "worksheet-picture", disposition: "dropped",
+        data: { objectId: lastObject! } });
     } else if (opcode === 0x1b6 && lastObject !== undefined) {
       const length = data.u16(10), parts: Binary[] = [];
       while ((yield index + 1)?.opcode === 0x3c) parts.push((yield ++index)!.data);
@@ -240,7 +243,6 @@ function* metadataSteps(length: number, revision: number, codepage: number, cont
         Array.from({ length: count }, (_, i) => biffNode("break", { pos: data.u16(2 + i * width), type: "manual" }))));
     }
   }
-  const result: UnsupportedRecord[] = [];
   if (window) {
     const frozen = window.frozen && pane && (pane.x || pane.y) ? pane : undefined;
     if (frozen && (frozen.column > 255 || window.column + frozen.x > 255 ||

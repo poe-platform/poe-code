@@ -1007,6 +1007,9 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
     const metadata = "get" in sheet.records ? await readBiffMetadataSource(sheet.records, sheet.revision, sheet.codepage, context) :
       readBiffMetadata(sheet.records, sheet.revision, sheet.codepage, context);
     sheet.unsupportedRecords.push(...metadata.records); Object.assign(sheet.view, metadata.view);
+    if (metadata.records.some(record => record.kind === "worksheet-picture"))
+      await context.diagnostic?.({ code: "biff-picture-loss", severity: "warning",
+        message: `Unsupported BIFF worksheet pictures in sheet "${sheet.name}": export would lose embedded images` });
     if (metadata.active) activeSheet = sheet.id;
     const cells: Cell[] = [];
     const formulaGroups: FormulaGroup[] = [];

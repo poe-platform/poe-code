@@ -37,6 +37,11 @@ export function xlsxHtmlFill(pattern: string | undefined, rgb: string | undefine
   return (BigInt("0x" + rgb.slice(2)) + 1n) << 29n;
 }
 
+/** Horizontal alignment uses bits 54–56; bit 57 marks a numeric cell. */
+export function xlsxHtmlAlignment(horizontal: string | undefined): bigint {
+  return BigInt(Math.max(0, ["general", "left", "right", "center"].indexOf(horizontal ?? "general"))) << 54n;
+}
+
 export function xlsxHtmlCell(font: bigint, columns = 1, rows = 1): string {
   const styles: string[] = [];
   if (font & 1n) styles.push("font-weight:bold");
@@ -54,5 +59,7 @@ export function xlsxHtmlCell(font: bigint, columns = 1, rows = 1): string {
     bytes.setBigUint64(0, font >> 64n);
     styles.push(`font-size:${bytes.getFloat64(0)}pt`);
   }
+  const alignment = ["", "left", "right", "center"][Number((font >> 54n) & 7n)] || (font & (1n << 57n) ? "right" : "");
+  if (alignment) styles.push(`text-align:${alignment}`);
   return `<td${columns > 1 ? ` colspan="${columns}"` : ""}${rows > 1 ? ` rowspan="${rows}"` : ""}${styles.length ? ` style="${styles.join(";")}"` : ""}>`;
 }

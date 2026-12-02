@@ -1,6 +1,6 @@
 import { xlsxHtmlColumns, xlsxHtmlDigitWidth } from "./xlsx-html-columns.js";
 import { xlsxHtmlMerge, xlsxHtmlMergeRows } from "./xlsx-html-merges.js";
-import { xlsxHtmlFont, xlsxHtmlCell, xlsxHtmlFill } from "./xlsx-html-font.js";
+import { xlsxHtmlFont, xlsxHtmlCell, xlsxHtmlFill, xlsxHtmlAlignment } from "./xlsx-html-font.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { escapeHtmlText } from "./html.js";
@@ -78,7 +78,8 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
   }) ?? [];
   const cellFonts = root?.children.find(node => node.localName === "cellXfs")?.children.map(xf => {
     const parent = parents[Number(attribute(xf, "xfId") ?? 0)];
-    return (fonts[Number(attribute(xf, "fontId") ?? attribute(parent, "fontId") ?? 0)] ?? 0n)
+    const alignment = xf.children.find(node => node.localName === "alignment") ?? parent?.children.find(node => node.localName === "alignment");
+    return xlsxHtmlAlignment(attribute(alignment, "horizontal")) | (fonts[Number(attribute(xf, "fontId") ?? attribute(parent, "fontId") ?? 0)] ?? 0n)
       | (fills[Number(attribute(xf, "fillId") ?? attribute(parent, "fillId") ?? 0)] ?? 0n);
   }) ?? [];
   const sheet = parseXml(decoder.decode(entries.get(sheetPath)));
@@ -111,7 +112,7 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
         cell.children.some(node => node.localName === "f" ||
           (node.localName === "v" && node.text !== "" && !["s", "str", "inlineStr"].includes(type ?? ""))))
         rowCount = rowIndex + 1;
-      fontByCell.set(formatA1(rowIndex, column++), cellFonts[Number(attribute(cell, "s") ?? 0)] ?? 0n);
+      fontByCell.set(formatA1(rowIndex, column++), (cellFonts[Number(attribute(cell, "s") ?? 0)] ?? 0n) | ([undefined, "n"].includes(type) && cell.children.some(node => node.localName === "v" && node.text !== "") ? 1n << 57n : 0n));
     }
     rowIndex++;
   }

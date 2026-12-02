@@ -24,13 +24,13 @@ for (const route of ["command", "async", "sync"]) it(`preserves XLSX HTML font c
     const html = new TextDecoder().decode(route === "command" ? await fs.readFile("/input.html") : files.get("/input.html"));
     outputs.push(html);
     if (name === "font-emphasis") {
-      assert.equal(html.split('<td style="font-weight:bold;color:#FF0000;font-size:11pt">3</td>').length - 1, 2, html);
+      assert.equal(html.split('<td style="font-weight:bold;color:#FF0000;font-size:11pt;text-align:right">3</td>').length - 1, 2, html);
       assert.ok(html.includes('<td style="color:#FF0000;font-size:11pt">Red number is supposed to be 3, not 0.</td>'), html);
     } else {
       assert.ok(!html.includes("font-weight:bold"));
       assert.ok(!html.includes("#FF0000"));
     }
-    assert.ok(html.includes("<td style=\"font-size:11pt\">1</td>"));
+    assert.ok(html.includes("<td style=\"font-size:11pt;text-align:right\">1</td>"));
     for (const n of [1, 2, 3]) assert.ok(html.includes(`href="#sheet-${n}"`));
     assert.deepEqual(files.get("/input.xlsx"), source);
   }
@@ -87,7 +87,7 @@ for (const route of ["command", "async", "sync"]) it(`preserves XLSX HTML italic
     });
     assert.equal(result.exitCode, 0);
     const html = new TextDecoder().decode(route === "command" ? await fs.readFile("/input.html") : files.get("/input.html"));
-    const cell = `<td style="font-weight:bold;color:#FF0000${css};font-size:11pt">3</td>`;
+    const cell = `<td style="font-weight:bold;color:#FF0000${css};font-size:11pt;text-align:right">3</td>`;
     assert.equal(html.split(cell).length - 1, 2, properties);
     if (!properties) baseline = html;
     assert.equal(css ? html.replaceAll(css!, "") : html, baseline, "Only the selected cells' font effects change");

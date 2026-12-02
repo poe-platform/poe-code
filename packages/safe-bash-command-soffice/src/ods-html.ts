@@ -122,6 +122,11 @@ export const odsHtml: Codec = {
             ? "#" + style.Back.split(":").map(channel => (Number.parseInt(channel, 16) >>> 8).toString(16).padStart(2, "0")).join("")
             : undefined;
           const css = background ? [`background-color:${background}`] : [];
+          const alignment: Readonly<Record<string, string>> = {
+            GNM_HALIGN_LEFT: "left", GNM_HALIGN_CENTER: "center",
+            GNM_HALIGN_RIGHT: "right", GNM_HALIGN_JUSTIFY: "justify"
+          };
+          if (style.HAlign && alignment[style.HAlign]) css.push(`text-align:${alignment[style.HAlign]}`);
           const borders = odfChildren(odfChildren(cellStyle?.gnumeric).find(child => {
             tick(); return odfObject(child)?.name === "StyleBorder";
           }));

@@ -397,7 +397,7 @@ it("preserves explicit blank fills inside the used grid with command/async parit
     assert.equal(cells.length, 7);
     assert.equal(text(cells[3]!), variant === "html-text-fill" ? "marker" : "");
     assert.equal(cells[3]!.attrs.find(attr => attr.name === "style")?.value,
-      variant === "solid-fills" ? undefined : "background-color:#ffff00");
+      variant === "solid-fills" ? undefined : variant === "html-text-fill" ? "background-color:#ffff00;text-align:center" : "background-color:#ffff00");
     assert.equal(text(cells[5]!), "");
     assert.equal(cells[5]!.attrs.find(attr => attr.name === "style"), undefined);
     const saved = encode("existing destination");
@@ -407,7 +407,7 @@ it("preserves explicit blank fills inside the used grid with command/async parit
     assert.deepEqual(await fs.readFile("/input.html"), saved);
     assert.deepEqual(await fs.readFile("/input.ods"), source);
   }
-  assert.equal(outputs[2]!.replace(">marker</td>", "></td>"), outputs[1],
+  assert.equal(outputs[2]!.replace(';text-align:center">marker</td>', '"></td>'), outputs[1],
     "adding content preserves fills, borders, merges and row geometry");
   assert.equal(outputs[1]!.replace('<td style="background-color:#ffff00"></td>', "<td></td>"), outputs[0],
     "the blank style changes only D4's fill");
@@ -532,3 +532,46 @@ it("bounds sparse repeated column widths to the used grid", async () => {
   controller.abort();
   await assert.rejects(odsHtml.write!(book, [], context), /abort/i);
 });
+
+for (const [alignment, expected] of [["start", "left"], ["center", "center"], ["end", "right"], ["justify", "justify"]]) {
+  it(`preserves resolved ${alignment} alignment with command/SDK parity`, async () => {
+    const namespaces = `xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+      xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+      xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"`;
+    const source = createStoredZipArchive({
+      "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles>
+        <style:default-style style:family="table-cell"><style:paragraph-properties fo:text-align="${alignment}"/></style:default-style>
+        <style:style style:name="named" style:family="table-cell"><style:paragraph-properties fo:text-align="${alignment}"/></style:style>
+      </office:styles></office:document-styles>`),
+      "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles>
+        <style:style style:name="child" style:family="table-cell" style:parent-style-name="named"/>
+        <style:style style:name="reset" style:family="table-cell" style:parent-style-name="named"><style:paragraph-properties fo:text-align="start"/></style:style>
+        <style:style style:name="column" style:family="table-column"><style:table-column-properties style:column-width="100pt"/></style:style>
+        <style:style style:name="row" style:family="table-row"><style:table-row-properties style:row-height="30pt"/></style:style>
+      </office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Alignment">
+        <table:table-column table:style-name="column" table:number-columns-repeated="4"/>
+        <table:table-row table:style-name="row">${["named", "child", "", "reset"].map(style =>
+          `<table:table-cell ${style ? `table:style-name="${style}"` : ""} office:value-type="float" office:value="42"><text:p>42</text:p></table:table-cell>`).join("")}</table:table-row>
+      </table:table></office:spreadsheet></office:body></office:document-content>`)
+    });
+    const args = ["--headless", "--convert-to", "html", "/alignment.ods"];
+    const files = new Map([["/alignment.ods", source]]);
+    const result = await runSofficeCli(args, files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const fs = new MemoryFileSystem(); await fs.writeFile("/alignment.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+    assert.equal(command.exitCode, 0);
+    assert.deepEqual(await fs.readFile("/alignment.html"), files.get("/alignment.html"));
+    assert.deepEqual(await fs.readFile("/alignment.ods"), source);
+    assert.deepEqual(files.get("/alignment.ods"), source);
+    const document = parse(new TextDecoder().decode(files.get("/alignment.html")));
+    const cells = elements(document, "td");
+    assert.deepEqual(cells.map(text), ["42", "42", "42", "42"]);
+    assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value),
+      [`text-align:${expected}`, `text-align:${expected}`, `text-align:${expected}`, "text-align:left"]);
+    assert.deepEqual(elements(document, "col").map(col => col.attrs.find(attr => attr.name === "style")?.value), Array(4).fill("width:100pt"));
+    assert.deepEqual(elements(document, "tr").map(row => row.attrs.find(attr => attr.name === "style")?.value), ["height:30pt"]);
+  });
+}

@@ -1575,7 +1575,7 @@ function formatInlineIdentify(image: ImageMetadata & { [magickInput]?: MagickFor
 function* formatVerboseIdentifySteps(image: MagickImage, scene: number | undefined, sceneCount: number, precision = 6): Generator<void, string, void> {
     const source = image[magickInput];
     const context = { ...source, outputScene: scene ?? source?.outputScene ?? source?.sceneIdx ?? 0, sceneCount, precision };
-    const attributes = yield* formatMagickPropertyStringSteps(identifyVerboseFormat(image), image, () => image, context);
+    const attributes = yield* formatMagickPropertyStringSteps(identifyVerboseFormat(image, identifyChannelCount(image)), image, () => image, context);
     const signature = yield* formatMagickPropertyStringSteps("%#", image, () => image, context);
     const histogram = yield* formatHistogramOutputSteps(image, precision, identifyHistogramColorLimit);
     let text = identifyVerboseDetails(image, source?.filePath ?? "", attributes, signature) +
@@ -1599,7 +1599,7 @@ async function formatStoredVerboseIdentify(image: StoredMagickImage, storage: Pa
     const source = image[magickInput];
     const context = { ...source, outputScene: scene ?? source?.outputScene ?? source?.sceneIdx ?? 0, sceneCount, precision };
     const pixels = async () => ({ image, storage });
-    const attributes = await formatRetainedIdentify(identifyVerboseFormat(image), image, context, pixels, signal);
+    const attributes = await formatRetainedIdentify(identifyVerboseFormat(image, identifyChannelCount(image)), image, context, pixels, signal);
     const signature = await formatRetainedIdentify("%#", image, context, pixels, signal);
     let histogram = "";
     for await (const line of storedHistogram(image, storage, signal, precision, identifyHistogramColorLimit)) histogram += line;
@@ -1915,6 +1915,12 @@ function warnUnknownMagickProperty(token: string, analysis: { warnings: string; 
   if (!analysis.warnings.startsWith(warning)) analysis.warnings += warning;
 }
 
+function identifyChannelCount(meta: ImageMetadata & Pick<RgbaImage, "readMask" | "writeMask" | "region"> & Pick<StoredRgbaImage, "storedWriteMask">): string {
+  const hasAlphaChannel = meta.hasAlpha || meta.inactiveAlpha;
+  const metaChannelCount = meta.metaChannels?.length ?? meta.storedMetaChannels?.length ?? 0;
+  return `${(meta.space === "b-w" || meta.space === "grey16" ? 1 : meta.space === "cmyk" ? 4 : 3) + (hasAlphaChannel ? 1 : 0) + (meta.isPalette ? 1 : 0) + (meta.readMask ? 1 : 0) + (meta.region || meta.writeMask || meta.storedWriteMask ? 1 : 0) + metaChannelCount}.${metaChannelCount}`;
+}
+
 function* formatMagickPropertyStringSteps<Step=never>(
   fmt: string,
   meta: ImageMetadata & { magickUnits?: MagickState["units"] } & Pick<RgbaImage, "readMask" | "writeMask" | "region"> & Pick<StoredRgbaImage, "storedWriteMask">,
@@ -1938,7 +1944,6 @@ function* formatMagickPropertyStringSteps<Step=never>(
   const resolutionScale = resolution?.unit === "meter" ? 100 : 1;
   const resolutionUnit = resolution?.unit ?? meta.magickUnits ?? (meta.format === "tiff" ? "inch" : undefined);
   const defaultResolution = (resolution ? 72 : meta.density ?? 72) / (resolutionUnit === "cm" || resolutionUnit === "meter" ? 2.54 : 1);
-  const hasAlphaChannel = meta.hasAlpha || meta.inactiveAlpha;
   const short: Record<string, string> = {
     w: String(meta.width), h: String(meta.height), m: context.inputFormat ?? meta.format.toUpperCase(),
     A: meta.hasAlpha ? "Blend" : meta.inactiveAlpha && meta.alphaBlend !== false ? meta.alphaSeparate ? "Update" : "Copy" : "Undefined",
@@ -1959,7 +1964,6 @@ function* formatMagickPropertyStringSteps<Step=never>(
     g: `${pageWidth}x${pageHeight}${pageX}${pageY}`, O: `${pageX}${pageY}`, P: `${pageWidth}x${pageHeight}`, X: pageX, Y: pageY,
     c: meta.properties?.comment ?? "", l: meta.properties?.label ?? "", C: compression, Q: String(context.quality ?? meta.quality ?? 92)
   };
-  const metaChannelCount = meta.metaChannels?.length ?? meta.storedMetaChannels?.length ?? 0;
   const properties: Record<string, string> = {
     compose: "Over",
     scene: short.s!,
@@ -1974,7 +1978,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
     profiles: [...(meta.photoshop ? ["8bim"] : []), ...(meta.app1 ? ["app1"] : []), ...(meta.exif ? ["exif"] : []), ...(meta.icc ? ["icc"] : []), ...(meta.iptc ? ["iptc"] : []), ...(meta.xmp ? ["xmp"] : []), ...Object.keys(meta.gifApplications ?? {}).map(name => `gif:${name.toLowerCase()}`)].join(","),
     gamma: String(Number((meta.gamma ?? 1 / 2.2).toPrecision(6))),
     ...(meta.jpegSamplingFactor === undefined ? {} : { "jpeg:sampling-factor": meta.jpegSamplingFactor }),
-    colorspace: space, channels: `${space.toLowerCase()}${meta.hasAlpha || meta.inactiveAlpha && meta.alphaBlend !== false ? "a" : " "} ${(meta.space === "b-w" || meta.space === "grey16" ? 1 : meta.space === "cmyk" ? 4 : 3) + (hasAlphaChannel ? 1 : 0) + (meta.isPalette ? 1 : 0) + (meta.readMask ? 1 : 0) + (meta.region || meta.writeMask || meta.storedWriteMask ? 1 : 0) + metaChannelCount}.${metaChannelCount}`,
+    colorspace: space, channels: `${space.toLowerCase()}${meta.hasAlpha || meta.inactiveAlpha && meta.alphaBlend !== false ? "a" : " "} ${identifyChannelCount(meta)}`,
     width: String(context.originalWidth ?? meta.width), height: String(context.originalHeight ?? meta.height),
     depth: bitDepth, size: context.outputFilePath === undefined ? short.b! : "0B", compression, page: short.P!,
     "resolution.x": formatSignificantMetric(resolution ? resolution.x / resolutionScale : 0),
@@ -9890,7 +9894,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         if(reader && !inlineImage)yield {async run(){inspected=await reader(readerPath,pageIdx,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):async (metadata,size,pixels)=>{ if (!ping) await pixels(); return formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{filePath:baseInPath,originalInput:target.originalInput,byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal); },convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,inlineGeom === undefined ? undefined : (image, storage) => applyStoredInlineReadModifier(image, inlineGeom, baseInPath, readState, { storage }, signal ?? new AbortController().signal, false, analysis), async (metadata, pixels) => {
             const description = density === undefined ? metadata : applyMagickDensity(metadata, density);
             const context = { sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, sceneCount: sceneCount ?? metadata.pages ?? 1, precision };
-            const attributes = await formatRetainedIdentify(identifyVerboseFormat(description), description, context, pixels, signal);
+            const attributes = await formatRetainedIdentify(identifyVerboseFormat(description, identifyChannelCount(description)), description, context, pixels, signal);
             const signature = await formatRetainedIdentify("%#", description, context, pixels, signal);
             return identifyVerboseDetails(description, baseInPath, attributes, signature);
         }, target.ping === false);}};
@@ -9968,7 +9972,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 else {
                     const image = inlineImage ?? decodeImage(encoded!, inputOptions), description = { ...image, ...meta };
                     const context = { sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, sceneCount: sceneCount ?? meta.pages ?? 1, precision };
-                    const attributes = yield* formatMagickPropertyStringSteps(identifyVerboseFormat(meta), description, () => image, context);
+                    const attributes = yield* formatMagickPropertyStringSteps(identifyVerboseFormat(meta, identifyChannelCount(meta)), description, () => image, context);
                     const signature = yield* formatMagickPropertyStringSteps("%#", description, () => image, context);
                     outParts.push(identifyVerboseDetails(description, baseInPath, attributes, signature));
                 }

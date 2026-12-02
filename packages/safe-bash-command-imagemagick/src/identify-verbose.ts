@@ -4,13 +4,13 @@ import { histogramColorNames } from "./histogram-color-names.js";
 import { histogramLine } from "./text-output.js";
 
 // Use the same property expansion as -format, including bounded stored pixel reads.
-export function identifyVerboseFormat(meta: ImageMetadata): string {
+export function identifyVerboseFormat(meta: ImageMetadata, channelCount: string): string {
     const resolution = meta.resolution;
     return "  Geometry: %wx%h+0+0\n  Resolution: %xx%y\n" +
         (resolution && Number.isFinite(resolution.x) && resolution.x > 0 && Number.isFinite(resolution.y) && resolution.y > 0
             ? "  Print size: %[printsize.x]x%[printsize.y]\n" : "") +
         "  Units: %U\n  Colorspace: %[colorspace]\n  Type: %[type]\n" +
-        `  Depth: %z/%[bit-depth]-bit\n  Channels: ${meta.channels}\n  Alpha: ${meta.hasAlpha ? "True" : "False"}\n` +
+        `  Depth: %z/%[bit-depth]-bit\n  Channels: ${channelCount}\n  Alpha: ${meta.hasAlpha ? "True" : "False"}\n` +
         `  Rendering intent: ${["Perceptual", "Relative", "Saturation", "Absolute", "Undefined"].find(intent => intent.toLowerCase() === meta.renderingIntent?.toLowerCase()) ?? (meta.format === "tiff" && (meta.space === "b-w" || meta.space === "grey16") ? "Undefined" : "Perceptual")}\n` +
         "  Gamma: %[gamma]\n  Interlace: %[interlace]\n  Page geometry: %g\n  Compression: %C\n  Orientation: %[orientation]\n  Dispose: %D\n" +
         ((meta.pages ?? 1) > 1 || meta.format === "gif" ? `  Delay: %Tx${meta.ticksPerSecond ?? 100}\n  Iterations: ${meta.loop ?? 1}\n  Scene: %s of %n\n` : "");

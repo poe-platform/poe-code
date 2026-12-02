@@ -61,6 +61,6 @@ it.each([undefined, { x: 0, y: 100 }, { x: 100, y: 0 }, { x: -1, y: 100 }, { x: 
     "omits print size for missing or invalid resolution %j", resolution => {
         expect(identifyVerboseFormat({ width: 256, height: 4, format: "tiff", channels: 1, space: "b-w", depth: "uchar", density: 72, hasAlpha: false,
             ...(resolution ? { resolution: { ...resolution, unit: "inch" } } : {})
-        })).not.toContain("Print size:");
+        }, "1.0")).not.toContain("Print size:");
     }
 );

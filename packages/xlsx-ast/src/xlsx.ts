@@ -30,6 +30,7 @@ import { parseXmlStream, XmlLimitError, type XmlElement, type XmlContent, type X
 import { SsconvertError, type CapabilityContext, type RangeSource } from "@poe-code/spreadsheet-engine/contracts";
 import { parseA1, formatA1, type Cell, type CellValue, type Workbook, type Sheet, type Range, type RichTextRun,
   type ImportedValue, type AxisMetadata, type FormulaGroup, type NamedExpression, type UnsupportedRecord } from "@poe-code/spreadsheet-ast";
+import type { ParsePosition } from "@poe-code/spreadsheet-engine/formulas/ast";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { excelGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
 import { quoteFormulaString, serializeExpression } from "@poe-code/spreadsheet-engine/formulas/serialization";
@@ -1706,7 +1707,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       names += xml("definedName", { name: ["Print_Area", "Sheet_Title", "_FilterDatabase"].includes(name.name) ? "_xlnm." + name.name : name.name,
         hidden: name.name === "_FilterDatabase" ? 1 : undefined,
         localSheetId: index < 0 ? undefined : index, ...formulaSemanticsAttributes(name.arrayStringLiterals, true, name.expression, name.position ? { ...name.position, sheet: book.sheets.find(s => s.id === name.position!.sheet)?.name ?? name.position.sheet } : undefined) },
-        escapeXlsx(encodeXlsxString(exportXlsxFormula(book, name.expression, sheet, name.position?.row ?? 0, name.position?.column ?? 0, context, name.arrayStringLiterals, externalLinks))));
+        escapeXlsx(encodeXlsxString(exportXlsxFormula(book, name.expression, sheet, 0, 0, context, name.arrayStringLiterals, externalLinks, name.position))));
     }
     for (const [index, sheet] of book.sheets.entries()) {
       for (const [name, expression] of [["Sheet_Title", '"' + sheet.name.split('"').join('""') + '"'], ["Print_Area", "#REF!"]])
@@ -1811,7 +1812,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     }
   };
 }
-function exportXlsxFormula(book: Workbook, source: string, sheet: Sheet, row: number, column: number, context: CapabilityContext, arrayStringLiterals = false, externalLinks?: XlsxExternalLinkWriter): string {
+function exportXlsxFormula(book: Workbook, source: string, sheet: Sheet, row: number, column: number, context: CapabilityContext, arrayStringLiterals = false, externalLinks?: XlsxExternalLinkWriter, sourcePosition?: ParsePosition): string {
   const position = { sheet: sheet.id, row, column };
   let work = 0;
   const onWork = () => {
@@ -1819,11 +1820,13 @@ function exportXlsxFormula(book: Workbook, source: string, sheet: Sheet, row: nu
     if (++work > (context.limits.workbookNodes ?? Infinity))
       throw new SsconvertError("resource-limit", "ssconvert XLSX formula node limit exceeded");
   };
-  const parsed = parseExpression(source.startsWith("=") || source.startsWith("of:=") ? source : "=" + source, { maximumDepth: context.limits.formulaDepth, position, arrayStringLiterals,
+  const parsed = parseExpression(source.startsWith("=") || source.startsWith("of:=") ? source : "=" + source, { maximumDepth: context.limits.formulaDepth, position: sourcePosition ?? position, arrayStringLiterals,
     workbook: book, signal: context.signal, maximumLength: context.limits.workbookTextBytes ?? context.limits.outputBytes,
     maximumNodes: context.limits.workbookNodes ?? Infinity });
   if (!parsed.ok) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: unparsed XLSX formula");
-  const result = serializeExpression(expandIndexSheetAreas(parsed.document, onWork), excelGrammar, false, true, { relativeSheets: "fixed",
+  // Defined names are parsed at their source base cell but XLSX stores them at A1.
+  const document = expandIndexSheetAreas(parsed.document, onWork);
+  const result = serializeExpression({ ...document, position }, excelGrammar, false, true, { relativeSheets: "fixed",
     ...(externalLinks ? { externalReference: node => externalLinks.reference(node, position), externalName: node => externalLinks.name(node) } : {}) });
   return result.startsWith("=") ? result.slice(1) : result;
 }

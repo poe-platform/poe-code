@@ -70,7 +70,7 @@ export const odsHtml: Codec = {
         if (cell.row <= lastRow && cell.column <= lastColumn)
           cells.set(`${cell.row}:${cell.column}`, cell);
       }
-      put(`<table><caption>${escapeHtmlText(sheet.name)}</caption>\n`);
+      put(`<table cellspacing="0"><caption>${escapeHtmlText(sheet.name)}</caption>\n`);
       const columns = (sheet.columns ?? []).map(item => { tick(); return item; })
         .sort((a, b) => { tick(); return a.index - b.index; });
       if (columns.length && lastColumn >= 0) {

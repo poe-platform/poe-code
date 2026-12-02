@@ -77,6 +77,8 @@ for (const route of ["sdk", "command"]) it(`preserves ODS HTML coordinates and m
   assert.ok(bytes.length < 10000, "trailing empty areas are not expanded");
   const tables = elements(parse(new TextDecoder().decode(bytes)), "table");
   assert.equal(tables.length, 2);
+  for (const table of tables) assert.equal(table.attrs.find(attr => attr.name === "cellspacing")?.value, "0",
+    "spreadsheet cells must be contiguous without changing separate border semantics");
   assert.deepEqual(elements(tables[0]!, "tr").map(row => elements(row, "td").map(text)), [
     ["", "", "", "", ""], ["", "", "", "", ""], ["", "", "Left & <right>", "", "Right"],
     ["", "", "", "", ""], ["Bottom", "", "", "", "End"], ["Bottom", "", "", "", "End"]

@@ -38,7 +38,7 @@ for (const extension of ["xlsx", "ods"]) for (const state of extension === "xlsx
       assert.ok(position > previous, html);
       previous = position;
     }
-    assert.equal(html.split("<table>").length - 1, state ? 3 : 4);
+    assert.equal(html.split("</table>").length - 1, state ? 3 : 4);
     if (extension === "xlsx") assert.equal(html.split('<li><a href="').length - 1, state ? 3 : 4);
     const fs = new MemoryFileSystem(); await fs.writeFile(path, source);
     const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,

@@ -3,7 +3,10 @@
 //! Copyright 2007 Andreas J. Guelzow; Copyright 2007–2026 Morten Welinder.
 //! GPL-2.0-or-later; see LICENSE.GNUMERIC. Unlike Gnumeric's compute_group,
 //! oversized cells continue on following pages instead of losing their tail.
-use super::Axis;
+use super::{
+    Axis,
+    model::{Print, Scale},
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// One physical page's body on a worksheet axis. Indices are inclusive and
@@ -101,8 +104,9 @@ impl PrintAxis<'_> {
         Ok(pages)
     }
 
-    /// Largest uniform scale that fits the requested count without enlargement
-    /// beyond `maximum`. A zero count means this axis does not constrain scale.
+    /// Uniform scale that fits the requested count without enlargement beyond
+    /// `maximum`. A single page reserves Gnumeric's two-point allowance; zero
+    /// means this axis does not constrain scale.
     pub fn fit(
         &self,
         available: f64,
@@ -110,28 +114,58 @@ impl PrintAxis<'_> {
         maximum: f64,
         limit: usize,
     ) -> Result<f64, String> {
-        if !available.is_finite() || available <= 0. || !maximum.is_finite() || maximum <= 0. {
+        let mut work = limit;
+        self.measure(&mut work)?
+            .fit(available, count, maximum, 0., &mut work)
+    }
+}
+impl Measured<'_> {
+    fn fit(
+        &self,
+        available: f64,
+        count: usize,
+        maximum: f64,
+        heading: f64,
+        work: &mut usize,
+    ) -> Result<f64, String> {
+        if !available.is_finite()
+            || available <= 0.
+            || !maximum.is_finite()
+            || maximum <= 0.
+            || !heading.is_finite()
+            || heading < 0.
+        {
             return Err("Invalid print scale geometry".into());
         }
-        let mut work = limit;
-        let measured = self.measure(&mut work)?;
-        if count == 0 || measured.paginate(available / maximum, count, None, &mut work)? <= count {
+        if count == 0 {
             return Ok(maximum);
         }
-        // This bound can fit the complete body plus any titles preceding it.
-        let start = self
+        let [first, last] = self.axis.extent;
+        let before = self
+            .axis
             .repeat
-            .map_or(self.extent[0], |r| r[0].min(self.extent[0]));
-        let size = measured.position(self.extent[1] + 1) - measured.position(start);
-        let mut lower = (available / (size + 1.)).min(maximum);
-        if measured.paginate(available / lower, count, None, &mut work)? > count {
+            .filter(|r| r[0] < first)
+            .map_or(0., |[a, b]| {
+                self.position((b + 1).min(first)) - self.position(a)
+            });
+        let size = self.position(last + 1) - self.position(first) + before;
+        // Gnumeric's single-page fit has an extra point of rounding allowance.
+        // For larger targets, use a valid one-page lower bound for bisection.
+        let mut lower = (available / (size + heading + 2.)).min(maximum);
+        if count != 1 && self.paginate(available / maximum - heading, count, None, work)? <= count {
+            return Ok(maximum);
+        }
+        if self.paginate(available / lower - heading, count, None, work)? > count {
             return Err("Manual page breaks exceed the requested page count".into());
+        }
+        if count == 1 {
+            return Ok(lower);
         }
         let mut upper = maximum;
         for _ in 0..48 {
-            charge(&mut work, 32)?;
+            charge(work, 32)?;
             let scale = (lower + upper) / 2.;
-            if measured.paginate(available / scale, count, None, &mut work)? > count {
+            if self.paginate(available / scale - heading, count, None, work)? > count {
                 upper = scale;
             } else {
                 lower = scale;
@@ -139,8 +173,7 @@ impl PrintAxis<'_> {
         }
         Ok(lower)
     }
-}
-impl Measured<'_> {
+
     fn push(
         &mut self,
         start: usize,
@@ -192,7 +225,7 @@ impl Measured<'_> {
         mut output: Option<&mut Vec<PrintBand>>,
         work: &mut usize,
     ) -> Result<usize, String> {
-        if !available.is_finite() || available <= 0. {
+        if !available.is_finite() {
             return Err("No printable space remains".into());
         }
         if available <= 1. {
@@ -289,5 +322,191 @@ impl Measured<'_> {
             offset = next_offset;
         }
         Ok(count)
+    }
+}
+
+/// Physical paper dimensions are in points before applying the worksheet's
+/// orientation. Headings reserve [row-label width, column-label height] and
+/// scale with the cells. Missing margins in `print` mean zero here; a caller
+/// resolving printer defaults supplies them explicitly without editing the file.
+pub struct PrintPageSettings<'a> {
+    pub print: &'a Print,
+    pub paper: [f64; 2],
+    pub headings: [f64; 2],
+    pub center: [bool; 2],
+    pub across_then_down: bool,
+}
+
+/// Row/column bands are stored once, instead of cloning them for every page in
+/// their Cartesian product. All page coordinates and sizes are in points.
+pub struct PrintLayout {
+    pub paper: [f64; 2],
+    pub scale: f64,
+    pub headings: [f64; 2],
+    rows: Vec<PrintBand>,
+    columns: Vec<PrintBand>,
+    margins: [f64; 4],
+    usable: [f64; 2],
+    center: [bool; 2],
+    across_then_down: bool,
+    first_page_number: u32,
+    count: usize,
+}
+#[derive(Debug)]
+pub struct PrintPage<'a> {
+    pub number: u32,
+    pub rows: &'a PrintBand,
+    pub columns: &'a PrintBand,
+    /// Position of the heading/title/body block within the physical paper.
+    pub origin: [f64; 2],
+}
+impl PrintLayout {
+    pub fn new(
+        rows: &PrintAxis<'_>,
+        columns: &PrintAxis<'_>,
+        settings: &PrintPageSettings<'_>,
+        limit: usize,
+    ) -> Result<Self, String> {
+        let PrintPageSettings {
+            print,
+            paper,
+            headings,
+            center,
+            across_then_down,
+        } = settings;
+        let mut paper = *paper;
+        match print.orientation {
+            Some("landscape") => paper.swap(0, 1),
+            None | Some("portrait") => (),
+            _ => return Err("Invalid print orientation".into()),
+        }
+        let margins = print.margins.unwrap_or([None; 4]).map(|v| v.unwrap_or(0.));
+        if paper.iter().any(|v| !v.is_finite() || *v <= 0.)
+            || margins
+                .iter()
+                .chain(headings)
+                .any(|v| !v.is_finite() || *v < 0.)
+        {
+            return Err("Invalid print page geometry".into());
+        }
+        let usable = [
+            paper[0] - margins[0] - margins[1],
+            paper[1] - margins[2] - margins[3],
+        ];
+        if usable.iter().any(|v| *v <= 0.) {
+            return Err("No printable space remains".into());
+        }
+        if columns.extent[1] >= 16_384 || columns.repeat.is_some_and(|r| r[1] >= 16_384) {
+            return Err("Invalid print column geometry".into());
+        }
+        let mut work = limit;
+        let measured_rows = rows.measure(&mut work)?;
+        let measured_columns = columns.measure(&mut work)?;
+        let scale = match print.scale {
+            Some(Scale::Fit(width, height)) => {
+                if [width, height]
+                    .iter()
+                    .any(|v| !v.is_finite() || *v < 0. || v.fract() != 0. || *v > u32::MAX as f64)
+                {
+                    return Err("Invalid print page count".into());
+                }
+                let maximum =
+                    measured_rows.fit(usable[1], height as usize, 1., headings[1], &mut work)?;
+                measured_columns.fit(usable[0], width as usize, maximum, headings[0], &mut work)?
+            }
+            Some(Scale::Percentage(percent)) => {
+                if !percent.is_finite() {
+                    return Err("Invalid print scale".into());
+                }
+                let scale = percent / 100.;
+                if scale > 0. { scale } else { 1. }
+            }
+            None => 1.,
+        };
+        let mut rows = Vec::new();
+        let mut columns = Vec::new();
+        measured_rows.paginate(
+            usable[1] / scale - headings[1],
+            usize::MAX,
+            Some(&mut rows),
+            &mut work,
+        )?;
+        measured_columns.paginate(
+            usable[0] / scale - headings[0],
+            usize::MAX,
+            Some(&mut columns),
+            &mut work,
+        )?;
+        let count = rows
+            .len()
+            .checked_mul(columns.len())
+            .ok_or("Print layout exceeds limit")?;
+        // Admit the eventual rendered page count even though the iterator does
+        // not allocate its Cartesian product.
+        charge(
+            &mut work,
+            count.checked_mul(64).ok_or("Print layout exceeds limit")?,
+        )?;
+        let first_page_number = if print.use_first_page_number {
+            print.first_page_number.unwrap_or(1)
+        } else {
+            1
+        };
+        if count > 0 && (count - 1) > u32::MAX.saturating_sub(first_page_number) as usize {
+            return Err("Print page number exceeds limit".into());
+        }
+        Ok(Self {
+            paper,
+            scale,
+            headings: *headings,
+            rows,
+            columns,
+            margins,
+            usable,
+            center: *center,
+            across_then_down: *across_then_down,
+            first_page_number,
+            count,
+        })
+    }
+    pub fn pages(&self) -> impl ExactSizeIterator<Item = PrintPage<'_>> {
+        (0..self.count).map(|index| {
+            let row = if self.across_then_down {
+                index / self.columns.len()
+            } else {
+                index % self.rows.len()
+            };
+            let column = if self.across_then_down {
+                index % self.columns.len()
+            } else {
+                index / self.rows.len()
+            };
+            let rows = &self.rows[row];
+            let columns = &self.columns[column];
+            let occupied = [
+                (columns.size + columns.repeat_size + self.headings[0]) * self.scale,
+                (rows.size + rows.repeat_size + self.headings[1]) * self.scale,
+            ];
+            let origin = [
+                self.margins[0]
+                    + if self.center[0] {
+                        (self.usable[0] - occupied[0]) / 2.
+                    } else {
+                        0.
+                    },
+                self.margins[2]
+                    + if self.center[1] {
+                        (self.usable[1] - occupied[1]) / 2.
+                    } else {
+                        0.
+                    },
+            ];
+            PrintPage {
+                number: self.first_page_number + index as u32,
+                rows,
+                columns,
+                origin,
+            }
+        })
     }
 }

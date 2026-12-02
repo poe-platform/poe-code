@@ -7,7 +7,8 @@ pub use drawing_package::{Drawing, DrawingTextBox};
 pub use package::XlsxPackage;
 #[path = "spreadsheet/print_layout.rs"]
 mod print_layout;
-pub use print_layout::{PrintAxis, PrintBand};
+pub use print_layout::{PrintAxis, PrintBand, PrintLayout, PrintPage, PrintPageSettings};
+pub use model::{Print, Scale};
 #[path = "spreadsheet/chart.rs"]
 pub mod chart;
 #[path = "spreadsheet/sparkline_render.rs"]

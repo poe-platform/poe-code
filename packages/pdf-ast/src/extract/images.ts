@@ -1261,7 +1261,7 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
         };
         const ctmStack: Matrix6[] = [[1, 0, 0, 1, 0, 0]];
         const currentCtm = (): Matrix6 => ctmStack[ctmStack.length - 1]!;
-        const walkAstSteps = function* (nodes: readonly PdfContentNode[], activeRes: PdfCosDict | undefined, visitedForms: ReadonlySet<string>): Generator<void, void, void> {
+        const walkAstSteps = function* (nodes: readonly PdfContentNode[], activeRes: PdfCosDict | undefined, visitedForms: ReadonlySet<string | PdfCosStream>): Generator<void, void, void> {
             for (const node of nodes) {
                 yield;
                 switch (node.kind) {
@@ -1276,17 +1276,25 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
                         (yield* walkAstSteps(node.children, activeRes, visitedForms));
                         break;
                     }
-                    case "state-op": {
-                        if (node.operator === "cm" && node.operands.length >= 6) {
-                            const nums = node.operands.map(o => (o.kind === "number" ? o.value : 0));
-                            const m: Matrix6 = [nums[0]!, nums[1]!, nums[2]!, nums[3]!, nums[4]!, nums[5]!];
-                            ctmStack[ctmStack.length - 1] = multiplyMatrices(m, currentCtm());
-                        }
-                        break;
-                    }
+                    case "state-op":
                     case "xobject": {
-                        const xobjDict = activeRes ? doc.resolveDict(dictGet(activeRes, "XObject")) : undefined;
-                        const rawTarget = xobjDict ? dictGet(xobjDict, node.name) : undefined;
+                        let rawTarget: PdfCosNode | undefined;
+                        if (node.kind === "state-op") {
+                            if (node.operator === "cm" && node.operands.length >= 6) {
+                                const nums = node.operands.map(o => (o.kind === "number" ? o.value : 0));
+                                const m: Matrix6 = [nums[0]!, nums[1]!, nums[2]!, nums[3]!, nums[4]!, nums[5]!];
+                                ctmStack[ctmStack.length - 1] = multiplyMatrices(m, currentCtm());
+                            }
+                            const name = node.operands[0];
+                            if (node.operator !== "gs" || name?.kind !== "name") break;
+                            const states = activeRes ? doc.resolveDict(dictGet(activeRes, "ExtGState")) : undefined;
+                            const state = states ? doc.resolveDict(dictGet(states, name.decoded)) : undefined;
+                            const mask = state ? doc.resolveDict(dictGet(state, "SMask")) : undefined;
+                            rawTarget = mask ? dictGet(mask, "G") : undefined;
+                        } else {
+                            const xobjDict = activeRes ? doc.resolveDict(dictGet(activeRes, "XObject")) : undefined;
+                            rawTarget = xobjDict ? dictGet(xobjDict, node.name) : undefined;
+                        }
                         if (!rawTarget)
                             break;
                         const objectId = rawTarget.kind === "ref"
@@ -1297,11 +1305,11 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
                             break;
                         const subtypeNode = doc.resolve(dictGet(targetStream.dict, "Subtype"));
                         const subtype = subtypeNode?.kind === "name" ? subtypeNode.decoded : "";
-                        if (subtype === "Image") {
+                        if (subtype === "Image" && node.kind === "xobject") {
                             (yield* extractFromXObjectStreamSteps(targetStream, objectId, currentCtm(), activeRes));
                         }
                         else if (subtype === "Form") {
-                            const formKey = objectId ? `${objectId.objNum}:${objectId.genNum}` : `inline-form:${node.name}`;
+                            const formKey = objectId ? `${objectId.objNum}:${objectId.genNum}` : targetStream;
                             if (visitedForms.has(formKey)) {
                                 break;
                             }
@@ -1395,7 +1403,7 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
                 }
             }
         };
-        const visitedForms = new Set<string>();
+        const visitedForms = new Set<string | PdfCosStream>();
         (yield* walkAstSteps(rootAst, pageResources, visitedForms));
         // Also walk /Resources /Pattern tiling pattern streams and Type 3 /CharProcs streams
         if (pageResources) {

@@ -190,3 +190,22 @@ it("exposes retained raw bytes for inline and XObject decoder recovery", async (
   }
   expect(result).toEqual(["FFD81117FFD9>", "abc"]); await f.close();
 });
+
+it.each([false, true])("walks invoked soft-mask forms with scoped resources and cycles (backed=%s)", async backed => {
+  const f = await fixture("q 4 0 0 5 0 0 cm /GS gs Q /I Do /GS gs /None gs /Missing gs", doc => {
+    const resources = doc.getPage(0).getResourcesDict();
+    const objects = doc.cos.resolveDict(dictGet(resources, "XObject"))!;
+    const form = dictGet(objects, "F")!;
+    const states = cosDict({ GS: doc.cos.allocateObject(cosDict({ SMask: doc.cos.allocateObject(cosDict({ S: cosName("Luminosity"), G: form })) })), None: cosDict({ SMask: cosName("None") }) });
+    dictSet(resources, "ExtGState", states);
+    const stream = doc.cos.resolve(form)!;
+    if (stream.kind === "stream") {
+      const local = doc.cos.resolveDict(dictGet(stream.dict, "Resources"))!;
+      dictSet(local, "ExtGState", states);
+    }
+  }, backed);
+  const rows = [];
+  for await (const image of f.document.images()) rows.push([image.imageIndex, image.matrix]);
+  expect(rows).toEqual([[0, [8, 0, 0, 15, 0, 0]], [1, [1, 0, 0, 1, 0, 0]], [2, [2, 0, 0, 3, 0, 0]]]);
+  await f.close();
+});

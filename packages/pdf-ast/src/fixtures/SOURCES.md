@@ -640,3 +640,8 @@ is the native Poppler raw extraction reference for both pages.
 - SHA-256: `665ee9f8a2f7c235509217afdd302d152af520097dbfc29259c22deb11fafa62`
 - Unchanged PDF.js regression fixture (Apache-2.0). Nonembedded ArialNarrow
   requires narrower substitute outlines while retaining authored text advances.
+
+## ExtGState soft-mask image extraction
+
+- `pdfjs-issue7891.pdf`: Mozilla PDF.js `test/pdfs/issue7891_bc0.pdf` at revision `9e2f31c8438ce32e38c4ef686c4698778315e708`, https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/issue7891_bc0.pdf (SHA256 `e1059c2ab842bb77b89dfae40aa01ffd27914579639ab7728772886fdc44a316`). Image painted inside an ExtGState luminosity soft-mask form.
+- `pdfjs-issue7891-poppler.png`: Native Poppler `pdfimages -png` reference extraction from a qpdf-normalized copy of that PDF; normalization preserves the image samples.

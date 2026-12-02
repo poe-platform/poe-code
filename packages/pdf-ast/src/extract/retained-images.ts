@@ -101,15 +101,20 @@ export async function* walkRetainedImages(document: PdfRetainedDocument, storage
             const { dict, start, end } = op.inlineImage;
             yield* occurrence(dict, activeResources, matrix, end - start,
               (native, raw) => decodePdfStreamChunks(dict, () => source.stream(start, end - start, options.signal), { ...decodeOptions, stopBeforeImageCodec: native, raw }), undefined, true);
-          } else if (op.operator === "Do") {
+          } else if (op.operator === "Do" || op.operator === "gs") {
             const name = op.operands[0]; if (name?.kind !== "name") continue;
-            const objects = await dictionary(dictGet(activeResources, "XObject"), "XObject");
-            const target = await document.lookup(objects ? await readPdfDictionaryValue(objects, name.decoded, options.signal) : undefined);
+            const category = op.operator === "gs" ? "ExtGState" : "XObject";
+            const objects = await dictionary(dictGet(activeResources, category), category);
+            let target = await document.lookup(objects ? await readPdfDictionaryValue(objects, name.decoded, options.signal) : undefined);
+            if (op.operator === "gs") {
+              const mask = await dictionary(target?.value.kind === "dict" ? await readPdfDictionaryValue(target.value, "SMask", options.signal) : undefined);
+              target = await document.lookup(mask ? await readPdfDictionaryValue(mask, "G", options.signal) : undefined);
+            }
             if (target?.value.kind !== "dict" || !target.stream || !target.reference) continue;
             const subtype = (await document.lookup(dictGet(target.value, "Subtype")))?.value;
             if (subtype?.kind !== "name") continue;
             const ref = target.reference;
-            if (subtype.decoded === "Image") {
+            if (subtype.decoded === "Image" && op.operator === "Do") {
               yield* image(target, activeResources, matrix);
             } else if (subtype.decoded === "Form" && !active.has(ref.objectNumber)) {
               const formMatrix = (await document.lookup(dictGet(target.value, "Matrix")))?.value;

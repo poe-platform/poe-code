@@ -11,7 +11,7 @@ for (const [name, formula, input, cached, expected] of [
   ["full column", "SUM([.A$1:.A$1048576])", 0, false, 285],
   ["far blank", "[.A65537]", 0, false, 0],
   ["cached", "SUM([.A$1:.A$1048576])", 0, true, 285],
-  ["edited cached", "SUM([.A$1:.A$1048576])", 10, true, 285],
+  ["edited cached", "SUM([.A$1:.A$1048576])", 10, true, 295],
   ["edited uncached", "SUM([.A$1:.A$1048576])", 10, false, 295],
 ] as const) it(`exports sparse ODS references through command and byte SDK: ${name}`, async () => {
   const encode = (text: string) => new TextEncoder().encode(text);

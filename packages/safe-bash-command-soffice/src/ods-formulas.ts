@@ -3,10 +3,11 @@ import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import type { FormatProvider } from "@poe-code/spreadsheet-engine/codecs/types";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { visitFormula } from "@poe-code/spreadsheet-engine/formulas/rewriting";
+import { localReferenceRange } from "@poe-code/spreadsheet-engine/formulas/local-references";
 import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
 import { calcOdsValues } from "./ods-values.js";
 
-/** Refresh local arithmetic dependencies without reinterpreting Calc function caches. */
+/** Refresh arithmetic and numeric aggregates without reinterpreting Calc's other function caches. */
 async function recalculateOds(book: Workbook, context: CapabilityContext): Promise<Workbook> {
   const preserved = new Map<string, Map<string, Cell>>();
   let work = 0;
@@ -31,15 +32,24 @@ async function recalculateOds(book: Workbook, context: CapabilityContext): Promi
             signal: context.signal, maximumDepth: context.limits.formulaDepth, maximumLength: context.limits.inputBytes,
             maximumNodes: maximum - work, onWork: tick });
           if (parsed.ok) {
-            let reference = false, unsupported = false;
+            let reference = false, unsupported = false, aggregate = false, nonnumeric = false;
             visitFormula(parsed.document.root, node => {
               tick();
               if (node.kind === "reference") {
                 reference = true;
                 if (node.first.workbook !== undefined || node.last?.workbook !== undefined) unsupported = true;
-              } else if (node.kind === "call" || node.kind === "name" || node.kind === "table-column") unsupported = true;
+                // Calc's saved iterative result is not an ordinary numeric input.
+                const range = localReferenceRange(book, node, parsed.document.position);
+                if (range?.sheets.some(candidate => candidate.id === sheet.id)
+                  && cell.row >= range.firstRow && cell.row <= range.lastRow
+                  && cell.column >= range.firstColumn && cell.column <= range.lastColumn) unsupported = true;
+              } else if (node.kind === "call") {
+                aggregate = true;
+                if (!["SUM", "MAX"].includes(node.name) || !node.args.length) unsupported = true;
+              } else if (node.kind === "literal" && node.value.kind !== "number" && node.value.kind !== "error") nonnumeric = true;
+              else if (node.kind === "name" || node.kind === "table-column") unsupported = true;
             });
-            compatible = reference && !unsupported;
+            compatible = reference && !unsupported && !(aggregate && nonnumeric);
           }
         }
         if (compatible) return { ...cell, formulaDirty: true };

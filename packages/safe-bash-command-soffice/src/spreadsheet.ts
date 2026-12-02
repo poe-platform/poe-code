@@ -13,7 +13,6 @@ import { xlsxDisplayText, calcTextGeneralNumber, calcDateDisplay } from "./xlsx-
 import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
 import { createEngine, SsconvertError, resolveName, type Diagnostic, type Input, type Destination, type WorkingFiles } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
-import { calcOdsValues } from "./ods-values.js";
 import { calcXlsFormat } from "./xls-widths.js";
 import { xlsFormat } from "@poe-code/spreadsheet-format-xls";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
@@ -256,7 +255,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
   const formulas = calcFormulas(input);
   const now = Date.now();
   const xlsInput = "filename" in input && !!input.filename?.toLowerCase().endsWith(".xls");
-  const engine = createEngine({ formats: [target === "xlsx" ? calcOdsValues : calcOdsFormat, { ...xlsxFormat,
+  const engine = createEngine({ formats: [calcOdsFormat, { ...xlsxFormat,
       services: xlsxFormat.services.map(service => !xlsInput || !cellOnly || !service.writeStream ? service : { ...service,
         async *writeStream(book, options, context) {
           // This XLSX is only a cell-export intermediate. Keep every sheet in

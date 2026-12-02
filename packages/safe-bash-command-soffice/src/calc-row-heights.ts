@@ -28,7 +28,7 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
     for (const cell of sheet.cells) {
       tick();
       const row = rows.get(cell.row);
-      if (row?.hidden || odfAttributes(row?.style?.gnumeric).HardSize === "1" || cell.value.kind !== "string") continue;
+      if (row?.hidden || odfAttributes(row?.style?.gnumeric).HardSize === "1" || (cell.value.kind !== "string" && cell.value.kind !== "number")) continue;
       const optimal = odfChildren(row?.style?.odf).some(property => {
         tick();
         return odfObject(property)?.name === "table-row-properties" &&
@@ -43,7 +43,7 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
       if (style.alignment === "fill") continue;
       const wrap = style.wrap || style.alignment === "justify" ||
         style.verticalAlignment === "justify" || style.verticalAlignment === "distributed";
-      const value = context.formatting ? await context.formatting.format(cell.value, cell.format ?? "General", context) : cell.value.value;
+      const value = context.formatting ? await context.formatting.format(cell.value, cell.format ?? "General", context) : String(cell.value.value);
       const explicitLines = splitPrintLines(value, tick);
       if (!optimal && style.rotation) continue;
       const width = columns.distance(cell.column, cell.column);

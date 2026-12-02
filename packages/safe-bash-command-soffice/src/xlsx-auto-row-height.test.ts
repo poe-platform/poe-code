@@ -5,7 +5,7 @@ import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
-function workbook(height: string, count = 1, width = 17, size = 12, text = "Approximate Number Format Tests", style = 0, shared = false, merged = false, vertical = "top", defaultHeight = 13): Uint8Array {
+function workbook(height: string, count = 1, width = 17, size = 12, text = "Approximate Number Format Tests", style = 0, shared = false, merged = false, vertical = "top", defaultHeight = 13, numeric = false): Uint8Array {
   const entries = {
     "[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
     "_rels/.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
@@ -13,7 +13,7 @@ function workbook(height: string, count = 1, width = 17, size = 12, text = "Appr
     "xl/_rels/workbook.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
     "xl/styles.xml": `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="${size}"/><name val="Arial"/></font></fonts><cellXfs count="3"><xf fontId="0"><alignment ${vertical ? `vertical="${vertical}"` : ""}${style < 0 ? "" : ' wrapText="1"'}/></xf><xf fontId="0"><alignment vertical="top"/></xf><xf fontId="0"><alignment vertical="top" wrapText="0"/></xf></cellXfs></styleSheet>`,
     "xl/worksheets/sheet1.xml": `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="${defaultHeight}" defaultColWidth="${width}"/><sheetData>${Array.from({length: count}, (_, i) =>
-      `<row r="${2 * i + 1}" ${height}><c ${style < 0 ? "" : `s="${style}"`} t="${shared ? "s" : "inlineStr"}">${shared ? "<v>0</v>" : `<is><t>${text}</t></is>`}</c></row><row r="${2 * i + 2}"><c s="1" t="inlineStr"><is><t>Next</t></is></c></row>`).join("")}</sheetData>${merged ? '<mergeCells><mergeCell ref="A1:B1"/></mergeCells>' : ""}</worksheet>`
+      `<row r="${2 * i + 1}" ${height}><c ${style < 0 ? "" : `s="${style}"`} t="${numeric ? "n" : shared ? "s" : "inlineStr"}">${numeric ? `<v>${text}</v>` : shared ? "<v>0</v>" : `<is><t>${text}</t></is>`}</c></row><row r="${2 * i + 2}"><c s="1" t="inlineStr"><is><t>Next</t></is></c></row>`).join("")}</sheetData>${merged ? '<mergeCells><mergeCell ref="A1:B1"/></mergeCells>' : ""}</worksheet>`
   };
   if (shared) {
     Object.assign(entries, { "xl/sharedStrings.xml": `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>${text}</t></si></sst>` });
@@ -174,13 +174,13 @@ for (const retained of [false, true]) for (const vertical of ["top", "center", "
   });
 }
 
-for (const retained of [false, true]) for (const size of [10, 24]) {
+for (const numeric of [false, true]) for (const retained of [false, true]) for (const size of [10, 24]) {
   for (const height of ['ht="12.75" customHeight="false"', 'ht="12.75" customHeight="1"', 'ht="40" customHeight="1"']) {
-    it(`fits single-line XLSX text only in automatic rows (${retained}, ${size}pt, ${height})`, async () => {
-      const pdf = await convert(workbook(height, 1, 20, size, "Wi1", -1, false, false, "top", 12.75), retained);
+    it(`fits single-line XLSX text only in automatic rows (${numeric ? "number" : "string"}, ${retained}, ${size}pt, ${height})`, async () => {
+      const pdf = await convert(workbook(height, 1, 20, size, numeric ? "123" : "Wi1", -1, false, false, "top", 12.75, numeric), retained);
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
       const text = glyphs.slice(0, 3);
-      assert.equal(text.map(glyph => glyph.unicode).join(""), "Wi1");
+      assert.equal(text.map(glyph => glyph.unicode).join(""), numeric ? "123" : "Wi1");
       const distance = text[0]!.baselineY - glyphs.find(glyph => glyph.unicode === "N")!.baselineY;
       const automatic = height.includes("false");
       if (automatic && size === 24) assert.ok(distance > 24, `automatic row is only ${distance}pt`);
@@ -192,9 +192,9 @@ for (const retained of [false, true]) for (const size of [10, 24]) {
   }
 }
 
-it("paginates enlarged single-line XLSX rows using their computed height", async () => {
-  const automatic = await convert(workbook('ht="12.75" customHeight="false"', 17, 20, 24, "Wi1", -1), false);
-  const fixed = await convert(workbook('ht="12.75" customHeight="1"', 17, 20, 24, "Wi1", -1), false);
+for (const numeric of [false, true]) it(`paginates enlarged single-line XLSX rows using their computed height (numeric=${numeric})`, async () => {
+  const automatic = await convert(workbook('ht="12.75" customHeight="false"', 17, 20, 24, numeric ? "123" : "Wi1", -1, false, false, "top", 13, numeric), false);
+  const fixed = await convert(workbook('ht="12.75" customHeight="1"', 17, 20, 24, numeric ? "123" : "Wi1", -1, false, false, "top", 13, numeric), false);
   assert.equal(automatic.pageCount, 2);
   assert.equal(fixed.pageCount, 1);
 });

@@ -20,6 +20,10 @@ mod edit;
 mod text;
 pub use text::DrawingTextBox;
 
+#[path = "print_header_images.rs"]
+mod header_images;
+pub use header_images::PrintHeaderImage;
+
 #[derive(Clone)]
 pub struct Drawing {
     root: String,

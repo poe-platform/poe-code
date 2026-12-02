@@ -3,7 +3,7 @@
 #![allow(clippy::excessive_precision)]
 mod package;
 mod drawing_package;
-pub use drawing_package::{Drawing, DrawingTextBox};
+pub use drawing_package::{Drawing, DrawingTextBox, PrintHeaderImage};
 pub use package::XlsxPackage;
 #[path = "spreadsheet/print_layout.rs"]
 mod print_layout;

@@ -104,7 +104,7 @@ fn styles_toggles_unicode_and_line_breaks_survive() {
 }
 
 #[test]
-fn malformed_controls_remain_literal_and_images_report_missing_support() {
+fn malformed_controls_remain_literal_and_pictures_are_explicit() {
     for source in [
         "&0text",
         "&410text",
@@ -118,12 +118,7 @@ fn malformed_controls_remain_literal_and_images_report_missing_support() {
         let expected = if source == "&P+" { "7+" } else { source };
         assert_eq!(text(&parse(source)[1]), expected, "{source}");
     }
-    assert!(
-        print_header_runs("&G", &fields(), &Style::default(), None, LIMIT)
-            .err()
-            .unwrap()
-            .contains("image")
-    );
+    assert!(parse("&G")[1][0].image);
 }
 
 #[test]

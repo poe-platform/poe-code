@@ -440,7 +440,7 @@ impl Drawing {
         scopes.truncate(previous);
         result
     }
-    fn related<'a>(
+    pub(super) fn related<'a>(
         &'a self,
         relationships: &[Node],
         id: &str,

@@ -15,6 +15,8 @@ pub struct PrintHeaderFields<'a> {
     pub time: &'a str,
 }
 pub struct PrintHeaderRun {
+    /// A picture placeholder; `text` is empty and the section selects its VML slot.
+    pub image: bool,
     pub text: String,
     pub style: Style,
 }
@@ -40,12 +42,16 @@ fn flush(
     if text.is_empty() {
         return Ok(());
     }
-    if let Some(last) = out.last_mut().filter(|last| last.style == *style) {
+    if let Some(last) = out
+        .last_mut()
+        .filter(|last| !last.image && last.style == *style)
+    {
         last.text.push_str(text);
         text.clear();
     } else {
         pay(work, style.retained_bytes().saturating_add(128))?;
         out.push(PrintHeaderRun {
+            image: false,
             text: std::mem::take(text),
             style: style.clone(),
         });
@@ -54,7 +60,7 @@ fn flush(
 }
 /// Return left, center and right runs using the workbook's existing style type.
 /// Font state is independent for each section. Invalid controls remain literal;
-/// picture controls report missing image support instead of disappearing.
+/// picture controls remain structural runs resolved against the sheet's VML.
 pub fn print_header_runs(
     source: &str,
     fields: &PrintHeaderFields<'_>,
@@ -269,7 +275,23 @@ pub fn print_header_runs(
                     literal.push_str("&K");
                 }
             }
-            'G' => return Err("Header/footer images are not supported yet".into()),
+            'G' => {
+                flush(
+                    &mut literal,
+                    &styles[current],
+                    &mut out[current],
+                    &mut limit,
+                )?;
+                pay(
+                    &mut limit,
+                    styles[current].retained_bytes().saturating_add(128),
+                )?;
+                out[current].push(PrintHeaderRun {
+                    image: true,
+                    text: String::new(),
+                    style: styles[current].clone(),
+                });
+            }
             _ => {
                 literal.push('&');
                 literal.push(code);

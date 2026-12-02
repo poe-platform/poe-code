@@ -311,6 +311,21 @@ export function encodePngImage(
   if (exactPalette && !exactPalette.add(data)) exactPalette = undefined;
   const colorType = exactPalette || palette ? 3 : isBw ? (hasAlpha ? 4 : 0) : (hasAlpha ? 6 : 2);
   const channels = isBw ? (hasAlpha ? [0, 3] : [0]) : (hasAlpha ? [0, 1, 2, 3] : [0, 1, 2]);
+  let transparency: Uint8Array | undefined;
+  if ((requestedColor === 2 || coder === "png24" || coder === "png48") && !options?.forceOpaque && !excludePngChunk("tRNS", options?.pngExcludeChunks)) {
+    const samples = data16 ?? data;
+    const opaque = data16 ? 65535 : 255;
+    // ImageMagick selects the first fully transparent color, even on collisions.
+    // Partial alpha alone supplies the default black key; RGB stays unchanged.
+    for (let i = 0; i < samples.length; i += 4) {
+      if (samples[i + 3]! === opaque) continue;
+      transparency ??= new Uint8Array(6);
+      if (samples[i + 3]! !== 0) continue;
+      const key = new DataView(transparency.buffer);
+      for (let channel = 0; channel < 3; channel++) key.setUint16(channel * 2, samples[i + channel]!);
+      break;
+    }
+  }
   // Grayscale PNG keeps the image's output depth after Q16 raster operations.
   if (colorType === 0 && bitDepth === undefined && (img.depth === "uchar" || img.depth === "bit")) data16 = undefined;
   let grayDepth = bitDepth === 1 && colorType === 0 ? 1 : 8;
@@ -489,6 +504,7 @@ export function encodePngImage(
   const chunks = [
     PNG_SIGNATURE,
     makeChunk("IHDR", ihdr),
+    ...(transparency ? [makeChunk("tRNS", transparency)] : []),
     ...(img.gamma === undefined ? [] : [gammaChunk(img.gamma)]),
     ...(img.chromaticity === undefined ? [] : [chromaticityChunk(img.chromaticity)]),
     ...(img.icc ? [iccChunk(img.icc)] : []),

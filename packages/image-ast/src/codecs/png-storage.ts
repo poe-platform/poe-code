@@ -286,6 +286,25 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   header[12] = options.pngInterlace ? 1 : 0;
   yield new Uint8Array(PNG_SIGNATURE);
   signal.throwIfAborted(); yield makeChunk("IHDR",header);
+  if ((requestedColor === 2 || coder === "png24" || coder === "png48") && !options.forceOpaque && !excludePngChunk("tRNS", options.pngExcludeChunks)) {
+    let transparency: Uint8Array | undefined;
+    let found = false;
+    // Match the buffered writer without materializing caller-backed pixels.
+    for (let offset = 0; offset < width * height * 4 && !found; offset += 4096 / sourceBytes) {
+      const bytes = await read((source16?.position ?? position) + offset * sourceBytes, Math.min(4096, (width * height * 4 - offset) * sourceBytes));
+      const samples = source16 ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2) : bytes;
+      for (let i = 0; i < samples.length; i += 4) {
+        if (samples[i + 3]! === (source16 ? 65535 : 255)) continue;
+        transparency ??= new Uint8Array(6);
+        if (samples[i + 3]! !== 0) continue;
+        const key = new DataView(transparency.buffer);
+        for (let channel = 0; channel < 3; channel++) key.setUint16(channel * 2, samples[i + channel]! * (!source16 && sampleBytes === 2 ? 257 : 1));
+        found = true;
+        break;
+      }
+    }
+    if (transparency) yield makeChunk("tRNS", transparency);
+  }
   if (image.gamma !== undefined && !excludePngChunk("gAMA", options.pngExcludeChunks)) yield gammaChunk(image.gamma);
   if (image.chromaticity !== undefined && !excludePngChunk("cHRM", options.pngExcludeChunks)) yield chromaticityChunk(image.chromaticity);
   if (image.icc && !excludePngChunk("iCCP", options.pngExcludeChunks)) {

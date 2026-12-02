@@ -8,12 +8,13 @@ import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./
 // Pinned LibreOffice percent_stacked_line_chart_lines_and_points.ods fixture.
 const original = readFileSync(new URL("./fixtures/percent-stacked-line-chart.ods", import.meta.url));
 
-it("preserves explicit major-grid colors without changing series or values", async t => {
+it("defaults ODS major grids to black and preserves explicit colors, series and values", async t => {
   const page = Object.getPrototypeOf(PdfDocument.create().addPage()) as ReturnType<PdfDocument["addPage"]>;
   const lines = t.mock.method(page, "drawLine"), paths = t.mock.method(page, "drawPath"), labels = t.mock.method(page, "drawText");
   let reference: { lines: unknown; paths: unknown; labels: unknown } | undefined;
   let grayPdf: Uint8Array | undefined;
-  for (const color of ["#b3b3b3", "#ff0000", undefined]) {
+  let blackPdf: Uint8Array | undefined;
+  for (const color of ["#b3b3b3", "#ff0000", "#000000", undefined]) {
     const entries = readZipArchiveEntries(original), path = "Object 2/content.xml";
     const xml = new TextDecoder().decode(entries.get(path)!);
     const styles = parseXml(xml).children.find(node => node.localName === "automatic-styles")!;
@@ -32,7 +33,7 @@ it("preserves explicit major-grid colors without changing series or values", asy
     assert.equal(result.exitCode, 0, result.stderr);
     const grid = lines.mock.calls.map(call => call.arguments[0]).filter(line => line.strokeWidth === 0.4);
     assert.ok(grid.length > 0);
-    const expected = color === "#ff0000" ? { r: 1, g: 0, b: 0 } : color ? { r: 179 / 255, g: 179 / 255, b: 179 / 255 } : { r: 0.8, g: 0.8, b: 0.8 };
+    const expected = color === "#ff0000" ? { r: 1, g: 0, b: 0 } : color === "#b3b3b3" ? { r: 179 / 255, g: 179 / 255, b: 179 / 255 } : { r: 0, g: 0, b: 0 };
     for (const line of grid) assert.deepEqual(line.stroke, expected);
     const unchanged = {
       lines: lines.mock.calls.map(call => { const { stroke, ...line } = call.arguments[0]; return line.strokeWidth === 0.4 ? line : { ...line, stroke }; }),
@@ -44,5 +45,7 @@ it("preserves explicit major-grid colors without changing series or values", asy
     const pdf = files.get("/chart.pdf")!;
     if (grayPdf) assert.notDeepEqual(pdf, grayPdf);
     else grayPdf = pdf;
+    if (color === "#000000") blackPdf = pdf;
+    if (color === undefined) assert.deepEqual(pdf, blackPdf, "omitted color renders identically to explicit black");
   }
 });

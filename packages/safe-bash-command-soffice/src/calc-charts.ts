@@ -737,7 +737,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         if (onRight) right -= Math.max(0, ...ticks.map(tick => tick.width)) + 5;
         const majorGrid = odf ? children(valueAxis).find(value => odfObject(value)?.name === "grid" && attributes(value).class === "major") : undefined;
         const gridColor = attributes(child(styles.get(attributes(majorGrid)["style-name"]), "graphic-properties"))["stroke-color"];
-        scales.push({ valueAxis, axisData, onRight, ticks, valuePosition, gridStroke: gridColor ? rgb(gridColor) : { r: 0.8, g: 0.8, b: 0.8 } });
+        scales.push({ valueAxis, axisData, onRight, ticks, valuePosition, gridStroke: gridColor ? rgb(gridColor) : majorGrid ? { r: 0, g: 0, b: 0 } : { r: 0.8, g: 0.8, b: 0.8 } });
       }
       const valuePosition = scales[0]!.valuePosition;
       if (horizontalBars) for (const label of categories) {

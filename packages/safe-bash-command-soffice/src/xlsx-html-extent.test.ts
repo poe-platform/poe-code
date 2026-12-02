@@ -23,7 +23,7 @@ it("trims formatting-only XLSX HTML tails with identical command and SDK output"
     });
     assert.equal(result.exitCode, 0);
     const output = route === "command" ? await fs.readFile("/input.html") : files.get("/input.html")!;
-    assert.deepEqual(decode(output).split("<table>").slice(1).map(table => table.split("</table>")[0]!.split("<tr").length - 1), [4, 53]);
+    assert.deepEqual(decode(output).split('<table cellspacing="0">').slice(1).map(table => table.split("</table>")[0]!.split("<tr").length - 1), [4, 53]);
     if (expected) assert.deepEqual(output, expected);
     expected = output;
     assert.deepEqual(input, source);

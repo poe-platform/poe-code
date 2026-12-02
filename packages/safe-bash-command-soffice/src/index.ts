@@ -1147,7 +1147,7 @@ function* runSofficeSteps(
           if (parseXml(decoder.decode(entries.get(sheet.path))).localName !== "worksheet")
             throw new Error("Unsupported non-worksheet sheet: export would lose workbook tabs, including chart sheets");
           const rows = parseXlsxRows(inputBytes, signal, true, false, sheet.path, entries);
-          html += `<h1 id="sheet-${index + 1}">Sheet ${index + 1}: <em>${escapeHtmlText(sheet.name)}</em></h1>\n<table>\n`;
+          html += `<h1 id="sheet-${index + 1}">Sheet ${index + 1}: <em>${escapeHtmlText(sheet.name)}</em></h1>\n<table cellspacing="0">\n`;
           for (const row of xlsxHtmlRows(rows, sheet.path, entries, signal)) html += row;
           html += "</table>\n";
         }

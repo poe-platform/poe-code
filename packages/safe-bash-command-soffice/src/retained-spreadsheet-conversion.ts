@@ -71,7 +71,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
       table = (await blocks.table(snapshot, index * 2))!;
       if (format === "html") {
         if (sheetNames?.[index] !== undefined) yield `<h1 id="sheet-${index + 1}">Sheet ${index + 1}: <em>${escapeHtmlText(sheetNames[index]!)}</em></h1>\n`;
-        yield "<table>\n";
+        yield input === "xlsx" ? '<table cellspacing="0">\n' : "<table>\n";
         if (htmlColumns?.[index]) {
           let columns = table.columns;
           for (const range of htmlMerges?.[index] ?? []) columns = Math.max(columns, range.endColumn + 1);

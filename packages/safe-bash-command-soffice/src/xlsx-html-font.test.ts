@@ -110,6 +110,7 @@ for (const route of ["command", "async", "sync"]) it(`keeps white and black head
   assert.equal(result.exitCode, 0);
   const output = route === "command" ? await fs.readFile("/input.html") : files.get("/input.html")!;
   const html = new TextDecoder().decode(output).replaceAll(";text-align:right", "");
+  assert.equal(html.split('<table cellspacing="0">').length - 1, 3, "Every sheet must keep adjacent fills contiguous");
   for (const cell of ['<td style="font-weight:bold;color:#FFFFFF;background-color:#666699">White heading</td>', '<td style="color:#000000;background-color:#666699"><a href="#sheet-1">Black heading</a></td>', '<td>ordinary</td>', '<td style="font-weight:bold;color:#FFFFFF">reset</td>'])
     assert.equal(html.split(cell).length - 1, 3, cell);
   assert.ok(!html.includes("hidden"));

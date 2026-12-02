@@ -25,7 +25,7 @@ it(`exports every worksheet in workbook order (${mode}, ${format})`, async () =>
   const bytes = mode === "file" ? await fs.readFile(`/book.${format}`) : files.get(`/book.${format}`)!;
   if (format === "html") {
     const html = new TextDecoder().decode(bytes);
-    assert.equal(html.split("<table>").length - 1, 3);
+    assert.equal(html.split('<table cellspacing="0">').length - 1, 3);
     assert.ok(html.includes("Overview"));
     assert.ok(html.includes('href="#sheet-2"'));
     assert.ok(html.includes("Sheet 2: <em>Feb &amp; more</em>"));

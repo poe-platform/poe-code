@@ -52,7 +52,7 @@ for (const route of ["async", "command"]) for (const hidden of [true, false]) {
     });
     assert.equal(result.exitCode, 0);
     const html = decode(route === "command" ? await fs.readFile("/input.html") : files.get("/input.html"));
-    const firstTable = html.split("<table>")[1]!.split("</table>")[0]!;
+    const firstTable = html.split('<table cellspacing="0">')[1]!.split("</table>")[0]!;
     const values = firstTable.split("</td>").slice(0, -1).map(cell => cell.slice(cell.lastIndexOf(">") + 1));
     assert.deepEqual(values, ["Col1", "Col2", "Col3", "Col4", ...(hidden ? [9, 10, 11, 12] :
       [1, 2, 3, 4, 8, 7, 6, 5, 9, 10, 11, 12, 16, 15, 14, 13, 17, 18, 19, 20]).map(String)]);

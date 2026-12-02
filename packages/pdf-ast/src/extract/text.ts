@@ -2,7 +2,7 @@ import { formatBidiText, textDirectionBalance } from "./bidi-text.js";
 import { numericTextPart, logicalLineGeometry, logicalTextOrder, type LogicalOrderReply } from "./logical-text-order.js";
 import { continuesTextFlow } from "./text-flow.js";
 import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
-import { textDirection, sameTextLine, textWordBreak, PdfTextWordSpacing, PdfTextGlyphOrder, mergeBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
+import { layoutBaselineEpsilon, textDirection, sameTextLine, textWordBreak, PdfTextWordSpacing, PdfTextGlyphOrder, mergeBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
 import type {
   PdfDisplayList,
   PdfExtractedPage,
@@ -311,7 +311,7 @@ export function formatExtractedPageText(
       const dy = b.baselineY - a.baselineY;
       // Finished lines already contain superscripts; a large neighboring figure
       // must not expand the baseline tolerance of smaller text.
-      if (Math.abs(dy) > Math.min(Math.abs(a.words[0]?.fontSize ?? 12), Math.abs(b.words[0]?.fontSize ?? 12)) * 0.45) return dy;
+      if (Math.abs(dy) > Math.min(Math.abs(a.words[0]?.fontSize ?? 12), Math.abs(b.words[0]?.fontSize ?? 12)) * 0.45 + layoutBaselineEpsilon) return dy;
       return a.bbox[0] - b.bbox[0];
     });
     const columns = new Map<PdfTextLine, number>();
@@ -335,7 +335,7 @@ export function formatExtractedPageText(
     const rows: PdfTextLine[][] = [];
     for (const l of allLines) {
       const lastRow = rows[rows.length - 1];
-      if (lastRow && !vertical(l) && !vertical(lastRow[0]!) && Math.abs(lastRow[0]!.baselineY - l.baselineY) <= Math.min(Math.abs(lastRow[0]!.words[0]?.fontSize ?? 12), Math.abs(l.words[0]?.fontSize ?? 12)) * 0.45) {
+      if (lastRow && !vertical(l) && !vertical(lastRow[0]!) && Math.abs(lastRow[0]!.baselineY - l.baselineY) <= Math.min(Math.abs(lastRow[0]!.words[0]?.fontSize ?? 12), Math.abs(l.words[0]?.fontSize ?? 12)) * 0.45 + layoutBaselineEpsilon) {
         lastRow.push(l);
       } else {
         rows.push([l]);

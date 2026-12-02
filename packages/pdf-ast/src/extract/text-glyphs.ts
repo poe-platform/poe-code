@@ -2,6 +2,9 @@ import type { PdfPlacedGlyph } from "../ast.js";
 import type { ExtractTextOptions } from "./text.js";
 import type { PdfTextGlyph } from "./stored-text-glyphs.js";
 
+// Allow sub-millipoint coordinate rounding at the physical-layout row boundary.
+export const layoutBaselineEpsilon = 0.001;
+
 export type PdfTextGeometry = Pick<PdfPlacedGlyph, "vertical" | "matrix" | "bbox" | "baselineY" | "advanceWidth" | "fontSize">;
 
 export function mergeBBox(

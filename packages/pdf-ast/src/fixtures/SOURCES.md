@@ -660,3 +660,14 @@ text fragments, serialized by qpdf. Native Poppler 26.08 emits
 - `layout-mixed-small-boundary.pdf`: left/right 16/8 pt, right baseline raised 4 pt; SHA-256 `a6998ee2495f9dd815e0f89f27ab8b059fd2d00944549603b348bb0e143bb1ac`.
 - `layout-small-left-4.pdf`: left/right 8/16 pt, right baseline raised 4 pt; SHA-256 `08bccb2ee81ff696dac23d9432a7093eeacf01d3f245c76f5915fdb12b935a67`.
 - `layout-large-left-12.pdf`: left/right 32/16 pt, right baseline raised 12 pt; SHA-256 `2f1ec10def3e90f7388298ab890b16e38c39b05d6e7aba56974243c30ed57475`.
+
+### Occupied column beside a large label
+
+- `occupied-column.pdf`: derived from page 3 of openpreserve/format-corpus at
+  `366f068cec399d0cdfd61fa473de3ab6dc858098`,
+  `ebooks/iBooks Author1.1(190)/lorem-ipsum-openprintcopypw.pdf`.
+  Retains its embedded Georgia font/resources; replaces page content with a
+  32 pt “tudin line” at (50, 320), 16 pt “tas line” at (533, 324), and
+  16 pt “last line” at (533, 308). Exercises separate occupied right-column
+  baselines beside larger text. Original source SHA-256:
+  `964ef0fed1d9757e6b06f6197503b3e06223435d1a943e8a44ab5a1fd921716a`.

@@ -99,7 +99,9 @@ export function extractPageFromDisplayList(
       continue;
     }
     const ref = options.mode === "raw" && textDirection(g).diagonal ? previous ?? lastGroup[0]! : lastGroup[0]!;
-    if (sameTextLine(ref, g, options.mode === "raw")) {
+    // A distant large seed cannot bridge two incompatible neighboring baselines.
+    if (sameTextLine(ref, g, options.mode === "raw")
+      && (!previous || sameTextLine(previous, g, options.mode === "raw"))) {
       lastGroup.push(g);
     } else {
       lineGlyphGroups.push([g]);

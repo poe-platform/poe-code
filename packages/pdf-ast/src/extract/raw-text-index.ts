@@ -192,7 +192,9 @@ export class PdfRawTextIndex {
         const possibleSpace = part.value === " " || part.value === "\t";
         const next = possibleSpace ? await text.next() : undefined;
         const direction = textDirection(glyph);
-        if (line && (ordered ? (glyph as PdfOrderedTextGlyph).lineStart : !sameTextLine(direction.diagonal ? lastGlyph! : lineReference!, glyph, true))) await flushLine();
+        if (line && (ordered ? (glyph as PdfOrderedTextGlyph).lineStart
+          : !sameTextLine(direction.diagonal ? lastGlyph! : lineReference!, glyph, true)
+            || !sameTextLine(lastGlyph!, glyph, true))) await flushLine();
         const geometry: PdfTextGeometry = { matrix: [...glyph.matrix], ...(glyph.vertical ? {vertical:true} : {}), bbox: [...glyph.bbox], baselineY: glyph.baselineY, fontSize: glyph.fontSize, advanceWidth: glyph.advanceWidth };
         if (!line) { lineReference = geometry; lastGlyph = geometry; }
         line ??= { vertical: glyph.vertical === true, type3Size: ordered && (glyph as PdfOrderedTextGlyph).wordStart!==undefined ? glyph.type3FontSize : undefined, baseline: glyph.baselineY, firstWord: 0, lastWord: 0, count: 0, fontSize: 12, prefix: "", prefixStarted: false };

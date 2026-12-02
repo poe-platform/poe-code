@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
+import { streamRawTextChunks } from "./raw-text-stream.js";
 import { PdfRawTextIndex } from "./raw-text-index.js";
 import { extractPageFromDisplayList, formatExtractedPageText } from "./text.js";
 
@@ -49,4 +50,56 @@ for (const size of [99.08, 9.908]) for (const mode of ["logical", "layout", "bbo
     } finally { await index.close(); }
     expect(await fs.readdir("/scratch")).toEqual([]);
   });
+}
+
+for (const [size, lowerY] of [[32, 308], [16, 308], [0, 308], [32, 300]] as const) {
+  for (const mode of ["logical", "layout", "bbox", "raw"] as const) {
+    it(`keeps occupied right-column rows beside a ${size}pt label at ${lowerY} in ${mode}`, async () => {
+      const document = PdfDocument.create(), page = document.addPage([792, 792]);
+      if (size) page.drawText("tudin line", { x: 50, y: 320, size });
+      page.drawText("tas line", { x: 533, y: 324, size: 16 });
+      page.drawText("last line", { x: 533, y: lowerY, size: 16 });
+      const display = page.getDisplayList();
+      const extracted = extractPageFromDisplayList(display, { mode });
+      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+      const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: "/scratch" }, { mode });
+      try {
+        const retained: string[] = [];
+        for await (const block of index.blocks()) for await (const line of block.lines()) {
+          const words: string[] = [];
+          for await (const word of line.words()) {
+            let text = ""; for await (const part of word.text()) text += part; words.push(text);
+          }
+          retained.push(words.join(" "));
+        }
+        const buffered = extracted.blocks.flatMap(block => block.lines.map(line => line.text));
+        for (const rows of [buffered, retained]) {
+          expect(rows.some(row => row.endsWith("tas line"))).toBe(true);
+          expect(rows).toContain("last line");
+          expect(rows.findIndex(row => row.endsWith("tas line"))).toBeLessThan(rows.indexOf("last line"));
+          if (size) expect(rows.some(row => row.includes("tudin line"))).toBe(true);
+        }
+        if (mode === "raw") {
+          for (const crop of [undefined, [0, 0, 792, 792] as const]) {
+            let text = "";
+            for await (const chunk of streamRawTextChunks(display.glyphs, { fs, directory: "/scratch" }, crop ? { crop } : {})) {
+              text += new TextDecoder().decode(chunk);
+            }
+            const rows = text.split("\n").map(row => row.trim());
+            expect(rows.some(row => row.endsWith("tas line"))).toBe(true);
+            expect(rows).toContain("last line");
+          }
+        }
+        if (mode === "layout") {
+          let retainedLayout = "";
+          for await (const chunk of index.layoutText()) retainedLayout += chunk;
+          for (const text of [formatExtractedPageText(extracted, { mode }), retainedLayout]) {
+            const rows = text.split("\n").map(row => row.trim());
+            expect(rows.some(row => row.endsWith("tas line"))).toBe(true);
+            expect(rows).toContain("last line");
+          }
+        }
+      } finally { await index.close(); }
+    });
+  }
 }

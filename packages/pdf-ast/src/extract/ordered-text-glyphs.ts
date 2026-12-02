@@ -101,7 +101,8 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
     let groups=0;
     while(pending){signal.throwIfAborted();if(++groups%64===0){await new Promise<void>(resolve=>setTimeout(resolve,0));signal.throwIfAborted();}const reference=pending.glyph;
       // Always consume the seed, including degenerate geometry that is not on its own line.
-      async function* group(){do{yield pending!.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,glyph:await read(next.value)};}while(pending&&sameTextLine(reference,pending.glyph));}
+      // Also check neighbors so a large seed cannot bridge separate small-text rows.
+      async function* group(){let previous=reference;do{previous=pending!.glyph;yield pending!.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,glyph:await read(next.value)};}while(pending&&sameTextLine(reference,pending.glyph)&&sameTextLine(previous,pending.glyph));}
       const line=await PdfTextRecordOrder.create(group(),async(left,right)=>textDirection(await read(left)).along-textDirection(await read(right)).along,storage,options);let lineFailed=false;
       const output = line.values();
       try {

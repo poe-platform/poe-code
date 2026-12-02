@@ -140,7 +140,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const plotNode = descendants(xml, odf ? "plot-area" : "plotArea")[0];
     const plotProperties = attributes(child(styles.get(attributes(plotNode)["style-name"]), "chart-properties"));
     const barNode = child(plotNode, "barChart");
-    const horizontalBars = bar && !odf && attributes(child(barNode, "barDir")).val === "bar";
+    const horizontalBars = bar && (odf ? plotProperties.vertical === "true" : attributes(child(barNode, "barDir")).val === "bar");
     const grouping = bar && !odf ? attributes(child(barNode, "grouping")).val : undefined;
     const percentage = odf ? (bar || line) && plotProperties.percentage === "true" : grouping === "percentStacked";
     const stacked = percentage || grouping === "stacked";

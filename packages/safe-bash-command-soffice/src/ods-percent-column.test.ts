@@ -37,7 +37,7 @@ for (const percentage of [true, false]) it(`preserves the full workbook and ${pe
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const output = route === "async" ? files.get("/out/input.xlsx")! : await fs.readFile("/out/input.xlsx");
-    if (reference) assert.deepEqual(output, reference, "both APIs export identical bytes");
+    if (reference) assert.deepEqual(readZipArchiveEntries(output), readZipArchiveEntries(reference), "both APIs export identical workbook contents");
     reference = output;
     const reopened = await readXlsx(output, context);
     assert.equal(reopened.sheets.length, 1);

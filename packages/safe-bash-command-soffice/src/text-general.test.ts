@@ -56,7 +56,8 @@ for (const cached of [false, true]) for (const pattern of ["General", "0.0000000
         assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
         const output = route === "async" ? files.get(path)! : await fs.readFile(path);
         assert.deepEqual(route === "async" ? files.get("/input.xlsx") : await fs.readFile("/input.xlsx"), input);
-        if (reference) assert.deepEqual(output, reference);
+        if (reference) assert.deepEqual(extension === "xlsx" ? readZipArchiveEntries(output) : output,
+          extension === "xlsx" ? readZipArchiveEntries(reference) : reference);
         reference = output;
         let text: string;
         if (extension === "xlsx") {

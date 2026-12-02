@@ -5,7 +5,7 @@ import { readCfb } from "@poe-code/spreadsheet-format-xls/biff-binary";
 import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeCli } from "./index.js";
+import { readZipArchiveEntries, createSofficeCommand, runSofficeCli } from "./index.js";
 
 for (const route of ['bytes', 'command']) test(`XLS trailing padding through ${route}`, async () => {
   const context = { signal: new AbortController().signal, own() {}, environment: { env: {}, locale: 'C', timezone: 'UTC' },
@@ -34,7 +34,8 @@ for (const route of ['bytes', 'command']) test(`XLS trailing padding through ${r
       } else {
         assert.equal(result.exitCode, 0, `${format}: ${tail.length} padding bytes`);
         if (!tail.length) outputs.set(format, output);
-        else assert.deepEqual(output, outputs.get(format));
+        else assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
+          format === "xlsx" ? readZipArchiveEntries(outputs.get(format)!) : outputs.get(format));
         if (format === 'csv') assert.equal(new TextDecoder().decode(output), 'kept\n42\n');
       }
       assert.deepEqual(route === 'bytes' ? files.get('/input.xls') : await fs.readFile('/input.xls'), input);

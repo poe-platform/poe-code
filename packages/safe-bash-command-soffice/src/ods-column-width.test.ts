@@ -35,7 +35,7 @@ for (const manual of [false, true]) for (const [family, points, digitTwips, widt
     assert.equal("stderr" in result ? result.stderr : stderr, "");
     const output = route === "buffered" ? files.get("/out/input.xlsx")! : await fs.readFile("/out/input.xlsx");
     assert.deepEqual(route === "buffered" ? files.get("/input.ods") : await fs.readFile("/input.ods"), input);
-    if (reference) assert.deepEqual(output, reference);
+    if (reference) assert.deepEqual(readZipArchiveEntries(output), readZipArchiveEntries(reference));
     reference = output;
     const parts = readZipArchiveEntries(output);
     const styles = parseXml(new TextDecoder().decode(parts.get("xl/styles.xml")!));

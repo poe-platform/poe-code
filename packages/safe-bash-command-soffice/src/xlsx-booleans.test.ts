@@ -3,6 +3,7 @@ import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { parseHtmlBlocks } from "./html.js";
 
 for (const route of ["async", "sync", "file"]) {
   for (const format of ["csv", "html"]) {
@@ -25,12 +26,13 @@ for (const route of ["async", "sync", "file"]) {
         ? runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } })
         : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
       assert.equal(result.exitCode, 0);
-      const output = new TextDecoder().decode(route === "file" ? await fs.readFile(`/out/bool.${format}`) : files.get(`/out/bool.${format}`)).replaceAll(";text-align:right", "");
+      const output = new TextDecoder().decode(route === "file" ? await fs.readFile(`/out/bool.${format}`) : files.get(`/out/bool.${format}`));
       if (format === "csv") {
         assert.equal(output, "Flag,Number,Text,Formula\nTRUE,1,1,TRUE\nFALSE,0,0,FALSE\n");
       } else {
-        assert.ok(output.includes("<tr><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">TRUE</td><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">1</td><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">1</td><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">TRUE</td></tr>"), output);
-        assert.ok(output.includes("<tr><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">FALSE</td><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">0</td><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">0</td><td style=\"font-size:12pt;font-family:&quot;Calibri&quot;\">FALSE</td></tr>"), output);
+        assert.deepEqual(parseHtmlBlocks(output).find(block => block.kind === "table")?.rows, [
+          ["Flag", "Number", "Text", "Formula"], ["TRUE", "1", "1", "TRUE"], ["FALSE", "0", "0", "FALSE"]
+        ]);
       }
     });
   }

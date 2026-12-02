@@ -3,6 +3,7 @@ import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { parseHtmlBlocks } from "./html.js";
 
 const cases: [string, number | string | boolean, string, string][] = [
   ["price", 1234.5, "$#,##0.00", "$1,234.50"],
@@ -57,7 +58,7 @@ for (const route of ["sync", "async", "file"]) {
       const rows = [["label", "value"], ...cases.map(([label, value, , formatted]) =>
         [label, displayed ? formatted : label === "share" || label === "formula" ? "25.6%" : label === "date" ? "2024-01-01" : typeof value === "boolean" ? "TRUE" : String(value)])];
       if (extension === "csv") assert.equal(text, rows.map(row => row.map(value => value.includes(",") ? `"${value}"` : value).join(",")).join("\n") + "\n");
-      else for (const [label, value] of rows) assert.ok(text.includes(`<td>${label}</td><td>${value}</td>`), text);
+      else assert.deepEqual(parseHtmlBlocks(text).find(block => block.kind === "table")?.rows, rows);
     });
   }
 }

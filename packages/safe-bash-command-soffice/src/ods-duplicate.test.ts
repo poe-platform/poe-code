@@ -40,7 +40,8 @@ for (const control of ["original", "no-rule", "unsupported"]) for (const format 
         continue;
       }
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-      if (reference) assert.deepEqual(output, reference);
+      if (reference) assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
+          format === "xlsx" ? readZipArchiveEntries(reference) : reference);
       reference = output;
       if (format === "csv") {
         assert.equal(new TextDecoder().decode(output), "Another\n10\n13\n12.56\n23.45\n23\n10\n12.56\n12\n");

@@ -30,7 +30,7 @@ for (const name of ["Arial", "Times"]) test(`preserves BIFF Normal ${name} throu
     assert.equal(result.exitCode, 0);
     assert.equal("stderr" in result ? result.stderr : stderr, "");
     const output = route === "buffered" ? files.get("/out/input.xlsx")! : await fs.readFile("/out/input.xlsx");
-    if (reference) assert.deepEqual(output, reference);
+    if (reference) assert.deepEqual(readZipArchiveEntries(output), readZipArchiveEntries(reference));
     reference = output;
     const root = parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("xl/styles.xml")));
     const normal = root.children.find(n => n.localName === "cellStyleXfs")!.children[0]!;

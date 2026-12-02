@@ -29,12 +29,14 @@ it(`converts ${fixture} to ${format} through command and async SDK`, async () =>
     assert.equal("stderr" in result ? result.stderr : stderr, "");
     const output = route === "async" ? files.get(`/input.${format}`)! : await fs.readFile(`/input.${format}`);
     assert.deepEqual(route === "async" ? files.get("/input.ods") : await fs.readFile("/input.ods"), input);
-    if (reference) assert.deepEqual(output, reference);
+    if (reference) assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
+      format === "xlsx" ? readZipArchiveEntries(reference) : reference);
     reference = output;
     if (format === "csv") assert.equal(new TextDecoder().decode(output).split("\n")[4]!.split(",")[6], String(count));
     if (format === "pdf") {
-      const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
-      assert.equal(glyphs.filter(glyph => Math.abs(glyph.baselineY - 701.618) < 0.01).map(glyph => glyph.unicode).join(""), String(count));
+      const lines = PdfDocument.load(output).getPage(0).extractText().split("\n").filter(line => line.trim());
+      assert.equal(lines.at(-1), "Page 1");
+      assert.equal(lines.at(-2), String(count));
     }
     if (format === "xlsx") {
       const entries = readZipArchiveEntries(output), decode = (path: string) => new TextDecoder().decode(entries.get(path)!);

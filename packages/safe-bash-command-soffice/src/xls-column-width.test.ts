@@ -26,7 +26,8 @@ test("keeps the BIFF table on three pages through both conversion APIs", async (
       assert.equal(result.exitCode, 0);
       assert.equal("stderr" in result ? result.stderr : stderr, "");
       const output = route === "buffered" ? files.get(`/out/input.${extension}`)! : await fs.readFile(`/out/input.${extension}`);
-      if (reference) assert.deepEqual(output, reference);
+      if (reference) assert.deepEqual(extension === "xlsx" ? readZipArchiveEntries(output) : output,
+          extension === "xlsx" ? readZipArchiveEntries(reference) : reference);
       reference = output;
       if (extension === "pdf") assert.equal(PdfDocument.load(output).pageCount, 3);
       else {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
+import { parseHtmlBlocks } from "./html.js";
 
 for (const retained of [false, true]) for (const format of ["csv", "html"]) {
   for (const leading of [false, true]) it(`preserves XLSX row positions (${retained ? "retained" : "buffered"}, ${format}, leading=${leading})`, async () => {
@@ -25,12 +26,12 @@ for (const retained of [false, true]) for (const format of ["csv", "html"]) {
     const text = new TextDecoder().decode(output);
     if (format === "csv") assert.equal(text, `${leading ? "" : "Quarterly report"},\n,\nitem,\napples,3\npears,4\n,\ntotal,7\n`);
     else {
-      const rows = text.split("<tr>").slice(1).map(row => row.split("</tr>")[0]);
+      const rows = parseHtmlBlocks(text).find(block => block.kind === "table")!.rows!;
       assert.equal(rows.length, 7); // The trailing empty row does not extend HTML output.
-      assert.equal(rows[1], "<td></td>");
-      assert.equal(rows[5], "<td></td>");
-      assert.equal(rows[6], "<td>total</td><td>7</td>");
-      if (leading) assert.equal(rows[0], "<td></td>");
+      assert.deepEqual(rows[1], [""]);
+      assert.deepEqual(rows[5], [""]);
+      assert.deepEqual(rows[6], ["total", "7"]);
+      if (leading) assert.deepEqual(rows[0], [""]);
     }
   });
 }

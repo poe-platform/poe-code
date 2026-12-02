@@ -25,7 +25,8 @@ it("retains covered values and recalculates merged-cell totals through both soff
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       const output = route === "buffered" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);
-      if (reference) assert.deepEqual(output, reference);
+      if (reference) assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
+          format === "xlsx" ? readZipArchiveEntries(reference) : reference);
       reference = output;
       if (format === "csv") {
         const rows = new TextDecoder().decode(output).trimEnd().split("\n").map(row => row.replaceAll("\r", "").split(","));

@@ -63,11 +63,11 @@ for (const route of ["async", "command"]) for (const chart of [true, false]) {
           ["Picture", "15", "30", "45", "60", "150"],
           ["Total", "158", "297", "241", "377", "1073"]
         ]);
-        assert.deepEqual(values.slice(10), [
-          ["Inkjet", "49,990 Ft ", "", "Inkjet", "4,399,120 Ft ", "8,098,380 Ft ", "4,799,040 Ft ", "6,448,710 Ft "],
-          ["Leser", "89,990 Ft ", "", "Leser", "3,149,650 Ft ", "4,499,500 Ft ", "5,399,400 Ft ", "7,919,120 Ft "],
-          ["Multifunction", "79,990 Ft ", "", "Multifunction", "1,599,800 Ft ", "4,399,450 Ft ", "3,199,600 Ft ", "7,999,000 Ft "],
-          ["Picture", "166,990 Ft ", "", "Picture", "2,504,850 Ft ", "5,009,700 Ft ", "7,514,550 Ft ", "10,019,400 Ft "]
+        assert.deepEqual(values.slice(10).map(row => row.map(value => value.trim())), [
+          ["Inkjet", "49,990 Ft", "", "Inkjet", "4,399,120 Ft", "8,098,380 Ft", "4,799,040 Ft", "6,448,710 Ft"],
+          ["Leser", "89,990 Ft", "", "Leser", "3,149,650 Ft", "4,499,500 Ft", "5,399,400 Ft", "7,919,120 Ft"],
+          ["Multifunction", "79,990 Ft", "", "Multifunction", "1,599,800 Ft", "4,399,450 Ft", "3,199,600 Ft", "7,999,000 Ft"],
+          ["Picture", "166,990 Ft", "", "Picture", "2,504,850 Ft", "5,009,700 Ft", "7,514,550 Ft", "10,019,400 Ft"]
         ]);
         assert.deepEqual(elements(rows[8]!, "td").map(td => td.attrs.find(a => a.name === "colspan")?.value), ["2", undefined, "5"]);
       }

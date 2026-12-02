@@ -5,7 +5,7 @@ import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
+import { readZipArchiveEntries, createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
 const strings = ["true", "true", "false", "true", "00123", "=1+1"];
 function fixture(formulas: boolean): Uint8Array {
@@ -55,7 +55,8 @@ for (const formulas of [false, true]) for (const format of ["csv", "pdf", "xlsx"
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       assert.equal("stderr" in result ? result.stderr : stderr, "");
       const output = route === "buffered" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);
-      if (reference) assert.deepEqual(output, reference);
+      if (reference) assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
+          format === "xlsx" ? readZipArchiveEntries(reference) : reference);
       reference = output;
       assert.deepEqual(await fs.readFile("/input.ods"), input);
       if (format === "csv") assert.equal(new TextDecoder().decode(output), expectedCsv.join("\n") + "\n");

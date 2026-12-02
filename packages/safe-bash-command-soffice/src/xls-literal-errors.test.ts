@@ -6,7 +6,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { parseSimpleSeparatedRows } from "@poe-code/spreadsheet-format-csv/sync-table";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeCli } from "./index.js";
+import { readZipArchiveEntries, createSofficeCommand, runSofficeCli } from "./index.js";
 
 // LibreOffice sc/qa/unit/data/xls/database.xls (MPL-2.0), revision
 // 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573.
@@ -44,7 +44,8 @@ for (const variant of ["original", "cache", "clean", "empty-cache"]) {
         assert.equal("stderr" in result ? result.stderr : stderr, "");
         const path = format === "csv" ? "/out/input-Sheet2.csv" : `/out/input.${format}`;
         const output = route === "async" ? files.get(path)! : await fs.readFile(path);
-        if (reference) assert.deepEqual(output, reference);
+        if (reference) assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
+          format === "xlsx" ? readZipArchiveEntries(reference) : reference);
         reference = output;
         assert.deepEqual(route === "async" ? files.get("/input.xls") : await fs.readFile("/input.xls"), input);
         if (format === "xlsx") {

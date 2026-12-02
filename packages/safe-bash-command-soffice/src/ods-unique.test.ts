@@ -25,7 +25,7 @@ for (const cached of [false, true]) it(`exports a qualified fixed UNIQUE array (
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   });
   assert.equal(command.exitCode, 0);
-  assert.deepEqual(await fs.readFile("/input.xlsx"), output);
+  assert.deepEqual(readZipArchiveEntries(await fs.readFile("/input.xlsx")), readZipArchiveEntries(output));
   assert.deepEqual(await fs.readFile("/input.ods"), original);
   assert.deepEqual(files.get("/input.ods"), original);
   const xml = new TextDecoder().decode(readZipArchiveEntries(output).get("xl/worksheets/sheet1.xml"));

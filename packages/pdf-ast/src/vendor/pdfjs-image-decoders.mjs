@@ -5838,7 +5838,7 @@ function* jpxVectorWrite(vector, index, value) {
   return value;
 }
 function* jpxVectorUpdate(vector, index, operator, value) {
-  const previous = yield* jpxVectorRead(vector, index);
+  const previous = vector.position === undefined ? vector[index] : yield* jpxVectorRead(vector, index);
   if (operator === "+") value = previous + value;
   else if (operator === "-") value = previous - value;
   else if (operator === "*") value = previous * value;
@@ -5846,11 +5846,16 @@ function* jpxVectorUpdate(vector, index, operator, value) {
   else if (operator === "|") value = previous | value;
   else if (operator === "^") value = previous ^ value;
   else throw new Error("Unknown JPEG 2000 vector operation");
+  if (vector.position === undefined) { vector[index] = value; return value; }
   return yield* jpxVectorWrite(vector, index, value);
 }
 function* jpxVectorCopy(target, targetStart, source, start, end) {
   if (target.position === undefined && source.position === undefined) { target.set(source.subarray(start, end), targetStart); return; }
-  for (let index = start; index < end; index++) yield* jpxVectorWrite(target, targetStart++, yield* jpxVectorRead(source, index));
+  for (let index = start; index < end; index++) {
+    const value = source.position === undefined ? source[index] : yield* jpxVectorRead(source, index);
+    if (target.position === undefined) target[targetStart++] = value;
+    else yield* jpxVectorWrite(target, targetStart++, value);
+  }
 }
 function* jpxReadUint(position, count) {
   let value = 0;
@@ -7337,7 +7342,16 @@ function* copyCoefficients(coefficients, levelWidth, levelHeight, subband, delta
       admission.codeblockScratch = true;
     }
     const bitModel = new BitModel();
-    yield* bitModel.initialize(blockWidth, blockHeight, codeblock.subbandType, codeblock.zeroBitPlanes, mb, stored ? undefined : onAllocation, stored);
+    // Keep common codeblocks in a bounded local working set. Larger blocks
+    // still page all five arrays; admission tracks the reusable peak, not each
+    // successive block. The coefficient and output planes remain external.
+    const localBytes = blockWidth * blockHeight * (4 + (mb > 14 ? 4 : mb > 6 ? 2 : 1));
+    const storedBitModel = stored && localBytes > 32768;
+    if (stored && !storedBitModel && localBytes > (admission.bitModelBytes ?? 0)) {
+      onAllocation?.(localBytes - (admission.bitModelBytes ?? 0));
+      admission.bitModelBytes = localBytes;
+    }
+    yield* bitModel.initialize(blockWidth, blockHeight, codeblock.subbandType, codeblock.zeroBitPlanes, mb, stored ? undefined : onAllocation, storedBitModel);
     let currentCodingpassType = 2;
     const data = codeblock.data;
     let totalLength = data.totalLength ?? 0,
@@ -8096,8 +8110,10 @@ class Transform {
     }
     llItems = ll.items = null;
     const bufferPadding = 4;
-    this.onAllocation?.(this.storedPlanes ? 128 : (width + 2 * bufferPadding) * 4 + 128);
-    const rowBuffer = (yield* jpxVectorAllocate(width + 2 * bufferPadding,4,this.storedPlanes));
+    const rowBytes = (width + 2 * bufferPadding) * 4;
+    const storedRow = this.storedPlanes && rowBytes > 8192;
+    this.onAllocation?.((storedRow ? 0 : rowBytes) + 128);
+    const rowBuffer = (yield* jpxVectorAllocate(width + 2 * bufferPadding,4,storedRow));
     if (width === 1) {
       if ((u0 & 1) !== 0) {
         for (v = 0, k = 0; v < height; v++, k += width) {
@@ -8112,12 +8128,17 @@ class Transform {
         (yield* jpxVectorCopy(items,k,rowBuffer,bufferPadding,bufferPadding + width));
       }
     }
-    // Four active columns fit the retained decoder's bounded page cache.
-    let numBuffers = this.storedPlanes ? 4 : 16;
+    // Read adjacent columns together to amortize strided coefficient-page I/O.
+    // Local columns share a fixed 64 KiB allowance. Taller images retain four
+    // paged columns so the external-page working set stays bounded as well.
+    const columnBytes = (height + 2 * bufferPadding) * 4;
+    const storedColumns = this.storedPlanes && columnBytes > 65536;
+    let numBuffers = storedColumns ? 4 : this.storedPlanes
+      ? Math.min(16, Math.floor(65536 / columnBytes)) : 16;
     const colBuffers = [];
     for (i = 0; i < numBuffers; i++) {
-      this.onAllocation?.(this.storedPlanes ? 128 : (height + 2 * bufferPadding) * 4 + 128);
-      colBuffers.push((yield* jpxVectorAllocate(height + 2 * bufferPadding,4,this.storedPlanes)));
+      this.onAllocation?.((storedColumns ? 0 : columnBytes) + 128);
+      colBuffers.push((yield* jpxVectorAllocate(height + 2 * bufferPadding,4,storedColumns)));
     }
     let b,
       currentBuffer = 0;

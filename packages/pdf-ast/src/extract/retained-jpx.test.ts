@@ -157,3 +157,48 @@ it("replays interleaved tile parts and lends no descriptor buffers across row re
   } finally { await input.close(); await storage.close(); }
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
+
+it("yields for elapsed decoder work instead of sleeping for every cached request batch", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const timer = vi.spyOn(globalThis, "setTimeout");
+  const parse = vi.spyOn(JpxImage.prototype, "parseSteps").mockImplementation(function* (this: JpxImage) {
+    for (let i = 0; i < 16384; i++) yield 0;
+    expect(timer).not.toHaveBeenCalled();
+    clock.mockReturnValue(20);
+    for (let i = 0; i < 4096; i++) yield 0;
+    expect(timer).toHaveBeenCalledTimes(1);
+    // Workerd clocks can stay frozen during CPU work.
+    for (let i = 0; i < 65536; i++) yield 0;
+    expect(timer).toHaveBeenCalledTimes(2);
+    this.width = 1; this.height = 1; this.componentsCount = 1;
+    this.tiles = [{left: 0, top: 0, width: 1, height: 1, items: new Uint8ClampedArray([42])}];
+  });
+  const input = await source(new Uint8Array([0]));
+  try {
+    const image = await PdfRetainedJpx.open(input);
+    image.close();
+  } finally {
+    await input.close(); parse.mockRestore(); timer.mockRestore(); clock.mockRestore();
+  }
+});
+
+it("does not schedule a timer for each tiny plane allocation", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const timer = vi.spyOn(globalThis, "setTimeout");
+  const parse = vi.spyOn(JpxImage.prototype, "parseSteps").mockImplementation(function* () {
+    for (let i = 0; i < 100; i++) yield {kind: "vector-allocate", length: 16};
+    expect(timer).not.toHaveBeenCalled();
+    throw new Error("allocation probe complete");
+  });
+  const input = await source(new Uint8Array([0]));
+  let position = 0;
+  try {
+    await expect(PdfRetainedJpx.open(input, {coefficientStorage: {
+      allocate(length) { const start = position; position += length; return start; },
+      async read() { throw new Error("unexpected read"); },
+      async write() {}
+    }})).rejects.toThrow("allocation probe complete");
+  } finally {
+    await input.close(); parse.mockRestore(); timer.mockRestore(); clock.mockRestore();
+  }
+});

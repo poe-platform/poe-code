@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { JpxImage } from "../vendor/pdfjs-image-decoders.mjs";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfFileSource } from "../source.js";
@@ -163,4 +164,42 @@ it("cancels a suspended caller-backed row when closed", async () => {
     await source.close();
     expect(await fs.readdir("/scratch")).toEqual([]);
   }
+});
+
+
+it("keeps small codeblock and wavelet working sets out of scalar backing-store requests", async () => {
+  const original = JpxImage.prototype.parseSteps;
+  let requests = 0;
+  const parse = vi.spyOn(JpxImage.prototype, "parseSteps").mockImplementation(function* (this: JpxImage, source) {
+    const program = original.call(this, source);
+    let step = program.next();
+    try {
+      while (!step.done) {
+        if (typeof step.value === "object" && "kind" in step.value &&
+          (step.value.kind === "vector-read" || step.value.kind === "vector-write")) requests++;
+        step = program.next(yield step.value);
+      }
+    } finally { program.return(); }
+  });
+  const bytes = new Uint8Array(readFileSync(new URL("../fixtures/rgb-lossless.j2k", import.meta.url))),
+    fs = createMemoryFileSystem();
+  await fs.mkdir("/scratch");
+  await fs.writeFile("/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input"),
+    storage = new PagedStorage({fs, cwd: "/scratch", env: {}, signal: new AbortController().signal}, 2);
+  try {
+    const image = await PdfRetainedJpx.open(source, {coefficientStorage: storage});
+    try {
+      const result: number[] = [];
+      for await (const row of image.rows()) result.push(...row);
+      expect(result).toEqual([...decodeJpxToRgba(bytes)]);
+      expect(requests).toBeLessThan(3300);
+      await expect(PdfRetainedJpx.open(source, {
+        coefficientStorage: storage, maxWorkingBytes: image.decoderBytes - 1
+      })).rejects.toThrow("working byte limit");
+    } finally { image.close(); }
+  } finally {
+    parse.mockRestore(); await source.close(); await storage.close();
+  }
+  expect(await fs.readdir("/scratch")).toEqual([]);
 });

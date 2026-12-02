@@ -154,12 +154,18 @@ export class PdfRetainedJpx {
     decoder.failOnCorruptedImage = true;
     const program = decoder.parseSteps({ length: source.size });
     let step = program.next(),
-      requests = 0;
+      requests = 0,
+      lastYield = performance.now(),
+      yieldRequests = 0;
     try {
       while (!step.done) {
         options.signal?.throwIfAborted();
-        if (++requests % 4096 === 0) {
+        // Some worker clocks advance only across I/O; cap work even with a frozen clock.
+        if (++requests % 4096 === 0 &&
+          (requests - yieldRequests >= 65536 || performance.now() - lastYield >= 8)) {
           await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          lastYield = performance.now();
+          yieldRequests = requests;
           options.signal?.throwIfAborted();
         }
         const request = step.value;
@@ -191,7 +197,7 @@ export class PdfRetainedJpx {
                 zeros.subarray(0, Math.min(zeros.length, request.length - at)),
                 selected
               );
-              if (at % 65536 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+              if ((at + zeros.length) % 65536 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
             }
             step = program.next(position);
           } else {

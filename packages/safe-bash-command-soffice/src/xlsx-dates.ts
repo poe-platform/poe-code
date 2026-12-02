@@ -1,6 +1,7 @@
 import { formatText, type FormatHost } from "@poe-code/spreadsheet-engine/formatting/number-format";
 import { parseFormatSections, selectFormatSection } from "@poe-code/spreadsheet-engine/formatting/sections";
 import { scanFormat } from "@poe-code/spreadsheet-engine/formatting/numeric";
+import { rendered } from "@poe-code/spreadsheet-engine/formulas/values";
 
 const numberFormats: Readonly<Record<number, string>> = {
   1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00",
@@ -78,6 +79,20 @@ function xlsxGeneralNumber(value: number): string {
   if (point <= 0) return sign + "0." + "0".repeat(-point) + digits;
   if (point >= digits.length) return sign + digits + "0".repeat(point - digits.length);
   return sign + digits.slice(0, point) + "." + digits.slice(point);
+}
+
+/** Calc TEXT General admits short decimal fractions down to 1E-9, unlike raw CSV. */
+export function calcTextGeneralNumber(value: number): string {
+  const magnitude = Math.abs(value);
+  if (magnitude >= 1e-9 && magnitude <= 1e-4) {
+    // SvNumberformat's unlimited General precision uses decimal notation only
+    // when rounding to 16 decimal places does not discard significant digits.
+    const rounded = Number(value.toFixed(16));
+    const minimum = Math.min(magnitude, Math.abs(rounded));
+    const tolerance = Math.max(minimum * 2 ** -48, 10 ** Math.floor(Math.log10(minimum)) * 5e-15);
+    if (Math.abs(value - rounded) < tolerance) return xlsxGeneralNumber(value);
+  }
+  return rendered({ kind: "number", value });
 }
 
 /** Strict ISO dates only: do not guess locale-dependent dates or normalize invalid days. */

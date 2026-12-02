@@ -5,6 +5,7 @@ import { calcOdsFormat } from "./ods-formulas.js";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 import type { ByteSink } from "safe-bash-contracts/io";
 import { calcFormulas, starCalcCsvOptions, starCalcCsvEncoder, standardCsvFormatting, displayedCsvFormatting } from "./spreadsheet.js";
+import { calcTextGeneralNumber } from "./xlsx-dates.js";
 
 /** Route each worksheet's CSV stream to its own output without buffering cells. */
 export async function convertCsvSheets(input: Input, filter: string | undefined, signal: AbortSignal,
@@ -28,7 +29,7 @@ export async function convertCsvSheets(input: Input, filter: string | undefined,
       yield encoder.encode(decoder.decode());
     }
   };
-  const engine = createEngine({ formats: [calcOdsFormat, xlsxFormat, { ...csvFormat, services: [{ ...exporter,
+  const engine = createEngine({ textGeneralNumber: calcTextGeneralNumber, formats: [calcOdsFormat, xlsxFormat, { ...csvFormat, services: [{ ...exporter,
     async *writeWorkbookSource(source, options, context) {
       if (source.metadata.unsupportedRecords?.some(record => record.kind === "pivotCacheDefinition")) {
         const sheets: Sheet[] = [];

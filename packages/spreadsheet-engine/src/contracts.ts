@@ -148,6 +148,8 @@ export interface CapabilityContext {
   readonly datasource?: import("./datasource.js").DatasourceSession;
   readonly stdinIsDefault?: boolean;
   readonly runtimeFunctions?: import("./formulas/runtime-functions.js").RuntimeFunctions;
+  /** Numeric TEXT General compatibility, independent of cell display and raw serialization. */
+  readonly textGeneralNumber?: (value: number) => string;
   /** Invocation-local source identity for filename-sensitive importers. */
   readonly inputFilename?: string;
   /** Invocation-local destination identity for filename-sensitive exporters. */
@@ -174,6 +176,8 @@ export interface EngineConfig {
   /** Explicit optional sample datasource transport, owned per operation. */
   readonly datasource?: import("./datasource.js").DatasourceCapability;
   readonly runtimeFunctions?: import("./formulas/runtime-functions.js").RuntimeFunctions;
+  /** Numeric TEXT General compatibility, independent of cell display and raw serialization. */
+  readonly textGeneralNumber?: (value: number) => string;
   readonly codecs: readonly Codec[];
   /** Explicit installed formats. Omission retains defaults; [] installs only custom codecs. */
   readonly formats?: readonly FormatProvider[];

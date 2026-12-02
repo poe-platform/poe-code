@@ -360,7 +360,10 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
       if (matched !== undefined) value = typeof matched === "boolean" ? bool(matched) : numericResult(matched);
     }
     const locale = formattingLocale(host.context.environment.locale);
-    return formatText(value, canonicalTextPattern(textArg(args, 1, host), locale), {
+    const pattern = canonicalTextPattern(textArg(args, 1, host), locale);
+    if (value.kind === "number" && pattern.toLowerCase() === "general" && host.context.textGeneralNumber)
+      return boundedText(host.context.textGeneralNumber(value.value).split(".").join(locale.decimal), host);
+    return formatText(value, pattern, {
       book: host.book, context: host.context, tick: host.tick, locale
     });
   },

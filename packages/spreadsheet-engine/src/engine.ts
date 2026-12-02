@@ -182,6 +182,7 @@ export function createEngine(supplied: EngineOptions = {}): Engine {
       ...(config.clock === undefined ? {} : { clock: config.clock }),
       ...(config.random === undefined ? {} : { random: config.random }),
       ...(config.runtimeFunctions === undefined ? {} : { runtimeFunctions: config.runtimeFunctions }),
+      ...(config.textGeneralNumber === undefined ? {} : { textGeneralNumber: config.textGeneralNumber }),
       ...(config.externalReferences === undefined ? {} : { externalReferences: config.externalReferences }),
       ...(config.fonts === undefined ? {} : { fonts: config.fonts }),
       ...(config.password === undefined ? {} : { password: config.password }),

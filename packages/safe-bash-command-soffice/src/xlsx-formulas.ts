@@ -1,3 +1,4 @@
+import { calcTextGeneralNumber } from "./xlsx-dates.js";
 import { refreshXlsxPivotValues } from "./xlsx-pivot-values.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
@@ -133,7 +134,7 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
     }
     sheets.push({ id: path, name, cells, ...(hasPivots ? { unsupportedRecords: pivotRecords(path) } : {}) });
   }
-  const context = { signal, limits: defaultSsconvertLimits, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {} };
+  const context = { textGeneralNumber: calcTextGeneralNumber, signal, limits: defaultSsconvertLimits, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {} };
   const calculated = yield* recalculateWorkbookSteps({ sheets,
     dateSystem: workbook && ["1", "true", "on"].includes(attribute(child(workbook, "workbookPr") ?? workbook, "date1904") ?? "") ? "1904" : "1900"
   }, context, { force: false, ignoreReferenceLineBreaks: true });

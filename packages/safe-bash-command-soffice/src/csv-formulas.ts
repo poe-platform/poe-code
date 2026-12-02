@@ -1,6 +1,6 @@
 import { defaultSsconvertLimits, SsconvertError, type Cell } from "@poe-code/spreadsheet-engine";
 import { recalculateWorkbookSteps } from "@poe-code/spreadsheet-engine/formulas/evaluator";
-import { xlsxDateSerial } from "./xlsx-dates.js";
+import { xlsxDateSerial, calcTextGeneralNumber } from "./xlsx-dates.js";
 
 export function csvFormulaCell(row: number, column: number, text: string, numeric: boolean): Cell {
   const number = xlsxDateSerial(text) ?? (numeric ? Number(text) : undefined);
@@ -14,7 +14,7 @@ export function* calculateCsvFormulas(cells: Cell[], signal: AbortSignal, sheetN
   let calculated: readonly Cell[] = cells;
   try {
     const book = yield* recalculateWorkbookSteps({ sheets: [{ id: "s1", name: sheetName, cells }] }, {
-      signal, limits: defaultSsconvertLimits, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {}
+      textGeneralNumber: calcTextGeneralNumber, signal, limits: defaultSsconvertLimits, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {}
     });
     calculated = book.sheets[0]!.cells;
   } catch (error) {

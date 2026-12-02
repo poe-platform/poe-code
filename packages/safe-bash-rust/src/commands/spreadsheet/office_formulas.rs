@@ -2820,6 +2820,7 @@ impl<'a> Calculation<'a> {
                     "NPV" | "PV" | "FV" | "PMT" | "IPMT" | "PPMT" | "CUMIPMT"
                     | "CUMPRINC" | "SLN" | "SYD" | "DB" | "DDB" | "VDB"
                         if self.dynamic.is_some() => FormatKind::Currency.standard(),
+                    "TO_DOLLARS" | "TO_PERCENT" | "TO_PURE_NUMBER" => self.result_format.take(),
                     "LET" | "IF" | "IFERROR" | "IFNA" | "CHOOSE" | "SUM" | "AVERAGE" | "MIN"
                     | "MAX" | "PRODUCT" | "SUM.XLSX" | "AVERAGE.XLSX" | "MIN.XLSX" | "MAX.XLSX"
                     | "PRODUCT.XLSX" | "AVERAGEA" | "MINA" | "MAXA" | "ARRAY_CONSTRAIN" | "INDEX" => self.result_format.take(),
@@ -2837,6 +2838,9 @@ impl<'a> Calculation<'a> {
         }
     }
     fn call(&mut self, name: &str, args: &[Expr], pos: Coord, depth: usize) -> Option<Value> {
+        if matches!(name, "TO_DOLLARS" | "TO_PERCENT" | "TO_PURE_NUMBER" | "TO_TEXT") {
+            return self.sheets_conversion(name, args, pos, depth);
+        }
         if name == "SPARKLINE" { return self.sparkline(args, pos, depth); }
         if name == "ARRAYFORMULA" {
             if args.len() != 1 {

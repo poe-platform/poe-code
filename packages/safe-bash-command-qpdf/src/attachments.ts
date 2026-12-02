@@ -119,10 +119,10 @@ export function* attachmentDetails(filespec: PdfCosNode): Generator<PdfCosNode |
     if (!stream) continue;
     yield `\n    /${key} -> ${ref?.kind === "ref" ? `${ref.objectNumber},${ref.generationNumber}` : "0,0"}`;
     const params = yield* dictionary(dictGet(stream, "Params"));
-    const date = text(yield params && dictGet(params, "CreationDate"));
+    const creationDate = text(yield params && dictGet(params, "CreationDate"));
+    const modificationDate = text(yield params && dictGet(params, "ModDate"));
     const subtype = yield dictGet(stream, "Subtype"), checksum = yield params && dictGet(params, "CheckSum");
-    // Native qpdf reports CreationDate for both dates in text and JSON listings.
-    yield `\n      creation date: ${date}\n      modification date: ${date}`;
+    yield `\n      creation date: ${creationDate}\n      modification date: ${modificationDate}`;
     yield `\n      mime type: ${subtype?.kind === "name" ? subtype.decoded : ""}`;
     yield `\n      checksum: ${checksum?.kind === "string" ? Array.from(checksum.bytes, byte => byte.toString(16).padStart(2, "0")).join("") : ""}`;
   }

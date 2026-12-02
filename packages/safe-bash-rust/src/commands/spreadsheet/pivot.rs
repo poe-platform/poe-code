@@ -356,6 +356,8 @@ pub struct PivotFieldLayout {
     pub outline: bool,
     pub repeat_labels: bool,
     pub blank_row: bool,
+    /// Retain unfiltered categories even when other fields hide all their records.
+    pub show_all: bool,
     /// Shared cache items in the field's explicit item order.
     pub items: std::sync::Arc<Vec<super::RecordValue>>,
     pub sort: String,
@@ -387,6 +389,7 @@ impl PivotLayout {
                 outline: self.outline,
                 repeat_labels: false,
                 blank_row: false,
+                show_all: false,
                 items: std::sync::Arc::new(Vec::new()),
                 sort: "ascending".into(),
             })

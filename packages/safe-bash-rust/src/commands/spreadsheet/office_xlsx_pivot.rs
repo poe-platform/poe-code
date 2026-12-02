@@ -810,6 +810,7 @@ pub(super) fn retain(
                         Some(PivotValueSort {scope: selected, measure: Some(measure), descending })
                     };
                     layout_fields.push(PivotFieldLayout {
+                        show_all: flag(definition, "showAll", true)?,
                         value_sort,
                         field,
                         items: std::sync::Arc::new(items),

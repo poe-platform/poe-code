@@ -814,6 +814,7 @@ structure!(PivotFieldLayout {
     outline,
     repeat_labels,
     blank_row;
+    show_all = false,
     value_sort = None,
     items = Arc::new(Vec::new()),
     sort = "ascending".into()

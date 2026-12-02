@@ -450,6 +450,7 @@ fn collapsed_groups_replace_custom_subtotals_and_keep_weighted_grand_totals() {
         outline_data: false,
         indent: 1,
         fields: vec![PivotFieldLayout {
+            show_all: false,
             sort: "ascending".into(),
             items: std::sync::Arc::new(Vec::new()),
             value_sort: None,

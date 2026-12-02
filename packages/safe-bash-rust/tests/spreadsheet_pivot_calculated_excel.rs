@@ -80,6 +80,9 @@ case!(ci3_item_positional_refs);
 case!(ci4_items_row_and_column);
 case!(ci4b_intersection_row_item_first);
 case!(ci4c_intersection_column_item_first);
+case!(op_emptyrow_show_all);
+case!(op_emptycol_show_all);
+case!(op_showall_only);
 
 #[test]
 fn error_captions_can_be_cleared_or_empty_and_do_not_change_other_aggregates() {
@@ -163,5 +166,154 @@ fn localized_measure_totals_follow_measure_names_and_source_edits() {
             book.options.pivots[&id].captions.measure_total,
             pivot.captions.measure_total
         );
+    }
+}
+
+#[test]
+fn nested_empty_categories_keep_partial_paths_and_obey_their_own_filters() {
+    use safe_bash_rust::commands::spreadsheet::{PivotFilter, PivotLabelFilter, PivotValueFilter};
+    let mut book = Spreadsheet::import_xlsx(
+        include_bytes!("fixtures/formulon-pivot-calculated/op_emptyrow_show_all.xlsx"),
+        LIMIT,
+    )
+    .unwrap();
+    let (id, mut pivot) = book
+        .options
+        .pivots
+        .iter()
+        .next()
+        .map(|(id, p)| (id.clone(), p.clone()))
+        .unwrap();
+    pivot.rows = vec![0, 1];
+    pivot.columns.clear();
+    pivot.values.truncate(1);
+    pivot.data_axis = None;
+    pivot.subtotals.clear();
+    pivot.captions = Default::default();
+    let layout = pivot.layout.as_mut().unwrap();
+    layout.compact = false;
+    layout.outline = false;
+    layout.hide_values_row = true;
+    for field in &mut layout.fields {
+        field.compact = false;
+        field.outline = false;
+        field.repeat_labels = true;
+    }
+    book.set_pivot(&id, Some(pivot.clone()), LIMIT).unwrap();
+    // Product B has no East records. East is a shallow category, not East/(blank).
+    let expected = [
+        ["East", "", ""],
+        ["North", "B", "90"],
+        ["South", "B", "50"],
+        ["Grand Total", "", "140"],
+    ];
+    for book in [
+        &book,
+        &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+    ] {
+        for (r, row) in expected.iter().enumerate() {
+            for (c, text) in row.iter().enumerate() {
+                assert_eq!(
+                    book.display(pivot.sheet, pivot.row + 1 + r, c, LIMIT)
+                        .unwrap(),
+                    *text
+                );
+            }
+        }
+    }
+    let own = PivotFilter {
+        field: 0,
+        selected: Some(vec![Value::Text("North".into())]),
+        label: None,
+        date: None,
+        value: None,
+    };
+    let filters = [
+        own.clone(),
+        PivotFilter {
+            selected: None,
+            label: Some(PivotLabelFilter {
+                operator: "beginsWith".into(),
+                value: "N".into(),
+                second: None,
+            }),
+            ..own.clone()
+        },
+        PivotFilter {
+            selected: None,
+            value: Some(PivotValueFilter {
+                measure: Some(0),
+                operator: "greaterThan".into(),
+                value: 60.,
+                second: None,
+            }),
+            ..own
+        },
+    ];
+    for filter in filters {
+        pivot.filters.truncate(1);
+        pivot.filters.push(filter);
+        book.set_pivot(&id, Some(pivot.clone()), LIMIT).unwrap();
+        assert_eq!(
+            book.display(pivot.sheet, pivot.row + 1, 0, LIMIT).unwrap(),
+            "North"
+        );
+        assert_eq!(
+            book.display(pivot.sheet, pivot.row + 2, 0, LIMIT).unwrap(),
+            "Grand Total"
+        );
+        assert_eq!(
+            book.display(pivot.sheet, pivot.row + 2, 2, LIMIT).unwrap(),
+            "90"
+        );
+    }
+    // Expansion of a child level still obeys its own Product B filter.
+    pivot.filters.truncate(1);
+    pivot
+        .layout
+        .as_mut()
+        .unwrap()
+        .fields
+        .iter_mut()
+        .find(|f| f.field == 1)
+        .unwrap()
+        .show_all = true;
+    book.set_pivot(&id, Some(pivot.clone()), LIMIT).unwrap();
+    assert_eq!(
+        book.display(pivot.sheet, pivot.row + 1, 1, LIMIT).unwrap(),
+        "B"
+    );
+    assert_eq!(
+        book.display(pivot.sheet, pivot.row + 1, 2, LIMIT).unwrap(),
+        ""
+    );
+    book.edit(&[(pivot.source_sheet, 1, 0, "East")], LIMIT)
+        .unwrap();
+    assert_eq!(
+        book.display(pivot.sheet, pivot.row + 4, 2, LIMIT).unwrap(),
+        "140"
+    );
+}
+
+#[test]
+fn show_all_and_calculated_items_keep_recordless_nested_parents() {
+    use safe_bash_rust::commands::spreadsheet::PivotCalculatedItem;
+    let mut book = Spreadsheet::import_xlsx(include_bytes!("fixtures/formulon-pivot-calculated/op_emptyrow_show_all.xlsx"), LIMIT).unwrap();
+    let (id, mut pivot) = book.options.pivots.iter().next().map(|(id,p)| (id.clone(),p.clone())).unwrap();
+    pivot.rows = vec![0, 1];
+    pivot.columns.clear();
+    pivot.values.truncate(1);
+    pivot.data_axis = None;
+    pivot.subtotals.clear();
+    pivot.captions = Default::default();
+    let layout = pivot.layout.as_mut().unwrap();
+    layout.compact = false; layout.outline = false; layout.hide_values_row = true;
+    for field in &mut layout.fields { field.compact = false; field.outline = false; field.repeat_labels = true; }
+    pivot.calculated_items.push(PivotCalculatedItem { field: 0, item: Value::Text("Twin".into()), formula: "North*2".into(), scope: vec![] });
+    book.set_pivot(&id, Some(pivot.clone()), LIMIT).unwrap();
+    for book in [&book, &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(), &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap()] {
+        let rows: Vec<_> = (pivot.row + 1..pivot.row + 6).map(|r| (0..3).map(|c| book.display(pivot.sheet, r, c, LIMIT).unwrap()).collect::<Vec<_>>()).collect();
+        assert_eq!(rows, [["East", "B", ""], ["North", "B", "90"], ["South", "B", "50"], ["Twin", "B", "180"], ["Grand Total", "", "320"]]);
     }
 }

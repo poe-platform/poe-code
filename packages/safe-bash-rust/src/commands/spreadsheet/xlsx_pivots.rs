@@ -513,7 +513,7 @@ pub(super) fn write(
         let subtotal = pivot.subtotals.iter().find(|s| s.field == field);
         let layout = pivot.layout.as_ref().map(|l| l.field(field));
         let mut attributes = format!(
-            r#" compact="{}" outline="{}" insertBlankRow="{}" defaultSubtotal="{}" showAll="0" dataField="{}""#,
+            r#" compact="{}" outline="{}" insertBlankRow="{}" defaultSubtotal="{}" showAll="{}" dataField="{}""#,
             u8::from(layout.as_ref().is_some_and(|l| l.compact)),
             u8::from(
                 layout
@@ -522,6 +522,7 @@ pub(super) fn write(
             ),
             u8::from(layout.as_ref().is_some_and(|l| l.blank_row)),
             u8::from(subtotal.is_some_and(|s| s.aggregates.iter().any(|a| a == "automatic"))),
+            u8::from(layout.as_ref().is_some_and(|l| l.show_all)),
             u8::from(data)
         );
         let value_sort = layout.as_ref().and_then(|l| l.value_sort.as_ref());

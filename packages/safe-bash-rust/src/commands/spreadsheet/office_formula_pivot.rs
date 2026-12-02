@@ -28,11 +28,13 @@ pub(super) fn key(value: &Value, work: &mut usize) -> Option<Key> {
 mod calculation;
 #[path = "office_formula_pivot_item_values.rs"]
 mod item_values;
+#[path = "office_formula_pivot_empty.rs"]
+mod empty_items;
 
 type Groups = BTreeMap<Vec<Key>, (Vec<Value>, usize)>;
 #[derive(Default)]
 struct Items {
-    fields: BTreeMap<usize, BTreeMap<Key, (usize, Option<String>)>>,
+    fields: BTreeMap<usize, BTreeMap<Key, (usize, Value)>>,
     // Group IDs remain stable identities; discrete labels have ordinary typed
     // sort keys. Calendar and interval groups retain their ordinal order.
     labels: BTreeMap<usize, Vec<Key>>,
@@ -109,13 +111,17 @@ fn axis_groups<'a>(
     *work = work.checked_sub(groups.len().checked_mul(32)?)?;
     let mut entries: Vec<_> = groups
         .iter()
-        .filter(|(key, _)| key.len() == fields.len())
+        .filter(|(key, _)| {
+            use std::ops::Bound::{Excluded, Unbounded};
+            !groups.range::<Vec<Key>, _>((Excluded(*key), Unbounded)).next()
+                .is_some_and(|(next, _)| next.starts_with(key))
+        })
         .collect();
     *work = work.checked_sub(entries.len().checked_mul(1 + entries.len().max(1).ilog2() as usize)?
         .checked_mul(fields.len().saturating_mul(64) + 32)?)?;
     entries.sort_by(|(a, _), (b, _)| value_order(a, b, usize::from(!rows), order).unwrap_or_else(|| {
-        fields.iter().enumerate().map(|(i, &field)| compare_items(&a[i], &b[i], field, pivot, items))
-            .find(|o| !o.is_eq()).unwrap_or(std::cmp::Ordering::Equal)
+        fields.iter().zip(a.iter().zip(b.iter())).map(|(&field, (a, b))| compare_items(a, b, field, pivot, items))
+            .find(|o| !o.is_eq()).unwrap_or_else(|| a.len().cmp(&b.len()))
     }));
     let mut result: Vec<AxisGroup<'a>> = Vec::new();
     enum Frame {
@@ -212,18 +218,21 @@ fn axis_groups<'a>(
                             stack.push(Frame::Header(first, depth, Some(measure), true));
                         }
                     }
-                } else if depth == fields.len() {
+                } else if depth == entries[first].0.len() {
                     let (_, (labels, id)) = entries[first];
+                    for measure in measure.map_or(0..count, |m| m..m + 1) {
+                    *work = work.checked_sub(96)?;
                     result.push(AxisGroup {
                         id: Some(*id),
                         labels,
-                        measure: measure.unwrap_or(0),
+                        measure,
                         subtotal: None,
                         header: false,
                         data_header: false,
                         top: false,
                         blank: false,
                     });
+                    }
                 } else {
                     let mut last = end;
                     while last > first {
@@ -452,9 +461,9 @@ impl Calculation<'_> {
         let mut keys = Vec::with_capacity(fields.len());
         for &field in fields {
             let (key,value)=self.pivot_field(groupings,source,row,field,depth)?;
-            let value = if let Some((_, Some(label))) = items.fields.get(&field).and_then(|items| items.get(&key)) {
-                self.work = self.work.checked_sub(label.len())?;
-                Value::Text(label.clone())
+            let value = if let Some((_, label)) = items.fields.get(&field).and_then(|items| items.get(&key)) {
+                self.charge_value(label)?;
+                label.clone()
             } else { value };
             keys.push(key);
             labels.push(match value {
@@ -602,13 +611,7 @@ impl Calculation<'_> {
                         Some(group) => group.selected_key(&value, &mut self.work)?,
                         None => selected_key(&value, &mut self.work)?,
                     };
-                    let label = match value {
-                        super::super::model::Value::Text(s) => {
-                            self.work = self.work.checked_sub(s.len())?;
-                            Some(s.clone())
-                        }
-                        _ => None,
-                    };
+                    let label = super::workbook::cached_value(Some(&value), &mut self.work)?;
                     let index = values.len();
                     values.entry(key).or_insert((index, label));
                 }
@@ -637,14 +640,8 @@ impl Calculation<'_> {
                 let values = items.fields.entry(field).or_default();
                 let index = values.len();
                 if let std::collections::btree_map::Entry::Vacant(entry) = values.entry(key) {
-                    let label = match value {
-                        Value::Text(s) | Value::UninternedText(s) => {
-                            self.work = self.work.checked_sub(s.len())?;
-                            Some(s)
-                        }
-                        _ => None,
-                    };
-                    entry.insert((index, label));
+                    self.charge_value(&value)?;
+                    entry.insert((index, value));
                 }
             }
             let mut included = true;
@@ -685,6 +682,7 @@ impl Calculation<'_> {
             self.work = self.work.checked_sub(8)?;
             source_rows.push(row);
         }
+        let mut value_allowed = BTreeMap::<usize, BTreeSet<Key>>::new();
         // Value filters operate on whole items, using original aggregates before
         // Show Values As. Their order is significant and retained by Excel evalOrder.
         for filter in &pivot.filters {
@@ -723,7 +721,14 @@ impl Calculation<'_> {
                 }
             }
             calculation::filter_values(condition, &mut ranked, &mut self.work)?;
+            let allowed = value_allowed.entry(filter.field).or_default();
+            allowed.clear();
             for (_, records) in ranked {
+                if let Some(&row) = records.first() {
+                    let (key, _) = self.pivot_field(&groupings, (source_sheet, left), row, filter.field, depth)?;
+                    self.work = self.work.checked_sub(128)?;
+                    allowed.insert(key);
+                }
                 self.work = self.work.checked_sub(records.len().checked_mul(8)?)?;
                 source_rows.extend(records);
             }
@@ -790,6 +795,9 @@ impl Calculation<'_> {
         }
         if pivot.columns.is_empty() && columns.is_empty() {
             columns.insert(Vec::new(), (Vec::new(), 0));
+        }
+        for (fields, axis) in [(&pivot.rows, &mut rows), (&pivot.columns, &mut columns)] {
+            self.pivot_empty_items(pivot, fields, axis, &items, &groupings, &filters, &value_allowed)?;
         }
         let item_formulas = item_values::prepare(self, pivot, &mut [&mut rows, &mut columns], &groupings, (source_sheet, left, top, bottom), depth)?;
         let unsorted_order = [BTreeMap::new(), BTreeMap::new()];

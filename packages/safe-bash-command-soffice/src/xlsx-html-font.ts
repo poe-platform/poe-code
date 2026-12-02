@@ -50,7 +50,7 @@ export function xlsxHtmlFill(pattern: string | undefined, rgb: string | undefine
   return (BigInt("0x" + rgb.slice(2)) + 1n) << 29n;
 }
 
-/** Horizontal alignment uses bits 54–56; bit 57 marks a numeric cell. */
+/** Horizontal alignment uses bits 54–56; bit 57 marks automatic right alignment for numbers and errors. */
 export function xlsxHtmlAlignment(horizontal: string | undefined): bigint {
   return BigInt(Math.max(0, ["general", "left", "right", "center"].indexOf(horizontal ?? "general"))) << 54n;
 }

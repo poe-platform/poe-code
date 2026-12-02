@@ -475,7 +475,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           }
           if (sheetFonts && Number.isSafeInteger(style) && style >= 0) {
             const key = (BigInt(rows - 1) << 32n) + BigInt(columns - 1);
-            await sheetFonts.properties.set(key, (await cellFonts.get(BigInt(style)) ?? 0n) | (["", "n"].includes(type) && value?.size ? 1n << 57n : 0n));
+            await sheetFonts.properties.set(key, (await cellFonts.get(BigInt(style)) ?? 0n) | (["", "n", "e"].includes(type) && value?.size ? 1n << 57n : 0n));
             await sheetFonts.borders.set(key, await cellBorders.get(BigInt(style)) ?? 0n);
             await sheetFonts.families.set(key, await cellFamilies.get(BigInt(style)) ?? 0n);
             const size = await cellFontSizes.get(BigInt(style));

@@ -250,7 +250,7 @@ test("PDF XMP resolves namespaces and entities without importing nested history"
       const stream = compressed ? deflateSync(new TextEncoder().encode(xml)) : new TextEncoder().encode(xml);
       const bytes = new Uint8Array(Buffer.concat([
         Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Title (Info title) /Author (Info author) >>\nendobj\n2 0 obj\n<< /Type /Metadata /Subtype /XML /Length ${stream.length}${compressed ? " /Filter /FlateDecode" : ""} >>\nstream\n`),
-        stream, Buffer.from('\nendstream\nendobj\ntrailer << /Info 1 0 R >>\n%%EOF'),
+        stream, Buffer.from('\nendstream\nendobj\n3 0 obj << /Type /Catalog /Metadata 2 0 R >> endobj\ntrailer << /Root 3 0 R /Info 1 0 R >>\n%%EOF'),
       ]));
       const fs = createMemoryFileSystem();
       await fs.writeFile("/namespaces.pdf", bytes);

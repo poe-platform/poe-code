@@ -1,3 +1,4 @@
+import { appendIncrementalRevision, cosDict, cosString, parseCosDocument, type PdfCosString } from "@poe-code/pdf-ast";
 import { parseXmlSteps, type XmlElement } from "@poe-code/safe-fs/xml";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { exiftoolRegistry } from "./registry.js";
@@ -236,21 +237,15 @@ function decodePdfHexString(hex: string): string {
   return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
 }
 
-function encodePdfLiteralString(value: string): string {
-  if (/[^\x20-\x7e]/.test(value)) {
-    let hex = "FEFF";
-    for (let i = 0; i < value.length; i++) {
-      hex += value.charCodeAt(i).toString(16).padStart(4, "0").toUpperCase();
-    }
-    return `<${hex}>`;
+function encodePdfString(value: string): PdfCosString {
+  if ([...value].every(char => char >= " " && char <= "~")) return cosString(value);
+  const bytes = new Uint8Array(2 + value.length * 2);
+  bytes.set([0xfe, 0xff]);
+  for (let i = 0; i < value.length; i++) {
+    bytes[2 + i * 2] = value.charCodeAt(i) >>> 8;
+    bytes[3 + i * 2] = value.charCodeAt(i) & 0xff;
   }
-  const escaped = value
-    .replace(/\\/g, "\\\\")
-    .replace(/\(/g, "\\(")
-    .replace(/\)/g, "\\)")
-    .replace(/\r/g, "\\r")
-    .replace(/\n/g, "\\n");
-  return `(${escaped})`;
+  return { ...cosString(bytes), format: "hex" };
 }
 
 function normalizePdfDate(raw: string): string {
@@ -676,47 +671,15 @@ export function editPdf(
 
   if (!modified) return bytes;
 
-  const text = latin1Decoder.decode(bytes);
-  let maxObjNum = 1;
-  const objRegex = /(\d+)\s+0\s+obj\b/g;
-  let m: RegExpExecArray | null;
-  while ((m = objRegex.exec(text)) !== null) {
-    const n = Number(m[1]);
-    if (n > maxObjNum) maxObjNum = n;
-  }
-  const infoObjNum = maxObjNum + 1;
-  const rootMatch = /\/Root\s+(\d+)\s+(\d+)\s+R/.exec(text);
-  const rootRef = rootMatch ? `${rootMatch[1]} ${rootMatch[2]} R` : "1 0 R";
-  const prevXrefMatch = /startxref\s+(\d+)/g;
-  let lastStartXref = 0;
-  let xm: RegExpExecArray | null;
-  while ((xm = prevXrefMatch.exec(text)) !== null) {
-    lastStartXref = Number(xm[1]);
-  }
-
-  const infoEntries = Array.from(info.entries())
-    .flatMap(([k, v]) => {
-      const encoded = encodePdfLiteralString(k === "CreateDate" || k === "ModifyDate" ? encodePdfDate(v) : v);
-      if (k === "CreateDate") return [`/CreateDate ${encoded}`, `/CreationDate ${encoded}`];
-      if (k === "ModifyDate") return [`/ModifyDate ${encoded}`, `/ModDate ${encoded}`];
-      return [`/${k} ${encoded}`];
-    })
-    .join(" ");
-
-  const offset = bytes.length + 1; // +1 for the leading '\n' before `${infoObjNum} 0 obj`
-  const objBlock = `\n${infoObjNum} 0 obj\n<< ${infoEntries} >>\nendobj\n`;
-  const xrefOffset = bytes.length + encoder.encode(objBlock).length;
-  const pad10 = String(offset).padStart(10, "0");
-  const trailerBlock =
-    `xref\n0 1\n0000000000 65535 f \n${infoObjNum} 1\n${pad10} 00000 n \n` +
-    `trailer\n<< /Size ${infoObjNum + 1} /Root ${rootRef} /Info ${infoObjNum} 0 R` +
-    (lastStartXref > 0 ? ` /Prev ${lastStartXref}` : "") +
-    ` >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
-
-  const suffixBytes = encoder.encode(objBlock + trailerBlock);
-  const merged = new Uint8Array(bytes.length + suffixBytes.length);
-  merged.set(bytes, 0);
-  merged.set(suffixBytes, bytes.length);
-
-  return merged;
+  const document = parseCosDocument(bytes, { recovery: "repair", maxDecompressedBytes: resources.limits.maxDecodedBytes, maxRecursionDepth: 128 });
+  const value = cosDict(Object.fromEntries(Array.from(info.entries()).flatMap(([key, value]) => {
+    const encoded = encodePdfString(key === "CreateDate" || key === "ModifyDate" ? encodePdfDate(value) : value);
+    if (key === "CreateDate") return [["CreateDate", encoded], ["CreationDate", encoded]];
+    if (key === "ModifyDate") return [["ModifyDate", encoded], ["ModDate", encoded]];
+    return [[key, encoded]];
+  })));
+  document.infoRef = document.allocateObject(value);
+  return appendIncrementalRevision(bytes, document, [{
+    objectNumber: document.infoRef.objectNumber, generationNumber: 0, value,
+  }]);
 }

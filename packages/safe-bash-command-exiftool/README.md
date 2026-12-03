@@ -140,7 +140,8 @@ PNG metadata, qualified/XMP namespaces, TIFF, Office
 editing, broader timestamp syntax/conversions, import, extended tag catalogs and execute
 protocols remain open. Known unsupported readers and writers fail explicitly.
 PDF metadata removal is reversible and does not erase historical revisions or
-guarantee redaction; the required PDF parser/writer is not yet implemented.
+guarantee redaction. Accepted metadata edits preserve active application trailer entries
+and document IDs through incremental revisions.
 PDF Title/Author/Producer edits (including deletion) are refused when metadata streams or
 compressed objects are present: the current writer cannot safely synchronize
 active XMP with Info. This conservative check also refuses historical metadata

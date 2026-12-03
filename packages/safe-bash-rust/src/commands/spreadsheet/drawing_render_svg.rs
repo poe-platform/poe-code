@@ -1261,7 +1261,7 @@ fn cartesian(
                         "plus" => "cross",
                         "star" => "asterisk",
                         "auto" => {
-                            ["square", "diamond", "triangle-up", "x", "circle"][s.identity % 5]
+                            ["diamond", "square", "triangle-up", "x", "circle"][s.identity % 5]
                         }
                         other => other,
                     };

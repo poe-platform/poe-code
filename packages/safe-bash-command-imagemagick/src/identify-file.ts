@@ -106,7 +106,10 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     metadata = pdf;
                                 }
                                 const transformed = transform ? await transform(apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage) : undefined;
-                                if (transformed) metadata = Object.assign({ ...transformed, format: metadata.format, ...(metadata.pages === undefined ? {} : { pages: metadata.pages }) }, { [magickInput]: { originalWidth: metadata.width, originalHeight: metadata.height } });
+                                if (transformed) {
+                                    const { paletteSize: ignoredPaletteSize, ...raster }: ImageMetadata = transformed;
+                                    metadata = Object.assign({ ...raster, ...(transformed.isPalette && metadata.paletteSize !== undefined ? { paletteSize: metadata.paletteSize } : {}), format: metadata.format, ...(metadata.pages === undefined ? {} : { pages: metadata.pages }) }, { [magickInput]: { originalWidth: metadata.width, originalHeight: metadata.height } });
+                                }
                                 if (custom)
                                     return { metadata, size, formatted: await custom(metadata, size, async () => ({ image: transformed ?? apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage })) };
                                 if (fullRead && !verbose && !transformed && !apngImage) await decodeFileImage(checked, storage, fs, cwd, signal, options);

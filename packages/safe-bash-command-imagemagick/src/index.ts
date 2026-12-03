@@ -9961,7 +9961,8 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 meta = { ...meta, format: readImageMetadata(bytes!, { page: 0 }).format };
             if (applyInlineGeometry && inlineGeom !== undefined && (!inspected || inspected.bytes)) {
                 inlineImage = yield* applyInlineReadModifierSteps(inlineImage ?? decodeImage(inspected?.bytes ?? bytes!, inputOptions), inlineGeom, baseInPath, readState.kernel, readState.resizeFilter, false, analysis);
-                meta = inlineImage = Object.assign({ ...inlineImage, paletteSize: inlineImage.isPalette ? meta.paletteSize : undefined, format: meta.format, ...(meta.pages === undefined ? {} : { pages: meta.pages }) }, { [magickInput]: { ...(inlineImage as MagickImage)[magickInput], originalWidth: meta.width, originalHeight: meta.height } });
+                const { paletteSize: ignoredPaletteSize, ...raster }: RgbaImage & ImageMetadata = inlineImage;
+                meta = inlineImage = Object.assign({ ...raster, ...(inlineImage.isPalette && meta.paletteSize !== undefined ? { paletteSize: meta.paletteSize } : {}), format: meta.format, ...(meta.pages === undefined ? {} : { pages: meta.pages }) }, { [magickInput]: { ...(inlineImage as MagickImage)[magickInput], originalWidth: meta.width, originalHeight: meta.height } });
             }
             if (meta.format === "gif" && pageIdx !== undefined && pageIdx >= (meta.pages ?? 1)) throw new Error(`invalid image index ${pageIdx}`);
             if (density !== undefined) meta = applyMagickDensity(meta, density);

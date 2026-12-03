@@ -22,6 +22,8 @@ const pixels = decodeImage(original);
 const exif = readImageMetadata(encodeImage(pixels, { format: "webp", lossless: true }).data).exif;
 // Independently exercise WebP export with a PNG whose reader already preserves XMP.
 const png = encodeImage({ ...pixels, xmp }, { format: "png" }).data;
+// PNG stores density per meter; exporting it updates the EXIF resolution tags.
+const pngExif = readImageMetadata(encodeImage(decodeImage(png), { format: "webp", lossless: true }).data).exif;
 
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   for (const [variant, input, expected] of [["original", original, xmp], ["edited", edited, edited.slice(xmpOffset + 8, xmpOffset + 8 + 3467)], ["removed", removed, undefined], ["png", png, xmp]] as const) {
@@ -55,7 +57,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const metadata = readImageMetadata(output);
         expect(metadata.xmp).toEqual(options[0] === "-strip" || options[0] === "+profile" ? undefined : expected);
         expect(metadata.icc).toEqual(options[0] === "-strip" ? undefined : pixels.icc);
-        expect(metadata.exif).toEqual(options[0] === "-strip" ? undefined : exif);
+        expect(metadata.exif).toEqual(options[0] === "-strip" ? undefined : variant === "png" ? pngExif : exif);
         expect(metadata).toMatchObject({ width: 300, height: 225 });
         if (extension === "png" || options.some(option => option === "webp:lossless=true")) expect(Buffer.from(decodeImage(output).data).equals(pixels.data)).toBe(true);
       }

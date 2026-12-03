@@ -1122,12 +1122,16 @@ impl PageSource<'_> {
                     let [tx, ty] = point(e, f);
                     let det = xx * yy - xy * yx;
                     if !det.is_finite() || det == 0. { return None; }
-                    bitmap.work = bitmap.work.checked_sub(w.checked_mul(h)?.checked_mul(shading.sample_work())?)?;
+                    let sample_work = shading.sample_work();
                     for y in 0..h {
+                        // Charge the coverage scan for every pixel, but evaluate
+                        // and charge shading functions only where paint is visible.
+                        bitmap.work = bitmap.work.checked_sub(w)?;
                         let clip = bitmap.clip_row(y, None)?;
                         for x in 0..w {
                             let coverage = clip_coverage(&clip, x);
                             if coverage == 0 { continue; }
+                            bitmap.work = bitmap.work.checked_sub(sample_work)?;
                             let (px, py) = (x as f64 + 0.5 - tx, y as f64 + 0.5 - ty);
                             let (u, v) = ((yy * px - xy * py) / det, (xx * py - yx * px) / det);
                             if shading.bbox.is_some_and(|b| u < b[0] || u > b[2] || v < b[1] || v > b[3]) { continue; }

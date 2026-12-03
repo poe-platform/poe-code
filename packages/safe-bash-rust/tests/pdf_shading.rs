@@ -768,3 +768,38 @@ fn radial_cone_apex_keeps_its_endpoint_color() {
         assert_eq!(&pixels[i..i + 3], &expected, "{coords}");
     }
 }
+
+#[test]
+fn small_clipped_gradients_do_not_pay_for_shading_the_whole_page() {
+    use safe_bash_rust::Shell;
+    let (mut shell, fs) = Shell::with_memory_fs();
+    let mut source = String::from(
+        r##"<svg width="1000" height="1000"><defs><linearGradient id="g"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs>"##,
+    );
+    for x in (0..400).step_by(20) {
+        source.push_str(&format!(
+            r##"<rect x="{x}" y="100" width="10" height="10" fill="url(#g)"/>"##
+        ));
+    }
+    source.push_str("</svg>");
+    fs.write_file("/input.svg", source.as_bytes()).unwrap();
+    let result = shell
+        .exec("rsvg-convert -f pdf /input.svg -o /input.pdf")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let result = shell
+        .exec("pdftoppm -png -r 96 -singlefile /input.pdf /out")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let image = terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), 8 * 1024 * 1024)
+        .unwrap();
+    assert_eq!((image.width, image.height), (1000, 1000));
+    for x in (0..400).step_by(20) {
+        let pixel = image.pixels[105 * 1000 + x + 5];
+        assert!(
+            pixel[0] > 80 && pixel[2] > 80 && pixel[1] == 0,
+            "{x}: {pixel:?}"
+        );
+        assert_eq!(image.pixels[105 * 1000 + x + 15], [255, 255, 255, 255]);
+    }
+}

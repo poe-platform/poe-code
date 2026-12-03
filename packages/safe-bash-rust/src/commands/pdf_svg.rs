@@ -51,12 +51,6 @@ pub(in crate::commands::archive) fn render_svg(
             )
         })
         .collect();
-    if let Some(par) = root_attrs.get("preserveAspectRatio")
-        && par != "xMidYMid meet"
-        && par != "xMidYMid"
-    {
-        return Err("Unsupported SVG preserveAspectRatio".to_string());
-    }
     let vbox = if let Some(vb) = root_attrs.get("viewBox") {
         let nums = svg_numbers(vb)?;
         if nums.len() != 4 || nums[2] <= 0.0 || nums[3] <= 0.0 {
@@ -85,6 +79,7 @@ pub(in crate::commands::archive) fn render_svg(
         is_root: bool,
         ops: &mut Vec<String>,
         font: &mut bool,
+        viewport: [f64; 2],
         limit: usize,
     ) -> Result<(), String> {
         let local_name = node.name.rsplit(':').next().unwrap_or(&node.name);
@@ -136,12 +131,41 @@ pub(in crate::commands::archive) fn render_svg(
                 return Err(format!("Unsupported SVG {key}"));
             }
         }
-        if !is_root && local_name == "svg" {
-            return Err("Unsupported nested SVG viewport".to_string());
-        }
         ops.push("q".into());
         if let Some(tf) = own.get("transform") {
             transforms(tf, ops)?;
+        }
+        let mut viewport = viewport;
+        if !is_root && local_name == "svg" {
+            let x = length(a.get("x"), 0., viewport[0])?;
+            let y = length(a.get("y"), 0., viewport[1])?;
+            let width = length(a.get("width"), viewport[0], viewport[0])?;
+            let height = length(a.get("height"), viewport[1], viewport[1])?;
+            if width < 0. || height < 0. {
+                return Err("Negative SVG viewport size".into());
+            }
+            if width == 0. || height == 0. {
+                ops.push("Q".into());
+                return Ok(());
+            }
+            ops.push(op(&[1., 0., 0., 1., x, y], "cm"));
+            if a.get("overflow").is_none_or(|v| v != "visible") {
+                ops.extend([op(&[0., 0., width, height], "re"), "W n".into()]);
+            }
+            let view_box = a
+                .get("viewBox")
+                .map(|value| svg_numbers(value))
+                .transpose()?;
+            if let Some([_, _, width, height]) = view_box.as_deref() {
+                if *width < 0. || *height < 0. {
+                    return Err("Invalid SVG viewBox".into());
+                }
+                if *width == 0. || *height == 0. {
+                    ops.push("Q".into());
+                    return Ok(());
+                }
+            }
+            viewport = view_box_transform(view_box.as_deref(), &a, [width, height], ops)?;
         }
         if let Some(da) = a.get("stroke-dasharray")
             && !da.is_empty()
@@ -174,7 +198,13 @@ pub(in crate::commands::archive) fn render_svg(
             return Err("Invalid SVG stroke-linejoin".to_string());
         }
         let n = |key: &str, fallback: f64| -> Result<f64, String> {
-            parse_svg_length_px(a.get(key).map(|s| s.as_str()), fallback)
+            let relative = match key {
+                "x" | "x1" | "x2" | "cx" | "rx" | "width" => viewport[0],
+                "y" | "y1" | "y2" | "cy" | "ry" | "height" => viewport[1],
+                "r" | "stroke-width" => viewport[0].hypot(viewport[1]) / 2_f64.sqrt(),
+                _ => return parse_svg_length_px(a.get(key).map(String::as_str), fallback),
+            };
+            length(a.get(key), fallback, relative)
         };
         for (key, values, operator) in [
             ("stroke-linecap", ["butt", "round", "square"], "J"),
@@ -364,7 +394,7 @@ pub(in crate::commands::archive) fn render_svg(
             }
             for ch in &node.children {
                 if let SvgChild::El(sub) = ch {
-                    visit(sub, &styles, false, ops, font, limit)?;
+                    visit(sub, &styles, false, ops, font, viewport, limit)?;
                 }
             }
         }
@@ -377,22 +407,17 @@ pub(in crate::commands::archive) fn render_svg(
 
     let (w, h) = (width * 0.75, height * 0.75);
     let mut ops = vec!["q".into(), op(&[0.75, 0., 0., -0.75, 0., h], "cm")];
-    if let Some(b) = vbox {
-        let scale = (width / b[2]).min(height / b[3]);
-        ops.push(op(
-            &[
-                scale,
-                0.,
-                0.,
-                scale,
-                (width - b[2] * scale) / 2. - b[0] * scale,
-                (height - b[3] * scale) / 2. - b[1] * scale,
-            ],
-            "cm",
-        ));
-    }
+    let viewport = view_box_transform(vbox.as_deref(), &root_attrs, [width, height], &mut ops)?;
     let mut font = false;
-    visit(&root, &BTreeMap::new(), true, &mut ops, &mut font, limit)?;
+    visit(
+        &root,
+        &BTreeMap::new(),
+        true,
+        &mut ops,
+        &mut font,
+        viewport,
+        limit,
+    )?;
     ops.push("Q".into());
     let stream: Vec<u8> = ops.join("\n").chars().map(|c| c as u8).collect();
     if stream.len() > limit {
@@ -416,7 +441,7 @@ pub(in crate::commands::archive) fn render_svg(
     if format == "pdf" {
         return Ok(pdf);
     }
-    let mut source = PageSource::open(&pdf,"", false).map_err(|_| "Invalid SVG page")?;
+    let mut source = PageSource::open(&pdf, "", false).map_err(|_| "Invalid SVG page")?;
     source
         .raster(
             1,
@@ -439,6 +464,91 @@ pub(in crate::commands::archive) fn render_svg(
             },
         )
         .ok_or_else(|| "SVG pixel limit exceeded".into())
+}
+fn length(value: Option<&String>, fallback: f64, relative: f64) -> Result<f64, String> {
+    if let Some(percent) = value.and_then(|v| v.trim().strip_suffix('%')) {
+        let number = percent
+            .trim()
+            .parse::<f64>()
+            .map_err(|_| "Invalid SVG percentage")?
+            * relative
+            / 100.;
+        if number.is_finite() {
+            Ok(number)
+        } else {
+            Err("Invalid SVG percentage".into())
+        }
+    } else {
+        let number = parse_svg_length_px(value.map(String::as_str), fallback)?;
+        if number.is_finite() {
+            Ok(number)
+        } else {
+            Err("SVG length exceeds limit".into())
+        }
+    }
+}
+fn view_box_transform(
+    view_box: Option<&[f64]>,
+    attributes: &BTreeMap<String, String>,
+    viewport: [f64; 2],
+    ops: &mut Vec<String>,
+) -> Result<[f64; 2], String> {
+    let Some(bounds) = view_box else {
+        return Ok(viewport);
+    };
+    let [x, y, width, height] = bounds else {
+        return Err("Invalid SVG viewBox".into());
+    };
+    if *width <= 0. || *height <= 0. {
+        return Err("Invalid SVG viewBox".into());
+    }
+    let mut preserve = attributes
+        .get("preserveAspectRatio")
+        .map_or("xMidYMid meet", String::as_str)
+        .split_whitespace();
+    let mut alignment = preserve.next().ok_or("Invalid SVG preserveAspectRatio")?;
+    if alignment == "defer" {
+        alignment = preserve.next().ok_or("Invalid SVG preserveAspectRatio")?;
+    }
+    let mode = preserve.next().unwrap_or("meet");
+    if !matches!(mode, "meet" | "slice") || preserve.next().is_some() {
+        return Err("Invalid SVG preserveAspectRatio".into());
+    }
+    let (mut sx, mut sy) = (viewport[0] / width, viewport[1] / height);
+    let (ax, ay) = match alignment {
+        "none" => (0., 0.),
+        "xMinYMin" => (0., 0.),
+        "xMidYMin" => (0.5, 0.),
+        "xMaxYMin" => (1., 0.),
+        "xMinYMid" => (0., 0.5),
+        "xMidYMid" => (0.5, 0.5),
+        "xMaxYMid" => (1., 0.5),
+        "xMinYMax" => (0., 1.),
+        "xMidYMax" => (0.5, 1.),
+        "xMaxYMax" => (1., 1.),
+        _ => return Err("Invalid SVG preserveAspectRatio".into()),
+    };
+    if alignment != "none" {
+        sx = if mode == "slice" {
+            sx.max(sy)
+        } else {
+            sx.min(sy)
+        };
+        sy = sx;
+    }
+    let matrix = [
+        sx,
+        0.,
+        0.,
+        sy,
+        (viewport[0] - width * sx) * ax - x * sx,
+        (viewport[1] - height * sy) * ay - y * sy,
+    ];
+    if matrix.iter().any(|value| !value.is_finite()) {
+        return Err("SVG viewport transform exceeds limit".into());
+    }
+    ops.push(op(&matrix, "cm"));
+    Ok([*width, *height])
 }
 fn transforms(mut source: &str, ops: &mut Vec<String>) -> Result<(), String> {
     loop {

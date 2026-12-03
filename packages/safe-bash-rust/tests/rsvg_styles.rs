@@ -73,6 +73,13 @@ fn unsupported_css_and_excessive_variable_expansion_preserve_destination() {
     for body in [
         "<style>@import url(https://example.test/colors.css);</style>".into(),
         "<style>rect:hover{fill:red}</style>".into(),
+        "<style>@media (min-width:10px){rect{fill:red}}</style>".into(),
+        "<style>@media print{rect{fill:red}</style>".into(),
+        format!(
+            "<style>{}rect{{fill:red}}{}</style>",
+            "@media print{".repeat(40),
+            "}".repeat(40)
+        ),
         format!(r#"<style>svg{{{bomb}}}rect{{fill:var(--v23)}}</style>"#),
         "<style>rect{fill:url(https://example.test/paint.svg)}</style>".into(),
     ] {
@@ -209,4 +216,21 @@ fn css_initial_resets_inherited_stroke_properties() {
         styled.iter().zip(&reference).position(|(a, b)| a != b),
         None
     );
+}
+
+#[test]
+fn print_media_keeps_light_palette_and_preserves_rule_order() {
+    let pixels = render(
+        r##"<svg width="60" height="20"><style>rect{fill:red}@media not all{rect{fill:purple} @media print {rect{fill:pink}}}@media print{rect{fill:green}}@media (prefers-color-scheme: dark){rect{fill:white}}@media (prefers-color-scheme: light){.last{fill:blue}}rect.last{fill:yellow}</style><rect width="20" height="20"/><rect class="last" x="20" width="20" height="20"/></svg>"##,
+    );
+    assert_eq!(pixels[10 * 60 + 10], [0, 128, 0, 255]);
+    assert_eq!(pixels[10 * 60 + 30], [255, 255, 0, 255]);
+}
+
+#[test]
+fn inactive_media_does_not_fetch_external_rules_or_apply_declarations() {
+    let pixels = render(
+        r##"<svg width="60" height="20"><style media="screen">@import url(https://example.test/no.css);</style><style>@media screen {rect:hover {fill:url(no.svg)}} @media print, screen {rect{fill:green}} @media not all {rect{--ignored:"}";fill:blue}}</style><rect width="60" height="20"/></svg>"##,
+    );
+    assert_eq!(pixels[10 * 60 + 10], [0, 128, 0, 255]);
 }

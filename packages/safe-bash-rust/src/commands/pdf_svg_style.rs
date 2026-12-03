@@ -77,10 +77,10 @@ fn delimiter(source: &str, wanted: char) -> Result<Option<usize>, String> {
         if depth == 0 && c == wanted {
             return Ok(Some(at));
         }
-        if c == '(' {
+        if matches!(c, '(' | '{') {
             depth += 1;
         }
-        if c == ')' {
+        if matches!(c, ')' | '}') {
             depth = depth.checked_sub(1).ok_or("Unbalanced SVG CSS function")?;
         }
     }
@@ -206,16 +206,121 @@ fn declarations(source: &str) -> Result<Declarations, String> {
     }
     Ok(result)
 }
+// Export uses print media with the default light palette, independent of the host.
+fn media(source: &str) -> Result<bool, String> {
+    let mut matched = false;
+    for query in source.split(',') {
+        let query = query.trim().to_ascii_lowercase();
+        let words: Vec<_> = query.split_whitespace().collect();
+        matched |= match words.as_slice() {
+            [] | ["all"] | ["print"] => true,
+            ["screen"] | ["not", "all"] | ["not", "print"] => false,
+            ["not", "screen"] => true,
+            _ => {
+                let (name, value) = query
+                    .strip_prefix('(')
+                    .and_then(|q| q.strip_suffix(')'))
+                    .and_then(|q| q.split_once(':'))
+                    .ok_or("Unsupported SVG stylesheet media")?;
+                match (name.trim(), value.trim()) {
+                    ("prefers-color-scheme", "light") => true,
+                    ("prefers-color-scheme", "dark") => false,
+                    _ => return Err("Unsupported SVG stylesheet media".into()),
+                }
+            }
+        };
+    }
+    Ok(matched)
+}
+fn stylesheet(
+    source: &str,
+    out: &mut Vec<Rule>,
+    work: &mut usize,
+    depth: usize,
+) -> Result<(), String> {
+    if depth > 32 {
+        return Err("SVG stylesheet nesting exceeds limit".into());
+    }
+    charge(work, source.len())?;
+    let mut rest = source;
+    while !rest.trim().is_empty() {
+        rest = rest.trim_start();
+        let start = delimiter(rest, '{')?.ok_or("Invalid SVG stylesheet")?;
+        let end = delimiter(&rest[start + 1..], '}')?.ok_or("Unclosed SVG CSS rule")? + start + 1;
+        let header = rest[..start].trim();
+        if header.starts_with('@') {
+            if !header
+                .get(..6)
+                .is_some_and(|name| name.eq_ignore_ascii_case("@media"))
+                || !header[6..].starts_with(|c: char| c.is_ascii_whitespace() || c == '(')
+            {
+                return Err("Unsupported SVG CSS at-rule".into());
+            }
+            if media(header[6..].trim())? {
+                stylesheet(&rest[start + 1..end], out, work, depth + 1)?;
+            }
+            rest = &rest[end + 1..];
+            continue;
+        }
+        let decls = declarations(&rest[start + 1..end])?;
+        for steps in parse_css_selector_list(&rest[..start]) {
+            if steps.is_empty() {
+                return Err("Invalid SVG CSS selector".into());
+            }
+            let mut selector = Vec::new();
+            let mut specificity = [0; 3];
+            for (comb, compound) in steps {
+                if !matches!(comb, CssComb::Child | CssComb::Descendant) {
+                    return Err("Unsupported SVG CSS selector combinator".into());
+                }
+                let mut parts = Vec::new();
+                let mut at = 0;
+                while at < compound.len() {
+                    let c = compound[at..].chars().next().unwrap();
+                    let kind = match c {
+                        '.' | '#' => {
+                            at += 1;
+                            c
+                        }
+                        '*' if at == 0 => {
+                            at += 1;
+                            continue;
+                        }
+                        ':' | '[' => return Err("Unsupported SVG CSS selector".into()),
+                        _ if at == 0 => 't',
+                        _ => return Err("Invalid SVG CSS selector".into()),
+                    };
+                    let name = consume_css_identifier(&compound, &mut at);
+                    if name.is_empty() || name.contains(['|', '*', '>', '+', '~']) {
+                        return Err("Unsupported SVG CSS selector".into());
+                    }
+                    specificity[match kind {
+                        '#' => 0,
+                        '.' => 1,
+                        _ => 2,
+                    }] += 1;
+                    parts.push((kind, name));
+                }
+                selector.push((comb, parts));
+            }
+            charge(work, 128 + rest[..start].len() + rest[start + 1..end].len())?;
+            out.push(Rule {
+                selector,
+                specificity,
+                declarations: decls.clone(),
+            });
+        }
+        rest = &rest[end + 1..];
+    }
+    Ok(())
+}
 fn rules(node: &SvgEl, out: &mut Vec<Rule>, work: &mut usize) -> Result<(), String> {
     if node.name.rsplit(':').next() == Some("style") {
         if node.get_attr("type").is_some_and(|v| v != "text/css") {
             return Ok(());
         }
-        if node
-            .get_attr("media")
-            .is_some_and(|v| !matches!(v, "all" | "print" | ""))
-        {
-            return Err("Unsupported SVG stylesheet media".into());
+        if !media(node.get_attr("media").unwrap_or("all"))? {
+            return Ok(());
         }
         let mut source = String::new();
         for child in &node.children {
@@ -225,65 +330,7 @@ fn rules(node: &SvgEl, out: &mut Vec<Rule>, work: &mut usize) -> Result<(), Stri
         }
         charge(work, source.len())?;
         let source = clean(&source)?;
-        let mut rest = source.as_str();
-        while !rest.trim().is_empty() {
-            rest = rest.trim_start();
-            if rest.starts_with('@') {
-                return Err("Unsupported SVG CSS at-rule".into());
-            }
-            let start = delimiter(rest, '{')?.ok_or("Invalid SVG stylesheet")?;
-            let end =
-                delimiter(&rest[start + 1..], '}')?.ok_or("Unclosed SVG CSS rule")? + start + 1;
-            let decls = declarations(&rest[start + 1..end])?;
-            for steps in parse_css_selector_list(&rest[..start]) {
-                if steps.is_empty() {
-                    return Err("Invalid SVG CSS selector".into());
-                }
-                let mut selector = Vec::new();
-                let mut specificity = [0; 3];
-                for (comb, compound) in steps {
-                    if !matches!(comb, CssComb::Child | CssComb::Descendant) {
-                        return Err("Unsupported SVG CSS selector combinator".into());
-                    }
-                    let mut parts = Vec::new();
-                    let mut at = 0;
-                    while at < compound.len() {
-                        let c = compound[at..].chars().next().unwrap();
-                        let kind = match c {
-                            '.' | '#' => {
-                                at += 1;
-                                c
-                            }
-                            '*' if at == 0 => {
-                                at += 1;
-                                continue;
-                            }
-                            ':' | '[' => return Err("Unsupported SVG CSS selector".into()),
-                            _ if at == 0 => 't',
-                            _ => return Err("Invalid SVG CSS selector".into()),
-                        };
-                        let name = consume_css_identifier(&compound, &mut at);
-                        if name.is_empty() || name.contains(['|', '*', '>', '+', '~']) {
-                            return Err("Unsupported SVG CSS selector".into());
-                        }
-                        specificity[match kind {
-                            '#' => 0,
-                            '.' => 1,
-                            _ => 2,
-                        }] += 1;
-                        parts.push((kind, name));
-                    }
-                    selector.push((comb, parts));
-                }
-                charge(work, 128 + rest[..start].len() + rest[start + 1..end].len())?;
-                out.push(Rule {
-                    selector,
-                    specificity,
-                    declarations: decls.clone(),
-                });
-            }
-            rest = &rest[end + 1..];
-        }
+        stylesheet(&source, out, work, 0)?;
     }
     for child in &node.children {
         if let SvgChild::El(child) = child {

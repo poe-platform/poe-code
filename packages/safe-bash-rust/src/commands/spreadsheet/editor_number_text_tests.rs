@@ -316,3 +316,49 @@ fn numeric_text_arrays_preserve_errors_and_stored_numbers() {
             else { Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap() };
     }
 }
+
+#[test]
+fn aggregate_text_matches_excel_precision_and_ranges() {
+    let cases: Vec<_> = include_str!("fixtures/xlsx-aggregate-text-precision.tsv")
+        .lines().filter(|line| !line.starts_with('#'))
+        .map(|line| line.split_once('\t').unwrap()).collect();
+    let mut book = Spreadsheet::new();
+    book.edit(&cases.iter().enumerate().map(|(r, (formula, _))| (0, r, 0, *formula)).collect::<Vec<_>>(), LIMIT).unwrap();
+    for cycle in 0..3 {
+        let mut differences = Vec::new();
+        for (row, (formula, expected)) in cases.iter().enumerate() {
+            let expected = if expected.starts_with('#') { Value::Error((*expected).into()) }
+                else { Value::Number(expected.parse().unwrap()) };
+            let actual = book.cell(0, row, 0).unwrap().value.clone();
+            if actual != Some(expected.clone()) {
+                differences.push(format!("{formula}: {actual:?}, expected {expected:?}"));
+            }
+            assert_eq!(book.input(0, row, 0), *formula);
+        }
+        assert!(differences.is_empty(), "cycle {cycle}:\n{}", differences.join("\n"));
+        book = if cycle == 0 { Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap() }
+            else { Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap() };
+    }
+}
+
+#[test]
+fn aggregate_text_keeps_reference_types_and_stored_numeric_precision() {
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, "'1234567890123456"), (0, 1, 0, "2"),
+        (0, 2, 0, "1234567890123456")], LIMIT).unwrap();
+    let cases = [
+        ("=SUM(A1:A2)", 2.), ("=SUM(A3)", 1234567890123456.),
+        ("=SUM(A1)", 0.), ("=SUM(A1&\"\")", 1234567890123450.),
+        ("=COUNT(A1:A3)", 2.), ("=COUNT(A1)", 0.), ("=COUNT(A1&\"\")", 1.),
+        ("=MIN(A1:A2)", 2.), ("=MAX(A3)", 1234567890123456.),
+        ("=PRODUCT(A1:A2)", 2.), ("=AVERAGE(A1:A2)", 2.),
+    ];
+    book.edit(&cases.iter().enumerate().map(|(r, (formula, _))| (0, r, 1, *formula)).collect::<Vec<_>>(), LIMIT).unwrap();
+    for cycle in 0..3 {
+        for (row, (formula, expected)) in cases.iter().enumerate() {
+            assert_eq!(book.cell(0, row, 1).unwrap().value, Some(Value::Number(*expected)), "{formula}, cycle {cycle}");
+        }
+        book = if cycle == 0 { Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap() }
+            else { Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap() };
+    }
+}

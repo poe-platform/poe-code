@@ -377,7 +377,13 @@ impl Calculation<'_> {
                         {
                             return Some(Value::Error("#VALUE!"));
                         }
-                        let parsed = if integer {
+                        let parsed = if self.dynamic.is_some()
+                            && !integer && !multinomial
+                        {
+                            super::number_text::calculate(
+                                "VALUE", &[&value], self.book.date1904, false, true, &mut self.work,
+                            )?.numeric()
+                        } else if integer {
                             lookup::number::parse_excel(text, self.book.date1904)
                         } else {
                             lookup::number::parse(text, self.book.date1904)

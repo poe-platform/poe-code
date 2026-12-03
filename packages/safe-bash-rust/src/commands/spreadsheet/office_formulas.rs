@@ -4322,7 +4322,16 @@ impl<'a> Calculation<'a> {
                         "#VALUE!"
                     }));
                 }
-                if let Some(n) = value.numeric() {
+                let numeric = if excel_count && self.dynamic.is_some()
+                    && matches!(value, Value::Text(_) | Value::UninternedText(_))
+                {
+                    number_text::calculate(
+                        "VALUE", &[value], self.book.date1904, false, true, &mut self.work,
+                    )?.numeric()
+                } else {
+                    value.numeric()
+                };
+                if let Some(n) = numeric {
                     numbers.push(n);
                 } else if name != "COUNT" {
                     return Some(Value::Error("#VALUE!"));

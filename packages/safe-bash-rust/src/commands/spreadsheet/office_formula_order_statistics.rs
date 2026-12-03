@@ -291,7 +291,16 @@ impl Calculation<'_> {
                             | "RANK.EQ"
                             | "RANK.AVG"
                     );
-                    match numeric(&value, self.book.date1904) {
+                    let parsed = if !ignored && self.dynamic.is_some()
+                        && matches!(value, Value::Text(_) | Value::UninternedText(_))
+                    {
+                        super::number_text::calculate(
+                            "VALUE", &[&value], self.book.date1904, false, true, &mut self.work,
+                        )?.numeric().ok_or("#VALUE!")
+                    } else {
+                        numeric(&value, self.book.date1904)
+                    };
+                    match parsed {
                         Ok(_) if ignored => continue,
                         Ok(n) => n,
                         Err(e) => return Some(Err(e)),

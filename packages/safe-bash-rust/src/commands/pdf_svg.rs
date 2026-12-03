@@ -331,6 +331,19 @@ pub(in crate::commands::archive) fn render_svg(
                         })
                         .collect();
                     let bytes = win_ansi(&text);
+                    for (&byte, character) in bytes.iter().zip(text.chars()) {
+                        let decoded = if (128..160).contains(&byte) {
+                            super::CP1252[usize::from(byte - 128)]
+                        } else {
+                            char::from(byte)
+                        };
+                        if decoded != character {
+                            return Err(format!(
+                                "Unsupported SVG text character U+{:04X}",
+                                character as u32
+                            ));
+                        }
+                    }
                     let size = n("font-size", 16.)?;
                     let advance = bytes
                         .iter()

@@ -2180,6 +2180,10 @@ function* formatMagickPropertyStringSteps<Step=never>(
         // Native FX properties stay empty after an identify read exception.
         if (context.analysis?.readError) continue;
         try {
+          // PNG ping has no pixel cache, including for constant pixel expressions.
+          if (pngMetadataOnly && (key.startsWith("pixel:") || key.startsWith("hex:"))) {
+            throw new FxExpressionError("Can't get virtual pixels");
+          }
           // Expand only bracket properties from the expression's source. FX uses
           // percent for remainder, and substituted values must stay literal.
           const expanded: string[] = [];

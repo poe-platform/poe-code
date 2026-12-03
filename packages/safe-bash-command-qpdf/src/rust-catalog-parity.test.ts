@@ -7,7 +7,7 @@ import {createCommandArguments} from "safe-bash-contracts";
 import {createQpdfCommand, runQpdfCli} from "./index.js";
 
 interface Report {status: number; stdout: string; stderr: string}
-const fixtures = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/qpdf-catalog-parity.json", import.meta.url), "utf8")) as (Report & {corpus: string; name: string; flags: string; outputPages?: number; replacementPages?: number; buffered?: Report})[];
+const fixtures = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/qpdf-catalog-parity.json", import.meta.url), "utf8")) as (Report & {corpus: string; name: string; flags: string; outputPages?: number; replacementPages?: number; buffered?: Report; retained?: Report})[];
 const sources = Object.fromEntries(["strict-catalogs", "recovered-catalogs"].map(corpus => [corpus,
   JSON.parse(readFileSync(new URL(`../../safe-bash-rust/tests/fixtures/${corpus}.json`, import.meta.url), "utf8")).cases])) as Record<string, Record<string, {pdf: string}>>;
 for (const fixture of fixtures) it(`preserves both JavaScript catalog routes: ${fixture.corpus}/${fixture.name}/${fixture.flags}`, async () => {
@@ -29,8 +29,9 @@ for (const fixture of fixtures) it(`preserves both JavaScript catalog routes: ${
     stdout: {async write(bytes) {stdout.push(bytes.slice());}},
     stderr: {async write(bytes) {stderr.push(bytes.slice());}}
   });
+  const retainedWant = fixture.retained ?? fixture;
   assert.deepEqual([result.exitCode, Buffer.concat(stderr).toString(), Buffer.concat(stdout)],
-    [fixture.status, fixture.stderr, Buffer.from(fixture.stdout, "base64")]);
+    [retainedWant.status, retainedWant.stderr, Buffer.from(retainedWant.stdout, "base64")]);
   if (fixture.outputPages !== undefined) {
     assert.equal((await PdfDocument.load(await fs.readFile("/out.pdf"))).getPageCount(), fixture.outputPages);
     assert.equal((await PdfDocument.load(files.get("out.pdf")!)).getPageCount(), fixture.outputPages);

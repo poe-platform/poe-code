@@ -509,6 +509,65 @@ export class PdfDocument {
       }
     }
 
+    // Repeated pages share resources, but a widget and its field ancestry belong
+    // to one occurrence. Copy only that ancestry; /V (including signatures) stays shared.
+    const copiedForm = this.cos.resolveDict(dictGet(this.cos.resolveDict(this.cos.rootRef)!, "AcroForm"));
+    const copiedFields = copiedForm && this.cos.resolveArray(dictGet(copiedForm, "Fields"));
+    if (copiedFields) {
+      const seenWidgets = new Set<number>();
+      const names = new Set<string>(), fieldSuffixes = new Map<number, number>();
+      for (const field of copiedFields.items) {
+        const dict = this.cos.resolveDict(field), name = dict && this.cos.resolve(dictGet(dict, "T"));
+        if (name?.kind === "string") names.add(decodePdfString(name));
+      }
+      for (const page of copiedPages) {
+        const annots = this.cos.resolveArray(dictGet(page.pageDict, "Annots"));
+        if (!annots) continue;
+        const replacements = new Map<number, PdfCosRef>();
+        const fields = new Map<number, PdfCosDict>();
+        for (const annot of annots.items) {
+          if (++work % 16 === 0) yield;
+          const widget = this.cos.resolveDict(annot), subtype = widget && dictGet(widget, "Subtype");
+          if (annot.kind !== "ref" || subtype?.kind !== "name" || subtype.decoded !== "Widget") continue;
+          if (!seenWidgets.has(annot.objectNumber)) {
+            seenWidgets.add(annot.objectNumber);
+            dictSet(widget!, "P", page.ref);
+            continue;
+          }
+          let node: PdfCosNode | undefined = annot;
+          while (node?.kind === "ref" && !replacements.has(node.objectNumber)) {
+            if (++work % 16 === 0) yield;
+            const field = this.cos.resolveDict(node);
+            if (!field) break;
+            replacements.set(node.objectNumber, this.cos.allocateObject({ kind: "null" }));
+            fields.set(node.objectNumber, field);
+            node = dictGet(field, "Parent");
+          }
+        }
+        for (const [number, original] of fields) {
+          if (++work % 16 === 0) yield;
+          const field = { ...original, entries: original.entries.map(entry => ({ ...entry })) };
+          const parent = dictGet(field, "Parent"), kids = this.cos.resolveArray(dictGet(field, "Kids"));
+          if (parent?.kind === "ref" && replacements.has(parent.objectNumber)) dictSet(field, "Parent", replacements.get(parent.objectNumber)!);
+          else {
+            const name = this.cos.resolve(dictGet(field, "T"));
+            if (name?.kind === "string") {
+              const base = decodePdfString(name); let suffix = (fieldSuffixes.get(number) ?? 0) + 1;
+              while (names.has(`${base}+${suffix}`)) { if (++work % 16 === 0) yield; suffix++; }
+              fieldSuffixes.set(number, suffix);
+              const renamed = `${base}+${suffix}`; names.add(renamed); dictSet(field, "T", cosString(renamed));
+            }
+            copiedFields.items.push(replacements.get(number)!);
+          }
+          if (kids) dictSet(field, "Kids", cosArray(kids.items.flatMap(kid => kid.kind === "ref" && replacements.has(kid.objectNumber) ? [replacements.get(kid.objectNumber)!] : [])));
+          const subtype = dictGet(field, "Subtype");
+          if (subtype?.kind === "name" && subtype.decoded === "Widget") dictSet(field, "P", page.ref);
+          this.cos.setObject(replacements.get(number)!.objectNumber, field, 0);
+        }
+        if (replacements.size) dictSet(page.pageDict, "Annots", cosArray(annots.items.map(annot => annot.kind === "ref" ? replacements.get(annot.objectNumber) ?? annot : annot)));
+      }
+    }
+
     const srcOcProps = srcCatalog ? dictGet(srcCatalog, "OCProperties") : undefined;
     if (srcOcProps) {
       const dstCatalog = this.cos.resolveDict(this.cos.rootRef);

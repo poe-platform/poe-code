@@ -34,7 +34,7 @@ fn major_gridlines_inherit_paint_without_losing_authored_line_properties() {
             r#"<a:prstDash val="sysDot"/>"#,
             "var(--chart-line)",
             "2.000",
-            "2.000 2.000",
+            "0.000 4.000",
             "round",
         ),
         (
@@ -177,7 +177,7 @@ fn minor_value_grids_use_the_minor_unit_even_when_ticks_and_axis_are_hidden() {
                 };
                 assert_eq!(attr(p, "d"), Some(expected.as_str()));
                 assert_eq!(attr(p, "stroke-linecap"), Some("round"));
-                assert_eq!(attr(p, "stroke-dasharray"), Some("1.000 1.000"));
+                assert_eq!(attr(p, "stroke-dasharray"), Some("0.000 2.000"));
             }
         }
     }

@@ -90,6 +90,19 @@ pub(super) fn read(
             pay(work, pattern.len().saturating_mul(16))?;
             stroke.dash = pattern.iter().map(|v| v * stroke.width).collect();
         }
+        // Office includes round caps in dash lengths, and square caps in
+        // presets only (LibreOffice lineproperties.cxx468–480). SVG adds caps.
+        // Unlike ODF, our stroke geometry supports true zero-length dots.
+        if stroke.line_cap == LineCap::Round
+            || (stroke.line_cap == LineCap::Square && local(node) == "prstDash")
+        {
+            for pair in stroke.dash.chunks_exact_mut(2) {
+                if pair[0] >= stroke.width {
+                    pair[0] -= stroke.width;
+                    pair[1] += stroke.width;
+                }
+            }
+        }
     }
     Ok(stroke)
 }

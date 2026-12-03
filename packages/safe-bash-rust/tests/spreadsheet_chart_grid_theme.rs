@@ -80,7 +80,7 @@ fn partial_grid_outlines_inherit_theme_geometry_and_preserve_authored_arrows() {
     for grid in grids {
         assert_eq!(attr(&grid, "stroke-width"), Some("2.000"));
         assert_eq!(attr(&grid, "stroke-linecap"), Some("round"));
-        assert_eq!(attr(&grid, "stroke-dasharray"), Some("8.000 6.000"));
+        assert_eq!(attr(&grid, "stroke-dasharray"), Some("6.000 8.000"));
         assert_eq!(
             attr(&grid, "marker-start").is_some(),
             attr(&grid, "stroke") == Some("#868686")
@@ -102,7 +102,7 @@ fn authored_grid_paint_width_and_visibility_override_the_theme() {
         assert_eq!(attr(grid, "stroke-opacity"), Some("0.400000"));
         assert_eq!(attr(grid, "stroke-width"), Some("3.000"));
         assert_eq!(attr(grid, "stroke-linecap"), Some("square"));
-        assert_eq!(attr(grid, "stroke-dasharray"), Some("3.000 9.000"));
+        assert_eq!(attr(grid, "stroke-dasharray"), Some("0.000 12.000"));
     }
     let (grids, _) = render(THEME, &chart("", "<a:ln><a:noFill/></a:ln>"));
     assert_eq!(

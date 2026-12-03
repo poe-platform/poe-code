@@ -123,7 +123,7 @@ fn authored_line_properties_override_the_theme_without_recoloring_automatic_mark
         assert_eq!(attr(path, "stroke-opacity"), Some("0.500000"));
         assert_eq!(attr(path, "stroke-width"), Some("1.333"));
         assert_eq!(attr(path, "stroke-linecap"), Some("round"));
-        assert_eq!(attr(path, "stroke-dasharray"), Some("1.333 1.333"));
+        assert_eq!(attr(path, "stroke-dasharray"), Some("0.000 2.667"));
         let mut markers = Vec::new();
         elements(&s.children, "data-marker", &mut markers);
         assert_eq!(markers.len(), 3);
@@ -186,7 +186,7 @@ fn partial_overrides_inherit_theme_paint_and_width_for_scatter_and_line() {
             assert_eq!(attr(line(s), "stroke"), Some(paint));
             assert_eq!(attr(line(s), "stroke-width"), Some("3.000"));
             assert_eq!(attr(line(s), "stroke-linecap"), Some("round"));
-            assert_eq!(attr(line(s), "stroke-dasharray"), Some("3.000 3.000"));
+            assert_eq!(attr(line(s), "stroke-dasharray"), Some("0.000 6.000"));
         }
     }
 }
@@ -240,7 +240,7 @@ fn authored_marker_outlines_override_series_point_and_legend_defaults() {
             assert_eq!(attr(outline, "stroke-linecap"), Some("round"));
             assert_eq!(
                 attr(outline, "stroke-dasharray"),
-                Some(if i == 1 { "1.333 1.333" } else { "4.000 4.000" })
+                Some(if i == 1 { "0.000 2.667" } else { "0.000 8.000" })
             );
         }
     }

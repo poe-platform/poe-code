@@ -1628,7 +1628,7 @@ fn outline_properties_inherit_independently_and_custom_dashes_override_theme() {
     let svg = views[0].svg.as_ref().unwrap();
     assert!(svg.contains(r#"stroke-linecap="round""#), "{svg}");
     assert!(svg.contains(r#"stroke-linejoin="bevel""#), "{svg}");
-    assert!(svg.contains(r#"stroke-dasharray="3.000 1.000""#), "{svg}");
+    assert!(svg.contains(r#"stroke-dasharray="1.000 3.000""#), "{svg}");
 
     let mut book = connector(
         "line",
@@ -1649,7 +1649,7 @@ fn outline_properties_inherit_independently_and_custom_dashes_override_theme() {
     let svg = views[0].svg.as_ref().unwrap();
     assert!(svg.contains(r#"stroke-linecap="square""#), "{svg}");
     assert!(svg.contains(r#"stroke-linejoin="round""#), "{svg}");
-    assert!(svg.contains(r#"stroke-dasharray="2.000 6.000""#), "{svg}");
+    assert!(svg.contains(r#"stroke-dasharray="0.000 8.000""#), "{svg}");
 }
 
 #[test]

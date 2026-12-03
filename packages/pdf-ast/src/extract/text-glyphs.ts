@@ -301,6 +301,13 @@ export function transformTextGlyph(glyph: PdfPlacedGlyph, transform: ExtractText
   return { ...glyph, bbox, baselineY: y, matrix: [a * ga + c * gb, b * ga + d * gb, a * gc + c * gd, b * gc + d * gd, x, y], ...(clipRect ? { clipRect } : {}) };
 }
 
+/** HTML's nominal font size follows the vertical basis of the text transform.
+ * Keep extraction's horizontal size and Type3 font calibration independent. */
+export function htmlTextFontSize(glyph: Pick<PdfPlacedGlyph, "matrix" | "fontSize" | "type3HtmlFontSize">): number {
+  return (glyph.type3HtmlFontSize ?? glyph.fontSize)
+    * Math.hypot(glyph.matrix[2], glyph.matrix[3]) / (Math.hypot(glyph.matrix[0], glyph.matrix[1]) || 1);
+}
+
 /** Preserve horizontal reflection and half turns; quarter turns keep the
  * existing unrotated HTML fallback. Font size already supplies the scale. */
 export function htmlTextTransform(glyph: PdfTextGeometry): readonly [number, number, number, number] | undefined {

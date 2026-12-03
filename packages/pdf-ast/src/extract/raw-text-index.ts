@@ -9,7 +9,7 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { PdfRect, PdfRgbColor } from "../ast.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
-import { PdfTextAccentNormalizer, type PdfTextGeometry, textDirection, sameTextLine, textWordBreak, mergeBBox, mergeWordBBox, textGlyphVisible, htmlTextAnchor, htmlTextBBox, htmlTextTransform } from "./text-glyphs.js";
+import { PdfTextAccentNormalizer, type PdfTextGeometry, textDirection, sameTextLine, textWordBreak, mergeBBox, mergeWordBBox, textGlyphVisible, htmlTextAnchor, htmlTextBBox, htmlTextFontSize, htmlTextTransform } from "./text-glyphs.js";
 import type { ExtractTextOptions } from "./text.js";
 
 /** Retained extraction may borrow replacement text from caller-owned storage.
@@ -140,7 +140,7 @@ export class PdfRawTextIndex {
       run = undefined;
     };
     const sameFont = async (glyph: PdfRawTextGlyph) => {
-      if (!run || run.fontSize !== (glyph.type3HtmlFontSize ?? glyph.fontSize) || run.color.r !== glyph.color.r || run.color.g !== glyph.color.g || run.color.b !== glyph.color.b) return false;
+      if (!run || run.fontSize !== htmlTextFontSize(glyph) || run.color.r !== glyph.color.r || run.color.g !== glyph.color.g || run.color.b !== glyph.color.b) return false;
       let units = 0;
       for await (const part of glyphFontName(glyph, this.signal)) {
         if (units + part.length > run.fontUnits) return false;
@@ -231,7 +231,7 @@ export class PdfRawTextIndex {
             for await (const part of glyphFontName(glyph, this.signal)) { await this.appendText(part); fontUnits += part.length; }
           }
           const htmlBBox = htmlTextBBox(glyph);
-          run = { htmlTransform: htmlTextTransform(glyph), htmlBBox, htmlAnchor: htmlTextAnchor({ ...glyph, bbox: htmlBBox }), start: this.allocate(0), units: 0, bbox: [...glyph.bbox], fontSize: glyph.type3HtmlFontSize ?? glyph.fontSize, fontPosition, fontUnits, color: {...glyph.color} };
+          run = { htmlTransform: htmlTextTransform(glyph), htmlBBox, htmlAnchor: htmlTextAnchor({ ...glyph, bbox: htmlBBox }), start: this.allocate(0), units: 0, bbox: [...glyph.bbox], fontSize: htmlTextFontSize(glyph), fontPosition, fontUnits, color: {...glyph.color} };
           if (!word.runCount) { word.fontPosition = fontPosition; word.fontUnits = fontUnits; }
         }
         let lookahead = next;

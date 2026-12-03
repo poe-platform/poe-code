@@ -1934,6 +1934,12 @@ function* formatMagickPropertyStringSteps<Step=never>(
   const sampleDepth = meta.bitsPerSample ?? (meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8);
   const bitDepth = String(context.ping && meta.format === "png" ? Math.max(8, sampleDepth) : sampleDepth);
   const pngMetadataOnly = context.ping && meta.format === "png";
+  if (pngMetadataOnly) {
+    // Native PNG ping exposes coder metadata and file dates, but does not
+    // import text properties. Keep the full-read metadata intact for conversion.
+    meta = { ...meta, properties: Object.fromEntries(Object.entries(meta.properties ?? {})
+      .filter(([key]) => key.startsWith("png:") || key.startsWith("date:"))) };
+  }
   const isPalette = meta.isPalette && !(pngMetadataOnly && meta.hasAlpha);
   const pngColor = meta.properties?.["png:IHDR.color-type-orig"];
   const pngGray = pngColor === "0" || pngColor === "4";

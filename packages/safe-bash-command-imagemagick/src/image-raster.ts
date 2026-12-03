@@ -17,6 +17,11 @@ export function pngInputMetadata<T extends ImageMetadata & Pick<HueMetadata, "ma
     const color = image.properties?.["png:IHDR.color-type-orig"];
     // Nonlinear color imports reset intent; linear RGB retains the decoded intent.
     if ((color === "2" || color === "3" || color === "6") && image.magickColorspace !== "RGB") return { ...image, renderingIntent: "Perceptual" };
+    // The generic raster decoder expands gray tRNS to RGBA; ImageMagick keeps
+    // one logical gray channel plus alpha, without changing the pixel storage.
+    if (color === "0" && image.hasAlpha) return {
+        ...image, space: image.depth === "ushort" ? "grey16" : "b-w", channels: 2
+    };
     if (!(color === "4" || color === "0" && !image.hasAlpha)) return image;
     return { ...image, [magickInput]: { imageType: image.hasAlpha ? "GrayscaleAlpha" : "Grayscale" } };
 }

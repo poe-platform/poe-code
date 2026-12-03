@@ -148,8 +148,10 @@ export class PdfTextGlyphOrder {
   constructor(private readonly preserveMirroredOrder = false) {}
   private readonly bounds = new Map<number, [number, number, number, number]>();
   private angles: number[] | undefined;
+  private readonly diagonalAngles = new Set<number>();
   observe(glyph: PdfPlacedGlyph): void {
     const direction = textDirection(glyph, this.preserveMirroredOrder), angle = Math.round(Math.atan2(direction.uy, direction.ux) / (Math.PI / 2)) & 3;
+    if (direction.diagonal) this.diagonalAngles.add(angle);
     const previous = this.bounds.get(angle);
     this.bounds.set(angle, previous ? mergeBBox(previous, glyph.bbox) : [...glyph.bbox]);
     this.angles = undefined;
@@ -166,9 +168,12 @@ export class PdfTextGlyphOrder {
       this.angles = [];
       // Resolve vertical precedence before left-edge preference. Pairwise
       // comparisons alone can cycle when a third pool overlaps both bands.
+      // Diagonal text is only assigned to a quarter-turn axis for grouping;
+      // keep its left-edge precedence rather than treating it as a rotated band.
       while (remaining.length) {
         const next = remaining.findIndex(angle => remaining.every(other =>
-          this.bounds.get(other)![1] <= this.bounds.get(angle)![3]));
+          this.diagonalAngles.has(other) || this.diagonalAngles.has(angle)
+          || this.bounds.get(other)![1] <= this.bounds.get(angle)![3]));
         this.angles.push(remaining.splice(next, 1)[0]!);
       }
     }

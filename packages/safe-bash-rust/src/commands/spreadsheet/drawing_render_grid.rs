@@ -1,12 +1,29 @@
 //! Chart grid strokes and minor intervals, independent of axis tick visibility.
 use super::*;
 
-pub(super) fn outline(out: &mut String, axis: Option<&Element>, minor: bool,
+#[allow(clippy::too_many_arguments)]
+pub(super) fn outline(out: &mut String, axis: Option<&Element>, minor: bool, style: u32,
     theme: &[Node], id: &str, size: [f64; 2], work: &mut usize) -> Result<Option<String>, String> {
     let Some(grid) = axis.and_then(|a| child(a, if minor { "minorGridlines" } else { "majorGridlines" })) else { return Ok(None); };
     let line = child(grid, "spPr").and_then(|p| main_child(p, "ln"));
-    let (defs, outline) = if line.is_some() {
-        shape::chart_outline(line, "var(--chart-line)", theme, id, size, work)?
+    // Chart style tint is the placeholder for the theme's subtle line. Keep
+    // both transform chains unrounded until DrawingML color resolution.
+    let mut automatic = None;
+    for node in walk(theme) {
+        pay(work, 64)?;
+        if node.namespace == MAIN && local(node) == "fmtScheme" {
+            automatic = main_child(node, "lnStyleLst").and_then(|e| main_child(e, "ln"));
+            break;
+        }
+    }
+    let color = if automatic.is_some() {
+        let token = if !minor && style >= 33 { "dk1" } else { "tx1" };
+        let tint = if minor { if style >= 41 { 90000 } else { 50000 } } else { 75000 };
+        parse(&format!(r#"<a:color xmlns:a="{MAIN}"><a:schemeClr val="{token}"><a:tint val="{tint}"/></a:schemeClr></a:color>"#), work)?
+    } else { Vec::new() };
+    let automatic = match automatic { Some(line) => Some((line, root(&color)?)), None => None };
+    let (defs, outline) = if line.is_some() || automatic.is_some() {
+        shape::chart_outline(line, automatic, "var(--chart-line)", theme, id, size, work)?
     } else { (String::new(), r#"stroke="var(--chart-line)" stroke-width="1""#.into()) };
     out.push_str(&defs);
     Ok(Some(outline))

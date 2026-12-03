@@ -577,8 +577,10 @@ fn path_data(path: &document_ast_rust::vector::Path, work: &mut usize) -> Result
 }
 
 // Render chart strokes with the same DrawingML paint and line geometry as shapes.
+#[allow(clippy::too_many_arguments)]
 pub(in crate::commands::spreadsheet) fn chart_outline(
     line: Option<&Element>,
+    automatic: Option<(&Element, &Element)>,
     fallback: &str,
     theme: &[Node],
     id: &str,
@@ -586,14 +588,15 @@ pub(in crate::commands::spreadsheet) fn chart_outline(
     work: &mut usize,
 ) -> Result<(String, String), String> {
     pay(work, 256)?;
+    let inherited = automatic.map(|(line, _)| line);
     let mut defs = String::new();
-    let (stroke, stroke_alpha) = if let Some(paint) = line.and_then(paint_source) {
-        fill(Some(paint), theme, None, &format!("outline-{id}"), [width, height], &mut defs, work)?
+    let (stroke, stroke_alpha) = if let Some(paint) = line.and_then(paint_source).or_else(|| inherited.and_then(paint_source)) {
+        fill(Some(paint), theme, automatic.map(|(_, color)| color), &format!("outline-{id}"), [width, height], &mut defs, work)?
     } else { (fallback.to_owned(), 1.) };
-    let width_pt = line.map(|e| number(e, "w", 9525.)).transpose()?.unwrap_or(0.) / 12700.;
+    let width_pt = line.filter(|e| attr(e, "w").is_some()).or(inherited).or(line).map(|e| number(e, "w", 9525.)).transpose()?.unwrap_or(0.) / 12700.;
     if !(0. ..=750000.).contains(&width_pt) { return Err("Invalid chart outline width".into()); }
     let outline = if stroke == "none" { Default::default() }
-        else { line_geometry::read(line, None, width_pt, work)? };
+        else { line_geometry::read(line, inherited, width_pt, work)? };
     use document_ast_rust::vector::{LineCap, LineJoin};
     let cap = match outline.line_cap { LineCap::Butt => "butt", LineCap::Round => "round", LineCap::Square => "square" };
     let join = match outline.line_join { LineJoin::Miter => "miter", LineJoin::Round => "round", LineJoin::Bevel => "bevel" };
@@ -604,7 +607,7 @@ pub(in crate::commands::spreadsheet) fn chart_outline(
         use document_ast_rust::vector::{Path, PathSegment};
         use office_package_rust::geometry::{Fill, line_ends};
         for (index, name) in ["headEnd", "tailEnd"].into_iter().enumerate() {
-            let Some(end) = line.and_then(|e| child(e, MAIN, name)) else { continue };
+            let Some(end) = line.and_then(|e| child(e, MAIN, name)).or_else(|| inherited.and_then(|e| child(e, MAIN, name))) else { continue };
             // Each marker's tip is at the origin; SVG supplies the real endpoint
             // and tangent, so horizontal, vertical and curved paths share geometry.
             let path = Path {

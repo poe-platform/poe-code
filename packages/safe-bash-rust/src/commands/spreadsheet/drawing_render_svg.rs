@@ -265,6 +265,13 @@ pub(in crate::commands::spreadsheet) fn render(
 ) -> Result<String, String> {
     let space = root(nodes)?;
     let chart = child(space, "chart").ok_or("Missing chart")?;
+    let chart_style = walk(&space.children).filter(|e| local(e) == "style"
+        && e.namespace == "http://schemas.microsoft.com/office/drawing/2007/8/2/chart")
+        .filter_map(|e| attribute(e, "val").and_then(|s| s.parse::<u32>().ok()).and_then(|n| n.checked_sub(100)))
+        .find(|n| (1..=48).contains(n))
+        .or_else(|| walk(&space.children).filter(|e| local(e) == "style" && e.namespace == CHART)
+            .filter_map(|e| attribute(e, "val").and_then(|s| s.parse::<u32>().ok()))
+            .find(|n| (1..=48).contains(n))).unwrap_or(2);
     let plot = child(chart, "plotArea").ok_or("Missing chart plot area")?;
     let groups: Vec<_> = plot
         .children
@@ -536,7 +543,7 @@ pub(in crate::commands::spreadsheet) fn render(
                         .and_then(|p| child(p, "spPr")).and_then(|p| main_child(p, "ln"))
                         .or_else(|| child(series.node, "spPr").and_then(|p| main_child(p, "ln")));
                     let (defs, outline) = if line.is_some() {
-                        shape::chart_outline(line, "none", &outline_theme,
+                        shape::chart_outline(line, None, "none", &outline_theme,
                             &format!("{id}-pie-{}-{}", series.index, wedge.index), [width, height], work)?
                     } else { (String::new(), r#"stroke="var(--chart-paper)""#.into()) };
                     out.push_str(&defs);
@@ -573,6 +580,7 @@ pub(in crate::commands::spreadsheet) fn render(
                 &plots,
                 index,
                 chart,
+                chart_style,
                 [left, top, pw, ph],
                 &clip,
                 &colors,
@@ -767,6 +775,7 @@ fn cartesian(
     plots: &[Plot<'_>],
     index: usize,
     chart: &Element,
+    chart_style: u32,
     [left, top, pw, ph]: [f64; 4],
     id: &str,
     colors: &[String],
@@ -908,19 +917,16 @@ fn cartesian(
         .filter(|n| *n > 0.)
         .unwrap_or(step);
     if !plots[..index].iter().any(|p| same_axis(p.value_axis, value_axis))
-        && let Some(outline) = grid::outline(out, value_axis, true, theme, &format!("{id}-value-minor-grid"), [pw, ph], work)? {
+        && let Some(outline) = grid::outline(out, value_axis, true, chart_style, theme, &format!("{id}-value-minor-grid"), [pw, ph], work)? {
         for v in grid::minor_values(value_axis.unwrap(), [if log && low <= 0. { 0.1 } else { low }, high, low, increment],
             log.then(|| scaling.and_then(|s| number(s, "logBase")).unwrap_or(10.)), work)? {
             grid::line(out, &outline, value.map(v), horizontal, [left, top, pw, ph], work)?;
         }
     }
     if draw_value {
-        let line = value_axis.and_then(|a| child(a, "majorGridlines"))
-            .and_then(|g| child(g, "spPr")).and_then(|p| main_child(p, "ln"));
-        let (defs, grid_outline) = if line.is_some() {
-            shape::chart_outline(line, "var(--chart-line)", theme, &format!("{id}-major-grid"), [pw, ph], work)?
-        } else { (String::new(), r#"stroke="var(--chart-line)""#.into()) };
-        out.push_str(&defs);
+        let grid_outline = grid::outline(out, value_axis, false, chart_style, theme,
+            &format!("{id}-major-grid"), [pw, ph], work)?
+            .unwrap_or_else(|| r#"stroke="var(--chart-line)""#.into());
         for i in 0..=100 {
             let v = if log {
                 10_f64.powf((low.max(0.1).log10()).ceil() + i as f64)
@@ -984,7 +990,7 @@ fn cartesian(
     let max_labels = ((if horizontal { ph / 20. } else { pw / 55. }).floor() as usize).max(1);
     if !plots[..index].iter().any(|p| same_axis(p.category_axis, category_axis)) {
         for minor in [false, true] {
-            let Some(outline) = grid::outline(out, category_axis, minor, theme,
+            let Some(outline) = grid::outline(out, category_axis, minor, chart_style, theme,
                 &format!("{id}-category-{}-grid", if minor { "minor" } else { "major" }), [pw, ph], work)? else { continue; };
             let positions = if numeric_category {
                 let first = (xmin / xstep).ceil() * xstep;

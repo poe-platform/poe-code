@@ -280,23 +280,7 @@ export function encodePngImage(
   let data = img.data;
   const coder = options?.pngCoder === "png00" ? undefined : options?.pngCoder;
   const requestedColor = coder ? undefined : options?.pngColorType;
-  const bitDepth = requestedColor === 3 ? 8 : coder === "png48" || coder === "png64" ? 16 : coder ? 8 : options?.pngBitDepth;
-  if (bitDepth === 8 && coder !== "png8" && img.data16) {
-    data = Uint8Array.from(img.data16, value => Math.round(value / 257));
-  }
-  // Working precision must not promote a source with an eight-bit sample depth.
-  let data16 = bitDepth === 16 ? img.data16 ?? Uint16Array.from(data, value => value * 257) : bitDepth !== undefined && bitDepth <= 8 || (img.bitsPerSample ?? 16) <= 8 ? undefined : img.data16;
-  const palette = (coder === "png8" || requestedColor === 3) ? new GifPalette(undefined, requestedColor === 3) : undefined;
-  if (palette) {
-    for (let i = 0; i < data.length; i += 4) palette.add(data[i]!, data[i + 1]!, data[i + 2]!, data[i + 3]!);
-  }
-  const pngPalette = palette?.finishPng(img.backgroundColor, requestedColor === 3);
-  const minimumPaletteDepth = pngPalette ? pngPalette.bytes.length <= 6 ? 1 : pngPalette.bytes.length <= 12 ? 2 : pngPalette.bytes.length <= 48 ? 4 : 8 : 8;
-  const requestedPaletteDepth = options?.pngBitDepth;
-  const paletteDepth = requestedColor === 3
-    ? requestedPaletteDepth === undefined ? minimumPaletteDepth : Math.max(minimumPaletteDepth, Math.min(8, requestedPaletteDepth))
-    : 8;
-  if (requestedColor === 3 && requestedPaletteDepth !== undefined && requestedPaletteDepth < minimumPaletteDepth) options?.onPngBitDepthFallback?.();
+  let bitDepth = requestedColor === 3 ? 8 : coder === "png48" || coder === "png64" ? 16 : coder ? 8 : options?.pngBitDepth;
   const density = options?.density ?? img.density ?? 72;
   const resolution = options?.density === undefined ? img.resolution : undefined;
   const scale = resolution?.unit === "inch" ? 1 / 0.0254 : resolution?.unit === "cm" ? 100 : 1;
@@ -314,6 +298,32 @@ export function encodePngImage(
 
   if (requestedColor === 4 || requestedColor === 6 || coder === "png32" || coder === "png64") hasAlpha = true;
   const isBw = !coder && requestedColor !== 2 && requestedColor !== 3 && requestedColor !== 6 && (img.space === "b-w" || img.channels === 1 || img.channels === 2);
+  if (bitDepth !== undefined && bitDepth < 8) {
+    const samples = img.data16 ?? data;
+    const step = (img.data16 ? 65535 : 255) / (2 ** bitDepth - 1);
+    let compatible = isBw && !hasAlpha;
+    for (let i = 0; compatible && i < samples.length; i += 4) compatible = samples[i]! % step === 0;
+    if (!compatible) {
+      options?.onPngBitDepthFallback?.();
+      bitDepth = undefined;
+    }
+  }
+  if (bitDepth === 8 && coder !== "png8" && img.data16) {
+    data = Uint8Array.from(img.data16, value => Math.round(value / 257));
+  }
+  // Working precision must not promote a source with an eight-bit sample depth.
+  let data16 = bitDepth === 16 ? img.data16 ?? Uint16Array.from(data, value => value * 257) : bitDepth !== undefined && bitDepth <= 8 || (img.bitsPerSample ?? 16) <= 8 ? undefined : img.data16;
+  const palette = (coder === "png8" || requestedColor === 3) ? new GifPalette(undefined, requestedColor === 3) : undefined;
+  if (palette) {
+    for (let i = 0; i < data.length; i += 4) palette.add(data[i]!, data[i + 1]!, data[i + 2]!, data[i + 3]!);
+  }
+  const pngPalette = palette?.finishPng(img.backgroundColor, requestedColor === 3);
+  const minimumPaletteDepth = pngPalette ? pngPalette.bytes.length <= 6 ? 1 : pngPalette.bytes.length <= 12 ? 2 : pngPalette.bytes.length <= 48 ? 4 : 8 : 8;
+  const requestedPaletteDepth = options?.pngBitDepth;
+  const paletteDepth = requestedColor === 3
+    ? requestedPaletteDepth === undefined ? minimumPaletteDepth : Math.max(minimumPaletteDepth, Math.min(8, requestedPaletteDepth))
+    : 8;
+  if (requestedColor === 3 && requestedPaletteDepth !== undefined && requestedPaletteDepth < minimumPaletteDepth) options?.onPngBitDepthFallback?.();
   let exactPalette = options?.palette && !options.forceOpaque && !options.pngCoder && options.pngBitDepth === undefined && requestedColor === undefined && !options?.pngBitDepth && !isBw && !data16 ? new PngPalette() : undefined;
   if (options?.pngPreserveColormap && !options.forceOpaque && img.pngPalette && !coder && requestedColor === undefined && !bitDepth && !data16) exactPalette = new PngPalette(img.pngPalette);
   if (exactPalette && !exactPalette.add(data)) exactPalette = undefined;
@@ -336,7 +346,7 @@ export function encodePngImage(
   }
   // Grayscale PNG keeps the image's output depth after Q16 raster operations.
   if (colorType === 0 && bitDepth === undefined && (img.depth === "uchar" || img.depth === "bit")) data16 = undefined;
-  let grayDepth = bitDepth === 1 && colorType === 0 ? 1 : 8;
+  let grayDepth = bitDepth !== undefined && bitDepth < 8 && colorType === 0 ? bitDepth : 8;
   if (colorType === 0 && bitDepth === undefined && !data16) {
     grayDepth = 1;
     for (let i = 0; i < data.length && grayDepth < 8; i += 4) {
@@ -344,7 +354,6 @@ export function encodePngImage(
     }
   }
   const packedGray = colorType === 0 && grayDepth < 8;
-  if (bitDepth === 1 && !packedGray) throw new Error("1-bit PNG requires grayscale without alpha");
   const bpp = palette ? 1 : channels.length * (data16 ? 2 : 1);
   const passes = options?.pngInterlace ? ADAM7_PASSES : [[0, 0, 1, 1] as const];
   const scanlineBytes = (w: number) => 1 + (exactPalette ? Math.ceil(w * exactPalette.depth / 8) : palette ? Math.ceil(w * paletteDepth / 8) : packedGray ? Math.ceil(w * grayDepth / 8) : w * bpp);

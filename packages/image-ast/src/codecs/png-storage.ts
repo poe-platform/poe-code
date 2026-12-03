@@ -266,16 +266,30 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   if (requestedColor === 4 || requestedColor === 6 || coder === "png32" || coder === "png64") alpha = true;
   const gray = !coder && requestedColor !== 2 && requestedColor !== 3 && requestedColor !== 6 && (image.space === "b-w" || image.channels === 1 || image.channels === 2);
   const channels = gray ? alpha ? [0,3] : [0] : alpha ? [0,1,2,3] : [0,1,2];
-  const monochrome = !coder && options.pngBitDepth === 1 && gray && !alpha && !palette;
-  if (!coder && options.pngBitDepth === 1 && !monochrome && !palette) throw new Error("1-bit PNG requires grayscale without alpha");
-  const sampleBytes = monochrome ? 1 : palette ? 1 : !coder && options.pngBitDepth ? Math.max(1, options.pngBitDepth / 8) : coder === "png48" || coder === "png64" || (!coder && image.storedData16 && (image.bitsPerSample ?? 16) > 8 && !(gray && !alpha && (image.depth === "uchar" || image.depth === "bit"))) ? 2 : 1;
+  let bitDepth = options.pngBitDepth;
+  if (!coder && !palette && bitDepth !== undefined && bitDepth < 8) {
+    const source = image.storedData16;
+    const sourceBytes = source ? 2 : 1;
+    const step = (source ? 65535 : 255) / (2 ** bitDepth - 1);
+    let compatible = gray && !alpha;
+    for (let offset = 0; compatible && offset < width * height * 4; offset += 4096 / sourceBytes) {
+      const bytes = await read((source?.position ?? position) + offset * sourceBytes, Math.min(4096, (width * height * 4 - offset) * sourceBytes));
+      const samples = source ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2) : bytes;
+      for (let i = 0; compatible && i < samples.length; i += 4) compatible = samples[i]! % step === 0;
+    }
+    if (!compatible) {
+      options.onPngBitDepthFallback?.();
+      bitDepth = undefined;
+    }
+  }
+  const sampleBytes = palette ? 1 : !coder && bitDepth ? Math.max(1, bitDepth / 8) : coder === "png48" || coder === "png64" || (!coder && image.storedData16 && (image.bitsPerSample ?? 16) > 8 && !(gray && !alpha && (image.depth === "uchar" || image.depth === "bit"))) ? 2 : 1;
   let exactPalette = options.palette && !options.forceOpaque && !options.pngCoder && options.pngBitDepth === undefined && requestedColor === undefined && !options.pngBitDepth && !gray && sampleBytes === 1 ? new PngPalette() : undefined;
-  if (options.pngPreserveColormap && !options.forceOpaque && image.pngPalette && !coder && requestedColor === undefined && !options.pngBitDepth && sampleBytes === 1) exactPalette = new PngPalette(image.pngPalette);
+  if (options.pngPreserveColormap && !options.forceOpaque && image.pngPalette && !coder && requestedColor === undefined && !bitDepth && sampleBytes === 1) exactPalette = new PngPalette(image.pngPalette);
   for (let offset = 0; exactPalette && offset < width * height * 4; offset += 4096) {
     if (!exactPalette.add(await read(position + offset, Math.min(4096, width * height * 4 - offset)))) exactPalette = undefined;
   }
-  let grayDepth = monochrome ? 1 : 8;
-  if (gray && !alpha && !palette && !exactPalette && !coder && options.pngBitDepth === undefined && sampleBytes === 1) {
+  let grayDepth = !coder && !palette && bitDepth !== undefined && bitDepth < 8 ? bitDepth : 8;
+  if (gray && !alpha && !palette && !exactPalette && !coder && bitDepth === undefined && sampleBytes === 1) {
     grayDepth = 1;
     for (let offset = 0; offset < width * height * 4 && grayDepth < 8; offset += 4096) {
       const bytes = await read(position + offset, Math.min(4096, width * height * 4 - offset));

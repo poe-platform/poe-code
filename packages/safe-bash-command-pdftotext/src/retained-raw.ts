@@ -138,7 +138,7 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
             }
           } catch (failure) { pageFailed = true; throw failure; }
           finally {
-            const results = await Promise.allSettled([body?.close(), names.close()]);
+            const results = await Promise.allSettled([raw.return(), body?.close(), names.close()]);
             if (!pageFailed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
           }
         }
@@ -149,7 +149,15 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
     }
     const formatted = plan.htmlmeta && !plan.bbox
       ? streamTextHtml(encodePopplerChunks(text(), "UTF-8", plan.tsv ? "unix" : plan.eol), key => retained.streamInfoValue(key)) : text();
-    result = await PdfFileSource.fromStream(storage.fs, directory, encodePopplerChunks(formatted, plan.encoding, plan.htmlmeta || plan.tsv || plan.bbox ? "unix" : plan.eol), { signal });
+    const producer = encodePopplerChunks(formatted, plan.encoding, plan.htmlmeta || plan.tsv || plan.bbox ? "unix" : plan.eol);
+    let producerFailed = false;
+    try { result = await PdfFileSource.fromStream(storage.fs, directory, producer, { signal }); }
+    catch (failure) { producerFailed = true; throw failure; }
+    finally {
+      // The cancellable spool can reject before its producer settles. Retire
+      // evaluation and its decoded sources before closing the document.
+      await producer.return().catch(error => { if (!producerFailed) throw error; });
+    }
     if (warning || emptyPageWarning) await writeBytes(context.stderr, encoder.encode(warning + (emptyPageWarning ? "no word list\n" : "")), signal);
     if (outputPath === "-") {
       for await (const bytes of result.stream(0, result.size, signal)) await writeBytes(stdout, bytes, signal);

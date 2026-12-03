@@ -19,10 +19,13 @@ it.each([
   [[255,254,65,0,61,216,0,222,0,216,66,0,0,220,0],"A😀�B�"],
   [[239,187,191,65,240,159,152,128,195],"A😀�"],
   [[128,160,173,65],"•€�A"], [[],""], [[254],"þ"], [[254,255],""], [[254,255,0],""],
+  [[65,127,66,159,173],"A�B��"],
+  [[254,255,0,127],"\u007f"], [[255,254,127,0],"\u007f"], [[239,187,191,127],"\u007f"],
 ] as const)("streams stored string case %# with exact PDF decoding", async (input,expected) => {
   for (const shift of [0,4093,4094,4095]) {
     // Put the boundary inside a long sequence without changing its BOM.
     const bytes = Uint8Array.from(input);
+    expect(decodePdfString({ kind: "string", bytes })).toBe(expected);
     const prefix = input.length>=2&&(input[0]===254||input[0]===255)?2:input[0]===239?3:0;
     const padding = new Uint8Array(shift * (prefix===2?2:1));
     if(prefix===2)for(let i=0;i<padding.length;i+=2)padding[i+(input[0]===254?1:0)]=88;

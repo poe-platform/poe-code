@@ -336,6 +336,7 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   version: string;
   pageCount: number;
   encrypted: boolean;
+  mayHaveXmp: boolean;
   info: Map<string, string>;
   xmp: MetadataTag[];
   postScriptCreator: string | undefined;
@@ -347,6 +348,7 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   // Scan PDF tokens, not string/comment/stream contents. Names may use #xx escapes.
   const xmlStreams: string[] = [];
   let encrypted = false;
+  let mayHaveXmp = false;
   const delimiters = "\0\t\n\f\r ()<>[]{}/%";
   let postScriptCreator: string | undefined;
   for (let i = 0; i < text.length;) {
@@ -374,6 +376,9 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
         name += text[i];
       }
       if (name === "Encrypt") encrypted = true;
+      // Metadata may be compressed, malformed, or hidden inside an object stream.
+      // This scanner cannot resolve the active catalog or safely replace its XMP.
+      if (name === "Metadata" || name === "ObjStm") mayHaveXmp = true;
     } else if (delimiters.includes(ch)) {
       i++;
     } else {
@@ -531,7 +536,7 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
     }
   }
 
-  return { version, pageCount, info, xmp, encrypted, postScriptCreator };
+  return { version, pageCount, info, xmp, encrypted, mayHaveXmp, postScriptCreator };
 }
 
 export function inspectPdf(bytes: Uint8Array, resources: Resources): { readonly tags: readonly MetadataTag[] } {
@@ -595,8 +600,11 @@ export function editPdf(
     }
   }
 
-  const { info, encrypted } = parsePdfStructure(bytes, resources);
+  const { info, encrypted, mayHaveXmp } = parsePdfStructure(bytes, resources);
   if (encrypted) throw new Error("Encrypted PDF metadata is not supported");
+  if (mayHaveXmp && assignments.some(a => ["title", "author"].includes(a.name.toLowerCase()))) {
+    throw new Error("PDF Title/Author edits with XMP or compressed objects are not supported; no metadata was changed");
+  }
 
   let modified = false;
   for (const a of assignments) {

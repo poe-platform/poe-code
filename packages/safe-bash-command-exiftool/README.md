@@ -139,6 +139,12 @@ editing, broader timestamp syntax/conversions, import, extended tag catalogs and
 protocols remain open. Known unsupported readers and writers fail explicitly.
 PDF metadata removal is reversible and does not erase historical revisions or
 guarantee redaction; the required PDF parser/writer is not yet implemented.
+PDF Title/Author edits (including deletion) are refused when metadata streams or
+compressed objects are present: the current writer cannot safely synchronize
+active XMP with Info. This conservative check also refuses historical metadata
+streams. Such failures publish no output or backup; PDFs without these structures
+retain Title/Author edit support. The synchronous callback API returns `undefined`
+without calling its writer for unsupported edits.
 PDF XMP CreateDate and ModifyDate use ExifTool date rendering, including with
 `-n`, preserving timezone offsets and fractional seconds. PDF Info dates take precedence.
 Encrypted PDF writes are refused; reads omit protected document tags while retaining

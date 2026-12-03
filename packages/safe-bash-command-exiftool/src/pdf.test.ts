@@ -101,7 +101,7 @@ test("PDF XMP identity survives Unicode, real Info controls and unrelated edits"
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), [expected]);
     assert.deepEqual(JSON.parse(evalSyncExiftool(undefined, args, () => bytes)!), [expected]);
-    const edited = await invoke(["-Title=New title", "-o", "edited.pdf", "input.pdf"], fs);
+    const edited = await invoke(["-Comment=New comment", "-o", "edited.pdf", "input.pdf"], fs);
     assert.equal(edited.exitCode, 0, edited.stderr);
     const updated = await fs.readFile("/edited.pdf");
     assert.deepEqual(updated.subarray(0, bytes.length), bytes);
@@ -202,7 +202,7 @@ test("PDF XMP resolves namespaces and entities without importing nested history"
       const result = await invoke(args, fs);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "namespaces.pdf", Producer: "Café & Co ", Creator: "XMP author", Title: " XMP title ", Author: "Info author", CreateDate: "2016:02:01 13:19:21+01:00" }]);
-      const edited = await invoke(["-overwrite_original", "-Author=New author", "namespaces.pdf"], fs);
+      const edited = await invoke(["-overwrite_original", "-Comment=New comment", "namespaces.pdf"], fs);
       assert.equal(edited.exitCode, 0, edited.stderr);
       const updated = await fs.readFile("/namespaces.pdf");
       assert.deepEqual(updated.subarray(0, bytes.length), bytes);
@@ -435,20 +435,22 @@ test("exiftool handles UTF-16BE Unicode metadata writes (pdf-lib #1291), ASN.1 P
   assert.equal(meta.CreateDate, "2025:03:15 14:30:00+02:00");
   assert.equal(meta.ModifyDate, "2025:03:16 09:15:00Z");
 
-  // Write non-ASCII UTF-16BE Title & Author and verify roundtrip + <FEFF...> hex encoding
+  // XMP writes are refused; exercise Unicode Info encoding on a PDF without XMP.
+  const plain = createTwoPagePdfBytes();
+  await fs.writeFile("/unicode-info.pdf", plain);
   const writeRes = await invoke(
-    ["-overwrite_original", "-Title=Café — Étude №1", "-Author=Łukasz Żółć", "unicode-xmp.pdf"],
+    ["-overwrite_original", "-Title=Café — Étude №1", "-Author=Łukasz Żółć", "unicode-info.pdf"],
     fs
   );
   assert.equal(writeRes.exitCode, 0, writeRes.stderr);
 
-  const verifyRes = await invoke(["-j", "unicode-xmp.pdf"], fs);
+  const verifyRes = await invoke(["-j", "unicode-info.pdf"], fs);
   assert.equal(verifyRes.exitCode, 0, verifyRes.stderr);
   const updatedMeta = JSON.parse(verifyRes.stdout)[0];
   assert.equal(updatedMeta.Title, "Café — Étude №1");
   assert.equal(updatedMeta.Author, "Łukasz Żółć");
 
-  const rawUpdated = new TextDecoder("latin1").decode(await fs.readFile("/unicode-xmp.pdf"));
+  const rawUpdated = new TextDecoder("latin1").decode(await fs.readFile("/unicode-info.pdf"));
   assert.match(rawUpdated, /\/Title <FEFF/i);
 });
 

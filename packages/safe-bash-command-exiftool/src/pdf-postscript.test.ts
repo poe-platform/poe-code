@@ -40,7 +40,7 @@ test("PDF Creator prefers embedded PostScript metadata", async () => {
   ]);
   for (const write of [false, true]) {
     if (write) {
-      const updated = await invoke(["-overwrite_original", "-Title=Updated", "illustrator.pdf"], fs);
+      const updated = await invoke(["-overwrite_original", "-Comment=Updated", "illustrator.pdf"], fs);
       assert.equal(updated.exitCode, 0, updated.stderr);
     }
     const grouped = await invoke(["-a", "-G1", "-s", "-Creator", "illustrator.pdf"], fs);

@@ -6,3 +6,13 @@ Its RDF property attributes were converted to equivalent child elements. It has
 no Info dictionary or encryption and isolates XMP date presentation from
 attribute extraction. Native ExifTool 13.55 returns both CreateDate and ModifyDate
 as `2016:02:01 13:19:21+01:00`, including with `-n`.
+
+## PDF Title/Author XMP control
+
+`verapdf-title-author-xmp.pdf` is a metadata-only derivative of
+[veraPDF 6-6-2-3-1-t16-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_A-2b/6.6%20Metadata/6.6.2%20Metadata%20streams/6.6.2.3%20Schemas/6.6.2.3.1%20General/veraPDF%20test%20suite%206-6-2-3-1-t16-fail-a.pdf).
+The source SHA256 is `325ca99108366eee2a341e0d7d22e178aaa4dfe3dd16498b2c5d0abe3c0a7708`.
+The control adds Info Title `Old title`, Author `Old author`, Producer `Known producer`,
+and matching XMP dc:title/x-default and pdf:Author. Page content, ICC profile,
+creator list and outlines are preserved. It tests that unsupported edits fail
+without publishing partial metadata changes.

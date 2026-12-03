@@ -68,7 +68,7 @@ test("PDF bookmark titles never become document metadata across public routes", 
   const snapshot = original.slice();
   const signal = new AbortController().signal;
   const typedRead = createExiftoolArguments({ files: ["input.pdf"], tags: ["Title"], format: "json" }, { signal });
-  const typedWrite = createExiftoolArguments({ files: ["input.pdf"], assignments: [{ name: "Author", operation: "set", value: "QA author" }], destination: "edited.pdf" }, { signal });
+  const typedWrite = createExiftoolArguments({ files: ["input.pdf"], assignments: [{ name: "Subject", operation: "set", value: "QA subject" }], destination: "edited.pdf" }, { signal });
   for (const typed of [false, true]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.pdf", original);
@@ -78,7 +78,7 @@ test("PDF bookmark titles never become document metadata across public routes", 
     assert.equal(JSON.parse(result.stdout)[0].Title, undefined);
     assert.equal(JSON.parse(evalSyncExiftool(undefined, readArgs, () => original)!)[0].Title, undefined);
     assert.equal(JSON.parse((await invoke(["-j", "input.pdf"], fs)).stdout)[0].Title, undefined);
-    const args = typed ? typedWrite.args : ["-Author=QA author", "-o", "edited.pdf", "input.pdf"];
+    const args = typed ? typedWrite.args : ["-Subject=QA subject", "-o", "edited.pdf", "input.pdf"];
     const written = await invoke(args, fs, typed ? typedWrite : undefined);
     assert.equal(written.exitCode, 0, written.stderr);
     const edited = await fs.readFile("/edited.pdf");
@@ -90,7 +90,7 @@ test("PDF bookmark titles never become document metadata across public routes", 
     assert.deepEqual(syncEdited, edited);
     const metadata = JSON.parse((await invoke(["-j", "edited.pdf"], fs)).stdout)[0];
     assert.equal(metadata.Title, undefined);
-    assert.equal(metadata.Author, "QA author");
+    assert.equal(metadata.Subject, "QA subject");
   }
   assert.deepEqual(original, snapshot);
 });
@@ -110,7 +110,7 @@ for (const [infoRef, title] of [["", undefined], ["/Info 6 0 R", undefined], ["/
 }
 
 for (const source of ["no-info", "no-producer", "producer", "xmp"] as const) {
-  for (const [name, value] of [["Author", "QA author"], ["Title", "Résumé 東京"], ["Producer", "Requested producer"]] as const) {
+  for (const [name, value] of [[source === "xmp" ? "Subject" : "Author", "QA author"], [source === "xmp" ? "Comment" : "Title", "Résumé 東京"], ["Producer", "Requested producer"]] as const) {
     test(`PDF edits preserve Producer provenance across public routes: ${source}, ${name}`, async () => {
       const original = source === "xmp"
         ? new Uint8Array(await readFile(new URL("./fixtures/verapdf-rdf-attributes.pdf", import.meta.url)))
@@ -182,10 +182,10 @@ stream
 <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:CreateDate="${date}" xmp:ModifyDate="${date}"/></rdf:RDF>
 endstream
 endobj` : ""));
-      const assignments = [{ name: "Author", operation: "set" as const, value: "QA author" },
+      const assignments = [{ name: "Subject", operation: "set" as const, value: "QA subject" },
         ...(assignment ? [{ name: "CreateDate", operation: "set" as const, value: assignment }] : [])];
       const typed = createExiftoolArguments({ files: ["input.pdf"], assignments, destination: "edited.pdf" }, { signal: new AbortController().signal });
-      const args = ["-Author=QA author", ...(assignment ? [`-CreateDate=${assignment}`] : []), "-o", "edited.pdf", "input.pdf"];
+      const args = ["-Subject=QA subject", ...(assignment ? [`-CreateDate=${assignment}`] : []), "-o", "edited.pdf", "input.pdf"];
       const storedDate = xmp ? "" : date;
       const expectedCreate = encodedAssignment ?? storedDate;
       for (const route of ["command", "typed", "sync"]) {

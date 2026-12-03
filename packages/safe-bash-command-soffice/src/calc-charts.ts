@@ -530,13 +530,19 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         page.setRawContentStream(content);
       }
     }
+    function textColor(value: ImportedValue | undefined) {
+      if (odf) return undefined;
+      const properties = child(child(child(child(value, "txPr"), "p"), "pPr"), "defRPr");
+      const color = chartColor(child(properties, "solidFill"), book, tick);
+      return color ? rgb(`#${color}`) : undefined;
+    }
     const titleNode = child(odf ? xml : child(xml, "chart"), "title");
     const titleReference = !odf && child(child(titleNode, "tx"), "strRef");
     const automaticTitle = titleNode && !["1", "true"].includes(attributes(child(child(xml, "chart"), "autoTitleDeleted")).val ?? "")
       ? (allSeries.length === 1 ? data[0]?.label : "") || "Chart Title" : "";
     const title = titleReference ? (await values(text(child(titleReference, "f")), false, true, true)).join(" ")
       : odf ? text(titleNode) : descendants(child(titleNode, "tx"), "t").map(text).join("") || automaticTitle;
-    if (title) page.drawText(title, { x: width / 2 - title.length * 3.5, y: height - 18, size: 14 });
+    if (title) page.drawText(title, { x: width / 2 - title.length * 3.5, y: height - 18, size: 14, color: textColor(titleNode) });
     // Feed retained chart styles to the same ODF number-format reader as cells.
     function styleXml(value: ImportedValue): XmlElement {
       tick();
@@ -565,7 +571,10 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const right = left + length(region.width, plotWidth - 43), top = height - length(region.y, plotY + 8);
       if (!(right > left && top > bottom)) throw new Error("Invalid Calc scatter plot area");
       async function scale(dimension: "x" | "y", start: number, end: number) {
-        const axis = axes.find(value => attributes(value).dimension === dimension);
+        const axis = odf ? axes.find(value => attributes(value).dimension === dimension)
+          : children(plotNode).find(value => odfObject(value)?.name === "valAx"
+            && (dimension === "x" ? ["b", "t"] : ["l", "r"]).includes(attributes(child(value, "axPos")).val ?? ""));
+        const color = textColor(axis);
         const style = styles.get(attributes(axis)["style-name"]), properties = attributes(child(style, "chart-properties"));
         const size = length(attributes(child(style, "text-properties"))["font-size"], 8);
         if (properties.logarithmic === "true") throw new Error("Unsupported Calc scatter logarithmic axis");
@@ -592,11 +601,11 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           const labelWidth = measureStandard14TextWidth(label, "Helvetica", size);
           if (dimension === "y") {
             page.drawLine({ x1: left, y1: at, x2: right, y2: at, stroke: { r: 0.7, g: 0.7, b: 0.7 }, strokeWidth: 0.4 });
-            page.drawText(label, { x: left - labelWidth - 5, y: at - size * 0.3, size });
+            page.drawText(label, { x: left - labelWidth - 5, y: at - size * 0.3, size, color });
           } else {
             if (!odf && children(plotNode).some(axis => attributes(child(axis, "axPos")).val === "b" && child(axis, "majorGridlines")))
               page.drawLine({ x1: at, y1: bottom, x2: at, y2: top, stroke: { r: 0.7, g: 0.7, b: 0.7 }, strokeWidth: 0.4 });
-            page.drawText(label, { x: at - labelWidth / 2, y: bottom - size - 5, size });
+            page.drawText(label, { x: at - labelWidth / 2, y: bottom - size - 5, size, color });
           }
         }
         return position;
@@ -761,7 +770,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         if (onRight) right -= Math.max(0, ...ticks.map(tick => tick.width)) + 5;
         const majorGrid = odf ? children(valueAxis).find(value => odfObject(value)?.name === "grid" && attributes(value).class === "major") : undefined;
         const gridColor = attributes(child(styles.get(attributes(majorGrid)["style-name"]), "graphic-properties"))["stroke-color"];
-        scales.push({ valueAxis, axisData, onRight, ticks, valuePosition, showGrid: odf ? !!majorGrid : !onRight || !!child(valueAxis, "majorGridlines"), gridStroke: gridColor ? rgb(gridColor) : majorGrid ? { r: 0, g: 0, b: 0 } : { r: 0.8, g: 0.8, b: 0.8 } });
+        scales.push({ valueAxis, axisData, onRight, ticks, valuePosition, color: textColor(valueAxis), showGrid: odf ? !!majorGrid : !onRight || !!child(valueAxis, "majorGridlines"), gridStroke: gridColor ? rgb(gridColor) : majorGrid ? { r: 0, g: 0, b: 0 } : { r: 0.8, g: 0.8, b: 0.8 } });
       }
       const valuePosition = scales[0]!.valuePosition;
       if (horizontalBars) for (const label of categories) {
@@ -773,10 +782,10 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           && (!lineGroups.length || lineGroups.some(group => group.valueAxis === value || group.categoryAxis === value)))) {
           const title = child(axis, "title"), reference = child(child(title, "tx"), "strRef");
           const label = reference ? (await values(text(child(reference, "f")), false, true, true)).join(" ") : descendants(child(title, "tx"), "t").map(text).join("");
-          if (label) titles.push({ label, onRight: attributes(child(axis, "axPos")).val === "r", vertical: odfObject(axis)?.name === (horizontalBars ? "catAx" : "valAx") });
+          if (label) titles.push({ label, color: textColor(title), onRight: attributes(child(axis, "axPos")).val === "r", vertical: odfObject(axis)?.name === (horizontalBars ? "catAx" : "valAx") });
         }
         // Reserve title columns after the legend and before the tick labels.
-        for (const { label, onRight } of titles.filter(title => title.vertical)) {
+        for (const { label, onRight, color } of titles.filter(title => title.vertical)) {
           const lines: string[] = [];
           let line = "";
           for (const word of label.split(" ")) {
@@ -790,14 +799,14 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           if (line) lines.push(line);
           for (const [index, line] of lines.entries()) {
             const extent = measureStandard14TextWidth(line, "Helvetica", 9);
-            page.drawText(line, { x: onRight ? plotX + plotWidth - 9 - index * 12 : plotX + 9 + index * 12, y: (bottom + top - extent) / 2, size: 9, rotateRadians: Math.PI / 2 });
+            page.drawText(line, { x: onRight ? plotX + plotWidth - 9 - index * 12 : plotX + 9 + index * 12, y: (bottom + top - extent) / 2, size: 9, rotateRadians: Math.PI / 2, color });
           }
           if (onRight) right -= lines.length * 12 + 4;
           else left += lines.length * 12 + 4;
         }
-        for (const { label } of titles.filter(title => !title.vertical))
+        for (const { label, color } of titles.filter(title => !title.vertical))
           page.drawText(label, { x: (left + right - measureStandard14TextWidth(label, "Helvetica", 9)) / 2,
-            y: height - plotY - plotHeight, size: 9 });
+            y: height - plotY - plotHeight, size: 9, color });
       }
       if (!(right > left && top > bottom)) throw new Error("Invalid Calc line chart plot area");
       if (!odf) {
@@ -809,7 +818,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         tick(); const at = scale.valuePosition(value);
         if (scale.showGrid) page.drawLine({ x1: horizontalBars ? at : left, y1: horizontalBars ? bottom : at,
           x2: horizontalBars ? at : right, y2: horizontalBars ? top : at, stroke: scale.gridStroke, strokeWidth: 0.4 });
-        page.drawText(label, { x: horizontalBars ? at - width / 2 : scale.onRight ? right + 5 : left - width - 5, y: horizontalBars ? bottom - 14 : at - 3, size: 8 });
+        page.drawText(label, { x: horizontalBars ? at - width / 2 : scale.onRight ? right + 5 : left - width - 5, y: horizontalBars ? bottom - 14 : at - 3, size: 8, color: scale.color });
       }
       page.drawLine({ x1: left, y1: bottom, x2: left, y2: top, strokeWidth: 0.5 });
       if (scales.some(scale => scale.onRight)) page.drawLine({ x1: right, y1: bottom, x2: right, y2: top, strokeWidth: 0.5 });
@@ -824,11 +833,11 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         : left + (index + 0.5) / categoryCount * (right - left);
       for (const [axis, category] of lineCategories.size ? lineCategories : new Map([[undefined, { labels: categories, count }]])) {
         if (["1", "true"].includes(attributes(child(axis, "delete")).val ?? "")) continue;
-        const atTop = attributes(child(axis, "axPos")).val === "t";
+        const atTop = attributes(child(axis, "axPos")).val === "t", color = textColor(axis ?? child(plotNode, "catAx"));
         for (let index = 0; index < category.count; index++) {
           tick(); const label = category.labels[index] ?? String(index + 1), at = categoryPosition(index, category.count);
           page.drawText(label, { x: horizontalBars ? left - measureStandard14TextWidth(label, "Helvetica", 8) - 5 : at - label.length * 2,
-            y: horizontalBars ? at - 3 : atTop ? top + 5 : bottom - 14, size: 8 });
+            y: horizontalBars ? at - 3 : atTop ? top + 5 : bottom - 14, size: 8, color });
         }
       }
       for (const [index, item] of data.entries()) {

@@ -5,7 +5,7 @@ fn set(e: &mut Element, name: &str, value: impl ToString) {
     e.attrs.retain(|(k, _)| k != name);
     e.attrs.push((name.into(), value.to_string()));
 }
-fn named<'a>(e: &'a Element, name: &str) -> Option<&'a Element> {
+pub(super) fn named<'a>(e: &'a Element, name: &str) -> Option<&'a Element> {
     children(e).find(|c| local(c) == name && c.namespace == e.namespace)
 }
 fn named_mut<'a>(e: &'a mut Element, name: &str) -> Option<&'a mut Element> {
@@ -27,7 +27,7 @@ fn element(parent: &Element, name: &str) -> Element {
         self_closing: false,
     }
 }
-fn truth(e: &Element, name: &str, default: bool) -> Result<bool, String> {
+pub(super) fn truth(e: &Element, name: &str, default: bool) -> Result<bool, String> {
     match attr(e, name) {
         None => Ok(default),
         Some("1" | "true") => Ok(true),
@@ -35,7 +35,7 @@ fn truth(e: &Element, name: &str, default: bool) -> Result<bool, String> {
         _ => Err(INVALID.into()),
     }
 }
-fn field_id(e: &Element) -> Result<u32, String> {
+pub(super) fn field_id(e: &Element) -> Result<u32, String> {
     if attr(e, "field") == Some("-2") {
         Ok(u32::MAX - 1)
     } else {
@@ -102,7 +102,7 @@ fn value_key(e: &Element) -> Result<(String, String), String> {
     };
     Ok((kind.into(), value))
 }
-fn item(
+pub(super) fn item(
     source: &Element,
     cache: &Element,
     field: u32,

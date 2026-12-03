@@ -3,7 +3,7 @@ pub(super) mod colors;
 #[path = "office_xlsx_layout.rs"]
 pub(super) mod layout;
 #[path = "office_xlsx_pivot.rs"]
-mod pivot;
+pub(super) mod pivot;
 #[path = "office_xlsx_rich_text.rs"]
 mod rich_text;
 use super::formula_arguments::{self, Syntax};

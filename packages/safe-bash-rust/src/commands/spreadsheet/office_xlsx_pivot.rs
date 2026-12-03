@@ -258,7 +258,7 @@ fn cached_date(value: &str, date1904: bool) -> Result<f64, String> {
         + (seconds.rem_euclid(86400) as f64 + f64::from(nanos) / 1e9) / 86400.)
 }
 
-fn shared_value(node: &xml::Element, date1904: bool) -> Result<Value<String>, String> {
+pub(in crate::commands::spreadsheet) fn shared_value(node: &xml::Element, date1904: bool) -> Result<Value<String>, String> {
     Ok(match node.tag.rsplit(':').next() {
         Some("m") => Value::Empty,
         Some("s") => Value::Text(super::super::xlsx_string::decode(

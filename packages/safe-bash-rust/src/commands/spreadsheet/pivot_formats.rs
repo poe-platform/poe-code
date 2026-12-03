@@ -10,6 +10,9 @@ const INVALID: &str = "Invalid pivot differential formatting";
 #[path = "pivot_format_refresh.rs"]
 mod refresh;
 pub use refresh::rebase_pivot_format_areas;
+#[path = "pivot_area_ast.rs"]
+mod areas;
+pub use areas::{PivotArea, PivotAreaItem, PivotAreaReference, PivotConditionalScope, parse_pivot_conditional_scopes};
 fn children(e: &Element) -> impl Iterator<Item = &Element> {
     e.children.iter().filter_map(|n| {
         if let Node::Element(e) = n {

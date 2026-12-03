@@ -79,3 +79,206 @@ fn major_gridlines_inherit_paint_without_losing_authored_line_properties() {
         assert_eq!(book.to_json(), before);
     }
 }
+
+fn grid_chart(category: &str, value: &str, bar: bool, reversed: bool) -> String {
+    let (kind, direction, xpos, ypos) = if bar {
+        ("barChart", r#"<c:barDir val="bar"/>"#, "l", "b")
+    } else {
+        ("lineChart", "", "b", "l")
+    };
+    let orientation = if reversed { "maxMin" } else { "minMax" };
+    format!(
+        r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:plotArea>
+<c:{kind}>{direction}<c:ser><c:idx val="0"/><c:order val="0"/><c:val><c:numLit><c:ptCount val="4"/><c:pt idx="0"><c:v>1</c:v></c:pt><c:pt idx="1"><c:v>2</c:v></c:pt><c:pt idx="2"><c:v>3</c:v></c:pt><c:pt idx="3"><c:v>4</c:v></c:pt></c:numLit></c:val></c:ser><c:axId val="1"/><c:axId val="2"/></c:{kind}>
+<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="{orientation}"/></c:scaling><c:axPos val="{xpos}"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="none"/><c:crossAx val="2"/>{category}</c:catAx>
+<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="{orientation}"/><c:min val="0"/><c:max val="4"/></c:scaling><c:axPos val="{ypos}"/><c:majorUnit val="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="none"/><c:crossAx val="1"/><c:crossBetween val="between"/>{value}</c:valAx>
+</c:plotArea></c:chart></c:chartSpace>"#
+    )
+}
+fn painted_paths(svg: &str, paint: &str) -> Vec<Element> {
+    fn walk(nodes: &[Node], paint: &str, out: &mut Vec<Element>) {
+        for node in nodes {
+            if let Node::Element(e) = node {
+                if e.tag == "path" && attr(e, "stroke") == Some(paint) {
+                    out.push(e.clone());
+                }
+                walk(&e.children, paint, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&xml::parse(svg, None, None).unwrap().nodes, paint, &mut out);
+    out
+}
+const CATEGORY_GRID: &str = r#"<c:majorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="7030A0"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:minorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="123456"/></a:solidFill></a:ln></c:spPr></c:minorGridlines>"#;
+const MINOR_GRID: &str = r#"<c:minorGridlines><c:spPr><a:ln cap="rnd"><a:solidFill><a:srgbClr val="FFC000"/></a:solidFill><a:prstDash val="sysDot"/></a:ln></c:spPr></c:minorGridlines>"#;
+#[test]
+fn category_grids_follow_boundaries_independently_of_hidden_ticks_and_labels() {
+    for bar in [false, true] {
+        for reversed in [false, true] {
+            for hidden in [false, true] {
+                let hidden = if hidden { "<c:delete val=\"1\"/>" } else { "" };
+                let source = grid_chart(
+                    &format!("{CATEGORY_GRID}{hidden}<c:tickMarkSkip val=\"3\"/>"),
+                    "",
+                    bar,
+                    reversed,
+                );
+                let svg = Spreadsheet::new()
+                    .render_chart(0, &source, [480., 288.], LIMIT)
+                    .unwrap();
+                let major = painted_paths(&svg, "#7030A0");
+                let minor = painted_paths(&svg, "#123456");
+                assert_eq!(major.len(), 5);
+                assert_eq!(minor.len(), 4);
+                for (paths, offset) in [(&major, 0.), (&minor, 0.5)] {
+                    for (i, p) in paths.iter().enumerate() {
+                        let fraction = (i as f64 + offset) / 4.;
+                        let fraction = if reversed ^ bar {
+                            1. - fraction
+                        } else {
+                            fraction
+                        };
+                        let expected = if bar {
+                            format!("M56.000 {:.3}h406.000", 12. + fraction * 236.)
+                        } else {
+                            format!("M{:.3} 12.000v236.000", 56. + fraction * 406.)
+                        };
+                        assert_eq!(attr(p, "d"), Some(expected.as_str()));
+                    }
+                }
+            }
+        }
+    }
+}
+#[test]
+fn minor_value_grids_use_the_minor_unit_even_when_ticks_and_axis_are_hidden() {
+    for hidden in ["", "<c:delete val=\"1\"/>"] {
+        for bar in [false, true] {
+            let source = grid_chart(
+                "",
+                &format!("{MINOR_GRID}{hidden}<c:minorUnit val=\"0.25\"/>"),
+                bar,
+                false,
+            );
+            let svg = Spreadsheet::new()
+                .render_chart(0, &source, [480., 288.], LIMIT)
+                .unwrap();
+            let paths = painted_paths(&svg, "#FFC000");
+            assert_eq!(paths.len(), 12);
+            for (p, value) in paths
+                .iter()
+                .zip((1..16).filter(|i| i % 4 != 0).map(|i| i as f64 / 4.))
+            {
+                let expected = if bar {
+                    format!("M{:.3} 12.000v236.000", 56. + value / 4. * 406.)
+                } else {
+                    format!("M56.000 {:.3}h406.000", 12. + (1. - value / 4.) * 236.)
+                };
+                assert_eq!(attr(p, "d"), Some(expected.as_str()));
+                assert_eq!(attr(p, "stroke-linecap"), Some("round"));
+                assert_eq!(attr(p, "stroke-dasharray"), Some("1.000 1.000"));
+            }
+        }
+    }
+    let source = grid_chart("", MINOR_GRID, false, false);
+    assert_eq!(
+        painted_paths(
+            &Spreadsheet::new()
+                .render_chart(0, &source, [480., 288.], LIMIT)
+                .unwrap(),
+            "#FFC000"
+        )
+        .len(),
+        16
+    );
+    let source = source.replace(
+        "</c:valAx>",
+        "<c:minorUnit val=\"0.000000000001\"/></c:valAx>",
+    );
+    assert!(
+        Spreadsheet::new()
+            .render_chart(0, &source, [480., 288.], LIMIT)
+            .is_err()
+    );
+}
+
+#[test]
+fn shared_axes_draw_each_grid_once_and_no_fill_keeps_it_invisible() {
+    let source = grid_chart(CATEGORY_GRID, MINOR_GRID, false, false);
+    let start = source.find("<c:lineChart>").unwrap();
+    let end = source.find("</c:lineChart>").unwrap() + "</c:lineChart>".len();
+    let combined = format!(
+        "{}{}{}",
+        &source[..end],
+        &source[start..end],
+        &source[end..]
+    );
+    let svg = Spreadsheet::new()
+        .render_chart(0, &combined, [480., 288.], LIMIT)
+        .unwrap();
+    assert_eq!(painted_paths(&svg, "#7030A0").len(), 5);
+    assert_eq!(painted_paths(&svg, "#123456").len(), 4);
+    assert_eq!(painted_paths(&svg, "#FFC000").len(), 16);
+    let hidden = source.replace(
+        "<a:solidFill><a:srgbClr val=\"FFC000\"/></a:solidFill>",
+        "<a:noFill/>",
+    );
+    assert!(
+        painted_paths(
+            &Spreadsheet::new()
+                .render_chart(0, &hidden, [480., 288.], LIMIT)
+                .unwrap(),
+            "#FFC000"
+        )
+        .is_empty()
+    );
+}
+#[test]
+fn logarithmic_minor_grids_and_scatter_x_grids_follow_numeric_intervals() {
+    let source = grid_chart("", MINOR_GRID, false, false).replace(
+        "<c:min val=\"0\"/><c:max val=\"4\"/>",
+        "<c:logBase val=\"10\"/><c:min val=\"1\"/><c:max val=\"100\"/>",
+    );
+    let svg = Spreadsheet::new()
+        .render_chart(0, &source, [480., 288.], LIMIT)
+        .unwrap();
+    let paths = painted_paths(&svg, "#FFC000");
+    assert_eq!(paths.len(), 16);
+    for (p, value) in paths.iter().zip(
+        [1., 10.]
+            .into_iter()
+            .flat_map(|base| (2..10).map(move |i| base * i as f64)),
+    ) {
+        let expected = format!(
+            "M56.000 {:.3}h406.000",
+            12. + (1. - value.log10() / 2.) * 236.
+        );
+        assert_eq!(attr(p, "d"), Some(expected.as_str()));
+    }
+    let source = grid_chart(
+        &format!("{CATEGORY_GRID}<c:majorUnit val=\"1\"/>"),
+        "",
+        false,
+        false,
+    )
+    .replace("lineChart", "scatterChart")
+    .replace("catAx", "valAx")
+    .replace("<c:val>", "<c:yVal>")
+    .replace("</c:val>", "</c:yVal>")
+    .replacen(
+        "</c:scaling>",
+        "<c:min val=\"0\"/><c:max val=\"4\"/></c:scaling>",
+        1,
+    );
+    let svg = Spreadsheet::new()
+        .render_chart(0, &source, [480., 288.], LIMIT)
+        .unwrap();
+    assert_eq!(painted_paths(&svg, "#7030A0").len(), 5);
+    let paths = painted_paths(&svg, "#123456");
+    assert_eq!(paths.len(), 16);
+    for (p, i) in paths.iter().zip((1..20).filter(|i| i % 5 != 0)) {
+        let expected = format!("M{:.3} 12.000v236.000", 56. + i as f64 / 20. * 406.);
+        assert_eq!(attr(p, "d"), Some(expected.as_str()));
+    }
+}

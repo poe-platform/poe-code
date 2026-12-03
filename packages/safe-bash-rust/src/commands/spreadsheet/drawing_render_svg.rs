@@ -1,4 +1,6 @@
 use super::*;
+#[path = "drawing_render_grid.rs"]
+mod grid;
 use crate::commands::spreadsheet::drawing_package::render::shape;
 use crate::commands::spreadsheet::chart::{
     self, AxisMap, AxisRequest, AxisScale, Interpolation, NegativeMode, PathCommand, PieRequest,
@@ -852,6 +854,13 @@ fn cartesian(
         .and_then(|a| number(a, "majorUnit"))
         .filter(|n| *n > 0.)
         .unwrap_or(step);
+    if !plots[..index].iter().any(|p| same_axis(p.value_axis, value_axis))
+        && let Some(outline) = grid::outline(out, value_axis, true, theme, &format!("{id}-value-minor-grid"), [pw, ph], work)? {
+        for v in grid::minor_values(value_axis.unwrap(), [if log && low <= 0. { 0.1 } else { low }, high, low, increment],
+            log.then(|| scaling.and_then(|s| number(s, "logBase")).unwrap_or(10.)), work)? {
+            grid::line(out, &outline, value.map(v), horizontal, [left, top, pw, ph], work)?;
+        }
+    }
     if draw_value {
         let line = value_axis.and_then(|a| child(a, "majorGridlines"))
             .and_then(|g| child(g, "spPr")).and_then(|p| main_child(p, "ln"));
@@ -920,6 +929,29 @@ fn cartesian(
         }
     }
     let max_labels = ((if horizontal { ph / 20. } else { pw / 55. }).floor() as usize).max(1);
+    if !plots[..index].iter().any(|p| same_axis(p.category_axis, category_axis)) {
+        for minor in [false, true] {
+            let Some(outline) = grid::outline(out, category_axis, minor, theme,
+                &format!("{id}-category-{}-grid", if minor { "minor" } else { "major" }), [pw, ph], work)? else { continue; };
+            let positions = if numeric_category {
+                let first = (xmin / xstep).ceil() * xstep;
+                if minor { grid::minor_values(category_axis.unwrap(), [xmin, xmax, first, xstep], None, work)? }
+                else {
+                    let n = (((xmax - first) / xstep + 0.00001).floor().max(-1.) + 1.) as usize;
+                    pay(work, n.checked_mul(32).ok_or(LIMIT)?)?;
+                    (0..n).map(|i| first + i as f64 * xstep).collect()
+                }
+            } else {
+                // Gridlines use every category boundary; tick/label skipping is independent.
+                let between = value_axis.and_then(|a| val(a, "crossBetween")) != Some("midCat");
+                let n = count + usize::from(between) - usize::from(minor);
+                let offset = if between { 0.5 } else { 1. } + if minor { 0.5 } else { 0. };
+                pay(work, n.checked_mul(32).ok_or(LIMIT)?)?;
+                (0..n).map(|i| i as f64 + offset).collect()
+            };
+            for p in positions { grid::line(out, &outline, categories.map(p), !horizontal, [left, top, pw, ph], work)?; }
+        }
+    }
     let category_top = category_axis.and_then(|a| val(a, "axPos")) == Some("t");
     let category_right = category_axis.and_then(|a| val(a, "axPos")) == Some("r");
     if draw_category {

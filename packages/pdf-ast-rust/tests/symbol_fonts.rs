@@ -54,7 +54,7 @@ fn symbols_use_authentic_fallback_outlines_without_replacing_existing_faces() {
     );
     let bytes = serialize_pdf(&layout, &options.limits).unwrap();
     let raw = String::from_utf8_lossy(&bytes);
-    assert!(raw.contains("/BaseFont /DocumentSymbolFallback"));
+    assert!(raw.contains("+DocumentSymbolFallback /Encoding"));
     assert!(raw.contains("<26BD>"));
     assert!(raw.contains("<D83DDE00>"));
 }

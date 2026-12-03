@@ -36,6 +36,9 @@ embedded fonts, TrueType character maps/outlines/composite glyphs, antialiased
 rasterization, PNG/Deflate encoding, render validation, output cleanup and CLI
 values. Node supplies filesystem and executable transport. One napi-rs addon is
 bundled; cores use std and own JSON code, with no runtime SDK or resvg fallback.
+`font::subset_glyphs_async` produces bounded PDF font programs containing only
+selected TrueType outlines and their composite dependencies, preserving original
+glyph IDs, metrics and hinting. Use `Font::from_glyphs` to read these CID subsets.
 Font and Unicode data licenses are included. Python bindings are not yet added.
 
 The terminal SVG dialect supports rectangles, circles, ellipses, polygons,

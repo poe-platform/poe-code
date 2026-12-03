@@ -21,7 +21,9 @@ use points (72 per inch), measured from each page's top-left corner.
 geometry, font faces, metadata or output limits. `builtin_font` selects a bundled
 face from a CSS family list. `serialize_font_objects_async` embeds a validated
 character map into a caller-owned PDF object graph, with explicit object numbering
-and resource limits; the document and SVG writers share this serializer. Semantic notes become numbered
+and resource limits; the document and SVG writers share this serializer. Only
+used outlines and their composite dependencies are embedded, preserving glyph
+IDs, metrics and hinting while reducing PDF size. Semantic notes become numbered
 endnotes; headings supply PDF outline entries and link destinations. URI links
 preserve relative references without inventing a base address, so PDF viewers
 resolve them against the PDF's location. Explicit schemes are limited to HTTP,

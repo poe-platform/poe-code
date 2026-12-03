@@ -74,9 +74,9 @@ fn unicode_svg_text_embeds_searchable_fallback_faces() {
     let bytes = fs.read_file("/text.pdf").unwrap();
     let pdf = String::from_utf8_lossy(&bytes);
     assert!(pdf.contains("/FontFile2"));
-    assert!(pdf.contains("/BaseFont /DocumentCjkFallback"));
-    assert!(pdf.contains("/BaseFont /DocumentSymbolFallback"));
-    assert!(pdf.contains("/BaseFont /DejaVuSans"));
+    assert!(pdf.contains("+DocumentCjkFallback /Encoding"));
+    assert!(pdf.contains("+DocumentSymbolFallback /Encoding"));
+    assert!(pdf.contains("+DejaVuSans /Encoding"));
     let result = shell
         .exec("rsvg-convert -f png text.svg -o text.png")
         .unwrap();
@@ -112,7 +112,7 @@ fn svg_inherited_font_styles_select_embedded_faces_and_restore_siblings() {
         "LiberationSans-BoldItalic",
     ] {
         assert!(
-            pdf.contains(&format!("/BaseFont /{face} /Encoding")),
+            pdf.contains(&format!("+{face} /Encoding")),
             "{face}"
         );
     }
@@ -187,7 +187,7 @@ fn svg_default_serif_font_retains_bold_and_italic_faces() {
         "DejaVuSerif-BoldItalic",
     ] {
         assert!(
-            pdf.contains(&format!("/BaseFont /{face} /Encoding")),
+            pdf.contains(&format!("+{face} /Encoding")),
             "{face}"
         );
     }

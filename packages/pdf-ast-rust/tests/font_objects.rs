@@ -152,3 +152,62 @@ fn serif_document_options_keep_the_requested_family_and_style() {
     assert_eq!(layout.fonts[0].id, "DejaVuSerif-BoldItalic");
     assert!(!layout.fonts[0].synthetic);
 }
+
+#[test]
+fn tiny_unicode_exports_embed_only_required_outlines() {
+    for (index, text) in [(0, "Café"), (11, "東京")] {
+        let glyphs: BTreeMap<_, _> = text
+            .chars()
+            .enumerate()
+            .map(|(i, c)| (c, i as u16 + 1))
+            .collect();
+        let (_, objects) = block_on(serialize_font_objects_async(
+            "Body",
+            FONT_DATA[index],
+            &glyphs,
+            1,
+            &PdfLimits::default(),
+        ))
+        .unwrap();
+        let size: usize = objects.iter().map(Vec::len).sum();
+        assert!(
+            size < FONT_DATA[index].len() / 4,
+            "font {index}: {size} from {}",
+            FONT_DATA[index].len()
+        );
+    }
+}
+
+#[test]
+fn every_bundled_face_keeps_selected_composite_outlines_and_advances() {
+    use terminal_png_rust::font::{Font, subset_glyphs_async};
+    for (index, bytes) in FONT_DATA.iter().enumerate() {
+        let font = Font::new(bytes).unwrap();
+        let glyphs: Vec<_> = "ÅéΩЖ東京あカ😀⚽⑪"
+            .chars()
+            .map(|c| font.glyph_index(c as u32))
+            .filter(|&g| g != 0)
+            .collect();
+        assert!(!glyphs.is_empty(), "face {index}");
+        let subset = block_on(subset_glyphs_async(bytes, &glyphs, bytes.len())).unwrap();
+        let reduced = Font::from_glyphs(&subset).unwrap();
+        for glyph in glyphs {
+            assert_eq!(
+                font.advance(glyph).unwrap(),
+                reduced.advance(glyph).unwrap()
+            );
+            let points = |font: &Font<'_>| {
+                font.outline(glyph)
+                    .unwrap()
+                    .into_iter()
+                    .map(|c| c.into_iter().map(|p| (p.x, p.y, p.on)).collect::<Vec<_>>())
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                points(&font),
+                points(&reduced),
+                "face {index}, glyph {glyph}"
+            );
+        }
+    }
+}

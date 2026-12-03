@@ -93,6 +93,25 @@ pub(super) async fn font_object(
     font_bytes: &[u8],
     glyphs: &BTreeMap<char, u16>,
 ) -> Result<usize, String> {
+    let selected: Vec<_> = glyphs.keys().map(|c| font.glyph_index(*c as u32)).collect();
+    let subset =
+        terminal_png_rust::font::subset_glyphs_async(font_bytes, &selected, font_bytes.len())
+            .await
+            .map_err(str::to_owned)?;
+    // PDF subset names have six uppercase letters followed by a plus sign.
+    // Include the font program so distinct supplied faces get distinct tags.
+    let mut hash = 0xcbf29ce484222325u64;
+    for chunk in subset.chunks(4096) {
+        yield_now().await;
+        for byte in chunk {
+            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
+        }
+    }
+    let mut prefix = String::new();
+    for _ in 0..6 {
+        prefix.push(char::from(b'A' + (hash % 26) as u8));
+        hash /= 26;
+    }
     let name = name
         .chars()
         .map(|c| {
@@ -103,6 +122,8 @@ pub(super) async fn font_object(
             }
         })
         .collect::<String>();
+    let name = format!("{prefix}+{name}");
+    let font_bytes = subset.as_slice();
     let file = objects
         .stream(&format!("/Length1 {}", font_bytes.len()), font_bytes, true)
         .await;

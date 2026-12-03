@@ -1,4 +1,8 @@
 //! Bounded TrueType cmap/metrics/outline decoding, including composite glyphs.
+#[path = "font_subset.rs"]
+mod subset;
+pub use subset::subset_glyphs_async;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Point {
     pub x: f64,

@@ -279,7 +279,8 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     }
   }
   const packedGray = grayDepth < 8;
-  const source16 = sampleBytes === 2 ? image.storedData16 : undefined;
+  const quantize = !palette && (coder === "png24" || coder === "png32" || (!coder && options.pngBitDepth === 8));
+  const source16 = sampleBytes === 2 || quantize ? image.storedData16 : undefined;
   const sourceBytes = source16 ? 2 : 1;
   const header = new Uint8Array(13), view = new DataView(header.buffer);
   view.setUint32(0,width); view.setUint32(4,height); header[8] = exactPalette?.depth ?? (palette ? paletteDepth : packedGray ? grayDepth : sampleBytes * 8); header[9] = exactPalette || palette ? 3 : gray ? alpha ? 4 : 0 : alpha ? 6 : 2;
@@ -292,9 +293,10 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     // Match the buffered writer without materializing caller-backed pixels.
     for (let offset = 0; offset < width * height * 4 && !found; offset += 4096 / sourceBytes) {
       const bytes = await read((source16?.position ?? position) + offset * sourceBytes, Math.min(4096, (width * height * 4 - offset) * sourceBytes));
-      const samples = source16 ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2) : bytes;
+      const samples16 = source16 ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2) : undefined;
+      const samples = samples16 && sampleBytes === 1 ? Uint8Array.from(samples16, value => Math.round(value / 257)) : samples16 ?? bytes;
       for (let i = 0; i < samples.length; i += 4) {
-        if (samples[i + 3]! === (source16 ? 65535 : 255)) continue;
+        if (samples[i + 3]! === (source16 && sampleBytes === 2 ? 65535 : 255)) continue;
         transparency ??= new Uint8Array(6);
         if (samples[i + 3]! !== 0) continue;
         const key = new DataView(transparency.buffer);
@@ -354,7 +356,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
         signal.throwIfAborted();
         for (const bytes of encoder.push(Uint8Array.of(exactPalette || packedGray || paletteDepth < 8 ? 0 : 1))) {signal.throwIfAborted(); yield makeChunk("IDAT",bytes);}
         const previous = new Uint8Array(channels.length * sampleBytes);
-        const chunkPixels = 1024 / sampleBytes / dx;
+        const chunkPixels = 1024 / sourceBytes / dx;
         for (let x=0;x<passWidth;x+=chunkPixels) {
           const count = Math.min(chunkPixels,passWidth-x);
           const span = await read((source16?.position ?? position) + (y * width + x0 + x * dx) * 4 * sourceBytes, ((count - 1) * dx + 1) * 4 * sourceBytes);
@@ -395,7 +397,8 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
             }
           } else
           for(let index=0;index<count;index++) for(let channel=0;channel<channels.length;channel++) {
-            const value=(samples16 ?? pixels)[index*4+channels[channel]!]! * (!samples16 && sampleBytes === 2 ? 257 : 1);
+            const sample = (samples16 ?? pixels)[index*4+channels[channel]!]!;
+            const value = samples16 && sampleBytes === 1 ? Math.round(sample / 257) : sample * (!samples16 && sampleBytes === 2 ? 257 : 1);
             for (let byte=0;byte<sampleBytes;byte++) {
               const offset = channel * sampleBytes + byte;
               const part = (value >>> ((sampleBytes - byte - 1) * 8)) & 255;

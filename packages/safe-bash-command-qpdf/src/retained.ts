@@ -11,7 +11,7 @@ import { copyQpdfSelections, QpdfMissingInput, QpdfPasswordError } from "./selec
 import { xrefDisplayParts } from "./xref-display.js";
 import { pageDisplayParts } from "./page-display.js";
 import { displayNodeParts, encodeDisplayParts } from "./display.js";
-import { QpdfJsonDocument, encryptRetainedPdfChunks, copyRetainedAttachments, editRetainedDocument, PdfDuplicateAttachment, PdfMissingAttachment, PdfError, PdfPasswordError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, saveRetainedDocumentChunks, retainedCosObjects, serializeRetainedCosDocumentChunks, cosArray, cosDict, cosName, cosNumber, cosRef, cosString, dictGet, type PdfCosNode, type EncryptPdfOptions } from "@poe-code/pdf-ast";
+import { PdfMutableObjectStore, QpdfJsonDocument, encryptRetainedPdfChunks, copyRetainedAttachments, editRetainedDocument, PdfDuplicateAttachment, PdfMissingAttachment, PdfError, PdfPasswordError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, saveRetainedDocumentChunks, retainedCosObjects, serializeRetainedCosDocumentChunks, cosArray, cosDict, cosName, cosNumber, cosRef, cosString, dictGet, dictSet, type PdfCosNode, type EncryptPdfOptions } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { FsError } from "safe-bash-contracts/errors";
 import { writeBytes } from "safe-bash-contracts/io";
@@ -92,6 +92,8 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
   let splitOutputs: PdfStagedOutputs | undefined;
   let jsonOutput: Awaited<ReturnType<typeof createQpdfJson>> | undefined;
   let selectionGraph: Awaited<ReturnType<typeof copyQpdfSelections>> | undefined;
+  let unrepairedDocument: PdfRetainedDocument | undefined;
+  let repairedPages: PdfMutableObjectStore | undefined;
   let editedGraph: Awaited<ReturnType<typeof editRetainedDocument>> | undefined;
   async function publishInspection(chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>): Promise<void> {
     async function* admitted() {
@@ -199,6 +201,36 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       await reconstruct();
     }
+    if (options.check || options.jsonVersion !== undefined || options.linearize) {
+      for await (const page of document.pages()) {
+        let hasMediaBox = false;
+        for await (const ancestor of document.pageAncestors(page.dict)) {
+          const box = (await document.lookup(dictGet(ancestor, "MediaBox")))?.value;
+          if (box && box.kind !== "null") { hasMediaBox = true; break; }
+        }
+        if (hasMediaBox) continue;
+        onWarning(`page ${page.index + 1}: MediaBox is undefined; setting to letter / ANSI A`);
+        // Checks only report the repair. Output modes retain it in a caller-backed
+        // object store, leaving the input bytes and ordinary copies untouched.
+        if (options.check) continue;
+        if (!repairedPages) {
+          repairedPages = new PdfMutableObjectStore(storage, { signal });
+          for await (const object of retainedCosObjects(document, storage, { signal })) await repairedPages.set(object);
+        }
+        dictSet(page.dict, "MediaBox", cosArray([0, 0, 612, 792].map(value => cosNumber(value))));
+        if (page.reference) await repairedPages.set({ objectNumber: page.reference.objectNumber, generationNumber: page.reference.generationNumber, value: page.dict });
+      }
+      if (repairedPages) {
+        unrepairedDocument = document;
+        const crossReference = document.crossReference;
+        document = await PdfRetainedDocument.openStore(repairedPages, storage, {
+          signal, trailer: crossReference.trailer, rootRef: crossReference.rootRef, version: crossReference.version,
+          ...(crossReference.infoRef ? { infoRef: crossReference.infoRef } : {}),
+          ...(crossReference.idArray ? { idArray: crossReference.idArray } : {}),
+        });
+      }
+    }
+    const inputEncryption = (unrepairedDocument ?? document).encryption;
     if (options.showLinearization || options.check || options.showNpages || options.showEncryption || options.showObject || options.showPages || options.showXref || options.listAttachments || options.showAttachmentKey !== undefined) {
       const objectNumber = options.showObject === "trailer" ? undefined : options.showObject?.objNum;
       const generationNumber = options.showObject === "trailer" ? undefined : options.showObject?.genNum;
@@ -283,7 +315,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         const level = (await document.lookup(node))?.value;
         if (level?.kind === "number" && level.value) version += ` extension level ${level.value}`;
       }
-      const encryption = document.encryption;
+      const encryption = inputEncryption;
       const message = options.check
         ? `checking ${inputName ?? "empty"}\nPDF Version: ${version}\n${encryptionReport(encryption)}File is ${count === 0 ? "empty" : linearized ? "linearized" : "not linearized"}\n${warnings.size ? "" : "No syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n"}`
         : options.showNpages ? `${count}\n`
@@ -304,7 +336,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         if (options.jsonVersion === 2 && (key === "objects" || key === "objectinfo")) return await diagnostic(`qpdf: json-key=${key} is only valid for json=1\n`);
       }
       if (options.jsonStreamDataMode === "file" && !(options.jsonStreamPrefix ?? (options.outputFile && options.outputFile !== "-" ? `${options.outputFile}-` : undefined))) return await diagnostic("qpdf: --json-stream-data=file requires --json-stream-prefix or an output file\n");
-      jsonOutput = await createQpdfJson(document, editedGraph.document, source, storage, options, inputs.keys(), limits.maxOutputBytes, signal);
+      jsonOutput = await createQpdfJson(unrepairedDocument ?? document, editedGraph.document, source, storage, options, inputs.keys(), limits.maxOutputBytes, signal);
       const destination = options.outputFile;
       const stdout = !destination || destination === "-";
       if (stdout) for await (const bytes of jsonOutput.json.stream(0, jsonOutput.json.size, signal)) await writeBytes(context.stdout, bytes, signal);
@@ -327,7 +359,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       return await success();
     }
-    let outputEncryption = options.decrypt ? undefined : options.encryptConfig ?? (document.encryption ? { encryption: document.encryption } : undefined);
+    let outputEncryption = options.decrypt ? undefined : options.encryptConfig ?? (inputEncryption ? { encryption: inputEncryption } : undefined);
     const encryption = outputEncryption?.encryption;
     if (options.forceVersion && encryption && Number(options.forceVersion) < (encryption.revision >= 5 ? 2 : encryption.version === 4 ? 1.6 : encryption.revision >= 3 ? 1.4 : 1.3)) outputEncryption = undefined;
     if (options.pageSpecs.length) {
@@ -488,7 +520,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       return await success();
     }
-    const producer = saveRetainedDocumentChunks(editedGraph?.document ?? document, storage, { removeUnreferencedObjects: true, ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, ...(options.streamDataMode === "uncompress" ? { streamMode: "uncompress" } : {}), compressStreams: options.streamDataMode === "compress", qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && document.encryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && document.encryption ? { omitId: true } : {}), version: outputVersion, removeAdobeExtension: Boolean(options.forceVersion) || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion) });
+    const producer = saveRetainedDocumentChunks(editedGraph?.document ?? document, storage, { removeUnreferencedObjects: true, ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, ...(options.streamDataMode === "uncompress" ? { streamMode: "uncompress" } : {}), compressStreams: options.streamDataMode === "compress", qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && inputEncryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && inputEncryption ? { omitId: true } : {}), version: outputVersion, removeAdobeExtension: Boolean(options.forceVersion) || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion) });
     try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { signal, maxInputBytes: limits.maxOutputBytes }); }
     finally { await producer.return(undefined); }
     if (outputEncryption) {
@@ -515,7 +547,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     if (error instanceof PdfMissingAttachment) return await diagnostic(`qpdf: attachment ${error.key} not found\n`);
     if (error instanceof PdfDuplicateAttachment) return await diagnostic(`qpdf: duplicate attachment key ${error.key}\n`); if (error instanceof QpdfMissingInput || error instanceof QpdfMissingAttachment || error instanceof QpdfPasswordError) return await diagnostic(error.message); throw error; }
   finally {
-    const results = await Promise.allSettled([jsonDocument?.close(), jsonOutput?.close(), splitOutputs?.close(), editedGraph?.close(), document?.close(), selectionGraph?.close(), ...[...new Set([...inputs.values(), ...rebuilt, source, output])].map(input => input?.close())]);
+    const results = await Promise.allSettled([jsonDocument?.close(), jsonOutput?.close(), splitOutputs?.close(), editedGraph?.close(), document?.close(), unrepairedDocument?.close(), repairedPages?.close(), selectionGraph?.close(), ...[...new Set([...inputs.values(), ...rebuilt, source, output])].map(input => input?.close())]);
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
   }
 }

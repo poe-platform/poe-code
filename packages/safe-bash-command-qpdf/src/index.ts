@@ -1359,6 +1359,23 @@ function* executeQpdfCli(
     baseDoc = (yield* PdfDocument.loadSteps(updatedBytes));
   }
 
+  if (check || jsonVersion !== undefined || linearize) {
+    for (let index = 0; index < baseDoc.getPageCount(); index++) {
+      const page = baseDoc.getPage(index), visited = new Set<PdfCosDict>();
+      let current: PdfCosDict | undefined = page.dict, hasMediaBox = false;
+      while (current && !visited.has(current)) {
+        visited.add(current);
+        const box = baseDoc.cos.resolve(dictGet(current, "MediaBox"));
+        if (box && box.kind !== "null") { hasMediaBox = true; break; }
+        current = baseDoc.cos.resolveDict(dictGet(current, "Parent"));
+      }
+      if (!hasMediaBox) {
+        onWarning(`page ${index + 1}: MediaBox is undefined; setting to letter / ANSI A`);
+        dictSet(page.dict, "MediaBox", cosArray([0, 0, 612, 792].map(value => cosNumber(value))));
+      }
+    }
+  }
+
   // Inspection modes
   let linearizationWarning: string | undefined;
   let isLin = false;

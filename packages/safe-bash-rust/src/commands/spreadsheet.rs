@@ -4,7 +4,7 @@
 mod package;
 #[path = "spreadsheet/pivot_formats.rs"]
 mod pivot_formats;
-pub use pivot_formats::merge_pivot_formats;
+pub use pivot_formats::{merge_pivot_formats, remap_pivot_conditional_formats};
 mod drawing_package;
 pub use drawing_package::{Drawing, DrawingTextBox, PrintHeaderImage};
 pub use package::XlsxPackage;

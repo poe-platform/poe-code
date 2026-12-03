@@ -2,7 +2,7 @@
 //! The original field/area selectors stay attached to their authored styles.
 use super::{drawings, office_xml, xml_attribute as attr};
 use office_package_rust::xml::{self, Element, Node};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const LIMIT: &str = "Pivot formatting exceeds its limit";
 const INVALID: &str = "Invalid pivot differential formatting";
@@ -194,4 +194,131 @@ pub fn merge_pivot_formats(
     };
     let target = drawings::serialize(&[Node::Element(target_root)], &mut work)?.into_bytes();
     Ok((pivot, target))
+}
+
+/// Reconnect retained pivot scopes to the current worksheet rules. Pairs map
+/// original priorities to current priorities; omitted rules have been deleted.
+/// The worksheet marker is applied only to rules referenced by this pivot.
+pub fn remap_pivot_conditional_formats(
+    pivot: &[u8],
+    worksheet: &[u8],
+    priorities: &[(usize, usize)],
+    limit: usize,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let mut work = limit;
+    let mut pivot_root = read(pivot, "pivotTableDefinition", &mut work)?;
+    let Some(index) = pivot_root
+        .children
+        .iter()
+        .position(|n| matches!(n, Node::Element(e) if local(e) == "conditionalFormats"))
+    else {
+        return Ok((pivot.to_vec(), worksheet.to_vec()));
+    };
+    let mut mapping = BTreeMap::new();
+    let mut targets = BTreeSet::new();
+    for &(old, new) in priorities {
+        work = work.checked_sub(128).ok_or(LIMIT)?;
+        if old == 0 || new == 0 || mapping.insert(old, new).is_some() || !targets.insert(new) {
+            return Err("Ambiguous pivot conditional priority".into());
+        }
+    }
+    let Node::Element(formats) = &mut pivot_root.children[index] else {
+        unreachable!()
+    };
+    let mut linked = BTreeSet::new();
+    let mut retained = Vec::new();
+    for node in std::mem::take(&mut formats.children) {
+        let Node::Element(mut format) = node else {
+            continue;
+        };
+        if local(&format) != "conditionalFormat" {
+            return Err("Invalid pivot conditional format".into());
+        }
+        let old = attr(&format, "priority")
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|v| *v > 0)
+            .ok_or("Invalid pivot conditional priority")?;
+        let Some(&new) = mapping.get(&old) else {
+            continue;
+        };
+        format
+            .attrs
+            .iter_mut()
+            .find(|(k, _)| k == "priority")
+            .unwrap()
+            .1 = new.to_string();
+        linked.insert(new);
+        retained.push(Node::Element(format));
+    }
+    if retained.is_empty() {
+        pivot_root.children.remove(index);
+        return Ok((
+            drawings::serialize(&[Node::Element(pivot_root)], &mut work)?.into_bytes(),
+            worksheet.to_vec(),
+        ));
+    }
+    formats.attrs.retain(|(k, _)| k != "count");
+    formats
+        .attrs
+        .push(("count".into(), retained.len().to_string()));
+    formats.children = retained;
+    let mut sheet = read(worksheet, "worksheet", &mut work)?;
+    let mut found = BTreeSet::new();
+    let mut groups = Vec::new();
+    for node in std::mem::take(&mut sheet.children) {
+        let Node::Element(mut group) = node else {
+            groups.push(node);
+            continue;
+        };
+        if local(&group) != "conditionalFormatting" {
+            groups.push(Node::Element(group));
+            continue;
+        }
+        let mut selected = Vec::new();
+        let mut other = Vec::new();
+        for node in std::mem::take(&mut group.children) {
+            let priority = if let Node::Element(rule) = &node {
+                (local(rule) == "cfRule")
+                    .then(|| attr(rule, "priority").and_then(|v| v.parse::<usize>().ok()))
+                    .flatten()
+            } else {
+                None
+            };
+            if let Some(priority) = priority.filter(|p| linked.contains(p)) {
+                if !found.insert(priority) {
+                    return Err("Ambiguous worksheet conditional priority".into());
+                }
+                selected.push(node);
+            } else {
+                other.push(node);
+            }
+        }
+        if selected.is_empty() {
+            group.children = other;
+            groups.push(Node::Element(group));
+        } else {
+            if other
+                .iter()
+                .any(|n| matches!(n, Node::Element(e) if local(e) == "cfRule"))
+            {
+                let mut sibling = group.clone();
+                sibling.children = other;
+                groups.push(Node::Element(sibling));
+            } else {
+                selected.extend(other);
+            }
+            group.children = selected;
+            group.attrs.retain(|(k, _)| k != "pivot");
+            group.attrs.push(("pivot".into(), "1".into()));
+            groups.push(Node::Element(group));
+        }
+    }
+    if found != linked {
+        return Err("Missing worksheet pivot conditional rule".into());
+    }
+    sheet.children = groups;
+    Ok((
+        drawings::serialize(&[Node::Element(pivot_root)], &mut work)?.into_bytes(),
+        drawings::serialize(&[Node::Element(sheet)], &mut work)?.into_bytes(),
+    ))
 }

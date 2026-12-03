@@ -1,5 +1,7 @@
 //! SVG text uses the same font coverage, metrics and embedded resources as documents.
 use super::*;
+#[path = "pdf_svg_decoration.rs"]
+mod decoration;
 use std::fmt::Write;
 use std::sync::OnceLock;
 use terminal_png_rust::font::Font;
@@ -36,32 +38,7 @@ impl Fonts {
         {
             return Err("Unsupported SVG text direction".into());
         }
-        let bold = match attrs
-            .get("font-weight")
-            .map(String::as_str)
-            .unwrap_or("normal")
-        {
-            "normal" => false,
-            "bold" => true,
-            value => match value.parse::<u16>() {
-                Ok(weight @ 1..=1000) => weight >= 600,
-                _ => return Err("Unsupported SVG text font weight".into()),
-            },
-        };
-        let italic = match attrs
-            .get("font-style")
-            .map(String::as_str)
-            .unwrap_or("normal")
-        {
-            "normal" => false,
-            "italic" | "oblique" => true,
-            _ => return Err("Unsupported SVG text font style".into()),
-        };
-        let family = attrs.get("font-family").map_or("serif", String::as_str);
-        let preferred = pdf_ast_rust::builtin_font(family, bold, italic)?;
-        if preferred == 8 && (bold || italic) {
-            return Err("Unsupported SVG text font style for the selected family".into());
-        }
+        let preferred = preferred_font(attrs)?;
         *work = work.checked_sub(64).ok_or("SVG text exceeds limit")?;
         let selected = std::iter::once(preferred)
             .chain(0..pdf_ast_rust::FONT_DATA.len())
@@ -132,6 +109,36 @@ impl Fonts {
         }
         Ok((resources, objects))
     }
+}
+
+fn preferred_font(attrs: &BTreeMap<String, String>) -> Result<usize, String> {
+    let bold = match attrs
+        .get("font-weight")
+        .map(String::as_str)
+        .unwrap_or("normal")
+    {
+        "normal" => false,
+        "bold" => true,
+        value => match value.parse::<u16>() {
+            Ok(weight @ 1..=1000) => weight >= 600,
+            _ => return Err("Unsupported SVG text font weight".into()),
+        },
+    };
+    let italic = match attrs
+        .get("font-style")
+        .map(String::as_str)
+        .unwrap_or("normal")
+    {
+        "normal" => false,
+        "italic" | "oblique" => true,
+        _ => return Err("Unsupported SVG text font style".into()),
+    };
+    let family = attrs.get("font-family").map_or("serif", String::as_str);
+    let preferred = pdf_ast_rust::builtin_font(family, bold, italic)?;
+    if preferred == 8 && (bold || italic) {
+        return Err("Unsupported SVG text font style for the selected family".into());
+    }
+    Ok(preferred)
 }
 
 // Position lists address characters across descendant spans. Resolve them after
@@ -460,6 +467,7 @@ pub(super) fn paint_tree(
             ],
         );
     }
+    decoration::paint(&spans, &glyphs, false, ops, work)?;
     let mut start = 0;
     while start < glyphs.len() {
         let glyph = &glyphs[start];
@@ -507,6 +515,7 @@ pub(super) fn paint_tree(
         ]);
         start = end;
     }
+    decoration::paint(&spans, &glyphs, true, ops, work)?;
     Ok(bounds)
 }
 

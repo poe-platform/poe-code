@@ -32,7 +32,7 @@ terminal-png-rust transcript.ansi --output screenshot.png --no-window
 
 Rust interprets UTF-16 terminal cells, SGR colors/styles, erase/cursor/save/restore
 controls, and portable Unicode 17 grapheme boundaries. It owns SVG layout and
-embedded fonts, TrueType character maps/outlines/composite glyphs, antialiased
+embedded fonts, TrueType character maps/outlines/composite glyphs and optional underline/strikeout metrics, antialiased
 rasterization, PNG/Deflate encoding, render validation, output cleanup and CLI
 values. Node supplies filesystem and executable transport. One napi-rs addon is
 bundled; cores use std and own JSON code, with no runtime SDK or resvg fallback.

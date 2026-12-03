@@ -42,6 +42,7 @@ fn table<'a>(data: &'a [u8], tag: &[u8; 4]) -> Result<&'a [u8], Error> {
     Err("required TrueType table missing")
 }
 pub struct Font<'a> {
+    data: &'a [u8],
     head: &'a [u8],
     hhea: &'a [u8],
     hmtx: &'a [u8],
@@ -100,6 +101,7 @@ impl<'a> Font<'a> {
             previous = offset;
         }
         Ok(Self {
+            data,
             head,
             hhea,
             hmtx,
@@ -163,6 +165,16 @@ impl<'a> Font<'a> {
     }
     pub fn descent(&self) -> i16 {
         i16(self.hhea, 6).unwrap()
+    }
+    /// Optional underline center and thickness in font units (positive Y is up).
+    pub fn underline_metrics(&self) -> Option<(i16, i16)> {
+        let post = table(self.data, b"post").ok()?;
+        Some((i16(post, 8).ok()?, i16(post, 10).ok()?))
+    }
+    /// Optional strikeout center and thickness in font units (positive Y is up).
+    pub fn strikeout_metrics(&self) -> Option<(i16, i16)> {
+        let os2 = table(self.data, b"OS/2").ok()?;
+        Some((i16(os2, 28).ok()?, i16(os2, 26).ok()?))
     }
     pub fn bounding_box(&self) -> [i16; 4] {
         [

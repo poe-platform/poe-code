@@ -47,3 +47,40 @@ fn cid_subsets_decode_glyphs_without_a_unicode_cmap() {
     assert!(!font.outline(glyph).unwrap().is_empty());
     assert!(font.outline(u16::MAX).is_err());
 }
+
+#[test]
+fn optional_decoration_metrics_preserve_font_units_and_ignore_missing_tables() {
+    let font = Font::new(REGULAR).unwrap();
+    assert_eq!(font.underline_metrics(), Some((-155, 50)));
+    assert_eq!(font.strikeout_metrics(), Some((320, 50)));
+    for tag in [b"post", b"OS/2"] {
+        let mut data = REGULAR.to_vec();
+        let count = u16::from_be_bytes([data[4], data[5]]) as usize;
+        let at = (0..count)
+            .map(|i| 12 + i * 16)
+            .find(|&i| &data[i..i + 4] == tag)
+            .unwrap();
+        // Truncated optional metrics must not break ordinary glyph rendering.
+        data[at + 12..at + 16].copy_from_slice(&4u32.to_be_bytes());
+        let font = Font::new(&data).unwrap();
+        assert!(
+            if tag == b"post" {
+                font.underline_metrics()
+            } else {
+                font.strikeout_metrics()
+            }
+            .is_none()
+        );
+        assert_eq!(font.advance(font.glyph_index('A' as u32)).unwrap(), 600);
+        data[at..at + 4].copy_from_slice(b"none");
+        let font = Font::new(&data).unwrap();
+        assert!(
+            if tag == b"post" {
+                font.underline_metrics()
+            } else {
+                font.strikeout_metrics()
+            }
+            .is_none()
+        );
+    }
+}

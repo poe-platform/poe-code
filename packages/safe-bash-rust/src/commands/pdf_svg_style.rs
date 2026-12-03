@@ -124,6 +124,46 @@ fn font_shorthand(value: &str) -> Result<Vec<(&'static str, String)>, String> {
     }
     Err("Invalid SVG CSS font shorthand".into())
 }
+fn decoration_shorthand(value: &str) -> Result<Vec<(&'static str, String)>, String> {
+    let mut lines = Vec::new();
+    let mut style = "solid".to_owned();
+    let mut color = "currentColor".to_owned();
+    if matches!(value, "inherit" | "initial" | "unset") {
+        return Ok([
+            "text-decoration-line",
+            "text-decoration-style",
+            "text-decoration-color",
+        ]
+        .map(|key| (key, value.to_owned()))
+        .to_vec());
+    }
+    let mut rest = value.trim();
+    while !rest.is_empty() {
+        let end = delimiter(rest, ' ')?.unwrap_or(rest.len());
+        let token = &rest[..end];
+        rest = rest.get(end + 1..).unwrap_or("").trim_start();
+        match token {
+            "none" | "underline" | "overline" | "line-through" => lines.push(token.to_owned()),
+            "solid" | "double" | "dotted" | "dashed" | "wavy" => style = token.into(),
+            _ if token.eq_ignore_ascii_case("currentColor") || parse_color(token).is_ok() => {
+                color = token.into()
+            }
+            _ => return Err("Unsupported SVG text decoration shorthand".into()),
+        }
+    }
+    Ok(vec![
+        (
+            "text-decoration-line",
+            if lines.is_empty() {
+                "none".into()
+            } else {
+                lines.join(" ")
+            },
+        ),
+        ("text-decoration-style", style),
+        ("text-decoration-color", color),
+    ])
+}
 fn declarations(source: &str) -> Result<Declarations, String> {
     let source = clean(source)?;
     let mut remaining = source.as_str();
@@ -154,6 +194,10 @@ fn declarations(source: &str) -> Result<Declarations, String> {
         };
         if name == "font" {
             for (key, value) in font_shorthand(value)? {
+                result.push((key.into(), value, important));
+            }
+        } else if name == "text-decoration" {
+            for (key, value) in decoration_shorthand(value)? {
                 result.push((key.into(), value, important));
             }
         } else if presentation(&name) || name.starts_with("--") {
@@ -443,6 +487,7 @@ fn presentation(key: &str) -> bool {
                 | "text-decoration"
                 | "text-decoration-line"
                 | "text-decoration-style"
+                | "text-decoration-color"
                 | "font-variant"
                 | "font-stretch"
                 | "white-space"
@@ -483,6 +528,9 @@ pub(super) fn inherited(key: &str) -> bool {
 }
 fn initial(key: &str) -> Option<&'static str> {
     match key {
+        "text-decoration" | "text-decoration-line" => Some("none"),
+        "text-decoration-style" => Some("solid"),
+        "text-decoration-color" => Some("currentColor"),
         "color" | "fill" => Some("black"),
         "stroke" => Some("none"),
         "font-size" => Some("16"),
@@ -520,6 +568,7 @@ pub(super) fn apply(root: &mut SvgEl, work: &mut usize) -> Result<(), String> {
         path: &mut Vec<(String, BTreeMap<String, String>)>,
         parent: &BTreeMap<String, String>,
         parent_vars: &BTreeMap<String, Option<String>>,
+        outside_lines: &BTreeSet<String>,
         work: &mut usize,
     ) -> Result<(), String> {
         let own: BTreeMap<_, _> = node
@@ -537,6 +586,17 @@ pub(super) fn apply(root: &mut SvgEl, work: &mut usize) -> Result<(), String> {
             .filter(|(k, _)| k.as_str() != "style")
             .map(|(k, v)| (k.clone(), (v.clone(), (false, false, [0; 3], false))))
             .collect();
+        if let Some(value) = own.get("text-decoration") {
+            for (key, value) in decoration_shorthand(value)? {
+                // SVG1 decorations default to fill/stroke, not CSS currentColor.
+                if key != "text-decoration-color" || value != "currentColor" {
+                    specified
+                        .entry(key.into())
+                        .or_insert((value, (false, false, [0; 3], false)));
+                }
+            }
+        }
+        specified.remove("text-decoration");
         let mut add = |decls: &Declarations, inline: bool, specificity: [usize; 3]| {
             for (key, value, important) in decls {
                 let priority = (*important, inline, specificity, true);
@@ -695,6 +755,25 @@ pub(super) fn apply(root: &mut SvgEl, work: &mut usize) -> Result<(), String> {
                 computed.insert(key.into(), num(value));
             }
         }
+        let name = node.name.rsplit(':').next().unwrap_or(&node.name);
+        let mut outside = outside_lines.clone();
+        if let Some(lines) = computed.get("text-decoration-line") {
+            outside.extend(
+                lines
+                    .split_whitespace()
+                    .filter(|s| *s != "none")
+                    .map(str::to_owned),
+            );
+        }
+        if name == "text" {
+            if !outside.is_empty() {
+                computed.insert(
+                    "text-decoration-line".into(),
+                    outside.iter().cloned().collect::<Vec<_>>().join(" "),
+                );
+            }
+            outside.clear();
+        }
         // Preserve currentColor through inheritance, resolve it only for painting.
         node.attrs
             .retain(|(k, _)| k != "style" && !k.starts_with("--"));
@@ -716,7 +795,15 @@ pub(super) fn apply(root: &mut SvgEl, work: &mut usize) -> Result<(), String> {
         );
         for child in &mut node.children {
             if let SvgChild::El(child) = child {
-                visit(child, sheet, path, &computed, &computed_vars, work)?;
+                visit(
+                    child,
+                    sheet,
+                    path,
+                    &computed,
+                    &computed_vars,
+                    &outside,
+                    work,
+                )?;
             }
         }
         path.pop();
@@ -728,6 +815,7 @@ pub(super) fn apply(root: &mut SvgEl, work: &mut usize) -> Result<(), String> {
         &mut Vec::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
+        &BTreeSet::new(),
         work,
     )
 }

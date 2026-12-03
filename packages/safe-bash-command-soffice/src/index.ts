@@ -991,10 +991,10 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
       const spreadsheet = [".xls", ".xlsx", ".csv", ".ods"].some(extension => lower.endsWith(extension));
       const presentation = [".pptx", ".odp"].some(extension => lower.endsWith(extension));
       const filters = format === "pdf"
-        ? [spreadsheet ? "calc_pdf_Export" : presentation ? "impress_pdf_Export" : "writer_pdf_Export"]
+        ? spreadsheet ? ["calc_pdf_Export", "writer_pdf_Export"] : [presentation ? "impress_pdf_Export" : "writer_pdf_Export"]
         : format === "csv" ? ["Text - txt - csv (StarCalc)"]
         : format === "txt" ? ["txt_Export", "Text"]
-        : format === "xlsx" ? ["xlsx_Export", "Calc MS Excel 2007 XML"]
+        : format === "xlsx" ? ["xlsx_Export", "Calc MS Excel 2007 XML", "Calc Office Open XML"]
         : format === "docx" ? ["docx_Export", "Office Open XML Text", "MS Word 2007 XML"]
         : format === "html" ? ["html_Export", spreadsheet ? "HTML (StarCalc)" : presentation ? "impress_html_Export" : "HTML (StarWriter)"]
         : [`${format}_Export`];

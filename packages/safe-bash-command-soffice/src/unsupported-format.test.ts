@@ -14,7 +14,7 @@ const workbook = createStoredZipArchive({
 for (const mode of ["sync", "async", "file", "command"] as const) {
   for (const [name, bytes, formats] of [
     ["book.xls", new Uint8Array(readFileSync(new URL("./fixtures/SimpleWithPrintArea.xls", import.meta.url))), ["pdf:not_a_real_filter", "csv:not_a_real_filter"]],
-    ["book.xlsx", workbook, ["ods", "xls", "fods", "png", "bogus", "ODS:calc8", "bogus:Text", "pdf:not_a_real_filter", "csv:not_a_real_filter", "pdf:writer_pdf_Export", "pdf:impress_pdf_Export", "xlsx:not_a_real_filter", "csv:not_a_real_filter:44,34,76,1,,,,,false,,,-1"]],
+    ["book.xlsx", workbook, ["ods", "xls", "fods", "png", "bogus", "ODS:calc8", "bogus:Text", "pdf:not_a_real_filter", "csv:not_a_real_filter", "pdf:impress_pdf_Export", "xlsx:not_a_real_filter", "xlsx:calc Office Open XML", "pdf:Writer_pdf_Export", "csv:not_a_real_filter:44,34,76,1,,,,,false,,,-1"]],
     ["book.docx", createStoredZipArchive({ "word/document.xml": encoder.encode('<w:document><w:p><w:r><w:t>text</w:t></w:r></w:p></w:document>') }), ["csv", "xlsx", "png"]],
     ["book.txt", encoder.encode("plain text"), ["ods", "png", "bogus", "rtf", "txt:not_a_real_filter", "pdf:calc_pdf_Export", "html:not_a_real_filter", "docx:not_a_real_filter", "pdf:Writer_pdf_Export"]],
     ["book.csv", encoder.encode("item,qty\nwidget,3\n"), ["ods", "png"]]
@@ -67,13 +67,15 @@ for (const run of [runSofficeCliSync, runSofficeCli]) {
   });
 }
 
-for (const mode of ["sync", "async", "file", "command"] as const) {
-  for (const spec of ["csv", "csv:", "csv:Text - txt - csv (StarCalc):59,34,76,1", "pdf:calc_pdf_Export", "xlsx:Calc MS Excel 2007 XML"]) {
-    test(`${mode} accepts ${spec} and retains filter options`, async () => {
-      const input = encoder.encode("item,qty\nwidget,3\n"), files = new Map([["/book.csv", input]]);
+for (const mode of ["sync", "async", "file", "command"] as const) for (const name of ["book.csv", "book.xls"]) {
+  if (mode === "sync" && name.endsWith(".xls")) continue;
+  for (const spec of ["csv", "csv:", "csv:Text - txt - csv (StarCalc):59,34,76,1", "pdf", "pdf:calc_pdf_Export", "pdf:writer_pdf_Export", 'pdf:writer_pdf_Export:{"PageRange":{"type":"string","value":"1"}}', "html:HTML (StarCalc)", "xlsx", "xlsx:Calc MS Excel 2007 XML", "xlsx:Calc Office Open XML"]) {
+    test(`${mode} accepts ${name} export to ${spec} and retains filter options`, async () => {
+      const input = name.endsWith(".xls") ? new Uint8Array(readFileSync(new URL("./fixtures/SimpleWithPrintArea.xls", import.meta.url))) : encoder.encode("item,qty\nwidget,3\n");
+      const files = new Map([[`/${name}`, input]]);
       const fs = new MemoryFileSystem();
-      await fs.writeFile("/book.csv", input);
-      const args = ["--convert-to", spec, "/book.csv"];
+      await fs.writeFile(`/${name}`, input);
+      const args = ["--convert-to", spec, `/${name}`];
       let stderr = "";
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
       const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
@@ -83,7 +85,8 @@ for (const mode of ["sync", "async", "file", "command"] as const) {
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       const format = spec.split(":")[0]!;
       const output = mode === "sync" || mode === "async" ? files.get(`/book.${format}`)! : await fs.readFile(`/book.${format}`);
-      if (format === "csv") assert.equal(new TextDecoder().decode(output), spec.includes(":59") ? '"item";"qty"\n"widget";3\n' : "item,qty\nwidget,3\n");
+      if (format === "csv" && name.endsWith(".csv")) assert.equal(new TextDecoder().decode(output), spec.includes(":59") ? '"item";"qty"\n"widget";3\n' : "item,qty\nwidget,3\n");
+      else if (format === "csv" || format === "html") assert.ok(output.length > 0);
       else if (format === "pdf") assert.equal(PdfDocument.load(output).pageCount, 1);
       else assert.equal(new TextDecoder().decode(output.subarray(0, 2)), "PK");
     });

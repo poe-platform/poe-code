@@ -77,8 +77,14 @@ fn statistic(name: &str, sorted: &[f64], p: [f64; 2], work: &mut usize) -> Optio
         }
         "MEDIAN" => percentile(sorted, 0.5, false),
         "LARGE" | "SMALL" => {
-            let k = p[0].floor();
-            if k < 1. || k > n as f64 {
+            // IronCalc 2710e33a's Excel-verified rank boundaries (MIT).
+            // Validate before rounding: LARGE ceilings k, SMALL truncates it.
+            let k = if name == "LARGE" {
+                p[0].ceil()
+            } else {
+                p[0].floor()
+            };
+            if !(1. ..=n as f64).contains(&p[0]) {
                 Value::Error("#NUM!")
             } else {
                 Value::number(

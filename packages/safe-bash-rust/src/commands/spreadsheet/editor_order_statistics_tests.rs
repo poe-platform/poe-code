@@ -287,3 +287,118 @@ fn order_statistics_table_roundtrips_and_spill_recalculation() {
         near(number(&restored, 6, 2), 1.);
     }
 }
+
+// IronCalc 2710e33a, statistical/test_fn_large_small.rs (MIT).
+// All 24 expected results in issue_1750_non_integer_and_boolean_k are retained.
+#[test]
+fn order_statistics_excel_fractional_ranks() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 1, "1"),
+            (0, 1, 1, "3"),
+            (0, 2, 1, "5"),
+            (0, 3, 1, "8"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    for (k, large, small) in [
+        ("0.5", "#NUM!", "#NUM!"),
+        ("1", "8", "1"),
+        ("1.2", "5", "1"),
+        ("1.5", "5", "1"),
+        ("1.9", "5", "1"),
+        ("2", "5", "3"),
+        ("2.5", "3", "3"),
+        ("3.999", "1", "5"),
+        ("4", "1", "8"),
+        ("4.5", "#NUM!", "#NUM!"),
+        ("TRUE", "8", "1"),
+        ("\"2\"", "5", "3"),
+    ] {
+        for (name, expected) in [("LARGE", large), ("SMALL", small)] {
+            let formula = format!("={name}(B1:B4,{k})");
+            book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+            assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
+        }
+    }
+}
+
+#[test]
+fn order_statistics_rank_boundaries_arrays_and_reopening() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 1, "1"),
+            (0, 1, 1, "3"),
+            (0, 2, 1, "5"),
+            (0, 3, 1, "8"),
+            (0, 0, 2, "1.2"),
+            (0, 1, 2, "TRUE"),
+            (0, 2, 2, "FALSE"),
+            (0, 3, 2, "'2"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    // Remaining scalar cases from IronCalc 2710e33a, with all expectations intact.
+    for (formula, expected) in [
+        ("=LARGE(B1:B4,FALSE)", "#NUM!"),
+        ("=SMALL(B1:B4,FALSE)", "#NUM!"),
+        ("=LARGE(B1:B4,0)", "#NUM!"),
+        ("=SMALL(B1:B4,-3.2)", "#NUM!"),
+        ("=LARGE(B1:B4,1/0)", "#DIV/0!"),
+        ("=SMALL(B1:B4,NA())", "#N/A"),
+        ("=LARGE(B1:B4,\"abc\")", "#VALUE!"),
+        ("=LARGE(Z1:Z4,1)", "#NUM!"),
+        ("=SMALL(Z1:Z4,1)", "#NUM!"),
+        ("=SMALL(Z1:Z4,0.5)", "#NUM!"),
+        ("=LARGE(B1:B4,C1)", "5"),
+        ("=LARGE(B1:B4,C2)", "8"),
+        ("=SMALL(B1:B4,C2)", "1"),
+        ("=SMALL(B1:B4,C3)", "#NUM!"),
+        ("=LARGE(B1:B4,C4)", "5"),
+        ("=SMALL(B1:B4,C4)", "3"),
+        ("=LARGE(B1:B4,C5)", "#NUM!"),
+        ("=SMALL(B1:B4,)", "#NUM!"),
+        ("=LARGE({8,1,5,3},4)", "1"),
+        ("=SMALL({8,1,5,3},1.9)", "1"),
+        ("=IFERROR(SMALL(B1:B4,4.5),42)", "42"),
+    ] {
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
+    }
+    book.edit(
+        &[
+            (0, 0, 3, "=LARGE(B1:B4,{0.5,1.2,3.999,4.5,TRUE})"),
+            (0, 1, 3, "=SMALL(B1:B4,{0.5,1.2,3.999,4.5,TRUE})"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    let restored = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+    let excel = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    for reopened in [&book, &restored, &excel] {
+        for (row, expected) in [
+            ["#NUM!", "5", "1", "#NUM!", "8"],
+            ["#NUM!", "1", "5", "#NUM!", "1"],
+        ]
+        .iter()
+        .enumerate()
+        {
+            for (col, expected) in expected.iter().enumerate() {
+                assert_eq!(reopened.display(0, row, col + 3, LIMIT).unwrap(), *expected);
+            }
+        }
+    }
+    book.edit(&[(0, 0, 2, "2.5"), (0, 2, 3, "=LARGE(B1:B4,C1)")], LIMIT)
+        .unwrap();
+    assert_eq!(number(&book, 2, 3), 3.);
+    let before = book.to_json();
+    assert!(
+        book.edit(&[(0, 0, 0, "=LARGE(SEQUENCE(1000),1.2)")], 1000)
+            .is_err()
+    );
+    assert_eq!(book.to_json(), before);
+}

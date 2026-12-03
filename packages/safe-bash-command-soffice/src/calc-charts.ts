@@ -216,7 +216,16 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         count: Math.max(previous?.count ?? 1, labels.length, ...data.filter(item => group.series.includes(item.series)).map(item => item.numbers.length)) });
     }
     const labels = cartesian ? data.map(item => item.label) : categories;
-    const palette = odf ? ["004586", "ff420e", "ffd320", "579d1c", "7e0021", "83caff"] : chartStyleColors(Number(attributes(child(xml, "style")).val), cartesian ? data.length : numbers.length, book, tick) ?? ["4472c4", "ed7d31", "a5a5a5", "ffc000", "5b9bd5", "70ad47"];
+    let style = child(xml, "style");
+    // Extended chart style namespaces are unsupported; use their standard fallback.
+    if (!odf && !style) for (const alternate of children(xml)) {
+      tick();
+      if (odfObject(alternate)?.name !== "AlternateContent" || odfObject(alternate)?.namespace !== "http://schemas.openxmlformats.org/markup-compatibility/2006") continue;
+      const fallback = children(alternate).find(value => odfObject(value)?.name === "Fallback" && odfObject(value)?.namespace === "http://schemas.openxmlformats.org/markup-compatibility/2006");
+      style = children(fallback).find(value => odfObject(value)?.name === "style" && odfObject(value)?.namespace === "http://schemas.openxmlformats.org/drawingml/2006/chart");
+      if (style) break;
+    }
+    const palette = odf ? ["004586", "ff420e", "ffd320", "579d1c", "7e0021", "83caff"] : chartStyleColors(Number(attributes(style).val), cartesian ? data.length : numbers.length, book, tick) ?? ["4472c4", "ed7d31", "a5a5a5", "ffc000", "5b9bd5", "70ad47"];
     const points = children(series).filter(value => odfObject(value)?.name === (odf ? "data-point" : "dPt"));
     const colors = (cartesian ? data : numbers).map((_, index) => {
       const point = cartesian ? data[index]!.series : odf ? points[index] : points.find(point => Number(attributes(child(point, "idx")).val) === index);

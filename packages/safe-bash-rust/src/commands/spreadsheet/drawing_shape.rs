@@ -476,32 +476,8 @@ pub(super) fn render(
         .chain(prepared.outlines.iter().map(|p| (p, true)))
         .enumerate()
     {
-        use document_ast_rust::vector::PathSegment;
         use office_package_rust::geometry::Fill;
-        let mut data = String::new();
-        for segment in &part.path.segments {
-            pay(work, 256)?;
-            match segment {
-                PathSegment::MoveTo([x, y]) => {
-                    write!(data, "M{:.6} {:.6}", x * 4. / 3., y * 4. / 3.).unwrap()
-                }
-                PathSegment::LineTo([x, y]) => {
-                    write!(data, "L{:.6} {:.6}", x * 4. / 3., y * 4. / 3.).unwrap()
-                }
-                PathSegment::CurveTo([a, b, c, d, x, y]) => write!(
-                    data,
-                    "C{:.6} {:.6} {:.6} {:.6} {:.6} {:.6}",
-                    a * 4. / 3.,
-                    b * 4. / 3.,
-                    c * 4. / 3.,
-                    d * 4. / 3.,
-                    x * 4. / 3.,
-                    y * 4. / 3.
-                )
-                .unwrap(),
-                PathSegment::Close => data.push('Z'),
-            }
-        }
+        let data = path_data(&part.path, work)?;
         let fill = if part.fill == Fill::None {
             "none"
         } else if marker {
@@ -571,6 +547,35 @@ pub(super) fn render(
     Ok(format!(r#"<defs>{defs}</defs>{paths}{body}"#))
 }
 
+fn path_data(path: &document_ast_rust::vector::Path, work: &mut usize) -> Result<String, String> {
+    use document_ast_rust::vector::PathSegment;
+    let mut data = String::new();
+    for segment in &path.segments {
+        pay(work, 256)?;
+        match segment {
+            PathSegment::MoveTo([x, y]) => {
+                write!(data, "M{:.6} {:.6}", x * 4. / 3., y * 4. / 3.).unwrap()
+            }
+            PathSegment::LineTo([x, y]) => {
+                write!(data, "L{:.6} {:.6}", x * 4. / 3., y * 4. / 3.).unwrap()
+            }
+            PathSegment::CurveTo([a, b, c, d, x, y]) => write!(
+                data,
+                "C{:.6} {:.6} {:.6} {:.6} {:.6} {:.6}",
+                a * 4. / 3.,
+                b * 4. / 3.,
+                c * 4. / 3.,
+                d * 4. / 3.,
+                x * 4. / 3.,
+                y * 4. / 3.
+            )
+            .unwrap(),
+            PathSegment::Close => data.push('Z'),
+        }
+    }
+    Ok(data)
+}
+
 // Render chart strokes with the same DrawingML paint and line geometry as shapes.
 pub(in crate::commands::spreadsheet) fn chart_outline(
     line: Option<&Element>,
@@ -594,6 +599,32 @@ pub(in crate::commands::spreadsheet) fn chart_outline(
     let join = match outline.line_join { LineJoin::Miter => "miter", LineJoin::Round => "round", LineJoin::Bevel => "bevel" };
     pay(work, outline.dash.len().saturating_mul(64))?;
     let dash = outline.dash.iter().map(|v| format!("{:.3}", v * 4. / 3.)).collect::<Vec<_>>().join(" ");
-    Ok((defs, format!(r#"stroke="{stroke}" stroke-opacity="{stroke_alpha:.6}" stroke-width="{:.3}" stroke-dasharray="{dash}" stroke-linecap="{cap}" stroke-linejoin="{join}" stroke-miterlimit="{:.3}""#,
+    let mut markers = String::new();
+    if stroke != "none" {
+        use document_ast_rust::vector::{Path, PathSegment};
+        use office_package_rust::geometry::{Fill, line_ends};
+        for (index, name) in ["headEnd", "tailEnd"].into_iter().enumerate() {
+            let Some(end) = line.and_then(|e| child(e, MAIN, name)) else { continue };
+            // Each marker's tip is at the origin; SVG supplies the real endpoint
+            // and tangent, so horizontal, vertical and curved paths share geometry.
+            let path = Path {
+                segments: vec![PathSegment::MoveTo([-(index as f64), 0.]),
+                    PathSegment::LineTo([1. - index as f64, 0.])],
+                ..Default::default()
+            };
+            let mut ends = [None; 2];
+            ends[index] = Some(end);
+            let Some(part) = line_ends(&path, outline.width, ends, work)?.into_iter().next() else { continue };
+            pay(work, 1024 + stroke.len().saturating_mul(2) + id.len().saturating_mul(2))?;
+            let data = path_data(&part.path, work)?;
+            let marker_id = format!("outline-{id}-{name}");
+            let fill = if part.fill == Fill::None { "none" } else { &stroke };
+            let paint = if part.stroke { &stroke } else { "none" };
+            write!(defs, r#"<marker id="{marker_id}" markerUnits="userSpaceOnUse" markerWidth="1" markerHeight="1" refX="0" refY="0" orient="auto" overflow="visible"><path d="{data}" fill="{fill}" fill-opacity="{stroke_alpha:.6}" stroke="{paint}" stroke-opacity="{stroke_alpha:.6}" stroke-width="{:.3}" stroke-linecap="{cap}" stroke-linejoin="{join}" stroke-miterlimit="{:.3}"/></marker>"#,
+                outline.width * 4. / 3., outline.miter_limit).unwrap();
+            write!(markers, r#" marker-{}="url(#{marker_id})""#, if index == 0 { "start" } else { "end" }).unwrap();
+        }
+    }
+    Ok((defs, format!(r#"stroke="{stroke}" stroke-opacity="{stroke_alpha:.6}" stroke-width="{:.3}" stroke-dasharray="{dash}" stroke-linecap="{cap}" stroke-linejoin="{join}" stroke-miterlimit="{:.3}"{markers}"#,
         outline.width * 4. / 3., outline.miter_limit)))
 }

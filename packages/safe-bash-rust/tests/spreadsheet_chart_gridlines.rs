@@ -282,3 +282,125 @@ fn logarithmic_minor_grids_and_scatter_x_grids_follow_numeric_intervals() {
         assert_eq!(attr(p, "d"), Some(expected.as_str()));
     }
 }
+
+fn elements(svg: &str, tag: &str) -> Vec<Element> {
+    fn walk(nodes: &[Node], tag: &str, out: &mut Vec<Element>) {
+        for node in nodes {
+            if let Node::Element(e) = node {
+                if e.tag == tag {
+                    out.push(e.clone());
+                }
+                walk(&e.children, tag, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&xml::parse(svg, None, None).unwrap().nodes, tag, &mut out);
+    out
+}
+
+#[test]
+fn gridline_arrows_follow_both_endpoints_and_preserve_paint() {
+    for bar in [false, true] {
+        for (paint, expected, alpha) in [
+            ("", "var(--chart-line)", "1.000000"),
+            (
+                r#"<a:solidFill><a:srgbClr val="7030A0"><a:alpha val="40000"/></a:srgbClr></a:solidFill>"#,
+                "#7030A0",
+                "0.400000",
+            ),
+        ] {
+            let grids = format!(
+                r#"<c:majorGridlines><c:spPr><a:ln>{paint}<a:headEnd type="triangle"/><a:tailEnd type="triangle"/></a:ln></c:spPr></c:majorGridlines>"#
+            );
+            let source = grid_chart("", &grids, bar, false).replace(
+                r#"<c:tickLblPos val="none"/>"#,
+                r#"<c:tickLblPos val="nextTo"/>"#,
+            );
+            let book = Spreadsheet::new();
+            let before = book.to_json();
+            let svg = book.render_chart(0, &source, [480., 288.], LIMIT).unwrap();
+            let markers = elements(&svg, "marker");
+            assert_eq!(markers.len(), 2, "{svg}");
+            let mut marked = 0;
+            for path in elements(&svg, "path") {
+                let Some(start) = attr(&path, "marker-start") else {
+                    continue;
+                };
+                marked += 1;
+                assert_eq!(attr(&path, "stroke"), Some(expected));
+                assert_eq!(attr(&path, "stroke-opacity"), Some(alpha));
+                for (reference, marker, geometry) in [
+                    (
+                        start,
+                        &markers[0],
+                        "M8.000000 -4.000000L0.000000 0.000000L8.000000 4.000000Z",
+                    ),
+                    (
+                        attr(&path, "marker-end").unwrap(),
+                        &markers[1],
+                        "M-8.000000 4.000000L0.000000 0.000000L-8.000000 -4.000000Z",
+                    ),
+                ] {
+                    assert_eq!(reference, format!("url(#{})", attr(marker, "id").unwrap()));
+                    assert_eq!(attr(marker, "orient"), Some("auto"));
+                    assert_eq!(attr(marker, "markerUnits"), Some("userSpaceOnUse"));
+                    assert_eq!(attr(marker, "overflow"), Some("visible"));
+                    assert_eq!(attr(marker, "refX"), Some("0"));
+                    assert_eq!(attr(marker, "refY"), Some("0"));
+                    let Node::Element(arrow) = &marker.children[0] else {
+                        panic!()
+                    };
+                    assert_eq!(attr(arrow, "d"), Some(geometry));
+                    assert_eq!(attr(arrow, "fill"), Some(expected));
+                    assert_eq!(attr(arrow, "fill-opacity"), Some(alpha));
+                    assert_eq!(attr(arrow, "stroke"), Some("none"));
+                }
+            }
+            assert_eq!(marked, 5);
+            assert_eq!(book.to_json(), before);
+        }
+    }
+}
+
+#[test]
+fn gridline_arrows_respect_open_shapes_sizes_and_invisible_lines() {
+    for (line, count) in [
+        (r#"<a:headEnd w="lg" len="sm"/><a:tailEnd type="none"/>"#, 0),
+        (r#"<a:noFill/><a:headEnd type="triangle"/>"#, 0),
+        (r#"<a:headEnd type="arrow" w="lg" len="sm"/>"#, 1),
+    ] {
+        let grids = format!(
+            r#"<c:majorGridlines><c:spPr><a:ln cap="rnd"><a:prstDash val="sysDot"/>{line}</a:ln></c:spPr></c:majorGridlines>"#
+        );
+        let svg = Spreadsheet::new()
+            .render_chart(
+                0,
+                &grid_chart("", &grids, false, false).replace(
+                    r#"<c:tickLblPos val="none"/>"#,
+                    r#"<c:tickLblPos val="nextTo"/>"#,
+                ),
+                [480., 288.],
+                LIMIT,
+            )
+            .unwrap();
+        let markers = elements(&svg, "marker");
+        assert_eq!(markers.len(), count);
+        if count == 1 {
+            let Node::Element(arrow) = &markers[0].children[0] else {
+                panic!()
+            };
+            assert_eq!(
+                attr(arrow, "d"),
+                Some("M5.333333 -6.666667L0.000000 0.000000L5.333333 6.666667")
+            );
+            assert_eq!(attr(arrow, "fill"), Some("none"));
+            assert_eq!(attr(arrow, "stroke"), Some("var(--chart-line)"));
+            assert_eq!(attr(arrow, "stroke-width"), Some("1.000"));
+            assert_eq!(attr(arrow, "stroke-linecap"), Some("round"));
+            assert_eq!(attr(arrow, "stroke-dasharray"), None);
+        } else {
+            assert!(!svg.contains("marker-start=") && !svg.contains("marker-end="));
+        }
+    }
+}

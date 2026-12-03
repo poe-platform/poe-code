@@ -1,5 +1,5 @@
 import { decodePdfString, dictGet, type PdfCosDict, type PdfCosNode } from "@poe-code/pdf-ast";
-import { jsonRecord, type JsonValue } from "./json-output.js";
+import { jsonName, jsonRecord, type JsonValue } from "./json-output.js";
 
 /** Shared outline semantics for buffered and retained JSON readers. */
 export function* qpdfJsonOutlines(root: PdfCosDict | undefined, pagePositions: ReadonlyMap<string, number>, version: number): Generator<PdfCosNode | undefined, JsonValue[], PdfCosNode | undefined> {
@@ -9,10 +9,10 @@ export function* qpdfJsonOutlines(root: PdfCosDict | undefined, pagePositions: R
     switch (node.kind) {
       case "ref": return reference(node)!;
       case "string": return `${version === 1 ? "" : "u:"}${decodePdfString(node)}`;
-      case "name": return `/${node.decoded}`;
+      case "name": return jsonName(node.decoded, version);
       case "number": case "boolean": return node.value;
       case "array": return { kind: "array", values: node.items.map(json) };
-      case "dict": return jsonRecord(Object.fromEntries(node.entries.map(entry => [`/${entry.key.decoded}`, json(entry.value)])));
+      case "dict": return jsonRecord(Object.fromEntries(node.entries.map(entry => [jsonName(entry.key.decoded, version), json(entry.value)])));
       case "stream": return json(node.dict);
     }
   }

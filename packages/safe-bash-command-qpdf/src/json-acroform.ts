@@ -1,5 +1,5 @@
 import { decodePdfString, dictGet, type PdfCosDict, type PdfCosNode } from "@poe-code/pdf-ast";
-import { jsonRecord, type JsonValue } from "./json-output.js";
+import { jsonName, jsonRecord, type JsonValue } from "./json-output.js";
 
 /** Native qpdf reports one field per page widget, with inherited field attributes. */
 export function* qpdfJsonField(annotation: PdfCosNode, page: number, form: PdfCosDict, version: number): Generator<PdfCosNode | undefined, JsonValue, PdfCosNode | undefined> {
@@ -35,11 +35,11 @@ export function* qpdfJsonField(annotation: PdfCosNode, page: number, form: PdfCo
     if (!node || node.kind === "null") return null;
     switch (node.kind) {
       case "string": return `${version === 1 ? "" : "u:"}${decodePdfString(node)}`;
-      case "name": return name(node);
+      case "name": return jsonName(node.decoded, version);
       case "ref": return `${node.objectNumber} ${node.generationNumber} R`;
       case "number": case "boolean": return node.value;
       case "array": return { kind: "array", values: node.items.map(json) };
-      case "dict": return jsonRecord(Object.fromEntries(node.entries.map(entry => [`/${entry.key.decoded}`, json(entry.value)])));
+      case "dict": return jsonRecord(Object.fromEntries(node.entries.map(entry => [jsonName(entry.key.decoded, version), json(entry.value)])));
       case "stream": return json(node.dict);
     }
   }

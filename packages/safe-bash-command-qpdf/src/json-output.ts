@@ -5,6 +5,18 @@ type Sequence<T> = Iterable<T> | AsyncIterable<T>;
 export type JsonValue = { kind: "formatted"; chunks: AsyncIterable<Uint8Array> } | null | boolean | number | string | { kind: "object"; entries: Sequence<readonly [string, JsonValue]> } | { kind: "array"; values: Sequence<JsonValue> } | { kind: "text"; parts: Sequence<string> };
 export function jsonRecord(record: Readonly<Record<string, JsonValue>>): JsonValue { return { kind: "object", entries: Object.entries(record) }; }
 
+/** JSON v1 uses canonical PDF name syntax; v2 uses decoded names. */
+export function jsonName(decoded: string, version = 2): string {
+  if (version !== 1) return `/${decoded}`;
+  let name = "/";
+  for (const code of new TextEncoder().encode(decoded)) {
+    const char = String.fromCharCode(code);
+    name += code < 33 || code > 126 || "#%()/<>[]{}".includes(char)
+      ? `#${code.toString(16).padStart(2, "0")}` : char;
+  }
+  return name;
+}
+
 /** Match qpdf's lossless Unicode / binary string selection for JSON v2. */
 export function jsonString(node: PdfCosString, version = 2): string {
   if (version === 1) return decodePdfString(node);
@@ -32,7 +44,7 @@ export function cosJson(node: PdfCosNode | undefined, storage: PdfIndexStorage, 
   switch (node.kind) {
     case "null": return null;
     case "boolean": case "number": return node.value;
-    case "name": return `/${node.decoded}`;
+    case "name": return jsonName(node.decoded, version);
     case "string": return jsonString(node, version);
     case "ref": return `${node.objectNumber} ${node.generationNumber} R`;
     case "array": return { kind: "array", values: (function* () { for (const item of node.items) yield cosJson(item, storage, signal, version); })() };
@@ -45,7 +57,7 @@ export function cosJson(node: PdfCosNode | undefined, storage: PdfIndexStorage, 
             signal.throwIfAborted(); const name = await names.intern(node.entries[index]!.key.decoded);
             await latest.set(BigInt(name.index), BigInt(index));
           }
-          for await (const [, index] of latest.entries()) { const entry = node.entries[Number(index)]!; yield [`/${entry.key.decoded}`, cosJson(entry.value, storage, signal, version)] as const; }
+          for await (const [, index] of latest.entries()) { const entry = node.entries[Number(index)]!; yield [jsonName(entry.key.decoded, version), cosJson(entry.value, storage, signal, version)] as const; }
         } catch (error) { failed = true; throw error; }
         finally { const results = await Promise.allSettled([names.close(), backing.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
         return;
@@ -57,7 +69,7 @@ export function cosJson(node: PdfCosNode | undefined, storage: PdfIndexStorage, 
         if (node.entries.findIndex(pair => pair.key.decoded === key) !== i) continue;
         let value = entry.value;
         for (let j = node.entries.length - 1; j > i; j--) if (node.entries[j]!.key.decoded === key) { value = node.entries[j]!.value; break; }
-        yield [`/${key}`, cosJson(value, storage, signal, version)] as const;
+        yield [jsonName(key, version), cosJson(value, storage, signal, version)] as const;
       }
     })() };
     case "stream": return jsonRecord({ dict: cosJson(node.dict, storage, signal, version), length: node.rawBytes.length });

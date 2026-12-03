@@ -10,7 +10,7 @@ import { encryptionReport } from "./encryption-report.js";
 import { qpdfJsonField } from "./json-acroform.js";
 import { qpdfJsonOutlines } from "./json-outlines.js";
 import { qpdfJsonPage } from "./json-pages.js";
-import { jsonString, type JsonValue } from "./json-output.js";
+import { jsonName, jsonString, type JsonValue } from "./json-output.js";
 import { parseQpdfPageLabels } from "./page-labels.js";
 import { formatSplitName } from "./split.js";
 import { parseQpdfPageRange, QpdfPageRangeError } from "./page-range.js";
@@ -165,7 +165,7 @@ function cosNodeToJson(node: PdfCosNode | undefined, version = 2): unknown {
     case "number":
       return node.value;
     case "name":
-      return `/${node.decoded}`;
+      return jsonName(node.decoded, version);
     case "string":
       return jsonString(node, version);
     case "ref":
@@ -175,13 +175,13 @@ function cosNodeToJson(node: PdfCosNode | undefined, version = 2): unknown {
     case "dict": {
       const obj: Record<string, unknown> = {};
       for (const entry of node.entries) {
-        obj[`/${entry.key.decoded}`] = cosNodeToJson(entry.value, version);
+        obj[jsonName(entry.key.decoded, version)] = cosNodeToJson(entry.value, version);
       }
       return obj;
     }
     case "stream":
       return {
-        dict: cosNodeToJson(node.dict),
+        dict: cosNodeToJson(node.dict, version),
         length: node.rawBytes.byteLength
       };
   }

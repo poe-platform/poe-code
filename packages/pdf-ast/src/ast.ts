@@ -252,6 +252,8 @@ export interface PdfSoftMask {
 }
 
 export interface PdfPlacedGlyph {
+  /** Text-showing operator identity within an evaluation, including Form invocations. */
+  readonly textShow?: number;
   /** CID writing mode: advance down the text Y axis without rotating glyph outlines. */
   readonly vertical?: boolean;
   /** Glyph paint geometry, kept separate from page drawings for extraction. */

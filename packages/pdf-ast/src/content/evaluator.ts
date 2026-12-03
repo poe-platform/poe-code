@@ -1198,6 +1198,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
   let capturedOperations: PdfPaintOperation[] | StoredOperationsWriter | undefined;
   let insideSoftMask = false, maskIdentity = 0;
   let type3Depth = 0;
+  let textShowSequence = 0;
   function* emit(operation: PdfPaintOperation): EvaluationWork {
     if (type3Depth > 0) operation = { ...operation, textSource: true };
     const { clipPaths, storedClipPaths, clipImages, softMask, transferMaps } = curState();
@@ -2122,6 +2123,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
             activeTm = [1, 0, 0, 1, 0, 0];
             activeTlm = [1, 0, 0, 1, 0, 0];
           }
+          let textShow = 0;
           let tm: Matrix6 = activeTm;
           let tlm: Matrix6 = activeTlm;
 
@@ -2370,6 +2372,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 // Empty or separately painted glyphs must not use fallback outlines,
                 // but their PDF rendering mode still determines text visibility.
                 ...(glyphPaint ? { outline: glyphPaint } : evaluatedType3 ? { outline: { segments: [], strokeWidth: 0 } } : {}),
+                textShow,
                 charCode: item.charCode,
                 unicode: item.unicode,
                 fontName: font?.baseFont ?? st.fontName,
@@ -2433,9 +2436,11 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 yield* applyStateOperator(st, cmd.operator, cmd.operands, activeResources, activeFonts, depth);
                 break;
               case "show-text":
+                textShow = ++textShowSequence;
                 yield* emitTokenBytes(cmd.token);
                 break;
               case "show-text-array": {
+                textShow = ++textShowSequence;
                 const items = textArrayItems(cmd);
                 let item = items.next();
                 while (!item.done) {

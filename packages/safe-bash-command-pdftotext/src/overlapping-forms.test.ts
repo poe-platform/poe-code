@@ -5,7 +5,7 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, createPdftohtmlCommand, runPdftotextCli, extractPdfToTextBytes, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 
-for (const control of ["", "-potato-only", "-original-only", "-separated"]) for (const mode of ["logical", "layout", "bbox-layout", "xml", "html", "positioned"]) {
+for (const control of ["", "-potato-only", "-original-only", "-separated", "-kern300", "-kern300-single", "-kern100", "-duplicate"]) for (const mode of ["logical", "layout", "bbox-layout", "xml", "html", "positioned"]) {
   test(`preserves overlapping Form text${control} in ${mode} on every API`, async () => {
     const input = new Uint8Array(readFileSync(new URL(`../../pdf-ast/src/fixtures/overlapping-forms${control}.pdf`, import.meta.url)));
     const html = mode === "xml" || mode === "html" || mode === "positioned";
@@ -42,7 +42,10 @@ for (const control of ["", "-potato-only", "-original-only", "-separated"]) for 
     for (const output of outputs) {
       const text = html || mode === "bbox-layout" ? output.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ") : output;
       for (const phrase of ["Potato", "Original page 4", "Page 7 - blue, 180"]) {
-        const absent = control === "-potato-only" && phrase === "Original page 4" || control === "-original-only" && phrase === "Potato";
+        const absent = ["-kern300", "-kern300-single", "-kern100", "-duplicate"].includes(control) && phrase === "Original page 4"
+          || control === "-kern300-single" && phrase !== "Potato"
+          || control === "-potato-only" && phrase === "Original page 4"
+          || control === "-original-only" && phrase === "Potato";
         assert.equal(text.split(phrase).length - 1, absent ? 0 : 1, output);
       }
     }

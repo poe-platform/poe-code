@@ -705,3 +705,8 @@ The derived controls `overlapping-forms-potato-only.pdf` and
 `overlapping-forms-original-only.pdf` remove Fx1 and Fx0 invocations, respectively.
 `overlapping-forms-separated.pdf` changes only Fx1's baseline from 720 to 680.
 All retain the rotated blue phrase.
+
+The derived `overlapping-forms-kern100.pdf` and `overlapping-forms-kern300.pdf`
+remove the original phrase and use `[(P) 100 (otato)] TJ` / `[(P) 300 (otato)] TJ`.
+`overlapping-forms-kern300-single.pdf` also removes the rotated blue Form.
+`overlapping-forms-duplicate.pdf` paints the Potato Form twice to check suppression.

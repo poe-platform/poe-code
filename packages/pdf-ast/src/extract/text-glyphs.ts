@@ -149,11 +149,17 @@ export class PdfTextRuns {
   private along = 0;
   constructor(private readonly preserveMirroredOrder = false) {}
   push(glyph: PdfPlacedGlyph): { run: number; runAlong: number } {
+    // Unmapped marks occupy geometry but cannot start a separate text phrase.
+    if (!glyph.unicode.length) return { run: this.run, runAlong: this.along };
     const current = textDirection(glyph, this.preserveMirroredOrder);
     const prior = this.previous && textDirection(this.previous, this.preserveMirroredOrder);
     const gap = prior ? current.along - prior.along - prior.advance : Infinity;
+    // TJ kerning can overlap adjacent glyphs in one word. A backward jump
+    // still starts a run: a single TJ can also position separate RTL words.
+    const sameShow = glyph.textShow !== undefined && glyph.textShow === this.previous?.textShow
+      && prior !== undefined && current.along >= prior.along;
     if (!this.previous || !sameTextLine(this.previous, glyph, false, this.preserveMirroredOrder)
-      || (gap < -Math.min(Math.abs(this.previous.fontSize), Math.abs(glyph.fontSize)) * 0.2 && !/^\p{M}/u.test(glyph.unicode))
+      || (!sameShow && this.previous.unicode !== " " && this.previous.unicode !== "\t" && gap < -Math.min(Math.abs(this.previous.fontSize), Math.abs(glyph.fontSize)) * 0.2 && !/^\p{M}/u.test(glyph.unicode))
       || gap > Math.max(Math.abs(this.previous.fontSize), Math.abs(glyph.fontSize)) * 0.7
       || current.reversed || prior?.reversed) {
       this.run++;

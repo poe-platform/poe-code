@@ -47,7 +47,9 @@ function hasDirectCorridorObstacle(
       height: Math.max(1, bandBottom - bandTop)
     };
     return nodes.some(
-      (n) => n.id !== src.id && n.id !== dst.id && rectsIntersect(corridor, n, 0)
+      (n) => n.x + n.width / 2 > Math.min(src.x + src.width / 2, dst.x + dst.width / 2)
+        && n.x + n.width / 2 < Math.max(src.x + src.width / 2, dst.x + dst.width / 2)
+        && rectsIntersect(corridor, n, 0)
     );
   } else {
     const gapStart = src.y < dst.y ? src.y + src.height : dst.y + dst.height;
@@ -62,7 +64,9 @@ function hasDirectCorridorObstacle(
       height: Math.max(1, gapEnd - gapStart - 16)
     };
     return nodes.some(
-      (n) => n.id !== src.id && n.id !== dst.id && rectsIntersect(corridor, n, 0)
+      (n) => n.y + n.height / 2 > Math.min(src.y + src.height / 2, dst.y + dst.height / 2)
+        && n.y + n.height / 2 < Math.max(src.y + src.height / 2, dst.y + dst.height / 2)
+        && rectsIntersect(corridor, n, 0)
     );
   }
 }
@@ -740,7 +744,54 @@ export function* routeGraphEdgesSteps(
     if (g.y + g.height > maxBottom) maxBottom = g.y + g.height;
   }
 
-  const placedPills: Rect[] = [];
+  // Reserve measured label slots between ranks before routing connectors.
+  const reserved = new Map<string, { pill: SceneLabelPill; low: number; high: number; fraction: number }>();
+  const labelRanks = new Map<string, { edge: DocumentEdge; src: SceneNode; dst: SceneNode; pill: SceneLabelPill; cross: number }[]>();
+  const horizontal = direction === "LR" || direction === "RL";
+  for (const edge of edges) {
+    if (++work % 256 === 0) yield;
+    const meta = edgeMeta.get(edge.id)!;
+    const src = nodeById.get(edge.from)!, dst = nodeById.get(edge.to)!;
+    const a = nodeRanks.get(edge.from)!, b = nodeRanks.get(edge.to)!;
+    if (!edge.label || Math.abs(a - b) !== 1 || meta.isBypass || meta.isBackEdge) continue;
+    // Composite transitions attach to the container, not these node bounds.
+    if (src.groupId !== dst.groupId && (groupById.get(src.groupId ?? "")?.kind === "compositeState"
+      || groupById.get(dst.groupId ?? "")?.kind === "compositeState")) continue;
+    if (horizontal ? !["left", "right"].includes(meta.srcFace) || !["left", "right"].includes(meta.dstFace)
+      : !["top", "bottom"].includes(meta.srcFace) || !["top", "bottom"].includes(meta.dstFace)) continue;
+    const key = `${a}:${b}`;
+    const entries = labelRanks.get(key) ?? [];
+    entries.push({ edge, src, dst, pill: buildLabelPill(edge.label, { x: 0, y: 0 }, theme),
+      cross: horizontal ? (src.y + src.height / 2 + dst.y + dst.height / 2) / 2 : (src.x + src.width / 2 + dst.x + dst.width / 2) / 2 });
+    labelRanks.set(key, entries);
+  }
+  for (const entries of labelRanks.values()) {
+    yield;
+    const reverse = direction === "RL" || direction === "BT";
+    const low = Math.max(...entries.map(e => {
+      const n = reverse ? e.dst : e.src; return horizontal ? n.x + n.width : n.y + n.height;
+    }));
+    const high = Math.min(...entries.map(e => {
+      const n = reverse ? e.src : e.dst; return horizontal ? n.x : n.y;
+    }));
+    const breadth = Math.max(...entries.map(e => horizontal ? e.pill.width : e.pill.height));
+    if (high - low < breadth + 32) continue;
+    entries.sort((a, b) => a.cross - b.cross);
+    const centers: number[] = [];
+    for (const [i, entry] of entries.entries()) {
+      const previous = entries[i - 1];
+      centers.push(previous ? Math.max(entry.cross, centers[i - 1]! +
+        (horizontal ? previous.pill.height + entry.pill.height : previous.pill.width + entry.pill.width) / 2 + 12) : entry.cross);
+    }
+    const shift = entries.reduce((sum, e, i) => sum + e.cross - centers[i]!, 0) / entries.length;
+    const primary = (low + high) / 2;
+    const pills = entries.map((e, i) => buildLabelPill(e.edge.label!, horizontal
+      ? { x: primary, y: centers[i]! + shift } : { x: centers[i]! + shift, y: primary }, theme));
+    if (pills.some(p => obstacles.some(o => rectsIntersect(p, o, 4)))) continue;
+    for (const [i, entry] of entries.entries()) reserved.set(entry.edge.id,
+      { pill: pills[i]!, low: primary - breadth / 2 - 8, high: primary + breadth / 2 + 8, fraction: (i + 1) / (entries.length + 1) });
+  }
+  const placedPills: Rect[] = [...reserved.values()].map(r => r.pill);
   const sideLaneCounts = new Map<PortFace, number>();
   const routedDrafts: {
     readonly edge: DocumentEdge;
@@ -866,7 +917,18 @@ export function* routeGraphEdgesSteps(
     const reserveAtSource = targetLane.count > sourceLane.count;
     const labelReserve = labelSize ? (direction === "LR" || direction === "RL" ? labelSize.width : labelSize.height) + 24 : 0;
 
-    if (meta.isSelfLoop) {
+    const slot = reserved.get(edge.id);
+    if (slot) {
+      const sign = direction === "RL" || direction === "BT" ? -1 : 1;
+      const s = horizontal ? srcAttach.stubPoint.x : srcAttach.stubPoint.y;
+      const t = horizontal ? dstAttach.stubPoint.x : dstAttach.stubPoint.y;
+      const before = s + ((sign > 0 ? slot.low : slot.high) - s) * slot.fraction;
+      const after = t + ((sign > 0 ? slot.high : slot.low) - t) * slot.fraction;
+      const cross = horizontal ? slot.pill.y + slot.pill.height / 2 : slot.pill.x + slot.pill.width / 2;
+      waypoints = horizontal
+        ? [srcAttach.port, { x: before, y: srcAttach.port.y }, { x: before, y: cross }, { x: after, y: cross }, { x: after, y: dstAttach.port.y }, dstAttach.port]
+        : [srcAttach.port, { x: srcAttach.port.x, y: before }, { x: cross, y: before }, { x: cross, y: after }, { x: dstAttach.port.x, y: after }, dstAttach.port];
+    } else if (meta.isSelfLoop) {
       const loopOut = 38 + meta.pairIndex * 20;
       if (meta.srcFace === "top" && meta.dstFace === "top") {
         const topY = src.y - loopOut;
@@ -1170,7 +1232,7 @@ export function* routeGraphEdgesSteps(
 
     const labelPill =
       edge.label !== undefined && edge.label.trim().length > 0
-        ? findSafePillCenter(built.points, edge.label, theme, obstacles, placedPills, otherEdgeSegments)
+        ? reserved.get(edge.id)?.pill ?? findSafePillCenter(built.points, edge.label, theme, obstacles, placedPills, otherEdgeSegments)
         : undefined;
 
     const sourceLabelPill =

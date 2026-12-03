@@ -8,6 +8,36 @@ import { rasterizeScene } from "./raster.js";
 import { serializeSceneToSvg } from "./svg.js";
 
 describe("SVG serializer, 4x4 subpixel rasterizer, and RFC 2083 PNG codec", () => {
+  it("uses the Rust renderer's measured typography and page style across diagram families", () => {
+    for (const source of [
+      "flowchart LR\n A[Start] -->|Continue| B[Finish]",
+      "stateDiagram-v2\n Idle --> Busy: start",
+      "classDiagram\n class Customer {\n +name: string\n }",
+      "erDiagram\n PERSON ||--o{ ORDER : places",
+      "sequenceDiagram\n A->>B: hello",
+      'pie\n "Done": 2\n "Pending": 1',
+      "gantt\n dateFormat YYYY-MM-DD\n section Build\n Work :a, 2025-01-01, 2d",
+      "gitGraph\n commit\n branch work\n checkout work\n commit",
+      "mindmap\n root((Root))\n  Child",
+      "timeline\n 2025 : Launch",
+      "journey\n section Work\n Plan: 5: Alice"
+    ]) {
+      for (const theme of ["light", "dark"] as const) {
+        const scene = layoutMermaid(parseMermaid(source), { theme });
+        assert.equal(scene.backgroundColor, theme === "light" ? "white" : "#0b1120");
+        const svg = serializeSceneToSvg(scene);
+        const texts = [...svg.matchAll(/<text\b[^>]*>/g)].map(match => match[0]);
+        assert.ok(texts.length > 0, source);
+        for (const text of texts) {
+          assert.match(text, /textLength="[\d.]+"/);
+          assert.ok(text.includes('lengthAdjust="spacingAndGlyphs"'));
+          assert.match(text, /font-weight="(?:400|700)"/);
+          assert.ok(!text.includes("letter-spacing"));
+        }
+        assert.ok(!svg.includes("feDropShadow"));
+      }
+    }
+  });
   it("decodes Mermaid quote escapes before measuring and wrapping flowchart labels", () => {
     const scene = layoutMermaid(parseMermaid('flowchart TD\nQ["Search query: cheap flights #quot;new york#quot;"]'));
     const node = scene.nodes[0]!;
@@ -77,11 +107,11 @@ describe("SVG serializer, 4x4 subpixel rasterizer, and RFC 2083 PNG codec", () =
     assert.equal(raster.width, Math.ceil(lightScene.width * 2));
     assert.equal(raster.height, Math.ceil(lightScene.height * 2));
 
-    // Top-left corner pixel (2, 2) must match light canvas #f8fafc (248, 250, 252, 255)
+    // The light page background matches the native Rust renderer.
     const idx = (2 * raster.width + 2) * 4;
-    assert.equal(raster.rgba[idx], 248);
-    assert.equal(raster.rgba[idx + 1], 250);
-    assert.equal(raster.rgba[idx + 2], 252);
+    assert.equal(raster.rgba[idx], 255);
+    assert.equal(raster.rgba[idx + 1], 255);
+    assert.equal(raster.rgba[idx + 2], 255);
     assert.equal(raster.rgba[idx + 3], 255);
 
     // Transparent background check

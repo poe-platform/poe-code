@@ -198,7 +198,8 @@ impl Theme<'_> {
         let base = |light, dark| if self.mode == "dark" { dark } else { light };
         let value = match key {
             "canvas" => base("#f8fafc", "#0b1120"),
-            "surface" | "edgeLabelBackground" => base("#ffffff", "#1e293b"),
+            "surface" => base("#ffffff", "#1e293b"),
+            "edgeLabelBackground" => base("#f8fafc", "#0b1120"),
             "surfaceElevated" => base("#ffffff", "#263449"),
             "text" => base("#0f172a", "#f8fafc"),
             "border" | "groupBorder" => base("#cbd5e1", "#334155"),
@@ -218,7 +219,7 @@ impl Theme<'_> {
             "noteSurface" => base("#fefce8", "#422006"),
             "noteBorder" => base("#facc15", "#ca8a04"),
             "noteText" => base("#713f12", "#fef08a"),
-            "edgeLabelBorder" => base("#e2e8f0", "#334155"),
+            "edgeLabelBorder" => "transparent",
             "accent" => match self.mode {
                 "dark" => "#60a5fa",
                 "forest" => "#15803d",

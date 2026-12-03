@@ -24,6 +24,135 @@ pub(super) fn overlaps([x, y, w, h]: Rect, [a, b, c, d]: Rect, margin: f64) -> b
     x - margin < a + c && x + w + margin > a && y - margin < b + d && y + h + margin > b
 }
 
+pub(super) struct Reserved {
+    pub bounds: Rect,
+    pub low: f64,
+    pub high: f64,
+    pub fraction: f64,
+}
+
+// Label boxes are layout constraints, not decorations fitted onto finished paths.
+pub(super) fn reserve(
+    nodes: &[Node],
+    groups: &[Group],
+    edges: &[Edge],
+    eligible: &[usize],
+    horizontal: bool,
+    reverse: bool,
+    mut work: usize,
+) -> Option<BTreeMap<usize, Reserved>> {
+    let mut ranks = BTreeMap::<(i32, i32), Vec<(usize, f64)>>::new();
+    for &i in eligible {
+        let (a, b, _, _) = edges[i];
+        let cross = f64::from(nodes[a].center(!horizontal) + nodes[b].center(!horizontal)) / 2.;
+        ranks
+            .entry((nodes[a].center(horizontal), nodes[b].center(horizontal)))
+            .or_default()
+            .push((i, cross));
+    }
+    let obstacles: Vec<_> = nodes
+        .iter()
+        .map(|n| {
+            [
+                f64::from(n.x),
+                f64::from(n.y),
+                f64::from(n.w),
+                f64::from(n.h),
+            ]
+        })
+        .chain(groups.iter().map(Group::header))
+        .collect();
+    let mut reserved = BTreeMap::new();
+    for entries in ranks.values_mut() {
+        work = work.checked_sub(entries.len() * (obstacles.len() + 1))?;
+        let low = entries
+            .iter()
+            .map(|&(i, _)| {
+                let n = &nodes[if reverse { edges[i].1 } else { edges[i].0 }];
+                f64::from(if horizontal { n.x + n.w } else { n.y + n.h })
+            })
+            .fold(f64::NEG_INFINITY, f64::max);
+        let high = entries
+            .iter()
+            .map(|&(i, _)| {
+                let n = &nodes[if reverse { edges[i].0 } else { edges[i].1 }];
+                f64::from(if horizontal { n.x } else { n.y })
+            })
+            .fold(f64::INFINITY, f64::min);
+        let breadth = entries
+            .iter()
+            .map(|&(i, _)| {
+                let p = edges[i].3.as_ref().unwrap();
+                if horizontal { p.width } else { p.height }
+            })
+            .fold(0., f64::max);
+        if high - low < breadth + 32. {
+            continue;
+        }
+        entries.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let mut centers: Vec<f64> = Vec::new();
+        for (j, &(i, cross)) in entries.iter().enumerate() {
+            let p = edges[i].3.as_ref().unwrap();
+            centers.push(if j == 0 {
+                cross
+            } else {
+                let previous = edges[entries[j - 1].0].3.as_ref().unwrap();
+                cross.max(
+                    centers[j - 1]
+                        + if horizontal {
+                            (previous.height + p.height) / 2. + 12.
+                        } else {
+                            (previous.width + p.width) / 2. + 12.
+                        },
+                )
+            });
+        }
+        let shift = entries
+            .iter()
+            .zip(&centers)
+            .map(|((_, cross), c)| cross - c)
+            .sum::<f64>()
+            / entries.len() as f64;
+        let primary = (low + high) / 2.;
+        let boxes: Vec<_> = entries
+            .iter()
+            .zip(&centers)
+            .map(|(&(i, _), c)| {
+                let p = edges[i].3.as_ref().unwrap();
+                let (x, y) = if horizontal {
+                    (primary, c + shift)
+                } else {
+                    (c + shift, primary)
+                };
+                [
+                    (x - p.width / 2. + 0.5).floor(),
+                    (y - p.height / 2. + 0.5).floor(),
+                    p.width,
+                    p.height,
+                ]
+            })
+            .collect();
+        if boxes
+            .iter()
+            .any(|&p| obstacles.iter().any(|&o| overlaps(p, o, 4.)))
+        {
+            continue;
+        }
+        for (j, &(i, _)) in entries.iter().enumerate() {
+            reserved.insert(
+                i,
+                Reserved {
+                    bounds: boxes[j],
+                    low: primary - breadth / 2. - 8.,
+                    high: primary + breadth / 2. + 8.,
+                    fraction: (j + 1) as f64 / (entries.len() + 1) as f64,
+                },
+            );
+        }
+    }
+    Some(reserved)
+}
+
 pub(super) fn place(
     nodes: &[Node],
     groups: &[Group],
@@ -31,9 +160,9 @@ pub(super) fn place(
     paths: &[Vec<Point>],
     endpoints: &Endpoints,
     edge_id: fn(usize) -> String,
+    mut placed: Positions,
     mut work: usize,
 ) -> Result<Positions, String> {
-    let mut placed = Positions::new();
     if endpoints.is_empty() && edges.iter().all(|e| e.3.is_none()) {
         return Ok(placed);
     }
@@ -72,6 +201,9 @@ pub(super) fn place(
             (Slot::Source, endpoints.get(&(i, Slot::Source))),
             (Slot::Target, endpoints.get(&(i, Slot::Target))),
         ] {
+            if placed.contains_key(&(i, slot)) {
+                continue;
+            }
             let Some(label) = label else {
                 continue;
             };

@@ -28,8 +28,8 @@ export const lightThemeTokens: MermaidThemeTokens = Object.freeze({
   border: "#cbd5e1",
   borderStrong: "#64748b",
   edge: "#64748b",
-  edgeLabelBackground: "#ffffff",
-  edgeLabelBorder: "#e2e8f0",
+  edgeLabelBackground: "#f8fafc",
+  edgeLabelBorder: "transparent",
   accent: "#2563eb",
   accentSurface: "#eff6ff",
   accentBorder: "#60a5fa",
@@ -45,7 +45,7 @@ export const lightThemeTokens: MermaidThemeTokens = Object.freeze({
   fontFamily: DEFAULT_UI_FONT_FAMILY,
   monospaceFontFamily: DEFAULT_MONO_FONT_FAMILY,
   fontSize: 13,
-  secondaryFontSize: 11.5,
+  secondaryFontSize: 13,
   lineHeight: 20,
   strokeWidth: 1.25,
   edgeStrokeWidth: 1.5,
@@ -67,8 +67,8 @@ export const darkThemeTokens: MermaidThemeTokens = Object.freeze({
   border: "#334155",
   borderStrong: "#64748b",
   edge: "#94a3b8",
-  edgeLabelBackground: "#1e293b",
-  edgeLabelBorder: "#334155",
+  edgeLabelBackground: "#0b1120",
+  edgeLabelBorder: "transparent",
   accent: "#60a5fa",
   accentSurface: "#172554",
   accentBorder: "#3b82f6",
@@ -84,7 +84,7 @@ export const darkThemeTokens: MermaidThemeTokens = Object.freeze({
   fontFamily: DEFAULT_UI_FONT_FAMILY,
   monospaceFontFamily: DEFAULT_MONO_FONT_FAMILY,
   fontSize: 13,
-  secondaryFontSize: 11.5,
+  secondaryFontSize: 13,
   lineHeight: 20,
   strokeWidth: 1.25,
   edgeStrokeWidth: 1.5,
@@ -315,7 +315,7 @@ export function resolveMermaidTheme(options?: MermaidLayoutOptions): ResolvedMer
     });
   }
 
-  let backgroundColor = tokens.canvas;
+  let backgroundColor = hostOverrides?.canvas ?? inlineOverrides?.canvas ?? (mode === "dark" ? tokens.canvas : "white");
   if (options?.backgroundColor !== undefined) {
     parseCssColor(options.backgroundColor);
     backgroundColor = options.backgroundColor.trim();

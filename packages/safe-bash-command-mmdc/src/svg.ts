@@ -6,6 +6,7 @@ import type {
   SceneNode,
   SceneTextLine
 } from "./contracts.js";
+import { parseCssColor } from "./theme.js";
 
 const encoder = new TextEncoder();
 
@@ -28,7 +29,7 @@ function renderTextLine(line: SceneTextLine, themeFontFamily: string, monoFontFa
   const anchor =
     line.align === "center" ? "middle" : line.align === "right" ? "end" : "start";
   const family = line.fontFamily === "mono" ? monoFontFamily : themeFontFamily;
-  const text = `<text x="${line.x}" y="${line.y}" fill="${escapeXml(line.color)}" font-family="${escapeXml(family)}" font-size="${line.fontSize}" font-weight="${line.fontWeight}" letter-spacing="0.025em" text-anchor="${anchor}">${escapeXml(line.text)}</text>`;
+  const text = `<text xml:space="preserve" x="${line.x}" y="${line.y}" textLength="${line.width}" lengthAdjust="spacingAndGlyphs" fill="${escapeXml(line.color)}" font-family="${escapeXml(family)}" font-size="${line.fontSize}" font-weight="${line.fontWeight >= 600 ? 700 : 400}" text-anchor="${anchor}">${escapeXml(line.text)}</text>`;
   return line.href === undefined ? text : `<a href="${escapeXml(line.href)}">${text}</a>`;
 }
 
@@ -214,10 +215,17 @@ export function* serializeSceneToSvgSteps(
     parts.push(`<desc>${escapeXml(scene.description)}</desc>`);
   }
 
+  const shadow = parseCssColor(theme.shadowColor);
   parts.push(
     `<defs>` +
       `<filter id="${idPrefix}mmdc-shadow" x="-12%" y="-12%" width="124%" height="132%">` +
-      `<feDropShadow dx="0" dy="1.5" stdDeviation="2.5" flood-color="${escapeXml(theme.shadowColor)}"/>` +
+      // Match the three translucent shadow layers in the Rust vector scene.
+      [0.08, 0.12, 0.18].map((alpha, i) =>
+        `<feOffset in="SourceAlpha" dy="${3 - i}" result="offset${i}"/>` +
+        `<feFlood flood-color="rgb(${shadow.r},${shadow.g},${shadow.b})" flood-opacity="${Math.round(shadow.a * alpha) / 255}"/>` +
+        `<feComposite in2="offset${i}" operator="in" result="shade${i}"/>`
+      ).join("") +
+      `<feMerge><feMergeNode in="shade0"/><feMergeNode in="shade1"/><feMergeNode in="shade2"/><feMergeNode in="SourceGraphic"/></feMerge>` +
       `</filter>` +
       `<marker id="${idPrefix}mmdc-dart" viewBox="0 0 9 7" refX="9" refY="3.5" markerWidth="9" markerHeight="7" orient="auto-start-reverse">` +
       `<path d="M 0 0 L 9 3.5 L 0 7 L 2.2 3.5 Z" fill="${escapeXml(theme.edge)}" stroke-linejoin="round"/>` +

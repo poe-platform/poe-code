@@ -163,6 +163,7 @@ impl Attachment {
 pub(super) struct Routes {
     pub paths: Vec<Vec<Point>>,
     pub intersection: Option<String>,
+    pub labels: super::labels::Positions,
 }
 
 pub(super) fn waypoints(
@@ -276,11 +277,16 @@ pub(super) fn waypoints(
         if a != b {
             let lo = src.center(!horizontal).min(dst.center(!horizontal)) - 14;
             let hi = src.center(!horizontal).max(dst.center(!horizontal)) + 14;
-            for (_, layer) in siblings.range(span) {
+            for (&rank_center, layer) in siblings.range(span) {
                 work = work.checked_sub(1)?;
                 local.0 = local.0.min(cross(layer.first()?).0);
                 local.1 = local.1.max(cross(layer.last()?).1);
-                if !back && !blocked && end - start > 24 {
+                if !back
+                    && !blocked
+                    && rank_center > ac.min(bc)
+                    && rank_center < ac.max(bc)
+                    && end - start > 24
+                {
                     let from = layer.partition_point(|n| cross(n).1 <= lo);
                     for n in layer[from..].iter().take_while(|n| cross(n).0 < hi) {
                         work = work.checked_sub(1)?;
@@ -398,6 +404,37 @@ pub(super) fn waypoints(
             at.spacing = spacing;
         }
     }
+    let eligible: Vec<_> = edges
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| {
+            let [src, dst] = attachments[i];
+            let a = nodes[e.0].center(horizontal);
+            let b = nodes[e.1].center(horizontal);
+            let composite_boundary = nodes[e.0].group != nodes[e.1].group
+                && [nodes[e.0].group, nodes[e.1].group]
+                    .into_iter()
+                    .flatten()
+                    .any(|g| groups[g].composite);
+            (e.3.is_some()
+                && !composite_boundary
+                && rails[i].is_none()
+                && e.0 != e.1
+                && src.face.x == horizontal
+                && dst.face.x == horizontal
+                && (if reverse { a > b } else { a < b })
+                && siblings
+                    .range((
+                        std::ops::Bound::Excluded(a.min(b)),
+                        std::ops::Bound::Excluded(a.max(b)),
+                    ))
+                    .next()
+                    .is_none())
+            .then_some(i)
+        })
+        .collect();
+    let reserved =
+        super::labels::reserve(nodes, groups, edges, &eligible, horizontal, reverse, work)?;
     let mut paths = Vec::with_capacity(edges.len());
     let internal: Vec<_> = nodes
         .iter()
@@ -461,6 +498,34 @@ pub(super) fn waypoints(
             }
         }
         let mut points = (|| {
+            if let Some(slot) = reserved.get(&i) {
+                let (start, end) = if horizontal { (s.0, t.0) } else { (s.1, t.1) };
+                let before =
+                    start + ((if reverse { slot.high } else { slot.low }) - start) * slot.fraction;
+                let after =
+                    end + ((if reverse { slot.low } else { slot.high }) - end) * slot.fraction;
+                let [x, y, w, h] = slot.bounds;
+                let cross = if horizontal { y + h / 2. } else { x + w / 2. };
+                return if horizontal {
+                    vec![
+                        p,
+                        (before, p.1),
+                        (before, cross),
+                        (after, cross),
+                        (after, q.1),
+                        q,
+                    ]
+                } else {
+                    vec![
+                        p,
+                        (p.0, before),
+                        (cross, before),
+                        (cross, after),
+                        (q.0, after),
+                        q,
+                    ]
+                };
+            }
             if a == b {
                 let n = &nodes[a];
                 let out = 38. + 20. * offsets[i] as f64;
@@ -639,6 +704,10 @@ pub(super) fn waypoints(
         paths.push(points);
     }
     Some(Routes {
+        labels: reserved
+            .into_iter()
+            .map(|(i, slot)| ((i, super::labels::Slot::Center), slot.bounds))
+            .collect(),
         paths,
         intersection: collision,
     })
@@ -747,4 +816,75 @@ fn intersection<'a>(
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn labels_get_separate_slots_before_adjacent_rank_routes_are_drawn() {
+        let mut nodes: Vec<_> = [
+            (32, 32, 192, 64),
+            (60, 132, 136, 64),
+            (420, 54, 232, 48),
+            (436, 138, 200, 48),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (x, y, w, h))| Node {
+            id: i.to_string(),
+            order: i,
+            x,
+            y,
+            w,
+            h,
+            ..Node::default()
+        })
+        .collect();
+        let arcs = [
+            (0, 2, "provider network calls"),
+            (1, 2, "provider network calls"),
+            (0, 3, "network adapters"),
+            (1, 3, "network adapters"),
+        ];
+        let edges: Vec<_> = arcs
+            .iter()
+            .map(|&(a, b, label)| {
+                nodes[a].to.push(b);
+                nodes[b].from.push(a);
+                (
+                    a,
+                    b,
+                    "-->",
+                    Some(super::super::Pill::new(label, 200., 13., 10).unwrap()),
+                )
+            })
+            .collect();
+        let pairs = arcs.iter().map(|&(a, b, _)| ((a, b), 1)).collect();
+        let routes = waypoints(
+            &nodes,
+            &[],
+            &edges,
+            &pairs,
+            (true, false),
+            |i| i.to_string(),
+            1_000_000,
+        )
+        .unwrap();
+        assert_eq!(routes.labels.len(), 4);
+        assert!(routes.intersection.is_none());
+        for (&(i, _), &[x, y, w, h]) in &routes.labels {
+            let (cx, cy) = (x + w / 2., y + h / 2.);
+            assert!(routes.paths[i].windows(2).any(|p| {
+                let px = cx.clamp(p[0].0.min(p[1].0), p[0].0.max(p[1].0));
+                let py = cy.clamp(p[0].1.min(p[1].1), p[0].1.max(p[1].1));
+                (cx - px).hypot(cy - py) <= 1.
+            }));
+            for (&(j, _), &other) in &routes.labels {
+                if i != j {
+                    assert!(!super::super::labels::overlaps([x, y, w, h], other, 4.));
+                }
+            }
+        }
+    }
 }

@@ -926,7 +926,7 @@ pub fn layout(
         .numbers
         .get("secondaryFontSize")
         .copied()
-        .unwrap_or(11.5);
+        .unwrap_or(13.);
     for n in &mut nodes {
         if dimensions(
             n,
@@ -965,6 +965,7 @@ pub fn layout(
     }
     let Some(route::Routes {
         paths: mut waypoints,
+        labels: reserved_labels,
         intersection,
     }) = route::waypoints(
         &nodes,
@@ -979,7 +980,7 @@ pub fn layout(
         return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
     };
     let positions = labels::place(
-        &nodes, &groups, &edges, &waypoints, &endpoints, edge_id, limit,
+        &nodes, &groups, &edges, &waypoints, &endpoints, edge_id, reserved_labels, limit,
     )?;
     groups::verify(&groups, &group_order, &nodes, &positions, edge_id, limit)?;
     state::place_notes(&mut notes, &nodes, &groups, &positions, &waypoints, limit)?;

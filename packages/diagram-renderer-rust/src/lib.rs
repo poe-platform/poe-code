@@ -97,7 +97,7 @@ pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Conf
                 cfg.wrapping_width.or(host.wrapping_width)
                     .or_else(|| number("wrappingWidth"))
                     .unwrap_or(200.),
-                number("secondaryFontSize").unwrap_or(11.5),
+                number("secondaryFontSize").unwrap_or(13.),
                 limit,
             )?;
             mermaid::layout(

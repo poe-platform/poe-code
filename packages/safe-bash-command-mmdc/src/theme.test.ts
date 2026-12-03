@@ -20,8 +20,8 @@ describe("theme tokens and resolution", () => {
     assert.equal(lightThemeTokens.border, "#cbd5e1");
     assert.equal(lightThemeTokens.borderStrong, "#64748b");
     assert.equal(lightThemeTokens.edge, "#64748b");
-    assert.equal(lightThemeTokens.edgeLabelBackground, "#ffffff");
-    assert.equal(lightThemeTokens.edgeLabelBorder, "#e2e8f0");
+    assert.equal(lightThemeTokens.edgeLabelBackground, "#f8fafc");
+    assert.equal(lightThemeTokens.edgeLabelBorder, "transparent");
     assert.equal(lightThemeTokens.noteSurface, "#fefce8");
     assert.equal(lightThemeTokens.noteBorder, "#facc15");
     assert.equal(lightThemeTokens.noteText, "#713f12");
@@ -40,8 +40,8 @@ describe("theme tokens and resolution", () => {
     assert.equal(darkThemeTokens.border, "#334155");
     assert.equal(darkThemeTokens.borderStrong, "#64748b");
     assert.equal(darkThemeTokens.edge, "#94a3b8");
-    assert.equal(darkThemeTokens.edgeLabelBackground, "#1e293b");
-    assert.equal(darkThemeTokens.edgeLabelBorder, "#334155");
+    assert.equal(darkThemeTokens.edgeLabelBackground, "#0b1120");
+    assert.equal(darkThemeTokens.edgeLabelBorder, "transparent");
     assert.equal(darkThemeTokens.noteSurface, "#422006");
     assert.equal(darkThemeTokens.noteBorder, "#ca8a04");
     assert.equal(darkThemeTokens.noteText, "#fef08a");
@@ -52,7 +52,7 @@ describe("theme tokens and resolution", () => {
 
     assert.equal(lightThemeTokens.padding, 32);
     assert.equal(lightThemeTokens.fontSize, 13);
-    assert.equal(lightThemeTokens.secondaryFontSize, 11.5);
+    assert.equal(lightThemeTokens.secondaryFontSize, 13);
     assert.equal(lightThemeTokens.lineHeight, 20);
     assert.equal(lightThemeTokens.cornerRadius, 8);
     assert.equal(lightThemeTokens.elbowRadius, 10);

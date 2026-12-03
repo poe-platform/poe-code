@@ -8745,7 +8745,7 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
         analysis.warnings += `magick: ignoring invalid defined png:bit-depth =${depthValue}\n`;
         analysis.pngDefinitionWarning = true;
     }
-    const depth = Number(depthValue);
+    const depth = Number(depthValue ?? (pngCoder === "png48" || pngCoder === "png64" ? 16 : 8));
     const truecolorCoder = pngCoder === "png24" || pngCoder === "png32" || pngCoder === "png48" || pngCoder === "png64";
     if (value === undefined) {
         if ((pngCoder === "png8" && depth === 16) || (truecolorCoder && (depth === 1 || depth === 2 || depth === 4))) {

@@ -24,3 +24,15 @@ It retains the original revision as a prefix; both active Info and active XMP
 contain `Assigned producer`. `verapdf-native-producer-compacted.pdf` is its
 qpdf 12.4.2 `--object-streams=disable` rewrite, removing obsolete objects.
 Both must read the same Producer, without changing the input bytes.
+
+## Compressed PDF Info
+
+`compressed-info-input.pdf` is the unmodified [veraPDF 6-1-12-t02-fail-a.pdf](https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_A-2b/6.1%20File%20structure/6.1.12%20Permissions/veraPDF%20test%20suite%206-1-12-t02-fail-a.pdf).
+SHA256: `5b2239168498b600e3a5b4a60c664a4e50404666d3782aef57ea41f25b1091e6`.
+Its Info dictionary is compressed. The `clean` control is a native qpdf rewrite;
+`uncompressed` disables object streams. `distinct-author` changes only Info Author
+to `Distinct Info author`, and `distinct-uncompressed` disables its object streams.
+`xmp-only` removes Info while retaining XMP. Native ExifTool returns the real Info
+Author for the first five controls and no Author for XMP-only; all retain XMP
+Creator `veraPDF Consortium`. The source is a deliberate negative conformance
+fixture with an existing invalid signature and malformed linearization hints.

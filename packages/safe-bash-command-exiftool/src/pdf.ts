@@ -1,4 +1,4 @@
-import { appendIncrementalRevision, cosDict, cosString, parseCosDocument, type PdfCosString } from "@poe-code/pdf-ast";
+import { appendIncrementalRevision, cosDict, cosString, decodePdfString, dictGet, parseCosDocument, PdfError, type PdfCosString } from "@poe-code/pdf-ast";
 import { parseXmlSteps, type XmlElement } from "@poe-code/safe-fs/xml";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { exiftoolRegistry } from "./registry.js";
@@ -467,11 +467,34 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   const infoRefs = [...text.matchAll(/\/Info\s+(\d+)\s+\d+\s+R/g)];
   // Missing or unresolved Info must not expose unrelated dictionaries as metadata.
   let infoSourceText = "";
-  if (infoRefs.length > 0) {
+  if (!encrypted && infoRefs.length > 0) {
     const activeObjNum = infoRefs.at(-1)![1]!;
     const objMatches = [...text.matchAll(new RegExp(`(?:^|[\\r\\n])\\s*${activeObjNum}\\s+0\\s+obj\\b([\\s\\S]*?)endobj`, "g"))];
-    if (objMatches.length > 0) {
-      infoSourceText = objMatches.at(-1)![1]!;
+    if (objMatches.length > 0) infoSourceText = objMatches.at(-1)![1]!;
+    try {
+      const document = parseCosDocument(bytes, {
+        recovery: "repair",
+        maxDecompressedBytes: resources.limits.maxDecodedBytes,
+        maxRecursionDepth: 128,
+      });
+      // Incomplete fragments retain best-effort standalone reads. For complete
+      // PDFs, the xref selects the active Info, including object-stream entries.
+      const reference = document.revisions.length ? document.infoRef
+        : document.trailer && dictGet(document.trailer, "Info");
+      const dictionary = reference && document.resolve(reference);
+      if (dictionary?.kind === "dict") {
+        infoSourceText = "";
+        for (const entry of dictionary.entries) {
+          const name = entry.key.decoded;
+          const key = name === "ModDate" ? "ModifyDate" : name === "CreationDate" ? "CreateDate" : name;
+          if ((pdfWriteTags.has(key) || key === "PDFVersion") && entry.value.kind === "string") {
+            resources.admit("decoded", entry.value.bytes.length);
+            info.set(key, decodePdfString(entry.value));
+          }
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof PdfError) || error.code !== "E_PARSE") throw error;
     }
   }
   // No password authentication is supported here; never inspect protected Info.

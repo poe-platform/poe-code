@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
+import { appendIncrementalRevision, cosDict, cosString, parseCosDocument } from "@poe-code/pdf-ast";
 import { deflateSync } from "node:zlib";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import type { CommandArguments } from "safe-bash-contracts/command";
@@ -214,3 +215,50 @@ endobj` : ""));
     });
   }
 }
+
+for (const [fixture, author] of [
+  ["input", "veraPDF Consortium"], ["clean", "veraPDF Consortium"],
+  ["distinct-author", "Distinct Info author"], ["distinct-uncompressed", "Distinct Info author"],
+  ["uncompressed", "veraPDF Consortium"], ["xmp-only", undefined],
+] as const) {
+  test(`PDF compressed Info preserves Author identity across public reads: ${fixture}`, async () => {
+    const bytes = new Uint8Array(await readFile(new URL(`./fixtures/compressed-info-${fixture}.pdf`, import.meta.url)));
+    const snapshot = bytes.slice();
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/input.pdf", bytes);
+    const typed = createExiftoolArguments({ files: ["input.pdf"], format: "json", tags: ["Author", "Creator", "Producer", "CreateDate", "ModifyDate"] }, { signal: new AbortController().signal });
+    for (const args of [["-j", "-Author", "-Creator", "-Producer", "-CreateDate", "-ModifyDate", "input.pdf"], typed.args]) {
+      const result = await invoke(args, fs, args === typed.args ? typed : undefined);
+      assert.equal(result.exitCode, 0, result.stderr);
+      const metadata = JSON.parse(result.stdout)[0];
+      assert.equal(metadata.Author, author);
+      assert.equal(metadata.Creator, "veraPDF Consortium");
+      assert.equal(metadata.Producer, "veraPDF Test Builder 1.0 ");
+      assert.equal(metadata.CreateDate, "2017:10:04 15:15:09+03:00");
+      assert.equal(metadata.ModifyDate, "2017:10:04 15:15:09+03:00");
+      assert.equal(evalSyncExiftool(undefined, args, () => bytes), result.stdout);
+    }
+    assert.deepEqual(await fs.readFile("/input.pdf"), snapshot);
+    assert.deepEqual(bytes, snapshot);
+  });
+}
+
+test("PDF newer Info revisions supersede compressed Info", async () => {
+  const original = new Uint8Array(await readFile(new URL("./fixtures/compressed-info-clean.pdf", import.meta.url)));
+  const document = parseCosDocument(original);
+  const reference = document.infoRef!;
+  const bytes = appendIncrementalRevision(original, document, [{
+    objectNumber: reference.objectNumber, generationNumber: reference.generationNumber,
+    value: cosDict({ Author: cosString("Current author") }),
+  }]);
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/input.pdf", bytes);
+  const typed = createExiftoolArguments({ files: ["input.pdf"], format: "json", tags: ["Author"] }, { signal: new AbortController().signal });
+  for (const args of [["-j", "-Author", "input.pdf"], typed.args]) {
+    const result = await invoke(args, fs, args === typed.args ? typed : undefined);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "input.pdf", Author: "Current author" }]);
+    assert.equal(evalSyncExiftool(undefined, args, () => bytes), result.stdout);
+  }
+  assert.deepEqual(await fs.readFile("/input.pdf"), bytes);
+});

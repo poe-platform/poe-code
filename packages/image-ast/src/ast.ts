@@ -572,7 +572,8 @@ export interface OutputEncodeOptions {
   readonly gifInterlace?: boolean | undefined;
   readonly globalPalette?: boolean | undefined;
   readonly pngPrediction?: number | undefined;
-  readonly pngBitDepth?: 1 | 8 | 16 | undefined;
+  readonly pngBitDepth?: 1 | 2 | 4 | 8 | 16 | undefined;
+  readonly onPngBitDepthFallback?: (() => void) | undefined;
   readonly consumeInput?: boolean;
   readonly format?: ImageFormat;
   readonly rawDepth?: string;

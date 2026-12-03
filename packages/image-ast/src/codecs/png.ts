@@ -267,7 +267,8 @@ export function encodePngImage(
     readonly pngPreserveColormap?: boolean | undefined;
     readonly pngInterlace?: boolean | undefined;
     readonly pngPrediction?: number | undefined;
-    readonly pngBitDepth?: 1 | 8 | 16 | undefined;
+    readonly pngBitDepth?: 1 | 2 | 4 | 8 | 16 | undefined;
+    readonly onPngBitDepthFallback?: (() => void) | undefined;
     readonly pngColorType?: 0 | 2 | 3 | 4 | 6 | undefined;
     readonly pngCoder?: "png00" | "png8" | "png24" | "png32" | "png48" | "png64" | undefined;
     readonly forceOpaque?: boolean;
@@ -284,15 +285,18 @@ export function encodePngImage(
     data = Uint8Array.from(img.data16, value => Math.round(value / 257));
   }
   // Working precision must not promote a source with an eight-bit sample depth.
-  let data16 = bitDepth === 16 ? img.data16 ?? Uint16Array.from(data, value => value * 257) : bitDepth === 8 || bitDepth === 1 || (img.bitsPerSample ?? 16) <= 8 ? undefined : img.data16;
+  let data16 = bitDepth === 16 ? img.data16 ?? Uint16Array.from(data, value => value * 257) : bitDepth !== undefined && bitDepth <= 8 || (img.bitsPerSample ?? 16) <= 8 ? undefined : img.data16;
   const palette = (coder === "png8" || requestedColor === 3) ? new GifPalette(undefined, requestedColor === 3) : undefined;
   if (palette) {
     for (let i = 0; i < data.length; i += 4) palette.add(data[i]!, data[i + 1]!, data[i + 2]!, data[i + 3]!);
   }
   const pngPalette = palette?.finishPng(img.backgroundColor, requestedColor === 3);
-  const paletteDepth = requestedColor === 3 && options?.pngBitDepth === undefined
-    ? pngPalette!.bytes.length <= 6 ? 1 : pngPalette!.bytes.length <= 12 ? 2 : pngPalette!.bytes.length <= 48 ? 4 : 8
+  const minimumPaletteDepth = pngPalette ? pngPalette.bytes.length <= 6 ? 1 : pngPalette.bytes.length <= 12 ? 2 : pngPalette.bytes.length <= 48 ? 4 : 8 : 8;
+  const requestedPaletteDepth = options?.pngBitDepth;
+  const paletteDepth = requestedColor === 3
+    ? requestedPaletteDepth === undefined ? minimumPaletteDepth : Math.max(minimumPaletteDepth, Math.min(8, requestedPaletteDepth))
     : 8;
+  if (requestedColor === 3 && requestedPaletteDepth !== undefined && requestedPaletteDepth < minimumPaletteDepth) options?.onPngBitDepthFallback?.();
   const density = options?.density ?? img.density ?? 72;
   const resolution = options?.density === undefined ? img.resolution : undefined;
   const scale = resolution?.unit === "inch" ? 1 / 0.0254 : resolution?.unit === "cm" ? 100 : 1;

@@ -249,9 +249,12 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     }
   }
   const pngPalette = palette?.finishPng(image.backgroundColor, requestedColor === 3);
-  const paletteDepth = requestedColor === 3 && options.pngBitDepth === undefined
-    ? pngPalette!.bytes.length <= 6 ? 1 : pngPalette!.bytes.length <= 12 ? 2 : pngPalette!.bytes.length <= 48 ? 4 : 8
+  const minimumPaletteDepth = pngPalette ? pngPalette.bytes.length <= 6 ? 1 : pngPalette.bytes.length <= 12 ? 2 : pngPalette.bytes.length <= 48 ? 4 : 8 : 8;
+  const requestedPaletteDepth = options.pngBitDepth;
+  const paletteDepth = requestedColor === 3
+    ? requestedPaletteDepth === undefined ? minimumPaletteDepth : Math.max(minimumPaletteDepth, Math.min(8, requestedPaletteDepth))
     : 8;
+  if (requestedColor === 3 && requestedPaletteDepth !== undefined && requestedPaletteDepth < minimumPaletteDepth) options.onPngBitDepthFallback?.();
   let alpha = Boolean(image.hasAlpha || image.channels === 4 || image.channels === 2);
   if (requestedColor === 0 || requestedColor === 2 || coder === "png24" || coder === "png48" || options.forceOpaque) alpha = false;
   else if (!alpha) {
@@ -264,8 +267,8 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   const gray = !coder && requestedColor !== 2 && requestedColor !== 3 && requestedColor !== 6 && (image.space === "b-w" || image.channels === 1 || image.channels === 2);
   const channels = gray ? alpha ? [0,3] : [0] : alpha ? [0,1,2,3] : [0,1,2];
   const monochrome = !coder && options.pngBitDepth === 1 && gray && !alpha && !palette;
-  if (!coder && options.pngBitDepth === 1 && !monochrome) throw new Error("1-bit PNG requires grayscale without alpha");
-  const sampleBytes = monochrome ? 1 : palette ? 1 : !coder && options.pngBitDepth ? options.pngBitDepth / 8 : coder === "png48" || coder === "png64" || (!coder && image.storedData16 && (image.bitsPerSample ?? 16) > 8 && !(gray && !alpha && (image.depth === "uchar" || image.depth === "bit"))) ? 2 : 1;
+  if (!coder && options.pngBitDepth === 1 && !monochrome && !palette) throw new Error("1-bit PNG requires grayscale without alpha");
+  const sampleBytes = monochrome ? 1 : palette ? 1 : !coder && options.pngBitDepth ? Math.max(1, options.pngBitDepth / 8) : coder === "png48" || coder === "png64" || (!coder && image.storedData16 && (image.bitsPerSample ?? 16) > 8 && !(gray && !alpha && (image.depth === "uchar" || image.depth === "bit"))) ? 2 : 1;
   let exactPalette = options.palette && !options.forceOpaque && !options.pngCoder && options.pngBitDepth === undefined && requestedColor === undefined && !options.pngBitDepth && !gray && sampleBytes === 1 ? new PngPalette() : undefined;
   if (options.pngPreserveColormap && !options.forceOpaque && image.pngPalette && !coder && requestedColor === undefined && !options.pngBitDepth && sampleBytes === 1) exactPalette = new PngPalette(image.pngPalette);
   for (let offset = 0; exactPalette && offset < width * height * 4; offset += 4096) {

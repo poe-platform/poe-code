@@ -119,7 +119,9 @@ Text output uses aligned tag names by default, compact `Tag: value` with `-S`,
 or LF-terminated values with `-s3`. Binary output has no final terminator.
 PDF reads preserve XMP tag names and groups: `dc:creator` is `Creator` in
 `XMP-dc`, and `xmp:CreatorTool` is `CreatorTool` in `XMP-xmp`. Genuine Info
-`Author` and `Creator` remain PDF tags. Unrelated edits retain XMP in its original stream.
+`Author` and `Creator` remain PDF tags. XMP reads follow the current Catalog’s
+Metadata reference, ignoring obsolete incremental revisions and unrelated streams.
+Unrelated edits retain XMP in its original stream.
 
 JSON returns an array of file objects with `SourceFile`; CSV emits the union
 header and file rows. Writes report updated/created/unchanged counts and errors

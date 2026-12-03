@@ -346,7 +346,34 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
     throw new Error("Invalid PDF header");
   }
   // Scan PDF tokens, not string/comment/stream contents. Names may use #xx escapes.
+  const objects = new Map<string, { metadata?: string; stream?: Uint8Array; flate?: boolean }>();
   const xmlStreams: string[] = [];
+  let rootRef: string | undefined;
+  let object: { metadata?: string; stream?: Uint8Array; flate?: boolean } | undefined;
+  let depth = 0;
+  const tokens: string[] = [];
+  const token = (value: string): void => {
+    if (value === "<<" || value === "[") depth++;
+    if (value === ">>" || value === "]") depth--;
+    if (value === "obj" && tokens.length >= 2) {
+      object = {};
+      resources.admit("retained", 256);
+      objects.set(`${tokens.at(-2)} ${tokens.at(-1)}`, object);
+      depth = 0;
+    } else if (value === "endobj" || value === "trailer") {
+      object = undefined;
+      depth = 0;
+    } else if (value === "R" && depth === 1) {
+      const key = tokens.at(-3);
+      const ref = `${tokens.at(-2)} ${tokens.at(-1)}`;
+      if (key === "/Root") rootRef = ref;
+      if (key === "/Metadata" && object) object.metadata = ref;
+    } else if (value === "/FlateDecode" && object) {
+      object.flate = true;
+    }
+    tokens.push(value);
+    if (tokens.length > 3) tokens.shift();
+  };
   let encrypted = false;
   let mayHaveXmp = false;
   const delimiters = "\0\t\n\f\r ()<>[]{}/%";
@@ -356,11 +383,17 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
     if (ch === "%") {
       while (i < text.length && text[i] !== "\n" && text[i] !== "\r") i++;
     } else if (ch === "(") {
+      token("string");
       i = readBalancedLiteralString(text, i).endIndex;
     } else if (ch === "<" && text[i + 1] !== "<") {
+      token("string");
       const end = text.indexOf(">", i + 1);
       i = end < 0 ? text.length : end + 1;
     } else if (ch === "<" && text[i + 1] === "<") {
+      token("<<");
+      i += 2;
+    } else if (ch === ">" && text[i + 1] === ">") {
+      token(">>");
       i += 2;
     } else if (ch === "/") {
       let name = "";
@@ -375,20 +408,27 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
         }
         name += text[i];
       }
+      token("/" + name);
       if (name === "Encrypt") encrypted = true;
       // Metadata may be compressed, malformed, or hidden inside an object stream.
-      // This scanner cannot resolve the active catalog or safely replace its XMP.
+      // Writing XMP is unsupported even when its active stream is readable.
       if (name === "Metadata" || name === "ObjStm") mayHaveXmp = true;
     } else if (delimiters.includes(ch)) {
+      if (ch === "[" || ch === "]") token(ch);
       i++;
     } else {
       const start = i;
       while (i < text.length && !delimiters.includes(text[i]!)) i++;
-      if (text.slice(start, i) === "stream") {
+      const value = text.slice(start, i);
+      token(value);
+      if (value === "stream") {
         const end = text.indexOf("endstream", i);
         if (end >= 0) {
           const stream = text.slice(i, end).trimStart();
-          if (stream.startsWith("<")) xmlStreams.push(new TextDecoder().decode(bytes.subarray(i, end)).trim());
+          let dataStart = i;
+          if (text[dataStart] === "\r") dataStart++;
+          if (text[dataStart] === "\n") dataStart++;
+          if (object) object.stream = bytes.subarray(dataStart, end);
           if (stream.startsWith("%!PS-Adobe-")) {
             for (const line of stream.split("\r").join("\n").split("\n")) {
               if (line === "%%EndComments" || (line && !line.startsWith("%"))) break;
@@ -438,21 +478,17 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   }
   // No password authentication is supported here; never inspect protected Info.
   const infoScanText = encrypted ? "" : infoSourceText;
-  const flateRe = /<<[\s\S]*?\/Filter\s*\/FlateDecode[\s\S]*?>>\s*stream\r?\n/g;
-  while (!encrypted && flateRe.exec(text) !== null) {
-    const dataStart = flateRe.lastIndex;
-    const endStreamIdx = text.indexOf("endstream", dataStart);
-    if (endStreamIdx > dataStart) {
-      let end = endStreamIdx;
-      if (bytes[end - 1] === 0x0a) end--;
-      if (bytes[end - 1] === 0x0d) end--;
-      const rawSlice = bytes.subarray(dataStart, end);
-      const inflated = tryInflatePdfStream(rawSlice);
-      if (inflated) {
-        const decodedInflated = new TextDecoder("utf-8", { fatal: false }).decode(inflated);
-        if (decodedInflated.trimStart().startsWith("<")) xmlStreams.push(decodedInflated.trim());
-      }
-    }
+  // Resolve the current catalog before considering XMP. Superseded revisions and
+  // unrelated XML streams cannot supply document metadata. Header-only fragments
+  // without a Root retain the existing best-effort stream inspection.
+  const metadataRef = rootRef === undefined ? undefined : objects.get(rootRef)?.metadata;
+  const candidates = rootRef === undefined ? objects.values() : [metadataRef ? objects.get(metadataRef) : undefined];
+  for (const candidate of candidates) {
+    if (!candidate?.stream || (encrypted && candidate.flate)) continue;
+    const data = candidate.flate ? tryInflatePdfStream(candidate.stream) : candidate.stream;
+    if (!data) continue;
+    const xml = new TextDecoder().decode(data).trim();
+    if (xml.startsWith("<")) xmlStreams.push(xml);
   }
 
   const keyRegex =

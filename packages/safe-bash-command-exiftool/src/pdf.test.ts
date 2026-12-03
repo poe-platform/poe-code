@@ -42,6 +42,62 @@ test("PDF RDF attributes and elements agree across command, typed and sync reads
   }
 });
 
+for (const fixture of ["verapdf-native-producer.pdf", "verapdf-native-producer-compacted.pdf"]) {
+  test(`PDF reads active native-written Producer across public routes: ${fixture}`, async () => {
+    const bytes = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}`, import.meta.url)));
+    const snapshot = bytes.slice();
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/input.pdf", bytes);
+    const typed = createExiftoolArguments({ files: ["input.pdf"], tags: ["Producer"], format: "json" }, { signal: new AbortController().signal });
+    for (const args of [["-j", "-Producer", "input.pdf"], typed.args]) {
+      const result = await invoke(args, fs, args === typed.args ? typed : undefined);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "input.pdf", Producer: "Assigned producer" }]);
+      assert.equal(evalSyncExiftool(undefined, args, () => bytes), result.stdout);
+    }
+    assert.deepEqual(await fs.readFile("/input.pdf"), snapshot);
+    assert.deepEqual(bytes, snapshot);
+  });
+}
+
+for (const revision of ["stream", "catalog", "root", "removed", "missing", "generation", "unrelated"] as const) {
+  test(`PDF active metadata selection ignores obsolete streams: ${revision}`, async () => {
+    const { deflateSync } = await import("node:zlib");
+    const xml = (producer: string) => `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:pdf="http://ns.adobe.com/pdf/1.3/" pdf:Producer="${producer}"/></rdf:RDF>`;
+    const old = `2 0 obj << /Type /Metadata >> stream
+${xml("Old XMP")}
+endstream
+endobj
+`;
+    const compressed = deflateSync(Buffer.from(xml("Active XMP")));
+    const currentRef = revision === "stream" ? "2 0" : revision === "generation" ? "2 1" : "4 0";
+    const current = Buffer.concat([Buffer.from(`${currentRef} obj << /Type /Metadata /Filter /FlateDecode >> stream
+`), compressed, Buffer.from("\nendstream\nendobj\n")]);
+    const catalog = revision === "removed" ? "" : `/Metadata ${revision === "missing" ? "99 0" : currentRef} R`;
+    const update = revision === "stream" || revision === "unrelated" ? "" : `${revision === "root" ? "5" : "1"} 0 obj << /Type /Catalog ${catalog} >> endobj
+`;
+    const bytes = Buffer.concat([Buffer.from(`%PDF-1.7
+1 0 obj << /Type /Catalog /Metadata 2 0 R >> endobj
+${old}3 0 obj << /Producer (Info producer) >> endobj
+trailer << /Root 1 0 R /Info 3 0 R >>
+%%EOF
+`), current,
+      Buffer.from(update + (revision === "root" ? "trailer << /Root 5 0 R >>\n" : "trailer << /Info 3 0 R >>\n") + "%%EOF")]);
+    const expected = revision === "removed" || revision === "missing" ? "Info producer" : revision === "unrelated" ? "Old XMP" : "Active XMP";
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/input.pdf", bytes);
+    const typed = createExiftoolArguments({ files: ["input.pdf"], tags: ["Producer"], format: "json" }, { signal: new AbortController().signal });
+    for (const args of [["-j", "-Producer", "input.pdf"], typed.args]) {
+      const result = await invoke(args, fs, args === typed.args ? typed : undefined);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "input.pdf", Producer: expected }]);
+      assert.equal(evalSyncExiftool(undefined, args, () => bytes), result.stdout);
+    }
+    assert.deepEqual(await fs.readFile("/input.pdf"), new Uint8Array(bytes));
+  });
+}
+
 test("PDF XMP creator sequences retain ordered lists across command, typed and sync reads", async () => {
   const { deflateSync } = await import("node:zlib");
   for (const compressed of [false, true]) for (const info of [false, true]) for (const multiple of [false, true]) {
@@ -90,7 +146,7 @@ test("PDF XMP identity survives Unicode, real Info controls and unrelated edits"
     const bytes = new TextEncoder().encode('%PDF-1.7\n'
       + (source === "xmp" ? '1 0 obj\n<< /Type /Metadata /Subtype /XML >>\nstream\n' + xml + '\nendstream\nendobj\n' : "")
       + (source === "info" ? '2 0 obj\n<< /Creator (PDF QA App) /Author (PDF QA Person) /Producer (PDF QA Writer) >>\nendobj\ntrailer << /Info 2 0 R >>\n' : "")
-      + '%%EOF');
+      + '3 0 obj\n<< /Type /Catalog' + (source === "xmp" ? ' /Metadata 1 0 R' : '') + ' >>\nendobj\ntrailer << /Root 3 0 R >>\n%%EOF');
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.pdf", bytes);
     const args = ["-j", "-Creator", "-CreatorTool", "-Author", "-Producer", "input.pdf"];
@@ -324,6 +380,7 @@ for (const [info, xmp, expected] of [
   test(`exiftool PDFVersion precedence: Info ${info}, XMP ${xmp}`, async () => {
     const fs = createMemoryFileSystem();
     const pdf = decoder.decode(createTwoPagePdfBytes())
+      .replace("/Type /Catalog", xmp ? "/Type /Catalog /Metadata 6 0 R" : "/Type /Catalog")
       .replace("/Title (Original Financial Report)", info)
       + (xmp ? `\n6 0 obj\n<< /Type /Metadata /Subtype /XML >>\nstream\n<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdf:PDFVersion>${xmp}</pdf:PDFVersion></rdf:Description></rdf:RDF>\nendstream\nendobj` : "");
     await fs.writeFile("/version.pdf", new TextEncoder().encode(pdf));
@@ -588,6 +645,7 @@ for (const [raw, expected] of [
   test(`XMP PDF date rendering preserves precision and offset: ${raw}`, async () => {
     const fs = createMemoryFileSystem();
     const pdf = decoder.decode(createTwoPagePdfBytes())
+      .replace("/Type /Catalog", "/Type /Catalog /Metadata 10 0 R")
       .replace("/Title (Original Financial Report)", "/CreationDate (D:20240315143000+02'00')")
       + `\n10 0 obj\n<< /Type /Metadata /Subtype /XML >>\nstream\n<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><rdf:Description><xmp:CreateDate>${raw}</xmp:CreateDate><xmp:ModifyDate>${raw}</xmp:ModifyDate></rdf:Description></rdf:RDF>\nendstream\nendobj`;
     await fs.writeFile("/dates.pdf", new TextEncoder().encode(pdf));

@@ -156,7 +156,7 @@ test("PDF decompressed streams supply XMP fallback but never Info fields", async
   const fs = createMemoryFileSystem();
   const compressed = deflateSync('<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Description><dc:title><rdf:Alt><rdf:li>XMP title</rdf:li></rdf:Alt></dc:title><!-- /Title (Stream title) --></rdf:Description></rdf:RDF>');
   for (const info of [true, false]) {
-    const base = decoder.decode(createTwoPagePdfBytes()).replace("/Info 5 0 R", info ? "/Info 5 0 R" : "");
+    const base = decoder.decode(createTwoPagePdfBytes()).replace("/Type /Catalog", "/Type /Catalog /Metadata 6 0 R").replace("/Info 5 0 R", info ? "/Info 5 0 R" : "");
     const bytes = Buffer.concat([Buffer.from(base + `\n6 0 obj\n<< /Filter /FlateDecode /Length ${compressed.length} >>\nstream\n`), compressed, Buffer.from("\nendstream\nendobj\n")]);
     await fs.writeFile("/input.pdf", bytes);
     const result = await invoke(["-j", "input.pdf"], fs);
@@ -175,7 +175,7 @@ for (const date of ["D:20201231123456Z", "D:20201231123456+05'30'", "D:202012311
     test(`PDF date storage survives all edit routes: ${date || "absent"}, assignment ${assignment}`, async () => {
       const xmp = date.includes("T");
       const fields = date && !xmp ? `/CreationDate (${date}) /ModDate (${date})` : "";
-      const original = new TextEncoder().encode(decoder.decode(createTwoPagePdfBytes()).replace("/Subject (Q3 Audit)", fields)
+      const original = new TextEncoder().encode(decoder.decode(createTwoPagePdfBytes()).replace("/Subject (Q3 Audit)", fields).replace("/Type /Catalog", xmp ? "/Type /Catalog /Metadata 6 0 R" : "/Type /Catalog")
         + (xmp ? `
 6 0 obj
 << /Type /Metadata /Subtype /XML >>

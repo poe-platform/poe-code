@@ -16,3 +16,11 @@ The control adds Info Title `Old title`, Author `Old author`, Producer `Known pr
 and matching XMP dc:title/x-default and pdf:Author. Page content, ICC profile,
 creator list and outlines are preserved. It tests that unsupported edits fail
 without publishing partial metadata changes.
+
+`verapdf-native-producer.pdf` uses the same veraPDF 6-6-2-3-1-t16-fail-a
+source above, updated by native ExifTool 13.55 with
+`exiftool -Producer="Assigned producer" -o result.pdf input.pdf`.
+It retains the original revision as a prefix; both active Info and active XMP
+contain `Assigned producer`. `verapdf-native-producer-compacted.pdf` is its
+qpdf 12.4.2 `--object-streams=disable` rewrite, removing obsolete objects.
+Both must read the same Producer, without changing the input bytes.

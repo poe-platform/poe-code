@@ -1,3 +1,5 @@
+#[path = "pdf_svg_path.rs"]
+mod path;
 #[path = "pdf_svg_bounds.rs"]
 mod bounds;
 #[path = "pdf_svg_mask.rs"]
@@ -12,7 +14,7 @@ mod text;
 mod style;
 use super::super::{
     SvgChild, SvgEl, parse_color, parse_svg_length_px, parse_svg_xml_impl, svg_format_num,
-    svg_numbers, svg_tokens, xml_unescape_str,
+    svg_numbers, xml_unescape_str,
 };
 use super::{
     PageSource, RasterBackend, RasterOptions,
@@ -358,7 +360,7 @@ pub(in crate::commands::archive) fn render_svg(
                 ops.push(op(&[i as f64], operator));
             }
         }
-        let path = shape_path(local_name, &a, viewport)?;
+        let path = shape_path(local_name, &a, viewport, work)?;
         match local_name {
             "svg" | "g" | "a" => {}
             "rect" | "circle" | "ellipse" | "line" | "polygon" | "polyline" | "path" => {}
@@ -720,6 +722,7 @@ fn shape_path(
     name: &str,
     a: &BTreeMap<String, String>,
     viewport: [f64; 2],
+    work: &mut usize,
 ) -> Result<Option<Vec<String>>, String> {
     let n = |key, fallback| number(a, viewport, key, fallback);
     let mut path = Vec::new();
@@ -792,7 +795,7 @@ fn shape_path(
                 path.push("h".into());
             }
         }
-        "path" => path = path_ops(a.get("d").map(String::as_str).unwrap_or(""))?,
+        "path" => path = path::parse(a.get("d").map(String::as_str).unwrap_or(""), work)?,
         _ => return Ok(None),
     }
     Ok(Some(path))
@@ -916,91 +919,4 @@ fn transforms(mut source: &str, ops: &mut Vec<String>) -> Result<(), String> {
             _ => return Err(format!("Unsupported SVG transform {name}")),
         }
     }
-}
-fn path_ops(source: &str) -> Result<Vec<String>, String> {
-    let tokens = svg_tokens(source)?;
-    let mut tokens = tokens.into_iter().peekable();
-    if tokens.peek().is_some_and(|v| !matches!(v, Err('M' | 'm'))) {
-        return Err("SVG path must begin with moveto".into());
-    }
-    let (mut cmd, mut prev) = (' ', ' ');
-    let (mut p, mut start, mut control) = ([0.; 2], [0.; 2], [0.; 2]);
-    let mut ops = vec![];
-    while tokens.peek().is_some() {
-        if let Some(Err(c)) = tokens.peek() {
-            cmd = *c;
-            tokens.next();
-        }
-        let rel = cmd.is_ascii_lowercase();
-        let upper = cmd.to_ascii_uppercase();
-        let mut next = |axis: usize| {
-            tokens
-                .next()
-                .and_then(Result::ok)
-                .map(|v| if rel { v + p[axis] } else { v })
-                .ok_or("Invalid SVG path")
-        };
-        let reflect = |k: usize| 2. * p[k] - control[k];
-        match upper {
-            'Z' => {
-                ops.push("h".into());
-                p = start;
-                cmd = ' ';
-            }
-            'M' | 'L' => {
-                p = [next(0)?, next(1)?];
-                ops.push(op(&p, if upper == 'M' { "m" } else { "l" }));
-                if upper == 'M' {
-                    start = p;
-                    cmd = if rel { 'l' } else { 'L' };
-                }
-            }
-            'H' => {
-                p[0] = next(0)?;
-                ops.push(op(&p, "l"));
-            }
-            'V' => {
-                p[1] = next(1)?;
-                ops.push(op(&p, "l"));
-            }
-            'C' | 'S' => {
-                let a = if upper == 'C' {
-                    [next(0)?, next(1)?]
-                } else if matches!(prev, 'C' | 'S') {
-                    [reflect(0), reflect(1)]
-                } else {
-                    p
-                };
-                control = [next(0)?, next(1)?];
-                p = [next(0)?, next(1)?];
-                ops.push(op(&[a[0], a[1], control[0], control[1], p[0], p[1]], "c"));
-            }
-            'Q' | 'T' => {
-                control = if upper == 'Q' {
-                    [next(0)?, next(1)?]
-                } else if matches!(prev, 'Q' | 'T') {
-                    [reflect(0), reflect(1)]
-                } else {
-                    p
-                };
-                let end = [next(0)?, next(1)?];
-                let cp = |v: f64, c: f64| v + (c - v) * 2. / 3.;
-                ops.push(op(
-                    &[
-                        cp(p[0], control[0]),
-                        cp(p[1], control[1]),
-                        cp(end[0], control[0]),
-                        cp(end[1], control[1]),
-                        end[0],
-                        end[1],
-                    ],
-                    "c",
-                ));
-                p = end;
-            }
-            _ => return Err(format!("Unsupported SVG path command {cmd}")),
-        }
-        prev = upper;
-    }
-    Ok(ops)
 }

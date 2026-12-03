@@ -154,7 +154,7 @@ fn shape(
         active.pop();
         result
     } else {
-        let path = shape_path(local, &a, viewport)?
+        let path = shape_path(local, &a, viewport, work)?
             .ok_or_else(|| format!("Unsupported SVG clip element {local}"))?;
         if path.is_empty() {
             None

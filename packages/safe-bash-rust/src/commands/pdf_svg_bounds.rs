@@ -164,7 +164,7 @@ pub(super) fn node(
         }
         m = matrix(&ops, m)?;
         let mut result = None;
-        if let Some(ops) = shape_path(name, &a, viewport)? {
+        if let Some(ops) = shape_path(name, &a, viewport, work)? {
             result = path(&ops, m)?;
         } else if name == "text" {
             if let Some(b) =

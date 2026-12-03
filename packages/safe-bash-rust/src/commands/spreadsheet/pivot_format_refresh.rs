@@ -221,13 +221,14 @@ fn append_item(
     Ok((index, true))
 }
 
-/// Transfer authored differential-format areas to a rebuilt pivot. Field and
+/// Transfer authored differential and conditional-format areas to a rebuilt pivot. Field and
 /// measure maps identify the current positions of original fields/measures;
 /// `None` removes a selector whose field was deleted, never broadens it.
 /// Display item indexes are resolved through the original cache and emitted as
 /// cache indexes. Only missing values explicitly named by a format selector are
 /// added to the target cache; old source records and unrelated values are never
-/// copied. Style IDs remain source IDs for subsequent `merge_pivot_formats`.
+/// copied. Style IDs remain source IDs for subsequent `merge_pivot_formats`; conditional
+/// priorities remain source priorities for `remap_pivot_conditional_formats`.
 pub fn rebase_pivot_format_areas(
     source_pivot: &[u8],
     source_cache: &[u8],
@@ -239,33 +240,22 @@ pub fn rebase_pivot_format_areas(
 ) -> Result<(Vec<u8>, Vec<u8>), String> {
     let mut work = limit;
     let source = read(source_pivot, "pivotTableDefinition", &mut work)?;
-    let Some(formats) = named(&source, "formats") else {
+    if named(&source, "formats").is_none() && named(&source, "conditionalFormats").is_none() {
         return Ok((target_pivot.to_vec(), target_cache.to_vec()));
-    };
+    }
     let cache = read(source_cache, "pivotCacheDefinition", &mut work)?;
     let mut target = read(target_pivot, "pivotTableDefinition", &mut work)?;
     let mut current = read(target_cache, "pivotCacheDefinition", &mut work)?;
-    if named(&target, "formats").is_some() {
-        return Err("Rebuilt pivot already has format areas".into());
-    }
     let target_measures = named(&target, "dataFields").map_or(0, |e| {
         children(e).filter(|e| local(e) == "dataField").count()
     });
-    let mut output = formats.clone();
-    output.children.clear();
-    namespaces(&mut output, &[&source], &target.namespace);
     let mut changed_cache = false;
-    for format in children(formats) {
-        if local(format) != "format" {
-            return Err(INVALID.into());
-        }
-        let mut format = format.clone();
-        let area = named_mut(&mut format, "pivotArea").ok_or(INVALID)?;
+    let mut rebase = |area: &mut Element| -> Result<bool, String> {
         if attr(area, "field").is_some() {
             let field = field_id(area)?;
             if field != u32::MAX - 1 {
                 let Some(new) = mapped(field, fields)? else {
-                    continue;
+                    return Ok(false);
                 };
                 cache_field(&current, new)?;
                 set(area, "field", new);
@@ -290,7 +280,7 @@ pub fn rebase_pivot_format_areas(
             }
         }
         if deleted {
-            continue;
+            return Ok(false);
         }
         let mut keep = true;
         if let Some(references) = named_mut(area, "references") {
@@ -355,15 +345,65 @@ pub fn rebase_pivot_format_areas(
         }
         if keep {
             set(area, "cacheIndex", 1);
+        }
+        Ok(keep)
+    };
+    for name in ["formats", "conditionalFormats"] {
+        let Some(formats) = named(&source, name) else {
+            continue;
+        };
+        if named(&target, name).is_some() {
+            return Err("Rebuilt pivot already has format areas".into());
+        }
+        let mut output = formats.clone();
+        output.children.clear();
+        namespaces(&mut output, &[&source], &target.namespace);
+        for format in children(formats) {
+            let conditional = name == "conditionalFormats";
+            if local(format)
+                != if conditional {
+                    "conditionalFormat"
+                } else {
+                    "format"
+                }
+            {
+                return Err(INVALID.into());
+            }
+            let mut format = format.clone();
+            if conditional {
+                if id(&format, "priority")? == 0 {
+                    return Err(INVALID.into());
+                }
+                let areas = named_mut(&mut format, "pivotAreas").ok_or(INVALID)?;
+                let mut kept = Vec::new();
+                for area in children(areas) {
+                    if local(area) != "pivotArea" {
+                        return Err(INVALID.into());
+                    }
+                    let mut area = area.clone();
+                    if rebase(&mut area)? {
+                        kept.push(Node::Element(area));
+                    }
+                }
+                if kept.is_empty() {
+                    continue;
+                }
+                set(areas, "count", kept.len());
+                areas.children = kept;
+            } else if !rebase(named_mut(&mut format, "pivotArea").ok_or(INVALID)?)? {
+                continue;
+            }
             output.children.push(Node::Element(format));
         }
-    }
-    let count = children(&output).count();
-    if count > 0 {
-        set(&mut output, "count", count);
-        let at=target.children.iter().position(|n|matches!(n,Node::Element(e) if matches!(local(e),
-            "conditionalFormats"|"chartFormats"|"pivotHierarchies"|"pivotTableStyleInfo"|"filters"|"rowHierarchiesUsage"|"colHierarchiesUsage"|"extLst"))).unwrap_or(target.children.len());
-        target.children.insert(at, Node::Element(output));
+        let count = children(&output).count();
+        if count > 0 {
+            set(&mut output, "count", count);
+            let at = target.children.iter().position(|n| matches!(n,Node::Element(e)
+                if (name == "formats" && local(e) == "conditionalFormats") || matches!(local(e),
+                    "chartFormats"|"pivotHierarchies"|"pivotTableStyleInfo"|"filters"|"rowHierarchiesUsage"|"colHierarchiesUsage"|"extLst")))
+                .unwrap_or(target.children.len());
+            target.children.insert(at, Node::Element(output));
+        }
     }
     Ok((
         drawings::serialize(&[Node::Element(target)], &mut work)?.into_bytes(),

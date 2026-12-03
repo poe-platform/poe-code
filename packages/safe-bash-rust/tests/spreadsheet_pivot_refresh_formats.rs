@@ -375,3 +375,241 @@ fn already_formatted_targets_are_not_overwritten() {
             .is_err()
     );
 }
+
+#[test]
+fn original_closedxml_conditional_areas_survive_a_cache_refresh() {
+    // ClosedXML 057f5976, MIT, unchanged Pivot_table_conditional_format.xlsx.
+    let parts =
+        parse_zip_archive(include_bytes!("fixtures/closedxml-pivot-conditional.xlsx")).unwrap();
+    let part = |name| {
+        parts
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap()
+            .content
+            .as_slice()
+    };
+    let original = part("xl/pivotTables/pivotTable1.xml");
+    let source = part("xl/pivotCache/pivotCacheDefinition1.xml");
+    let target = pivot("<dataFields><dataField fld=\"2\"/></dataFields><pivotTableStyleInfo/>");
+    let (output, result_cache) = rebase_pivot_format_areas(
+        original,
+        source,
+        &target,
+        source,
+        &[Some(0), Some(1), Some(2)],
+        &[Some(0)],
+        LIMIT,
+    )
+    .unwrap();
+    let root = root(&output);
+    let formats = child(&root, "conditionalFormats");
+    assert_eq!(attr(formats, "count"), Some("1"));
+    let format = child(formats, "conditionalFormat");
+    assert_eq!(attr(format, "priority"), Some("1"));
+    let areas = child(format, "pivotAreas");
+    assert_eq!(attr(areas, "count"), Some("1"));
+    let area = child(areas, "pivotArea");
+    assert_eq!(attr(area, "cacheIndex"), Some("1"));
+    assert_eq!(attr(area, "collapsedLevelsAreSubtotals"), Some("1"));
+    assert_eq!(children(child(area, "references")).count(), 2);
+    assert_eq!(result_cache, source);
+    assert_eq!(
+        children(&root).map(local).collect::<Vec<_>>(),
+        ["dataFields", "conditionalFormats", "pivotTableStyleInfo"]
+    );
+}
+
+fn conditional(priority: usize, areas: &str) -> String {
+    format!(
+        r#"<conditionalFormat priority="{priority}" scope="field" type="all"><pivotAreas>{areas}</pivotAreas></conditionalFormat>"#
+    )
+}
+#[test]
+fn mixed_format_kinds_share_field_category_and_measure_identities() {
+    let source = pivot(&format!(
+        r#"{}<conditionalFormats>{}</conditionalFormats>"#,
+        format(r#"field="0" grandRow="1""#),
+        conditional(
+            7,
+            r#"<pivotArea cacheIndex="1"><references><reference field="0" selected="0"><x v="0"/></reference></references></pivotArea><pivotArea><references><reference field="4294967294"><x v="0"/></reference></references></pivotArea>"#
+        )
+    ));
+    let old = cache(&format!(
+        "{}{}",
+        field(r#"<s v="A"/><s v="B"/>"#),
+        field("<m/>")
+    ));
+    let current = cache(&format!(
+        "{}{}",
+        field("<m/>"),
+        field(r#"<s v="B"/><s v="A"/>"#)
+    ));
+    let target =
+        pivot("<dataFields><dataField/><dataField/></dataFields><pivotTableStyleInfo/><extLst/>");
+    let (output, after) = rebase_pivot_format_areas(
+        &source,
+        &old,
+        &target,
+        &current,
+        &[Some(1), Some(0)],
+        &[Some(1)],
+        LIMIT,
+    )
+    .unwrap();
+    let root = root(&output);
+    assert_eq!(
+        children(&root).map(local).collect::<Vec<_>>(),
+        [
+            "dataFields",
+            "formats",
+            "conditionalFormats",
+            "pivotTableStyleInfo",
+            "extLst"
+        ]
+    );
+    assert_eq!(
+        attr(
+            child(child(child(&root, "formats"), "format"), "pivotArea"),
+            "field"
+        ),
+        Some("1")
+    );
+    let formats = child(&root, "conditionalFormats");
+    assert_eq!(attr(formats, "count"), Some("1"));
+    let format = child(formats, "conditionalFormat");
+    assert_eq!(attr(format, "priority"), Some("7"));
+    assert_eq!(attr(format, "scope"), Some("field"));
+    assert_eq!(attr(format, "type"), Some("all"));
+    let areas = child(format, "pivotAreas");
+    assert_eq!(attr(areas, "count"), Some("2"));
+    let areas = children(areas).collect::<Vec<_>>();
+    let category = child(child(areas[0], "references"), "reference");
+    assert_eq!(attr(category, "field"), Some("1"));
+    assert_eq!(attr(category, "selected"), Some("0"));
+    assert_eq!(attr(child(category, "x"), "v"), Some("1"));
+    let measure = child(child(areas[1], "references"), "reference");
+    assert_eq!(attr(measure, "field"), Some("4294967294"));
+    assert_eq!(attr(child(measure, "x"), "v"), Some("1"));
+    assert_eq!(after, current);
+}
+#[test]
+fn deleting_a_field_removes_only_its_conditional_areas_and_unused_categories() {
+    let removed = r#"<pivotArea cacheIndex="1"><references><reference field="0"><x v="0"/></reference></references></pivotArea>"#;
+    let kept = r#"<pivotArea cacheIndex="1"><references><reference field="1"><x v="0"/></reference></references></pivotArea>"#;
+    let source = pivot(&format!(
+        "<conditionalFormats>{}{}</conditionalFormats>",
+        conditional(7, &format!("{removed}{kept}")),
+        conditional(9, removed)
+    ));
+    let old = cache(&format!(
+        "{}{}",
+        field(r#"<s v="Deleted"/>"#),
+        field(r#"<s v="Retained"/><s v="Unused"/>"#)
+    ));
+    let current = cache(&field(r#"<s v="Current"/>"#));
+    let (output, after) = rebase_pivot_format_areas(
+        &source,
+        &old,
+        &pivot(""),
+        &current,
+        &[None, Some(0)],
+        &[],
+        LIMIT,
+    )
+    .unwrap();
+    let root = root(&output);
+    let formats = child(&root, "conditionalFormats");
+    assert_eq!(attr(formats, "count"), Some("1"));
+    let format = child(formats, "conditionalFormat");
+    assert_eq!(attr(format, "priority"), Some("7"));
+    let areas = child(format, "pivotAreas");
+    assert_eq!(attr(areas, "count"), Some("1"));
+    let reference = child(child(child(areas, "pivotArea"), "references"), "reference");
+    assert_eq!(attr(reference, "field"), Some("0"));
+    assert_eq!(attr(child(reference, "x"), "v"), Some("1"));
+    let after = String::from_utf8(after).unwrap();
+    assert!(after.contains("Current") && after.contains("Retained"));
+    assert!(!after.contains("Deleted") && !after.contains("Unused"));
+}
+#[test]
+fn deleting_the_last_conditional_area_keeps_existing_differential_formats() {
+    let source = pivot(&format!(
+        "<conditionalFormats>{}</conditionalFormats>",
+        conditional(
+            1,
+            r#"<pivotArea><references><reference field="4294967294"><x v="0"/></reference></references></pivotArea>"#
+        )
+    ));
+    let target = pivot(&format(r#"grandRow="1""#));
+    let cache = cache("");
+    let (output, after) =
+        rebase_pivot_format_areas(&source, &cache, &target, &cache, &[], &[None], LIMIT).unwrap();
+    let root = root(&output);
+    assert_eq!(children(&root).map(local).collect::<Vec<_>>(), ["formats"]);
+    assert_eq!(
+        attr(child(child(&root, "formats"), "format"), "dxfId"),
+        Some("2")
+    );
+    assert_eq!(after, cache);
+}
+#[test]
+fn conditional_scope_namespace_and_positional_metadata_survive() {
+    let source = format!(
+        r#"<p:pivotTableDefinition xmlns:p="{NS}" xmlns:x="urn:format-extension"><p:conditionalFormats count="1"><p:conditionalFormat priority="2" x:flag="keep"><p:pivotAreas count="1"><p:pivotArea type="normal"><p:references><p:reference field="0" byPosition="1" relative="1"><p:x v="4294967295"/></p:reference></p:references></p:pivotArea></p:pivotAreas></p:conditionalFormat></p:conditionalFormats></p:pivotTableDefinition>"#
+    );
+    let cache = cache(&field("<m/>"));
+    let (output, after) = rebase_pivot_format_areas(
+        source.as_bytes(),
+        &cache,
+        &pivot(""),
+        &cache,
+        &[Some(0)],
+        &[],
+        LIMIT,
+    )
+    .unwrap();
+    let root = root(&output);
+    let format = child(child(&root, "conditionalFormats"), "conditionalFormat");
+    assert_eq!(attr(format, "x:flag"), Some("keep"));
+    let reference = child(
+        child(
+            child(child(format, "pivotAreas"), "pivotArea"),
+            "references",
+        ),
+        "reference",
+    );
+    assert_eq!(attr(reference, "byPosition"), Some("1"));
+    assert_eq!(attr(reference, "relative"), Some("1"));
+    assert_eq!(attr(child(reference, "x"), "v"), Some("4294967295"));
+    assert!(
+        String::from_utf8(output)
+            .unwrap()
+            .contains("xmlns:x=\"urn:format-extension\"")
+    );
+    assert_eq!(after, cache);
+}
+#[test]
+fn malformed_conditional_areas_and_existing_targets_fail_explicitly() {
+    let cache = cache("");
+    for format in [
+        r#"<conditionalFormat/>"#,
+        r#"<conditionalFormat priority="0"><pivotAreas><pivotArea/></pivotAreas></conditionalFormat>"#,
+        r#"<conditionalFormat priority="1"/>"#,
+        r#"<conditionalFormat priority="1"><pivotAreas><other/></pivotAreas></conditionalFormat>"#,
+    ] {
+        let source = pivot(&format!(
+            "<conditionalFormats>{format}</conditionalFormats>"
+        ));
+        assert!(
+            rebase_pivot_format_areas(&source, &cache, &pivot(""), &cache, &[], &[], LIMIT)
+                .is_err()
+        );
+    }
+    let source = pivot(&format!(
+        "<conditionalFormats>{}</conditionalFormats>",
+        conditional(1, "<pivotArea/>")
+    ));
+    assert!(rebase_pivot_format_areas(&source, &cache, &source, &cache, &[], &[], LIMIT).is_err());
+    assert!(rebase_pivot_format_areas(&source, &cache, &pivot(""), &cache, &[], &[], 4).is_err());
+}

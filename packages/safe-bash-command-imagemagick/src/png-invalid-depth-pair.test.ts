@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { decodePngImage } from "../../image-ast/src/codecs/png.js";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
@@ -67,6 +68,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
       expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe(color === 3 ? "magick: Cannot write image with defined png:bit-depth or png:color-type\n" : "");
       const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
       expect(Array.from(output.subarray(24, 26))).toEqual([depth, outputColor]);
+      expect(Array.from(decodePngImage(output).data)).toEqual([255, 0, 0, 255, 0, 0, 255, 255]);
     });
   }
 }

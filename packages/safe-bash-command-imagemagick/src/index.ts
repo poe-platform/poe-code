@@ -10058,7 +10058,10 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             }
             else {
                 const summaryDepth = meta.format === "png" ? meta.depth === "ushort" ? "16" : "8" : bitDepth;
-                const type = spaceLabel === "Gray" ? `${summaryDepth === "1" ? "Bilevel" : "Grayscale"} ` : "";
+                const pngSourceType = meta.format === "png" && target.ping === false ? meta.properties?.["png:IHDR.color-type-orig"] : undefined;
+                const type = spaceLabel === "Gray" ? `${summaryDepth === "1" ? "Bilevel" : "Grayscale"} `
+                    : pngSourceType === "2" || pngSourceType === "3" || pngSourceType === "6"
+                        ? `${pngSourceType === "3" ? "Palette" : "TrueColor"}${meta.hasAlpha ? "Alpha" : ""} ` : "";
                 const colors = meta.paletteSize ? ` ${meta.paletteSize}c` : "";
                 const page = meta.virtualCanvas ?? { width: meta.width, height: meta.height, x: 0, y: 0 };
                 const source = (meta as MagickImage)[magickInput];

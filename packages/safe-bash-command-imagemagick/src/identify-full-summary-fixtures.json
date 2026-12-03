@@ -1,0 +1,494 @@
+[
+  {
+    "name": "rgb-bare.png",
+    "base64": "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",
+    "cases": [
+      {
+        "options": [],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2699B"
+      },
+      {
+        "options": [],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2699B"
+      },
+      {
+        "options": [],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2699B"
+      },
+      {
+        "options": [],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2699B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2699B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2699B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2699B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2699B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit TrueColor sRGB 2699B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit TrueColor sRGB 2699B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200=>100x100 100x100+0+0 8-bit TrueColor sRGB 2699B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200=>80x60 200x200+10+20 8-bit TrueColor sRGB 2699B"
+      }
+    ]
+  },
+  {
+    "name": "palette-bare.png",
+    "base64": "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",
+    "cases": [
+      {
+        "options": [],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1628B"
+      },
+      {
+        "options": [],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1628B"
+      },
+      {
+        "options": [],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1628B"
+      },
+      {
+        "options": [],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1628B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1628B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1628B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1628B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1628B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Palette sRGB 185c 1628B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Palette sRGB 185c 1628B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200=>100x100 100x100+0+0 8-bit Palette sRGB 1628B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200=>80x60 200x200+10+20 8-bit Palette sRGB 185c 1628B"
+      }
+    ]
+  },
+  {
+    "name": "rgb.png",
+    "base64": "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",
+    "cases": [
+      {
+        "options": [],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2867B"
+      },
+      {
+        "options": [],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2867B"
+      },
+      {
+        "options": [],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2867B"
+      },
+      {
+        "options": [],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2867B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2867B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2867B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2867B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 2867B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit TrueColor sRGB 2867B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit TrueColor sRGB 2867B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200=>100x100 100x100+0+0 8-bit TrueColor sRGB 2867B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200=>80x60 200x200+10+20 8-bit TrueColor sRGB 2867B"
+      }
+    ]
+  },
+  {
+    "name": "palette.png",
+    "base64": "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",
+    "cases": [
+      {
+        "options": [],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1810B"
+      },
+      {
+        "options": [],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1810B"
+      },
+      {
+        "options": [],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1810B"
+      },
+      {
+        "options": [],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1810B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1810B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1810B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1810B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit sRGB 185c 1810B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Palette sRGB 185c 1810B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Palette sRGB 185c 1810B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200=>100x100 100x100+0+0 8-bit Palette sRGB 1810B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200=>80x60 200x200+10+20 8-bit Palette sRGB 185c 1810B"
+      }
+    ]
+  },
+  {
+    "name": "input.png",
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAMgAAADICAAAAACIM/FCAAAEa0lEQVR42u3bW4iUZRzH8e/s5ra4brbhVtaF1hZbQndKyEjvUnRAO0CagUYSRoUFHUS2JByK1lKoQESJ6GAURRl7YXaQjKSpi4rKi3ArKNFcSKsNW609OP8u3jnFzEXv+7w9T8nvfzMz/4sf/8/OzPs8vPsMdpIUgggiiCCCCCKIIIIIIogggggiiCCCCCKIIIIIIogggggiiCCCCCKIIIIIIogggggiiCCCnFyQjYVCoVAobAwHeTWfz+fz+dfcHJ9Tri+CQebGA8xzg9xRgawKBfmyMsFXLhOMdlRiOv4MBFlVmeAeF8hzVGtbGMjx6UDPhUDXHw4TzK9BLgsD2Qawei3Ay+lTvqauvgkCWQDw6V6AvvQp9wHQPQ2ANSEg+wB6zS4Gct+lTRnrii9YSwGYMR4AshrgMbP1AP1pU16JP1O7B+PH7f4hY91Abr/ZgRbg7ImUMX0AzCyNnw7A1f4hr1e/G1cADKZL2R+/EevM7gUgN+wdciXA82ZmLwEsSpfSH0MOVVfXdb4hP+SAqUfNzEanAa0H06ScmAHAAjOzi8ofMs+QhwGWx89XADyaJuXN+G14xszs6fj5234hk+cCPF4sFovF4gaA89L8KRfSUIv9QnY0TrArecrBxhRyP3mFXN84wdLkKYUmEDb4hAy3Ng7QdiRpSmlmM8gsn5ABgI7F1eoEeDJpyjs0rT3+IKXzAVbWGncCzEkac2M8+JJCuW6KX9/iD/I+AB/VGp8A8HGylCMtAEwZqTRGpgBw6m/eIDcD9NR3egFuS5byRMP1dknc2ewL8nNbwwq4HqDjaKKYWfHYO2udnXHnEl+QpyhvfOtWhJbqCv1P64N46u4TdTuW7rj3mSfIHIDLm+wh5yZJWR4P3d9kD3mX7/taLjV+VRRFURR9W98cinvXlv5HkKxLEEEEEUQQQQQRRBBBBBFEEEEEEUQQQQQRRBBBBBHEC2RtFPX94jxDJilOkJF2YMB1hGxSnCBbAM6ccBwhmxQnyDwAXnQcIZsUF8hQ/D/YXrcJsklxgtxfPgWz22mCbFJcIOPTyyNc4zJANilOkO3Vg0lDFjrFCbIQ2g+fBnC7hU5xgRxqgWX2AEDbr4FTnCADwHt2IOd07DijFCfIbDinZLYIoGssbIoLZA/woJm9S+IDTpmnOEFWAN+bWakHoLcUMsUFMtoOl5qZ2SYA3gqY4gR5FthiZmbHpjY5h+Y1xQkyv3Y89G4A9oZLcYHsazh2fGuwFCfImoYRWodDpbhAJs5qPAn+UKAUJ8gOYFP11eRsgDOOhUlxgtwALXW3CzanO0CdTYoL5PApcF39ctAJcEEpRIoT5BHgb7/GXwnA1hApDpCJF1qB+j332FYAOgcnfae4QH6vXGCqv899o3bR8Zzy70FKflOcIMejcv1Y6XwYVavkNyWj20H/qRJEEEEEEUQQQQQRRBBBBBFEEEEEEUQQQQQRRBBBBBFEEEEEEUQQQQQRRBBBBBFEEEEEEUQQQQQRJGn9BVHOz//X+/YkAAAAAElFTkSuQmCC",
+    "cases": [
+      {
+        "options": [],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Grayscale Gray 256c 1188B"
+      },
+      {
+        "options": [],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Grayscale Gray 256c 1188B"
+      },
+      {
+        "options": [],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Grayscale Gray 256c 1188B"
+      },
+      {
+        "options": [],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Grayscale Gray 256c 1188B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Grayscale Gray 256c 1188B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Grayscale Gray 256c 1188B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Grayscale Gray 256c 1188B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Grayscale Gray 256c 1188B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Grayscale Gray 256c 1188B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 8-bit Grayscale Gray 256c 1188B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200=>100x100 100x100+0+0 8-bit Grayscale Gray 1188B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200=>80x60 200x200+10+20 8-bit Grayscale Gray 256c 1188B"
+      }
+    ]
+  },
+  {
+    "name": "gray16.png",
+    "base64": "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",
+    "cases": [
+      {
+        "options": [],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 16-bit Grayscale Gray 2298B"
+      },
+      {
+        "options": [],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 16-bit Grayscale Gray 2298B"
+      },
+      {
+        "options": [],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200 200x200+0+0 16-bit Grayscale Gray 2298B"
+      },
+      {
+        "options": [],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200 200x200+0+0 16-bit Grayscale Gray 2298B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 16-bit Grayscale Gray 2298B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 16-bit Grayscale Gray 2298B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200 200x200+0+0 16-bit Grayscale Gray 2298B"
+      },
+      {
+        "options": [
+          "-ping"
+        ],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200 200x200+0+0 16-bit Grayscale Gray 2298B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "",
+        "summary": "PNG 200x200 200x200+0+0 16-bit Grayscale Gray 2298B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[200x200]",
+        "summary": "PNG 200x200 200x200+0+0 16-bit Grayscale Gray 2298B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[100x100]",
+        "summary": "PNG 200x200=>100x100 100x100+0+0 16-bit Grayscale Gray 2298B"
+      },
+      {
+        "options": [
+          "+ping"
+        ],
+        "suffix": "[80x60+10+20]",
+        "summary": "PNG 200x200=>80x60 200x200+10+20 16-bit Grayscale Gray 2298B"
+      }
+    ]
+  }
+]

@@ -16277,6 +16277,31 @@ fn cmd_svgo(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
     }
 }
 
+/// Convert a lazy sequence of self-contained SVG pages into one searchable PDF.
+/// The limit bounds cumulative SVG input, individual conversion work, and PDF
+/// output. Each page is consumed before requesting the next; errors return no
+/// partial document. This is the native batch API for rsvg-convert + pdfunite.
+pub fn svg_pages_to_pdf(
+    pages: impl IntoIterator<Item = Result<String, String>>,
+    limit: usize,
+) -> Result<Vec<u8>, String> {
+    let mut output = pdf_reader::PageOutput::new(limit);
+    let mut remaining = limit;
+    let mut count = 0;
+    for (index, page) in pages.into_iter().enumerate() {
+        let page = page?;
+        remaining = remaining.checked_sub(page.len()).ok_or("SVG page input exceeds limit")?;
+        let pdf = pdf_reader::render_svg(&page, "pdf", limit)
+            .map_err(|error| format!("Could not export PDF page {}: {error}", index + 1))?;
+        let mut source = pdf_reader::PageSource::open(&pdf, "", false)
+            .map_err(|error| format!("Could not read PDF page {}: {error}", index + 1))?;
+        output.append(&mut source, None).ok_or("PDF page output exceeds limit")?;
+        count += 1;
+    }
+    if count == 0 { return Err("No SVG pages to export".into()); }
+    output.finish().ok_or_else(|| "PDF output exceeds limit".into())
+}
+
 pub(super) fn cmd_rsvg_convert(args: &[String], mut stdin: super::CommandInput, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
     let mut format = "png".to_string();
     let mut output_opt: Option<String> = None;

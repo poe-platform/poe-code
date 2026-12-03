@@ -192,6 +192,7 @@ pub(in crate::commands) fn resolve_pivot_source(
 pub(super) fn cached_value(value: Option<&CellValue<String>>, work: &mut usize) -> Option<Value> {
     Some(match value {
         Some(CellValue::Empty) => Value::Empty,
+        Some(CellValue::Image(image)) => Value::Image(image.clone()),
         Some(CellValue::Number(n)) => Value::Number(*n),
         Some(CellValue::Bool(b)) => Value::Bool(*b),
         Some(CellValue::Text(s)) => {
@@ -688,6 +689,7 @@ pub(in crate::commands) fn cache(
         }
         cell.value = match value {
             Value::Blank => Some(CellValue::Number(0.)),
+            Value::Image(image) if image.embedded().is_some() => Some(CellValue::Image(image)),
             Value::Sparkline(_) | Value::Image(_) => Some(CellValue::Text(String::new())),
             // The editor follows Excel array output: a referenced empty cell
             // is zero, while an empty text value stays text. Keep Calc's native

@@ -22,6 +22,7 @@ fn cell_value(value: Option<&model::Value<String>>) -> Value {
                 .unwrap_or("#VALUE!"),
         ),
         Some(model::Value::Empty) => Value::Empty,
+        Some(model::Value::Image(image)) => Value::Image(image.clone()),
         None => Value::Blank,
     }
 }

@@ -1421,7 +1421,7 @@ fn read(
             &mut remaining,
         )?;
     }
-    let value_errors = if editable {
+    let (value_errors, value_images) = if editable {
         let values = related(&relationships, directory, "rdRichValue");
         let structures = related(&relationships, directory, "rdRichValueStructure");
         // Charge metadata traversal, XML trees and index vectors before allocation.
@@ -1443,18 +1443,11 @@ fn read(
             parse(values.as_deref().unwrap_or("").trim_start_matches('/')).unwrap_or_default();
         let structures =
             parse(structures.as_deref().unwrap_or("").trim_start_matches('/')).unwrap_or_default();
-        if elements(&structures, "s")
-            .iter()
-            .any(|structure| attr(structure, "t") == Some("_localImage"))
-        {
-            return Err(
-                "Workbook contains unsupported in-cell images; importing it would lose images when saved"
-                    .into(),
-            );
-        }
-        super::value_metadata::errors(&metadata, &values, &structures)
+        let images = super::value_metadata::read_images(&metadata, &values, &structures, entries,
+            related(&relationships, directory, "richValueRel").as_deref(), &mut remaining)?;
+        (super::value_metadata::errors(&metadata, &values, &structures), images)
     } else {
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
     for (name, path) in &sources {
         remaining = remaining
@@ -1660,6 +1653,12 @@ fn read(
                                 && matches!(value.as_str(), "0" | "1"))
                     {
                         typed = None;
+                    }
+                }
+                if kind == "e" && !value_images.is_empty() && let Some(index) = attr(cell, "vm") {
+                    let index = index.parse::<usize>().ok().and_then(|i| i.checked_sub(1)).ok_or("Invalid in-cell image metadata index")?;
+                    if let Some(image) = value_images.get(index).ok_or("Invalid in-cell image metadata index")? {
+                        typed = Some(Value::Image(image.clone()));
                     }
                 }
                 {

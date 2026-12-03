@@ -1269,6 +1269,7 @@ impl Codec for Value<String> {
     fn json(&self) -> Json {
         match self {
             Self::Empty => object([("type", string("empty"))]),
+            Self::Image(image) => object([("type", string("image")), ("source", image.source.json()), ("alt_text", image.alt_text.json()), ("decorative", image.decorative.json())]),
             Self::Text(s) => object([("type", string("text")), ("value", s.json())]),
             Self::Number(n) => object([("type", string("number")), ("value", n.json())]),
             Self::Bool(b) => object([("type", string("boolean")), ("value", b.json())]),
@@ -1278,6 +1279,18 @@ impl Codec for Value<String> {
     fn read(v: &Json) -> Result<Self> {
         Ok(match String::read(field(v, "type")?)?.as_str() {
             "empty" => Self::Empty,
+            "image" => {
+                let image = super::FormulaImage {
+                    source: String::read(field(v, "source")?)?,
+                    alt_text: v.get("alt_text").map(String::read).transpose()?.unwrap_or_default(),
+                    decorative: v.get("decorative").map(bool::read).transpose()?.unwrap_or(false),
+                    sizing: 0, height: None, width: None,
+                };
+                let (kind, encoded) = image.embedded().ok_or("Invalid embedded cell image source")?;
+                let bytes = crate::commands::archive::base64_decode(encoded).map_err(|_| "Invalid embedded cell image data")?;
+                if super::value_metadata::image_type(&bytes) != Some(kind) { return Err("Invalid embedded cell image format".into()); }
+                Self::Image(Arc::new(image))
+            },
             "text" => Self::Text(String::read(field(v, "value")?)?),
             "number" => Self::Number(f64::read(field(v, "value")?)?),
             "boolean" => Self::Bool(bool::read(field(v, "value")?)?),

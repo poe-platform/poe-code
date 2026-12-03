@@ -745,6 +745,7 @@ pub(super) fn retain(
                         use super::super::RecordValue as R;
                         items.push(match value {
                             Value::Empty => R::Blank,
+                            Value::Image(_) => return Err("Unsupported pivot image item".into()),
                             Value::Text(s) => R::String(s),
                             Value::Error(s) => R::Error(s),
                             Value::Bool(b) => R::Boolean(b),

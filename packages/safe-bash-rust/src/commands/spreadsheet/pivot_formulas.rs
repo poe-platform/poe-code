@@ -25,6 +25,7 @@ impl PivotCalculatedItem {
             super::Value::Bool(false) => "FALSE".into(),
             super::Value::Text(s) | super::Value::Error(s) => s.clone(),
             super::Value::Empty => "(blank)".into(),
+            super::Value::Image(image) => image.alt_text.clone(),
         }
     }
 
@@ -64,7 +65,7 @@ impl PivotCalculatedItem {
     }
 
     fn validate(&self, work: &mut usize) -> Result<(), String> {
-        if matches!(self.item, super::Value::Error(_)) { return Err("Invalid calculated pivot item".into()); }
+        if matches!(self.item, super::Value::Error(_) | super::Value::Image(_)) { return Err("Invalid calculated pivot item".into()); }
         super::pivot::selected_key(&self.item, work).ok_or("Invalid calculated pivot item or limit exceeded")?;
         if let super::Value::Text(s) = &self.item {
             if s.is_empty() || s.encode_utf16().count() > 32767

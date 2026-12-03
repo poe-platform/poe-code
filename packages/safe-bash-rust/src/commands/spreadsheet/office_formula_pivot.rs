@@ -443,6 +443,7 @@ impl Calculation<'_> {
                 super::super::model::Value::Number(n) => Value::Number(n),
                 super::super::model::Value::Bool(b) => Value::Bool(b),
                 super::super::model::Value::Empty => Value::Empty,
+                super::super::model::Value::Image(image) => Value::Image(image),
                 super::super::model::Value::Error(s) => Value::Error(super::LITERAL_ERRORS.into_iter()
                     .find(|e| s.eq_ignore_ascii_case(e)).unwrap_or("#VALUE!")),
             }));

@@ -36,6 +36,7 @@ fn cached(
             super::super::xlsx_string::encode(s, work).ok_or(LIMIT)?,
         ),
         Some(Value::Error(s)) => ("e", crate::commands::spreadsheet::model::error(s).into()),
+        Some(Value::Image(_)) => return Err("Image caches require rich-value metadata".into()),
         Some(Value::Empty) | None => ("n", "0".into()),
     };
     cell.attrs.retain(|(k, _)| k != "t");

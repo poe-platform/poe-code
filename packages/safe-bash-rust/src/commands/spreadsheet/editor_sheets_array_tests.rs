@@ -9,6 +9,7 @@ fn typed_value(book: &Spreadsheet, row: usize, column: usize) -> (&'static str, 
     match book.cell(0, row, column).and_then(|c| c.value.clone()) {
         None => ("missing", String::new()),
         Some(Value::Empty) => ("empty", String::new()),
+        Some(Value::Image(image)) => ("image", image.source.clone()),
         Some(Value::Text(s)) => ("text", s),
         Some(Value::Error(s)) => ("error", s),
         Some(Value::Number(n)) => ("number", n.to_string()),

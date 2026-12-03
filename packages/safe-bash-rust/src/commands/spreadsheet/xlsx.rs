@@ -97,6 +97,7 @@ pub enum RecordValue {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value<S> {
     Empty,
+    Image(Arc<super::FormulaImage>),
     Text(S),
     Number(f64),
     Bool(bool),
@@ -558,6 +559,30 @@ pub(in crate::commands) fn write_cells(
         .collect();
     let mut has_dynamic = false;
     let mut rich_errors = Vec::new();
+    let mut images = Vec::new();
+    let mut image_ids = BTreeMap::new();
+    for cells in &exported {
+        for cell in cells.values() {
+            work = work.checked_sub(1)?;
+            match &cell.value {
+                Some(Value::Error(e)) if spills.is_some() && matches!(e.as_str(), "#SPILL!" | "#CALC!") => {
+                    let code = if e == "#SPILL!" { 8u8 } else { 13 };
+                    if !rich_errors.contains(&code) { rich_errors.push(code); }
+                }
+                Some(Value::Image(image)) => {
+                    image.embedded()?;
+                    work = work.checked_sub(image.source.len().checked_add(image.alt_text.len())?.checked_add(128)?
+                        .checked_mul(4 * (image_ids.len().max(1).ilog2() as usize + 1))?)?;
+                    let key = (image.source.as_str(), image.alt_text.as_str(), image.decorative);
+                    if let std::collections::btree_map::Entry::Vacant(entry) = image_ids.entry(key) {
+                        entry.insert(images.len());
+                        images.push(image.as_ref());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
     let mut counts = BTreeMap::new();
     let mut formats = vec![("General", workbook.default_style.as_deref())];
     let mut format_ids = BTreeMap::from([(("General", None), 0)]);
@@ -831,14 +856,11 @@ pub(in crate::commands) fn write_cells(
                     None
                 };
                 if let Some(code) = rich_error {
-                    let index = rich_errors
-                        .iter()
-                        .position(|c| *c == code)
-                        .unwrap_or_else(|| {
-                            rich_errors.push(code);
-                            rich_errors.len() - 1
-                        });
+                    let index = rich_errors.iter().position(|c| *c == code)?;
                     write!(rows, r#" vm="{}""#, index + 1).ok()?;
+                } else if let Some(Value::Image(image)) = &cell.value {
+                    let index = image_ids.get(&(image.source.as_str(), image.alt_text.as_str(), image.decorative))?;
+                    write!(rows, r#" vm="{}""#, rich_errors.len() + index + 1).ok()?;
                 }
                 let dynamic = spills.and_then(|s| s.ranges.get(&(idx, i, j)));
                 if dynamic.is_some()
@@ -924,7 +946,7 @@ pub(in crate::commands) fn write_cells(
                             {
                                 rows.push_str(r#" t="b""#)
                             }
-                            Some(Value::Error(_)) => rows.push_str(r#" t="e""#),
+                            Some(Value::Error(_) | Value::Image(_)) => rows.push_str(r#" t="e""#),
                             _ => {}
                         }
                         rows.push('>');
@@ -1008,6 +1030,7 @@ pub(in crate::commands) fn write_cells(
                 if let Some(value) = value.filter(|v| is_formula || !matches!(v, Value::Empty)) {
                     let v = match value {
                         Value::Empty => "0".into(),
+                        Value::Image(_) => "#VALUE!".into(),
                         Value::Text(s) => escaped(s.as_str()),
                         Value::Error(s) => escaped(if rich_error.is_some() {
                             "#VALUE!"
@@ -1634,12 +1657,12 @@ pub(in crate::commands) fn write_cells(
         )
         .into_bytes(),
     )?;
-    if has_dynamic || !rich_errors.is_empty() {
-        let metadata = if rich_errors.is_empty() {
+    if has_dynamic || !rich_errors.is_empty() || !images.is_empty() {
+        let metadata = if rich_errors.is_empty() && images.is_empty() {
             include_bytes!("xlsx/dynamic-metadata.xml").to_vec()
         } else {
             let (metadata, values) =
-                super::value_metadata::write(&rich_errors, has_dynamic, &mut work)?;
+                super::value_metadata::write(&rich_errors, &images, has_dynamic, &mut work)?;
             for (name, kind, mime, content) in [
                 (
                     "rdrichvalue.xml",
@@ -1651,7 +1674,9 @@ pub(in crate::commands) fn write_cells(
                     "rdrichvaluestructure.xml",
                     "rdRichValueStructure",
                     "rdrichvaluestructure",
-                    include_bytes!("xlsx/rich-value-structure.xml").to_vec(),
+                    if images.is_empty() { include_bytes!("xlsx/rich-value-structure.xml").to_vec() }
+                    else { include_str!("xlsx/rich-value-structure.xml").replace("count=\"1\"", "count=\"2\"")
+                        .replace("</rvStructures>", r#"<s t="_localImage"><k n="_rvRel:LocalImageIdentifier" t="i"/><k n="CalcOrigin" t="i"/><k n="Text" t="s"/></s></rvStructures>"#).into_bytes() },
                 ),
                 (
                     "rdRichValueTypes.xml",
@@ -1666,6 +1691,34 @@ pub(in crate::commands) fn write_cells(
             }
             metadata.into_bytes()
         };
+        if !images.is_empty() {
+            let mut links = String::from(r#"<?xml version="1.0" encoding="UTF-8"?><richValueRels xmlns="http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">"#);
+            let mut targets = String::from(r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
+            let mut media = BTreeMap::new();
+            for (i, image) in images.iter().enumerate() {
+                let (kind, encoded) = image.embedded()?;
+                work = work.checked_sub(image.source.len().checked_mul(4 * (media.len().max(1).ilog2() as usize + 1))?)?;
+                let index = media.len();
+                let name = if let Some(name) = media.get(&image.source) { name }
+                else {
+                    work = work.checked_sub(encoded.len())?;
+                    let bytes = crate::commands::archive::base64_decode(encoded).ok()?;
+                    if super::value_metadata::image_type(&bytes) != Some(kind) { return None; }
+                    let extension = match kind { "image/png" => "png", "image/jpeg" => "jpeg", "image/gif" => "gif", "image/webp" => "webp", "image/bmp" => "bmp", _ => return None };
+                    let name = format!("xl/media/cellImage{}.{}", index + 1, extension);
+                    add(name.clone(), bytes)?;
+                    sheet_types.push(format!(r#"<Override PartName="/{name}" ContentType="{kind}"/>"#));
+                    media.entry(&image.source).or_insert(name)
+                };
+                write!(links, r#"<rel r:id="rId{}"/>"#, i + 1).ok()?;
+                write!(targets, r#"<Relationship Id="rId{}" Type="{REL}/image" Target="/{name}"/>"#, i + 1).ok()?;
+            }
+            links.push_str("</richValueRels>"); targets.push_str("</Relationships>");
+            add("xl/richData/richValueRel.xml".into(), links.into_bytes())?;
+            add("xl/richData/_rels/richValueRel.xml.rels".into(), targets.into_bytes())?;
+            rels.push(format!(r#"<Relationship Id="rId{}" Type="http://schemas.microsoft.com/office/2022/10/relationships/richValueRel" Target="richData/richValueRel.xml"/>"#, rels.len() + 1));
+            sheet_types.push(r#"<Override PartName="/xl/richData/richValueRel.xml" ContentType="application/vnd.ms-excel.richvaluerel+xml"/>"#.into());
+        }
         add("xl/metadata.xml".into(), metadata)?;
         rels.push(format!(
             r#"<Relationship Id="rId{}" Type="{REL}/sheetMetadata" Target="metadata.xml"/>"#,

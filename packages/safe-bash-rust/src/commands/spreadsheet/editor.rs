@@ -465,6 +465,7 @@ impl Spreadsheet {
                 cell.formula.as_ref().map_or(0, String::len)
                     + match &cell.value {
                         Some(model::Value::Text(s) | model::Value::Error(s)) => s.len(),
+                        Some(model::Value::Image(image)) => image.source.len().saturating_add(image.alt_text.len()),
                         _ => 0,
                     }
             });
@@ -579,7 +580,12 @@ impl Spreadsheet {
 
     /// Image produced by calculation, including references and dynamic spills.
     pub fn formula_image(&self, sheet: usize, row: usize, column: usize) -> Option<&super::FormulaImage> {
-        self.spills.images.get(&(sheet, row, column)).map(AsRef::as_ref)
+        self.spills.images.get(&(sheet, row, column)).map(AsRef::as_ref).or_else(|| {
+            match self.sheets.get(sheet)?.cells.get(&(row, column))?.value.as_ref()? {
+                model::Value::Image(image) => Some(image.as_ref()),
+                _ => None,
+            }
+        })
     }
 
     pub fn display(

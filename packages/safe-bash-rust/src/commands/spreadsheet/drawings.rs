@@ -691,7 +691,7 @@ impl Spreadsheet {
                         // XlsxWriter chart.py _write_num_cache: blank slots
                         // remain gaps and nonnumeric strings become zero.
                         match value {
-                            None | Some(Value::Empty) => continue,
+                            None | Some(Value::Empty | Value::Image(_)) => continue,
                             Some(Value::Number(n)) => n.to_string(),
                             Some(Value::Bool(b)) => usize::from(*b).to_string(),
                             Some(Value::Text(s)) => super::decimal(s).unwrap_or(0.).to_string(),
@@ -699,7 +699,7 @@ impl Spreadsheet {
                         }
                     } else {
                         match value {
-                            None | Some(Value::Empty) => continue,
+                            None | Some(Value::Empty | Value::Image(_)) => continue,
                             Some(Value::Text(s) | Value::Error(s)) => s.clone(),
                             Some(Value::Number(n)) => n.to_string(),
                             Some(Value::Bool(b)) => if *b { "TRUE" } else { "FALSE" }.into(),

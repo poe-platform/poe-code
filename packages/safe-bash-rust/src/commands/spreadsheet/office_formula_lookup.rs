@@ -1222,6 +1222,7 @@ impl Calculation<'_> {
                 self.work = self.work.checked_sub(a.source.len().checked_add(b.source.len())?
                     .checked_add(a.alt_text.len())?.checked_add(b.alt_text.len())?)?;
                 a.source.cmp(&b.source).then_with(|| a.alt_text.cmp(&b.alt_text))
+                    .then_with(|| a.decorative.cmp(&b.decorative))
                     .then_with(|| a.sizing.cmp(&b.sizing))
                     .then_with(|| a.height.partial_cmp(&b.height).unwrap())
                     .then_with(|| a.width.partial_cmp(&b.width).unwrap())

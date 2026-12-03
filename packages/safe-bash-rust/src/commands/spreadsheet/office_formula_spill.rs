@@ -242,6 +242,7 @@ pub(super) fn cell_value(value: Value) -> Option<CellValue<String>> {
     Some(match value {
         Value::Blank => CellValue::Number(0.),
         Value::Empty => CellValue::Empty,
+        Value::Image(image) if image.embedded().is_some() => CellValue::Image(image),
         Value::Sparkline(_) | Value::Image(_) => CellValue::Text(String::new()),
         Value::Number(n) => CellValue::Number(n),
         Value::Bool(b) => CellValue::Bool(b),

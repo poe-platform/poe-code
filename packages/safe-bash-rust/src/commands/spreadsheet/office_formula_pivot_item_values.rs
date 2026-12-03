@@ -131,7 +131,7 @@ pub(super) fn prepare(
             super::super::super::Value::Number(n) => Value::Number(*n),
             super::super::super::Value::Bool(b) => Value::Bool(*b),
             super::super::super::Value::Empty => Value::Text("(blank)".into()),
-            super::super::super::Value::Error(_) => return None,
+            super::super::super::Value::Error(_) | super::super::super::Value::Image(_) => return None,
         };
         calc.charge_value(&label)?;
         let groups = &mut axes[axis];

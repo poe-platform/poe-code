@@ -3,23 +3,15 @@
 // vm is one-based; rich-value/structure/field indices are zero-based.
 use super::{xml_attribute as attr, xml_elements as elements, xml_text as text};
 use crate::commands::structured::xml;
+#[path = "office_xlsx_cell_images.rs"]
+mod cell_images;
+pub(super) use cell_images::{image_type, read_images};
 
 pub(super) fn errors(
     metadata: &[xml::Node],
     values: &[xml::Node],
     structures: &[xml::Node],
 ) -> Vec<Option<&'static str>> {
-    let types = elements(metadata, "metadataType");
-    let future: Vec<_> = elements(metadata, "futureMetadata")
-        .into_iter()
-        .filter(|e| attr(e, "name") == Some("XLRICHVALUE"))
-        .flat_map(|e| elements(&e.children, "bk"))
-        .map(|e| {
-            elements(&e.children, "rvb")
-                .first()
-                .and_then(|e| attr(e, "i")?.parse::<usize>().ok())
-        })
-        .collect();
     let fields: Vec<_> = elements(structures, "s")
         .into_iter()
         .map(|s| {
@@ -46,6 +38,24 @@ pub(super) fn errors(
             }
         })
         .collect();
+    indices(metadata)
+        .into_iter()
+        .map(|i| i.and_then(|i| values.get(i)).copied().flatten())
+        .collect()
+}
+
+fn indices(metadata: &[xml::Node]) -> Vec<Option<usize>> {
+    let types = elements(metadata, "metadataType");
+    let future: Vec<_> = elements(metadata, "futureMetadata")
+        .into_iter()
+        .filter(|e| attr(e, "name") == Some("XLRICHVALUE"))
+        .flat_map(|e| elements(&e.children, "bk"))
+        .map(|e| {
+            elements(&e.children, "rvb")
+                .first()
+                .and_then(|e| attr(e, "i")?.parse::<usize>().ok())
+        })
+        .collect();
     elements(metadata, "valueMetadata")
         .into_iter()
         .flat_map(|m| elements(&m.children, "bk"))
@@ -57,7 +67,7 @@ pub(super) fn errors(
                     return None;
                 }
                 let record = attr(r, "v")?.parse::<usize>().ok()?;
-                *values.get((*future.get(record)?)?)?
+                *future.get(record)?
             })
         })
         .collect()
@@ -65,12 +75,18 @@ pub(super) fn errors(
 
 // Extend our fixed dynamic-array template in schema order: types, future
 // records, cell metadata, value metadata. Error records are shared by kind.
-pub(super) fn write(codes: &[u8], dynamic: bool, work: &mut usize) -> Option<(String, String)> {
+pub(super) fn write(
+    codes: &[u8],
+    images: &[&super::FormulaImage],
+    dynamic: bool,
+    work: &mut usize,
+) -> Option<(String, String)> {
     use std::fmt::Write;
     if codes.len() > 2 || codes.iter().any(|c| !matches!(c, 8 | 13)) {
         return None;
     }
-    *work = work.checked_sub(8192)?;
+    let count = codes.len().checked_add(images.len())?;
+    *work = work.checked_sub(8192usize.checked_add(count.checked_mul(512)?)?)?;
     let template = include_str!("xlsx/dynamic-metadata.xml");
     let (head, tail) = template.split_once("</metadataTypes>")?;
     let (future, cell) = tail.split_once("<cellMetadata")?;
@@ -86,10 +102,10 @@ pub(super) fn write(codes: &[u8], dynamic: bool, work: &mut usize) -> Option<(St
     write!(
         metadata,
         r#"<futureMetadata name="XLRICHVALUE" count="{}">"#,
-        codes.len()
+        count
     )
     .ok()?;
-    for i in 0..codes.len() {
+    for i in 0..count {
         write!(metadata,r#"<bk><extLst><ext uri="{{3e2802c4-a4d2-4d8b-9148-e3be6c30e623}}"><xlrd:rvb xmlns:xlrd="http://schemas.microsoft.com/office/spreadsheetml/2017/richdata" i="{i}"/></ext></extLst></bk>"#).ok()?;
     }
     metadata.push_str("</futureMetadata>");
@@ -97,8 +113,8 @@ pub(super) fn write(codes: &[u8], dynamic: bool, work: &mut usize) -> Option<(St
         metadata.push_str("<cellMetadata");
         metadata.push_str(cell.trim_end().strip_suffix("</metadata>")?);
     }
-    write!(metadata, r#"<valueMetadata count="{}">"#, codes.len()).ok()?;
-    for i in 0..codes.len() {
+    write!(metadata, r#"<valueMetadata count="{}">"#, count).ok()?;
+    for i in 0..count {
         write!(
             metadata,
             r#"<bk><rc t="{}" v="{i}"/></bk>"#,
@@ -109,10 +125,20 @@ pub(super) fn write(codes: &[u8], dynamic: bool, work: &mut usize) -> Option<(St
     metadata.push_str("</valueMetadata></metadata>");
     let mut values = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?><rvData xmlns="http://schemas.microsoft.com/office/spreadsheetml/2017/richdata" count="{}">"#,
-        codes.len()
+        count
     );
     for code in codes {
         write!(values, r#"<rv s="0"><v>{code}</v><v>0</v></rv>"#).ok()?;
+    }
+    for (i, image) in images.iter().enumerate() {
+        *work = work.checked_sub(image.alt_text.len().checked_mul(6)?)?;
+        write!(
+            values,
+            r#"<rv s="1"><v>{i}</v><v>{}</v><v>{}</v></rv>"#,
+            if image.decorative { 6 } else { 5 },
+            super::xml_escape_text(&image.alt_text)
+        )
+        .ok()?;
     }
     values.push_str("</rvData>");
     Some((metadata, values))

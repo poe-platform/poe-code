@@ -7,10 +7,23 @@ use std::sync::Arc;
 #[derive(Clone, Debug, PartialEq)]
 pub struct FormulaImage {
     pub source: String,
+    pub decorative: bool,
     pub alt_text: String,
     pub sizing: u8,
     pub height: Option<f64>,
     pub width: Option<f64>,
+}
+
+impl FormulaImage {
+    /// Embedded raster payload, without decoding or allocating its image bytes.
+    pub fn embedded(&self) -> Option<(&str, &str)> {
+        let (kind, encoded) = self.source.strip_prefix("data:")?.split_once(";base64,")?;
+        matches!(
+            kind,
+            "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/bmp"
+        )
+        .then_some((kind, encoded))
+    }
 }
 
 impl Calculation<'_> {
@@ -125,6 +138,7 @@ fn image(values: [&Value; 5], work: &mut usize) -> Option<Value> {
     *work = work.checked_sub(source.len().checked_add(alt.len())?.checked_add(128)?)?;
     Some(Value::Image(Arc::new(FormulaImage {
         source: source.clone(),
+        decorative: false,
         alt_text: alt.to_owned(),
         sizing,
         height: sizes[0],

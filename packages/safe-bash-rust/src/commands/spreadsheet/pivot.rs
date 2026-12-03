@@ -23,7 +23,7 @@ pub(super) fn selected_key(value: &Value<String>, work: &mut usize) -> Option<Ke
     *work = work.checked_sub(64)?;
     Some(match value {
         Value::Number(n) if n.is_finite() => Key::Number(number_key(*n)),
-        Value::Number(_) => return None,
+        Value::Number(_) | Value::Image(_) => return None,
         Value::Bool(b) => Key::Bool(*b),
         Value::Text(s) => Key::Text(super::collation::key(s, false, work)?),
         Value::Error(s) => {
@@ -1263,6 +1263,7 @@ impl Spreadsheet {
             if let std::collections::btree_map::Entry::Vacant(entry) = values.entry(key) {
                 let label = match value {
                     Value::Empty => "(blank)".into(),
+                    Value::Image(image) => image.alt_text.clone(),
                     Value::Text(s) | Value::Error(s) => s.clone(),
                     Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.into(),
                     Value::Number(n) => super::number_format::number(*n, false),

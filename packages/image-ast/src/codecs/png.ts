@@ -278,9 +278,13 @@ export function encodePngImage(
 ): Uint8Array {
   const { width, height } = img;
   let data = img.data;
-  const coder = options?.pngCoder === "png00" ? undefined : options?.pngCoder;
-  const requestedColor = coder ? undefined : options?.pngColorType;
-  let bitDepth = requestedColor === 3 || coder === "png8" ? 8 : options?.pngBitDepth ?? (coder === "png48" || coder === "png64" ? 16 : coder ? 8 : undefined);
+  const defaultCoder = options?.pngCoder === "png00" ? undefined : options?.pngCoder;
+  const defaultDepth = defaultCoder === "png48" || defaultCoder === "png64" ? 16 : defaultCoder ? 8 : undefined;
+  // Explicit layouts override truecolor coders, except native's unsupported
+  // gray-alpha and 16-bit indexed combinations, which retain the coder layout.
+  const requestedColor = defaultCoder && (defaultCoder === "png8" || options?.pngColorType === 4 || options?.pngColorType === 3 && (options?.pngBitDepth ?? defaultDepth) === 16) ? undefined : options?.pngColorType;
+  const coder = requestedColor === undefined ? defaultCoder : undefined;
+  let bitDepth = requestedColor === 3 || coder === "png8" ? 8 : options?.pngBitDepth ?? defaultDepth;
   const density = options?.density ?? img.density ?? 72;
   const resolution = options?.density === undefined ? img.resolution : undefined;
   const scale = resolution?.unit === "inch" ? 1 / 0.0254 : resolution?.unit === "cm" ? 100 : 1;
@@ -308,18 +312,18 @@ export function encodePngImage(
       bitDepth = requestedColor === 4 ? 8 : undefined;
     }
   }
-  if ((bitDepth === 8 && coder !== "png8" || coder === "png24") && img.data16) {
+  if ((bitDepth === 8 && coder !== "png8" || defaultCoder === "png24" && requestedColor !== 6) && img.data16) {
     data = Uint8Array.from(img.data16, value => Math.round(value / 257));
   }
   // Working precision must not promote a source with an eight-bit sample depth.
-  let data16 = bitDepth === 16 ? (coder === "png24" ? undefined : img.data16) ?? Uint16Array.from(data, value => value * 257) : bitDepth !== undefined && bitDepth <= 8 || (img.bitsPerSample ?? 16) <= 8 ? undefined : img.data16;
+  let data16 = bitDepth === 16 ? (defaultCoder === "png24" && requestedColor !== 6 ? undefined : img.data16) ?? Uint16Array.from(data, value => value * 257) : bitDepth !== undefined && bitDepth <= 8 || (img.bitsPerSample ?? 16) <= 8 ? undefined : img.data16;
   const palette = (coder === "png8" || requestedColor === 3) ? new GifPalette(undefined, requestedColor === 3) : undefined;
   if (palette) {
     for (let i = 0; i < data.length; i += 4) palette.add(data[i]!, data[i + 1]!, data[i + 2]!, data[i + 3]!);
   }
   const pngPalette = palette?.finishPng(img.backgroundColor, requestedColor === 3);
   const minimumPaletteDepth = pngPalette ? pngPalette.bytes.length <= 6 ? 1 : pngPalette.bytes.length <= 12 ? 2 : pngPalette.bytes.length <= 48 ? 4 : 8 : 8;
-  const requestedPaletteDepth = options?.pngBitDepth;
+  const requestedPaletteDepth = options?.pngBitDepth ?? defaultDepth;
   const paletteDepth = requestedColor === 3
     ? requestedPaletteDepth === undefined ? minimumPaletteDepth : Math.max(minimumPaletteDepth, Math.min(8, requestedPaletteDepth))
     : 8;

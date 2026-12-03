@@ -1,3 +1,4 @@
+import {encodeStoredImage} from "../image-encode.js";
 import {inflateSync} from "node:zlib";
 import {expect, it, vi} from "vitest";
 import {MemoryFileSystem} from "@poe-code/safe-fs/core";
@@ -48,3 +49,15 @@ it("does not read pixels before downstream pulls their encoded data", async () =
   await expect(iterator.next()).rejects.toThrow("Invalid PNG dimensions");
   expect(storage.read).not.toHaveBeenCalled();
 });
+
+for (const pngCoder of ["png24", "png32", "png48", "png64"] as const) {
+  it(`reports grayscale output channels for an explicit override of ${pngCoder}`, async () => {
+    const data = Uint8Array.of(0, 0, 0, 255, 255, 255, 255, 255);
+    const storage = {allocate: vi.fn(), write: vi.fn(), read: vi.fn(async (offset: number, length: number) => data.slice(offset, offset + length))};
+    const image: StoredRgbaImage = {position: 0, width: 2, height: 1, format: "png", space: "b-w", channels: 1, depth: "uchar", density: 72, hasAlpha: false};
+    const output = encodeStoredImage(image, storage, new AbortController().signal, {format: "png", pngCoder, pngColorType: 0, pngBitDepth: 2});
+    let next = await output.next();
+    while (!next.done) next = await output.next();
+    expect(next.value).toMatchObject({format: "png", width: 2, height: 1, channels: 1});
+  });
+}

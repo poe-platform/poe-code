@@ -236,8 +236,12 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     if (bytes.length !== length) throw new Error("Truncated PNG backing storage");
     return new Uint8Array(bytes);
   };
-  const coder = options.pngCoder === "png00" ? undefined : options.pngCoder;
-  const requestedColor = coder ? undefined : options.pngColorType;
+  const defaultCoder = options.pngCoder === "png00" ? undefined : options.pngCoder;
+  const defaultDepth = defaultCoder === "png48" || defaultCoder === "png64" ? 16 : defaultCoder ? 8 : undefined;
+  // Explicit layouts override truecolor coders, except native's unsupported
+  // gray-alpha and 16-bit indexed combinations, which retain the coder layout.
+  const requestedColor = defaultCoder && (defaultCoder === "png8" || options.pngColorType === 4 || options.pngColorType === 3 && (options.pngBitDepth ?? defaultDepth) === 16) ? undefined : options.pngColorType;
+  const coder = requestedColor === undefined ? defaultCoder : undefined;
   const palette = (coder === "png8" || requestedColor === 3) ? new GifPalette(undefined, requestedColor === 3) : undefined;
   const paletteSource16 = requestedColor === 3 ? image.storedData16 : undefined;
   if (palette) {
@@ -250,7 +254,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   }
   const pngPalette = palette?.finishPng(image.backgroundColor, requestedColor === 3);
   const minimumPaletteDepth = pngPalette ? pngPalette.bytes.length <= 6 ? 1 : pngPalette.bytes.length <= 12 ? 2 : pngPalette.bytes.length <= 48 ? 4 : 8 : 8;
-  const requestedPaletteDepth = options.pngBitDepth;
+  const requestedPaletteDepth = options.pngBitDepth ?? defaultDepth;
   const paletteDepth = requestedColor === 3
     ? requestedPaletteDepth === undefined ? minimumPaletteDepth : Math.max(minimumPaletteDepth, Math.min(8, requestedPaletteDepth))
     : 8;
@@ -266,7 +270,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   if (requestedColor === 4 || requestedColor === 6 || coder === "png32" || coder === "png64") alpha = true;
   const gray = !coder && requestedColor !== 2 && requestedColor !== 3 && requestedColor !== 6 && (image.space === "b-w" || image.channels === 1 || image.channels === 2);
   const channels = gray ? alpha ? [0,3] : [0] : alpha ? [0,1,2,3] : [0,1,2];
-  let bitDepth = options.pngBitDepth;
+  let bitDepth = options.pngBitDepth ?? (requestedColor === undefined ? undefined : defaultDepth);
   if (!coder && !palette && bitDepth !== undefined && bitDepth < 8) {
     const source = image.storedData16;
     const sourceBytes = source ? 2 : 1;
@@ -299,7 +303,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     }
   }
   const packedGray = grayDepth < 8;
-  const quantize = requestedColor === 3 || !palette && (coder === "png24" || coder === "png32" && sampleBytes === 1 || bitDepth === 8);
+  const quantize = requestedColor === 3 || !palette && (defaultCoder === "png24" && requestedColor !== 6 || coder === "png32" && sampleBytes === 1 || bitDepth === 8);
   const source16 = sampleBytes === 2 || quantize ? image.storedData16 : undefined;
   const sourceBytes = source16 ? 2 : 1;
   const header = new Uint8Array(13), view = new DataView(header.buffer);

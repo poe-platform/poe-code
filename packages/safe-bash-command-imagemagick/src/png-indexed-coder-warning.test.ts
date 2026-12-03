@@ -32,6 +32,6 @@ it(`${mode}: ${coder} indexed${depth}, flags=${flags.join(" ")}, intermediate=${
   expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe(effectiveDepth === 16 && !flags.includes("-quiet")
     ? "magick: Cannot write image with defined png:bit-depth or png:color-type\n" : "");
   const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
-  expect(Array.from(output.subarray(24, 26))).toEqual([effectiveDepth, coder === "PNG32" || coder === "PNG64" ? 6 : 2]);
+  expect(Array.from(output.subarray(24, 26))).toEqual([effectiveDepth, effectiveDepth === 8 ? 3 : coder === "PNG32" || coder === "PNG64" ? 6 : 2]);
   expect(decodePngImage(output).data).toEqual(data);
 });

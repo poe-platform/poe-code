@@ -32,6 +32,8 @@ fn fixtures() -> Vec<(&'static str, &'static str, &'static [u8])> {
         ("paint-servers-radialGradient-gradientTransform-via-href", include_str!("fixtures/resvg-gradients/paint-servers-radialGradient-gradientTransform-via-href.svg"), include_bytes!("fixtures/resvg-gradients/paint-servers-radialGradient-gradientTransform-via-href.png").as_slice()),
         ("paint-servers-radialGradient-zero-r-with-stop-opacity-2", include_str!("fixtures/resvg-gradients/paint-servers-radialGradient-zero-r-with-stop-opacity-2.svg"), include_bytes!("fixtures/resvg-gradients/paint-servers-radialGradient-zero-r-with-stop-opacity-2.png").as_slice()),
         ("paint-servers-radialGradient-fr=0.2", include_str!("fixtures/resvg-gradients/paint-servers-radialGradient-fr=0.2.svg"), include_bytes!("fixtures/resvg-gradients/paint-servers-radialGradient-fr=0.2.png").as_slice()),
+        ("paint-servers-radialGradient-fr=0.5", include_str!("fixtures/resvg-gradients/paint-servers-radialGradient-fr=0.5.svg"), include_bytes!("fixtures/resvg-gradients/paint-servers-radialGradient-fr=0.5.png").as_slice()),
+        ("paint-servers-radialGradient-fr=0.7", include_str!("fixtures/resvg-gradients/paint-servers-radialGradient-fr=0.7.svg"), include_bytes!("fixtures/resvg-gradients/paint-servers-radialGradient-fr=0.7.png").as_slice()),
         ("painting-stroke-linear-gradient", include_str!("fixtures/resvg-gradients/painting-stroke-linear-gradient.svg"), include_bytes!("fixtures/resvg-gradients/painting-stroke-linear-gradient.png").as_slice()),
         ("painting-stroke-radial-gradient", include_str!("fixtures/resvg-gradients/painting-stroke-radial-gradient.svg"), include_bytes!("fixtures/resvg-gradients/painting-stroke-radial-gradient.png").as_slice()),
     ]

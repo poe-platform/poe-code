@@ -146,18 +146,17 @@ impl Gradient {
             let cx = n("cx", size[0] / 2., size[0])?;
             let cy = n("cy", size[1] / 2., size[1])?;
             let r = n("r", diagonal / 2., diagonal)?;
-            let mut fr = n("fr", 0., diagonal)?;
+            let fr = n("fr", 0., diagonal)?;
             if r < 0. || fr < 0. {
                 return Err("Negative SVG gradient radius".into());
             }
-            fr = fr.min(r);
             // SVG 2 permits a focal circle outside the end circle. Preserve
             // the cone (including its unpainted region) instead of clamping it.
             let fx = n("fx", cx, size[0])?;
             let fy = n("fy", cy, size[1])?;
             if r == 0. {
                 vec![]
-            } else if fr == r {
+            } else if fr == r && fx == cx && fy == cy {
                 domain = [0., 2.];
                 stops = vec![
                     Stop {
@@ -175,7 +174,14 @@ impl Gradient {
                 ];
                 vec![cx, cy, 0., cx, cy, 2. * r]
             } else {
-                domain = [-fr / (r - fr), 1.000001];
+                // Keep a small constant-color interval beyond each endpoint
+                // for hard stops, without emitting a negative circle radius.
+                // SVG 2 permits shrinking circles as well as expanding ones.
+                if r > fr {
+                    domain[0] = f64::max(domain[0], -fr / (r - fr));
+                } else if r < fr {
+                    domain[1] = f64::min(domain[1], -fr / (r - fr));
+                }
                 let point = |t: f64| {
                     [
                         fx + t * (cx - fx),

@@ -305,7 +305,7 @@ export function encodePngImage(
     for (let i = 0; compatible && i < samples.length; i += 4) compatible = samples[i]! % step === 0;
     if (!compatible) {
       options?.onPngBitDepthFallback?.();
-      bitDepth = undefined;
+      bitDepth = requestedColor === 4 ? 8 : undefined;
     }
   }
   if (bitDepth === 8 && coder !== "png8" && img.data16) {

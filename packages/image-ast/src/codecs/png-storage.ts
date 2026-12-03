@@ -279,7 +279,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     }
     if (!compatible) {
       options.onPngBitDepthFallback?.();
-      bitDepth = undefined;
+      bitDepth = requestedColor === 4 ? 8 : undefined;
     }
   }
   const sampleBytes = palette ? 1 : !coder && bitDepth ? Math.max(1, bitDepth / 8) : coder === "png48" || coder === "png64" || (!coder && image.storedData16 && (image.bitsPerSample ?? 16) > 8 && !(gray && !alpha && (image.depth === "uchar" || image.depth === "bit"))) ? 2 : 1;
@@ -299,7 +299,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     }
   }
   const packedGray = grayDepth < 8;
-  const quantize = requestedColor === 3 || !palette && (coder === "png24" || coder === "png32" || (!coder && options.pngBitDepth === 8));
+  const quantize = requestedColor === 3 || !palette && (coder === "png24" || coder === "png32" || (!coder && bitDepth === 8));
   const source16 = sampleBytes === 2 || quantize ? image.storedData16 : undefined;
   const sourceBytes = source16 ? 2 : 1;
   const header = new Uint8Array(13), view = new DataView(header.buffer);

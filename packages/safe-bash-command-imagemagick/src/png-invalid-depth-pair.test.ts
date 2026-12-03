@@ -7,7 +7,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
   for (const destination of ["/out.png", "PNG24:/out.png", "PNG32:/out.png", "PNG48:/out.png", "PNG64:/out.png"]) {
     for (const write of [false, true]) {
       for (const regard of [false, true]) {
-        it.each(destination !== "/out.png" ? [[2, 1], [2, 2], [2, 4], [6, 1], [6, 2], [6, 4]] : [[3, 16], [2, 1], [2, 2], [2, 4], [4, 1], [4, 2], [4, 4], [6, 1], [6, 2], [6, 4]])(`preserves output for color %i/depth %i (${mode}, write=${write}, regard=${regard}, output=${destination})`, async (color, depth) => {
+        it.each(destination !== "/out.png" ? [[2, 1], [2, 2], [2, 4], [6, 1], [6, 2], [6, 4]] : [[3, 16], [2, 1], [2, 2], [2, 4], [6, 1], [6, 2], [6, 4]])(`preserves output for color %i/depth %i (${mode}, write=${write}, regard=${regard}, output=${destination})`, async (color, depth) => {
           const sentinel = Buffer.from("QA destination sentinel");
           const files = new Map<string, Uint8Array>([["/out.png", sentinel]]);
           const filesystem = new MemoryFileSystem();

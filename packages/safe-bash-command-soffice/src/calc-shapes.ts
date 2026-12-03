@@ -72,6 +72,9 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
       while (pending.length) {
         tick();
         const value = pending.pop(), shape = odfObject(value);
+        if (shape?.name === "graphicData" && shape.namespace === "http://schemas.openxmlformats.org/drawingml/2006/main"
+          && odfAttributes(value).uri === "http://schemas.openxmlformats.org/drawingml/2006/diagram")
+          throw new Error(`Unsupported XLSX SmartArt diagram in '${sheet.name}': PDF export would lose diagrams`);
         if (shape?.name === "pic" && shape.namespace === odfObject(record.data)?.namespace)
           throw new Error(`Unsupported XLSX worksheet photo in '${sheet.name}': PDF export would lose images`);
         if (shape?.name === "sp" && shape.namespace === odfObject(record.data)?.namespace)

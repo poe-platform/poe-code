@@ -2,6 +2,23 @@ use safe_bash_rust::commands::spreadsheet::{Spreadsheet, parse_delimited};
 const LIMIT: usize = 32 * 1024 * 1024;
 
 #[test]
+fn custom_separators_keep_quoted_fields_and_live_formulas() {
+    for separator in [';', '|', ' ', '💠'] {
+        let source = format!(
+            "Name{separator}Amount{separator}Total\r\n\"Paris{separator}west\"{separator}12{separator}=B2*3\r\n"
+        );
+        let book = Spreadsheet::import_csv(source.as_bytes(), separator, true, LIMIT).unwrap();
+        assert_eq!(
+            book.display(0, 1, 0, LIMIT).unwrap(),
+            format!("Paris{separator}west")
+        );
+        assert_eq!(book.display(0, 1, 2, LIMIT).unwrap(), "36");
+        let reopened = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        assert_eq!(reopened.display(0, 1, 2, LIMIT).unwrap(), "36");
+    }
+}
+
+#[test]
 fn csv_imports_calculate_typed_fields_and_survive_json_and_excel() {
     let source = "Name,Amount,Result,Date,Flag\r\n\"東京, 🦀\",25%,=B2*2,2026-12-02,TRUE\r\n\"a\"\"b\",0012,=SEQUENCE(2),,FALSE\r\n";
     let book = Spreadsheet::import_csv(source.as_bytes(), ',', true, LIMIT).unwrap();
@@ -98,7 +115,9 @@ fn imports_decode_utf_boms_without_replacing_invalid_characters() {
 #[test]
 fn import_limits_reject_malformed_or_oversized_documents_before_editing() {
     assert!(Spreadsheet::import_csv(b"\"unfinished", ',', true, LIMIT).is_err());
-    assert!(Spreadsheet::import_csv(b"a", ';', true, LIMIT).is_err());
+    for separator in ['"', '\r', '\n', '\0'] {
+        assert!(Spreadsheet::import_csv(b"a", separator, true, LIMIT).is_err());
+    }
     assert!(Spreadsheet::import_csv(b"hello", ',', true, 4).is_err());
     assert!(Spreadsheet::import_csv(&vec![b','; 16_384], ',', false, LIMIT).is_err());
     assert!(Spreadsheet::import_csv(&vec![b'\n'; 1_048_577], ',', false, LIMIT).is_err());

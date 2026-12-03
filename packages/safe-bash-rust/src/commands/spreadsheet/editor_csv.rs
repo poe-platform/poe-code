@@ -3,17 +3,19 @@ use crate::commands::archive::office::csv::Csv;
 use std::collections::BTreeMap;
 
 impl Spreadsheet {
-    /// Import CSV/TSV into a new workbook. Conversion uses the editor's typed
-    /// entry rules; disabling it preserves every nonempty field as literal text.
+    /// Import delimited text into a new workbook. A character selects the
+    /// separator; None detects common separators. Conversion uses the editor's
+    /// typed entry rules; disabling it preserves every nonempty field as text.
     pub fn import_csv(
         bytes: &[u8],
-        separator: char,
+        separator: impl Into<Option<char>>,
         convert: bool,
         limit: usize,
     ) -> Result<Self, String> {
         use std::borrow::Cow;
-        if !matches!(separator, ',' | '\t') {
-            return Err("Expected a comma or tab separator".into());
+        let separator = separator.into();
+        if separator.is_some_and(|c| matches!(c, '"' | '\r' | '\n' | '\0')) {
+            return Err("Choose a separator other than quotes, line breaks or NUL".into());
         }
         if bytes.len() > limit {
             return Err("Delimited import exceeds its limit".into());
@@ -42,7 +44,11 @@ impl Spreadsheet {
                     .map_err(|_| "Expected UTF-8 or BOM-marked UTF-16 delimited text")?,
             )
         };
-        let rows = super::delimited::limited(&source, separator, limit)?;
+        let separator = match separator {
+            Some(separator) => separator,
+            None => super::delimited::detect(&source, limit)?,
+        };
+        let rows = super::delimited::limited(&source, separator, limit, usize::MAX)?;
         if rows.len() > 1_048_576 || rows.iter().any(|row| row.len() > 16_384) {
             return Err("Delimited data is outside the worksheet".into());
         }

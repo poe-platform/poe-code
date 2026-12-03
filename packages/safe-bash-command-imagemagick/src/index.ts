@@ -10088,7 +10088,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }
             }
             else {
-                const summaryDepth = meta.format === "png" ? meta.depth === "ushort" ? "16" : "8" : bitDepth;
+                const summaryDepth = meta.format === "png" && target.ping !== false ? meta.depth === "ushort" ? "16" : "8" : bitDepth;
                 const pngSourceType = meta.format === "png" && target.ping === false ? meta.properties?.["png:IHDR.color-type-orig"] : undefined;
                 const type = spaceLabel === "Gray" ? `${summaryDepth === "1" ? "Bilevel" : "Grayscale"} `
                     : pngSourceType === "2" || pngSourceType === "3" || pngSourceType === "6"

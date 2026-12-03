@@ -3,16 +3,22 @@ import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 import fixtures from "./identify-full-summary-fixtures.json" with { type: "json" };
+import depthFixtures from "./identify-png-full-depth-fixtures.json" with { type: "json" };
 
 // Native ImageMagick Q16-HDRI summaries for identical gray pixels encoded as
 // RGB, indexed, gray8 and gray16 PNGs, with and without ancillary chunks.
+// Depth fixtures: PDFium bug_40721524_expected.pdf.0.png at
+// a84323421e94f484faca52dd9d027934eba42ab8 and alpha/indexed8/RGB8 derivatives.
+// Expected summaries from ImageMagick 7.1.2-32 Q16-HDRI.
 for (const route of ["sync", "buffered", "retained", "command"] as const)
-for (const { name, base64, cases } of fixtures)
+for (const { name, base64, cases, formattedType } of [
+    ...fixtures.map(fixture => ({ ...fixture, formattedType: "Grayscale" })), ...depthFixtures
+])
 it.each(cases)(`preserves PNG source type and storage class (${route}, ${name}): $options $suffix`, async ({ options, suffix, summary }) => {
     const bytes = new Uint8Array(Buffer.from(base64, "base64")), path = `/${name}`;
     const fs = new MemoryFileSystem(), files = new Map([[path, bytes]]);
     await fs.writeFile(path, bytes);
-    for (const formatted of options.includes("+ping") ? [false, true] : [false]) {
+    for (const formatted of options.at(-1) === "+ping" ? [false, true] : [false]) {
         const args = [...options, ...(formatted ? ["-format", "%[type]"] : []), path + suffix];
         let result;
         if (route === "sync") result = runIdentifyCliSync(args, files);
@@ -27,7 +33,7 @@ it.each(cases)(`preserves PNG source type and storage class (${route}, ${name}):
             result = { ...status, stdout, stderr };
         }
         if (!formatted) expect(result).toEqual({ exitCode: 0, stdout: `${path}${suffix} ${summary} 0.000u 0:00.000\n`, stderr: "" });
-        else expect(result).toEqual({ exitCode: 0, stdout: "Grayscale", stderr: "" });
+        else expect(result).toEqual({ exitCode: 0, stdout: formattedType, stderr: "" });
     }
     expect(files.get(path)).toEqual(bytes);
     expect(await fs.readFile(path)).toEqual(bytes);

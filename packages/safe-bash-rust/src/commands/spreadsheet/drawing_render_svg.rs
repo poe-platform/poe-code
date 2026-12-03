@@ -458,8 +458,12 @@ pub(in crate::commands::spreadsheet) fn render(
                     let mut path = format!(
                         "M{x1:.3} {y1:.3}A{r:.3} {r:.3} 0 0 1 {xm:.3} {ym:.3}A{r:.3} {r:.3} 0 0 1 {x2:.3} {y2:.3}"
                     );
+                    let full_circle = (end - start - std::f64::consts::TAU).abs() <= f64::EPSILON * 16.;
                     if inner > 0. {
-                        write!(path,"L{:.3} {:.3}A{inner:.3} {inner:.3} 0 0 0 {:.3} {:.3}A{inner:.3} {inner:.3} 0 0 0 {:.3} {:.3}Z",cx+inner*end.cos(),cy+inner*end.sin(),cx+inner*mid.cos(),cy+inner*mid.sin(),cx+inner*start.cos(),cy+inner*start.sin()).unwrap();
+                        let join = if full_circle { "ZM" } else { "L" };
+                        write!(path,"{join}{:.3} {:.3}A{inner:.3} {inner:.3} 0 0 0 {:.3} {:.3}A{inner:.3} {inner:.3} 0 0 0 {:.3} {:.3}Z",cx+inner*end.cos(),cy+inner*end.sin(),cx+inner*mid.cos(),cy+inner*mid.sin(),cx+inner*start.cos(),cy+inner*start.sin()).unwrap();
+                    } else if full_circle {
+                        path.push('Z');
                     } else {
                         write!(path, "L{cx:.3} {cy:.3}Z").unwrap();
                     }

@@ -94,3 +94,26 @@ fn point_explosion_overrides_the_series_including_explicit_zero_for_pie_and_doug
         }
     }
 }
+
+#[test]
+fn full_pies_and_doughnuts_close_their_contours_without_a_radial_stroke() {
+    for values in [&[1.][..], &[0., 1.][..], &[1., 0.][..]] {
+        for (kind, contours) in [("pieChart", 1), ("doughnutChart", 2)] {
+            let paths = render(kind, "", values);
+            assert_eq!(paths.len(), 1);
+            assert!(
+                !paths[0].contains('L'),
+                "A full circle must not stroke a radius: {}",
+                paths[0]
+            );
+            assert_eq!(paths[0].matches('M').count(), contours);
+            assert_eq!(paths[0].matches('Z').count(), contours);
+        }
+    }
+    // A partial wedge still needs its two radial edges.
+    assert!(
+        render("pieChart", "", &[1., 1.])
+            .iter()
+            .all(|p| p.contains('L'))
+    );
+}

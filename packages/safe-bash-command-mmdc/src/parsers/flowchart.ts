@@ -97,7 +97,7 @@ function readBalancedBracket(
       i++;
       continue;
     }
-    if (ch === '"' || ch === "'") {
+    if (ch === '"' || (ch === "'" && !isIdentifierChar(text[i - 1] ?? ""))) {
       inQuote = ch;
       i++;
       continue;

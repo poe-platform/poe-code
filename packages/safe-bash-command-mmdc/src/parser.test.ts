@@ -97,3 +97,10 @@ describe("flowchart edge and label boundaries", () => {
     assert.equal(doc.edges.length, 2);
   });
 });
+
+it("keeps apostrophes in unquoted node and sequence labels", () => {
+  for (const source of [
+    "flowchart TD\n A[Queue the agent's next step] --> B[Done]",
+    "sequenceDiagram\n participant A\n Note over A: User's chat is stuck!\n A->>A: Don't retry"
+  ]) assert.doesNotThrow(() => parseMermaid(source));
+});

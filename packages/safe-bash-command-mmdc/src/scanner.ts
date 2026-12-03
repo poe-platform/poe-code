@@ -253,7 +253,7 @@ export function* scanStatementsSteps(
       continue;
     }
 
-    if (ch === '"' || ch === "'") {
+    if (ch === '"' || (ch === "'" && !isIdentifierChar(source[i - 1] ?? ""))) {
       if (!hasStmtStart) {
         hasStmtStart = true;
         stmtLine = line;

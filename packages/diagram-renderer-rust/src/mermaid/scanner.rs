@@ -122,6 +122,7 @@ pub fn scan(
             continue;
         }
         match c {
+            '\'' if text.chars().last().is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.')) => {},
             '\'' | '"' => quote = Some(c),
             '|' if depth == 0 => pipe = !pipe,
             '[' | '(' | '{' if !pipe => depth += 1,

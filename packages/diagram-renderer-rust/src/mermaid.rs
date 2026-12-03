@@ -431,7 +431,7 @@ fn parse_node<'a>(
                     } else if c == q {
                         quote = None;
                     }
-                } else if matches!(c, '\'' | '"') {
+                } else if c == '"' || (c == '\'' && !tail[..pos].chars().last().is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))) {
                     quote = Some(c);
                 } else if tail[pos..].starts_with(close) {
                     break pos;

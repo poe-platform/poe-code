@@ -219,3 +219,11 @@ fn sequence_branch_labels_are_painted_once() {
         assert_eq!(text.iter().filter(|t| t.as_str() == label).count(), 1, "{label}");
     }
 }
+
+#[test]
+fn apostrophes_in_unquoted_labels_are_text() {
+    for source in [
+        "flowchart TD\n A[Queue the agent's next step] --> B[Done]",
+        "sequenceDiagram\n participant A\n Note over A: User's chat is stuck!\n A->>A: Don't retry",
+    ] { render_mermaid(source, 16*1024*1024).unwrap(); }
+}

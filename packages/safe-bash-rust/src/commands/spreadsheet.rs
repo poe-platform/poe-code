@@ -6,6 +6,7 @@ mod package;
 mod pivot_formats;
 pub use pivot_formats::{merge_pivot_formats, remap_pivot_conditional_formats, rebase_pivot_format_areas};
 pub use pivot_formats::{PivotArea, PivotAreaItem, PivotAreaReference, PivotConditionalScope, parse_pivot_conditional_scopes};
+pub use pivot_formats::{PivotFormatScope, parse_pivot_format_scopes};
 mod drawing_package;
 pub use drawing_package::{Drawing, DrawingTextBox, PrintHeaderImage};
 pub use package::XlsxPackage;

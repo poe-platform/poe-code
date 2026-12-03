@@ -165,6 +165,10 @@ fn invalid_outer_counts_and_foreign_selection_elements_are_rejected() {
         source.replace("<pivotAreas count=\"1\"", "<pivotAreas count=\"2\""),
         source.replace("priority=\"1\"", "priority=\"0\""),
         source.replace("<pivotArea/>", "<pivotArea xmlns=\"urn:foreign\"/>"),
+        source.replace("<conditionalFormats ", "<conditionalFormats xmlns=\"urn:foreign\" "),
+        source.replace("<pivotArea/>", "<pivotArea><references xmlns=\"urn:foreign\"><reference field=\"0\"/></references></pivotArea>"),
+        source.replace("<pivotArea/>", "<pivotArea><references/><references/></pivotArea>"),
+        source.replace("</pivotTableDefinition>", "<conditionalFormats count=\"0\"/></pivotTableDefinition>"),
     ] {
         assert!(
             parse_pivot_conditional_scopes(malformed.as_bytes(), cache.as_bytes(), false, LIMIT)

@@ -17677,6 +17677,8 @@ function* runConvertCliResultSteps(argv: readonly string[], files: Map<string, U
                 stderr: `magick: no images defined '${outSpec}'\n`
             };
         }
+        // Intermediate PNG writes retain diagnostics, but only final output warnings affect status.
+        analysis.pngDefinitionWarning = false;
         return yield* writeConvertOutputSteps(stack, state, outSpec, files, signal, analysis);
     }
     catch (err) {
@@ -21794,6 +21796,8 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         if (!image) { await backend.publishPending(); return { exitCode: 1, stdout: "", stderr: `magick: no images defined '${outSpec}'\n` }; }
         await yieldTurn(signal);
         try {
+            // Intermediate PNG writes retain diagnostics, but only final output warnings affect status.
+            analysis.pngDefinitionWarning = false;
             return await writeStoredConvertOutput(stack, state, outSpec, input, backend, signal, analysis);
         } catch (error) {
             signal.throwIfAborted();

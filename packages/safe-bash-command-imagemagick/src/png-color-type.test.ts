@@ -101,7 +101,7 @@ for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>();
         const result = await runConvertCli(["xc:red", ...(regardWarnings ? ["-regard-warnings"] : []), "-define", `png:color-type=${color}`, ...(write ? ["-write", "/output.png", "null:"] : ["/output.png"])], retained ? { filesystem: fs, cwd: "/" } : files);
         expect(result.stderr).toContain("Cannot write image with defined png:bit-depth or png:color-type");
-        expect(result.exitCode).toBe(regardWarnings ? 1 : 0);
+        expect(result.exitCode).toBe(regardWarnings && !write ? 1 : 0);
         const bytes = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
         expect(Array.from(bytes.slice(24, 26))).toEqual([8, color === 0 ? 2 : 6]);
         expect(Array.from(decodeImage(bytes).data)).toEqual([255, 0, 0, 255]);

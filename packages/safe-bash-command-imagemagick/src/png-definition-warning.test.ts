@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync", "public"] as const)
-for (const write of [false, true])
+for (const write of ["final", "null", "valid-png"])
 for (const flags of [[], ["-regard-warnings"], ["-quiet", "-regard-warnings"]])
 for (const [defines, warning] of [
     [["png:color-type=3", "png:bit-depth=9"], "ignoring invalid defined png:bit-depth =9"],
@@ -18,7 +18,7 @@ for (const [defines, warning] of [
         const files = new Map<string, Uint8Array>([["/input.pgm", source]]);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.pgm", source);
-        const args = ["/input.pgm", ...flags, ...defines.flatMap(value => ["-define", value]), ...(write ? ["-write", "/output.png", "null:"] : ["/output.png"])];
+        const args = ["/input.pgm", ...flags, ...defines.flatMap(value => ["-define", value]), ...(write === "final" ? ["/output.png"] : ["-write", "/output.png", ...(write === "null" ? ["null:"] : ["-define", "png:color-type=3", "-define", "png:bit-depth=8", "/final.png"])])];
         let stderr = "";
         const argumentValues = createCommandArguments(args);
         const result = mode === "public" ? await createMagickCommand().execute({
@@ -32,7 +32,11 @@ for (const [defines, warning] of [
         expect(decodeImage(output).width).toBe(32);
         expect(Array.from(decodeImage(output).data).filter((_, i) => i % 4 === 0)).toEqual(Array.from(source.subarray(source.length - 32)));
         expect(stderr).toBe(warning && !flags.includes("-quiet") ? `magick: ${warning}\n` : "");
-        expect(result.exitCode).toBe(warning && flags.includes("-regard-warnings") ? 1 : 0);
+        if (write === "valid-png") {
+            const final = mode === "retained" || mode === "public" ? await filesystem.readFile("/final.png") : files.get("/final.png")!;
+            expect(decodeImage(final).data).toEqual(decodeImage(output).data);
+        }
+        expect(result.exitCode).toBe(write === "final" && warning && flags.includes("-regard-warnings") ? 1 : 0);
     });
 }
 

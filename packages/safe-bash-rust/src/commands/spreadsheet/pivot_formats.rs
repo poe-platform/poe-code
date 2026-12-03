@@ -6,6 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const LIMIT: &str = "Pivot formatting exceeds its limit";
 const INVALID: &str = "Invalid pivot differential formatting";
+
+#[path = "pivot_format_refresh.rs"]
+mod refresh;
+pub use refresh::rebase_pivot_format_areas;
 fn children(e: &Element) -> impl Iterator<Item = &Element> {
     e.children.iter().filter_map(|n| {
         if let Node::Element(e) = n {

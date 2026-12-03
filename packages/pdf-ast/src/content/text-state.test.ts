@@ -32,6 +32,18 @@ async function evaluate(bytes: Uint8Array, retained: boolean) {
 }
 
 for (const retained of [false, true]) {
+  it.each(["(a) '", '0 0 (a) "', "T* (a) Tj"])(`uses PDF leading defaults and preserves explicit leading for %s (retained=${retained})`, async show => {
+    const document = PdfDocument.create(), page = document.addPage();
+    page.drawText("a", { x: 10, y: 400 });
+    for (const [state, y] of [["", 400], ["0 TL", 400], ["14 TL", 386], ["0 -14 TD", 372]] as const) {
+      page.setRawContentStream(`BT /F1 12 Tf 10 400 Td ${state} ${show} ET`);
+      const operations = await evaluate(document.save(), retained);
+      const glyphs = operations.filter(op => op.kind === "glyph");
+      expect(glyphs).toHaveLength(1);
+      expect(glyphs[0]!.value.baselineY).toBe(y);
+    }
+  });
+
   it(`renders the original pre-BT Type3 selection like its inside-BT control (retained=${retained})`, async () => {
     const control = PdfDocument.load(fixture);
     control.getPage(0).setRawContentStream("BT /F0 12 Tf 100 700 Td (ababab) Tj ET");

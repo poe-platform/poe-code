@@ -1842,3 +1842,266 @@ fn compound_outline_gallery_preserves_shapes_groups_and_original_excel() {
             .collect::<Vec<_>>()
     );
 }
+
+fn circular_gradient(focus: &str, tile: &str) -> String {
+    format!(
+        r#"<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FFFF00"/></a:gs><a:gs pos="100000"><a:srgbClr val="0070C0"/></a:gs></a:gsLst><a:path path="circle">{focus}</a:path>{tile}</a:gradFill>"#
+    )
+}
+
+#[test]
+fn circular_gradient_uses_logical_bounds_and_microsoft_focus_rectangle_geometry() {
+    // Microsoft DrawingML clarification (2025-04-07): P = X' + D'*(X'-X)/(D-D').
+    // The 10/30/80/20% insets yield (1/9, 3/5), not the rectangle midpoint.
+    let gradient = circular_gradient(r#"<a:fillToRect l="10000" t="30%" r="80000" b="20%"/>"#, "");
+    for outline in [
+        "",
+        r#"<a:ln w="381000"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>"#,
+    ] {
+        let book = theme_shape(&format!("{gradient}{outline}"), "");
+        let before = book.to_json();
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        let views = render(&book, 0);
+        let svg = views[0]
+            .svg
+            .as_ref()
+            .expect("circular gradient must render");
+        assert!(svg.contains("<radialGradient"), "{svg}");
+        // Logical shape is 192 x 120; outer circle circumscribes its rectangle.
+        assert!(
+            svg.contains(
+                r#"cx="96.000000" cy="60.000000" r="113.207774" fx="21.333333" fy="72.000000""#
+            ),
+            "{svg}"
+        );
+        assert_eq!(book.to_json(), before);
+        assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+        let restored = Spreadsheet::from_json(&before, LIMIT).unwrap();
+        assert_eq!(render(&restored, 0)[0].svg, views[0].svg);
+    }
+}
+
+#[test]
+fn circular_gradient_corner_presets_expand_the_tile_circle() {
+    for (focus, tile, x, y) in [
+        (
+            r#"r="100000" b="100000""#,
+            r#"l="-100000" t="-100000""#,
+            0.,
+            0.,
+        ),
+        (
+            r#"l="100000" b="100000""#,
+            r#"r="-100000" t="-100000""#,
+            192.,
+            0.,
+        ),
+        (
+            r#"r="100000" t="100000""#,
+            r#"l="-100000" b="-100000""#,
+            0.,
+            120.,
+        ),
+        (
+            r#"l="100000" t="100000""#,
+            r#"r="-100000" b="-100000""#,
+            192.,
+            120.,
+        ),
+    ] {
+        let gradient = circular_gradient(
+            &format!("<a:fillToRect {focus}/>"),
+            &format!("<a:tileRect {tile}/>"),
+        );
+        let book = theme_shape(&gradient, "");
+        let views = render(&book, 0);
+        let svg = views[0].svg.as_ref().unwrap();
+        assert!(
+            svg.contains(&format!(
+                r#"cx="{x:.6}" cy="{y:.6}" r="226.415547" fx="{x:.6}" fy="{y:.6}""#
+            )),
+            "{svg}"
+        );
+    }
+}
+
+#[test]
+fn circular_gradient_degenerate_focus_rectangles_and_outlines_stay_finite() {
+    for (focus, x, y) in [
+        ("", 0., 0.),
+        ("<a:fillToRect/>", 0., 0.),
+        (
+            r#"<a:fillToRect l="50000" t="50000" r="50000" b="50000"/>"#,
+            96.,
+            60.,
+        ),
+        (
+            r#"<a:fillToRect l="75000" t="80000" r="75000" b="80000"/>"#,
+            144.,
+            96.,
+        ),
+    ] {
+        let gradient = circular_gradient(focus, "");
+        let book = theme_shape(
+            &format!(r#"<a:noFill/><a:ln w="76200">{gradient}</a:ln>"#),
+            "",
+        );
+        let views = render(&book, 0);
+        let svg = views[0].svg.as_ref().unwrap();
+        assert!(
+            svg.contains(&format!(r#"fx="{x:.6}" fy="{y:.6}""#)),
+            "{svg}"
+        );
+        assert!(svg.contains("stroke=\"url(#"), "{svg}");
+        assert!(!svg.contains("NaN") && !svg.contains("inf"), "{svg}");
+    }
+}
+
+#[test]
+fn gradient_stops_sort_stably_including_duplicate_offsets_and_percentage_lexical_form() {
+    let book = theme_shape(
+        r#"<a:gradFill><a:gsLst><a:gs pos="100000"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="0"><a:srgbClr val="00FF00"/></a:gs><a:gs pos="50%"><a:srgbClr val="0000FF"/></a:gs><a:gs pos="50000"><a:srgbClr val="FFFFFF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>"#,
+        "",
+    );
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    let colors: Vec<_> = svg
+        .split("stop-color=\"")
+        .skip(1)
+        .map(|v| &v[..7])
+        .collect();
+    assert_eq!(colors, ["#00FF00", "#0000FF", "#FFFFFF", "#FF0000"]);
+    assert_eq!(svg.matches("offset=\"0.500000\"").count(), 2);
+}
+
+#[test]
+fn original_apache_poi_duplicate_gradient_stops_render_without_changing_the_package() {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    let pptx = parse_zip_archive(include_bytes!("fixtures/drawings/poi-gradient.pptx")).unwrap();
+    let slide = std::str::from_utf8(
+        &pptx
+            .iter()
+            .find(|p| p.name == "ppt/slides/slide1.xml")
+            .unwrap()
+            .content,
+    )
+    .unwrap();
+    let theme = &pptx
+        .iter()
+        .find(|p| p.name == "ppt/theme/theme1.xml")
+        .unwrap()
+        .content;
+    let mut count = 0;
+    for source in slide.split("<a:gradFill").skip(1) {
+        let source = source.split_once("</a:gradFill>").unwrap().0;
+        let book = theme_shape(&format!("<a:gradFill{source}</a:gradFill>"), "");
+        let mut parts = parse_zip_archive(&book.export_xlsx(LIMIT).unwrap()).unwrap();
+        parts
+            .iter_mut()
+            .find(|p| p.name == "xl/theme/theme1.xml")
+            .unwrap()
+            .content = theme.clone();
+        let bytes = serialize_zip_archive(&parts);
+        let book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+        let before = book.to_json();
+        let views = render(&book, 0);
+        let svg = views[0].svg.as_ref().unwrap();
+        assert_eq!(svg.matches("<stop ").count(), 2, "{svg}");
+        let offset = source
+            .split_once("pos=\"")
+            .unwrap()
+            .1
+            .split_once('"')
+            .unwrap()
+            .0
+            .parse::<f64>()
+            .unwrap()
+            / 100000.;
+        assert_eq!(
+            svg.matches(&format!(r#"offset="{offset:.6}""#)).count(),
+            2,
+            "{svg}"
+        );
+        assert!(svg.contains(r#"stop-opacity="0.800000""#), "{svg}");
+        assert!(svg.contains(r##"stop-color="#517CFC""##), "{svg}");
+        assert_eq!(svg.contains("<radialGradient"), source.contains("<a:path"));
+        assert_eq!(book.to_json(), before);
+        assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+        count += 1;
+    }
+    assert_eq!(count, 6);
+}
+
+#[test]
+fn invalid_circular_tiles_fail_locally_and_keep_original_excel_data() {
+    for tile in [
+        r#"<a:tileRect l="100000"/>"#,
+        r#"<a:tileRect l="200000"/>"#,
+        r#"<a:tileRect l="NaN"/>"#,
+        r#"<a:tileRect l="1e308" r="1e308"/>"#,
+    ] {
+        let book = theme_shape(&circular_gradient("", tile), "");
+        let before = book.to_json();
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        assert!(render(&book, 0)[0].svg.is_err(), "{tile}");
+        assert_eq!(book.to_json(), before);
+        assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn circular_gradient_pixels_match_independent_powerpoint_samples() {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    use safe_bash_rust::{SafeBashFs, Shell};
+    // RGB samples from the PowerPoint image accompanying Microsoft's focus
+    // clarification. Reconstruct its 796 x 596 logical rectangle, not its UI.
+    let gradient = circular_gradient(
+        r#"<a:fillToRect l="10000" t="30000" r="80000" b="20000"/>"#,
+        "",
+    ).replace(r#"<a:gs pos="0"><a:srgbClr val="FFFF00"/>"#,
+        r#"<a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="1000"><a:srgbClr val="FFFF00"/>"#);
+    let book = theme_shape(&gradient, "");
+    let mut parts = parse_zip_archive(&book.export_xlsx(LIMIT).unwrap()).unwrap();
+    let drawing = parts
+        .iter_mut()
+        .find(|p| p.name == "xl/drawings/drawing1.xml")
+        .unwrap();
+    drawing.content = String::from_utf8(drawing.content.clone())
+        .unwrap()
+        .replace(
+            r#"cx="1828800" cy="1143000""#,
+            r#"cx="7581900" cy="5676900""#,
+        )
+        .into_bytes();
+    let book = Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap();
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/drawing.svg", svg.as_bytes()).unwrap();
+    let result = shell
+        .exec("rsvg-convert /drawing.svg -o /drawing.png")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let image =
+        terminal_png_rust::png::decode(&fs.read_file("/drawing.png").unwrap(), LIMIT).unwrap();
+    for (x, y, expected) in [
+        (390., 2., [86u8, 160, 127]),
+        (390., 302., [160, 202, 71]),
+        (90., 302., [227, 239, 21]),
+        (2., 302., [136, 188, 89]),
+        (790., 302., [33, 131, 167]),
+        (390., 592., [104, 170, 114]),
+    ] {
+        let column = (x - views[0].bounds[0]) as usize;
+        let row = (y - views[0].bounds[1]) as usize;
+        let pixel = image.pixels[row * image.width as usize + column];
+        assert!(
+            pixel[..3]
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| a.abs_diff(b) <= 3),
+            "{x},{y}: {pixel:?}, expected {expected:?}"
+        );
+        assert_eq!(pixel[3], 255);
+    }
+}

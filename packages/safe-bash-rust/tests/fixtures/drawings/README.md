@@ -97,3 +97,15 @@ Excel-rendered reference images. Native geometry tests verify transparent gaps,
 cap/join geometry, dash seams, curve samples, degenerate paths and work limits.
 The shared Rust compound renderer reuses the bounded dash traversal rules from
 Poe Code's existing PDF stroke implementation.
+
+`poi-gradient.pptx` is the unchanged Apache POI
+`test-data/slideshow/minimal-gradient-fill-issue.pptx` at commit
+`52401ba0d834014c098a60873f24022ee401df3f`, under Apache-2.0 (license and
+notice in `office-package-rust/LICENSE.ApachePOI` and `NOTICE.ApachePOI`).
+The regression inserts its six original gradient elements and original theme
+into derived textbox01 worksheet packages. These cover duplicate stops at
+0%, 50%, and 100%, alpha, and bottom-right circular presets with expanded tiles.
+Additional generated cases cover stable sorting, percentage syntax, logical
+bounds, all corner presets, invalid tiles, and non-point focus rectangles.
+Circular focus calculation follows Microsoft's published DrawingML clarification:
+https://learn.microsoft.com/en-us/answers/questions/2247174/how-is-attribute-filltorect-evaluated-for-a-gradie

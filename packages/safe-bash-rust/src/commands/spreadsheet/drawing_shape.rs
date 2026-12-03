@@ -186,34 +186,80 @@ pub(in crate::commands::spreadsheet) fn fill(
     }
     if local(node) == "gradFill" {
         let gradient = node;
-        let linear = child(gradient, MAIN, "lin")
-            .ok_or("Nonlinear drawing gradient cannot be displayed yet")?;
-        let angle = number(linear, "ang", 0.)? / 60000.;
-        let (dy, dx) = angle.to_radians().sin_cos();
-        let extent = dx.abs() + dy.abs();
-        let [x, y] = [dx * extent / 2., dy * extent / 2.];
-        write!(
-            defs,
-            r#"<linearGradient id="{id}" gradientUnits="userSpaceOnUse" x1="{:.6}" y1="{:.6}" x2="{:.6}" y2="{:.6}">"#,
-            left + (0.5 - x) * width,
-            top + (0.5 - y) * height,
-            left + (0.5 + x) * width,
-            top + (0.5 + y) * height
-        )
-        .unwrap();
-        let stops = child(gradient, MAIN, "gsLst").ok_or("Missing gradient stops")?;
-        for stop in children(stops).filter(|e| e.namespace == MAIN && local(e) == "gs") {
+        let kind = if let Some(linear) = child(gradient, MAIN, "lin") {
+            let angle = number(linear, "ang", 0.)? / 60000.;
+            let (dy, dx) = angle.to_radians().sin_cos();
+            let extent = dx.abs() + dy.abs();
+            let [x, y] = [dx * extent / 2., dy * extent / 2.];
+            write!(
+                defs,
+                r#"<linearGradient id="{id}" gradientUnits="userSpaceOnUse" x1="{:.6}" y1="{:.6}" x2="{:.6}" y2="{:.6}">"#,
+                left + (0.5 - x) * width,
+                top + (0.5 - y) * height,
+                left + (0.5 + x) * width,
+                top + (0.5 + y) * height
+            )
+            .unwrap();
+            "linearGradient"
+        } else if let Some(path) =
+            child(gradient, MAIN, "path").filter(|path| attr(path, "path") == Some("circle"))
+        {
+            // DrawingML uses a circle circumscribing tileRect, in logical shape
+            // coordinates. Scaling a unit circle to the bounding box would
+            // incorrectly produce an ellipse on non-square shapes.
+            let tile = child(gradient, MAIN, "tileRect");
+            let x = left + percent(tile, "l")? * width;
+            let y = top + percent(tile, "t")? * height;
+            let w = (1. - percent(tile, "r")? - percent(tile, "l")?) * width;
+            let h = (1. - percent(tile, "b")? - percent(tile, "t")?) * height;
+            let (cx, cy, r) = (x + w / 2., y + h / 2., w.hypot(h) / 2.);
+            // Microsoft's published focus algorithm: P = X' + D'*(X'-X)/(D-D').
+            // Empty/inverted focus rectangles keep their origin on that axis.
+            // Use logical bounds, unaffected by strokes, shadows or glow.
+            let focus = child(path, MAIN, "fillToRect");
+            let axis = |origin: f64, size: f64, near, far| -> Result<f64, String> {
+                let inset = percent(focus, near)? * size;
+                let inner = (1. - percent(focus, near)? - percent(focus, far)?) * size;
+                let difference = size - inner;
+                let shift = if inner > 0. && difference.abs() > 2. * f64::EPSILON {
+                    inner * (inset / difference)
+                } else {
+                    0.
+                };
+                Ok(origin + inset + shift)
+            };
+            let fx = axis(left, width, "l", "r")?;
+            let fy = axis(top, height, "t", "b")?;
+            if w <= 0.
+                || h <= 0.
+                || r <= 0.
+                || ![w, h, cx, cy, r, fx, fy].iter().all(|v| v.is_finite())
+            {
+                return Err("Invalid circular gradient bounds".into());
+            }
+            write!(defs, r#"<radialGradient id="{id}" gradientUnits="userSpaceOnUse" cx="{cx:.6}" cy="{cy:.6}" r="{r:.6}" fx="{fx:.6}" fy="{fy:.6}">"#).unwrap();
+            "radialGradient"
+        } else {
+            return Err("Drawing gradient path cannot be displayed yet".into());
+        };
+        let source = child(gradient, MAIN, "gsLst").ok_or("Missing gradient stops")?;
+        let mut stops = Vec::new();
+        for stop in children(source).filter(|e| e.namespace == MAIN && local(e) == "gs") {
             pay(work, 256)?;
-            let offset = number(stop, "pos", 0.)? / 100000.;
+            stops.push((percent(Some(stop), "pos")?.clamp(0., 1.), stop));
+        }
+        // Office accepts out-of-order stops; SVG clamps them to the preceding
+        // offset. Stable sorting preserves authored hard edges at equal offsets.
+        stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (offset, stop) in stops {
             let (paint, alpha) = color(stop, theme, placeholder)?;
             write!(
                 defs,
-                r#"<stop offset="{:.6}" stop-color="{paint}" stop-opacity="{alpha:.6}"/>"#,
-                offset.clamp(0., 1.)
+                r#"<stop offset="{offset:.6}" stop-color="{paint}" stop-opacity="{alpha:.6}"/>"#,
             )
             .unwrap();
         }
-        defs.push_str("</linearGradient>");
+        write!(defs, "</{kind}>").unwrap();
         return Ok((format!("url(#{id})"), 1.));
     }
     Err("Drawing fill cannot be displayed yet".into())

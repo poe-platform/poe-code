@@ -146,6 +146,8 @@ export interface RgbaImage {
 }
 
 export interface ImageMetadata {
+  /** Effective channel precision of the TIFF ColorMap, independent of index width. */
+  readonly tiffPaletteDepth?: number;
   readonly pngPalette?: NonNullable<RgbaImage["pngPalette"]>;
   readonly tiffCompression?: number | undefined;
   readonly tgaCompression?: "none" | "rle";

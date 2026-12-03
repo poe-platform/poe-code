@@ -85,8 +85,14 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  else if(isWebpBytes(prefix))metadata=await readWebpMetadataFromSource(source,signal);
  else if(isGifBytes(prefix)){if(!storage)throw new UnsupportedStoredResource();metadata=await readGifMetadataFromSource(source,storage,signal,options);}
  else if(isTiffBytes(prefix)) {
-  const {metadata:decoded}=await readTiffHeaderFromSource(source,signal,options);
-  metadata={...(decoded.exif===undefined?{}:{exif:decoded.exif}),...(decoded.icc===undefined?{}:{icc:decoded.icc}),...(decoded.iptc===undefined?{}:{iptc:decoded.iptc}),...(decoded.xmp===undefined?{}:{xmp:decoded.xmp}),...(decoded.pages===undefined?{}:{pages:decoded.pages}),...(decoded.properties?{properties:decoded.properties}:{}),format:"tiff",tiffCompression:decoded.tiffCompression,width:decoded.width,height:decoded.height,space:decoded.space,channels:decoded.channels,depth:decoded.depth,
+  const {metadata:decoded,colorMap,palette}=await readTiffHeaderFromSource(source,signal,options);
+  let paletteDepth=1;
+  if(palette)for(let index=0;index<colorMap.count;index++){
+   const value=(await colorMap.at(index))!;
+   while(paletteDepth<16&&value*(2**paletteDepth-1)%65535!==0)paletteDepth++;
+   if(paletteDepth===16)break;
+  }
+  metadata={...(decoded.exif===undefined?{}:{exif:decoded.exif}),...(decoded.icc===undefined?{}:{icc:decoded.icc}),...(decoded.iptc===undefined?{}:{iptc:decoded.iptc}),...(decoded.xmp===undefined?{}:{xmp:decoded.xmp}),...(decoded.pages===undefined?{}:{pages:decoded.pages}),...(decoded.properties?{properties:decoded.properties}:{}),format:"tiff",tiffCompression:decoded.tiffCompression,...(palette?{tiffPaletteDepth:paletteDepth}:{}),width:decoded.width,height:decoded.height,space:decoded.space,channels:decoded.channels,depth:decoded.depth,
    ...(decoded.magickColorspace?{magickColorspace:decoded.magickColorspace}:{}),...(decoded.bitsPerSample===undefined?{}:{bitsPerSample:decoded.bitsPerSample}),density:decoded.density,...(decoded.resolution?{resolution:decoded.resolution}:{}),hasAlpha:decoded.hasAlpha,
    ...(decoded.orientation===undefined?{}:{orientation:decoded.orientation}),size:source.size};
  }

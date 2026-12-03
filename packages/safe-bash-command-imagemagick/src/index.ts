@@ -2176,7 +2176,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
           // RGB retains the empty-scan extrema and the header's storage type.
           if (key === "type") parts.push(meta.space === "cmyk" ? "ColorSeparation" : tiffZeroExtrema ? "Grayscale" : isPalette ? "Palette" : "TrueColor");
           else if (key === "opaque") parts.push("True");
-          else if (key === "bit-depth") parts.push("1");
+          else if (key === "bit-depth") parts.push(String(meta.tiffPaletteDepth ?? 1));
           else if (!tiffZeroExtrema && ["min", "minima", "max", "maxima"].includes(key)) parts.push(String(Number((key === "min" || key === "minima" ? Number.MAX_VALUE : -Number.MAX_VALUE).toPrecision(context.precision ?? 6))));
           else parts.push("0");
           continue;

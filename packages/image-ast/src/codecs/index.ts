@@ -268,7 +268,12 @@ export function readImageMetadata(
       meta = readBmpMetadata(bytes);
       break;
     case "tiff": {
-      const { metadata: decoded } = readTiffHeader(bytes, options?.page);
+      const { metadata: decoded, colorMap, palette } = readTiffHeader(bytes, options?.page);
+      let paletteDepth = 1;
+      if (palette) for (const value of colorMap) {
+        while (paletteDepth < 16 && value * (2 ** paletteDepth - 1) % 65535 !== 0) paletteDepth++;
+        if (paletteDepth === 16) break;
+      }
       meta = {
         ...(decoded.icc === undefined ? {} : { icc: decoded.icc }),
         ...(decoded.iptc === undefined ? {} : { iptc: decoded.iptc }),
@@ -277,6 +282,7 @@ export function readImageMetadata(
         ...(decoded.properties ? {properties:decoded.properties} : {}),
         format: "tiff",
         tiffCompression: decoded.tiffCompression,
+        ...(palette ? { tiffPaletteDepth: paletteDepth } : {}),
         ...(decoded.magickColorspace ? { magickColorspace: decoded.magickColorspace } : {}),
         ...(decoded.pages === undefined ? {} : {pages: decoded.pages}),
         width: decoded.width,

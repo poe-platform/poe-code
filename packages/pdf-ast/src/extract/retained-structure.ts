@@ -74,15 +74,13 @@ async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid:
           }
           if (boundary(command)) {
             if (operator === "ET") inText = false;
-            else if (operator === "q" || operator === "BMC" || operator === "BDC") {
+            else if (operator === "BMC" || operator === "BDC") {
               await marks.push({ kind: "boolean", value: matching });
-              if (operator !== "q") {
-                const property = operands[1];
-                const dict = property?.kind === "name" && properties?.kind === "dict" ? (await document.lookup(await readPdfDictionaryValue(properties, property.decoded, signal)))?.value : property;
-                const number = dict?.kind === "dict" ? (await document.lookup(dictGet(dict, "MCID")))?.value : undefined;
-                if (number?.kind === "number") matching = number.value === mcid;
-              }
-            } else if (operator === "Q" || operator === "EMC") {
+              const property = operands[1];
+              const dict = property?.kind === "name" && properties?.kind === "dict" ? (await document.lookup(await readPdfDictionaryValue(properties, property.decoded, signal)))?.value : property;
+              const number = dict?.kind === "dict" ? (await document.lookup(dictGet(dict, "MCID")))?.value : undefined;
+              if (number?.kind === "number") matching = number.value === mcid;
+            } else if (operator === "EMC") {
               const previous = await marks.pop(); if (previous?.kind === "boolean") matching = previous.value;
             }
             part++; recorded = false; continue;

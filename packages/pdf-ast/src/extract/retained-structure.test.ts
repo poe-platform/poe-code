@@ -21,7 +21,7 @@ it.each([
  {content:"/P << /MCID 0 >> BDC BT (discard) Tj BT ET EMC",text:""},
  {content:"/P << /MCID 0 >> BDC BT (  padded  ) Tj ET BT ( end ) Tj ET EMC",text:"  padded    end "},
  {content:"/P << /MCID 0 >> BDC BT (left) Tj q (middle) Tj Q (right) Tj ET EMC",text:"left middle right"},
- {content:"q /P << /MCID 0 >> BDC BT (one) Tj Q (excluded) Tj EMC ET",text:"one"},
+ {content:"q /P << /MCID 0 >> BDC BT (one) Tj Q (included) Tj EMC ET",text:"one included"},
  {content:"/P /Marked BDC BT (named) Tj ET EMC",text:"named"},
  {content:"/P << /MCID 0 >> BDC BT (left) Tj /P << /MCID 1 >> BDC (excluded) Tj EMC (right) Tj ET EMC",text:"left right"},
 ])("streams structure text preserving parser grouping: $text",async({content,text})=>{const f=await fixture(content);expect(await collect(f.document)).toBe('StructTreeRoot\n  Fancy / H1\n'+(text?`    "${text}"\n`:""));await f.close();});
@@ -57,8 +57,8 @@ it("cleans staged MCID text on document close while its consumer is suspended",a
 it("expires text handles when the structure walk advances",async()=>{
   const f=await fixture("/P /Marked BDC BT (text) Tj ET EMC");const walk=f.document.structure({includeText:true});await walk.next();await walk.next();const item=(await walk.next()).value!;if(item.kind!=="text")throw new Error("missing text");await walk.next();await expect(item.contents().next()).rejects.toThrow("closed");await f.close();
 });
-it("spills deep marked-content state instead of retaining a growing graphics stack",async()=>{
-  const f=await fixture("/P /Marked BDC "+"q ".repeat(97)+"BT (deep) Tj ET "+"Q ".repeat(97)+"EMC");expect(await collect(f.document)).toContain('"deep"');await f.close();
+it("spills deep marked-content state",async()=>{
+  const f=await fixture("/P /Marked BDC "+"/Span BMC ".repeat(97)+"BT (deep) Tj ET "+"EMC ".repeat(97)+"EMC");expect(await collect(f.document)).toContain('"deep"');await f.close();
 });
 it("skips active structure cycles without suppressing later sibling occurrences",async()=>{
   const f=await fixture("",doc=>{const child=doc.cos.allocateObject(cosDict({S:cosName("P")}));dictSet(doc.cos.resolveDict(child)!,"K",child);dictSet(doc.cos.resolveDict(doc.cos.rootRef)!,"StructTreeRoot",cosDict({K:cosArray([child,child])}));});expect(await collect(f.document,false)).toBe("StructTreeRoot\n  P\n  P\n");await f.close();

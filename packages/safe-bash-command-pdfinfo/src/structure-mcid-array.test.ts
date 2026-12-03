@@ -11,8 +11,8 @@ for (const indirect of [false, true]) {
         const doc = PdfDocument.create();
         const page = doc.addPage();
         page.setRawContentStream(
-          "/P << /MCID 0 >> BDC BT (Hello heading) Tj ET EMC " +
-          "/P << /MCID 1 >> BDC BT (Body text here) Tj ET EMC"
+          "q /P << /MCID 0 >> BDC Q BT (Hello heading) Tj ET EMC " +
+          "q /P << /MCID 1 >> BDC Q BT (Body text here) Tj ET EMC"
         );
         const kids = cosArray([
           cosDict({ S: cosName("P"), K: cosArray([cosNumber(0)]) }),

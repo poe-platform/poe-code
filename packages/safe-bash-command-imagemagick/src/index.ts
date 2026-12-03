@@ -9828,6 +9828,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         }
         let baseInPath = parsed.baseToken;
         const inlineGeom = target.inlineGeom ?? parsed.inlineGeom;
+        const applyInlineGeometry = !(target.ping ?? (customFormat === undefined));
         const colon = baseInPath.indexOf(":");
         const requestedCoder = colon > 0 ? extToImageFormat(baseInPath.slice(0, colon)) : undefined;
         const validateCoder = (metadata: ImageMetadata) => {
@@ -9919,7 +9920,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 rawCoder === "rgb" ? 3 : rawCoder === "gray" ? 1 : rawCoder === "graya" ? 2 : rawCoder === "cmyk" ? 4 : rawCoder === "cmyka" ? 5 : rawCoder, readState.inputOffset);
         } : undefined;
         let inspected:IdentifyInspection|undefined;
-        if(reader && !inlineImage)yield {async run(){inspected=await reader(readerPath,pageIdx,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):async (metadata,size,pixels)=>{ if (!ping) await pixels(); return formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{...(metadata as MagickImage)[magickInput],filePath:baseInPath,originalInput:target.originalInput,byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal); },convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,inlineGeom === undefined ? undefined : (image, storage) => applyStoredInlineReadModifier(image, inlineGeom, baseInPath, readState, { storage }, signal ?? new AbortController().signal, false, analysis), async (metadata, pixels) => {
+        if(reader && !inlineImage)yield {async run(){inspected=await reader(readerPath,pageIdx,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):async (metadata,size,pixels)=>{ if (!ping) await pixels(); return formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{...(metadata as MagickImage)[magickInput],filePath:baseInPath,originalInput:target.originalInput,byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal); },convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,!applyInlineGeometry || inlineGeom === undefined ? undefined : (image, storage) => applyStoredInlineReadModifier(image, inlineGeom, baseInPath, readState, { storage }, signal ?? new AbortController().signal, false, analysis), async (metadata, pixels) => {
             const description = density === undefined ? metadata : applyMagickDensity(metadata, density);
             const context = { sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, sceneCount: sceneCount ?? metadata.pages ?? 1, precision };
             const attributes = await formatRetainedIdentify(identifyVerboseFormat(description, identifyChannelCount(description)), description, context, pixels, signal);
@@ -9951,7 +9952,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             let meta: ImageMetadata = inlineImage??inspected?.metadata??identifyDisplayMetadata(readImageMetadata(bytes!, inputOptions), requestedCoder, bytes);
             if (!inspected && pageIdx && ["pbm", "pgm", "ppm", "pam"].includes(meta.format))
                 meta = { ...meta, format: readImageMetadata(bytes!, { page: 0 }).format };
-            if (inlineGeom !== undefined && (!inspected || inspected.bytes)) {
+            if (applyInlineGeometry && inlineGeom !== undefined && (!inspected || inspected.bytes)) {
                 inlineImage = yield* applyInlineReadModifierSteps(inlineImage ?? decodeImage(inspected?.bytes ?? bytes!, inputOptions), inlineGeom, baseInPath, readState.kernel, readState.resizeFilter, false, analysis);
                 meta = inlineImage = Object.assign({ ...inlineImage, format: meta.format, ...(meta.pages === undefined ? {} : { pages: meta.pages }) }, { [magickInput]: { ...(inlineImage as MagickImage)[magickInput], originalWidth: meta.width, originalHeight: meta.height } });
             }

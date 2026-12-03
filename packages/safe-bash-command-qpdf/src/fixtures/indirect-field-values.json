@@ -1,0 +1,2739 @@
+{
+  "text-inherited": {
+    "version": 2,
+    "parameters": {
+      "decodelevel": "generalized"
+    },
+    "pages": [
+      {
+        "contents": [],
+        "images": [],
+        "label": null,
+        "object": "8 0 R",
+        "outlines": [],
+        "pageposfrom1": 1
+      }
+    ],
+    "pagelabels": [],
+    "acroform": {
+      "fields": [
+        {
+          "alternativename": "TextQA",
+          "annotation": {
+            "annotationflags": 132,
+            "appearancestate": "",
+            "object": "11 0 R"
+          },
+          "choices": [],
+          "defaultvalue": "21 0 R",
+          "fieldflags": 4096,
+          "fieldtype": "/Tx",
+          "fullname": "TextQA",
+          "ischeckbox": false,
+          "ischoice": false,
+          "isradiobutton": false,
+          "istext": true,
+          "mappingname": "TextQA",
+          "object": "11 0 R",
+          "pageposfrom1": 1,
+          "parent": "19 0 R",
+          "partialname": "",
+          "quadding": 2,
+          "value": "20 0 R"
+        }
+      ],
+      "hasacroform": true,
+      "needappearances": false
+    },
+    "attachments": {},
+    "encrypt": {
+      "capabilities": {
+        "accessibility": true,
+        "extract": true,
+        "modify": true,
+        "modifyannotations": true,
+        "modifyassembly": true,
+        "modifyforms": true,
+        "modifyother": true,
+        "printhigh": true,
+        "printlow": true
+      },
+      "encrypted": false,
+      "ownerpasswordmatched": false,
+      "parameters": {
+        "P": 0,
+        "R": 0,
+        "V": 0,
+        "bits": 0,
+        "filemethod": "none",
+        "key": null,
+        "method": "none",
+        "streammethod": "none",
+        "stringmethod": "none"
+      },
+      "recovereduserpassword": null,
+      "userpasswordmatched": false
+    },
+    "outlines": [
+      {
+        "dest": null,
+        "destpageposfrom1": null,
+        "kids": [
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "14 0 R",
+            "open": true,
+            "title": "clause 6-1-12"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "18 0 R",
+            "open": true,
+            "title": "topic 02"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "17 0 R",
+            "open": true,
+            "title": "instance a"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "16 0 R",
+            "open": true,
+            "title": "expected result: fail"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "15 0 R",
+            "open": true,
+            "title": "expected message: The DocMDP key is present in the permissions dictionary; The Signature References dictionary contains the DigestMethod key"
+          }
+        ],
+        "object": "13 0 R",
+        "open": true,
+        "title": "veraPDF test suite: 6-1-12-t02-fail-a"
+      }
+    ],
+    "qpdf": [
+      {
+        "jsonversion": 2,
+        "pdfversion": "1.6",
+        "pushedinheritedpageresources": false,
+        "calledgetallpages": true,
+        "maxobjectid": 23
+      },
+      {
+        "obj:1 0 R": {
+          "stream": {
+            "dict": {
+              "/Filter": "/FlateDecode",
+              "/First": 146,
+              "/Length": 1414,
+              "/N": 20,
+              "/Type": "/ObjStm"
+            }
+          }
+        },
+        "obj:2 0 R": {
+          "value": {
+            "/BaseFont": "/Helvetica",
+            "/Encoding": "4 0 R",
+            "/Name": "/Helv",
+            "/Subtype": "/Type1",
+            "/Type": "/Font"
+          }
+        },
+        "obj:3 0 R": {
+          "value": {
+            "/BaseFont": "/ZapfDingbats",
+            "/Name": "/ZaDb",
+            "/Subtype": "/Type1",
+            "/Type": "/Font"
+          }
+        },
+        "obj:4 0 R": {
+          "value": {
+            "/Differences": [
+              24,
+              "/breve",
+              "/caron",
+              "/circumflex",
+              "/dotaccent",
+              "/hungarumlaut",
+              "/ogonek",
+              "/ring",
+              "/tilde",
+              39,
+              "/quotesingle",
+              96,
+              "/grave",
+              128,
+              "/bullet",
+              "/dagger",
+              "/daggerdbl",
+              "/ellipsis",
+              "/emdash",
+              "/endash",
+              "/florin",
+              "/fraction",
+              "/guilsinglleft",
+              "/guilsinglright",
+              "/minus",
+              "/perthousand",
+              "/quotedblbase",
+              "/quotedblleft",
+              "/quotedblright",
+              "/quoteleft",
+              "/quoteright",
+              "/quotesinglbase",
+              "/trademark",
+              "/fi",
+              "/fl",
+              "/Lslash",
+              "/OE",
+              "/Scaron",
+              "/Ydieresis",
+              "/Zcaron",
+              "/dotlessi",
+              "/lslash",
+              "/oe",
+              "/scaron",
+              "/zcaron",
+              160,
+              "/Euro",
+              164,
+              "/currency",
+              166,
+              "/brokenbar",
+              168,
+              "/dieresis",
+              "/copyright",
+              "/ordfeminine",
+              172,
+              "/logicalnot",
+              "/.notdef",
+              "/registered",
+              "/macron",
+              "/degree",
+              "/plusminus",
+              "/twosuperior",
+              "/threesuperior",
+              "/acute",
+              "/mu",
+              183,
+              "/periodcentered",
+              "/cedilla",
+              "/onesuperior",
+              "/ordmasculine",
+              188,
+              "/onequarter",
+              "/onehalf",
+              "/threequarters",
+              192,
+              "/Agrave",
+              "/Aacute",
+              "/Acircumflex",
+              "/Atilde",
+              "/Adieresis",
+              "/Aring",
+              "/AE",
+              "/Ccedilla",
+              "/Egrave",
+              "/Eacute",
+              "/Ecircumflex",
+              "/Edieresis",
+              "/Igrave",
+              "/Iacute",
+              "/Icircumflex",
+              "/Idieresis",
+              "/Eth",
+              "/Ntilde",
+              "/Ograve",
+              "/Oacute",
+              "/Ocircumflex",
+              "/Otilde",
+              "/Odieresis",
+              "/multiply",
+              "/Oslash",
+              "/Ugrave",
+              "/Uacute",
+              "/Ucircumflex",
+              "/Udieresis",
+              "/Yacute",
+              "/Thorn",
+              "/germandbls",
+              "/agrave",
+              "/aacute",
+              "/acircumflex",
+              "/atilde",
+              "/adieresis",
+              "/aring",
+              "/ae",
+              "/ccedilla",
+              "/egrave",
+              "/eacute",
+              "/ecircumflex",
+              "/edieresis",
+              "/igrave",
+              "/iacute",
+              "/icircumflex",
+              "/idieresis",
+              "/eth",
+              "/ntilde",
+              "/ograve",
+              "/oacute",
+              "/ocircumflex",
+              "/otilde",
+              "/odieresis",
+              "/divide",
+              "/oslash",
+              "/ugrave",
+              "/uacute",
+              "/ucircumflex",
+              "/udieresis",
+              "/yacute",
+              "/thorn",
+              "/ydieresis"
+            ],
+            "/Type": "/Encoding"
+          }
+        },
+        "obj:5 0 R": {
+          "value": {
+            "/Count": 1,
+            "/Kids": [
+              "8 0 R"
+            ],
+            "/Type": "/Pages"
+          }
+        },
+        "obj:6 0 R": {
+          "value": {
+            "/Author": "u:veraPDF Consortium",
+            "/CreationDate": "u:D:20171004151509+03'00'",
+            "/Creator": "u:veraPDF Test Builder",
+            "/ModDate": "u:D:20171004151509+03'00'",
+            "/Producer": "u:veraPDF Test Builder 1.0 "
+          }
+        },
+        "obj:7 0 R": {
+          "value": {
+            "/AcroForm": "9 0 R",
+            "/Metadata": "22 0 R",
+            "/Outlines": "12 0 R",
+            "/OutputIntents": [],
+            "/PageMode": "/UseOutlines",
+            "/Pages": "5 0 R",
+            "/Type": "/Catalog"
+          }
+        },
+        "obj:8 0 R": {
+          "value": {
+            "/Annots": "10 0 R",
+            "/CropBox": [
+              0,
+              0,
+              500,
+              500
+            ],
+            "/MediaBox": [
+              0,
+              0,
+              500,
+              500
+            ],
+            "/Parent": "5 0 R",
+            "/ProcSet": [
+              "/PDF",
+              "/Text"
+            ],
+            "/Resources": {},
+            "/Rotate": 0,
+            "/Type": "/Page"
+          }
+        },
+        "obj:9 0 R": {
+          "value": {
+            "/DA": "u:/Helv 0 Tf 0 g ",
+            "/DR": {
+              "/Encoding": {
+                "/PDFDocEncoding": "4 0 R"
+              },
+              "/Font": {
+                "/Helv": "2 0 R",
+                "/ZaDb": "3 0 R"
+              }
+            },
+            "/Fields": [
+              "19 0 R"
+            ]
+          }
+        },
+        "obj:10 0 R": {
+          "value": [
+            "11 0 R"
+          ]
+        },
+        "obj:11 0 R": {
+          "value": {
+            "/F": 132,
+            "/MK": {},
+            "/P": "8 0 R",
+            "/Parent": "19 0 R",
+            "/Rect": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "/Subtype": "/Widget",
+            "/Type": "/Annot"
+          }
+        },
+        "obj:12 0 R": {
+          "value": {
+            "/Count": 6,
+            "/First": "13 0 R",
+            "/Last": "13 0 R",
+            "/Type": "/Outlines"
+          }
+        },
+        "obj:13 0 R": {
+          "value": {
+            "/Count": 5,
+            "/First": "14 0 R",
+            "/Last": "15 0 R",
+            "/Parent": "12 0 R",
+            "/Title": "u:veraPDF test suite: 6-1-12-t02-fail-a"
+          }
+        },
+        "obj:14 0 R": {
+          "value": {
+            "/Next": "18 0 R",
+            "/Parent": "13 0 R",
+            "/Title": "u:clause 6-1-12"
+          }
+        },
+        "obj:15 0 R": {
+          "value": {
+            "/Parent": "13 0 R",
+            "/Prev": "16 0 R",
+            "/Title": "u:expected message: The DocMDP key is present in the permissions dictionary; The Signature References dictionary contains the DigestMethod key"
+          }
+        },
+        "obj:16 0 R": {
+          "value": {
+            "/Next": "15 0 R",
+            "/Parent": "13 0 R",
+            "/Prev": "17 0 R",
+            "/Title": "u:expected result: fail"
+          }
+        },
+        "obj:17 0 R": {
+          "value": {
+            "/Next": "16 0 R",
+            "/Parent": "13 0 R",
+            "/Prev": "18 0 R",
+            "/Title": "u:instance a"
+          }
+        },
+        "obj:18 0 R": {
+          "value": {
+            "/Next": "17 0 R",
+            "/Parent": "13 0 R",
+            "/Prev": "14 0 R",
+            "/Title": "u:topic 02"
+          }
+        },
+        "obj:19 0 R": {
+          "value": {
+            "/DV": "21 0 R",
+            "/FT": "/Tx",
+            "/Ff": 4096,
+            "/Kids": [
+              "11 0 R"
+            ],
+            "/Q": 2,
+            "/T": "u:TextQA",
+            "/V": "20 0 R"
+          }
+        },
+        "obj:20 0 R": {
+          "value": "u:QA Português 日本語"
+        },
+        "obj:21 0 R": {
+          "value": "u:Default café"
+        },
+        "obj:22 0 R": {
+          "stream": {
+            "dict": {
+              "/Length": 3708,
+              "/Subtype": "/XML",
+              "/Type": "/Metadata"
+            }
+          }
+        },
+        "obj:23 0 R": {
+          "stream": {
+            "dict": {
+              "/DecodeParms": {
+                "/Columns": 4,
+                "/Predictor": 12
+              },
+              "/Filter": "/FlateDecode",
+              "/ID": [
+                "b:b51bc844aef703b3c645ccd72583aa3b",
+                "b:afda2e81c6710beedd8f3508f1def6d4"
+              ],
+              "/Info": "6 0 R",
+              "/Length": 34,
+              "/Root": "7 0 R",
+              "/Size": 24,
+              "/Type": "/XRef",
+              "/W": [
+                1,
+                2,
+                1
+              ]
+            }
+          }
+        },
+        "trailer": {
+          "value": {
+            "/DecodeParms": {
+              "/Columns": 4,
+              "/Predictor": 12
+            },
+            "/Filter": "/FlateDecode",
+            "/ID": [
+              "b:b51bc844aef703b3c645ccd72583aa3b",
+              "b:afda2e81c6710beedd8f3508f1def6d4"
+            ],
+            "/Info": "6 0 R",
+            "/Length": 34,
+            "/Root": "7 0 R",
+            "/Size": 24,
+            "/Type": "/XRef",
+            "/W": [
+              1,
+              2,
+              1
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "text-direct": {
+    "version": 2,
+    "parameters": {
+      "decodelevel": "generalized"
+    },
+    "pages": [
+      {
+        "contents": [],
+        "images": [],
+        "label": null,
+        "object": "8 0 R",
+        "outlines": [],
+        "pageposfrom1": 1
+      }
+    ],
+    "pagelabels": [],
+    "acroform": {
+      "fields": [
+        {
+          "alternativename": "TextQA",
+          "annotation": {
+            "annotationflags": 132,
+            "appearancestate": "",
+            "object": "11 0 R"
+          },
+          "choices": [],
+          "defaultvalue": "u:Default café",
+          "fieldflags": 4096,
+          "fieldtype": "/Tx",
+          "fullname": "TextQA",
+          "ischeckbox": false,
+          "ischoice": false,
+          "isradiobutton": false,
+          "istext": true,
+          "mappingname": "TextQA",
+          "object": "11 0 R",
+          "pageposfrom1": 1,
+          "parent": "19 0 R",
+          "partialname": "",
+          "quadding": 2,
+          "value": "u:QA Português 日本語"
+        }
+      ],
+      "hasacroform": true,
+      "needappearances": false
+    },
+    "attachments": {},
+    "encrypt": {
+      "capabilities": {
+        "accessibility": true,
+        "extract": true,
+        "modify": true,
+        "modifyannotations": true,
+        "modifyassembly": true,
+        "modifyforms": true,
+        "modifyother": true,
+        "printhigh": true,
+        "printlow": true
+      },
+      "encrypted": false,
+      "ownerpasswordmatched": false,
+      "parameters": {
+        "P": 0,
+        "R": 0,
+        "V": 0,
+        "bits": 0,
+        "filemethod": "none",
+        "key": null,
+        "method": "none",
+        "streammethod": "none",
+        "stringmethod": "none"
+      },
+      "recovereduserpassword": null,
+      "userpasswordmatched": false
+    },
+    "outlines": [
+      {
+        "dest": null,
+        "destpageposfrom1": null,
+        "kids": [
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "14 0 R",
+            "open": true,
+            "title": "clause 6-1-12"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "18 0 R",
+            "open": true,
+            "title": "topic 02"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "17 0 R",
+            "open": true,
+            "title": "instance a"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "16 0 R",
+            "open": true,
+            "title": "expected result: fail"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "15 0 R",
+            "open": true,
+            "title": "expected message: The DocMDP key is present in the permissions dictionary; The Signature References dictionary contains the DigestMethod key"
+          }
+        ],
+        "object": "13 0 R",
+        "open": true,
+        "title": "veraPDF test suite: 6-1-12-t02-fail-a"
+      }
+    ],
+    "qpdf": [
+      {
+        "jsonversion": 2,
+        "pdfversion": "1.6",
+        "pushedinheritedpageresources": false,
+        "calledgetallpages": true,
+        "maxobjectid": 21
+      },
+      {
+        "obj:1 0 R": {
+          "stream": {
+            "dict": {
+              "/Filter": "/FlateDecode",
+              "/First": 130,
+              "/Length": 1396,
+              "/N": 18,
+              "/Type": "/ObjStm"
+            }
+          }
+        },
+        "obj:2 0 R": {
+          "value": {
+            "/BaseFont": "/Helvetica",
+            "/Encoding": "4 0 R",
+            "/Name": "/Helv",
+            "/Subtype": "/Type1",
+            "/Type": "/Font"
+          }
+        },
+        "obj:3 0 R": {
+          "value": {
+            "/BaseFont": "/ZapfDingbats",
+            "/Name": "/ZaDb",
+            "/Subtype": "/Type1",
+            "/Type": "/Font"
+          }
+        },
+        "obj:4 0 R": {
+          "value": {
+            "/Differences": [
+              24,
+              "/breve",
+              "/caron",
+              "/circumflex",
+              "/dotaccent",
+              "/hungarumlaut",
+              "/ogonek",
+              "/ring",
+              "/tilde",
+              39,
+              "/quotesingle",
+              96,
+              "/grave",
+              128,
+              "/bullet",
+              "/dagger",
+              "/daggerdbl",
+              "/ellipsis",
+              "/emdash",
+              "/endash",
+              "/florin",
+              "/fraction",
+              "/guilsinglleft",
+              "/guilsinglright",
+              "/minus",
+              "/perthousand",
+              "/quotedblbase",
+              "/quotedblleft",
+              "/quotedblright",
+              "/quoteleft",
+              "/quoteright",
+              "/quotesinglbase",
+              "/trademark",
+              "/fi",
+              "/fl",
+              "/Lslash",
+              "/OE",
+              "/Scaron",
+              "/Ydieresis",
+              "/Zcaron",
+              "/dotlessi",
+              "/lslash",
+              "/oe",
+              "/scaron",
+              "/zcaron",
+              160,
+              "/Euro",
+              164,
+              "/currency",
+              166,
+              "/brokenbar",
+              168,
+              "/dieresis",
+              "/copyright",
+              "/ordfeminine",
+              172,
+              "/logicalnot",
+              "/.notdef",
+              "/registered",
+              "/macron",
+              "/degree",
+              "/plusminus",
+              "/twosuperior",
+              "/threesuperior",
+              "/acute",
+              "/mu",
+              183,
+              "/periodcentered",
+              "/cedilla",
+              "/onesuperior",
+              "/ordmasculine",
+              188,
+              "/onequarter",
+              "/onehalf",
+              "/threequarters",
+              192,
+              "/Agrave",
+              "/Aacute",
+              "/Acircumflex",
+              "/Atilde",
+              "/Adieresis",
+              "/Aring",
+              "/AE",
+              "/Ccedilla",
+              "/Egrave",
+              "/Eacute",
+              "/Ecircumflex",
+              "/Edieresis",
+              "/Igrave",
+              "/Iacute",
+              "/Icircumflex",
+              "/Idieresis",
+              "/Eth",
+              "/Ntilde",
+              "/Ograve",
+              "/Oacute",
+              "/Ocircumflex",
+              "/Otilde",
+              "/Odieresis",
+              "/multiply",
+              "/Oslash",
+              "/Ugrave",
+              "/Uacute",
+              "/Ucircumflex",
+              "/Udieresis",
+              "/Yacute",
+              "/Thorn",
+              "/germandbls",
+              "/agrave",
+              "/aacute",
+              "/acircumflex",
+              "/atilde",
+              "/adieresis",
+              "/aring",
+              "/ae",
+              "/ccedilla",
+              "/egrave",
+              "/eacute",
+              "/ecircumflex",
+              "/edieresis",
+              "/igrave",
+              "/iacute",
+              "/icircumflex",
+              "/idieresis",
+              "/eth",
+              "/ntilde",
+              "/ograve",
+              "/oacute",
+              "/ocircumflex",
+              "/otilde",
+              "/odieresis",
+              "/divide",
+              "/oslash",
+              "/ugrave",
+              "/uacute",
+              "/ucircumflex",
+              "/udieresis",
+              "/yacute",
+              "/thorn",
+              "/ydieresis"
+            ],
+            "/Type": "/Encoding"
+          }
+        },
+        "obj:5 0 R": {
+          "value": {
+            "/Count": 1,
+            "/Kids": [
+              "8 0 R"
+            ],
+            "/Type": "/Pages"
+          }
+        },
+        "obj:6 0 R": {
+          "value": {
+            "/Author": "u:veraPDF Consortium",
+            "/CreationDate": "u:D:20171004151509+03'00'",
+            "/Creator": "u:veraPDF Test Builder",
+            "/ModDate": "u:D:20171004151509+03'00'",
+            "/Producer": "u:veraPDF Test Builder 1.0 "
+          }
+        },
+        "obj:7 0 R": {
+          "value": {
+            "/AcroForm": "9 0 R",
+            "/Metadata": "20 0 R",
+            "/Outlines": "12 0 R",
+            "/OutputIntents": [],
+            "/PageMode": "/UseOutlines",
+            "/Pages": "5 0 R",
+            "/Type": "/Catalog"
+          }
+        },
+        "obj:8 0 R": {
+          "value": {
+            "/Annots": "10 0 R",
+            "/CropBox": [
+              0,
+              0,
+              500,
+              500
+            ],
+            "/MediaBox": [
+              0,
+              0,
+              500,
+              500
+            ],
+            "/Parent": "5 0 R",
+            "/ProcSet": [
+              "/PDF",
+              "/Text"
+            ],
+            "/Resources": {},
+            "/Rotate": 0,
+            "/Type": "/Page"
+          }
+        },
+        "obj:9 0 R": {
+          "value": {
+            "/DA": "u:/Helv 0 Tf 0 g ",
+            "/DR": {
+              "/Encoding": {
+                "/PDFDocEncoding": "4 0 R"
+              },
+              "/Font": {
+                "/Helv": "2 0 R",
+                "/ZaDb": "3 0 R"
+              }
+            },
+            "/Fields": [
+              "19 0 R"
+            ]
+          }
+        },
+        "obj:10 0 R": {
+          "value": [
+            "11 0 R"
+          ]
+        },
+        "obj:11 0 R": {
+          "value": {
+            "/F": 132,
+            "/MK": {},
+            "/P": "8 0 R",
+            "/Parent": "19 0 R",
+            "/Rect": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "/Subtype": "/Widget",
+            "/Type": "/Annot"
+          }
+        },
+        "obj:12 0 R": {
+          "value": {
+            "/Count": 6,
+            "/First": "13 0 R",
+            "/Last": "13 0 R",
+            "/Type": "/Outlines"
+          }
+        },
+        "obj:13 0 R": {
+          "value": {
+            "/Count": 5,
+            "/First": "14 0 R",
+            "/Last": "15 0 R",
+            "/Parent": "12 0 R",
+            "/Title": "u:veraPDF test suite: 6-1-12-t02-fail-a"
+          }
+        },
+        "obj:14 0 R": {
+          "value": {
+            "/Next": "18 0 R",
+            "/Parent": "13 0 R",
+            "/Title": "u:clause 6-1-12"
+          }
+        },
+        "obj:15 0 R": {
+          "value": {
+            "/Parent": "13 0 R",
+            "/Prev": "16 0 R",
+            "/Title": "u:expected message: The DocMDP key is present in the permissions dictionary; The Signature References dictionary contains the DigestMethod key"
+          }
+        },
+        "obj:16 0 R": {
+          "value": {
+            "/Next": "15 0 R",
+            "/Parent": "13 0 R",
+            "/Prev": "17 0 R",
+            "/Title": "u:expected result: fail"
+          }
+        },
+        "obj:17 0 R": {
+          "value": {
+            "/Next": "16 0 R",
+            "/Parent": "13 0 R",
+            "/Prev": "18 0 R",
+            "/Title": "u:instance a"
+          }
+        },
+        "obj:18 0 R": {
+          "value": {
+            "/Next": "17 0 R",
+            "/Parent": "13 0 R",
+            "/Prev": "14 0 R",
+            "/Title": "u:topic 02"
+          }
+        },
+        "obj:19 0 R": {
+          "value": {
+            "/DV": "u:Default café",
+            "/FT": "/Tx",
+            "/Ff": 4096,
+            "/Kids": [
+              "11 0 R"
+            ],
+            "/Q": 2,
+            "/T": "u:TextQA",
+            "/V": "u:QA Português 日本語"
+          }
+        },
+        "obj:20 0 R": {
+          "stream": {
+            "dict": {
+              "/Length": 3708,
+              "/Subtype": "/XML",
+              "/Type": "/Metadata"
+            }
+          }
+        },
+        "obj:21 0 R": {
+          "stream": {
+            "dict": {
+              "/DecodeParms": {
+                "/Columns": 4,
+                "/Predictor": 12
+              },
+              "/Filter": "/FlateDecode",
+              "/ID": [
+                "b:b51bc844aef703b3c645ccd72583aa3b",
+                "b:468d1628244559b33d09262d3ce4d6ee"
+              ],
+              "/Info": "6 0 R",
+              "/Length": 34,
+              "/Root": "7 0 R",
+              "/Size": 22,
+              "/Type": "/XRef",
+              "/W": [
+                1,
+                2,
+                1
+              ]
+            }
+          }
+        },
+        "trailer": {
+          "value": {
+            "/DecodeParms": {
+              "/Columns": 4,
+              "/Predictor": 12
+            },
+            "/Filter": "/FlateDecode",
+            "/ID": [
+              "b:b51bc844aef703b3c645ccd72583aa3b",
+              "b:468d1628244559b33d09262d3ce4d6ee"
+            ],
+            "/Info": "6 0 R",
+            "/Length": 34,
+            "/Root": "7 0 R",
+            "/Size": 22,
+            "/Type": "/XRef",
+            "/W": [
+              1,
+              2,
+              1
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "choice-array": {
+    "version": 2,
+    "parameters": {
+      "decodelevel": "generalized"
+    },
+    "pages": [
+      {
+        "contents": [],
+        "images": [],
+        "label": null,
+        "object": "8 0 R",
+        "outlines": [],
+        "pageposfrom1": 1
+      }
+    ],
+    "pagelabels": [],
+    "acroform": {
+      "fields": [
+        {
+          "alternativename": "ChoiceQA",
+          "annotation": {
+            "annotationflags": 132,
+            "appearancestate": "",
+            "object": "11 0 R"
+          },
+          "choices": [
+            "First",
+            "Second"
+          ],
+          "defaultvalue": "u:First",
+          "fieldflags": 2097152,
+          "fieldtype": "/Ch",
+          "fullname": "ChoiceQA",
+          "ischeckbox": false,
+          "ischoice": true,
+          "isradiobutton": false,
+          "istext": false,
+          "mappingname": "ChoiceQA",
+          "object": "11 0 R",
+          "pageposfrom1": 1,
+          "parent": null,
+          "partialname": "ChoiceQA",
+          "quadding": 0,
+          "value": "19 0 R"
+        }
+      ],
+      "hasacroform": true,
+      "needappearances": false
+    },
+    "attachments": {},
+    "encrypt": {
+      "capabilities": {
+        "accessibility": true,
+        "extract": true,
+        "modify": true,
+        "modifyannotations": true,
+        "modifyassembly": true,
+        "modifyforms": true,
+        "modifyother": true,
+        "printhigh": true,
+        "printlow": true
+      },
+      "encrypted": false,
+      "ownerpasswordmatched": false,
+      "parameters": {
+        "P": 0,
+        "R": 0,
+        "V": 0,
+        "bits": 0,
+        "filemethod": "none",
+        "key": null,
+        "method": "none",
+        "streammethod": "none",
+        "stringmethod": "none"
+      },
+      "recovereduserpassword": null,
+      "userpasswordmatched": false
+    },
+    "outlines": [
+      {
+        "dest": null,
+        "destpageposfrom1": null,
+        "kids": [
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "14 0 R",
+            "open": true,
+            "title": "clause 6-1-12"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "18 0 R",
+            "open": true,
+            "title": "topic 02"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "17 0 R",
+            "open": true,
+            "title": "instance a"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "16 0 R",
+            "open": true,
+            "title": "expected result: fail"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "15 0 R",
+            "open": true,
+            "title": "expected message: The DocMDP key is present in the permissions dictionary; The Signature References dictionary contains the DigestMethod key"
+          }
+        ],
+        "object": "13 0 R",
+        "open": true,
+        "title": "veraPDF test suite: 6-1-12-t02-fail-a"
+      }
+    ],
+    "qpdf": [
+      {
+        "jsonversion": 2,
+        "pdfversion": "1.6",
+        "pushedinheritedpageresources": false,
+        "calledgetallpages": true,
+        "maxobjectid": 21
+      },
+      {
+        "obj:1 0 R": {
+          "stream": {
+            "dict": {
+              "/Filter": "/FlateDecode",
+              "/First": 130,
+              "/Length": 1355,
+              "/N": 18,
+              "/Type": "/ObjStm"
+            }
+          }
+        },
+        "obj:2 0 R": {
+          "value": {
+            "/BaseFont": "/Helvetica",
+            "/Encoding": "4 0 R",
+            "/Name": "/Helv",
+            "/Subtype": "/Type1",
+            "/Type": "/Font"
+          }
+        },
+        "obj:3 0 R": {
+          "value": {
+            "/BaseFont": "/ZapfDingbats",
+            "/Name": "/ZaDb",
+            "/Subtype": "/Type1",
+            "/Type": "/Font"
+          }
+        },
+        "obj:4 0 R": {
+          "value": {
+            "/Differences": [
+              24,
+              "/breve",
+              "/caron",
+              "/circumflex",
+              "/dotaccent",
+              "/hungarumlaut",
+              "/ogonek",
+              "/ring",
+              "/tilde",
+              39,
+              "/quotesingle",
+              96,
+              "/grave",
+              128,
+              "/bullet",
+              "/dagger",
+              "/daggerdbl",
+              "/ellipsis",
+              "/emdash",
+              "/endash",
+              "/florin",
+              "/fraction",
+              "/guilsinglleft",
+              "/guilsinglright",
+              "/minus",
+              "/perthousand",
+              "/quotedblbase",
+              "/quotedblleft",
+              "/quotedblright",
+              "/quoteleft",
+              "/quoteright",
+              "/quotesinglbase",
+              "/trademark",
+              "/fi",
+              "/fl",
+              "/Lslash",
+              "/OE",
+              "/Scaron",
+              "/Ydieresis",
+              "/Zcaron",
+              "/dotlessi",
+              "/lslash",
+              "/oe",
+              "/scaron",
+              "/zcaron",
+              160,
+              "/Euro",
+              164,
+              "/currency",
+              166,
+              "/brokenbar",
+              168,
+              "/dieresis",
+              "/copyright",
+              "/ordfeminine",
+              172,
+              "/logicalnot",
+              "/.notdef",
+              "/registered",
+              "/macron",
+              "/degree",
+              "/plusminus",
+              "/twosuperior",
+              "/threesuperior",
+              "/acute",
+              "/mu",
+              183,
+              "/periodcentered",
+              "/cedilla",
+              "/onesuperior",
+              "/ordmasculine",
+              188,
+              "/onequarter",
+              "/onehalf",
+              "/threequarters",
+              192,
+              "/Agrave",
+              "/Aacute",
+              "/Acircumflex",
+              "/Atilde",
+              "/Adieresis",
+              "/Aring",
+              "/AE",
+              "/Ccedilla",
+              "/Egrave",
+              "/Eacute",
+              "/Ecircumflex",
+              "/Edieresis",
+              "/Igrave",
+              "/Iacute",
+              "/Icircumflex",
+              "/Idieresis",
+              "/Eth",
+              "/Ntilde",
+              "/Ograve",
+              "/Oacute",
+              "/Ocircumflex",
+              "/Otilde",
+              "/Odieresis",
+              "/multiply",
+              "/Oslash",
+              "/Ugrave",
+              "/Uacute",
+              "/Ucircumflex",
+              "/Udieresis",
+              "/Yacute",
+              "/Thorn",
+              "/germandbls",
+              "/agrave",
+              "/aacute",
+              "/acircumflex",
+              "/atilde",
+              "/adieresis",
+              "/aring",
+              "/ae",
+              "/ccedilla",
+              "/egrave",
+              "/eacute",
+              "/ecircumflex",
+              "/edieresis",
+              "/igrave",
+              "/iacute",
+              "/icircumflex",
+              "/idieresis",
+              "/eth",
+              "/ntilde",
+              "/ograve",
+              "/oacute",
+              "/ocircumflex",
+              "/otilde",
+              "/odieresis",
+              "/divide",
+              "/oslash",
+              "/ugrave",
+              "/uacute",
+              "/ucircumflex",
+              "/udieresis",
+              "/yacute",
+              "/thorn",
+              "/ydieresis"
+            ],
+            "/Type": "/Encoding"
+          }
+        },
+        "obj:5 0 R": {
+          "value": {
+            "/Count": 1,
+            "/Kids": [
+              "8 0 R"
+            ],
+            "/Type": "/Pages"
+          }
+        },
+        "obj:6 0 R": {
+          "value": {
+            "/Author": "u:veraPDF Consortium",
+            "/CreationDate": "u:D:20171004151509+03'00'",
+            "/Creator": "u:veraPDF Test Builder",
+            "/ModDate": "u:D:20171004151509+03'00'",
+            "/Producer": "u:veraPDF Test Builder 1.0 "
+          }
+        },
+        "obj:7 0 R": {
+          "value": {
+            "/AcroForm": "9 0 R",
+            "/Metadata": "20 0 R",
+            "/Outlines": "12 0 R",
+            "/OutputIntents": [],
+            "/PageMode": "/UseOutlines",
+            "/Pages": "5 0 R",
+            "/Type": "/Catalog"
+          }
+        },
+        "obj:8 0 R": {
+          "value": {
+            "/Annots": "10 0 R",
+            "/CropBox": [
+              0,
+              0,
+              500,
+              500
+            ],
+            "/MediaBox": [
+              0,
+              0,
+              500,
+              500
+            ],
+            "/Parent": "5 0 R",
+            "/ProcSet": [
+              "/PDF",
+              "/Text"
+            ],
+            "/Resources": {},
+            "/Rotate": 0,
+            "/Type": "/Page"
+          }
+        },
+        "obj:9 0 R": {
+          "value": {
+            "/DA": "u:/Helv 0 Tf 0 g ",
+            "/DR": {
+              "/Encoding": {
+                "/PDFDocEncoding": "4 0 R"
+              },
+              "/Font": {
+                "/Helv": "2 0 R",
+                "/ZaDb": "3 0 R"
+              }
+            },
+            "/Fields": [
+              "11 0 R"
+            ]
+          }
+        },
+        "obj:10 0 R": {
+          "value": [
+            "11 0 R"
+          ]
+        },
+        "obj:11 0 R": {
+          "value": {
+            "/DV": "u:First",
+            "/F": 132,
+            "/FT": "/Ch",
+            "/Ff": 2097152,
+            "/MK": {},
+            "/Opt": [
+              "u:First",
+              "u:Second"
+            ],
+            "/P": "8 0 R",
+            "/Rect": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "/Subtype": "/Widget",
+            "/T": "u:ChoiceQA",
+            "/Type": "/Annot",
+            "/V": "19 0 R"
+          }
+        },
+        "obj:12 0 R": {
+          "value": {
+            "/Count": 6,
+            "/First": "13 0 R",
+            "/Last": "13 0 R",
+            "/Type": "/Outlines"
+          }
+        },
+        "obj:13 0 R": {
+          "value": {
+            "/Count": 5,
+            "/First": "14 0 R",
+            "/Last": "15 0 R",
+            "/Parent": "12 0 R",
+            "/Title": "u:veraPDF test suite: 6-1-12-t02-fail-a"
+          }
+        },
+        "obj:14 0 R": {
+          "value": {
+            "/Next": "18 0 R",
+            "/Parent": "13 0 R",
+            "/Title": "u:clause 6-1-12"
+          }
+        },
+        "obj:15 0 R": {
+          "value": {
+            "/Parent": "13 0 R",
+            "/Prev": "16 0 R",
+            "/Title": "u:expected message: The DocMDP key is present in the permissions dictionary; The Signature References dictionary contains the DigestMethod key"
+          }
+        },
+        "obj:16 0 R": {
+          "value": {
+            "/Next": "15 0 R",
+            "/Parent": "13 0 R",
+            "/Prev": "17 0 R",
+            "/Title": "u:expected result: fail"
+          }
+        },
+        "obj:17 0 R": {
+          "value": {
+            "/Next": "16 0 R",
+            "/Parent": "13 0 R",
+            "/Prev": "18 0 R",
+            "/Title": "u:instance a"
+          }
+        },
+        "obj:18 0 R": {
+          "value": {
+            "/Next": "17 0 R",
+            "/Parent": "13 0 R",
+            "/Prev": "14 0 R",
+            "/Title": "u:topic 02"
+          }
+        },
+        "obj:19 0 R": {
+          "value": [
+            "u:First",
+            "u:Second"
+          ]
+        },
+        "obj:20 0 R": {
+          "stream": {
+            "dict": {
+              "/Length": 3708,
+              "/Subtype": "/XML",
+              "/Type": "/Metadata"
+            }
+          }
+        },
+        "obj:21 0 R": {
+          "stream": {
+            "dict": {
+              "/DecodeParms": {
+                "/Columns": 4,
+                "/Predictor": 12
+              },
+              "/Filter": "/FlateDecode",
+              "/ID": [
+                "b:b51bc844aef703b3c645ccd72583aa3b",
+                "b:b57b7e8496c8ca01770faa62964d56d5"
+              ],
+              "/Info": "6 0 R",
+              "/Length": 34,
+              "/Root": "7 0 R",
+              "/Size": 22,
+              "/Type": "/XRef",
+              "/W": [
+                1,
+                2,
+                1
+              ]
+            }
+          }
+        },
+        "trailer": {
+          "value": {
+            "/DecodeParms": {
+              "/Columns": 4,
+              "/Predictor": 12
+            },
+            "/Filter": "/FlateDecode",
+            "/ID": [
+              "b:b51bc844aef703b3c645ccd72583aa3b",
+              "b:b57b7e8496c8ca01770faa62964d56d5"
+            ],
+            "/Info": "6 0 R",
+            "/Length": 34,
+            "/Root": "7 0 R",
+            "/Size": 22,
+            "/Type": "/XRef",
+            "/W": [
+              1,
+              2,
+              1
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "choice-direct": {
+    "version": 2,
+    "parameters": {
+      "decodelevel": "generalized"
+    },
+    "pages": [
+      {
+        "contents": [],
+        "images": [],
+        "label": null,
+        "object": "8 0 R",
+        "outlines": [],
+        "pageposfrom1": 1
+      }
+    ],
+    "pagelabels": [],
+    "acroform": {
+      "fields": [
+        {
+          "alternativename": "ChoiceQA",
+          "annotation": {
+            "annotationflags": 132,
+            "appearancestate": "",
+            "object": "11 0 R"
+          },
+          "choices": [
+            "First",
+            "Second"
+          ],
+          "defaultvalue": "u:First",
+          "fieldflags": 2097152,
+          "fieldtype": "/Ch",
+          "fullname": "ChoiceQA",
+          "ischeckbox": false,
+          "ischoice": true,
+          "isradiobutton": false,
+          "istext": false,
+          "mappingname": "ChoiceQA",
+          "object": "11 0 R",
+          "pageposfrom1": 1,
+          "parent": null,
+          "partialname": "ChoiceQA",
+          "quadding": 0,
+          "value": [
+            "u:First",
+            "u:Second"
+          ]
+        }
+      ],
+      "hasacroform": true,
+      "needappearances": false
+    },
+    "attachments": {},
+    "encrypt": {
+      "capabilities": {
+        "accessibility": true,
+        "extract": true,
+        "modify": true,
+        "modifyannotations": true,
+        "modifyassembly": true,
+        "modifyforms": true,
+        "modifyother": true,
+        "printhigh": true,
+        "printlow": true
+      },
+      "encrypted": false,
+      "ownerpasswordmatched": false,
+      "parameters": {
+        "P": 0,
+        "R": 0,
+        "V": 0,
+        "bits": 0,
+        "filemethod": "none",
+        "key": null,
+        "method": "none",
+        "streammethod": "none",
+        "stringmethod": "none"
+      },
+      "recovereduserpassword": null,
+      "userpasswordmatched": false
+    },
+    "outlines": [
+      {
+        "dest": null,
+        "destpageposfrom1": null,
+        "kids": [
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "14 0 R",
+            "open": true,
+            "title": "clause 6-1-12"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "18 0 R",
+            "open": true,
+            "title": "topic 02"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "17 0 R",
+            "open": true,
+            "title": "instance a"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "16 0 R",
+            "open": true,
+            "title": "expected result: fail"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "15 0 R",
+            "open": true,
+            "title": "expected message: The DocMDP key is present in the permissions dictionary; The Signature References dictionary contains the DigestMethod key"
+          }
+        ],
+        "object": "13 0 R",
+        "open": true,
+        "title": "veraPDF test suite: 6-1-12-t02-fail-a"
+      }
+    ],
+    "qpdf": [
+      {
+        "jsonversion": 2,
+        "pdfversion": "1.6",
+        "pushedinheritedpageresources": false,
+        "calledgetallpages": true,
+        "maxobjectid": 20
+      },
+      {
+        "obj:1 0 R": {
+          "stream": {
+            "dict": {
+              "/Filter": "/FlateDecode",
+              "/First": 122,
+              "/Length": 1347,
+              "/N": 17,
+              "/Type": "/ObjStm"
+            }
+          }
+        },
+        "obj:2 0 R": {
+          "value": {
+            "/BaseFont": "/Helvetica",
+            "/Encoding": "4 0 R",
+            "/Name": "/Helv",
+            "/Subtype": "/Type1",
+            "/Type": "/Font"
+          }
+        },
+        "obj:3 0 R": {
+          "value": {
+            "/BaseFont": "/ZapfDingbats",
+            "/Name": "/ZaDb",
+            "/Subtype": "/Type1",
+            "/Type": "/Font"
+          }
+        },
+        "obj:4 0 R": {
+          "value": {
+            "/Differences": [
+              24,
+              "/breve",
+              "/caron",
+              "/circumflex",
+              "/dotaccent",
+              "/hungarumlaut",
+              "/ogonek",
+              "/ring",
+              "/tilde",
+              39,
+              "/quotesingle",
+              96,
+              "/grave",
+              128,
+              "/bullet",
+              "/dagger",
+              "/daggerdbl",
+              "/ellipsis",
+              "/emdash",
+              "/endash",
+              "/florin",
+              "/fraction",
+              "/guilsinglleft",
+              "/guilsinglright",
+              "/minus",
+              "/perthousand",
+              "/quotedblbase",
+              "/quotedblleft",
+              "/quotedblright",
+              "/quoteleft",
+              "/quoteright",
+              "/quotesinglbase",
+              "/trademark",
+              "/fi",
+              "/fl",
+              "/Lslash",
+              "/OE",
+              "/Scaron",
+              "/Ydieresis",
+              "/Zcaron",
+              "/dotlessi",
+              "/lslash",
+              "/oe",
+              "/scaron",
+              "/zcaron",
+              160,
+              "/Euro",
+              164,
+              "/currency",
+              166,
+              "/brokenbar",
+              168,
+              "/dieresis",
+              "/copyright",
+              "/ordfeminine",
+              172,
+              "/logicalnot",
+              "/.notdef",
+              "/registered",
+              "/macron",
+              "/degree",
+              "/plusminus",
+              "/twosuperior",
+              "/threesuperior",
+              "/acute",
+              "/mu",
+              183,
+              "/periodcentered",
+              "/cedilla",
+              "/onesuperior",
+              "/ordmasculine",
+              188,
+              "/onequarter",
+              "/onehalf",
+              "/threequarters",
+              192,
+              "/Agrave",
+              "/Aacute",
+              "/Acircumflex",
+              "/Atilde",
+              "/Adieresis",
+              "/Aring",
+              "/AE",
+              "/Ccedilla",
+              "/Egrave",
+              "/Eacute",
+              "/Ecircumflex",
+              "/Edieresis",
+              "/Igrave",
+              "/Iacute",
+              "/Icircumflex",
+              "/Idieresis",
+              "/Eth",
+              "/Ntilde",
+              "/Ograve",
+              "/Oacute",
+              "/Ocircumflex",
+              "/Otilde",
+              "/Odieresis",
+              "/multiply",
+              "/Oslash",
+              "/Ugrave",
+              "/Uacute",
+              "/Ucircumflex",
+              "/Udieresis",
+              "/Yacute",
+              "/Thorn",
+              "/germandbls",
+              "/agrave",
+              "/aacute",
+              "/acircumflex",
+              "/atilde",
+              "/adieresis",
+              "/aring",
+              "/ae",
+              "/ccedilla",
+              "/egrave",
+              "/eacute",
+              "/ecircumflex",
+              "/edieresis",
+              "/igrave",
+              "/iacute",
+              "/icircumflex",
+              "/idieresis",
+              "/eth",
+              "/ntilde",
+              "/ograve",
+              "/oacute",
+              "/ocircumflex",
+              "/otilde",
+              "/odieresis",
+              "/divide",
+              "/oslash",
+              "/ugrave",
+              "/uacute",
+              "/ucircumflex",
+              "/udieresis",
+              "/yacute",
+              "/thorn",
+              "/ydieresis"
+            ],
+            "/Type": "/Encoding"
+          }
+        },
+        "obj:5 0 R": {
+          "value": {
+            "/Count": 1,
+            "/Kids": [
+              "8 0 R"
+            ],
+            "/Type": "/Pages"
+          }
+        },
+        "obj:6 0 R": {
+          "value": {
+            "/Author": "u:veraPDF Consortium",
+            "/CreationDate": "u:D:20171004151509+03'00'",
+            "/Creator": "u:veraPDF Test Builder",
+            "/ModDate": "u:D:20171004151509+03'00'",
+            "/Producer": "u:veraPDF Test Builder 1.0 "
+          }
+        },
+        "obj:7 0 R": {
+          "value": {
+            "/AcroForm": "9 0 R",
+            "/Metadata": "19 0 R",
+            "/Outlines": "12 0 R",
+            "/OutputIntents": [],
+            "/PageMode": "/UseOutlines",
+            "/Pages": "5 0 R",
+            "/Type": "/Catalog"
+          }
+        },
+        "obj:8 0 R": {
+          "value": {
+            "/Annots": "10 0 R",
+            "/CropBox": [
+              0,
+              0,
+              500,
+              500
+            ],
+            "/MediaBox": [
+              0,
+              0,
+              500,
+              500
+            ],
+            "/Parent": "5 0 R",
+            "/ProcSet": [
+              "/PDF",
+              "/Text"
+            ],
+            "/Resources": {},
+            "/Rotate": 0,
+            "/Type": "/Page"
+          }
+        },
+        "obj:9 0 R": {
+          "value": {
+            "/DA": "u:/Helv 0 Tf 0 g ",
+            "/DR": {
+              "/Encoding": {
+                "/PDFDocEncoding": "4 0 R"
+              },
+              "/Font": {
+                "/Helv": "2 0 R",
+                "/ZaDb": "3 0 R"
+              }
+            },
+            "/Fields": [
+              "11 0 R"
+            ]
+          }
+        },
+        "obj:10 0 R": {
+          "value": [
+            "11 0 R"
+          ]
+        },
+        "obj:11 0 R": {
+          "value": {
+            "/DV": "u:First",
+            "/F": 132,
+            "/FT": "/Ch",
+            "/Ff": 2097152,
+            "/MK": {},
+            "/Opt": [
+              "u:First",
+              "u:Second"
+            ],
+            "/P": "8 0 R",
+            "/Rect": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "/Subtype": "/Widget",
+            "/T": "u:ChoiceQA",
+            "/Type": "/Annot",
+            "/V": [
+              "u:First",
+              "u:Second"
+            ]
+          }
+        },
+        "obj:12 0 R": {
+          "value": {
+            "/Count": 6,
+            "/First": "13 0 R",
+            "/Last": "13 0 R",
+            "/Type": "/Outlines"
+          }
+        },
+        "obj:13 0 R": {
+          "value": {
+            "/Count": 5,
+            "/First": "14 0 R",
+            "/Last": "15 0 R",
+            "/Parent": "12 0 R",
+            "/Title": "u:veraPDF test suite: 6-1-12-t02-fail-a"
+          }
+        },
+        "obj:14 0 R": {
+          "value": {
+            "/Next": "18 0 R",
+            "/Parent": "13 0 R",
+            "/Title": "u:clause 6-1-12"
+          }
+        },
+        "obj:15 0 R": {
+          "value": {
+            "/Parent": "13 0 R",
+            "/Prev": "16 0 R",
+            "/Title": "u:expected message: The DocMDP key is present in the permissions dictionary; The Signature References dictionary contains the DigestMethod key"
+          }
+        },
+        "obj:16 0 R": {
+          "value": {
+            "/Next": "15 0 R",
+            "/Parent": "13 0 R",
+            "/Prev": "17 0 R",
+            "/Title": "u:expected result: fail"
+          }
+        },
+        "obj:17 0 R": {
+          "value": {
+            "/Next": "16 0 R",
+            "/Parent": "13 0 R",
+            "/Prev": "18 0 R",
+            "/Title": "u:instance a"
+          }
+        },
+        "obj:18 0 R": {
+          "value": {
+            "/Next": "17 0 R",
+            "/Parent": "13 0 R",
+            "/Prev": "14 0 R",
+            "/Title": "u:topic 02"
+          }
+        },
+        "obj:19 0 R": {
+          "stream": {
+            "dict": {
+              "/Length": 3708,
+              "/Subtype": "/XML",
+              "/Type": "/Metadata"
+            }
+          }
+        },
+        "obj:20 0 R": {
+          "stream": {
+            "dict": {
+              "/DecodeParms": {
+                "/Columns": 4,
+                "/Predictor": 12
+              },
+              "/Filter": "/FlateDecode",
+              "/ID": [
+                "b:b51bc844aef703b3c645ccd72583aa3b",
+                "b:8c7225f0b708fb044f860f052aacb97a"
+              ],
+              "/Info": "6 0 R",
+              "/Length": 34,
+              "/Root": "7 0 R",
+              "/Size": 21,
+              "/Type": "/XRef",
+              "/W": [
+                1,
+                2,
+                1
+              ]
+            }
+          }
+        },
+        "trailer": {
+          "value": {
+            "/DecodeParms": {
+              "/Columns": 4,
+              "/Predictor": 12
+            },
+            "/Filter": "/FlateDecode",
+            "/ID": [
+              "b:b51bc844aef703b3c645ccd72583aa3b",
+              "b:8c7225f0b708fb044f860f052aacb97a"
+            ],
+            "/Info": "6 0 R",
+            "/Length": 34,
+            "/Root": "7 0 R",
+            "/Size": 21,
+            "/Type": "/XRef",
+            "/W": [
+              1,
+              2,
+              1
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "signature-default": {
+    "version": 2,
+    "parameters": {
+      "decodelevel": "generalized"
+    },
+    "pages": [
+      {
+        "contents": [],
+        "images": [],
+        "label": null,
+        "object": "8 0 R",
+        "outlines": [],
+        "pageposfrom1": 1
+      }
+    ],
+    "pagelabels": [],
+    "acroform": {
+      "fields": [
+        {
+          "alternativename": "Signature2",
+          "annotation": {
+            "annotationflags": 132,
+            "appearancestate": "",
+            "object": "11 0 R"
+          },
+          "choices": [],
+          "defaultvalue": "22 0 R",
+          "fieldflags": 1,
+          "fieldtype": "/Sig",
+          "fullname": "Signature2",
+          "ischeckbox": false,
+          "ischoice": false,
+          "isradiobutton": false,
+          "istext": false,
+          "mappingname": "Signature2",
+          "object": "11 0 R",
+          "pageposfrom1": 1,
+          "parent": null,
+          "partialname": "Signature2",
+          "quadding": 0,
+          "value": "22 0 R"
+        }
+      ],
+      "hasacroform": true,
+      "needappearances": false
+    },
+    "attachments": {},
+    "encrypt": {
+      "capabilities": {
+        "accessibility": true,
+        "extract": true,
+        "modify": true,
+        "modifyannotations": true,
+        "modifyassembly": true,
+        "modifyforms": true,
+        "modifyother": true,
+        "printhigh": true,
+        "printlow": true
+      },
+      "encrypted": false,
+      "ownerpasswordmatched": false,
+      "parameters": {
+        "P": 0,
+        "R": 0,
+        "V": 0,
+        "bits": 0,
+        "filemethod": "none",
+        "key": null,
+        "method": "none",
+        "streammethod": "none",
+        "stringmethod": "none"
+      },
+      "recovereduserpassword": null,
+      "userpasswordmatched": false
+    },
+    "outlines": [
+      {
+        "dest": null,
+        "destpageposfrom1": null,
+        "kids": [
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "16 0 R",
+            "open": true,
+            "title": "clause 6-1-12"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "20 0 R",
+            "open": true,
+            "title": "topic 02"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "19 0 R",
+            "open": true,
+            "title": "instance a"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "18 0 R",
+            "open": true,
+            "title": "expected result: fail"
+          },
+          {
+            "dest": null,
+            "destpageposfrom1": null,
+            "kids": [],
+            "object": "17 0 R",
+            "open": true,
+            "title": "expected message: The DocMDP key is present in the permissions dictionary; The Signature References dictionary contains the DigestMethod key"
+          }
+        ],
+        "object": "15 0 R",
+        "open": true,
+        "title": "veraPDF test suite: 6-1-12-t02-fail-a"
+      }
+    ],
+    "qpdf": [
+      {
+        "jsonversion": 2,
+        "pdfversion": "1.6",
+        "pushedinheritedpageresources": false,
+        "calledgetallpages": true,
+        "maxobjectid": 23
+      },
+      {
+        "obj:1 0 R": {
+          "stream": {
+            "dict": {
+              "/Filter": "/FlateDecode",
+              "/First": 138,
+              "/Length": 1399,
+              "/N": 19,
+              "/Type": "/ObjStm"
+            }
+          }
+        },
+        "obj:2 0 R": {
+          "value": {
+            "/BaseFont": "/Helvetica",
+            "/Encoding": "4 0 R",
+            "/Name": "/Helv",
+            "/Subtype": "/Type1",
+            "/Type": "/Font"
+          }
+        },
+        "obj:3 0 R": {
+          "value": {
+            "/BaseFont": "/ZapfDingbats",
+            "/Name": "/ZaDb",
+            "/Subtype": "/Type1",
+            "/Type": "/Font"
+          }
+        },
+        "obj:4 0 R": {
+          "value": {
+            "/Differences": [
+              24,
+              "/breve",
+              "/caron",
+              "/circumflex",
+              "/dotaccent",
+              "/hungarumlaut",
+              "/ogonek",
+              "/ring",
+              "/tilde",
+              39,
+              "/quotesingle",
+              96,
+              "/grave",
+              128,
+              "/bullet",
+              "/dagger",
+              "/daggerdbl",
+              "/ellipsis",
+              "/emdash",
+              "/endash",
+              "/florin",
+              "/fraction",
+              "/guilsinglleft",
+              "/guilsinglright",
+              "/minus",
+              "/perthousand",
+              "/quotedblbase",
+              "/quotedblleft",
+              "/quotedblright",
+              "/quoteleft",
+              "/quoteright",
+              "/quotesinglbase",
+              "/trademark",
+              "/fi",
+              "/fl",
+              "/Lslash",
+              "/OE",
+              "/Scaron",
+              "/Ydieresis",
+              "/Zcaron",
+              "/dotlessi",
+              "/lslash",
+              "/oe",
+              "/scaron",
+              "/zcaron",
+              160,
+              "/Euro",
+              164,
+              "/currency",
+              166,
+              "/brokenbar",
+              168,
+              "/dieresis",
+              "/copyright",
+              "/ordfeminine",
+              172,
+              "/logicalnot",
+              "/.notdef",
+              "/registered",
+              "/macron",
+              "/degree",
+              "/plusminus",
+              "/twosuperior",
+              "/threesuperior",
+              "/acute",
+              "/mu",
+              183,
+              "/periodcentered",
+              "/cedilla",
+              "/onesuperior",
+              "/ordmasculine",
+              188,
+              "/onequarter",
+              "/onehalf",
+              "/threequarters",
+              192,
+              "/Agrave",
+              "/Aacute",
+              "/Acircumflex",
+              "/Atilde",
+              "/Adieresis",
+              "/Aring",
+              "/AE",
+              "/Ccedilla",
+              "/Egrave",
+              "/Eacute",
+              "/Ecircumflex",
+              "/Edieresis",
+              "/Igrave",
+              "/Iacute",
+              "/Icircumflex",
+              "/Idieresis",
+              "/Eth",
+              "/Ntilde",
+              "/Ograve",
+              "/Oacute",
+              "/Ocircumflex",
+              "/Otilde",
+              "/Odieresis",
+              "/multiply",
+              "/Oslash",
+              "/Ugrave",
+              "/Uacute",
+              "/Ucircumflex",
+              "/Udieresis",
+              "/Yacute",
+              "/Thorn",
+              "/germandbls",
+              "/agrave",
+              "/aacute",
+              "/acircumflex",
+              "/atilde",
+              "/adieresis",
+              "/aring",
+              "/ae",
+              "/ccedilla",
+              "/egrave",
+              "/eacute",
+              "/ecircumflex",
+              "/edieresis",
+              "/igrave",
+              "/iacute",
+              "/icircumflex",
+              "/idieresis",
+              "/eth",
+              "/ntilde",
+              "/ograve",
+              "/oacute",
+              "/ocircumflex",
+              "/otilde",
+              "/odieresis",
+              "/divide",
+              "/oslash",
+              "/ugrave",
+              "/uacute",
+              "/ucircumflex",
+              "/udieresis",
+              "/yacute",
+              "/thorn",
+              "/ydieresis"
+            ],
+            "/Type": "/Encoding"
+          }
+        },
+        "obj:5 0 R": {
+          "value": {
+            "/Count": 1,
+            "/Kids": [
+              "8 0 R"
+            ],
+            "/Type": "/Pages"
+          }
+        },
+        "obj:6 0 R": {
+          "value": {
+            "/Author": "u:veraPDF Consortium",
+            "/CreationDate": "u:D:20171004151509+03'00'",
+            "/Creator": "u:veraPDF Test Builder",
+            "/ModDate": "u:D:20171004151509+03'00'",
+            "/Producer": "u:veraPDF Test Builder 1.0 "
+          }
+        },
+        "obj:7 0 R": {
+          "value": {
+            "/AcroForm": "9 0 R",
+            "/Metadata": "21 0 R",
+            "/Outlines": "14 0 R",
+            "/OutputIntents": [],
+            "/PageMode": "/UseOutlines",
+            "/Pages": "5 0 R",
+            "/Perms": {
+              "/DocMDP": "22 0 R"
+            },
+            "/Type": "/Catalog"
+          }
+        },
+        "obj:8 0 R": {
+          "value": {
+            "/Annots": "10 0 R",
+            "/CropBox": [
+              0,
+              0,
+              500,
+              500
+            ],
+            "/MediaBox": [
+              0,
+              0,
+              500,
+              500
+            ],
+            "/Parent": "5 0 R",
+            "/ProcSet": [
+              "/PDF",
+              "/Text"
+            ],
+            "/Resources": {},
+            "/Rotate": 0,
+            "/Type": "/Page"
+          }
+        },
+        "obj:9 0 R": {
+          "value": {
+            "/DA": "u:/Helv 0 Tf 0 g ",
+            "/DR": {
+              "/Encoding": {
+                "/PDFDocEncoding": "4 0 R"
+              },
+              "/Font": {
+                "/Helv": "2 0 R",
+                "/ZaDb": "3 0 R"
+              }
+            },
+            "/Fields": [
+              "11 0 R"
+            ],
+            "/SigFlags": 3
+          }
+        },
+        "obj:10 0 R": {
+          "value": [
+            "11 0 R"
+          ]
+        },
+        "obj:11 0 R": {
+          "value": {
+            "/DV": "22 0 R",
+            "/F": 132,
+            "/FT": "/Sig",
+            "/Ff": 1,
+            "/Lock": "12 0 R",
+            "/MK": {},
+            "/P": "8 0 R",
+            "/Rect": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "/Subtype": "/Widget",
+            "/T": "u:Signature2",
+            "/Type": "/Annot",
+            "/V": "22 0 R"
+          }
+        },
+        "obj:12 0 R": {
+          "value": {
+            "/Action": "/Include",
+            "/Fields": [
+              "u:Signature2"
+            ],
+            "/Type": "/SigFieldLock"
+          }
+        },
+        "obj:13 0 R": {
+          "value": {
+            "/Action": "/Include",
+            "/Fields": [
+              "u:Signature2"
+            ],
+            "/Type": "/TransformParams",
+            "/V": "/1.2"
+          }
+        },
+        "obj:14 0 R": {
+          "value": {
+            "/Count": 6,
+            "/First": "15 0 R",
+            "/Last": "15 0 R",
+            "/Type": "/Outlines"
+          }
+        },
+        "obj:15 0 R": {
+          "value": {
+            "/Count": 5,
+            "/First": "16 0 R",
+            "/Last": "17 0 R",
+            "/Parent": "14 0 R",
+            "/Title": "u:veraPDF test suite: 6-1-12-t02-fail-a"
+          }
+        },
+        "obj:16 0 R": {
+          "value": {
+            "/Next": "20 0 R",
+            "/Parent": "15 0 R",
+            "/Title": "u:clause 6-1-12"
+          }
+        },
+        "obj:17 0 R": {
+          "value": {
+            "/Parent": "15 0 R",
+            "/Prev": "18 0 R",
+            "/Title": "u:expected message: The DocMDP key is present in the permissions dictionary; The Signature References dictionary contains the DigestMethod key"
+          }
+        },
+        "obj:18 0 R": {
+          "value": {
+            "/Next": "17 0 R",
+            "/Parent": "15 0 R",
+            "/Prev": "19 0 R",
+            "/Title": "u:expected result: fail"
+          }
+        },
+        "obj:19 0 R": {
+          "value": {
+            "/Next": "18 0 R",
+            "/Parent": "15 0 R",
+            "/Prev": "20 0 R",
+            "/Title": "u:instance a"
+          }
+        },
+        "obj:20 0 R": {
+          "value": {
+            "/Next": "19 0 R",
+            "/Parent": "15 0 R",
+            "/Prev": "16 0 R",
+            "/Title": "u:topic 02"
+          }
+        },
+        "obj:21 0 R": {
+          "stream": {
+            "dict": {
+              "/Length": 3708,
+              "/Subtype": "/XML",
+              "/Type": "/Metadata"
+            }
+          }
+        },
+        "obj:22 0 R": {
+          "value": {
+            "/ByteRange": [
+              0,
+              1022,
+              4862,
+              6652
+            ],
+            "/Contents": "b:308203fa06092a864886f70d010702a08203eb308203e7020101310f300d06096086480165030402010500300b06092a864886f70d010701a08202513082024d308201b6a003020102020af9fc18b93f3ab85e8761300d06092a864886f70d010105050030573110300e060355040313077665726150444631093007060355040a130031093007060355040b13003120301e06092a864886f70d010901161161646d696e40766572617064662e6f7267310b3009060355040613025553301e170d3136303632353131303131355a170d3231303632353131303131355a30573110300e060355040313077665726150444631093007060355040a130031093007060355040b13003120301e06092a864886f70d010901161161646d696e40766572617064662e6f7267310b300906035504061302555330819f300d06092a864886f70d010101050003818d0030818902818100cfce47609ef9bd638e62b2d0772ed645ba2f7cf97314ca7ea40fb64451f6f73f4183222c5392a7f90a8c8acfc8881c143818aa6d9101390a8682b2b594a7aa638257888dc0b80527bb39ef4a1b292b12eb726a6a4020a66173cc753e001a6acad5589eaf113dbfb71c574dbb1d4c7fcf46fadf8b1bc1f38d68bea67a59602f1f0203010001a320301e300f06092a864886f72f01010a04020500300b0603551d0f040403020780300d06092a864886f70d010105050003818100105b8efca69bbf7335fab76abb995489d67c09972bd447095239ec7849690035e03745e633095de5153cb8f5fe2bcc4bb8b7c6c4a066cc24a277718508d93bfb11231a63b2b00980c4aa9fd50eb68b3726d2ff4b86499c806009e903bbad1c52be5f39af86fc828394bf7a67636286cec419b0909026b7b6cd64c0391b750ee73182016d30820169020101306530573110300e060355040313077665726150444631093007060355040a130031093007060355040b13003120301e06092a864886f70d010901161161646d696e40766572617064662e6f7267310b3009060355040613025553020af9fc18b93f3ab85e8761300d06096086480165030402010500a05c300f06092a864886f72f01010831023000301806092a864886f70d010903310b06092a864886f70d010701302f06092a864886f70d01090431220420a1f895519682303531b0c2defd3a937eb005713864c01bb45b641ed60ef9e2e8300d06092a864886f70d01010b05000481800a32fff6808f825d12674cfc5da6021102477974b94b1cb9b3bfc927e9853ecc7b31c905188a9d98cdd70597aa01cd4c02681c15d8df97ebf05e86cc4f13e986b318ea634a7326ab91db81b6bc7bf341232a8c541f1446e1671b741a8d19b0a6fd86459ace29548963ffdc7fd381b646b05dc2d0a31f111794f635f68fc7247d000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "/Filter": "/Adobe.PPKLite",
+            "/M": "u:D:20171004151509+03'00'",
+            "/Name": "u:veraPDF",
+            "/Prop_Build": {
+              "/App": {
+                "/Name": "/Exchange-Pro",
+                "/OS": [
+                  "/Win"
+                ],
+                "/R": 655631,
+                "/REx": "u:10.1.15",
+                "/TrustedMode": false
+              },
+              "/Filter": {
+                "/Date": "u:Jun 26 2015 22:44:22",
+                "/Name": "/Adobe.PPKLite",
+                "/R": 131104,
+                "/V": 2
+              },
+              "/PubSec": {
+                "/Date": "u:Jun 26 2015 22:44:22",
+                "/NonEFontNoWarn": true,
+                "/R": 131104
+              }
+            },
+            "/Reference": [
+              {
+                "/Data": "7 0 R",
+                "/DigestMethod": "/MD5",
+                "/TransformMethod": "/DocMDP",
+                "/TransformParams": {
+                  "/P": 2,
+                  "/Type": "/TransformParams",
+                  "/V": "/1.2"
+                },
+                "/Type": "/SigRef"
+              },
+              {
+                "/Data": "7 0 R",
+                "/DigestMethod": "/MD5",
+                "/TransformMethod": "/FieldMDP",
+                "/TransformParams": "13 0 R",
+                "/Type": "/SigRef"
+              }
+            ],
+            "/SubFilter": "/adbe.pkcs7.detached",
+            "/Type": "/Sig"
+          }
+        },
+        "obj:23 0 R": {
+          "stream": {
+            "dict": {
+              "/DecodeParms": {
+                "/Columns": 4,
+                "/Predictor": 12
+              },
+              "/Filter": "/FlateDecode",
+              "/ID": [
+                "b:b51bc844aef703b3c645ccd72583aa3b",
+                "b:77982dd2130d7dfeb52e1e858b02b072"
+              ],
+              "/Info": "6 0 R",
+              "/Length": 39,
+              "/Root": "7 0 R",
+              "/Size": 24,
+              "/Type": "/XRef",
+              "/W": [
+                1,
+                2,
+                1
+              ]
+            }
+          }
+        },
+        "trailer": {
+          "value": {
+            "/DecodeParms": {
+              "/Columns": 4,
+              "/Predictor": 12
+            },
+            "/Filter": "/FlateDecode",
+            "/ID": [
+              "b:b51bc844aef703b3c645ccd72583aa3b",
+              "b:77982dd2130d7dfeb52e1e858b02b072"
+            ],
+            "/Info": "6 0 R",
+            "/Length": 39,
+            "/Root": "7 0 R",
+            "/Size": 24,
+            "/Type": "/XRef",
+            "/W": [
+              1,
+              2,
+              1
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

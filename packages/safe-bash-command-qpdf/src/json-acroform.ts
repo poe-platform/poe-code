@@ -25,8 +25,8 @@ export function* qpdfJsonField(annotation: PdfCosNode, page: number, form: PdfCo
     for (const dict of [...chain, form]) {
       const node = dictGet(dict, key), value = yield node;
       if (value && value.kind !== "null") {
-        // Dictionary-valued fields (such as signatures) retain their object identity.
-        if ((key === "V" || key === "DV") && node?.kind === "ref" && value.kind === "dict") return node;
+        // Non-null indirect field values retain their object identity.
+        if ((key === "V" || key === "DV") && node?.kind === "ref") return node;
         return value;
       }
     }

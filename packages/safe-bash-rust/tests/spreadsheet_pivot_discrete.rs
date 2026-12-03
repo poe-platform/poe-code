@@ -192,7 +192,8 @@ fn new_source_items_remain_ungrouped_and_absent_members_survive_excel_refresh() 
             .iter()
             .map(|(_, s, n, _)| (s.as_str(), *n))
             .collect::<Vec<_>>(),
-        [("Region", 1), ("North", 1), ("South", 1)]
+        // The exported pivot item order follows first source occurrence.
+        [("South", 1), ("Region", 1), ("North", 1)]
     );
     book.edit(&[(0, 1, 0, "EAST")], LIMIT).unwrap();
     let row = (1..4).find(|&r| book.display(1, r, 0, LIMIT).unwrap() == "Region").unwrap();
@@ -567,4 +568,262 @@ fn original_closedxml_groups_can_be_combined_without_losing_absent_cache_items()
         |(label, members)| matches!(label, Value::Number(n) if *n == 16.)
             && matches!(members.as_slice(), [Value::Number(n)] if *n == 16.)
     ));
+}
+
+// LibreOffice abf91474804c dptabres.cxx ScDPGroupCompare and dpgroup.cxx
+// IsInGroup/HasCommonElement restrict empty members to their own groups.
+#[test]
+fn empty_manual_groups_keep_membership_filters_and_source_edits() {
+    let mut book = grouped(
+        &["A", "B", "C", "D", "Unassigned"],
+        vec![
+            (text("First"), vec![text("A"), text("B")]),
+            (text("Second"), vec![text("C"), text("D")]),
+            (text("Dormant"), vec![text("Z")]),
+            (text("Empty"), vec![]),
+        ],
+    );
+    book.edit(&[(0, 2, 1, "0"), (0, 4, 1, "0")], LIMIT).unwrap();
+    let mut pivot = book.options.pivots["groups"].clone();
+    pivot.rows = vec![16384, 0];
+    let mut layout = safe_bash_rust::commands::spreadsheet::PivotLayout {
+        compact: false,
+        outline: false,
+        compact_data: false,
+        outline_data: false,
+        hide_values_row: true,
+        indent: 1,
+        fields: vec![],
+    };
+    for field in [16384, 0] {
+        let mut options = layout.field(field);
+        options.show_all = true;
+        options.repeat_labels = true;
+        layout.fields.push(options);
+    }
+    pivot.layout = Some(layout);
+    pivot.filters = vec![PivotFilter {
+        field: 1,
+        selected: Some(vec![Value::Number(1.)]),
+        label: None,
+        date: None,
+        value: None,
+    }];
+    book.set_pivot("groups", Some(pivot.clone()), LIMIT)
+        .unwrap();
+    let rows = |book: &Spreadsheet| {
+        (1..12)
+            .map(|r| {
+                (0..3)
+                    .map(|c| book.display(1, r, c, LIMIT).unwrap())
+                    .collect::<Vec<_>>()
+            })
+            .filter(|r| r.iter().any(|s| !s.is_empty()))
+            .collect::<Vec<_>>()
+    };
+    let expected = vec![
+        vec!["Dormant", "Z", ""],
+        vec!["Empty", "", ""],
+        vec!["First", "A", "1"],
+        vec!["First", "B", ""],
+        vec!["Second", "C", "1"],
+        vec!["Second", "D", ""],
+        vec!["Unassigned", "Unassigned", "1"],
+        vec!["Grand Total", "", "3"],
+    ];
+    for saved in [
+        &book,
+        &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+    ] {
+        assert_eq!(rows(saved), expected);
+    }
+    // The base field's own selection still wins over show-all.
+    pivot.filters.push(PivotFilter {
+        field: 0,
+        selected: Some(vec![text("A"), text("C")]),
+        label: None,
+        date: None,
+        value: None,
+    });
+    book.set_pivot("groups", Some(pivot), LIMIT).unwrap();
+    assert_eq!(
+        rows(&book),
+        vec![
+            vec!["Dormant", "", ""],
+            vec!["Empty", "", ""],
+            vec!["First", "A", "1"],
+            vec!["Second", "C", "1"],
+            vec!["Unassigned", "", ""],
+            vec!["Grand Total", "", "2"]
+        ]
+    );
+    book.edit(&[(0, 2, 0, "A"), (0, 2, 1, "1")], LIMIT).unwrap();
+    assert!(rows(&book).contains(&vec!["First".into(), "A".into(), "2".into()]));
+}
+
+#[test]
+fn nested_empty_manual_groups_share_members_in_either_axis_order() {
+    let mut book = grouped(
+        &["A", "B", "C"],
+        vec![
+            (text("First"), vec![text("A")]),
+            (text("Second"), vec![text("B")]),
+            (text("Third"), vec![text("C")]),
+        ],
+    );
+    book.edit(&[(0, 2, 1, "0")], LIMIT).unwrap();
+    let mut pivot = book.options.pivots["groups"].clone();
+    let outer = pivot.groupings[0]
+        .regroup(
+            &[text("First"), text("Second")],
+            text("Combined"),
+            16385,
+            "Outer".into(),
+            LIMIT,
+        )
+        .unwrap();
+    pivot.groupings[0].parent = Some(16385);
+    pivot.groupings.push(outer);
+    pivot.filters = vec![PivotFilter {
+        field: 1,
+        selected: Some(vec![Value::Number(1.)]),
+        label: None,
+        date: None,
+        value: None,
+    }];
+    let mut layout = safe_bash_rust::commands::spreadsheet::PivotLayout {
+        compact: false,
+        outline: false,
+        compact_data: false,
+        outline_data: false,
+        hide_values_row: true,
+        indent: 1,
+        fields: vec![],
+    };
+    for field in [16384, 16385, 0] {
+        let mut f = layout.field(field);
+        f.show_all = true;
+        f.repeat_labels = true;
+        layout.fields.push(f);
+    }
+    pivot.layout = Some(layout);
+    for columns in [false, true] {
+        for fields in [
+            vec![16385, 16384, 0],
+            vec![0, 16384, 16385],
+            vec![16384, 16385, 0],
+        ] {
+            pivot.rows = if columns { vec![] } else { fields.clone() };
+            pivot.columns = if columns { fields.clone() } else { vec![] };
+            book.set_pivot("groups", Some(pivot.clone()), LIMIT)
+                .unwrap();
+            let reopened =
+                Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+            for saved in [
+                &book,
+                &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+                &reopened,
+            ] {
+                let actual = (1..5)
+                    .map(|r| {
+                        (0..4)
+                            .map(|c| {
+                                saved
+                                    .display(
+                                        1,
+                                        if columns { c + 1 } else { r },
+                                        if columns { r } else { c },
+                                        LIMIT,
+                                    )
+                                    .unwrap()
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .collect::<Vec<_>>();
+                let expected = [
+                    ("A", "First", "Combined", "1"),
+                    ("B", "Second", "Combined", ""),
+                    ("C", "Third", "Third", "1"),
+                ]
+                .into_iter()
+                .map(|(base, inner, outer, amount)| {
+                    let mut row = fields
+                        .iter()
+                        .map(|f| match f {
+                            0 => base,
+                            16384 => inner,
+                            _ => outer,
+                        })
+                        .collect::<Vec<_>>();
+                    row.push(amount);
+                    row
+                })
+                .chain([vec!["Grand Total", "", "", "2"]])
+                .collect::<Vec<_>>();
+                assert_eq!(actual, expected, "fields={fields:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn empty_manual_members_preserve_number_text_and_boolean_identity() {
+    let mut book = grouped(
+        &["1", "'1", "TRUE"],
+        vec![
+            (text("Number"), vec![Value::Number(1.)]),
+            (text("Text"), vec![text("1")]),
+            (text("Boolean"), vec![Value::Bool(true)]),
+        ],
+    );
+    book.edit(&[(0, 2, 1, "0"), (0, 3, 1, "0")], LIMIT).unwrap();
+    let mut pivot = book.options.pivots["groups"].clone();
+    pivot.rows = vec![16384, 0];
+    let mut layout = safe_bash_rust::commands::spreadsheet::PivotLayout {
+        compact: false,
+        outline: false,
+        compact_data: false,
+        outline_data: false,
+        hide_values_row: true,
+        indent: 1,
+        fields: vec![],
+    };
+    for field in [16384, 0] {
+        let mut f = layout.field(field);
+        f.show_all = true;
+        f.repeat_labels = true;
+        layout.fields.push(f);
+    }
+    pivot.layout = Some(layout);
+    pivot.filters = vec![PivotFilter {
+        field: 1,
+        selected: Some(vec![Value::Number(1.)]),
+        label: None,
+        date: None,
+        value: None,
+    }];
+    book.set_pivot("groups", Some(pivot), LIMIT).unwrap();
+    for saved in [
+        &book,
+        &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+    ] {
+        let actual = (1..5)
+            .map(|r| {
+                (0..3)
+                    .map(|c| saved.display(1, r, c, LIMIT).unwrap())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actual,
+            vec![
+                vec!["Boolean", "TRUE", ""],
+                vec!["Number", "1", "1"],
+                vec!["Text", "1", ""],
+                vec!["Grand Total", "", "1"]
+            ]
+        );
+    }
 }

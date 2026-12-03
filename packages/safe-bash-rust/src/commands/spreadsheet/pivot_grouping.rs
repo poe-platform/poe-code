@@ -405,6 +405,33 @@ impl PivotFieldGroup {
 }
 
 impl ResolvedGroup {
+    // LibreOffice dpgroup.cxx IsInGroup/HasCommonElement: an automatic
+    // member represents itself; named manual groups intersect by source items.
+    pub(super) fn contains_source_key(&self, group: &Key, source: &Key) -> bool {
+        match self.members.get(source).or_else(|| self.keys.get(source)) {
+            Some(&index) => *group == Key::Group(index),
+            None => group == source,
+        }
+    }
+
+    pub(super) fn shares_members(
+        &self,
+        key: &Key,
+        other: &Self,
+        other_key: &Key,
+        work: &mut usize,
+    ) -> Option<bool> {
+        let Key::Group(index) = key else {
+            return Some(other.contains_source_key(other_key, key));
+        };
+        for (member, owner) in &self.members {
+            *work = work.checked_sub(64)?;
+            if owner == index && other.contains_source_key(other_key, member) {
+                return Some(true);
+            }
+        }
+        Some(false)
+    }
     pub(super) fn selected_key(&self, value: &Value<String>, work: &mut usize) -> Option<Key> {
         let key = selected_key(value, work)?;
         Some(

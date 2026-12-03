@@ -621,6 +621,25 @@ impl Calculation<'_> {
                 }
             }
         }
+        // Include named groups with no surviving records. Explicit cache order
+        // wins; dormant members retain the same shape before and after XLSX saves.
+        for group in &pivot.groupings {
+            if group.group_by != "discrete" { continue; }
+            for (field, value) in group.items.iter().map(|(label, _)| (group.field, label))
+                .chain(group.items.iter().flat_map(|(_, members)| members.iter().map(|value| (group.base, value)))) {
+                self.work = self.work.checked_sub(128)?;
+                if !pivot.layout.as_ref().is_some_and(|layout|
+                    layout.fields.iter().any(|f| f.field == field && f.show_all)) { continue; }
+                let entries = items.fields.entry(field).or_default();
+                let key = match groupings.get(&field) {
+                    Some(g) => g.selected_key(value, &mut self.work)?,
+                    None => selected_key(value, &mut self.work)?,
+                };
+                let label = super::workbook::cached_value(Some(value), &mut self.work)?;
+                let rank = entries.len();
+                entries.entry(key).or_insert((rank, label));
+            }
+        }
         let mut rows = Groups::new();
         let mut columns = Groups::new();
         self.work = self

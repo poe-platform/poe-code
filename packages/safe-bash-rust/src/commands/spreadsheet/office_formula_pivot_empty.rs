@@ -1,5 +1,6 @@
 //! Recordless axis members follow Formulon e49de9e5 hierarchy_builder.cpp
-//! and pivot_evaluator.cpp (Apache-2.0, LICENSE.Formulon).
+//! and pivot_evaluator.cpp (Apache-2.0, LICENSE.Formulon). Manual membership
+//! follows LibreOffice abf91474804c ScDPGroupCompare (MPL-2.0, LICENSE.LibreOffice).
 use super::{Calculation, Groups, Items, Key, PivotTable, ResolvedGroup, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,12 +18,14 @@ impl Calculation<'_> {
         let Some(layout) = &pivot.layout else {
             return Some(());
         };
-        // Grouped levels retain their source hierarchy, rather than putting
-        // every month beneath every year or source item beneath every group.
+        // Manual groups use source membership below. Calendar/range groups
+        // still need their own domain intersection rules.
         let enabled = |field: usize| {
+            let base = groupings.get(&field).map_or(field, |g| g.group.base);
             layout.fields.iter().any(|f| f.field == field && f.show_all)
-                && !groupings.contains_key(&field)
-                && !groupings.values().any(|g| g.group.base == field)
+                && !groupings
+                    .values()
+                    .any(|g| g.group.base == base && g.group.group_by != "discrete")
         };
         if !fields.iter().any(|&f| enabled(f)) {
             return Some(());
@@ -87,6 +90,32 @@ impl Calculation<'_> {
             let mut next = Vec::new();
             for (prefix, labels) in parents {
                 for (key, value) in &additions {
+                    // ScDPGroupCompare (LibreOffice dptabres.cxx) checks every
+                    // preceding field sharing this source, independent of order.
+                    let group = groupings.get(&field);
+                    let base = group.map_or(field, |g| g.group.base);
+                    let mut compatible = true;
+                    for (&parent, parent_key) in fields.iter().zip(&prefix) {
+                        self.work = self.work.checked_sub(64)?;
+                        let parent_group = groupings.get(&parent);
+                        if parent_group.map_or(parent, |g| g.group.base) != base {
+                            continue;
+                        }
+                        compatible = match (group, parent_group) {
+                            (Some(g), Some(p)) => {
+                                g.shares_members(key, p, parent_key, &mut self.work)?
+                            }
+                            (Some(g), None) => g.contains_source_key(key, parent_key),
+                            (None, Some(p)) => p.contains_source_key(parent_key, key),
+                            (None, None) => *key == parent_key,
+                        };
+                        if !compatible {
+                            break;
+                        }
+                    }
+                    if !compatible {
+                        continue;
+                    }
                     self.work = self.work.checked_sub((depth + 1).checked_mul(256)?)?;
                     for label in labels.iter().chain(std::iter::once(*value)) {
                         self.charge_value(label)?;

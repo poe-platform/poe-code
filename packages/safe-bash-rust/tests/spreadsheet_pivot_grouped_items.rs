@@ -1,7 +1,6 @@
 //! Formulon e49de9e5 calculated_edit.cpp allows calculated items on ungrouped
-//! source fields while unrelated fields have groups. Its pivot_evaluator.cpp
-//! excludes grouped fields from recordless-item expansion (Apache-2.0,
-//! LICENSE.Formulon). Exercise that boundary with the native grouped keys.
+//! source fields while unrelated fields have groups (Apache-2.0,
+//! LICENSE.Formulon). Exercise those combinations with native grouped keys.
 use safe_bash_rust::commands::spreadsheet::{
     PivotCalculatedItem, PivotFieldGroup, PivotFilter, PivotValue, Spreadsheet, Value,
 };

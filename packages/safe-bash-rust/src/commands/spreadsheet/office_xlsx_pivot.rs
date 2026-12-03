@@ -525,6 +525,25 @@ pub(super) fn retain(
                 // preserve the saved output and package until Excel refreshes it.
                 continue;
             }
+            let pivot_fields = elements(&root.children, "pivotFields")
+                .first()
+                .copied()
+                .ok_or("Missing pivot fields")?;
+            let pivot_fields: Vec<_> = pivot_fields
+                .children
+                .iter()
+                .filter_map(|node| match node {
+                    xml::Node::Element(element)
+                        if element.tag.rsplit(':').next() == Some("pivotField") =>
+                    {
+                        Some(element)
+                    }
+                    _ => None,
+                })
+                .collect();
+            if pivot_fields.len() != cache_fields.len() {
+                return Err("Invalid pivot field count".into());
+            }
             let mut groupings=Vec::new();
             for (field,cache_field) in cache_fields.iter().enumerate() {
                 if attr(cache_field,"formula").is_some() {
@@ -548,23 +567,18 @@ pub(super) fn retain(
                     }
                     let (base, mut items)=discrete_members(&cache_fields,field,imported.book.date1904,&mut BTreeSet::new(),&mut imported.remaining)?;
                     // Pivot item order may differ from the shared cache's order.
-                    let pivot_fields=elements(&root.children,"pivotFields");
-                    if let Some(fields)=pivot_fields.first() {
-                        let fields=elements(&fields.children,"pivotField");
-                        if let Some(field)=fields.get(field) {
-                            if let Some(order)=elements(&field.children,"items").first() {
-                                let mut ranks=BTreeMap::new();
-                                for item in elements(&order.children,"item") {
-                                    if attr(item,"t").unwrap_or("data")=="data" {
-                                        let item=index(item,"x")?;
-                                        if item>=items.len() || ranks.insert(item,ranks.len()).is_some() {return Err("Invalid discrete pivot item order".into());}
-                                    }
-                                }
-                                let mut ordered:Vec<_>=items.into_iter().enumerate().collect();
-                                ordered.sort_by_key(|(index,_)|(ranks.get(index).copied().unwrap_or(usize::MAX),*index));
-                                items=ordered.into_iter().map(|(_,v)|v).collect();
+                    // Extension nodes such as x14:pivotField are not cache fields.
+                    if let Some(order)=elements(&pivot_fields[field].children,"items").first() {
+                        let mut ranks=BTreeMap::new();
+                        for item in elements(&order.children,"item") {
+                            if attr(item,"t").unwrap_or("data")=="data" {
+                                let item=index(item,"x")?;
+                                if item>=items.len() || ranks.insert(item,ranks.len()).is_some() {return Err("Invalid discrete pivot item order".into());}
                             }
                         }
+                        let mut ordered:Vec<_>=items.into_iter().enumerate().collect();
+                        ordered.sort_by_key(|(index,_)|(ranks.get(index).copied().unwrap_or(usize::MAX),*index));
+                        items=ordered.into_iter().map(|(_,v)|v).collect();
                     }
                     groupings.push(PivotFieldGroup {
                         field,base,name:Some(super::super::xlsx_string::decode(attr(cache_field,"name").ok_or("Missing pivot group name")?)),
@@ -699,25 +713,6 @@ pub(super) fn retain(
                     aggregate: aggregate.into(),
                     name: super::super::xlsx_string::decode(name),
                 });
-            }
-            let pivot_fields = elements(&root.children, "pivotFields")
-                .first()
-                .copied()
-                .ok_or("Missing pivot fields")?;
-            let pivot_fields: Vec<_> = pivot_fields
-                .children
-                .iter()
-                .filter_map(|node| match node {
-                    xml::Node::Element(element)
-                        if element.tag.rsplit(':').next() == Some("pivotField") =>
-                    {
-                        Some(element)
-                    }
-                    _ => None,
-                })
-                .collect();
-            if pivot_fields.len() != cache_fields.len() {
-                return Err("Invalid pivot field count".into());
             }
             let mut layout_fields = Vec::new();
             for (field, definition) in pivot_fields.iter().enumerate() {

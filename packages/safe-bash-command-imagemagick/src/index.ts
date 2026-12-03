@@ -8752,7 +8752,8 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
         if (((!pngCoder || pngCoder === "png00") && color === 3 && depth === 16) || ((color === 2 || color === 6) && (depth === 1 || depth === 2 || depth === 4))) {
             throw new Error("Invalid color type/bit depth combination in IHDR");
         }
-        if ((color === 0 || color === 4) && (!pngCoder || pngCoder === "png00") && image.space !== "b-w" && image.channels !== 1 && image.channels !== 2) {
+        // Sub-byte RGB output always falls back in the encoder, which emits this warning.
+        if ((color === 0 || color === 4) && ![1, 2, 4].includes(depth) && (!pngCoder || pngCoder === "png00") && image.space !== "b-w" && image.channels !== 1 && image.channels !== 2) {
             analysis.warnings += "magick: Cannot write image with defined png:bit-depth or png:color-type\n";
             analysis.pngDefinitionWarning = true;
         }

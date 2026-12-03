@@ -413,3 +413,358 @@ fn svg_retains_subpixel_stops_and_discontinuities() {
         assert!(!svg.contains("<image"));
     }
 }
+
+fn radial_cases() -> Vec<(&'static str, &'static str, &'static str)> {
+    vec![
+        (
+            "concentric",
+            "/Blend sh",
+            "/Coords [50 50 0 50 50 40] /Extend [true true]",
+        ),
+        ("annulus", "/Blend sh", "/Coords [50 50 15 50 50 40]"),
+        (
+            "start extension",
+            "/Blend sh",
+            "/Coords [50 50 15 50 50 40] /Extend [true false]",
+        ),
+        (
+            "end extension",
+            "/Blend sh",
+            "/Coords [50 50 15 50 50 40] /Extend [false true]",
+        ),
+        (
+            "off center",
+            "/Blend sh",
+            "/Coords [30 50 0 60 50 40] /Extend [true true]",
+        ),
+        (
+            "disjoint circles",
+            "/Blend sh",
+            "/Coords [20 50 10 80 50 20]",
+        ),
+        ("equal radii", "/Blend sh", "/Coords [20 50 20 80 50 20]"),
+        (
+            "equal radii extended",
+            "/Blend sh",
+            "/Coords [20 50 20 80 50 20] /Extend [true true]",
+        ),
+        (
+            "shrinking",
+            "/Blend sh",
+            "/Coords [50 50 40 50 50 15] /Extend [true true]",
+        ),
+        (
+            "shrinking without extension",
+            "/Blend sh",
+            "/Coords [50 50 40 50 50 15]",
+        ),
+        (
+            "shrinking offset",
+            "/Blend sh",
+            "/Coords [40 50 40 60 50 10] /Extend [true true]",
+        ),
+        (
+            "linear cone",
+            "/Blend sh",
+            "/Coords [20 50 10 50 50 40] /Extend [false true]",
+        ),
+        (
+            "linear cone clipped",
+            "/Blend sh",
+            "/Coords [20 50 10 50 50 40]",
+        ),
+        (
+            "transformed",
+            "1 0.25 0.3 0.7 -20 0 cm /Blend sh",
+            "/Coords [50 50 0 50 50 40] /Extend [true true]",
+        ),
+        (
+            "path and bounds",
+            "10 10 80 80 re W n /Blend sh",
+            "/Coords [50 50 0 50 50 40] /Extend [true true] /BBox [20 20 80 80]",
+        ),
+        (
+            "nested form",
+            "/Fm Do",
+            "/Coords [50 50 0 50 50 40] /Extend [true true]",
+        ),
+    ]
+}
+
+#[test]
+fn radial_geometry_extensions_and_clipping() {
+    for command in ["pdftoppm", "pdftocairo"] {
+        for (name, content, settings) in radial_cases() {
+            let pixels = raster(
+                command,
+                &pdf(content, &format!("/ShadingType 3 {settings}"), EXPONENTIAL),
+            );
+            assert!(
+                pixels.chunks_exact(3).any(|p| p != [255, 255, 255]),
+                "{name}"
+            );
+            for (x, expected) in match name {
+                "concentric" => vec![(50, [250u8, 0, 5]), (70, [124, 0, 131]), (99, [0, 0, 255])],
+                "annulus" => vec![
+                    (50, [255, 255, 255]),
+                    (70, [199, 0, 56]),
+                    (99, [255, 255, 255]),
+                ],
+                "shrinking" => vec![(50, [0, 0, 255]), (70, [56, 0, 199]), (99, [255, 0, 0])],
+                _ => vec![],
+            } {
+                let i = (50 * 100 + x) * 3;
+                assert!(
+                    (0..3).all(|k| pixels[i + k].abs_diff(expected[k]) <= 1),
+                    "{command} {name} x={x}: {:?}",
+                    &pixels[i..i + 3]
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn degenerate_radial_circles_do_not_paint() {
+    for coords in ["50 50 20 50 50 20", "20 50 0 80 50 0", "50 50 0 50 50 0"] {
+        let pixels = raster(
+            "pdftoppm",
+            &pdf(
+                "/Blend sh",
+                &format!("/ShadingType 3 /Coords [{coords}] /Extend [true true]"),
+                EXPONENTIAL,
+            ),
+        );
+        assert!(pixels.iter().all(|&v| v == 255), "{coords}");
+    }
+}
+
+#[test]
+fn invalid_radial_coordinates_preserve_output() {
+    for coords in [
+        "0 0 10 20 20",
+        "0 0 -1 20 20 10",
+        "0 0 10 20 20 -1",
+        "0 0 10 20 bad 30",
+        "0 0 10 20 20 30 40",
+    ] {
+        for command in ["pdftoppm", "pdftocairo"] {
+            let fs = MemoryVfs::new();
+            fs.write_file(
+                "/input.pdf",
+                pdf(
+                    "/Blend sh",
+                    &format!("/ShadingType 3 /Coords [{coords}]"),
+                    EXPONENTIAL,
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+            fs.write_file("/page.png", b"existing").unwrap();
+            let args =
+                ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
+            let result =
+                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            assert_ne!(result.exit_code, 0, "{coords}");
+            assert_eq!(fs.read_file("/page.png").unwrap(), b"existing");
+        }
+    }
+}
+
+#[test]
+fn original_pdfium_radial_regressions() {
+    for (name, pdf, png) in [
+        (
+            "border",
+            include_bytes!("fixtures/pdfium-radial/radial_shading_point_at_border.pdf").as_slice(),
+            include_bytes!("fixtures/pdfium-radial/radial_shading_point_at_border.png").as_slice(),
+        ),
+        (
+            "border without extension",
+            include_bytes!("fixtures/pdfium-radial/radial_shading_point_at_border_no_extend.pdf")
+                .as_slice(),
+            include_bytes!("fixtures/pdfium-radial/radial_shading_point_at_border_no_extend.png")
+                .as_slice(),
+        ),
+        (
+            "center",
+            include_bytes!("fixtures/pdfium-radial/radial_shading_point_at_center.pdf").as_slice(),
+            include_bytes!("fixtures/pdfium-radial/radial_shading_point_at_center.png").as_slice(),
+        ),
+    ] {
+        let expected = terminal_png_rust::png::decode(png, 16 * 1024 * 1024).unwrap();
+        for command in ["pdftoppm", "pdftocairo"] {
+            let fs = MemoryVfs::new();
+            fs.write_file("/in.pdf", pdf).unwrap();
+            let args = ["-png", "-r", "72", "-singlefile", "/in.pdf", "/page"].map(str::to_owned);
+            let result =
+                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            assert_eq!(result.exit_code, 0, "{name} {command}: {}", result.stderr);
+            let actual = terminal_png_rust::png::decode(
+                &fs.read_file("/page.png").unwrap(),
+                16 * 1024 * 1024,
+            )
+            .unwrap();
+            assert_eq!(
+                (actual.width, actual.height),
+                (expected.width, expected.height)
+            );
+            let mut total = 0usize;
+            let mut severe = 0usize;
+            for (a, b) in actual.pixels.iter().zip(&expected.pixels) {
+                let d = [0, 1, 2].map(|i| a[i].abs_diff(b[i]));
+                total += d.iter().map(|&v| usize::from(v)).sum::<usize>();
+                severe += usize::from(d.into_iter().max().unwrap() > 30);
+            }
+            let mean = total as f64 / (actual.pixels.len() * 3) as f64;
+            assert!(
+                mean < 1.5 && severe * 100 < actual.pixels.len(),
+                "{name} {command}: mean={mean} severe={severe}"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires independent pypdfium2"]
+fn independent_pdfium_matches_radial_geometry() {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+    for (name, content, settings) in radial_cases() {
+        let input = pdf(content, &format!("/ShadingType 3 {settings}"), EXPONENTIAL);
+        let actual = raster("pdftoppm", &input);
+        let mut child = Command::new("python3")
+            .args([
+                "-c",
+                r#"
+import sys,pypdfium2 as pdfium
+length=int(sys.stdin.buffer.readline());pdf=pdfium.PdfDocument(sys.stdin.buffer.read(length))
+im=pdf[0].render(scale=4).to_pil().convert('RGB')
+e=[im.getpixel((4*x+2,4*y+2)) for y in range(100) for x in range(100)];a=sys.stdin.buffer.read()
+d=[[abs(a[i*3+k]-p[k]) for k in range(3)] for i,p in enumerate(e)]
+mean=sum(sum(p) for p in d)/30000;severe=sum(max(p)>30 for p in d)
+assert mean<3 and severe<100,(mean,severe)
+"#,
+            ])
+            .stdin(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        writeln!(stdin, "{}", input.len()).unwrap();
+        stdin.write_all(input.as_bytes()).unwrap();
+        stdin.write_all(&actual).unwrap();
+        drop(stdin);
+        let result = child.wait_with_output().unwrap();
+        assert!(
+            result.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+}
+
+#[test]
+fn radial_stitching_functions_keep_color_stops() {
+    let (_, function) = stitched_functions().remove(0);
+    let pixels = raster(
+        "pdftoppm",
+        &pdf(
+            "/Blend sh",
+            "/ShadingType 3 /Coords [50 50 0 50 50 40] /Extend [true true]",
+            &function,
+        ),
+    );
+    for (x, expected) in [(50, [240u8, 15, 0]), (70, [0, 178, 77]), (99, [0, 0, 255])] {
+        let i = (50 * 100 + x) * 3;
+        assert!(
+            (0..3).all(|k| pixels[i + k].abs_diff(expected[k]) <= 1),
+            "x={x}: {:?}",
+            &pixels[i..i + 3]
+        );
+    }
+}
+
+#[test]
+fn radial_work_budget_preserves_destination() {
+    use safe_bash_rust::{Shell, ShellLimits};
+    let (mut shell, fs) = Shell::with_memory_fs();
+    shell.set_limits(ShellLimits {
+        max_input_bytes: 60_000,
+        ..Default::default()
+    });
+    for command in ["pdftoppm", "pdftocairo"] {
+        for (content, success) in [("/Blend sh", true), ("/Blend sh /Blend sh", false)] {
+            fs.write_file(
+                "/input.pdf",
+                pdf(
+                    content,
+                    "/ShadingType 3 /Coords [50 50 0 50 50 40] /Extend [true true]",
+                    EXPONENTIAL,
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+            fs.write_file("/page.png", b"existing").unwrap();
+            let result = shell
+                .exec(&format!(
+                    "{command} -png -r 72 -singlefile /input.pdf /page"
+                ))
+                .unwrap();
+            assert_eq!(
+                result.exit_code == 0,
+                success,
+                "{command}: {}",
+                result.stderr
+            );
+            let output = fs.read_file("/page.png").unwrap();
+            if success {
+                assert!(output.starts_with(b"\x89PNG"));
+            } else {
+                assert_eq!(output, b"existing");
+            }
+        }
+    }
+}
+
+#[test]
+fn radial_extensions_stop_at_zero_radius() {
+    // PDFium's AGG backend fills this region with the start color; its Skia
+    // backend and the PDF radial-circle construction leave it unpainted.
+    let pixels = raster(
+        "pdftoppm",
+        &pdf(
+            "/Blend sh",
+            "/ShadingType 3 /Coords [20 50 10 50 50 40] /Extend [true true]",
+            EXPONENTIAL,
+        ),
+    );
+    for y in 0..100 {
+        for x in 0..10 {
+            let i = (y * 100 + x) * 3;
+            assert_eq!(&pixels[i..i + 3], &[255, 255, 255], "x={x}, y={y}");
+        }
+    }
+    assert!(pixels.chunks_exact(3).any(|p| p != [255, 255, 255]));
+}
+
+#[test]
+fn radial_cone_apex_keeps_its_endpoint_color() {
+    for (coords, x, expected) in [
+        ("10.5 50.5 0 50.5 50.5 40", 10, [255u8, 0, 0]),
+        ("50.5 50.5 40 10.5 50.5 0", 10, [0, 0, 255]),
+    ] {
+        let pixels = raster(
+            "pdftoppm",
+            &pdf(
+                "/Blend sh",
+                &format!("/ShadingType 3 /Coords [{coords}] /Extend [true true]"),
+                EXPONENTIAL,
+            ),
+        );
+        let i = (49 * 100 + x) * 3;
+        assert_eq!(&pixels[i..i + 3], &expected, "{coords}");
+    }
+}

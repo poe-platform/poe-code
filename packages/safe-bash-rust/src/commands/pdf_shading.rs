@@ -1,13 +1,17 @@
-// Bounded axial shading with exponential and stitching functions (PDF 32000-1 §§7.10, 8.7.4.3).
+// Bounded axial/radial shading with exponential and stitching functions (PDF 32000-1 §§7.10, 8.7.4).
 use super::{Objects, Value};
 
-pub(super) struct Axial {
-    pub coords: [f64; 4],
+pub(super) struct Shading {
+    pub geometry: Geometry,
     domain: [f64; 2],
     pub extend: [bool; 2],
     pub bbox: Option<[f64; 4]>,
     functions: Vec<Function>,
     components: usize,
+}
+pub(super) enum Geometry {
+    Axial([f64; 4]),
+    Radial([f64; 6]),
 }
 struct Function {
     domain: [f64; 2],
@@ -41,23 +45,42 @@ fn numbers<'a>(objects: &mut Objects<'a>, value: &Value<'a>, count: usize) -> Op
         })
         .collect()
 }
-impl Axial {
+impl Shading {
     pub(super) fn read<'a>(objects: &mut Objects<'a>, value: &Value<'a>) -> Option<Self> {
         let dict = objects.resolve(value)?;
-        if objects.resolve(dict.get(b"ShadingType")?)?.number()? != 2. {
-            return None;
-        }
+        let kind = objects.resolve(dict.get(b"ShadingType")?)?.number()?;
         let components = match objects.resolve(dict.get(b"ColorSpace")?)?.word()? {
             b"/DeviceGray" => 1,
             b"/DeviceRGB" => 3,
             b"/DeviceCMYK" => 4,
             _ => return None,
         };
-        let coords: [f64; 4] = numbers(objects, dict.get(b"Coords")?, 4)?.try_into().ok()?;
-        let length = (coords[2] - coords[0]).hypot(coords[3] - coords[1]);
-        if !length.is_finite() || length == 0. {
-            return None;
-        }
+        let geometry = match kind {
+            2. => {
+                let coords: [f64; 4] =
+                    numbers(objects, dict.get(b"Coords")?, 4)?.try_into().ok()?;
+                let length = (coords[2] - coords[0]).powi(2) + (coords[3] - coords[1]).powi(2);
+                if !length.is_finite() || length == 0. {
+                    return None;
+                }
+                Geometry::Axial(coords)
+            }
+            3. => {
+                let c: [f64; 6] = numbers(objects, dict.get(b"Coords")?, 6)?.try_into().ok()?;
+                if c[2] < 0.
+                    || c[5] < 0.
+                    || !((c[3] - c[0]).powi(2)
+                        + (c[4] - c[1]).powi(2)
+                        + (c[5] - c[2]).powi(2)
+                        + c[2].powi(2))
+                    .is_finite()
+                {
+                    return None;
+                }
+                Geometry::Radial(c)
+            }
+            _ => return None,
+        };
         let domain: [f64; 2] = match dict.get(b"Domain") {
             Some(v) => numbers(objects, v, 2)?.try_into().ok()?,
             None => [0., 1.],
@@ -107,13 +130,92 @@ impl Axial {
             .map(|v| Function::read(objects, v, outputs, 0, &mut nodes))
             .collect::<Option<Vec<_>>>()?;
         Some(Self {
-            coords,
+            geometry,
             domain,
             extend,
             bbox,
             functions,
             components,
         })
+    }
+
+    // The outer Option rejects unrepresentable arithmetic; the inner Option
+    // distinguishes points outside the painted area from a valid parameter.
+    pub(super) fn parameter(&self, x: f64, y: f64) -> Option<Option<f64>> {
+        if !x.is_finite() || !y.is_finite() {
+            return None;
+        }
+        let eligible = |t: f64| (t >= 0. || self.extend[0]) && (t <= 1. || self.extend[1]);
+        let t = match self.geometry {
+            Geometry::Axial([x0, y0, x1, y1]) => {
+                let (dx, dy) = (x1 - x0, y1 - y0);
+                let t = ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy);
+                if !t.is_finite() {
+                    return None;
+                }
+                eligible(t).then_some(t)
+            }
+            Geometry::Radial([x0, y0, r0, x1, y1, r1]) => {
+                let (dx, dy, dr) = (x1 - x0, y1 - y0, r1 - r0);
+                if (dx == 0. && dy == 0. && dr == 0.) || (r0 == 0. && r1 == 0.) {
+                    return Some(None);
+                }
+                let (px, py) = (x - x0, y - y0);
+                let (mut a, b, c) = (
+                    dx * dx + dy * dy - dr * dr,
+                    -2. * (px * dx + py * dy + r0 * dr),
+                    px * px + py * py - r0 * r0,
+                );
+                if !a.is_finite() || !b.is_finite() || !c.is_finite() {
+                    return None;
+                }
+                // Rounded focal points at a circle boundary otherwise produce
+                // enormous extra roots. Match float-based PDF/SVG renderers at
+                // this nearly-linear limit, independent of coordinate units.
+                if a.abs() <= 1e-6 * (dx * dx + dy * dy + dr * dr) {
+                    a = 0.;
+                }
+                // Normalize before the discriminant; the stable quadratic form
+                // avoids cancellation when a circle approaches a cone's apex.
+                let scale = a.abs().max(b.abs()).max(c.abs());
+                if scale == 0. {
+                    if dr == 0. {
+                        return Some(None);
+                    }
+                    let apex = -r0 / dr;
+                    if !apex.is_finite() {
+                        return None;
+                    }
+                    return Some(eligible(apex).then_some(apex.clamp(0., 1.)));
+                }
+                let (a, b, c) = (a / scale, b / scale, c / scale);
+                let roots = if a == 0. {
+                    if b == 0. {
+                        return Some(None);
+                    }
+                    [-c / b; 2]
+                } else {
+                    let discriminant = b.mul_add(b, -4. * a * c);
+                    if discriminant < 0. {
+                        return Some(None);
+                    }
+                    let q = -0.5 * (b + discriminant.sqrt().copysign(b));
+                    if q == 0. { [0.; 2] } else { [q / a, c / q] }
+                };
+                let radii = roots.map(|t| r0 + t * dr);
+                if roots.iter().chain(&radii).any(|n| !n.is_finite()) {
+                    return None;
+                }
+                // Later circles paint over earlier circles. Only consider roots
+                // with a nonnegative radius and permitted endpoint extension.
+                roots
+                    .into_iter()
+                    .zip(radii)
+                    .filter_map(|(t, r)| (r >= 0. && eligible(t)).then_some(t))
+                    .max_by(f64::total_cmp)
+            }
+        };
+        Some(t.map(|t| t.clamp(0., 1.)))
     }
 
     // side selects a one-sided limit at a discontinuity for SVG stops; zero samples exactly.
@@ -324,9 +426,13 @@ impl Function {
     }
 }
 
-impl Axial {
+impl Shading {
     pub(super) fn sample_work(&self) -> usize {
-        4 + self.functions.iter().map(Function::work).sum::<usize>()
+        let geometry = match self.geometry {
+            Geometry::Axial(_) => 4,
+            Geometry::Radial(_) => 16,
+        };
+        geometry + self.functions.iter().map(Function::work).sum::<usize>()
     }
 
     pub(super) fn boundaries(&self) -> Option<Vec<f64>> {

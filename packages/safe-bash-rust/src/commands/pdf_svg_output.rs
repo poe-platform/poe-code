@@ -54,7 +54,7 @@ impl Writer {
         self.next += 1;
         id
     }
-    fn gradient_stops(&mut self, shading: &super::pdf_axial_shading::Axial) -> Option<()> {
+    fn gradient_stops(&mut self, shading: &super::pdf_shading::Shading) -> Option<()> {
         let sample_work = shading.sample_work();
         let mut boundaries = shading.boundaries()?;
         boundaries.extend((1..256).map(|i| f64::from(i) / 256.));
@@ -487,11 +487,11 @@ impl PageSource<'_> {
                     return Some(());
                 }
                 Draw::Shading(value,ctm)=>{
-                    let shading=super::pdf_axial_shading::Axial::read(objects,&value)?;
+                    let shading=super::pdf_shading::Shading::read(objects,&value)?;
                     let[a,b,c,d,e,f]=ctm;let det=a*d-b*c;
                     if !det.is_finite()||det==0.{return None;}
                     let inverse=|x:f64,y:f64|[(d*(x-e)-c*(y-f))/det,(-b*(x-e)+a*(y-f))/det];
-                    let [x0,y0,x1,y1]=shading.coords;let(dx,dy)=(x1-x0,y1-y0);let length=dx*dx+dy*dy;
+                    let super::pdf_shading::Geometry::Axial([x0,y0,x1,y1])=shading.geometry else {return None;};let(dx,dy)=(x1-x0,y1-y0);let length=dx*dx+dy*dy;
                     let mut along=[f64::INFINITY,f64::NEG_INFINITY];let mut across=along;
                     for p in [inverse(ox,oy),inverse(ox+pw,oy),inverse(ox+pw,oy+ph),inverse(ox,oy+ph)]{
                         let u=((p[0]-x0)*dx+(p[1]-y0)*dy)/length;let v=(-(p[0]-x0)*dy+(p[1]-y0)*dx)/length;

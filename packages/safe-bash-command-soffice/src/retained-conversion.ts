@@ -152,17 +152,28 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
               await storage.append(part); size += part.length;
             }
           } } }, format, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1), signal, { fs, directory: cwd });
+          output = { position, size };
+          if (format === "pdf" && filterOptions) {
+            const pdf = new Uint8Array(size);
+            for (let offset = 0; offset < size; offset += 16384) {
+              signal.throwIfAborted();
+              pdf.set(await storage.read(position + offset, Math.min(16384, size - offset)), offset);
+            }
+            signal.throwIfAborted();
+            const bytes = applyPdfFilter(pdf, filterOptions);
+            const filteredPosition = storage.allocate(bytes.length);
+            for (let offset = 0; offset < bytes.length; offset += 16384) {
+              signal.throwIfAborted();
+              await storage.write(filteredPosition + offset, bytes.subarray(offset, offset + 16384));
+            }
+            output = { position: filteredPosition, size: bytes.length };
+          }
         } catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
           // Earlier successful conversions remain publishable, as in the byte API.
           messages.length = 0;
           break;
-        }
-        output = { position, size };
-        if (format === "pdf" && filterOptions) {
-          const bytes = applyPdfFilter(new Uint8Array(await storage.read(position, size)), filterOptions);
-          output = { position: await storage.append(bytes), size: bytes.length };
         }
       } else if (input.toLowerCase().endsWith(".rtf") || input.toLowerCase().endsWith(".md") || format === "html" || format === "docx" || format === "pdf") {
         const rich = input.toLowerCase().endsWith(".rtf"), text = rich ? rtf : plain, parsed = rich ? parsedRtf : parsedPlain;

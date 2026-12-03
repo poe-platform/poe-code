@@ -15,8 +15,8 @@ export function jpegPalette<T extends Pick<ImageMetadata, "format" | "channels">
 export function pngInputMetadata<T extends ImageMetadata & Pick<HueMetadata, "magickColorspace">>(image: T): T {
     if (image.format !== "png") return image;
     const color = image.properties?.["png:IHDR.color-type-orig"];
-    // RGB and palette imports reset intent; the source sRGB property stays intact.
-    if (color === "2" || color === "3" || color === "6") return { ...image, renderingIntent: "Perceptual" };
+    // Nonlinear color imports reset intent; linear RGB retains the decoded intent.
+    if ((color === "2" || color === "3" || color === "6") && image.magickColorspace !== "RGB") return { ...image, renderingIntent: "Perceptual" };
     if (!(color === "4" || color === "0" && !image.hasAlpha)) return image;
     return { ...image, [magickInput]: { imageType: image.hasAlpha ? "GrayscaleAlpha" : "Grayscale" } };
 }

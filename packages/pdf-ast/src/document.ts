@@ -1,3 +1,4 @@
+import { applicationTrailer } from "./cos/application-trailer.js";
 import { drainWork, drainWorkAsync } from "./work.js";
 import { parseCosDocumentSteps } from "./cos/parser.js";
 import { serializeCosDocumentSteps, serializeCosDocumentChunks, appendIncrementalRevisionChunks, type PdfOutputStorage } from "./cos/writer.js";
@@ -244,7 +245,7 @@ export class PdfDocument {
   *copyPagesFromSteps(sourceDoc: PdfDocument, indices: readonly number[], options: {
     /** Collect first selected page identities across batches, or reuse them when copying navigation. */
     pageMap?: Map<number, PdfCosRef>;
-    /** Copy source catalog entries using the selected page identities. */
+    /** Copy source catalog and application trailer entries using the selected page identities. */
     copyCatalog?: boolean;
     /** Preserve the complete source Info dictionary, including indirect values. */
     preserveInfo?: boolean;
@@ -346,6 +347,11 @@ export class PdfDocument {
     }
 
     if (options.copyCatalog) {
+      this.cos.trailer ??= cosDict({});
+      for (const [key, value] of Object.entries(applicationTrailer(sourceDoc.cos.trailer))) {
+        dictSet(this.cos.trailer, key, yield* cloneNode(value));
+      }
+      this.cos.idArray = sourceDoc.cos.idArray;
       const source = sourceDoc.cos.resolveDict(sourceDoc.cos.rootRef)!;
       const target = this.cos.resolveDict(this.cos.rootRef)!;
       for (const { key, value } of source.entries) {

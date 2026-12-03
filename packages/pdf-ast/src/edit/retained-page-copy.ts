@@ -1,3 +1,4 @@
+import { applicationTrailer } from "../cos/application-trailer.js";
 import { pdfImageCodec } from "../cos/filter-stream.js";
 import { stageDeflatedPdf } from "../cos/deflate-staging.js";
 import { normalizeContentChunks } from "../content/normalize.js";
@@ -7,7 +8,7 @@ import { PdfMergeOutlines } from "./retained-merge-outlines.js";
 import { PdfMergeLabels } from "./retained-merge-labels.js";
 import { PdfMergeAttachments } from "./retained-merge-attachments.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { cosArray, cosDict, cosName, cosNumber, cosRef, cosString, dictGet, dictSet, type PdfCosNode, type PdfCosDict, type PdfRect } from "../ast.js";
+import { cosArray, cosDict, cosName, cosNumber, cosRef, cosString, dictGet, dictSet, type PdfCosNode, type PdfCosDict, type PdfCosArray, type PdfRect } from "../ast.js";
 import { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import { PdfReferenceSet } from "../cos/reference-set.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
@@ -66,7 +67,7 @@ export interface PdfRetainedPageSelection {
   readonly indices: PdfRetainedPageIndices;
   /** Caller-owned first selected page identities, shared across batches. */
   readonly pageMap?: Pick<IntegerTable, "get" | "set">;
-  /** Copy source catalog entries using pageMap instead of selecting pages. */
+  /** Copy source catalog and application trailer entries using pageMap instead of selecting pages. */
   readonly copyCatalog?: boolean;
   /** Resolve source pages to zero-based output positions across selection batches. */
   readonly pageDestination?: (index: number) => number | undefined | Promise<number | undefined>;
@@ -106,6 +107,8 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
   const labels = options.includePageLabels || options.selectPageLabels ? new PdfMergeLabels(storage, signal, maximumDepth) : undefined;
   const outlines = options.includeOutlines ? new PdfMergeOutlines(storage, signal, maximumDepth) : undefined;
   const pageReferences = new IntegerTable(lists, 64);
+  const trailer = cosDict({});
+  let idArray: PdfCosArray | undefined;
   const catalog = cosDict({ Type: cosName("Catalog"), Pages: cosRef(2) });
   type ReferenceList = { first: number; last: number; count: number };
   const pages: ReferenceList = { first: 0, last: 0, count: 0 }, formFields: ReferenceList = { first: 0, last: 0, count: 0 };
@@ -278,6 +281,10 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         copiedMetadata = true;
       }
       if (copyCatalog) {
+        for (const [key, value] of Object.entries(applicationTrailer(document.crossReference.trailer))) {
+          dictSet(trailer, key, await clone(value));
+        }
+        idArray = document.crossReference.idArray;
         if (sourceCatalog?.kind === "dict") for (const { key, value } of sourceCatalog.entries) {
           // Page assembly owns the page tree, selected forms and labels.
           if (["Type", "Pages", "AcroForm", "PageLabels"].includes(key.decoded)) continue;
@@ -487,10 +494,10 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     return {
       openDocument() {
         if (closing) return Promise.reject(new PdfError("E_CAPABILITY", "Retained page copy is closed"));
-        return opened ??= PdfRetainedDocument.openStore(store, storage, { rootRef: cosRef(1), ...(hasInfo ? { infoRef: cosRef(3) } : {}), pageReferences: () => references(pages), maxPages, maxRecursionDepth: maximumDepth, signal });
+        return opened ??= PdfRetainedDocument.openStore(store, storage, { trailer, ...(idArray ? { idArray } : {}), rootRef: cosRef(1), ...(hasInfo ? { infoRef: cosRef(3) } : {}), pageReferences: () => references(pages), maxPages, maxRecursionDepth: maximumDepth, signal });
       },
       chunks() {
-        const configured = { ...options, ...(options.version && options.objectStreams === "generate" && Number(options.version) < 1.5 ? { version: "1.5" } : {}), rootRef: cosRef(1), ...(hasInfo ? { infoRef: cosRef(3) } : {}), signal };
+        const configured = { ...options, trailer, idArray, ...(options.version && options.objectStreams === "generate" && Number(options.version) < 1.5 ? { version: "1.5" } : {}), rootRef: cosRef(1), ...(hasInfo ? { infoRef: cosRef(3) } : {}), signal };
         if (!options.qdf && options.objectStreams === "generate" && !options.normalizeContent && !mayLinearize) {
           return serializeRetainedObjectStreams(store, storage, configured, () => store.outputObjects(),
             () => serializeRetainedCosDocumentChunks({ ...configured, objects: store.outputObjects() }, storage));

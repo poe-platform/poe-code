@@ -17777,10 +17777,9 @@ function* runConvertCliResultSteps(argv: readonly string[], files: Map<string, U
     const pipelineTokens = outSpec === "-exit" && !argv.includes("--") ? argv : argv.slice(0, -1);
     const state = createDefaultState();
     try {
-        if (outSpec.length > 1 && (outSpec.startsWith("-") || outSpec.startsWith("+")) && outSpec !== "-exit" && !argv.includes("--") && !files.has(outSpec)) {
-            throw new Error(`missing output filename '${outSpec}'`);
-        }
+        const missingOutput = outSpec.length > 1 && (outSpec.startsWith("-") || outSpec.startsWith("+")) && outSpec !== "-exit" && !argv.includes("--") && !files.has(outSpec);
         const stack = (yield* evaluatePipelineTokensSteps(pipelineTokens, files, state, undefined, stdinBytes, signal, analysis));
+        if (missingOutput) throw new Error(`missing output filename '${outSpec}'`);
         if (state.composeExplicit) for (let index = 0; index < stack.length; index++) {
             yield;
             const image = stack[index]!;
@@ -18387,6 +18386,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
     const registers = new Map<string, StoredImageStack>();
     const stackStep = (runStack: StackStep) => { steps.push({ runStack }); };
     let operandsOnly = false;
+    let missingOutput = false;
     try {
     if (outSpec.length > 1 && (outSpec.startsWith("-") || outSpec.startsWith("+")) && outSpec !== "-exit" && !argv.includes("--")) {
         let exists = false;
@@ -18395,7 +18395,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             signal.throwIfAborted();
             if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
         }
-        if (!exists) throw new Error(`missing output filename '${outSpec}'`);
+        missingOutput = !exists;
     }
     inferOutputFormat(outSpec, "png");
     for (let i = 0; i < tokens.length; i++) {
@@ -21886,6 +21886,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         return { exitCode: 1, stdout: "", stderr: `magick: ${(error as Error).message}\n` };
     }
     if (scopes.length) state = scopes[0]!.state;
+    if (missingOutput) stackStep(async () => { throw new Error(`missing output filename '${outSpec}'`); });
     return withCompareFiles(input, stdinBytes, signal, async backend => {
         let image: StoredRgbaImage | undefined, stack = new StoredImageStack(backend.storage, signal);
         try {

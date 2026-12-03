@@ -104,7 +104,7 @@ pub(in crate::commands::archive) fn render_svg(
         a.extend(own.clone());
         if a.get("display").map(|s| s.as_str()) == Some("none")
             || a.get("visibility").map(|s| s.as_str()) == Some("hidden")
-                && !matches!(local_name, "svg" | "g" | "a")
+                && !matches!(local_name, "svg" | "g" | "a" | "text")
         {
             return Ok(());
         }
@@ -112,6 +112,12 @@ pub(in crate::commands::archive) fn render_svg(
             local_name,
             "defs" | "clipPath" | "title" | "desc" | "metadata"
         ) {
+            return Ok(());
+        }
+        // Empty containers have no paint or effect region to render.
+        if matches!(local_name, "g" | "a")
+            && !node.children.iter().any(|child| matches!(child, SvgChild::El(_)))
+        {
             return Ok(());
         }
         for key in ["mask", "filter", "marker-start", "marker-mid", "marker-end"] {
@@ -321,30 +327,14 @@ pub(in crate::commands::archive) fn render_svg(
                     }
                 }
             }
-            "text" => {
-                if node.children.iter().any(|c| matches!(c, SvgChild::El(_))) {
-                    return Err("Unsupported SVG text children".into());
-                }
-                if a.get("fill").is_none_or(|v| v != "none") {
-                    if a.get("stroke")
-                        .is_some_and(|v| !v.is_empty() && v != "none")
-                    {
-                        return Err("Unsupported SVG text stroke".into());
-                    }
-                    let text: String = node
-                        .children
-                        .iter()
-                        .filter_map(|c| {
-                            if let SvgChild::Text(s) = c {
-                                Some(xml_unescape_str(s))
-                            } else {
-                                None
-                            }
-                        })
-                        .collect();
-                    fonts.paint(&text, &a, [n("x", 0.)?, n("y", 0.)?, n("font-size", 16.)?], ops, work)?;
-                }
-            }
+            "text" => text::paint_tree(
+                node,
+                fonts,
+                a.get("space").is_some_and(|s| s == "preserve"),
+                viewport,
+                ops,
+                work,
+            )?,
             other => return Err(format!("Unsupported SVG element {other}")),
         }
         if let Some(path) = path.filter(|path| !path.is_empty()) {
@@ -385,6 +375,7 @@ pub(in crate::commands::archive) fn render_svg(
                 "stroke-width",
                 "fill-rule",
                 "font-size",
+                "space",
                 "font-family",
                 "font-weight",
                 "font-style",

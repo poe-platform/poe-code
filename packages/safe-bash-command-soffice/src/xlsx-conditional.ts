@@ -1,6 +1,7 @@
 import { xlsxConditionalColor } from "./xlsx-conditional-color.js";
 import { xlsxDataBars } from "./xlsx-data-bars.js";
-import type { PdfDataBar } from "safe-bash-command-ssconvert/codecs/pdf";
+import { xlsxIconSets } from "./xlsx-icon-sets.js";
+import type { PdfCellIcon, PdfDataBar } from "safe-bash-command-ssconvert/codecs/pdf";
 import { formatA1, parseA1, type Cell, type Sheet, type Workbook } from "@poe-code/spreadsheet-engine";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { metadataNode, type MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
@@ -132,8 +133,9 @@ function bindCoordinates(node: FormulaNode, tick: () => void): FormulaNode {
 }
 
 /** Evaluate retained OOXML conditional formulas before painting, without changing source styles. */
-export async function xlsxConditionalSheets(book: Workbook, context: CapabilityContext): Promise<{ sheets: readonly Sheet[]; dataBars: Map<string, Map<string, PdfDataBar>> }> {
+export async function xlsxConditionalSheets(book: Workbook, context: CapabilityContext): Promise<{ sheets: readonly Sheet[]; dataBars: Map<string, Map<string, PdfDataBar>>; icons: Map<string, Map<string, PdfCellIcon>> }> {
   const tick = printWork(context);
+  const icons = new Map<string, Map<string, PdfCellIcon>>();
   const dataBars = new Map<string, Map<string, PdfDataBar>>();
   const metadata = (book.unsupportedRecords ?? []).filter(record => ["theme", "dxfs"].includes(record.kind)).map(record => metadataNode(record.data, tick));
   const theme = metadata.find(node => node?.name === "theme");
@@ -141,7 +143,7 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
   let helper = "__Calc_xlsx_conditions";
   while (book.sheets.some(sheet => sheet.name === helper || sheet.id === helper)) { tick(); helper += "_"; }
   const evaluations: Cell[] = [];
-  const pending: { sheet: string; bar?: PdfDataBar; cell: Cell; rule: MetadataNode; overlay: Readonly<Record<string, string | number>>; format: string | undefined; font: MetadataNode | undefined }[] = [];
+  const pending: { sheet: string; bar?: PdfDataBar; icon?: PdfCellIcon; cell: Cell; rule: MetadataNode; overlay: Readonly<Record<string, string | number>>; format: string | undefined; font: MetadataNode | undefined }[] = [];
   const operators: Record<string, string> = { equal: "=", notEqual: "<>", lessThan: "<", lessThanOrEqual: "<=", greaterThan: ">", greaterThanOrEqual: ">=" };
   for (const sheet of book.sheets) {
     const groups: MetadataNode[] = [];
@@ -173,7 +175,7 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
     for (const { rule, ranges } of rules) {
       tick();
       const operator = operators[rule.attributes.operator ?? ""], type = rule.attributes.type;
-      if (!ranges.length || !["dataBar", "colorScale", "top10", "aboveAverage", "expression", "containsText"].includes(type ?? "") && (type !== "cellIs" || !operator && !["between", "notBetween"].includes(rule.attributes.operator ?? ""))) continue;
+      if (!ranges.length || !["iconSet", "dataBar", "colorScale", "top10", "aboveAverage", "expression", "containsText"].includes(type ?? "") && (type !== "cellIs" || !operator && !["between", "notBetween"].includes(rule.attributes.operator ?? ""))) continue;
       const cells = sheet.cells.filter(cell => {
         tick();
         return ranges.some(range => {
@@ -181,6 +183,13 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
           return cell.row >= range.first.row && cell.row <= range.last.row && cell.column >= range.first.column && cell.column <= range.last.column;
         });
       });
+      if (type === "iconSet") {
+        for (const [cell, icon] of xlsxIconSets(rule, cells, tick)) {
+          evaluations.push({ row: evaluations.length, column: 0, value: { kind: "boolean", value: true } });
+          pending.push({ sheet: sheet.id, cell, rule, icon, overlay: {}, format: undefined, font: undefined });
+        }
+        continue;
+      }
       if (type === "colorScale") {
         const fill = await colorScale(rule, cells, theme, book, sheet, ranges[0]!.first, context, tick);
         for (const cell of cells) {
@@ -231,7 +240,7 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
       }
     }
   }
-  if (!pending.length) return { sheets: book.sheets, dataBars };
+  if (!pending.length) return { sheets: book.sheets, dataBars, icons };
   const calculated = await recalculateWorkbook({ ...book, sheets: [...book.sheets.map(sheet => ({ id: sheet.id, name: sheet.name,
     cells: sheet.cells.map(cell => ({ row: cell.row, column: cell.column, value: cell.cachedResult ?? cell.value })) })),
     { id: helper, name: helper, cells: evaluations }] }, context);
@@ -240,8 +249,14 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
   const fonts = new Map<Cell, Record<string, string | number>>();
   for (const result of calculated.sheets.at(-1)!.cells) {
     tick();
-    const { sheet, bar, cell, rule, overlay, format, font } = pending[result.row]!;
+    const { sheet, bar, icon, cell, rule, overlay, format, font } = pending[result.row]!;
     if (stopped.has(cell) || result.value.kind !== "boolean" || !result.value.value) continue;
+    if (icon) {
+      let sheetIcons = icons.get(sheet);
+      if (!sheetIcons) { sheetIcons = new Map(); icons.set(sheet, sheetIcons); }
+      const address = `${cell.row}:${cell.column}`;
+      if (!sheetIcons.has(address)) sheetIcons.set(address, icon);
+    }
     if (bar) {
       let bars = dataBars.get(sheet);
       if (!bars) { bars = new Map(); dataBars.set(sheet, bars); }
@@ -260,7 +275,7 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
     if (format !== undefined && !formats.has(cell)) formats.set(cell, format);
     if (["1", "true"].includes(rule.attributes.stopIfTrue ?? "")) stopped.add(cell);
   }
-  return { dataBars, sheets: book.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
+  return { dataBars, icons, sheets: book.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
     const overlay = overlays.get(cell), font = fonts.get(cell);
     if (formats.has(cell)) cell = { ...cell, format: formats.get(cell)! };
     if ((!overlay || !Object.keys(overlay).length) && !font) return cell;

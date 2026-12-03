@@ -175,6 +175,11 @@ export async function pdfExportOptions(options: readonly string[], context: Capa
   if (book) optionsFor(book, options, context);
   return options;
 }
+export interface PdfCellIcon {
+  readonly direction: "down" | "right" | "up";
+  readonly showValue: boolean;
+}
+
 export interface PdfDataBar {
   readonly axisColor?: readonly [number, number, number];
   readonly start: number;
@@ -186,7 +191,7 @@ export interface PdfDataBar {
 export type PdfDataBars = ReadonlyMap<string, ReadonlyMap<string, PdfDataBar>>;
 
 export async function writePdf(book: Workbook, options: readonly string[], context: CapabilityContext,
-  rendering?: { readonly skipEmptyPages?: boolean; readonly dataBars?: PdfDataBars; readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean; readonly ignoreTrailingSpaces?: boolean; readonly fractionalGlyphs?: boolean; readonly cellPadding?: number; readonly threeSpaceIndent?: boolean }): Promise<Uint8Array> {
+  rendering?: { readonly skipEmptyPages?: boolean; readonly dataBars?: PdfDataBars; readonly icons?: ReadonlyMap<string, ReadonlyMap<string, PdfCellIcon>>; readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean; readonly ignoreTrailingSpaces?: boolean; readonly fractionalGlyphs?: boolean; readonly cellPadding?: number; readonly threeSpaceIndent?: boolean }): Promise<Uint8Array> {
   let printDisplayScale = 72 / 96;
   const settings = optionsFor(book, options, context);
   const formatting = context.formatting ?? createFormattingCapability();
@@ -1360,6 +1365,24 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           }
           if (merge) page.pushOperators(popGraphicsState());
         }
+        for (const {cell, merge, width, height, x, y} of paintedCells) {
+          const icon = rendering?.icons?.get(sheet.id)?.get(`${cell.row}:${cell.column}`);
+          if (!icon) continue;
+          tick();
+          const size = Math.max(0, Math.min(12, width - 4, height - 2));
+          const left = x + 3, bottom = page.getHeight() - y - (height + size) / 2;
+          // Unit arrow points upward; rotate its geometry for the other bands.
+          const points = ([[0.5, 1], [1, 0.5], [0.7, 0.5], [0.7, 0], [0.3, 0], [0.3, 0.5], [0, 0.5]] as const).map(([a, b]) => {
+            const px = icon.direction === "right" ? b : a;
+            const py = icon.direction === "right" ? 1 - a : icon.direction === "down" ? 1 - b : b;
+            return [left + px * size, bottom + py * size] as const;
+          });
+          const color = icon.direction === "up" ? [0.2, 0.65, 0.25] as const : icon.direction === "right" ? [1, 0.75, 0] as const : [0.85, 0.15, 0.15] as const;
+          if (merge) page.pushOperators(...mergedClip);
+          page.pushOperators(pushGraphicsState(), setFillingRgbColor(color[0], color[1], color[2]), moveTo(...points[0]!),
+            ...points.slice(1).map(point => lineTo(...point)), closePath(), fillPath(), popGraphicsState());
+          if (merge) page.pushOperators(popGraphicsState());
+        }
         const drawDiagonals = ({width, height, style, x, y}: typeof paintedCells[number]) => {
           for (const line of printDiagonalBorders(style.borders ?? [], width, height, tick)) {
             tick();
@@ -1372,7 +1395,9 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         for (const painted of paintedCells) if (!painted.merge) drawDiagonals(painted);
         for (const {cell, merge, width, height, style, x, y} of paintedCells) {
           tick();
-          if (rendering?.dataBars?.get(sheet.id)?.get(`${cell.row}:${cell.column}`)?.showValue === false) continue;
+          const icon = rendering?.icons?.get(sheet.id)?.get(`${cell.row}:${cell.column}`);
+          if (icon?.showValue === false || rendering?.dataBars?.get(sheet.id)?.get(`${cell.row}:${cell.column}`)?.showValue === false) continue;
+          const iconWidth = icon ? Math.max(0, Math.min(12, width - 4, height - 2)) + 3 : 0;
           const formula = showFormulas ? printedFormulaText.get(cell) ?? cell.formula : undefined;
           if (!formula && cell.value.kind === "blank") continue;
           // gnm_cell_is_zero includes booleans and a strict 64-epsilon numeric tolerance.
@@ -1412,8 +1437,8 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             return extent;
           } : undefined;
           if (merge) page.pushOperators(...mergedClip);
-          const linkBounds = await text(page, value, x, y, style.size * (cell.style?.xlsx ? 1 : printDisplayScale), alignment,
-            {width, height, style, wrap, ...(cell.richText ? {richText: cell.richText} : {}), ...(!formula && (cell.value.kind === "error" || cell.value.kind === "number" && generalNumber === undefined) ? {hashOverflow: cell.value.kind} : {}), fillString: !formula && cell.value.kind === "string",
+          const linkBounds = await text(page, value, x + iconWidth, y, style.size * (cell.style?.xlsx ? 1 : printDisplayScale), alignment,
+            {width: Math.max(0, width - iconWidth), height, style, wrap, ...(cell.richText ? {richText: cell.richText} : {}), ...(!formula && (cell.value.kind === "error" || cell.value.kind === "number" && generalNumber === undefined) ? {hashOverflow: cell.value.kind} : {}), fillString: !formula && cell.value.kind === "string",
               ...(!formula && cell.value.kind === "number" && cell.format?.includes("*") ? {numberFormat: {value: cell.value.value, pattern: cell.format, dateSystem: book.dateSystem ?? "1900"}} : {}),
               ...(generalNumber === undefined ? {} : {generalNumber, zoom: Number(sheet.view?.zoom ?? 1)}),
               ...(merge ? {overflow: () => ({left: 0, right: 0})} : overflow === undefined ? {} : {overflow})});

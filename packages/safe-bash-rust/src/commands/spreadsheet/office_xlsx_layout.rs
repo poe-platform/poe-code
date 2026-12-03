@@ -266,6 +266,11 @@ fn styles(
             colors,
             work,
         )?;
+        // Full XLSX fonts default to 11pt; a differential font without sz
+        // instead inherits the size of the cell it overlays.
+        if !style.font.iter().any(|(key, _)| *key == "Unit") {
+            style.font.push(("Unit", "11".into()));
+        }
         // Complete styles replace inherited appearance. Default empty edges
         // add no information but can multiply across all 16,384 columns.
         // Differential styles below keep explicit removals for their overlay.

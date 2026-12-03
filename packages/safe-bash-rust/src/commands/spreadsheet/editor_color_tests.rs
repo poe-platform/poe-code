@@ -3,6 +3,21 @@
 use super::{Spreadsheet, Style};
 use crate::commands::structured::{read_office_archive, write_zip_stored};
 const LIMIT: usize = 20_000_000;
+
+#[test]
+fn omitted_cell_font_size_uses_eleven_points_but_differential_fonts_inherit() {
+    let styles = r#"<fonts><font><name val="Calibri"/></font><font><name val="Calibri"/><sz val="18"/></font></fonts><cellXfs><xf fontId="0"/><xf fontId="1"/></cellXfs><dxfs><dxf><font><b/></font></dxf></dxfs>"#;
+    let sheet = r#"<sheetData><row r="1"><c r="A1" s="0"><v>1</v></c><c r="B1" s="1"><v>2</v></c></row></sheetData><conditionalFormatting sqref="B1"><cfRule type="expression" dxfId="0" priority="1"><formula>TRUE</formula></cfRule></conditionalFormatting>"#;
+    let mut book = Spreadsheet::import_xlsx(&workbook(styles, sheet, None), LIMIT).unwrap();
+    for round in 0..3 {
+        if round == 1 { book = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(); }
+        if round == 2 { book = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(); }
+        for (column, size) in [(0, "11"), (1, "18")] {
+            assert_eq!(book.cell_style(0, 0, column).unwrap().font.iter().find(|(k,_)| *k == "Unit").map(|(_,v)|v.as_str()), Some(size));
+        }
+        assert!(!book.options.conditional_formats[0].style.font.iter().any(|(k,_)| *k == "Unit"));
+    }
+}
 const THEME: &str = r#"<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:clrScheme name="Custom"><a:dk1><a:sysClr val="windowText" lastClr="111111"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FAFAFA"/></a:lt1><a:dk2><a:srgbClr val="AA5500"/></a:dk2><a:lt2><a:srgbClr val="EEEEDD"/></a:lt2><a:accent1><a:srgbClr val="8064A2"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme></a:themeElements></a:theme>"#;
 fn workbook(styles: &str, body: &str, theme: Option<&str>) -> Vec<u8> {
     let bytes = Spreadsheet::new().export_xlsx(LIMIT).unwrap();

@@ -128,7 +128,7 @@ it("retains materialized blank and empty-string styles without extending the gri
   const cells = elements(document, "td");
   assert.deepEqual(cells.map(text), ["", "", "End"]);
   assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value),
-    ["background-color:#ffff00", "background-color:#ffff00", undefined]);
+    ["background-color:#ffff00;font-size:10pt", "background-color:#ffff00;font-size:10pt", "font-size:10pt"]);
 });
 
 it("preserves the HTML destination when row geometry exceeds the output limit", async () => {
@@ -262,7 +262,10 @@ for (const fixture of ["hidden-empty-rows", "bounded-hidden", "bounded-visible"]
         stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
       assert.equal(command.exitCode, 0);
       const output = files.get(`/input.${format}`)!;
-      assert.deepEqual(await fs.readFile(`/input.${format}`), output);
+      const commandOutput = await fs.readFile(`/input.${format}`);
+      // ZIP timestamps can differ when the two conversions cross a clock tick.
+      if (format === "xlsx") assert.deepEqual(readZipArchiveEntries(commandOutput), readZipArchiveEntries(output));
+      else assert.deepEqual(commandOutput, output);
       const bounded = fixture !== "hidden-empty-rows";
       if (format === "html") {
         const rows = elements(parse(new TextDecoder().decode(output)), "tr");
@@ -364,7 +367,7 @@ it("preserves inherited solid fills, white and transparent cells, links and hidd
   const cells = elements(document, "td");
   assert.deepEqual(cells.map(text), ["child", "white", "transparent"]);
   assert.deepEqual(cells.map(td => td.attrs.find(attr => attr.name === "style")?.value),
-    ['background-color:#12ab34;font-family:"Sans"', 'background-color:#ffffff;font-family:"Sans"', 'font-family:"Sans"']);
+    ['background-color:#12ab34;font-family:"Sans";font-size:10pt', 'background-color:#ffffff;font-family:"Sans";font-size:10pt', 'font-family:"Sans";font-size:10pt']);
   assert.deepEqual(elements(document, "a").map(a => a.attrs.find(attr => attr.name === "href")?.value),
     Array(3).fill("https://example.com/?a=1&b=2"));
 });
@@ -399,9 +402,9 @@ it("preserves explicit blank fills inside the used grid with command/async parit
     assert.equal(cells.length, 7);
     assert.equal(text(cells[3]!), variant === "html-text-fill" ? "marker" : "");
     assert.equal(cells[3]!.attrs.find(attr => attr.name === "style")?.value,
-      variant === "solid-fills" ? undefined : variant === "html-text-fill" ? 'background-color:#ffff00;text-align:center;font-family:"Arial"' : "background-color:#ffff00");
+      variant === "solid-fills" ? "font-size:10pt" : variant === "html-text-fill" ? 'background-color:#ffff00;text-align:center;font-family:"Arial";font-size:10pt' : "background-color:#ffff00;font-size:10pt");
     assert.equal(text(cells[5]!), "");
-    assert.equal(cells[5]!.attrs.find(attr => attr.name === "style"), undefined);
+    assert.equal(cells[5]!.attrs.find(attr => attr.name === "style")?.value, "font-size:10pt");
     const saved = encode("existing destination");
     await fs.writeFile("/input.html", saved);
     await assert.rejects(runSofficeFileCli(args, { filesystem: fs, limits: { maxOutputBytes: 100 },
@@ -409,9 +412,9 @@ it("preserves explicit blank fills inside the used grid with command/async parit
     assert.deepEqual(await fs.readFile("/input.html"), saved);
     assert.deepEqual(await fs.readFile("/input.ods"), source);
   }
-  assert.equal(outputs[2]!.replace(';text-align:center;font-family:&quot;Arial&quot;">marker</td>', '"></td>'), outputs[1],
+  assert.equal(outputs[2]!.replace(';text-align:center;font-family:&quot;Arial&quot;;font-size:10pt">marker</td>', ';font-size:10pt"></td>'), outputs[1],
     "adding content preserves fills, borders, merges and row geometry");
-  assert.equal(outputs[1]!.replace('<td style="background-color:#ffff00"></td>', "<td></td>"), outputs[0],
+  assert.equal(outputs[1]!.replace('<td style="background-color:#ffff00;font-size:10pt"></td>', '<td style="font-size:10pt"></td>'), outputs[0],
     "the blank style changes only D4's fill");
 });
 
@@ -473,8 +476,8 @@ it("preserves inherited per-side borders and resets alongside borderless blank c
   const cells = elements(parse(new TextDecoder().decode(files.get("/input.html"))), "td");
   assert.deepEqual(cells.map(text), ["", "child", "reset"]);
   const styles = cells.map(td => td.attrs.find(attr => attr.name === "style")?.value);
-  assert.equal(styles[0], undefined);
-  assert.equal(styles[2], 'font-family:"Sans"');
+  assert.equal(styles[0], "font-size:10pt");
+  assert.equal(styles[2], 'font-family:"Sans";font-size:10pt');
   for (const border of ["top:1.5pt solid #123456", "bottom:3pt double #ff0000", "left:0.75pt dashed #00ff00", "right:0.5pt dotted #0000ff"]) {
     assert.ok(styles[1]?.includes(`border-${border}`), styles[1]);
   }

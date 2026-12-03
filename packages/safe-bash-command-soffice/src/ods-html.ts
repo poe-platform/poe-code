@@ -162,8 +162,9 @@ export const odsHtml: Codec = {
             }
             css.push(`font-family:"${escaped}"`);
           }
-          if (font.Unit !== undefined && Number.isFinite(Number(font.Unit)) && Number(font.Unit) >= 0)
-            css.push(`font-size:${Number(font.Unit)}pt`);
+          const fontSize = Number(font.Unit ?? 10);
+          if (Number.isFinite(fontSize) && fontSize >= 0)
+            css.push(`font-size:${fontSize}pt`);
           let content = escapeHtmlText(text);
           if (["1", "2", "3", "4"].includes(font.Underline ?? "")) content = `<u>${content}</u>`;
           if (font.Italic === "1") content = `<i>${content}</i>`;

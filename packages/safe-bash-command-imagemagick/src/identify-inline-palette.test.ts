@@ -32,7 +32,7 @@ it.each([
         const transformed = ping[0] === "+ping" || formatted && ping[0] !== "-ping";
         const palette = !transformed || selector !== "[80x80]";
         const stdout = formatted
-            ? `${palette ? "PseudoClass" : "DirectClass"} Gray |${transformed ? colors : 185}|Grayscale|200x200|${transformed ? dimensions : "200x200"}`
+            ? `${palette ? "PseudoClass" : "DirectClass"} Gray |${ping[0] === "-ping" ? 1 : colors}|Grayscale|200x200|${transformed ? dimensions : "200x200"}`
             : `${transformed ? dimensions : "200x200"} ${transformed ? canvas : "200x200+0+0"} 8-bit Grayscale Gray${palette ? " 256c" : ""} 1188B 0.000u 0:00.000\n`;
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         if (formatted) expect(result.stdout).toBe(stdout);

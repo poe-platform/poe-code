@@ -279,7 +279,7 @@ pub(super) fn formula_tokens<'a>(
     work: &mut usize,
 ) -> Option<FormulaTokens<'a>> {
     use std::borrow::Cow;
-    let preserve_numbers = matches!(syntax, Syntax::Editor | Syntax::EditorXlsx);
+    let editor = matches!(syntax, Syntax::Editor | Syntax::EditorXlsx);
     let syntax = match syntax {
         Syntax::EditorXlsx => Syntax::Xlsx,
         _ => syntax,
@@ -399,7 +399,7 @@ pub(super) fn formula_tokens<'a>(
         let mut shifted_reference = None;
         let mut reference_range = false;
         let mut sheet_token = false;
-        if preserve_numbers
+        if editor
             && let Some((prefix, token)) = super::xlsx_references::external_reference(rest)
         {
             let shifted =
@@ -417,7 +417,7 @@ pub(super) fn formula_tokens<'a>(
             .filter(|r| r.first.sheet.is_some() || r.range || r.unknown || rest.starts_with('#'))
         {
             *work = work.checked_sub(token.end.checked_mul(sheets.len() + 3)?)?;
-            let text = if preserve_numbers && token.missing_sheet {
+            let text = if editor && token.missing_sheet {
                 rest[..token.end].to_owned()
             } else if grouping && !token.unknown {
                 if token.range { "R:R" } else { "R" }.into()
@@ -508,7 +508,7 @@ pub(super) fn formula_tokens<'a>(
         } else if first == '[' {
             // Editor formulas retain structured references. An escaped closing
             // bracket belongs to the heading, as do any operators after it.
-            end = if preserve_numbers {
+            end = if editor {
                 formulas::table_token(rest)?.end
             } else {
                 rest.find(']').map_or(rest.len(), |i| i + 1)
@@ -564,7 +564,7 @@ pub(super) fn formula_tokens<'a>(
                 replacement = Some(Cow::Owned(match word.parse::<f64>() {
                     // Keep overflow local to the original numeric expression;
                     // formatting it as INF would turn it into an unknown name.
-                    Ok(value) if preserve_numbers && !value.is_finite() => {
+                    Ok(value) if editor && !value.is_finite() => {
                         number = Some(value);
                         word.into()
                     }
@@ -585,7 +585,7 @@ pub(super) fn formula_tokens<'a>(
                             "0".into()
                         } else if matrix_number && !value.is_finite() {
                             "#NUM!".into()
-                        } else if (preserve_numbers || syntax == Syntax::Xlsx) && value.is_finite()
+                        } else if (editor || syntax == Syntax::Xlsx) && value.is_finite()
                         {
                             // Display rounding can change a formula's domain.
                             // Editable and exported formulas retain authored literals.
@@ -649,7 +649,7 @@ pub(super) fn formula_tokens<'a>(
                     count,
                 ))
             });
-            if preserve_numbers && after.starts_with('[') {
+            if editor && after.starts_with('[') {
                 // A structured reference names a table, not an unresolved name.
                 // Keep its spelling when materializing editable formula source.
                 replacement = Some(Cow::Borrowed(word));
@@ -740,14 +740,18 @@ pub(super) fn formula_tokens<'a>(
                         }
                     }
                 } else if word.eq_ignore_ascii_case("TRUE") || word.eq_ignore_ascii_case("FALSE") {
-                    if arrays.is_empty() {
-                        lexical_tokens = 3;
+                    // Editor formulas retain the authored literal and its case.
+                    // The converter still expands scalar Booleans for Calc.
+                    if !editor {
+                        if arrays.is_empty() {
+                            lexical_tokens = 3;
+                        }
+                        replacement = Some(Cow::Owned(format!(
+                            "{}{}",
+                            word.to_ascii_uppercase(),
+                            if arrays.is_empty() { "()" } else { "" }
+                        )));
                     }
-                    replacement = Some(Cow::Owned(format!(
-                        "{}{}",
-                        word.to_ascii_uppercase(),
-                        if arrays.is_empty() { "()" } else { "" }
-                    )));
                 } else if sheet_start.is_some() || !first.is_ascii_digit() && first != '.' {
                     number = None;
                     let explicit = sheet_start.map(|start| {
@@ -830,7 +834,7 @@ pub(super) fn formula_tokens<'a>(
                         ));
                         output.truncate(start);
                         replacement = Some(Cow::Owned(unknown));
-                    } else if preserve_numbers
+                    } else if editor
                         && let Some(name) = super::function_names::eta(&word.to_ascii_uppercase())
                     {
                         // Preserve explicit callback tokens on import so a workbook

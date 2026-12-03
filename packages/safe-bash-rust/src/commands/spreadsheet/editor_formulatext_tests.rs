@@ -279,3 +279,146 @@ fn formula_text_tracks_source_changes_tables_and_structure_through_reopening() {
         assert_eq!(book.display(0, 5, 2, LIMIT).unwrap(), "=FORMULATEXT(C6)");
     }
 }
+
+#[test]
+fn boolean_literals_and_calls_keep_their_authored_tokens() {
+    let cases = [
+        "=VALUE(TRUE)",
+        "=VALUE(FALSE)",
+        "=TRUE",
+        "=FALSE",
+        "=TrUe+FaLsE",
+        "=IF(TRUE,1,2)",
+        "=IF(FALSE,1,2)",
+        "=AND(TRUE,FALSE)",
+        "=IF(TRUE,TRUE(),FALSE())",
+        "={TRUE,FALSE}",
+        "={TrUe,FaLsE}",
+        "=\"TRUE FALSE\"",
+        "=IF(TRUE, A1, B1)",
+        "=TRUE()",
+        "=FALSE()",
+    ];
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &cases
+            .iter()
+            .enumerate()
+            .map(|(r, f)| (0, r, 2, *f))
+            .collect::<Vec<_>>(),
+        LIMIT,
+    )
+    .unwrap();
+    let values: Vec<_> = (0..cases.len())
+        .map(|r| book.cell(0, r, 2).unwrap().value.clone())
+        .collect();
+    for cycle in 0..3 {
+        let mut differences = Vec::new();
+        for (row, formula) in cases.iter().enumerate() {
+            let actual = book.input(0, row, 2);
+            if actual != *formula {
+                differences.push(format!("{formula} -> {actual}"));
+            }
+            assert_eq!(
+                book.cell(0, row, 2).unwrap().value,
+                values[row],
+                "{formula}, cycle {cycle}"
+            );
+        }
+        assert!(
+            differences.is_empty(),
+            "cycle {cycle}:\n{}",
+            differences.join("\n")
+        );
+        book = if cycle == 0 {
+            Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap()
+        } else {
+            Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap()
+        };
+    }
+}
+
+#[test]
+fn boolean_tokens_survive_independent_xlsx_import_and_structural_edits() {
+    use crate::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    let mut parts = parse_zip_archive(&Spreadsheet::new().export_xlsx(LIMIT).unwrap()).unwrap();
+    parts.iter_mut().find(|p| p.name == "xl/worksheets/sheet1.xml").unwrap().content = br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>7</v></c><c r="B1"><f>IF(TRUE, A1, FALSE)</f><v>7</v></c><c r="C1"><f>IF(FALSE,TRUE(),FALSE())</f><v>0</v></c></row></sheetData></worksheet>"#.to_vec();
+    let input = serialize_zip_archive(&parts);
+    let mut book = Spreadsheet::import_xlsx(&input, LIMIT).unwrap();
+    assert_eq!(book.input(0, 0, 1), "=IF(TRUE, A1, FALSE)");
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), input);
+    book.edit_axis(0, false, 0, 1, LIMIT).unwrap();
+    assert_eq!(book.input(0, 1, 1), "=IF(TRUE, A2, FALSE)");
+    let cell = book
+        .relocate_cell(&book.sheets[0].cells[&(1, 1)], (1, 1), (2, 1), 0, LIMIT)
+        .unwrap();
+    book.replace_cells(vec![(0, 2, 1, Some(cell))], LIMIT)
+        .unwrap();
+    assert_eq!(book.input(0, 2, 1), "=IF(TRUE, A3, FALSE)");
+    book = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    assert_eq!(book.input(0, 1, 1), "=IF(TRUE, A2, FALSE)");
+    assert_eq!(book.input(0, 2, 1), "=IF(TRUE, A3, FALSE)");
+    assert_eq!(book.input(0, 1, 2), "=IF(FALSE,TRUE(),FALSE())");
+}
+
+#[test]
+fn names_and_conditional_formulas_keep_boolean_literals() {
+    use crate::commands::{
+        codecs::parse_zip_archive,
+        spreadsheet::{ConditionalFormat, ConditionalRule, NamedExpression, Style},
+    };
+    let mut book = Spreadsheet::new();
+    book.set_named_expression(
+        None,
+        NamedExpression {
+            name: "Choice".into(),
+            expression: "msoxl:=IF(TRUE,7,9)".into(),
+            sheet: Some(0),
+            openformula: None,
+            position: (0, 0, 0),
+            compiled: None,
+        },
+        LIMIT,
+    )
+    .unwrap();
+    book.edit(&[(0, 0, 0, "7"), (0, 0, 1, "=Choice")], LIMIT)
+        .unwrap();
+    book.set_conditional_formats(
+        vec![ConditionalFormat {
+            sheet: 0,
+            ranges: vec![[0, 0, 0, 0]],
+            priority: 1,
+            stop_if_true: false,
+            rule: ConditionalRule::Formula("AND(TRUE,A1>0)".into()),
+            style: Style::default(),
+            format: Some("0.0".into()),
+        }],
+        LIMIT,
+    )
+    .unwrap();
+    for cycle in 0..2 {
+        let output = book.export_xlsx(LIMIT).unwrap();
+        let parts = parse_zip_archive(&output).unwrap();
+        let xml = |name| {
+            String::from_utf8(
+                parts
+                    .iter()
+                    .find(|p| p.name == name)
+                    .unwrap()
+                    .content
+                    .clone(),
+            )
+            .unwrap()
+        };
+        assert!(
+            xml("xl/workbook.xml").contains(">IF(TRUE,7,9)</definedName>"),
+            "cycle {cycle}"
+        );
+        assert!(
+            xml("xl/worksheets/sheet1.xml").contains("<formula>AND(TRUE,A1&gt;0)</formula>"),
+            "cycle {cycle}"
+        );
+        book = Spreadsheet::import_xlsx(&output, LIMIT).unwrap();
+        assert_eq!(book.display(0, 0, 1, LIMIT).unwrap(), "7");
+    }
+}

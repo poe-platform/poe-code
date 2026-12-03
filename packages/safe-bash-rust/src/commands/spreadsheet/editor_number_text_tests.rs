@@ -282,8 +282,7 @@ fn numeric_text_matches_excel_precision_ranges_and_formats() {
             let expected = if expected.starts_with('#') { Value::Error((*expected).into()) }
                 else { Value::Number(expected.parse().unwrap()) };
             assert_eq!(book.cell(0, row, 0).unwrap().value, Some(expected), "{formula}, cycle {cycle}");
-            // XLSX normalizes Boolean literal tokens to TRUE()/FALSE().
-            if cycle < 2 { assert_eq!(book.input(0, row, 0), *formula); }
+            assert_eq!(book.input(0, row, 0), *formula);
         }
         book = if cycle == 0 { Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap() }
             else { Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap() };

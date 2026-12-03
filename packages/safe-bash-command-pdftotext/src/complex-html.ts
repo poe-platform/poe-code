@@ -8,7 +8,7 @@ export function* htmlNavigation(stem: string, firstPage: number, lastPage: numbe
     for (let page = firstPage; page <= lastPage; page++) {
       yield `<a href="${complex ? `${basename}-${page}.html` : `${basename}s.html#${page}`}" target="contents">Page ${page}</a><br/>\n`;
     }
-    if (hasOutline) yield `<a href="${basename}-outline.html" target="contents">Outline</a><br/>\n`;
+    if (hasOutline) yield `<a href="${complex ? `${basename}-outline.html` : `${basename}s.html#outline`}" target="contents">Outline</a><br/>\n`;
     yield "</body>\n";
   } else {
     yield `<frameset cols="100,*">\n<frame name="links" src="${basename}_ind.html"/>\n<frame name="contents" src="${complex ? `${basename}-${firstPage}.html` : `${basename}s.html`}"/>\n</frameset>\n`;

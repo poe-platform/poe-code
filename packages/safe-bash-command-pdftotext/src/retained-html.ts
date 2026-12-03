@@ -260,12 +260,12 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       if (!plan.noframes && !plan.xmlMode && !plan.stdoutOutput && (plan.complex || !plan.singleDocument)) {
         const stem = plan.outPath.slice(0, -5);
         let hasOutline = false;
-        if (plan.complex) {
+        {
           const parts = outlines();
           try {
             const first = await parts.next();
-            if (!first.done) {
-              hasOutline = true;
+            hasOutline = !first.done;
+            if (hasOutline && plan.complex) {
               const name = stem + "-outline.html";
               outlinePath = name;
               if (name === plan.inputPath) inputReplaced = true;

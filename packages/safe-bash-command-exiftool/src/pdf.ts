@@ -672,11 +672,9 @@ export function editPdf(
   if (!modified) return bytes;
 
   const document = parseCosDocument(bytes, { recovery: "repair", maxDecompressedBytes: resources.limits.maxDecodedBytes, maxRecursionDepth: 128 });
-  const value = cosDict(Object.fromEntries(Array.from(info.entries()).flatMap(([key, value]) => {
+  const value = cosDict(Object.fromEntries(Array.from(info.entries()).map(([key, value]) => {
     const encoded = encodePdfString(key === "CreateDate" || key === "ModifyDate" ? encodePdfDate(value) : value);
-    if (key === "CreateDate") return [["CreateDate", encoded], ["CreationDate", encoded]];
-    if (key === "ModifyDate") return [["ModifyDate", encoded], ["ModDate", encoded]];
-    return [[key, encoded]];
+    return [key === "CreateDate" ? "CreationDate" : key === "ModifyDate" ? "ModDate" : key, encoded];
   })));
   document.infoRef = document.allocateObject(value);
   return appendIncrementalRevision(bytes, document, [{

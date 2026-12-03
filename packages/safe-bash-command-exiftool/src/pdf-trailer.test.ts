@@ -12,6 +12,9 @@ for (const prefix of ["Erase", "QAKey"]) {
     [{ name: "Title", operation: "set", value: "Updated title631" }],
     [{ name: "Producer", operation: "set", value: "Updated producer" }],
     [{ name: "Title", operation: "set", value: "Potato café" }, { name: "Author", operation: "set", value: "Zoë QA" }],
+    [{ name: "CreateDate", operation: "set", value: "2026:12:03 08:00:00+00:00" }],
+    [{ name: "ModifyDate", operation: "set", value: "2026:12:03 08:10:20-05:30" }],
+    [{ name: "CreateDate", operation: "set", value: "2026:12:03 08:00:00+05:30" }, { name: "ModifyDate", operation: "set", value: "2026:12:03 08:10:20-05:30" }],
   ] as const) {
     for (const route of ["command", "typed", "sync"]) {
       test(`PDF trailer graphs and identity survive ${prefix} ${assignments[0].value} via ${route}`, async () => {
@@ -37,6 +40,10 @@ for (const prefix of ["Erase", "QAKey"]) {
         }
         assert.ok(output);
         const after = parseCosDocument(output, { recovery: "strict" });
+        const info = after.resolve(after.infoRef!);
+        assert.equal(info?.kind, "dict");
+        if (info?.kind !== "dict") assert.fail("missing Info dictionary");
+        for (const alias of ["CreateDate", "ModifyDate"]) assert.equal(dictGet(info, alias), undefined);
         for (const key of ["ID", ...[1, 2, 3, 4].map(n => prefix + n)]) {
           const value = dictGet(after.revisions[0]!.trailer, key);
           assert.ok(value, `active trailer lost ${key}`);

@@ -4,8 +4,8 @@ Read and write XLSX workbooks using the shared spreadsheet model and explicit
 resource limits, cancellation and host capabilities. The implementation covers
 worksheet cells, formulas, styles, names, comments and workbook metadata.
 XLSX imports and saves use the Normal font for explicit and default column
-widths. ODS exports retain the effective default font and physical column widths
-alongside explicit cell formatting.
+widths and retain column default fonts for new cells. ODS exports retain the
+effective default font and physical column widths alongside explicit cell formatting.
 Workbooks with embedded Power Pivot data models are rejected on import to prevent
 conversions from silently deleting model tables that are absent from worksheet cells.
 Ordinary saves retain complete cached array results, including FILTER payment lists,

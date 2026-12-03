@@ -48,6 +48,12 @@ for (const edition of ["2006", "2008"] as const) {
     expect(xml).not.toContain('<col min="14" max="16384"');
     const first = await readXlsx(bytes, context);
     const second = await readXlsx(await createXlsxWriter(edition)(first, [], context), context);
-    expect(second.sheets[0]!.columns).toEqual(first.sheets[0]!.columns);
+    // A generated outline-summary column acquires an explicit Normal style
+    // when serialized. Compare its effective style as well as the geometry.
+    const normal = first.sheets[0]!.columns![0]!.style!.gnumeric;
+    const effective = (workbook: Workbook) => workbook.sheets[0]!.columns!.map(column => ({
+      ...column, style: { gnumeric: normal, ...column.style }
+    }));
+    expect(effective(second)).toEqual(effective(first));
   });
 }

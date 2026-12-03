@@ -34,4 +34,10 @@ for (const edition of ["2006", "2008"] as const) it(`preserves explicit zero and
   const reread = await readXlsx(bytes, context);
   const families = reread.sheets[0]!.cells.map(cell => metadataNode(cell.style?.gnumeric)?.children.find(n => n.name === "Font")?.text);
   expect(families).toEqual(["Calibri", "Arial", "Calibri", "Arial", "Calibri", "Calibri", "Courier New", "Courier New", "Courier New", "Calibri"]);
+  const saved = await createXlsxWriter(edition)(reread, [], context);
+  const reopened = await readXlsx(saved, context);
+  expect(reopened.sheets[0]!.columns?.map(column =>
+    metadataNode(column.style?.gnumeric)?.children.find(n => n.name === "Font")?.text)).toEqual(["Arial", "Arial", "Arial"]);
+  expect(reopened.sheets[0]!.cells.map(cell =>
+    metadataNode(cell.style?.gnumeric)?.children.find(n => n.name === "Font")?.text)).toEqual(families);
 });

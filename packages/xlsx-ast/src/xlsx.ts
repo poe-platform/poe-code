@@ -899,14 +899,20 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         opc.charge(count);
         const width = attr(node, "width") === undefined ? undefined : number(attr(node, "width"));
         const sizePoints = width === undefined ? undefined : width * xlsxColumnWidthPoints;
-        const style = sizePoints === undefined || sizePoints <= 4 ? undefined : { xlsxWidth: width!, gnumeric: gnode("ColInfo", {
-          HardSize: boolean(attr(node, "customWidth")) && !boolean(attr(node, "bestFit")) ? 1 : 0 }) };
+        const widthStyle = sizePoints === undefined || sizePoints <= 4 ? undefined : { xlsxWidth: width!,
+          xlsxCustomWidth: boolean(attr(node, "customWidth")) && !boolean(attr(node, "bestFit")) };
         const outlineLevel = integer(attr(node, "outlineLevel"));
         for (let index = min - 1; index < max; index++) {
           const previous = await columnState.get(index) ?? { index, hidden: false, outlineLevel: 0, collapsed: false };
+          const columnStyle = cellStyles[columnStyles?.[index] ?? -1];
+          const inherited = styleRecord(columnStyle?.style);
+          const style = { ...previous.style, ...widthStyle, ...(inherited ? { gnumeric: {
+            ...inherited, attributes: { ...inherited.attributes, Format: columnStyle?.format ?? "General" }
+          } as unknown as ImportedValue } : {}) };
           await columnState.set(index, { ...previous,
             ...(outlineLevel > 0 ? { outlineLevel, collapsed: boolean(attr(node, "collapsed")) } : {}),
-            ...(style === undefined ? {} : { sizePoints: sizePoints!, style }) });
+            ...(widthStyle === undefined ? {} : { sizePoints: sizePoints! }),
+            ...(Object.keys(style).length ? { style } : {}) });
         }
         // Native XLSX applies outlines before hiding. Only newly hidden columns
         // change adjacent summary markers; absent/false hidden never unhides.
@@ -1615,12 +1621,11 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         }
       };
       for await (const c of columnInfo.values()) {
-        const importedColumn = metadataNode(c.style?.gnumeric, charge);
         if (c.index > nextColumn && columnDefaultStyle) appendColumn(nextColumn + 1, c.index, { style: columnDefaultStyle });
         appendColumn(c.index + 1, c.index + 1, {
           style: styleRecord(c.style) ? styles.register(c.style ? { style: c.style } : {}) : columnDefaultStyle,
           width: typeof c.style?.xlsxWidth === "number" ? c.style.xlsxWidth : c.sizePoints === undefined ? undefined : c.sizePoints / xlsxColumnWidthPoints,
-          customWidth: c.sizePoints === undefined || importedColumn?.name === "ColInfo" && !Number(importedColumn.attributes.HardSize) ? undefined : 1, hidden: c.hidden ? 1 : undefined, outlineLevel: c.outlineLevel || undefined, collapsed: c.collapsed ? 1 : undefined });
+          customWidth: c.sizePoints === undefined || c.style?.xlsxCustomWidth === false ? undefined : 1, hidden: c.hidden ? 1 : undefined, outlineLevel: c.outlineLevel || undefined, collapsed: c.collapsed ? 1 : undefined });
         nextColumn = c.index + 1;
       }
       if (nextColumn < columns && columnDefaultStyle) appendColumn(nextColumn + 1, columns, { style: columnDefaultStyle });

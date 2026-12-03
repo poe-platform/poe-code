@@ -42,6 +42,48 @@ test("PDF RDF attributes and elements agree across command, typed and sync reads
   }
 });
 
+test("PDF XMP creator sequences retain ordered lists across command, typed and sync reads", async () => {
+  const { deflateSync } = await import("node:zlib");
+  for (const compressed of [false, true]) for (const info of [false, true]) for (const multiple of [false, true]) {
+    const creators = ["Šampūnas & 東京", ...(multiple ? ["Second creator", "Šampūnas & 東京"] : [])];
+    const xml = `<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:d="http://purl.org/dc/elements/1.1/"><r:Description>
+      <d:creator><r:Seq>${creators.map(value => `<r:li>${value.replaceAll("&", "&amp;")}</r:li>`).join("")}</r:Seq></d:creator>
+      <d:title><r:Alt><r:li xml:lang="x-default">Default title</r:li><r:li xml:lang="fr">Titre</r:li></r:Alt></d:title>
+      <d:description><r:Alt><r:li xml:lang="x-default">Default description</r:li><r:li xml:lang="fr">Description</r:li></r:Alt></d:description>
+    </r:Description></r:RDF>`;
+    const stream = compressed ? deflateSync(Buffer.from(xml)) : Buffer.from(xml);
+    const bytes = Buffer.concat([
+      Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Type /Metadata /Subtype /XML /Length ${stream.length}${compressed ? " /Filter /FlateDecode" : ""} >>\nstream\n`), stream,
+      Buffer.from('\nendstream\nendobj\n' + (info ? '2 0 obj\n<< /Creator (InfoMaker) >>\nendobj\ntrailer << /Info 2 0 R >>\n' : '') + '%%EOF'),
+    ]);
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/input.pdf", bytes);
+    for (const format of ["json", "text"] as const) for (const duplicates of [false, true]) {
+      const tags = ["Creator", "Title", "Description"];
+      const typed = createExiftoolArguments({ files: ["input.pdf"], tags, format, duplicates, ...(format === "text" ? { groupFamily: 1, style: "short" } : {}) }, { signal: new AbortController().signal });
+      const raw = [...(format === "json" ? ["-j"] : ["-G1", "-s"]), ...(duplicates ? ["-a"] : []), ...tags.map(tag => "-" + tag), "input.pdf"];
+      for (const args of [raw, typed.args]) {
+        const result = await invoke(args, fs, args === typed.args ? typed : undefined);
+        assert.equal(result.exitCode, 0, result.stderr);
+        if (format === "json") {
+          const expected = [{ SourceFile: "input.pdf", Creator: multiple ? creators : creators[0], Title: "Default title", Description: "Default description" }];
+          assert.deepEqual(JSON.parse(result.stdout), expected);
+          assert.deepEqual(JSON.parse(evalSyncExiftool(undefined, args, () => bytes)!), expected);
+        } else {
+          assert.deepEqual(result.stdout.trimEnd().split("\n").map(line => line.split(": ").map(part => part.trim())), [
+            ["[XMP-dc]        Creator", creators.join(", ")],
+            ...(info && duplicates ? [["[PDF]           Creator", "InfoMaker"]] : []),
+            ["[XMP-dc]        Title", "Default title"],
+            ["[XMP-dc]        Description", "Default description"],
+          ]);
+          assert.equal(evalSyncExiftool(undefined, args, () => bytes), result.stdout);
+        }
+      }
+    }
+    assert.deepEqual(await fs.readFile("/input.pdf"), new Uint8Array(bytes));
+  }
+});
+
 test("PDF XMP identity survives Unicode, real Info controls and unrelated edits", async () => {
   for (const source of ["xmp", "info", "none"]) {
     const xml = '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><rdf:Description dc:creator="QA — Šampūnas &amp; metadata" xmp:CreatorTool="123"/></rdf:RDF>';

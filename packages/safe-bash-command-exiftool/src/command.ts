@@ -547,7 +547,11 @@ export function evalSyncExiftool(
           const token = encodeJsonScalar(name, { ...scalarOptions, quoteScalars: true });
           if (tokens.has(token)) continue;
           tokens.add(token);
-          entries.push("  " + token + ": " + encodeJsonScalar(tag.value, { ...scalarOptions, quoteScalars: invocation.quoteScalars || stringMetadataTags.has(tag.name) }));
+          const options = { ...scalarOptions, quoteScalars: invocation.quoteScalars || stringMetadataTags.has(tag.name) };
+          const value = tag.listValues
+            ? "[" + tag.listValues.map(value => encodeJsonScalar(value, options)).join(", ") + "]"
+            : encodeJsonScalar(tag.value, options);
+          entries.push("  " + token + ": " + value);
         }
         if (invocation.missing) {
           for (const name of invocation.tags) {

@@ -481,12 +481,12 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
     ["http://ns.adobe.com/xap/1.0/", new Map([["CreatorTool", "CreatorTool"], ["CreateDate", "CreateDate"], ["ModifyDate", "ModifyDate"]])],
     ["http://purl.org/dc/elements/1.1/", new Map([["title", "Title"], ["creator", "Creator"], ["description", "Description"]])],
   ]);
-  const admitProperty = (namespace: string, name: string, value: string): void => {
+  const admitProperty = (namespace: string, name: string, value: string, listValues?: readonly string[]): void => {
     const tag = properties.get(namespace)?.get(name);
     if (tag && !xmp.some(item => item.name === tag) && value && (!encrypted || tag === "CreateDate" || tag === "ModifyDate")) {
       const group = namespace === "http://ns.adobe.com/pdf/1.3/" ? "XMP-pdf"
         : namespace === "http://ns.adobe.com/xap/1.0/" ? "XMP-xmp" : "XMP-dc";
-      xmp.push({ ...makeTag(tag, tag === "CreateDate" || tag === "ModifyDate" ? normalizeXmpDate(value) : value), group });
+      xmp.push({ ...makeTag(tag, tag === "CreateDate" || tag === "ModifyDate" ? normalizeXmpDate(value) : value), group, ...(listValues && listValues.length > 1 ? { listValues } : {}) });
     }
   };
   for (const xml of xmlStreams) {
@@ -518,6 +518,11 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
           } else {
             const container = property.children[0]!;
             if (container.namespace !== rdf || !["Alt", "Seq", "Bag"].includes(container.localName)) continue;
+            if (property.namespace === "http://purl.org/dc/elements/1.1/" && property.localName === "creator" && container.localName === "Seq") {
+              const values = container.children.filter(child => child.namespace === rdf && child.localName === "li" && !child.children.length).map(child => child.text);
+              admitProperty(property.namespace, property.localName, values.join(", "), values);
+              continue;
+            }
             const item = container.children.find(child => child.namespace === rdf && child.localName === "li");
             if (item && !item.children.length) admitProperty(property.namespace, property.localName, item.text);
           }

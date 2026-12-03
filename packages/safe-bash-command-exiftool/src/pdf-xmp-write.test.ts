@@ -17,10 +17,10 @@ test("PDF XMP write admission handles escaped names, unreadable metadata and obj
     "9 0 obj << /Type /Obj#53tm /Filter /FlateDecode >> stream\nundecodable\nendstream\nendobj",
   ]) {
     for (const operation of ["set", "add", "remove"] as const) {
-      for (const name of ["title", "AUTHOR"]) {
+      for (const name of ["title", "AUTHOR", "pRoDuCeR"]) {
         const input = encoder.encode(`%PDF-1.7\n${structure}\ntrailer << /Root 1 0 R >>\n%%EOF`);
         assert.throws(() => editPdf(input, [{ name, operation, value: "" }], new Resources({ signal: new AbortController().signal })),
-          { message: "PDF Title/Author edits with XMP or compressed objects are not supported; no metadata was changed" });
+          { message: "PDF Title/Author/Producer edits with XMP or compressed objects are not supported; no metadata was changed" });
       }
     }
   }
@@ -42,10 +42,10 @@ trailer << /Root 1 0 R >>
   assert.equal(JSON.parse(evalSyncExiftool(undefined, ["-j", "-Title", "input.pdf"], () => output)!)[0].Title, "New title");
 });
 
-for (const name of ["Title", "Author"]) {
+for (const name of ["Title", "Author", "Producer"]) {
   for (const value of ["New & Unicode — value", "", `Old ${name.toLowerCase()}`]) {
     test(`PDF XMP ${name}=${value} refuses all write routes without publishing`, async () => {
-      const original = new Uint8Array(await readFile(new URL("fixtures/verapdf-title-author-xmp.pdf", import.meta.url)));
+      const original = new Uint8Array(await readFile(new URL(name === "Producer" ? "fixtures/verapdf-rdf-attributes.pdf" : "fixtures/verapdf-title-author-xmp.pdf", import.meta.url)));
       for (const destination of [undefined, "edited.pdf"]) {
         const typed = createExiftoolArguments({ files: ["input.pdf"], assignments: [{ name, operation: "set", value }],
           ...(destination ? { destination } : {}) }, { signal: new AbortController().signal });
@@ -65,7 +65,7 @@ for (const name of ["Title", "Author"]) {
               stdin: (async function* () {})(), stdout: { async write() {} },
               stderr: { async write(bytes) { stderr += decoder.decode(bytes); } } });
             assert.equal(result.exitCode, 1, stderr);
-            assert.ok(stderr.includes("PDF Title/Author edits with XMP or compressed objects are not supported"), stderr);
+            assert.ok(stderr.includes("PDF Title/Author/Producer edits with XMP or compressed objects are not supported"), stderr);
           }
           assert.deepEqual(await fs.readFile("/input.pdf"), original);
           assert.deepEqual(await fs.readdir("/"), [{ name: "input.pdf", type: "file" }]);
@@ -75,13 +75,13 @@ for (const name of ["Title", "Author"]) {
   }
 }
 
-test("PDF Title/Author writes without XMP still roundtrip through every route", async () => {
+test("PDF Title/Author/Producer writes without XMP still roundtrip through every route", async () => {
   const original = encoder.encode("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 0 /Kids [] >>\nendobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
   for (const route of ["command", "typed", "sync"]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.pdf", original);
     for (const value of ["Café — Title & Author", ""]) {
-      const assignments = ["Title", "Author"].map(name => ({ name, operation: "set" as const, value }));
+      const assignments = ["Title", "Author", "Producer"].map(name => ({ name, operation: "set" as const, value }));
       const typed = createExiftoolArguments({ files: ["input.pdf"], assignments, overwrite: "replace" }, { signal: new AbortController().signal });
       const args = ["-overwrite_original", ...assignments.map(a => `-${a.name}=${value}`), "input.pdf"];
       if (route === "sync") {
@@ -97,9 +97,10 @@ test("PDF Title/Author writes without XMP still roundtrip through every route", 
         assert.equal(result.exitCode, 0);
       }
       const edited = await fs.readFile("/input.pdf");
-      const metadata = JSON.parse(evalSyncExiftool(undefined, ["-j", "-Title", "-Author", "input.pdf"], () => edited)!)[0];
+      const metadata = JSON.parse(evalSyncExiftool(undefined, ["-j", "-Title", "-Author", "-Producer", "input.pdf"], () => edited)!)[0];
       assert.equal(metadata.Title, value || undefined);
       assert.equal(metadata.Author, value || undefined);
+      assert.equal(metadata.Producer, value || undefined);
     }
   }
 });

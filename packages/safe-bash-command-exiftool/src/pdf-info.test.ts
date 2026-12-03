@@ -111,6 +111,7 @@ for (const [infoRef, title] of [["", undefined], ["/Info 6 0 R", undefined], ["/
 
 for (const source of ["no-info", "no-producer", "producer", "xmp"] as const) {
   for (const [name, value] of [[source === "xmp" ? "Subject" : "Author", "QA author"], [source === "xmp" ? "Comment" : "Title", "Résumé 東京"], ["Producer", "Requested producer"]] as const) {
+    if (source === "xmp" && name === "Producer") continue; // Unsupported writes are covered by pdf-xmp-write.test.ts.
     test(`PDF edits preserve Producer provenance across public routes: ${source}, ${name}`, async () => {
       const original = source === "xmp"
         ? new Uint8Array(await readFile(new URL("./fixtures/verapdf-rdf-attributes.pdf", import.meta.url)))
@@ -143,7 +144,7 @@ for (const source of ["no-info", "no-producer", "producer", "xmp"] as const) {
         assert.equal(appended.includes("/Producer "), expectedProducer !== undefined, `${route}: ${appended}`);
         if (expectedProducer) assert.ok(appended.includes(`/Producer (${expectedProducer})`), appended);
         const metadata = JSON.parse(evalSyncExiftool(undefined, ["-j", "edited.pdf"], () => edited)!)[0];
-        if (name !== "Producer" || source !== "xmp") assert.equal(metadata[name], value);
+        assert.equal(metadata[name], value);
         assert.equal(metadata.Producer, source === "xmp" ? "veraPDF Test Builder 1.0 " : expectedProducer);
       }
       assert.deepEqual(original, snapshot);

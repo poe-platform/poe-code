@@ -602,8 +602,8 @@ export function editPdf(
 
   const { info, encrypted, mayHaveXmp } = parsePdfStructure(bytes, resources);
   if (encrypted) throw new Error("Encrypted PDF metadata is not supported");
-  if (mayHaveXmp && assignments.some(a => ["title", "author"].includes(a.name.toLowerCase()))) {
-    throw new Error("PDF Title/Author edits with XMP or compressed objects are not supported; no metadata was changed");
+  if (mayHaveXmp && assignments.some(a => ["title", "author", "producer"].includes(a.name.toLowerCase()))) {
+    throw new Error("PDF Title/Author/Producer edits with XMP or compressed objects are not supported; no metadata was changed");
   }
 
   let modified = false;

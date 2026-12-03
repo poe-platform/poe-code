@@ -1953,6 +1953,8 @@ function* formatMagickPropertyStringSteps<Step=never>(
   const bitDepth = String(context.ping && meta.format === "png" ? Math.max(8, sampleDepth) : sampleDepth);
   const pngMetadataOnly = context.ping && meta.format === "png";
   const jpegMetadataOnly = context.ping && meta.format === "jpeg";
+  const tiffMetadataOnly = context.ping && meta.format === "tiff";
+  const tiffZeroExtrema = meta.space === "b-w" || meta.space === "grey16" || meta.space === "cmyk";
   if (pngMetadataOnly) {
     // Native PNG ping exposes coder metadata and file dates, but does not
     // import text properties. Keep the full-read metadata intact for conversion.
@@ -2081,6 +2083,8 @@ function* formatMagickPropertyStringSteps<Step=never>(
     } else if (token === "%k" || token === "%[k]" || token.toLowerCase() === "%[colors]") {
       if (pngMetadataOnly || context.ping && meta.format === "gif") {
         short.k = pngMetadataOnly && !pngGray ? "0" : "1";
+      } else if (tiffMetadataOnly) {
+        short.k = tiffZeroExtrema ? "1" : "0";
       } else if (jpegMetadataOnly) {
         short.k = meta.space === "b-w" ? "1" : "0";
       } else if (resolvePixels) {
@@ -2167,6 +2171,16 @@ function* formatMagickPropertyStringSteps<Step=never>(
         if (value) parts.push(value);
         else if (context.analysis) warnUnknownMagickProperty(token, context.analysis);
       } else if (["mean", "min", "max", "minima", "maxima", "median", "standard-deviation", "skewness", "kurtosis", "entropy", "opaque", "type", "bit-depth"].includes(key)) {
+        if (tiffMetadataOnly) {
+          // TIFF ping has no pixel cache. Gray and CMYK expose zero extrema;
+          // RGB retains the empty-scan extrema and the header's storage type.
+          if (key === "type") parts.push(meta.space === "cmyk" ? "ColorSeparation" : tiffZeroExtrema ? "Grayscale" : isPalette ? "Palette" : "TrueColor");
+          else if (key === "opaque") parts.push("True");
+          else if (key === "bit-depth") parts.push("1");
+          else if (!tiffZeroExtrema && ["min", "minima", "max", "maxima"].includes(key)) parts.push(String(Number((key === "min" || key === "minima" ? Number.MAX_VALUE : -Number.MAX_VALUE).toPrecision(context.precision ?? 6))));
+          else parts.push("0");
+          continue;
+        }
         if (jpegMetadataOnly && !["opaque", "type"].includes(key)) {
           // Only unquantized RGB ping retains empty-scan extrema. Gray, CMYK,
           // and any earlier depth quantization expose zero extrema instead.

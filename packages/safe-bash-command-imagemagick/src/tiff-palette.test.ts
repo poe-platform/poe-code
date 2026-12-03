@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
 // Classic TIFF: one uncompressed strip, with separate 16-bit R/G/B ColorMap planes.
 function paletteTiff(bits: number, little: boolean) {
@@ -48,5 +48,16 @@ for (const bits of [8, 16]) for (const little of [true, false]) {
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual([255, 0, 32, 255, 0, 255, 0, 255, 127, 32, 255, 255]);
+    });
+}
+
+for (const mode of ["sync", "retained"] as const) {
+    it(`reports palette TIFF ping statistics without scanning pixels (${mode})`, async () => {
+        const input = paletteTiff(8, true), files = new Map([["/input.tif", input]]);
+        const filesystem = new MemoryFileSystem();
+        await filesystem.writeFile("/input.tif", input);
+        const args = ["-ping", "-format", "%k|%[min]|%[max]|%[type]", "/input.tif"];
+        const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, { filesystem, cwd: "/" });
+        expect(result).toEqual({ exitCode: 0, stderr: "", stdout: "0|1.79769e+308|-1.79769e+308|Palette" });
     });
 }

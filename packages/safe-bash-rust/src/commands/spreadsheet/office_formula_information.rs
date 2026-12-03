@@ -649,6 +649,7 @@ mod tests {
                 None,
                 1_000_000,
                 false,
+                false,
             )
             .unwrap()
             .unwrap();
@@ -684,6 +685,7 @@ mod tests {
                 false,
                 None,
                 65536,
+                false,
                 false,
             )
             .unwrap()

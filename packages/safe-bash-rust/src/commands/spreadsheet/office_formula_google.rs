@@ -77,6 +77,7 @@ fn source(source: &str, work: &mut usize) -> Option<Option<(String, Option<Strin
         None,
         nodes,
         true,
+        false,
     )
     .unwrap_or(None);
     let Some(expression) = parsed else {

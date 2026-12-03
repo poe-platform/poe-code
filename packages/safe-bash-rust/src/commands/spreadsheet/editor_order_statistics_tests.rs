@@ -227,10 +227,10 @@ fn trimmed_means_remain_finite_at_float_boundaries() {
     for n in [3, 6, 7, 11, 64, 100] {
         for sign in [1., -1.] {
             let extreme = sign * f64::MAX;
-            let values = std::iter::repeat_n(extreme.to_string(), n)
-                .collect::<Vec<_>>()
-                .join(",");
-            let formula = format!("=TRIMMEAN({{{values}}},0)");
+            // Stored cells retain full f64 precision; formula literals use 15 digits.
+            let value = extreme.to_string();
+            book.edit(&(0..n).map(|row| (0, row, 1, value.as_str())).collect::<Vec<_>>(), LIMIT).unwrap();
+            let formula = format!("=TRIMMEAN(B1:B{n},0)");
             book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
             assert_eq!(number(&book, 0, 0), extreme);
         }

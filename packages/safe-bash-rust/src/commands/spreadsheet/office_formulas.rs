@@ -500,6 +500,8 @@ struct Parser<'a, S> {
     xlsx: bool,
     csv: bool,
     editor: bool,
+    // Calculation precision is independent of syntax/export analysis.
+    excel_literals: bool,
     r1c1: bool,
     sizes: &'a [(usize, usize)],
 }
@@ -909,15 +911,43 @@ where
                     Expr::Value(Value::Error("#NAME?"))
                 }
             } else {
-                let number = literal.parse::<f64>().ok()?;
+                // Excel truncates the decimal token, before f64 conversion.
+                // Stored cells and calculated values retain their full precision.
+                let mut truncated = None;
+                if self.excel_literals {
+                    let mut digits = 0;
+                    for (index, byte) in literal
+                        .bytes()
+                        .take_while(|b| !matches!(b, b'e' | b'E'))
+                        .enumerate()
+                    {
+                        if byte.is_ascii_digit() && (digits != 0 || byte != b'0') {
+                            digits += 1;
+                            if digits > 15 && byte != b'0' {
+                                truncated.get_or_insert_with(|| literal.as_bytes().to_vec())[index] =
+                                    b'0';
+                            }
+                        }
+                    }
+                }
+                let number = if let Some(bytes) = truncated {
+                    std::str::from_utf8(&bytes).ok()?.parse::<f64>().ok()?
+                } else {
+                    literal.parse::<f64>().ok()?
+                };
                 let invalid = !number.is_finite()
-                    || number.is_subnormal()
+                    || !self.excel_literals && number.is_subnormal()
                     || number == 0.
                         && literal
                             .split(['e', 'E'])
                             .next()?
                             .bytes()
                             .any(|b| (b'1'..=b'9').contains(&b));
+                let number = if self.excel_literals && number.is_subnormal() {
+                    0.
+                } else {
+                    number
+                };
                 self.source = &self.source[end..];
                 if invalid && self.editor {
                     // Keep out-of-range literals local to their expression or
@@ -4554,6 +4584,7 @@ pub(super) fn calculate(
                     None,
                     calc.work,
                     false,
+                    false,
                 )
                 .ok()?;
                 let expression =
@@ -4668,6 +4699,7 @@ pub(super) fn complete_input<'a>(
         None,
         *work,
         true,
+        false,
     )
     .ok()?;
     if !matches!(original, None | Some(Expr::Value(Value::Error(_)))) {
@@ -4686,6 +4718,7 @@ pub(super) fn complete_input<'a>(
         None,
         *work,
         true,
+        false,
     )
     .ok()?;
     if matches!(corrected, None | Some(Expr::Value(Value::Error(_)))) {
@@ -4705,6 +4738,7 @@ fn parse(
     definition: Option<usize>,
     limit: usize,
     editor: bool,
+    excel_literals: bool,
 ) -> Result<Option<Expr>, ()> {
     let compiled = definition.and_then(|i| book.names[i].compiled.as_ref());
     let source = compiled.map_or(source, |name| name.expression.as_str());
@@ -4761,6 +4795,7 @@ fn parse(
         error: None,
         raw_tail: false,
         editor,
+        excel_literals: excel_literals && !odf,
         arrays: 0,
         uninterned_arrays: definition.is_none()
             && position.1 >= 0
@@ -4834,6 +4869,7 @@ pub(super) fn xlsx_group_expression(
         None,
         *work,
         false,
+        false,
     )?
     else {
         return Ok(None);
@@ -4899,6 +4935,7 @@ pub(super) fn xlsx_group_expression(
             Some(index),
             *work,
             false,
+            false,
         )?
         else {
             return Ok(None);
@@ -4915,6 +4952,18 @@ pub(super) fn xlsx_group_expression(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn converter_literals_keep_full_precision() {
+        let book = Workbook::default();
+        let sheets = vec!["Sheet1".into()];
+        for prefix in ["=", "msoxl:=", "of:="] {
+            let expression = parse(&format!("{prefix}0.1234567890123456"), &sheets,
+                &book, (0, 0, 0), None, false, None, 65536, false, false).unwrap().unwrap();
+            let mut calc = Calculation::new(&book, &sheets, vec![(1, 1)], 65536);
+            assert_eq!(calc.eval(&expression, (0, 0, 0), 0, true).unwrap(), Value::Number(0.1234567890123456));
+        }
+    }
 
     #[test]
     fn countblank_matches_native_arguments_and_sparse_ranges() {
@@ -5100,6 +5149,7 @@ mod tests {
                     None,
                     65536,
                     editor,
+                    false,
                 )
                 .unwrap()
                 .unwrap();
@@ -5141,6 +5191,7 @@ mod tests {
                         None,
                         65536,
                         editor,
+                        false,
                     )
                     .unwrap()
                     .unwrap();
@@ -5189,6 +5240,7 @@ mod tests {
             None,
             65536,
             false,
+            false,
         )
         .unwrap()
         .unwrap();
@@ -5232,6 +5284,7 @@ mod tests {
                 false,
                 None,
                 4096,
+                false,
                 false,
             )
             .is_err()

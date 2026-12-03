@@ -70,6 +70,7 @@ pub(in crate::commands::spreadsheet) fn compile(
         error: None,
         raw_tail: false,
         editor: true,
+        excel_literals: true,
         arrays: 0,
         uninterned_arrays: false,
         sheets: std::iter::empty(),

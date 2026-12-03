@@ -27,7 +27,8 @@ fn fisher_upstream_values_and_extreme_limits() {
         ("=FISHER(1E-300)", 1e-300),
         ("=FISHER(1E-10)", 1e-10),
         ("=FISHER(-1E-300)", -1e-300),
-        ("=FISHER(0.9999999999999999)", 18.714973875118524),
+        ("=FISHER(0.9999999999999999)", 17.616361586450413),
+        ("=FISHER(1-2^-53)", 18.714973875118524),
         ("=FISHERINV(-1.5)", -0.9051482536448664),
         ("=FISHERINV(0.5)", 0.46211715726000974),
         ("=FISHERINV(2)", 0.9640275800758169),
@@ -208,17 +209,17 @@ fn fisher_numeric_tokens_survive_copies_arrays_and_spill_export() {
         Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
         Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
     ] {
-        near(&reopened, 0, 0, 18.714973875118524);
-        near(&reopened, 2, 0, 18.714973875118524);
+        near(&reopened, 0, 0, 17.616361586450413);
+        near(&reopened, 2, 0, 17.616361586450413);
         near(&reopened, 3, 0, 1e-300);
-        near(&reopened, 0, 6, 18.714973875118524);
+        near(&reopened, 0, 6, 17.616361586450413);
         assert_eq!(reopened.display(0, 1, 6, LIMIT).unwrap(), "#NUM!");
-        near(&reopened, 5, 0, 18.714973875118524);
-        near(&reopened, 0, 3, 18.714973875118524);
+        near(&reopened, 5, 0, 17.616361586450413);
+        near(&reopened, 0, 3, 17.616361586450413);
         reopened.edit_axis(0, false, 0, 1, LIMIT).unwrap();
-        near(&reopened, 1, 0, 18.714973875118524);
-        near(&reopened, 1, 3, 18.714973875118524);
-        near(&reopened, 6, 0, 18.714973875118524);
+        near(&reopened, 1, 0, 17.616361586450413);
+        near(&reopened, 1, 3, 17.616361586450413);
+        near(&reopened, 6, 0, 17.616361586450413);
     }
 }
 

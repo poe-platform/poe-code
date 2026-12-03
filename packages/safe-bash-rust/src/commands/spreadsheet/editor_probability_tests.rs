@@ -50,7 +50,7 @@ fn probability_rejects_bad_distributions_and_arguments() {
         ("=PROB({1,2},{-0.1,1.1},1,2)", "#NUM!"),
         ("=PROB({1,2},{0.2,0.3},1,2)", "#NUM!"),
         ("=PROB({1,2},{0.5,0.500000001},1,2)", "#NUM!"),
-        ("=PROB(1,1.000000000000001,1)", "#NUM!"),
+        ("=PROB(1,1+1E-15,1)", "#NUM!"),
         ("=PROB({1,2},{0.2,0.3,0.5},1)", "#N/A"),
         ("=PROB(Z1,Z2,1)", "#VALUE!"),
         ("=PROB(,1,1)", "#VALUE!"),

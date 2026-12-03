@@ -549,6 +549,7 @@ impl Calculation<'_> {
                     error: None,
                     raw_tail: false,
                     editor: self.dynamic.is_some(),
+                    excel_literals: self.dynamic.is_some(),
                     arrays: 0,
                     uninterned_arrays: false,
                     sheets: self.sheets.iter().map(String::as_str),

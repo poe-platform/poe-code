@@ -301,6 +301,7 @@ pub(in crate::commands::spreadsheet) fn lexical_tokens(
         error: None,
         raw_tail: false,
         editor: false,
+        excel_literals: false,
         arrays: 0,
         uninterned_arrays: false,
         sheets: std::iter::empty(),
@@ -376,6 +377,7 @@ mod tests {
                 false,
                 None,
                 1_000_000,
+                false,
                 false,
             )
             .unwrap()

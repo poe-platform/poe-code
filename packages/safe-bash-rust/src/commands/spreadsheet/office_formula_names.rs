@@ -32,6 +32,7 @@ pub(in crate::commands::spreadsheet) fn name_references(
         error: None,
         raw_tail: false,
         editor: true,
+        excel_literals: false,
         arrays: 0,
         uninterned_arrays: false,
         sheets: sheets.iter().map(String::as_str),

@@ -33,6 +33,7 @@ fn formula(
         None,
         calc.work,
         true,
+        true,
     )
     .ok()??;
     calc.eval(&expression, position, 0, false)

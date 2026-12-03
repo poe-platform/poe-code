@@ -1305,6 +1305,7 @@ mod tests {
                 None,
                 1_000_000,
                 false,
+                false,
             )
             .unwrap()
             .unwrap();

@@ -88,6 +88,7 @@ fn formula(
         None,
         calc.work,
         true,
+        true,
     )
     .ok()?;
     let Some(expression) = expression else {
@@ -281,6 +282,7 @@ pub(in super::super) fn evaluate(
             false,
             Some(i),
             calc.work,
+            true,
             true,
         )
         .ok()?;

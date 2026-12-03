@@ -41,6 +41,7 @@ pub(in crate::commands::spreadsheet) fn export(
         None,
         *work,
         true,
+        false,
     )
     .ok()
     .flatten() else {

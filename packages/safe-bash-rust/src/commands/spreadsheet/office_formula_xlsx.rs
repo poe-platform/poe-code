@@ -27,7 +27,7 @@ impl<'a> Names<'a> {
                 .or(name.openformula.as_deref()).unwrap_or(&name.expression);
             *work = work.checked_sub(source.len().checked_mul(book.names.len().checked_add(2)?)?)?;
             let expression = super::parse(source, sheets, book, name.position, name.sheet,
-                false, Some(index), *work, true).ok()?;
+                false, Some(index), *work, true, false).ok()?;
             let mut root = expression.as_ref();
             while let Some(Expr::Group(child)) = root { root = Some(child); }
             let alias = if let Some(Expr::Name(index)) = root { Some(*index) } else { None };
@@ -130,6 +130,7 @@ pub(super) fn sheets_arrays<'a>(
             error: None,
             raw_tail: false,
             editor: false,
+            excel_literals: false,
             arrays: 0,
             uninterned_arrays: false,
             sheets: names.map_or(&[][..], |(n, _)| n.sheets).iter().map(String::as_str),

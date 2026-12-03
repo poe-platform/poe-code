@@ -240,6 +240,7 @@ mod tests {
             None,
             100_000,
             false,
+            false,
         )
         .unwrap()
         .unwrap();

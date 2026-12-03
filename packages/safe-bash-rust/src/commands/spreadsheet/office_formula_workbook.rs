@@ -79,6 +79,7 @@ impl crate::commands::spreadsheet::Spreadsheet {
                 None,
                 calc.work,
                 true,
+                true,
             )
             .map_err(|_| "Invalid reference expression")?
             .ok_or("Unsupported reference expression")?;
@@ -293,6 +294,7 @@ fn calculation<'a>(
             Some(index),
             calc.work,
             dynamic,
+            dynamic,
         )
         .ok()?;
         calc.names.push(Arc::new(
@@ -354,6 +356,7 @@ fn calculation<'a>(
                     None,
                     calc.work,
                     dynamic,
+                    dynamic,
                 )
                 .ok()?;
                 if expression.is_none() {
@@ -408,6 +411,7 @@ fn calculation<'a>(
                 false,
                 None,
                 calc.work,
+                dynamic,
                 dynamic,
             )
             .ok()?;
@@ -741,6 +745,7 @@ pub(in crate::commands) fn xlsx_recalculate(
             Some(index),
             *work,
             false,
+            false,
         )
         .ok()?;
         calc.names.push(Arc::new(
@@ -769,6 +774,7 @@ pub(in crate::commands) fn xlsx_recalculate(
                 None,
                 *work,
                 false,
+                false,
             )
             .ok()?;
             calc.expressions.insert(
@@ -794,6 +800,7 @@ pub(in crate::commands) fn xlsx_recalculate(
                 false,
                 None,
                 *work,
+                false,
                 false,
             )
             .ok()?;

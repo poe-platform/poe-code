@@ -28,7 +28,7 @@ fn numeric_text_uses_excel_precision_and_decimal_window() {
         // Apache POI NumberToTextConversionExamples (581ef079), finite maximum:
         // Excel drops the fifteenth significant digit beyond exponent 98.
         ("1.7976931348623157E308", "1.7976931348623E+308"),
-        ("2.2250738585072014E-308", "2.2250738585072E-308"),
+        ("2.2250738585072014E-308", "0"),
     ];
     for (n, expected) in cases {
         for source in [

@@ -159,8 +159,8 @@ fn signed_base_conversions_validate_digits_bounds_and_padding() {
 fn general_bases_preserve_empty_arguments_and_support_long_decimal_results() {
     let mut book = Spreadsheet::new();
     for (formula, want) in [
-        ("=BASE(9007199254740991,16)", "1FFFFFFFFFFFFF"),
-        ("=BASE(9007199254740992,16)", "#NUM!"),
+        ("=BASE(2^53-1,16)", "1FFFFFFFFFFFFF"),
+        ("=BASE(2^53,16)", "#NUM!"),
         ("=BASE(-0.5,2)", "#NUM!"),
         ("=BASE(0,2)", "0"),
         ("=BASE(0,2,)", "0"),

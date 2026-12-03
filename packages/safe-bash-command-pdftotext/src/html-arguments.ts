@@ -127,7 +127,7 @@ export function parseHtmlArguments(argv: readonly string[], hasStdin = false): H
     const defaultExt = xmlMode ? ".xml" : ".html";
     const inputStem = inputPath.toLowerCase().endsWith(".pdf") ? inputPath.slice(0, -4) : inputPath;
     let outPath = explicitOut
-        ? explicitOut.endsWith(".html") || explicitOut.endsWith(".xml")
+        ? explicitOut.endsWith(".xml") || (!xmlMode && explicitOut.endsWith(".html"))
             ? explicitOut
             : `${explicitOut}${defaultExt}`
         : inputStem + defaultExt;

@@ -56,7 +56,7 @@ for (const run of [runRetained, runPdftohtmlCli, runPdftohtmlCliSync]) {
       if (control.includes("-i")) { assert.ok(!result.stdout.includes('src="')); assert.equal(files.size, 1); }
       else if (control.includes("-dataurls")) { assert.ok(result.stdout.includes('src="data:image/png;base64,')); assert.equal(files.size, 1); }
       else {
-        const name = mode.includes("-s") ? "result002.png" : "result-2_1.png";
+        const name = mode.includes("-s") ? "result002.png" : mode.includes("-xml") ? "result.html-2_1.png" : "result-2_1.png";
         assert.ok(result.stdout.includes(`src="${name}"`));
         const image = files.get("/out/" + name); assert.ok(image);
         assert.ok(decodePng(image).width > 0); assert.equal(files.size, 2);
@@ -85,7 +85,7 @@ for (const raster of [false, true]) for (const mode of [[], ["-s"], ["-xml"]]) {
       assert.ok(result.stdout.includes("Goodbye, world!"));
       assert.ok(result.stdout.endsWith(mode.includes("-xml") ? "</pdf2xml>\n" : "</html>\n"));
       const hasImage = raster || mode.includes("-s");
-      const imageName = mode.includes("-s") ? "named001.png" : "named-1_1.png";
+      const imageName = mode.includes("-s") ? "named001.png" : mode.includes("-xml") ? "named.html-1_1.png" : "named-1_1.png";
       assert.equal(result.stderr, hasImage && !control.length ? `I/O Error: Couldn't open html file '/missing/${imageName}'\n` : "");
       assert.equal(result.stdout.includes('src="'), hasImage && control.includes("-dataurls"));
       await assert.rejects(result.fs.stat("/missing"), { code: "ENOENT" });
@@ -104,8 +104,8 @@ for (const mode of [[], ["-s"], ["-xml"]]) test(`stdout keeps successful images 
     page.drawImage(image, { x: 2, y: 3, width: 4, height: 5 });
   }
   const fs = createMemoryFileSystem();
-  const first = mode.includes("-s") ? "result001.png" : "result-1_1.png";
-  const second = mode.includes("-s") ? "result002.png" : "result-2_1.png";
+  const first = mode.includes("-s") ? "result001.png" : mode.includes("-xml") ? "result.html-1_1.png" : "result-1_1.png";
+  const second = mode.includes("-s") ? "result002.png" : mode.includes("-xml") ? "result.html-2_1.png" : "result-2_1.png";
   await fs.mkdir(`/out/${first}`, { recursive: true });
   const input = doc.save(), files = new Map([["/input.pdf", input.slice()]]);
   const result = await runRetained([...mode, "-stdout", "/input.pdf", "/out/result.html"], files, fs);

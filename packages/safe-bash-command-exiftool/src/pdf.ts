@@ -538,7 +538,10 @@ export function inspectPdf(bytes: Uint8Array, resources: Resources): { readonly 
   resources.admit("work", bytes.length * 4 + 256);
   resources.admit("decoded", bytes.length + 256);
   const { version, pageCount, info, xmp, encrypted, postScriptCreator } = parsePdfStructure(bytes, resources);
-  const tags: MetadataTag[] = [];
+  const tags: MetadataTag[] = [
+    { ...makeTag("FileType", "PDF"), group: "File" },
+    { ...makeTag("MIMEType", "application/pdf"), group: "File" },
+  ];
 
   if (!info.has("PDFVersion") && !xmp.some(tag => tag.name === "PDFVersion")) tags.push(makeTag("PDFVersion", version));
   if (!encrypted) tags.push(makeTag("PageCount", String(pageCount)));

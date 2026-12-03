@@ -263,6 +263,49 @@ startxref
   return new TextEncoder().encode(pdf);
 }
 
+for (const file of ["input.pdf", "input.bin"]) {
+  for (const format of ["json", "short", "grouped"] as const) {
+    test(`PDF file metadata agrees across command, typed and sync reads: ${file}, ${format}`, async () => {
+      const bytes = createTwoPagePdfBytes();
+      const fs = createMemoryFileSystem();
+      await fs.writeFile("/" + file, bytes);
+      const tags = ["FileType", "MIMEType", "FileTypeExtension", "PDFVersion", "PageCount"];
+      const typed = createExiftoolArguments({
+        files: [file], tags, format: format === "json" ? "json" : "text",
+        ...(format !== "json" ? { style: "short" } : {}),
+        ...(format === "grouped" ? { groupFamily: 1 } : {}),
+      }, { signal: new AbortController().signal });
+      const args = [
+        ...(format === "json" ? ["-j"] : format === "short" ? ["-s"] : ["-G1", "-s"]),
+        ...tags.map(tag => "-" + tag), file,
+      ];
+      for (const carrier of [undefined, typed]) {
+        const argv = carrier?.args ?? args;
+        const result = await invoke(argv, fs, carrier);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        if (format === "json") {
+          assert.deepEqual(JSON.parse(result.stdout), [{
+            SourceFile: file, FileType: "PDF", MIMEType: "application/pdf",
+            FileTypeExtension: "pdf", PDFVersion: 1.7, PageCount: 2,
+          }]);
+        } else {
+          assert.deepEqual(result.stdout.trimEnd().split("\n").map(line => line.split(": ").map(part => part.trim())), [
+            [format === "grouped" ? "[File]          FileType" : "FileType", "PDF"],
+            [format === "grouped" ? "[File]          MIMEType" : "MIMEType", "application/pdf"],
+            [format === "grouped" ? "[File]          FileTypeExtension" : "FileTypeExtension", "pdf"],
+            [format === "grouped" ? "[PDF]           PDFVersion" : "PDFVersion", "1.7"],
+            [format === "grouped" ? "[PDF]           PageCount" : "PageCount", "2"],
+          ]);
+        }
+        assert.equal(evalSyncExiftool(undefined, argv, () => bytes), result.stdout);
+        assert.deepEqual(await fs.readFile("/" + file), bytes);
+        assert.deepEqual(await fs.readdir("/"), [{ name: file, type: "file" }]);
+      }
+    });
+  }
+}
+
 test("exiftool selected JSON prefers PDFVersion metadata over the PDF header", async () => {
   const fixture = await readFile(new URL("../../pdf-ast/src/fixtures/pdfbox-6077-example.pdf", import.meta.url));
   const fs = createMemoryFileSystem();

@@ -70,7 +70,7 @@ try {
 | PNG text | `tEXt`, uncompressed unqualified `iTXt`; Title, Author, Description, Comment and Copyright writes; non-ASCII writes use UTF-8 `iTXt` |
 | PNG timestamp | `tIME`/ModifyDate inspection, assignment and deletion; fixed-width EXIF/ISO syntax, optional fractions and explicit offsets; native storage discards fractions/offsets without timezone conversion |
 | Duplicate tags | Last repeated text value wins; `-a` emits source order; extracted tags retain raw keyword, chunk/index/offset, instance, bytes and interpreted text |
-| System tags | `FileName` and `Directory` describe the literal virtual operand; `FileSize` reports bytes read (human-readable units, or exact bytes with `-n`/`-FileSize#`); `FileTypeExtension` follows detected PNG/JPEG/PDF content. Stdin omits path tags. |
+| System tags | `FileName` and `Directory` describe the literal virtual operand; `FileSize` reports bytes read (human-readable units, or exact bytes with `-n`/`-FileSize#`); `FileTypeExtension` follows detected PNG/JPEG/PDF content. PDF also reports `FileType` (`PDF`) and `MIMEType` (`application/pdf`) in the `File` group. Stdin omits path tags. |
 | Input | Literal VFS paths, `--` option terminator and one `-` stdin byte stream for extraction; stdin editing and repeated stdin operands are explicitly refused |
 | Presentation | `-s` (cumulative), `-ss`/`-s2`/`-S`, `-sss`/`-s3`, `-G1`, `-X`, `-T`, literal `-p '$Title'`, `-b`, `-j`, `-csv`, `-f`; text sanitization is separate from stored values |
 | JSON | Conservative lexical numbers and booleans; `-api StructFormat=JSONQ` quotes every scalar; `1e999` stays lexical text in the SDK |

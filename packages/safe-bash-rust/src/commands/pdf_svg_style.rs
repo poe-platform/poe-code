@@ -673,6 +673,24 @@ pub(super) fn apply(root: &mut SvgEl, work: &mut usize) -> Result<(), String> {
             };
             computed.insert("font-size".into(), num(size));
         }
+        // Relative spacing computes against the declaring element's font, then
+        // inherits as an absolute length even if a child changes its font size.
+        for key in ["letter-spacing", "word-spacing"] {
+            if let Some(value) = computed.get(key).and_then(|v| v.strip_suffix("em")) {
+                let size = computed
+                    .get("font-size")
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .unwrap_or(16.);
+                let value = value
+                    .parse::<f64>()
+                    .map_err(|_| "Invalid SVG CSS text spacing")?
+                    * size;
+                if !value.is_finite() {
+                    return Err("Invalid SVG CSS text spacing".into());
+                }
+                computed.insert(key.into(), num(value));
+            }
+        }
         // Preserve currentColor through inheritance, resolve it only for painting.
         node.attrs
             .retain(|(k, _)| k != "style" && !k.starts_with("--"));

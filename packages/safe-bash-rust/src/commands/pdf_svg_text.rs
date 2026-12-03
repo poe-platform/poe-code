@@ -16,16 +16,15 @@ pub(super) struct Fonts {
     glyphs: BTreeMap<usize, BTreeMap<char, u16>>,
 }
 impl Fonts {
-    pub(super) fn paint(
+    fn glyph(
         &mut self,
-        text: &str,
+        character: char,
         attrs: &BTreeMap<String, String>,
-        [x, y, size]: [f64; 3],
-        ops: &mut Vec<String>,
+        size: f64,
         work: &mut usize,
-    ) -> Result<f64, String> {
-        if text.is_empty() || size == 0. {
-            return Ok(0.);
+    ) -> Result<(usize, u16, f64), String> {
+        if size == 0. {
+            return Ok((0, 0, 0.));
         }
         if !size.is_finite() || size < 0. {
             return Err("Invalid SVG font size".into());
@@ -63,77 +62,39 @@ impl Fonts {
         if preferred == 8 && (bold || italic) {
             return Err("Unsupported SVG text font style for the selected family".into());
         }
-        let mut runs: Vec<(usize, f64, String)> = Vec::new();
-        let mut width = 0.;
-        for character in text.chars() {
-            *work = work.checked_sub(64).ok_or("SVG text exceeds limit")?;
-            let selected = std::iter::once(preferred)
-                .chain(0..pdf_ast_rust::FONT_DATA.len())
-                .find(|&index| face(index).glyph_index(character as u32) != 0)
-                .ok_or_else(|| {
-                    format!("Unsupported SVG text character U+{:04X}", character as u32)
-                })?;
-            let font = face(selected);
-            let advance = f64::from(font.advance(font.glyph_index(character as u32))?) * size
-                / f64::from(font.units_per_em());
-            if advance <= 0. {
-                return Err(format!(
-                    "Unsupported SVG text nonadvancing character U+{:04X}",
-                    character as u32
-                ));
+        *work = work.checked_sub(64).ok_or("SVG text exceeds limit")?;
+        let selected = std::iter::once(preferred)
+            .chain(0..pdf_ast_rust::FONT_DATA.len())
+            .find(|&index| face(index).glyph_index(character as u32) != 0)
+            .ok_or_else(|| format!("Unsupported SVG text character U+{:04X}", character as u32))?;
+        let font = face(selected);
+        let advance = f64::from(font.advance(font.glyph_index(character as u32))?) * size
+            / f64::from(font.units_per_em());
+        if advance <= 0. {
+            return Err(format!(
+                "Unsupported SVG text nonadvancing character U+{:04X}",
+                character as u32
+            ));
+        }
+        let glyphs = match self.glyphs.entry(selected) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                *work = work
+                    .checked_sub(pdf_ast_rust::FONT_DATA[selected].len())
+                    .ok_or("SVG fonts exceed limit")?;
+                entry.insert(BTreeMap::new())
             }
-            let glyphs = match self.glyphs.entry(selected) {
-                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
-                std::collections::btree_map::Entry::Vacant(entry) => {
-                    *work = work
-                        .checked_sub(pdf_ast_rust::FONT_DATA[selected].len())
-                        .ok_or("SVG fonts exceed limit")?;
-                    entry.insert(BTreeMap::new())
-                }
-            };
-            let next = glyphs.len() + 1;
-            let cid = match glyphs.entry(character) {
-                std::collections::btree_map::Entry::Occupied(entry) => *entry.get(),
-                std::collections::btree_map::Entry::Vacant(entry) => *entry.insert(
-                    u16::try_from(next).map_err(|_| "SVG text contains too many characters")?,
-                ),
-            };
-            if runs.last().is_none_or(|(index, _, _)| *index != selected) {
-                runs.push((selected, width, String::new()));
-            }
-            write!(&mut runs.last_mut().unwrap().2, "{cid:04X}").unwrap();
-            width += advance;
-            if !width.is_finite() {
-                return Err("SVG text width exceeds numeric range".into());
-            }
+        };
+        let next = glyphs.len() + 1;
+        let cid = match glyphs.entry(character) {
+            std::collections::btree_map::Entry::Occupied(entry) => *entry.get(),
+            std::collections::btree_map::Entry::Vacant(entry) => *entry
+                .insert(u16::try_from(next).map_err(|_| "SVG text contains too many characters")?),
+        };
+        if !advance.is_finite() {
+            return Err("SVG text width exceeds numeric range".into());
         }
-        if attrs
-            .get("visibility")
-            .is_some_and(|v| v == "hidden" || v == "collapse")
-            || attrs.get("fill").is_some_and(|v| v == "none")
-        {
-            return Ok(width);
-        }
-        if attrs
-            .get("stroke")
-            .is_some_and(|v| !v.is_empty() && v != "none")
-        {
-            return Err("Unsupported SVG text stroke".into());
-        }
-        ops.extend([
-            "q".into(),
-            color(attrs.get("fill").map_or("black", String::as_str), "rg")?,
-            "BT".into(),
-        ]);
-        for (font, offset, codes) in runs {
-            ops.extend([
-                format!("/F{font} {} Tf", num(size)),
-                op(&[1., 0., 0., -1., x + offset, y], "Tm"),
-                format!("<{codes}> Tj"),
-            ]);
-        }
-        ops.extend(["ET".into(), "Q".into()]);
-        Ok(width)
+        Ok((selected, cid, advance))
     }
 
     pub(super) fn objects(
@@ -180,6 +141,7 @@ struct Span {
     parent: Option<usize>,
     positions: [Vec<f64>; 4],
     consumed: usize,
+    range: std::ops::Range<usize>,
 }
 struct Character {
     value: char,
@@ -195,7 +157,10 @@ fn collect(
     characters: &mut Vec<Character>,
     work: &mut usize,
 ) -> Result<(), String> {
-    let attrs = attributes(node);
+    let mut attrs = attributes(node);
+    if node.name.rsplit(':').next() == Some("a") {
+        attrs.remove("textLength");
+    }
     if attrs.get("display").is_some_and(|s| s == "none") {
         return Ok(());
     }
@@ -240,6 +205,7 @@ fn collect(
         parent,
         positions,
         consumed: 0,
+        range: characters.len()..characters.len(),
     });
     for child in &node.children {
         match child {
@@ -278,6 +244,7 @@ fn collect(
             },
         }
     }
+    spans[index].range.end = characters.len();
     Ok(())
 }
 
@@ -306,56 +273,8 @@ pub(super) fn paint_tree(
     {
         characters.pop();
     }
+    let mut glyphs = Vec::new();
     let mut cursor = [0., 0.];
-    let mut chunk: Option<(f64, String)> = None;
-    let mut chunk_ops = Vec::new();
-    let mut run = String::new();
-    let mut run_span = 0;
-    fn flush_run(
-        run: &mut String,
-        span: &Span,
-        cursor: &mut [f64; 2],
-        fonts: &mut Fonts,
-        ops: &mut Vec<String>,
-        work: &mut usize,
-    ) -> Result<(), String> {
-        if run.is_empty() {
-            return Ok(());
-        }
-        let size = length(span.attrs.get("font-size"), 16., 16.)?;
-        let width = fonts.paint(run, &span.attrs, [cursor[0], cursor[1], size], ops, work)?;
-        cursor[0] += width;
-        if !cursor[0].is_finite() {
-            return Err("SVG text position exceeds numeric range".into());
-        }
-        run.clear();
-        Ok(())
-    }
-    fn flush_chunk(
-        chunk: &mut Option<(f64, String)>,
-        cursor: &mut [f64; 2],
-        chunk_ops: &mut Vec<String>,
-        ops: &mut Vec<String>,
-    ) -> Result<(), String> {
-        if let Some((start, anchor)) = chunk.take() {
-            let shift = match anchor.as_str() {
-                "middle" => (cursor[0] - start) / 2.,
-                "end" => cursor[0] - start,
-                _ => 0.,
-            };
-            if !shift.is_finite() || !(cursor[0] - shift).is_finite() {
-                return Err("SVG text position exceeds numeric range".into());
-            }
-            ops.push("q".into());
-            if shift != 0. {
-                ops.push(op(&[1., 0., 0., 1., -shift, 0.], "cm"));
-            }
-            ops.append(chunk_ops);
-            ops.push("Q".into());
-            cursor[0] -= shift;
-        }
-        Ok(())
-    }
     for character in characters {
         let mut position = [None; 4];
         let mut ancestor = Some(character.span);
@@ -370,49 +289,233 @@ pub(super) fn paint_tree(
             span.consumed += 1;
             ancestor = span.parent;
         }
-        if character.span != run_span || position.iter().any(Option::is_some) {
-            flush_run(
-                &mut run,
-                &spans[run_span],
-                &mut cursor,
-                fonts,
-                &mut chunk_ops,
-                work,
-            )?;
-        }
-        if position[0].is_some() || position[1].is_some() {
-            flush_chunk(&mut chunk, &mut cursor, &mut chunk_ops, ops)?;
-        }
-        for axis in 0..2 {
-            if let Some(value) = position[axis] {
-                cursor[axis] = value;
+        *work = work
+            .checked_sub(std::mem::size_of::<Glyph>())
+            .ok_or("SVG text exceeds limit")?;
+        let attrs = &spans[character.span].attrs;
+        let size = length(attrs.get("font-size"), 16., 16.)?;
+        let (font, cid, width) = fonts.glyph(character.value, attrs, size, work)?;
+        let spacing = |key: &str| -> Result<f64, String> {
+            match attrs.get(key) {
+                None => Ok(0.),
+                Some(value) if value == "normal" => Ok(0.),
+                Some(value) if value.ends_with("em") => value[..value.len() - 2]
+                    .parse::<f64>()
+                    .map(|v| v * size)
+                    .map_err(|_| "Invalid SVG text spacing".into()),
+                Some(value) => length(Some(value), 0., size),
             }
-            cursor[axis] += position[axis + 2].unwrap_or(0.);
-            if !cursor[axis].is_finite() {
-                return Err("SVG text position exceeds numeric range".into());
-            }
+        };
+        let advance = width
+            + spacing("letter-spacing")?
+            + if matches!(character.value, ' ' | '\u{00a0}') {
+                spacing("word-spacing")?
+            } else {
+                0.
+            };
+        cursor[0] += position[2].unwrap_or(0.);
+        cursor[1] += position[3].unwrap_or(0.);
+        glyphs.push(Glyph {
+            font,
+            cid,
+            width,
+            advance,
+            size,
+            x: cursor[0],
+            y: cursor[1],
+            scale: 1.,
+            span: character.span,
+            position,
+            group: glyphs.len(),
+        });
+        cursor[0] += advance;
+        if !cursor.iter().all(|v| v.is_finite()) {
+            return Err("SVG text position exceeds numeric range".into());
         }
-        if chunk.is_none() {
-            chunk = Some((
-                cursor[0],
-                spans[character.span]
-                    .attrs
-                    .get("text-anchor")
-                    .cloned()
-                    .unwrap_or("start".into()),
-            ));
-        }
-        run_span = character.span;
-        run.push(character.value);
     }
-    flush_run(
-        &mut run,
-        &spans[run_span],
-        &mut cursor,
-        fonts,
-        &mut chunk_ops,
-        work,
-    )?;
-    flush_chunk(&mut chunk, &mut cursor, &mut chunk_ops, ops)?;
+    // Resolve descendants before parents, treating an already fitted descendant
+    // as one spacing unit. Absolute x/y positions are applied afterwards, as in
+    // SVG's text layout algorithm, so a new line keeps its authored origin.
+    for span in spans.iter().rev() {
+        let Some(target) = span
+            .attrs
+            .get("textLength")
+            .and_then(|v| length(Some(v), 0., viewport[0]).ok())
+            .filter(|v| *v > 0.)
+        else {
+            continue;
+        };
+        let start = span.range.start.min(glyphs.len());
+        let end = span.range.end.min(glyphs.len());
+        if start == end {
+            continue;
+        }
+        *work = work
+            .checked_sub((glyphs.len() - start).saturating_mul(32))
+            .ok_or("SVG text fitting exceeds limit")?;
+        let (left, right) = extents(&glyphs[start..end]);
+        let width = right - left;
+        if !width.is_finite() {
+            return Err("SVG text width exceeds numeric range".into());
+        }
+        if width <= 0. {
+            continue;
+        }
+        let delta = target - width;
+        if span
+            .attrs
+            .get("lengthAdjust")
+            .is_some_and(|v| v == "spacingAndGlyphs")
+        {
+            let factor = target / width;
+            for glyph in &mut glyphs[start..end] {
+                glyph.x = left + (glyph.x - left) * factor;
+                glyph.advance *= factor;
+                glyph.scale *= factor;
+            }
+        } else {
+            let groups = 1 + glyphs[start..end]
+                .windows(2)
+                .filter(|pair| pair[0].group != pair[1].group)
+                .count();
+            if groups < 2 {
+                continue;
+            }
+            let extra = delta / (groups - 1) as f64;
+            let mut previous = glyphs[start].group;
+            let mut shift = 0.;
+            for glyph in &mut glyphs[start..end] {
+                if previous != glyph.group {
+                    shift += extra;
+                }
+                previous = glyph.group;
+                glyph.x += shift;
+            }
+        }
+        for glyph in &mut glyphs[start..end] {
+            glyph.group = start;
+        }
+        for glyph in &mut glyphs[end..] {
+            glyph.x += delta;
+        }
+    }
+    let mut shift = [0., 0.];
+    for glyph in &mut glyphs {
+        if let Some(x) = glyph.position[0] {
+            shift[0] = x + glyph.position[2].unwrap_or(0.) - glyph.x;
+        }
+        if let Some(y) = glyph.position[1] {
+            shift[1] = y + glyph.position[3].unwrap_or(0.) - glyph.y;
+        }
+        glyph.x += shift[0];
+        glyph.y += shift[1];
+    }
+    let mut start = 0;
+    while start < glyphs.len() {
+        let end = (start + 1..glyphs.len())
+            .find(|&i| glyphs[i].position[0].is_some() || glyphs[i].position[1].is_some())
+            .unwrap_or(glyphs.len());
+        let (left, right) = extents(&glyphs[start..end]);
+        let anchor = spans[glyphs[start].span]
+            .attrs
+            .get("text-anchor")
+            .map(String::as_str)
+            .unwrap_or("start");
+        let shift = glyphs[start].x
+            - match anchor {
+                "middle" => left + (right - left) / 2.,
+                "end" => right,
+                _ => left,
+            };
+        for glyph in &mut glyphs[start..end] {
+            glyph.x += shift;
+        }
+        start = end;
+    }
+    for glyph in &glyphs {
+        if ![
+            glyph.x,
+            glyph.y,
+            glyph.scale,
+            glyph.advance,
+            glyph.width * glyph.scale,
+        ]
+        .iter()
+        .all(|v| v.is_finite())
+        {
+            return Err("SVG text position exceeds numeric range".into());
+        }
+    }
+    let mut start = 0;
+    while start < glyphs.len() {
+        let glyph = &glyphs[start];
+        let attrs = &spans[glyph.span].attrs;
+        if glyph.size == 0.
+            || attrs
+                .get("visibility")
+                .is_some_and(|v| matches!(v.as_str(), "hidden" | "collapse"))
+            || attrs.get("fill").is_some_and(|v| v == "none")
+        {
+            start += 1;
+            continue;
+        }
+        if attrs
+            .get("stroke")
+            .is_some_and(|v| !v.is_empty() && v != "none")
+        {
+            return Err("Unsupported SVG text stroke".into());
+        }
+        let mut codes = format!("{:04X}", glyph.cid);
+        let mut end = start + 1;
+        let mut next_x = glyph.x + glyph.width * glyph.scale;
+        while let Some(next) = glyphs.get(end) {
+            if next.span != glyph.span
+                || next.font != glyph.font
+                || next.scale != glyph.scale
+                || next.y != glyph.y
+                || (next.x - next_x).abs() > 1e-8
+            {
+                break;
+            }
+            write!(codes, "{:04X}", next.cid).unwrap();
+            next_x += next.width * next.scale;
+            end += 1;
+        }
+        ops.extend([
+            "q".into(),
+            color(attrs.get("fill").map_or("black", String::as_str), "rg")?,
+            "BT".into(),
+            format!("/F{} {} Tf", glyph.font, num(glyph.size)),
+            op(&[glyph.scale, 0., 0., -1., glyph.x, glyph.y], "Tm"),
+            format!("<{codes}> Tj"),
+            "ET".into(),
+            "Q".into(),
+        ]);
+        start = end;
+    }
     Ok(())
+}
+
+struct Glyph {
+    font: usize,
+    cid: u16,
+    width: f64,
+    advance: f64,
+    size: f64,
+    x: f64,
+    y: f64,
+    scale: f64,
+    span: usize,
+    position: [Option<f64>; 4],
+    group: usize,
+}
+fn extents(glyphs: &[Glyph]) -> (f64, f64) {
+    glyphs
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(left, right), g| {
+            (
+                left.min(g.x).min(g.x + g.advance),
+                right.max(g.x).max(g.x + g.advance),
+            )
+        })
 }

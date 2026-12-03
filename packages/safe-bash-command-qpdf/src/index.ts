@@ -1034,24 +1034,25 @@ function parseQpdfArguments(argv: readonly string[]) {
       i++;
       while (i < argv.length && argv[i] !== "--") {
         const sub = argv[i]!;
-        if (sub === "--cleartext-metadata") cfg.encryptMetadata = false;
-        if (sub === "--print=none") cfg.permissions.print = cfg.permissions.printHighRes = false;
-        if (sub === "--print=low") {
-          cfg.permissions.print = true;
-          cfg.permissions.printHighRes = false;
-        }
-        if (["--modify=none", "--modify=assembly", "--modify=form", "--modify=annotate", "--modify=all"].includes(sub)) {
+        if (["--print=none", "--print=low", "--print=full"].includes(sub)) {
+          cfg.permissions.print = sub !== "--print=none";
+          cfg.permissions.printHighRes = sub === "--print=full";
+        } else if (["--modify=none", "--modify=assembly", "--modify=form", "--modify=annotate", "--modify=all"].includes(sub)) {
           cfg.permissions.modify = sub === "--modify=all";
           cfg.permissions.addNotes = sub === "--modify=annotate" || sub === "--modify=all";
           cfg.permissions.fillForms = sub !== "--modify=none" && sub !== "--modify=assembly";
           cfg.permissions.assemble = sub !== "--modify=none";
+        } else if (sub === "--modify-other=n" || sub === "--modify-other=y") cfg.permissions.modify = sub === "--modify-other=y";
+        else if (sub === "--accessibility=n" || sub === "--accessibility=y") {
+          if (sub === "--accessibility=n") stderr += "qpdf: -accessibility=n is ignored for modern encryption formats\n";
+        } else if (sub === "--extract=n" || sub === "--extract=y") cfg.permissions.copy = sub === "--extract=y";
+        else if (sub === "--annotate=n" || sub === "--annotate=y") cfg.permissions.addNotes = sub === "--annotate=y";
+        else if (sub === "--assemble=n" || sub === "--assemble=y") cfg.permissions.assemble = sub === "--assemble=y";
+        else if (sub === "--form=n" || sub === "--form=y") cfg.permissions.fillForms = sub === "--form=y";
+        else if (sub === "--cleartext-metadata") cfg.encryptMetadata = false;
+        else {
+          return { result: { exitCode: 2, stdout: "", stderr: `qpdf: unrecognized argument ${sub} (256-bit-encryption options must be terminated with --)\n` } };
         }
-        if (sub === "--modify-other=n" || sub === "--modify-other=y") cfg.permissions.modify = sub === "--modify-other=y";
-        if (sub === "--accessibility=n") stderr += "qpdf: -accessibility=n is ignored for modern encryption formats\n";
-        if (sub === "--extract=n") cfg.permissions.copy = false;
-        if (sub === "--annotate=n") cfg.permissions.addNotes = false;
-        if (sub === "--assemble=n") cfg.permissions.assemble = false;
-        if (sub === "--form=n") cfg.permissions.fillForms = false;
         i++;
       }
       encryptConfig = cfg;

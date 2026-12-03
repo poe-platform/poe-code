@@ -6,14 +6,15 @@ import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 for (const option of ["--linearise", "--bogus", "--bogus=value", "-x"]) {
-  for (const target of ["new.pdf", "existing.pdf", "-", "--replace-input"]) {
-    it(`rejects ${option} before writing ${target}`, async () => {
+  for (const encryption of [false, true]) for (const target of ["new.pdf", "existing.pdf", "-", "--replace-input"]) {
+    it(`rejects ${encryption ? "encryption " : ""}${option} before writing ${target}`, async () => {
       const document = PdfDocument.create();
       document.addPage();
       const input = document.save();
       const original = new TextEncoder().encode("existing output");
-      const expected = { exitCode: 2, stdout: "", stderr: `qpdf: unrecognized argument ${option}\n` };
-      for (const args of [[option, "in.pdf", target], ["in.pdf", target, option]]) {
+      const expected = { exitCode: 2, stdout: "", stderr: `qpdf: unrecognized argument ${option}${encryption ? " (256-bit-encryption options must be terminated with --)" : ""}\n` };
+      const flags = encryption ? ["--encrypt", "reader", "owner", "256", "--print=none", option, "--"] : [option];
+      for (const args of [[...flags, "in.pdf", target], ["in.pdf", target, ...flags]]) {
         for (const run of [runQpdfCli, runQpdfCliSync]) {
           const files = new Map([["in.pdf", input], ["existing.pdf", original]]);
           const before = new Map(files);

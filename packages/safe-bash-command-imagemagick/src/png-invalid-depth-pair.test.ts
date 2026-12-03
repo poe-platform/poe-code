@@ -4,27 +4,34 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["command", "buffered", "retained", "sync"] as const) {
-  for (const write of [false, true]) {
-    for (const regard of [false, true]) {
-      it.each([[3, 16], [2, 1], [2, 2], [2, 4], [4, 1], [4, 2], [4, 4], [6, 1], [6, 2], [6, 4]])(`preserves output for color %i/depth %i (${mode}, write=${write}, regard=${regard})`, async (color, depth) => {
-        const sentinel = Buffer.from("QA destination sentinel");
-        const files = new Map<string, Uint8Array>([["/out.png", sentinel]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/out.png", sentinel);
-        const argv = ["xc:black", "xc:white", "+append", ...(regard ? ["-regard-warnings"] : []), "-define", `png:color-type=${color}`, "-define", `png:bit-depth=${depth}`, ...(write ? ["-write", "/out.png", "null:"] : ["/out.png"])];
-        const errors: Uint8Array[] = [];
-        const argumentValues = createCommandArguments(argv);
-        const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-          signal: new AbortController().signal, stdin: (async function* () {})(),
-          stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } }
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-          : await runMagickCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
-        expect(result.exitCode).toBe(1);
-        expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toContain("Invalid color type/bit depth combination in IHDR");
-        const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
-        expect(Buffer.from(output)).toEqual(sentinel);
-      });
+  for (const destination of ["/out.png", "PNG24:/out.png", "PNG32:/out.png", "PNG48:/out.png", "PNG64:/out.png"]) {
+    for (const write of [false, true]) {
+      for (const regard of [false, true]) {
+        it.each(destination !== "/out.png" ? [[2, 1], [2, 2], [2, 4], [6, 1], [6, 2], [6, 4]] : [[3, 16], [2, 1], [2, 2], [2, 4], [4, 1], [4, 2], [4, 4], [6, 1], [6, 2], [6, 4]])(`preserves output for color %i/depth %i (${mode}, write=${write}, regard=${regard}, output=${destination})`, async (color, depth) => {
+          const sentinel = Buffer.from("QA destination sentinel");
+          const files = new Map<string, Uint8Array>([["/out.png", sentinel]]);
+          const filesystem = new MemoryFileSystem();
+          await filesystem.writeFile("/out.png", sentinel);
+          const argv = ["xc:black", "xc:white", "+append", ...(regard ? ["-regard-warnings"] : []), "-define", `png:color-type=${color}`, "-define", `png:bit-depth=${depth}`, ...(write ? ["-write", destination, "-define", "png:bit-depth=8", "/final.png"] : [destination])];
+          const errors: Uint8Array[] = [];
+          const argumentValues = createCommandArguments(argv);
+          const result = mode === "command" ? await createMagickCommand().execute({
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            signal: new AbortController().signal, stdin: (async function* () {})(),
+            stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } }
+          }) : mode === "sync" ? runMagickCliSync(argv, files)
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
+          expect(result.exitCode).toBe(1);
+          expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toContain("Invalid color type/bit depth combination in IHDR");
+          const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+          expect(Buffer.from(output)).toEqual(sentinel);
+          if (mode === "command" || mode === "retained") {
+            await expect(filesystem.stat("/final.png")).rejects.toThrow();
+          } else {
+            expect(files.has("/final.png")).toBe(false);
+          }
+        });
+      }
     }
   }
 }
@@ -38,4 +45,26 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     expect(result.stderr).toBe("");
     expect(Array.from(result.stdoutBytes!.subarray(24, 26))).toEqual([depth, color]);
   });
+}
+
+for (const mode of ["command", "buffered", "retained", "sync"] as const) {
+  for (const write of [false, true]) {
+    it(`accepts explicit RGB8 with PNG24 (${mode}, write=${write})`, async () => {
+      const files = new Map<string, Uint8Array>();
+      const filesystem = new MemoryFileSystem();
+      const argv = ["xc:red", "xc:blue", "+append", "-regard-warnings", "-define", "png:color-type=2", "-define", "png:bit-depth=8", ...(write ? ["-write", "PNG24:/out.png", "null:"] : ["PNG24:/out.png"])];
+      const errors: Uint8Array[] = [];
+      const argumentValues = createCommandArguments(argv);
+      const result = mode === "command" ? await createMagickCommand().execute({
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        signal: new AbortController().signal, stdin: (async function* () {})(),
+        stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } }
+      }) : mode === "sync" ? runMagickCliSync(argv, files)
+        : await runMagickCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      expect(result.exitCode).toBe(0);
+      expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe("");
+      const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+      expect(Array.from(output.subarray(24, 26))).toEqual([8, 2]);
+    });
+  }
 }

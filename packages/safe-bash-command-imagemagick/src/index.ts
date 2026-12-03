@@ -8749,7 +8749,7 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
     const color = Number(value);
     if (value.trim() !== "" && (color === 0 || color === 2 || color === 3 || color === 4 || color === 6)) {
         const depth = Number(depthValue);
-        if ((!pngCoder || pngCoder === "png00") && ((color === 3 && depth === 16) || ((color === 2 || color === 4 || color === 6) && (depth === 1 || depth === 2 || depth === 4)))) {
+        if (((!pngCoder || pngCoder === "png00") && color === 3 && depth === 16) || ((color === 2 || color === 6 || (color === 4 && (!pngCoder || pngCoder === "png00"))) && (depth === 1 || depth === 2 || depth === 4))) {
             throw new Error("Invalid color type/bit depth combination in IHDR");
         }
         if ((color === 0 || color === 4) && (!pngCoder || pngCoder === "png00") && image.space !== "b-w" && image.channels !== 1 && image.channels !== 2) {

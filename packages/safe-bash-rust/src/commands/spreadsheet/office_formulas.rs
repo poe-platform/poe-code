@@ -2243,12 +2243,13 @@ impl<'a> Calculation<'a> {
     fn monetary_operand(&mut self, value: Value) -> Option<Value> {
         if let Value::Text(text) | Value::UninternedText(text) = &value {
             self.work = self.work.checked_sub(text.len())?;
-            if text.contains('$') {
+            if self.dynamic.is_some() || text.contains('$') {
                 return number_text::calculate(
                     "VALUE",
                     &[&value],
                     self.book.date1904,
                     false,
+                    self.dynamic.is_some(),
                     &mut self.work,
                 );
             }
@@ -3975,6 +3976,7 @@ impl<'a> Calculation<'a> {
                                 &args[..values.len()],
                                 self.book.date1904,
                                 formatted_decimals_omitted,
+                                self.dynamic.is_some(),
                                 &mut self.work,
                             )?
                         } else if matches!(name, "DATEVALUE" | "TIMEVALUE") {

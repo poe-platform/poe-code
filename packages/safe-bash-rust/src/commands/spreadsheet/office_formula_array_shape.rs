@@ -188,6 +188,7 @@ impl Calculation<'_> {
                         &[&value],
                         self.book.date1904,
                         false,
+                        false,
                         &mut self.work,
                     )?;
                 }

@@ -31,7 +31,6 @@ fn numbervalue_separators_percent_whitespace_and_scientific_notation() {
         ("=NUMBERVALUE(\"3\"&CHAR(10)&\"000\")", 3000.),
         ("=NUMBERVALUE(\"1.234,5\",\",;\",\".;\")", 1234.5),
         ("=NUMBERVALUE(\"1,2,3.5\")", 123.5),
-        ("=NUMBERVALUE(\" 5.5 \",\".\",\"\")", 5.5),
         ("=NUMBERVALUE(\"%\")", 0.),
         ("=NUMBERVALUE(\" % \")", 0.),
         ("=NUMBERVALUE(\"12T34\",TRUE,\",\")", 12.34),
@@ -64,6 +63,7 @@ fn number_text_type_domain_and_arity_errors() {
         ("=NUMBERVALUE(\"1,5\",\",\",\",\")", "#VALUE!"),
         ("=NUMBERVALUE(\"1,5\",\"\",\"\")", "#VALUE!"),
         ("=NUMBERVALUE(\"1 000\",\".\",\"\")", "#VALUE!"),
+        ("=NUMBERVALUE(\" 5.5 \",\".\",\"\")", "#VALUE!"),
         ("=NUMBERVALUE(\"1,000\",\".\",\"\")", "#VALUE!"),
         ("=NUMBERVALUE(\"3\"&CHAR(160)&\"000\")", "#VALUE!"),
         ("=NUMBERVALUE(\"1e309\")", "#VALUE!"),
@@ -225,7 +225,8 @@ fn number_text_large_values_precision_bounds_and_budget_rollback() {
         LIMIT,
     )
     .unwrap();
-    assert!((number(&b, 0, 0) - 1.).abs() < 1e-13);
+    // Excel rejects the initial number before applying NUMBERVALUE percentages.
+    assert_eq!(b.display(0, 0, 0, LIMIT).unwrap(), "#VALUE!");
     let before = b.to_json();
     assert!(
         b.edit(&[(0, 0, 0, "=FIXED(SEQUENCE(100),127)")], 1000)
@@ -266,5 +267,52 @@ fn number_text_tables_and_json_excel_reopening() {
         x.edit(&[(0, 1, 0, "'2.500,75")], LIMIT).unwrap();
         assert_eq!(number(&x, 1, 2), 2500.75);
         assert_eq!(text(&x, 1, 6), "$2,500.75");
+    }
+}
+
+#[test]
+fn numeric_text_matches_excel_precision_ranges_and_formats() {
+    let cases: Vec<_> = include_str!("fixtures/xlsx-numeric-text-precision.tsv")
+        .lines().filter(|line| !line.starts_with('#'))
+        .map(|line| line.split_once('\t').unwrap()).collect();
+    let mut book = Spreadsheet::new();
+    book.edit(&cases.iter().enumerate().map(|(r, (formula, _))| (0, r, 0, *formula)).collect::<Vec<_>>(), LIMIT).unwrap();
+    for cycle in 0..3 {
+        for (row, (formula, expected)) in cases.iter().enumerate() {
+            let expected = if expected.starts_with('#') { Value::Error((*expected).into()) }
+                else { Value::Number(expected.parse().unwrap()) };
+            assert_eq!(book.cell(0, row, 0).unwrap().value, Some(expected), "{formula}, cycle {cycle}");
+            // XLSX normalizes Boolean literal tokens to TRUE()/FALSE().
+            if cycle < 2 { assert_eq!(book.input(0, row, 0), *formula); }
+        }
+        book = if cycle == 0 { Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap() }
+            else { Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap() };
+    }
+}
+
+#[test]
+fn numeric_text_arrays_preserve_errors_and_stored_numbers() {
+    let mut book = Spreadsheet::new();
+    for formula in [
+        "=VALUE({\"1234567890123456\",\"1E308\";\"0.99999999999999999\",\"1E-309\"})",
+        "=NUMBERVALUE({\"1234567890123456\",\"1E308\";\"0.99999999999999999\",\"1E-309\"})",
+        "={\"1234567890123456\",\"1E308\";\"0.99999999999999999\",\"1E-309\"}+0",
+        "=-{\"-1234567890123456\",\"1E308\";\"-0.99999999999999999\",\"1E-309\"}",
+    ] {
+        book.edit(&[(0,0,0,formula)],LIMIT).unwrap();
+        for (row,column,value) in [(0,0,Value::Number(1234567890123450.)),
+            (0,1,Value::Error("#VALUE!".into())),(1,0,Value::Number(0.999999999999999)),(1,1,Value::Number(0.))] {
+            assert_eq!(book.cell(0,row,column).unwrap().value,Some(value),"{formula}, {row},{column}");
+        }
+    }
+    book.edit(&[(0,0,0,"=SUMPRODUCT(--{\"1234567890123456\",\"1E-309\"})")],LIMIT).unwrap();
+    assert_eq!(book.cell(0,0,0).unwrap().value,Some(Value::Number(1234567890123450.)));
+    book.edit(&[(0,0,0,"1234567890123456"),(0,0,1,"=VALUE(A1)"),(0,0,2,"=NUMBERVALUE(A1)")],LIMIT).unwrap();
+    for cycle in 0..3 {
+        assert_eq!(book.cell(0,0,0).unwrap().value,Some(Value::Number(1234567890123456.)));
+        assert_eq!(book.cell(0,0,1).unwrap().value,Some(Value::Number(1234567890123456.)));
+        assert_eq!(book.cell(0,0,2).unwrap().value,Some(Value::Number(1234567890123450.)));
+        book = if cycle == 0 { Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap() }
+            else { Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap() };
     }
 }

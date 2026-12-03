@@ -19,6 +19,7 @@ pub(super) fn calculate(
     args: &[&Value],
     date1904: bool,
     decimals_omitted: bool,
+    excel: bool,
     work: &mut usize,
 ) -> Option<Value> {
     for value in args {
@@ -32,7 +33,7 @@ pub(super) fn calculate(
             Value::Blank | Value::Empty => Value::Number(0.),
             Value::Text(text) | Value::UninternedText(text) => {
                 *work = work.checked_sub(text.len().checked_mul(4)?.checked_add(128)?)?;
-                parse_value(text, date1904).map_or(Value::Error("#VALUE!"), Value::Number)
+                parse_value(text, date1904, excel).map_or(Value::Error("#VALUE!"), Value::Number)
             }
             _ => Value::Error("#VALUE!"),
         });
@@ -51,7 +52,7 @@ pub(super) fn calculate(
         let Some(decimal) = decimal else {
             return Some(Value::Error("#VALUE!"));
         };
-        if group == Some(decimal) {
+        if group == Some(decimal) || excel && group.is_none() {
             return Some(Value::Error("#VALUE!"));
         }
         let source = match args[0] {
@@ -60,6 +61,9 @@ pub(super) fn calculate(
             _ => Cow::Owned(args[0].text()),
         };
         *work = work.checked_sub(source.len().checked_mul(4)?.checked_add(128)?)?;
+        if excel && source.encode_utf16().take(256).count() > 255 {
+            return Some(Value::Error("#VALUE!"));
+        }
         let space = |c: char| matches!(c, ' ' | '\t'..='\r');
         let normalized: String = if group.is_some() {
             source.chars().filter(|&c| !space(c)).collect()
@@ -92,13 +96,15 @@ pub(super) fn calculate(
                 cleaned.push(c);
             }
         }
-        let Some(mut value) = cleaned.parse::<f64>().ok().filter(|v| v.is_finite()) else {
+        let parsed = if excel { parse_value(&cleaned, date1904, true) }
+            else { cleaned.parse::<f64>().ok().filter(|v| v.is_finite()) };
+        let Some(mut value) = parsed else {
             return Some(Value::Error("#VALUE!"));
         };
         for _ in 0..percents {
             value /= 100.;
         }
-        return Some(Value::Number(value));
+        return Some(Value::Number(if excel && value.is_subnormal() { 0. } else { value }));
     }
     let mut values = [0., 2., 0.];
     for (i, v) in args.iter().enumerate() {
@@ -216,7 +222,8 @@ pub(super) fn calculate(
 // VALUE follows IronCalc's formatted-number rules and Univer's accounting
 // negatives. Reuse the editor's date parser so dates keep the workbook epoch
 // and the same month-first convention as DATEVALUE; XLSX has no author locale.
-fn parse_value(source: &str, date1904: bool) -> Option<f64> {
+fn parse_value(source: &str, date1904: bool, excel: bool) -> Option<f64> {
+    if excel && source.encode_utf16().take(256).count() > 255 { return None; }
     let text = source.trim();
     let accounting = text.starts_with('(') && text.ends_with(')');
     let mut body = if accounting {
@@ -226,9 +233,10 @@ fn parse_value(source: &str, date1904: bool) -> Option<f64> {
     };
     let mut scale = if accounting { -1. } else { 1. };
     let mut decorated = accounting;
+    let percent = body.ends_with('%');
     if let Some(rest) = body.strip_suffix('%') {
         body = rest.trim_end();
-        scale /= 100.;
+        if !excel { scale /= 100.; }
         decorated = true;
     } else {
         // A sign can precede or follow a currency, but cannot occur twice.
@@ -281,6 +289,36 @@ fn parse_value(source: &str, date1904: bool) -> Option<f64> {
             Cow::Borrowed(body)
         };
         if let Ok(number) = normalized.parse::<f64>() {
+            if excel {
+                // Excel keeps the first 15 significant decimal digits. Its
+                // range check uses the decimal exponent before binary parsing;
+                // VALUE includes the percent scale in that exponent.
+                let unsigned = normalized.strip_prefix(['+', '-']).unwrap_or(&normalized);
+                let (mantissa, exponent) = unsigned.split_once(['e', 'E'])
+                    .map_or(Some((unsigned, 0i32)), |(m, e)| Some((m, e.parse::<i32>().ok()?)))?;
+                let mut exponent = exponent;
+                let mut before_decimal = true;
+                let mut digits = String::with_capacity(15);
+                for byte in mantissa.bytes() {
+                    if byte == b'.' {
+                        before_decimal = false;
+                        continue;
+                    }
+                    if before_decimal { exponent = exponent.checked_add(1)?; }
+                    if digits.is_empty() && byte == b'0' {
+                        exponent = exponent.checked_sub(1)?;
+                    } else if digits.len() < 15 {
+                        digits.push(char::from(byte));
+                    }
+                }
+                if percent { exponent = exponent.checked_sub(2)?; }
+                if !(-308..=308).contains(&exponent) { return None; }
+                if digits.is_empty() { return Some(0.); }
+                let exponent = exponent - digits.len() as i32;
+                let value = format!("{digits}e{exponent}").parse::<f64>().ok()?;
+                let sign = if normalized.starts_with('-') { -scale } else { scale };
+                return Some(if value.is_subnormal() { 0. } else { value * sign });
+            }
             return number
                 .is_finite()
                 .then_some(number * scale)

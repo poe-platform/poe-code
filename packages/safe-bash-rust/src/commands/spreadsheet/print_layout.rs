@@ -166,17 +166,19 @@ impl Spreadsheet {
                 include(extent([row, column, width, height])?, &mut work)?;
             }
         }
-        let mut anchors = if let Some(drawing) = &source.drawing {
-            drawing.visible_anchors(source, true, &mut work)?
+        let mut bounds = if let Some(drawing) = &source.drawing {
+            drawing.print_bounds(self, sheet, coordinates, &mut work)?
         } else {
             Vec::new()
         };
         if let Some(drawing) = self.options.drawings.get(&sheet) {
-            anchors.extend(drawing.visible_anchors(source, true, &mut work)?);
+            for anchor in drawing.visible_anchors(source, true, &mut work)? {
+                bounds.push(coordinates.bounds(&anchor)?);
+            }
         }
-        for anchor in anchors {
+        for bounds in bounds {
             charge(&mut work, 64)?;
-            if let Some(area) = coordinates.covered_cells(&anchor)? {
+            if let Some(area) = coordinates.covered_cells(bounds)? {
                 include(area, &mut work)?;
             }
         }

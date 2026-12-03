@@ -61,7 +61,7 @@ impl Drawing {
         relationships: &[Node],
         theme: &Option<Result<Vec<Node>, String>>,
         bounds: &mut [f64; 4],
-        area: [f64; 4],
+        area: Option<[f64; 4]>,
         render_budget: usize,
         next: &mut usize,
         depth: usize,
@@ -96,42 +96,46 @@ impl Drawing {
         if sx == 0. || sy == 0. {
             return Ok(None);
         }
-        let rotation = number(transform, "rot", 0.)? / 60000.;
-        let (sin, cos) = rotation.to_radians().sin_cos();
-        let horizontal = if flag(Some(transform), "flipH") {
-            -1.
-        } else {
-            1.
-        };
-        let vertical = if flag(Some(transform), "flipV") {
-            -1.
-        } else {
-            1.
-        };
-        let mut low = [f64::INFINITY; 2];
-        let mut high = [f64::NEG_INFINITY; 2];
-        // Inverse-map the viewport to a conservative child-space rectangle, so
-        // offscreen pictures never allocate their base64 data or decode pixels.
-        for [ax, ay] in [
-            [area[0], area[1]],
-            [area[0] + area[2], area[1]],
-            [area[0] + area[2], area[1] + area[3]],
-            [area[0], area[1] + area[3]],
-        ] {
-            let [dx, dy] = [ax - x - w / 2., ay - y - h / 2.];
-            let point = [
-                ((dx * cos + dy * sin) * horizontal + w / 2.) / sx + interior[0],
-                ((-dx * sin + dy * cos) * vertical + h / 2.) / sy + interior[1],
-            ];
-            for axis in 0..2 {
-                if !point[axis].is_finite() {
-                    return Err("Invalid drawing group viewport".into());
+        let child_area = if let Some(area) = area {
+            let rotation = number(transform, "rot", 0.)? / 60000.;
+            let (sin, cos) = rotation.to_radians().sin_cos();
+            let horizontal = if flag(Some(transform), "flipH") {
+                -1.
+            } else {
+                1.
+            };
+            let vertical = if flag(Some(transform), "flipV") {
+                -1.
+            } else {
+                1.
+            };
+            let mut low = [f64::INFINITY; 2];
+            let mut high = [f64::NEG_INFINITY; 2];
+            // Inverse-map the viewport to a conservative child-space rectangle, so
+            // offscreen pictures never allocate their base64 data or decode pixels.
+            for [ax, ay] in [
+                [area[0], area[1]],
+                [area[0] + area[2], area[1]],
+                [area[0] + area[2], area[1] + area[3]],
+                [area[0], area[1] + area[3]],
+            ] {
+                let [dx, dy] = [ax - x - w / 2., ay - y - h / 2.];
+                let point = [
+                    ((dx * cos + dy * sin) * horizontal + w / 2.) / sx + interior[0],
+                    ((-dx * sin + dy * cos) * vertical + h / 2.) / sy + interior[1],
+                ];
+                for axis in 0..2 {
+                    if !point[axis].is_finite() {
+                        return Err("Invalid drawing group viewport".into());
+                    }
+                    low[axis] = low[axis].min(point[axis]);
+                    high[axis] = high[axis].max(point[axis]);
                 }
-                low[axis] = low[axis].min(point[axis]);
-                high[axis] = high[axis].max(point[axis]);
             }
-        }
-        let child_area = [low[0], low[1], high[0] - low[0], high[1] - low[1]];
+            Some([low[0], low[1], high[0] - low[0], high[1] - low[1]])
+        } else {
+            None
+        };
         let mut children = Vec::new();
         collect(node, scopes, &mut children, 0, work)?;
         let mut body = String::new();
@@ -178,7 +182,8 @@ impl Drawing {
                 .unwrap();
             }
         }
-        let (prefix, suffix) = super::transform(node, bounds, Some(extent), Some(area))?;
+        let (prefix, suffix) = super::transform(node, bounds, Some(extent), area)?;
+        let Some(area) = area else { return Ok(None) };
         if !intersects(*bounds, area) {
             return Ok(None);
         }

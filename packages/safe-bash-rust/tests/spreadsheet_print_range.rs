@@ -395,3 +395,38 @@ fn nonprinting_drawings_stay_visible_but_do_not_expand_print_bounds() {
         }
     }
 }
+
+#[test]
+fn automatic_print_range_includes_shape_outline_and_rotation() {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    for (rotation, expected) in [(0, [7, 3, 14, 7]), (5_400_000, [5, 4, 16, 6])] {
+        let mut parts =
+            parse_zip_archive(include_bytes!("fixtures/drawings/textbox01.xlsx")).unwrap();
+        let drawing = parts
+            .iter_mut()
+            .find(|p| p.name == "xl/drawings/drawing1.xml")
+            .unwrap();
+        let xml = std::str::from_utf8(&drawing.content).unwrap();
+        let start = xml.find("<xdr:spPr>").unwrap();
+        let end = xml.find("</xdr:spPr>").unwrap() + "</xdr:spPr>".len();
+        drawing.content = format!(r#"{}<xdr:spPr><a:xfrm rot="{rotation}"/><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="0099FF"/></a:solidFill><a:ln w="95250"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:round/></a:ln></xdr:spPr>{}"#, &xml[..start], &xml[end..]).into_bytes();
+        let mut book = Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap();
+        book.sheets[0].cells.clear();
+        let before = book.to_json();
+        let sheet = &book.sheets[0];
+        let coordinates = DrawingCoordinates::new(
+            &sheet.columns,
+            &sheet.rows,
+            [48., 15.],
+            &BTreeSet::new(),
+            &mut { LIMIT },
+        )
+        .unwrap();
+        assert_eq!(
+            book.print_range(0, &coordinates, LIMIT).unwrap(),
+            Some(expected),
+            "rotation {rotation}"
+        );
+        assert_eq!(book.to_json(), before);
+    }
+}

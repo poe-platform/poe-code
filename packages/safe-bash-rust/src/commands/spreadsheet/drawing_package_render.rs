@@ -218,6 +218,70 @@ impl Drawing {
             .collect()
     }
 
+    /// Measure printable visual bounds through the renderer's geometry path.
+    /// No images, chart data, text or SVG bodies are evaluated. Unsupported
+    /// geometry retains the same bounded placeholder as ordinary rendering.
+    pub(in crate::commands::spreadsheet) fn print_bounds(
+        &self,
+        book: &Spreadsheet,
+        sheet: usize,
+        coordinates: &DrawingCoordinates,
+        work: &mut usize,
+    ) -> Result<Vec<[f64; 4]>, String> {
+        let source = book.sheets.get(sheet).ok_or("Unknown drawing worksheet")?;
+        let (_, bytes) = self.parts.get(&self.root).ok_or("Missing drawing root")?;
+        let nodes = super::super::drawings::parse(&office_xml::decode(bytes)?, work)?;
+        let mut visible = Vec::new();
+        anchors(&nodes, &mut Vec::new(), true, &mut 0, &mut visible, work)?;
+        let mut output = Vec::new();
+        let mut theme = None;
+        for (_, mut scopes) in visible {
+            let anchor = *scopes.last().ok_or("Missing drawing anchor")?;
+            let object = children(anchor).find(|e| object(e));
+            if !prints_with_sheet(anchor) || object.is_some_and(hidden) {
+                continue;
+            }
+            let position = super::super::drawings::anchor_api::read(anchor, source, work)?;
+            let mut bounds = coordinates.bounds(&position)?;
+            if let Some(node) = object {
+                if matches!(node.tag.rsplit(':').next(), Some("sp" | "cxnSp" | "grpSp"))
+                    && theme.is_none()
+                {
+                    theme = Some(
+                        book.options
+                            .theme
+                            .as_ref()
+                            .map(|source| super::super::drawings::parse(source, work))
+                            .transpose()
+                            .map(Option::unwrap_or_default),
+                    );
+                }
+                // Object errors occupy their renderer's placeholder; exhausted
+                // work is fatal and cannot silently shrink the print range.
+                let _ = self.render_object(
+                    book,
+                    sheet,
+                    node,
+                    &mut scopes,
+                    &[],
+                    &theme,
+                    &mut bounds,
+                    None,
+                    0,
+                    &mut 0,
+                    0,
+                    work,
+                );
+                if *work == 0 {
+                    return Err(LIMIT.into());
+                }
+            }
+            pay(work, 32)?;
+            output.push(bounds);
+        }
+        Ok(output)
+    }
+
     /// Display visible images, text boxes and mixed charts in authored stacking order.
     /// The same sparse coordinates can be shared with frozen panes and previews.
     /// Unsupported objects return a per-object error; source parts stay intact.
@@ -296,7 +360,7 @@ impl Drawing {
                         &relationships,
                         &theme,
                         &mut bounds,
-                        area,
+                        Some(area),
                         render_budget,
                         &mut next,
                         0,
@@ -330,7 +394,7 @@ impl Drawing {
         relationships: &[Node],
         theme: &Option<Result<Vec<Node>, String>>,
         bounds: &mut [f64; 4],
-        area: [f64; 4],
+        area: Option<[f64; 4]>,
         render_budget: usize,
         next: &mut usize,
         depth: usize,
@@ -384,7 +448,11 @@ impl Drawing {
                 });
             // Bound raster dimensions to the visible area, preserving the
             // authored geometry and its rotation/flip inside that window.
-            let framing = transform(node, bounds, extent, Some(area));
+            let framing = transform(node, bounds, extent, area);
+            let Some(area) = area else {
+                framing?;
+                return Ok(None);
+            };
             if !intersects(*bounds, area) {
                 return Ok(None);
             }

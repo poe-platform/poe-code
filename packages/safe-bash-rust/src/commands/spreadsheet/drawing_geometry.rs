@@ -144,9 +144,8 @@ impl DrawingCoordinates {
 
     pub(in crate::commands::spreadsheet) fn covered_cells(
         &self,
-        anchor: &DrawingAnchor,
+        [x, y, width, height]: [f64; 4],
     ) -> Result<Option<[usize; 4]>, String> {
-        let [x, y, width, height] = self.bounds(anchor)?;
         // Negative absolute positions are valid DrawingML. Clip to the sheet.
         let rows = self
             .rows

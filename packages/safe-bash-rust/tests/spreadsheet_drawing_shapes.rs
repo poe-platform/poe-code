@@ -2121,3 +2121,62 @@ fn numerically_equal_signed_zero_stops_keep_the_authored_hard_edge() {
         .collect();
     assert_eq!(colors, ["#FF0000", "#0000FF"]);
 }
+
+#[test]
+fn automatic_print_bounds_follow_group_overflow_rotation_and_flips() {
+    let children =
+        group_shape("2455DD", [0, 0, 160, 100]) + &group_shape("C0504D", [192, 120, 160, 100]);
+    let mut book = group_book(
+        &children,
+        r#"rot="5400000" flipH="1"><a:chOff x="914400" y="571500"/><a:chExt cx="1828800" cy="1143000"/>"#,
+    );
+    book.sheets[0].cells.clear();
+    let before = book.to_json();
+    let coordinates = DrawingCoordinates::new(
+        &Default::default(),
+        &Default::default(),
+        [48., 12.75],
+        &BTreeSet::new(),
+        &mut { LIMIT },
+    )
+    .unwrap();
+    // Children transformed to [56, -160, 440, 704], clipped only at sheet edges.
+    assert_eq!(
+        book.print_range(0, &coordinates, LIMIT).unwrap(),
+        Some([0, 0, 31, 7])
+    );
+    assert_eq!(book.to_json(), before);
+}
+
+#[test]
+fn automatic_print_bounds_do_not_resolve_grouped_images_or_chart_data() {
+    for (kind, properties) in [("pic", "spPr"), ("graphicFrame", "")] {
+        let xfrm = r#"<a:off x="9525000" y="9525000"/><a:ext cx="952500" cy="952500"/>"#;
+        let transform = if properties.is_empty() {
+            format!("<xdr:xfrm>{xfrm}</xdr:xfrm>")
+        } else {
+            format!("<xdr:{properties}><a:xfrm>{xfrm}</a:xfrm></xdr:{properties}>")
+        };
+        // Deliberately lacks any image/chart relationship. Measuring geometry
+        // must still include the far child, without reading its content.
+        let child = format!("<xdr:{kind}>{transform}</xdr:{kind}>");
+        let mut book = group_book(&(group_shape("2455DD", [0, 0, 100, 100]) + &child), ">");
+        book.sheets[0].cells.clear();
+        let before = book.to_json();
+        let coordinates = DrawingCoordinates::new(
+            &Default::default(),
+            &Default::default(),
+            [48., 12.75],
+            &BTreeSet::new(),
+            &mut { LIMIT },
+        )
+        .unwrap();
+        assert_eq!(
+            book.print_range(0, &coordinates, LIMIT).unwrap(),
+            Some([2, 1, 67, 18]),
+            "{kind}"
+        );
+        assert!(book.print_range(0, &coordinates, 256).is_err());
+        assert_eq!(book.to_json(), before);
+    }
+}

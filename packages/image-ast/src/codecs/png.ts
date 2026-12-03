@@ -343,6 +343,8 @@ export function encodePngImage(
   const channels = isBw ? (hasAlpha ? [0, 3] : [0]) : (hasAlpha ? [0, 1, 2, 3] : [0, 1, 2]);
   // Grayscale PNG keeps the image's output depth after Q16 raster operations.
   if (colorType === 0 && bitDepth === undefined && (img.depth === "uchar" || img.depth === "bit")) data16 = undefined;
+  // Source precision does not require 16-bit storage for exactly reducible gray.
+  if (colorType === 0 && bitDepth === undefined && data16?.every(value => value % 257 === 0)) data16 = undefined;
   let grayDepth = bitDepth !== undefined && bitDepth < 8 && colorType === 0 ? bitDepth : 8;
   if (colorType === 0 && bitDepth === undefined && !data16) {
     grayDepth = 1;

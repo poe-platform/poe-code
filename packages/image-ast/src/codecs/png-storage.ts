@@ -299,7 +299,15 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
       bitDepth = requestedColor === 4 ? 8 : undefined;
     }
   }
-  const sampleBytes = palette ? 1 : bitDepth ? Math.max(1, bitDepth / 8) : coder === "png48" || coder === "png64" || (!coder && image.storedData16 && (image.bitsPerSample ?? 16) > 8 && !(gray && !alpha && (image.depth === "uchar" || image.depth === "bit"))) ? 2 : 1;
+  let sampleBytes = palette ? 1 : bitDepth ? Math.max(1, bitDepth / 8) : coder === "png48" || coder === "png64" || (!coder && image.storedData16 && (image.bitsPerSample ?? 16) > 8 && !(gray && !alpha && (image.depth === "uchar" || image.depth === "bit"))) ? 2 : 1;
+  if (gray && !alpha && !coder && bitDepth === undefined && sampleBytes === 2 && image.storedData16) {
+    let reducible = true;
+    for (let offset = 0; reducible && offset < width * height * 4; offset += 2048) {
+      const bytes = await read(image.storedData16.position + offset * 2, Math.min(4096, (width * height * 4 - offset) * 2));
+      reducible = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2).every(value => value % 257 === 0);
+    }
+    if (reducible) sampleBytes = 1;
+  }
   let exactPalette = options.palette && !options.forceOpaque && !options.pngCoder && bitDepth === undefined && requestedColor === undefined && !gray && sampleBytes === 1 ? new PngPalette() : undefined;
   if (options.pngPreserveColormap && !options.forceOpaque && image.pngPalette && !coder && requestedColor === undefined && !bitDepth && sampleBytes === 1) exactPalette = new PngPalette(image.pngPalette);
   for (let offset = 0; exactPalette && offset < width * height * 4; offset += 4096) {

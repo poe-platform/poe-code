@@ -127,7 +127,8 @@ pub(super) fn paint_members(
             let by = cursor + 3.;
             let cx = (bx + 13. + 0.5).floor();
             let cy = (by + 11. + 0.5).floor();
-            write!(el,r#"<rect x="{bx}" y="{by}" width="26" height="15" rx="4" fill="{fill}" stroke="{accent_border}" stroke-width="1"/><text x="{cx}" y="{cy}" fill="{accent}" font-family="{mono}" font-size="9.5" font-weight="600" letter-spacing="0.025em" text-anchor="middle">{badge}</text>"#).unwrap();
+            let text_width = mono_width(badge, 9.5);
+            write!(el,r#"<rect x="{bx}" y="{by}" width="26" height="15" rx="4" fill="{fill}" stroke="{accent_border}" stroke-width="1"/><text xml:space="preserve" x="{cx}" y="{cy}" fill="{accent}" font-family="{mono}" font-size="9.5" font-weight="700" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{badge}</text>"#).unwrap();
             paint.push(Paint::Box {
                 bounds: [bx, by, 26., 15.],
                 shape: Shape::Rounded,
@@ -154,7 +155,8 @@ pub(super) fn paint_members(
         }
         let sz = nonnegative_number(size);
         if !a.name.is_empty() {
-            write!(rows,r#"<text x="{lx}" y="{baseline}" fill="{text}" font-family="{font}" font-size="{sz}" font-weight="500" letter-spacing="0.025em" text-anchor="start">{}</text>"#,esc(&a.name)).unwrap();
+            let text_width = super::measure(&a.name, size, false);
+            write!(rows,r#"<text xml:space="preserve" x="{lx}" y="{baseline}" fill="{text}" font-family="{font}" font-size="{sz}" font-weight="400" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="start">{}</text>"#,esc(&a.name)).unwrap();
             ops.push(Paint::Text {
                 mono: false,
                 start: lx,
@@ -166,7 +168,8 @@ pub(super) fn paint_members(
             });
         }
         if !a.kind.is_empty() {
-            write!(rows,r#"<text x="{rx}" y="{baseline}" fill="{muted}" font-family="{mono}" font-size="{sz}" font-weight="400" letter-spacing="0.025em" text-anchor="end">{}</text>"#,esc(&a.kind)).unwrap();
+            let text_width = mono_width(&a.kind, size);
+            write!(rows,r#"<text xml:space="preserve" x="{rx}" y="{baseline}" fill="{muted}" font-family="{mono}" font-size="{sz}" font-weight="400" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="end">{}</text>"#,esc(&a.kind)).unwrap();
             ops.push(Paint::Text {
                 mono: true,
                 start: rx - mono_width(&a.kind, size),

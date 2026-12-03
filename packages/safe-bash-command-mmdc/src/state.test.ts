@@ -85,3 +85,23 @@ describe("stateDiagram-v2 parser, layout, and geometry invariants", () => {
     });
   }
 });
+
+it("centers short, wrapped and multiline state note text inside its card", () => {
+  for (const text of ["OK", "A longer note that wraps across several lines within its card", "First\\n\\nLast"]) {
+    for (const secondaryFontSize of [13, 18]) {
+      const scene = layoutMermaid(parseMermaid(`stateDiagram-v2\n A --> B\n note right of B : ${text}`), {
+        theme: { secondaryFontSize, wrappingWidth: 120 }
+      });
+      const note = scene.notes[0]!;
+      for (const line of note.lines) {
+        const center = line.align === "center" ? line.x : line.x + line.width / 2;
+        assert.equal(center, note.x + note.width / 2);
+      }
+      const first = note.lines[0]!;
+      const last = note.lines.at(-1)!;
+      const top = first.y - first.fontSize * 0.8;
+      const bottom = last.y + last.fontSize * 0.2;
+      assert.ok(Math.abs((top + bottom) / 2 - (note.y + note.height / 2)) < 1e-9);
+    }
+  }
+});

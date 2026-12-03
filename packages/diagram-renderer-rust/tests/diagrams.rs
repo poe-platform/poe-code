@@ -221,9 +221,58 @@ fn sequence_branch_labels_are_painted_once() {
 }
 
 #[test]
+fn state_note_text_is_centered_inside_its_card() {
+    use diagram_renderer_rust::{render_mermaid_with_config, theme::Config};
+    for text in ["OK", "A longer note that wraps across several lines within its card", "First\\n\\nLast"] {
+        for size in [13., 18.] {
+            let value = mcp_protocol_rust::json::parse(format!(r#"{{"theme":{{"light":{{"secondaryFontSize":{size},"wrappingWidth":120}}}}}}"#).as_bytes(), Default::default()).unwrap();
+            let config = Config::parse(&value, false).unwrap();
+            let output = render_mermaid_with_config(&format!("stateDiagram-v2\n A --> B\n note right of B : {text}"), 16 * 1024 * 1024, &config).unwrap();
+            let NodeKind::Group(nodes) = &output.scene.nodes[0].kind else { panic!() };
+            let note_index = nodes.iter().rposition(|n| matches!(&n.kind, NodeKind::Path { fill: Some([254, 252, 232, 255]), .. })).unwrap();
+            let [x, y, w, h] = nodes[note_index].bounds;
+            let lines = nodes[note_index+1..].iter().filter_map(|n| match &n.kind { NodeKind::Text(t) => Some(t), _ => None }).collect::<Vec<_>>();
+            assert!(!lines.is_empty());
+            for line in &lines {
+                assert!((line.baseline[0] + line.width / 2. - (x + w / 2.)).abs() < 1e-9);
+            }
+            let first = lines[0];
+            let last = lines.last().unwrap();
+            let center = (first.baseline[1] - size * 0.8 + last.baseline[1] + size * 0.2) / 2.;
+            assert!((center - (y + h / 2.)).abs() < 1e-9);
+        }
+    }
+}
+
+#[test]
 fn apostrophes_in_unquoted_labels_are_text() {
     for source in [
         "flowchart TD\n A[Queue the agent's next step] --> B[Done]",
         "sequenceDiagram\n participant A\n Note over A: User's chat is stuck!\n A->>A: Don't retry",
     ] { render_mermaid(source, 16*1024*1024).unwrap(); }
+}
+
+#[test]
+fn return_paths_keep_their_outer_rail_around_intervening_nodes() {
+    render_mermaid(r#"flowchart LR
+    UI["UI<br>(Chat, Auth, Billing)"] -- "Private API<br>Client calls" --> SVC["Agent Service<br>(Client + Worker APIs)"]
+    SVC -- "RLS Scoped" --> DB[("RDS PostgreSQL<br>Sessions, Turns, Outbox")]
+    SVC -- "SQS Queues" --> INF["Inference Workers<br>(LLM & Image Models)"]
+    SVC -- "SQS Queues" --> TOOL["Tool Workers<br>(Web Search, APIs)"]
+    INF -- "Worker API<br>Claim / Stream / Result" --> SVC
+    TOOL -- "Worker API<br>Claim / Stream / Result" --> SVC
+    INF --> MP["Model Proxy"]
+    SVC -- "Auth & Capture" --> MB["Monetization Bridge"]"#, 16*1024*1024).unwrap();
+}
+
+#[test]
+fn group_heading_stays_inside_frame_with_incoming_connectors() {
+    let source = "flowchart TD\n subgraph G[Shared environment database server]\n A[Database A]\n B[Database B]\n end\n X[Environment A] --> A\n Y[Environment B] --> B";
+    let output = render_mermaid(source, 1_000_000).unwrap();
+    let NodeKind::Group(nodes) = &output.scene.nodes[0].kind else { panic!() };
+    let title = nodes.iter().find_map(|n| match &n.kind {
+        NodeKind::Text(t) if t.text == "Shared environment database server" => Some(t),
+        _ => None,
+    }).unwrap();
+    assert!(title.baseline[0] + title.width <= output.scene.width / 0.75 - 40.);
 }

@@ -262,7 +262,7 @@ export function* serializeSceneToSvgSteps(
           `<rect x="${group.x}" y="${group.y}" width="${group.width}" height="${group.headerHeight}" fill="${escapeXml(group.headerFill)}" clip-path="url(#${clipId})"/>` +
           `<line x1="${group.x}" y1="${group.y + group.headerHeight}" x2="${group.x + group.width}" y2="${group.y + group.headerHeight}" stroke="${escapeXml(group.stroke)}" stroke-width="1"/>` +
           `<rect x="${group.x}" y="${group.y}" width="${group.width}" height="${group.height}" rx="${group.rx}" fill="none" stroke="${escapeXml(group.stroke)}" stroke-width="${group.strokeWidth}"${dashAttr}/>` +
-          renderTextLine(group.label, theme.fontFamily, theme.monospaceFontFamily)
+          (group.kind === "sequenceBlock" ? "" : renderTextLine(group.label, theme.fontFamily, theme.monospaceFontFamily))
       );
       if (group.sectionDividers) {
         for (const div of group.sectionDividers) {
@@ -286,6 +286,15 @@ export function* serializeSceneToSvgSteps(
     if (++work % 16 === 0) yield;
     parts.push(
       `<rect x="${act.x}" y="${act.y}" width="${act.width}" height="${act.height}" rx="2" fill="${escapeXml(act.fill)}" stroke="${escapeXml(act.stroke)}" stroke-width="1.25"/>`
+    );
+  }
+
+  // Keep sequence headers above activations, matching the raster and native layers.
+  for (const group of scene.groups) {
+    if (group.kind !== "sequenceBlock") continue;
+    parts.push(
+      `<rect x="${group.x + 1}" y="${group.y + 1}" width="${group.width - 2}" height="${group.headerHeight}" rx="${Math.max(0, group.rx - 1)}" fill="${escapeXml(group.headerFill)}" stroke="${escapeXml(group.stroke)}" stroke-width="1"/>` +
+      renderTextLine(group.label, theme.fontFamily, theme.monospaceFontFamily)
     );
   }
 

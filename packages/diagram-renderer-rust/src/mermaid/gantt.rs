@@ -230,7 +230,8 @@ impl Gantt {
             let tx = if right { x + w } else { x };
             let baseline = y + 17.;
             let anchor = if right { "end" } else { "start" };
-            scene.elements.push(format!(r#"<g class="mmdc-node" data-id="{}"><rect x="{x}" y="{y}" width="{w}" height="24" rx="0" fill="transparent" stroke="transparent" stroke-width="0"/><text x="{tx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="13" font-weight="400" letter-spacing="0.025em" text-anchor="{anchor}">{}</text></g>"#,esc(id),esc(value)));
+            let text_width = measure(value, 13., false);
+            scene.elements.push(format!(r#"<g class="mmdc-node" data-id="{}"><rect x="{x}" y="{y}" width="{w}" height="24" rx="0" fill="transparent" stroke="transparent" stroke-width="0"/><text xml:space="preserve" x="{tx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="13" font-weight="400" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="{anchor}">{}</text></g>"#,esc(id),esc(value)));
             scene.paint.push(Paint::Text {
                 mono: false,
                 start: if right {

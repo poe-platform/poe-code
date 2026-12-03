@@ -285,7 +285,7 @@ export function* prepareSceneSteps(source: string, options?: MermaidPngRenderOpt
         }
       : doc;
 
-  const scene = (yield* layoutMermaidSteps(mergedDoc, { ...options, backgroundColor: options?.backgroundColor ?? "white", budget, limits }));
+  const scene = (yield* layoutMermaidSteps(mergedDoc, { ...options, budget, limits }));
   const check = verifySceneGeometry(scene);
   if (!check.ok) {
     throw new MermaidError(

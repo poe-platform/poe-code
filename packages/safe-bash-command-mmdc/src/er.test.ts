@@ -49,3 +49,38 @@ describe("erDiagram parser, layout, and geometry invariants", () => {
     });
   }
 });
+
+it("routes converging entity relationships without avoidable crossings", () => {
+  const source = `erDiagram
+    CUSTOMER ||--o{ ORDER : places
+    ORDER ||--|{ LINE_ITEM : contains
+    PRODUCT ||--o{ LINE_ITEM : appears_in
+    CUSTOMER {
+      string id PK
+      string name
+    }
+    ORDER {
+      string id PK
+      string customer_id FK
+    }
+    LINE_ITEM {
+      string order_id FK
+      string product_id FK
+      int quantity
+    }
+    PRODUCT {
+      string id PK
+      string name
+    }`;
+  for (const direction of ["TD", "BT", "LR", "RL"] as const) {
+    const scene = layoutMermaid({ ...parseMermaid(source), direction });
+    for (const [i, edge] of scene.edges.entries()) for (const other of scene.edges.slice(i + 1)) {
+      for (let a = 1; a < edge.points.length; a++) for (let b = 1; b < other.points.length; b++) {
+        const p = edge.points[a - 1]!, q = edge.points[a]!, r = other.points[b - 1]!, s = other.points[b]!;
+        const cross = (p.x === q.x && r.y === s.y && p.x > Math.min(r.x, s.x) && p.x < Math.max(r.x, s.x) && r.y > Math.min(p.y, q.y) && r.y < Math.max(p.y, q.y))
+          || (p.y === q.y && r.x === s.x && r.x > Math.min(p.x, q.x) && r.x < Math.max(p.x, q.x) && p.y > Math.min(r.y, s.y) && p.y < Math.max(r.y, s.y));
+        assert.equal(cross, false, `${direction}: ${edge.id} crosses ${other.id}`);
+      }
+    }
+  }
+});

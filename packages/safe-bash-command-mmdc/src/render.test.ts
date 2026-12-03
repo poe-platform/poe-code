@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { renderMermaidSvg } from "./command.js";
+
 import { MermaidError } from "./contracts.js";
 import { layoutMermaid } from "./layout.js";
 import { parseMermaid } from "./parser.js";
@@ -140,4 +142,21 @@ describe("SVG serializer, 4x4 subpixel rasterizer, and RFC 2083 PNG codec", () =
       `Expected > 100 antialiased intermediate alpha pixels, got ${intermediateBlendCount}`
     );
   });
+});
+
+it("uses the selected theme canvas through the public SVG renderer", () => {
+  const dark = renderMermaidSvg("flowchart LR\n A --> B", { theme: "dark" });
+  assert.ok(dark.svg.includes('fill="#0b1120"'));
+  assert.ok(!dark.svg.includes('fill="white"'));
+});
+
+it("keeps sequence headers above activations in SVG like the raster and Rust renderers", () => {
+  const scene = layoutMermaid(parseMermaid("sequenceDiagram\n A->>+B: Submit\n alt Valid\n B-->>A: Accepted\n end\n deactivate B"));
+  const g = scene.groups.find(g => g.kind === "sequenceBlock")!;
+  const svg = serializeSceneToSvg(scene);
+  const header = `<rect x="${g.x + 1}" y="${g.y + 1}" width="${g.width - 2}" height="${g.headerHeight}" rx="${g.rx - 1}"`;
+  assert.ok(svg.includes(header));
+  assert.equal(svg.split(g.label.text).length - 1, 1);
+  const activation = scene.activations[0]!;
+  assert.ok(svg.indexOf(header) > svg.indexOf(`<rect x="${activation.x}" y="${activation.y}" width="${activation.width}"`));
 });

@@ -176,7 +176,8 @@ impl Pie {
                 color: parse_color(color).unwrap(),
                 text: label.clone(),
             });
-            nodes.push(format!(r#"<g class="mmdc-node" data-id="legend_{i}"><rect x="{legend_x}" y="{y}" width="{legend}" height="24" rx="3" fill="{fill}" stroke="{fill}" stroke-width="0"/><text x="{text_x}" y="{}" fill="{color}" font-family="{font}" font-size="13" font-weight="400" letter-spacing="0.025em" text-anchor="start">{}</text></g>"# ,y+17.,esc(&label)));
+            let text_width = super::measure(&label, 13., false);
+            nodes.push(format!(r#"<g class="mmdc-node" data-id="legend_{i}"><rect x="{legend_x}" y="{y}" width="{legend}" height="24" rx="3" fill="{fill}" stroke="{fill}" stroke-width="0"/><text xml:space="preserve" x="{text_x}" y="{}" fill="{color}" font-family="{font}" font-size="13" font-weight="400" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="start">{}</text></g>"# ,y+17.,esc(&label)));
         }
         elements.extend(nodes);
         paint.insert(0, Paint::Pie { cx, cy, ends });
@@ -191,7 +192,8 @@ impl Pie {
                 color: text_rgba,
                 text: t.into(),
             });
-            elements.push(format!(r#"<g class="mmdc-node" data-id="pie_title"><rect x="{padding}" y="{padding}" width="{}" height="16" rx="0" fill="transparent" stroke="transparent" stroke-width="0"/><text x="{}" y="{}" fill="{color}" font-family="{font}" font-size="16" font-weight="600" letter-spacing="0.025em" text-anchor="middle">{}</text></g>"#,width-2.*padding,width/2.,padding+13.,esc(t)));
+            let text_width = title_width;
+            elements.push(format!(r#"<g class="mmdc-node" data-id="pie_title"><rect x="{padding}" y="{padding}" width="{}" height="16" rx="0" fill="transparent" stroke="transparent" stroke-width="0"/><text xml:space="preserve" x="{}" y="{}" fill="{color}" font-family="{font}" font-size="16" font-weight="700" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text></g>"#,width-2.*padding,width/2.,padding+13.,esc(t)));
         }
         Ok(Scene {
             width,

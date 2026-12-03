@@ -87,3 +87,14 @@ describe("theme tokens and resolution", () => {
     assert.throws(() => parseCssColor("not-a-color"), (err: unknown) => err instanceof MermaidError && err.code === "E_CONFIG");
   });
 });
+
+it("chooses readable default text for authored fills in either theme", async () => {
+  const { layoutMermaid, parseMermaid } = await import("./index.js");
+  for (const theme of ["light", "dark"] as const) {
+    const scene = layoutMermaid(parseMermaid("flowchart LR\n A[Pastel] --> B[Dark]\n B --> C[Explicit]\n style A fill:#fff3e0\n style B fill:#172554\n style C fill:#fff3e0,color:#713f12"), { theme });
+    const color = (id: string): string => scene.nodes.find(n => n.id === id)!.lines[0]!.color;
+    assert.equal(color("A"), "#0f172a");
+    assert.equal(color("B"), "#f8fafc");
+    assert.equal(color("C"), "#713f12");
+  }
+});

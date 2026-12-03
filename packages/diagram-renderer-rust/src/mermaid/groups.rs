@@ -156,7 +156,8 @@ impl Group {
                 }
             }
             let ly = y + 21;
-            write!(el,r#"<text x="{lx}" y="{ly}" fill="{color}" font-family="{font}" font-size="12" font-weight="600" letter-spacing="0.025em" text-anchor="start">{}</text>"#,esc(&self.label)).unwrap();
+            let text_width = super::measure(&self.label, 12., true);
+            write!(el,r#"<text xml:space="preserve" x="{lx}" y="{ly}" fill="{color}" font-family="{font}" font-size="12" font-weight="700" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="start">{}</text>"#,esc(&self.label)).unwrap();
             paint.push(Paint::Text {
                 mono: false,
                 start: lx,
@@ -218,12 +219,28 @@ pub(super) fn place(
             extents[i]
         };
         let w = (right - x + 44).max(snap(measure(&groups[i].label, 12., true) * 2.3 + 56.));
-        let bounds = [
+        let mut bounds = [
             (x + right - w + 1).div_euclid(2),
             y - 54,
             w,
             bottom - y + 76,
         ];
+        // Reserve title space before routing connectors that enter through the header.
+        let mut first_entry = f64::INFINITY;
+        for target in nodes.iter().filter(|n| ancestors(groups, n.group).any(|g| g == i)) {
+            for &source in &target.from {
+                work = work.checked_sub(groups.len() + 1)?;
+                let source = &nodes[source];
+                if source.y + source.h <= bounds[1] + 32
+                    && !ancestors(groups, source.group).any(|g| g == i)
+                {
+                    first_entry = first_entry.min(f64::from(target.x) + f64::from(target.w) / 2.);
+                }
+            }
+        }
+        let title_left = f64::from(bounds[0]).min((first_entry - measure(&groups[i].label, 12., true) - 40.).floor()) as i32;
+        bounds[2] += bounds[0] - title_left;
+        bounds[0] = title_left;
         groups[i].bounds = bounds;
         if let Some(p) = groups[i].parent {
             include(&mut extents[p], bounds);

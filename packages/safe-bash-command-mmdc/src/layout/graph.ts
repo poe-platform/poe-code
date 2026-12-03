@@ -23,7 +23,7 @@ import {
 } from "../contracts.js";
 import { rectsIntersect, snapTo8 } from "../geometry.js";
 import { measureLineWidth, measureTextBlock } from "../text.js";
-import { resolveMermaidTheme } from "../theme.js";
+import { readableTextColor, resolveMermaidTheme } from "../theme.js";
 
 
 interface SizedNode {
@@ -1011,6 +1011,7 @@ export function* layoutGraphDocumentSteps(
     const pos = placedCoords.get(s.doc.id) ?? { x: 80, y: 80 };
     return buildSceneNode(s, pos.x, pos.y, theme);
   });
+  const rawNodesById = new Map(rawSceneNodes.map(n => [n.id, n]));
 
   // Build SceneGroups bottom-up (deepest nesting first)
   const groupsWithDepth = document.groups.map((g) => ({
@@ -1066,11 +1067,27 @@ export function* layoutGraphDocumentSteps(
 
     const naturalSpanW = Math.round(maxX - minX + marginSide * 2);
     const minHeaderClearanceW = snapTo8(labelWidth * 2.3 + 56);
-    const gWidth = Math.max(minHeaderClearanceW, naturalSpanW);
+    let gWidth = Math.max(minHeaderClearanceW, naturalSpanW);
     const centerX = (minX + maxX) / 2;
-    const gx = Math.round(centerX - gWidth / 2);
+    let gx = Math.round(centerX - gWidth / 2);
     const gy = Math.round(minY - headerHeight - marginTopInner);
     const gHeight = Math.round(maxY - minY + headerHeight + marginTopInner + marginBottom);
+
+    // Reserve title space before routing connectors that enter through the header.
+    let firstEntry = Infinity;
+    for (const edge of document.edges) {
+      if (++work % 256 === 0) yield;
+      const source = rawNodesById.get(edge.from);
+      const target = rawNodesById.get(edge.to);
+      if (source && target && source.y + source.height <= gy + headerHeight
+        && !getGroupAncestors(source.groupId, groupById).includes(g.id)
+        && getGroupAncestors(target.groupId, groupById).includes(g.id)) {
+        firstEntry = Math.min(firstEntry, target.x + target.width / 2);
+      }
+    }
+    const titleLeft = Math.min(gx, Math.floor(firstEntry - labelWidth - 40));
+    gWidth += gx - titleLeft;
+    gx = titleLeft;
 
     builtGroupById.set(g.id, {
       id: g.id,
@@ -1284,13 +1301,13 @@ export function* layoutGraphDocumentSteps(
       lines: measured.lines.map((l, idx) => ({
         text: l.text,
         width: l.width,
-        x: nx + 14,
-        y: ny + 19 + idx * 16,
+        x: nx + nw / 2,
+        y: ny + nh / 2 - (measured.lines.length - 1) * 8 + theme.secondaryFontSize * 0.3 + idx * 16,
         fontSize: theme.secondaryFontSize,
         fontWeight: 500,
         fontFamily: "ui",
         color: theme.noteText,
-        align: "left"
+        align: "center"
       }))
     });
   }
@@ -1353,7 +1370,12 @@ export function* layoutGraphDocumentSteps(
     strokeWidth: stylesById.get(n.id)?.strokeWidth ?? n.strokeWidth,
     x: n.x + shiftX,
     y: n.y + shiftY,
-    lines: n.lines.map((l) => ({ ...l, color: stylesById.get(n.id)?.color ?? l.color, x: l.x + shiftX, y: l.y + shiftY })),
+    lines: n.lines.map((l) => {
+      const style = stylesById.get(n.id);
+      const fill = n.headerHeight && l.y < n.y + n.headerHeight ? n.headerFill! : style?.fill;
+      const color = style?.color ?? (style?.fill && fill ? readableTextColor(l.color, fill, theme.canvas) : l.color);
+      return { ...l, color, x: l.x + shiftX, y: l.y + shiftY };
+    }),
     dividers: n.dividers.map((d) => ({
       ...d,
       x1: d.x1 + shiftX,

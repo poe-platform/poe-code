@@ -67,3 +67,14 @@ fn invalid_theme_values_fail_before_a_scene_is_returned() {
         assert!(diagram_renderer_rust::render_mermaid_with_config("flowchart LR\n A-->B",65536,&config).is_err());
     }
 }
+
+#[test]
+fn authored_fills_get_readable_default_text_without_overriding_explicit_color() {
+    for mode in ["light", "dark"] {
+        let source = format!("---\nconfig:\n  theme: {mode}\n---\nflowchart LR\n A[Pastel] --> B[Dark]\n B --> C[Explicit]\n style A fill:#fff3e0\n style B fill:#172554\n style C fill:#fff3e0,color:#713f12");
+        let output = render_mermaid(&source, 65536).unwrap();
+        for (label, color) in [("Pastel",[15,23,42,255]),("Dark",[248,250,252,255]),("Explicit",[113,63,18,255])] {
+            assert_eq!(text_style(&output.scene.nodes,label,1.).unwrap().2, color);
+        }
+    }
+}

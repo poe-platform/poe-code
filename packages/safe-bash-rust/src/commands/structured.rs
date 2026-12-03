@@ -38255,9 +38255,16 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
             parts.push(format!("<desc>{}</desc>", escape_mmdc_xml(d)));
         }
         let (edge_col, _) = theme.color("edge");
-        let (shadow_col, _) = theme.color("shadowColor");
+        let (_, [r, g, b, a]) = theme.color("shadowColor");
+        use std::fmt::Write;
+        let mut shadows = String::new();
+        for (i, alpha) in [0.08, 0.12, 0.18].into_iter().enumerate() {
+            let offset = 3 - i;
+            let opacity = (f64::from(a) * alpha).round() / 255.;
+            write!(shadows, r#"<feOffset in="SourceAlpha" dy="{offset}" result="offset{i}"/><feFlood flood-color="rgb({r},{g},{b})" flood-opacity="{opacity}"/><feComposite in2="offset{i}" operator="in" result="shade{i}"/>"#).unwrap();
+        }
         parts.push(format!(
-            "<defs><filter id=\"{id_prefix}mmdc-shadow\" x=\"-12%\" y=\"-12%\" width=\"124%\" height=\"132%\"><feDropShadow dx=\"0\" dy=\"1.5\" stdDeviation=\"2.5\" flood-color=\"{shadow_col}\"/></filter><marker id=\"{id_prefix}mmdc-dart\" viewBox=\"0 0 9 7\" refX=\"9\" refY=\"3.5\" markerWidth=\"9\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path d=\"M 0 0 L 9 3.5 L 0 7 L 2.2 3.5 Z\" fill=\"{edge_col}\" stroke-linejoin=\"round\"/></marker></defs>"
+            "<defs><filter id=\"{id_prefix}mmdc-shadow\" x=\"-12%\" y=\"-12%\" width=\"124%\" height=\"132%\">{shadows}<feMerge><feMergeNode in=\"shade0\"/><feMergeNode in=\"shade1\"/><feMergeNode in=\"shade2\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter><marker id=\"{id_prefix}mmdc-dart\" viewBox=\"0 0 9 7\" refX=\"9\" refY=\"3.5\" markerWidth=\"9\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path d=\"M 0 0 L 9 3.5 L 0 7 L 2.2 3.5 Z\" fill=\"{edge_col}\" stroke-linejoin=\"round\"/></marker></defs>"
         ));
         if !bg_color.eq_ignore_ascii_case("transparent") {
             parts.push(format!(
@@ -50363,6 +50370,7 @@ fn cmd_csvpy(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
     use crate::vfs::MemoryVfs;
 
@@ -52208,6 +52216,18 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     }
 
     #[test]
+    fn mmdc_svg_matches_library_typography_and_shadow_layers() {
+        let fs = MemoryVfs::new();
+        let output = cmd_mmdc(&args(&["-i", "-", "-o", "-"]), "flowchart LR; A[Readable labels] --> B", "/", &fs);
+        assert_eq!(output.exit_code, 0, "{}", output.stderr);
+        assert!(output.stdout.contains("textLength="));
+        assert!(output.stdout.contains("font-weight=\"400\""));
+        assert!(!output.stdout.contains("letter-spacing"));
+        assert!(!output.stdout.contains("feDropShadow"));
+        assert_eq!(output.stdout.matches("<feOffset ").count(), 3);
+    }
+
+    #[test]
     fn mmdc_preserves_existing_modes_and_rejects_aliases() {
         let fs = MemoryVfs::new();
         let source = b"graph TD; A-->B;";
@@ -52248,32 +52268,32 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "flowchart TD; A;B;C",
                 r#"{"nodeGap":43.25}"#,
-                "0b3531a28668719c35f1421ce21c753ae1f4e7185d20c0e73c06bb7c9adf1c93",
+                "557cc9705dfbdac0ca9c5c2df6c93e1ddd8d49a68ec29981f2ae5046136ef615",
             ),
             (
                 "flowchart BT; A-->B & C; B & C --> D",
                 r#"{"flowchart":{"nodeSpacing":129}}"#,
-                "b8ed208db57d9aa97ca012f696dc6f737330c7b863ad3113210bf70324915d4b",
+                "0fb91259e729cd6fa8a499c05616b9ddf3ca0259d2550aa34e7c63e7316728d4",
             ),
             (
                 "flowchart LR; A{Long decision}-->B & C & D; B-->E; D-->F",
                 r#"{"nodeGap":89,"flowchart":{"nodeSpacing":20}}"#,
-                "eca2ad94a1cc5e681105d65a9ebbc749232eebb8f30b89effe55c31af4b48951",
+                "62bd07e5c90977a847627b85c35136b1a0b32f0b179294d47e95b0d562cef971",
             ),
             (
                 "flowchart TD; A-->B-->C-->D",
                 r#"{"rankGap":43.25}"#,
-                "ba0ce444f678a96d362271d43c49df9ff1d6b784c803569d8ae96e32946453ef",
+                "5bf0855b881ff2ef8ee3a67f441326e9cdf69546e09b89931070291d6aff9aac",
             ),
             (
                 "flowchart BT; subgraph Ship; A-->B; end; B-->|next|C-->D",
                 r#"{"flowchart":{"rankSpacing":129}}"#,
-                "05a393456e7ebd504fa9f7ae032ad8fc695775e9e8db58423e69b5fd54179b8a",
+                "0e467c2dee22e1d4ca6d4f01c8cf7d0fec60671e32138ba051911203ccf50483",
             ),
             (
                 "flowchart LR; A-->B & C; B & C --> D",
                 r#"{"rankGap":89,"flowchart":{"rankSpacing":20}}"#,
-                "b93d83023d5f2cda512dcf18c35572b094491ecbf80af4615c2d29358efa4458",
+                "8b85c70cb3ef8bfb350c4d2588c8cd3eacff9142e96b0ded671af09cf62f28f7",
             ),
         ] {
             fs.write_file("/c.json", config.as_bytes()).unwrap();
@@ -52349,7 +52369,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "gantt\ndateFormat YYYY-MM-DD\nsection Develop\nBuild: done, build, 2024-01-31, 2d\nTest: crit, test, after build, 8h\nsection Publish\nRelease: milestone, rel, after build test, 0d",
                 "svg",
-                "110698603b1bc11085052f2b64a6dd75752003612374bd02dc1e53bdfcbcbb57",
+                "7e09e91a69689cb3b148757df2c1f03dbb66f55a430825356979083ed71c486b",
             ),
             (
                 "gantt\ndateFormat YYYY-MM-DD\nsection Develop\nBuild: done, build, 2024-01-31, 2d\nTest: crit, test, after build, 8h\nsection Publish\nRelease: milestone, rel, after build test, 0d",
@@ -52364,7 +52384,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "gantt\ntitle Schedule\nFirst: v1, 2024-02-29, 2024-03-01\nSecond: 3w",
                 "svg",
-                "6129f9dd53081275da101fd361e88eedba60a82838483d9cae0261fd2e5e6e38",
+                "2d243e8194a647d77682804c5416e9d925b7c76dc8108a8896678e651fa950d4",
             ),
             ("gantt\n", "svg", "mmdc: E_SYNTAX: gantt requires data\n"),
             (
@@ -52426,7 +52446,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "timeline\ntitle A history\nsection Era 1\n2024 : New beginning : event 2\n: follow up\nsection Era 2\n2025 : Deliver",
                 "svg",
-                "50ccf109e7d3ad7411ccf6b1f1137f55735db913b20215e845fc190f8c6ec99c",
+                "c054e76d78e3809219a07d22922d69c13ee677288ec76dd42cce44711a27c52e",
             ),
             (
                 "timeline\ntitle A history\nsection Era 1\n2024 : New beginning : event 2\n: follow up\nsection Era 2\n2025 : Deliver",
@@ -52461,7 +52481,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "journey\ntitle Release\nsection Develop\nBuild app: 3: Me, Sam\nTest: 5: Alice\nsection Ship\nPublish: 1",
                 "svg",
-                "14cce535b2f6fec1e6a1f93e4e00cbbe6599675117d8b7350eaa5121cd6e2b01",
+                "b0461bf5117e592458dcfa48eb0cdccf3c400517e6d12c28a86c4fc7cf6dd273",
             ),
             (
                 "journey\ntitle Release\nsection Develop\nBuild app: 3: Me, Sam\nTest: 5: Alice\nsection Ship\nPublish: 1",
@@ -52476,7 +52496,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "journey\nReview: 0x3",
                 "svg",
-                "8c862a2f104786dd008c2fdf579ce6fd343b2f823a3f979799a536b088deea18",
+                "0e2950a62823d867d8d266b40180c460ea07d2b38cd189d8aa822fa54863b64f",
             ),
             (
                 "journey\nReview: 0",
@@ -52502,7 +52522,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "mindmap\n  root((Release))\n    one[First]\n      child(Planning)\n    two{{Second}}",
                 "svg",
-                "09d87a2349d6aa071b9632e9658ea3959082a4f5348368f52bf836a3443563f6",
+                "3a525d150f5c793ff07b04e9e5002d18a5cffa8bf951e87bea9a4693597a3d01",
             ),
             (
                 "mindmap\n  root((Release))\n    one[First]\n      child(Planning)\n    two{{Second}}",
@@ -52547,7 +52567,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "mindmap\na[\"A & B\"]\n  b(\"Hello\")",
                 "svg",
-                "4ca06a413d35c2d869337b8166c82116c124ae4147c52fc947fdcae7a98c4709",
+                "f8de88477ef129784347c288464a4bfd0d4f99c653dc2d6fd2ffe9f6de427467",
             ),
             (
                 "mindmap\nRoot\n  child()",
@@ -52557,7 +52577,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "mindmap\nRoot; child",
                 "svg",
-                "d51e94ab0fe55529a4a710368e1d329cc33cde3e73066f332cfff1e58ab23ce0",
+                "ea1b641cce8788fbe3ca2d44d1c962a7c864df00cfad7c17355b3182e661bea5",
             ),
             (
                 "mindmap\nRoot\n  ::icon(fa fa-book)",
@@ -52588,17 +52608,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "gitGraph\ncheckout main\ncommit",
                 "svg",
-                "ff994258830ac6d7d7fe1d3d051cc95764d70568076bdffc7e88ced22c262c3a",
+                "15f7f868bdc6265b0fa700363a5145f497a036fcbe324f6e01bfaad94cc75543",
             ),
             (
                 "gitGraph\ncommit id: a\nbranch other\ncommit id: b\nswitch main\ncherry-pick id: b",
                 "svg",
-                "f599f66a6d992b38c253e41b52a8b8a18ce111342e0d3c712105993a4de33d77",
+                "a35c587e4cc1959dbc397a1cb4a326617cfd50ae05e3886e998388135ca36e2e",
             ),
             (
                 "gitGraph\ncommit\nbranch feature order: 1\ncommit id: \"one\" tag: \"v 1\" type: HIGHLIGHT\ncheckout main\ncommit type: REVERSE\nmerge feature id: ship",
                 "svg",
-                "c1b08162191cd72bb7deeb87557e3a9ea489a7c56c80674df7d3cf74bde3c229",
+                "6a469d7b6c5b5fc0fd6407095bc2586daffc044769516ba67e004f9fe35d72ff",
             ),
             (
                 "gitGraph\ncommit\nbranch feature order: 1\ncommit id: \"one\" tag: \"v 1\" type: HIGHLIGHT\ncheckout main\ncommit type: REVERSE\nmerge feature id: ship",
@@ -52613,7 +52633,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "gitGraph\ncommit id: init\nbranch next\ncommit id: new\ncheckout main\ncherry-pick id: new tag: work",
                 "svg",
-                "87323284ffb04b94771af49724cd983fc4687aad3aeec3d6ee4e5828e40e7336",
+                "39e005ebff605ce1bc999b8983d8fd0dfabe5d906dfd6432b0efaca6a3f358ae",
             ),
             (
                 "gitGraph\ncommit id: init\nbranch new\nmerge main",
@@ -52684,12 +52704,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "gantt%%comment\nA: 2024-01-01, 1d",
                 "svg",
-                "f3275b41cf8d77c78eca1cf3b05c245f2b894daa8762b353c129eb0974786755",
+                "2cc6e0692e8bd010412d2a55327e58a9e2730561223a40a0cc2b5ad09f9474f1",
             ),
             (
                 "flowchart%%comment\nA-->B",
                 "svg",
-                "be35fd30b8a67472634bdde8b26c80ea5809abedeed0ad324c3a6be05c0aa38f",
+                "791886375d9637e09ad37005c729d55d3d9baa025f2ecc61fe431b851ddfcedc",
             ),
             (
                 "---\ntitle: 😀\n---\n%%{init: {theme: dark}}%%  bad{family}",
@@ -52704,17 +52724,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 ";; gitGraph\ncommit",
                 "svg",
-                "ff994258830ac6d7d7fe1d3d051cc95764d70568076bdffc7e88ced22c262c3a",
+                "15f7f868bdc6265b0fa700363a5145f497a036fcbe324f6e01bfaad94cc75543",
             ),
             (
                 ";pie; \"x\":1; \"y\":2",
                 "svg",
-                "c78cac945aff1a90697f5cc1d5d45f9764ddf2bfcfa7aea5aad56510299dfda6",
+                "7c435b2886dd0a32bc744e465349f78cf296afb3b8c774ece8ac538c1706def9",
             ),
             (
                 "pie\n\"A\r\nB\":2\n\"C\":1",
                 "svg",
-                "24c70a594020a012f5cdca432928d80d11d55e1523efd24b6b9dbda54733ffbf",
+                "b4cfd113b83c412465c5f6b12bd45c3161d5f1aeb5798a09ed9fceca4ab3e4a3",
             ),
             (
                 "pie\n  %% one\n    invalid",
@@ -52724,7 +52744,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "pie; %%{init:{theme: dark}}%% \"A\":2",
                 "svg",
-                "f68ba8208f3065f4ef64ab86d8477467a39b92ae35115c1877a331627cd2b10c",
+                "5454e9dbad9c8c42fc98130a1a33d3f5e5ca6b13db899f314faa158959226466",
             ),
             (
                 "pie; [x;z] : bad",
@@ -52828,7 +52848,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 r#"{"theme":{"mode":"dark","light":{"zebra":true}}}"#,
                 "flowchart LR; A-->B",
-                "ea055533a6ad5b1652e89cc8391aa28472f6f3609f1fb388d4d650e915be7d68",
+                "82345309a5fdc9adffa1ad9a6c6dac7817efdab5d4abf9c1b0037deba1266a2e",
             ),
             (
                 r#"{"theme":{"mode":"light","light":{"surface":1}}}"#,
@@ -52853,7 +52873,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 r#"{"theme":{"mode":"light","light":{"rankGap":88,"padding":12}}}"#,
                 "flowchart LR; A-->B",
-                "084e1972630dd418ff1d2bbdcb4dd72f19500a36dd88692fa052f2c131944332",
+                "9c791c9aa1959899e42af290e05350e6f6ebb70daaff4722b90df74ccd81b666",
             ),
             (
                 r#"{"themeVariables":{"lineColor":"unknown"}}"#,
@@ -52929,22 +52949,22 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "%%{init: {\"theme\":{\"light\":{\"edge\":\" rgba( 75, 0, 125, .6 ) \"}}}}%%\nflowchart TD; title Release; subgraph G [Phase]; A(Review) -->|ok| B{Ship?}; B --> C((Tag)); end; C --> D[(Log)]",
                 "svg",
-                "197853366cfad9f20efbb224a9d655c80e341b17e1437d9276e0d10404628c2a",
+                "e91b7d54534623751177cb96b9ed7ccccc67a2dc5c751f8c2c6e509fc9e31533",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"groupSurface\":\"antiquewhite\"}}}}%%\nflowchart TD; title Release; subgraph G [Phase]; A(Review) -->|ok| B{Ship?}; B --> C((Tag)); end; C --> D[(Log)]",
                 "svg",
-                "6c5c62b47468d02f890e6cbecd412a5d50c08b89ba7e3a220edeafbdd40c847a",
+                "5df411db7cde2b92d8951c41b578f0ac7bbea47520eba2ae4ba6b9f653bec3b7",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"edgeLabelBorder\":\"aqua\"}}}}%%\nflowchart TD; title Release; subgraph G [Phase]; A(Review) -->|ok| B{Ship?}; B --> C((Tag)); end; C --> D[(Log)]",
                 "svg",
-                "03342a8df620d95043991e2cf1c76130bc597a85484572f51bdd49cec3a0a210",
+                "67caa3a91a07c93590a39a6c29282954678dd9c13ad66b4db228849115703ae2",
             ),
             (
                 "%%{init: {\"themeVariables\":{\"primaryColor\":\"purple\",\"primaryTextColor\":\"yellow\",\"primaryBorderColor\":\"black\",\"lineColor\":\"navy\"}}}%%\nflowchart TD; title Release; subgraph G [Phase]; A(Review) -->|ok| B{Ship?}; B --> C((Tag)); end; C --> D[(Log)]",
                 "svg",
-                "c947720c70b4802a6390b00213f7b9fb0d0204d5edb2afea7cd882e8f0c11936",
+                "572741dd72c9c231960f8e77ef6cd8b843e32fd12a8943c9ba77952aefac98c7",
             ),
             (
                 "%%{init: {\"themeVariables\":{\"primaryColor\":\"purple\",\"primaryTextColor\":\"yellow\",\"primaryBorderColor\":\"black\",\"lineColor\":\"navy\"}}}%%\nflowchart TD; title Release; subgraph G [Phase]; A(Review) -->|ok| B{Ship?}; B --> C((Tag)); end; C --> D[(Log)]",
@@ -52959,7 +52979,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "%%{init: {\"theme\":{\"light\":{\"text\":\"navy\"}}}}%%\npie title Test; \"Yes\":2; \"No\":1",
                 "svg",
-                "4ee4f012e21cf1550c840e7bf28f406ccca4e2128e328d480641af1e85f48dfa",
+                "9a35487204dd286edb0f2f8a5f67bda9641cdf4ef34529cdd40f653c5d4014d9",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"text\":\"navy\"}}}}%%\npie title Test; \"Yes\":2; \"No\":1",
@@ -52974,12 +52994,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "%%{init: {\"theme\":{\"light\":{\"fontFamily\":\"Inter, \\\"Rock & Roll\\\", serif\"}}}}%%\ngantt; title Schedule; section Work; Plan: 2024-01-01, 1d; Ship: milestone, 1d",
                 "svg",
-                "4f390f79521fa3c9f9ec4a873cf641034375cf0dee6a12dad49334d2912c302b",
+                "d22c1a599a825b1a763c04d07f68c5c6f056b2524d533345bf4bca843a132fdf",
             ),
             (
                 "%%{init: {\"themeVariables\":{\"primaryColor\":\"purple\",\"primaryTextColor\":\"yellow\",\"primaryBorderColor\":\"black\",\"lineColor\":\"navy\"}}}%%\ngantt; title Schedule; section Work; Plan: 2024-01-01, 1d; Ship: milestone, 1d",
                 "svg",
-                "1eaa4ffbffae486532e47259cf81cd97901b39325a94dceff81b8b3f8676f2d3",
+                "ffeecb2dfb6c5d6f17d13bb7a995e1674fb68d7aa82d223299e5ebcce9fc2bb9",
             ),
             (
                 "%%{init: {\"themeVariables\":{\"primaryColor\":\"purple\",\"primaryTextColor\":\"yellow\",\"primaryBorderColor\":\"black\",\"lineColor\":\"navy\"}}}%%\ngantt; title Schedule; section Work; Plan: 2024-01-01, 1d; Ship: milestone, 1d",
@@ -52994,7 +53014,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "%%{init: {\"theme\":{\"light\":{\"shadowColor\":\"rgba(25,50,70,0.5)\"}}}}%%\nmindmap\n  root((Release))\n    one[First]\n    two{{Second}}",
                 "svg",
-                "b9156542d8c0fa6c503880acceac1deef09b175f8edc825e90915b858d4d0552",
+                "dd94410db226a6305e534620df818cac2e3af410a3fd105b793162df1814899d",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"shadowColor\":\"rgba(25,50,70,0.5)\"}}}}%%\nmindmap\n  root((Release))\n    one[First]\n    two{{Second}}",
@@ -53046,7 +53066,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "%%{init: {\"theme\":{\"light\":{\"fontSize\":16.25}}}}%%\nflowchart TD; title Sizes; A[Review the summer release] -->|on request| B{Ship?}; B --> C & D & E & F & G",
                 "svg",
-                "4dc17096e4a13e3c1267ed2e55b78fb6caf2f5bb675a39d9adcf9d5dde1afe6e",
+                "8f71f3ed32b10d5a2acf70067155577142d11316c544698549b5d9a82c6ecfb0",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"fontSize\":16.25}}}}%%\nflowchart TD; title Sizes; A[Review the summer release] -->|on request| B{Ship?}; B --> C & D & E & F & G",
@@ -53061,17 +53081,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "%%{init: {\"theme\":{\"light\":{\"secondaryFontSize\":15.5}}}}%%\nflowchart TD; title Sizes; A[Review the summer release] -->|on request| B{Ship?}; B --> C & D & E & F & G",
                 "svg",
-                "1550efec71d929a0dbfa654517db164e0d0e57f33dce7b7e8ed6c54f92ee710c",
+                "8c87b8e6c87e2ed249f0ca4f2f64a44c7ba2e059c277bac91b2950441b6a5c4d",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"lineHeight\":25.5}}}}%%\nflowchart LR; A[(Store)] -->|*| B[[Queue]]; B-->C([Done]); C-->C",
                 "svg",
-                "1c7b0edcbfae32d6cfb0d3a573701b89cb42136688db67b1a19f313d69a7e165",
+                "18860054b40c68e674f9f500dacbd5df306c3af0a1507fe087e3e679c378b973",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"strokeWidth\":3.125}}}}%%\nflowchart LR; A[(Store)] -->|*| B[[Queue]]; B-->C([Done]); C-->C",
                 "svg",
-                "b9953ebec7445d91e9a8e30e6b81c88fcad250d617464f73483be90570845b53",
+                "196d922a3151aac3a71e1a403ebfd740c6861334a4de6465241bf0fefa915e8b",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"strokeWidth\":3.125}}}}%%\nflowchart LR; A[(Store)] -->|*| B[[Queue]]; B-->C([Done]); C-->C",
@@ -53086,12 +53106,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "%%{init: {\"theme\":{\"light\":{\"cornerRadius\":21.75}}}}%%\nflowchart TD; title Sizes; A[Review the summer release] -->|on request| B{Ship?}; B --> C & D & E & F & G",
                 "svg",
-                "14cbf78bb23b809b70b04772ef4234b5ad1dd95bb903e3d4dc95cab521fba9f7",
+                "8d6e2e80bdf08da6a51508c04bddcaec0b5fe0b8f5b4728b21ca72e4a12b8d86",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"elbowRadius\":3.5}}}}%%\nflowchart LR; A[(Store)] -->|*| B[[Queue]]; B-->C([Done]); C-->C",
                 "svg",
-                "6dd5d4cbd6a19e37e0489201d541e43b61dcc546ff3e772676a471a2f8c1b99d",
+                "724f4a07a90ad8fd50ae4199e094c75f4bbb683c9e678b3644e6be074a477a5c",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"elbowRadius\":3.5}}}}%%\nflowchart LR; A[(Store)] -->|*| B[[Queue]]; B-->C([Done]); C-->C",
@@ -53112,17 +53132,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "stateDiagram-v2\nIdle --> Busy: start\nBusy --> Idle: stop",
                 "svg",
-                "3357896f654b85e46350bc28c267cb4131da0afc7faed24e6625a0a8dd614242",
+                "58d294fa5b476b621946ab44965cd10d474f48044e55c800aead87e0dba5cf7c",
             ),
             (
                 "stateDiagram-v2\nstate \"At rest\" as Idle",
                 "svg",
-                "fdfefd1c3603bee9808017f7dd5eba5f36692c0d0b664f9563ae811fdb7f8eed",
+                "97e1229ef064104d5f6a1ec76b8b6adbb6334d7e8449ce7ffee0b0b1c248c2d4",
             ),
             (
                 "stateDiagram-v2\n[*] --> Idle\nIdle --> Busy: go\nBusy --> [*]",
                 "svg",
-                "0a68c7091fc53c22082be9e42b81f64ac193231c979df1f9907d065bcff57bbf",
+                "0fa2683fd366c5b0eee16b6fa981c92e3e196d9ad84feeb911fbfd8582df2551",
             ),
             (
                 "stateDiagram-v2\n[*] --> Idle\nIdle --> Busy: go\nBusy --> [*]",
@@ -53137,37 +53157,37 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "stateDiagram-v2\nstate Decide <<choice>>\n[*] --> Decide\nDecide --> Yes: ok\nDecide --> No",
                 "svg",
-                "29e45ebbf73fb1184986bb9413c92c360c54d3bf1cf70be2b91e75a3bf47e83a",
+                "23de6601796c556dc7ae89cd82362ea04d00b13e313ac110abf61911e736769f",
             ),
             (
                 "stateDiagram-v2\ndirection LR\nstate X <<fork>>\nX --> A\nX --> B",
                 "svg",
-                "baea16aa3174697853cc00cc32cbbf23b0ccf67e1152e04ce57f15ccfbecaae9",
+                "472c2a1756a208c98f1206fb946947bbf0b8c4535fd5e62208e845a72461e6c3",
             ),
             (
                 "stateDiagram-v2\ndirection BT\nstate Ready\nReady --> [*]",
                 "svg",
-                "dae7602b23dcc8a639f2a0e969fa25d30e55b9c85aecd4e96b51d6d1e4b90a83",
+                "f4681afe8f7dcbaf7b089f97b17ff2ee7a23ce7c8f272c2195153a884dc7dabb",
             ),
             (
                 "stateDiagram-v2\nIdle : No work\nIdle: Override\nIdle --> Busy\nBusy : do work",
                 "svg",
-                "f2e8735ad7d1b78310a6ef19f98827784bf848472f090ebb1ed1a8af6da6ba1b",
+                "366dc2961e7510f30358ee6855b8e08eef4b34d19614ef67afab5d200756db07",
             ),
             (
                 "stateDiagram-v2\nstate Run\nRun --> Run : tick",
                 "svg",
-                "c0b0a93c4dd43a7ce434a7033618d9dcf0848e83084a86147320cfc8e10db8d0",
+                "102ca1ce5774cb417c195793e6abf461a3ee99447cd4d74af20d9aa5325db78c",
             ),
             (
                 "stateDiagram-v2\n\"A --> B\" --> \"C:D\" : \"report: start\"",
                 "svg",
-                "6e7e067db9cdd61f3572485666a3e1a0b4a3879bc960083604bbdf423b68999f",
+                "1a8fdca35776abd869ff78b222ca284bcba64892913967524c4531ce38972b37",
             ),
             (
                 "stateDiagram-v2\nstate \"ready as default\" as A\nA --> B\nstate \"Work\" as B",
                 "svg",
-                "cd8f0ac7fefe0bd830a255c3d6e65e566b2cf0fafb6de7d2b10ae1a3a3ed4411",
+                "9edc0bac1faac61a6879e630492793a18b314dcb7d7181d20468beca2ae807da",
             ),
             (
                 "stateDiagram-v2\nA -->",
@@ -53193,17 +53213,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "stateDiagram-v2\nA --> B\nnote left of A : before\nnote right of B: after",
                 "svg",
-                "a5e003a2a8b7e713fc55db9e971d78c628962fdd7e2da62e8ec93b72ab538e39",
+                "6d7cf170da46e0ddd24c43ca7e0b78cf1f946d70ccd77376d01d6eea8e7bbd30",
             ),
             (
                 "stateDiagram-v2\nstate X\nnote right of X\nhello\nworld\nend note",
                 "svg",
-                "e57676d33389d3fbb4002787f79841c6ab8085f1e090fd0c579229d8377a2ba5",
+                "248ac684417dc693331fe8193d2e5b4e206c907fb152b400fcd71a2807dc71d9",
             ),
             (
                 "stateDiagram-v2\nnote left of A : \"a: b\"",
                 "svg",
-                "1dc589263d9145ad20045bd742e4b66ea0ffaaa669838888f3027e3d7715c242",
+                "be7358fca62ac91d5202f313fc529c5d8dfc2a160a9b360a9efdb67e380eeade",
             ),
             (
                 "stateDiagram-v2\nnote above X: hello",
@@ -53223,22 +53243,22 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "stateDiagram-v2\nA --> B: Fire\nnote left of A: note one\nnote left of A: note two\nnote right of B: note three",
                 "svg",
-                "b479962ce5245d20688ec5a97a266922b3f36233b21254b7998486f6a45987f8",
+                "bf3067a8a87e3ef98e8d3398e6ba4797c115b85049a2dff4e16137c612638a47",
             ),
             (
                 "stateDiagram-v2\nA --> B: Fire\nnote left of A: note one\nnote left of A: note two\nnote right of B: note three",
                 "png",
-                "6bb9312c48208a4296a789877fc3f67221141ab432bd74509f1691e4c76ec9d6",
+                "1af0ed7a91ce56cf9b0f607c9ee82fec0767e45fa9522da65ebfe3b3a0108a3f",
             ),
             (
                 "stateDiagram-v2\nA --> B: Fire\nnote left of A: note one\nnote left of A: note two\nnote right of B: note three",
                 "pdf",
-                "a267d909f429d2a7e4eb15f99f96c7ad1abbe7da3e2a0d319001b22644abd9e6",
+                "e27dfccdf768a728b6f198312bb61945fb81581f3f2d5a45d25921891a08fb19",
             ),
             (
                 "stateDiagram-v2\nnote left of B\nendnote",
                 "svg",
-                "8216286288d232475a3ee751f26315d0b64673a27aa4fbfdd4688a5ccadba7c3",
+                "ed17b452854def65e92b4c310f0974fec0330828352b4cf2aee61c155eb30d77",
             ),
         ]);
     }
@@ -53249,17 +53269,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "stateDiagram-v2\nstate \"Outer\" as G {\n[*] --> Wait\nWait --> Run: go\nRun --> [*]\n}\n[*] --> G\nG --> Done",
                 "svg",
-                "e322fd071691698c6a78a00f5ba6b7d14e5a9c26ddb610d3e9335b7795d7045c",
+                "d99d24f470a5f2bb58e156abdae00055ae6553b564265e640956d167d33f3e65",
             ),
             (
                 "stateDiagram-v2\nstate Top {\n  Inner {\n    A --> B\n  }\n}\nTop --> C",
                 "svg",
-                "814a47920f2eb253c4f649c0a8a749b5510b54bb2c23ae595209e6ea885c9bcc",
+                "b715743539cbc6731502bd8992589f431b7d70c1d1e0b070c8b1671afeb46201",
             ),
             (
                 "stateDiagram-v2\nFlow {\nstate Foo\n}\nFlow : team",
                 "svg",
-                "0022c2f5c577cb14e7c5ba7b534b1fcabff2c610698f280979bdba0922c03a49",
+                "97bd81bcd04949dc4c1b45e8491c0702be04d6c693d37597b8600c2875518d5c",
             ),
             (
                 "stateDiagram-v2\nstate A {\n A --> B",
@@ -53274,7 +53294,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "stateDiagram-v2\n[*] --> G\nstate G {\n [*] --> A\n A --> B\n B --> [*]\n}\nG --> [*]",
                 "svg",
-                "d94e1a1265f8bad4251399ade9b6d3abe8ef70fbad1155f74fe48830df6018de",
+                "de964f5919440cdee21b4664e09d7fde6426ae430f7688ebbbb40bbef835dbfd",
             ),
             (
                 "stateDiagram-v2\n[*] --> G\nstate G {\n [*] --> A\n A --> B\n B --> [*]\n}\nG --> [*]",
@@ -53289,37 +53309,37 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "stateDiagram-v2\nstate G {\n state A\n}\nstate S {\n state B\n}\nG --> S",
                 "svg",
-                "3c4ee4b16352a128ba52f62a46b80717417f495912194a6e6169172f85cea98c",
+                "19149a21e2911666666743ed55a084305da70a0951eda94878dc642658d121eb",
             ),
             (
                 "stateDiagram-v2\nstate G {\nstate A\n}\nstate G {\n A --> B\n}\nZ --> G",
                 "svg",
-                "6ff6f5b0258ed41cdefffa7a9538e585864868fb570aa388d657f0617cc6e944",
+                "e42e2d56bd39d9c165d33ec8d8211b91aaf5e8e130373dea316fd3c2043ea716",
             ),
             (
                 "stateDiagram-v2\nstate G {\n}\nG --> X",
                 "svg",
-                "d0261b8f79111ef4f5cbcec246c44cbf4df0ffca79a5267de4d351e33a9745d6",
+                "1eb10cb9b8f2127b3bfa771365dd1bc49156a2611fcf828c69948f10f4176546",
             ),
             (
                 "stateDiagram-v2\nstate G {\n A --> B\n B --> C\n}\nG --> D",
                 "svg",
-                "9b880ce3efe942c086d147ddda72395368828aea12411a5c56ee5588d586aa94",
+                "e06636c376ee4f2b678ea5cf829572ef7f055176f018c8e879e1d115d0f08f87",
             ),
             (
                 "stateDiagram-v2\nstate Outer {\n  [*] --> A\n}\nOuter --> Next",
                 "svg",
-                "285da13ac372c690a3227408300e9a4275642152e67e1a7617a3037da30c52ec",
+                "95934956f9dd3f08848024a82b0c4b855ca4d947e9c530cc3f13704c66429f09",
             ),
             (
                 "stateDiagram-v2\nstate Cluster {\n [*] --> A\n}\nnote left of Cluster : Hello",
                 "svg",
-                "ccb28b11c2dc26dbb7609f97172bf9c84e404ecb04d66f98074edd2b7e90d2e4",
+                "ed6e3a2d21a077a52f4d4d1a0173f301d8ce159b26882e7d3aef11eec62b136a",
             ),
             (
                 "stateDiagram-v2\nCluster {\n}\nCluster: description\nX-->Cluster",
                 "svg",
-                "63a7fff644d3f846fd963532be7bbaf60ec74cfd5620a3cc771a5243a2e09f91",
+                "a4e8c592567ef27d11685203da467486fc8e57f8da246b29f4abe06271ebef95",
             ),
             (
                 "stateDiagram-v2\nstate Missing {\n Random",
@@ -53335,7 +53355,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "stateDiagram-v2\nstate __state_start_1\nstate G {\n[*] --> S\n}\nG --> X",
                 "svg",
-                "b03dd9163ae8132f7c91acdc66df35b2bc621b49167c1f37adbbd05327450cd9",
+                "0dbf96f83accc99a363878429491bba8a4515e8fff201155044df301007bb397",
             ),
             (
                 "stateDiagram-v2\nstate __state_start_1\nstate G {\n[*] --> S\n}\nG --> X",
@@ -53345,7 +53365,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "stateDiagram-v2\nstate Q <<choice>>\nstate Q <<fork>>\nQ --> Next",
                 "svg",
-                "85f1210ea9f03f0bd88899caa160f1829747c043b0cd0b2d0f75fa6a2b72aa5c",
+                "073b84251f786f6a54bb8d486a972d911d99d2c7976664e1032fdce3866ef60e",
             ),
             (
                 "stateDiagram-v2\nstate Q <<choice>>\nstate Q <<fork>>\nQ --> Next",
@@ -53361,27 +53381,27 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "erDiagram\n\"A[B\"[\"Alias\"]",
                 "svg",
-                "964d5f5e66dada1689d7b827f594734014e64a6bae71dcadbb718bf2f760885f",
+                "5c644eb3993fcba081e3cc9d18941ef7745e58ad8caa6061d96ad0fcb9ccdc68",
             ),
             (
                 "erDiagram\n",
                 "svg",
-                "d694ec7ec087889c914a89cc3a2aeb8b2e0d2214ef44f73dd1e92665ffa4b906",
+                "79b6002f349e8ad8a83e29c630c8a928b663f3b6aef37655f38109fc9ddc3209",
             ),
             (
                 "erDiagram\nPERSON",
                 "svg",
-                "304949bf15353a4b9b2519b10382a64217b7c61c63cd1915d780b19caab1688a",
+                "2c624a19a95a27ff03f976d707c5b2b98039a208f7856d311f20ecafda22e12a",
             ),
             (
                 "erDiagram\nPERSON { }",
                 "svg",
-                "304949bf15353a4b9b2519b10382a64217b7c61c63cd1915d780b19caab1688a",
+                "2c624a19a95a27ff03f976d707c5b2b98039a208f7856d311f20ecafda22e12a",
             ),
             (
                 "erDiagram\nperson[\"Customer account\"]",
                 "svg",
-                "6a4a08134a254496bd4b28ee6ad6a8bd3c3bed06fc34cd5c8f2fd2d9111581de",
+                "69a953e2b3152d2d307c588f98404756b590b0d990307f3bd2b72def9f26cb79",
             ),
             (
                 "erDiagram\nperson[\"Customer account\"]",
@@ -53396,17 +53416,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "erDiagram\n\"Item ID\"",
                 "svg",
-                "d7c6d5f638a7b249b42f6e5b2ead6fe3f2a9d0a45a11127539e4cfd853b91623",
+                "a2fb66a8d4b9136b539ddb1950e624cf3658fa229f30b9b6adc439cbbb7fdb96",
             ),
             (
                 "erDiagram\nP [\"Person\"] { }",
                 "svg",
-                "c0cfaf0a6df36b30fb6fc3abb185ef2da64fabec729896f53b8e332d206c75b8",
+                "096a719b50e01d03a79d380f0d39ac2819802bccfe4b54506bf0261ed9ee06a3",
             ),
             (
                 "erDiagram\ndirection BT\nX\nY",
                 "svg",
-                "fef6bd15d9ea93fd06739051515faf163e7962091c9d05e2ff60c8718dab6b89",
+                "f4988f9346098a71fa55cb8bd52a7653b43734e0975a271a407c5d102b643dc0",
             ),
             (
                 "erDiagram\ninvalid statement",
@@ -53447,7 +53467,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "erDiagram\nTABLE {\nint id PK\nstring code UK\nuuid ref FK\n}",
                 "svg",
-                "1f936745aba75b2b5064927106d79d56f281418629c1d8d7b0c566f527c75860",
+                "8b50ada1cd32285527113d391496b9093adfde89f90d0215e2449e931fa71de9",
             ),
             (
                 "erDiagram\nTABLE {\nint id PK\nstring code UK\nuuid ref FK\n}",
@@ -53462,22 +53482,22 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "erDiagram\n\"A\" {\nboolean enabled\nstring fullName \"comment\"\n}",
                 "svg",
-                "bda4edb0d32d7bb12e426cd7e10971fb8672f9ad651334a3e4dc9d4a2e85dea9",
+                "7de6d3b9cb9fde0408464dfd51c353332197a4a5d88568b09b4c4651889af25e",
             ),
             (
                 "erDiagram\nDATA {\ncurrencyCustomType exceedingly_long_column_name UK\n}",
                 "svg",
-                "39d4967636c5ea2e13d52504609bc921d34fbb8ecd8265d3e8312bba98cdd145",
+                "4f56c952a80b2713da4cb3009ffa183797d67437643eb994242c9edc5058900b",
             ),
             (
                 "%%{init: {\"theme\": {\"light\": {\"monospaceFontFamily\": \"Fira Code\", \"secondaryFontSize\": 14.5, \"mutedText\": \"teal\", \"accentSurface\": \"pink\"}}}}%%\nerDiagram\nK {\n bigInt id PK,FK\n}",
                 "svg",
-                "8aa93f64d6250e470089ff11d29d81b4be690d3182d653fd5337775b2825b27a",
+                "56c4d2da30f9529a701db10f714c7ac669f5998a503c70092efe2737bb5cc8e1",
             ),
             (
                 "erDiagram\nW {\n値 名 PK\ntext üé名\n}",
                 "svg",
-                "ad3eb22907471b85d26cb0be2ba92df06eb2213237859282c704daa891e37e34",
+                "bb4e61cf967b81d9952fbd842f210db77b5db0cc5ecba1ae12fb98b28568e33c",
             ),
             (
                 "erDiagram\nW {\n値 名 PK\ntext üé名\n}",
@@ -53492,12 +53512,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "erDiagram\nR {\n id A other,UK,PK\n text value extra\n}",
                 "svg",
-                "3baabe590ba63305d937c640a23662dc7d88109dfbcfdcbae66572a3dbe2b708",
+                "11e34116c986cf0ab202417f587141b2c8885495971cd1b65aad228228902b7a",
             ),
             (
                 "erDiagram\nA {\nstr first\n}\nB {\nint second FK\n}",
                 "svg",
-                "ed107e9797c8679e6a226b20be30486e1a7a708e960bc6cad468d40bbca68c1a",
+                "ab24f2f03f7178005aa959e4e1e9262734ed16d1548ada7e60fc8315e03c405d",
             ),
         ]);
     }
@@ -53508,12 +53528,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "erDiagram\nA ||--|| B",
                 "svg",
-                "2c59f94f17e477224f7734fefd0ac13b089de72e8cbdf190c4dc7f2872b642e7",
+                "92c4409c5ec2d8f5cc96b5c86f548c7ff37e0640e9da0d74610c95481004738f",
             ),
             (
                 "erDiagram\nA |o..o| B : observed",
                 "svg",
-                "12f2c42e0a0028ba28cd03fa8539ca82c2120c74ec59dd593f06f122e47e0065",
+                "d1d731d09887578591de57e3e2a0e1e84a0bb2bad8f83c649bff13a84c854052",
             ),
             (
                 "erDiagram\nA |o..o| B : observed",
@@ -53528,17 +53548,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "erDiagram\nA }|--|{ B: \"links\"",
                 "svg",
-                "eed93956e3b40cb54c0d80c530afa1272bc994309bb8e0255394b7442f8693a7",
+                "2d3cd75e819f19f01edc566edb7fd3d8687f9d22771974e809ab77d2c79bfc40",
             ),
             (
                 "erDiagram\nA }o--o{ B: records",
                 "svg",
-                "5f5d95325e39460cd48365f8144868408d86b258537d14f1a4f2aed788178f09",
+                "2c87415269303928af774425ac249967ac3bb34350f72198d027a169aecee715",
             ),
             (
                 "erDiagram\ndirection LR\nSITE ||--o{ ROOM : owns\nSITE {\n uuid id PK\n}\nROOM {\n uuid owner FK\n}",
                 "svg",
-                "75485e730717edbee690a88eb661d727a45eca67d11f454c386a2b201625cec6",
+                "7556f04b1874b5a55c7f2dbef384a6636be7d59732f71272bee37bbf40676e4a",
             ),
             (
                 "erDiagram\ndirection LR\nSITE ||--o{ ROOM : owns\nSITE {\n uuid id PK\n}\nROOM {\n uuid owner FK\n}",
@@ -53553,17 +53573,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "erDiagram\nP ||--o{ P : parent",
                 "svg",
-                "893461538bf09549ee96378c3cc298947bf01986215c3a5e803dd25212e9627e",
+                "713dc134fb10429fd14f62b99e08939f288824f2202995916151912734a9bcc2",
             ),
             (
                 "erDiagram\nA ||--o{ B\nB ||--|{ A",
                 "svg",
-                "0a87024a04e371d66d348e2e28caa4b5f6ab9b613f5a4d5df9c22d580545b97b",
+                "f1dc9c71af42bd0f119fac02b4ee6050680f691f7b00944cc629a25589eae57e",
             ),
             (
                 "erDiagram\n\"Site name\" ||--o{ \"Room number\": \"has room\"",
                 "svg",
-                "c6f38b74c24f9103fac0df44a6f3d4d8a10550fd0f2e9e81461abf6f110116d4",
+                "f2656771eebba9fc122211665805e3007d755adb1989fd815b8a10d4abdc84ae",
             ),
             (
                 "erDiagram\nA --o{ B",
@@ -53584,37 +53604,37 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "classDiagram\n",
                 "svg",
-                "d694ec7ec087889c914a89cc3a2aeb8b2e0d2214ef44f73dd1e92665ffa4b906",
+                "79b6002f349e8ad8a83e29c630c8a928b663f3b6aef37655f38109fc9ddc3209",
             ),
             (
                 "classDiagram\nclass Order",
                 "svg",
-                "677e6d09dd48d7496e5a92353f7f5a0f759b3b8762638837ae43e231318d4a6e",
+                "40f049d3e5474130f31375e5f3d40dd5df0e92e35734c7679ea7d7809af827e0",
             ),
             (
                 "classDiagram\nclass Order { }",
                 "svg",
-                "677e6d09dd48d7496e5a92353f7f5a0f759b3b8762638837ae43e231318d4a6e",
+                "40f049d3e5474130f31375e5f3d40dd5df0e92e35734c7679ea7d7809af827e0",
             ),
             (
                 "classDiagram\nclass A[\"Order line\"]",
                 "svg",
-                "a5a3b98d5c5d0c0158ece5ec28e3d9d4e0a9fe5ad1c52950ab9e627bad86a382",
+                "3317895d46bee74eb22f1859279b43417f3073a444dff9e3dafa2d9a6030cbc2",
             ),
             (
                 "classDiagram\nclass A[\"Old\"]\nclass A[\"New\"]",
                 "svg",
-                "c09bcff8b4253b8dfcaad7100280439e33a053830cedc5fe7166ef902a4bc650",
+                "c559d6b06fd8b236a8723ed21cb022a9d4646427cee8e042621aec70325118fa",
             ),
             (
                 "classDiagram\nclass Customer {\n +name: string\n -id : int\n #count\n}",
                 "svg",
-                "dd9775d42ee1b90b537ca1ff34802108ea3de5735af35a70b761988a75d5a2cc",
+                "229a37d0f3677819df2e055d910d8726b2990b6e3baf8b75aaeae5f1ace33c05",
             ),
             (
                 "classDiagram\nclass Session {\n+login(username, token): bool\n-close() void\n}",
                 "svg",
-                "2b213dc5eac1fa9791200d66990baea69acef4c81ca83280a93971ec26718e6d",
+                "4ec9df55d4c1e37d115da49b57ae3bbbf745a4e0bbc209d698e50937b2a9dcfc",
             ),
             (
                 "classDiagram\nclass Session {\n+login(username, token): bool\n-close() void\n}",
@@ -53629,12 +53649,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "classDiagram\nclass Service <<interface>> {\n+call(): Result\n}",
                 "svg",
-                "0ffe2fc2fd51a4a9a9eeb17cfddf95b5b01285713b47618299aaa10ce99085c8",
+                "392494543d645e170164759b35fca7a6c22ca715a0e3ec3825277f01acc9f57b",
             ),
             (
                 "classDiagram\nclass Point {\n<<value object>>\n+x: float\n+distance(other) float\n}",
                 "svg",
-                "54d76a24bf7ca8b9f47544c05e25e181c91433251f600b9f30722bcbeb51330d",
+                "ddb70009e4ff082f073a33560a474fe3740d31fe1b17a771cb82ccd443164e16",
             ),
             (
                 "classDiagram\nclass Point {\n<<value object>>\n+x: float\n+distance(other) float\n}",
@@ -53649,22 +53669,22 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "classDiagram\nA : +size : int\nA : #func(value): User",
                 "svg",
-                "27e4774680de38f47070a882a96d77d5ec20f0ced8ea6787c8fa6dd15ac88de2",
+                "1f5a4424d6927b210478b53362cd87b66e5f5620beee4e6dbed8834783885c32",
             ),
             (
                 "classDiagram\ndirection BT\nclass A\nclass B",
                 "svg",
-                "794fab922cc54eeb445844dc915eb1d3002a278bef5a879e7b5487bc0561a10d",
+                "eec29f9e1a9799d5234e26f2c13c2aa5a4a896d90b28a00c99465b10cdfdce66",
             ),
             (
                 "classDiagram\nnamespace Bank {\nclass Person\nclass Account\n}",
                 "svg",
-                "9d62cd976ea2747237282acef5fc1f3c25c4cf1c18e2f8da0549740b73cbd8e0",
+                "f5ce2ff2c24751bae01a7b0a3935d5b623fedc0127e71a5522c53d4b7dda7ca6",
             ),
             (
                 "classDiagram\nclass Item\nnamespace Shop {\nclass Item[\"Product\"]\n}",
                 "svg",
-                "3e7e52ade7598a6d6d6581630d2a7563a44c9e20a8cded20cb341d1946042ed8",
+                "b629d6598e1d0aa078da30b1a0192e6ac0e5b6851df6ede4fa51b26ef0b37f80",
             ),
             (
                 "classDiagram\nRandom",
@@ -53719,17 +53739,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "classDiagram\nA: +count",
                 "svg",
-                "91b9387fc918e6ecb865bf71680dfc700f38c29c07669a9e0fecc24bf5aee919",
+                "19c510a53d1a48383089119d027af0010b76231b0308dfe9f8cd5ffe86c496ba",
             ),
             (
                 "classDiagram\nA: +()",
                 "svg",
-                "bbf2dba97a01fff12ab0f40ad839109d41fd1d42735a2d8233b3fec7ab68e308",
+                "65654b9ecfd98b3350c813527d48726e2435819cb38e4110d6f267270114afe1",
             ),
             (
                 "classDiagram\nFoo: +value--price : int",
                 "svg",
-                "c5db99e807f91d331525cfa585b2a7b7deb059e5b2077ee03047d2f30cde4a1c",
+                "841237ce31adce1e3aff27ea4ee92a0d1093e5ec00b0b2d0a996269b04b3cdd5",
             ),
         ]);
     }
@@ -53740,32 +53760,32 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "classDiagram\ndirection TD\nA --|> B : link",
                 "svg",
-                "3a0e8792676742f6f13834f44080d0a16d5ac7fa3f23a84c6225b6fb0734c63f",
+                "4ebbe1a0f6d4c4786be7ff8b6cb6843bc29798ab37a60d30912c81a66e16f622",
             ),
             (
                 "classDiagram\nnamespace Internal {\nclass Server\n}\nClient --> Server: request",
                 "svg",
-                "427e95ef182868cbfec650842abbd4d87f9e979393b0daf349bdfcc5e472bc7a",
+                "2f3d4d9135157ff3dc612a096013cec8ebca725110debfacc75de7d1044dc6eb",
             ),
             (
                 "classDiagram\n\"A -- B\" ..> \"Y: Z\": \"use: this\"",
                 "svg",
-                "bff790d75e037c23a9521d7a6d844f7a695bfe65e60b05491600d27dd1360c1c",
+                "b90d9a393268961e0d7cd06d22c712b7a4b46c6c89c0d8d586f075112913dc74",
             ),
             (
                 "classDiagram\nclass Child {\n+string label\n+paint(): void\n}\nParent <|-- Child",
                 "svg",
-                "7ca1cdebd5c90c97048ea4c8ac26f7a5467d7b01ac2a31c9335f7b6d79c77f54",
+                "492b17b08fefee0f1ad830ae652967a692b1162d9eeb95d3b775469ecb9be28e",
             ),
             (
                 "classDiagram\nA --> A: revisit",
                 "svg",
-                "c20bcd873fa37c70bdfbf85c91799a5eab876f0064d13a66484fbe7158c28fb2",
+                "92a878353306218b0d9377a101b9d77a454ce8f87b563daa4d3205231909f69b",
             ),
             (
                 "classDiagram\ndirection LR\nBase <|-- Child: link",
                 "svg",
-                "0d729ab98cbf8f6961f04f3bf7f4e9ce82fc1df80731dbe3a04b41d389ddb2a4",
+                "d711179efbe9494717f8a98ed1a2aeb5a5dbe305496cd38213f92f13e6c21eea",
             ),
             (
                 "classDiagram\ndirection LR\nBase <|-- Child: link",
@@ -53780,27 +53800,27 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "classDiagram\ndirection LR\nBase --|> Child: link",
                 "svg",
-                "39000365262add7effef6b5858852d714d9538b6b04c0396bd7e87e92fb5bae9",
+                "630fab0c7bf044b65e24e82bef816c875b9f19b25e5bddbec63dbe830831c854",
             ),
             (
                 "classDiagram\ndirection LR\nBase <|.. Child: link",
                 "svg",
-                "b1e2064929ea3454828c43df6638283f0697931ab5d2fce01b3d175831b3d6e3",
+                "0907fda3b80d79c3db0baed6196d02ff1438da9dbfaa358969b420fca7ff8e7b",
             ),
             (
                 "classDiagram\ndirection LR\nBase ..|> Child: link",
                 "svg",
-                "528606ceb9053871fbd427a8cb068ce061b54760cedbc4240562dd9c40b978a1",
+                "8f448301cd31164a307761cc05088d4e8905b908b146ad55db2619417d69e891",
             ),
             (
                 "classDiagram\ndirection LR\nBase *-- Child: link",
                 "svg",
-                "36ec8e8b45284b44ed1338c8786bcddca9223f2879e82e341e65f539b5d1bd47",
+                "360cd2d377ec8b7a9688c32885e28fcbd65de7eea5e056ac3db860297ee6980d",
             ),
             (
                 "classDiagram\ndirection LR\nBase --* Child: link",
                 "svg",
-                "55e5fd85d24c5441c6a05089bb7ec22295519d9f98bdf90fb10f0e825c0c22c8",
+                "09a3c321863fcd6380857be65698ccabef550013e1bedd64b28ee0ecedce82bf",
             ),
             (
                 "classDiagram\ndirection LR\nBase --* Child: link",
@@ -53815,7 +53835,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "classDiagram\ndirection LR\nBase o-- Child: link",
                 "svg",
-                "b5af34c00a4a087c05a6951d31129ca19f76fa7dbf7d4db0b51b3ed4fdcb0a09",
+                "c9b816e6f17dbdaf0158947929040e445c510304d5256deb84dd4fd9b7531fbd",
             ),
             (
                 "classDiagram\ndirection LR\nBase o-- Child: link",
@@ -53830,37 +53850,37 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "classDiagram\ndirection LR\nBase --o Child: link",
                 "svg",
-                "c5d0c6b427b6c8ff82a5ba1eff2d67f73ba897ad55f7418e38fc44dcffce9be7",
+                "2600f7406545a2bcde8f136b28d1e8b887dc5826b224435668a78cfc426cf6da",
             ),
             (
                 "classDiagram\ndirection LR\nBase <-- Child: link",
                 "svg",
-                "119eac0b2da7d2d54ea49fbc867889bcfc626f3b0ca7808b8b34f581e2296b7e",
+                "c2632e8dd3bb0948b4eda07e435d16090bb851802b4816b3b7b83b423815d18b",
             ),
             (
                 "classDiagram\ndirection LR\nBase --> Child: link",
                 "svg",
-                "f1d5e098e511ae43e0af70a72e1336b16be271eaf60037cd31be812f26816366",
+                "2c07933adb488e77b9e0ac0e1b3dba3ce0dad4058e086efd83e781b88ebd4e73",
             ),
             (
                 "classDiagram\ndirection LR\nBase <.. Child: link",
                 "svg",
-                "50bcd8c619b6f68b53250b3710b9940ec0e68031435d3fd24b8d8643108f76eb",
+                "1fb1aa6618cd26ff3d848f7e3f349c4a679e02ed20184bc41f033546b42ee527",
             ),
             (
                 "classDiagram\ndirection LR\nBase ..> Child: link",
                 "svg",
-                "3214885f1d08d5002525792fdbfe8d1f1c6bef919613b2525850ba8a9f27b806",
+                "5645beff99ba572d613e9d9d5f4dccd470700bc274d362271f8e003f7e97b50c",
             ),
             (
                 "classDiagram\ndirection LR\nBase -- Child: link",
                 "svg",
-                "63a26126e255ac787fbc0c376bd3e8463ac54fed784449bda964c718af34f87b",
+                "bca977a8aff191dc55e45a0ca628f88d189d0ea53d5b921f7c34033b80aa7176",
             ),
             (
                 "classDiagram\ndirection LR\nBase .. Child: link",
                 "svg",
-                "ff539e5c6e82f63879ade0b0fdcb72b47e863fc492f3f19d44af9961058dbdfb",
+                "d1575a0426d164e4e27a92e86475c6eaa5eeba8a0087f0835249b8c47a287b0e",
             ),
         ]);
     }
@@ -53871,32 +53891,32 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "classDiagram\nA \"1\" -- B",
                 "svg",
-                "1554638fa7573159e76a76bfa8bded922821135018ad1ce2fb8f4cd4d8b8d8bc",
+                "a0aa2de248296a5b854b2441eed570d44213d00fbb0e3f3b1a5d6a3f888b115c",
             ),
             (
                 "classDiagram\nA --> \"0..*\" B",
                 "svg",
-                "794b4408361c73691f242cb0a149490cb7a955d5e53ef9141a3ce01f5ceb7e27",
+                "0f91497b354fdef803aa613f20797126a354e2c66402ea40d39bfe612e56fb93",
             ),
             (
                 "classDiagram\ndirection LR\nA \"1\" --> \"many\" B: contains",
                 "svg",
-                "95477d390d0b0922ca7ac2df33e09607384f14d3fd1c244b4c82c87047ea04b1",
+                "2f206cf3a292936d7a5efdc3392ea6d74136ca8b23ffd85bdd058c6c5de59a77",
             ),
             (
                 "classDiagram\ndirection RL\nA \"0..1\" <|-- \"*\" B: base",
                 "svg",
-                "0d0f208700a2428939937f6d3361a102d1536f582a8cd520fcf79cf9b91e400a",
+                "357ab1f9b2050456fc68d783098fe22eb27db3e1b94afb6f0799342caf69371a",
             ),
             (
                 "classDiagram\ndirection BT\nA \"long source label\" o-- \"long destination label\" B",
                 "svg",
-                "338600d2ab4f6558539c54f228d2132c1abccebd9fa70f17912e1f578abc6d05",
+                "4bfcb645d398104cfbfe39ec4778d40a885462c4f58b3509f3234a958a54b296",
             ),
             (
                 "classDiagram\nA \"1\" --> \"0..*\" B: link\nA \"1\" --> \"*\" C: link",
                 "svg",
-                "3aa1aff8a1e1baff90f0e390d57d3a25d59c00ebbe908e285369fd02a5eed154",
+                "4d240a66c6f9aa2d06d28f174cca3a0577c7cff9d93386c4acba0934185add0f",
             ),
             (
                 "classDiagram\nA \"1\" --> \"0..*\" B: link\nA \"1\" --> \"*\" C: link",
@@ -53911,42 +53931,42 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "classDiagram\nA \"1\" --> \"*\" A: again",
                 "svg",
-                "1f395a27523e91976bfa396d2d7251ee1b8e14e69723848920dfbd73033f7f88",
+                "985ce840d777155938f4a097ad7293f05610246737fa2d142a72b619eef8d842",
             ),
             (
                 "classDiagram\nA \"1\" --> \"*\" B\nB \"0..1\" --> \"1\" A",
                 "svg",
-                "607697a9c429f11034f619e5d4d4be7973d77030322c037156f8a010d361b126",
+                "1a0ab9b359f1c71f08f7eb1c759aac574573c9504b7df4c12dd52618694f46f3",
             ),
             (
                 "classDiagram\nnamespace Shop {\nclass A\n}\nA \"1\" --> \"many\" B",
                 "svg",
-                "68a8fadceeeedac1e0bfff9d9a596ea86a14b6db928bb1eba5e477f3bb1efec4",
+                "fc3c9fcd81eb7b1fe408c2c7aabaaae0d5f97c290352ebf5e6170f6402f16a5c",
             ),
             (
                 "classDiagram\nA \"\" -- \"\" B",
                 "svg",
-                "c2fa56ac3871a4498920f96ed1549b0207c4f214ef4dcb1fcc080d32173bbc97",
+                "a9b93b5772055e1d622a3838cb32d825b174d984390b23ce459ec67dc052e591",
             ),
             (
                 "classDiagram\n\"Left class\" \"1\" -- \"2\" \"Right class\"",
                 "svg",
-                "b407aba828634bc835c7fd531987065ea01819a6e6aaf6aa5b02818ec3a2f577",
+                "84c3ab96077a6d84dcff7f146f5ce1d1e5a72cd39de516107dc04d97c523969b",
             ),
             (
                 "classDiagram\nA \" \" --> B",
                 "svg",
-                "d92ac4962dbb1c907239486862a9a8d1311afcfd68a795126fc4b55de9836cb0",
+                "1e7236b84a8fab3d9322f9e8e16569cbf661b51cad3352cde78c67666ee01512",
             ),
             (
                 "classDiagram\nA \"∞\" --> \"many\" B\nC --> D",
                 "svg",
-                "94c3fd19b4dd3a6fe0c3cad4896b150e4cb8a603e48a4e2400338528ca472e3c",
+                "ff1a0e399878ccf6db0e3ff4ccae961e6eabfa00003bab9810f0708d1737426c",
             ),
             (
                 "classDiagram\nclass Foo\nFoo--Bar",
                 "svg",
-                "9adc817233d8f02ba89596e9fe51c87e1ab31ec080d8950ed0923a657f63f3d4",
+                "e8b90be95577e9015ca39be40105df4075fa4f29d0fe0f27d63ced1001d69d02",
             ),
         ]);
     }
@@ -53957,17 +53977,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\n",
                 "svg",
-                "071bbab186626891c2aa5aa9b425a2408a916479960ae96d96b5c46895a4701a",
+                "575cc293d092e82091e45d50635960095c217a679bcd3941c810df55f60ac63c",
             ),
             (
                 "sequenceDiagram\nparticipant Viewer",
                 "svg",
-                "881f7db7fa2fc6de0fdac2ecce7107657c2d17f010c3d7605ff9e49b922a58a5",
+                "871d8319bc76fa88c39ce8463b075ab0f3b05bbade48bd011a26dc471e39d743",
             ),
             (
                 "sequenceDiagram\nactor User as Shopper",
                 "svg",
-                "c0bd556cf33e9094fdc726913c92eee5220a70e244a3afc98e3f5158a57fc707",
+                "a16d39583f16675a47999c750513bdfa03371fad1d312e8eb9deb03eb76efa32",
             ),
             (
                 "sequenceDiagram\nactor User as Shopper",
@@ -53982,27 +54002,27 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nparticipant API as Backend\nactor U as User",
                 "svg",
-                "2d76223a70d9fd4f5ef453b53ae23ce6a6afbe28e0b4e8d42cffed3b95071084",
+                "265bd18944d1866307aa958b8bc85dd5954fa3e71f554e7b168d1f8e1312a88b",
             ),
             (
                 "sequenceDiagram\nparticipant Q\nparticipant Q as Queue\nactor Q",
                 "svg",
-                "8a287f32c12436330d30cad0b1d7d014da497d9fcd5d3e98ed7f7d32a991b335",
+                "8bb3d7983fee4a39b7add674abae9953f82a1602a3040c4a14a62e912b543f0c",
             ),
             (
                 "sequenceDiagram\nparticipant \"my as id\" as \"API Gateway\"",
                 "svg",
-                "fb3c15da94c8e3fab1e805fafff7036344a35219524f7936c90eaa537e8e0320",
+                "3c034d40a1841f93bfc1d52604fa4332c4f812263b43402ceec0a57709d0a432",
             ),
             (
                 "sequenceDiagram\nparticipant M as A long label that should wrap if it reaches the maximum width and continues for another several words",
                 "svg",
-                "49463c4e923b004a056f40079f71e540f89aded1100522d9119041eeeef5a134",
+                "969fe7ef76c45abc57eb2161873fc3b5c7f03b67d77bad45f695969175de4bed",
             ),
             (
                 "sequenceDiagram\nautonumber",
                 "svg",
-                "071bbab186626891c2aa5aa9b425a2408a916479960ae96d96b5c46895a4701a",
+                "575cc293d092e82091e45d50635960095c217a679bcd3941c810df55f60ac63c",
             ),
             (
                 "sequenceDiagram\nparticipant \"\"",
@@ -54032,17 +54052,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nparticipant A\nclick A href \"https://example.com\"",
                 "svg",
-                "f946aebc0656ab9fef778c289e19950267432c08fc90f274d41df60e3cd0958a",
+                "4d1495a9b9dddf62f46e71883416cf9c575bc14bce2685d29943d972b366d3a3",
             ),
             (
                 "sequenceDiagram\nparticipant A\nlink A: Guide @ https://example.com",
                 "svg",
-                "1c602d855f540edc46857f041edaf061a8b64446ede9d9a116cac16cbdabaa9a",
+                "7eb5b2aaf5c5d8373572f9cfa69624246c8062f7f12636e246d666e2c90155d4",
             ),
             (
                 "sequenceDiagram\nactor A\nlinks A: {\"Docs\":\"https://example.com\",\"Contact\":\"mailto:a@example.org\"}",
                 "svg",
-                "533b24a81f1f5e40ded6912f44e1765eb18c122bc13aa61eef8216d43b868491",
+                "418d99dd3b6d6a1b026e37031cd62d645f1f5ef00814b1db746385a2f69bb22c",
             ),
             (
                 "sequenceDiagram\nactor A\nlinks A: {\"Docs\":\"https://example.com\",\"Contact\":\"mailto:a@example.org\"}",
@@ -54057,7 +54077,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nlink X: Guide @ https://example.org\nparticipant X",
                 "svg",
-                "d19aa5943f39b2bc842c9f35d20f9df5d1faacc8ecaae3401203dcfed0830064",
+                "664a1aa861f21da80e782112bee209069b3628981e5179aa85cec5ba9e866d9a",
             ),
             (
                 "sequenceDiagram\ntitle Demo\nparticipant A",
@@ -54073,17 +54093,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nA->>B: ping\nparticipant B as Bee",
                 "svg",
-                "fa5baa48a7c823509fa1017b4b6660e61e146c102abbbe240d2efc80dfe4b131",
+                "c26b272eb5a3c1603cd4d0678da1f84eab0f88e8a22ddb581069e2932b32cb8c",
             ),
             (
                 "sequenceDiagram\nA->>B: Hello",
                 "svg",
-                "6abd57e05debc4842f743c6230d6175a9aed686a8ec4e0272930b0d7ddc64585",
+                "0b4d7b6f7acc1ac9c29e0fcf37fac176632a8c48c7af8ff946916a6efd817bdb",
             ),
             (
                 "sequenceDiagram\nA->>B: start\nB-->>A: done",
                 "svg",
-                "259d39df3f58ddf0af16b9f04723e11010c5d2f35e4739905699f627717affbe",
+                "89072326540fa15b937594ea30ee81ead488b06e10b1bd269f4bb660830ced88",
             ),
             (
                 "sequenceDiagram\nA->>B: start\nB-->>A: done",
@@ -54098,7 +54118,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nA->>A: retry",
                 "svg",
-                "87ed6b34ed9f7edf2f6ed5c80aa4c489f1b99b05cbf18f453f67ff5c2a386fec",
+                "ec8dd82c8c18d05208ff842459c95adc4e1945015989d8b405b53e7a1f1819d3",
             ),
             (
                 "sequenceDiagram\nA->>A: retry",
@@ -54113,12 +54133,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nA->>A",
                 "svg",
-                "d6f43f48eed56b92fd969011d9bd9e5c70b05c3e79a11cd0206789e8ea9a96b5",
+                "415e7e5342fe38a8e1665ed2e3b33ecb9df0cc00a40607458618154f12ce9865",
             ),
             (
                 "sequenceDiagram\nactor A\nparticipant B\nA-->>A: testing long self call",
                 "svg",
-                "d902577909594e1dfd1f8ee9b6679d182a2f99f272f02654b89859e89f2e4f33",
+                "6c9d694fee79c5ce2b72fa3ceca93a88d5713d55540f1fb71c8fda7e82a35048",
             ),
             (
                 "sequenceDiagram\nactor A\nparticipant B\nA-->>A: testing long self call",
@@ -54133,37 +54153,37 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\n\"A -> B\" ->> \"C: D\": \"success: yes\"",
                 "svg",
-                "47f5de7311dbb6b7caaec34e6168f9109b6369e1ffd186851efd4fed2a737bec",
+                "15aec3ba542b5edf25009a136462182416ee5ce9ec0a744fc8594c2a41bd3c79",
             ),
             (
                 "sequenceDiagram\nsvc-x1->>svc-x2: named",
                 "svg",
-                "44a069350a1eccef6e0c9104aa13ff0e8c858892688cdcbdfaa46ac718394e07",
+                "538ac7b5f60cf053936b842799364b58ea0fcda40aea35cec4f92fb05ec861b1",
             ),
             (
                 "sequenceDiagram\nparticipant A\nparticipant B\nA->>B: there\nB->>A: return",
                 "svg",
-                "8e7c2129a87ae34d388e35878e5ba2ada58b0007411591a6c658665f71efbe78",
+                "becf16e31af641224f285912ed453902ee887c5b07d515afcd4dea4a373552c4",
             ),
             (
                 "sequenceDiagram\nparticipant A\nparticipant B\nA-->>B: there\nB-->>A: return",
                 "svg",
-                "14170f6c7cf2c30ae2cbdbe205d0d899a6c4de55e61ad86abda7e99d516c1bb8",
+                "582238cc27261affbead634c00f775fc2584a7893045f7c74c7471d060215380",
             ),
             (
                 "sequenceDiagram\nparticipant A\nparticipant B\nA->B: there\nB->A: return",
                 "svg",
-                "2d7e17517b083725400132048bb904751bc06080ecd5d99c165ed4b5b5ad295e",
+                "25bb7638c132fd8ce2f4233dac2a5981aa82dd359ae58fb22beb9dbfc24d22bb",
             ),
             (
                 "sequenceDiagram\nparticipant A\nparticipant B\nA-->B: there\nB-->A: return",
                 "svg",
-                "703c3a095dbc19d5d7aedd59db8dfb93f17a0da31920f3e94f6c1a193b0d300a",
+                "e20f8296f5ea48cf5e617e9950fa4b81fd2421d4c4b5eff281327beb28595941",
             ),
             (
                 "sequenceDiagram\nparticipant A\nparticipant B\nA--xB: there\nB--xA: return",
                 "svg",
-                "a60ec36f0970cd68914ed3d7480b778cd1be9e16018d259d3b915f92a26d503b",
+                "bfc4741fb4e9f6adf7c56aa18cd02809c2888b70200a4438d349db50ab5bb5ea",
             ),
             (
                 "sequenceDiagram\nparticipant A\nparticipant B\nA--xB: there\nB--xA: return",
@@ -54178,17 +54198,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nparticipant A\nparticipant B\nA-xB: there\nB-xA: return",
                 "svg",
-                "663b83c50d92f13e16dfeb6a117c7de14a802e2683405a9165128129e85c95f4",
+                "4c22cd2e1d77417943a9aaec47e9b66b3adc66bf4a08aa31db1320f8fca0b28d",
             ),
             (
                 "sequenceDiagram\nparticipant A\nparticipant B\nA--XB: there\nB--XA: return",
                 "svg",
-                "a60ec36f0970cd68914ed3d7480b778cd1be9e16018d259d3b915f92a26d503b",
+                "bfc4741fb4e9f6adf7c56aa18cd02809c2888b70200a4438d349db50ab5bb5ea",
             ),
             (
                 "sequenceDiagram\nparticipant A\nparticipant B\nA-XB: there\nB-XA: return",
                 "svg",
-                "663b83c50d92f13e16dfeb6a117c7de14a802e2683405a9165128129e85c95f4",
+                "4c22cd2e1d77417943a9aaec47e9b66b3adc66bf4a08aa31db1320f8fca0b28d",
             ),
         ]);
     }
@@ -54199,7 +54219,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nA->>+B: run\nB-->>-A: result",
                 "svg",
-                "6c68fe8421da175a9e14aa2a01a5818fec12247226ed2127b7319a47e2d2474a",
+                "88128b40f3132c5544025663e109b64de21eccc28364e9d57ef571a939c9c33a",
             ),
             (
                 "sequenceDiagram\nA->>+B: run\nB-->>-A: result",
@@ -54214,7 +54234,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nparticipant A\nactivate A\nA->>B: signal\ndeactivate A",
                 "svg",
-                "59124503bcffd01fc6f28880597c28c5e027270fc3050fa1fed605d1e7a024bb",
+                "974235cfe2d499269b0a77cfb0f9825859ed96b7adeba3bfd0ecedbc35f5c4d9",
             ),
             (
                 "sequenceDiagram\nparticipant A\nactivate A\nA->>B: signal\ndeactivate A",
@@ -54229,7 +54249,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nA->>+B: enter\nB->>+B: nested\nB-->>-A: exit",
                 "svg",
-                "4859503dca4211f039d00c9eaaf5d43dba5db1f70b0cc087b6cc15293578c58c",
+                "038ae0235abca228460d296be53c40edee495c7a6672645fa16adc4e553768b7",
             ),
             (
                 "sequenceDiagram\nA->>+B: enter\nB->>+B: nested\nB-->>-A: exit",
@@ -54244,7 +54264,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nactivate X",
                 "svg",
-                "7950dc266e7e7d654e8a4cf338fe717cd4d39f3d16791f26e64e5813f1c7310f",
+                "3e0772e353042cce86b85528d1868b60eff88a1a0121de597f84d812983cd981",
             ),
             (
                 "sequenceDiagram\nactivate X",
@@ -54259,7 +54279,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\ndeactivate X",
                 "svg",
-                "b5d30c925aab2b2bd72f1b1c8d0863ca07b1b148b1477a5935491c89f1ba1070",
+                "7468438e5967e514b0afb3621a40cd9a7a4b855976eb73c49aeb84350bb2c1a3",
             ),
             (
                 "sequenceDiagram\ndeactivate X",
@@ -54280,7 +54300,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nNote right of A: Hello",
                 "svg",
-                "97ced6ecc575b960f56b9658c4c5599ce82ec20300359699ab9ba6f739764510",
+                "e29a9fece19704935a8107839647d17411f4cf5cd53383b77b1476a50e7a1e1a",
             ),
             (
                 "sequenceDiagram\nNote right of A: Hello",
@@ -54295,7 +54315,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nNote over A,B: group",
                 "svg",
-                "4aa6ce2ec2da328908cc165ae913a04c7d81aa15ef02020b914d21df13c1702c",
+                "d65cac71bdf268022d209739624a01bd01dd8a688bee6695934c0a02e04123e7",
             ),
             (
                 "sequenceDiagram\nNote over A,B: group",
@@ -54310,7 +54330,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nactor A\nNote left of A: hi",
                 "svg",
-                "72c3699282000452b3316cb92f5af9e801a3e3b8a6d4e464fd23875914e8aa2d",
+                "9be4e7e6f72de20677639610cc1942c759e5b016252aa935063b4e7d0eaead64",
             ),
             (
                 "sequenceDiagram\nactor A\nNote left of A: hi",
@@ -54325,7 +54345,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nNote right of A: one<br/>two",
                 "svg",
-                "e2a2d56f011935f0f65f840eec72830a6e30aa8e57fac8f4cffae36c5b9d0b43",
+                "f9eb6e92fdcff321f5ecec8e5debda8b234ca72215b8408b3885dba9d329a348",
             ),
             (
                 "sequenceDiagram\nNote right of A: one<br/>two",
@@ -54340,7 +54360,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nNote over A,B: hi\nactivate B\nB->>+A: run\nNote right of A: active\ndeactivate B\nB-->>-A: done",
                 "svg",
-                "43b75e7704206833d5577e9333e76affcc884cb9382b3a1ca20054be14162076",
+                "4330aec9258e792b373e1766520007ea1184a15e42085ea4e7fe782be362f9c1",
             ),
         ]);
     }
@@ -54351,7 +54371,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nbox Green Team\nparticipant Alice\nactor Bob\nend",
                 "svg",
-                "028f23e6839f6072223bd910a16e0b53e2accb4daf7704e7b6a900ad9a4cfe83",
+                "51714be549b416286655c296b2ab3f513de90672273e753edfe5ae7cb67480e4",
             ),
             (
                 "sequenceDiagram\nbox Green Team\nparticipant Alice\nactor Bob\nend",
@@ -54366,7 +54386,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nbox rgba(10, 20, 30, 0.4) My Team\nparticipant A\nend",
                 "svg",
-                "82788cd288eed1c0e0616f8b2b54639c20acb7478572852d81c477a478faba97",
+                "b6b35cae28f631832ba68edfa65c5ee56f3deb4eb1c57b5a1b632021c32d9bcb",
             ),
             (
                 "sequenceDiagram\nbox rgba(10, 20, 30, 0.4) My Team\nparticipant A\nend",
@@ -54381,7 +54401,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nbox purple Team\nparticipant A\nend\nA->>B: hello",
                 "svg",
-                "791dfc688c65304ff1114ecc8550d1b04f266f6195358e1a1effc6a97938e1c5",
+                "bc27e58f4fa471a2d441743defdf2e74a5907ada041758db3ceeaca0f85bad00",
             ),
             (
                 "sequenceDiagram\nbox purple Team\nparticipant A\nend\nA->>B: hello",
@@ -54406,7 +54426,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nparticipant A\nbox foo\nparticipant A\nend\nbox Inner\nparticipant B\nend",
                 "svg",
-                "add082ab58962604cfce5a4ca15f5146f85deea7358a4d08793c52c7a2554592",
+                "a31df797677a3ab2f2f4613678a0ed5e879f554cd183ce40d4960f712b3b9fa1",
             ),
         ]);
     }
@@ -54417,17 +54437,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nalt Empty\nelse or\nend",
                 "svg",
-                "071bbab186626891c2aa5aa9b425a2408a916479960ae96d96b5c46895a4701a",
+                "575cc293d092e82091e45d50635960095c217a679bcd3941c810df55f60ac63c",
             ),
             (
                 "sequenceDiagram\nopt Empty\nparticipant A\nend",
                 "svg",
-                "ba9ba39d3cf905683cf43cd844b4aec8f58bd322adcb105a796ad33ef86e2f7d",
+                "a6a2df5ce70de9bf7e8118c54327899f10e7c467a1d0fcc1fc54707b3a4cade5",
             ),
             (
                 "sequenceDiagram\nloop A\nalt B\nend\nend",
                 "svg",
-                "071bbab186626891c2aa5aa9b425a2408a916479960ae96d96b5c46895a4701a",
+                "575cc293d092e82091e45d50635960095c217a679bcd3941c810df55f60ac63c",
             ),
             (
                 "sequenceDiagram\nloop open\nA->>B",
@@ -54467,17 +54487,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nalt Empty\nelse\nend\nbox blue B\nparticipant X\nend",
                 "svg",
-                "78187e58cc28f644d8ed6de6a255aae789c8451a9a08d0c67056761b64b14f66",
+                "1258f37450071e31dc3b01b4fcecffbdc933c12cece8c1ff982ad5c1d4b540ed",
             ),
             (
                 "sequenceDiagram\nloop L\nbox red Team\nactor X\nend\nend",
                 "svg",
-                "263f76c7bc660769bb365e0129963e0b77df0e82a75987d8ab8c10ed6a823ea6",
+                "19fb082519a3f10f75b308b05ca171f0b2d222be6f86600a6b01a8190ada09d8",
             ),
             (
                 "sequenceDiagram\nloop Start\nactivate X\nend\nX->>X: after",
                 "svg",
-                "8a2428c02946f32e1822f99f4c759d02c68501c95f4a5bfe2ba8fea2a35ef684",
+                "e35bde9c27e24dfa7d0d79739300e03a3e8652698d9760ac58fa79f05cad83cf",
             ),
         ]);
     }
@@ -54488,7 +54508,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nalt x\nA->>B: ready\nelse no\nA--xA: cancel\nelse fatal\nB-xA\nend",
                 "svg",
-                "1b5c2d653cfd147bedc77a405ac82e893d4999b97fbddf16db7c16be02b0d08c",
+                "7b774d924d77c236e5ea8b81873d774543f734d2cf8844b5d20085bb44d57183",
             ),
             (
                 "sequenceDiagram\nalt x\nA->>B: ready\nelse no\nA--xA: cancel\nelse fatal\nB-xA\nend",
@@ -54503,7 +54523,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nloop Outer\nalt Inner\nNote over A,B: hi\nelse second\nopt Verify\nA->>+B: check\nend\nend\nNote left of B: got it\nend",
                 "svg",
-                "d03f628171b856a5cdb1a8259a327c59b0f36f6cf490b0603c3df78e031da1bb",
+                "228b6c2fd56f1c1751f7a00635608bcd461a6e86b608bdb69f41de76693f9fae",
             ),
             (
                 "sequenceDiagram\nloop Outer\nalt Inner\nNote over A,B: hi\nelse second\nopt Verify\nA->>+B: check\nend\nend\nNote left of B: got it\nend",
@@ -54518,17 +54538,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nopt A\nNote left of A: wide line line line line line line line line line line line line line line line \nend",
                 "svg",
-                "8ea3cef26cf888c6c2394c9f2a10e2cacfc1dd2b1efc46b01b15291be6704891",
+                "d32f4d700fffc94ee143d5c36e84c07740d7025721954d202e576a2b155f9d9c",
             ),
             (
                 "sequenceDiagram\nalt A\nelse B\nA->>B\nelse C\nend",
                 "svg",
-                "cf74f05844e78b05e8a19311b2d49a04b417448b812750fa8a29758a1770c835",
+                "fde3be1d92f1aea987aff04021c35f51ae37ae65b5eeff24e0cd6aa6e0270fde",
             ),
             (
                 "sequenceDiagram\nbox purple Team\nparticipant B\nloop Check\nNote left of B: inspect\nend\nend",
                 "svg",
-                "bce6279ac516c58fc855c1beedb261eebdce7e373b377cc0bb09add8b3a71897",
+                "83ed87e3825ced98ddaeafeeb5619fe907a8c638a7960e8dcc78e6847a35f33f",
             ),
             (
                 "sequenceDiagram\nbox purple Team\nparticipant B\nloop Check\nNote left of B: inspect\nend\nend",
@@ -54543,22 +54563,22 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "sequenceDiagram\nloop outer\nloop inner\nA->>A\nend\nend",
                 "svg",
-                "5c1364a4578fc1db380e3711c5a8933d18040c8ae52934a1f7828e3b20022ac8",
+                "ad6ebe672b3485c41c9e9b299d072b87c33e8ca4902952d0da651a951c313473",
             ),
             (
                 "sequenceDiagram\nopt one\nB->A\nend\nopt two\nC->>A\nend",
                 "svg",
-                "4f6ecfe40b51d595170a7c6de746a0b78f2ed7edd58f2b142e063f2d9eae98eb",
+                "8bd414eb2965e349e5363a0b7b9e51ac0916f11c608bc56b4ac87c05ebc3caf5",
             ),
             (
                 "sequenceDiagram\nloop L\nbox Red Team\nA->>B: ping\nend\nend",
                 "svg",
-                "764eb45762e6c29db6eb217965195d7c447cd93c86d22d998f277184e8b45d1b",
+                "983d27e2ac46139b32967b9fb8ed0b93e282172f40c378d6f4abc298d9de25f5",
             ),
             (
                 "sequenceDiagram\nloop <img src=x>\nA->>B\nend",
                 "svg",
-                "fcd130883ad35d734e95bef17b13b983f4ae9eb92dc3f76c81660aba33e66d53",
+                "6f3d72a524cf12fe1040aa6e5b8630e54e760188427edd2080a29a44917c9e12",
             ),
         ]);
     }
@@ -54569,32 +54589,32 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "flowchart TD\nA -- hello --- B",
                 "svg",
-                "d85c0dcd76a66e27386f3cdfec6ebe7336129baaf5c9a0d5b5fdcc9d1a67ddce",
+                "464f332927a22ae8b4402f45d54223715239236c1620423806a13f52c2cd6629",
             ),
             (
                 "flowchart TD\nA -. hello .-> B",
                 "svg",
-                "8815f40f0f5f85f824248eb102436cfaa742a6deb0c119b8ec1261f5e198ea5a",
+                "503c007e2f2f5c64d4fee007963551cb3c92f75d5afbf44d6927fd49f91bf365",
             ),
             (
                 "flowchart TD\nA -. hello -.- B",
                 "svg",
-                "e6f1c8bfda18f593687dda76f61f20d6ebe9692ecc03b351595692840eb14e3b",
+                "9130938822ca4c5637987ed3a4412e2b2b8dd93cdb17970850ade320e1fc95e0",
             ),
             (
                 "flowchart TD\nA == hello ==> B",
                 "svg",
-                "b12efaea1e7c8d4876fb1b0ca21c9fff0d5d3f2b4d6f3109787ff5de43a7f57c",
+                "b704fbb48f203e145642fa8e5e6d7a2836ce0310dec8d832d10f5b63a9c2cbb4",
             ),
             (
                 "flowchart TD\nA == hello === B",
                 "svg",
-                "ddc2a4f5cf7196c4c02b14eba0f96a4e156e0f423506e0229c671f05a3f9212d",
+                "de9fd57a4559094c9654d561e6809cbf9acfacda0236c0839814ae9fd4b834d1",
             ),
             (
                 "flowchart TD\nA -. \"with spaces\" .-> |override| B",
                 "svg",
-                "247b5f1a65f2fe018d8abaab91bfb1767ba01ee70d6c785ecaac39784e76e1fc",
+                "611f28e45ef29c53eca8d6cddc37d133e724355ac0ae367b4db22f18506c4142",
             ),
             (
                 "flowchart TD\nA -- hello ---> B",
@@ -54624,7 +54644,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "flowchart TD\nA -. a .-> B -- beta --- C",
                 "svg",
-                "39cc175de1ca0f83c3d78f2e1cd27518d5325bee771113190238d8f0c24afdba",
+                "460be16bc05bba324066605fa2131f744e4452545b41c0d93871561a04256bfb",
             ),
             (
                 "flowchart TD\nA -. a .-> B -- beta --- C",
@@ -54639,27 +54659,27 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "flowchart TD\nA & B == total ==> C & D",
                 "svg",
-                "424fa3bb194ec774d31c5ed4aabf08baa92c28fc2cab1d94cd3c12f56b7b9270",
+                "daa2ef63f269c91e722376ceacd71f1b29acae001df72188c619eb4fbc737662",
             ),
             (
                 "flowchart TD\nA & B == total ==> C & D",
                 "png",
-                "c5000865bc364378c6d4a908c889d9a5a120a07d5b86bddd84b8bc2dc35ea793",
+                "b9c742a442da204b3523430713c896d9346eb78b66818d163a7ad5b0b7b177ea",
             ),
             (
                 "flowchart TD\nA & B == total ==> C & D",
                 "pdf",
-                "f25cf853c32ffa07ec1408eff557f88a8e3e0bb363de6987f8171369353eeb51",
+                "7f13857b648611cdbed073d8fb500d3799f25f231856965976e7b6e968d9e21f",
             ),
             (
                 "flowchart TD\nA == \"quoted <br/> green\" === B",
                 "svg",
-                "42f311e2e0d11eeef084f32c4dc710d875590cfdba0fdc58beadc7481e192ae9",
+                "c57b9bf96afe4974a3b2393a7981ecca7985648841d23b5faa0f1245e378ff1d",
             ),
             (
                 "flowchart TD\nA == ==>|first| B",
                 "svg",
-                "f37dc46b74769b3690539a4e11fd694264e1cc951946ce7f76cf868f741322ba",
+                "c854bfe707856c5ca77b3fa90c99d1cb17f9d2fd8faa16af18aae69ac382bb47",
             ),
             (
                 "flowchart TD\nA -. x .->|bad",
@@ -54669,12 +54689,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "flowchart TD\nA -- first --- B -- second --> C",
                 "svg",
-                "ffab6b19171067e9102e49843f188d6f10dc1e7377728ccb9720866d1cebfcdc",
+                "6d034c9ae6131f790382334754c6465ea3c4e6558766220ae71fc710d1fd964a",
             ),
             (
                 "flowchart TD\nA -. cool -.- B -. go .-> C",
                 "svg",
-                "e14c8200258ba873a5cb80535ef54baa868bb8778aeeb90e58f14f93251527c2",
+                "643ebf13184ac2d81893e09654bddedc14a1e4a2450df4e7c9f1c4b4f99d8ae2",
             ),
             (
                 "flowchart TD\nA ? ζζζζζζζζζζζζζζζζζζζζζζζζζζζζ",
@@ -54759,17 +54779,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "---\ntitle: Ship\n---\npie\n\"A\":3\n\"B\":1",
                 0,
-                "5dac237225b856092ed1a1d19f6ea209b6d1f23b9b4ae90374870bb3bdcda157",
+                "021f7049823dd76d2402869a5c0117e122237c5cd90528b315c43fc97eac261e",
             ),
             (
                 "---\ntitle: Test ü\nconfig: {rankGap: 95, theme: forest}\n---\nflowchart TD; A[Build release] -->|review| B{Ship?}; B --> C & D",
                 0,
-                "5eec8acd9abae8e58481291fef3693d436f39867c5b9ca20aa5e583a60bb3fb4",
+                "f4910089481ba1be1d595969be3b413f512ccb470536773d6dc689f658d661ae",
             ),
             (
                 "---\ntitle: metadata\nconfig: {theme: forest}\n---\n%%{init: {theme: dark}}%%\nflowchart TD; title body overrides; A-->B",
                 0,
-                "8575f881b8f66819082da16f01ef152335d7eaa2b1ac8215681a64499aa67d65",
+                "8f7acf6e54f934e11e968942840a82ef9e4f5ed112573169856e5100a8ae4614",
             ),
             (
                 "---\ntitle: 😀\n---\nflowchart TD; A-->",
@@ -54952,13 +54972,13 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "flowchart TD; title Some longer chart title; A-->B",
                 56.5,
                 "/d.svg",
-                "961d5605006cc6609b28eaa3c24a44538e5edd10ef9f99e41ef3079eb907d33f",
+                "0afc771e36e59aeda5bae105022d5f502e8853ccfeb4f2b80717fa3692fcb1f7",
             ),
             (
                 "pie title Shipping\n\"Yes\":3\n\"No\":1",
                 56.5,
                 "/d.svg",
-                "1f59d968466d6a353f3f2f6f50ca265600b6e06a2aeeb1287aaf9bbe110eb440",
+                "c29da00082234da90c611150cbe7634e73c5691a7bc62acd0740799496aab707",
             ),
             (
                 "flowchart LR; subgraph First; A-->B; end; B-->|passed|C",
@@ -55025,7 +55045,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "flowchart TD; A-->|1..n|B",
                 7.5,
                 "/out.svg",
-                "e9b6a373d7c0f900160079410cb85054f7833fe9e3b2dfd308a43b7c4e3c233c",
+                "c2e64e2fa6cabc181ae36c830769257ec76ce198e42efd13fc2991e4d4c8c0fc",
             ),
             (
                 "flowchart LR; A[Building the deployment]-->|integration tests|B{Ready to publish?}",
@@ -55525,159 +55545,159 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         for (source, hash) in [
             (
                 "flowchart RL; A-->B; C-->D",
-                "6ce3c8b4a2b890f6509a5c474ee80c0af1adb5488293e889848f307902ad8d07",
+                "378692a1558f81c3234378fb3ee821fb15ffe851b209a310e110d7ad9e0b3822",
             ),
             (
                 "flowchart TD; A-->B; C",
-                "740f643492317e39204c3354a597ed2c2f3f9c464e92a09ef8a2f0083dc9757f",
+                "1c2553b9b3b7cb969bd3b6420ed5b70ee2c4bc258a63c009d4a12b78ab455dd6",
             ),
             (
                 "flowchart LR; A((Round))-->A",
-                "4bbf9a56e86d6cd88c6d63b4793e9f12a8a6707fb0c74d9e4deb936559363e44",
+                "10b3d799cf840808ef60efd34870f35fde2addec5d213e836866963d959ca8cb",
             ),
             (
                 "flowchart LR; A-->B; A-->B; A-->B; A-->B; A-->B; A-->B",
-                "36bcbd2109ff8e6e8a1e4f0eff8523720c343ee15101b2c80f8168fbf8ddfd67",
+                "11ae1f94c06a8b58affb312da1dcf3a19f24b4e4ab4e132d3670fd3f21530f3e",
             ),
             (
                 "flowchart TD; A-->B; A-->B",
-                "9ff6c82df9915bff43f9ba41172c6a034114c79f1a1f508b2d9b2c2d9c5e983f",
+                "4df5f4227283cffbcd18c691f54f895c926758fddccaf602dcb6c348fa4111d8",
             ),
             (
                 "flowchart BT; A-->B; A-->C; B-->D; C-->D",
-                "ab509281bda95e2f523e71c12a3ed23b63748daa1510212724af7bdd0888bc57",
+                "173611bdd1c1fe81bb0153ebe67dbdcbaaf24c4d22852f76e302a5f08977caa4",
             ),
             (
                 "flowchart RL; A-->C; B-->C",
-                "83cb129416dc992c7f8f306686eb931a206831630e3442357fc62effaa42062d",
+                "4526817eec13c7bf4f6728aa595d54b5f96656d28273f328a76f94cdb6ab70d1",
             ),
             (
                 "flowchart TD; A-->B; A-->C",
-                "202553f2ea633a0d9e271faf9ed2b28de03156b50bc2de39b89f07e228e22612",
+                "440d67537744e839de8e3260ac6117b737394dd55bc4e4800787bf897196a22f",
             ),
             (
                 "flowchart LR; A-->B; B-->A",
-                "616d23a0332a155b767a713169510d2daf0aff0d028ad83f2af4b42c950d1c24",
+                "b6dd38b228588a5dac8b105e075a54a32213122cf165c0c2bc0fe81fd55fb455",
             ),
             (
                 "flowchart TD; A-->B-->C; A-->C",
-                "5fae7f22d9dd290e84e499c3f22eebe591df6dcbef80c37f43f382c95e6c2ce5",
+                "3e7842782f134e703ddfb82be15c869e40b66052b6745cf0df83eec188edffbc",
             ),
             (
                 "flowchart LR; n0_2((OK)); n0_1-->n1_0; n0_2-->n1_2",
-                "3b295ebeacfe8c1555dce7f1274cf10730328dc6e0fcd2743322e33b91cf6ba3",
+                "ccbfc669abcb967d30d6a04f494ed3fa65e22dc886566a871922da28bfa53e63",
             ),
             (
                 "flowchart RL; A-->B-->C; A-->|skip a step|C",
-                "ffbe5dc221404e229bcdb37dbd3453a5ec3cce8633a988d8c082d7fbe7ff446a",
+                "ebfbbc658649baaa79684c310b26d69286afd4a5dbf289d98b5154a1244449c5",
             ),
             (
                 "flowchart BT; A-->|repeat|A",
-                "241e4ac9266c473660b8a2e73dc933c4f374b9fcd1832eac4653279b1034b96d",
+                "97ce3d596c284e22cc70077c38dd9ca082b159839a861591847eccf4acc535fe",
             ),
             (
                 "flowchart LR; A-->|first|B; A-->|second|B",
-                "4cdff85ed8fd72358da6a07956481912bff23aa90473565065ddc11041481edb",
+                "aa13ce66dac904f93ba16a6f5dac8bc238abf2953498fe0582a2981edf55ab87",
             ),
             (
                 "flowchart TD; A-->|yes|B; A-->|no|C",
-                "25a24a7e2d7dd4195595fdefeeb09ce0da53fdc90c70f5148d19c7590ba217e0",
+                "061081cc34c5e89ce6ff1d958d5f1c60834350e850eaa5a5764a58e49685e7a1",
             ),
             (
                 "flowchart BT; A[First<BR/>second\\n]-->B",
-                "781a46a53dac26c6af25750ebc9c8ab38a46c357f696b3379b4eb17d1993a8cc",
+                "59fdfb78590d54ca7557edcd1e362c70b9cf8fb7b6bc000cbbb3303ee07cb00f",
             ),
             (
                 "flowchart LR; A-->|left<BR />right|B",
-                "5b27f74084662ed4ff5ce6f26564c99ceddac4502590a2f22962e4579b3fc995",
+                "ffb25d5008a29b89de97e4538bde91301ef4180d6d6fa3de3b0f1bd317529307",
             ),
             (
                 "flowchart TD; A-->|a rather long transition label which needs a second line in the pill|B",
-                "84ff62c9417c3153e3d1793a5e13796e0925a5c4ff28e1625ddfdf9f00e2d75f",
+                "847046764bf9ccedf9879024f739ab08fcbf8fd3748390f878f22a60e20985cb",
             ),
             (
                 "flowchart TD; A & B -->|send| C & D --> E",
-                "1e93e0b35bac6613c920caffaa6ba9b3041d03d53ec4ebb6041e10fe31c55e30",
+                "fb19138a71fe1fa8776440027a86b6975863ada74818057d1886798f430e28bb",
             ),
             (
                 "flowchart TD; A & B --> B & A",
-                "a8a482eacec329695cbb0180f51df3d378ac6a644d892430f9f544f3b6cfeb32",
+                "fd260d87dbefa1853055546e6eb79ddf55f9722ad6aa07489d9564edbc16a341",
             ),
             (
                 "flowchart RL; direction TD; A-->B; direction LR",
-                "02edeffe65de0eda10a404f77261ee2f09fdaa906be32238bb0a81b5c6183fd4",
+                "15650d7591917cb32fee8c43b0488712b917e9422a0268480b9602a347d7cc6b",
             ),
             (
                 r#"flowchart TD; title "Shipping; now"; A-->B"#,
-                "0bb61c340d2bf00ee6e58a5c88528d5b692116c3aa4b1e4b5a18cfb63c1acddc",
+                "dd689a85dd11d6a6b9f4e941a2534ff474bde7bc40c1c039394296de82ed76b3",
             ),
             (
                 r#"flowchart TD; accTitle: First; accDescr: "quoted"; A-->B; title Second"#,
-                "9b44f150e65b42917f692b19ea7717afd109ea7f2f0a96681aaecb901cd77135",
+                "0ce57e91a5ba53003b1f8c22573f66702a4e845b56e27a1f373a511d67e34a4a",
             ),
             (
                 r#"flowchart TD; A-->B; click A "https://example.test/x?a=1&b=2" "hint""#,
-                "8ce5f62f6a0a4bc45e09a3df6798864354ce801be405bf9d44c8f2f677812668",
+                "a3588eeec12d1194aafd4353796081c1da20c48d6d1f82ca6b0a32577f4d6e99",
             ),
             (
                 "flowchart TD; A:::one-->B; classDef default stroke:blue; classDef one fill:red; style A fill:green",
-                "d8c6fd0c1cd60f03ea4d10d81740d19dad02de7760723de845fca6b6f3e807f1",
+                "2b4a94a0445635565a9693c42d63ecf49a8b9489266b69679d2ffdd8c0ac9364",
             ),
             (
                 "flowchart TD; A-->B; style A stroke-width:1e-8; linkStyle 0 stroke-width:1e-8",
-                "4cfee13874a75a26884e62c402c93124cb39c1cd15c09f04a83b785c692efdff",
+                "e3c2fd060ee698cbda67deec7c31ba3d9b8e3f3b8596ad840b19718a04353ff3",
             ),
             (
                 "flowchart TD; X-->A; subgraph Process; A-->B; end; B-->Y",
-                "23c60a5392fb8400214cbb0c0ee0d2529c4347b681bf9aed825eaef9157033d6",
+                "72696c734ef8c099000c3682a20a1cbc52dc910375068ddea833952a5afebc26",
             ),
             (
                 "flowchart TD; subgraph Jobs; A-->B; B-->C; C-->A; end",
-                "c9a6770ba511bea571c9520c405db32542630d3ff362f31502598e3934072d43",
+                "14a211cbc18fe9576c84532ec7ae7b6e05743bb20d3f98c1c12b3fb60e684789",
             ),
             (
                 "flowchart BT; subgraph LongTitleHere; A-->B; A-->C; end; B-->|ok|D; C-->|fail|D",
-                "8c6c438e0a2cb9e43b6c3452c3115186cdd469fc05a47da53193913a7cd932fb",
+                "ee36c747b14bc73a930b66ba48378712cd054a4f5e432cc81f462f914633a8c5",
             ),
             (
                 "flowchart TD; subgraph G; end",
-                "96293836a617537ed4c783efbabccd8ee2a420c75bfd5821919f91a81902cf3b",
+                "bea6b8731e7965dce68c1cc272cacd97e89ec9add64de8b955879000bcd3ddf4",
             ),
             (
                 "flowchart TD; subgraph Left; A-->B; end; subgraph Right; C-->D; end; B-->C",
-                "b40297bdb55d1d2ae81f8ead7f0ebebed23af9cf6b8d96429494a6bde21c32cc",
+                "27c9cfb6eba137aab36f6ba21ace4f14942f467ee0acb70616b555df88583113",
             ),
             (
                 "flowchart TD; subgraph Outer; subgraph Inner; A-->B; end; end",
-                "6e9d9fca9c54bc8f3deccf118f76d72c989f7132df1fcc8bd49993853316488e",
+                "a8f5c39dae119f2e7d55336aa3fef15a9bc4dea635f749681ea34d978806ad50",
             ),
             (
                 r#"flowchart TD; A["literal %%{ dark"]-->B"#,
-                "d3d8c899c81c8d95878c0e71b9c306feddf47e2ddcc279674ce79f87f3ea805b",
+                "1ea88cd536e3e7a125ea60eedee46972d33e34fc7f048b862e1c67bd8da59ffe",
             ),
             (
                 r#"flowchart TD; A["verify; then act"]-->|one;two|B"#,
-                "f1944943a7f7592debdade32494226d3b1aea1ef49b2d01e2bbaf8304e188274",
+                "eceed664dedbf97416d19cc3e15bfab5022738f8681e1f4b169ee2e0f9586e52",
             ),
             (
                 "flowchart TD; A[\"First\n second\"]-->B",
-                "3605f71682506867f5f474f8753ac2ebb5d71393fc688b03dfa631e8c5e8feae",
+                "2282f18a7b0f80e442baf198289db90fc3bd887152471cf171432fed67295396",
             ),
             (
                 r#"flowchart TD; A["She said \"yes\""]-->|"try\\again"|B"#,
-                "9c47d8eba83eb39eb371d37ee3e7fa370ccb16326f4d376e80a50a1ad904e34e",
+                "19e2735ae6038207d6ffc3150c224d813ca6511d8637a1d6c2e80144bba714a2",
             ),
             (
                 "graph TD; A-->B;",
-                "be35fd30b8a67472634bdde8b26c80ea5809abedeed0ad324c3a6be05c0aa38f",
+                "791886375d9637e09ad37005c729d55d3d9baa025f2ecc61fe431b851ddfcedc",
             ),
             (
                 "flowchart TD\n A[(Data)] --> B{{Process}} --> C[[End]]\n",
-                "261c188f0d9c47a4b17ece57425c181fbda85844b8c5a09eac5d1522a50294e5",
+                "881e0a3dbdfa1cde00599962b07cfaa6a595f08f91b8bf053cd7b0e431c29cbd",
             ),
             (
                 "flowchart TD\n A --x B --o C\n",
-                "0cbee13deb448336fe2afdadda3c0db3ecf8b835b022d7f50f6c74c62a9984d8",
+                "56430f4435106667d586751763164b0f9050a3b7de73ca513cae64c1e3e9e7e6",
             ),
         ] {
             let r = try_run_structured_command(

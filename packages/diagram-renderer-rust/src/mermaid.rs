@@ -48,6 +48,7 @@ mod state;
 mod styles;
 use styles::Styles;
 pub use styles::css_color;
+pub(crate) use styles::readable_text;
 
 pub struct Scene {
     pub width: f64,
@@ -1236,7 +1237,9 @@ pub fn layout(
             let cx = (left + w / 2.).round();
             for (i, text) in lines.into_iter().enumerate().filter(|(_, t)| !t.is_empty()) {
                 let baseline = top + if short { 14. } else { 15. } + i as f64 * 16.;
-                write!(pill,r#"<text x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="{weight}" letter-spacing="0.025em" text-anchor="middle">{}</text>"#,nonnegative_number(size),esc(&text)).unwrap();
+                let text_width = measure(&text, size, short);
+                let svg_weight = if weight >= 600 { 700 } else { 400 };
+                write!(pill,r#"<text xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="{svg_weight}" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,nonnegative_number(size),esc(&text)).unwrap();
                 pill_paint.push(Paint::Text {
                     mono: false,
                     start: cx - measure(&text, size, short) / 2.,
@@ -1317,7 +1320,13 @@ pub fn layout(
             .unwrap_or_else(|| theme.color(if accented { "accentBorder" } else { "border" }));
         let (color, text_rgba) = styled
             .color
-            .unwrap_or_else(|| theme.color(if accented { "accentText" } else { "text" }));
+            .unwrap_or_else(|| {
+                let text = theme.color(if accented { "accentText" } else { "text" });
+                if styled.fill.is_some() {
+                    let fill = if matches!(n.shape, Shape::Entity | Shape::Class) { theme.color("groupHeaderSurface").1 } else { fill_rgba };
+                    styles::readable_text(text, fill, theme.color("canvas").1)
+                } else { text }
+            });
         let count = n.lines.iter().filter(|s| !s.is_empty()).count();
         let divider = if matches!(n.shape, Shape::Subroutine) {
             2
@@ -1450,7 +1459,8 @@ pub fn layout(
             let (color, rgba) = theme.color("mutedText");
             let baseline = y + 15;
             config::charge_attributes(&mut styles.budget, &[(font, 1), (color, 1)])?;
-            write!(el,r#"<text x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="500" letter-spacing="0.025em" text-anchor="middle">{}</text>"#,nonnegative_number(secondary),esc(&n.stereotype)).unwrap();
+            let text_width = measure(&n.stereotype, secondary, false);
+            write!(el,r#"<text xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="400" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,nonnegative_number(secondary),esc(&n.stereotype)).unwrap();
             paint.push(Paint::Text {
                 mono: false,
                 start: f64::from(cx) - measure(&n.stereotype, secondary, false) / 2.,
@@ -1490,7 +1500,9 @@ pub fn layout(
                 color: text_rgba,
                 text: line.clone(),
             });
-            write!(el,r#"<text x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="{weight}" letter-spacing="0.025em" text-anchor="middle">{}</text>"#,nonnegative_number(font_size),esc(line)).unwrap();
+            let text_width = measure(line, font_size, bold);
+            let svg_weight = if weight >= 600 { 700 } else { 400 };
+            write!(el,r#"<text xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="{svg_weight}" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,nonnegative_number(font_size),esc(line)).unwrap();
         }
         if let Some((text, ops)) = rows {
             el.push_str(&text);
@@ -1578,7 +1590,8 @@ impl Scene {
             color: text_rgba,
             text: t.into(),
         });
-        self.elements.push(format!(r#"<g class="mmdc-node" data-id="mmdc_title"><text x="{}" y="{}" fill="{color}" font-family="{font}" font-size="16" font-weight="600" letter-spacing="0.025em" text-anchor="middle">{}</text></g>"#, width/2.,height+18.,esc(t)));
+        let text_width = measure(t, 16., true);
+        self.elements.push(format!(r#"<g class="mmdc-node" data-id="mmdc_title"><text xml:space="preserve" x="{}" y="{}" fill="{color}" font-family="{font}" font-size="16" font-weight="700" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text></g>"#, width/2.,height+18.,esc(t)));
         self.width = width;
         self.height += 24. + padding;
     }

@@ -38,11 +38,12 @@ impl Scene {
                         continue;
                     }
                     let width = if *mono {
-                        text.chars()
+                        let width = text.chars()
                             .map(|c| f64::from(super::card::mono_advance(c)))
                             .sum::<f64>()
                             * size
-                            / 1000.
+                            / 1000.;
+                        (width * 100.).ceil() / 100.
                     } else {
                         super::measure(text, *size, *weight >= 600)
                     };

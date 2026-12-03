@@ -500,12 +500,15 @@ pub(super) fn waypoints(
         let mut points = (|| {
             if let Some(slot) = reserved.get(&i) {
                 let (start, end) = if horizontal { (s.0, t.0) } else { (s.1, t.1) };
-                let before =
-                    start + ((if reverse { slot.high } else { slot.low }) - start) * slot.fraction;
-                let after =
-                    end + ((if reverse { slot.low } else { slot.high }) - end) * slot.fraction;
                 let [x, y, w, h] = slot.bounds;
                 let cross = if horizontal { y + h / 2. } else { x + w / 2. };
+                // Turn the outer connector beyond the inner one on each side of the label bank.
+                let source_cross = if horizontal { p.1 } else { p.0 };
+                let target_cross = if horizontal { q.1 } else { q.0 };
+                let before_fraction = if cross > source_cross { 1. - slot.fraction } else { slot.fraction };
+                let after_fraction = if cross > target_cross { 1. - slot.fraction } else { slot.fraction };
+                let before = start + ((if reverse { slot.high } else { slot.low }) - start) * before_fraction;
+                let after = end + ((if reverse { slot.low } else { slot.high }) - end) * after_fraction;
                 return if horizontal {
                     vec![
                         p,
@@ -655,9 +658,7 @@ pub(super) fn waypoints(
                     low
                 })
                 .round();
-                if vertical && points.len() == 4 && (k == 0 || k == 2) {
-                    points = vec![p, s, (detour, s.1), (detour, t.1), t, q];
-                } else if !vertical && points.len() == 4 && k == 1 {
+                if !vertical && points.len() == 4 && k == 1 {
                     points = vec![
                         points[0],
                         (points[0].0, detour),
@@ -887,4 +888,35 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn converging_relationships_do_not_cross() {
+        for horizontal in [false, true] {
+            for reverse in [false, true] {
+                let mut nodes: Vec<_> = [(147,32,152,96),(115,228,216,96),(32,424,208,120),(367,228,152,96)]
+                    .into_iter().enumerate().map(|(i,(x,y,w,h))| {
+                        let y = if reverse { 600-y-h } else { y };
+                        let (x,y,w,h) = if horizontal {(y,x,h,w)} else {(x,y,w,h)};
+                        Node {id:i.to_string(),order:i,x,y,w,h,shape:Shape::Entity,..Node::default()}
+                    }).collect();
+                let arcs = [(0,1,"places"),(1,2,"contains"),(3,2,"appears_in")];
+                let edges: Vec<_> = arcs.iter().map(|&(a,b,label)| {
+                    nodes[a].to.push(b); nodes[b].from.push(a);
+                    (a,b,"-->",Some(super::super::Pill::new(label,200.,13.,10).unwrap()))
+                }).collect();
+                let pairs = arcs.iter().map(|&(a,b,_)|((a.min(b),a.max(b)),1)).collect();
+                let routes = waypoints(&nodes,&[],&edges,&pairs,(horizontal,reverse),|i|i.to_string(),1_000_000).unwrap();
+                for (i,path) in routes.paths.iter().enumerate() {
+                    for other in &routes.paths[i+1..] {
+                        for a in path.windows(2) { for b in other.windows(2) {
+                            let crosses = |a:&[Point],b:&[Point]| a[0].0==a[1].0 && b[0].1==b[1].1
+                                && a[0].0>b[0].0.min(b[1].0) && a[0].0<b[0].0.max(b[1].0)
+                                && b[0].1>a[0].1.min(a[1].1) && b[0].1<a[0].1.max(a[1].1);
+                            assert!(!crosses(a,b)&&!crosses(b,a),"crossing: {horizontal} {reverse}");
+                        }}
+                    }
+                }
+            }
+        }
+    }
+
 }

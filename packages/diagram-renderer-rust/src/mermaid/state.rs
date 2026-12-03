@@ -549,14 +549,16 @@ impl Note {
             r#"<g class="mmdc-note" data-id="state_note_{id}"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{fill}" stroke="{border}" stroke-width="1.25" filter="url(#{prefix}mmdc-shadow)"/>"#
         );
         let size = self.size;
+        let first_baseline = y + h / 2. - (self.lines.len() - 1) as f64 * 8. + size * 0.3;
         for (i, text) in self
             .lines
             .into_iter()
             .enumerate()
             .filter(|(_, s)| !s.is_empty())
         {
-            let (x, y) = (x + 14., y + 19. + i as f64 * 16.);
-            write!(el,r#"<text x="{x}" y="{y}" fill="{color}" font-family="{font}" font-size="{}" font-weight="500" letter-spacing="0.025em" text-anchor="start">{}</text>"#,super::nonnegative_number(size),esc(&text)).unwrap();
+            let (x, y) = (x + (w - super::measure(&text, size, false)) / 2., first_baseline + i as f64 * 16.);
+            let text_width = super::measure(&text, size, false);
+            write!(el,r#"<text xml:space="preserve" x="{x}" y="{y}" fill="{color}" font-family="{font}" font-size="{}" font-weight="400" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="start">{}</text>"#,super::nonnegative_number(size),esc(&text)).unwrap();
             scene.paint.push(Paint::Text {
                 mono: false,
                 start: x,

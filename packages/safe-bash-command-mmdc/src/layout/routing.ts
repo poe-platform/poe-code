@@ -452,8 +452,6 @@ function detourAroundBlockingNodes(
   initialWaypoints: Point[],
   src: SceneNode,
   dst: SceneNode,
-  srcAttach: { readonly port: Point; readonly stubPoint: Point },
-  dstAttach: { readonly port: Point; readonly stubPoint: Point },
   nodes: readonly SceneNode[],
   laneOffset: number
 ): Point[] {
@@ -487,28 +485,16 @@ function detourAroundBlockingNodes(
       const enterY = a.y <= b.y ? Math.max(Math.min(a.y, b.y), obs.y - 18) : Math.min(Math.max(a.y, b.y), obs.y + obs.height + 18);
       const exitY = a.y <= b.y ? Math.min(Math.max(a.y, b.y), obs.y + obs.height + 18) : Math.max(Math.min(a.y, b.y), obs.y - 18);
 
-      // If this is a 4-point Z-path [port0, (x0, midY), (x1, midY), port1], shift midY or route via detourX
-      if (pts.length === 4 && (hit.segIndex === 0 || hit.segIndex === 2)) {
-        pts = [
-          srcAttach.port,
-          srcAttach.stubPoint,
-          { x: detourX, y: srcAttach.stubPoint.y },
-          { x: detourX, y: dstAttach.stubPoint.y },
-          dstAttach.stubPoint,
-          dstAttach.port
-        ];
-      } else {
-        const prefix = pts.slice(0, hit.segIndex + 1);
-        const suffix = pts.slice(hit.segIndex + 1);
-        pts = [
-          ...prefix,
-          { x: a.x, y: enterY },
-          { x: detourX, y: enterY },
-          { x: detourX, y: exitY },
-          { x: b.x, y: exitY },
-          ...suffix
-        ];
-      }
+      const prefix = pts.slice(0, hit.segIndex + 1);
+      const suffix = pts.slice(hit.segIndex + 1);
+      pts = [
+        ...prefix,
+        { x: a.x, y: enterY },
+        { x: detourX, y: enterY },
+        { x: detourX, y: exitY },
+        { x: b.x, y: exitY },
+        ...suffix
+      ];
     } else {
       // Horizontal segment [a, b] hits obs. Detour above or below obs.
       const minX = Math.min(a.x, b.x) - 12;
@@ -759,7 +745,9 @@ export function* routeGraphEdgesSteps(
       || groupById.get(dst.groupId ?? "")?.kind === "compositeState")) continue;
     if (horizontal ? !["left", "right"].includes(meta.srcFace) || !["left", "right"].includes(meta.dstFace)
       : !["top", "bottom"].includes(meta.srcFace) || !["top", "bottom"].includes(meta.dstFace)) continue;
-    const key = `${a}:${b}`;
+    const key = horizontal
+      ? `${src.x + src.width / 2}:${dst.x + dst.width / 2}`
+      : `${src.y + src.height / 2}:${dst.y + dst.height / 2}`;
     const entries = labelRanks.get(key) ?? [];
     entries.push({ edge, src, dst, pill: buildLabelPill(edge.label, { x: 0, y: 0 }, theme),
       cross: horizontal ? (src.y + src.height / 2 + dst.y + dst.height / 2) / 2 : (src.x + src.width / 2 + dst.x + dst.width / 2) / 2 });
@@ -922,9 +910,14 @@ export function* routeGraphEdgesSteps(
       const sign = direction === "RL" || direction === "BT" ? -1 : 1;
       const s = horizontal ? srcAttach.stubPoint.x : srcAttach.stubPoint.y;
       const t = horizontal ? dstAttach.stubPoint.x : dstAttach.stubPoint.y;
-      const before = s + ((sign > 0 ? slot.low : slot.high) - s) * slot.fraction;
-      const after = t + ((sign > 0 ? slot.high : slot.low) - t) * slot.fraction;
       const cross = horizontal ? slot.pill.y + slot.pill.height / 2 : slot.pill.x + slot.pill.width / 2;
+      // The outer connector must turn beyond the inner one on each side of the label bank.
+      const sourceCross = horizontal ? srcAttach.port.y : srcAttach.port.x;
+      const targetCross = horizontal ? dstAttach.port.y : dstAttach.port.x;
+      const beforeFraction = cross > sourceCross ? 1 - slot.fraction : slot.fraction;
+      const afterFraction = cross > targetCross ? 1 - slot.fraction : slot.fraction;
+      const before = s + ((sign > 0 ? slot.low : slot.high) - s) * beforeFraction;
+      const after = t + ((sign > 0 ? slot.high : slot.low) - t) * afterFraction;
       waypoints = horizontal
         ? [srcAttach.port, { x: before, y: srcAttach.port.y }, { x: before, y: cross }, { x: after, y: cross }, { x: after, y: dstAttach.port.y }, dstAttach.port]
         : [srcAttach.port, { x: srcAttach.port.x, y: before }, { x: cross, y: before }, { x: cross, y: after }, { x: dstAttach.port.x, y: after }, dstAttach.port];
@@ -1151,8 +1144,6 @@ export function* routeGraphEdgesSteps(
         waypoints,
         src,
         dst,
-        srcAttach,
-        dstAttach,
         nodes,
         meta.bypassIndex * 16
       );

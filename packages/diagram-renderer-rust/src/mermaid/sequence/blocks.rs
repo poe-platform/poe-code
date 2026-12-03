@@ -123,6 +123,7 @@ impl Block {
         budget: &mut usize,
         scene: &mut Scene,
         headers: &mut Vec<Paint>,
+        svg_headers: &mut Vec<String>,
     ) -> Result<(), String> {
         let [gx, gy, w, h] = self.bounds;
         let (x, y, lx) = (gx + dx, gy + dy, self.label_x + dx);
@@ -160,7 +161,10 @@ impl Block {
             &mut scene.paint,
         );
         let ly = gy + 18. + dy;
-        write!(el,r#"<text x="{lx}" y="{ly}" fill="{color}" font-family="{font}" font-size="12" font-weight="600" letter-spacing="0.025em" text-anchor="start">{}</text>"#,esc(&self.title)).unwrap();
+        let text_width = measure(&self.title, 12., true);
+        let (hx, hy, hw) = (x + 1., y + 1., w - 2.);
+        let (header_fill, header_border) = (header.0, border.0);
+        svg_headers.push(format!(r#"<rect x="{hx}" y="{hy}" width="{hw}" height="28" rx="7" fill="{header_fill}" stroke="{header_border}" stroke-width="1"/><text xml:space="preserve" x="{lx}" y="{ly}" fill="{color}" font-family="{font}" font-size="12" font-weight="700" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="start">{}</text>"#, esc(&self.title)));
         headers.push(Paint::Box {
             bounds: [x + 1., y + 1., w - 2., 28.],
             shape: Shape::Rounded,
@@ -232,7 +236,8 @@ impl Block {
                 },
             });
             el.push('\n');
-            write!(el,r#"<text x="{lx}" y="{ly}" fill="{muted}" font-family="{font}" font-size="11" font-weight="600" letter-spacing="0.025em" text-anchor="start">{}</text>"#,esc(&label)).unwrap();
+            let text_width = measure(&label, 11., true);
+            write!(el,r#"<text xml:space="preserve" x="{lx}" y="{ly}" fill="{muted}" font-family="{font}" font-size="11" font-weight="700" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="start">{}</text>"#,esc(&label)).unwrap();
             scene.paint.push(Paint::Text {
                 mono: false,
                 start: lx,

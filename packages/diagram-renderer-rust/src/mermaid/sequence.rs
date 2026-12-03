@@ -735,7 +735,8 @@ impl Sequence {
             if !group.label.is_empty() {
                 let cx = (left + right) / 2. + dx;
                 let baseline = y + 22.;
-                write!(el,r#"<text x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="13" font-weight="600" letter-spacing="0.025em" text-anchor="middle">{}</text>"#,esc(&group.label)).unwrap();
+                let text_width = measure(&group.label, 13., true);
+                write!(el,r#"<text xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="13" font-weight="700" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,esc(&group.label)).unwrap();
                 scene.paint.push(Paint::Text {
                     mono: false,
                     start: cx - measure(&group.label, 13., true) / 2.,
@@ -765,6 +766,7 @@ impl Sequence {
             });
         }
         let mut headers = Vec::new();
+        let mut svg_headers = Vec::new();
         blocks.sort_by_key(|b| (b.depth, b.order));
         for b in blocks.into_iter().filter(|b| b.start < b.end) {
             let idx = groups.binary_search(&(b.depth, b.order)).unwrap();
@@ -776,6 +778,7 @@ impl Sequence {
                 &mut budget,
                 &mut scene,
                 &mut headers,
+                &mut svg_headers,
             )?;
         }
         let (fill, bg) = theme.color("accentSurface");
@@ -800,6 +803,7 @@ impl Sequence {
             });
         }
         scene.paint.extend(headers);
+        scene.elements.extend(svg_headers);
         let edge_layer = scene.elements.len();
         let font = &theme.font;
         let (fill, rgba) = theme.color("surface");
@@ -843,7 +847,9 @@ impl Sequence {
                     if let Some(link) = link {
                         write!(el, r#"<a href="{link}">"#).unwrap();
                     }
-                    write!(el,r#"<text x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{size}" font-weight="{weight}" letter-spacing="0.025em" text-anchor="middle">{}</text>"#,esc(s)).unwrap();
+                    let text_width = measure(s, size, weight >= 600);
+                    let svg_weight = if weight >= 600 { 700 } else { 400 };
+                    write!(el,r#"<text xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{size}" font-weight="{svg_weight}" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,esc(s)).unwrap();
                     if link.is_some() {
                         el.push_str("</a>");
                     }
@@ -981,7 +987,9 @@ impl Sequence {
             );
             for (i, s) in rows.into_iter().enumerate().filter(|(_, s)| !s.is_empty()) {
                 let baseline = py + pad + (i as f64 + 0.78) * 16. + dy;
-                write!(el,r#"<text x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="12" font-weight="{weight}" letter-spacing="0.025em" text-anchor="middle">{}</text>"#,esc(&s)).unwrap();
+                let text_width = measure(&s, 12., weight >= 600);
+                let svg_weight = if weight >= 600 { 700 } else { 400 };
+                write!(el,r#"<text xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="12" font-weight="{svg_weight}" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,esc(&s)).unwrap();
                 scene.paint.push(Paint::Text {
                     mono: false,
                     start: cx - measure(&s, 12., false) / 2.,

@@ -185,3 +185,20 @@ impl<'a> Styles<'a> {
         result
     }
 }
+
+pub(crate) fn readable_text<'a>(text: Color<'a>, fill: [u8; 4], canvas: [u8; 4]) -> Color<'a> {
+    let luminance = |rgb: [f64; 3]| rgb.into_iter().zip([0.2126, 0.7152, 0.0722]).map(|(v,w)| {
+        let c = v / 255.;
+        (if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }) * w
+    }).sum::<f64>();
+    let a = f64::from(fill[3]) / 255.;
+    let bg = luminance(std::array::from_fn(|i| f64::from(fill[i]) * a + f64::from(canvas[i]) * (1.-a)));
+    let contrast = |color: [u8; 4]| {
+        let fg = luminance(std::array::from_fn(|i| f64::from(color[i])));
+        (bg.max(fg) + 0.05) / (bg.min(fg) + 0.05)
+    };
+    if contrast(text.1) >= 4.5 { return text; }
+    let dark = ("#0f172a", [15,23,42,255]);
+    let light = ("#f8fafc", [248,250,252,255]);
+    if contrast(dark.1) >= contrast(light.1) { dark } else { light }
+}

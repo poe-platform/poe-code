@@ -77,7 +77,7 @@ fn axis_shape_fills_paint_each_tick_label_without_recoloring_text() {
         3
     );
     for (rect, text) in pairs {
-        assert_eq!(attr(text, "fill"), Some("var(--chart-ink)"));
+        assert_eq!(attr(text, "fill"), Some("#000000"));
         assert!(n(rect, "width") > 0. && n(rect, "height") > 0.);
         assert!(n(rect, "y") < n(text, "y") && n(rect, "y") + n(rect, "height") > n(text, "y"));
         let expected = match attr(text, "text-anchor").unwrap() {
@@ -140,7 +140,9 @@ fn gradient_backgrounds_use_each_label_box_and_unique_paint_ids() {
 #[test]
 fn axis_label_background_width_includes_font_kerning() {
     let fill = r#"<a:solidFill><a:srgbClr val="FFFF00"/></a:solidFill>"#;
-    let nodes = render(&source(fill, "").replace("CCC", "11"));
+    let chart = source(fill, "").replace("CCC", "11").replace("</c:catAx>",
+        r#"<c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="825"/></a:pPr></a:p></c:txPr></c:catAx>"#);
+    let nodes = render(&chart);
     let (rect, _) = boxes(&nodes)
         .into_iter()
         .find(|(_, text)| {

@@ -2,6 +2,7 @@
 //! XlsxWriter chart_data_labels01–54 (see the fixture README and retained license).
 use super::*;
 use crate::commands::spreadsheet::number_format;
+use crate::commands::spreadsheet::drawing_package::render::shape::text::{family, fallback};
 
 type Properties<'a> = BTreeMap<&'a str, &'a Element>;
 
@@ -74,6 +75,77 @@ pub(super) fn formatted(
         work,
     )
     .ok_or_else(|| LIMIT.into())
+}
+
+// DrawingML text properties inherit independently, including explicit false bold/italic.
+pub(super) fn text_style<'a>(
+    sources: impl IntoIterator<Item = Option<&'a Element>>,
+    (chart_style, global): (u32, Option<&'a Element>),
+    colors: &[String],
+    theme: &[Node],
+    font_scheme: Option<&Element>,
+    work: &mut usize,
+) -> Result<(f64, String, &'static terminal_png_rust::font::Font<'static>), String> {
+    let mut fonts = Vec::new();
+    for source in sources.into_iter().chain([global]).flatten() {
+        for e in walk(&source.children) {
+            pay(work, 16)?;
+            if e.namespace == MAIN && matches!(local(e), "rPr" | "defRPr") {
+                fonts.push(e);
+            }
+        }
+    }
+    let font_attr = |name: &str| fonts.iter().find_map(|e| attribute(e, name));
+    let size = font_attr("sz")
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|s| s.is_finite())
+        .map(|n| n / 75.)
+        .unwrap_or(1000. / 75.)
+        .clamp(1., 400.);
+    let name = fonts.iter()
+        .find_map(|e| main_child(e, "latin").and_then(|e| attribute(e, "typeface")))
+        .unwrap_or("+mn-lt");
+    let font = family(name, font_scheme);
+    let bold = matches!(font_attr("b"), Some("1" | "true"));
+    let italic = matches!(font_attr("i"), Some("1" | "true"));
+    let metrics = shape::text::font(font.unwrap_or("Arial"), bold, italic);
+    let font = if let Some(font) = font {
+        pay(work, font.len().saturating_mul(8).saturating_add(64))?;
+        // A workbook typeface is one literal CSS family, including commas.
+        let mut css = String::from("\"");
+        for c in font.chars() {
+            match c {
+                '\\' | '"' => { css.push('\\'); css.push(c); }
+                c if c.is_control() => { write!(css, "\\{:x} ", c as u32).unwrap(); }
+                c => css.push(c),
+            }
+        }
+        write!(css, "\",{}", fallback(font)).unwrap();
+        css
+    } else {
+        fallback("").into()
+    };
+    let (ink, ink_opacity) = fonts
+        .iter()
+        .find(|e| main_child(e, "solidFill").is_some() || main_child(e, "noFill").is_some())
+        .map(|e| {
+            if main_child(e, "noFill").is_some() { return ("none".into(), 1.); }
+            shape::color(main_child(e, "solidFill").unwrap(), theme, None)
+                // Retain the chart palette fallback for missing theme entries.
+                .unwrap_or_else(|_| (color(Some(e), colors, "var(--chart-ink)"), 1.))
+        })
+        .unwrap_or_else(|| {
+            let light = chart_style >= 41;
+            walk(theme).find(|e| e.namespace == MAIN && local(e) == "clrScheme")
+                .and_then(|e| main_child(e, if light { "lt1" } else { "dk1" }))
+                .and_then(|e| shape::color(e, theme, None).ok())
+                .unwrap_or_else(|| (if light { "#FFFFFF" } else { "#000000" }.into(), 1.))
+        });
+    let ink_opacity = if ink_opacity < 1. {
+        format!(r#" fill-opacity="{ink_opacity:.6}""#)
+    } else { String::new() };
+    Ok((size, format!(r#"font-family="{}" font-size="{size:.3}" font-weight="{}" font-style="{}" fill="{ink}"{ink_opacity}"#,
+        escape(&font), if bold { "bold" } else { "normal" }, if italic { "italic" } else { "normal" }), metrics))
 }
 
 pub(super) enum Position {
@@ -151,6 +223,9 @@ impl<'a> Labels<'a> {
         index: usize,
         position: Position,
         colors: &[String],
+        theme: &[Node],
+        font_scheme: Option<&Element>,
+        text_defaults: (u32, Option<&Element>),
         paint: &str,
         date1904: bool,
         canvas: [f64; 2],
@@ -267,41 +342,11 @@ impl<'a> Labels<'a> {
                 .ok_or(LIMIT)?,
         )?;
 
-        // Text properties inherit independently, including explicit false bold/italic.
-        let mut fonts = Vec::new();
-        for node in [
+        let (size, text_style, _) = text_style([
             tx,
             point.and_then(|p| p.get("txPr")).copied(),
             self.base.get("txPr").copied(),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            for e in walk(&node.children) {
-                pay(work, 16)?;
-                if e.namespace == MAIN && matches!(local(e), "rPr" | "defRPr") {
-                    fonts.push(e);
-                }
-            }
-        }
-        let font_attr = |name: &str| fonts.iter().find_map(|e| attribute(e, name));
-        let size = font_attr("sz")
-            .and_then(|s| s.parse::<f64>().ok())
-            .filter(|s| s.is_finite())
-            .map(|n| n / 75.)
-            .unwrap_or(12.)
-            .clamp(1., 400.);
-        let font = fonts
-            .iter()
-            .find_map(|e| main_child(e, "latin").and_then(|e| attribute(e, "typeface")))
-            .unwrap_or("Arial, sans-serif");
-        let ink = fonts
-            .iter()
-            .find(|e| main_child(e, "solidFill").is_some() || main_child(e, "noFill").is_some())
-            .map(|e| color(Some(e), colors, "var(--chart-ink)"))
-            .unwrap_or_else(|| "var(--chart-ink)".into());
-        let bold = matches!(font_attr("b"), Some("1" | "true"));
-        let italic = matches!(font_attr("i"), Some("1" | "true"));
+        ], text_defaults, colors, theme, font_scheme, work)?;
         let body = property("txPr").and_then(|e| main_child(e, "bodyPr"));
         let rotation = body
             .and_then(|e| attribute(e, "rot"))
@@ -389,7 +434,12 @@ impl<'a> Labels<'a> {
                             && y - h / 2. >= top
                             && y + h / 2. <= top + height
                     })
-                    .unwrap_or(desired)
+                    .unwrap_or_else(|| {
+                        if w <= width && h <= height {
+                            (left + (desired.0 - left).clamp(w / 2., width - w / 2.),
+                             top + (desired.1 - top).clamp(h / 2., height - h / 2.), None)
+                        } else { desired }
+                    })
                 } else {
                     desired
                 }
@@ -480,7 +530,7 @@ impl<'a> Labels<'a> {
         if key {
             write!(out,r#"<rect data-legend-key="true" x="{:.3}" y="{:.3}" width="{size:.3}" height="{size:.3}" fill="{paint}"/>"#,-width/2.+3.,-size/2.).unwrap();
         }
-        write!(out,r#"<text font-family="{}" font-size="{size:.3}" font-weight="{}" font-style="{}" text-anchor="middle" fill="{ink}" xml:space="preserve">"#,escape(font),if bold {"bold"} else {"normal"},if italic {"italic"} else {"normal"}).unwrap();
+        write!(out,r#"<text {text_style} text-anchor="middle" xml:space="preserve">"#).unwrap();
         for (i, line) in lines.iter().enumerate() {
             write!(
                 out,

@@ -188,11 +188,11 @@ fn original_percentage_legend_key_font_and_rotation_cases() {
     let svg = render(&book(fixture!("21")));
     assert_eq!(texts(&svg)[0], "Series 1; 1; 1.00; 0.07");
     assert_eq!(svg.matches("data-legend-key=").count(), 5);
-    assert!(labels(&svg)[0].contains("font-family=\"Consolas\""));
+    assert!(labels(&svg)[0].contains("font-family=\"&quot;Consolas&quot;"));
     let svg = render(&book(fixture!("20")));
     assert_eq!(svg.matches("data-legend-key=").count(), 5);
     let svg = render(&book(fixture!("23")));
-    assert!(labels(&svg)[0].contains("font-family=\"Consolas\""));
+    assert!(labels(&svg)[0].contains("font-family=\"&quot;Consolas&quot;"));
     let svg = render(&book(fixture!("24")));
     assert!(labels(&svg)[0].contains("font-size=\"16.000\""));
     let svg = render(&book(fixture!("25")));

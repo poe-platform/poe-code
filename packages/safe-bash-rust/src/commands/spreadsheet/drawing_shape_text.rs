@@ -15,7 +15,7 @@ struct Style {
     opacity: f64,
 }
 
-fn fallback(family: &str) -> &'static str {
+pub(in crate::commands::spreadsheet) fn fallback(family: &str) -> &'static str {
     let name = family.to_ascii_lowercase();
     if name.contains("serif") && !name.contains("sans")
         || name.contains("times")
@@ -41,7 +41,7 @@ pub(in crate::commands::spreadsheet) fn font(family: &str, bold: bool, italic: b
 
 // The same major/minor aliases are used by shape defaults and explicit text runs.
 // Apache POI XSLFTextRun resolves these against the selected theme collection.
-fn family<'a>(name: &'a str, fonts: Option<&'a Element>) -> Option<&'a str> {
+pub(in crate::commands::spreadsheet) fn family<'a>(name: &'a str, fonts: Option<&'a Element>) -> Option<&'a str> {
     let (collection, group) = match name {
         "+mj-lt" => ("majorFont", "latin"),
         "+mn-lt" => ("minorFont", "latin"),

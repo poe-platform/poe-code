@@ -137,15 +137,15 @@ fn mixed_groups_keep_unique_series_colors_and_secondary_axis_labels() {
     .unwrap();
     let svg = view(&book);
     assert!(series(&svg, 0).contains("#4F81BD"), "{svg}");
-    assert!(series(&svg, 1).contains("#C0504D"), "{svg}");
+    assert!(series(&svg, 1).contains("#BE4B48"), "{svg}");
     // Both independently sized axes remain visible, with the secondary one on
     // the right. Its ticks must not overwrite the primary scale's labels.
     assert!(
-        svg.contains("text-anchor=\"start\" fill=\"var(--chart-ink)\">25</text>"),
+        svg.contains("text-anchor=\"start\">25</text>"),
         "{svg}"
     );
     assert!(
-        svg.contains("text-anchor=\"end\" fill=\"var(--chart-ink)\">7</text>"),
+        svg.contains("text-anchor=\"end\">7</text>"),
         "{svg}"
     );
 }

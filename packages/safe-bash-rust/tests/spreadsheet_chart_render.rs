@@ -140,9 +140,18 @@ fn scatter_axes_show_numeric_labels_and_honor_authored_x_bounds() {
         .render_charts(0, [0., 0., 2000., 2000.], LIMIT)
         .unwrap();
     let svg = charts[0].svg.as_ref().unwrap();
+    let has_label = |svg: &str, x: &str, value: &str| {
+        use office_package_rust::xml::{self, Node};
+        let doc = xml::parse(svg, None, None).unwrap();
+        let Node::Element(root) = &doc.nodes[0] else { panic!() };
+        root.children.iter().any(|n| matches!(n, Node::Element(e) if e.tag == "text"
+            && [("x", x), ("y", "267.000"), ("text-anchor", "middle")].iter()
+                .all(|(key, value)| e.attrs.iter().any(|(k, v)| k == key && v == value))
+            && e.children.iter().any(|n| matches!(n, Node::Text(s, _) if s == value))))
+    };
     // XlsxWriter's points run from 1 to 5. GOffice leaves space at both ends.
-    assert!(svg.contains(r#"x="56.000" y="267.000" font-size="11" text-anchor="middle" fill="var(--chart-ink)">0</text>"#), "{svg}");
-    assert!(svg.contains(r#"x="342.000" y="267.000" font-size="11" text-anchor="middle" fill="var(--chart-ink)">6</text>"#), "{svg}");
+    assert!(has_label(svg, "56.000", "0"), "{svg}");
+    assert!(has_label(svg, "342.000", "6"), "{svg}");
     let source = book
         .options
         .drawings
@@ -156,8 +165,8 @@ fn scatter_axes_show_numeric_labels_and_honor_authored_x_bounds() {
         .render_charts(0, [0., 0., 2000., 2000.], LIMIT)
         .unwrap();
     let svg = charts[0].svg.as_ref().unwrap();
-    assert!(svg.contains(r#"x="342.000" y="267.000" font-size="11" text-anchor="middle" fill="var(--chart-ink)">0</text>"#), "{svg}");
-    assert!(svg.contains(r#"x="56.000" y="267.000" font-size="11" text-anchor="middle" fill="var(--chart-ink)">10</text>"#), "{svg}");
+    assert!(has_label(svg, "342.000", "0"), "{svg}");
+    assert!(has_label(svg, "56.000", "10"), "{svg}");
 }
 
 #[test]

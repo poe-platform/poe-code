@@ -39,18 +39,21 @@ fn escape(s: &str) -> String {
             out
         })
 }
-fn label(out: &mut String, x: f64, y: f64, value: &str, anchor: &str, size: usize) {
+fn label(out: &mut String, x: f64, y: f64, value: &str, anchor: &str, size: usize, style: Option<&str>) {
     let value = escape(value);
-    write!(out,r#"<text x="{x:.3}" y="{y:.3}" font-size="{size}" text-anchor="{anchor}" fill="var(--chart-ink)">{value}</text>"#).unwrap();
+    if let Some(style) = style {
+        write!(out,r#"<text x="{x:.3}" y="{y:.3}" {style} text-anchor="{anchor}">{value}</text>"#).unwrap();
+    } else {
+        write!(out,r#"<text x="{x:.3}" y="{y:.3}" font-size="{size}" text-anchor="{anchor}" fill="var(--chart-ink)">{value}</text>"#).unwrap();
+    }
 }
 #[allow(clippy::too_many_arguments)]
 fn axis_label(out: &mut String, x: f64, y: f64, value: &str, anchor: &str,
-    axis: Option<&Element>,  theme: &[Node], id: &str, work: &mut usize) -> Result<(), String> {
+    axis: Option<&Element>, style: &(f64, String, &'static terminal_png_rust::font::Font<'static>), theme: &[Node], id: &str, work: &mut usize) -> Result<(), String> {
     pay(work, value.len().saturating_mul(16).saturating_add(512))?;
     if let Some(paint) = axis.and_then(|e| child(e, "spPr")).and_then(shape::paint_source)
         && !value.is_empty() {
-        let size = 11.;
-        let font = shape::text::font("Arial", false, false);
+        let (size, font) = (style.0, style.2);
         let width = shape::text::width(value, size, font);
         let ascent = f64::from(font.ascent()) * size / f64::from(font.units_per_em());
         let descent = f64::from(font.descent()) * size / f64::from(font.units_per_em());
@@ -64,7 +67,7 @@ fn axis_label(out: &mut String, x: f64, y: f64, value: &str, anchor: &str,
             write!(out, r#"{defs}<rect data-axis-label-fill="true" x="{left:.3}" y="{top:.3}" width="{width:.3}" height="{height:.3}" fill="{paint}" fill-opacity="{opacity:.6}"/>"#).unwrap();
         }
     }
-    label(out, x, y, value, anchor, 11);
+    label(out, x, y, value, anchor, 11, Some(&style.1));
     Ok(())
 }
 
@@ -383,6 +386,8 @@ pub(in crate::commands::spreadsheet) fn render(
     }
     let colors = palette(theme, work)?;
     let outline_theme = theme.map(|source| parse(source, work)).transpose()?.unwrap_or_default();
+    let font_scheme = walk(&outline_theme).find(|e| e.namespace == MAIN && local(e) == "fontScheme");
+    let text_defaults = (chart_style, child(space, "txPr"));
     let fallback_line = parse(&format!(r#"<a:ln xmlns:a="{MAIN}" w="19050"><a:miter lim="400000"/></a:ln>"#), work)?;
     let mut subtle_line = None;
     for node in walk(&outline_theme) {
@@ -574,13 +579,13 @@ pub(in crate::commands::spreadsheet) fn render(
         })
     .max(1.);
     let mut out = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" data-chart="{kind}" data-legend="{}"><title>{}</title><style>svg.chart{{color-scheme:light;font:12px Arial,sans-serif;--chart-paper:#fff;--chart-ink:#333;--chart-line:#ddd}}@media(prefers-color-scheme:dark){{svg.chart{{color-scheme:dark;--chart-paper:#202020;--chart-ink:#eee;--chart-line:#454545}}}}</style><rect width="100%" height="100%" fill="{}" stroke="var(--chart-line)"/>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" data-chart="{kind}" data-legend="{}"><title>{}</title><style>svg.chart{{color-scheme:light;font:12px Arial,sans-serif;--chart-paper:#fff;--chart-ink:#333;--chart-line:#ddd}}</style><rect width="100%" height="100%" fill="{}" stroke="var(--chart-line)"/>"#,
         escape(legend_position),
         escape(if title.is_empty() { kind } else { &title }),
         color(child(space, "spPr"), &colors, "var(--chart-paper)")
     );
     if !title.is_empty() {
-        label(&mut out, width / 2., 24., &title, "middle", 16);
+        label(&mut out, width / 2., 24., &title, "middle", 16, None);
     }
     let mut data_labels = String::new();
     if circular {
@@ -679,6 +684,9 @@ pub(in crate::commands::spreadsheet) fn render(
                             angle: mid,
                         },
                         &colors,
+                        &outline_theme,
+                        font_scheme,
+                        text_defaults,
                         &paint,
                         date1904,
                         [width, height],
@@ -705,6 +713,8 @@ pub(in crate::commands::spreadsheet) fn render(
                 &clip,
                 &colors,
                 &outline_theme,
+                font_scheme,
+                text_defaults,
                 date1904,
                 &mut data_labels,
                 [width, height],
@@ -714,6 +724,8 @@ pub(in crate::commands::spreadsheet) fn render(
     }
     out.push_str(&data_labels);
     if legend.is_some() {
+        let (_, legend_style, _) = labels::text_style([legend.and_then(|e| child(e, "txPr"))],
+            text_defaults, &colors, &outline_theme, font_scheme, work)?;
         let entries: Vec<_> = if circular {
             series[0]
                 .values
@@ -796,7 +808,7 @@ pub(in crate::commands::spreadsheet) fn render(
                 .chars()
                 .take(if legend_side { 16 } else { 20 })
                 .collect();
-            label(&mut out, x + 16., y, &shortened, "start", 11);
+            label(&mut out, x + 16., y, &shortened, "start", 11, Some(&legend_style));
             if legend_side {
                 y += 20.;
             } else {
@@ -914,6 +926,8 @@ fn cartesian(
     id: &str,
     colors: &[String],
     theme: &[Node],
+    font_scheme: Option<&Element>,
+    text_defaults: (u32, Option<&Element>),
     date1904: bool,
     data_labels: &mut String,
     canvas: [f64; 2],
@@ -931,6 +945,10 @@ fn cartesian(
     let percent = val(group, "grouping") == Some("percentStacked");
     let value_axis = active.value_axis;
     let category_axis = active.category_axis;
+    let value_style = labels::text_style([value_axis.and_then(|e| child(e, "txPr"))],
+        text_defaults, colors, theme, font_scheme, work)?;
+    let category_style = labels::text_style([category_axis.and_then(|e| child(e, "txPr"))],
+        text_defaults, colors, theme, font_scheme, work)?;
     let shared_value = |p: &&Plot<'_>| same_axis(p.value_axis, value_axis);
     let shared_category = |p: &&Plot<'_>| same_axis(p.category_axis, category_axis);
     let count = plots
@@ -1099,7 +1117,7 @@ fn cartesian(
                     },
                     &text,
                     "middle",
-                    value_axis, theme, id, work)?;
+                    value_axis, &value_style, theme, id, work)?;
             } else {
                 if grid {
                     write!(
@@ -1115,7 +1133,7 @@ fn cartesian(
                     p + 4.,
                     &text,
                     if right { "start" } else { "end" },
-                    value_axis, theme, id, work)?;
+                    value_axis, &value_style, theme, id, work)?;
             }
         }
     }
@@ -1168,7 +1186,7 @@ fn cartesian(
                     },
                     &text,
                     "middle",
-                    category_axis, theme, id, work)?;
+                    category_axis, &category_style, theme, id, work)?;
             }
         } else {
             for i in (0..count).step_by(count.div_ceil(max_labels)) {
@@ -1191,7 +1209,7 @@ fn cartesian(
                         p + 4.,
                         &name.chars().take(20).collect::<String>(),
                         if category_right { "start" } else { "end" },
-                        category_axis, theme, id, work)?;
+                        category_axis, &category_style, theme, id, work)?;
                 } else {
                     axis_label(
                         out,
@@ -1203,7 +1221,7 @@ fn cartesian(
                         },
                         &name.chars().take(20).collect::<String>(),
                         "middle",
-                        category_axis, theme, id, work)?;
+                        category_axis, &category_style, theme, id, work)?;
                 }
             }
         }
@@ -1284,6 +1302,9 @@ fn cartesian(
                         stacked,
                     },
                     colors,
+                    theme,
+                    font_scheme,
+                    text_defaults,
                     &paint,
                     date1904,
                     canvas,
@@ -1416,6 +1437,9 @@ fn cartesian(
                             }),
                         },
                         colors,
+                        theme,
+                        font_scheme,
+                        text_defaults,
                         &s.color,
                         date1904,
                         canvas,

@@ -268,7 +268,17 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     }
   }
   if (requestedColor === 4 || requestedColor === 6 || coder === "png32" || coder === "png64") alpha = true;
-  const gray = !coder && requestedColor !== 2 && requestedColor !== 3 && requestedColor !== 6 && (image.space === "b-w" || image.channels === 1 || image.channels === 2);
+  let gray = !coder && requestedColor !== 2 && requestedColor !== 3 && requestedColor !== 6 && (image.space === "b-w" || image.channels === 1 || image.channels === 2);
+  if (requestedColor === 0 && !gray) {
+    const source = image.storedData16;
+    const sourceBytes = source ? 2 : 1;
+    gray = true;
+    for (let offset = 0; gray && offset < width * height * 4; offset += 4096 / sourceBytes) {
+      const bytes = await read((source?.position ?? position) + offset * sourceBytes, Math.min(4096, (width * height * 4 - offset) * sourceBytes));
+      const samples = source ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2) : bytes;
+      for (let i = 0; gray && i < samples.length; i += 4) gray = samples[i] === samples[i + 1] && samples[i] === samples[i + 2];
+    }
+  }
   const channels = gray ? alpha ? [0,3] : [0] : alpha ? [0,1,2,3] : [0,1,2];
   let bitDepth = options.pngBitDepth ?? (requestedColor === undefined ? undefined : defaultDepth);
   if (!coder && !palette && bitDepth !== undefined && bitDepth < 8) {
@@ -311,7 +321,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   header[12] = options.pngInterlace ? 1 : 0;
   yield new Uint8Array(PNG_SIGNATURE);
   signal.throwIfAborted(); yield makeChunk("IHDR",header);
-  if ((requestedColor === 2 || coder === "png24" || coder === "png48") && !options.forceOpaque && !excludePngChunk("tRNS", options.pngExcludeChunks)) {
+  if ((requestedColor === 0 || requestedColor === 2 || coder === "png24" || coder === "png48") && !options.forceOpaque && !excludePngChunk("tRNS", options.pngExcludeChunks)) {
     let transparency: Uint8Array | undefined;
     let found = false;
     // Match the buffered writer without materializing caller-backed pixels.
@@ -321,10 +331,10 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
       const samples = samples16 && sampleBytes === 1 ? Uint8Array.from(samples16, value => Math.round(value / 257)) : samples16 ?? bytes;
       for (let i = 0; i < samples.length; i += 4) {
         if (samples[i + 3]! === (source16 && sampleBytes === 2 ? 65535 : 255)) continue;
-        transparency ??= new Uint8Array(6);
+        transparency ??= new Uint8Array(gray ? 2 : 6);
         if (samples[i + 3]! !== 0) continue;
         const key = new DataView(transparency.buffer);
-        for (let channel = 0; channel < 3; channel++) key.setUint16(channel * 2, samples[i + channel]! * (!source16 && sampleBytes === 2 ? 257 : 1));
+        for (let channel = 0; channel < (gray ? 1 : 3); channel++) key.setUint16(channel * 2, samples[i + channel]! * (!source16 && sampleBytes === 2 ? 257 : packedGray ? (2 ** grayDepth - 1) / 255 : 1));
         found = true;
         break;
       }
@@ -386,7 +396,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
           const span = await read((source16?.position ?? position) + (y * width + x0 + x * dx) * 4 * sourceBytes, ((count - 1) * dx + 1) * 4 * sourceBytes);
           let pixels = dx === 1 ? span : new Uint8Array(count * 4 * sourceBytes);
           if (dx !== 1) for (let i = 0; i < count; i++) pixels.set(span.subarray(i * dx * 4 * sourceBytes, (i * dx + 1) * 4 * sourceBytes), i * 4 * sourceBytes);
-          if (paletteSource16) pixels = Uint8Array.from(new Uint16Array(pixels.buffer, pixels.byteOffset, pixels.length / 2), value => Math.round(value / 257));
+          if (paletteSource16 || packedGray && source16) pixels = Uint8Array.from(new Uint16Array(pixels.buffer, pixels.byteOffset, pixels.length / 2), value => Math.round(value / 257));
           if (exactPalette) {
             const original = image.storedPngIndices;
             const indexSpan = original && original.width === width && original.height === height ? await read(original.position + y * width + x0 + x * dx, (count - 1) * dx + 1) : undefined;

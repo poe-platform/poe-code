@@ -301,7 +301,12 @@ export function encodePngImage(
   }
 
   if (requestedColor === 4 || requestedColor === 6 || coder === "png32" || coder === "png64") hasAlpha = true;
-  const isBw = !coder && requestedColor !== 2 && requestedColor !== 3 && requestedColor !== 6 && (img.space === "b-w" || img.channels === 1 || img.channels === 2);
+  let isBw = !coder && requestedColor !== 2 && requestedColor !== 3 && requestedColor !== 6 && (img.space === "b-w" || img.channels === 1 || img.channels === 2);
+  if (requestedColor === 0 && !isBw) {
+    const samples = img.data16 ?? data;
+    isBw = true;
+    for (let i = 0; isBw && i < samples.length; i += 4) isBw = samples[i] === samples[i + 1] && samples[i] === samples[i + 2];
+  }
   if (bitDepth !== undefined && bitDepth < 8) {
     const samples = img.data16 ?? data;
     const step = (img.data16 ? 65535 : 255) / (2 ** bitDepth - 1);
@@ -333,21 +338,6 @@ export function encodePngImage(
   if (exactPalette && !exactPalette.add(data)) exactPalette = undefined;
   const colorType = exactPalette || palette ? 3 : isBw ? (hasAlpha ? 4 : 0) : (hasAlpha ? 6 : 2);
   const channels = isBw ? (hasAlpha ? [0, 3] : [0]) : (hasAlpha ? [0, 1, 2, 3] : [0, 1, 2]);
-  let transparency: Uint8Array | undefined;
-  if ((requestedColor === 2 || coder === "png24" || coder === "png48") && !options?.forceOpaque && !excludePngChunk("tRNS", options?.pngExcludeChunks)) {
-    const samples = data16 ?? data;
-    const opaque = data16 ? 65535 : 255;
-    // ImageMagick selects the first fully transparent color, even on collisions.
-    // Partial alpha alone supplies the default black key; RGB stays unchanged.
-    for (let i = 0; i < samples.length; i += 4) {
-      if (samples[i + 3]! === opaque) continue;
-      transparency ??= new Uint8Array(6);
-      if (samples[i + 3]! !== 0) continue;
-      const key = new DataView(transparency.buffer);
-      for (let channel = 0; channel < 3; channel++) key.setUint16(channel * 2, samples[i + channel]!);
-      break;
-    }
-  }
   // Grayscale PNG keeps the image's output depth after Q16 raster operations.
   if (colorType === 0 && bitDepth === undefined && (img.depth === "uchar" || img.depth === "bit")) data16 = undefined;
   let grayDepth = bitDepth !== undefined && bitDepth < 8 && colorType === 0 ? bitDepth : 8;
@@ -358,6 +348,21 @@ export function encodePngImage(
     }
   }
   const packedGray = colorType === 0 && grayDepth < 8;
+  let transparency: Uint8Array | undefined;
+  if ((requestedColor === 0 || requestedColor === 2 || coder === "png24" || coder === "png48") && !options?.forceOpaque && !excludePngChunk("tRNS", options?.pngExcludeChunks)) {
+    const samples = data16 ?? data;
+    const opaque = data16 ? 65535 : 255;
+    // ImageMagick selects the first fully transparent color, even on collisions.
+    // Partial alpha alone supplies the default black key; RGB stays unchanged.
+    for (let i = 0; i < samples.length; i += 4) {
+      if (samples[i + 3]! === opaque) continue;
+      transparency ??= new Uint8Array(colorType === 0 ? 2 : 6);
+      if (samples[i + 3]! !== 0) continue;
+      const key = new DataView(transparency.buffer);
+      for (let channel = 0; channel < (colorType === 0 ? 1 : 3); channel++) key.setUint16(channel * 2, samples[i + channel]! * (packedGray ? (2 ** grayDepth - 1) / 255 : 1));
+      break;
+    }
+  }
   const bpp = palette ? 1 : channels.length * (data16 ? 2 : 1);
   const passes = options?.pngInterlace ? ADAM7_PASSES : [[0, 0, 1, 1] as const];
   const scanlineBytes = (w: number) => 1 + (exactPalette ? Math.ceil(w * exactPalette.depth / 8) : palette ? Math.ceil(w * paletteDepth / 8) : packedGray ? Math.ceil(w * grayDepth / 8) : w * bpp);

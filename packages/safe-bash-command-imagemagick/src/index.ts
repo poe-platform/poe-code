@@ -1933,7 +1933,9 @@ function* formatMagickPropertyStringSteps<Step=never>(
   const dot = baseName.lastIndexOf(".");
   const sampleDepth = meta.bitsPerSample ?? (meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8);
   const bitDepth = String(context.ping && meta.format === "png" ? Math.max(8, sampleDepth) : sampleDepth);
-  const pngMetadataOnly = context.ping && meta.format === "png" && meta.properties?.["png:IHDR.color-type-orig"] !== "3";
+  const pngMetadataOnly = context.ping && meta.format === "png";
+  const pngColor = meta.properties?.["png:IHDR.color-type-orig"];
+  const pngGray = pngColor === "0" || pngColor === "4";
   const space = meta.magickColorspace ?? (meta.space === "b-w" || meta.space === "grey16" ? meta.gamma === 1 ? "LinearGray" : "Gray" : meta.space === "cmyk" ? "CMYK" : "sRGB");
   const compression = context.compression ?? (meta.format === "tiff" ? ({ 1: "None", 3: "Fax", 4: "Group4", 5: "LZW", 6: "JPEG", 7: "JPEG", 8: "Zip", 32773: "RLE", 32946: "Zip", 34676: "RLE" } as Record<number, string>)[meta.tiffCompression ?? 1] : undefined) ?? (meta.tgaCompression === "rle" ? "RLE" : undefined) ?? ({ ppm: "Undefined", webp: "Undefined", png: "Zip", jpeg: "JPEG", gif: "LZW", heic: "HEVC", heif: "HEVC", avif: "AV1" } as Partial<Record<ImageFormat, string>>)[meta.format] ?? "None";
   const page = meta.virtualCanvas ?? { width: meta.width, height: meta.height, x: 0, y: 0 };
@@ -2052,7 +2054,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
       parts.push(["Undefined", "None", "Background", "Previous"][(typeof disposal === "number" ? disposal : disposal?.[context.sceneIdx ?? 0]) ?? 0] ?? "Undefined");
     } else if (token === "%k" || token === "%[k]" || token.toLowerCase() === "%[colors]") {
       if (pngMetadataOnly || context.ping && meta.format === "gif") {
-        short.k = "1";
+        short.k = pngMetadataOnly && !pngGray ? "0" : "1";
       } else if (resolvePixels) {
         short.k ??= yield* resolvePixels("colors");
       } else {
@@ -2143,15 +2145,17 @@ function* formatMagickPropertyStringSteps<Step=never>(
           parts.push(key === "type" ? "Bilevel" : key === "opaque" ? meta.hasAlpha ? "False" : "True" : key === "bit-depth" ? meta.hasAlpha ? "1" : bitDepth : "0");
           continue;
         }
-        if (pngMetadataOnly && !["type", "opaque", "bit-depth"].includes(key)) {
-          // Non-indexed PNG ping has no pixel cache, even for a gray pseudo-class image.
-          parts.push("0");
+        if (pngMetadataOnly) {
+          // PNG ping has no pixel cache. Gray images retain zero extrema;
+          // color images expose the empty-cache extrema instead.
+          if (key === "type") parts.push(pngGray ? "Grayscale" : pngColor === "3" ? meta.hasAlpha ? "PaletteAlpha" : "Palette" : meta.hasAlpha ? "TrueColorAlpha" : "TrueColor");
+          else if (key === "opaque") parts.push(meta.hasAlpha ? "False" : "True");
+          // An implicit grayscale ramp retains its precision unless bKGD
+          // replaces the ping colormap. This is separate from storage depth.
+          else if (key === "bit-depth") parts.push(pngColor === "0" && sampleDepth < 16 && !meta.properties?.["png:bKGD"] ? String(sampleDepth) : "1");
+          else if (!pngGray && ["min", "minima", "max", "maxima"].includes(key)) parts.push(String(Number((key === "min" || key === "minima" ? Number.MAX_VALUE : -Number.MAX_VALUE).toPrecision(context.precision ?? 6))));
+          else parts.push("0");
           continue;
-        }
-        if (key === "type" && context.ping && meta.format === "png") {
-          const color = meta.properties?.["png:IHDR.color-type-orig"];
-          if (color === "0" || color === "4") { parts.push("Grayscale"); continue; }
-          if (color === "2" || color === "6") { parts.push(meta.hasAlpha ? "TrueColorAlpha" : "TrueColor"); continue; }
         }
         if(resolvePixels){parts.push(yield*resolvePixels(property));continue;}
         img ??= getImage();

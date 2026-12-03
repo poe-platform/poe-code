@@ -33,7 +33,7 @@ export interface IdentifyRaster {
     readonly image: StoredRgbaImage;
     readonly storage: ImageByteStorage;
 }
-export type IdentifyFileReader = (path: string, page: number | undefined, verbose: boolean, custom?: (metadata: ImageMetadata, size: number, pixels: () => Promise<IdentifyRaster>) => Promise<string>, hullPrecision?: number, momentsPrecision?: number, statisticsPrecision?: number, rawInput?: (size: number) => ReturnType<typeof rawRasterInput>, transform?: (image: StoredRgbaImage, storage: PagedStorage) => Promise<StoredRgbaImage>, describe?: (metadata: ImageMetadata, pixels: () => Promise<IdentifyRaster>) => Promise<string>, fullRead?: boolean) => Promise<IdentifyInspection | undefined>;
+export type IdentifyFileReader = (path: string, page: number | undefined, verbose: boolean, custom?: (metadata: ImageMetadata, size: number, pixels: () => Promise<IdentifyRaster>) => Promise<string>, hullPrecision?: number, momentsPrecision?: number, statisticsPrecision?: number, rawInput?: (size: number) => ReturnType<typeof rawRasterInput>, transform?: (metadata: ImageMetadata, pixels: () => Promise<StoredRgbaImage>, storage: PagedStorage) => Promise<StoredRgbaImage | undefined>, describe?: (metadata: ImageMetadata, pixels: () => Promise<IdentifyRaster>) => Promise<string>, fullRead?: boolean) => Promise<IdentifyInspection | undefined>;
 class ReadFailure extends Error {
     constructor(readonly reason: unknown) { super("Image read failed"); }
 }
@@ -105,7 +105,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                         throw error;
                                     metadata = pdf;
                                 }
-                                const transformed = transform ? await transform(apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage) : undefined;
+                                const transformed = transform ? await transform(metadata, async () => apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage) : undefined;
                                 if (transformed) {
                                     const { paletteSize: ignoredPaletteSize, ...raster }: ImageMetadata = transformed;
                                     metadata = Object.assign({ ...raster, ...(transformed.isPalette && metadata.paletteSize !== undefined ? { paletteSize: metadata.paletteSize } : {}), format: metadata.format, ...(metadata.pages === undefined ? {} : { pages: metadata.pages }) }, { [magickInput]: { originalWidth: metadata.width, originalHeight: metadata.height } });

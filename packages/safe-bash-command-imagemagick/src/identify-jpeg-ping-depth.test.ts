@@ -15,11 +15,14 @@ const fixtures = [...statisticsFixtures, { name: "cmyk", ...cmyk }].map(({ name,
 // and its grayscale and CMYK derivatives. Expected depths: ImageMagick 7.1.2-32 Q16-HDRI.
 for (const mode of ["magick", "identify", "buffered", "retained", "sync"] as const)
 for (const options of [["-ping"], [], ["-ping", "+ping"]])
-it.each(fixtures)(`${mode} JPEG depths ${options}: $name`, async ({ base64, ping, full }) => {
+for (const depths of [[], ["-depth", "4"], ["-depth", "16"], ["-depth", "9"], ["-depth", "4", "+depth"], ["-depth", "4", "-depth", "16"]])
+it.each(fixtures)(`${mode} JPEG depths ${options} ${depths}: $name`, async ({ name, base64, ping, full }) => {
     const bytes = new Uint8Array(Buffer.from(base64, "base64")), original = bytes.slice();
     const path = "/input.jpg", files = new Map([[path, bytes]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile(path, bytes);
-    const args = [...options, "-format", "%z|%[bit-depth]|%[colorspace]", path];
+    const multiple = depths.length === 4 && depths[2] === "-depth";
+    const args = [...options, ...(multiple ? depths.slice(0, 2) : depths), "-format", "%z|%[bit-depth]|%[colorspace]" + (name === "cmyk" ? "" : "|%[mean]"), path];
+    if (multiple) args.push(...depths.slice(2), path);
     let result;
     if (mode === "magick" || mode === "identify") {
         const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
@@ -34,9 +37,33 @@ it.each(fixtures)(`${mode} JPEG depths ${options}: $name`, async ({ base64, ping
         result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runMagickCliSync(["identify", ...args], files)
         : await runMagickCli(["identify", ...args], mode === "buffered" ? files : { filesystem, cwd: "/" });
-    expect(result).toEqual({ exitCode: 0, stderr: "", stdout: options.length === 1 ? ping : full });
+    const expected = (options.length === 1 ? ping : full).split("|");
+    if (depths.length) {
+        expected[0] = depths.length === 2 ? depths[1]! : "16";
+        expected[1] = expected[1] === "1" ? "1" : depths[1] === "16" ? "8" : depths[1]!;
+    }
+    if (name !== "cmyk") expected.push(options.length === 1 ? "0" : name === "rgb"
+        ? depths[1] === "4" ? "56572.1" : depths[1] === "9" ? "56508.7" : "56509.4"
+        : depths[1] === "4" ? "55636" : depths[1] === "9" ? "55572.7" : "55575.1");
+    expect(result).toEqual({ exitCode: 0, stderr: "", stdout: (multiple ? ["4", ...expected.slice(1)].join("|") : "") + expected.join("|") });
     expect(files.get(path)).toEqual(original);
     expect(await filesystem.readFile(path)).toEqual(original);
     expect(await filesystem.readdir("/")).toEqual([{ name: "input.jpg", type: "file" }]);
     expect([...files.keys()]).toEqual([path]);
+});
+
+for (const mode of ["buffered", "retained", "sync"] as const)
+it(`${mode} JPEG summary and verbose depth follow read settings`, async () => {
+    const bytes = new Uint8Array(Buffer.from(statisticsFixtures.find(fixture => fixture.name === "gray")!.base64, "base64"));
+    const files = new Map([["/gray.jpg", bytes]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/gray.jpg", bytes);
+    for (const verbose of [false, true]) {
+        const args = ["identify", "-depth", "4", "+depth", ...(verbose ? ["-verbose"] : []), "/gray.jpg"];
+        const result = mode === "sync" ? runMagickCliSync(args, files)
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        expect(result.exitCode).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toContain(verbose ? "  Depth: 16/4-bit" : "16-bit");
+    }
+    expect(await filesystem.readdir("/")).toEqual([{ name: "gray.jpg", type: "file" }]);
 });

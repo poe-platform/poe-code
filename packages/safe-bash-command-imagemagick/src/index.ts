@@ -1921,6 +1921,24 @@ function identifyChannelCount(meta: ImageMetadata & Pick<RgbaImage, "readMask" |
   return `${(meta.space === "b-w" || meta.space === "grey16" ? 1 : meta.space === "cmyk" ? 4 : 3) + (hasAlphaChannel ? 1 : 0) + (isPalette ? 1 : 0) + (meta.readMask ? 1 : 0) + (meta.region || meta.writeMask || meta.storedWriteMask ? 1 : 0) + metaChannelCount}.${metaChannelCount}`;
 }
 
+// JPEG grayscale ping retains its 256-entry ramp even without a pixel cache.
+function identifyJpegPaletteDepth(depths: readonly number[]): number {
+  let precision = 1;
+  for (let index = 0; index < 256; index++) {
+    let quantum = index * 257;
+    for (const depth of depths) if (depth < 16) {
+      const levels = 2 ** depth - 1;
+      quantum = Math.fround(Math.round(quantum * levels / 65535) * 65535 / levels);
+    }
+    while (precision < 16) {
+      const levels = 2 ** precision - 1;
+      if (quantum === Math.fround(Math.round(quantum * levels / 65535) * 65535 / levels)) break;
+      precision++;
+    }
+  }
+  return precision;
+}
+
 function* formatMagickPropertyStringSteps<Step=never>(
   fmt: string,
   meta: ImageMetadata & { magickUnits?: MagickState["units"] } & Pick<RgbaImage, "readMask" | "writeMask" | "region"> & Pick<StoredRgbaImage, "storedWriteMask">,
@@ -1931,7 +1949,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
   const filePath = context.filePath ?? "";
   const baseName = filePath.slice(filePath.lastIndexOf("/") + 1);
   const dot = baseName.lastIndexOf(".");
-  const sampleDepth = meta.bitsPerSample ?? (meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8);
+  const sampleDepth = (meta.format === "jpeg" ? context.identifyDepths?.at(-1) : undefined) ?? meta.bitsPerSample ?? (meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8);
   const bitDepth = String(context.ping && meta.format === "png" ? Math.max(8, sampleDepth) : sampleDepth);
   const pngMetadataOnly = context.ping && meta.format === "png";
   const jpegMetadataOnly = context.ping && meta.format === "jpeg";
@@ -2152,7 +2170,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
         if (jpegMetadataOnly && !["opaque", "type"].includes(key)) {
           // JPEG ping has no pixel cache. Gray extrema are zero; color
           // extrema retain the initial bounds of an empty statistics scan.
-          if (key === "bit-depth") parts.push(meta.space === "b-w" ? bitDepth : "1");
+          if (key === "bit-depth") parts.push(meta.space === "b-w" ? String(identifyJpegPaletteDepth(context.identifyDepths ?? [])) : "1");
           else if (meta.space !== "b-w" && ["min", "minima", "max", "maxima"].includes(key)) parts.push(String(Number((key === "min" || key === "minima" ? Number.MAX_VALUE : -Number.MAX_VALUE).toPrecision(context.precision ?? 6))));
           else parts.push("0");
           continue;
@@ -9707,7 +9725,8 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
     let locateLimit = 0;
     let optionError = "";
     const readState = createDefaultState();
-    const targets: { path: string; originalInput: string; apngFrames?: RgbaImage[] | undefined; sceneCount?: number; inlineGeom?: string | undefined; outputScene?: number; listIndex: number; ping: boolean | undefined; readState: MagickState; customFormat: string | undefined; density: string | undefined; channelSelection: MagickFormatContext["channelSelection"] }[] = [];
+    let identifyDepths: readonly number[] = [];
+    const targets: { path: string; originalInput: string; apngFrames?: RgbaImage[] | undefined; sceneCount?: number; inlineGeom?: string | undefined; outputScene?: number; listIndex: number; ping: boolean | undefined; readState: MagickState; identifyDepths: readonly number[]; customFormat: string | undefined; density: string | undefined; channelSelection: MagickFormatContext["channelSelection"] }[] = [];
     for (let i = 0; i < argv.length; i++) {
         if (++cooperativeWork % 64 === 0)
             yield;
@@ -9777,7 +9796,10 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 optionError = `identify: missing an argument for option '${a}'\n`;
                 break;
             }
-            try { i = applyMagickReadSetting(argv, readState, i)!; }
+            try {
+                i = applyMagickReadSetting(argv, readState, i)!;
+                if (a === "-depth" || a === "+depth") identifyDepths = [...identifyDepths, readState.inputDepth ?? 16];
+            }
             catch (error) {
                 optionError = `identify: ${(error as Error).message}\n`;
                 break;
@@ -9822,7 +9844,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 try { ({ baseToken } = parseInputToken(name)); }
                 catch {
                     // Keep malformed operands for the per-target diagnostic below.
-                    targets.push({ path: name, originalInput: name, listIndex: 0, ping, readState: { ...readState }, customFormat, channelSelection, density });
+                    targets.push({ path: name, originalInput: name, listIndex: 0, ping, identifyDepths, readState: { ...readState }, customFormat, channelSelection, density });
                     continue;
                 }
                 let paths: string[];
@@ -9832,7 +9854,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 } else paths = yield* mogrifyTargets(baseToken, files.keys());
                 for (const filename of paths) {
                     const path = filename + name.slice(baseToken.length);
-                    targets.push({ path, originalInput: path, listIndex: 0, ping, readState: { ...readState }, customFormat, channelSelection, density });
+                    targets.push({ path, originalInput: path, listIndex: 0, ping, identifyDepths, readState: { ...readState }, customFormat, channelSelection, density });
                 }
             }
         }
@@ -9863,7 +9885,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
     const analysis = { warnings: "", errors: "", readError: false, commandName: "identify" };
     for (let targetIndex = 0; targetIndex < targets.length; targetIndex++) {
         const target = targets[targetIndex]!;
-        const { customFormat, channelSelection, density, readState, ping = false } = target;
+        const { customFormat, channelSelection, density, readState, identifyDepths, ping = false } = target;
         let inPath = target.path;
         yield;
         const bracketMatch = /^(.*)\[(\d+)\]$/.exec(inPath);
@@ -9936,7 +9958,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                             exitCode = 1;
                         }, metadata.format)) {
                             yield;
-                            targets.splice(targetIndex + ++offset, 0, { path: `${parsed.baseToken}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, outputScene: page === 0 ? zeroScene++ : page, listIndex: offset - 1, ping: target.ping, readState, customFormat, channelSelection, density });
+                            targets.splice(targetIndex + ++offset, 0, { path: `${parsed.baseToken}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, outputScene: page === 0 ? zeroScene++ : page, listIndex: offset - 1, ping: target.ping, readState, identifyDepths, customFormat, channelSelection, density });
                         }
                         for (let index = 1; index <= offset; index++) targets[targetIndex + index]!.sceneCount = offset;
                     }
@@ -9976,9 +9998,20 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 rawCoder === "rgb" ? 3 : rawCoder === "gray" ? 1 : rawCoder === "graya" ? 2 : rawCoder === "cmyk" ? 4 : rawCoder === "cmyka" ? 5 : rawCoder, readState.inputOffset);
         } : undefined;
         let inspected:IdentifyInspection|undefined;
-        if(reader && !inlineImage)yield {async run(){inspected=await reader(readerPath,pageIdx,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):async (metadata,size,pixels)=>{ if (!ping) await pixels(); return formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{...(metadata as MagickImage)[magickInput],filePath:baseInPath,originalInput:target.originalInput,byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal); },convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,!applyInlineGeometry || inlineGeom === undefined ? undefined : (image, storage) => applyStoredInlineReadModifier(image, inlineGeom, baseInPath, readState, { storage }, signal ?? new AbortController().signal, false, analysis), async (metadata, pixels) => {
-            const description = density === undefined ? metadata : applyMagickDensity(metadata, density);
-            const context = { sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, sceneCount: sceneCount ?? metadata.pages ?? 1, precision };
+        if(reader && !inlineImage)yield {async run(){inspected=await reader(readerPath,pageIdx,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):async (metadata,size,pixels)=>{ if (!ping) await pixels(); return formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{...(metadata as MagickImage)[magickInput],filePath:baseInPath,originalInput:target.originalInput,byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,identifyDepths,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal); },convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,async (metadata, pixels, storage) => {
+            const geometry = applyInlineGeometry && inlineGeom !== undefined;
+            if (!geometry && (ping || metadata.format !== "jpeg" || !identifyDepths.length)) return;
+            let image = await pixels();
+            if (geometry) image = await applyStoredInlineReadModifier(image, inlineGeom!, baseInPath, readState, { storage }, signal ?? new AbortController().signal, false, analysis);
+            if (metadata.format === "jpeg") {
+                for (const depth of identifyDepths) if (depth < 16) image = await transformStoredMagickRaster(image, { storage }, posterizePixelSteps(image, "depth", 2 ** depth, false, 1, { r: true, g: true, b: true, a: true, k: true }, signal, false), signal ?? new AbortController().signal);
+                image = { ...image, bitsPerSample: identifyJpegPaletteDepth(identifyDepths) };
+            }
+            return image;
+        }, async (metadata, pixels) => {
+            let description = density === undefined ? metadata : applyMagickDensity(metadata, density);
+            if (metadata.format === "jpeg" && identifyDepths.length) description = { ...description, bitsPerSample: identifyDepths.at(-1)! };
+            const context = { identifyDepths, sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, sceneCount: sceneCount ?? metadata.pages ?? 1, precision };
             const attributes = await formatRetainedIdentify(identifyVerboseFormat(description, identifyChannelCount(description)), description, context, pixels, signal);
             const signature = await formatRetainedIdentify("%#", description, context, pixels, signal);
             return identifyVerboseDetails(description, baseInPath, attributes, signature);
@@ -10019,12 +10052,20 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             if (pageIdx === undefined && ["tiff", "gif", "apng", "ico", "cur", "miff", "pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "txt"].includes(meta.format) && (meta.pages ?? 1) > 1) {
                 for (let page = 1; page < meta.pages!; page++) {
                     yield;
-                    targets.splice(targetIndex + page, 0, { path: `${readerPath}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, sceneCount: meta.pages!, inlineGeom, listIndex: page, ping: target.ping, readState, customFormat, channelSelection, density });
+                    targets.splice(targetIndex + page, 0, { path: `${readerPath}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, sceneCount: meta.pages!, inlineGeom, listIndex: page, ping: target.ping, readState, identifyDepths, customFormat, channelSelection, density });
                 }
                 inPath = `${readerPath}[0]`;
             }
             const encoded=inspected?.bytes??bytes;
             if (target.ping === false && (!inspected || inspected.bytes)) inlineImage ??= decodeImage(encoded!, inputOptions);
+            if (meta.format === "jpeg" && identifyDepths.length) {
+                if (!ping && (!inspected || inspected.bytes)) {
+                    inlineImage ??= decodeImage(encoded!, inputOptions);
+                    for (const depth of identifyDepths) if (depth < 16) inlineImage = yield* applyMagickRasterSteps(inlineImage, posterizePixelSteps(inlineImage, "depth", 2 ** depth, false, 1, { r: true, g: true, b: true, a: true, k: true }, signal, false), signal);
+                    inlineImage = { ...inlineImage, bitsPerSample: identifyJpegPaletteDepth(identifyDepths) };
+                }
+                meta = { ...meta, bitsPerSample: identifyDepths.at(-1)! };
+            }
             const bitDepth = String(meta.bitsPerSample ?? (meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8));
             const spaceLabel = meta.space === "b-w" || meta.space === "grey16" ? "Gray" : meta.space === "cmyk" ? "CMYK" : meta.magickColorspace ?? "sRGB";
             if (customFormat !== undefined) {
@@ -10033,7 +10074,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     const image = inlineImage ?? decodeImage(encoded!, inputOptions);
                     return density === undefined ? image : applyMagickDensity(image, density);
                 }, {
-                    ...(meta as MagickImage)[magickInput], filePath: baseInPath, originalInput: target.originalInput, byteLen: size, sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, listIndex: target.listIndex, sceneCount: sceneCount ?? meta.pages ?? 1, precision, analysis, channelSelection, ping, optionProperties: { format: customFormat }
+                    ...(meta as MagickImage)[magickInput], filePath: baseInPath, originalInput: target.originalInput, byteLen: size, sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, listIndex: target.listIndex, sceneCount: sceneCount ?? meta.pages ?? 1, precision, analysis, channelSelection, ping, identifyDepths, optionProperties: { format: customFormat }
                 })));
             }
             else if (locateMaximum) {
@@ -10057,7 +10098,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 if (inspected?.details !== undefined) outParts.push(inspected.details);
                 else {
                     const image = inlineImage ?? decodeImage(encoded!, inputOptions), description = { ...image, ...meta };
-                    const context = { sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, sceneCount: sceneCount ?? meta.pages ?? 1, precision };
+                    const context = { identifyDepths, sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, sceneCount: sceneCount ?? meta.pages ?? 1, precision };
                     const attributes = yield* formatMagickPropertyStringSteps(identifyVerboseFormat(meta, identifyChannelCount(meta)), description, () => image, context);
                     const signature = yield* formatMagickPropertyStringSteps("%#", description, () => image, context);
                     outParts.push(identifyVerboseDetails(description, baseInPath, attributes, signature));

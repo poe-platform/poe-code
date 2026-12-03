@@ -14893,6 +14893,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
         if (!operandsOnly && ["trimbounds", "coalesce", "dispose", "compareany", "compareoverlay", "compareclear", "optimizetransparency", "removedups", "removezero", "optimizeplus", "optimizeframe", "optimize"].includes(layerMethod) && !stack.length) throw new Error("no images found for operation '-layers'");
         if (!operandsOnly && t === "--") { operandsOnly = true; i++; continue; }
         if (operandsOnly) {
+            operandsOnly = false;
             const bytes = t.startsWith("@") ? files.get(t.slice(1)) : undefined;
             for (const inputName of bytes ? yield* montageInputNames(bytes) : [t]) {
                 const { baseToken } = parseInputToken(inputName);
@@ -17676,7 +17677,7 @@ class ConvertSyntaxError extends Error {}
 
 function validateConvertOptionArguments(tokens: readonly string[], index: number, argumentOffset = 0): void {
     const token = tokens[index]!;
-    const count = flagsWithTwoArgs.has(token) ? 2 : flagsWithOneArg.has(token) || token === "-format" ? 1 : 0;
+    const count = flagsWithTwoArgs.has(token) ? 2 : flagsWithOneArg.has(token) || token === "-format" || token === "--" ? 1 : 0;
     if (index + count >= tokens.length) throw new ConvertSyntaxError(`missing argument '${token}' at CLI arg ${argumentOffset + index + 1}`);
 }
 class ConvertExit extends Error {}
@@ -21855,6 +21856,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             }
             if (!operandsOnly && (token === "(" || token === ")")) continue;
             const operand = !operandsOnly && token === "-read" ? tokens[++i] : token;
+            operandsOnly = false;
             const captured = { ...state };
             stackStep(async (stack, backend) => {
                 if (operand === undefined) throw new Error("missing argument '-read'");
@@ -22096,10 +22098,7 @@ function legacyConvertArguments(argv: readonly string[]): readonly string[] {
     let hasOperator = false;
     while (index < argv.length - 1) {
         const token = argv[index]!;
-        if (token === "--") {
-            const operands = argv.slice(index + 1).map(value => value.startsWith("-") || value.startsWith("+") ? `./${value}` : value);
-            return legacyConvertArguments([...argv.slice(0, index), ...operands]);
-        }
+        if (token === "--") break;
         if (token === "(" || token === ")") return argv;
         if (token === "-" || !token.startsWith("-") && !token.startsWith("+")) break;
         let setting: number | undefined;
@@ -22120,6 +22119,7 @@ function legacyConvertArguments(argv: readonly string[]): readonly string[] {
     let end = index;
     while (end < argv.length - 1) {
         const token = argv[end]!;
+        if (token === "--" && end + 1 < argv.length - 1) { end += 2; continue; }
         if (token === "(" || token === ")" || token !== "-" && (token.startsWith("-") || token.startsWith("+"))) break;
         end++;
     }
@@ -22654,9 +22654,11 @@ async function probeImageArguments(argv: readonly string[], files: ConvertFileIn
         for (let index = 0; index < argv.length; index++) {
             await yieldTurn(active);
             const token = argv[index]!;
-            if (!operandsOnly && token === "--") { operandsOnly = true; continue; }
+            const escaped = operandsOnly;
+            operandsOnly = false;
+            if (!escaped && token === "--") { operandsOnly = true; continue; }
             if (token === "-" || token.endsWith(":-")) { if (index < argv.length - 1) await read("-", inspect); continue; }
-            if (!operandsOnly && (token.startsWith("-") || token.startsWith("+") || token === "(" || token === ")")) continue;
+            if (!escaped && (token.startsWith("-") || token.startsWith("+") || token === "(" || token === ")")) continue;
             let path = parseInputToken(token.toLowerCase().startsWith("tile:") ? token.slice(5) : token).baseToken;
             const colon = path.indexOf(":"); if (colon > 0 && extToImageFormat(path.slice(0, colon))) path = path.slice(colon + 1);
             await read(path, inspect);
@@ -26260,12 +26262,14 @@ async function runBufferedImageFiles(argv: readonly string[], input: ConvertFile
     let operandsOnly = false;
     for (const [index, token] of argv.entries()) {
       if (++cooperativeWork % 64 === 0) await yieldTurn(context.signal);
-      if (!operandsOnly && token === "--") { operandsOnly = true; continue; }
+      const escaped = operandsOnly;
+      operandsOnly = false;
+      if (!escaped && token === "--") { operandsOnly = true; continue; }
       if (token === "-" || token.endsWith(":-")) {
         if (!hasOutputOperand || index < argv.length - 1) needsStdin = true;
         continue;
       }
-      if (!operandsOnly && !(hasOutputOperand && index === argv.length - 1) && (token.startsWith("-") || token.startsWith("+") || token === "(" || token === ")")) continue;
+      if (!escaped && !(hasOutputOperand && index === argv.length - 1) && (token.startsWith("-") || token.startsWith("+") || token === "(" || token === ")")) continue;
       let candidate = token.toLowerCase().startsWith("tile:") ? token.slice(5) : token;
       const prefixMatch = /^([a-zA-Z0-9]+):(.*)$/.exec(candidate);
       if (prefixMatch && extToImageFormat(prefixMatch[1]!)) {

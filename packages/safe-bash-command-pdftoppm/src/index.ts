@@ -165,14 +165,17 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 thinLineMode,
             }));
             options.onAllocateBytes?.(bitmap.width * bitmap.height * 4);
-            if (colorMode !== "rgb" && (format === "png" || (format === "tif" && colorMode === "mono") || format === "jpg" || format === "pbm")) {
+            if ((!cairo && colorMode === "gray") || (colorMode !== "rgb" && (format === "png" || (format === "tif" && colorMode === "mono") || format === "jpg" || format === "pbm"))) {
                 for (let px = 0; px < bitmap.data.length; px += 4) {
                     if (++cooperativeWork % 65536 === 0)
                         yield;
                     const r = bitmap.data[px]!;
                     const g = bitmap.data[px + 1]!;
                     const b = bitmap.data[px + 2]!;
-                    const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+                    // Splash grayscale uses different weights from Cairo and monochrome.
+                    const lum = Math.round(!cairo && colorMode === "gray"
+                        ? 0.30 * r + 0.59 * g + 0.11 * b
+                        : 0.299 * r + 0.587 * g + 0.114 * b);
                     const v = colorMode === "mono" ? (cairo ? (lum < 128 ? 0 : 255) : monochromePixel(lum, (px / 4) % bitmap.width, Math.floor(px / 4 / bitmap.width))) : lum;
                     bitmap.data[px] = v;
                     bitmap.data[px + 1] = v;

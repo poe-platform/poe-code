@@ -89,9 +89,12 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
         async function* pixels() {
           let pixel = 0;
           for await (const bytes of ownedPixels) {
-            if (plan.colorMode !== "rgb" && (plan.format === "png" || (plan.format === "tif" && plan.colorMode === "mono") || plan.format === "jpg" || plan.format === "pbm")) {
+            if ((!cairo && plan.colorMode === "gray") || (plan.colorMode !== "rgb" && (plan.format === "png" || (plan.format === "tif" && plan.colorMode === "mono") || plan.format === "jpg" || plan.format === "pbm"))) {
               for (let at = 0; at < bytes.length; at += 4) {
-                const luminance = Math.round(0.299 * bytes[at]! + 0.587 * bytes[at + 1]! + 0.114 * bytes[at + 2]!);
+                // Splash grayscale uses different weights from Cairo and monochrome.
+                const luminance = Math.round(!cairo && plan.colorMode === "gray"
+                  ? 0.30 * bytes[at]! + 0.59 * bytes[at + 1]! + 0.11 * bytes[at + 2]!
+                  : 0.299 * bytes[at]! + 0.587 * bytes[at + 1]! + 0.114 * bytes[at + 2]!);
                 const value = plan.colorMode === "mono" ? (cairo ? (luminance < 128 ? 0 : 255) : monochromePixel(luminance, pixel % bitmap.width, Math.floor(pixel / bitmap.width))) : luminance;
                 pixel++;
                 bytes[at] = value; bytes[at + 1] = value; bytes[at + 2] = value;

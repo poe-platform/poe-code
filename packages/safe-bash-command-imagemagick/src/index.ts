@@ -8749,7 +8749,12 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
     const color = Number(value);
     if (value.trim() !== "" && (color === 0 || color === 2 || color === 3 || color === 4 || color === 6)) {
         const depth = Number(depthValue);
-        if (((!pngCoder || pngCoder === "png00") && color === 3 && depth === 16) || ((color === 2 || color === 6) && (depth === 1 || depth === 2 || depth === 4))) {
+        const truecolorCoder = pngCoder === "png24" || pngCoder === "png32" || pngCoder === "png48" || pngCoder === "png64";
+        if (truecolorCoder && (color === 3 || color === 4)) {
+            analysis.warnings += "magick: Cannot write image with defined png:bit-depth or png:color-type\n";
+            analysis.pngDefinitionWarning = true;
+        }
+        if ((!truecolorCoder && color === 3 && depth === 16) || ((color === 2 || color === 6 || (truecolorCoder && color === 4)) && (depth === 1 || depth === 2 || depth === 4))) {
             throw new Error("Invalid color type/bit depth combination in IHDR");
         }
         // Sub-byte RGB output always falls back in the encoder, which emits this warning.

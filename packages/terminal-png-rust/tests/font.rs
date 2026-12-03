@@ -84,3 +84,68 @@ fn optional_decoration_metrics_preserve_font_units_and_ignore_missing_tables() {
         );
     }
 }
+
+fn kern_table() -> Vec<u8> {
+    let mut table = vec![0, 0, 0, 4];
+    for (coverage, pairs) in [
+        (1u16, vec![(1u16, 2u16, -80i16), (3, 4, -100), (5, 6, 20)]),
+        (0, vec![(3, 4, -500)]),
+        (9, vec![(3, 4, -40)]),
+        (1, vec![(3, 4, -5)]),
+    ] {
+        for n in [
+            0,
+            (14 + pairs.len() * 6) as u16,
+            coverage,
+            pairs.len() as u16,
+            0,
+            0,
+            0,
+        ] {
+            table.extend_from_slice(&n.to_be_bytes());
+        }
+        for (left, right, value) in pairs {
+            table.extend_from_slice(&left.to_be_bytes());
+            table.extend_from_slice(&right.to_be_bytes());
+            table.extend_from_slice(&value.to_be_bytes());
+        }
+    }
+    table
+}
+fn with_kern(table: &[u8]) -> Vec<u8> {
+    let mut data = REGULAR.to_vec();
+    let count = u16::from_be_bytes([data[4], data[5]]) as usize;
+    let at = (0..count)
+        .map(|i| 12 + i * 16)
+        .find(|&i| &data[i..i + 4] == b"post")
+        .unwrap();
+    let offset = data.len() as u32;
+    data[at..at + 4].copy_from_slice(b"kern");
+    data[at + 8..at + 12].copy_from_slice(&offset.to_be_bytes());
+    data[at + 12..at + 16].copy_from_slice(&(table.len() as u32).to_be_bytes());
+    data.extend_from_slice(table);
+    data
+}
+
+#[test]
+fn horizontal_kern_pairs_add_override_and_ignore_vertical_tables() {
+    let data = with_kern(&kern_table());
+    let font = Font::new(&data).unwrap();
+    assert_eq!(font.kerning(1, 2), Some(-80));
+    assert_eq!(font.kerning(3, 4), Some(-45));
+    assert_eq!(font.kerning(5, 6), Some(20));
+    assert_eq!(font.kerning(2, 3), Some(0));
+    assert_eq!(font.kerning(u16::MAX, 0), None);
+}
+
+#[test]
+fn missing_and_truncated_optional_kern_tables_keep_glyph_metrics_usable() {
+    assert_eq!(Font::new(REGULAR).unwrap().kerning(3, 4), None);
+    let table = kern_table();
+    for len in 0..table.len() {
+        let data = with_kern(&table[..len]);
+        let font = Font::new(&data).unwrap();
+        assert_eq!(font.kerning(3, 4), None, "truncated at {len}");
+        assert_eq!(font.advance(font.glyph_index('A' as u32)).unwrap(), 600);
+    }
+}

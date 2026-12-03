@@ -31,9 +31,9 @@ fn fallback(family: &str) -> &'static str {
         "Arial,sans-serif"
     }
 }
-fn font(style: &Style) -> &'static Font<'static> {
+pub(in crate::commands::spreadsheet) fn font(family: &str, bold: bool, italic: bool) -> &'static Font<'static> {
     static FONTS: [OnceLock<Font<'static>>; pdf_ast_rust::FONT_DATA.len()] = [const { OnceLock::new() }; pdf_ast_rust::FONT_DATA.len()];
-    let index = pdf_ast_rust::builtin_font(fallback(&style.family), style.bold, style.italic)
+    let index = pdf_ast_rust::builtin_font(fallback(family), bold, italic)
         .expect("supported drawing fallback font");
     FONTS[index]
         .get_or_init(|| Font::new(pdf_ast_rust::FONT_DATA[index]).expect("bundled document font"))
@@ -59,9 +59,9 @@ fn family<'a>(name: &'a str, fonts: Option<&'a Element>) -> Option<&'a str> {
         .filter(|name| !name.trim().is_empty())
 }
 
-fn width(text: &str, style: &Style) -> f64 {
+pub(in crate::commands::spreadsheet) fn width(text: &str, size: f64, selected: &Font<'_>) -> f64 {
     static FALLBACK: OnceLock<Font<'static>> = OnceLock::new();
-    let selected = font(style);
+    let mut previous: Option<(&Font<'_>, u16)> = None;
     text.chars()
         .map(|c| {
             let glyph = selected.glyph_index(c as u32);
@@ -77,7 +77,10 @@ fn width(text: &str, style: &Style) -> f64 {
             } else {
                 glyph
             };
-            f64::from(face.advance(glyph).unwrap_or(0)) * style.size
+            let adjustment = previous.filter(|(font, _)| std::ptr::eq(*font, face))
+                .and_then(|(_, glyph_before)| face.kerning(glyph_before, glyph)).unwrap_or(0);
+            previous = Some((face, glyph));
+            f64::from(i32::from(face.advance(glyph).unwrap_or(0)) + adjustment) * size
                 / f64::from(face.units_per_em())
         })
         .sum()
@@ -151,7 +154,7 @@ fn line(glyphs: Vec<Glyph>, styles: &[Style], default: usize, align: &str) -> Li
     for index in std::iter::once(default).chain(glyphs.iter().map(|g| g.style)) {
         let style = &styles[index];
         size = size.max(style.size);
-        let face = font(style);
+        let face = font(&style.family, style.bold, style.italic);
         ascent = ascent.max(f64::from(face.ascent()) * style.size / f64::from(face.units_per_em()));
     }
     Line {
@@ -177,7 +180,7 @@ fn add_text(
         let break_after = text.chars().last().is_some_and(|c| c.is_whitespace() || c == '-'
             || matches!(c as u32, 0x2e80..=0xa4cf | 0xac00..=0xd7ff | 0xf900..=0xfaff | 0x20000..=0x323af));
         glyphs.push(Glyph {
-            width: width(&text, &styles[style]),
+            width: width(&text, styles[style].size, font(&styles[style].family, styles[style].bold, styles[style].italic)),
             text,
             style,
             break_after,

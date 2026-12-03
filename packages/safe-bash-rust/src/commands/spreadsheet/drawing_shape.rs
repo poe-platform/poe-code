@@ -3,7 +3,7 @@
 mod line_geometry;
 use super::*;
 #[path = "drawing_shape_text.rs"]
-mod text;
+pub(in crate::commands::spreadsheet) mod text;
 
 fn local(node: &Element) -> &str {
     node.tag.rsplit(':').next().unwrap_or("")
@@ -166,7 +166,7 @@ pub(in crate::commands::spreadsheet) fn color(
     Ok((format!("#{r:02X}{g:02X}{b:02X}"), alpha))
 }
 
-fn fill(
+pub(in crate::commands::spreadsheet) fn fill(
     node: Option<&Element>,
     theme: &[Node],
     placeholder: Option<&Element>,
@@ -219,7 +219,7 @@ fn fill(
     Err("Drawing fill cannot be displayed yet".into())
 }
 
-fn paint_source(node: &Element) -> Option<&Element> {
+pub(in crate::commands::spreadsheet) fn paint_source(node: &Element) -> Option<&Element> {
     children(node).find(|e| {
         e.namespace == MAIN
             && matches!(

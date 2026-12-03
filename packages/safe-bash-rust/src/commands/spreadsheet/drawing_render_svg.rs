@@ -43,6 +43,31 @@ fn label(out: &mut String, x: f64, y: f64, value: &str, anchor: &str, size: usiz
     let value = escape(value);
     write!(out,r#"<text x="{x:.3}" y="{y:.3}" font-size="{size}" text-anchor="{anchor}" fill="var(--chart-ink)">{value}</text>"#).unwrap();
 }
+#[allow(clippy::too_many_arguments)]
+fn axis_label(out: &mut String, x: f64, y: f64, value: &str, anchor: &str,
+    axis: Option<&Element>,  theme: &[Node], id: &str, work: &mut usize) -> Result<(), String> {
+    pay(work, value.len().saturating_mul(16).saturating_add(512))?;
+    if let Some(paint) = axis.and_then(|e| child(e, "spPr")).and_then(shape::paint_source)
+        && !value.is_empty() {
+        let size = 11.;
+        let font = shape::text::font("Arial", false, false);
+        let width = shape::text::width(value, size, font);
+        let ascent = f64::from(font.ascent()) * size / f64::from(font.units_per_em());
+        let descent = f64::from(font.descent()) * size / f64::from(font.units_per_em());
+        let left = x - match anchor { "end" => width, "middle" => width / 2., _ => 0. };
+        let top = y - ascent;
+        let height = ascent - descent;
+        let mut defs = String::new();
+        let (paint, opacity) = shape::fill(Some(paint), theme, None,
+            &format!("{id}-axis-label-{}", out.len()), [left, top, width, height], &mut defs, work)?;
+        if paint != "none" {
+            write!(out, r#"{defs}<rect data-axis-label-fill="true" x="{left:.3}" y="{top:.3}" width="{width:.3}" height="{height:.3}" fill="{paint}" fill-opacity="{opacity:.6}"/>"#).unwrap();
+        }
+    }
+    label(out, x, y, value, anchor, 11);
+    Ok(())
+}
+
 fn rich(node: &Element) -> String {
     walk(&node.children)
         .filter(|e| e.namespace == MAIN && local(e) == "t")
@@ -1064,7 +1089,7 @@ fn cartesian(
                     )
                     .unwrap();
                 }
-                label(
+                axis_label(
                     out,
                     p,
                     if value_axis.and_then(|a| val(a, "axPos")) == Some("t") {
@@ -1074,8 +1099,7 @@ fn cartesian(
                     },
                     &text,
                     "middle",
-                    11,
-                );
+                    value_axis, theme, id, work)?;
             } else {
                 if grid {
                     write!(
@@ -1085,14 +1109,13 @@ fn cartesian(
                     .unwrap();
                 }
                 let right = value_axis.and_then(|a| val(a, "axPos")) == Some("r");
-                label(
+                axis_label(
                     out,
                     if right { left + pw + 8. } else { left - 8. },
                     p + 4.,
                     &text,
                     if right { "start" } else { "end" },
-                    11,
-                );
+                    value_axis, theme, id, work)?;
             }
         }
     }
@@ -1135,7 +1158,7 @@ fn cartesian(
                 } else {
                     tick(v, false)
                 };
-                label(
+                axis_label(
                     out,
                     categories.map(v),
                     if category_top {
@@ -1145,8 +1168,7 @@ fn cartesian(
                     },
                     &text,
                     "middle",
-                    11,
-                );
+                    category_axis, theme, id, work)?;
             }
         } else {
             for i in (0..count).step_by(count.div_ceil(max_labels)) {
@@ -1159,7 +1181,7 @@ fn cartesian(
                     .unwrap_or(&fallback);
                 let p = categories.map(i as f64 + 1.);
                 if horizontal {
-                    label(
+                    axis_label(
                         out,
                         if category_right {
                             left + pw + 8.
@@ -1169,10 +1191,9 @@ fn cartesian(
                         p + 4.,
                         &name.chars().take(20).collect::<String>(),
                         if category_right { "start" } else { "end" },
-                        11,
-                    );
+                        category_axis, theme, id, work)?;
                 } else {
-                    label(
+                    axis_label(
                         out,
                         p,
                         if category_top {
@@ -1182,8 +1203,7 @@ fn cartesian(
                         },
                         &name.chars().take(20).collect::<String>(),
                         "middle",
-                        11,
-                    );
+                        category_axis, theme, id, work)?;
                 }
             }
         }

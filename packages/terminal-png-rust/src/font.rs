@@ -166,6 +166,41 @@ impl<'a> Font<'a> {
     pub fn descent(&self) -> i16 {
         i16(self.hhea, 6).unwrap()
     }
+    /// Optional legacy horizontal format-0 kern adjustment, in font units.
+    pub fn kerning(&self, left: u16, right: u16) -> Option<i32> {
+        if left >= self.glyphs || right >= self.glyphs { return None; }
+        let data = table(self.data, b"kern").ok()?;
+        if u16(data, 0).ok()? != 0 { return None; }
+        let mut offset = 4;
+        let mut adjustment = 0;
+        let key = u32::from(left) << 16 | u32::from(right);
+        for _ in 0..u16(data, 2).ok()? {
+            let length = usize::from(u16(data, offset + 2).ok()?);
+            let subtable = bytes(data, offset, length).ok()?;
+            let coverage = u16(subtable, 4).ok()?;
+            // Ignore vertical, cross-stream, minimum-distance and other formats.
+            if coverage >> 8 == 0 && coverage & 7 == 1 {
+                let count = usize::from(u16(subtable, 6).ok()?);
+                let pairs = bytes(subtable, 14, count * 6).ok()?;
+                let (mut low, mut high) = (0, count);
+                while low < high {
+                    let middle = low + (high - low) / 2;
+                    match u32(pairs, middle * 6).ok()?.cmp(&key) {
+                        std::cmp::Ordering::Less => low = middle + 1,
+                        std::cmp::Ordering::Greater => high = middle,
+                        std::cmp::Ordering::Equal => {
+                            let value = i32::from(i16(pairs, middle * 6 + 4).ok()?);
+                            if coverage & 8 != 0 { adjustment = value; }
+                            else { adjustment += value; }
+                            break;
+                        }
+                    }
+                }
+            }
+            offset += length;
+        }
+        Some(adjustment)
+    }
     /// Optional underline center and thickness in font units (positive Y is up).
     pub fn underline_metrics(&self) -> Option<(i16, i16)> {
         let post = table(self.data, b"post").ok()?;

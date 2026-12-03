@@ -824,8 +824,13 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       }
       for (const [index, item] of data.entries()) {
         if (bar) {
-          const groupWidth = (horizontalBars ? top - bottom : right - left) / count * 0.6;
-          const barWidth = groupWidth / (stacked ? 1 : data.length);
+          const groups = stacked ? 1 : data.length;
+          const categoryWidth = (horizontalBars ? top - bottom : right - left) / count;
+          const gapWidth = Number(attributes(child(barNode, "gapWidth")).val ?? 150);
+          if (!odf && (!Number.isInteger(gapWidth) || gapWidth < 0 || gapWidth > 500)) throw new Error("Invalid Calc bar chart gap width");
+          // OOXML expresses the inter-category gap as a percentage of one bar.
+          const barWidth = odf ? categoryWidth * 0.6 / groups : categoryWidth / (groups + gapWidth / 100);
+          const groupWidth = barWidth * groups;
           for (const [i, { start, end }] of ranges[index]!.entries()) {
             tick();
             const category = categoryPosition(i) - groupWidth / 2 + (stacked ? 0 : index * barWidth);

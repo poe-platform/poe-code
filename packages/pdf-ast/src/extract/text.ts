@@ -2,7 +2,7 @@ import { formatBidiText, textDirectionBalance } from "./bidi-text.js";
 import { numericTextPart, logicalLineGeometry, logicalTextOrder, type LogicalOrderReply } from "./logical-text-order.js";
 import { continuesTextFlow } from "./text-flow.js";
 import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
-import { textDirection, sameTextLine, textWordBreak, PdfTextWordSpacing, PdfTextGlyphOrder, mergeBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
+import { textDirection, sameTextLine, textWordBreak, PdfTextWordSpacing, PdfTextGlyphOrder, mergeBBox, mergeWordBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
 import type {
   PdfDisplayList,
   PdfExtractedPage,
@@ -150,7 +150,7 @@ export function extractPageFromDisplayList(
         let wBox: [number, number, number, number] = [...curWordGlyphs[0]!.bbox];
         let text = "";
         for (const wg of curWordGlyphs) {
-          wBox = mergeBBox(wBox, wg.bbox);
+          wBox = mergeWordBBox(wBox, curWordGlyphs[0]!, wg);
           text += wg.unicode;
         }
         words.push({

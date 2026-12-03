@@ -680,3 +680,10 @@ Source: https://raw.githubusercontent.com/chromium/pdfium/a84323421e94f484faca52
 SHA-256: `1023771b723835b53c3078ae872ad702e8e9aa411ff3304cab4d11f4b6f3af8e`.
 Embedded NotoSansHebrew subset: SIL Open Font License. Tests change the lower
 text matrix or upper line position in memory to check traversal order.
+
+# PDF.js mixed-font word metrics
+
+`pdfjs-bug1539074.1.pdf` is unchanged `test/pdfs/bug1539074.1.pdf` from
+Mozilla PDF.js revision `9e2f31c8438ce32e38c4ef686c4698778315e708` (Apache-2.0).
+SHA-256: `3f782014f96d107a4b5bb34a6ef318296cc1189b40489a13cb370a47f4ea9157`.
+It covers word bounds across Type1 fonts with different ascent/descent metrics.

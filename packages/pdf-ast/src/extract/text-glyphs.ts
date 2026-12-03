@@ -16,6 +16,24 @@ export function mergeBBox(
   ];
 }
 
+/** Keep the first run's metrics when only the font changes within a word. */
+export function mergeWordBBox(
+  box: readonly [number, number, number, number],
+  first: PdfTextGeometry,
+  glyph: PdfTextGeometry
+): [number, number, number, number] {
+  const merged = mergeBBox(box, glyph.bbox);
+  if (first.fontSize !== glyph.fontSize || first.vertical !== glyph.vertical) return merged;
+  for (let i = 0; i < 4; i++) if (first.matrix[i] !== glyph.matrix[i]) return merged;
+  const a = glyphDirection(first), b = glyphDirection(glyph);
+  if (Math.abs(a.normal - b.normal) > 1e-7) return merged;
+  // Only axis-aligned runs have a perpendicular pair of bounding-box edges.
+  // Diagonal, raised, and differently scaled glyphs retain their full union.
+  if (Math.abs(a.uy) < 1e-7) { merged[1] = box[1]; merged[3] = box[3]; }
+  else if (Math.abs(a.ux) < 1e-7) { merged[0] = box[0]; merged[2] = box[2]; }
+  return merged;
+}
+
 export function glyphDirection(g: PdfTextGeometry): {
   readonly ux: number;
   readonly uy: number;

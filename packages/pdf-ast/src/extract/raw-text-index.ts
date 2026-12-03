@@ -9,7 +9,7 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { PdfRect, PdfRgbColor } from "../ast.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
-import { PdfTextAccentNormalizer, type PdfTextGeometry, textDirection, sameTextLine, textWordBreak, mergeBBox, textGlyphVisible, htmlTextAnchor, htmlTextBBox, htmlTextTransform } from "./text-glyphs.js";
+import { PdfTextAccentNormalizer, type PdfTextGeometry, textDirection, sameTextLine, textWordBreak, mergeBBox, mergeWordBBox, textGlyphVisible, htmlTextAnchor, htmlTextBBox, htmlTextTransform } from "./text-glyphs.js";
 import type { ExtractTextOptions } from "./text.js";
 
 /** Retained extraction may borrow replacement text from caller-owned storage.
@@ -127,7 +127,7 @@ export class PdfRawTextIndex {
     type Line = { vertical: boolean; type3Size: number | undefined; baseline: number; firstWord: number; lastWord: number; count: number; bbox?: Box; fontSize: number; prefix: string; prefixStarted: boolean };
     type Block = { kind: number; firstLine: number; count: number; bbox: Box };
     let line: Line | undefined, block: Block | undefined, previousLine: { bbox: Box; baseline: number; fontSize: number } | undefined;
-    let word: { position: number; start: number; units: number; bbox: Box; fontSize: number; fontPosition:number; fontUnits:number; color: PdfRgbColor; firstRun: number; lastRun: number; runCount: number } | undefined;
+    let word: { first: PdfTextGeometry; position: number; start: number; units: number; bbox: Box; fontSize: number; fontPosition:number; fontUnits:number; color: PdfRgbColor; firstRun: number; lastRun: number; runCount: number } | undefined;
     let run: { htmlTransform: ReturnType<typeof htmlTextTransform>; htmlBBox: Box; htmlAnchor: readonly [number, number] | undefined; start: number; units: number; bbox: Box; fontSize: number; fontPosition: number; fontUnits: number; color: PdfRgbColor } | undefined;
     let previousGlyph: PdfTextGeometry | undefined, previousSpace = false;
     let lineReference: PdfTextGeometry | undefined, lastGlyph: PdfTextGeometry | undefined;
@@ -217,7 +217,7 @@ export class PdfRawTextIndex {
         };
         if (!word) {
           if (wordCount >= maximum(this.options.maxWords)) throw new PdfError("E_LIMIT", "PDF text word limit exceeded");
-          const recordBytes=this.options.retainFontNames?104:64,position = this.allocate(recordBytes); word = { position, start: position + recordBytes, units: 0, bbox: [...glyph.bbox], fontSize: glyph.type3FontSize ?? glyph.fontSize,fontPosition:0,fontUnits:0,color:{...glyph.color},firstRun:0,lastRun:0,runCount:0 }; wordCount++;
+          const recordBytes=this.options.retainFontNames?104:64,position = this.allocate(recordBytes); word = { first: geometry, position, start: position + recordBytes, units: 0, bbox: [...glyph.bbox], fontSize: glyph.type3FontSize ?? glyph.fontSize,fontPosition:0,fontUnits:0,color:{...glyph.color},firstRun:0,lastRun:0,runCount:0 }; wordCount++;
           if (line.count) observe(" ");
         }
         if (this.options.retainFontNames) {
@@ -240,7 +240,7 @@ export class PdfRawTextIndex {
           observe(part.value); await this.appendText(part.value); word.units += part.value.length; if (run) run.units += part.value.length;
           part = lookahead ?? await text.next(); lookahead = undefined;
         }
-        word.bbox = mergeBBox(word.bbox, glyph.bbox);
+        word.bbox = line.type3Size === undefined ? mergeWordBBox(word.bbox, word.first, glyph) : mergeBBox(word.bbox, glyph.bbox);
         previousGlyph = geometry; previousSpace = space; lastGlyph = geometry;
       } finally { await text.return(); }
     };

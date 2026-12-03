@@ -111,31 +111,21 @@ fn creating_and_removing_legends_preserves_other_chart_content() {
     assert!(set_chart_legend("<chart/>", Some("l"), &mut { LIMIT }).is_err());
 }
 
-fn rectangles(svg: &str) -> Vec<[f64; 4]> {
+fn legend_keys(svg: &str) -> Vec<[f64; 2]> {
     let nodes = xml::parse(svg, None, None).unwrap().nodes;
-    let Node::Element(root) = nodes
-        .iter()
-        .find(|n| matches!(n, Node::Element(_)))
-        .unwrap()
-    else {
-        unreachable!()
-    };
-    root.children
-        .iter()
-        .filter_map(|n| {
-            let Node::Element(e) = n else { return None };
-            if e.tag != "rect" {
-                return None;
-            }
-            let value = |key: &str| {
-                e.attrs
-                    .iter()
-                    .find(|(k, _)| k == key)
-                    .and_then(|(_, v)| v.parse::<f64>().ok())
-            };
-            Some([value("x")?, value("y")?, value("width")?, value("height")?])
-        })
-        .collect()
+    let Node::Element(root) = &nodes[0] else { panic!("SVG root") };
+    let legend = root.children.iter().find_map(|n| match n {
+        Node::Element(e) if e.attrs.iter().any(|(k, _)| k == "data-legend-layout") => Some(e), _ => None,
+    }).unwrap();
+    let offset = ["x", "y"].map(|key| legend.attrs.iter().find(|(k,_)| k == key).unwrap().1.parse::<f64>().unwrap());
+    legend.children.iter().filter_map(|n| {
+        let Node::Element(e) = n else { return None };
+        if e.tag != "path" { return None; }
+        let d = &e.attrs.iter().find(|(k,_)| k == "d")?.1;
+        let start = d.strip_prefix('M')?.split('h').next()?;
+        let mut xy = start.split_whitespace().map(|s| s.parse::<f64>().unwrap());
+        Some([offset[0] + xy.next()?, offset[1] + xy.next()?])
+    }).collect()
 }
 #[test]
 fn top_right_and_overlay_legends_render_in_their_authored_positions() {
@@ -150,18 +140,25 @@ fn top_right_and_overlay_legends_render_in_their_authored_positions() {
             LIMIT,
         )
         .unwrap();
-    let normal_rects = rectangles(&normal);
-    let overlay_rects = rectangles(&overlay);
-    assert_eq!(normal_rects.len(), 3);
-    assert_eq!(overlay_rects.len(), 3);
+    let normal_keys = legend_keys(&normal);
+    let overlay_keys = legend_keys(&overlay);
+    assert_eq!(normal_keys.len(), 3);
+    assert_eq!(overlay_keys.len(), 3);
     assert!(
-        normal_rects[0][1] < 40.,
+        normal_keys[0][1] < 40.,
         "top-right legend must align with plot top"
     );
     assert!(overlay.contains("data-legend=\"tr\""));
-    // An overlay must not reserve a right margin: last plot gridline extends to 462.
-    assert!(overlay.contains("h406.000\" stroke=\"var(--chart-line)"));
-    assert!(normal.contains("h286.000\" stroke=\"var(--chart-line)"));
+    // An overlay must not reserve a right margin: the plot extends to 462.
+    let plot_width = |svg: &str| {
+        let clip = svg.split("<clipPath ").nth(1).unwrap();
+        let rect = clip.split("<rect ").nth(1).unwrap().split('>').next().unwrap();
+        rect.split("width=\"").nth(1).unwrap().split('"').next().unwrap().parse::<f64>().unwrap()
+    };
+    assert_eq!(plot_width(&overlay), 406.);
+    let legend = normal.split("data-legend-layout=\"automatic\"").nth(1).unwrap().split('>').next().unwrap();
+    let width = legend.split("width=\"").nth(1).unwrap().split('"').next().unwrap().parse::<f64>().unwrap();
+    assert!((plot_width(&normal) + width - 406.).abs() < 0.001);
 }
 
 #[test]

@@ -65,6 +65,9 @@ fn themed_automatic_series_lines_keep_marker_fills_and_use_the_transformed_borde
             }
         })
         .unwrap();
+    let svg = svg.children.iter().find_map(|n| match n {
+        Node::Element(e) if attr(e, "data-legend-layout").is_some() => Some(e), _ => None,
+    }).unwrap();
     let keys: Vec<_> = svg
         .children
         .iter()
@@ -251,6 +254,9 @@ fn authored_marker_outlines_override_series_point_and_legend_defaults() {
             _ => None,
         })
         .unwrap();
+    let svg = svg.children.iter().find_map(|n| match n {
+        Node::Element(e) if attr(e, "data-legend-layout").is_some() => Some(e), _ => None,
+    }).unwrap();
     let keys: Vec<_> = svg
         .children
         .iter()

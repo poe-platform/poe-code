@@ -36,7 +36,9 @@ fn content(e: &Element) -> String {
     }).collect()
 }
 fn labelled<'a>(root: &'a Element, value: &str) -> &'a Element {
-    elements(root).find(|e| e.tag == "text" && content(e) == value).unwrap()
+    let mut labels = Vec::new();
+    texts(root, &mut labels);
+    labels.into_iter().find(|e| content(e) == value).unwrap()
 }
 
 #[test]

@@ -14,6 +14,38 @@ use crate::commands::spreadsheet::chart::{
 mod labels;
 use labels::{Labels, Position};
 
+// Wrap at word boundaries, falling back to glyph boundaries for an oversized word.
+// Measure the same fallback face and kerning used by the other chart labels.
+fn legend_lines<'a>(value: &'a str, width: f64, size: f64,
+    font: &terminal_png_rust::font::Font<'_>, work: &mut usize,
+) -> Result<Vec<&'a str>, String> {
+    let mut lines = Vec::new();
+    for paragraph in value.split('\n') {
+        let paragraph = paragraph.trim_end();
+        let mut start = 0;
+        let mut boundary = None;
+        let mut wrapped = false;
+        for (i, c) in paragraph.char_indices() {
+            let end = i + c.len_utf8();
+            while i > start {
+                pay(work, end - start)?;
+                if shape::text::width(&paragraph[start..end], size, font) <= width { break; }
+                let cut = boundary.filter(|&b| b > start).unwrap_or(i);
+                pay(work, 32)?;
+                lines.push(paragraph[start..cut].trim_end());
+                start = cut;
+                wrapped = true;
+                boundary = None;
+            }
+            if wrapped && start == i && c.is_whitespace() { start = end; continue; }
+            if c.is_whitespace() || c == '-' { boundary = Some(end); }
+        }
+        pay(work, 32)?;
+        lines.push(paragraph[start..].trim_end());
+    }
+    Ok(lines)
+}
+
 fn children<'a>(node: &'a Element, name: &'a str) -> impl Iterator<Item = &'a Element> {
     node.children.iter().filter_map(move |n| match n {
         Node::Element(e) if e.namespace == CHART && local(e) == name => Some(e),
@@ -523,16 +555,77 @@ pub(in crate::commands::spreadsheet) fn render(
     let legend_overlay = legend.is_some_and(|l| matches!(val(l, "overlay"), Some("1" | "true")));
     let legend_side = legend.is_some() && !matches!(legend_position, "b" | "t");
     let title_height = if title.is_empty() { 12. } else { 36. };
-    let legend_width = if legend_side {
-        (width * 0.25).clamp(70., 140.)
+    let (legend_font_size, legend_style, legend_font) = labels::text_style([legend.and_then(|e| child(e, "txPr"))],
+        text_defaults, &colors, &outline_theme, font_scheme, work)?;
+    let entries: Vec<_> = if legend.is_none() { Vec::new() } else if circular {
+        series[0]
+            .values
+            .iter()
+            .enumerate()
+            .filter(|(_, value)| value.is_finite())
+            .map(|(i, _)| {
+                (
+                    series[0]
+                        .categories
+                        .get(i)
+                        .and_then(|v| v.as_deref())
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| (i + 1).to_string()),
+                    series[0].point_color(i, &colors, &colors[i % colors.len()]),
+                    None,
+                )
+            })
+            .collect()
     } else {
-        0.
+        pay(work, series_index.saturating_mul(64))?;
+        let mut ordered: Vec<_> = plots.iter().flat_map(|p| p.series.iter().map(move |s| (p, s))).collect();
+        ordered.sort_by_key(|(_, s)| s.order);
+        ordered
+            .into_iter()
+            .map(|(p, s)| (s.name.clone(), s.color.clone(), Some((p, s))))
+            .collect()
     };
-    let legend_height = if legend.is_some() && !legend_side {
-        32.
-    } else {
-        0.
-    };
+    let line_height = f64::from(legend_font.ascent() - legend_font.descent())
+        * legend_font_size / f64::from(legend_font.units_per_em());
+    let ascent = f64::from(legend_font.ascent()) * legend_font_size / f64::from(legend_font.units_per_em());
+    // Preserve the existing key and padding; size the content from real glyphs.
+    let available = if legend_side { width / 3. } else { (width - 36.).max(1.) };
+    let lines = entries.iter().map(|(name, _, _)|
+        legend_lines(name, (available - 24.).max(1.), legend_font_size, legend_font, work)
+    ).collect::<Result<Vec<_>, _>>()?;
+    pay(work, entries.len().saturating_mul(64))?;
+    let mut positions = Vec::with_capacity(entries.len());
+    let mut rows = Vec::new();
+    let (mut x, mut y, mut row_height, mut row_start) = (4_f64, 4_f64, 0_f64, 0);
+    let mut natural_width = 0_f64;
+    for (index, text) in lines.iter().enumerate() {
+        let text_width = text.iter().map(|line| shape::text::width(line, legend_font_size, legend_font)).fold(0_f64, f64::max);
+        let entry_width = text_width + 16.;
+        let entry_height = (text.len() as f64 * line_height).max(10.);
+        if index > row_start && (legend_side || x + entry_width + 4. > available) {
+            let width = x - 4.;
+            natural_width = natural_width.max(width);
+            rows.push((row_start, index, width));
+            row_start = index;
+            x = 4.; y += row_height + 4.; row_height = 0.;
+        }
+        positions.push([x, y]);
+        x += entry_width + 8.;
+        row_height = row_height.max(entry_height);
+    }
+    if !entries.is_empty() {
+        natural_width = natural_width.max(x - 4.);
+        rows.push((row_start, entries.len(), x - 4.));
+    }
+    if !legend_side {
+        for (start, end, width) in rows {
+            for position in &mut positions[start..end] { position[0] += (natural_width - width) / 2.; }
+        }
+    }
+    natural_width = natural_width.min(available);
+    let natural_height = if entries.is_empty() { 0. } else { (y + row_height + 4.).min((height - title_height - 16.).max(1.)) };
+    let legend_width = if legend_side { natural_width } else { 0. };
+    let legend_height = if legend.is_some() && !legend_side { natural_height } else { 0. };
     let reserved_width = if legend_overlay { 0. } else { legend_width };
     let reserved_height = if legend_overlay { 0. } else { legend_height };
     let left = if circular { 18. } else { 56. }
@@ -720,97 +813,49 @@ pub(in crate::commands::spreadsheet) fn render(
     }
     out.push_str(&data_labels);
     if legend.is_some() {
-        let (_, legend_style, _) = labels::text_style([legend.and_then(|e| child(e, "txPr"))],
-            text_defaults, &colors, &outline_theme, font_scheme, work)?;
-        let entries: Vec<_> = if circular {
-            series[0]
-                .values
-                .iter()
-                .enumerate()
-                .filter(|(_, value)| value.is_finite())
-                .map(|(i, _)| {
-                    (
-                        series[0]
-                            .categories
-                            .get(i)
-                            .and_then(|v| v.as_deref())
-                            .map(str::to_owned)
-                            .unwrap_or_else(|| (i + 1).to_string()),
-                        series[0].point_color(i, &colors, &colors[i % colors.len()]),
-                        None,
-                    )
-                })
-                .collect()
-        } else {
-            pay(work, series_index.saturating_mul(64))?;
-            let mut ordered: Vec<_> = plots.iter().flat_map(|p| p.series.iter().map(move |s| (p, s))).collect();
-            ordered.sort_by_key(|(_, s)| s.order);
-            ordered
-                .into_iter()
-                .map(|(p, s)| (s.name.clone(), s.color.clone(), Some((p, s))))
-                .collect()
-        };
-        let (mut x, mut y) = if legend_side {
-            (
-                if legend_position == "l" {
-                    if legend_overlay { left + 4. } else { 12. }
-                } else {
-                    width - legend_width + 4.
-                },
-                if legend_position == "tr" {
-                    top + 14.
-                } else {
-                    (height / 2. - entries.len() as f64 * 10.).max(top + 14.)
-                },
-            )
-        } else {
-            (
-                left,
-                if legend_position == "t" {
-                    if legend_overlay {
-                        top + 16.
-                    } else {
-                        title_height + 16.
-                    }
-                } else if legend_overlay {
-                    top + ph - 10.
-                } else {
-                    height - 10.
-                },
-            )
-        };
-        for (name, color, source) in entries {
+        let legend_x = if legend_side {
+            if legend_position == "l" { if legend_overlay { left + 4. } else { 8. } }
+            else { width - natural_width - 8. }
+        } else { (width - natural_width) / 2. };
+        let max_height = (height - title_height - 16.).max(1.);
+        let legend_height = natural_height.min(max_height);
+        let legend_y = if legend_position == "tr" { title_height + 4. }
+            else if legend_side { title_height + (height - title_height - legend_height) / 2. }
+            else if legend_position == "t" { if legend_overlay { top + 4. } else { title_height } }
+            else if legend_overlay { top + ph - legend_height - 4. }
+            else { height - legend_height - 8. };
+        let automatic = [legend_x, legend_y, natural_width, legend_height];
+        let [x, y, w, h] = automatic;
+        write!(out, r#"<svg data-legend-layout="automatic" x="{x:.3}" y="{y:.3}" width="{w:.3}" height="{h:.3}" viewBox="0 0 {w:.3} {h:.3}" overflow="hidden">"#).unwrap();
+        for (index, (name, paint, source)) in entries.iter().enumerate() {
             pay(work, name.len() + 64)?;
-            if let Some((plot, series)) = source.filter(|(p, _)| matches!(p.kind, "line" | "scatter")) {
+            let [x, top] = positions[index];
+            let y = top + ascent;
+            let line_y = top + line_height / 2.;
+            if let Some((plot, series)) = (*source).filter(|(p, _)| matches!(p.kind, "line" | "scatter")) {
                 if let Some(line) = &series.line {
                     if plot.kind != "scatter" || val(plot.node, "scatterStyle") != Some("marker") {
-                        write!(out, r#"<path d="M{x:.3} {:.3}h10" fill="none" {}/>"#, y - 4., line.attributes).unwrap();
+                        write!(out, r#"<path d="M{x:.3} {:.3}h10" fill="none" {}/>"#, line_y, line.attributes).unwrap();
                     }
                 }
                 let symbol = child(series.node, "marker").and_then(|m| val(m, "symbol"))
                     .unwrap_or(if plot.kind == "scatter" { "circle" }
                         else if matches!(val(plot.node, "marker"), Some("1" | "true")) { "auto" }
                         else { "none" });
-                draw_marker(&mut out, series, None, symbol, [x + 5., y - 4.], &colors, &outline_theme, &format!("{id}-legend-{}", series.index), work)?;
+                draw_marker(&mut out, series, None, symbol, [x + 5., line_y], &colors, &outline_theme, &format!("{id}-legend-{}", series.index), work)?;
             } else {
                 write!(
                     out,
-                    r#"<rect x="{x:.3}" y="{:.3}" width="10" height="10" fill="{color}"/>"#,
-                    y - 9.
+                    r#"<rect x="{x:.3}" y="{:.3}" width="10" height="10" fill="{paint}"/>"#,
+                    line_y - 5.
                 )
                 .unwrap();
             }
-            let shortened: String = name
-                .chars()
-                .take(if legend_side { 16 } else { 20 })
-                .collect();
-            label(&mut out, x + 16., y, &shortened, "start", 11, Some(&legend_style));
-            if legend_side {
-                y += 20.;
-            } else {
-                x += (shortened.chars().count() as f64 * 6. + 35.).max(70.);
+            for (line, text) in lines[index].iter().enumerate() {
+                label(&mut out, x + 16., y + line as f64 * line_height, text, "start", 11, Some(&legend_style));
             }
         }
+        out.push_str("</svg>");
     }
     out.push_str("</svg>");
     Ok(out)

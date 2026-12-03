@@ -1,6 +1,9 @@
 use super::*;
 #[path = "drawing_render_grid.rs"]
 mod grid;
+#[path = "drawing_render_scale.rs"]
+mod scale;
+use scale::ticks;
 use crate::commands::spreadsheet::drawing_package::render::shape;
 use crate::commands::spreadsheet::chart::{
     self, AxisMap, AxisRequest, AxisScale, Interpolation, NegativeMode, PathCommand, PieRequest,
@@ -336,13 +339,6 @@ fn axis(scale: AxisScale, min: f64, max: f64, offset: f64, length: f64, inverted
         circular: false,
         span: [0., 1.],
     })
-}
-fn ticks(low: f64, high: f64) -> (f64, f64, f64) {
-    let [low, high, step, _] = chart::automatic_linear_bounds(
-        if low.is_finite() { low } else { 0. },
-        if high.is_finite() { high } else { 1. },
-    );
-    (low, high, step)
 }
 fn tick(n: f64, percent: bool) -> String {
     if percent {
@@ -884,7 +880,7 @@ fn domain(
     let mut positive = vec![0.; count];
     let mut negative = vec![0.; count];
     let mut totals = vec![0.; count];
-    let mut bounds = [0_f64; 2];
+    let mut bounds = [f64::INFINITY, f64::NEG_INFINITY];
     for s in series {
         for (i, &v) in s.values.iter().enumerate() {
             pay(work, 1)?;
@@ -899,6 +895,10 @@ fn domain(
                 bounds[1] = bounds[1].max(v);
             }
         }
+    }
+    if !bounds[0].is_finite() { bounds = [0.; 2]; }
+    if matches!(local(group), "barChart" | "bar3DChart" | "areaChart" | "area3DChart") {
+        bounds = [bounds[0].min(0.), bounds[1].max(0.)];
     }
     if matches!(val(group, "grouping"), Some("stacked" | "percentStacked")) {
         bounds = [0.; 2];
@@ -960,26 +960,12 @@ fn cartesian(
     let totals = &active.totals;
     let mut positive = vec![0.; totals.len()];
     let mut negative = vec![0.; totals.len()];
-    let low = plots
-        .iter()
-        .filter(shared_value)
-        .map(|p| p.bounds[0])
-        .fold(0., f64::min);
-    let high = plots
-        .iter()
-        .filter(shared_value)
-        .map(|p| p.bounds[1])
-        .fold(0., f64::max);
-    let (low, high, step) = ticks(low, high);
-    let (low, high) = if plots
-        .iter()
-        .filter(shared_value)
-        .all(|p| val(p.node, "grouping") == Some("percentStacked"))
-    {
-        (low.max(-1.), high.min(1.))
-    } else {
-        (low, high)
-    };
+    let low = plots.iter().filter(shared_value).map(|p| p.bounds[0]).fold(f64::INFINITY, f64::min);
+    let high = plots.iter().filter(shared_value).map(|p| p.bounds[1]).fold(f64::NEG_INFINITY, f64::max);
+    let all_percent = plots.iter().filter(shared_value)
+        .all(|p| val(p.node, "grouping") == Some("percentStacked"));
+    let (low, high, step) = ticks([low, high], value_axis, if horizontal { pw } else { ph },
+        horizontal, &value_style, all_percent, date1904, work)?;
     let draw_value = !plots[..index]
         .iter()
         .any(|p| same_axis(p.value_axis, value_axis))
@@ -995,8 +981,6 @@ fn cartesian(
         .and_then(|a| child(a, "numFmt"))
         .and_then(|a| attribute(a, "formatCode"));
     let scaling = value_axis.and_then(|a| child(a, "scaling"));
-    let low = scaling.and_then(|s| number(s, "min")).unwrap_or(low);
-    let high = scaling.and_then(|s| number(s, "max")).unwrap_or(high);
     let reversed = scaling.and_then(|s| val(s, "orientation")) == Some("maxMin");
     let log = scaling.and_then(|s| number(s, "logBase")).is_some();
     let value = axis(
@@ -1027,15 +1011,8 @@ fn cartesian(
                 }
             }
         }
-        let (a, b, step) = ticks(min, max);
-        (
-            category_scaling.and_then(|s| number(s, "min")).unwrap_or(a),
-            category_scaling.and_then(|s| number(s, "max")).unwrap_or(b),
-            category_axis
-                .and_then(|a| number(a, "majorUnit"))
-                .filter(|n| *n > 0.)
-                .unwrap_or(step),
-        )
+        ticks([min, max], category_axis, if horizontal { ph } else { pw },
+            !horizontal, &category_style, false, date1904, work)?
     } else {
         (0.5, count as f64 + 0.5, 1.)
     };
@@ -1079,7 +1056,10 @@ fn cartesian(
         let grid_outline = grid::outline(out, value_axis, false, chart_style, theme,
             &format!("{id}-major-grid"), [pw, ph], work)?
             .unwrap_or_else(|| r#"stroke="var(--chart-line)""#.into());
-        for i in 0..=100 {
+        let count = ((if log { high.log10().floor() - low.max(0.1).log10().ceil() }
+            else { (high - low) / increment + 0.00001 }).floor().max(-1.) + 1.) as usize;
+        pay(work, count.checked_mul(grid_outline.len().saturating_add(32)).ok_or(LIMIT)?)?;
+        for i in 0..count {
             let v = if log {
                 10_f64.powf((low.max(0.1).log10()).ceil() + i as f64)
             } else {
@@ -1143,7 +1123,7 @@ fn cartesian(
             let Some(outline) = grid::outline(out, category_axis, minor, chart_style, theme,
                 &format!("{id}-category-{}-grid", if minor { "minor" } else { "major" }), [pw, ph], work)? else { continue; };
             let positions = if numeric_category {
-                let first = (xmin / xstep).ceil() * xstep;
+                let first = xmin;
                 if minor { grid::minor_values(category_axis.unwrap(), [xmin, xmax, first, xstep], None, work)? }
                 else {
                     let n = (((xmax - first) / xstep + 0.00001).floor().max(-1.) + 1.) as usize;
@@ -1165,9 +1145,14 @@ fn cartesian(
     let category_right = category_axis.and_then(|a| val(a, "axPos")) == Some("r");
     if draw_category {
         if numeric_category {
-            let stride = (((xmax - xmin) / xstep / max_labels as f64).ceil()).max(1.);
-            for i in 0..=max_labels.min(100) {
-                let v = (xmin / xstep).ceil() * xstep + i as f64 * xstep * stride;
+            let stride = if category_axis.and_then(|a| number(a, "majorUnit")).is_some_and(|n| n > 0.) {
+                (((xmax - xmin) / xstep / max_labels as f64).ceil()).max(1.)
+            } else { 1. };
+            let first = xmin;
+            let count = (((xmax - first) / (xstep * stride) + 0.00001).floor().max(-1.) + 1.) as usize;
+            pay(work, count.checked_mul(32).ok_or(LIMIT)?)?;
+            for i in 0..count {
+                let v = first + i as f64 * xstep * stride;
                 if v > xmax + xstep * 0.00001 {
                     break;
                 }

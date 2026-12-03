@@ -1952,7 +1952,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
     A: meta.hasAlpha ? "Blend" : meta.inactiveAlpha && meta.alphaBlend !== false ? meta.alphaSeparate ? "Update" : "Copy" : "Undefined",
     W: pageWidth, H: pageHeight,
     G: `${context.originalWidth ?? meta.width}x${context.originalHeight ?? meta.height}`,
-    z: bitDepth, q: "16", r: `${meta.isPalette ? "PseudoClass" : "DirectClass"} ${space} ${meta.hasAlpha || meta.inactiveAlpha && meta.alphaBlend !== false ? "Alpha" : ""}`,
+    z: bitDepth, q: "16", r: `${meta.isPalette && !(pngMetadataOnly && meta.hasAlpha) ? "PseudoClass" : "DirectClass"} ${space} ${meta.hasAlpha || meta.inactiveAlpha && meta.alphaBlend !== false ? "Alpha" : ""}`,
     f: baseName, t: dot < 0 ? baseName : baseName.slice(0, dot), e: dot < 0 ? "" : baseName.slice(dot + 1), i: context.outputFilePath ?? filePath, M: context.originalInput ?? filePath,
     d: filePath.slice(0, Math.max(0, filePath.lastIndexOf("/"))),
     o: "", u: "",
@@ -2148,7 +2148,8 @@ function* formatMagickPropertyStringSteps<Step=never>(
         if (pngMetadataOnly) {
           // PNG ping has no pixel cache. Gray images retain zero extrema;
           // color images expose the empty-cache extrema instead.
-          if (key === "type") parts.push(pngGray ? "Grayscale" : pngColor === "3" ? meta.hasAlpha ? "PaletteAlpha" : "Palette" : meta.hasAlpha ? "TrueColorAlpha" : "TrueColor");
+          // Native promotes indexed tRNS images to DirectClass during ping.
+          if (key === "type") parts.push(pngGray ? "Grayscale" : meta.hasAlpha ? "TrueColorAlpha" : pngColor === "3" ? "Palette" : "TrueColor");
           else if (key === "opaque") parts.push(meta.hasAlpha ? "False" : "True");
           // An implicit grayscale ramp retains its precision unless bKGD
           // replaces the ping colormap. This is separate from storage depth.

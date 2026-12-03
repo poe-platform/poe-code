@@ -41,8 +41,14 @@ fn legend_colors(svg: &str) -> Vec<String> {
         .iter()
         .filter_map(|n| {
             let Node::Element(e) = n else { return None };
-            (e.tag == "rect" && attr(e, "width") == Some("10"))
-                .then(|| attr(e, "fill").unwrap().to_owned())
+            if e.tag == "rect" && attr(e, "width") == Some("10") {
+                attr(e, "fill").map(str::to_owned)
+            } else if e.tag == "path" && attr(e, "d").is_some_and(|d| d.ends_with("h10")) {
+                // Line/scatter legends use the authored line style, not a box.
+                attr(e, "stroke").map(str::to_owned)
+            } else {
+                None
+            }
         })
         .collect()
 }

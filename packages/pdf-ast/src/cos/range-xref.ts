@@ -99,6 +99,7 @@ export async function* readCosXrefRevision(source: PdfFileSource, offset: number
   };
   let turns = 0;
   if (first?.kind === "keyword" && first.value === "xref") {
+    await lexer.readXrefLineEnd();
     while (true) {
       signal?.throwIfAborted();
       const saved = lexer.offset;
@@ -108,6 +109,7 @@ export async function* readCosXrefRevision(source: PdfFileSource, offset: number
       if (start.kind !== "number") { lexer.offset = saved; break; }
       const count = await lexer.nextToken();
       if (count?.kind !== "number") throw new PdfError("E_PARSE", "Malformed xref subsection header");
+      await lexer.readXrefLineEnd();
       range(start.value, count.value);
       admit(count.value);
       for (let i = 0; i < count.value; i++) {
@@ -118,6 +120,7 @@ export async function* readCosXrefRevision(source: PdfFileSource, offset: number
             !Number.isSafeInteger(position.value) || position.value < 0 || !Number.isSafeInteger(generation.value) || generation.value < 0) {
           throw new PdfError("E_PARSE", "Malformed xref entry row");
         }
+        await lexer.readXrefLineEnd();
         signal?.throwIfAborted();
         yield flag.value === "n"
           ? { type: "uncompressed", objectNumber: start.value + i, offset: position.value, generationNumber: generation.value }

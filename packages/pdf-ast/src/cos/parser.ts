@@ -361,6 +361,7 @@ function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDec
   }
 
   if (firstTok.kind === "keyword" && firstTok.value === "xref") {
+    lexer.readXrefLineEnd();
     const entries = new Map<number, PdfXRefEntry>();
     while (true) {
       if (++work % 16 === 0) yield;
@@ -382,6 +383,7 @@ function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDec
       if (countTok?.kind !== "number") {
         throw new PdfError("E_PARSE", "Malformed xref subsection header");
       }
+      lexer.readXrefLineEnd();
       const count = countTok.value;
       if (!Number.isSafeInteger(startObj) || startObj < 0 || !Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(startObj + count)) {
         throw new PdfError("E_PARSE", "Invalid XRef range fields");
@@ -396,6 +398,7 @@ function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDec
         if (offTok?.kind !== "number" || genTok?.kind !== "number" || flagTok?.kind !== "keyword") {
           throw new PdfError("E_PARSE", "Malformed xref entry row");
         }
+        lexer.readXrefLineEnd();
         const objNum = startObj + i;
         if (flagTok.value === "n") {
           if (!Number.isSafeInteger(offTok.value) || offTok.value < 0) throw new PdfError("E_PARSE", "Invalid uncompressed XRef offset");

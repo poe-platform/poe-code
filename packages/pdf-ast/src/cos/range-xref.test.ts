@@ -40,6 +40,22 @@ async function collect(source: PdfFileSource, offset: number, options: Parameter
 }
 
 describe("range cross-reference revisions", () => {
+  for (const ending of ["\n", "\r", "\r\n"]) {
+    it(`accepts classic xref line ending ${JSON.stringify(ending)}`, async () => {
+      const source = await input(text(["xref", "0 1", "0000000000 65535 f ", "trailer << /Size 1 >>"].join(ending)), 1).open();
+      try { expect((await collect(source, 0)).entries).toHaveLength(1); }
+      finally { await source.close(); }
+    });
+  }
+  for (const line of [0, 1, 2]) {
+    it(`rejects a NUL delimiter after classic xref line ${line}`, async () => {
+      const lines = ["xref", "0 1", "0000000000 65535 f "];
+      const source = await input(text(lines.map((value, index) => value + (index === line ? "\0" : "\n")).join("") + "trailer << /Size 1 >>"), 1).open();
+      try { await expect(collect(source, 0)).rejects.toThrow("Missing line ending in xref table"); }
+      finally { await source.close(); }
+    });
+  }
+
   it("streams sparse xref ranges from caller backing without retaining the Index array", async () => {
     const count = 256;
     const bytes = stream("[0 1 0]", `[${Array.from({length: count}, (_, i) => `${i * 2} 1`).join(" ")}]`, Array(count).fill(45), String(count * 2));

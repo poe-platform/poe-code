@@ -200,6 +200,16 @@ class CosLexerState {
     }
   }
 
+  *readXrefLineEndSteps(): LexWork<void> {
+    // Classic xref records are lines, unlike ordinary PDF tokens where NUL is
+    // whitespace. Do not skip comments or cross a missing line ending here.
+    let byte = yield* this.byte(this.pos);
+    while (byte === 32 || byte === 9) byte = yield* this.byte(++this.pos);
+    if (byte !== 10 && byte !== 13) throw new PdfError("E_PARSE", "Missing line ending in xref table");
+    this.pos++;
+    if (byte === 13 && (yield* this.byte(this.pos)) === 10) this.pos++;
+  }
+
   *nextTokenSteps(): LexWork<CosToken | undefined> {
     yield* this.skipWhitespaceAndCommentsSteps();
     if (this.pos >= this.end) return undefined;
@@ -560,6 +570,11 @@ export class CosByteLexer extends CosLexerState {
     return step.value;
   }
 
+  readXrefLineEnd(): void {
+    const step = this.readXrefLineEndSteps().next();
+    if (!step.done) throw new PdfError("E_PARSE", "PDF lexer requested bytes outside its buffer");
+  }
+
   skipWhitespaceAndComments(): void {
     const step = this.skipWhitespaceAndCommentsSteps().next();
     if (!step.done) throw new PdfError("E_PARSE", "PDF lexer requested bytes outside its buffer");
@@ -675,6 +690,16 @@ export class CosRangeLexer {
       return step.value;
     } finally {
       work.return(undefined as T);
+    }
+  }
+
+  async readXrefLineEnd(): Promise<void> {
+    if (this.active) throw new Error("PDF lexer operation is pending");
+    this.active = true;
+    try {
+      await this.run(this.state.readXrefLineEndSteps());
+    } finally {
+      this.active = false;
     }
   }
 

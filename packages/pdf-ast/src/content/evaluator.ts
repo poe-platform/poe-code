@@ -2431,11 +2431,14 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               let bbox: [number, number, number, number] = [px, py + verticalFontSize * (font?.descent ?? -0.2), px + glyphWidth, py + verticalFontSize * (font?.ascent ?? 0.8)];
               if (!vertical && (totalMatrix[1] !== 0 || totalMatrix[0] < 0)) {
                 // Keep font metrics perpendicular to the Latin baseline, including
-                // independent vertical scaling. Shear does not shift the baseline.
+                // independent vertical scaling and the vertical basis's orientation.
+                // Shear does not shift the baseline.
                 const baselineScale = Math.hypot(totalMatrix[0], totalMatrix[1]);
                 const dx = totalMatrix[0] / baselineScale, dy = totalMatrix[1] / baselineScale;
-                const descent = verticalFontSize * (font?.descent ?? -0.2);
-                const ascent = verticalFontSize * (font?.ascent ?? 0.8);
+                const reflected = totalMatrix[0] * totalMatrix[3] - totalMatrix[1] * totalMatrix[2] < 0;
+                const metricScale = reflected ? -verticalFontSize : verticalFontSize;
+                const descent = metricScale * (font?.descent ?? -0.2);
+                const ascent = metricScale * (font?.ascent ?? 0.8);
                 const x0 = px - dy * descent, x1 = px - dy * ascent;
                 const y0 = py + dx * descent, y1 = py + dx * ascent;
                 bbox = [Math.min(x0, x1) + Math.min(0, dx * glyphWidth), Math.min(y0, y1) + Math.min(0, dy * glyphWidth),

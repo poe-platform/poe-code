@@ -72,3 +72,11 @@ The original SHA-256 is `217a2c71a81222d29a652e65a689b7b9c6aa4202d4f41b73f451184
 The first adds a page-one `/Fit` outline destination; the second removes the
 catalog outline. Both preserve the vector page and cover optional outline
 publication failures on the filesystem command route.
+
+`hebrew-mirrored.pdf` is PDFium's `testing/resources/hebrew_mirrored.pdf` at revision
+`a84323421e94f484faca52dd9d027934eba42ab8`:
+https://github.com/chromium/pdfium/blob/a84323421e94f484faca52dd9d027934eba42ab8/testing/resources/hebrew_mirrored.pdf
+
+SHA256: 1023771b723835b53c3078ae872ad702e8e9aa411ff3304cab4d11f4b6f3af8e.
+PDFium BSD license; embedded NotoSansHebrew uses the SIL Open Font License.
+See `packages/pdf-ast/licenses/PDFIUM-BSD.txt` and `packages/pdf-ast/licenses/NOTO-OFL.txt`.

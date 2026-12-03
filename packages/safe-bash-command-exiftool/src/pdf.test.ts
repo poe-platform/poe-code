@@ -118,13 +118,16 @@ test("PDF XMP identity survives Unicode, real Info controls and unrelated edits"
   }
 });
 
-test("PDF XMP wins Info collisions while duplicate reads retain both sources", async () => {
-  const source = await readFile(new URL("./fixtures/verapdf-rdf-attributes.pdf", import.meta.url));
-  const bytes = Buffer.concat([source, Buffer.from('\n99 0 obj\n<< /Creator (InfoMaker) /Author (InfoAuthor) /Producer (InfoProducer) /CreationDate (D:20261201010203Z) >>\nendobj\ntrailer << /Info 99 0 R >>\n%%EOF')]);
+for (const creator of ["veraPDF Consortium", "QA — Šampūnas &amp; metadata"]) {
+test(`PDF Info dates and XMP identity win collisions: ${creator}`, async () => {
+  const fixture = await readFile(new URL("./fixtures/verapdf-rdf-attributes.pdf", import.meta.url));
+  const offset = fixture.indexOf("veraPDF Consortium");
+  const source = Buffer.concat([fixture.subarray(0, offset), Buffer.from(creator), fixture.subarray(offset + "veraPDF Consortium".length)]);
+  const bytes = Buffer.concat([source, Buffer.from('\n99 0 obj\n<< /Creator (InfoMaker) /Author (InfoAuthor) /Producer (InfoProducer) /CreationDate (D:20200102030405Z) /ModDate (D:20210203040506Z) >>\nendobj\ntrailer << /Info 99 0 R >>\n%%EOF')]);
   const fs = createMemoryFileSystem();
   await fs.writeFile("/both.pdf", bytes);
   const tags = ["Creator", "Producer", "CreateDate", "ModifyDate", "Author"];
-  const expected = { SourceFile: "both.pdf", Creator: "veraPDF Consortium", Producer: "veraPDF Test Builder 1.0 ", CreateDate: "2016:02:01 13:19:21+01:00", ModifyDate: "2016:02:01 13:19:21+01:00", Author: "InfoAuthor" };
+  const expected = { SourceFile: "both.pdf", Creator: creator.replace("&amp;", "&"), Producer: "veraPDF Test Builder 1.0 ", CreateDate: "2020:01:02 03:04:05Z", ModifyDate: "2021:02:03 04:05:06Z", Author: "InfoAuthor" };
   const typed = createExiftoolArguments({ files: ["both.pdf"], format: "json", tags }, { signal: new AbortController().signal });
   for (const args of [["-j", ...tags.map(tag => "-" + tag), "both.pdf"], typed.args]) {
     const result = await invoke(args, fs, args === typed.args ? typed : undefined);
@@ -141,15 +144,19 @@ test("PDF XMP wins Info collisions while duplicate reads retain both sources", a
       ...(duplicates ? [["[PDF]           Creator", "InfoMaker"]] : []),
       ["[XMP-pdf]       Producer", expected.Producer.trimEnd()],
       ...(duplicates ? [["[PDF]           Producer", "InfoProducer"]] : []),
-      ["[XMP-xmp]       CreateDate", expected.CreateDate],
-      ...(duplicates ? [["[PDF]           CreateDate", "2026:12:01 01:02:03Z"]] : []),
-      ["[XMP-xmp]       ModifyDate", expected.ModifyDate],
+      ...(duplicates ? [["[XMP-xmp]       CreateDate", "2016:02:01 13:19:21+01:00"]] : []),
+      ["[PDF]           CreateDate", expected.CreateDate],
+      ...(duplicates ? [["[XMP-xmp]       ModifyDate", "2016:02:01 13:19:21+01:00"]] : []),
+      ["[PDF]           ModifyDate", expected.ModifyDate],
       ["[PDF]           Author", expected.Author],
     ]);
     assert.equal(evalSyncExiftool(undefined, args, () => bytes), result.stdout);
+    const typedText = createExiftoolArguments({ files: ["both.pdf"], format: "text", style: "short", groupFamily: 1, duplicates, tags }, { signal: new AbortController().signal });
+    assert.deepEqual(await invoke(typedText.args, fs, typedText), result);
   }
   assert.deepEqual(await fs.readFile("/both.pdf"), new Uint8Array(bytes));
 });
+}
 
 test("PDF XMP date rendering retains timezone, precision and malformed values", async () => {
   for (const [value, expected] of [

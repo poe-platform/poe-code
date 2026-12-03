@@ -38,9 +38,9 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], duplic
     if (duplicates) values.push(...matching);
     else if (matching.length) {
       let chosen = matching[matching.length - 1]!;
-      // PDF Info metadata has lower priority than XMP. Keep extraction order
-      // for -a and the separate PDFVersion precedence used for the file version.
-      if (chosen.group === "PDF" && chosen.name !== "PDFVersion") {
+      // PDF Info dates and version take priority over XMP; other metadata
+      // prefers XMP. Keep extraction order for duplicate (-a) reads.
+      if (chosen.group === "PDF" && chosen.name !== "PDFVersion" && chosen.name !== "CreateDate" && chosen.name !== "ModifyDate") {
         chosen = matching.find(tag => tag.group.startsWith("XMP-")) ?? chosen;
       }
       values.push(chosen);

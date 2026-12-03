@@ -50,17 +50,17 @@ fn table_sort_inputs_follow_relocated_formula_values() {
             book.edit(&[(0,1,1,"Item"),(0,1,2,"Amount"),(0,2,0,"10"),
                 (0,2,1,"Paper"),(0,2,2,formula)], limit).unwrap();
             book.add_table(0,"Orders",[1,1,2,2],limit).unwrap();
-            let mut moved = book.clone();
+            let mut moved = Spreadsheet::from_json(&book.to_json(), limit).unwrap();
             moved.edit_axis(0,columns,0,1,limit).unwrap();
             assert!(book.table_column_inputs_match(0,&moved,0,&[1],limit).unwrap());
             assert!(moved.table_column_inputs_match(0,&book,0,&[1],limit).unwrap());
             assert!(book.table_column_inputs_match(0,&moved,0,&[1],1).is_err());
             let row = 2 + usize::from(!columns);
             let column = 2 + usize::from(columns);
-            let mut dependency = moved.clone();
+            let mut dependency = Spreadsheet::from_json(&moved.to_json(), limit).unwrap();
             dependency.edit(&[(0,row,usize::from(columns),"11")],limit).unwrap();
             assert!(!book.table_column_inputs_match(0,&dependency,0,&[1],limit).unwrap());
-            let mut edited = moved.clone();
+            let mut edited = Spreadsheet::from_json(&moved.to_json(), limit).unwrap();
             edited.edit(&[(0,row,column,"=10")],limit).unwrap();
             // In-place formula edits still invalidate the original input even
             // when their calculated result happens to be unchanged.

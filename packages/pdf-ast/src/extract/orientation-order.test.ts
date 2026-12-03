@@ -44,12 +44,13 @@ BT 0 100 Td ${matrix} 50 40 Tm [<01>5<05>] TJ ET`);
 }
 
 it("keeps overlapping orientation columns together with consistent three-pool precedence", () => {
-  const glyphs: PdfPlacedGlyph[] = [
+  const geometry: Pick<PdfPlacedGlyph, "unicode" | "bbox" | "matrix">[] = [
     { unicode: "upper", bbox: [200, 100, 220, 110], matrix: [1, 0, 0, 1, 200, 100] },
     { unicode: "lower", bbox: [0, 0, 20, 10], matrix: [-1, 0, 0, -1, 20, 0] },
     { unicode: "column", bbox: [100, 0, 110, 110], matrix: [0, 1, -1, 0, 100, 0] },
-  ].map(g => ({ ...g, charCode: 65, baselineY: g.matrix[5]!, advanceWidth: 20,
-    fontSize: 10, fontName: "Helvetica", color: { r: 0, g: 0, b: 0 } } as PdfPlacedGlyph));
+  ];
+  const glyphs: PdfPlacedGlyph[] = geometry.map(g => ({ ...g, charCode: 65, baselineY: g.matrix[5], advanceWidth: 20,
+    fontSize: 10, fontName: "Helvetica", color: { r: 0, g: 0, b: 0 } }));
   for (const permutation of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
     const order = new PdfTextGlyphOrder();
     const input = permutation.map(i => glyphs[i]!);

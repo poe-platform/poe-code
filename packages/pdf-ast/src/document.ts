@@ -243,7 +243,7 @@ export class PdfDocument {
   }
 
   *copyPagesFromSteps(sourceDoc: PdfDocument, indices: readonly number[], options: {
-    /** Collect first selected page identities across batches, or reuse them when copying navigation. */
+    /** Collect first copied object identities across batches for later catalog copying. */
     pageMap?: Map<number, PdfCosRef>;
     /** Copy source catalog and application trailer entries using the selected page identities. */
     copyCatalog?: boolean;
@@ -262,7 +262,7 @@ export class PdfDocument {
     let work = 0;
 
     const memo = new Map<number, PdfCosRef>(options.copyCatalog ? options.pageMap : undefined);
-    if (options.preserveCatalog || options.copyCatalog) {
+    if (options.preserveCatalog || options.copyCatalog || options.pageMap) {
       memo.set(sourceDoc.cos.rootRef!.objectNumber, this.cos.rootRef!);
       const sourcePages = dictGet(sourceDoc.cos.resolveDict(sourceDoc.cos.rootRef)!, "Pages");
       const targetPages = dictGet(this.cos.resolveDict(this.cos.rootRef)!, "Pages");
@@ -304,6 +304,7 @@ export class PdfDocument {
         // Reserve object number first to handle cycles (e.g. Parent pointers)
         const placeholderRef = this.cos.allocateObject({ kind: "null" });
         memo.set(node.objectNumber, placeholderRef);
+        if (options.pageMap && !options.pageMap.has(node.objectNumber)) options.pageMap.set(node.objectNumber, placeholderRef);
         const clonedTarget = (yield* cloneNode(target));
         this.cos.setObject(placeholderRef.objectNumber, clonedTarget, 0);
         return placeholderRef;
@@ -490,6 +491,11 @@ export class PdfDocument {
           // Any copied source requiring regeneration makes it necessary for the combined form.
           if (needAppearances?.kind === "boolean" && (needAppearances.value || !dictGet(dstAcroForm, "NeedAppearances"))) {
             dictSet(dstAcroForm, "NeedAppearances", needAppearances);
+          }
+          const sigFlags = sourceDoc.cos.resolve(dictGet(srcAcroForm!, "SigFlags"));
+          const existingFlags = this.cos.resolve(dictGet(dstAcroForm, "SigFlags"));
+          if (sigFlags?.kind === "number") {
+            dictSet(dstAcroForm, "SigFlags", cosNumber(sigFlags.value | (existingFlags?.kind === "number" ? existingFlags.value : 0)));
           }
           const srcDr = dictGet(srcAcroForm!, "DR");
           if (srcDr && !dictGet(dstAcroForm, "DR")) {

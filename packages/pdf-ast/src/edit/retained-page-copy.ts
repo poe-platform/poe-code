@@ -65,7 +65,7 @@ export type PdfRetainedPageIndices = number | Iterable<number> | AsyncIterable<n
 export interface PdfRetainedPageSelection {
   readonly document: PdfRetainedDocument;
   readonly indices: PdfRetainedPageIndices;
-  /** Caller-owned first selected page identities, shared across batches. */
+  /** Caller-owned first copied object identities for later catalog copying, shared across batches. */
   readonly pageMap?: Pick<IntegerTable, "get" | "set">;
   /** Copy source catalog and application trailer entries using pageMap instead of selecting pages. */
   readonly copyCatalog?: boolean;
@@ -224,6 +224,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         if (copyCatalog && type?.kind === "name" && (type.decoded === "Page" || type.decoded === "Pages")) return { kind: "null" };
         if (!original.stream && original.value.kind === "dict" && dictGet(original.value, "Linearized") !== undefined) mayLinearize = true;
         const reference = await store.allocate(); await memo.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));
+        if (pageMap && await pageMap.get(BigInt(node.objectNumber)) === undefined) await pageMap.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));
         let value = await clone(original.value, depth + 1, content);
         if (original.stream) {
           // Decrypted encoded streams can change length, so admit a retained
@@ -267,7 +268,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     }
     try {
       const sourceCatalog = await sourceValue(document.crossReference.rootRef);
-      if (options.preserveCatalog || copyCatalog) {
+      if (options.preserveCatalog || copyCatalog || pageMap) {
         await memo.set(BigInt(document.crossReference.rootRef.objectNumber), 1n);
         const sourceTree = sourceCatalog?.kind === "dict" ? dictGet(sourceCatalog, "Pages") : undefined;
         if (sourceTree?.kind === "ref") await memo.set(BigInt(sourceTree.objectNumber), 2n);
@@ -432,6 +433,8 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           const form = formRef ? (await store.get(formRef.objectNumber))!.value as PdfCosDict : cosDict({ Fields: cosArray([]) });
           if (!formRef) { formRef = await store.allocate(form); dictSet(catalog, "AcroForm", formRef); }
           for (const key of ["DR", "DA"]) { const value = dictGet(acro, key); if (value && !dictGet(form, key)) dictSet(form, key, await clone(value)); }
+          const sigFlags = await sourceValue(dictGet(acro, "SigFlags")), existingFlags = dictGet(form, "SigFlags");
+          if (sigFlags?.kind === "number") dictSet(form, "SigFlags", cosNumber(sigFlags.value | (existingFlags?.kind === "number" ? existingFlags.value : 0)));
           const needAppearances = await sourceValue(dictGet(acro, "NeedAppearances"));
           // Any copied source requiring regeneration makes it necessary for the combined form.
           if (needAppearances?.kind === "boolean" && (needAppearances.value || !dictGet(form, "NeedAppearances"))) {

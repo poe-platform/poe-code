@@ -447,7 +447,7 @@ async function* storedAxisRecords(source: StoredWorksheetAxes, kind: "rows" | "c
   for await (const metadata of source.indexes[kind].values()) {
     const height = kind === "rows" ? await source.indexes.heights.get(metadata.index) : undefined;
     yield metadata.sizePoints === undefined && height !== undefined && height !== source.defaultRowHeight
-      ? { ...metadata, sizePoints: height, style: { gnumeric: gnode("RowInfo", { HardSize: 0 }) } } : metadata;
+      ? { ...metadata, sizePoints: height, style: { ...metadata.style, xlsxCustomHeight: false, ...(styleRecord(metadata.style) ? {} : { gnumeric: gnode("RowInfo", { HardSize: 0 }) }) } } : metadata;
   }
 }
 
@@ -659,7 +659,15 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
           opc.charge(1);
           let metadata: AxisMetadata = await rowState.get(rowIndex) ?? { index: rowIndex, hidden: false, outlineLevel: 0, collapsed: false };
           if (height !== undefined && height > 0) metadata = { ...metadata, sizePoints: height,
-            style: { gnumeric: gnode("RowInfo", { HardSize: boolean(attr(row, "customHeight")) ? 1 : 0 }) } };
+            style: { ...metadata.style, xlsxCustomHeight: boolean(attr(row, "customHeight")),
+              ...(styleRecord(metadata.style) ? {} : { gnumeric: gnode("RowInfo", { HardSize: boolean(attr(row, "customHeight")) ? 1 : 0 }) }) } };
+          if (boolean(attr(row, "customFormat")) && attr(row, "s") !== undefined) {
+            const rowStyle = cellStyles[integer(attr(row, "s"))];
+            const inherited = styleRecord(rowStyle?.style);
+            if (inherited) metadata = { ...metadata, style: { ...metadata.style, gnumeric: {
+              ...inherited, attributes: { ...inherited.attributes, Format: rowStyle?.format ?? "General" }
+            } as unknown as ImportedValue } };
+          }
           if ((await allocatedRowHeights.get(rowIndex)) === undefined && (height !== undefined && height > 0 || boolean(attr(row, "hidden")) ||
             attr(row, "outlineLevel") !== undefined && integer(attr(row, "outlineLevel")) >= 0)) await allocatedRowHeights.set(rowIndex, defaultRowHeight);
           // Unlike columns, native rows change visibility before their outline.
@@ -886,7 +894,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       if (!deferredAxes) for await (const metadata of rowState.values()) {
         const allocatedHeight = await allocatedRowHeights.get(metadata.index);
         rows.push(metadata.sizePoints === undefined && allocatedHeight !== undefined && allocatedHeight !== defaultRowHeight
-          ? { ...metadata, sizePoints: allocatedHeight, style: { gnumeric: gnode("RowInfo", { HardSize: 0 }) } } : metadata);
+          ? { ...metadata, sizePoints: allocatedHeight, style: { ...metadata.style, xlsxCustomHeight: false, ...(styleRecord(metadata.style) ? {} : { gnumeric: gnode("RowInfo", { HardSize: 0 }) }) } } : metadata);
       }
       const columnState = indexes?.columns ?? new Map<number, AxisMetadata>();
       let expandedColumns = 0;
@@ -1562,7 +1570,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
             });
             const rowStyle = info && hasRowStyle(info) ? styles.register({ style: info.style! }) : undefined;
             yield* xmlStream("row", { r: row + 1, s: rowStyle, customFormat: rowStyle === undefined ? undefined : 1, spans: `${startColumn + 1}:${endColumn + 1}`,
-              customHeight: info?.sizePoints === undefined || optimal || importedRow?.name === "RowInfo" && !Number(importedRow.attributes.HardSize) ? undefined : 1, ht: info?.sizePoints,
+              customHeight: info?.sizePoints === undefined || optimal || info?.style?.xlsxCustomHeight === false || importedRow?.name === "RowInfo" && !Number(importedRow.attributes.HardSize) ? undefined : 1, ht: info?.sizePoints,
               collapsed: info?.collapsed ? 1 : undefined, hidden: info?.hidden ? 1 : undefined, outlineLevel: info?.outlineLevel || (info?.collapsed ? 0 : undefined) }, content());
           }
         } finally { await Promise.all([cursor.return(undefined), axisCursor.return(undefined)]); }

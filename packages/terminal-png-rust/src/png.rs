@@ -208,4 +208,4 @@ pub fn encode(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, &'static 
     Ok(png)
 }
 
-pub use crate::png_decode::{decode, decode_async, unfilter_row};
+pub use crate::png_decode::{decode, decode_async, decode_srgb, unfilter_row};

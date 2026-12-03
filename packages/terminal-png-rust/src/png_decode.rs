@@ -4,7 +4,18 @@ use mcp_protocol_rust::cooperate::{block_on, yield_now};
 pub fn decode(bytes: &[u8], limit: usize) -> Result<DecodedImage, &'static str> {
     block_on(decode_async(bytes, limit))
 }
+/// Decode PNG color samples for display in the sRGB color space. Alpha stays linear.
+pub fn decode_srgb(bytes: &[u8], limit: usize) -> Result<DecodedImage, &'static str> {
+    block_on(decode_pixels_async(bytes, limit, true))
+}
 pub async fn decode_async(bytes: &[u8], limit: usize) -> Result<DecodedImage, &'static str> {
+    decode_pixels_async(bytes, limit, false).await
+}
+async fn decode_pixels_async(
+    bytes: &[u8],
+    limit: usize,
+    display: bool,
+) -> Result<DecodedImage, &'static str> {
     let mut idat = Vec::new();
     let header = crate::image_header::Png::read_async(bytes, |data| {
         if data.len() > limit - idat.len() {
@@ -50,6 +61,35 @@ pub async fn decode_async(bytes: &[u8], limit: usize) -> Result<DecodedImage, &'
             (0, 1, 1, 2),
         ],
         _ => return Err("Unsupported PNG encoding"),
+    };
+    let transfer = if display && header.color_profile && !header.srgb {
+        return Err("Unsupported PNG color profile");
+    } else if display && !header.srgb {
+        if let Some(gamma) = header.gamma {
+            let samples = if color == 3 { 256 } else { 1 << depth };
+            if samples > limit.saturating_sub(count * 4) {
+                return Err("image exceeds memory budget");
+            }
+            let exponent = 100_000. / f64::from(gamma);
+            let mut table = Vec::with_capacity(samples);
+            for value in 0..samples {
+                if value % 4096 == 0 {
+                    yield_now().await;
+                }
+                let linear = (value as f64 / (samples - 1) as f64).powf(exponent);
+                let srgb = if linear <= 0.0031308 {
+                    12.92 * linear
+                } else {
+                    1.055 * linear.powf(1. / 2.4) - 0.055
+                };
+                table.push((srgb * 255.).round().clamp(0., 255.) as u8);
+            }
+            Some(table)
+        } else {
+            None
+        }
+    } else {
+        None
     };
     let stride = (channels * depth).div_ceil(8);
     let mut layout = Vec::new();
@@ -125,6 +165,17 @@ pub async fn decode_async(bytes: &[u8], limit: usize) -> Result<DecodedImage, &'
                     8 => sample(i) as u8,
                     _ => (sample(i) * 255 / ((1 << depth) - 1)) as u8,
                 };
+                let color_byte = |i| {
+                    transfer
+                        .as_ref()
+                        .map_or_else(|| byte(i), |table| table[sample(i) as usize])
+                };
+                let palette_byte = |i| {
+                    let value = *palette.get(i).unwrap_or(&0);
+                    transfer
+                        .as_ref()
+                        .map_or(value, |table| table[value as usize])
+                };
                 let transparent = |n| {
                     trns.len() >= n * 2
                         && (0..n).all(|i| {
@@ -133,28 +184,28 @@ pub async fn decode_async(bytes: &[u8], limit: usize) -> Result<DecodedImage, &'
                 };
                 pixels[(y0 + y * dy) * width + x0 + x * dx] = match color {
                     0 => [
-                        byte(0),
-                        byte(0),
-                        byte(0),
+                        color_byte(0),
+                        color_byte(0),
+                        color_byte(0),
                         if transparent(1) { 0 } else { 255 },
                     ],
                     2 => [
-                        byte(0),
-                        byte(1),
-                        byte(2),
+                        color_byte(0),
+                        color_byte(1),
+                        color_byte(2),
                         if transparent(3) { 0 } else { 255 },
                     ],
                     3 => {
                         let i = sample(0) as usize;
                         [
-                            *palette.get(i * 3).unwrap_or(&0),
-                            *palette.get(i * 3 + 1).unwrap_or(&0),
-                            *palette.get(i * 3 + 2).unwrap_or(&0),
+                            palette_byte(i * 3),
+                            palette_byte(i * 3 + 1),
+                            palette_byte(i * 3 + 2),
                             *trns.get(i).unwrap_or(&255),
                         ]
                     }
-                    4 => [byte(0), byte(0), byte(0), byte(1)],
-                    _ => [byte(0), byte(1), byte(2), byte(3)],
+                    4 => [color_byte(0), color_byte(0), color_byte(0), byte(1)],
+                    _ => [color_byte(0), color_byte(1), color_byte(2), byte(3)],
                 };
             }
             pos += bytes;

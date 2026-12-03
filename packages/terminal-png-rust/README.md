@@ -55,7 +55,11 @@ Rust callers can also use `png::decode(bytes, limit)` and `jpeg::decode(bytes, l
 to obtain owned RGBA pixels and image metadata. The bounded PNG decoder preserves
 palette transparency, 16-bit samples and Adam7 interlacing; the JPEG decoder
 supports baseline and progressive images. These are the same extracted codecs
-used by the shell and the standalone PDF writer.
+used by the shell and the standalone PDF writer. `png::decode_srgb(bytes, limit)`
+converts declared PNG gamma to sRGB before reducing 16-bit color samples; alpha
+remains linear, and an sRGB declaration takes precedence over gamma. Embedded
+ICC profiles require a color-management implementation and fail explicitly in
+this display decoder. The ordinary decoder retains raw channel values.
 
 `png::decode_async`, `jpeg::decode_async` and `png::deflate_async` expose the same
 codecs as cooperative futures. Their synchronous counterparts drive those same

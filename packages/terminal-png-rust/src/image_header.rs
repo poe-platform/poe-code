@@ -7,6 +7,9 @@ pub struct Png<'a> {
     pub density: u32,
     pub orientation: Option<u8>,
     pub truncated: bool,
+    pub gamma: Option<u32>,
+    pub srgb: bool,
+    pub color_profile: bool,
 }
 
 impl<'a> Png<'a> {
@@ -30,6 +33,9 @@ impl<'a> Png<'a> {
             density: 72,
             orientation: None,
             truncated: false,
+            gamma: None,
+            srgb: false,
+            color_profile: false,
         };
         let mut ended = false;
         while chunks.len() >= 8 {
@@ -69,6 +75,14 @@ impl<'a> Png<'a> {
                         result.orientation = orientation.or(result.orientation);
                     }
                 }
+                b"gAMA" if len == 4 => {
+                    let gamma = u32::from_be_bytes(data.try_into().unwrap());
+                    if gamma > 0 {
+                        result.gamma = Some(gamma);
+                    }
+                }
+                b"sRGB" if len == 1 && data[0] <= 3 => result.srgb = true,
+                b"iCCP" => result.color_profile = true,
                 b"PLTE" => result.palette = data,
                 b"tRNS" => result.transparency = Some(data),
                 b"IDAT" => {

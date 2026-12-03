@@ -21,10 +21,10 @@ pub(super) fn outline(out: &mut String, axis: Option<&Element>, minor: bool, sty
         let tint = if minor { if style >= 41 { 90000 } else { 50000 } } else { 75000 };
         parse(&format!(r#"<a:color xmlns:a="{MAIN}"><a:schemeClr val="{token}"><a:tint val="{tint}"/></a:schemeClr></a:color>"#), work)?
     } else { Vec::new() };
-    let automatic = match automatic { Some(line) => Some((line, root(&color)?)), None => None };
-    let (defs, outline) = if line.is_some() || automatic.is_some() {
+    let automatic = match automatic { Some(line) => Some((line, root(&color)?, 1.)), None => None };
+    let shape::ChartOutline { defs, attributes: outline, .. } = if line.is_some() || automatic.is_some() {
         shape::chart_outline(line, automatic, "var(--chart-line)", theme, id, size, work)?
-    } else { (String::new(), r#"stroke="var(--chart-line)" stroke-width="1""#.into()) };
+    } else { shape::ChartOutline { attributes: r#"stroke="var(--chart-line)" stroke-width="1""#.into(), ..Default::default() } };
     out.push_str(&defs);
     Ok(Some(outline))
 }

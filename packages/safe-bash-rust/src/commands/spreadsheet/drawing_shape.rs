@@ -156,7 +156,7 @@ fn color_components(
     }
     Ok((channels, alpha.clamp(0., 1.)))
 }
-fn color(
+pub(in crate::commands::spreadsheet) fn color(
     node: &Element,
     theme: &[Node],
     placeholder: Option<&Element>,
@@ -577,23 +577,37 @@ fn path_data(path: &document_ast_rust::vector::Path, work: &mut usize) -> Result
 }
 
 // Render chart strokes with the same DrawingML paint and line geometry as shapes.
+#[derive(Default)]
+pub(in crate::commands::spreadsheet) struct ChartOutline {
+    pub defs: String,
+    pub attributes: String,
+    pub geometry: document_ast_rust::vector::Stroke,
+    pub paint: String,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(in crate::commands::spreadsheet) fn chart_outline(
     line: Option<&Element>,
-    automatic: Option<(&Element, &Element)>,
+    automatic: Option<(&Element, &Element, f64)>,
     fallback: &str,
     theme: &[Node],
     id: &str,
     [width, height]: [f64; 2],
     work: &mut usize,
-) -> Result<(String, String), String> {
+) -> Result<ChartOutline, String> {
     pay(work, 256)?;
-    let inherited = automatic.map(|(line, _)| line);
+    let inherited = automatic.map(|(line, _, _)| line);
     let mut defs = String::new();
     let (stroke, stroke_alpha) = if let Some(paint) = line.and_then(paint_source).or_else(|| inherited.and_then(paint_source)) {
-        fill(Some(paint), theme, automatic.map(|(_, color)| color), &format!("outline-{id}"), [width, height], &mut defs, work)?
+        fill(Some(paint), theme, automatic.map(|(_, color, _)| color), &format!("outline-{id}"), [width, height], &mut defs, work)?
     } else { (fallback.to_owned(), 1.) };
-    let width_pt = line.filter(|e| attr(e, "w").is_some()).or(inherited).or(line).map(|e| number(e, "w", 9525.)).transpose()?.unwrap_or(0.) / 12700.;
+    let width_pt = if let Some(line) = line.filter(|e| attr(e, "w").is_some()) {
+        number(line, "w", 9525.)? / 12700.
+    } else if let Some((line, _, multiplier)) = automatic {
+        number(line, "w", 9525.)? * multiplier / 12700.
+    } else {
+        line.map(|e| number(e, "w", 9525.)).transpose()?.unwrap_or(0.) / 12700.
+    };
     if !(0. ..=750000.).contains(&width_pt) { return Err("Invalid chart outline width".into()); }
     let outline = if stroke == "none" { Default::default() }
         else { line_geometry::read(line, inherited, width_pt, work)? };
@@ -628,8 +642,13 @@ pub(in crate::commands::spreadsheet) fn chart_outline(
             write!(markers, r#" marker-{}="url(#{marker_id})""#, if index == 0 { "start" } else { "end" }).unwrap();
         }
     }
-    Ok((defs, format!(r#"stroke="{stroke}" stroke-opacity="{stroke_alpha:.6}" stroke-width="{:.3}" stroke-dasharray="{dash}" stroke-linecap="{cap}" stroke-linejoin="{join}" stroke-miterlimit="{:.3}"{markers}"#,
-        outline.width * 4. / 3., outline.miter_limit)))
+    Ok(ChartOutline { defs, attributes: format!(r#"stroke="{stroke}" stroke-opacity="{stroke_alpha:.6}" stroke-width="{:.3}" stroke-dasharray="{dash}" stroke-linecap="{cap}" stroke-linejoin="{join}" stroke-miterlimit="{:.3}"{markers}"#,
+        outline.width * 4. / 3., outline.miter_limit),
+        geometry: outline,
+        // Glow uses only coverage and alpha; retain unrounded source opacity.
+        paint: if stroke == "none" || stroke_alpha == 1. { stroke }
+            else { format!("rgba(0,0,0,{stroke_alpha})") },
+    })
 }
 
 // Glow expands the painted contour by half its radius, then blurs the other

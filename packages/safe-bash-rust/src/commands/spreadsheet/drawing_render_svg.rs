@@ -155,6 +155,8 @@ struct Series<'a> {
     x: Vec<f64>,
     categories: Vec<Option<String>>,
     color: String,
+    line: Option<shape::ChartOutline>,
+    marker_color: String,
     points: BTreeMap<usize, &'a Element>,
 }
 impl Series<'_> {
@@ -172,6 +174,74 @@ impl Series<'_> {
         )
     }
 }
+#[allow(clippy::too_many_arguments)]
+fn draw_marker(out: &mut String, s: &Series<'_>, point: Option<usize>, symbol: &str,
+    [x, y]: [f64; 2], colors: &[String], theme: &[Node], id: &str, work: &mut usize) -> Result<(), String> {
+    pay(work, 256)?;
+    let marker = child(s.node, "marker");
+    let point_marker = point.and_then(|i| s.points.get(&i)).and_then(|p| child(p, "marker"));
+    let symbol = point_marker
+        .and_then(|m| val(m, "symbol"))
+        .unwrap_or(symbol);
+    if symbol == "none" {
+        return Ok(());
+    }
+    let symbol = match symbol {
+        "triangle" => "triangle-up",
+        "plus" => "cross",
+        "star" => "asterisk",
+        "auto" => {
+            ["diamond", "square", "triangle-up", "x", "circle"][s.identity % 5]
+        }
+        other => other,
+    };
+    let size = point_marker
+        .and_then(|m| number(m, "size"))
+        .or_else(|| marker.and_then(|m| number(m, "size")))
+        .unwrap_or(5.)
+        .clamp(2., 72.) as u32;
+    let geometry = chart::marker_geometry(symbol, size, [x, y], 4. / 3.);
+    let path = |commands: &[chart::MarkerCommand]| {
+        let mut path = String::new();
+        for command in commands {
+            match command {
+                chart::MarkerCommand::Move([x, y]) => {
+                    write!(path, "M{x:.3} {y:.3}")
+                }
+                chart::MarkerCommand::Line([x, y]) => {
+                    write!(path, "L{x:.3} {y:.3}")
+                }
+                chart::MarkerCommand::Cubic([[a, b], [c, d], [x, y]]) => {
+                    write!(path, "C{a:.3} {b:.3} {c:.3} {d:.3} {x:.3} {y:.3}")
+                }
+                chart::MarkerCommand::Close => write!(path, "Z"),
+            }
+            .unwrap();
+        }
+        path
+    };
+    let shape = marker.and_then(|m| child(m, "spPr"));
+    let point_shape = point_marker.and_then(|m| child(m, "spPr"));
+    // Marker defaults follow series identity, independently of an authored line paint.
+    let automatic = &colors[s.identity % colors.len()];
+    let fill = color(point_shape, colors, &color(shape, colors, automatic));
+    let outline = color(
+        point_shape.and_then(|p| main_child(p, "ln")),
+        colors,
+        &color(shape.and_then(|p| main_child(p, "ln")), colors, &s.marker_color),
+    );
+    let glow = point.and_then(|_| point_shape.and_then(|p| main_child(p, "effectLst"))
+        .or_else(|| shape.and_then(|p| main_child(p, "effectLst"))))
+        .and_then(|e| main_child(e, "glow"));
+    let glow = marker_glow(glow, &geometry, &fill, &outline, theme, id, work)?;
+    write!(out,r#"<g data-marker="{}">{glow}<path d="{}" fill="{fill}"/><path d="{}" fill="none" stroke="{outline}" stroke-width="{:.3}" stroke-linecap="square" stroke-linejoin="miter"/>"#,geometry.shape,path(&geometry.fill),path(&geometry.outline),geometry.stroke_width).unwrap();
+    if let Some(i) = point {
+        write!(out, "<title>{}: {}</title>", escape(&s.name), s.values[i]).unwrap();
+    }
+    out.push_str("</g>");
+    Ok(())
+}
+
 fn marker_glow(
     glow: Option<&Element>,
     geometry: &chart::MarkerGeometry,
@@ -285,6 +355,19 @@ pub(in crate::commands::spreadsheet) fn render(
         return Err("The chart has no plots".into());
     }
     let colors = palette(theme, work)?;
+    let outline_theme = theme.map(|source| parse(source, work)).transpose()?.unwrap_or_default();
+    let fallback_line = parse(&format!(r#"<a:ln xmlns:a="{MAIN}" w="19050"><a:miter lim="400000"/></a:ln>"#), work)?;
+    let mut subtle_line = None;
+    for node in walk(&outline_theme) {
+        pay(work, 64)?;
+        if node.namespace == MAIN && local(node) == "fmtScheme" {
+            subtle_line = main_child(node, "lnStyleLst").and_then(|e| main_child(e, "ln"));
+            break;
+        }
+    }
+    let line_multiplier = if subtle_line.is_none() { 1. } else {
+        match chart_style { 1..=8 => 3., 25..=32 => 7., _ => 5. }
+    };
     let mut plots = Vec::new();
     let mut series_index = 0;
     for group in groups {
@@ -344,6 +427,22 @@ pub(in crate::commands::spreadsheet) fn render(
             } else {
                 color(shape, &colors, fallback)
             };
+            let (line, marker_color) = if matches!(kind, "line" | "scatter") {
+                let placeholder = parse(&format!(r#"<a:color xmlns:a="{MAIN}"><a:srgbClr val="{}"/></a:color>"#, &fallback[1..]), work)?;
+                let placeholder = root(&placeholder)?;
+                let automatic = subtle_line.unwrap_or(root(&fallback_line)?);
+                let marker_color = if let Some(fill) = main_child(automatic, "solidFill") {
+                    let (paint, alpha) = shape::color(fill, &outline_theme, Some(placeholder))?;
+                    if alpha == 1. { paint } else {
+                        let [r, g, b] = [1, 3, 5].map(|i| u8::from_str_radix(&paint[i..i + 2], 16).unwrap());
+                        format!("rgba({r},{g},{b},{alpha})")
+                    }
+                } else { fallback.clone() };
+                let line = shape::chart_outline(shape.and_then(|p| main_child(p, "ln")),
+                    Some((automatic, placeholder, line_multiplier)), fallback, &outline_theme,
+                    &format!("{id}-series-{i}"), [width, height], work)?;
+                (Some(line), marker_color)
+            } else { (None, fallback.clone()) };
             let mut point_styles = BTreeMap::new();
             for point in children(node, "dPt") {
                 pay(work, 64)?;
@@ -361,6 +460,8 @@ pub(in crate::commands::spreadsheet) fn render(
                 x,
                 categories,
                 color: paint,
+                line,
+                marker_color,
                 points: point_styles,
             });
         }
@@ -462,7 +563,6 @@ pub(in crate::commands::spreadsheet) fn render(
         label(&mut out, width / 2., 24., &title, "middle", 16);
     }
     let mut data_labels = String::new();
-    let outline_theme = theme.map(|source| parse(source, work)).transpose()?.unwrap_or_default();
     if circular {
         for plot in &plots {
             let group = plot.node;
@@ -542,10 +642,10 @@ pub(in crate::commands::spreadsheet) fn render(
                     let line = series.points.get(&wedge.index)
                         .and_then(|p| child(p, "spPr")).and_then(|p| main_child(p, "ln"))
                         .or_else(|| child(series.node, "spPr").and_then(|p| main_child(p, "ln")));
-                    let (defs, outline) = if line.is_some() {
+                    let shape::ChartOutline { defs, attributes: outline, .. } = if line.is_some() {
                         shape::chart_outline(line, None, "none", &outline_theme,
                             &format!("{id}-pie-{}-{}", series.index, wedge.index), [width, height], work)?
-                    } else { (String::new(), r#"stroke="var(--chart-paper)""#.into()) };
+                    } else { shape::ChartOutline { attributes: r#"stroke="var(--chart-paper)""#.into(), ..Default::default() } };
                     out.push_str(&defs);
                     write!(out,r#"<path d="{path}" fill="{paint}" {outline}><title>{}: {}</title></path>"#,escape(name),series.values[wedge.index]).unwrap();
                     labels.render(
@@ -609,16 +709,17 @@ pub(in crate::commands::spreadsheet) fn render(
                             .map(str::to_owned)
                             .unwrap_or_else(|| (i + 1).to_string()),
                         series[0].point_color(i, &colors, &colors[i % colors.len()]),
+                        None,
                     )
                 })
                 .collect()
         } else {
             pay(work, series_index.saturating_mul(64))?;
-            let mut ordered: Vec<_> = plots.iter().flat_map(|p| &p.series).collect();
-            ordered.sort_by_key(|s| s.order);
+            let mut ordered: Vec<_> = plots.iter().flat_map(|p| p.series.iter().map(move |s| (p, s))).collect();
+            ordered.sort_by_key(|(_, s)| s.order);
             ordered
                 .into_iter()
-                .map(|s| (s.name.clone(), s.color.clone()))
+                .map(|(p, s)| (s.name.clone(), s.color.clone(), Some((p, s))))
                 .collect()
         };
         let (mut x, mut y) = if legend_side {
@@ -650,14 +751,27 @@ pub(in crate::commands::spreadsheet) fn render(
                 },
             )
         };
-        for (name, color) in entries {
+        for (name, color, source) in entries {
             pay(work, name.len() + 64)?;
-            write!(
-                out,
-                r#"<rect x="{x:.3}" y="{:.3}" width="10" height="10" fill="{color}"/>"#,
-                y - 9.
-            )
-            .unwrap();
+            if let Some((plot, series)) = source.filter(|(p, _)| matches!(p.kind, "line" | "scatter")) {
+                if let Some(line) = &series.line {
+                    if plot.kind != "scatter" || val(plot.node, "scatterStyle") != Some("marker") {
+                        write!(out, r#"<path d="M{x:.3} {:.3}h10" fill="none" {}/>"#, y - 4., line.attributes).unwrap();
+                    }
+                }
+                let symbol = child(series.node, "marker").and_then(|m| val(m, "symbol"))
+                    .unwrap_or(if plot.kind == "scatter" { "circle" }
+                        else if matches!(val(plot.node, "marker"), Some("1" | "true")) { "auto" }
+                        else { "none" });
+                draw_marker(&mut out, series, None, symbol, [x + 5., y - 4.], &colors, &outline_theme, id, work)?;
+            } else {
+                write!(
+                    out,
+                    r#"<rect x="{x:.3}" y="{:.3}" width="10" height="10" fill="{color}"/>"#,
+                    y - 9.
+                )
+                .unwrap();
+            }
             let shortened: String = name
                 .chars()
                 .take(if legend_side { 16 } else { 20 })
@@ -1214,22 +1328,26 @@ fn cartesian(
                 }
             }
             close(&mut path, &mut lower);
-            let line = child(s.node, "spPr").and_then(|p| main_child(p, "ln"));
-            let stroke = color(line, colors, &s.color);
-            let stroke_width = line
-                .and_then(|p| attribute(p, "w"))
-                .and_then(|v| v.parse::<f64>().ok())
-                .filter(|n| n.is_finite() && *n >= 0.)
-                .map(|n| n / 9525.)
-                .unwrap_or(2.);
-            if kind != "scatter" || val(group, "scatterStyle") != Some("marker") {
-                if let Some(glow) = glow.filter(|_| kind != "area") {
-                    let outline = office_package_rust::geometry::stroke_outline(&glow_path,
-                        &document_ast_rust::vector::Stroke { width: stroke_width * 0.75, ..Default::default() }, work)?;
-                    out.push_str(&shape::chart_glow(glow, &[(&outline, &stroke)], theme,
-                        &format!("{id}-series-{}-glow", s.index), work)?);
+            if let Some(line) = &s.line {
+                if kind != "scatter" || val(group, "scatterStyle") != Some("marker") {
+                    out.push_str(&line.defs);
+                    if let Some(glow) = glow {
+                        let outline = office_package_rust::geometry::stroke_outline(&glow_path, &line.geometry, work)?;
+                        out.push_str(&shape::chart_glow(glow, &[(&outline, &line.paint)], theme,
+                            &format!("{id}-series-{}-glow", s.index), work)?);
+                    }
+                    write!(out, r#"<path d="{path}" fill="none" {}/>"#, line.attributes).unwrap();
                 }
-                write!(out,r#"<path d="{path}" fill="{}" stroke="{stroke}" stroke-width="{stroke_width:.3}"/>"#,if kind=="area"{&s.color}else{"none"}).unwrap();
+            } else {
+                let line = child(s.node, "spPr").and_then(|p| main_child(p, "ln"));
+                let stroke = color(line, colors, &s.color);
+                let stroke_width = line
+                    .and_then(|p| attribute(p, "w"))
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .filter(|n| n.is_finite() && *n >= 0.)
+                    .map(|n| n / 9525.)
+                    .unwrap_or(2.);
+                write!(out, r#"<path d="{path}" fill="{}" stroke="{stroke}" stroke-width="{stroke_width:.3}"/>"#, s.color).unwrap();
             }
             let marker = child(s.node, "marker");
             let symbol = marker.and_then(|m| val(m, "symbol")).unwrap_or(if scatter {
@@ -1254,62 +1372,8 @@ fn cartesian(
                     {
                         continue;
                     }
-                    pay(work, 256)?;
-                    let point_marker = s.points.get(&i).and_then(|p| child(p, "marker"));
-                    let symbol = point_marker
-                        .and_then(|m| val(m, "symbol"))
-                        .unwrap_or(symbol);
-                    if symbol == "none" {
-                        continue;
-                    }
-                    let symbol = match symbol {
-                        "triangle" => "triangle-up",
-                        "plus" => "cross",
-                        "star" => "asterisk",
-                        "auto" => {
-                            ["diamond", "square", "triangle-up", "x", "circle"][s.identity % 5]
-                        }
-                        other => other,
-                    };
-                    let size = point_marker
-                        .and_then(|m| number(m, "size"))
-                        .or_else(|| marker.and_then(|m| number(m, "size")))
-                        .unwrap_or(5.)
-                        .clamp(2., 72.) as u32;
-                    let geometry = chart::marker_geometry(symbol, size, [x, y], 4. / 3.);
-                    let path = |commands: &[chart::MarkerCommand]| {
-                        let mut path = String::new();
-                        for command in commands {
-                            match command {
-                                chart::MarkerCommand::Move([x, y]) => {
-                                    write!(path, "M{x:.3} {y:.3}")
-                                }
-                                chart::MarkerCommand::Line([x, y]) => {
-                                    write!(path, "L{x:.3} {y:.3}")
-                                }
-                                chart::MarkerCommand::Cubic([[a, b], [c, d], [x, y]]) => {
-                                    write!(path, "C{a:.3} {b:.3} {c:.3} {d:.3} {x:.3} {y:.3}")
-                                }
-                                chart::MarkerCommand::Close => write!(path, "Z"),
-                            }
-                            .unwrap();
-                        }
-                        path
-                    };
-                    let shape = marker.and_then(|m| child(m, "spPr"));
-                    let point_shape = point_marker.and_then(|m| child(m, "spPr"));
-                    let fill = color(point_shape, colors, &color(shape, colors, &s.color));
-                    let outline = color(
-                        point_shape.and_then(|p| main_child(p, "ln")),
-                        colors,
-                        &color(shape.and_then(|p| main_child(p, "ln")), colors, &s.color),
-                    );
-                    let glow = point_shape.and_then(|p| main_child(p, "effectLst"))
-                        .or_else(|| shape.and_then(|p| main_child(p, "effectLst")))
-                        .and_then(|e| main_child(e, "glow"));
-                    let glow = marker_glow(glow, &geometry, &fill, &outline, theme,
+                    draw_marker(out, s, Some(i), symbol, [x, y], colors, theme,
                         &format!("{id}-series-{}-marker-{i}-glow", s.index), work)?;
-                    write!(out,r#"<g data-marker="{}">{glow}<path d="{}" fill="{fill}"/><path d="{}" fill="none" stroke="{outline}" stroke-width="{:.3}" stroke-linecap="square" stroke-linejoin="miter"/><title>{}: {}</title></g>"#,geometry.shape,path(&geometry.fill),path(&geometry.outline),geometry.stroke_width,escape(&s.name),s.values[i]).unwrap();
                 }
             }
             for (i, n) in ys.iter().enumerate() {

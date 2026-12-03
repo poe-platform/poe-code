@@ -180,7 +180,7 @@ describe("externally retained metadata in Workerd",()=>{
    const response=await runtime.dispatchFetch("https://metadata/",{method:"POST",body:JSON.stringify({id,size:sample.bytes.length,options:sample.options,transform:sample.transform,inspect:sample.inspect,joined:sample.joined,stream:sample.stream})});
    expect(response.status).toBe(200);
    const result=await response.json() as {metadata:unknown;reads:number;closed:number;scratchClosed:number;scratchWrites:number;largestAllocation:number;nodeGlobals:boolean};
-   if(id>=6){expect(result.scratchClosed).toBe(1);expect(result.scratchWrites).toBeGreaterThanOrEqual(id===8?64:65);}else expect(result.scratchClosed).toBe(0);
+   if(id>=7){expect(result.scratchClosed).toBe(1);expect(result.scratchWrites).toBeGreaterThanOrEqual(id===8?64:65);}else expect(result.scratchClosed).toBe(0);
    expect(result.metadata).toEqual(JSON.parse(JSON.stringify(expected[id])));expect(result.closed).toBe(sample.stream?0:1);expect(result.nodeGlobals).toBe(false);
    expect(result.largestAllocation).toBeLessThanOrEqual(id===5?4096:65536);if(id===2)expect(result.reads).toBe(0);else expect(result.reads).toBeGreaterThan(0);
  },15000);
@@ -201,7 +201,7 @@ for(const format of ["png","jpeg","bmp","ppm","tiff"] as const)it(`preserves ${f
  await expect(sharp("/image",{filesystem:fs,limitInputPixels:1}).metadata()).rejects.toThrow("Input image exceeds pixel limit");
 });
 
-for(const compression of ["none","deflate","lzw","packbits"] as const) it(`reads TIFF ${compression} metadata through caller backing`,async()=>{
+for(const compression of ["none","deflate","lzw","packbits"] as const) it(`reads TIFF ${compression} metadata without caller backing`,async()=>{
  const fs=new MemoryFileSystem();
  const bytes=await sharp({create:{width:531,height:513,channels:4,background:"red"}}).tiff({compression}).toBuffer();
  await fs.writeFile("/image",bytes);let opened=0,closed=0;
@@ -214,47 +214,32 @@ for(const compression of ["none","deflate","lzw","packbits"] as const) it(`reads
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  expect(await sharp("/image",{filesystem:guarded}).metadata()).toEqual(await sharp(bytes).metadata());
- expect(opened).toBeGreaterThan(0);expect(closed).toBe(opened);
+ expect(opened).toBe(0);expect(closed).toBe(0);
 });
 
-for(const mode of ["success","write","read","cancel","close"] as const) it(`owns spilled TIFF metadata handles on ${mode}`,async()=>{
+for(const mode of ["success","read","cancel","close"] as const) it(`closes TIFF metadata source on ${mode}`,async()=>{
  const fs=new MemoryFileSystem(),controller=new AbortController(),failure=new Error(`injected ${mode}`);
- await fs.mkdir("/scratch");
- const bytes=await sharp({create:{width:2053,height:129,channels:4,background:"red"}}).tiff().toBuffer();
+ const bytes=await sharp({create:{width:31,height:19,channels:4,background:"red"}}).tiff().toBuffer();
  await fs.writeFile("/input.tiff",bytes);
  const expected=await sharp(bytes).metadata();
- let sourceHandles=0,scratchHandles=0,opens=0,reads=0,writes=0;
+ let sourceHandles=0,reads=0;
  const guarded=new Proxy(fs,{get(target,key){
-  if(key==="readFile" || key==="writeFile") return ()=>{throw new Error("whole-file I/O forbidden");};
+  if(key==="readFile" || key==="writeFile" || key==="open") return ()=>{throw new Error("metadata must not buffer pixels or allocate scratch");};
   if(key==="openReadFile") return async(...args:Parameters<NonNullable<typeof fs.openReadFile>>)=>{
    const handle=await fs.openReadFile(...args);sourceHandles++;
-   return {...handle,async close(){sourceHandles--;await handle.close();}};
-  };
-  if(key==="open") return async(...args:Parameters<typeof fs.open>)=>{
-   expect(args[0].startsWith("/scratch/.storage-")).toBe(true);
-   const handle=await fs.open(...args);scratchHandles++;opens++;
-   return new Proxy(handle,{get(retained,method){
-    if(method==="write") return async(...values:Parameters<typeof handle.write>)=>{
-     writes++;
-     if(writes===2 && mode==="write") throw failure;
-     if(writes===2 && mode==="cancel") controller.abort(failure);
-     return handle.write(...values);
-    };
-    if(method==="read") return async(...values:Parameters<typeof handle.read>)=>{
-     reads++;if(reads===2 && mode==="read") throw failure;return handle.read(...values);
-    };
-    if(method==="close") return async()=>{scratchHandles--;await handle.close();if(mode==="close") throw failure;};
-    const value=Reflect.get(retained,method,retained);return typeof value==="function"?value.bind(retained):value;
-   }});
+   return {...handle,async read(...values:Parameters<typeof handle.read>){
+    reads++;if(reads===2 && mode==="read")throw failure;if(reads===2 && mode==="cancel")controller.abort(failure);
+    return handle.read(...values);
+   },async close(){sourceHandles--;await handle.close();if(mode==="close")throw failure;}};
   };
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  let callbackCount=0;
- const result=sharp("/input.tiff",{filesystem:guarded,workingDirectory:"/scratch",signal:controller.signal}).metadata((error,value)=>{
+ const result=sharp("/input.tiff",{filesystem:guarded,signal:controller.signal}).metadata((error,value)=>{
   callbackCount++;if(mode==="success"){expect(error).toBeNull();expect(value).toEqual(expected);}else expect(error).toBe(failure);
  });
  if(mode==="success") expect(await result).toEqual(expected);else await expect(result).rejects.toBe(failure);
- expect(callbackCount).toBe(1);expect(opens).toBe(1);expect(sourceHandles).toBe(0);expect(scratchHandles).toBe(0);
- expect(await fs.readdir("/scratch")).toEqual([]);
+ expect(callbackCount).toBe(1);expect(sourceHandles).toBe(0);
+ expect(await fs.readdir("/")).toEqual([{name:"input.tiff",type:"file"}]);
  expect(await fs.readFile("/input.tiff")).toEqual(bytes);
 });

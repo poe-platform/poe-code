@@ -64,7 +64,9 @@ export function readExifTextProperties(profile: Uint8Array): Record<string, stri
         const bytes = profile.subarray(offset, offset + length);
         const end = type === 2 || type === 7 ? bytes.indexOf(0) : -1;
         const text = end < 0 ? bytes : bytes.subarray(0, end);
-        value = !gps && tag === 34856 ? new TextDecoder().decode(text)
+        // Common writers store UTF-8 in ASCII fields; retain control-byte sanitization.
+        value = type === 2 ? new TextDecoder().decode(text.map(byte => byte < 32 || byte === 127 ? 46 : byte))
+          : !gps && tag === 34856 ? new TextDecoder().decode(text)
           : Array.from(text, byte => byte >= 32 && byte < 127 ? String.fromCharCode(byte) : ".").join("");
       } else {
         const values: string[] = [];

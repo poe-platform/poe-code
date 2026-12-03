@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { encodeImage } from "@poe-code/image-ast/portable";
+import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { crc32 } from "node:zlib";
 import { runConvertCli } from "./index.js";
 
@@ -9,7 +9,7 @@ const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 
 // TIFF IFD0 with out-of-line ASCII values, independent of the EXIF encoder.
 function profile(little: boolean): Uint8Array {
-  const tags = [[271, "AuditMake"], [272, "AuditCam"], [306, "2024:03:07 01:02:03"], [315, "Example Author"]] as const;
+  const tags = [[271, "AuditMake"], [272, "AuditCam"], [306, "2024:03:07 01:02:03"], [315, "QA Português"]] as const;
   const bytes = new Uint8Array(160), view = new DataView(bytes.buffer);
   bytes.set(little ? [73, 73, 42, 0] : [77, 77, 0, 42]);
   view.setUint32(4, 8, little); view.setUint16(8, 5, little);
@@ -44,12 +44,15 @@ for (const little of [false, true]) for (const input of ["jpeg", "png"] as const
       const options = operation === "orient" ? ["-auto-orient"] : operation === "strip" ? ["-strip"] : operation === "remove" ? ["+profile", "exif"] : operation === "remove-all" ? ["+profile", "*"] : [];
       expect(await runConvertCli(["/input", ...options, path], mode === "buffered" ? files : { filesystem: fs, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       const bytes = mode === "buffered" ? files.get(path)! : await fs.readFile(path);
+      expect(decodeImage(bytes).data).toEqual(new Uint8Array(24).fill(255));
+      expect(await fs.readFile("/input")).toEqual(fixture);
+      expect(files.get("/input")).toEqual(fixture);
       const native = spawnSync(magick, ["identify", "-quiet", "-format", "%[EXIF:Make]|%[EXIF:Model]|%[EXIF:Artist]|%[EXIF:DateTime]|%[orientation]|%wx%h", "-"], { input: bytes, encoding: "utf8" });
       expect(native.status, native.stderr).toBe(0);
       if (operation === "strip" || operation.startsWith("remove")) {
         expect(native.stdout.split("|").slice(0, 4)).toEqual(["", "", "", ""]);
       } else {
-        expect(native.stdout).toBe(`AuditMake|AuditCam|Example Author|2024:03:07 01:02:03|${operation === "orient" ? "TopLeft|2x3" : "RightTop|3x2"}`);
+        expect(native.stdout).toBe(`AuditMake|AuditCam|QA Português|2024:03:07 01:02:03|${operation === "orient" ? "TopLeft|2x3" : "RightTop|3x2"}`);
       }
     });
   }

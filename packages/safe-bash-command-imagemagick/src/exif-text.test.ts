@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { createIdentifyCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // TIFF IFD0, independent of the encoder: ASCII values may be inline or offset.
 function jpeg(little: boolean, values = ["grid desc", "grid maker", "grid model", "grid author"]): Uint8Array {
@@ -32,25 +32,27 @@ function jpeg(little: boolean, values = ["grid desc", "grid maker", "grid model"
   return Uint8Array.from([...data.subarray(0, 2), ...segment, ...data.subarray(2)]);
 }
 
-const format = "%[EXIF:Make]|%[EXIF:Model]|%[EXIF:Artist]|%[EXIF:ImageDescription]|%[EXIF:Orientation]";
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-  for (const identify of [false, true]) for (const little of [false, true]) {
+const format = "%[EXIF:Make]|%[EXIF:Model]|%[EXIF:Artist]|%[EXIF:ImageDescription]|%[EXIF:Orientation]|%[exif:Artist*]";
+for (const mode of ["command", "alias", "retained", "buffered", "sync"] as const) {
+  for (const identify of mode === "alias" ? [true] : [false, true]) for (const little of [false, true]) {
     it(`reads embedded JPEG EXIF text (${mode}, identify=${identify}, little=${little})`, async () => {
-      for (const values of [undefined, ["D", "M", "XY", "ABC"], ["", "", "", ""]]) {
+      for (const values of [undefined, ["D", "M", "XY", "ABC"], ["", "", "", ""], ["description", "maker", "model", "QA Português"], ["description", "maker", "model", "QA Portugal"]]) {
         const bytes = jpeg(little, values), fs = new MemoryFileSystem();
         await fs.writeFile("/tags.jpg", bytes);
         const args = identify ? ["identify", "-format", format, "/tags.jpg"] : ["/tags.jpg", "-format", format, "info:-"];
-        const argumentValues = createCommandArguments(args);
+        const argumentValues = createCommandArguments(mode === "alias" ? args.slice(1) : args);
         let stdout = "", stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        const result = mode === "command" || mode === "alias" ? await (mode === "alias" ? createIdentifyCommand() : createMagickCommand()).execute({
+          command: mode === "alias" ? "identify" : "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, new Map([["/tags.jpg", bytes]]))
           : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map([["/tags.jpg", bytes]]));
         expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
-          .toEqual({ exitCode: 0, stdout: values ? `${values[1]}|${values[2]}|${values[3]}|${values[0]}|6` : "grid maker|grid model|grid author|grid desc|6", stderr: "" });
+          .toEqual({ exitCode: 0, stdout: values ? `${values[1]}|${values[2]}|${values[3]}|${values[0]}|6|exif:Artist=${values[3]}\n` : "grid maker|grid model|grid author|grid desc|6|exif:Artist=grid author\n", stderr: "" });
+        expect(await fs.readFile("/tags.jpg")).toEqual(bytes);
+        expect(await fs.readdir("/")).toEqual([{ name: "tags.jpg", type: "file" }]);
       }
     });
   }

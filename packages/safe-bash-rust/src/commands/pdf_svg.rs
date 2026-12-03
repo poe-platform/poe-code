@@ -2,14 +2,15 @@
 mod clip;
 #[path = "pdf_svg_image.rs"]
 mod image;
+#[path = "pdf_svg_text.rs"]
+mod text;
 use super::super::{
     SvgChild, SvgEl, parse_color, parse_svg_length_px, parse_svg_xml_impl, svg_format_num,
     svg_numbers, svg_tokens, xml_unescape_str,
 };
 use super::{
     PageSource, RasterBackend, RasterOptions,
-    pdf_copy::{WIDTHS, literal, write_objects},
-    pdf_render::win_ansi,
+    pdf_copy::write_objects,
 };
 use std::collections::BTreeMap;
 const K: f64 = 0.5522847498;
@@ -82,7 +83,7 @@ pub(in crate::commands::archive) fn render_svg(
         inherited: &BTreeMap<String, String>,
         is_root: bool,
         ops: &mut Vec<String>,
-        font: &mut bool,
+        fonts: &mut text::Fonts,
         images: &mut Vec<super::pdf_image::Image>,
         viewport: [f64; 2],
         definitions: &BTreeMap<String, &SvgEl>,
@@ -290,7 +291,7 @@ pub(in crate::commands::archive) fn render_svg(
                                 &BTreeMap::new(),
                                 true,
                                 ops,
-                                font,
+                                fonts,
                                 images,
                                 viewport,
                                 &collect_definitions(&document),
@@ -330,49 +331,7 @@ pub(in crate::commands::archive) fn render_svg(
                             }
                         })
                         .collect();
-                    let bytes = win_ansi(&text);
-                    for (&byte, character) in bytes.iter().zip(text.chars()) {
-                        let decoded = if (128..160).contains(&byte) {
-                            super::CP1252[usize::from(byte - 128)]
-                        } else {
-                            char::from(byte)
-                        };
-                        if decoded != character {
-                            return Err(format!(
-                                "Unsupported SVG text character U+{:04X}",
-                                character as u32
-                            ));
-                        }
-                    }
-                    let size = n("font-size", 16.)?;
-                    let advance = bytes
-                        .iter()
-                        .map(|&b| f64::from(WIDTHS[0][b as usize]))
-                        .sum::<f64>()
-                        * size
-                        / 1000.;
-                    let x = n("x", 0.)?
-                        - match a.get("text-anchor").map(String::as_str) {
-                            Some("middle") => advance / 2.,
-                            Some("end") => advance,
-                            _ => 0.,
-                        };
-                    let mut lit = vec![];
-                    literal(&bytes, &mut lit);
-                    *font = true;
-                    ops.extend([
-                        "q".into(),
-                        "1 0 0 -1 0 0 cm".into(),
-                        "q".into(),
-                        color(a.get("fill").map_or("black", String::as_str), "rg")?,
-                        "BT".into(),
-                        format!("/F1 {} Tf", num(size)),
-                        op(&[1., 0., 0., 1., x, -n("y", 0.)?], "Tm"),
-                        format!("{} Tj", lit.into_iter().map(char::from).collect::<String>()),
-                        "ET".into(),
-                        "Q".into(),
-                        "Q".into(),
-                    ]);
+                    fonts.paint(&text, &a, [n("x", 0.)?, n("y", 0.)?, n("font-size", 16.)?], ops, work)?;
                 }
             }
             other => return Err(format!("Unsupported SVG element {other}")),
@@ -415,6 +374,11 @@ pub(in crate::commands::archive) fn render_svg(
                 "stroke-width",
                 "fill-rule",
                 "font-size",
+                "font-family",
+                "font-weight",
+                "font-style",
+                "direction",
+                "unicode-bidi",
                 "text-anchor",
                 "visibility",
                 "stroke-dasharray",
@@ -433,7 +397,7 @@ pub(in crate::commands::archive) fn render_svg(
                         &styles,
                         false,
                         ops,
-                        font,
+                        fonts,
                         images,
                         viewport,
                         definitions,
@@ -456,14 +420,14 @@ pub(in crate::commands::archive) fn render_svg(
     let viewport = view_box_transform(vbox.as_deref(), &root_attrs, [width, height], &mut ops)?;
     let definitions = collect_definitions(&root);
     let mut work = limit;
-    let mut font = false;
+    let mut fonts = text::Fonts::default();
     let mut images = Vec::new();
     visit(
         &root,
         &BTreeMap::new(),
         true,
         &mut ops,
-        &mut font,
+        &mut fonts,
         &mut images,
         viewport,
         &definitions,
@@ -484,10 +448,11 @@ pub(in crate::commands::archive) fn render_svg(
     .into_bytes();
     contents.extend_from_slice(&compressed);
     contents.extend_from_slice(b"\nendstream");
+    let (font_resources, font_objects) = fonts.objects(6, &mut work)?;
     let mut image_objects = Vec::new();
     let mut image_resources = String::new();
     for (index, image) in images.into_iter().enumerate() {
-        let number = 6 + usize::from(font) + image_objects.len();
+        let number = 6 + font_objects.len() + image_objects.len();
         image_resources.push_str(&format!("/Im{index} {number} 0 R\n"));
         let (body, alpha) = image.objects(number, true);
         image_objects.push(body);
@@ -497,10 +462,8 @@ pub(in crate::commands::archive) fn render_svg(
     }
     let mut bodies=vec![b"<<\n/Type /Catalog\n/Pages 2 0 R\n>>".to_vec(),
         b"<<\n/Type /Pages\n/Count 1\n/Kids [ 5 0 R ]\n>>".to_vec(),b"<<\n/Producer (@poe-code/pdf-ast)\n>>".to_vec(),contents,
-        format!("<<\n/Type /Page\n/Parent 2 0 R\n/MediaBox [ 0 0 {} {} ]\n/Resources <<\n/Font <<\n{}>>\n/XObject <<\n{image_resources}>>\n>>\n/Contents 4 0 R\n>>",num(w),num(h),if font{"/F1 6 0 R\n"}else{""}).into_bytes()];
-    if font {
-        bodies.push(b"<<\n/Type /Font\n/Subtype /Type1\n/BaseFont /Helvetica\n/Encoding /WinAnsiEncoding\n>>".to_vec());
-    }
+        format!("<<\n/Type /Page\n/Parent 2 0 R\n/MediaBox [ 0 0 {} {} ]\n/Resources <<\n/Font <<\n{}>>\n/XObject <<\n{image_resources}>>\n>>\n/Contents 4 0 R\n>>",num(w),num(h),font_resources).into_bytes()];
+    bodies.extend(font_objects);
     bodies.extend(image_objects);
     let pdf = write_objects(&bodies, limit).ok_or("SVG output exceeds byte limit")?;
     if format == "pdf" {

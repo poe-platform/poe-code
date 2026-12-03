@@ -139,9 +139,6 @@ impl PdfOptions {
         if !self.line_height.is_finite() || !(1.0..=3.0).contains(&self.line_height) {
             return Err("Invalid PDF line-height multiplier".into());
         }
-        if self.font_family == FontFamily::Serif && self.fonts.is_empty() {
-            return Err("The serif family requires an explicit supplied font".into());
-        }
         let mut ids = std::collections::BTreeSet::new();
         for font in &self.fonts {
             if font.id.is_empty() || !ids.insert(&font.id) {

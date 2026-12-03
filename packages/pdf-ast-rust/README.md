@@ -18,7 +18,10 @@ decorations and hyperlinks have explicit rectangles. To reflow semantic styles,
 edit the shared document tree and run layout again. Display coordinates
 use points (72 per inch), measured from each page's top-left corner.
 `write_pdf_with_options` combines these steps when customization only needs page
-geometry, font faces, metadata or output limits. Semantic notes become numbered
+geometry, font faces, metadata or output limits. `builtin_font` selects a bundled
+face from a CSS family list. `serialize_font_objects_async` embeds a validated
+character map into a caller-owned PDF object graph, with explicit object numbering
+and resource limits; the document and SVG writers share this serializer. Semantic notes become numbered
 endnotes; headings supply PDF outline entries and link destinations. URI links
 preserve relative references without inventing a base address, so PDF viewers
 resolve them against the PDF's location. Explicit schemes are limited to HTTP,
@@ -37,7 +40,9 @@ transparency Forms so overlapping children composite once. Text remains searchab
 and uses embedded fonts, with horizontal placement fitted to its measured source
 width. Arial/Helvetica/sans-serif names select Liberation Sans, JetBrains Mono
 selects the bundled mono faces, DejaVu Sans selects its bundled face, and Times or
-serif select the bundled DejaVu Serif fallback. Other unavailable font families
+serif select the bundled DejaVu Serif regular, bold, italic and bold-italic faces.
+These use the same DejaVu 2.35 source and license as the existing regular face.
+Other unavailable font families
 fail explicitly. Only raster images authored in the scene create image resources.
 Scenes fit the printable area and also work inside table cells.
 

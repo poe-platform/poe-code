@@ -32,13 +32,9 @@ fn fallback(family: &str) -> &'static str {
     }
 }
 fn font(style: &Style) -> &'static Font<'static> {
-    static FONTS: [OnceLock<Font<'static>>; 12] = [const { OnceLock::new() }; 12];
-    let variant = usize::from(style.bold) + 2 * usize::from(style.italic);
-    let index = match fallback(&style.family) {
-        "Times New Roman,serif" => 10,
-        "Courier New,monospace" => 4 + variant,
-        _ => variant,
-    };
+    static FONTS: [OnceLock<Font<'static>>; pdf_ast_rust::FONT_DATA.len()] = [const { OnceLock::new() }; pdf_ast_rust::FONT_DATA.len()];
+    let index = pdf_ast_rust::builtin_font(fallback(&style.family), style.bold, style.italic)
+        .expect("supported drawing fallback font");
     FONTS[index]
         .get_or_init(|| Font::new(pdf_ast_rust::FONT_DATA[index]).expect("bundled document font"))
 }

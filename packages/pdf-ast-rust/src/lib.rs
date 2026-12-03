@@ -6,6 +6,9 @@ use document_ast_rust::{
     TextStyle, list_item_checked,
 };
 mod vector;
+mod fonts;
+use fonts::font_object;
+pub use fonts::{builtin_font, serialize_font_objects_async};
 use document_ast_rust::vector as scene;
 mod images;
 use images::image_pixels;
@@ -17,8 +20,8 @@ use std::{collections::BTreeMap, fmt::Write, sync::Arc};
 use terminal_png_rust::font::Font;
 
 /// Shared document faces: sans regular/bold/italic/bold-italic, then mono in
-/// the same order, followed by symbol, serif and CJK fallback faces.
-pub const FONT_DATA: [&[u8]; 12] = [
+/// the same order, followed by symbol, serif and CJK fallback faces and serif styles.
+pub const FONT_DATA: [&[u8]; 15] = [
     include_bytes!("fonts/LiberationSans-Regular.ttf"),
     include_bytes!("fonts/LiberationSans-Bold.ttf"),
     include_bytes!("fonts/LiberationSans-Italic.ttf"),
@@ -31,8 +34,11 @@ pub const FONT_DATA: [&[u8]; 12] = [
     include_bytes!("fonts/DocumentSymbolFallback.ttf"),
     include_bytes!("fonts/DejaVuSerif.ttf"),
     include_bytes!("fonts/DocumentCjkFallback.ttf"),
+    include_bytes!("fonts/DejaVuSerif-Bold.ttf"),
+    include_bytes!("fonts/DejaVuSerif-Italic.ttf"),
+    include_bytes!("fonts/DejaVuSerif-BoldItalic.ttf"),
 ];
-const FONT_NAMES: [&str; 12] = [
+pub const FONT_NAMES: [&str; 15] = [
     "LiberationSans",
     "LiberationSans-Bold",
     "LiberationSans-Italic",
@@ -45,6 +51,9 @@ const FONT_NAMES: [&str; 12] = [
     "DocumentSymbolFallback",
     "DejaVuSerif",
     "DocumentCjkFallback",
+    "DejaVuSerif-Bold",
+    "DejaVuSerif-Italic",
+    "DejaVuSerif-BoldItalic",
 ];
 
 #[derive(Clone)]
@@ -489,6 +498,8 @@ impl<'a> Layout<'a> {
                         0
                     } else if style.code || self.options.font_family == FontFamily::Mono {
                         4 + usize::from(style.bold) + 2 * usize::from(style.italic)
+                    } else if self.options.font_family == FontFamily::Serif {
+                        builtin_font("serif", style.bold, style.italic)?
                     } else {
                         usize::from(style.bold) + 2 * usize::from(style.italic)
                     };
@@ -2197,19 +2208,20 @@ fn make_line(atoms: Vec<Atom>, size: f64, multiplier: f64) -> Line {
 
 struct Objects {
     bodies: Vec<Vec<u8>>,
+    offset: usize,
 }
 impl Objects {
     fn reserve(&mut self) -> usize {
         self.bodies.push(Vec::new());
-        self.bodies.len()
+        self.offset + self.bodies.len()
     }
     fn add(&mut self, body: impl Into<Vec<u8>>) -> usize {
         let id = self.reserve();
-        self.bodies[id - 1] = body.into();
+        self.bodies[id - self.offset - 1] = body.into();
         id
     }
     fn set(&mut self, id: usize, body: impl Into<Vec<u8>>) {
-        self.bodies[id - 1] = body.into();
+        self.bodies[id - self.offset - 1] = body.into();
     }
     async fn stream(&mut self, dict: &str, bytes: &[u8], compress: bool) -> usize {
         let compressed;
@@ -2273,71 +2285,6 @@ fn unicode(text: &str) -> String {
     }
     out.push('>');
     out
-}
-
-async fn font_object(
-    objects: &mut Objects,
-    font: &Font<'_>,
-    resource: &FontResource,
-    usage: &FontUse,
-) -> Result<usize, String> {
-    let name = resource
-        .id
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect::<String>();
-    let font_bytes = resource.bytes.as_slice();
-    let file = objects
-        .stream(&format!("/Length1 {}", font_bytes.len()), font_bytes, true)
-        .await;
-    let scale = 1000. / f64::from(font.units_per_em());
-    let bbox = font.bounding_box().map(|v| f64::from(v) * scale);
-    let descriptor=objects.add(format!("<< /Type /FontDescriptor /FontName /{name} /Flags 32 /FontBBox [{} {} {} {}] /ItalicAngle 0 /Ascent {} /Descent {} /CapHeight {} /StemV 80 /FontFile2 {file} 0 R >>",bbox[0],bbox[1],bbox[2],bbox[3],f64::from(font.ascent())*scale,f64::from(font.descent())*scale,f64::from(font.ascent())*scale).into_bytes());
-
-    let mut mapping = vec![0u8; (usage.glyphs.len() + 1) * 2];
-    let mut widths = BTreeMap::new();
-    let mut cmap = String::from(
-        "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /PortableUnicode def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n",
-    );
-    for chunk in usage.glyphs.iter().collect::<Vec<_>>().chunks(100) {
-        yield_now().await;
-        writeln!(cmap, "{} beginbfchar", chunk.len()).unwrap();
-        for &(c, cid) in chunk {
-            let glyph = font.glyph_index(*c as u32);
-            mapping[usize::from(*cid) * 2..usize::from(*cid) * 2 + 2]
-                .copy_from_slice(&glyph.to_be_bytes());
-            widths.insert(
-                *cid,
-                f64::from(font.advance(glyph).map_err(str::to_owned)?)
-                    / f64::from(font.units_per_em())
-                    * 1000.,
-            );
-            let mut units = [0u16; 2];
-            let encoded = c.encode_utf16(&mut units);
-            write!(cmap, "<{cid:04X}> <").unwrap();
-            for unit in encoded {
-                write!(cmap, "{unit:04X}").unwrap();
-            }
-            cmap.push_str(">\n");
-        }
-        cmap.push_str("endbfchar\n");
-    }
-    cmap.push_str("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
-    let to_unicode = objects.stream("", cmap.as_bytes(), false).await;
-    let gid = objects.stream("", &mapping, true).await;
-    let mut w = String::from("[1 [");
-    for width in widths.values() {
-        write!(w, "{width:.3} ").unwrap();
-    }
-    w.push_str("]]");
-    let cidfont=objects.add(format!("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {descriptor} 0 R /CIDToGIDMap {gid} 0 R /DW 1000 /W {w} >>").into_bytes());
-    Ok(objects.add(format!("<< /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /Identity-H /DescendantFonts [{cidfont} 0 R] /ToUnicode {to_unicode} 0 R >>").into_bytes()))
 }
 
 /// Lay out portable authoring nodes into an editable PDF page display tree.
@@ -2561,7 +2508,7 @@ pub async fn serialize_pdf_with_usage_async(
     if limits.objects < 3 {
         return Err("E_LIMIT: PDF objects limit exceeded".into());
     }
-    let mut objects = Objects { bodies: Vec::new() };
+    let mut objects = Objects { bodies: Vec::new(), offset: 0 };
     let catalog = objects.reserve();
     let pages_root = objects.reserve();
     let page_ids: Vec<_> = layout.pages.iter().map(|_| objects.reserve()).collect();
@@ -2574,8 +2521,9 @@ pub async fn serialize_pdf_with_usage_async(
             font_object(
                 &mut objects,
                 &parsed_fonts[index],
-                &layout.fonts[index],
-                usage,
+                &layout.fonts[index].id,
+                &layout.fonts[index].bytes,
+                &usage.glyphs,
             )
             .await?
         });

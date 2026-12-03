@@ -139,32 +139,21 @@ impl Layout<'_> {
         Ok(out)
     }
     fn vector_font(&self, text: &scene::Text) -> Result<usize, String> {
+        if self.options.fonts.is_empty() {
+            return builtin_font(&text.font_family, text.bold, text.italic);
+        }
         for family in text.font_family.split(',') {
             let family = family.trim().trim_matches(['\'', '"']).to_ascii_lowercase();
-            if !self.options.fonts.is_empty() {
-                if let Some(index) = self
-                    .options
-                    .fonts
-                    .iter()
-                    .position(|f| f.id.eq_ignore_ascii_case(&family))
-                {
-                    return Ok(index);
-                }
-                if matches!(family.as_str(), "sans-serif" | "serif" | "monospace") {
-                    return Ok(0);
-                }
-                continue;
+            if let Some(index) = self
+                .options
+                .fonts
+                .iter()
+                .position(|f| f.id.eq_ignore_ascii_case(&family))
+            {
+                return Ok(index);
             }
-            let style = usize::from(text.bold) + 2 * usize::from(text.italic);
-            match family.as_str() {
-                "liberation sans" | "liberationsans" | "arial" | "helvetica" | "sans-serif" => {
-                    return Ok(style);
-                }
-                "jetbrains mono" | "jetbrainsmono" | "monospace" => return Ok(4 + style),
-                "dejavu sans" | "dejavusans" => return Ok(8),
-                "dejavu serif" | "dejavuserif" | "times" | "times-roman" | "times new roman"
-                | "serif" => return Ok(10),
-                _ => {}
+            if matches!(family.as_str(), "sans-serif" | "serif" | "monospace") {
+                return Ok(0);
             }
         }
         Err(format!(

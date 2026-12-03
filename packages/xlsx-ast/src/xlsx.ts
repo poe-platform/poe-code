@@ -1,3 +1,4 @@
+import { normalizeVml } from "./vml.js";
 import { odfDatabaseTables } from "./odf-database-tables.js";
 import {odfBorderExtent} from "@poe-code/spreadsheet-engine/codecs/odf-border-extent";
 import { xlsxColumnWidthPoints as columnWidthPoints } from "@poe-code/spreadsheet-engine/codecs/excel-column-width";
@@ -274,15 +275,16 @@ async function openPackage(bytes: Uint8Array | RangeSource, context: CapabilityC
     if (amount > maximumWork - packageWork) limit("work"); packageWork += amount;
   }
   const documents = new Map<string, { root: XmlElement; restore?: (root: XmlElement) => Promise<XmlElement>; restored?: XmlElement }>();
-  async function document(name: string, streamElements?: XmlStreamLimits["streamElements"], restore?: (root: XmlElement) => Promise<XmlElement>): Promise<XmlElement> {
+  async function document(name: string, streamElements?: XmlStreamLimits["streamElements"] | "vml", restore?: (root: XmlElement) => Promise<XmlElement>): Promise<XmlElement> {
     context.signal.throwIfAborted();
-    const cached = documents.get(name);
+    const key = streamElements === "vml" ? "vml:" + name : name;
+    const cached = documents.get(key);
     if (cached) {
       if (!streamElements && cached.restore) return cached.restored ??= await cached.restore(cached.root);
       return cached.root;
     }
     const entry = await entries.get(name); if (!entry) return invalid(`missing part '${name}'`);
-    const xmlLimits = { ...(streamElements ? { streamElements } : {}), expectedEncoding: "UTF-8" as "UTF-8" | "UTF-16LE" | "UTF-16BE",
+    const xmlLimits = { ...(streamElements && streamElements !== "vml" ? { streamElements } : {}), expectedEncoding: "UTF-8" as "UTF-8" | "UTF-16LE" | "UTF-16BE",
       maxDepth: context.limits.xmlDepth ?? Infinity,
       maxNodes: (context.limits.workbookNodes ?? Infinity) - nodes,
       maxAttributes: context.limits.workbookNodes ?? Infinity, maxTextLength: bounds.maxTextBytes,
@@ -308,15 +310,15 @@ async function openPackage(bytes: Uint8Array | RangeSource, context: CapabilityC
       yield decoder ? decoder.decode() : new TextDecoder("UTF-8", { fatal: true }).decode(prefix.subarray(0, length));
     }
     let parserWork = 0, pendingUnits = 0;
-    const result = await parseXmlStream(text(), xmlLimits, async units => {
+    const result = await parseXmlStream(streamElements === "vml" ? normalizeVml(text()) : text(), xmlLimits, async units => {
       // Admit both normalization and tokenization, independently of ZIP/range
       // chunk boundaries. Node construction is charged by onElement above.
-      pendingUnits += units * 2;
+      pendingUnits += units * (streamElements === "vml" ? 3 : 2);
       charge(Math.floor(pendingUnits / 512)); pendingUnits %= 512;
       if (units && ++parserWork % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
     });
     if (pendingUnits) charge(1);
-    documents.set(name, { root: result, ...(streamElements && restore ? { restore } : {}) }); return result;
+    documents.set(key, { root: result, ...(streamElements && restore ? { restore } : {}) }); return result;
   }
 
   async function relations(base: string): Promise<readonly Relationship[]> {
@@ -1005,7 +1007,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
           .some(node => attr(node, "id", relationships) === part.id));
         if (part.type === relationships + "/comments"
           || referencedDrawing && ["drawing", "vmlDrawing"].some(type => part.type === relationships + "/" + type)) {
-          const document = await opc.document(part.target);
+          const document = await opc.document(part.target, part.type === relationships + "/vmlDrawing" ? "vml" : undefined);
           if (!controls?.ids.has(part.id) || comments && part.type === relationships + "/vmlDrawing") records.push(record(document, part.target));
           if (part.type === relationships + "/drawing") for (const related of await opc.relations(part.target)) {
             if (related.external || related.type !== relationships + "/chart") continue;

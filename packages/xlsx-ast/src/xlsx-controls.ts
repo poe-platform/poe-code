@@ -38,7 +38,7 @@ function hasControls(node: XmlElement): boolean {
 /** Retain the linked, self-contained form-control XML before schema recognition
  * discards markup-compatibility alternatives. No external target is opened. */
 export async function readXlsxControls(source: XmlElement, relations: readonly Relationship[], opc: {
-  document(name: string): Promise<XmlElement>; relations(name: string): Promise<readonly Relationship[]>;
+  document(name: string, mode?: "vml"): Promise<XmlElement>; relations(name: string): Promise<readonly Relationship[]>;
 }, context: CapabilityContext): Promise<{ record: UnsupportedRecord; elements: readonly XmlElement[]; ids: ReadonlySet<string> } | undefined> {
   const controls = source.children.filter(hasControls);
   if (!controls.length) {
@@ -46,7 +46,7 @@ export async function readXlsxControls(source: XmlElement, relations: readonly R
       const id = drawing.attributes.find(attribute => attribute.namespace === relationships && attribute.localName === "id")?.value;
       const relation = relations.find(part => part.id === id);
       if (!relation || relation.external || relation.type !== `${relationships}/vmlDrawing`) continue;
-      const pending = [await opc.document(relation.target)];
+      const pending = [await opc.document(relation.target, "vml")];
       while (pending.length) {
         context.signal.throwIfAborted();
         const node = pending.pop()!;
@@ -75,7 +75,7 @@ export async function readXlsxControls(source: XmlElement, relations: readonly R
     const type = relation?.type.slice(relationships.length + 1);
     if (!relation || relation.external || relation.type !== `${relationships}/${type}` || !type || !Object.hasOwn(partTypes, type)
       || (await opc.relations(relation.target)).length) return undefined;
-    parts.push({ id, relation: type, content: serialize(await opc.document(relation.target), xml) });
+    parts.push({ id, relation: type, content: serialize(await opc.document(relation.target, type === "vmlDrawing" ? "vml" : undefined), xml) });
   }
   return { record: { source: "Gnumeric_Excel:xlsx", kind: "formControls", disposition: "retained",
     data: { elements: elements.map(node => serialize(node, xml)), parts } }, elements, ids };

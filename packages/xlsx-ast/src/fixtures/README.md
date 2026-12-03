@@ -25,3 +25,10 @@ Table1, revision annotations on the table, filter and columns, and a structured
 SUBTOTAL formula. SHA-256: `04fab5c43604fc59a084c240960bc16b35b23357ced56047944559ab44273747`.
 
 Source: https://github.com/LibreOffice/core/blob/8d2c7f9d472e7445b58f10df5fb1a365ebbb5573/sc/qa/unit/data/xlsx/Book1_custom.xlsx
+
+`vml-textbox-breaks.xlsx` is Apache POI's `test-data/spreadsheet/BrNotClosed.xlsx`
+at revision `52401ba0d834014c098a60873f24022ee401df3f` (Apache-2.0).
+It contains a nonprinting legacy button whose caption uses HTML `<br>` tags.
+SHA-256: `94fbe64babf5be655fb8bf1d0866f7ac66f1ff50e1039b1ac8cf84289600521e`.
+
+Source: https://github.com/apache/poi/blob/52401ba0d834014c098a60873f24022ee401df3f/test-data/spreadsheet/BrNotClosed.xlsx

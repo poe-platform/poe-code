@@ -284,19 +284,22 @@ impl ZeroRegex {
                             None
                         }
                     },
-                    |_| true,
+                    // Reject an inadmissible endpoint inside the matcher so
+                    // shorter alternatives and lazy repetitions can retry.
+                    |end| {
+                        (!whole || end == hay.len())
+                            && (!skip_empty || end > start || hay.is_empty())
+                    },
                 );
                 if exhausted {
                     return None;
                 }
                 if let Some(matched) = matched {
+                    // \K can reset the reported start after consuming input.
                     if skip_empty && matched.pos == matched.start && !hay.is_empty() {
                         continue;
                     }
-                    return Some(
-                        (matched.pos > matched.start || hay.is_empty())
-                            && (!whole || matched.start == 0 && matched.pos == hay.len()),
-                    );
+                    return Some(!whole || matched.start == 0 && matched.pos == hay.len());
                 }
             }
         }
@@ -381,6 +384,37 @@ mod tests {
                 .office_replace(&"a".repeat(100), &"b".repeat(1000), &mut 20_000)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn boolean_search_filters_endpoints_without_losing_alternatives() {
+        for (pattern, text, whole, skip_empty, expected) in [
+            ("^", "abc", false, false, true),
+            ("^", "abc", false, true, false),
+            ("^", "abc", true, false, false),
+            ("^", "", true, true, true),
+            ("|abc", "abc", false, true, true),
+            ("(|abc)", "abc", true, true, true),
+            (".*?", "abc", true, true, true),
+            ("fo|foo", "foo", true, true, true),
+            ("fo|foo", "xfoo", true, true, false),
+            ("fo|foo", "foobar", true, false, false),
+            ("(fo|foo)", "foo", true, true, true),
+            ("a*?", "a", false, true, true),
+            ("a*?", "b", false, true, false),
+            (r"abc\K", "abc", false, true, false),
+            (r"abc\K", "abc", false, false, true),
+        ] {
+            let mut work = 20_000_000;
+            let regex = ZeroRegex::office(pattern, false, &mut work)
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                regex.office_match(text, whole, skip_empty, &mut work),
+                Some(expected),
+                "{pattern:?} {text:?} whole={whole} skip_empty={skip_empty}"
+            );
+        }
     }
 
     #[test]

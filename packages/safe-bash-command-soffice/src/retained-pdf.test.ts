@@ -40,6 +40,12 @@ it(`preserves retained PDF filter semantics: ${filter}`, async () => {
   } });
   const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, expected.exitCode);
+  if (filter.includes('"1.5-3"') || filter.includes('"999"')) {
+    assert.equal(result.exitCode, 1);
+    await assert.rejects(fs.stat("/input.pdf"), { code: "ENOENT" });
+    assert.equal(files.has("/input.pdf"), false);
+    return;
+  }
   const actual = PdfDocument.load(await fs.readFile("/input.pdf")), wanted = PdfDocument.load(files.get("/input.pdf")!);
   assert.equal(actual.pageCount, wanted.pageCount); assert.deepEqual(actual.getMetadata(), wanted.getMetadata());
   assert.equal(actual.extractText(), wanted.extractText()); assert.equal(actual.cos.version, wanted.cos.version);

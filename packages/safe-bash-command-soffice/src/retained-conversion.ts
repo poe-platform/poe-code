@@ -193,7 +193,15 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         }
         // Metadata reads may allocate in the same backing store. Reserve the
         // complete encoded range first so publication and later inputs are contiguous.
-        const archive = format === "docx" ? await retainTextDocx(storage, text, snapshot, signal) : format === "pdf" ? await retainTextPdf(storage, text, snapshot, stem, context, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1)) : undefined;
+        let archive;
+        try {
+          archive = format === "docx" ? await retainTextDocx(storage, text, snapshot, signal) : format === "pdf" ? await retainTextPdf(storage, text, snapshot, stem, context, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1)) : undefined;
+        } catch (error) {
+          signal.throwIfAborted();
+          stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
+          messages.length = 0;
+          break;
+        }
         const outputChunks = archive ? () => archive.read() : chunks;
         let size = archive?.size ?? 0;
         if (!archive) for await (const bytes of outputChunks()) {

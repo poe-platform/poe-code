@@ -1,3 +1,4 @@
+import { pdfPageIndices } from "./pdf-filter.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { createStandard14FontDict, encodeWinAnsiChar, encodeWinAnsiBytes, serializeCosNodeBytes, cosArray, formatPdfNumber, cosDict, cosName, cosNumber, cosRef, cosString, serializeRetainedCosDocumentChunks, type PdfRetainedOutputObject, type PdfSerializedOutputObject } from "@poe-code/pdf-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
@@ -102,27 +103,25 @@ export class RetainedPdf {
     const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings} = this;
     const unicode = unicodeMappings.size > 0;
     const {title, creator, filterOptions, width = 612, height = 792} = options;
-  let firstPage = 0, outputPages = pageCount, version = "1.7", copied = false;
+  let selectedPages: number[] | undefined;
+  let outputPages = pageCount, version = "1.7", copied = false;
   if (filterOptions?.trim().startsWith("{")) {
+    let filter: Record<string, unknown> | undefined;
     try {
-      const filter = JSON.parse(filterOptions) as Record<string, unknown>;
+      filter = JSON.parse(filterOptions) as Record<string, unknown>;
+    } catch { /* Preserve LibreOffice's invalid JSON FilterData fallback. */ }
+    if (filter) {
       const unwrap = (key: string) => { const value = filter[key]; return value && typeof value === "object" && "value" in value ? value.value : value; };
       const range = unwrap("PageRange"), requestedVersion = unwrap("SelectPdfVersion");
-      let selectedFirst = 0, selectedCount = pageCount;
       if (typeof range === "string" && range.trim()) {
-        const [startText, endText] = range.trim().split("-");
-        const start = Math.max(1, Number(startText) || 1), end = Math.min(pageCount, Number(endText ?? startText) || start);
-        const count = end >= start ? Math.floor(end - start) + 1 : 0;
-        if (count > 0 && count < pageCount) {
-          if (!Number.isInteger(start)) throw new RangeError("Invalid page index");
-          selectedFirst = start - 1; selectedCount = count;
-        }
+        selectedPages = pdfPageIndices(range, pageCount);
+        outputPages = selectedPages.length;
+        copied = outputPages !== pageCount || selectedPages.some((page, index) => page !== index);
       }
-      firstPage = selectedFirst; outputPages = selectedCount; copied = outputPages < pageCount;
       if (requestedVersion === 15) version = "1.5";
       else if (requestedVersion === 16) version = "1.6";
       else if (requestedVersion === 20) version = "2.0";
-    } catch { /* Preserve LibreOffice's invalid FilterData fallback. */ }
+    }
   }
   const object = (objectNumber: number, value: PdfRetainedOutputObject["value"]): PdfRetainedOutputObject => ({ objectNumber, generationNumber: 0, value });
   async function* kids() {
@@ -139,7 +138,7 @@ export class RetainedPdf {
     yield object(3, cosDict({ Producer: cosString("@poe-code/pdf-ast"), ...(!copied ? { ...(title === undefined ? {} : {Title: cosString(title)}), Creator: cosString(creator) } : {}) }));
     for (const [index, name] of (["Helvetica", "Helvetica-Bold"] as const).entries()) yield object(4 + index, createStandard14FontDict(name));
     for (let index = 0; index < outputPages; index++) {
-      const first = Number(await pageImages.get(BigInt((firstPage + index) * 2))), count = Number(await pageImages.get(BigInt((firstPage + index) * 2 + 1)));
+      const first = Number(await pageImages.get(BigInt((selectedPages?.[index] ?? index) * 2))), count = Number(await pageImages.get(BigInt((selectedPages?.[index] ?? index) * 2 + 1)));
       async function* pageBody() {
         yield encoder.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /Body 4 0 R /Heading 5 0 R /Italic ${italicFont} 0 R /BoldItalic ${italicFont + 1} 0 R ${unicode ? `/Unicode ${unicodeFont} 0 R ` : ""}>> /XObject << `);
         for (let image = first; image < first + count; image++) yield encoder.encode(`/Image${image} ${6 + outputPages * 2 + image * 2} 0 R `);
@@ -147,7 +146,7 @@ export class RetainedPdf {
       }
       let length = 0; for await (const bytes of pageBody()) length += bytes.length;
       yield {objectNumber: 6 + index * 2, generationNumber: 0, body: {length, chunks: pageBody()}};
-      yield { ...object(7 + index * 2, cosDict({})), stream: { length: Number(await pages.get(BigInt((firstPage + index) * 2 + 1))), chunks: readChain(storage, Number(await pages.get(BigInt((firstPage + index) * 2))), signal) } };
+      yield { ...object(7 + index * 2, cosDict({})), stream: { length: Number(await pages.get(BigInt((selectedPages?.[index] ?? index) * 2 + 1))), chunks: readChain(storage, Number(await pages.get(BigInt((selectedPages?.[index] ?? index) * 2))), signal) } };
     }
     async function* read(position: number, size: number) {
       for (let offset = 0; offset < size; offset += 16384) { signal.throwIfAborted(); yield new Uint8Array(await storage.read(position + offset, Math.min(16384, size - offset))); }

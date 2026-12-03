@@ -1,38 +1,56 @@
 import { PdfDocument } from "@poe-code/pdf-ast";
 
+/** Parse ordered, one-based page selections without coercing malformed input. */
+export function pdfPageIndices(range: string, pageCount: number): number[] {
+  const indices: number[] = [];
+  for (const selection of range.split(",")) {
+    const parts = selection.trim().split("-").map(part => part.trim());
+    if (parts.length > 2 || parts.some(part => !part || [...part].some(char => char < "0" || char > "9"))) {
+      throw new RangeError("Invalid PDF PageRange");
+    }
+    const start = Number(parts[0]), end = Number(parts[1] ?? parts[0]);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < 1) throw new RangeError("Invalid PDF PageRange");
+    if (start <= end) {
+      for (let page = start; page <= Math.min(end, pageCount); page++) indices.push(page - 1);
+    } else {
+      for (let page = Math.min(start, pageCount); page >= end; page--) indices.push(page - 1);
+    }
+  }
+  if (!indices.length) throw new RangeError("PDF PageRange selects no pages");
+  return indices;
+}
+
 export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8Array {
   if (filterOptions?.trim().startsWith("{")) {
+    let parsedFilter: Record<string, unknown>;
     try {
-      const parsedFilter = JSON.parse(filterOptions) as Record<string, { value?: unknown } | unknown>;
-      const unwrap = (k: string) => {
-        const v = parsedFilter[k];
-        return v && typeof v === "object" && "value" in v ? (v as { value: unknown }).value : v;
-      };
-      let pdfDoc = PdfDocument.load(bytes);
-      const pageRangeVal = unwrap("PageRange");
-      if (typeof pageRangeVal === "string" && pageRangeVal.trim().length > 0) {
-        const [startStr, endStr] = pageRangeVal.trim().split("-");
-        const startPage = Math.max(1, Number(startStr) || 1);
-        const endPage = Math.min(pdfDoc.pageCount, Number(endStr ?? startStr) || startPage);
-        const indices: number[] = [];
-        for (let p = startPage; p <= endPage; p++) indices.push(p - 1);
-        if (indices.length > 0 && indices.length < pdfDoc.pageCount) {
-          const filteredDoc = PdfDocument.create();
-          filteredDoc.copyPagesFrom(pdfDoc, indices);
-          pdfDoc = filteredDoc;
-        }
-      }
-      const verVal = unwrap("SelectPdfVersion");
-      if (typeof verVal === "number") {
-        if (verVal === 15) pdfDoc.setVersion("1.5");
-        else if (verVal === 16) pdfDoc.setVersion("1.6");
-        else if (verVal === 17) pdfDoc.setVersion("1.7");
-        else if (verVal === 20) pdfDoc.setVersion("2.0");
-      }
-      bytes = pdfDoc.save();
+      parsedFilter = JSON.parse(filterOptions) as Record<string, unknown>;
     } catch {
-      // Ignore invalid JSON FilterData per LibreOffice fallback profile
+      // Ignore invalid JSON FilterData per LibreOffice fallback profile.
+      return bytes;
     }
+    const unwrap = (k: string) => {
+      const v = parsedFilter[k];
+      return v && typeof v === "object" && "value" in v ? (v as { value: unknown }).value : v;
+    };
+    let pdfDoc = PdfDocument.load(bytes);
+    const pageRangeVal = unwrap("PageRange");
+    if (typeof pageRangeVal === "string" && pageRangeVal.trim().length > 0) {
+      const indices = pdfPageIndices(pageRangeVal, pdfDoc.pageCount);
+      if (indices.length !== pdfDoc.pageCount || indices.some((page, index) => page !== index)) {
+        const filteredDoc = PdfDocument.create();
+        filteredDoc.copyPagesFrom(pdfDoc, indices);
+        pdfDoc = filteredDoc;
+      }
+    }
+    const verVal = unwrap("SelectPdfVersion");
+    if (typeof verVal === "number") {
+      if (verVal === 15) pdfDoc.setVersion("1.5");
+      else if (verVal === 16) pdfDoc.setVersion("1.6");
+      else if (verVal === 17) pdfDoc.setVersion("1.7");
+      else if (verVal === 20) pdfDoc.setVersion("2.0");
+    }
+    bytes = pdfDoc.save();
   }
   return bytes;
 }

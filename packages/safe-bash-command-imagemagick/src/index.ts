@@ -10880,7 +10880,7 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
             if (token !== "-grayscale" && !["gray", "grey", "lineargray", "rec709luma", "rec601luma"].includes(space)) {
                 if (space === "srgb") {
                     const { magickColorspace: ignoredSpace, ...rgb } = image;
-                    return { ...rgb, ...(image.magickColorspace === "Gray" ? { gamma: 1 / 2.2 } : {}), space: "srgb", channels: image.hasAlpha ? 4 : 3 };
+                    return { ...rgb, ...(image.magickColorspace === "Gray" || image.space === "b-w" || image.space === "grey16" ? { gamma: 1 / 2.2 } : {}), space: "srgb", channels: image.hasAlpha ? 4 : 3 };
                 }
                 throw new Error(`unsupported colorspace '${value}'`);
             }

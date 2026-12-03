@@ -222,6 +222,6 @@ fn empty_overflow_mask_groups_do_not_block_other_paint() {
     );
     let r = shell.exec("rsvg-convert -f pdf in.svg -o output").unwrap();
     assert_ne!(r.exit_code, 0);
-    assert!(r.stderr.contains("Unsupported SVG mask"));
+    assert!(r.stderr.contains("Missing SVG effect definition"));
     assert_eq!(fs.read_file("/output").unwrap(), b"existing");
 }

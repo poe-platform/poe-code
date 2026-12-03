@@ -255,7 +255,7 @@ pub(super) fn paint_tree(
     viewport: [f64; 2],
     ops: &mut Vec<String>,
     work: &mut usize,
-) -> Result<(), String> {
+) -> Result<Option<[f64; 4]>, String> {
     let mut spans = Vec::new();
     let mut characters = Vec::new();
     collect(
@@ -446,6 +446,20 @@ pub(super) fn paint_tree(
             return Err("SVG text position exceeds numeric range".into());
         }
     }
+    let mut bounds = None;
+    for glyph in &glyphs {
+        let font = face(glyph.font);
+        let scale = glyph.size / f64::from(font.units_per_em());
+        super::bounds::union(
+            &mut bounds,
+            [
+                glyph.x.min(glyph.x + glyph.advance),
+                glyph.y - f64::from(font.ascent()) * scale,
+                glyph.x.max(glyph.x + glyph.advance),
+                glyph.y - f64::from(font.descent()) * scale,
+            ],
+        );
+    }
     let mut start = 0;
     while start < glyphs.len() {
         let glyph = &glyphs[start];
@@ -493,7 +507,7 @@ pub(super) fn paint_tree(
         ]);
         start = end;
     }
-    Ok(())
+    Ok(bounds)
 }
 
 struct Glyph {

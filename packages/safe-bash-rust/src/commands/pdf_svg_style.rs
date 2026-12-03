@@ -447,9 +447,13 @@ fn presentation(key: &str) -> bool {
                 | "font-stretch"
                 | "white-space"
                 | "color-scheme"
+                | "mask-type"
+                | "color-interpolation"
+                | "flood-color"
+                | "flood-opacity"
         )
 }
-fn inherited(key: &str) -> bool {
+pub(super) fn inherited(key: &str) -> bool {
     matches!(
         key,
         "color"

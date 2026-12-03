@@ -2,6 +2,9 @@
 // Preserve upstream numerical coefficients and regression literals verbatim.
 #![allow(clippy::excessive_precision)]
 mod package;
+#[path = "spreadsheet/pivot_formats.rs"]
+mod pivot_formats;
+pub use pivot_formats::merge_pivot_formats;
 mod drawing_package;
 pub use drawing_package::{Drawing, DrawingTextBox, PrintHeaderImage};
 pub use package::XlsxPackage;

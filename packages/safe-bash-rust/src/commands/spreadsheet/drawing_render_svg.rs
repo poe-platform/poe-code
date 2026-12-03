@@ -588,10 +588,13 @@ pub(in crate::commands::spreadsheet) fn render(
     let line_height = f64::from(legend_font.ascent() - legend_font.descent())
         * legend_font_size / f64::from(legend_font.units_per_em());
     let ascent = f64::from(legend_font.ascent()) * legend_font_size / f64::from(legend_font.units_per_em());
-    // Preserve the existing key and padding; size the content from real glyphs.
+    // Excel line keys have a fixed physical length, independent of legend font size.
+    let (key_width, text_offset) = if entries.iter().any(|(_, _, source)|
+        source.is_some_and(|(plot, _)| plot.kind == "line" || (plot.kind == "scatter" && val(plot.node, "scatterStyle") != Some("marker")))
+    ) { (26., 28.) } else { (10., 16.) };
     let available = if legend_side { width / 3. } else { (width - 36.).max(1.) };
     let lines = entries.iter().map(|(name, _, _)|
-        legend_lines(name, (available - 24.).max(1.), legend_font_size, legend_font, work)
+        legend_lines(name, (available - text_offset - 8.).max(1.), legend_font_size, legend_font, work)
     ).collect::<Result<Vec<_>, _>>()?;
     pay(work, entries.len().saturating_mul(64))?;
     let mut positions = Vec::with_capacity(entries.len());
@@ -600,7 +603,7 @@ pub(in crate::commands::spreadsheet) fn render(
     let mut natural_width = 0_f64;
     for (index, text) in lines.iter().enumerate() {
         let text_width = text.iter().map(|line| shape::text::width(line, legend_font_size, legend_font)).fold(0_f64, f64::max);
-        let entry_width = text_width + 16.;
+        let entry_width = text_width + text_offset;
         let entry_height = (text.len() as f64 * line_height).max(10.);
         if index > row_start && (legend_side || x + entry_width + 4. > available) {
             let width = x - 4.;
@@ -835,24 +838,24 @@ pub(in crate::commands::spreadsheet) fn render(
             if let Some((plot, series)) = (*source).filter(|(p, _)| matches!(p.kind, "line" | "scatter")) {
                 if let Some(line) = &series.line {
                     if plot.kind != "scatter" || val(plot.node, "scatterStyle") != Some("marker") {
-                        write!(out, r#"<path d="M{x:.3} {:.3}h10" fill="none" {}/>"#, line_y, line.attributes).unwrap();
+                        write!(out, r#"<path d="M{x:.3} {:.3}h{key_width:.3}" fill="none" {}/>"#, line_y, line.attributes).unwrap();
                     }
                 }
                 let symbol = child(series.node, "marker").and_then(|m| val(m, "symbol"))
                     .unwrap_or(if plot.kind == "scatter" { "circle" }
                         else if matches!(val(plot.node, "marker"), Some("1" | "true")) { "auto" }
                         else { "none" });
-                draw_marker(&mut out, series, None, symbol, [x + 5., line_y], &colors, &outline_theme, &format!("{id}-legend-{}", series.index), work)?;
+                draw_marker(&mut out, series, None, symbol, [x + key_width / 2., line_y], &colors, &outline_theme, &format!("{id}-legend-{}", series.index), work)?;
             } else {
                 write!(
                     out,
-                    r#"<rect x="{x:.3}" y="{:.3}" width="10" height="10" fill="{paint}"/>"#,
+                    r#"<rect x="{x:.3}" y="{:.3}" width="{key_width:.3}" height="10" fill="{paint}"/>"#,
                     line_y - 5.
                 )
                 .unwrap();
             }
             for (line, text) in lines[index].iter().enumerate() {
-                label(&mut out, x + 16., y + line as f64 * line_height, text, "start", 11, Some(&legend_style));
+                label(&mut out, x + text_offset, y + line as f64 * line_height, text, "start", 11, Some(&legend_style));
             }
         }
         out.push_str("</svg>");

@@ -106,3 +106,47 @@ fn trailing_spaces_do_not_create_empty_wrapped_legend_rows() {
     };
     assert_eq!(height("Legend"), height("Legend                                  "));
 }
+
+#[test]
+fn line_legend_keys_keep_excel_length_and_text_gap_across_font_sizes() {
+    // Microsoft Office viewer: XlsxWriter chart_line01, chart_font07 (9pt),
+    // and chart_font08 (10pt bold italic) all have 26px line keys and a 2px gap.
+    for points in [9, 10, 24] {
+        for position in ["l", "r", "t", "b", "tr"] {
+            let svg = render(&["Legend"], points, position, 1200., false);
+            let nodes = xml::parse(&svg, None, None).unwrap().nodes;
+            let legend = all(&nodes, "svg").into_iter()
+                .find(|e| attr(e, "data-legend-layout") == Some("automatic")).unwrap();
+            let key = all(&legend.children, "path")[0];
+            let d = attr(key, "d").unwrap();
+            let (start, length) = d.strip_prefix('M').unwrap().split_once('h').unwrap();
+            assert_eq!(length.parse::<f64>().unwrap(), 26., "{points}pt/{position}: {d}");
+            let x: f64 = start.split_whitespace().next().unwrap().parse().unwrap();
+            let text = all(&legend.children, "text")[0];
+            assert!((number(text, "x") - x - 28.).abs() < 0.001);
+        }
+    }
+}
+
+#[test]
+fn mixed_legends_widen_filled_keys_but_marker_only_scatter_keeps_short_keys() {
+    let series = |i| format!(r#"<c:ser><c:idx val="{i}"/><c:order val="{i}"/><c:tx><c:v>Legend{i}</c:v></c:tx><c:marker><c:symbol val="circle"/></c:marker><c:val><c:numLit><c:ptCount val="2"/><c:pt idx="0"><c:v>1</c:v></c:pt><c:pt idx="1"><c:v>2</c:v></c:pt></c:numLit></c:val></c:ser>"#);
+    // Office chart_combined02 uses the full line width for its column key;
+    // chart_scatter01 has no visible line and retains a compact marker column.
+    for (plots, width, text_x) in [
+        (format!("<c:barChart>{}</c:barChart><c:lineChart>{}</c:lineChart>", series(0), series(1)), 26., 32.),
+        (format!(r#"<c:scatterChart><c:scatterStyle val="marker"/>{}</c:scatterChart>"#, series(0)), 10., 20.),
+    ] {
+        let source = format!(r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea>{plots}</c:plotArea><c:legend/></c:chart></c:chartSpace>"#);
+        let svg = Spreadsheet::new().render_chart(0, &source, [800., 400.], LIMIT).unwrap();
+        let nodes = xml::parse(&svg, None, None).unwrap().nodes;
+        let legend = all(&nodes, "svg").into_iter()
+            .find(|e| attr(e, "data-legend-layout") == Some("automatic")).unwrap();
+        for rect in all(&legend.children, "rect") { assert_eq!(number(rect, "width"), width); }
+        for text in all(&legend.children, "text") { assert_eq!(number(text, "x"), text_x); }
+        let marker = all(&legend.children, "g").into_iter().find(|e| attr(e, "data-marker").is_some()).unwrap();
+        let d = attr(all(&marker.children, "path")[0], "d").unwrap();
+        let right: f64 = d[1..].split_whitespace().next().unwrap().parse().unwrap();
+        assert!((right - (4. + width / 2. + 10. / 3.)).abs() < 0.001, "marker must be centered: {d}");
+    }
+}

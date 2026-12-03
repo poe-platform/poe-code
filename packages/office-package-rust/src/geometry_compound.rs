@@ -413,11 +413,21 @@ pub fn compound_line(
         "tri" => &[[-0.5, -1. / 3.], [-1. / 6., 1. / 6.], [1. / 3., 0.5]],
         _ => return Err("Invalid drawing compound outline".into()),
     };
+    Ok(Some(stroke_bands(path, stroke, bands, work)?))
+}
+
+/// Expand a simple stroke into filled contours, preserving caps, joins and dashes.
+/// Used when effects need the painted boundary instead of the path's centerline.
+pub fn stroke_outline(path: &Path, stroke: &Stroke, work: &mut usize) -> Result<Path, String> {
+    stroke_bands(path, stroke, &[[-0.5, 0.5]], work)
+}
+
+fn stroke_bands(path: &Path, stroke: &Stroke, bands: &[[f64; 2]], work: &mut usize) -> Result<Path, String> {
     validate_stroke(stroke)?;
     coordinate(stroke.width)?;
     let mut output = Path::default();
     if stroke.width == 0. {
-        return Ok(Some(output));
+        return Ok(output);
     }
     let lines = dashed(flatten(path, stroke.width, work)?, stroke, work)?;
     for line in lines {
@@ -495,5 +505,5 @@ pub fn compound_line(
             contour(&mut output, &high, work)?;
         }
     }
-    Ok(Some(output))
+    Ok(output)
 }

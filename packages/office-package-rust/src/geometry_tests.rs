@@ -843,3 +843,36 @@ fn compound_geometry_survives_small_group_coordinate_spaces() {
         assert!(compound_ink(&result, [50. * scale, y * scale]));
     }
 }
+
+#[test]
+fn solid_stroke_contours_preserve_caps_joins_width_and_work_limits() {
+    use document_ast_rust::vector::{LineCap, Stroke};
+    let path = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::LineTo([10., 0.]),
+            PathSegment::LineTo([10., 10.]),
+        ],
+        ..Default::default()
+    };
+    let before = path.clone();
+    let mut stroke = Stroke {
+        width: 2.,
+        ..Default::default()
+    };
+    let outline = stroke_outline(&path, &stroke, &mut { LIMIT }).unwrap();
+    for p in [[0.1, 0.9], [10.9, -0.9], [9.1, 9.9]] {
+        assert!(compound_ink(&outline, p), "{p:?}");
+    }
+    for p in [[-0.1, 0.], [5., 1.1], [10., 10.1]] {
+        assert!(!compound_ink(&outline, p), "{p:?}");
+    }
+    stroke.line_cap = LineCap::Square;
+    let outline = stroke_outline(&path, &stroke, &mut { LIMIT }).unwrap();
+    assert!(compound_ink(&outline, [-0.9, 0.]));
+    assert!(compound_ink(&outline, [10., 10.9]));
+    assert_eq!(path, before);
+    assert!(stroke_outline(&path, &stroke, &mut 16).is_err());
+    stroke.width = -1.;
+    assert!(stroke_outline(&path, &stroke, &mut { LIMIT }).is_err());
+}

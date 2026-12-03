@@ -628,3 +628,81 @@ pub(in crate::commands::spreadsheet) fn chart_outline(
     Ok((defs, format!(r#"stroke="{stroke}" stroke-opacity="{stroke_alpha:.6}" stroke-width="{:.3}" stroke-dasharray="{dash}" stroke-linecap="{cap}" stroke-linejoin="{join}" stroke-miterlimit="{:.3}"{markers}"#,
         outline.width * 4. / 3., outline.miter_limit)))
 }
+
+// Glow expands the painted contour by half its radius, then blurs the other
+// half (LibreOffice CreateGlowAlphaMask uses sigma = radius / 6). Round strokes
+// on filled contours keep diagonal widths, original caps and miter corners.
+pub(in crate::commands::spreadsheet) fn chart_glow(
+    glow: &Element,
+    paths: &[(&document_ast_rust::vector::Path, &str)],
+    theme: &[Node],
+    id: &str,
+    work: &mut usize,
+) -> Result<String, String> {
+    use document_ast_rust::vector::PathSegment;
+    let radius = number(glow, "rad", 0.)? / 9525.;
+    if radius < 0. {
+        return Err("Invalid chart glow radius".into());
+    }
+    if radius == 0. {
+        return Ok(String::new());
+    }
+    let (color, alpha) = color(glow, theme, None)?;
+    if alpha == 0. {
+        return Ok(String::new());
+    }
+    let mut bounds = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    for (path, _) in paths.iter().filter(|(_, paint)| *paint != "none") {
+        for segment in &path.segments {
+            pay(work, 64)?;
+            let points: &[f64] = match segment {
+                PathSegment::MoveTo(p) | PathSegment::LineTo(p) => p,
+                PathSegment::CurveTo(p) => p,
+                PathSegment::Close => continue,
+            };
+            for p in points.chunks_exact(2) {
+                bounds[0] = bounds[0].min(p[0] * 4. / 3.);
+                bounds[1] = bounds[1].min(p[1] * 4. / 3.);
+                bounds[2] = bounds[2].max(p[0] * 4. / 3.);
+                bounds[3] = bounds[3].max(p[1] * 4. / 3.);
+            }
+        }
+    }
+    if !bounds.iter().all(|v| v.is_finite()) {
+        return Ok(String::new());
+    }
+    let x = bounds[0] - radius;
+    let y = bounds[1] - radius;
+    let width = bounds[2] - bounds[0] + radius * 2.;
+    let height = bounds[3] - bounds[1] + radius * 2.;
+    // Charge the filter's raster surface as well as its bounded SVG output.
+    pay(work, (width * height * 4.).ceil() as usize)?;
+    pay(work, 1024 + id.len().saturating_mul(2))?;
+    let mut body = String::new();
+    for (path, paint) in paths.iter().filter(|(_, paint)| *paint != "none") {
+        let data = path_data(path, work)?;
+        // These are generated chart paints, never authored CSS. Keep the source
+        // alpha once over the combined fill/stroke, including their overlap.
+        let opacity = paint
+            .strip_prefix("rgba(")
+            .and_then(|s| s.strip_suffix(')'))
+            .and_then(|s| s.rsplit(',').next())
+            .unwrap_or("1");
+        let rule = if path.rule == document_ast_rust::vector::FillRule::EvenOdd {
+            "evenodd"
+        } else {
+            "nonzero"
+        };
+        pay(work, 256 + data.len() + opacity.len())?;
+        write!(body, r#"<path d="{data}" fill="black" fill-rule="{rule}" stroke="black" stroke-width="{radius:.6}" stroke-linejoin="round" stroke-linecap="round" opacity="{opacity}"/>"#).unwrap();
+    }
+    Ok(format!(
+        r#"<defs><filter id="{id}" filterUnits="userSpaceOnUse" x="{x:.6}" y="{y:.6}" width="{width:.6}" height="{height:.6}" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="{:.6}" result="blur"/><feFlood flood-color="{color}" flood-opacity="{alpha:.6}"/><feComposite in2="blur" operator="in"/></filter></defs><g filter="url(#{id})">{body}</g>"#,
+        radius / 6.
+    ))
+}

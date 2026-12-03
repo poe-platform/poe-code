@@ -11,7 +11,7 @@ pub use ends::line_ends;
 
 #[path = "geometry_compound.rs"]
 mod compound;
-pub use compound::compound_line;
+pub use compound::{compound_line, stroke_outline};
 
 const MAIN: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 

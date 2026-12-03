@@ -172,6 +172,59 @@ impl Series<'_> {
         )
     }
 }
+fn marker_glow(
+    glow: Option<&Element>,
+    geometry: &chart::MarkerGeometry,
+    fill: &str,
+    outline: &str,
+    theme: &[Node],
+    id: &str,
+    work: &mut usize,
+) -> Result<String, String> {
+    let Some(glow) = glow else {
+        return Ok(String::new());
+    };
+    use document_ast_rust::vector::{LineCap, Path, PathSegment, Stroke};
+    let mut path = |commands: &[chart::MarkerCommand]| -> Result<Path, String> {
+        let mut path = Path::default();
+        for command in commands {
+            pay(work, 64)?;
+            path.segments.push(match command {
+                chart::MarkerCommand::Move(p) => PathSegment::MoveTo(p.map(|n| n * 0.75)),
+                chart::MarkerCommand::Line(p) => PathSegment::LineTo(p.map(|n| n * 0.75)),
+                chart::MarkerCommand::Cubic(p) => PathSegment::CurveTo([
+                    p[0][0] * 0.75,
+                    p[0][1] * 0.75,
+                    p[1][0] * 0.75,
+                    p[1][1] * 0.75,
+                    p[2][0] * 0.75,
+                    p[2][1] * 0.75,
+                ]),
+                chart::MarkerCommand::Close => PathSegment::Close,
+            });
+        }
+        Ok(path)
+    };
+    let fill_path = path(&geometry.fill)?;
+    let line_path = path(&geometry.outline)?;
+    let outline_path = office_package_rust::geometry::stroke_outline(
+        &line_path,
+        &Stroke {
+            width: geometry.stroke_width * 0.75,
+            line_cap: LineCap::Square,
+            ..Default::default()
+        },
+        work,
+    )?;
+    shape::chart_glow(
+        glow,
+        &[(&fill_path, fill), (&outline_path, outline)],
+        theme,
+        id,
+        work,
+    )
+}
+
 fn axis(scale: AxisScale, min: f64, max: f64, offset: f64, length: f64, inverted: bool) -> AxisMap {
     AxisMap::new(AxisRequest {
         scale,
@@ -1112,6 +1165,10 @@ fn cartesian(
                 interpolation: Interpolation::Linear,
                 skip_invalid: val(chart, "dispBlanksAs") == Some("span"),
             };
+            let glow = child(s.node, "spPr").and_then(|p| main_child(p, "effectLst"))
+                .and_then(|e| main_child(e, "glow"));
+            if glow.is_some() && kind != "area" { pay(work, request.count.checked_mul(64).ok_or(LIMIT)?)?; }
+            let mut glow_path = document_ast_rust::vector::Path::default();
             let mut path = String::new();
             let mut lower: Vec<[f64; 2]> = Vec::new();
             let close = |path: &mut String, lower: &mut Vec<[f64; 2]>| {
@@ -1131,6 +1188,11 @@ fn cartesian(
                     PathCommand::Line(point) => ('L', point),
                 };
                 write!(path, "{command}{x:.3} {y:.3}").unwrap();
+                if glow.is_some() && kind != "area" {
+                    use document_ast_rust::vector::PathSegment;
+                    glow_path.segments.push(if command == 'M' { PathSegment::MoveTo([x * 0.75, y * 0.75]) }
+                        else { PathSegment::LineTo([x * 0.75, y * 0.75]) });
+                }
                 if kind == "area" {
                     let index = (categories.inverse(x).round() as usize).saturating_sub(1);
                     let y = if stacked {
@@ -1155,6 +1217,12 @@ fn cartesian(
                 .map(|n| n / 9525.)
                 .unwrap_or(2.);
             if kind != "scatter" || val(group, "scatterStyle") != Some("marker") {
+                if let Some(glow) = glow.filter(|_| kind != "area") {
+                    let outline = office_package_rust::geometry::stroke_outline(&glow_path,
+                        &document_ast_rust::vector::Stroke { width: stroke_width * 0.75, ..Default::default() }, work)?;
+                    out.push_str(&shape::chart_glow(glow, &[(&outline, &stroke)], theme,
+                        &format!("{id}-series-{}-glow", s.index), work)?);
+                }
                 write!(out,r#"<path d="{path}" fill="{}" stroke="{stroke}" stroke-width="{stroke_width:.3}"/>"#,if kind=="area"{&s.color}else{"none"}).unwrap();
             }
             let marker = child(s.node, "marker");
@@ -1230,7 +1298,12 @@ fn cartesian(
                         colors,
                         &color(shape.and_then(|p| main_child(p, "ln")), colors, &s.color),
                     );
-                    write!(out,r#"<g data-marker="{}"><path d="{}" fill="{fill}"/><path d="{}" fill="none" stroke="{outline}" stroke-width="{:.3}" stroke-linecap="square" stroke-linejoin="miter"/><title>{}: {}</title></g>"#,geometry.shape,path(&geometry.fill),path(&geometry.outline),geometry.stroke_width,escape(&s.name),s.values[i]).unwrap();
+                    let glow = point_shape.and_then(|p| main_child(p, "effectLst"))
+                        .or_else(|| shape.and_then(|p| main_child(p, "effectLst")))
+                        .and_then(|e| main_child(e, "glow"));
+                    let glow = marker_glow(glow, &geometry, &fill, &outline, theme,
+                        &format!("{id}-series-{}-marker-{i}-glow", s.index), work)?;
+                    write!(out,r#"<g data-marker="{}">{glow}<path d="{}" fill="{fill}"/><path d="{}" fill="none" stroke="{outline}" stroke-width="{:.3}" stroke-linecap="square" stroke-linejoin="miter"/><title>{}: {}</title></g>"#,geometry.shape,path(&geometry.fill),path(&geometry.outline),geometry.stroke_width,escape(&s.name),s.values[i]).unwrap();
                 }
             }
             for (i, n) in ys.iter().enumerate() {

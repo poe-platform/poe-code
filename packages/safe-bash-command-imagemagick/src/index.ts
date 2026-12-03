@@ -2153,7 +2153,20 @@ function* formatMagickPropertyStringSteps<Step=never>(
           else if (key === "opaque") parts.push(meta.hasAlpha ? "False" : "True");
           // An implicit grayscale ramp retains its precision unless bKGD
           // replaces the ping colormap. This is separate from storage depth.
-          else if (key === "bit-depth") parts.push(pngColor === "0" && sampleDepth < 16 && !meta.properties?.["png:bKGD"] ? String(sampleDepth) : "1");
+          else if (key === "bit-depth") {
+            let precision = pngColor === "0" && sampleDepth < 16 && !meta.properties?.["png:bKGD"] ? sampleDepth : 1;
+            // Opaque indexed ping retains PLTE precision without a pixel cache.
+            if (pngColor === "3" && !meta.hasAlpha) {
+              for (const value of meta.pngPalette?.bytes ?? []) {
+                while (precision < 8) {
+                  const levels = 2 ** precision - 1;
+                  if (value * levels % 255 === 0) break;
+                  precision++;
+                }
+              }
+            }
+            parts.push(String(precision));
+          }
           else if (!pngGray && ["min", "minima", "max", "maxima"].includes(key)) parts.push(String(Number((key === "min" || key === "minima" ? Number.MAX_VALUE : -Number.MAX_VALUE).toPrecision(context.precision ?? 6))));
           else parts.push("0");
           continue;

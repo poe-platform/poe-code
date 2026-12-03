@@ -387,6 +387,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
     ...(xmp === undefined ? {} : {xmp}),
     ...(decodeWarnings.length ? {decodeWarnings} : {}),
     format: "png",
+    ...(colorType === 3 && !hasAlpha && palette ? { pngPalette: { bytes: palette, depth: bitDepth } } : {}),
     renderingIntent,
     ...(colorType === 3 || colorType === 0 && bitDepth <= 8 ? {isPalette: true, paletteSize: colorType === 3 ? palette!.length / 3 : 2 ** bitDepth} : {}),
     width,

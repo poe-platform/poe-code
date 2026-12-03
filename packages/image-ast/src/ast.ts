@@ -146,6 +146,7 @@ export interface RgbaImage {
 }
 
 export interface ImageMetadata {
+  readonly pngPalette?: NonNullable<RgbaImage["pngPalette"]>;
   readonly tiffCompression?: number | undefined;
   readonly tgaCompression?: "none" | "rle";
   readonly montage?: RgbaImage["montage"];

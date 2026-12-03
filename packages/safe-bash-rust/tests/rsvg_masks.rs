@@ -220,7 +220,7 @@ fn cyclic_or_invalid_masks_preserve_existing_exports() {
         r##"<mask id="m" width="-1"/><rect width="100" height="80" mask="url(#m)"/>"##,
         r##"<mask id="m" color-interpolation="linearRGB"><rect width="100" height="80" fill="red"/></mask><rect width="100" height="80" mask="url(#m)"/>"##,
         r##"<filter id="f"><feGaussianBlur stdDeviation="2"/></filter><rect width="100" height="80" filter="url(#f)"/>"##,
-        r##"<filter id="f"><feFlood/></filter><rect width="100" height="80" filter="url(#f)" opacity=".5"/>"##,
+        r##"<filter id="f"><feFlood/></filter><rect width="100" height="80" filter="url(#f)" opacity="NaN"/>"##,
     ] {
         fs.write_file(
             "/in.svg",

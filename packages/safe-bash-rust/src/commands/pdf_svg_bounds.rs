@@ -4,7 +4,7 @@ type Matrix = [f64; 6];
 fn point(m: Matrix, [x, y]: [f64; 2]) -> [f64; 2] {
     [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
 }
-fn matrix(ops: &[String], mut m: Matrix) -> Result<Matrix, String> {
+pub(super) fn matrix(ops: &[String], mut m: Matrix) -> Result<Matrix, String> {
     for op in ops {
         let Some(values) = op.strip_suffix(" cm") else {
             continue;

@@ -100,7 +100,7 @@ pub(super) fn grayscale(ops: &mut [String]) -> Result<(), String> {
     }
     Ok(())
 }
-fn stream(fields: &str, ops: &[String], work: &mut usize) -> Result<Vec<u8>, String> {
+pub(super) fn stream(fields: &str, ops: &[String], work: &mut usize) -> Result<Vec<u8>, String> {
     let cost = ops.iter().map(|v| v.len() + 1).sum();
     *work = work.checked_sub(cost).ok_or("SVG masks exceed limit")?;
     let data = crate::commands::codecs::zlib_compress(ops.join("\n").as_bytes());

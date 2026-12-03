@@ -198,7 +198,7 @@ fn collect(
             }
         }
     }
-    if attrs.get("opacity").is_some_and(|v| v.parse::<f64>().ok() != Some(1.)) {
+    if parent.is_some() && attrs.get("opacity").is_some_and(|v| v.parse::<f64>().ok() != Some(1.)) {
         return Err("Unsupported SVG text opacity".into());
     }
     let index = spans.len();

@@ -1,3 +1,5 @@
+#[path = "pdf_svg_opacity.rs"]
+mod opacity;
 #[path = "pdf_svg_path.rs"]
 mod path;
 #[path = "pdf_svg_bounds.rs"]
@@ -62,32 +64,9 @@ fn paint_alpha(
         let Some(paint) = paint else {
             continue;
         };
-        let value = attrs.get(key).map_or("1", |v| v.trim());
-        let (number, scale) = value.strip_suffix('%').map_or((value, 1.), |n| (n, 100.));
-        let number = number
-            .parse::<f64>()
-            .ok()
-            .filter(|n| n.is_finite())
-            .ok_or_else(|| format!("Invalid SVG {key}"))?;
-        alpha[index] = (number / scale).clamp(0., 1.) * f64::from(parse_color(paint)?[3]) / 255.;
+        alpha[index] = opacity::value(attrs, key)? * f64::from(parse_color(paint)?[3]) / 255.;
     }
-    if alpha == [1.; 2] {
-        return Ok(());
-    }
-    *work = work
-        .checked_sub(states.len().saturating_mul(16))
-        .ok_or("SVG opacity states exceed limit")?;
-    let index = if let Some(index) = states.iter().position(|value| *value == alpha) {
-        index
-    } else {
-        *work = work
-            .checked_sub(128)
-            .ok_or("SVG opacity states exceed limit")?;
-        states.push(alpha);
-        states.len() - 1
-    };
-    ops.push(format!("/A{index} gs"));
-    Ok(())
+    opacity::paint(alpha, states, ops, work)
 }
 
 pub(in crate::commands::archive) fn render_svg(
@@ -142,6 +121,8 @@ pub(in crate::commands::archive) fn render_svg(
         fonts: &mut text::Fonts,
         images: &mut Vec<super::pdf_image::Image>,
         masks: &mut Vec<mask::Mask>,
+        groups: &mut Vec<opacity::Group>,
+        page_clip: [f64; 4],
         states: &mut Vec<[f64; 2]>,
         active: &mut Vec<*const SvgEl>,
         viewport: [f64; 2],
@@ -176,6 +157,9 @@ pub(in crate::commands::archive) fn render_svg(
         {
             return Ok(());
         }
+        let alpha = opacity::value(&a, "opacity")?;
+        if alpha == 0. { return Ok(()); }
+        let start = ops.len();
         if let Some(source) = a.get("mask").filter(|v| !v.is_empty() && *v != "none") {
             let definition = mask::reference(source, definitions, "mask")?;
             let attrs = attributes(definition);
@@ -183,13 +167,16 @@ pub(in crate::commands::archive) fn render_svg(
                 return Err("Unsupported SVG mask color interpolation".into());
             }
             let mut target = node.clone();
-            target.attrs.retain(|(key,_)| key != "mask" && key != "transform");
+            target.attrs.retain(|(key,_)| key != "mask" && key != "transform" && key != "opacity");
             let object = attrs.get("maskUnits").is_none_or(|v| v == "objectBoundingBox")
                 || attrs.get("maskContentUnits").is_some_and(|v| v == "objectBoundingBox");
             let bbox = if object { bounds::node(&target, viewport, definitions, fonts, work)? } else { None };
             let Some(region) = mask::region(&attrs, "maskUnits", bbox, viewport)? else { return Ok(()); };
+            let mut transform = Vec::new();
+            if let Some(tf) = own.get("transform") { transforms(tf, &mut transform)?; }
+            let Some(mask_clip) = opacity::clip(&transform, page_clip)? else { return Ok(()); };
             let mut content = Vec::new();
-            visit(&target, inherited, is_root, &mut content, fonts, images, masks, states, active, viewport, definitions, work, limit, depth+1)?;
+            visit(&target, inherited, is_root, &mut content, fonts, images, masks, groups, mask_clip, states, active, viewport, definitions, work, limit, depth+1)?;
             let mut mask_ops = Vec::new();
             match attrs.get("maskContentUnits").map(String::as_str) {
                 None | Some("userSpaceOnUse") => {},
@@ -201,6 +188,8 @@ pub(in crate::commands::archive) fn render_svg(
             }
             let first_image = images.len();
             let first_mask = masks.len();
+            let first_group = groups.len();
+            let Some(group_clip) = opacity::clip(&mask_ops, mask_clip)? else { return Ok(()); };
             let reference=definition as *const SvgEl;
             if active.contains(&reference) {return Err("Cyclic SVG mask reference".into());}
             if active.len()>=32 {return Err("SVG mask nesting exceeds limit".into());}
@@ -208,11 +197,12 @@ pub(in crate::commands::archive) fn render_svg(
             let mut group=definition.clone();
             group.name="g".into();
             group.attrs.retain(|(k,_)|!matches!(k.as_str(),"id"|"transform"|"maskUnits"|"maskContentUnits"|"x"|"y"|"width"|"height"|"mask-type"|"color-interpolation"));
-            visit(&group, &BTreeMap::new(), false, &mut mask_ops, fonts, images, masks, states, active, viewport, definitions, work, limit, depth+1)?;
+            visit(&group, &BTreeMap::new(), false, &mut mask_ops, fonts, images, masks, groups, group_clip, states, active, viewport, definitions, work, limit, depth+1)?;
             active.pop();
-            let alpha = attrs.get("mask-type").is_some_and(|v| v == "alpha");
-            if !alpha {
+            let mask_alpha = attrs.get("mask-type").is_some_and(|v| v == "alpha");
+            if !mask_alpha {
                 mask::grayscale(&mut mask_ops)?;
+                opacity::grayscale(&mut groups[first_group..])?;
                 for nested in &mut masks[first_mask..] {
                     mask::grayscale(&mut nested.content)?;
                     mask::grayscale(&mut nested.mask)?;
@@ -226,16 +216,14 @@ pub(in crate::commands::archive) fn render_svg(
                 }
             }
             let index = masks.len();
-            masks.push(mask::Mask { bounds: region, content, mask: mask_ops, alpha });
+            masks.push(mask::Mask { bounds: region, content, mask: mask_ops, alpha: mask_alpha });
             ops.push("q".into());
             if let Some(tf) = own.get("transform") { transforms(tf, ops)?; }
             ops.extend([format!("/MS{index} gs"), format!("/M{index} Do"), "Q".into()]);
+            opacity::finish(ops, start, page_clip, alpha, groups, work)?;
             return Ok(());
         }
         if let Some(source) = a.get("filter").filter(|v| !v.is_empty() && *v != "none") {
-            if a.get("opacity").is_some_and(|v|v.parse::<f64>().ok()!=Some(1.)) {
-                return Err("Unsupported SVG filter opacity".into());
-            }
             let definition = mask::reference(source, definitions, "filter")?;
             let children: Vec<_> = definition.children.iter().filter_map(|c| if let SvgChild::El(n)=c { Some(n) } else { None })
                 .filter(|n| !matches!(n.name.rsplit(':').next(),Some("title"|"desc"|"metadata"))).collect();
@@ -246,21 +234,19 @@ pub(in crate::commands::archive) fn render_svg(
             if ["x","y","width","height"].iter().any(|k|flood.contains_key(*k)) {
                 return Err("Unsupported SVG flood subregion".into());
             }
-            if flood.get("flood-opacity").is_some_and(|v|v.parse::<f64>().ok()!=Some(1.)) {
-                return Err("Unsupported SVG flood opacity".into());
-            }
             let mut target=node.clone();
             target.attrs.retain(|(k,_)|k!="filter"&&k!="transform");
             let bbox=bounds::node(&target,viewport,definitions,fonts,work)?;
             let Some(b)=mask::region(&attributes(definition),"filterUnits",bbox,viewport)? else {return Ok(());};
             let fill=flood.get("flood-color").map_or("black",String::as_str);
-            if parse_color(fill)?[3]!=255 {return Err("Unsupported SVG flood opacity".into());}
             ops.push("q".into());
             if let Some(tf)=own.get("transform"){transforms(tf,ops)?;}
             if let Some(source)=a.get("clip-path").filter(|v|!v.is_empty()&&*v!="none") {
                 clip::apply(source,definitions,viewport,ops,work)?;
             }
+            opacity::paint([opacity::value(&flood, "flood-opacity")? * f64::from(parse_color(fill)?[3]) / 255., 1.], states, ops, work)?;
             ops.extend([color(fill,"rg")?,op(&[b[0],b[1],b[2]-b[0],b[3]-b[1]],"re"),"f".into(),"Q".into()]);
+            opacity::finish(ops, start, page_clip, alpha, groups, work)?;
             return Ok(());
         }
         for key in ["marker-start", "marker-mid", "marker-end"] {
@@ -270,9 +256,6 @@ pub(in crate::commands::archive) fn render_svg(
             {
                 return Err(format!("Unsupported SVG {key}"));
             }
-        }
-        if a.get("opacity").is_some_and(|v| v.trim().parse::<f64>().ok() != Some(1.)) {
-            return Err("Unsupported SVG opacity".into());
         }
         ops.push("q".into());
         if let Some(tf) = own.get("transform") {
@@ -310,6 +293,10 @@ pub(in crate::commands::archive) fn render_svg(
             }
             viewport = view_box_transform(view_box.as_deref(), &a, [width, height], ops)?;
         }
+        let Some(child_clip) = opacity::clip(&ops[start..], page_clip)? else {
+            ops.push("Q".into());
+            return Ok(());
+        };
         if let Some(source) = a
             .get("clip-path")
             .filter(|value| !value.is_empty() && *value != "none")
@@ -372,7 +359,8 @@ pub(in crate::commands::archive) fn render_svg(
                 let reference=*target as *const SvgEl;
                 if active.contains(&reference) {return Err("Cyclic SVG use reference".into());}
                 active.push(reference);
-                visit(target,&inherited,false,ops,fonts,images,masks,states,active,viewport,definitions,work,limit,depth+1)?;
+                let use_clip = opacity::clip(&ops[ops.len()-1..], child_clip)?.ok_or("Invalid SVG use transform")?;
+                visit(target,&inherited,false,ops,fonts,images,masks,groups,use_clip,states,active,viewport,definitions,work,limit,depth+1)?;
                 active.pop();
             }
             "image" => {
@@ -429,6 +417,7 @@ pub(in crate::commands::archive) fn render_svg(
                     }
                     // The image establishes a separate document: isolate IDs,
                     // inherited styles and overflow, while retaining vector paths.
+                    let image_start = ops.len();
                     ops.extend([
                         op(&[x, y, width, height], "re"),
                         "W n".into(),
@@ -453,6 +442,9 @@ pub(in crate::commands::archive) fn render_svg(
                             attrs.insert("preserveAspectRatio".into(), "none".into());
                             let viewport =
                                 view_box_transform(bounds.as_deref(), &attrs, size, ops)?;
+                            let Some(image_clip) = opacity::clip(&ops[image_start..], child_clip)? else {
+                                ops.push("Q".into()); return Ok(());
+                            };
                             visit(
                                 &document,
                                 &BTreeMap::new(),
@@ -461,6 +453,8 @@ pub(in crate::commands::archive) fn render_svg(
                                 fonts,
                                 images,
                                 masks,
+                                groups,
+                                image_clip,
                                 states,
                                 active,
                                 viewport,
@@ -558,6 +552,8 @@ pub(in crate::commands::archive) fn render_svg(
                         fonts,
                         images,
                         masks,
+                        groups,
+                        child_clip,
                         states,
                         active,
                         viewport,
@@ -570,6 +566,7 @@ pub(in crate::commands::archive) fn render_svg(
             }
         }
         ops.push("Q".into());
+        opacity::finish(ops, start, page_clip, alpha, groups, work)?;
         if ops.len() > limit / 2 {
             return Err("SVG output exceeds byte limit".into());
         }
@@ -583,7 +580,9 @@ pub(in crate::commands::archive) fn render_svg(
     let mut fonts = text::Fonts::default();
     let mut images = Vec::new();
     let mut masks = Vec::new();
+    let mut groups = Vec::new();
     let mut states = Vec::new();
+    let page_clip = opacity::clip(&ops, [0., 0., w, h])?.ok_or("Invalid SVG page transform")?;
     visit(
         &root,
         &BTreeMap::new(),
@@ -592,6 +591,8 @@ pub(in crate::commands::archive) fn render_svg(
         &mut fonts,
         &mut images,
         &mut masks,
+        &mut groups,
+        page_clip,
         &mut states,
         &mut Vec::new(),
         viewport,
@@ -626,15 +627,17 @@ pub(in crate::commands::archive) fn render_svg(
         }
     }
     let (mask_resources, mask_states, mask_objects) = mask::objects(masks, 7+font_objects.len()+image_objects.len(), &mut work)?;
+    let (group_resources, group_states, group_objects) = opacity::objects(groups, 7+font_objects.len()+image_objects.len()+mask_objects.len(), &mut work)?;
     let paint_states: String = states.into_iter().enumerate().map(|(index, [fill, stroke])|
         format!("/A{index} << /Type /ExtGState /ca {} /CA {} >>\n", num(fill), num(stroke))).collect();
     let mut bodies=vec![b"<<\n/Type /Catalog\n/Pages 2 0 R\n>>".to_vec(),
         b"<<\n/Type /Pages\n/Count 1\n/Kids [ 5 0 R ]\n>>".to_vec(),b"<<\n/Producer (@poe-code/pdf-ast)\n>>".to_vec(),contents,
         format!("<<\n/Type /Page\n/Parent 2 0 R\n/MediaBox [ 0 0 {} {} ]\n/Resources 6 0 R\n/Contents 4 0 R\n>>",num(w),num(h)).into_bytes(),
-        format!("<< /Font << {font_resources} >> /XObject << {image_resources} {mask_resources} >> /ExtGState << {mask_states} {paint_states} >> >>").into_bytes()];
+        format!("<< /Font << {font_resources} >> /XObject << {image_resources} {mask_resources} {group_resources} >> /ExtGState << {mask_states} {paint_states} {group_states} >> >>").into_bytes()];
     bodies.extend(font_objects);
     bodies.extend(image_objects);
     bodies.extend(mask_objects);
+    bodies.extend(group_objects);
     let pdf = write_objects(&bodies, limit).ok_or("SVG output exceeds byte limit")?;
     if format == "pdf" {
         return Ok(pdf);

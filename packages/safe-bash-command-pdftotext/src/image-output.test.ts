@@ -13,8 +13,9 @@ for (const mode of [[], ["-xml"]]) {
       const result = await runPdftohtmlCli([...mode, "in.pdf", ...output], files);
       assert.equal(result.exitCode, 0, result.stderr);
       if (output[0] === "sub/report.html") {
-        assert.ok(files.has("sub/report-1_1.png"));
-        assert.ok(new TextDecoder().decode(files.get(mode.length === 0 ? "sub/reports.html" : "sub/report.html")).includes('src="report-1_1.png"'));
+        const image = mode.length === 0 ? "report-1_1.png" : "report.html-1_1.png";
+        assert.ok(files.has("sub/" + image));
+        assert.ok(new TextDecoder().decode(files.get(mode.length === 0 ? "sub/reports.html" : "sub/report.html.xml")).includes(`src="${image}"`));
       } else {
         const name = output[0] === "-" ? "--1_1.png" : "in-1_1.png";
         assert.deepEqual([...files.keys()], ["in.pdf", name]);

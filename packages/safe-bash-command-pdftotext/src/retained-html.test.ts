@@ -33,7 +33,7 @@ for (const mode of [[], ["-xml"]]) for (const [name, dictionary, sample, value] 
 ] as const) test(`HTML extracts stencil bitmap polarity: ${name}, ${mode}`, async () => {
   const doc = PdfDocument.create();
   doc.addPage([200, 200]).setRawContentStream(`q 20 0 0 20 100 100 cm BI /W 1 /H 1 /BPC 1 ${dictionary} /F /AHx ID ${sample}> EI Q`);
-  const input = doc.save(), args = [...mode, "input.pdf", "report.html"];
+  const input = doc.save(), args = [...mode, "input.pdf", mode.includes("-xml") ? "report.xml" : "report.html"];
   const f = await fixture(input, args);
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
   assert.equal(new TextDecoder().decode(joined(f.stderr)), "");

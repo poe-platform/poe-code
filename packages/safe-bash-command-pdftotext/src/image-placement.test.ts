@@ -34,8 +34,8 @@ for (const mode of [["-xml"], ["-s", "-noframes"], ["-c", "-noframes"], ["-c"]])
     const image = doc.embedRgbImage(2, 3, new Uint8Array(18).fill(160));
     page.drawImage(image, { x: 14.6, y: 26.96, width: 32, height: 48 });
     page.drawImage(image, { x: 2, y: 3, width: 4, height: 6 });
-    const args = [...mode, "-zoom", String(zoom), "input.pdf", "report.html"];
-    const output = mode.length === 1 && mode[0] === "-c" ? "report-1.html" : "report.html";
+    const args = [...mode, "-zoom", String(zoom), "input.pdf", mode.includes("-xml") ? "report.xml" : "report.html"];
+    const output = mode.includes("-xml") ? "report.xml" : mode.length === 1 && mode[0] === "-c" ? "report-1.html" : "report.html";
     for (const { html: markup, background } of await outputs(doc.save(), args, output)) {
       if (background) {
         assert.equal(markup.split("<img ").length, 2);

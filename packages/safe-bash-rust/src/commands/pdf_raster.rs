@@ -567,6 +567,19 @@ impl Bitmap {
             }
             return Some(());
         }
+        // SVG filters the premultiplied source image, including its alpha.
+        // Merge a matching PDF soft mask before sampling so transparent RGB
+        // samples cannot introduce fringes around enlarged image content.
+        let mask = if self.backend == RasterBackend::Svg
+            && mask.as_ref().is_some_and(|m| m.width == im.width && m.height == im.height) {
+            let mask = mask.unwrap();
+            for (pixel, alpha) in im.pixels.iter_mut().zip(mask.pixels) {
+                pixel[3] = mul255(u32::from(pixel[3]), u32::from(alpha[0])) as u8;
+                for channel in &mut pixel[..3] { *channel = mul255(u32::from(*channel), u32::from(alpha[0])) as u8; }
+            }
+            im.has_alpha = true;
+            None
+        } else { mask };
         let [p, q, r, s] = pdf_cairo_path::image_corners(matrix);
         let rectangle = (p[0] == q[0] && p[1] == s[1]) || (p[1] == q[1] && p[0] == s[0]);
         let aa = self.clip_antialias;

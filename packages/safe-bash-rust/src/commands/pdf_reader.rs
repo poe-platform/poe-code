@@ -31,6 +31,8 @@ pub(super) use pdf_docx::render_docx;
 #[path = "pdf_office.rs"]
 mod pdf_office;
 pub(super) use pdf_office::render_office;
+#[path = "pdf_image.rs"]
+mod pdf_image;
 #[path = "pdf_document.rs"]
 mod pdf_document;
 pub(super) use pdf_document::{render_document, render_slides};

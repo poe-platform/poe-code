@@ -1,10 +1,9 @@
 // PDF output for the retained Office path (uncompressed streams and inline fonts).
 use super::super::{
     office::{DocumentBlock as Block, space},
-    png_pixels::Raster,
     svg_format_num,
 };
-use super::{pdf_copy::literal, pdf_render::win_ansi};
+use super::{pdf_copy::literal, pdf_render::win_ansi, pdf_image::{Image, stream}};
 use crate::commands::structured::{JVal, parse_json_stream};
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -16,88 +15,6 @@ pub(in super::super) use pdf_slides::render_slides;
 struct Page {
     stream: Vec<u8>,
     images: Vec<usize>,
-}
-struct Image {
-    width: usize,
-    height: usize,
-    channels: usize,
-    jpeg: bool,
-    bytes: Vec<u8>,
-    alpha: Vec<u8>,
-}
-impl Image {
-    fn read(bytes: &[u8], limit: usize) -> Result<Option<Self>, ()> {
-        if bytes.starts_with(b"\x89PNG") {
-            let image = match Raster::decode(bytes, limit) {
-                Ok(image) => image,
-                Err("image exceeds memory budget") => return Err(()),
-                Err(_) => return Ok(None),
-            };
-            let alpha = if image.pixels.iter().any(|p| p[3] != 255) {
-                image.pixels.iter().map(|p| p[3]).collect()
-            } else {
-                Vec::new()
-            };
-            Ok(Some(Self {
-                width: image.width,
-                height: image.height,
-                channels: 3,
-                jpeg: false,
-                bytes: image
-                    .pixels
-                    .iter()
-                    .flat_map(|p| p[..3].iter().copied())
-                    .collect(),
-                alpha,
-            }))
-        } else if bytes.len() > 3 && bytes.starts_with(b"\xff\xd8") {
-            let mut image = Self {
-                width: 1,
-                height: 1,
-                channels: 3,
-                jpeg: true,
-                bytes: bytes.to_vec(),
-                alpha: Vec::new(),
-            };
-            let mut pos = 2;
-            while pos + 1 < bytes.len() {
-                if bytes[pos] != 255 {
-                    pos += 1;
-                    continue;
-                }
-                while bytes.get(pos) == Some(&255) {
-                    pos += 1;
-                }
-                let Some(&marker) = bytes.get(pos) else { break };
-                pos += 1;
-                if matches!(marker, 217 | 218) {
-                    break;
-                }
-                if matches!(marker, 1 | 208..=216) {
-                    continue;
-                }
-                let Some(length) = bytes.get(pos..pos + 2) else {
-                    break;
-                };
-                let length = usize::from(u16::from_be_bytes(length.try_into().unwrap()));
-                if length < 2 || pos + length > bytes.len() {
-                    break;
-                }
-                if matches!(marker, 192..=194) && length >= 8 {
-                    image.height =
-                        usize::from(u16::from_be_bytes([bytes[pos + 3], bytes[pos + 4]])).max(1);
-                    image.width =
-                        usize::from(u16::from_be_bytes([bytes[pos + 5], bytes[pos + 6]])).max(1);
-                    image.channels = usize::from(bytes[pos + 7]);
-                    break;
-                }
-                pos += length;
-            }
-            Ok(Some(image))
-        } else {
-            Ok(None)
-        }
-    }
 }
 struct Pdf {
     pages: Vec<Page>,
@@ -312,35 +229,9 @@ impl Pdf {
         }
         for (i, image) in self.images.into_iter().enumerate() {
             let number = 6 + count * 2 + i * 2;
-            let common = format!(
-                "/Type /XObject\n/Subtype /Image\n/Width {}\n/Height {}\n/BitsPerComponent 8\n",
-                image.width, image.height
-            );
-            let color = match image.channels {
-                1 => "DeviceGray",
-                4 => "DeviceCMYK",
-                _ => "DeviceRGB",
-            };
-            let filter = if image.jpeg {
-                "/Filter /DCTDecode\n"
-            } else {
-                ""
-            };
-            let mask = if image.alpha.is_empty() {
-                String::new()
-            } else {
-                format!("/SMask {} 0 R\n", number + 1)
-            };
-            bodies[number - 1] = Some(stream(
-                &format!("{common}/ColorSpace /{color}\n{filter}{mask}"),
-                &image.bytes,
-            ));
-            if !image.alpha.is_empty() {
-                bodies[number] = Some(stream(
-                    &(common + "/ColorSpace /DeviceGray\n"),
-                    &image.alpha,
-                ));
-            }
+            let (body, alpha) = image.objects(number, false);
+            bodies[number - 1] = Some(body);
+            bodies[number] = alpha;
         }
         if !self.unicode.is_empty() {
             bodies[unicode-1]=Some(format!("<<\n/Type /Font\n/Subtype /Type0\n/BaseFont /HeiseiMin-W3\n/Encoding /UniJIS-UTF16-H\n/DescendantFonts [ {} 0 R ]\n/ToUnicode {} 0 R\n>>",unicode+1,unicode+3).into_bytes());
@@ -380,12 +271,6 @@ impl Pdf {
         .ok()?;
         (out.len() <= self.limit).then_some(out)
     }
-}
-fn stream(dict: &str, bytes: &[u8]) -> Vec<u8> {
-    let mut out = format!("<<\n{dict}/Length {}\n>>\nstream\n", bytes.len()).into_bytes();
-    out.extend_from_slice(bytes);
-    out.extend_from_slice(b"\nendstream");
-    out
 }
 pub(in super::super) fn render_layout(
     layout: Vec<super::pdf_office::LayoutBlock>, title: &str, filter: Option<&str>,
@@ -626,6 +511,7 @@ pub(in super::super) fn render_document(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::super::png_pixels::Raster;
     #[test]
     fn decoded_docx_images_cannot_silently_exceed_the_pdf_budget() {
         let image = Raster {

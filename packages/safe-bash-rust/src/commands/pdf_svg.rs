@@ -83,6 +83,7 @@ pub(in crate::commands::archive) fn render_svg(
         is_root: bool,
         ops: &mut Vec<String>,
         font: &mut bool,
+        images: &mut Vec<super::pdf_image::Image>,
         viewport: [f64; 2],
         definitions: &BTreeMap<String, &SvgEl>,
         work: &mut usize,
@@ -226,12 +227,12 @@ pub(in crate::commands::archive) fn render_svg(
                     return Err("Negative SVG image size".into());
                 }
                 if width != Some(0.) && height != Some(0.) {
-                    let document = image::document(
-                        a.get("href").ok_or("Missing SVG image href")?,
-                        work,
-                        depth,
-                    )?;
-                    let mut attrs = attributes(&document);
+                    let source =
+                        image::read(a.get("href").ok_or("Missing SVG image href")?, work, depth)?;
+                    let mut attrs = match &source {
+                        image::Source::Svg(document) => attributes(document),
+                        image::Source::Raster(_) => BTreeMap::new(),
+                    };
                     let bounds = attrs
                         .get("viewBox")
                         .map(|value| svg_numbers(value))
@@ -242,7 +243,10 @@ pub(in crate::commands::archive) fn render_svg(
                     {
                         return Err("Invalid SVG image viewBox".into());
                     }
-                    let size = image::intrinsic_size(&attrs, bounds.as_deref())?;
+                    let size = match &source {
+                        image::Source::Svg(_) => image::intrinsic_size(&attrs, bounds.as_deref())?,
+                        image::Source::Raster(image) => [image.width as f64, image.height as f64],
+                    };
                     let (width, height) = match (width, height) {
                         (Some(width), Some(height)) => (width, height),
                         (Some(width), None) => (width, width / size[0] * size[1]),
@@ -275,21 +279,34 @@ pub(in crate::commands::archive) fn render_svg(
                         "0 j".into(),
                         "[] 0 d".into(),
                     ]);
-                    // SVG2 image fitting overrides the referenced root's ratio.
-                    attrs.insert("preserveAspectRatio".into(), "none".into());
-                    let viewport = view_box_transform(bounds.as_deref(), &attrs, size, ops)?;
-                    visit(
-                        &document,
-                        &BTreeMap::new(),
-                        true,
-                        ops,
-                        font,
-                        viewport,
-                        &collect_definitions(&document),
-                        work,
-                        limit,
-                        depth + 1,
-                    )?;
+                    match source {
+                        image::Source::Svg(document) => {
+                            // SVG2 image fitting overrides the referenced root's ratio.
+                            attrs.insert("preserveAspectRatio".into(), "none".into());
+                            let viewport =
+                                view_box_transform(bounds.as_deref(), &attrs, size, ops)?;
+                            visit(
+                                &document,
+                                &BTreeMap::new(),
+                                true,
+                                ops,
+                                font,
+                                images,
+                                viewport,
+                                &collect_definitions(&document),
+                                work,
+                                limit,
+                                depth + 1,
+                            )?;
+                        }
+                        image::Source::Raster(image) => {
+                            ops.extend([
+                                op(&[size[0], 0., 0., -size[1], 0., size[1]], "cm"),
+                                format!("/Im{} Do", images.len()),
+                            ]);
+                            images.push(image);
+                        }
+                    }
                 }
             }
             "text" => {
@@ -404,6 +421,7 @@ pub(in crate::commands::archive) fn render_svg(
                         false,
                         ops,
                         font,
+                        images,
                         viewport,
                         definitions,
                         work,
@@ -426,12 +444,14 @@ pub(in crate::commands::archive) fn render_svg(
     let definitions = collect_definitions(&root);
     let mut work = limit;
     let mut font = false;
+    let mut images = Vec::new();
     visit(
         &root,
         &BTreeMap::new(),
         true,
         &mut ops,
         &mut font,
+        &mut images,
         viewport,
         &definitions,
         &mut work,
@@ -451,12 +471,24 @@ pub(in crate::commands::archive) fn render_svg(
     .into_bytes();
     contents.extend_from_slice(&compressed);
     contents.extend_from_slice(b"\nendstream");
+    let mut image_objects = Vec::new();
+    let mut image_resources = String::new();
+    for (index, image) in images.into_iter().enumerate() {
+        let number = 6 + usize::from(font) + image_objects.len();
+        image_resources.push_str(&format!("/Im{index} {number} 0 R\n"));
+        let (body, alpha) = image.objects(number, true);
+        image_objects.push(body);
+        if let Some(alpha) = alpha {
+            image_objects.push(alpha);
+        }
+    }
     let mut bodies=vec![b"<<\n/Type /Catalog\n/Pages 2 0 R\n>>".to_vec(),
         b"<<\n/Type /Pages\n/Count 1\n/Kids [ 5 0 R ]\n>>".to_vec(),b"<<\n/Producer (@poe-code/pdf-ast)\n>>".to_vec(),contents,
-        format!("<<\n/Type /Page\n/Parent 2 0 R\n/MediaBox [ 0 0 {} {} ]\n/Resources <<\n/Font <<\n{}>>\n>>\n/Contents 4 0 R\n>>",num(w),num(h),if font{"/F1 6 0 R\n"}else{""}).into_bytes()];
+        format!("<<\n/Type /Page\n/Parent 2 0 R\n/MediaBox [ 0 0 {} {} ]\n/Resources <<\n/Font <<\n{}>>\n/XObject <<\n{image_resources}>>\n>>\n/Contents 4 0 R\n>>",num(w),num(h),if font{"/F1 6 0 R\n"}else{""}).into_bytes()];
     if font {
         bodies.push(b"<<\n/Type /Font\n/Subtype /Type1\n/BaseFont /Helvetica\n/Encoding /WinAnsiEncoding\n>>".to_vec());
     }
+    bodies.extend(image_objects);
     let pdf = write_objects(&bodies, limit).ok_or("SVG output exceeds byte limit")?;
     if format == "pdf" {
         return Ok(pdf);

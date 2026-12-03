@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosDict, cosNumber } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
-import { createPdfinfoCommand } from "./index.js";
+import { createPdfinfoCommand, inspectPdfBytes, runPdfinfoCli } from "./index.js";
 
 for (const linearize of [false, true]) it(`detects linearization from the first physical object (${linearize})`, async () => {
   const doc = PdfDocument.create(); doc.addPage([100, 200]);
@@ -21,5 +21,11 @@ for (const linearize of [false, true]) it(`detects linearization from the first 
   });
   assert.equal(result.exitCode, 0);
   assert.match(output, new RegExp(`Optimized:\\s+${linearize ? "yes" : "no"}`));
+  const expected = { exitCode: 0, stdout: output, stderr: "" };
+  assert.deepEqual(inspectPdfBytes(input), expected);
+  assert.deepEqual(await runPdfinfoCli(["in.pdf"], new Map([["in.pdf", input]])), expected);
+  assert.deepEqual(await runPdfinfoCli(["-"], new Map(), input), {
+    ...expected, stdout: output.replace(`${input.length} bytes`, "0 bytes"),
+  });
   assert.deepEqual(await fs.readdir("/scratch"), []);
 });

@@ -20,6 +20,7 @@ for (const kind of ["table", "stream", "incremental", "unindexed", "linearized"]
         await runPdfinfoCli(["in.pdf"], new Map([["in.pdf", bytes]]))]) {
         assert.equal(output.exitCode, 0, output.stderr); assert.equal(output.stderr, "");
         assert.match(output.stdout, kind === "incremental" ? /Page size:\s+222 x 333 pts/ : /Page size:\s+10 x 20 pts/);
+        assert.match(output.stdout, kind === "linearized" ? /Optimized:\s+yes/ : /Optimized:\s+no/);
       }
       assert.deepEqual(Buffer.from(await fs.readFile("/in.pdf")), bytes);
     }

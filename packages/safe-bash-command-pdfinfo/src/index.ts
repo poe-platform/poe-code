@@ -14,7 +14,7 @@ import {
 import { createBytePipe, readBytes, writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedDestination, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, decodeFontCharacters, resolvePageFonts, type ResolvedPageFont, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type ParsedCosDocument, type PdfXRefEntry } from "@poe-code/pdf-ast";
+import { PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedDestination, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, decodeFontCharacters, resolvePageFonts, type ResolvedPageFont, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type ParsedCosDocument, type PdfXRefEntry, type PdfIndirectObject } from "@poe-code/pdf-ast";
 
 export interface PdfinfoLimits {
   readonly maxInputBytes: number;
@@ -914,12 +914,13 @@ function dumpUrls(doc: PdfDocument, cos: ParsedCosDocument, firstPage: number, l
 }
 
 function checkLinearized(cos: ParsedCosDocument): boolean {
-  for (const obj of cos.objects.values()) {
-    if (obj.value.kind === "dict" && dictGet(obj.value, "Linearized")) {
-      return true;
-    }
+  // Compressed objects have no file span; only the first physical object can
+  // contain the linearization dictionary, just as in the retained path.
+  let firstObject: PdfIndirectObject | undefined;
+  for (const object of cos.objects.values()) {
+    if (object.span && object.span.start < (firstObject?.span?.start ?? Infinity)) firstObject = object;
   }
-  return false;
+  return firstObject?.value.kind === "dict" && !!dictGet(firstObject.value, "Linearized");
 }
 
 

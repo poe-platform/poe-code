@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { PdfDocument, cosArray, cosBool, cosDict, cosName, cosNumber, cosStream, cosString, dictSet, dictGet, dictDelete } from "@poe-code/pdf-ast";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
@@ -43,3 +45,34 @@ for (const version of [1, 2]) for (const mode of ["basic", "metadata", "compress
   assert.equal(result.exitCode, 0); assert.deepEqual(JSON.parse(Buffer.concat(stdout).toString()), expected);
   assert.deepEqual(await fs.readdir("/scratch"), []);
 });
+
+// Native qpdf 12.4.2 expectations for pdf.js issue4246.pdf and an ASCII palette control.
+// Source: mozilla/pdf.js at 9e2f31c8438ce32e38c4ef686c4698778315e708, test/pdfs/issue4246.pdf.
+const palettes = JSON.parse(readFileSync(new URL("./fixtures/indexed-palettes.json", import.meta.url), "utf8"));
+for (const palette of ["input", "ascii-palette"]) for (const flag of ["--json", "--json=2", "--json=1"]) for (const mode of ["full", "pages", "inline"]) for (const path of ["sync", "buffered", "command"]) {
+  it(`preserves indexed palette and mask (${palette}, ${flag}, ${mode}, ${path})`, async () => {
+    const input = readFileSync(new URL(`./fixtures/indexed-${palette}.pdf`, import.meta.url));
+    const args = [flag, ...(mode === "pages" ? ["--json-key=pages"] : mode === "inline" ? ["--json-stream-data=inline"] : []), "in.pdf"];
+    let stdout: string;
+    if (path === "command") {
+      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+      const chunks: Uint8Array[] = [];
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+        stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} } });
+      assert.equal(result.exitCode, 0); stdout = Buffer.concat(chunks).toString();
+      assert.deepEqual(await fs.readdir("/scratch"), []);
+    } else {
+      const files = new Map([["in.pdf", input]]);
+      const result = path === "sync" ? runQpdfCliSync(args, files) : await runQpdfCli(args, files);
+      assert.equal(result.exitCode, 0, result.stderr); stdout = result.stdout;
+    }
+    const value = JSON.parse(stdout), expected = palettes[palette];
+    assert.deepEqual(value.pages, expected[flag === "--json=1" ? "v1" : "v2"]);
+    if (flag !== "--json=1" && mode !== "pages") {
+      assert.deepEqual(value.qpdf[1][`obj:${expected.v2[0].images[0].object}`].stream.dict["/ColorSpace"], expected.v2[0].images[0].colorspace);
+      if (mode === "inline") for (const [key, hash] of Object.entries(expected.streams)) {
+        assert.equal(createHash("sha256").update(Buffer.from(value.qpdf[1][key].stream.data, "base64")).digest("hex"), hash);
+      }
+    }
+  });
+}

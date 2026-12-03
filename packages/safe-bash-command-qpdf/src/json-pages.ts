@@ -1,5 +1,5 @@
 import { cosDict, cosNumber, decodePdfString, dictGet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "@poe-code/pdf-ast";
-import { jsonRecord, type JsonValue } from "./json-output.js";
+import { jsonRecord, jsonString, type JsonValue } from "./json-output.js";
 
 /** Page summaries share PDF semantics across the buffered and retained readers. */
 export function* qpdfJsonPage(page: PdfCosDict, reference: PdfCosRef, index: number, root: PdfCosDict | undefined,
@@ -7,7 +7,7 @@ export function* qpdfJsonPage(page: PdfCosDict, reference: PdfCosRef, index: num
   function json(node: PdfCosNode | undefined): JsonValue {
     if (!node || node.kind === "null") return null;
     switch (node.kind) {
-      case "string": return `${version === 1 ? "" : "u:"}${decodePdfString(node)}`;
+      case "string": return jsonString(node, version);
       case "name": return `/${node.decoded}`;
       case "ref": return referenceText(node);
       case "number": case "boolean": return node.value;

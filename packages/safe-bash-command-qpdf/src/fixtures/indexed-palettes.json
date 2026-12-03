@@ -1,0 +1,158 @@
+{
+  "input": {
+    "v1": [
+      {
+        "contents": [
+          "3 0 R"
+        ],
+        "images": [
+          {
+            "bitspercomponent": 8,
+            "colorspace": [
+              "/Indexed",
+              "/DeviceRGB",
+              20,
+              "\u00ff\u0192\u0000\u00ff\u201e\u0003\u00fe\u201a\u0000\u00ff\u0178\u0000\u00ff\u00a3\u0002\u00fb\u2026\u0005\u00ff\u0161\u0000\u00f4}\u0000\u00f8\u2022\u0005\u00ff\u00ae\u0000\u00ff\u00a8\u0000\u00ff\u00b4\u0000\u00f4z\u0010\u00fe\u00e4\u0000\u00fe\u00db\u0000\u00ff\u00d2\u0000\u00fe\u00ca\u0000\u00eds\u0016\u00e6m\u02c6\u00ff\u00c0\u0000\u00fe\u00b8\u0002"
+            ],
+            "decodeparms": [
+              {
+                "/BitsPerComponent": 8,
+                "/Colors": 1,
+                "/Columns": 50,
+                "/Predictor": 15
+              }
+            ],
+            "filter": [
+              "/FlateDecode"
+            ],
+            "filterable": true,
+            "height": 40,
+            "name": "/img1",
+            "object": "2 0 R",
+            "width": 50
+          }
+        ],
+        "label": null,
+        "object": "5 0 R",
+        "outlines": [],
+        "pageposfrom1": 1
+      }
+    ],
+    "v2": [
+      {
+        "contents": [
+          "3 0 R"
+        ],
+        "images": [
+          {
+            "bitspercomponent": 8,
+            "colorspace": [
+              "/Indexed",
+              "/DeviceRGB",
+              20,
+              "b:ff8600ff8c03fe9100ff9800ffa302fb8305ff9d00f47d00f88005ffae00ffa800ffb400f47a10fee400fedb00ffd200feca00ed7316e66d1affc000feb802"
+            ],
+            "decodeparms": [
+              {
+                "/BitsPerComponent": 8,
+                "/Colors": 1,
+                "/Columns": 50,
+                "/Predictor": 15
+              }
+            ],
+            "filter": [
+              "/FlateDecode"
+            ],
+            "filterable": true,
+            "height": 40,
+            "name": "/img1",
+            "object": "2 0 R",
+            "width": 50
+          }
+        ],
+        "label": null,
+        "object": "5 0 R",
+        "outlines": [],
+        "pageposfrom1": 1
+      }
+    ],
+    "streams": {
+      "obj:1 0 R": "2e36839eaa4d41c5a19a19e9f441d88749cea28593cd47897af1096eefb27dba",
+      "obj:2 0 R": "dbaa6ed8a49b69052f60df0f3ff6a0f31b4bd16cdd39f13f336a7f2acacac00e",
+      "obj:3 0 R": "ba887f965b9ec12087eea6c43eeabbf447fe15c0715b801b236695a9bd4ebf7d"
+    }
+  },
+  "ascii-palette": {
+    "v1": [
+      {
+        "contents": [
+          "5 0 R"
+        ],
+        "images": [
+          {
+            "bitspercomponent": 8,
+            "colorspace": [
+              "/Indexed",
+              "/DeviceRGB",
+              20,
+              "ABCABCABCABCABCABCABCABCABCABCABCABCABCABCABCABCABCABCABCABCABC"
+            ],
+            "decodeparms": [
+              null
+            ],
+            "filter": [
+              "/FlateDecode"
+            ],
+            "filterable": true,
+            "height": 40,
+            "name": "/img1",
+            "object": "7 0 R",
+            "width": 50
+          }
+        ],
+        "label": null,
+        "object": "4 0 R",
+        "outlines": [],
+        "pageposfrom1": 1
+      }
+    ],
+    "v2": [
+      {
+        "contents": [
+          "5 0 R"
+        ],
+        "images": [
+          {
+            "bitspercomponent": 8,
+            "colorspace": [
+              "/Indexed",
+              "/DeviceRGB",
+              20,
+              "u:ABCABCABCABCABCABCABCABCABCABCABCABCABCABCABCABCABCABCABCABCABC"
+            ],
+            "decodeparms": [
+              null
+            ],
+            "filter": [
+              "/FlateDecode"
+            ],
+            "filterable": true,
+            "height": 40,
+            "name": "/img1",
+            "object": "7 0 R",
+            "width": 50
+          }
+        ],
+        "label": null,
+        "object": "4 0 R",
+        "outlines": [],
+        "pageposfrom1": 1
+      }
+    ],
+    "streams": {
+      "obj:5 0 R": "ba887f965b9ec12087eea6c43eeabbf447fe15c0715b801b236695a9bd4ebf7d",
+      "obj:6 0 R": "2e36839eaa4d41c5a19a19e9f441d88749cea28593cd47897af1096eefb27dba",
+      "obj:7 0 R": "dbaa6ed8a49b69052f60df0f3ff6a0f31b4bd16cdd39f13f336a7f2acacac00e"
+    }
+  }
+}

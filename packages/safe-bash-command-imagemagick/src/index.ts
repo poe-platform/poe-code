@@ -2168,10 +2168,10 @@ function* formatMagickPropertyStringSteps<Step=never>(
         else if (context.analysis) warnUnknownMagickProperty(token, context.analysis);
       } else if (["mean", "min", "max", "minima", "maxima", "median", "standard-deviation", "skewness", "kurtosis", "entropy", "opaque", "type", "bit-depth"].includes(key)) {
         if (jpegMetadataOnly && !["opaque", "type"].includes(key)) {
-          // JPEG ping has no pixel cache. Gray extrema are zero; color
-          // extrema retain the initial bounds of an empty statistics scan.
+          // Only unquantized RGB ping retains empty-scan extrema. Gray, CMYK,
+          // and any earlier depth quantization expose zero extrema instead.
           if (key === "bit-depth") parts.push(meta.space === "b-w" ? String(identifyJpegPaletteDepth(context.identifyDepths ?? [])) : "1");
-          else if (meta.space !== "b-w" && ["min", "minima", "max", "maxima"].includes(key)) parts.push(String(Number((key === "min" || key === "minima" ? Number.MAX_VALUE : -Number.MAX_VALUE).toPrecision(context.precision ?? 6))));
+          else if (meta.space !== "b-w" && meta.space !== "cmyk" && !context.identifyDepths?.some(depth => depth < 16) && ["min", "minima", "max", "maxima"].includes(key)) parts.push(String(Number((key === "min" || key === "minima" ? Number.MAX_VALUE : -Number.MAX_VALUE).toPrecision(context.precision ?? 6))));
           else parts.push("0");
           continue;
         }

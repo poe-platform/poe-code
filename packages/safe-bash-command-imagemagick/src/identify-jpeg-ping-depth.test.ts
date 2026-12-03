@@ -67,3 +67,47 @@ it(`${mode} JPEG summary and verbose depth follow read settings`, async () => {
     }
     expect(await filesystem.readdir("/")).toEqual([{ name: "gray.jpg", type: "file" }]);
 });
+
+// Native Q16-HDRI ping extrema depend on every depth setting before each input.
+for (const mode of ["magick", "identify", "buffered", "retained", "sync"] as const)
+for (const { settings, depth, grayDepth, rgbExtrema } of [
+    { settings: [], depth: 8, grayDepth: 8, rgbExtrema: true },
+    { settings: ["-depth", "4"], depth: 4, grayDepth: 4, rgbExtrema: false },
+    { settings: ["-depth", "8"], depth: 8, grayDepth: 8, rgbExtrema: false },
+    { settings: ["-depth", "16"], depth: 16, grayDepth: 8, rgbExtrema: true },
+    { settings: ["+depth"], depth: 16, grayDepth: 8, rgbExtrema: true },
+    { settings: ["-depth", "4", "-depth", "8"], depth: 8, grayDepth: 4, rgbExtrema: false },
+    { settings: ["-depth", "4", "+depth"], depth: 16, grayDepth: 4, rgbExtrema: false }
+])
+it.each(fixtures)(`${mode} JPEG ping extrema ${settings}: $name`, async ({ name, base64 }) => {
+    const bytes = new Uint8Array(Buffer.from(base64, "base64")), original = bytes.slice();
+    const path = "/input.jpg", files = new Map([[path, bytes]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile(path, bytes);
+    const args = ["-ping", ...settings, "-precision", "8", "-format",
+        "%z|%[bit-depth]|%[min]|%[minima]|%[max]|%[maxima]|%[mean]|%[standard-deviation]\n",
+        path, "-depth", "4", path];
+    let result;
+    if (mode === "magick" || mode === "identify") {
+        const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
+        const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...args] : args);
+        let stdout = "", stderr = "";
+        const status = await command.execute({
+            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            signal: new AbortController().signal, stdin: (async function* () {})(),
+            stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
+            stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
+        });
+        result = { ...status, stdout, stderr };
+    } else result = mode === "sync" ? runMagickCliSync(["identify", ...args], files)
+        : await runMagickCli(["identify", ...args], mode === "buffered" ? files : { filesystem, cwd: "/" });
+    const extrema = name === "rgb" && rgbExtrema
+        ? "1.7976931e+308|1.7976931e+308|-1.7976931e+308|-1.7976931e+308"
+        : "0|0|0|0";
+    expect(result).toEqual({ exitCode: 0, stderr: "", stdout:
+        `${depth}|${name === "gray" ? grayDepth : 1}|${extrema}|0|0\n` +
+        `4|${name === "gray" ? 4 : 1}|0|0|0|0|0|0\n` });
+    expect(files.get(path)).toEqual(original);
+    expect(await filesystem.readFile(path)).toEqual(original);
+    expect(await filesystem.readdir("/")).toEqual([{ name: "input.jpg", type: "file" }]);
+    expect([...files.keys()]).toEqual([path]);
+});

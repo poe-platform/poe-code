@@ -61,7 +61,10 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
     }
     yield encoder.encode("%%Trailer\n%%EOF\n");
    }
-   result=await PdfFileSource.fromStream(storage.fs,directory,postscript(),{signal});
+   const producer=postscript();let producerFailed=false;
+   try{result=await PdfFileSource.fromStream(storage.fs,directory,producer,{signal});}
+   catch(error){producerFailed=true;throw error;}
+   finally{await producer.return().catch(error=>{if(!producerFailed)throw error;});}
   }
   const stem=plan.inputPath.toLowerCase().endsWith(".pdf")?plan.inputPath.slice(0,-4):plan.inputPath,raw=plan.positionals[1]??(plan.inputPath==="-"?"-":`${stem}.${plan.format}`),output=raw==="-"||raw.toLowerCase().endsWith(`.${plan.format}`)?raw:`${raw}.${plan.format}`;
   if(output==="-"){for await(const bytes of result.stream(0,result.size,signal))await writeBytes(stdout,bytes,signal);}

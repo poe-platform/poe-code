@@ -80,8 +80,9 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
         yield tile.data;
       }
     }
+    const producer = tiles();
     try {
-      source = await PdfFileSource.fromStream(shared.fs, shared.directory, tiles(), { chunkBytes, cacheBytes: chunkBytes, ...(signal ? { signal } : {}) });
+      source = await PdfFileSource.fromStream(shared.fs, shared.directory, producer, { chunkBytes, cacheBytes: chunkBytes, ...(signal ? { signal } : {}) });
       const cache = new Map<number, Uint8Array>();
       let buffer = new Uint8Array(chunkBytes - chunkBytes % 4), used = 0, work = 0;
       for (let y = 0; y < output.height; y++) for (let x = 0; x < output.width; x++) {
@@ -113,7 +114,13 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
       }
       if (used) yield buffer.subarray(0, used);
     } catch (error) { failed = true; throw error; }
-    finally { try { await source?.close(); } catch (error) { if (!failed) await Promise.reject(error); } }
+    finally {
+      // Cancellation can settle the spool before evaluation releases decoded
+      // content. Retire the owned producer before its caller closes storage.
+      try { await producer.return(); }
+      catch (error) { if (!failed) { failed = true; await Promise.reject(error); } }
+      finally { try { await source?.close(); } catch (error) { if (!failed) await Promise.reject(error); } }
+    }
   }
   return { width: output.width, height: output.height, pixels: pixels() };
 }

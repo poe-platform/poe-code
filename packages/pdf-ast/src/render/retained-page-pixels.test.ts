@@ -135,3 +135,25 @@ it("reduces a retained image once across page tiles", async () => {
   } finally { await imageStorage.close(); await document.close(); await source.close(); }
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
+
+it.each([false, true])("awaits cancelled evaluation cleanup before rejecting (backed=%s)", async backed => {
+  const f = await fixture(), controller = new AbortController(), reason = { reason: "cancel evaluation" };
+  const imageStorage = backed ? new PagedStorage({ fs: f.storage.fs, cwd: "/scratch", env: {}, signal: controller.signal }, 1) : undefined;
+  let closed = false;
+  const evaluate = vi.spyOn(f.retained, "evaluateSteps").mockImplementation(async function* () {
+    try {
+      controller.abort(reason);
+      await new Promise<void>(resolve => setImmediate(resolve));
+      yield* [];
+    } finally {
+      await new Promise<void>(resolve => setImmediate(resolve));
+      closed = true;
+      await Promise.reject(new Error("secondary cleanup failure"));
+    }
+  });
+  try {
+    const image = await renderRetainedPagePixels(f.retained, f.storage, { scale: 1, signal: controller.signal, ...(imageStorage ? { imageStorage } : {}) });
+    await expect(image.pixels[Symbol.asyncIterator]().next()).rejects.toBe(reason);
+    expect(closed).toBe(true);
+  } finally { evaluate.mockRestore(); await imageStorage?.close(); await f.close(); }
+});

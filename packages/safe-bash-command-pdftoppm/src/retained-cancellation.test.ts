@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { PdfDocument, cosStream, dictSet, decodePng } from "@poe-code/pdf-ast";
+import { createCommandArguments } from "safe-bash-contracts";
+import { createPdftoppmCommand, createPdftocairoCommand } from "./index.js";
+
+for (const [command, create, flags, output] of [
+  ["pdftoppm", createPdftoppmCommand, ["-png", "-singlefile", "-r", "72"], "/output.png"],
+  ["pdftocairo", createPdftocairoCommand, ["-png", "-singlefile", "-r", "72"], "/output.png"],
+  ["pdftocairo", createPdftocairoCommand, ["-ps", "-r", "72"], "/output.ps"],
+  ["pdftocairo", createPdftocairoCommand, ["-eps", "-r", "72"], "/output.eps"],
+] as const) for (const cancel of [false, true]) {
+  test(`raster releases decoded content before settling (${command} ${flags[0]}, cancel=${cancel})`, async () => {
+    const content = new TextEncoder().encode("1 0 0 rg 0 0 16 16 re f");
+    const document = PdfDocument.create(), page = document.addPage([16, 16]);
+    dictSet(page.pageDict, "Contents", document.cos.allocateObject(cosStream(content)));
+    const input = document.save(), sentinel = new TextEncoder().encode("QA destination sentinel");
+    const fs = createMemoryFileSystem();
+    await fs.mkdir("/scratch");
+    await fs.writeFile("/input.pdf", input);
+    await fs.writeFile(output, sentinel);
+    await fs.writeFile("/scratch/unrelated", sentinel);
+    const controller = new AbortController(), reason = new Error("cancel decoded content");
+    let decodedReads = 0, closed = false;
+    const guarded = new Proxy(fs, { get(target, key) {
+      if (key === "openReadFile") return async (...args: Parameters<NonNullable<typeof fs.openReadFile>>) => {
+        const handle = await fs.openReadFile!(...args);
+        if (!args[0].startsWith("/scratch/.pdf-") || (await handle.stat()).size !== content.length) return handle;
+        return {
+          stat: handle.stat.bind(handle),
+          async read(...values: Parameters<typeof handle.read>) {
+            const bytes = await handle.read(...values); decodedReads++;
+            if (cancel) {
+              controller.abort(reason);
+              await new Promise<void>(resolve => setImmediate(resolve));
+            }
+            return bytes;
+          },
+          async close() { await handle.close(); closed = true; },
+        };
+      };
+      const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const carrier = createCommandArguments([...flags, "/input.pdf", output.slice(0, output.lastIndexOf("."))]);
+    const work = create().execute({
+      command, args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
+      signal: controller.signal, stdin: (async function* () {})(),
+      stdout: { async write() {} }, stderr: { async write() {} },
+    });
+    if (cancel) await assert.rejects(async () => await work, error => error === reason);
+    else assert.equal((await work).exitCode, 0);
+    assert.ok(decodedReads > 0);
+    assert.equal(closed, true);
+    assert.deepEqual(await fs.readdir("/scratch"), [{ name: "unrelated", type: "file" }]);
+    assert.deepEqual(await fs.readFile("/scratch/unrelated"), sentinel);
+    assert.deepEqual(await fs.readFile("/input.pdf"), input);
+    if (cancel) assert.deepEqual(await fs.readFile(output), sentinel);
+    else if (output.endsWith(".png")) {
+      const image = decodePng(await fs.readFile(output));
+      assert.deepEqual([image.width, image.height], [16, 16]);
+      assert.deepEqual(Array.from(image.data.slice(0, 4)), [255, 0, 0, 255]);
+    } else assert.match(new TextDecoder().decode(await fs.readFile(output)), /%%EOF/);
+  });
+}

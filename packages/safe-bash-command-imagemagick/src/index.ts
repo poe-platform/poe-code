@@ -1915,10 +1915,10 @@ function warnUnknownMagickProperty(token: string, analysis: { warnings: string; 
   if (!analysis.warnings.startsWith(warning)) analysis.warnings += warning;
 }
 
-function identifyChannelCount(meta: ImageMetadata & Pick<RgbaImage, "readMask" | "writeMask" | "region"> & Pick<StoredRgbaImage, "storedWriteMask">): string {
+function identifyChannelCount(meta: ImageMetadata & Pick<RgbaImage, "readMask" | "writeMask" | "region"> & Pick<StoredRgbaImage, "storedWriteMask">, isPalette = meta.isPalette): string {
   const hasAlphaChannel = meta.hasAlpha || meta.inactiveAlpha;
   const metaChannelCount = meta.metaChannels?.length ?? meta.storedMetaChannels?.length ?? 0;
-  return `${(meta.space === "b-w" || meta.space === "grey16" ? 1 : meta.space === "cmyk" ? 4 : 3) + (hasAlphaChannel ? 1 : 0) + (meta.isPalette ? 1 : 0) + (meta.readMask ? 1 : 0) + (meta.region || meta.writeMask || meta.storedWriteMask ? 1 : 0) + metaChannelCount}.${metaChannelCount}`;
+  return `${(meta.space === "b-w" || meta.space === "grey16" ? 1 : meta.space === "cmyk" ? 4 : 3) + (hasAlphaChannel ? 1 : 0) + (isPalette ? 1 : 0) + (meta.readMask ? 1 : 0) + (meta.region || meta.writeMask || meta.storedWriteMask ? 1 : 0) + metaChannelCount}.${metaChannelCount}`;
 }
 
 function* formatMagickPropertyStringSteps<Step=never>(
@@ -1934,6 +1934,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
   const sampleDepth = meta.bitsPerSample ?? (meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8);
   const bitDepth = String(context.ping && meta.format === "png" ? Math.max(8, sampleDepth) : sampleDepth);
   const pngMetadataOnly = context.ping && meta.format === "png";
+  const isPalette = meta.isPalette && !(pngMetadataOnly && meta.hasAlpha);
   const pngColor = meta.properties?.["png:IHDR.color-type-orig"];
   const pngGray = pngColor === "0" || pngColor === "4";
   const space = meta.magickColorspace ?? (meta.space === "b-w" || meta.space === "grey16" ? meta.gamma === 1 ? "LinearGray" : "Gray" : meta.space === "cmyk" ? "CMYK" : "sRGB");
@@ -1952,7 +1953,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
     A: meta.hasAlpha ? "Blend" : meta.inactiveAlpha && meta.alphaBlend !== false ? meta.alphaSeparate ? "Update" : "Copy" : "Undefined",
     W: pageWidth, H: pageHeight,
     G: `${context.originalWidth ?? meta.width}x${context.originalHeight ?? meta.height}`,
-    z: bitDepth, q: "16", r: `${meta.isPalette && !(pngMetadataOnly && meta.hasAlpha) ? "PseudoClass" : "DirectClass"} ${space} ${meta.hasAlpha || meta.inactiveAlpha && meta.alphaBlend !== false ? "Alpha" : ""}`,
+    z: bitDepth, q: "16", r: `${isPalette ? "PseudoClass" : "DirectClass"} ${space} ${meta.hasAlpha || meta.inactiveAlpha && meta.alphaBlend !== false ? "Alpha" : ""}`,
     f: baseName, t: dot < 0 ? baseName : baseName.slice(0, dot), e: dot < 0 ? "" : baseName.slice(dot + 1), i: context.outputFilePath ?? filePath, M: context.originalInput ?? filePath,
     d: filePath.slice(0, Math.max(0, filePath.lastIndexOf("/"))),
     o: "", u: "",
@@ -1981,7 +1982,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
     profiles: [...(meta.photoshop ? ["8bim"] : []), ...(meta.app1 ? ["app1"] : []), ...(meta.exif ? ["exif"] : []), ...(meta.icc ? ["icc"] : []), ...(meta.iptc ? ["iptc"] : []), ...(meta.xmp ? ["xmp"] : []), ...Object.keys(meta.gifApplications ?? {}).map(name => `gif:${name.toLowerCase()}`)].join(","),
     gamma: String(Number((meta.gamma ?? 1 / 2.2).toPrecision(6))),
     ...(meta.jpegSamplingFactor === undefined ? {} : { "jpeg:sampling-factor": meta.jpegSamplingFactor }),
-    colorspace: space, channels: `${space.toLowerCase()}${meta.hasAlpha || meta.inactiveAlpha && meta.alphaBlend !== false ? "a" : " "} ${identifyChannelCount(meta)}`,
+    colorspace: space, channels: `${space.toLowerCase()}${meta.hasAlpha || meta.inactiveAlpha && meta.alphaBlend !== false ? "a" : " "} ${identifyChannelCount(meta, isPalette)}`,
     width: String(context.originalWidth ?? meta.width), height: String(context.originalHeight ?? meta.height),
     depth: bitDepth, size: context.outputFilePath === undefined ? short.b! : "0B", compression, page: short.P!,
     "resolution.x": formatSignificantMetric(resolution ? resolution.x / resolutionScale : 0),
@@ -10093,7 +10094,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 const type = spaceLabel === "Gray" ? `${summaryDepth === "1" ? "Bilevel" : "Grayscale"} `
                     : pngSourceType === "2" || pngSourceType === "3" || pngSourceType === "6"
                         ? `${pngSourceType === "3" ? "Palette" : "TrueColor"}${meta.hasAlpha ? "Alpha" : ""} ` : "";
-                const colors = meta.paletteSize ? ` ${meta.paletteSize}c` : "";
+                const colors = meta.paletteSize && !(meta.format === "png" && meta.hasAlpha && target.ping !== false) ? ` ${meta.paletteSize}c` : "";
                 const page = meta.virtualCanvas ?? { width: meta.width, height: meta.height, x: 0, y: 0 };
                 const source = (meta as MagickImage)[magickInput];
                 const originalWidth = source?.originalWidth ?? meta.width, originalHeight = source?.originalHeight ?? meta.height;

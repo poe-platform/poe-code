@@ -14,7 +14,7 @@ import {
 import { createBytePipe, readBytes, writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedDestination, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, decodeFontCharacters, resolvePageFonts, type ResolvedPageFont, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type ParsedCosDocument } from "@poe-code/pdf-ast";
+import { PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedDestination, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, decodeFontCharacters, resolvePageFonts, type ResolvedPageFont, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type ParsedCosDocument, type PdfXRefEntry } from "@poe-code/pdf-ast";
 
 export interface PdfinfoLimits {
   readonly maxInputBytes: number;
@@ -1432,12 +1432,14 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
       }
     }
     await field("File size", `${plan.inputPath === "-" ? 0 : fileSize} bytes`);
-    let linearized = false;
+    // A linearization dictionary must be the first indirect object in the file.
+    // Inspect xref offsets without parsing unrelated (or compressed) objects.
+    let firstObject: PdfXRefEntry | undefined;
     for await (const entry of doc.crossReference.index.entries(signal)) {
-      if (entry.type === "free") continue;
-      const object = await doc.objects.get(entry.objectNumber, entry.generationNumber ?? 0);
-      if (!object?.stream && object?.value.kind === "dict" && dictGet(object.value, "Linearized")) { linearized = true; break; }
+      if (entry.type === "uncompressed" && entry.offset !== undefined && entry.offset < (firstObject?.offset ?? Infinity)) firstObject = entry;
     }
+    const object = firstObject ? await doc.objects.get(firstObject.objectNumber, firstObject.generationNumber ?? 0) : undefined;
+    const linearized = !object?.stream && object?.value.kind === "dict" && dictGet(object.value, "Linearized");
     await field("Optimized", linearized ? "yes" : "no");
     await field("PDF version", effectivePdfVersion(doc.crossReference.version, await resolve(rootEntry("Version"))));
     await emitInfo(formatPdfXSubtype(await infoValue("GTS_PDFXVersion")));

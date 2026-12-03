@@ -4,6 +4,8 @@ mod clip;
 mod image;
 #[path = "pdf_svg_text.rs"]
 mod text;
+#[path = "pdf_svg_style.rs"]
+mod style;
 use super::super::{
     SvgChild, SvgEl, parse_color, parse_svg_length_px, parse_svg_xml_impl, svg_format_num,
     svg_numbers, svg_tokens, xml_unescape_str,
@@ -41,7 +43,9 @@ pub(in crate::commands::archive) fn render_svg(
     format: &str,
     limit: usize,
 ) -> Result<Vec<u8>, String> {
-    let root = parse_svg_xml_impl(source, false, 10_000, 128)?;
+    let mut work = limit;
+    let mut root = parse_svg_xml_impl(source, false, 10_000, 128)?;
+    style::apply(&mut root, &mut work)?;
     let root_local = root.name.rsplit(':').next().unwrap_or(&root.name);
     if root_local != "svg" {
         return Err("Expected SVG document".to_string());
@@ -100,6 +104,7 @@ pub(in crate::commands::archive) fn render_svg(
         a.extend(own.clone());
         if a.get("display").map(|s| s.as_str()) == Some("none")
             || a.get("visibility").map(|s| s.as_str()) == Some("hidden")
+                && !matches!(local_name, "svg" | "g" | "a")
         {
             return Ok(());
         }
@@ -166,6 +171,9 @@ pub(in crate::commands::archive) fn render_svg(
         {
             clip::apply(source, definitions, viewport, ops, work)?;
         }
+        if a.get("stroke-dasharray").is_some_and(|v| v == "none") {
+            ops.push("[] 0 d".into());
+        }
         if let Some(da) = a.get("stroke-dasharray")
             && !da.is_empty()
             && da != "none"
@@ -228,8 +236,11 @@ pub(in crate::commands::archive) fn render_svg(
                     return Err("Negative SVG image size".into());
                 }
                 if width != Some(0.) && height != Some(0.) {
-                    let source =
+                    let mut source =
                         image::read(a.get("href").ok_or("Missing SVG image href")?, work, depth)?;
+                    if let image::Source::Svg(document) = &mut source {
+                        style::apply(document, work)?;
+                    }
                     let mut attrs = match &source {
                         image::Source::Svg(document) => attributes(document),
                         image::Source::Raster(_) => BTreeMap::new(),
@@ -419,7 +430,6 @@ pub(in crate::commands::archive) fn render_svg(
     let mut ops = vec!["q".into(), op(&[0.75, 0., 0., -0.75, 0., h], "cm")];
     let viewport = view_box_transform(vbox.as_deref(), &root_attrs, [width, height], &mut ops)?;
     let definitions = collect_definitions(&root);
-    let mut work = limit;
     let mut fonts = text::Fonts::default();
     let mut images = Vec::new();
     visit(

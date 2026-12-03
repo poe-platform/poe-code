@@ -36632,7 +36632,7 @@ fn matches_css_selector_list(path: &[HtmlAnc], sel_spec: &str) -> bool {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum CssComb {
+pub(super) enum CssComb {
     Descendant,
     Child,
     AdjacentSibling,
@@ -36666,7 +36666,7 @@ fn consume_css_escape(source: &str, at: &mut usize) -> char {
     }
 }
 
-fn consume_css_identifier(source: &str, at: &mut usize) -> String {
+pub(super) fn consume_css_identifier(source: &str, at: &mut usize) -> String {
     let mut value = String::new();
     while let Some(c) = source[*at..].chars().next() {
         if c == '\\' {
@@ -36681,7 +36681,7 @@ fn consume_css_identifier(source: &str, at: &mut usize) -> String {
     value
 }
 
-fn parse_css_selector_list(sel: &str) -> Vec<Vec<(CssComb, String)>> {
+pub(super) fn parse_css_selector_list(sel: &str) -> Vec<Vec<(CssComb, String)>> {
     let mut groups = Vec::new();
     let mut steps = Vec::new();
     let mut cur = String::new();

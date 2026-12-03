@@ -47,3 +47,34 @@ it("keeps original dimensions after resizing in shared property formatting", asy
     expect(await runMagickCli(args, input)).toEqual(expected);
   }
 });
+
+for (const mode of ["sync", "buffered", "retained", "identify", "magick"] as const)
+for (const options of [[], ["+ping"]])
+it.each(["srgb", "b-w"] as const)(`keeps original %s geometry through inline reads (${mode}, ${options})`, async space => {
+  const bytes = encodeImage({
+    width: 32, height: 32, data: new Uint8Array(32 * 32 * 4).fill(128),
+    format: "png", space, channels: space === "b-w" ? 1 : 3, depth: "uchar", density: 72, hasAlpha: false
+  }, { format: "png" }).data;
+  const fs = new MemoryFileSystem();
+  await fs.writeFile("/image.png", bytes);
+  const files = new Map([["/image.png", bytes]]);
+  for (const [modifier, dimensions] of [["", "32 32"], ["[16x16]", "16 16"], ["[8x12+0+0]", "8 12"]]) {
+    const args = [...options, "-format", "%w %h %G\n", `/image.png${modifier}`];
+    let result;
+    if (mode === "sync") result = runIdentifyCliSync(args, files);
+    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    else {
+      const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
+      const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...args] : args);
+      let stdout = "", stderr = "";
+      const status = await command.execute({
+        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        signal: new AbortController().signal, stdin: (async function* () {})(),
+        stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
+        stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
+      });
+      result = { ...status, stdout, stderr };
+    }
+    expect(result).toEqual({ exitCode: 0, stdout: `${dimensions} 32x32\n`, stderr: "" });
+  }
+});

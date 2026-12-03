@@ -1388,6 +1388,8 @@ function* executeQpdfCli(
   }
 
   // Inspection modes
+  let inspection = "", linearizationOutput = "";
+  let inspectionBytes: Uint8Array | undefined;
   let linearizationWarning: string | undefined;
   let isLin = false;
   if (showLinearization || check) {
@@ -1406,7 +1408,7 @@ function* executeQpdfCli(
     if (declaredLength?.kind !== "number" || declaredLength.value !== cos.bytes.length - headerOffset) linDict = undefined;
     isLin = linDict !== undefined;
     if (!linDict && showLinearization) {
-      return { exitCode: 0, stdout: `${inputFile ?? "empty"} is not linearized\n`.repeat(showLinearization === "both" ? 2 : 1), stderr: "" };
+      linearizationOutput = `${inputFile ?? "empty"} is not linearized\n`.repeat(showLinearization === "both" ? 2 : 1);
     }
     if (linDict) {
       const numVal = (k: string, fb = 0) => {
@@ -1467,10 +1469,8 @@ function* executeQpdfCli(
         step = validation.next(bytes);
       }
       linearizationWarning = step.value.length ? step.value.map(message => `WARNING: ${inputFile ?? "empty"}: ${message}\n`).join("") : undefined;
-      const stderr = linearizationWarning && !noWarn ? `${linearizationWarning}qpdf: operation succeeded with warnings\n` : "";
-      const exitCode = linearizationWarning && !warningExit0 ? 3 : 0;
-      if (showLinearization === "check") return { exitCode, stdout: linearizationWarning ? "" : `${inputFile ?? "empty"}: no linearization errors\n`, stderr };
-      if (showLinearization) {
+      if (showLinearization === "check") linearizationOutput = linearizationWarning ? "" : `${inputFile ?? "empty"}: no linearization errors\n`;
+      else if (showLinearization) {
         const report = linearizationReport(inputFile ?? "empty", values, hintBytes.length, shared?.kind === "number" ? shared.value : 0, outline?.kind === "number" ? outline.value : undefined);
         let out = showLinearization === "both" && !linearizationWarning ? `${inputFile ?? "empty"}: no linearization errors\n` : "", step = report.next();
         while (!step.done) {
@@ -1509,7 +1509,7 @@ function* executeQpdfCli(
             }
           }
         }
-        return { exitCode, stdout: out, stderr };
+        linearizationOutput = out;
       }
     }
   }
@@ -1540,8 +1540,49 @@ function* executeQpdfCli(
     const extensionLevel = adobe && asNumber(cos.resolve(dictGet(adobe, "ExtensionLevel")))?.value;
     const version = `${cos.version}${extensionLevel ? ` extension level ${extensionLevel}` : ""}`;
     const out = `checking ${inputFile ?? "empty"}\nPDF Version: ${version}\n${encryptionReport(cos.encryption)}File is ${linStatus}\n${linearizationWarning || warnings.size ? "" : "No syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n"}`;
-    const code = (warnings.size || linearizationWarning) && !warningExit0 ? 3 : 0;
-    return { exitCode: code, stdout: out, stderr: linearizationWarning && !noWarn ? `${linearizationWarning}qpdf: operation succeeded with warnings\n` : "" };
+    inspection += out;
+  }
+
+  if (showNpages) {
+    inspection += `${baseDoc.getPageCount()}\n`;
+  }
+
+  if (showEncryption) {
+    inspection += encryptionReport(baseDoc.cos.encryption);
+  }
+
+  inspection += linearizationOutput;
+
+  if (showXref) {
+    const headerOffset = Math.max(0, new TextDecoder("latin1").decode(baseDoc.cos.bytes.subarray(0, 1024)).indexOf("%PDF-"));
+    const lines: string[] = [];
+    const revEntries = new Map(baseDoc.cos.revisions.flatMap(revision => [...revision.entries]).reverse());
+    for (const [objNum, obj] of [...baseDoc.cos.objects.entries()].sort((a, b) => a[0] - b[0])) {
+      const xEntry = revEntries?.get(objNum);
+      if (xEntry?.type === "compressed") {
+        lines.push(
+          `${objNum}/0: compressed; stream = ${xEntry.objectStreamNumber}, index = ${xEntry.indexInStream ?? xEntry.indexInObjectStream}`
+        );
+      } else {
+        const offset = xEntry?.offset ?? obj.span?.start;
+        lines.push(`${objNum}/${obj.generationNumber}: uncompressed; ${offset === undefined ? `type = ${obj.value.kind}` : `offset = ${offset - headerOffset}`}`);
+      }
+    }
+    inspection += lines.join("\n") + "\n";
+  }
+
+  if (showObject && !(check && (rawStreamData || filteredStreamData)) && (showObject === "trailer" || showObject.objNum !== 0)) {
+    const object = showObject === "trailer" ? undefined : baseDoc.cos.objects.get(showObject.objNum);
+    const node = showObject === "trailer" ? baseDoc.cos.revisions[0]?.trailer
+      : object?.generationNumber === showObject.genNum ? object.value : undefined;
+    if (node?.kind === "stream" && (filteredStreamData || rawStreamData)) {
+      const bytes = filteredStreamData ? baseDoc.cos.decodeStream(node) : node.rawBytes;
+      const prefix = new TextEncoder().encode(inspection);
+      inspectionBytes = new Uint8Array(prefix.length + bytes.length);
+      inspectionBytes.set(prefix); inspectionBytes.set(bytes, prefix.length);
+      inspection += bytesToLatin1(bytes);
+    }
+    else inspection += Array.from(displayNodeParts(node)).join("") + "\n";
   }
 
   if (showPages) {
@@ -1592,47 +1633,16 @@ function* executeQpdfCli(
         }
       }
     }
-    return { exitCode: 0, stdout: lines.join("\n") + "\n", stderr: "" };
-  }
-
-  if (showNpages) {
-    return { exitCode: 0, stdout: `${baseDoc.getPageCount()}\n`, stderr: "" };
-  }
-
-  if (showEncryption) {
-    return { exitCode: 0, stdout: encryptionReport(baseDoc.cos.encryption), stderr: "" };
-  }
-
-  if (showXref) {
-    const headerOffset = Math.max(0, new TextDecoder("latin1").decode(baseDoc.cos.bytes.subarray(0, 1024)).indexOf("%PDF-"));
-    const lines: string[] = [];
-    const revEntries = new Map(baseDoc.cos.revisions.flatMap(revision => [...revision.entries]).reverse());
-    for (const [objNum, obj] of [...baseDoc.cos.objects.entries()].sort((a, b) => a[0] - b[0])) {
-      const xEntry = revEntries?.get(objNum);
-      if (xEntry?.type === "compressed") {
-        lines.push(
-          `${objNum}/0: compressed; stream = ${xEntry.objectStreamNumber}, index = ${xEntry.indexInStream ?? xEntry.indexInObjectStream}`
-        );
-      } else {
-        const offset = xEntry?.offset ?? obj.span?.start;
-        lines.push(`${objNum}/${obj.generationNumber}: uncompressed; ${offset === undefined ? `type = ${obj.value.kind}` : `offset = ${offset - headerOffset}`}`);
-      }
+    const text = lines.join("\n") + "\n";
+    inspection += text;
+    if (inspectionBytes) {
+      const suffix = new TextEncoder().encode(text), bytes = new Uint8Array(inspectionBytes.length + suffix.length);
+      bytes.set(inspectionBytes); bytes.set(suffix, inspectionBytes.length); inspectionBytes = bytes;
     }
-    return { exitCode: 0, stdout: lines.join("\n") + "\n", stderr: "" };
   }
 
-  if (showObject) {
-    if (showObject !== "trailer" && showObject.objNum === 0) {
-      return { exitCode: 0, stdout: "", stderr: "" };
-    }
-    const object = showObject === "trailer" ? undefined : baseDoc.cos.objects.get(showObject.objNum);
-    const node = showObject === "trailer" ? baseDoc.cos.revisions[0]?.trailer
-      : object?.generationNumber === showObject.genNum ? object.value : undefined;
-    if (node?.kind === "stream" && (filteredStreamData || rawStreamData)) {
-      const bytes = filteredStreamData ? baseDoc.cos.decodeStream(node) : node.rawBytes;
-      return { exitCode: 0, stdout: bytesToLatin1(bytes), stdoutBytes: bytes, stderr: "" };
-    }
-    return { exitCode: 0, stdout: Array.from(displayNodeParts(node)).join("") + "\n", stderr: "" };
+  if (check || showNpages || showEncryption || showLinearization || showXref || showObject || showPages) {
+    return { exitCode: (warnings.size || linearizationWarning) && !warningExit0 ? 3 : 0, stdout: inspection, ...(inspectionBytes ? { stdoutBytes: inspectionBytes } : {}), stderr: linearizationWarning && !noWarn ? `${linearizationWarning}qpdf: operation succeeded with warnings\n` : "" };
   }
 
   if (listAttachments || showAttachmentKey !== undefined) {

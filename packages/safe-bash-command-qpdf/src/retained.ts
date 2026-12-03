@@ -247,9 +247,9 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       let count = 0, linearized = false, highest = 0, inlineCount = 0;
       let inlinePage: PdfCosNode | undefined, selectedValue: PdfCosNode | undefined = options.showObject === "trailer" ? document.crossReference.trailer : undefined, selectedLength: number | undefined;
       try {
-        // Page counts need only the page tree. Preserve full scans for checks
-        // and inspection modes that take precedence over --show-npages.
-        if (!options.showNpages || options.check || options.showLinearization || options.showPages) {
+        // Count-only requests need just the page tree. Other inspections
+        // still collect the objects and validate streams they use.
+        if (!options.showNpages || options.check || options.showLinearization || options.showPages || options.showObject || options.showXref) {
           for await (const object of retainedCosObjects(document, storage, { signal })) {
             highest = Math.max(highest, object.objectNumber);
             if (object.objectNumber === objectNumber && object.generationNumber === generationNumber) { selectedValue = object.value; selectedLength = object.stream?.length; }
@@ -266,40 +266,14 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         return await diagnostic(`qpdf: ${inputName}: ${error.message}\n`);
       }
       const linearizationWarnings: string[] = [];
-      if (options.showLinearization || options.check) {
-        const parts = linearizationParts(document, source, storage, inputName, count, signal, options.showLinearization || "inspect", linearizationWarnings);
-        await publishInspection((async function* () {
-          try {
-            let step = await parts.next();
-            while (!step.done) { yield* encodeDisplayParts([step.value], signal); step = await parts.next(); }
-            linearized = step.value;
-          } finally { await parts.return(false); }
-        })());
+      if (options.check) {
+        const parts = linearizationParts(document, source, storage, inputName, count, signal, "inspect", linearizationWarnings);
+        try {
+          let step = await parts.next();
+          while (!step.done) { signal.throwIfAborted(); step = await parts.next(); }
+          linearized = step.value;
+        } finally { await parts.return(false); }
         for (const message of linearizationWarnings) warnings.add(message);
-        if (options.showLinearization) return await success();
-      }
-      if (!options.check && (options.showPages || ((options.showObject || options.showXref) && !options.showNpages && !options.showEncryption))) {
-        const number = objectNumber ?? NaN, entry = Number.isSafeInteger(number) && number >= 0 ? await document.crossReference.index.get(number, signal) : undefined, generation = entry?.generationNumber ?? 0;
-        let chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>;
-        if (options.showPages) {
-          const parts = pageDisplayParts(document, storage, highest, options.withImages, signal);
-          chunks = (async function* () { for await (const part of parts) yield* encodeDisplayParts([part], signal); })();
-        } else if (options.showXref) {
-          const parts = xrefDisplayParts(document, source, highest, signal);
-          chunks = (async function* () { for await (const part of parts) yield* encodeDisplayParts([part], signal); })();
-        } else if (objectNumber === 0) chunks = [];
-        else if (selectedLength !== undefined && (options.rawStreamData || options.filteredStreamData)) chunks = document.objects.decodeStream(number, generation, { raw: !options.filteredStreamData });
-        else {
-          function* parts() { if (selectedLength !== undefined) yield "Object is stream.  Dictionary:\n"; yield* displayNodeParts(selectedValue ?? inlinePage); yield "\n"; }
-          chunks = encodeDisplayParts(parts(), signal);
-        }
-        await publishInspection(chunks);
-        return await success();
-      }
-      if (!options.check && !options.showNpages && !options.showEncryption && (options.listAttachments || options.showAttachmentKey !== undefined)) {
-        const chunks = attachmentChunks(document, storage, options.showAttachmentKey, signal, inputName ?? "", options.verbose);
-        await publishInspection(chunks);
-        return await success();
       }
       let version = document.crossReference.version;
       if (options.check) {
@@ -329,14 +303,39 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         const level = (await document.lookup(node))?.value;
         if (level?.kind === "number" && level.value) version += ` extension level ${level.value}`;
       }
-      const encryption = inputEncryption;
-      const message = options.check
-        ? `checking ${inputName ?? "empty"}\nPDF Version: ${version}\n${encryptionReport(encryption)}File is ${count === 0 ? "empty" : linearized ? "linearized" : "not linearized"}\n${warnings.size ? "" : "No syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n"}`
-        : options.showNpages ? `${count}\n`
-        : encryptionReport(encryption);
-      const bytes = new TextEncoder().encode(message);
-      if (bytes.length > limits.maxOutputBytes) throw new RangeError("Output byte limit exceeded");
-      await writeBytes(context.stdout, bytes, signal);
+      const chunks: (AsyncIterable<Uint8Array> | Iterable<Uint8Array>)[] = [];
+      if (options.check) chunks.push(encodeDisplayParts([
+        `checking ${inputName ?? "empty"}\nPDF Version: ${version}\n${encryptionReport(inputEncryption)}File is ${count === 0 ? "empty" : linearized ? "linearized" : "not linearized"}\n${warnings.size ? "" : "No syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n"}`,
+      ], signal));
+      if (options.showNpages) chunks.push(encodeDisplayParts([`${count}\n`], signal));
+      if (options.showEncryption) chunks.push(encodeDisplayParts([encryptionReport(inputEncryption)], signal));
+      if (options.showLinearization) {
+        const parts = linearizationParts(document, source, storage, inputName, count, signal, options.showLinearization, linearizationWarnings);
+        chunks.push((async function* () {
+          for await (const part of parts) yield* encodeDisplayParts([part], signal);
+          for (const message of linearizationWarnings) warnings.add(message);
+        })());
+      }
+      if (options.showXref) {
+        const parts = xrefDisplayParts(document, source, highest, signal);
+        chunks.push((async function* () { for await (const part of parts) yield* encodeDisplayParts([part], signal); })());
+      }
+      if (options.showObject && !(options.check && (options.rawStreamData || options.filteredStreamData)) && objectNumber !== 0) {
+        if (selectedLength !== undefined && (options.rawStreamData || options.filteredStreamData)) {
+          chunks.push(document.objects.decodeStream(objectNumber!, generationNumber!, { raw: !options.filteredStreamData }));
+        } else {
+          function* parts() { if (selectedLength !== undefined) yield "Object is stream.  Dictionary:\n"; yield* displayNodeParts(selectedValue ?? inlinePage); yield "\n"; }
+          chunks.push(encodeDisplayParts(parts(), signal));
+        }
+      }
+      if (options.showPages) {
+        const parts = pageDisplayParts(document, storage, highest, options.withImages, signal);
+        chunks.push((async function* () { for await (const part of parts) yield* encodeDisplayParts([part], signal); })());
+      }
+      if (!chunks.length && (options.listAttachments || options.showAttachmentKey !== undefined)) {
+        chunks.push(attachmentChunks(document, storage, options.showAttachmentKey, signal, inputName ?? "", options.verbose));
+      }
+      await publishInspection((async function* () { for (const part of chunks) yield* part; })());
       return await success();
     }
     if (options.jsonVersion !== undefined) {

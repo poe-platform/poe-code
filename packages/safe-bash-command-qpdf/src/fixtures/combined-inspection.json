@@ -1,0 +1,248 @@
+[
+  {
+    "args": [
+      "--show-object=2"
+    ],
+    "exitCode": 0,
+    "stdout": "<< /Count 1 /Kids [ 3 0 R ] /Type /Pages >>\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-xref"
+    ],
+    "exitCode": 0,
+    "stdout": "1/0: uncompressed; offset = 52\n2/0: uncompressed; offset = 133\n3/0: uncompressed; offset = 242\n4/0: uncompressed; offset = 427\n5/0: uncompressed; offset = 539\n6/0: uncompressed; offset = 585\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-pages"
+    ],
+    "exitCode": 0,
+    "stdout": "page 1: 3 0 R\n  content:\n    4 0 R\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-linearization"
+    ],
+    "exitCode": 0,
+    "stdout": "canonical.pdf is not linearized\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--check-linearization"
+    ],
+    "exitCode": 0,
+    "stdout": "canonical.pdf is not linearized\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--check"
+    ],
+    "exitCode": 0,
+    "stdout": "checking canonical.pdf\nPDF Version: 1.3\nFile is not encrypted\nFile is not linearized\nNo syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-encryption"
+    ],
+    "exitCode": 0,
+    "stdout": "File is not encrypted\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-npages",
+      "--show-object=2"
+    ],
+    "exitCode": 0,
+    "stdout": "1\n<< /Count 1 /Kids [ 3 0 R ] /Type /Pages >>\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-object=2",
+      "--show-npages"
+    ],
+    "exitCode": 0,
+    "stdout": "1\n<< /Count 1 /Kids [ 3 0 R ] /Type /Pages >>\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-npages",
+      "--show-xref"
+    ],
+    "exitCode": 0,
+    "stdout": "1\n1/0: uncompressed; offset = 52\n2/0: uncompressed; offset = 133\n3/0: uncompressed; offset = 242\n4/0: uncompressed; offset = 427\n5/0: uncompressed; offset = 539\n6/0: uncompressed; offset = 585\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-xref",
+      "--show-npages"
+    ],
+    "exitCode": 0,
+    "stdout": "1\n1/0: uncompressed; offset = 52\n2/0: uncompressed; offset = 133\n3/0: uncompressed; offset = 242\n4/0: uncompressed; offset = 427\n5/0: uncompressed; offset = 539\n6/0: uncompressed; offset = 585\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-npages",
+      "--show-pages"
+    ],
+    "exitCode": 0,
+    "stdout": "1\npage 1: 3 0 R\n  content:\n    4 0 R\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-pages",
+      "--show-npages"
+    ],
+    "exitCode": 0,
+    "stdout": "1\npage 1: 3 0 R\n  content:\n    4 0 R\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-npages",
+      "--show-linearization"
+    ],
+    "exitCode": 0,
+    "stdout": "1\ncanonical.pdf is not linearized\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-linearization",
+      "--show-npages"
+    ],
+    "exitCode": 0,
+    "stdout": "1\ncanonical.pdf is not linearized\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-npages",
+      "--check-linearization"
+    ],
+    "exitCode": 0,
+    "stdout": "1\ncanonical.pdf is not linearized\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--check-linearization",
+      "--show-npages"
+    ],
+    "exitCode": 0,
+    "stdout": "1\ncanonical.pdf is not linearized\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-npages",
+      "--check"
+    ],
+    "exitCode": 0,
+    "stdout": "checking canonical.pdf\nPDF Version: 1.3\nFile is not encrypted\nFile is not linearized\nNo syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--check",
+      "--show-npages"
+    ],
+    "exitCode": 0,
+    "stdout": "checking canonical.pdf\nPDF Version: 1.3\nFile is not encrypted\nFile is not linearized\nNo syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-npages",
+      "--show-encryption"
+    ],
+    "exitCode": 0,
+    "stdout": "1\nFile is not encrypted\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-encryption",
+      "--show-npages"
+    ],
+    "exitCode": 0,
+    "stdout": "1\nFile is not encrypted\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-pages",
+      "--show-object=2",
+      "--show-xref",
+      "--show-linearization",
+      "--show-encryption",
+      "--show-npages",
+      "--check"
+    ],
+    "exitCode": 0,
+    "stdout": "checking canonical.pdf\nPDF Version: 1.3\nFile is not encrypted\nFile is not linearized\nNo syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n1\nFile is not encrypted\ncanonical.pdf is not linearized\n1/0: uncompressed; offset = 52\n2/0: uncompressed; offset = 133\n3/0: uncompressed; offset = 242\n4/0: uncompressed; offset = 427\n5/0: uncompressed; offset = 539\n6/0: uncompressed; offset = 585\n<< /Count 1 /Kids [ 3 0 R ] /Type /Pages >>\npage 1: 3 0 R\n  content:\n    4 0 R\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-npages",
+      "--show-linearization"
+    ],
+    "input": "linearized.pdf",
+    "exitCode": 0,
+    "stdout": "3\nlinearized.pdf: linearization data:\n\nfile_size: 2183\nfirst_page_object: 12\nfirst_page_end: 1046\nnpages: 3\nxref_zero_offset: 1885\nfirst_page: 0\nH_offset: 564\nH_length: 123\n\nPage Offsets Hint Table\n\nmin_nobjects: 3\nfirst_page_offset: 687\nnbits_delta_nobjects: 0\nmin_page_length: 354\nnbits_delta_page_length: 3\nmin_content_offset: 0\nnbits_delta_content_offset: 0\nmin_content_length: 354\nnbits_delta_content_length: 3\nnbits_nshared_objects: 0\nnbits_shared_identifier: 2\nnbits_shared_numerator: 0\nshared_denominator: 4\nPage 0:\n  nobjects: 3\n  length: 359\n  content_offset: 0\n  content_length: 359\n  nshared_objects: 0\nPage 1:\n  nobjects: 3\n  length: 354\n  content_offset: 0\n  content_length: 354\n  nshared_objects: 0\nPage 2:\n  nobjects: 3\n  length: 354\n  content_offset: 0\n  content_length: 354\n  nshared_objects: 0\n\nShared Objects Hint Table\n\nfirst_shared_obj: 0\nfirst_shared_offset: 0\nnshared_first_page: 3\nnshared_total: 3\nnbits_nobjects: 0\nmin_group_length: 98\nnbits_delta_group_length: 6\nShared Object 0:\n  group length: 131\nShared Object 1:\n  group length: 130\nShared Object 2:\n  group length: 98\n\nComputed Linearization Part Assignments\n\npart 4 (root, document open):\n 10\npart 6 (first page):\n 12-14\npart 7 (other pages, private):\n 1-6\npart 8 (other pages, shared): none\npart 9 (everything else):\n 7-8\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-npages",
+      "--check-linearization"
+    ],
+    "input": "linearized.pdf",
+    "exitCode": 0,
+    "stdout": "3\nlinearized.pdf: no linearization errors\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-npages",
+      "--check"
+    ],
+    "input": "linearized.pdf",
+    "exitCode": 0,
+    "stdout": "checking linearized.pdf\nPDF Version: 1.7\nFile is not encrypted\nFile is linearized\nNo syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-object=4",
+      "--raw-stream-data"
+    ],
+    "exitCode": 0,
+    "stdout": "q\nBT\n/F1\n55\nTf\n10\n400\nTd\n(http://www.corkami.com)\n'\nET\nQ\n",
+    "stdoutBytes": "cQpCVAovRjEKNTUKVGYKMTAKNDAwClRkCihodHRwOi8vd3d3LmNvcmthbWkuY29tKQonCkVUClEK",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--show-object=4",
+      "--filtered-stream-data"
+    ],
+    "exitCode": 0,
+    "stdout": "q\nBT\n/F1\n55\nTf\n10\n400\nTd\n(http://www.corkami.com)\n'\nET\nQ\n",
+    "stdoutBytes": "cQpCVAovRjEKNTUKVGYKMTAKNDAwClRkCihodHRwOi8vd3d3LmNvcmthbWkuY29tKQonCkVUClEK",
+    "stderr": ""
+  }
+]

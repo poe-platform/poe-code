@@ -14,10 +14,10 @@ function fixture(valid: boolean): Uint8Array {
   return doc.save();
 }
 for (const api of ["command", "async", "sync"] as const) {
-  for (const valid of [false, true]) for (const check of [false, true]) for (const warningExit0 of [false, true]) {
-    it(`${api} ${check ? "checks" : "preserves"} ${valid ? "valid" : "invalid"} encoded streams, warning-exit-0=${warningExit0}`, async () => {
+  for (const valid of [false, true]) for (const check of [false, true, "count"]) for (const warningExit0 of [false, true]) {
+    it(`${api} ${check === "count" ? "counts and checks" : check ? "checks" : "preserves"} ${valid ? "valid" : "invalid"} encoded streams, warning-exit-0=${warningExit0}`, async () => {
       const input = fixture(valid), original = input.slice();
-      const args = [...(warningExit0 ? ["--warning-exit-0"] : []), ...(check ? ["--check", "in.pdf"] : ["in.pdf", "out.pdf"])];
+      const args = [...(warningExit0 ? ["--warning-exit-0"] : []), ...(check ? [...(check === "count" ? ["--show-npages"] : []), "--check", "in.pdf"] : ["in.pdf", "out.pdf"])];
       const files = new Map([["in.pdf", input]]);
       let result;
       if (api === "command") {
@@ -44,11 +44,11 @@ for (const api of ["command", "async", "sync"] as const) {
   }
 }
 
-for (const check of [false, true]) {
-  it(`does not turn async cancellation into a ${check ? "check error" : "rewrite warning"}`, async () => {
+for (const check of [false, true, "count"]) {
+  it(`does not turn async cancellation into a ${check === "count" ? "combined check error" : check ? "check error" : "rewrite warning"}`, async () => {
     const controller = new AbortController(), reason = new Error("cancel validation");
     const input = fixture(true), files = new Map([["in.pdf", input]]);
-    const pending = runQpdfCli(check ? ["--check", "in.pdf"] : ["in.pdf", "out.pdf"], files, undefined, controller.signal);
+    const pending = runQpdfCli(check ? [...(check === "count" ? ["--show-npages"] : []), "--check", "in.pdf"] : ["in.pdf", "out.pdf"], files, undefined, controller.signal);
     controller.abort(reason);
     await assert.rejects(pending, error => error === reason);
     assert.equal(files.has("out.pdf"), false);

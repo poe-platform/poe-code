@@ -336,7 +336,7 @@ export function encodePngImage(
     ? requestedPaletteDepth === undefined ? minimumPaletteDepth : Math.max(minimumPaletteDepth, Math.min(8, requestedPaletteDepth))
     : 8;
   if (requestedColor === 3 && requestedPaletteDepth !== undefined && requestedPaletteDepth < minimumPaletteDepth) options?.onPngBitDepthFallback?.();
-  let exactPalette = options?.palette && !options.forceOpaque && !options.pngCoder && options.pngBitDepth === undefined && requestedColor === undefined && !options?.pngBitDepth && !isBw && !data16 ? new PngPalette() : undefined;
+  let exactPalette = options?.palette && !options.forceOpaque && !options.pngCoder && bitDepth === undefined && requestedColor === undefined && !isBw && !data16 ? new PngPalette() : undefined;
   if (options?.pngPreserveColormap && !options.forceOpaque && img.pngPalette && !coder && requestedColor === undefined && !bitDepth && !data16) exactPalette = new PngPalette(img.pngPalette);
   if (exactPalette && !exactPalette.add(data)) exactPalette = undefined;
   const colorType = exactPalette || palette ? 3 : isBw ? (hasAlpha ? 4 : 0) : (hasAlpha ? 6 : 2);

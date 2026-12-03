@@ -344,6 +344,7 @@ pub(in crate::commands::archive) fn render_svg(
         {
             clip::apply(source, definitions, viewport, ops, work)?;
         }
+        let stroke_start = ops.len();
         if a.get("stroke-dasharray").is_some_and(|v| v == "none") {
             ops.push("[] 0 d".into());
         }
@@ -388,6 +389,7 @@ pub(in crate::commands::archive) fn render_svg(
                 ops.push(op(&[i as f64], operator));
             }
         }
+        let stroke_style = stroke_start..ops.len();
         let path = shape_path(local_name, &a, viewport, work)?;
         match local_name {
             "svg" | "g" | "a" => {}
@@ -550,6 +552,12 @@ pub(in crate::commands::archive) fn render_svg(
                                 opacity::paint([opacity::value(&a,if is_stroke {"stroke-opacity"}else{"fill-opacity"})?,1.],states,ops,work)?;
                                 if is_stroke {
                                     let mut mask=vec!["1 1 1 RG".into(),op(&[width],"w")];
+                                    // PDF soft-mask groups need their own stroke state;
+                                    // relying on the caller loses caps, joins and dashes in PDFium.
+                                    for line in &ops[stroke_style.clone()] {
+                                        *work=work.checked_sub(line.len()+24).ok_or("SVG gradient strokes exceed limit")?;
+                                        mask.push(line.clone());
+                                    }
                                     for line in &path {*work=work.checked_sub(line.len()+24).ok_or("SVG gradient paths exceed limit")?;mask.push(line.clone());}
                                     mask.push("S".into());
                                     let id=masks.len();masks.push(mask::Mask{bounds:region,content:vec![format!("/GR{index} Do")],mask,alpha:true});

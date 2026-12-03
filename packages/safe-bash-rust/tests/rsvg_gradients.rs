@@ -145,8 +145,31 @@ fn independent_pdfium_matches_original_resvg_gradients() {
         io::Write,
         process::{Command, Stdio},
     };
-    for (name, source, png) in fixtures() {
-        let e = terminal_png_rust::png::decode(png, 16 * 1024 * 1024).unwrap();
+    let mut sources: Vec<_> = fixtures()
+        .into_iter()
+        .map(|(name, source, png)| (name.to_owned(), source.to_owned(), png.to_vec()))
+        .collect();
+    for style in [
+        r#"stroke-linecap="round""#,
+        r#"stroke-linecap="square""#,
+        r#"stroke-linejoin="round""#,
+        r#"stroke-linejoin="bevel""#,
+        r#"stroke-dasharray="10 8" stroke-dashoffset="3" stroke-linecap="round""#,
+    ] {
+        let source = format!(
+            r##"<svg width="100" height="100"><defs><linearGradient id="g"><stop stop-color="black"/><stop offset="1" stop-color="black"/></linearGradient></defs><rect width="100" height="100" fill="white"/><g stroke-width="16" {style}><path d="M20 70L50 20L80 70" fill="none" stroke="PAINT"/></g></svg>"##
+        );
+        let expected = convert(&source.replace("PAINT", "black"), "png");
+        sources.push((
+            style.to_owned(),
+            source
+                .replace("PAINT", "url(#g)")
+                .replacen(r#"width="100" height="100""#, "", 1),
+            expected,
+        ));
+    }
+    for (name, source, png) in sources {
+        let e = terminal_png_rust::png::decode(&png, 16 * 1024 * 1024).unwrap();
         let source = source.replacen(
             "<svg ",
             &format!("<svg width=\"{}\" height=\"{}\" ", e.width, e.height),
@@ -161,18 +184,53 @@ a=p[0].render(scale=4/3).to_pil().convert('RGB');e=Image.open(io.BytesIO(sys.std
 b=Image.new('RGBA',e.size,'white');b.alpha_composite(e);b=b.convert('RGB')
 assert a.size==b.size
 mean=ImageStat.Stat(ImageChops.difference(a,b)).mean
-assert max(mean)<3,mean
-"#]).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+assert max(mean)<float(sys.argv[1]),mean
+"#]).arg(if name.starts_with("stroke-") { "1" } else { "3" }).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
         let mut stdin = child.stdin.take().unwrap();
         writeln!(stdin, "{}", pdf.len()).unwrap();
         stdin.write_all(&pdf).unwrap();
-        stdin.write_all(png).unwrap();
+        stdin.write_all(&png).unwrap();
         drop(stdin);
         let result = child.wait_with_output().unwrap();
         assert!(
             result.status.success(),
             "{name}: {}",
             String::from_utf8_lossy(&result.stderr)
+        );
+    }
+}
+
+#[test]
+fn gradient_outlines_keep_solid_stroke_caps_joins_and_dash_geometry() {
+    for style in [
+        r#"stroke-linecap="round""#,
+        r#"stroke-linecap="square""#,
+        r#"stroke-linejoin="round""#,
+        r#"stroke-linejoin="bevel""#,
+        r#"stroke-dasharray="10 8" stroke-dashoffset="3" stroke-linecap="round""#,
+    ] {
+        let source = format!(
+            r##"<svg width="100" height="100"><defs><linearGradient id="g"><stop stop-color="black"/><stop offset="1" stop-color="black"/></linearGradient></defs><rect width="100" height="100" fill="white"/><g stroke-width="16" {style}><path d="M20 70L50 20L80 70" fill="none" stroke="PAINT"/></g></svg>"##
+        );
+        let solid = terminal_png_rust::png::decode(
+            &convert(&source.replace("PAINT", "black"), "png"),
+            1024 * 1024,
+        )
+        .unwrap();
+        let gradient = terminal_png_rust::png::decode(
+            &convert(&source.replace("PAINT", "url(#g)"), "png"),
+            1024 * 1024,
+        )
+        .unwrap();
+        let different = solid
+            .pixels
+            .iter()
+            .zip(&gradient.pixels)
+            .filter(|(a, b)| a[0].abs_diff(b[0]) > 40)
+            .count();
+        assert!(
+            different < 12,
+            "{style}: {different} pixels lost their stroke geometry"
         );
     }
 }

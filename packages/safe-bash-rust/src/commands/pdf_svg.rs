@@ -1,5 +1,7 @@
 #[path = "pdf_svg_clip.rs"]
 mod clip;
+#[path = "pdf_svg_image.rs"]
+mod image;
 use super::super::{
     SvgChild, SvgEl, parse_color, parse_svg_length_px, parse_svg_xml_impl, svg_format_num,
     svg_numbers, svg_tokens, xml_unescape_str,
@@ -83,9 +85,13 @@ pub(in crate::commands::archive) fn render_svg(
         font: &mut bool,
         viewport: [f64; 2],
         definitions: &BTreeMap<String, &SvgEl>,
-        clip_work: &mut usize,
+        work: &mut usize,
         limit: usize,
+        depth: usize,
     ) -> Result<(), String> {
+        if depth > 128 {
+            return Err("SVG document nesting exceeds limit".into());
+        }
         let local_name = node.name.rsplit(':').next().unwrap_or(&node.name);
         let own = attributes(node);
         let mut a = inherited.clone();
@@ -156,7 +162,7 @@ pub(in crate::commands::archive) fn render_svg(
             .get("clip-path")
             .filter(|value| !value.is_empty() && *value != "none")
         {
-            clip::apply(source, definitions, viewport, ops, clip_work)?;
+            clip::apply(source, definitions, viewport, ops, work)?;
         }
         if let Some(da) = a.get("stroke-dasharray")
             && !da.is_empty()
@@ -203,6 +209,89 @@ pub(in crate::commands::archive) fn render_svg(
         match local_name {
             "svg" | "g" | "a" => {}
             "rect" | "circle" | "ellipse" | "line" | "polygon" | "polyline" | "path" => {}
+            "image" => {
+                let (x, y) = (n("x", 0.)?, n("y", 0.)?);
+                let dimension = |key| {
+                    a.get(key)
+                        .filter(|v| v.trim() != "auto")
+                        .map(|_| n(key, 0.))
+                        .transpose()
+                };
+                let (width, height) = (dimension("width")?, dimension("height")?);
+                if [width, height]
+                    .into_iter()
+                    .flatten()
+                    .any(|value| value < 0.)
+                {
+                    return Err("Negative SVG image size".into());
+                }
+                if width != Some(0.) && height != Some(0.) {
+                    let document = image::document(
+                        a.get("href").ok_or("Missing SVG image href")?,
+                        work,
+                        depth,
+                    )?;
+                    let mut attrs = attributes(&document);
+                    let bounds = attrs
+                        .get("viewBox")
+                        .map(|value| svg_numbers(value))
+                        .transpose()?;
+                    if bounds
+                        .as_ref()
+                        .is_some_and(|b| b.len() != 4 || b[2] <= 0. || b[3] <= 0.)
+                    {
+                        return Err("Invalid SVG image viewBox".into());
+                    }
+                    let size = image::intrinsic_size(&attrs, bounds.as_deref())?;
+                    let (width, height) = match (width, height) {
+                        (Some(width), Some(height)) => (width, height),
+                        (Some(width), None) => (width, width / size[0] * size[1]),
+                        (None, Some(height)) => (height / size[1] * size[0], height),
+                        (None, None) => (size[0], size[1]),
+                    };
+                    if !width.is_finite() || !height.is_finite() {
+                        return Err("SVG image dimensions exceed limit".into());
+                    }
+                    if size.iter().any(|n| !n.is_finite() || *n <= 0.) {
+                        return Err("Invalid SVG image dimensions".into());
+                    }
+                    // The image establishes a separate document: isolate IDs,
+                    // inherited styles and overflow, while retaining vector paths.
+                    ops.extend([
+                        op(&[x, y, width, height], "re"),
+                        "W n".into(),
+                        op(&[1., 0., 0., 1., x, y], "cm"),
+                    ]);
+                    view_box_transform(
+                        Some(&[0., 0., size[0], size[1]]),
+                        &a,
+                        [width, height],
+                        ops,
+                    )?;
+                    ops.extend([
+                        op(&[0., 0., size[0], size[1]], "re"),
+                        "W n".into(),
+                        "0 J".into(),
+                        "0 j".into(),
+                        "[] 0 d".into(),
+                    ]);
+                    // SVG2 image fitting overrides the referenced root's ratio.
+                    attrs.insert("preserveAspectRatio".into(), "none".into());
+                    let viewport = view_box_transform(bounds.as_deref(), &attrs, size, ops)?;
+                    visit(
+                        &document,
+                        &BTreeMap::new(),
+                        true,
+                        ops,
+                        font,
+                        viewport,
+                        &collect_definitions(&document),
+                        work,
+                        limit,
+                        depth + 1,
+                    )?;
+                }
+            }
             "text" => {
                 if node.children.iter().any(|c| matches!(c, SvgChild::El(_))) {
                     return Err("Unsupported SVG text children".into());
@@ -288,7 +377,7 @@ pub(in crate::commands::archive) fn render_svg(
                 ops.push("Q".into());
             }
         }
-        if local_name != "text" {
+        if !matches!(local_name, "text" | "image") {
             let mut styles = BTreeMap::new();
             for key in [
                 "fill",
@@ -317,8 +406,9 @@ pub(in crate::commands::archive) fn render_svg(
                         font,
                         viewport,
                         definitions,
-                        clip_work,
+                        work,
                         limit,
+                        depth + 1,
                     )?;
                 }
             }
@@ -333,21 +423,8 @@ pub(in crate::commands::archive) fn render_svg(
     let (w, h) = (width * 0.75, height * 0.75);
     let mut ops = vec!["q".into(), op(&[0.75, 0., 0., -0.75, 0., h], "cm")];
     let viewport = view_box_transform(vbox.as_deref(), &root_attrs, [width, height], &mut ops)?;
-    let mut definitions = BTreeMap::new();
-    let mut pending = vec![&root];
-    while let Some(node) = pending.pop() {
-        if let Some(id) = node.get_attr("id") {
-            definitions.entry(xml_unescape_str(id)).or_insert(node);
-        }
-        pending.extend(node.children.iter().rev().filter_map(|child| {
-            if let SvgChild::El(node) = child {
-                Some(node)
-            } else {
-                None
-            }
-        }));
-    }
-    let mut clip_work = limit;
+    let definitions = collect_definitions(&root);
+    let mut work = limit;
     let mut font = false;
     visit(
         &root,
@@ -357,8 +434,9 @@ pub(in crate::commands::archive) fn render_svg(
         &mut font,
         viewport,
         &definitions,
-        &mut clip_work,
+        &mut work,
         limit,
+        0,
     )?;
     ops.push("Q".into());
     let stream: Vec<u8> = ops.join("\n").chars().map(|c| c as u8).collect();
@@ -406,6 +484,23 @@ pub(in crate::commands::archive) fn render_svg(
             },
         )
         .ok_or_else(|| "SVG pixel limit exceeded".into())
+}
+fn collect_definitions(root: &SvgEl) -> BTreeMap<String, &SvgEl> {
+    let mut definitions = BTreeMap::new();
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        if let Some(id) = node.get_attr("id") {
+            definitions.entry(xml_unescape_str(id)).or_insert(node);
+        }
+        pending.extend(node.children.iter().rev().filter_map(|child| {
+            if let SvgChild::El(node) = child {
+                Some(node)
+            } else {
+                None
+            }
+        }));
+    }
+    definitions
 }
 fn attributes(node: &SvgEl) -> BTreeMap<String, String> {
     let mut result: BTreeMap<_, _> = node

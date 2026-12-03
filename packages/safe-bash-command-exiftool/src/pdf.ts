@@ -337,6 +337,7 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   pageCount: number;
   encrypted: boolean;
   info: Map<string, string>;
+  xmp: MetadataTag[];
   postScriptCreator: string | undefined;
 } {
   const text = latin1Decoder.decode(bytes);
@@ -474,15 +475,18 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
 
   // Only top-level RDF properties belong to the document; history entries do not.
   const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+  const xmp: MetadataTag[] = [];
   const properties = new Map([
     ["http://ns.adobe.com/pdf/1.3/", new Map([["PDFVersion", "PDFVersion"], ["Keywords", "Keywords"], ["Producer", "Producer"]])],
-    ["http://ns.adobe.com/xap/1.0/", new Map([["CreatorTool", "Creator"], ["CreateDate", "CreateDate"], ["ModifyDate", "ModifyDate"]])],
-    ["http://purl.org/dc/elements/1.1/", new Map([["title", "Title"], ["creator", "Author"], ["description", "Description"]])],
+    ["http://ns.adobe.com/xap/1.0/", new Map([["CreatorTool", "CreatorTool"], ["CreateDate", "CreateDate"], ["ModifyDate", "ModifyDate"]])],
+    ["http://purl.org/dc/elements/1.1/", new Map([["title", "Title"], ["creator", "Creator"], ["description", "Description"]])],
   ]);
   const admitProperty = (namespace: string, name: string, value: string): void => {
     const tag = properties.get(namespace)?.get(name);
-    if (tag && !info.has(tag) && value && (!encrypted || tag === "CreateDate" || tag === "ModifyDate")) {
-      info.set(tag, tag === "CreateDate" || tag === "ModifyDate" ? normalizeXmpDate(value) : value);
+    if (tag && !xmp.some(item => item.name === tag) && value && (!encrypted || tag === "CreateDate" || tag === "ModifyDate")) {
+      const group = namespace === "http://ns.adobe.com/pdf/1.3/" ? "XMP-pdf"
+        : namespace === "http://ns.adobe.com/xap/1.0/" ? "XMP-xmp" : "XMP-dc";
+      xmp.push({ ...makeTag(tag, tag === "CreateDate" || tag === "ModifyDate" ? normalizeXmpDate(value) : value), group });
     }
   };
   for (const xml of xmlStreams) {
@@ -522,19 +526,21 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
     }
   }
 
-  return { version, pageCount, info, encrypted, postScriptCreator };
+  return { version, pageCount, info, xmp, encrypted, postScriptCreator };
 }
 
 export function inspectPdf(bytes: Uint8Array, resources: Resources): { readonly tags: readonly MetadataTag[] } {
   resources.admit("work", bytes.length * 4 + 256);
   resources.admit("decoded", bytes.length + 256);
-  const { version, pageCount, info, encrypted, postScriptCreator } = parsePdfStructure(bytes, resources);
+  const { version, pageCount, info, xmp, encrypted, postScriptCreator } = parsePdfStructure(bytes, resources);
   const tags: MetadataTag[] = [];
 
-  tags.push(makeTag("PDFVersion", info.get("PDFVersion") ?? version));
+  if (!info.has("PDFVersion") && !xmp.some(tag => tag.name === "PDFVersion")) tags.push(makeTag("PDFVersion", version));
   if (!encrypted) tags.push(makeTag("PageCount", String(pageCount)));
+  tags.push(...xmp);
 
   for (const key of [
+    "PDFVersion",
     "Title",
     "Author",
     "Subject",

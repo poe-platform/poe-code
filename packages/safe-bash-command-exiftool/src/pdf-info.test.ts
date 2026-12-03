@@ -144,7 +144,7 @@ endobj` : ""));
         ...(assignment ? [{ name: "CreateDate", operation: "set" as const, value: assignment }] : [])];
       const typed = createExiftoolArguments({ files: ["input.pdf"], assignments, destination: "edited.pdf" }, { signal: new AbortController().signal });
       const args = ["-Author=QA author", ...(assignment ? [`-CreateDate=${assignment}`] : []), "-o", "edited.pdf", "input.pdf"];
-      const storedDate = xmp ? "D:20160201131921-06'30'" : date;
+      const storedDate = xmp ? "" : date;
       const expectedCreate = encodedAssignment ?? storedDate;
       for (const route of ["command", "typed", "sync"]) {
         const fs = createMemoryFileSystem();
@@ -160,6 +160,8 @@ endobj` : ""));
         assert.ok(edited);
         assert.deepEqual(edited.subarray(0, original.length), original);
         assert.deepEqual(await fs.readFile("/input.pdf"), original);
+        const metadata = JSON.parse(evalSyncExiftool(undefined, ["-j", "-ModifyDate", "edited.pdf"], () => edited)!)[0];
+        if (xmp) assert.equal(metadata.ModifyDate, "2016:02:01 13:19:21.125-06:30");
         const appended = decoder.decode(edited.subarray(original.length));
         for (const [key, expected] of [["CreationDate", expectedCreate], ["ModDate", storedDate]]) {
           if (expected) assert.ok(appended.includes(`/${key} (${expected})`), `${route}: ${appended}`);

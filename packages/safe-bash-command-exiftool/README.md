@@ -117,6 +117,10 @@ XML emits RDF descriptions with tag-group namespaces and escaped values; `-T` em
 one tab-separated row per file with `-` for missing selected tags.
 Text output uses aligned tag names by default, compact `Tag: value` with `-S`,
 or LF-terminated values with `-s3`. Binary output has no final terminator.
+PDF reads preserve XMP tag names and groups: `dc:creator` is `Creator` in
+`XMP-dc`, and `xmp:CreatorTool` is `CreatorTool` in `XMP-xmp`. Genuine Info
+`Author` and `Creator` remain PDF tags. Unrelated edits retain XMP in its original stream.
+
 JSON returns an array of file objects with `SourceFile`; CSV emits the union
 header and file rows. Writes report updated/created/unchanged counts and errors
 on byte streams. Exit status is 0 for success and 1 for an error; native status 2

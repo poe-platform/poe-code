@@ -12,23 +12,67 @@ const decoder = new TextDecoder();
 // The element control moves only the supported RDF attributes into property elements.
 test("PDF RDF attributes and elements agree across command, typed and sync reads", async () => {
   const expected = {
-    SourceFile: "input.pdf", Producer: "veraPDF Test Builder 1.0 ",
+    SourceFile: "input.pdf", Producer: "veraPDF Test Builder 1.0 ", Creator: "veraPDF Consortium",
     CreateDate: "2016:02:01 13:19:21+01:00", ModifyDate: "2016:02:01 13:19:21+01:00",
   };
   for (const form of ["attributes", "elements"]) {
     const bytes = await readFile(new URL(`./fixtures/verapdf-rdf-${form}.pdf`, import.meta.url));
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.pdf", bytes);
-    const typed = createExiftoolArguments({ files: ["input.pdf"], format: "json", tags: ["Producer", "CreateDate", "ModifyDate"] }, { signal: new AbortController().signal });
-    for (const args of [["-j", "-Producer", "-CreateDate", "-ModifyDate", "input.pdf"], ["-j", "-n", "-CreateDate", "-ModifyDate", "-Producer", "input.pdf"], typed.args]) {
+    const typed = createExiftoolArguments({ files: ["input.pdf"], format: "json", tags: ["Creator", "Author", "Producer", "CreateDate", "ModifyDate"] }, { signal: new AbortController().signal });
+    for (const args of [["-j", "-Creator", "-Author", "-Producer", "-CreateDate", "-ModifyDate", "input.pdf"], ["-j", "-n", "-Creator", "-Author", "-CreateDate", "-ModifyDate", "-Producer", "input.pdf"], typed.args]) {
       const result = await invoke(args, fs, args === typed.args ? typed : undefined);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(JSON.parse(result.stdout), [expected]);
       assert.deepEqual(JSON.parse(evalSyncExiftool(undefined, args, () => bytes)!), [expected]);
     }
     const all = await invoke(["-j", "input.pdf"], fs);
-    assert.equal(JSON.parse(all.stdout)[0].Creator, "veraPDF Test Builder");
+    assert.equal(JSON.parse(all.stdout)[0].CreatorTool, "veraPDF Test Builder");
+    const args = ["-G1", "-s", "-Creator", "-Producer", "-CreateDate", "-ModifyDate", "-Author", "input.pdf"];
+    const grouped = await invoke(args, fs);
+    assert.equal(grouped.exitCode, 0, grouped.stderr);
+    assert.deepEqual(grouped.stdout.trimEnd().split("\n").map(line => line.split(": ").map(part => part.trim())), [
+      ["[XMP-dc]        Creator", "veraPDF Consortium"],
+      ["[XMP-pdf]       Producer", "veraPDF Test Builder 1.0"],
+      ["[XMP-xmp]       CreateDate", expected.CreateDate],
+      ["[XMP-xmp]       ModifyDate", expected.ModifyDate],
+    ]);
+    assert.equal(evalSyncExiftool(undefined, args, () => bytes), grouped.stdout);
     assert.deepEqual(await fs.readFile("/input.pdf"), new Uint8Array(bytes));
+  }
+});
+
+test("PDF XMP identity survives Unicode, real Info controls and unrelated edits", async () => {
+  for (const source of ["xmp", "info", "none"]) {
+    const xml = '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><rdf:Description dc:creator="QA — Šampūnas &amp; metadata" xmp:CreatorTool="123"/></rdf:RDF>';
+    const bytes = new TextEncoder().encode('%PDF-1.7\n'
+      + (source === "xmp" ? '1 0 obj\n<< /Type /Metadata /Subtype /XML >>\nstream\n' + xml + '\nendstream\nendobj\n' : "")
+      + (source === "info" ? '2 0 obj\n<< /Creator (PDF QA App) /Author (PDF QA Person) /Producer (PDF QA Writer) >>\nendobj\ntrailer << /Info 2 0 R >>\n' : "")
+      + '%%EOF');
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/input.pdf", bytes);
+    const args = ["-j", "-Creator", "-CreatorTool", "-Author", "-Producer", "input.pdf"];
+    const expected: Record<string, string> = { SourceFile: "input.pdf", ...(source === "xmp"
+      ? { Creator: "QA — Šampūnas & metadata", CreatorTool: "123" }
+      : source === "info" ? { Creator: "PDF QA App", Author: "PDF QA Person", Producer: "PDF QA Writer" } : {}) };
+    const result = await invoke(args, fs);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), [expected]);
+    assert.deepEqual(JSON.parse(evalSyncExiftool(undefined, args, () => bytes)!), [expected]);
+    const edited = await invoke(["-Title=New title", "-o", "edited.pdf", "input.pdf"], fs);
+    assert.equal(edited.exitCode, 0, edited.stderr);
+    const updated = await fs.readFile("/edited.pdf");
+    assert.deepEqual(updated.subarray(0, bytes.length), bytes);
+    const appended = decoder.decode(updated.subarray(bytes.length));
+    if (source !== "info") {
+      assert.ok(!appended.includes("/Creator "));
+      assert.ok(!appended.includes("/Author "));
+      assert.ok(!appended.includes("/CreatorTool "));
+    }
+    const after = JSON.parse(evalSyncExiftool(undefined, args, () => updated)!)[0];
+    assert.equal(after.Creator, expected.Creator);
+    assert.equal(after.Author, expected.Author);
+    assert.equal(after.CreatorTool, expected.CreatorTool);
   }
 });
 
@@ -75,7 +119,7 @@ test("PDF XMP resolves namespaces and entities without importing nested history 
       const args = ["-j", "-Producer", "-Creator", "-Title", "-Author", "-CreateDate", "-ModifyDate", "namespaces.pdf"];
       const result = await invoke(args, fs);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "namespaces.pdf", Producer: "Café & Co ", Creator: "Builder", Title: "Info title", Author: "Info author", CreateDate: "2016:02:01 13:19:21+01:00" }]);
+      assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "namespaces.pdf", Producer: "Café & Co ", Creator: "XMP author", Title: "Info title", Author: "Info author", CreateDate: "2016:02:01 13:19:21+01:00" }]);
       const edited = await invoke(["-overwrite_original", "-Author=New author", "namespaces.pdf"], fs);
       assert.equal(edited.exitCode, 0, edited.stderr);
       const updated = await fs.readFile("/namespaces.pdf");
@@ -235,7 +279,8 @@ trailer
   assert.equal(meta.Title, "Quarterly Report (2026 Q3/Q4) Final");
   assert.equal(meta.Author, "Ada");
   assert.equal(meta.Keywords, "xmp-key, cosmos");
-  assert.equal(meta.Creator, "Illustrator Pro");
+  assert.equal(meta.CreatorTool, "Illustrator Pro");
+  assert.equal(meta.Creator, undefined);
 });
 
 test("exiftool handles UTF-16BE Unicode metadata writes (pdf-lib #1291), ASN.1 PDF dates (pypdf #3892), and FlateDecode XMP streams (pypdf #3940)", async () => {

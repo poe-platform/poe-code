@@ -282,7 +282,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
       bitDepth = requestedColor === 4 ? 8 : undefined;
     }
   }
-  const sampleBytes = palette ? 1 : !coder && bitDepth ? Math.max(1, bitDepth / 8) : coder === "png48" || coder === "png64" || (!coder && image.storedData16 && (image.bitsPerSample ?? 16) > 8 && !(gray && !alpha && (image.depth === "uchar" || image.depth === "bit"))) ? 2 : 1;
+  const sampleBytes = palette ? 1 : bitDepth ? Math.max(1, bitDepth / 8) : coder === "png48" || coder === "png64" || (!coder && image.storedData16 && (image.bitsPerSample ?? 16) > 8 && !(gray && !alpha && (image.depth === "uchar" || image.depth === "bit"))) ? 2 : 1;
   let exactPalette = options.palette && !options.forceOpaque && !options.pngCoder && options.pngBitDepth === undefined && requestedColor === undefined && !options.pngBitDepth && !gray && sampleBytes === 1 ? new PngPalette() : undefined;
   if (options.pngPreserveColormap && !options.forceOpaque && image.pngPalette && !coder && requestedColor === undefined && !bitDepth && sampleBytes === 1) exactPalette = new PngPalette(image.pngPalette);
   for (let offset = 0; exactPalette && offset < width * height * 4; offset += 4096) {
@@ -299,7 +299,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     }
   }
   const packedGray = grayDepth < 8;
-  const quantize = requestedColor === 3 || !palette && (coder === "png24" || coder === "png32" || (!coder && bitDepth === 8));
+  const quantize = requestedColor === 3 || !palette && (coder === "png24" || coder === "png32" && sampleBytes === 1 || bitDepth === 8);
   const source16 = sampleBytes === 2 || quantize ? image.storedData16 : undefined;
   const sourceBytes = source16 ? 2 : 1;
   const header = new Uint8Array(13), view = new DataView(header.buffer);
@@ -419,7 +419,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
           } else
           for(let index=0;index<count;index++) for(let channel=0;channel<channels.length;channel++) {
             const sample = (samples16 ?? pixels)[index*4+channels[channel]!]!;
-            const value = samples16 && sampleBytes === 1 ? Math.round(sample / 257) : sample * (!samples16 && sampleBytes === 2 ? 257 : 1);
+            const value = samples16 && quantize ? Math.round(sample / 257) * (sampleBytes === 2 ? 257 : 1) : sample * (!samples16 && sampleBytes === 2 ? 257 : 1);
             for (let byte=0;byte<sampleBytes;byte++) {
               const offset = channel * sampleBytes + byte;
               const part = (value >>> ((sampleBytes - byte - 1) * 8)) & 255;

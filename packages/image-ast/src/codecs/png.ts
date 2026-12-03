@@ -280,7 +280,7 @@ export function encodePngImage(
   let data = img.data;
   const coder = options?.pngCoder === "png00" ? undefined : options?.pngCoder;
   const requestedColor = coder ? undefined : options?.pngColorType;
-  let bitDepth = requestedColor === 3 ? 8 : coder === "png48" || coder === "png64" ? 16 : coder ? 8 : options?.pngBitDepth;
+  let bitDepth = requestedColor === 3 || coder === "png8" ? 8 : options?.pngBitDepth ?? (coder === "png48" || coder === "png64" ? 16 : coder ? 8 : undefined);
   const density = options?.density ?? img.density ?? 72;
   const resolution = options?.density === undefined ? img.resolution : undefined;
   const scale = resolution?.unit === "inch" ? 1 / 0.0254 : resolution?.unit === "cm" ? 100 : 1;
@@ -308,11 +308,11 @@ export function encodePngImage(
       bitDepth = requestedColor === 4 ? 8 : undefined;
     }
   }
-  if (bitDepth === 8 && coder !== "png8" && img.data16) {
+  if ((bitDepth === 8 && coder !== "png8" || coder === "png24") && img.data16) {
     data = Uint8Array.from(img.data16, value => Math.round(value / 257));
   }
   // Working precision must not promote a source with an eight-bit sample depth.
-  let data16 = bitDepth === 16 ? img.data16 ?? Uint16Array.from(data, value => value * 257) : bitDepth !== undefined && bitDepth <= 8 || (img.bitsPerSample ?? 16) <= 8 ? undefined : img.data16;
+  let data16 = bitDepth === 16 ? (coder === "png24" ? undefined : img.data16) ?? Uint16Array.from(data, value => value * 257) : bitDepth !== undefined && bitDepth <= 8 || (img.bitsPerSample ?? 16) <= 8 ? undefined : img.data16;
   const palette = (coder === "png8" || requestedColor === 3) ? new GifPalette(undefined, requestedColor === 3) : undefined;
   if (palette) {
     for (let i = 0; i < data.length; i += 4) palette.add(data[i]!, data[i + 1]!, data[i + 2]!, data[i + 3]!);

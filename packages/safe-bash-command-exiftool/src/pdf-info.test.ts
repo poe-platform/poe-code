@@ -109,6 +109,48 @@ for (const [infoRef, title] of [["", undefined], ["/Info 6 0 R", undefined], ["/
   });
 }
 
+for (const source of ["no-info", "no-producer", "producer", "xmp"] as const) {
+  for (const [name, value] of [["Author", "QA author"], ["Title", "Résumé 東京"], ["Producer", "Requested producer"]] as const) {
+    test(`PDF edits preserve Producer provenance across public routes: ${source}, ${name}`, async () => {
+      const original = source === "xmp"
+        ? new Uint8Array(await readFile(new URL("./fixtures/verapdf-rdf-attributes.pdf", import.meta.url)))
+        : new TextEncoder().encode(decoder.decode(createTwoPagePdfBytes())
+          .replace("/Info 5 0 R", source === "no-info" ? "" : "/Info 5 0 R")
+          .replace("/Producer (@poe-code/pdf-ast)", source === "producer" ? "/Producer (Known producer)" : ""));
+      const snapshot = original.slice();
+      const typed = createExiftoolArguments({ files: ["input.pdf"], assignments: [{ name, operation: "set", value }], destination: "edited.pdf" }, { signal: new AbortController().signal });
+      const args = [`-${name}=${value}`, "-o", "edited.pdf", "input.pdf"];
+      const expectedProducer = name === "Producer" ? value : source === "producer" ? "Known producer" : undefined;
+      let commandBytes: Uint8Array | undefined;
+      for (const route of ["command", "typed", "sync"]) {
+        const fs = createMemoryFileSystem();
+        await fs.writeFile("/input.pdf", original);
+        let edited: Uint8Array | undefined;
+        if (route === "sync") {
+          assert.ok(evalSyncExiftool(undefined, args, path => path.endsWith("input.pdf") ? original : undefined, (_path, bytes) => { edited = bytes; return true; }));
+        } else {
+          const result = await invoke(route === "typed" ? typed.args : args, fs, route === "typed" ? typed : undefined);
+          assert.equal(result.exitCode, 0, result.stderr);
+          edited = await fs.readFile("/edited.pdf");
+        }
+        assert.ok(edited);
+        assert.deepEqual(edited.subarray(0, original.length), snapshot);
+        assert.deepEqual(await fs.readFile("/input.pdf"), snapshot);
+        if (route === "command") commandBytes = edited;
+        else assert.deepEqual(edited, commandBytes);
+        // Inspect the appended Info dictionary: XMP Producer can mask it in readback.
+        const appended = decoder.decode(edited.subarray(original.length));
+        assert.equal(appended.includes("/Producer "), expectedProducer !== undefined, `${route}: ${appended}`);
+        if (expectedProducer) assert.ok(appended.includes(`/Producer (${expectedProducer})`), appended);
+        const metadata = JSON.parse(evalSyncExiftool(undefined, ["-j", "edited.pdf"], () => edited)!)[0];
+        if (name !== "Producer" || source !== "xmp") assert.equal(metadata[name], value);
+        assert.equal(metadata.Producer, source === "xmp" ? "veraPDF Test Builder 1.0 " : expectedProducer);
+      }
+      assert.deepEqual(original, snapshot);
+    });
+  }
+}
+
 test("PDF decompressed streams supply XMP fallback but never Info fields", async () => {
   const fs = createMemoryFileSystem();
   const compressed = deflateSync('<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Description><dc:title><rdf:Alt><rdf:li>XMP title</rdf:li></rdf:Alt></dc:title><!-- /Title (Stream title) --></rdf:Description></rdf:RDF>');

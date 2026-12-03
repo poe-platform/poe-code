@@ -597,9 +597,6 @@ export function editPdf(
 
   const { info, encrypted } = parsePdfStructure(bytes, resources);
   if (encrypted) throw new Error("Encrypted PDF metadata is not supported");
-  if (!info.has("Producer")) {
-    info.set("Producer", "@poe-code/pdf-ast");
-  }
 
   let modified = false;
   for (const a of assignments) {

@@ -80,3 +80,12 @@ https://github.com/chromium/pdfium/blob/a84323421e94f484faca52dd9d027934eba42ab8
 SHA256: 1023771b723835b53c3078ae872ad702e8e9aa411ff3304cab4d11f4b6f3af8e.
 PDFium BSD license; embedded NotoSansHebrew uses the SIL Open Font License.
 See `packages/pdf-ast/licenses/PDFIUM-BSD.txt` and `packages/pdf-ast/licenses/NOTO-OFL.txt`.
+
+`tagged-table.pdf` is veraPDF-corpus revision
+`bb75f4f0073d9350dfd058c0162a367e6fadf25e`,
+`PDF_UA-1/7.2 Text/7.2-t15-pass-b.pdf`:
+https://raw.githubusercontent.com/veraPDF/veraPDF-corpus/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t15-pass-b.pdf
+SHA256: `6f557d610c044f1ee1aab353099ad209ed8211c5cc536b6e3ec2d9419032847b`.
+`tagged-table-xref-fixed.pdf` includes the omitted xref stream self-entry;
+`tagged-table-clean.pdf` is a native qpdf rewrite. All three cover flowing HTML
+row order, including a heading split across embedded font subsets.

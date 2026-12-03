@@ -1111,7 +1111,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const page = doc.getPage(p - 1);
             const geometry = textPageGeometry(page.getMediaBox(), page.getRotation());
             const { width, height, textTransform, pageBounds } = geometry;
-            const extracted = page.extractPage({ textTransform, pageBounds, mode: "logical", preserveSpaces: true, preserveMirroredOrder: parsed.singleDocument, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
+            const extracted = page.extractPage({ textTransform, pageBounds, mode: parsed.singleDocument ? "logical" : "layout", preserveSpaces: true, preserveMirroredOrder: parsed.singleDocument, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
             const annots = extractPageAnnotations(doc.cos, page.pageDict).map(annotation => {
                 const [a, b, c, d, e, f] = textTransform, [x0, y0, x1, y1] = annotation.rect;
                 return { ...annotation, rect: [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f] as const };

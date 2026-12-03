@@ -108,7 +108,9 @@ for (const retained of [false, true]) for (const flags of [["-xml"], ["-xml", "-
   for (const rotation of [90, 180, 270] as const) it(`HTML displayed geometry matches upright page (${rotation}, ${flags}, retained=${retained})`, async () => {
     const output = await html(report(rotation), flags, retained);
     assert.equal(output, await html(report(0), flags, retained));
-    assert.ok(output.indexOf("Second line of the landscape page.") < output.indexOf("Right side note"));
+    // Native flowing HTML reads physical rows; positioned output retains logical order.
+    const second = output.indexOf("Second line of the landscape page."), note = output.indexOf("Right side note");
+    assert.ok(flags.length ? second < note : note < second);
   });
   it(`HTML normalizes inherited rotation (${flags}, retained=${retained})`, async () => {
     assert.equal(await html(report(90, true, false, 450), flags, retained), await html(report(0), flags, retained));

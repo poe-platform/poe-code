@@ -14887,6 +14887,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
     while (i < tokens.length) {
         yield;
         const t = tokens[i]!;
+        if (!operandsOnly) validateConvertOptionArguments(tokens, i, argumentOffset);
         if (!operandsOnly && t === "-exit") throw new ConvertExit();
         const layerMethod = !operandsOnly && t === "-layers" ? parseMagickLayerMethod(tokens[i + 1] ?? "") : "";
         if (!operandsOnly && ["trimbounds", "coalesce", "dispose", "compareany", "compareoverlay", "compareclear", "optimizetransparency", "removedups", "removezero", "optimizeplus", "optimizeframe", "optimize"].includes(layerMethod) && !stack.length) throw new Error("no images found for operation '-layers'");
@@ -17672,6 +17673,12 @@ async function writeStoredDescriptionOutput(stack: StoredImageStack, { path, for
 }
 
 class ConvertSyntaxError extends Error {}
+
+function validateConvertOptionArguments(tokens: readonly string[], index: number, argumentOffset = 0): void {
+    const token = tokens[index]!;
+    const count = flagsWithTwoArgs.has(token) ? 2 : flagsWithOneArg.has(token) || token === "-format" ? 1 : 0;
+    if (index + count >= tokens.length) throw new ConvertSyntaxError(`missing argument '${token}' at CLI arg ${argumentOffset + index + 1}`);
+}
 class ConvertExit extends Error {}
 
 function createConvertAnalysis(composite = false) {
@@ -17770,6 +17777,9 @@ function* runConvertCliResultSteps(argv: readonly string[], files: Map<string, U
     const pipelineTokens = outSpec === "-exit" && !argv.includes("--") ? argv : argv.slice(0, -1);
     const state = createDefaultState();
     try {
+        if (outSpec.length > 1 && (outSpec.startsWith("-") || outSpec.startsWith("+")) && outSpec !== "-exit" && !argv.includes("--") && !files.has(outSpec)) {
+            throw new Error(`missing output filename '${outSpec}'`);
+        }
         const stack = (yield* evaluatePipelineTokensSteps(pipelineTokens, files, state, undefined, stdinBytes, signal, analysis));
         if (state.composeExplicit) for (let index = 0; index < stack.length; index++) {
             yield;
@@ -18378,10 +18388,23 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
     const stackStep = (runStack: StackStep) => { steps.push({ runStack }); };
     let operandsOnly = false;
     try {
+    if (outSpec.length > 1 && (outSpec.startsWith("-") || outSpec.startsWith("+")) && outSpec !== "-exit" && !argv.includes("--")) {
+        let exists = false;
+        try { exists = (await input.filesystem.stat(resolvePath(input.cwd, outSpec), { signal })).type === "file"; }
+        catch (error) {
+            signal.throwIfAborted();
+            if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
+        }
+        if (!exists) throw new Error(`missing output filename '${outSpec}'`);
+    }
     inferOutputFormat(outSpec, "png");
     for (let i = 0; i < tokens.length; i++) {
         if (i && i % 64 === 0) await yieldTurn(signal);
         const token = tokens[i]!;
+        if (!operandsOnly) {
+            try { validateConvertOptionArguments(tokens, i); }
+            catch (error) { stackStep(async () => { throw error; }); break; }
+        }
         if (!operandsOnly && token === "-exit") {
             stackStep(async () => { throw new ConvertExit(); });
             break;
@@ -26241,7 +26264,7 @@ async function runBufferedImageFiles(argv: readonly string[], input: ConvertFile
         if (!hasOutputOperand || index < argv.length - 1) needsStdin = true;
         continue;
       }
-      if (!operandsOnly && (token.startsWith("-") || token.startsWith("+") || token === "(" || token === ")")) continue;
+      if (!operandsOnly && !(hasOutputOperand && index === argv.length - 1) && (token.startsWith("-") || token.startsWith("+") || token === "(" || token === ")")) continue;
       let candidate = token.toLowerCase().startsWith("tile:") ? token.slice(5) : token;
       const prefixMatch = /^([a-zA-Z0-9]+):(.*)$/.exec(candidate);
       if (prefixMatch && extToImageFormat(prefixMatch[1]!)) {

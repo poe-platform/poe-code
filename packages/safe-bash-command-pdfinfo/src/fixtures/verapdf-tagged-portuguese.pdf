@@ -1,0 +1,281 @@
+%PDF-2.0
+%¿÷¢ş
+1 0 obj
+<< /Lang (PT) /MarkInfo << /Marked true >> /Metadata 2 0 R /Outlines 3 0 R /Pages 4 0 R /StructTreeRoot 5 0 R /Type /Catalog /Version /1.6 /ViewerPreferences 6 0 R >>
+endobj
+2 0 obj
+<< /Subtype /XML /Type /Metadata /Length 8012 >>
+stream
+<?xpacket begin="Ğ¿Â»Ñ—" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 5.1.0-jc003">
+  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    <rdf:Description rdf:about=""
+        xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+        xmlns:pdf="http://ns.adobe.com/pdf/1.3/"
+        xmlns:dc="http://purl.org/dc/elements/1.1/"
+        xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/"
+        xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/"
+        xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/"
+        xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#"
+        xmlns:pdfd="http://pdfa.org/declarations/"
+        xmlns:pdfaType="http://www.aiim.org/pdfa/ns/type#"
+        xmlns:pdfaField="http://www.aiim.org/pdfa/ns/field#"
+        xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#"
+      xmp:CreateDate="2024-06-04T13:27:27Z"
+      xmp:CreatorTool="veraPDF Test Builder"
+      xmp:ModifyDate="2024-06-04T13:27:27Z"
+      xmp:MetadataDate="2020-06-15T11:35:30+03:00"
+      pdf:Producer="veraPDF Test Builder 1.0"
+      dc:format="application/pdf"
+      xmpMM:DocumentID="uuid:cfc4074e-0d19-440d-adde-93105bb7bdfb"
+      xmpMM:InstanceID="uuid:927f2d2d-ed6d-4f28-a33f-4a803ac85a7a"
+      pdfuaid:part="2"
+      pdfuaid:rev="2024">
+      <pdfd:declarations>
+        <rdf:Bag>
+          <rdf:li rdf:parseType="Resource">
+            <pdfd:conformsTo>http://pdfa.org/declarations/wtpdf#accessibility1.0</pdfd:conformsTo>
+            <pdfd:claimData>
+              <rdf:Bag>
+                <rdf:li rdf:parseType="Resource">
+                  <pdfd:claimBy>veraPDF Consortium</pdfd:claimBy>
+                  <pdfd:claimDate>2024-06-04T13:27:27Z</pdfd:claimDate>
+                </rdf:li>
+              </rdf:Bag>
+            </pdfd:claimData>
+          </rdf:li>
+          <rdf:li rdf:parseType="Resource">
+            <pdfd:conformsTo>http://pdfa.org/declarations/wtpdf#reuse1.0</pdfd:conformsTo>
+            <pdfd:claimData>
+              <rdf:Bag>
+                <rdf:li rdf:parseType="Resource">
+                  <pdfd:claimBy>veraPDF Consortium</pdfd:claimBy>
+                  <pdfd:claimDate>2024-06-04T13:27:27Z</pdfd:claimDate>
+                </rdf:li>
+              </rdf:Bag>
+            </pdfd:claimData>
+          </rdf:li>
+        </rdf:Bag>
+      </pdfd:declarations>
+      <dc:title>
+        <rdf:Alt>
+          <rdf:li xml:lang="x-default">8.4.4-t02-pass-j</rdf:li>
+        </rdf:Alt>
+      </dc:title>
+      <dc:creator>
+        <rdf:Seq>
+          <rdf:li>veraPDF Consortium</rdf:li>
+        </rdf:Seq>
+      </dc:creator>
+      <pdfaExtension:schemas>
+        <rdf:Bag>
+          <rdf:li rdf:parseType="Resource">
+            <pdfaSchema:schema>PDF/UA Universal Accessibility Schema</pdfaSchema:schema>
+            <pdfaSchema:namespaceURI>http://www.aiim.org/pdfua/ns/id/</pdfaSchema:namespaceURI>
+            <pdfaSchema:prefix>pdfuaid</pdfaSchema:prefix>
+            <pdfaSchema:property>
+              <rdf:Seq>
+                <rdf:li rdf:parseType="Resource">
+                  <pdfaProperty:name>part</pdfaProperty:name>
+                  <pdfaProperty:valueType>Integer</pdfaProperty:valueType>
+                  <pdfaProperty:category>internal</pdfaProperty:category>
+                  <pdfaProperty:description>PDF/UA version identifier</pdfaProperty:description>
+                </rdf:li>
+                <rdf:li rdf:parseType="Resource">
+                  <pdfaProperty:name>rev</pdfaProperty:name>
+                  <pdfaProperty:valueType>Integer</pdfaProperty:valueType>
+                  <pdfaProperty:category>internal</pdfaProperty:category>
+                  <pdfaProperty:description>Four-digit year of the date of publication or revision</pdfaProperty:description>
+                </rdf:li>
+              </rdf:Seq>
+            </pdfaSchema:property>
+          </rdf:li>
+          <rdf:li rdf:parseType="Resource">
+            <pdfaSchema:schema>PDF Declarations Schema</pdfaSchema:schema>
+            <pdfaSchema:prefix>pdfd</pdfaSchema:prefix>
+            <pdfaSchema:namespaceURI>http://pdfa.org/declarations/</pdfaSchema:namespaceURI>
+            <pdfaSchema:property>
+              <rdf:Seq>
+                <rdf:li rdf:parseType="Resource">
+                  <pdfaProperty:name>declarations</pdfaProperty:name>
+                  <pdfaProperty:valueType>Bag declaration</pdfaProperty:valueType>
+                  <pdfaProperty:category>external</pdfaProperty:category>
+                  <pdfaProperty:description>An unordered array of PDF Declaration entries, where each PDF Declaration representing a statement of conformance with an identified external standard or profile, along with optional information identifying the nature of the claim.</pdfaProperty:description>
+                </rdf:li>
+              </rdf:Seq>
+            </pdfaSchema:property>
+            <pdfaSchema:valueType>
+              <rdf:Seq>
+                <rdf:li rdf:parseType="Resource">
+                  <pdfaType:type>claim</pdfaType:type>
+                  <pdfaType:namespaceURI>http://pdfa.org/declarations/</pdfaType:namespaceURI>
+                  <pdfaType:prefix>pdfd</pdfaType:prefix>
+                  <pdfaType:description>A structure describing properties of an individualclaim.</pdfaType:description>
+                  <pdfaType:field>
+                    <rdf:Seq>
+                      <rdf:li rdf:parseType="Resource">
+                        <pdfaField:name>claimDate</pdfaField:name>
+                        <pdfaField:valueType>Text</pdfaField:valueType>
+                        <pdfaField:description>A date identifying when the claim was made.</pdfaField:description>
+                      </rdf:li>
+                      <rdf:li rdf:parseType="Resource">
+                        <pdfaField:name>claimBy</pdfaField:name>
+                        <pdfaField:valueType>Text</pdfaField:valueType>
+                        <pdfaField:description>The name of the organization and/or individual and/or software making the claim.</pdfaField:description>
+                      </rdf:li>
+                    </rdf:Seq>
+                    </pdfaType:field>
+                </rdf:li>
+                <rdf:li rdf:parseType="Resource">
+                  <pdfaType:type>declaration</pdfaType:type>
+                  <pdfaType:namespaceURI>http://pdfa.org/declarations/</pdfaType:namespaceURI>
+                  <pdfaType:prefix>pdfd</pdfaType:prefix>
+                  <pdfaType:description>A structure describing a single PDF Declaration asserting conformance with an externally-identified standard or profile.</pdfaType:description>
+                  <pdfaType:field>
+                    <rdf:Seq>
+                      <rdf:li rdf:parseType="Resource">
+                        <pdfaField:name>conformsTo</pdfaField:name>
+                        <pdfaField:valueType>Text</pdfaField:valueType>
+                        <pdfaField:description>A property containing a URI specifying the standard or profile by the PDF Declaration. This property is intended to mirror the Dublin Core property dc:conformsTo.</pdfaField:description>
+                      </rdf:li>
+                      <rdf:li rdf:parseType="Resource">
+                        <pdfaField:name>claimData</pdfaField:name>
+                        <pdfaField:valueType>Bag claim</pdfaField:valueType>
+                        <pdfaField:description>An unordered array of claim data, where each claim identifies the nature of the claim.</pdfaField:description>
+                      </rdf:li>
+                    </rdf:Seq>
+                  </pdfaType:field>
+                </rdf:li>
+              </rdf:Seq>
+            </pdfaSchema:valueType>
+          </rdf:li>     
+        </rdf:Bag>
+      </pdfaExtension:schemas>
+    </rdf:Description>
+  </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>
+endstream
+endobj
+3 0 obj
+<< /Count 4 /First 7 0 R /Last 8 0 R /Type /Outlines >>
+endobj
+4 0 obj
+<< /Count 1 /Kids [ 9 0 R ] /MediaBox [ 0 0 612 792 ] /Resources 10 0 R /Type /Pages >>
+endobj
+5 0 obj
+<< /K [ 11 0 R ] /Namespaces [ 12 0 R ] /ParentTree 13 0 R /Type /StructTreeRoot >>
+endobj
+6 0 obj
+<< /DisplayDocTitle true >>
+endobj
+7 0 obj
+<< /Next 14 0 R /Parent 3 0 R /Title (8.4 Text representation for content - Natural language specification) >>
+endobj
+8 0 obj
+<< /Parent 3 0 R /Prev 15 0 R /Title (Expected result: pass) >>
+endobj
+9 0 obj
+<< /Contents 16 0 R /Group << /CS /DeviceRGB /I true /S /Transparency >> /MediaBox [ 0 0 612 792 ] /Parent 4 0 R /Resources << /Font << /TT0 17 0 R >> >> /StructParents 0 /Tabs /S /Type /Page >>
+endobj
+10 0 obj
+<< /Font 18 0 R >>
+endobj
+11 0 obj
+<< /K 19 0 R /NS 12 0 R /P 5 0 R /Pg 9 0 R /S /Document /Type /StructElem >>
+endobj
+12 0 obj
+<< /NS (http://iso.org/pdf2/ssn) /Type /Namespace >>
+endobj
+13 0 obj
+<< /Nums [ 0 [ 19 0 R ] ] >>
+endobj
+14 0 obj
+<< /Next 15 0 R /Parent 3 0 R /Prev 7 0 R /Title (Lang entry is present in Paragraph) >>
+endobj
+15 0 obj
+<< /Next 8 0 R /Parent 3 0 R /Prev 14 0 R /Title (Subtag of Lang is "PT") >>
+endobj
+16 0 obj
+<< /Length 177 /Filter /FlateDecode >>
+stream
+xœEOMƒ0½çWä¸Ô¤®­‚xğã°°Aa‡¹‹lî&LöÿY­#„÷Ş{$o ¤˜d†š9Î£ÉWœŸpİãÉ‹"éêcƒ„eY55Be›«ù‰µ„,Ñ tœ¡‘‡˜Ñ>à¶ë‰XH\P
+ö˜º>¸VëÀÍ¦D¤|ü0»6-"ãÎÃi?†TÕÏBı„¬×-› –äSÆí„áŸ*YÜí	Zmç»ÀH’;endstream
+endobj
+17 0 obj
+<< /BaseFont /BAAAAA+LiberationSerif /FirstChar 0 /FontDescriptor 20 0 R /LastChar 17 /Subtype /TrueType /ToUnicode 21 0 R /Type /Font /Widths [ 777 610 443 500 500 250 500 666 277 443 277 500 443 722 443 500 777 389 ] >>
+endobj
+18 0 obj
+<< /F1 17 0 R >>
+endobj
+19 0 obj
+<< /K [ 0 ] /Lang (pt-PT) /P 11 0 R /Pg 9 0 R /S /P /Type /StructElem >>
+endobj
+20 0 obj
+<< /Ascent 891 /CapHeight 981 /Descent -216 /Flags 6 /FontBBox [ -543 -303 1278 982 ] /FontFile2 22 0 R /FontName /BAAAAA+LiberationSerif /ItalicAngle 0 /StemV 80 /Type /FontDescriptor >>
+endobj
+21 0 obj
+<< /Length 301 /Filter /FlateDecode >>
+stream
+xœ]‘Moƒ0†ïüŠ»CE lBêh‘8ìCcû41]¤¢ø÷‹ín“v =¶_¿Iì´n­5!}õ“ê ˆÁXía®^8ÃÅØ$Ë…6*Ü"ú«±wI{»e0¶v˜Ê2Ißbm~«ƒÎp—¤/^ƒ7ö"VuãîêÜŒ`ƒIU	Côyêİs?BJ]ëVÇ²	Ë:¶ü	Ş"§8ã«¨IÃìz¾·HJ)+Q6M•€ÕÿjYÁ-çA}ö>J³(•r[W‘sâ}†¼a>!o™äq.‘÷œoöÙ ß[äâyXOg=2“¦fŞ!Ù‡ò'Î“gÃ¨É$çÈ|ÿbC½½
+Ÿ{ù§PWïã(iy4Cœ±ğ»_79ì¢ï€ï“)endstream
+endobj
+22 0 obj
+<< /Length1 11868 /Length 7009 /Filter /FlateDecode >>
+stream
+xœåykT[ç•è·Ï‘t¤ÃS2¶td°ÍCmüB °ÁFp‘ã	$@²$pœÇ˜6NšEê†:´I½¦ãñ¤ßÉ!v2N&ÓĞÖéLg¦M:u;MO=·îdÍ4nhê¦³’XÜı}:Â²ã´kîºÿîçœıŞûÛ{³HÄ&‚$‡L8‡ÆüQWeÅJBÈ?ùC“	ikWÑf„/ÂıËptdì©¿ÙÕ9B„s#£‡‡üÕß|ƒœ!âÛ¡ ?ğç%Ù	1· õ!$x“‡ÄïG|Uh,qÏ´úç­ˆÏ"Ş9òo©îµ!ş.â«Çü÷DƒªNK!âÒ¸,(5©Ú¯'D7Ä²j‘µg(?F;Ÿ|qŒ—ŸAà^9j(Îñ*µFĞférróô1Ÿüv©‘"Ò®ŞJô$Ê7]üb"O²HóŸñLv.~øÿ2
+mêõršœ#ÇÈ›äN…á&&HÉ¼¾E~ˆTzyÈ>ò2ı)fÏóÈOÉùÈct$·½<äËä,ùû›¼xÈ¹cy¼	ëÈ÷°U"ä}Ğ’Ï’×ĞêûHÛu;S\>†8œA}‹|•{”ìä® ò$åpvÎ@.“p -'pœÇ–F¼åF?OÀg	‘I„Ù¥ŞúñÏHÖâoqTäsd;ÍĞxá³±~½äÌé·Íf
+íü]Ü‹wıqD¾DFğö;Æoÿ”ı/¾äÂ¾ŒdİËÕ}òC®nñ¿Šd“¾Å…4m±cñ·¼?9®P-WoUıÓò¡ù’jµÉâ/“÷%êİêÓX­g	q¶İ±ÏÛß×Û³§ÛÓµ{WgÇÎímîÖ–f×vgÓ¶­[6ojÜ¸a}ÃºZ{MuÕêŠò²U¶•V‹±P4èóruÙYZA£Vñ*I_«Ì—I¢ÛokµùÛ««¤Vc¨¥ºªÕæöÉ’_’ñ¥*·µ·3’Í/K>I.Ç—?ƒì“(9|‹¤3%é\’ƒ´…l¡.l’üı›töu÷#|¬Åæ•ä«ŞÅ`U9Cr±ZQƒEE£•Ze÷dhºÕ‡1Âœ.»ÙÖÌ®®"sÙ:uÉ«mÑ9X½À­nİ4Çm.u‹#mõdOwkK©Õê­®Ú!çÙZ‹43“²¦Y˜I)LC'JsUóÓ_8o ƒ¾Êœ€-àßß/ó~Ôæ[§§?/‹•ò[‹¼æŞ+FyP®²µ´Ê•ÔjÇ%?7\‚¬.3Ø¤éßíê»7Sü
+ESfø¡ Ì5Ë°§ßJ¯R7æzzÚm“ÜÓ¾iÿùÅ©A›d°MÏåäLG[1İÄÓ&Î/¾üh©ìş‚W6øB°É«İ½§C.è¾£_æÊÜRÈük²Y7–ZÅ%Ï§±	¦“ƒ¶Zi=ï$ƒˆÈSİı)\"ƒ¥Ï§½Ò+s>Ê™OsŠú(g*ÍYR÷Ù°¶=ıÓ²ªlGÀÖŠÔ/ObwİEc3Èy”ZmÓù¢Ôh÷2Y	£ÚK²º“„Z™
+Ø7TeÚÀ¼R¯«¥è \Ì—mh†Úiµµú”¿ÉH˜èöÊT#ôöËÎœ~¥b­sµvÔğû°`áVLÙn‹Ê…6×RuiX­á~¦¢¨É…Í2ñ)Z²½•Í+©uÚ×’
+Ú²u÷¿D‹—çê¥Ò³RO¼-T¸¸»¬¼uº?0,[|¥œwÃR©Uvz±Â^[ĞKÛ3´ær)k/ë•Şş[G÷¾şJ )5§*k½ÅŒ­¿4ePÖ–i¥~®”÷¢ 	’›k>e¡L‹·Î¨´q][¤~(%iiC^#µ[9ŠßdTMÛ©¹=mMCQ´ÓÜ^jõZSWu‡lIqŒZšÔö4—)dh±?›Û‰æÒH›^ê·m^[H’~:6š–e%,çJ­zoÂ2’…i"Vd§šLÙ]Yš™\¹áKhû-ìi¶4­µuôLSã6Å ÁÈwÈ„¶°s£XÊÖ:¡m¸öJœÒlBOÏ9t2‡6Q#¶i[Oÿ&ëÉ¥÷R_ù¤:z]ÕU¸´¹ælğH÷œéÙ×ÿ’Ï…ôö?Ï×ìsyçV!¯ÿ%	7Få(•)"Q„ZÚƒˆ–É—¾ä$dŠqUŒÀğ¡ó@M›¦:Ï¥h†”£ræÈI8ä¨RgZZ…4mŠ6Åhìš#4eÎlµSëÌræp¹\éPÒóHyÏ±Y@Îæ@.”Î¡ÖF>SsYÎÒ”ÄJ8S>ÒwÃuß¾ş³9¸;—²':rÑÛÅÂbã¶Ò*h£ÜïMû¼t²‘b,ş¶mX&Û6D“#gÛ‚.YgsQz¥7¥èJ°E¡P}
+kï‘vÀıVœ’Ò²ï•N®ÒJyqQ™6ü²3†ßª=ƒÂFçÏ8A§“—3àÍã³t^"@/YY¼Ï›•N„S"œá¨	†EØ+‚[„rŠEĞˆpM„ÿá¢ßáEN‹0ÉÄzÓb?á‚™v–ZD¨$
+E "4¢±+Ì
+D¨O3¸.‹ğ†ó"DEpŠP+R=C]a–q=LàNå:˜¾bÊu ©wŞ¸Ş¸b7.ÒT)‡Ñ>pàÎJbdˆ˜b£c]-¢µnCƒ·6l+¬Ü¡×AûãÀ¶íùıòÌn‹Z»ì£P!”$4”ª^Ö@b¤}ñ]ş ÿ-RJÊÈ˜³IÔ–•©¤œ“ŠÇ£ÑÊì•İ^c‘(.÷xõ¢EärxQ$ÚìbAåñ
+E¤Èã%†©
+¨ g pçA"oG~#?¬•HKEıÑpëŠ‹Ä’"k…Æ¶R¬ßMĞP_n[©[Ãzò ¨ĞQ·~üğ©/M$“±¹ßì˜ıÊ±¶•¿äÁ‡kªã¿õ'Ÿ»ş©ú@ŒîÛÎ«÷ï·O|ß–4«ÔÆe‹‘~õáÙ—ÿwş5²œÌ; F]N`V˜—›<ŞåúDŠovq~ò¼a—7œ2Ã3\0C¡TfhDä„f˜¡×-f¨7Ã*3”2¶lnÆSfˆšÁg§Ş0Ã<cÌfĞ3k;Q×Œš*®èÀÌQÀá Æê*9iÒ¶CÉ™æKP`,8´ìúëM÷ŞKŞı@wß¾$ï:xrx_Uã?ı	Suµ‰ëïXq½€‚¼dªÆïúş¤›SUJ*psuÂÓÎÅ*»½¤P³lÛŠdun.)·©KW,+ÌÚîâ<Ş’ÊÊlui¹MÅgóÙ’(möx%ƒXçñŠËÏ¹`Ö'\0å‚„.èuA‹ê]°Ê….P¹à².º`Ş(|Š	½Y8%I\pÍW˜ğ…›…Ÿ°Ù˜)z*-”é[õ	%—N&#¹€30·.çJå,J™i†)êŸj™ğ7MÓÛÏÔTMo;ŸoT&%FÌ>+weÆda†U¿çJ…`‡› 0l+Ëê×o¨†ÀÖ(ÙP"óØV:ƒŠq
+Aİz6±4ˆòÃß~q»‰o_Å_y|âÿÙü÷Ú}»Ÿ~ú;/—%,—l6¯q·%O¬m¸ê/_H»ã@(<èãüÚiıƒ¢ùh"|²or¬a¤µ`Ãó;ß|êY}v¤r¦ããÑFçªHíŞû¹‰<t0vôè=tmÙkËó8ï²I1yÙùYQ­#jRbÔæy¼ZWèñrÅ’ˆ.Ác„Z#Œ°ÀĞ7Œ0oÙ³F˜1Â”¢FğÁi„”ÊægÉÃHµŒj`ŒLıY¦™RÃç·fÿÀ'*”QeŞaÖÖ•Jv…t"1¯üóÉö‹?ıéÛ?ùÙ¹?yøÁ‰CŸ=:o%Åäo~ıñïûÓo¿|ùw~¨é]|WõKu'®±ÛœV‘Ï2ñ¦å+4y¸«eCŸ­Q™L„"^à\w¦×ø&‡²z.E¢–ˆh Öº’[EØ$N4äc$Màà5¼&ùrò€ş.h\f÷K¾äâ»¿7ö›Ë¶kŞ.„!pÂ>r$ßúëJ{ò_’ßI¾üç5ÿ|­‰ÆX¸ø.W­ú,VªÍY‘—'ğ|‰Q•£Ëñx³¾±ÛKŠŸaUi2‚İHçAzCjr8Ò{Q~c]“&Ú0¸"G‘M¤9ÛP”°Û7pßÁ¦ı×Íµ›zlGc#ÜãÕ?şqïõ#Û]†íF~Ó/¦ö%õL~9öì¡—1—º9wùšuT6¤r{R5À5¨gˆw.r¼š'DĞîøYÄDÖ^K†Ø+ÀzÊP	pM€ÿà'|W€Ó<!À¤ (ãf2BW¸ÈØ/2‰I¦ìbF<—V{8Ãî¤´.0­SàsÄ <8¨@À  f6^co0/€,À¬ '8*@T Ÿ (Ô°*­° Àå´‡sÌCJ¾W€–´i§[NYI´§íh|ÊÒuÓ’”19>¹„İv‰cbWVY°
+
+EpòÂ“O«¬`(K^Ãš­ÁÅÁ >F²È×œQµ.;Kƒ=FˆšW{¼|ÑE\ĞÁ9œÒÁ	ÕAB¬ÒA¡T:\ñ™ÄŒ¸¨|:ğèÀ©ƒyÈ:˜e¨ADE¹L±›ÆB1pË@ÒÍÆ±®¶ìÆöù³¤ivÜnºª9c5öæNìÓwp,d™rvªtÄd2¨fKÁã-(ÒãüÑP‚'9Ç•tã²G,Ğæ±€Óµ,€ø¼¦%ø]‰TIöóAú„ucq`é.ÓØ$±—„’ò­€Ó£°‰'–ãjñ£ƒ_NùÙÅÑˆæihI$ÿ;i™:zpŸ7–üØ½şı÷ %Ö‡®«?|ÉTßÿæßVpïˆìŒèÁ1ºq/ÂÔ1ç>€~™¶H_´Âl"8:“Å„C“)'?¿ØãÍ7ä¨»½9ÅK‡ŸÌs‘ÇÄÛ<ì„TkÉ3,¤I7†šQŒôŞhÌ\ÓÇ¡"<ÑcbÛE\¤%±p‰¶Ö—ƒjë‘‘õ'jkÿbï[ÿôƒW!œür(Ç÷Ã›ùÓOzòu-5ï‚úƒ÷“Ã{àä³§Î>IÇºyñcõ~‡d‘Òé´«Ina®ÑTR4à-Qù¼%¼×iƒàóò‰	šœ&LpÙ³&ˆšh½¦
+ÅÂ¾y!V›ˆµÈ‡Ô*^fcm¥:•üaòs÷üÅÿyı¿!ÃÉ¿L~=¹òØŸ¬üè>-¬ä_K¾<—”“§UKgw`ûën¬K1ñ9·àîZ¬.ÆİUïñæhÅ…|a·—/Æq[æ¹ÀöÆÔÆˆôçŒ0@ò¥Ùp`©ÿ™Ñ—a~%šŞºÑVÍ”ZÏùİëÎìKnøÏ7??»¡²'‘¼öçu|´qÕøÍ¯®[’¶'C_°ÒXK1ÖKüŒõO$?W¥ÊÊÏ*1ªŠpjëUø©¼Ç›k(ÎÉÂø‹fÙ.>ŸŞÔ/gìó„mAKç9=œE2Bævy¸&ÊÁZye­éÑŠÎeÎTĞn2Ñ³÷~‡’¿Ö¶½Ü´p˜!çŒ…{ÇTıñS¦êÎŠF(ä†ñ$MÇXIˆÆ„õXÏ;ÅÍòåV²zuuµ5‡wÔ­«ñx×éW[—‹9Õ•Õ¯E_YdÒh²²
+÷x³ôÃ£Œ~xL:`¯Ö;`•Š qÀ¸â€‹ø®N9à	:pOq@‹j™\¡T-¤Ï9 á §êy×ğ–æ 3Gp(&R2†´Ø¸à€¿rÀ»Û› ¥}lL9˜u€Ï½i…Ló
+Ó<á€)tï¬Ìà—2İ+, NfQæ½êK{ÒÀm¿z?±É|Ú64p“PÆb™ş¨R¾ªÒßU™Çëô—U	}š@ù¼²­Ìã„OıÚrw<ëlX±ëõ–…ÃÉ¾/Ì.kmm*%]öõõ?x,¹÷Ğ!(à}•›ê+]É_¥¿ÀÎh³sUë·/}yW\7-}¥Ï‹Ü°V¯³Ş*.Ë%…dÍÚ\+_RböxKK¼'_<µ¢kÁ·<kAZÏ­…µĞµ–¶clôTÓÓo‹KgúS¢¼¢ÁQ‚ó¸¡Ş5;â–ÑéÍÎ¸%fûÑÜÿr½¶z]Ç=ß~ÒÜ_÷õ™‘¯Ú×6Äºûví~|_“´_˜Y‘ÿÎƒ-§ï­_amrßÿ˜åûcvOKãîeu5Í{ÙxèºJª7M,ĞoùgIı¿ïZŞøÁÿæ$İ“šşV»DB=Ášl%ŸÉ¤Üth	Qı‚læ‘v!v¼ûÑÁ÷nõ^ÒË5’BÊã¾AN"¼é;÷¨ÿéìF¼mTò+H/³ø
+ÔÀ+ÜqÿÅóó*­j¹êõ~õ4-š§4Â öaí¯Yd;~;WáÍ±“ı8ÄïğßEœrÍ0¾ëŞ¥¸%÷*0G2¬À<~Œ)°
+eQ`5É#_Q`Ñ“Ó
+,{É
+¬%…`Wà,’Í
+œãĞ­À:²œ{ué?ß5Ü[
+œKø,Î#Ëøm4zıİ¾_H*•s$OµJy²^U§À*”	)°š,W=¢ÀbVR`\S}[µdµúEÎ"ËÕÿ¦ÀÙÜÛêXG6j¢À9dVç’»²îRà<RŸu±%<N„ï¤€?á—†"ÑÃ±ğH(!­Z#ÕÕ®«•Ú"‘‘Ñ Ô‰E#1"¯Én¾U¬NÚƒ&Úı‰*iÇøPMgx0˜’•z‚±ğğàÈÄ¨?¶=>cRµt«Ä­øŞ`,N‘ºšÚÚÇî­Âá¸ä—1 8æİ-E†oDŠGÂñD0†Äğ¸ÔWÓS#yü‰àxBò¤Ş%Å®ááğP‡‚±„…#‰†z×D,„‡¨·xÍÒ2ÒÑ“N¥]şD"Œ»üqô…‘õ†Ç#ñ*éP(<’ùãR Œ#sğ°t³„\?e|<2‰&'ƒU÷p,…ÇG¤8²¢-%BşôX0ùGGcÍÆ¢¨5ˆE:N„ĞñX0.í’öDÆüãß¨I…‚¹Æ¤Já±h,2Éb¬Å‚ÁqtæøÃ£áZùcş!Ì¦-<gÁDHQÿxuëD,b¤Ÿië¼!ˆ¦²ŒN¢g*=¨G{28ŠJèx4¹›g8Ã@‰PuFäÃ‘ñªF$ €ÇlE†&Æh0Í‰tpş¡XyÑQ­ŒÅkB‰Dt“İ~èĞ¡¿Rš!¬LZ¶ÿ!^âp4¨Ô#F­ŒvbùÇié&X}é zvtJ]QÌƒ“*)İšëjÖ).0áh"^ÖDb#ö.w'i!a2‚wï{Iˆ„·q?BC$B¢ä0‰1©R%Ü­†ğËN"u¤–¬Ã["m(Aş(êK¤ájÑ§ŸÙqRƒ_öÍÔZB{”(Ú™vB;P-t¢Ş r3íJ¤‡QÂ¸ÎRÍ2qø‘²ÄQ+ˆ2&!‘j¼ÿ˜?ÆßË ø§ãªÅ_qÜV÷Y£-‰å:Á84Ö1ÿİH‹ ŞÊˆ„rAV¿8r‚0«ÔvJô0)Ó¤¹H0oãLª÷6»Ğã0ê±Z¦%‡˜mÚ)Ë„CJVïÂŒÇX¦—[=²·ïİ$ó¹‹Ñ)g<âqe\©œõ²("H¥¹8„‘P¿!ûY>L›vÙ¸¢9ˆ}'ıA?’¢ëWê2Î|L*QR*%ßÃìg~ÇÑ‡ÄâKUùfßË“Ÿe=Ué1ä&˜ìÒGñwX™gc˜•”¯Ae&bó2¤ŒxŒÙ•Èn|b]au·®d5¾‘•Tß+*1İ(Â6Št«YmèH‚,R
+ùÙÜDQæ;[ˆu‡ŸÕ6¨Ô:ÁFÎW@):Ê(Õ¤•õñA%§ŸÁ•¢ó¶SÌìMZ“Qo<Ãö8‹6°4ÆT¶©Ô¨â)5âQ¶"İ½TŸaÖo©Œ˜µêOÉù0ËMBñağ—ªxª·"¨;Áê‘šO©nN|"s~–ßˆ¢eëRB‰eŒÍëÀ(Ù„gK;FG5¬3gÍ2gj”˜íÿ×z4®(Ë`æüˆ-Å2†1v*³|iÖMdÌßt%zpêdëETé·’9étÖÜºj®CënEªÃˆ'X<q–Ë6†äw¡‡Nvf×¢cºÍ5—åÙ>A‚<À[ÀGvÃ éƒíd+8ñíDßÍˆÓwl%S(·éÛß‚ôÍ¸xZğÙ„wŞá­Â;%Q‹v|Û¼ñ*ÔxŸÀnJmB*}ïD¼ßmÊÛôV|·*øÄñM| àA¼‰=_•ó,\¾¯_é:ù<ÁÔû3ïs¿YXcynáÕ®ë½÷{¯}ôï–\5\õ\õ]^½ªÉÖ¿9äW şâòFËÏ·^êû·­o÷‘K8²Kµ—<—¦.É—Ô—€ï{›/¶æ¥ùÚùèüÔüó—çæµSßœù&÷w¯Ø-úW,¯p–³]gœå}Ï‚şYË³œç«¾¯r3'AÒrÒ~’êÉË“mfË—Ÿ¨°\~bá	îüâüÙ'rE÷+Ğd+æp÷Y~ÑòÜö"Ø…ÃÒãÓ‚·ï.¼#x?†7~÷ ¸o;t:7ò
+ºã¥Ç+ßwüÑãêèÃSÏ<ÌO=4ó÷Üä«“\Ü³Æ¯´Œ·­µ˜Æ>ÁÁ÷iĞzwî,[íö8-(tÇ¾ZË¾¶5–G~Ÿ¬BA=oá›ø.>Â?Æ¿ÊÚ=³¥ïËçôdå¸õ]–.{~ñ²3ØaEk;£;§vò;Ük,ím-ú6K›½íõ¶Ÿ·½×¦hƒgğÏıœûU7ït¯±»n³Õ½¼½´¯ØQÔ'‚¾ÏàĞ÷q€…v>»~QÏéõú#z^Oš7Uj83s½=••ç…Å=²Ös‡Èe=ôéìŞ'k‘Iß¾;úç ¾è}èØ1âZÑ!×õôË¾Ş9€€“SVÌ—7OT²*+À'©œ¨DâxŠJ–ø¤2q\£âL	*©@
+|VR¨ ö8¡Ê¬L)Qí¸b)§0ø?öâendstream
+endobj
+xref
+0 23
+0000000000 65535 f 
+0000000015 00000 n 
+0000000197 00000 n 
+0000008290 00000 n 
+0000008361 00000 n 
+0000008464 00000 n 
+0000008563 00000 n 
+0000008606 00000 n 
+0000008732 00000 n 
+0000008811 00000 n 
+0000009021 00000 n 
+0000009056 00000 n 
+0000009149 00000 n 
+0000009218 00000 n 
+0000009263 00000 n 
+0000009368 00000 n 
+0000009461 00000 n 
+0000009710 00000 n 
+0000009948 00000 n 
+0000009981 00000 n 
+0000010070 00000 n 
+0000010274 00000 n 
+0000010647 00000 n 
+trailer << /Root 1 0 R /Size 23 /ID [<460308fdfe7f9480e9c31cf2d6420ca4><9b32da15b9078208a891ccd0aa93bc5a>] >>
+startxref
+17744
+%%EOF

@@ -1,5 +1,10 @@
+import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { decodeFontCharacters } from "../fonts/decode.js";
+import { resolveRetainedFont } from "../fonts/retained.js";
+import type { ResolvedPageFont } from "../fonts/resolve.js";
+import { PdfStagingStorage } from "../staging-budget.js";
 import { readPdfDictionaryValue } from "../content/stored-dictionary.js";
-import { cosDict, decodePdfString, dictGet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
+import { cosArray, cosName, cosNumber, cosDict, decodePdfString, dictGet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import { PdfOperandStack } from "../content/operand-stack.js";
 import type { PdfContentOperator } from "../content/operator-parser.js";
 import { parseContentRangeOperators } from "../content/range-operator-parser.js";
@@ -32,11 +37,15 @@ async function* utf8(text: string, chunkBytes: number, signal?: AbortSignal): As
  * graphics/marked-content boundaries preserve the buffered parser's grouping. */
 async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid: number, storage: PdfIndexStorage, options: Options) {
   const chunkBytes = Math.max(32, options.chunkBytes ?? 4096), maximum = options.maxStagingBytes ?? Infinity, signal = options.signal;
+  const shared = new PdfStagingStorage(storage, maximum);
+  storage = shared;
+  let fontBacking: PagedStorage | undefined;
   let source: PdfFileSource | undefined, outputs: PdfStagedOutputs | undefined, closed = false;
   const marks = new PdfOperandStack(storage, { chunkBytes, maxStagingBytes: maximum, maxNodes: 1, maxDepth: 1, maxTokenBytes: 8, ...(signal ? { signal } : {}) });
+  const fonts = new PdfOperandStack(storage, { chunkBytes, maxStagingBytes: maximum, maxNodes: 1, maxDepth: 1, maxTokenBytes: 1024 * 1024, ...(signal ? { signal } : {}) });
   async function close() {
     if (closed) return; closed = true;
-    const results = await Promise.allSettled([outputs?.close(), source?.close(), marks.close()]);
+    const results = await Promise.allSettled([outputs?.close(), source?.close(), marks.close(), fonts.close(), fontBacking?.close()]);
     for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
   }
   async function* input() {
@@ -49,16 +58,69 @@ async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid:
   }
   try {
     source = await PdfFileSource.fromStream(storage.fs, storage.directory, input(), { chunkBytes, cacheBytes: chunkBytes, maxInputBytes: maximum, ...(signal ? { signal } : {}) });
-    const resources = (await document.lookup(dictGet(page, "Resources"), undefined, ["Resources"]))?.value;
+    let resources: PdfCosNode | undefined;
+    for await (const ancestor of document.pageAncestors(page)) {
+      const node = dictGet(ancestor, "Resources");
+      if (node) { resources = (await document.lookup(node, undefined, ["Resources"]))?.value; break; }
+    }
     const properties = resources?.kind === "dict" ? (await document.lookup(dictGet(resources, "Properties"), undefined, ["Properties"]))?.value : undefined;
     const operators = parseContentRangeOperators(source, storage, { chunkBytes, maxStagingBytes: maximum - source.size, ...(signal ? { signal } : {}) });
     let pending: PdfContentOperator | undefined, matching = false, inText = false, part = 0, recorded = false;
     function boundary(command: PdfContentOperator) { return command.inlineImage !== undefined || ["BT", "ET", "q", "Q", "BMC", "BDC", "EMC"].includes(command.operator); }
+    let fontName = "", resolvedName: string | undefined, font: ResolvedPageFont | undefined;
+    async function* decodedText(node: import("../ast.js").PdfCosString): AsyncGenerator<Uint8Array> {
+      if (resolvedName !== fontName) {
+        font = undefined;
+        await fontBacking?.close();
+        fontBacking = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: signal ?? new AbortController().signal }, 2);
+        const backing = fontBacking;
+        let allocated = 0;
+        const resourceStorage = {
+          allocate(length: number) {
+            const end = allocated + length;
+            if (!Number.isSafeInteger(end) || end > maximum - shared.liveBytes) throw new PdfError("E_LIMIT", "PDF structure font staging limit exceeded");
+            const position = backing.allocate(length); allocated = end; return position;
+          },
+          read: backing.read.bind(backing), write: backing.write.bind(backing),
+        };
+        font = await resolveRetainedFont(document, storage, resources?.kind === "dict" ? resources : undefined, fontName, {
+          resourceStorage, chunkBytes, maxStagingBytes: maximum, ...(signal ? { signal } : {}),
+        });
+        resolvedName = fontName;
+      }
+      if (!font) { yield* utf8(decodePdfString(node), chunkBytes, signal); return; }
+      const characters = decodeFontCharacters(node.bytes, font);
+      let text = "", turns = 0;
+      try {
+        let step = characters.next();
+        while (!step.done) {
+          signal?.throwIfAborted();
+          if (++turns % 4096 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
+          const item = step.value;
+          if (!("kind" in item)) {
+            text += item.unicode;
+            if (text.length >= Math.floor(chunkBytes / 3)) { yield* utf8(text, chunkBytes, signal); text = ""; }
+            step = characters.next();
+          } else if (item.kind === "font-unicode") {
+            const value = await item.lookup(item.code);
+            step = characters.next({ kind: "resolved", node: value === undefined ? undefined : cosName(value) });
+          } else if (item.kind === "cmap-lookup") {
+            const value = await item.map.lookup(item.code);
+            step = characters.next({ kind: "resolved", node: typeof value === "number" ? cosNumber(value) : typeof value === "string" ? cosName(value) : undefined });
+          } else {
+            const value = await item.map.readCharCode(item.bytes, item.offset);
+            step = characters.next({ kind: "resolved", node: cosArray([cosNumber(value.charcode), cosNumber(value.length)]) });
+          }
+        }
+        if (text) yield* utf8(text, chunkBytes, signal);
+      } finally { characters.return(); }
+    }
     async function* fragments(command: PdfContentOperator): AsyncGenerator<Uint8Array> {
       const { operator, operands } = command;
+      if (operator === "Tf" && operands[0]?.kind === "name") fontName = operands[0].decoded;
       const nodes = operator === "TJ" && operands[0]?.kind === "array" ? operands[0].items : operator === "Tj" || operator === "'" ? [operands[0]] : operator === '"' ? [operands[2]] : [];
       for (const node of nodes) {
-        if (node?.kind === "string") yield* utf8(decodePdfString(node), chunkBytes, signal);
+        if (node?.kind === "string") yield* decodedText(node);
         else if (operator === "TJ" && node?.kind === "number" && node.value < -120) yield new Uint8Array([32]);
       }
     }
@@ -68,6 +130,9 @@ async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid:
           const command = pending ?? (await operators.next()).value; pending = undefined;
           if (!command) break;
           const { operator, operands } = command;
+          if (operator === "Tf" && operands[0]?.kind === "name") fontName = operands[0].decoded;
+          if (operator === "q") await fonts.push(cosName(fontName));
+          else if (operator === "Q") { const saved = await fonts.pop(); if (saved?.kind === "name") fontName = saved.decoded; }
           if (operator === "BT") {
             if (inText && recorded) yield { name: String(part), chunks: [] };
             inText = true; continue;

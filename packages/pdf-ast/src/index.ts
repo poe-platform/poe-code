@@ -128,3 +128,6 @@ export { serializeRetainedCosNodeChunks } from "./cos/retained-node-writer.js";
 export { retainedStampTransform } from "./edit/retained-stamps.js";
 
 export { htmlTextAnchor, htmlTextBBox, htmlTextTransform } from "./extract/text-glyphs.js";
+
+export { decodeFontCharacters } from "./fonts/decode.js";
+export { resolvePageFonts, type ResolvedPageFont } from "./fonts/resolve.js";

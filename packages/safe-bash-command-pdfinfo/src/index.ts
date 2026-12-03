@@ -14,7 +14,7 @@ import {
 import { createBytePipe, readBytes, writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedDestination, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type ParsedCosDocument } from "@poe-code/pdf-ast";
+import { PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedDestination, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, decodeFontCharacters, resolvePageFonts, type ResolvedPageFont, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type ParsedCosDocument } from "@poe-code/pdf-ast";
 
 export interface PdfinfoLimits {
   readonly maxInputBytes: number;
@@ -584,19 +584,41 @@ function extractPageMcidText(cos: ParsedCosDocument, pageDict: PdfCosDict, targe
     merged.set(c, off);
     off += c.byteLength;
   }
-  const resDict = cos.resolveDict(dictGet(pageDict, "Resources"));
+  let resDict: PdfCosDict | undefined;
+  const ancestors = new Set<PdfCosDict>();
+  for (let ancestor: PdfCosDict | undefined = pageDict; ancestor && !ancestors.has(ancestor); ancestor = cos.resolveDict(dictGet(ancestor, "Parent"))) {
+    ancestors.add(ancestor);
+    const node = dictGet(ancestor, "Resources");
+    if (node) { resDict = cos.resolveDict(node); break; }
+  }
   const propsDict = resDict ? cos.resolveDict(dictGet(resDict, "Properties")) : undefined;
   const ast = parseContentStream(merged);
   const parts: string[] = [];
+  let fontName = "", resolvedName: string | undefined, font: ResolvedPageFont | undefined;
+  const decode = (token: import("@poe-code/pdf-ast").PdfCosString): string => {
+    if (resolvedName !== fontName) {
+      font = resolvePageFonts(cos, resDict, fontName).get(fontName);
+      resolvedName = fontName;
+    }
+    if (!font) return decodePdfString(token);
+    let text = "";
+    for (const character of decodeFontCharacters(token.bytes, font)) {
+      if ("kind" in character) throw new Error("Buffered font requires retained storage");
+      text += character.unicode;
+    }
+    return text;
+  };
 
   const extractTextCommands = (cmds: readonly import("@poe-code/pdf-ast").PdfTextCommand[]): string => {
     let s = "";
     for (const cmd of cmds) {
-      if (cmd.kind === "show-text") {
-        s += decodePdfString(cmd.token);
+      if (cmd.kind === "font") {
+        fontName = cmd.fontName;
+      } else if (cmd.kind === "show-text") {
+        s += decode(cmd.token);
       } else if (cmd.kind === "show-text-array") {
         for (const it of cmd.items) {
-          if (it.kind === "string") s += decodePdfString(it);
+          if (it.kind === "string") s += decode(it);
           else if (it.kind === "number" && it.value < -120) s += " ";
         }
       }
@@ -610,7 +632,9 @@ function extractPageMcidText(cos: ParsedCosDocument, pageDict: PdfCosDict, targe
   ) => {
     for (const n of nodes) {
       if (n.kind === "graphics-group") {
+        const savedFont = fontName;
         walkNodes(n.ops, inMatchingMcid);
+        fontName = savedFont;
       } else if (n.kind === "marked-content") {
         let matches = inMatchingMcid;
         const pDict =
@@ -626,9 +650,13 @@ function extractPageMcidText(cos: ParsedCosDocument, pageDict: PdfCosDict, targe
           }
         }
         walkNodes(n.children, matches);
-      } else if (n.kind === "text-object" && inMatchingMcid) {
-        const t = extractTextCommands(n.commands);
-        if (t.length > 0) parts.push(t);
+      } else if (n.kind === "text-object") {
+        if (inMatchingMcid) {
+          const t = extractTextCommands(n.commands);
+          if (t.length > 0) parts.push(t);
+        } else {
+          for (const command of n.commands) if (command.kind === "font") fontName = command.fontName;
+        }
       }
     }
   };

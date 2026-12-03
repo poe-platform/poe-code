@@ -4,6 +4,7 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
+import { walkRetainedStructure } from "./retained-structure.js";
 import { PdfFileSource } from "../source.js";
 async function fixture(content: string | string[], amend?: (doc: PdfDocument) => void, backed = false) {
   const original=PdfDocument.create();const page=original.addPage();const stream=(text:string)=>original.cos.allocateObject(cosStream(new TextEncoder().encode(text)));
@@ -75,4 +76,23 @@ it("preserves staging failures and cleans partial structure text",async()=>{
 it("yields to timers during staged structure-text reads",async()=>{
   const f=await fixture("/P /Marked BDC BT ("+"word ".repeat(2000)+") Tj ET EMC");const walk=f.document.structure({includeText:true});await walk.next();await walk.next();const item=(await walk.next()).value!;if(item.kind!=="text")throw new Error("missing text");
   let fired=false,count=0;const timer=setTimeout(()=>{fired=true;},0);for await(const ignored of item.contents()){count++;if(fired)break;}clearTimeout(timer);expect(fired).toBe(true);expect(count).toBeLessThan(150);await walk.return();await f.close();
+});
+
+it("accounts for retained structure font storage and cleans up on admission failure", async () => {
+  const f = await fixture("/P /Marked BDC BT /F 12 Tf <01> Tj ET EMC", doc => {
+    const cmap = doc.cos.allocateObject(cosStream(new TextEncoder().encode("1 beginbfchar <01> <00e1> endbfchar")));
+    const resources = doc.cos.resolveDict(dictGet(doc.getPage(0).pageDict, "Resources"))!;
+    dictSet(resources, "Font", cosDict({ F: cosDict({ Subtype: cosName("Type1"), BaseFont: cosName("Helvetica"), ToUnicode: cmap }) }));
+  });
+  try {
+    const before = await f.fs.readdir("/scratch");
+    const read = async () => {
+      for await (const item of walkRetainedStructure(f.document, { fs: f.fs, directory: "/scratch" }, { includeText: true, maxDepth: 100, maxStagingBytes: 512, chunkBytes: 64 })) {
+        if (item.kind === "text") for await (const chunk of item.contents()) expect(chunk.length).toBeLessThanOrEqual(64);
+      }
+    };
+    await expect(read()).rejects.toMatchObject({ code: "E_LIMIT" });
+    expect(await f.fs.readdir("/scratch")).toEqual(before);
+    expect(await collect(f.document)).toContain('"á"');
+  } finally { await f.close(); }
 });

@@ -1,3 +1,5 @@
+#[path = "pdf_svg_pattern.rs"]
+mod pattern;
 #[path = "pdf_svg_gradient.rs"]
 mod gradient;
 #[path = "pdf_svg_filter.rs"]
@@ -117,6 +119,285 @@ pub(in crate::commands::archive) fn render_svg(
         return Err("SVG pixel limit exceeded".to_string());
     }
 
+    fn paint_pattern(
+        pattern: pattern::Pattern<'_>,
+        fonts: &mut text::Fonts,
+        images: &mut Vec<super::pdf_image::Image>,
+        masks: &mut Vec<mask::Mask>,
+        groups: &mut Vec<opacity::Group>,
+        gradients: &mut Vec<gradient::Gradient>,
+        states: &mut Vec<[f64; 2]>,
+        active: &mut Vec<*const SvgEl>,
+        definitions: &BTreeMap<String, &SvgEl>,
+        work: &mut usize,
+        limit: usize,
+        depth: usize,
+    ) -> Result<Vec<String>, String> {
+        let pointer = pattern.source as *const SvgEl;
+        if active.contains(&pointer) {
+            return Err("Cyclic SVG pattern content".into());
+        }
+        if active.len() >= 32 {
+            return Err("SVG pattern nesting exceeds limit".into());
+        }
+        active.push(pointer);
+        let [x, y, w, h] = pattern.tile;
+        let tile_bounds = [0., 0., w, h];
+        let mut tile = vec!["0 J".into(), "0 j".into(), "10 M".into(), "[] 0 d".into()];
+        tile.extend(pattern.content_transform);
+        if let Some(clip) = opacity::clip(&tile, tile_bounds)? {
+            for child in &pattern.content.children {
+                if let SvgChild::El(child) = child {
+                    visit(
+                        child,
+                        &BTreeMap::new(),
+                        false,
+                        &mut tile,
+                        fonts,
+                        images,
+                        masks,
+                        groups,
+                        gradients,
+                        clip,
+                        states,
+                        active,
+                        pattern.viewport,
+                        definitions,
+                        work,
+                        limit,
+                        depth + 1,
+                    )?;
+                }
+            }
+        }
+        active.pop();
+        let index = groups.len();
+        groups.push(opacity::Group {
+            bounds: tile_bounds,
+            content: tile,
+            opacity: None,
+        });
+        let mut content = pattern.transform;
+        for row in pattern.rows {
+            for column in pattern.columns.clone() {
+                content.extend([
+                    "q".into(),
+                    op(
+                        &[1., 0., 0., 1., x + column as f64 * w, y + row as f64 * h],
+                        "cm",
+                    ),
+                    format!("/O{index} Do"),
+                    "Q".into(),
+                ]);
+            }
+        }
+        Ok(content)
+    }
+
+    fn paint_path(
+        path: Vec<String>,
+        a: &BTreeMap<String, String>,
+        local_name: &str,
+        stroke_style: std::ops::Range<usize>,
+        ops: &mut Vec<String>,
+        fonts: &mut text::Fonts,
+        images: &mut Vec<super::pdf_image::Image>,
+        masks: &mut Vec<mask::Mask>,
+        groups: &mut Vec<opacity::Group>,
+        gradients: &mut Vec<gradient::Gradient>,
+        child_clip: [f64; 4],
+        states: &mut Vec<[f64; 2]>,
+        active: &mut Vec<*const SvgEl>,
+        viewport: [f64; 2],
+        definitions: &BTreeMap<String, &SvgEl>,
+        work: &mut usize,
+        limit: usize,
+        depth: usize,
+    ) -> Result<(), String> {
+        let n = |key, fallback| number(a, viewport, key, fallback);
+
+        let fill = a.get("fill").map_or("black", String::as_str);
+        let stroke = a.get("stroke").map_or("none", String::as_str);
+        let f = fill != "none" && local_name != "line";
+        let s = stroke != "none";
+        if (f && fill.trim_start().starts_with("url("))
+            || (s && stroke.trim_start().starts_with("url("))
+        {
+            let object = bounds::path(&path, [1., 0., 0., 1., 0., 0.])?
+                .ok_or("Missing SVG gradient geometry")?;
+            let width = n("stroke-width", 1.)?;
+            if width < 0. {
+                return Err("Negative SVG stroke width".into());
+            }
+            for (is_stroke, paint) in [(false, fill), (true, stroke)] {
+                if (is_stroke && (!s || width == 0.)) || (!is_stroke && !f) {
+                    continue;
+                }
+                ops.push("q".into());
+                ops.push(op(&[width], "w"));
+                let command = if is_stroke {
+                    "S"
+                } else if a.get("fill-rule").is_some_and(|v| v == "evenodd") {
+                    "f*"
+                } else {
+                    "f"
+                };
+                if paint.trim_start().starts_with("url(") {
+                    let outset = if is_stroke { width * 5. } else { 0. };
+                    let region = [
+                        (object[0] - outset).max(child_clip[0]),
+                        (object[1] - outset).max(child_clip[1]),
+                        (object[2] + outset).min(child_clip[2]),
+                        (object[3] + outset).min(child_clip[3]),
+                    ];
+                    if region[2] > region[0] && region[3] > region[1] {
+                        let definition = mask::reference(paint, definitions, "paint")?;
+                        let content = if definition.name.rsplit(':').next() == Some("pattern") {
+                            if let Some(pattern) = pattern::Pattern::read(
+                                definition,
+                                definitions,
+                                viewport,
+                                object,
+                                region,
+                                work,
+                            )? {
+                                Some(paint_pattern(
+                                    pattern,
+                                    fonts,
+                                    images,
+                                    masks,
+                                    groups,
+                                    gradients,
+                                    states,
+                                    active,
+                                    definitions,
+                                    work,
+                                    limit,
+                                    depth,
+                                )?)
+                            } else {
+                                None
+                            }
+                        } else if let Some(paint) = gradient::Gradient::read(
+                            paint,
+                            definitions,
+                            viewport,
+                            object,
+                            region,
+                            work,
+                        )? {
+                            let index = gradients.len();
+                            gradients.push(paint);
+                            Some(vec![format!("/GR{index} Do")])
+                        } else {
+                            None
+                        };
+                        if let Some(mut content) = content {
+                            opacity::finish(
+                                &mut content,
+                                0,
+                                region,
+                                opacity::value(
+                                    a,
+                                    if is_stroke {
+                                        "stroke-opacity"
+                                    } else {
+                                        "fill-opacity"
+                                    },
+                                )?,
+                                groups,
+                                work,
+                            )?;
+                            if is_stroke {
+                                let mut mask = vec!["1 1 1 RG".into(), op(&[width], "w")];
+                                // PDF soft-mask groups need their own stroke state;
+                                // relying on the caller loses caps, joins and dashes in PDFium.
+                                for line in &ops[stroke_style.clone()] {
+                                    *work = work
+                                        .checked_sub(line.len() + 24)
+                                        .ok_or("SVG gradient strokes exceed limit")?;
+                                    mask.push(line.clone());
+                                }
+                                for line in &path {
+                                    *work = work
+                                        .checked_sub(line.len() + 24)
+                                        .ok_or("SVG gradient paths exceed limit")?;
+                                    mask.push(line.clone());
+                                }
+                                mask.push("S".into());
+                                let id = masks.len();
+                                masks.push(mask::Mask {
+                                    bounds: region,
+                                    content,
+                                    mask,
+                                    alpha: true,
+                                });
+                                ops.extend([format!("/MS{id} gs"), format!("/M{id} Do")]);
+                            } else {
+                                for line in &path {
+                                    *work = work
+                                        .checked_sub(line.len() + 24)
+                                        .ok_or("SVG gradient paths exceed limit")?;
+                                    ops.push(line.clone());
+                                }
+                                ops.push(if command == "f*" { "W* n" } else { "W n" }.into());
+                                ops.extend(content);
+                            }
+                        }
+                    }
+                } else {
+                    paint_alpha(
+                        a,
+                        (!is_stroke).then_some(paint),
+                        is_stroke.then_some(paint),
+                        states,
+                        ops,
+                        work,
+                    )?;
+                    ops.push(color(paint, if is_stroke { "RG" } else { "rg" })?);
+                    for line in &path {
+                        *work = work
+                            .checked_sub(line.len() + 24)
+                            .ok_or("SVG gradient paths exceed limit")?;
+                        ops.push(line.clone());
+                    }
+                    ops.push(command.into());
+                }
+                ops.push("Q".into());
+            }
+        } else if f || s {
+            ops.push("q".into());
+            paint_alpha(a, f.then_some(fill), s.then_some(stroke), states, ops, work)?;
+            if f {
+                ops.push(color(fill, "rg")?);
+            }
+            if s {
+                ops.push(color(stroke, "RG")?);
+            }
+            ops.push(op(&[n("stroke-width", 1.)?], "w"));
+            let fill_op = if a.get("fill-rule").is_some_and(|v| v == "evenodd") {
+                "f*"
+            } else {
+                "f"
+            };
+            if f && s {
+                // PDF's combined B operation knocks out the fill under the
+                // stroke. SVG composites the two paints independently.
+                for command in &path {
+                    *work = work
+                        .checked_sub(command.len().saturating_add(24))
+                        .ok_or("SVG paint exceeds limit")?;
+                    ops.push(command.clone());
+                }
+                ops.push(fill_op.into());
+            }
+            ops.extend(path);
+            ops.push(if s { "S" } else { fill_op }.into());
+            ops.push("Q".into());
+        }
+        Ok(())
+    }
+
     fn visit(
         node: &SvgEl,
         inherited: &BTreeMap<String, String>,
@@ -152,7 +433,7 @@ pub(in crate::commands::archive) fn render_svg(
         }
         if matches!(
             local_name,
-            "defs" | "clipPath" | "mask" | "filter" | "title" | "desc" | "metadata" | "linearGradient" | "radialGradient" | "stop"
+            "defs" | "clipPath" | "mask" | "filter" | "title" | "desc" | "metadata" | "linearGradient" | "radialGradient" | "pattern" | "stop"
         ) {
             return Ok(());
         }
@@ -530,76 +811,7 @@ pub(in crate::commands::archive) fn render_svg(
             other => return Err(format!("Unsupported SVG element {other}")),
         }
         if let Some(path) = path.filter(|path| !path.is_empty()) {
-            let fill = a.get("fill").map_or("black", String::as_str);
-            let stroke = a.get("stroke").map_or("none", String::as_str);
-            let f = fill != "none" && local_name != "line";
-            let s = stroke != "none";
-            if (f && fill.trim_start().starts_with("url(")) || (s && stroke.trim_start().starts_with("url(")) {
-                let object=bounds::path(&path,[1.,0.,0.,1.,0.,0.])?.ok_or("Missing SVG gradient geometry")?;
-                let width=n("stroke-width",1.)?;
-                if width<0. {return Err("Negative SVG stroke width".into());}
-                for (is_stroke,paint) in [(false,fill),(true,stroke)] {
-                    if (is_stroke && (!s||width==0.)) || (!is_stroke && !f) {continue;}
-                    ops.push("q".into());
-                    ops.push(op(&[width],"w"));
-                    let command=if is_stroke {"S"}else if a.get("fill-rule").is_some_and(|v|v=="evenodd") {"f*"}else{"f"};
-                    if paint.trim_start().starts_with("url(") {
-                        let outset=if is_stroke {width*5.}else{0.};
-                        let region=[(object[0]-outset).max(child_clip[0]),(object[1]-outset).max(child_clip[1]),(object[2]+outset).min(child_clip[2]),(object[3]+outset).min(child_clip[3])];
-                        if region[2]>region[0]&&region[3]>region[1] {
-                            if let Some(paint)=gradient::Gradient::read(paint,definitions,viewport,object,region,work)? {
-                                let index=gradients.len();gradients.push(paint);
-                                opacity::paint([opacity::value(&a,if is_stroke {"stroke-opacity"}else{"fill-opacity"})?,1.],states,ops,work)?;
-                                if is_stroke {
-                                    let mut mask=vec!["1 1 1 RG".into(),op(&[width],"w")];
-                                    // PDF soft-mask groups need their own stroke state;
-                                    // relying on the caller loses caps, joins and dashes in PDFium.
-                                    for line in &ops[stroke_style.clone()] {
-                                        *work=work.checked_sub(line.len()+24).ok_or("SVG gradient strokes exceed limit")?;
-                                        mask.push(line.clone());
-                                    }
-                                    for line in &path {*work=work.checked_sub(line.len()+24).ok_or("SVG gradient paths exceed limit")?;mask.push(line.clone());}
-                                    mask.push("S".into());
-                                    let id=masks.len();masks.push(mask::Mask{bounds:region,content:vec![format!("/GR{index} Do")],mask,alpha:true});
-                                    ops.extend([format!("/MS{id} gs"),format!("/M{id} Do")]);
-                                } else {
-                                    for line in &path {*work=work.checked_sub(line.len()+24).ok_or("SVG gradient paths exceed limit")?;ops.push(line.clone());}
-                                    ops.extend([if command=="f*" {"W* n"}else{"W n"}.into(),format!("/GR{index} Do")]);
-                                }
-                            }
-                        }
-                    } else {
-                        paint_alpha(&a,(!is_stroke).then_some(paint),is_stroke.then_some(paint),states,ops,work)?;
-                        ops.push(color(paint,if is_stroke {"RG"}else{"rg"})?);
-                        for line in &path {*work=work.checked_sub(line.len()+24).ok_or("SVG gradient paths exceed limit")?;ops.push(line.clone());}
-                        ops.push(command.into());
-                    }
-                    ops.push("Q".into());
-                }
-            } else if f || s {
-                ops.push("q".into());
-                paint_alpha(&a, f.then_some(fill), s.then_some(stroke), states, ops, work)?;
-                if f {
-                    ops.push(color(fill, "rg")?);
-                }
-                if s {
-                    ops.push(color(stroke, "RG")?);
-                }
-                ops.push(op(&[n("stroke-width", 1.)?], "w"));
-                let fill_op = if a.get("fill-rule").is_some_and(|v| v == "evenodd") { "f*" } else { "f" };
-                if f && s {
-                    // PDF's combined B operation knocks out the fill under the
-                    // stroke. SVG composites the two paints independently.
-                    for command in &path {
-                        *work = work.checked_sub(command.len().saturating_add(24)).ok_or("SVG paint exceeds limit")?;
-                        ops.push(command.clone());
-                    }
-                    ops.push(fill_op.into());
-                }
-                ops.extend(path);
-                ops.push(if s { "S" } else { fill_op }.into());
-                ops.push("Q".into());
-            }
+            paint_path(path,&a,local_name,stroke_style,ops,fonts,images,masks,groups,gradients,child_clip,states,active,viewport,definitions,work,limit,depth)?;
         }
         if !matches!(local_name, "text" | "image" | "use") {
             let mut styles = BTreeMap::new();

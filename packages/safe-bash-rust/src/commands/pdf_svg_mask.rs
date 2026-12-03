@@ -37,6 +37,7 @@ pub(super) fn reference<'a>(
                 node.name.rsplit(':').next(),
                 Some("linearGradient" | "radialGradient")
             ))
+        && !(kind == "paint" && matches!(node.name.rsplit(':').next(), Some("linearGradient" | "radialGradient" | "pattern")))
     {
         return Err(format!("Expected SVG {kind} definition"));
     }

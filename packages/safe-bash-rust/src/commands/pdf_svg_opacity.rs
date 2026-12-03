@@ -2,9 +2,9 @@
 use super::*;
 
 pub(super) struct Group {
-    bounds: [f64; 4],
-    content: Vec<String>,
-    opacity: f64,
+    pub(super) bounds: [f64; 4],
+    pub(super) content: Vec<String>,
+    pub(super) opacity: Option<f64>,
 }
 
 pub(super) fn value(attrs: &BTreeMap<String, String>, key: &str) -> Result<f64, String> {
@@ -69,7 +69,7 @@ pub(super) fn finish(
     groups.push(Group {
         bounds,
         content,
-        opacity,
+        opacity: Some(opacity),
     });
     ops.extend([
         "q".into(),
@@ -98,12 +98,23 @@ pub(super) fn objects(
     for (index, group) in groups.into_iter().enumerate() {
         let id = first + objects.len();
         forms.push_str(&format!("/O{index} {id} 0 R\n"));
-        let alpha = num(group.opacity);
-        states.push_str(&format!(
-            "/OG{index} << /Type /ExtGState /ca {alpha} /CA {alpha} >>\n"
-        ));
+        let transparency = if let Some(alpha) = group.opacity {
+            let alpha = num(alpha);
+            states.push_str(&format!(
+                "/OG{index} << /Type /ExtGState /ca {alpha} /CA {alpha} >>\n"
+            ));
+            "/Group << /S /Transparency /I true /K false /CS /DeviceRGB >>"
+        } else {
+            ""
+        };
         let bbox = group.bounds.map(num).join(" ");
-        objects.push(mask::stream(&format!("/Type /XObject /Subtype /Form /BBox [{bbox}] /Group << /S /Transparency /I true /K false /CS /DeviceRGB >> /Resources 6 0 R"),&group.content,work)?);
+        objects.push(mask::stream(
+            &format!(
+                "/Type /XObject /Subtype /Form /BBox [{bbox}] {transparency} /Resources 6 0 R"
+            ),
+            &group.content,
+            work,
+        )?);
     }
     Ok((forms, states, objects))
 }

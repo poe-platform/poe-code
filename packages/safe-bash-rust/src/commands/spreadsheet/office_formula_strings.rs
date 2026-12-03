@@ -177,7 +177,17 @@ pub(super) fn concatenate<'a>(
     Some(Value::Text(output))
 }
 
-pub(super) fn text(name: &str, args: &[&Value], work: &mut usize) -> Option<Value> {
+// Excel simple uppercase, adapted from IronCalc 07bb2b9d (MIT,
+// LICENSE.IronCalc). Expanding mappings such as ß -> SS stay unchanged.
+pub(super) fn uppercase_char(c: char) -> char {
+    let mut upper = c.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(mapped), None) => mapped,
+        _ => c,
+    }
+}
+
+pub(super) fn text(name: &str, args: &[&Value], excel_case: bool, work: &mut usize) -> Option<Value> {
     for arg in args {
         if let Value::Error(e) | Value::LiteralError(e) = arg {
             return Some(Value::Error(e));
@@ -478,7 +488,14 @@ pub(super) fn text(name: &str, args: &[&Value], work: &mut usize) -> Option<Valu
         let mut mapped = ['\0'; 3];
         let count = if name == "PROPER" && c.is_alphabetic() {
             let mut count = 0;
-            if capitalize {
+            if excel_case {
+                mapped[0] = if capitalize {
+                    uppercase_char(c)
+                } else {
+                    c.to_lowercase().next()?
+                };
+                count = 1;
+            } else if capitalize {
                 for c in c.to_uppercase() {
                     mapped[count] = c;
                     count += 1;
@@ -648,31 +665,31 @@ fn text_output_growth_and_unicode_expansion_obey_limits() {
     let at_end = Value::Number(1e100);
     let zero = Value::Number(0.);
     assert!(matches!(
-        text("REPLACE", &[&old, &at_end, &zero, &suffix], &mut 1_000_000),
+        text("REPLACE", &[&old, &at_end, &zero, &suffix], false, &mut 1_000_000),
         Some(Value::Error("#VALUE!"))
     ));
     assert!(
-        matches!(text("REPLACE", &[&old, &at_end, &zero, &empty], &mut 1_000_000), Some(Value::Text(s)) if s.len() == 32767)
+        matches!(text("REPLACE", &[&old, &at_end, &zero, &empty], false, &mut 1_000_000), Some(Value::Text(s)) if s.len() == 32767)
     );
     let expanding = Value::Text("İ".repeat(32767));
     assert!(matches!(
-        text("PROPER", &[&expanding], &mut 1_000_000),
+        text("PROPER", &[&expanding], false, &mut 1_000_000),
         Some(Value::Error("#VALUE!"))
     ));
-    assert!(text("PROPER", &[&expanding], &mut 4).is_none());
-    assert!(text("REPLACE", &[&old, &at_end, &zero, &empty], &mut 4).is_none());
+    assert!(text("PROPER", &[&expanding], false, &mut 4).is_none());
+    assert!(text("REPLACE", &[&old, &at_end, &zero, &empty], false, &mut 4).is_none());
 }
 
 #[test]
 fn url_encoding_checks_budget_before_allocating_output() {
     let input = Value::Text("😀".into());
-    assert!(text("ENCODEURL", &[&input], &mut 15).is_none());
+    assert!(text("ENCODEURL", &[&input], false, &mut 15).is_none());
     assert!(
-        matches!(text("ENCODEURL", &[&input], &mut 16), Some(Value::Text(s)) if s == "%F0%9F%98%80")
+        matches!(text("ENCODEURL", &[&input], false, &mut 16), Some(Value::Text(s)) if s == "%F0%9F%98%80")
     );
     let oversized = Value::Text(" ".repeat(10923));
     assert!(matches!(
-        text("ENCODEURL", &[&oversized], &mut 10923),
+        text("ENCODEURL", &[&oversized], false, &mut 10923),
         Some(Value::Error("#VALUE!"))
     ));
 }
@@ -697,9 +714,9 @@ fn search_bounds_allocations_and_every_wildcard_step() {
     let input = Value::Text("a".repeat(100));
     let old = Value::Text("a".into());
     let new = Value::Text("bb".into());
-    assert!(text("SUBSTITUTE", &[&input, &old, &new], &mut 402).is_none());
+    assert!(text("SUBSTITUTE", &[&input, &old, &new], false, &mut 402).is_none());
     assert!(
-        matches!(text("SUBSTITUTE", &[&input,&old,&new], &mut 403),Some(Value::Text(s)) if s.len()==200)
+        matches!(text("SUBSTITUTE", &[&input,&old,&new], false, &mut 403),Some(Value::Text(s)) if s.len()==200)
     );
 }
 
@@ -708,18 +725,18 @@ fn character_slices_and_trim_charge_before_allocating() {
     let input = Value::Text("é😀x".into());
     let two = Value::Number(2.);
     let one = Value::Number(1.);
-    assert!(text("LEFT", &[&input, &two], &mut 12).is_none());
-    assert!(matches!(text("LEFT",&[&input,&two],&mut 13),Some(Value::Text(s)) if s=="é😀"));
-    assert!(text("RIGHT", &[&input, &two], &mut 11).is_none());
-    assert!(matches!(text("RIGHT",&[&input,&two],&mut 12),Some(Value::Text(s)) if s=="😀x"));
-    assert!(text("MID", &[&input, &two, &one], &mut 10).is_none());
-    assert!(matches!(text("MID",&[&input,&two,&one],&mut 11),Some(Value::Text(s)) if s=="😀"));
+    assert!(text("LEFT", &[&input, &two], false, &mut 12).is_none());
+    assert!(matches!(text("LEFT",&[&input,&two],false,&mut 13),Some(Value::Text(s)) if s=="é😀"));
+    assert!(text("RIGHT", &[&input, &two], false, &mut 11).is_none());
+    assert!(matches!(text("RIGHT",&[&input,&two],false,&mut 12),Some(Value::Text(s)) if s=="😀x"));
+    assert!(text("MID", &[&input, &two, &one], false, &mut 10).is_none());
+    assert!(matches!(text("MID",&[&input,&two,&one],false,&mut 11),Some(Value::Text(s)) if s=="😀"));
     let spaced = Value::Text(" a  b ".into());
-    assert!(text("TRIM", &[&spaced], &mut 8).is_none());
-    assert!(matches!(text("TRIM",&[&spaced],&mut 9),Some(Value::Text(s)) if s=="a b"));
+    assert!(text("TRIM", &[&spaced], false, &mut 8).is_none());
+    assert!(matches!(text("TRIM",&[&spaced],false,&mut 9),Some(Value::Text(s)) if s=="a b"));
     let oversized = Value::Text("a".repeat(32768));
     assert!(matches!(
-        text("TRIM", &[&oversized], &mut 32768),
+        text("TRIM", &[&oversized], false, &mut 32768),
         Some(Value::Error("#VALUE!"))
     ));
 }

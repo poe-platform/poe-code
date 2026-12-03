@@ -3311,6 +3311,7 @@ impl<'a> Calculation<'a> {
             name,
             "EXACT" | "FIND" | "FINDB" | "SEARCH" | "SEARCHB" | "SUBSTITUTE"
         );
+        let excel_case = self.dynamic.is_some();
         let character_function =
             self.dynamic.is_some() && matches!(name, "LEN" | "LEFT" | "RIGHT" | "MID" | "TRIM");
         let concatenate = self.dynamic.is_some() && name == "CONCATENATE";
@@ -3989,7 +3990,7 @@ impl<'a> Calculation<'a> {
                                 &mut self.work,
                             )?
                         } else if text_function {
-                            strings::text(name, &args[..values.len()], &mut self.work)?
+                            strings::text(name, &args[..values.len()], excel_case, &mut self.work)?
                         } else {
                             strings::calculate(name, &args[..values.len()], self.book.date1904)
                         }
@@ -4435,10 +4436,21 @@ impl<'a> Calculation<'a> {
                     std::borrow::Cow::Owned(value(0)?.text())
                 };
                 Value::Text(if name == "UPPER" {
-                    super::collation::uppercase(&text, &mut self.work)?
+                    if excel_case {
+                        self.work = self.work.checked_sub(text.len().checked_mul(3)?)?;
+                        text.chars().map(strings::uppercase_char).collect()
+                    } else {
+                        super::collation::uppercase(&text, &mut self.work)?
+                    }
                 } else {
                     self.work = self.work.checked_sub(text.len().checked_mul(3)?)?;
-                    text.to_lowercase()
+                    // İ is the only expanding Unicode lowercase mapping.
+                    // Keep str's contextual final-sigma mapping for LOWER.
+                    if excel_case && text.contains('İ') {
+                        text.replace('İ', "i").to_lowercase()
+                    } else {
+                        text.to_lowercase()
+                    }
                 })
             }
             _ => Value::Error("#NAME?"),
@@ -5072,6 +5084,18 @@ mod tests {
                     result[&(0, 0)]
                 );
             }
+        }
+    }
+
+    #[test]
+    fn converter_keeps_existing_unicode_case_mappings() {
+        for (formula, expected) in [
+            ("=UPPER(\"straße\")", "STRAẞE"),
+            ("=LOWER(\"İ\")", "i\u{307}"),
+            ("=PROPER(\"ßa ﬁSH xİ\")", "SSa FIsh Xi\u{307}"),
+        ] {
+            let result = calculate(&[vec![formula.into()]], &BTreeSet::new(), "Sheet1", 65536).unwrap();
+            assert_eq!(result[&(0,0)].0, Value::Text(expected.into()), "{formula}");
         }
     }
 

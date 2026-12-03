@@ -161,7 +161,7 @@ impl Calculation<'_> {
                     let (Mask::Input(left), Mask::Input(right)) = (left, right) else {return None;};
                     let left = self.matrix(left, depth + 1)?.pop()?.pop()?;
                     let right = self.matrix(right, depth + 1)?.pop()?.pop()?;
-                    inputs.push(Mask::Input(strings::text("EXACT", &[&left, &right], &mut self.work)?));
+                    inputs.push(Mask::Input(strings::text("EXACT", &[&left, &right], false, &mut self.work)?));
                     continue;
                 }
                 if op != "EXACT" {
@@ -266,7 +266,7 @@ impl Calculation<'_> {
                     return None;
                 };
                 values.push(if *op == "EXACT" {
-                    strings::text("EXACT", &[&left, &right], &mut self.work)?
+                    strings::text("EXACT", &[&left, &right], false, &mut self.work)?
                 } else {
                     self.binary(op, left, right)?
                 });

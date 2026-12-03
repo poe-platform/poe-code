@@ -439,3 +439,82 @@ fn numeric_text_extremes_recalculate_without_rounding_source_numbers() {
         );
     }
 }
+
+// IronCalc 07bb2b9d, text_functions::test_case_functions_map_one_character_to_one
+// (MIT, LICENSE.IronCalc). All 14 formula/result pairs are unchanged.
+#[test]
+fn excel_case_functions_use_one_character_mappings() {
+    check(&[
+        ("=UPPER(\"straße\")", "STRAßE"),
+        ("=UPPER(\"ﬁx\")", "ﬁX"),
+        ("=UPPER(\"ŉ\")", "ŉ"),
+        ("=LEN(UPPER(\"ß\"))", "1"),
+        ("=PROPER(\"ßa\")", "ßa"),
+        ("=PROPER(\"ﬁsh\")", "ﬁsh"),
+        ("=PROPER(\"aß ßa\")", "Aß ßa"),
+        ("=LOWER(\"AİB\")", "aib"),
+        ("=LEN(LOWER(\"İ\"))", "1"),
+        ("=PROPER(\"xİ\")", "Xi"),
+        ("=UPPER(\"ǆ\")", "Ǆ"),
+        ("=PROPER(\"ǆx\")", "Ǆx"),
+        ("=LOWER(\"ΑΣ\")", "ας"),
+        ("=PROPER(\"straße\")", "Straße"),
+    ]);
+}
+
+#[test]
+fn excel_case_arrays_errors_limits_and_recalculation() {
+    const LIMIT: usize = 16 * 1024 * 1024;
+    check(&[
+        ("=CONCAT(UPPER({\"straße\",\"ﬁx\",\"ŉ\"}))", "STRAßEﬁXŉ"),
+        ("=CONCAT(LOWER({\"AİB\",\"ΑΣ\",\"𐐀\"}))", "aibας𐐨"),
+        ("=CONCAT(PROPER({\"ßa\",\"ﬁSH\",\"xİ\"}))", "ßaﬁshXi"),
+        ("=UPPER(TRUE)", "TRUE"),
+        ("=LOWER(FALSE)", "false"),
+        ("=PROPER(123)", "123"),
+        ("=UPPER(\"\")", ""),
+        ("=LOWER(#N/A)", "#N/A"),
+        ("=PROPER(#REF!)", "#REF!"),
+        ("=IFERROR(UPPER(1/0),\"caught\")", "caught"),
+        ("=LEN(LOWER(REPT(\"İ\",32767)))", "32767"),
+        ("=LEN(PROPER(REPT(\"İ\",32767)))", "32767"),
+        ("=LEN(PROPER(REPT(\"ﬁ \",16383)))", "32766"),
+    ]);
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "straße"),
+            (0, 1, 0, "İ"),
+            (0, 0, 1, "=UPPER(A1:A2)"),
+            (0, 0, 2, "=LOWER(A1:A2)"),
+            (0, 0, 3, "=PROPER(A1:A2)"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    let restored = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+    let excel = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    for mut reopened in [book, restored, excel] {
+        for (r, c, want) in [
+            (0, 1, "STRAßE"),
+            (0, 2, "straße"),
+            (0, 3, "Straße"),
+            (1, 1, "İ"),
+            (1, 2, "i"),
+            (1, 3, "İ"),
+        ] {
+            assert_eq!(reopened.display(0, r, c, LIMIT).unwrap(), want);
+        }
+        reopened.edit(&[(0, 0, 0, "ﬁSH")], LIMIT).unwrap();
+        for (c, want) in [(1, "ﬁSH"), (2, "ﬁsh"), (3, "ﬁsh")] {
+            assert_eq!(reopened.display(0, 0, c, LIMIT).unwrap(), want);
+        }
+        let before = reopened.to_json();
+        assert!(
+            reopened
+                .edit(&[(0, 0, 0, "=PROPER(REPT(\"İ\",32767))")], 1000)
+                .is_err()
+        );
+        assert_eq!(reopened.to_json(), before);
+    }
+}

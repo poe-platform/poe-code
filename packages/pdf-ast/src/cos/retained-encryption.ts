@@ -49,11 +49,16 @@ export async function* encryptRetainedPdfChunks(source: PdfFileSource, storage: 
       const transform = (node: PdfCosNode) => drainWorkAsync(transformNodeStringsAndStreamsSteps(node, bytes => encryptPdfBuffer(state, number, object.generationNumber, bytes)), signal);
       if (!object.stream) { await objects.set({ ...object, value: await transform(object.value) }); continue; }
       if (object.value.kind !== "dict") throw new Error("Expected stream dictionary");
-      const payload = await PdfFileSource.fromStream(storage.fs, storage.directory, encryptedChunks(state, number, object.generationNumber, object.stream.chunks, signal, object.value), { signal, ...(options.maxOutputBytes === undefined ? {} : { maxInputBytes: options.maxOutputBytes }) });
+      const cleartextMetadata = !state.encryptMetadata && type?.kind === "name" && type.decoded === "Metadata";
+      const chunks = cleartextMetadata ? document.objects.decodeStream(number, object.generationNumber) : encryptedChunks(state, number, object.generationNumber, object.stream.chunks, signal, object.value);
+      const payload = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { signal, ...(options.maxOutputBytes === undefined ? {} : { maxInputBytes: options.maxOutputBytes }) });
       let streamFailed = false;
       try {
         const entries = [];
-        for (const entry of object.value.entries) entries.push({ key: entry.key, value: entry.key.decoded === "Length" ? cosNumber(payload.size) : await transform(entry.value) });
+        for (const entry of object.value.entries) {
+          if (cleartextMetadata && ["Filter", "F", "DecodeParms", "DP"].includes(entry.key.decoded)) continue;
+          entries.push({ key: entry.key, value: entry.key.decoded === "Length" ? cosNumber(payload.size) : await transform(entry.value) });
+        }
         await objects.set({ objectNumber: number, generationNumber: object.generationNumber, value: { kind: "dict", entries }, stream: { length: payload.size, chunks: payload.stream(0, payload.size, signal) } });
       } catch (error) { streamFailed = true; throw error; }
       finally { await payload.close().catch(error => { if (!streamFailed) throw error; }); }

@@ -1273,6 +1273,8 @@ time. Keep the source document open until iteration finishes. Close the edited
 graph after saving or copying it.
 `encryptRetainedPdfChunks(source, storage, options)` encrypts a retained PDF source
 with the same password, revision, and permission options as buffered encryption.
+Set `encryptMetadata: false` with AES-256 encryption to leave XMP metadata
+readable while encrypting document strings and other streams (default: `true`).
 Pass `{ encryption: input.encryption }` to reuse an authenticated input’s passwords,
 permissions, crypt filters and file key; the buffered `encryptCosDocument` and
 `doc.save({ encrypt: { encryption } })` APIs accept the same option.

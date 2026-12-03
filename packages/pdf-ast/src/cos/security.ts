@@ -591,6 +591,7 @@ export interface EncryptPdfOptions {
   readonly userPassword?: string | undefined;
   readonly ownerPassword?: string | undefined;
   readonly revision?: 3 | 6 | undefined;
+  readonly encryptMetadata?: boolean | undefined;
   readonly permissions?: Partial<PdfPermissions> | undefined;
 }
 
@@ -618,7 +619,7 @@ function createR3Encryption(userPassword: string, ownerPassword: string, pMask: 
   }) };
 }
 
-function createR6Encryption(userPassword: string, ownerPassword: string, pMask: number) {
+function createR6Encryption(userPassword: string, ownerPassword: string, pMask: number, encryptMetadata: boolean) {
   const fileKey = globalThis.crypto.getRandomValues(new Uint8Array(32));
   const userSalt = globalThis.crypto.getRandomValues(new Uint8Array(16));
   const ownerSalt = globalThis.crypto.getRandomValues(new Uint8Array(16));
@@ -638,13 +639,13 @@ function createR6Encryption(userPassword: string, ownerPassword: string, pMask: 
   const permissions = new Uint8Array(16);
   new DataView(permissions.buffer).setInt32(0, pMask, true);
   permissions.fill(255, 4, 8);
-  permissions.set([84, 97, 100, 98], 8); // EncryptMetadata=true, followed by "adb".
+  permissions.set([encryptMetadata ? 84 : 70, 97, 100, 98], 8); // EncryptMetadata, followed by "adb".
   permissions.set(globalThis.crypto.getRandomValues(new Uint8Array(4)), 12);
   // A single CBC block with a zero IV is the required AES-ECB block.
   const perms = aesCbcEncrypt(fileKey, new Uint8Array(16), permissions, false);
   return { fileKey, dict: cosDict({
     Filter: cosName("Standard"), V: cosNumber(5), R: cosNumber(6),
-    Length: cosNumber(256), P: cosNumber(pMask), EncryptMetadata: cosBool(true),
+    Length: cosNumber(256), P: cosNumber(pMask), EncryptMetadata: cosBool(encryptMetadata),
     U: cosHexString(uFull), O: cosHexString(oFull), UE: cosHexString(ue), OE: cosHexString(oe),
     Perms: cosHexString(perms),
     CF: cosDict({ StdCF: cosDict({ CFM: cosName("AESV3"), AuthEvent: cosName("DocOpen"), Length: cosNumber(32) }) }),
@@ -677,14 +678,15 @@ export function createPdfEncryption(options: EncryptPdfOptions = {}) {
   const ownerPassword = options.ownerPassword ?? userPassword;
   const revision = options.revision ?? 6;
   if (revision !== 3 && revision !== 6) throw new PdfError("E_CAPABILITY", `Unsupported encryption revision: ${revision}`);
+  const encryptMetadata = revision === 6 ? options.encryptMetadata ?? true : true;
   const pMask = encodePermissionsMask(options.permissions ?? {});
   const idBytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
   const { fileKey, dict: encryptDict } = revision === 6
-    ? createR6Encryption(userPassword, ownerPassword, pMask)
+    ? createR6Encryption(userPassword, ownerPassword, pMask, encryptMetadata)
     : createR3Encryption(userPassword, ownerPassword, pMask, idBytes);
   const state: PdfEncryptionState = {
     filter: "Standard", version: revision === 6 ? 5 : 2, revision,
-    keyLengthBits: fileKey.length * 8, encryptMetadata: true,
+    keyLengthBits: fileKey.length * 8, encryptMetadata,
     permissions: decodePermissionsMask(pMask), fileKey,
   };
   return { state, encryptDict, idBytes, revision };
@@ -703,7 +705,16 @@ export function* prepareEncryptedCosDocumentSteps(doc: ParsedCosDocument, option
 
     const transformed = (yield* transformNodeStringsAndStreamsSteps(obj.value, plain =>
       encryptPdfBuffer(state, obj.objectNumber, obj.generationNumber, plain),
-      stream => ({ ...stream, rawBytes: encryptPdfBuffer(state, obj.objectNumber, obj.generationNumber, stream.rawBytes, stream.dict) })
+      stream => {
+        const type = dictGet(stream.dict, "Type");
+        if (!state.encryptMetadata && type?.kind === "name" && type.decoded === "Metadata") {
+          const dict = { ...stream.dict, entries: [...stream.dict.entries] };
+          const rawBytes = doc.decodeStream(stream);
+          for (const key of ["Filter", "F", "DecodeParms", "DP"]) dictDelete(dict, key);
+          return { ...stream, dict, rawBytes };
+        }
+        return { ...stream, rawBytes: encryptPdfBuffer(state, obj.objectNumber, obj.generationNumber, stream.rawBytes, stream.dict) };
+      }
     ));
     encryptedObjects.push({ objectNumber: obj.objectNumber, generationNumber: obj.generationNumber, value: transformed });
   }

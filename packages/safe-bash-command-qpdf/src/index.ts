@@ -1017,6 +1017,7 @@ function parseQpdfArguments(argv: readonly string[]) {
         return { result: { exitCode: 2, stdout: "", stderr: "qpdf: only 256-bit encryption is supported; use --encrypt user-password owner-password 256 --\n" } };
       }
       const cfg = {
+        encryptMetadata: true,
         userPassword,
         ownerPassword,
         permissions: {
@@ -1033,6 +1034,7 @@ function parseQpdfArguments(argv: readonly string[]) {
       i++;
       while (i < argv.length && argv[i] !== "--") {
         const sub = argv[i]!;
+        if (sub === "--cleartext-metadata") cfg.encryptMetadata = false;
         if (sub === "--print=none") cfg.permissions.print = cfg.permissions.printHighRes = false;
         if (sub === "--print=low") {
           cfg.permissions.print = true;

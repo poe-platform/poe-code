@@ -3,7 +3,7 @@ import type { Attributes } from "./dot.js";
 export function textWidth(text: string, size: number, font = "Times-Roman"): number {
   let width = 0;
   const mono = font.toLowerCase().includes("mono") || font.toLowerCase().includes("courier");
-  const sans = font.toLowerCase().includes("arial") || font.toLowerCase().includes("helvetica");
+  const sans = font.toLowerCase().includes("arial") || font.toLowerCase().includes("helvetica") || font.toLowerCase().includes("sans");
   for (const c of text) {
     let advance = 0.5;
     if (mono) advance = 0.6;

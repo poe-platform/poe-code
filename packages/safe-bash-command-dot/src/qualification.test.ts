@@ -265,9 +265,9 @@ describe("Graphviz qualification corpus", () => {
     async (format) => {
       for (const source of [
         'digraph { bgcolor=white; a [shape=none,label="HELLO"]; }',
-        'digraph { bgcolor=white; a [label=""]; }',
-        'digraph { bgcolor=white; a [shape=box,label=""]; }',
-        'digraph { bgcolor=white; node [shape=none,label=""]; a -> b; }'
+        'digraph { bgcolor=white; a [label="",color=black]; }',
+        'digraph { bgcolor=white; a [shape=box,label="",color=black]; }',
+        'digraph { bgcolor=white; node [shape=none,label=""]; a -> b [color=black]; }'
       ]) {
         const result = await run(createDotCommand(), ["-T" + format], source);
         expect(result.exitCode, result.stderr).toBe(0);

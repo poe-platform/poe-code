@@ -1,3 +1,4 @@
+import type { LayoutOptions } from "./layout.js";
 import type { Attributes, DotGraph, NodeRef, Statement, Subgraph } from "./dot.js";
 export interface ModelNode {
   id: string;
@@ -27,7 +28,7 @@ export interface GraphModel {
 }
 
 /** Resolve lexical defaults, implicit nodes, subgraph edge products and strict edges. */
-export function resolveGraph(graph: DotGraph): GraphModel {
+export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): GraphModel {
   const nodes = new Map<string, ModelNode>();
   const edges: ModelEdge[] = [];
   const strictEdges = new Map<string, ModelEdge>();
@@ -105,6 +106,14 @@ export function resolveGraph(graph: DotGraph): GraphModel {
     }
     return { ids: [...ids], attributes: scope.graph };
   }
-  const root = walk(graph.statements, { graph: {}, node: {}, edge: {} });
+  const typography: Attributes = {
+    fontname: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+    fontsize: "9.75", fontcolor: "#0f172a", color: "#cbd5e1", fillcolor: "#ffffff", penwidth: "0.9375"
+  };
+  const root = walk(graph.statements, {
+    graph: { ...typography, fillcolor: "#f1f5f980", style: "rounded,filled", bgcolor: "#ffffff", ...options.graph },
+    node: { ...typography, shape: "box", style: "rounded,filled", ...options.node },
+    edge: { ...typography, color: "#64748b", arrowsize: "0.6", ...options.edge }
+  });
   return { attributes: root.attributes, nodes: [...nodes.values()], edges, clusters, ranks };
 }

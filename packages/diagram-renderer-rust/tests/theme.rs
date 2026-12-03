@@ -78,3 +78,12 @@ fn authored_fills_get_readable_default_text_without_overriding_explicit_color() 
         }
     }
 }
+
+#[test]
+fn authored_light_graphviz_paper_remains_readable_in_a_dark_host() {
+    let config = config(r#"{"theme":"dark"}"#);
+    let output = diagram_renderer_rust::render_graphviz_with_config("digraph {bgcolor=white;node[fillcolor=lightyellow];a[label=Readable];b[fontcolor=red];a->b[label=Relationship]}",65536,&config).unwrap();
+    assert_eq!(text_style(&output.scene.nodes,"Readable",1.).unwrap().2,[15,23,42,255]);
+    assert_eq!(text_style(&output.scene.nodes,"Relationship",1.).unwrap().2,[15,23,42,255]);
+    assert_eq!(text_style(&output.scene.nodes,"b",1.).unwrap().2,[255,0,0,255]);
+}

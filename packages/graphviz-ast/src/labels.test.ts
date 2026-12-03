@@ -5,12 +5,12 @@ import { labelLines, textWidth } from "./metrics.js";
 
 const todos = readFileSync(new URL("./fixtures/todos.dot", import.meta.url), "utf8");
 
-const bounds = (label: string, x: number, y: number, size = 14) => {
+const bounds = (label: string, x: number, y: number, size = 9.75) => {
   const lines = labelLines(label);
   return {
     x,
     y,
-    width: Math.max(...lines.map((line) => textWidth(line, size))),
+    width: Math.max(...lines.map((line) => textWidth(line, size, "sans-serif"))),
     height: lines.length * size * 1.2
   };
 };
@@ -47,7 +47,7 @@ describe("edge label clearance", () => {
     expect(label.x - label.width / 2).toBeGreaterThan(edge.points[0]!.x);
     expect(label.y).toBeCloseTo((edge.points[0]!.y + edge.points.at(-1)!.y) / 2);
     const svg = renderSvg(graph);
-    expect(svg).toContain(`y="${Math.round((edge.label.y + 14 * 0.35) * 1000) / 1000}"`);
+    expect(svg).toContain(`y="${Math.round((edge.label.y + Number(edge.attributes.fontsize) * 0.35) * 1000) / 1000}"`);
   });
 });
 

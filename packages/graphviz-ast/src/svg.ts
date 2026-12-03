@@ -1,6 +1,6 @@
 import type { Attributes } from "./dot.js";
 import type { GraphLayout, LayoutNode, Point } from "./layout.js";
-import { labelLines, numeric, recordFields, type RecordField } from "./metrics.js";
+import { labelLines, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
 const f = (n: number) => String(Math.round(n * 1000) / 1000);
 const escape = (s: string) =>
   s
@@ -28,7 +28,7 @@ function text(label: string, x: number, y: number, a: Attributes, id = ""): stri
   return lines
     .map(
       (line, i) =>
-        `<text text-anchor="middle" x="${f(x)}" y="${f(y + (i - (lines.length - 1) / 2) * size * 1.2 + size * 0.35)}" font-family="${escape(a.fontname ?? "Times,serif")}" font-size="${f(size)}" fill="${escape(a.fontcolor ?? "black")}">${escape(line)}</text>`
+        `<text xml:space="preserve" textLength="${f(textWidth(line, size, a.fontname))}" lengthAdjust="spacingAndGlyphs" text-anchor="middle" x="${f(x)}" y="${f(y + (i - (lines.length - 1) / 2) * size * 1.2 + size * 0.35)}" font-family="${escape(a.fontname ?? "Times,serif")}" font-size="${f(size)}" fill="${escape(a.fontcolor ?? "black")}">${escape(line)}</text>`
     )
     .join("");
 }

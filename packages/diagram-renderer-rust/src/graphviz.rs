@@ -3838,9 +3838,27 @@ mod graphviz_unit_tests {
 }
 
 pub(crate) fn render_scene(source: &str, theme: &crate::theme::Theme<'_>) -> Result<document_ast_rust::vector::Scene, String> {
-    let scope = GvScope::themed(theme);
+    let ast = parse_graph(source, &Options::default())?;
+    let mut scope = GvScope::themed(theme);
+    // An authored paper color takes precedence over the host's light/dark palette.
+    if let Some(background) = ast.statements.iter().rev().find_map(|statement| match statement {
+        GvStatement::Attributes { target, attributes } if target == "graph" => attributes.get("bgcolor"),
+        _ => None,
+    }) {
+        let background = crate::geometry::color(background)?;
+        let text = crate::mermaid::readable_text(theme.color("text"), background, theme.color("canvas").1);
+        if text.1 != theme.color("text").1 {
+            let config = crate::theme::Config::default();
+            let paper = crate::theme::theme_tokens(&config, &config, if text.0 == "#0f172a" { "light" } else { "dark" })?;
+            let palette = GvScope::themed(&paper);
+            for (target, colors) in [(&mut scope.graph, &palette.graph), (&mut scope.node, &palette.node), (&mut scope.edge, &palette.edge)] {
+                for key in ["fontcolor", "color", "fillcolor"] {
+                    target.insert(key, colors.get(key).unwrap());
+                }
+            }
+        }
+    }
     let options=Options { graph: scope.graph, node: scope.node, edge: scope.edge };
-    let ast=parse_graph(source,&options)?;
     let layout=layout_graph(&ast,"dot",&options)?;
     scene::lower(&layout)
 }

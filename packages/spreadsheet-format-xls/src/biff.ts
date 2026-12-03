@@ -20,6 +20,7 @@ import { encryptBiffStream, createBiffEncryptionHeader, biffEncryptionProfiles, 
 import { encryptBiffXorStreams } from "./biff-xor-write.js";
 import { exportOptionPairs } from "@poe-code/spreadsheet-engine/cli/export-options";
 import { excelColumnWidthPoints } from "@poe-code/spreadsheet-engine/codecs/excel-column-width";
+import { encodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import { readBiffStrings, BiffStrings, BiffStringSource, biffDecode, biffOverrideCodepage } from "./biff-strings.js";
 import { translateBiffFormulaSource, biffErrors, type BiffFormulaContext, type BiffExternalName } from "./biff-formulas.js";
 import { biffExternalPath, biffLegacyExternalPath } from "./biff-external-path.js";
@@ -274,6 +275,10 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
   const legacyExternalSheets: (string | null | undefined)[] = [];
   const legacyExternalLinks = new Map<number, LegacyExternalLink>();
   const supbooks: { kind: "local" | "addin" | "external"; names: PendingExternalName[]; workbook?: string; sheets: string[] }[] = [], externalReferences: { book: number; first: number; last: number }[] = [];
+  const externalCaches = new Map<number, Map<number, Map<number, ImportedValue[]>>>();
+  let externalCache: { rows: Map<number, ImportedValue[]>; remaining: number } | undefined;
+  const cacheNode = (name: string, attributes: Record<string, string> = {}, children: ImportedValue[] = [], text = ""): ImportedValue =>
+    ({ name, namespace: "http://schemas.openxmlformats.org/spreadsheetml/2006/main", attributes, children, text });
   const { fonts: fontTable, xfs: xfTable, formats: formatTable } = createBiffCatalogs(context);
   const palette = [...defaultPalette];
   const columnMetrics = async () => {
@@ -390,6 +395,7 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
     context.signal.throwIfAborted();
     const recordIndex = index;
     const record = (await biffRecord(records, index))!, data = record.data, opcode = record.opcode;
+    if (externalCache?.remaining && opcode !== 0x5a) invalidBiff("missing external cache row");
     // SXView defines a PivotTable; SXStreamID registers its separate cache stream.
     if (opcode === 0xb0 || opcode === 0xd5) await context.diagnostic?.({ code: "biff-pivot-loss", severity: "warning",
       message: "Unsupported BIFF pivot definitions and caches cannot be preserved during editable conversion" });
@@ -498,6 +504,7 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
       continue;
     }
     if (opcode === 0x1ae) {
+      externalCache = undefined;
       data.check(0, 4);
       let kind: "local" | "addin" | "external" = data.bytes.length === 4 && data.u16(2) === 0x401 ? "local" : data.bytes.length === 4 && data.u16(2) === 0x3a01 ? "addin" : "external";
       let workbook: string | undefined;
@@ -518,6 +525,52 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
         workbook === undefined ? {} : { externalNameDefinitions: {
           workbook: accountText(workbook), sheets: externalSheets.map(accountText), names: []
         } });
+      continue;
+    }
+    if (ver >= 8 && opcode === 0x59) {
+      const book = supbooks.at(-1), sheetIndex = data.u16(2);
+      if (book?.kind !== "external" || book.workbook === undefined || sheetIndex >= book.sheets.length)
+        invalidBiff("external cache without workbook sheet");
+      const count = data.u16(0), remaining = count > 0x7fff ? 0x10000 - count : count;
+      let sheets = externalCaches.get(supbooks.length - 1);
+      if (!sheets) externalCaches.set(supbooks.length - 1, sheets = new Map());
+      let rows = sheets.get(sheetIndex);
+      if (!rows) sheets.set(sheetIndex, rows = new Map());
+      externalCache = { rows, remaining };
+      continue;
+    }
+    if (ver >= 8 && opcode === 0x5a) {
+      if (!externalCache?.remaining) invalidBiff("external cache row without XCT");
+      externalCache.remaining--;
+      const last = data.u8(0), first = data.u8(1), row = data.u16(2);
+      if (first > last) invalidBiff("invalid external cache column range");
+      const parts = await stringParts(index, 4); index = parts.next;
+      const cursor = new BiffStrings(parts.parts, context, codepage), cells: ImportedValue[] = [];
+      for (let column = first; column <= last; column++) {
+        accountFormulaWork(1);
+        if (++cellCount > context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert cells limit exceeded");
+        const type = cursor.byte();
+        let value: string, cellType: string;
+        if (type === 2) { value = accountText(encodeXlsxString(cursor.unicode(cursor.word()).text)); cellType = "str"; }
+        else {
+          const bytes = new Uint8Array(8);
+          for (let i = 0; i < bytes.length; i++) bytes[i] = cursor.byte();
+          if (type === 0) continue; // An empty CRN slot is unavailable, not a cached zero.
+          if (type === 1) {
+            const number = new Binary(bytes).f64(0);
+            if (!Number.isFinite(number)) invalidBiff("invalid external cache number");
+            value = String(number); cellType = "n";
+          } else if (type === 4) {
+            if (bytes[0]! > 1) invalidBiff("invalid external cache boolean");
+            value = String(bytes[0]); cellType = "b";
+          } else if (type === 16 && biffErrors[bytes[0]!]) { value = biffErrors[bytes[0]!]!; cellType = "e"; }
+          else invalidBiff("invalid external cache value type");
+        }
+        cells.push(cacheNode("cell", { r: formatA1(row, column), t: cellType }, [cacheNode("v", {}, [], value)]));
+      }
+      if (cursor.consumedBytes !== parts.parts.reduce((size, part) => size + part.bytes.length, 0)) invalidBiff("trailing external cache data");
+      const previous = externalCache.rows.get(row);
+      if (previous) previous.push(...cells); else externalCache.rows.set(row, cells);
       continue;
     }
     if (ver >= 7 && (opcode === 0x23 || opcode === 0x223)) {
@@ -773,6 +826,16 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
     await retain(record, sheet.unsupportedRecords);
   }
   if (scopes.length) invalidBiff("missing EOF");
+  if (externalCache?.remaining) invalidBiff("missing external cache row");
+  for (const [index, sheets] of externalCaches) {
+    const book = supbooks[index]!;
+    unsupported.push({ source: "biff", kind: "externalLink", disposition: "retained", data: {
+      name: "externalLink", children: [cacheNode("externalBook", {}, [cacheNode("sheetDataSet", {},
+        [...sheets].map(([sheet, rows]) => cacheNode("sheetData", { sheetId: String(sheet) },
+          [...rows].sort(([a], [b]) => a - b).map(([row, cells]) => cacheNode("row", { r: String(row + 1) }, cells)))))])],
+      externalNameDefinitions: { workbook: book.workbook!, sheets: book.sheets, names: [] }
+    } });
+  }
   for (const bound of boundSheets) {
     const target = "atOffset" in records ? await records.atOffset(bound.offset) : records.find(record => record.offset === bound.offset);
     if (!target || !bofOpcodes.has(target.opcode)) invalidBiff("BOUNDSHEET offset is not a BOF");

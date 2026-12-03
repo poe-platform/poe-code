@@ -42,6 +42,11 @@ Source: https://github.com/mozilla/pdf.js
 
 # qpdf
 
+`src/fixtures/overlapping-forms.pdf` is qpdf's
+`qpdf/qtest/qpdf/job-json-underlay-overlay-password.pdf` from revision
+`534fa9a3c02378ea4725d9361dde16bf3d3d3d32`, used to test overlapping text extraction. The three `overlapping-forms-*.pdf`
+controls remove one Form invocation or move its baseline without changing text.
+
 The fixtures documented in `src/fixtures/SOURCES.md` and the shared-page
 selection regression in `src/edit/qpdf-resources.test.ts` come from qpdf revision
 `4eba95899886e851cc41d76886483b347612f2a8`. Resource-use analysis also follows

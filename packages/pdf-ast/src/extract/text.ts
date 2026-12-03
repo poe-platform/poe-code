@@ -2,7 +2,7 @@ import { formatBidiText, textDirectionBalance } from "./bidi-text.js";
 import { numericTextPart, logicalLineGeometry, logicalTextOrder, type LogicalOrderReply } from "./logical-text-order.js";
 import { continuesTextFlow } from "./text-flow.js";
 import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
-import { textDirection, sameTextLine, textWordBreak, PdfTextWordSpacing, PdfTextGlyphOrder, mergeBBox, mergeWordBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
+import { PdfTextRuns, compareTextRuns, type PdfTextRunGlyph, textDirection, sameTextLine, textWordBreak, PdfTextWordSpacing, PdfTextGlyphOrder, mergeBBox, mergeWordBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
 import type {
   PdfDisplayList,
   PdfExtractedPage,
@@ -88,11 +88,13 @@ export function extractPageFromDisplayList(
   } else {
   const order = new PdfTextGlyphOrder(options.preserveMirroredOrder);
   for (const glyph of glyphs) order.observe(glyph);
-  const sortedGlyphs = options.mode === "raw" ? [...glyphs] : glyphs
+  const runs = new PdfTextRuns(options.preserveMirroredOrder);
+  const runGlyphs = glyphs.map(glyph => ({ ...glyph, ...runs.push(glyph) }));
+  const sortedGlyphs = options.mode === "raw" ? runGlyphs : runGlyphs
     .filter(g => !textDirection(g, options.preserveMirroredOrder).diagonal || (g.unicode !== " " && g.unicode !== "\t"))
     .sort((a, b) => order.compare(a, b));
 
-  const lineGlyphGroups: PdfPlacedGlyph[][] = [];
+  const lineGlyphGroups: PdfTextRunGlyph[][] = [];
   let previousNonSpace: PdfPlacedGlyph | undefined;
   for (const g of sortedGlyphs) {
     const previous = previousNonSpace;
@@ -115,10 +117,10 @@ export function extractPageFromDisplayList(
 
   for (const group of lineGlyphGroups) {
     if (options.mode !== "raw") {
-      group.sort((a, b) => textDirection(a, options.preserveMirroredOrder).along - textDirection(b, options.preserveMirroredOrder).along);
+      group.sort((a, b) => compareTextRuns(a, b, options.preserveMirroredOrder));
     }
     const subLines: PdfPlacedGlyph[][] = [];
-    let previous: PdfPlacedGlyph | undefined;
+    let previous: PdfTextRunGlyph | undefined;
     for (const g of group) {
       const prev = previous;
       const space = g.unicode === " " || g.unicode === "\t";
@@ -131,7 +133,7 @@ export function extractPageFromDisplayList(
       }
       const gap = textDirection(g, options.preserveMirroredOrder).along - (textDirection(prev, options.preserveMirroredOrder).along + textDirection(prev, options.preserveMirroredOrder).advance);
       const colSplitThreshold = Math.max(Math.abs(prev.fontSize), Math.abs(g.fontSize)) * (options.colSpacing ?? 0.7);
-      if ((options.mode === "logical" || options.mode === "layout" || options.mode === undefined) && gap > colSplitThreshold) {
+      if ((options.mode !== "raw" && prev.run !== g.run && gap < -Math.min(Math.abs(prev.fontSize), Math.abs(g.fontSize)) * 0.2) || ((options.mode === "logical" || options.mode === "layout" || options.mode === undefined) && gap > colSplitThreshold)) {
         subLines.push([g]);
       } else {
         cur.push(g);

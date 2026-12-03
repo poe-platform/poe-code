@@ -141,6 +141,33 @@ export class PdfTextWordSpacing {
   }
 }
 
+/** Preserve contiguous source runs when separate phrases occupy the same line. */
+export type PdfTextRunGlyph = PdfPlacedGlyph & { readonly run: number; readonly runAlong: number };
+export class PdfTextRuns {
+  private previous: PdfPlacedGlyph | undefined;
+  private run = 0;
+  private along = 0;
+  constructor(private readonly preserveMirroredOrder = false) {}
+  push(glyph: PdfPlacedGlyph): { run: number; runAlong: number } {
+    const current = textDirection(glyph, this.preserveMirroredOrder);
+    const prior = this.previous && textDirection(this.previous, this.preserveMirroredOrder);
+    const gap = prior ? current.along - prior.along - prior.advance : Infinity;
+    if (!this.previous || !sameTextLine(this.previous, glyph, false, this.preserveMirroredOrder)
+      || (gap < -Math.min(Math.abs(this.previous.fontSize), Math.abs(glyph.fontSize)) * 0.2 && !/^\p{M}/u.test(glyph.unicode))
+      || gap > Math.max(Math.abs(this.previous.fontSize), Math.abs(glyph.fontSize)) * 0.7
+      || current.reversed || prior?.reversed) {
+      this.run++;
+      this.along = current.along;
+    }
+    this.previous = glyph;
+    return { run: this.run, runAlong: this.along };
+  }
+}
+export function compareTextRuns(a: PdfTextRunGlyph, b: PdfTextRunGlyph, preserveMirroredOrder = false): number {
+  return a.runAlong - b.runAlong || a.run - b.run
+    || textDirection(a, preserveMirroredOrder).along - textDirection(b, preserveMirroredOrder).along;
+}
+
 /** Keep orientation pools together, reading disjoint vertical bands top first
  * and overlapping columns by their left edge.
  * Four quarter-turn pools require only fixed scratch space. */

@@ -3,7 +3,7 @@ import { TYPE3_WORD_BYTES, type3WordOrder, type Type3Word, type Type3OrderReply 
 import type {PdfPixelStorage} from '../ast.js';
 import type {PdfIndexStorage} from '../cos/object-index.js';
 import {appendStoredRecord,readStoredRecord} from '../content/stored-record.js';
-import {PdfTextAccentNormalizer,textDirection,sameTextLine,textWordBreak,PdfTextWordSpacing,PdfTextGlyphOrder,mergeBBox,textGlyphVisible,textGlyphKeys,coincidentTextGeometry} from './text-glyphs.js';
+import {PdfTextRuns,compareTextRuns,type PdfTextRunGlyph,PdfTextAccentNormalizer,textDirection,sameTextLine,textWordBreak,PdfTextWordSpacing,PdfTextGlyphOrder,mergeBBox,textGlyphVisible,textGlyphKeys,coincidentTextGeometry} from './text-glyphs.js';
 import {glyphText,glyphFontName,sameReplacement,sameGlyphText,type PdfTextGlyph} from './stored-text-glyphs.js';
 import {PdfTextRecordOrder,type PdfTextRecordOrderOptions} from './text-record-order.js';
 import type {ExtractTextOptions} from './text.js';
@@ -15,6 +15,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
   options:ExtractTextOptions&PdfTextRecordOrderOptions&{readonly retainFontNames?:boolean}={}):AsyncGenerator<PdfOrderedTextGlyph,void,void>{
   const signal=options.signal??new AbortController().signal,buffer=new Uint8Array(4096),view=new DataView(buffer.buffer);
   const order = new PdfTextGlyphOrder(options.preserveMirroredOrder);
+  const runs = new PdfTextRuns(options.preserveMirroredOrder);
   let firstRecord=-1,lastRecord=-1,type3=false,horizontal=true;
   async function* records(){
     let pending:PdfTextGlyph|undefined,work=0;
@@ -46,7 +47,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       }
       async function store(parts:AsyncIterable<string>){const position=backing.allocate(0);let byteLength=0;for await(const text of parts)for(let at=0;at<text.length;at+=2048){signal.throwIfAborted();const size=Math.min(2048,text.length-at),atByte=backing.allocate(size*2);for(let i=0;i<size;i++)view.setUint16(i*2,text.charCodeAt(at+i));await backing.write(atByte,buffer.subarray(0,size*2),{signal});byteLength+=size*2;}return {position,byteLength,storage:backing};}
       const storedUnicode=await store(glyphText(glyph,signal)),storedFontName=options.retainFontNames?await store(glyphFontName(glyph,signal)):undefined;
-      const value:PdfTextGlyph & {duplicateNext:number}={duplicateNext,unicode:prefix,charCode:glyph.charCode,bbox:[...glyph.bbox],baselineY:glyph.baselineY,advanceWidth:glyph.advanceWidth,matrix:[...glyph.matrix],...(glyph.vertical?{vertical:true}:{}),fontSize:glyph.fontSize,...(glyph.type3HtmlFontSize!==undefined?{type3HtmlFontSize:glyph.type3HtmlFontSize}:{}),...(glyph.type3FontSize!==undefined?{type3FontSize:glyph.type3FontSize,type3AdvanceWidth:glyph.type3AdvanceWidth}:{}),fontName:'',color:{...glyph.color},storedUnicode,...(storedFontName?{storedFontName}:{})};
+      const value:PdfTextGlyph & PdfTextRunGlyph & {duplicateNext:number}={...runs.push(glyph),duplicateNext,unicode:prefix,charCode:glyph.charCode,bbox:[...glyph.bbox],baselineY:glyph.baselineY,advanceWidth:glyph.advanceWidth,matrix:[...glyph.matrix],...(glyph.vertical?{vertical:true}:{}),fontSize:glyph.fontSize,...(glyph.type3HtmlFontSize!==undefined?{type3HtmlFontSize:glyph.type3HtmlFontSize}:{}),...(glyph.type3FontSize!==undefined?{type3FontSize:glyph.type3FontSize,type3AdvanceWidth:glyph.type3AdvanceWidth}:{}),fontName:'',color:{...glyph.color},storedUnicode,...(storedFontName?{storedFontName}:{})};
       order.observe(value);
       type3 ||= value.type3FontSize!==undefined;
       horizontal &&= !value.vertical&&value.matrix[0]>0&&value.matrix[1]===0;
@@ -64,7 +65,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
     }
     if(pending)yield* stage(pending);
   }
-  async function read(position:number){return (await readStoredRecord<PdfTextGlyph>(backing,position,signal)).value;}
+  async function read(position:number){return (await readStoredRecord<PdfTextGlyph & PdfTextRunGlyph>(backing,position,signal)).value;}
   const global=await PdfTextRecordOrder.create(records(),async(left,right)=>{
     return order.compare(await read(left), await read(right));
   },storage,options);
@@ -103,10 +104,10 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       // Always consume the seed, including degenerate geometry that is not on its own line.
       // Also check neighbors so a large seed cannot bridge separate small-text rows.
       async function* group(){let previous=reference;do{previous=pending!.glyph;yield pending!.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,glyph:await read(next.value)};}while(pending&&sameTextLine(reference,pending.glyph,false,options.preserveMirroredOrder)&&sameTextLine(previous,pending.glyph,false,options.preserveMirroredOrder));}
-      const line=await PdfTextRecordOrder.create(group(),async(left,right)=>textDirection(await read(left), options.preserveMirroredOrder).along-textDirection(await read(right), options.preserveMirroredOrder).along,storage,options);let lineFailed=false;
+      const line=await PdfTextRecordOrder.create(group(),async(left,right)=>compareTextRuns(await read(left), await read(right), options.preserveMirroredOrder),storage,options);let lineFailed=false;
       const output = line.values();
       try {
-        let previous: PdfTextGlyph | undefined, count = 0, spacing = new PdfTextWordSpacing(options.preserveMirroredOrder);
+        let previous: (PdfTextGlyph & PdfTextRunGlyph) | undefined, count = 0, spacing = new PdfTextWordSpacing(options.preserveMirroredOrder);
         async function* emit(): AsyncGenerator<PdfOrderedTextGlyph> {
           let prior: PdfTextGlyph | undefined, first: PdfTextGlyph | undefined, emitted = false;
           for (let i = 0; i < count; i++) {
@@ -127,7 +128,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
         for await (const position of line.values()) {
           const glyph = await read(position), space = glyph.unicode === ' ' || glyph.unicode === '\t';
           const gap = previous ? textDirection(glyph, options.preserveMirroredOrder).along - textDirection(previous, options.preserveMirroredOrder).along - textDirection(previous, options.preserveMirroredOrder).advance : 0;
-          if (previous && !space && options.mode !== 'bbox' && gap > Math.max(Math.abs(previous.fontSize), Math.abs(glyph.fontSize)) * (options.colSpacing ?? 0.7)) {
+          if (previous && !space && ((previous.run !== glyph.run && gap < -Math.min(Math.abs(previous.fontSize), Math.abs(glyph.fontSize)) * 0.2) || (options.mode !== 'bbox' && gap > Math.max(Math.abs(previous.fontSize), Math.abs(glyph.fontSize)) * (options.colSpacing ?? 0.7)))) {
             yield* emit(); count = 0; spacing = new PdfTextWordSpacing(options.preserveMirroredOrder);
           }
           count++;

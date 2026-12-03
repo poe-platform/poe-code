@@ -694,3 +694,14 @@ text matrix or upper line position in memory to check traversal order.
 Mozilla PDF.js revision `9e2f31c8438ce32e38c4ef686c4698778315e708` (Apache-2.0).
 SHA-256: `3f782014f96d107a4b5bb34a6ef318296cc1189b40489a13cb370a47f4ea9157`.
 It covers word bounds across Type1 fonts with different ascent/descent metrics.
+
+# qpdf overlapping Form text
+
+`overlapping-forms.pdf` is unchanged
+`qpdf/qtest/qpdf/job-json-underlay-overlay-password.pdf` from qpdf revision
+`534fa9a3c02378ea4725d9361dde16bf3d3d3d32` (Apache-2.0). SHA-256:
+`491b9fed88c968855933fbaea998760b6422051315bbf57ce3bb186c79ff1042`.
+The derived controls `overlapping-forms-potato-only.pdf` and
+`overlapping-forms-original-only.pdf` remove Fx1 and Fx0 invocations, respectively.
+`overlapping-forms-separated.pdf` changes only Fx1's baseline from 720 to 680.
+All retain the rotated blue phrase.

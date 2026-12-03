@@ -19,6 +19,8 @@ mod combinatorial;
 pub(super) mod gamma;
 #[path = "office_formula_normal_math.rs"]
 mod math;
+pub(super) use gamma::ln;
+pub(super) use math::exp;
 
 // Excel contracts from IronCalc f936620 statistical/{normal,log_normal,gamma}.rs
 // (MIT, LICENSE.IronCalc). The converter keeps its native Calc arities below.

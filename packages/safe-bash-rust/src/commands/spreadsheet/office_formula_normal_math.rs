@@ -336,7 +336,7 @@ const T4: [f64; 21] = [
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
-pub(super) fn exp(x: f64) -> f64 {
+pub(in super::super) fn exp(x: f64) -> f64 {
     let absolute = x.abs();
     if absolute < 5.551115123125783e-17 {
         return 1. + x;

@@ -9,16 +9,41 @@
 use super::{Value, lookup::number};
 use std::f64::consts::PI;
 
-pub(super) fn real_power(base: f64, exponent: f64) -> f64 {
+pub(super) fn real_power(base: f64, exponent: f64, excel: bool) -> f64 {
     let inverse = 1. / exponent;
     let integer = inverse.round();
     let odd_root = (inverse - integer).abs() <= integer.abs() / (16_777_216. * 16_777_216.)
         && integer % 2. != 0.;
-    if base < 0. && odd_root {
-        -(-base).powf(exponent)
-    } else {
-        base.powf(exponent)
+    let negative_root = base < 0. && odd_root;
+    let base = if negative_root { -base } else { base };
+    if !excel {
+        let result = base.powf(exponent);
+        return if negative_root { -result } else { result };
     }
+    // Excel evaluates the positive power first. Its integer path excludes
+    // u32::MAX; larger exponents use exp/ln even when they are integers.
+    let magnitude = exponent.abs();
+    let mut result = if magnitude.fract() == 0. && magnitude < f64::from(u32::MAX) {
+        let mut n = magnitude as u32;
+        let mut factor = base;
+        let mut result = 1.;
+        while n != 0 {
+            if n & 1 != 0 { result *= factor; }
+            n >>= 1;
+            if n != 0 { factor *= factor; }
+        }
+        result
+    } else if magnitude == 0.5 {
+        base.sqrt()
+    } else {
+        // Reuse portable kernels so native and Wasm agree at the final bit.
+        super::statistics::exp(magnitude * super::statistics::ln(base))
+    };
+    // Flush before taking the reciprocal, so underflow produces DIV/0.
+    if result.is_subnormal() { result = 0.; }
+    if negative_root { result = -result; }
+    if exponent < 0. { result = 1. / result; }
+    if result.is_subnormal() { 0. } else { result }
 }
 
 pub(super) fn arguments(name: &str) -> Option<(usize, usize)> {
@@ -203,9 +228,9 @@ pub(super) fn calculate(name: &str, args: &[&Value], date1904: bool, excel: bool
             if y == 0. {
                 return Value::Number(1.);
             }
-            let result = real_power(x, y);
+            let result = real_power(x, y, excel);
             if result.is_infinite() {
-                return Value::Error("#DIV/0!");
+                return Value::Error(if excel && y >= 0. { "#NUM!" } else { "#DIV/0!" });
             }
             result
         }

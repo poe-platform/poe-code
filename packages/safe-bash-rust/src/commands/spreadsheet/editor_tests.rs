@@ -1327,7 +1327,7 @@ fn negative_base_powers_keep_real_odd_roots_when_saved() {
         ("=(-8)^2", "64"),
         ("=(-8)^3", "-512"),
         ("=(-8)^0", "1"),
-        ("=0^(-1/3)", "#NUM!"),
+        ("=0^(-1/3)", "#DIV/0!"),
         ("=A1*3", "-6"),
     ];
     let mut book = Spreadsheet::new();
@@ -3523,5 +3523,112 @@ fn aggregate_options_control_hidden_errors_and_nested_totals() {
         )
         .unwrap();
         assert_eq!(book.display(0, 0, 1, 50_000_000).unwrap(), *expected);
+    }
+}
+
+#[test]
+fn excel_powers_match_reference_values_and_survive_reopening() {
+    use crate::commands::spreadsheet::Value;
+    const LIMIT: usize = 64 * 1024 * 1024;
+    // Exact Microsoft Excel Online evaluator results, 2026-12-03.
+    let cases = [
+        ("1.1", "31", 19.19434249577509),
+        ("1.1", "-31", 0.0520986848192436),
+        ("1.0001", "10000", 2.718145926824356),
+        ("1.0001", "-10001", 0.367861048272414),
+        (".9999", "10000", 0.36786104643302414),
+        (".9999", "-10000", 2.718417755009753),
+        ("1.15", "8.375", 3.2236242413172964),
+        ("1.15", "-8.375", 0.3102098523714295),
+        ("2", ".5", std::f64::consts::SQRT_2),
+        ("2", "-.5", 0.7071067811865475),
+        ("2", "1.5", 2.82842712474619),
+        ("2", "-1.5", 0.3535533905932738),
+        ("8", "1.5", 22.627416997969508),
+        ("-27", "1/3", -2.9999999999999996),
+        ("-27", "-1/3", -0.33333333333333337),
+        ("-8", "1/3", -1.9999999999999998),
+        ("-8", "-1/3", -0.5000000000000001),
+        ("-243", "1/5", -3.0000000000000004),
+        ("-243", "-1/5", -0.33333333333333326),
+        (".1", "2.5", 0.003162277660168382),
+        (".1", "-2.5", 316.2277660168377),
+        ("10", "2.5", 316.22776601683825),
+        ("10", "-2.5", 0.0031622776601683764),
+        ("1E100", "3", 1e300),
+        ("1E100", "-3", 1e-300),
+        ("1E-100", "-3", 9.999999999999999e299),
+        ("1E100", "-4", 0.),
+        ("1E154", "-2", 0.),
+        ("1E200", "-1.5", 9.9999999999991e-301),
+        ("1E-155", "2", 0.),
+        ("1E300", "-.5", 1e-150),
+        ("1E-300", "-.5", 1e150),
+        ("1.00000000000001", "4294967294", 1.00004291626469),
+        ("1.00000000000001", "4294967295", 1.0000429162651048),
+        ("1+2^-52", "2^52", std::f64::consts::E),
+        ("-1", "4294967294", 1.),
+        ("1", "1E100", 1.),
+        ("0", "1E100", 0.),
+    ];
+    let formulas: Vec<_> = cases.iter().flat_map(|(x, y, _)| [
+        format!("=POWER({x},{y})"), format!("=({x})^({y})"),
+    ]).collect();
+    let mut book = Spreadsheet::new();
+    book.edit(&formulas.iter().enumerate().map(|(r, f)| (0, r, 0, f.as_str())).collect::<Vec<_>>(), LIMIT).unwrap();
+    for cycle in 0..3 {
+        for (row, formula) in formulas.iter().enumerate() {
+            assert_eq!(book.cell(0, row, 0).unwrap().value, Some(Value::Number(cases[row/2].2)), "{formula}, cycle {cycle}");
+            assert_eq!(book.input(0, row, 0), *formula);
+        }
+        book = if cycle == 0 { Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap() }
+            else { Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap() };
+    }
+}
+
+#[test]
+fn excel_power_boundaries_keep_reference_errors() {
+    const LIMIT: usize = 64 * 1024 * 1024;
+    let mut book = Spreadsheet::new();
+    for (x, y, expected) in [
+        ("0", "0", "#NUM!"), ("0", "-1.5", "#DIV/0!"),
+        ("1E100", "4", "#NUM!"), ("1E-100", "-4", "#DIV/0!"),
+        ("1E-155", "-2", "#DIV/0!"), (".01", "-160", "#DIV/0!"),
+        ("-1E-100", "-5", "#DIV/0!"), ("-32", ".4", "#NUM!"),
+        ("-32", "1/5+1E-15", "#NUM!"), ("-1", "4294967295", "#NUM!"),
+        ("-1", "2^53-1", "#NUM!"), ("-1", "1E100", "#NUM!"),
+    ] {
+        for formula in [format!("=POWER({x},{y})"), format!("=({x})^({y})")] {
+            book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+            assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
+        }
+    }
+}
+
+#[test]
+fn source_workbook_discount_and_growth_caches_match_exactly() {
+    use crate::commands::spreadsheet::Value;
+    const LIMIT: usize = 64 * 1024 * 1024;
+    let cases: Vec<_> = include_str!("fixtures/xlsx-power-precision.tsv")
+        .lines().filter(|line| !line.starts_with('#')).map(|line| line.split('\t').collect::<Vec<_>>()).collect();
+    let mut book = Spreadsheet::new();
+    for (row, case) in cases.iter().enumerate() {
+        let r = row + 1;
+        let formulas = if case[1] == "growth" {
+            [format!("=B{r}^C{r}-1"), format!("=POWER(B{r},C{r})-1")]
+        } else {
+            [format!("=A{r}/B{r}^C{r}"), format!("=A{r}/POWER(B{r},C{r})")]
+        };
+        book.edit(&[(0,row,0,case[2]),(0,row,1,case[3]),(0,row,2,case[4]),
+            (0,row,3,&formulas[0]),(0,row,4,&formulas[1])],LIMIT).unwrap();
+    }
+    for cycle in 0..3 {
+        for (row, case) in cases.iter().enumerate() {
+            for column in [3, 4] {
+                assert_eq!(book.cell(0,row,column).unwrap().value,Some(Value::Number(case[5].parse().unwrap())),"{}, cycle {cycle}, column {column}",case[0]);
+            }
+        }
+        book = if cycle == 0 { Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap() }
+            else { Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap() };
     }
 }

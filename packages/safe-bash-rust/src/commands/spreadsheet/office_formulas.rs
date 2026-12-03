@@ -2372,6 +2372,9 @@ impl<'a> Calculation<'a> {
         } else {
             let a = self.monetary_operand(a)?;
             let b = self.monetary_operand(b)?;
+            if op == "^" && self.dynamic.is_some() {
+                return Some(mathematics::calculate("POWER", &[&a, &b], self.book.date1904, true));
+            }
             Some(binary(op, a, b))
         }
     }
@@ -4499,7 +4502,7 @@ fn binary(op: &str, a: Value, mut b: Value) -> Value {
                 let scale = f64::from_bits(((power.floor() as i32 + 1023) as u64) << 52);
                 scale * std::f64::consts::SQRT_2
             } else {
-                mathematics::real_power(left, right)
+                mathematics::real_power(left, right, false)
             }
         }
     };

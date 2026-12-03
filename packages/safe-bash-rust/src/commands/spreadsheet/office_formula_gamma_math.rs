@@ -13,7 +13,7 @@ use super::super::{rounding::approximate, summation::Sum};
 use super::{Value, math::exp};
 #[path = "office_formula_gamma_log.rs"]
 mod logarithm;
-use logarithm::ln;
+pub(in super::super) use logarithm::ln;
 
 const MAX_GAMMA: f64 = 171.624376956302;
 const LANCZOS_G: f64 = 6.02468004077673;

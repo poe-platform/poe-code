@@ -22,10 +22,12 @@ impl Positions {
         filtered: &BTreeSet<usize>,
         default: f64,
         maximum: usize,
+        pixel_rows: bool,
         work: &mut usize,
     ) -> Result<Self, String> {
         pay(work, 128)?;
-        let default_size = emu(default, 12700.)?;
+        let size_emu = |points| emu(if pixel_rows { super::anchors::row_points(points) } else { points }, 12700.);
+        let default_size = size_emu(default)?;
         let mut changes = Vec::new();
         let mut entries = axes.iter().peekable();
         let mut hidden = filtered.iter().peekable();
@@ -53,7 +55,7 @@ impl Positions {
             let size = if filtered || axis.is_some_and(|axis| axis.hidden) {
                 0
             } else {
-                emu(axis.and_then(|axis| axis.size).unwrap_or(default), 12700.)?
+                size_emu(axis.and_then(|axis| axis.size).unwrap_or(default))?
             };
             if size != default_size {
                 delta += size - default_size;
@@ -167,8 +169,8 @@ impl DrawingCoordinates {
         work: &mut usize,
     ) -> Result<Self, String> {
         Ok(Self {
-            columns: Positions::new(columns, &BTreeSet::new(), defaults[0], 16_384, work)?,
-            rows: Positions::new(rows, filtered, defaults[1], 1_048_576, work)?,
+            columns: Positions::new(columns, &BTreeSet::new(), defaults[0], 16_384, false, work)?,
+            rows: Positions::new(rows, filtered, defaults[1], 1_048_576, false, work)?,
         })
     }
     fn point(&self, marker: DrawingMarker) -> Result<[i128; 2], String> {
@@ -270,19 +272,16 @@ impl Spreadsheet {
         let filter_budget = *work / 8;
         pay(work, filter_budget)?;
         let filtered = self.filtered_rows(sheet, filter_budget)?;
-        DrawingCoordinates::new(
-            &source.columns,
-            &source.rows,
-            [
-                source.default_column_width.unwrap_or(48.),
-                source.default_row_height.unwrap_or(12.75),
-            ],
-            &filtered,
-            work,
-        )
+        Ok(DrawingCoordinates {
+            columns: Positions::new(&source.columns, &BTreeSet::new(),
+                source.default_column_width.unwrap_or(48.), 16_384, false, work)?,
+            rows: Positions::new(&source.rows, &filtered,
+                source.default_row_height.unwrap_or(12.75), 1_048_576, true, work)?,
+        })
     }
 
-    /// CSS-pixel rectangles for a batch of anchors using stored worksheet sizes.
+    /// CSS-pixel rectangles using Excel's per-row whole-pixel grid.
+    /// Stored point heights and fractional EMU offsets remain unchanged.
     /// Filtered and manually hidden axes collapse as in `render_charts`.
     pub fn chart_bounds(
         &self,

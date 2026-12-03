@@ -58,12 +58,14 @@ fn point(
             &sheet.columns,
             sheet.default_column_width.unwrap_or(48.),
             (marker.column, marker.column_offset),
+            true,
             work,
         )?,
         anchors::physical(
             &sheet.rows,
             sheet.default_row_height.unwrap_or(12.75),
             (marker.row, marker.row_offset),
+            false,
             work,
         )?,
     ])
@@ -78,6 +80,7 @@ fn locate(
         sheet.default_column_width.unwrap_or(48.),
         x,
         16_384,
+        true,
         work,
     )?;
     let (row, row_offset) = anchors::locate(
@@ -85,6 +88,7 @@ fn locate(
         sheet.default_row_height.unwrap_or(12.75),
         y,
         1_048_576,
+        false,
         work,
     )?;
     Ok(DrawingMarker {

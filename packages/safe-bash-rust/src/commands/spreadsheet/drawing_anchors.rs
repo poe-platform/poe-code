@@ -43,6 +43,11 @@ pub(super) fn set_marker(
         }
     }
 }
+// Excel lays out each row on the 96-DPI pixel grid before accumulating it.
+// Keep authored point heights and fractional marker offsets independent.
+pub(in crate::commands::spreadsheet) fn row_points(points: f64) -> f64 {
+    (points / 0.75).floor() * 0.75
+}
 fn emu(points: f64) -> Result<i128, String> {
     let value = (points * 12700.).round();
     if !value.is_finite() || value < 0. || value >= i64::MAX as f64 {
@@ -54,16 +59,18 @@ pub(in crate::commands::spreadsheet) fn physical(
     axes: &BTreeMap<usize, Axis>,
     default: f64,
     (index, offset): (usize, i64),
+    columns: bool,
     work: &mut usize,
 ) -> Result<i128, String> {
-    let size = emu(default)?;
+    let size_emu = |points| emu(if columns { points } else { row_points(points) });
+    let size = size_emu(default)?;
     let mut position = size * index as i128 + i128::from(offset);
     for (_, axis) in axes.range(..index) {
         pay(work, 32)?;
         position += if axis.hidden {
             0
         } else {
-            emu(axis.size.unwrap_or(default))?
+            size_emu(axis.size.unwrap_or(default))?
         } - size;
     }
     Ok(position)
@@ -73,18 +80,19 @@ pub(in crate::commands::spreadsheet) fn locate(
     default: f64,
     position: i128,
     maximum: usize,
+    columns: bool,
     work: &mut usize,
 ) -> Result<(usize, i64), String> {
     let (mut low, mut high) = (0, maximum);
     while high - low > 1 {
         let middle = low + (high - low) / 2;
-        if physical(axes, default, (middle, 0), work)? <= position {
+        if physical(axes, default, (middle, 0), columns, work)? <= position {
             low = middle;
         } else {
             high = middle;
         }
     }
-    let offset = position - physical(axes, default, (low, 0), work)?;
+    let offset = position - physical(axes, default, (low, 0), columns, work)?;
     Ok((
         low,
         i64::try_from(offset).map_err(|_| "Chart anchor exceeds coordinate limits")?,
@@ -133,16 +141,16 @@ pub(in crate::commands::spreadsheet) fn edit_axis(
             "oneCell" => {
                 let moved = move_point(from)?;
                 let size =
-                    physical(before, default, to, work)? - physical(before, default, from, work)?;
-                let end = physical(after, default, moved, work)? + size;
-                (moved, locate(after, default, end, edit.maximum(), work)?)
+                    physical(before, default, to, edit.columns, work)? - physical(before, default, from, edit.columns, work)?;
+                let end = physical(after, default, moved, edit.columns, work)? + size;
+                (moved, locate(after, default, end, edit.maximum(), edit.columns, work)?)
             }
             "absolute" => {
-                let start = physical(before, default, from, work)?;
-                let end = physical(before, default, to, work)?;
+                let start = physical(before, default, from, edit.columns, work)?;
+                let end = physical(before, default, to, edit.columns, work)?;
                 (
-                    locate(after, default, start, edit.maximum(), work)?,
-                    locate(after, default, end, edit.maximum(), work)?,
+                    locate(after, default, start, edit.maximum(), edit.columns, work)?,
+                    locate(after, default, end, edit.maximum(), edit.columns, work)?,
                 )
             }
             _ => return Err("Invalid chart anchor movement mode".into()),

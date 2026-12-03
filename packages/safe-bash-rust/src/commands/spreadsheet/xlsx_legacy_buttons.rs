@@ -247,12 +247,14 @@ pub fn set_legacy_button_anchors(
                     &sheet.columns,
                     sheet.default_column_width.unwrap_or(48.),
                     (marker.column, marker.column_offset),
+                    true,
                     work,
                 )?,
                 physical(
                     &sheet.rows,
                     sheet.default_row_height.unwrap_or(12.75),
                     (marker.row, marker.row_offset),
+                    false,
                     work,
                 )?,
             ])
@@ -321,7 +323,7 @@ pub fn set_legacy_button_anchors(
             ),
         ] {
             for (offset, point) in [(i, start), (i + 4, end)] {
-                let (index, emu) = locate(axes, default, point, maximum, work)?;
+                let (index, emu) = locate(axes, default, point, maximum, i == 0, work)?;
                 values[offset] = index as i64;
                 values[offset + 1] = (emu + 4762) / 9525;
             }
@@ -455,6 +457,7 @@ pub(in super::super) fn write(
                     axes,
                     default,
                     (values[i] as usize, values[i + 1] * 9525),
+                    i == 0,
                     work,
                 )?
             } else {
@@ -465,6 +468,7 @@ pub(in super::super) fn write(
                     axes,
                     default,
                     (values[i + 4] as usize, values[i + 5] * 9525),
+                    i == 0,
                     work,
                 )?
             } else {
@@ -474,7 +478,7 @@ pub(in super::super) fn write(
                 return Err("Invalid legacy button dimensions".into());
             }
             for (offset, position) in [(i, start), (i + 4, end)] {
-                let (index, offset_emu) = locate(axes, default, position, maximum, work)?;
+                let (index, offset_emu) = locate(axes, default, position, maximum, i == 0, work)?;
                 values[offset] = index as i64;
                 values[offset + 1] = (offset_emu + 4762) / 9525;
             }
@@ -548,8 +552,8 @@ pub(in super::super) fn edit_axis(
         let (moving, sizing) = (flag(data, "MoveWithCells"), flag(data, "SizeWithCells"));
         let from = (values[i] as usize, values[i + 1] * 9525);
         let to = (values[i + 4] as usize, values[i + 5] * 9525);
-        let start = physical(old_axes, default, from, work)?;
-        let end = physical(old_axes, default, to, work)?;
+        let start = physical(old_axes, default, from, edit.columns, work)?;
+        let end = physical(old_axes, default, to, edit.columns, work)?;
         let move_point = |(index, offset): (usize, i64)| -> Result<_, String> {
             match edit.point(index) {
                 Some(index) => Ok((index, offset)),
@@ -562,13 +566,13 @@ pub(in super::super) fn edit_axis(
         let next_from = if moving {
             move_point(from)?
         } else {
-            locate(new_axes, default, start, edit.maximum(), work)?
+            locate(new_axes, default, start, edit.maximum(), edit.columns, work)?
         };
         let next_to = if sizing {
             move_point(to)?
         } else {
-            let next_end = physical(new_axes, default, next_from, work)? + end - start;
-            locate(new_axes, default, next_end, edit.maximum(), work)?
+            let next_end = physical(new_axes, default, next_from, edit.columns, work)? + end - start;
+            locate(new_axes, default, next_end, edit.maximum(), edit.columns, work)?
         };
         values[i] = next_from.0 as i64;
         values[i + 1] = (next_from.1 + 4762) / 9525;
@@ -577,8 +581,8 @@ pub(in super::super) fn edit_axis(
         if values != original {
             set_anchor(shape, values);
         }
-        let next_start = physical(new_axes, default, next_from, work)?;
-        let next_end = physical(new_axes, default, next_to, work)?;
+        let next_start = physical(new_axes, default, next_from, edit.columns, work)?;
+        let next_end = physical(new_axes, default, next_to, edit.columns, work)?;
         set_style(
             shape,
             if edit.columns {

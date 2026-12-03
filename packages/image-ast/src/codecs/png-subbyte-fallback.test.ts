@@ -25,10 +25,10 @@ for (const stored of [false, true]) for (const interlace of [false, true]) {
         for await (const chunk of encodePngFromStorage({ ...image, position: 0, ...(data16 ? { storedData16: { position: data.length, length: data16.length } } : {}) }, storage, new AbortController().signal, options)) chunks.push(chunk);
       } else chunks.push(encodePngImage(image, options));
       const output = Buffer.concat(chunks);
-      expect(output[24]).toBe(kind === "exact" ? depth : high ? 16 : 8);
+      expect(output[24]).toBe(kind === "exact" || kind === "gray16" ? depth : high ? 16 : 8);
       const decoded = decodePngImage(output);
-      expect(high ? decoded.data16 : decoded.data).toEqual(high ? data16 : data);
-      expect(onPngBitDepthFallback).toHaveBeenCalledTimes(kind === "exact" ? 0 : 1);
+      expect(kind === "gray16" ? decoded.data : high ? decoded.data16 : decoded.data).toEqual(kind === "gray16" ? Uint8Array.from(data, (value, i) => i % 4 === 3 ? 255 : Math.round(value * (2 ** depth - 1) / 255) * 255 / (2 ** depth - 1)) : high ? data16 : data);
+      expect(onPngBitDepthFallback).toHaveBeenCalledTimes(kind === "exact" || kind === "gray16" ? 0 : 1);
     });
   }
 }

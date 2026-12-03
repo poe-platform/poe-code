@@ -26,10 +26,10 @@ it(`${mode}: preserves ${kind} with PNG depth ${depth}`, async () => {
   }) : mode === "sync" ? runMagickCliSync(argv, files)
     : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
   expect(result.exitCode).toBe(0);
-  expect("stderr" in result ? result.stderr : stderr).toBe(kind === "exact" ? "" : "magick: Cannot write image with defined png:bit-depth or png:color-type\n");
+  expect("stderr" in result ? result.stderr : stderr).toBe(kind === "exact" || kind === "gray16" ? "" : "magick: Cannot write image with defined png:bit-depth or png:color-type\n");
   const output = mode === "command" ? Buffer.concat(stdout) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
-  expect(output[24]).toBe(kind === "exact" ? depth : high ? 16 : 8);
+  expect(output[24]).toBe(kind === "exact" || kind === "gray16" ? depth : high ? 16 : 8);
   const decoded = decodePngImage(output);
-  expect(high ? decoded.data16 : decoded.data).toEqual(high ? data16 : data);
+  expect(kind === "gray16" ? decoded.data : high ? decoded.data16 : decoded.data).toEqual(kind === "gray16" ? Uint8Array.from(data, (value, i) => i % 4 === 3 ? 255 : Math.round(value * (2 ** depth - 1) / 255) * 255 / (2 ** depth - 1)) : high ? data16 : data);
   expect(await fs.readFile("/input.png")).toEqual(input);
 });

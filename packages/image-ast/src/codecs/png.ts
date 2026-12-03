@@ -311,7 +311,9 @@ export function encodePngImage(
     const samples = img.data16 ?? data;
     const step = (img.data16 ? 65535 : 255) / (2 ** bitDepth - 1);
     let compatible = isBw && !hasAlpha;
-    for (let i = 0; compatible && i < samples.length; i += 4) compatible = samples[i]! % step === 0;
+    // Native allows sub-byte quantization of 16-bit grayscale sources.
+    // Eight-bit sources must already be representable at the requested depth.
+    for (let i = 0; compatible && (img.bitsPerSample ?? (img.data16 ? 16 : 8)) <= 8 && i < samples.length; i += 4) compatible = samples[i]! % step === 0;
     if (!compatible) {
       options?.onPngBitDepthFallback?.();
       bitDepth = requestedColor === 4 ? 8 : undefined;

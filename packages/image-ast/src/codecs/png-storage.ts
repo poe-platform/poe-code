@@ -286,7 +286,8 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     const sourceBytes = source ? 2 : 1;
     const step = (source ? 65535 : 255) / (2 ** bitDepth - 1);
     let compatible = gray && !alpha;
-    for (let offset = 0; compatible && offset < width * height * 4; offset += 4096 / sourceBytes) {
+    // Match the buffered encoder: only eight-bit sources require exact samples.
+    for (let offset = 0; compatible && (image.bitsPerSample ?? (source ? 16 : 8)) <= 8 && offset < width * height * 4; offset += 4096 / sourceBytes) {
       const bytes = await read((source?.position ?? position) + offset * sourceBytes, Math.min(4096, (width * height * 4 - offset) * sourceBytes));
       const samples = source ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2) : bytes;
       for (let i = 0; compatible && i < samples.length; i += 4) compatible = samples[i]! % step === 0;

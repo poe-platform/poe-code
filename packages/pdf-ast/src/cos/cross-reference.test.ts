@@ -180,12 +180,15 @@ for (const historical of [false, true]) {
     const bytes = historical ? original : Buffer.concat([original.subarray(0, original.indexOf("%%EOF") + 5), Buffer.from("\n")]);
     const expected = historical ? [] : ["xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications"];
     const buffered: string[] = [];
-    parseCosDocument(bytes, { onWarning: warning => buffered.push(warning) });
+    const document = parseCosDocument(bytes, { onWarning: warning => buffered.push(warning) });
+    if (!historical) expect(document.revisions[0]!.entries.get(69)).toEqual({ type: "uncompressed", objectNumber: 69, generationNumber: 0, offset: 31807 });
+    else expect(document.revisions.at(-1)!.entries.has(69)).toBe(false);
     expect(buffered).toEqual(expected);
     const retained: string[] = [];
     const { source, storage } = await fixture(bytes, 1024);
     try {
       const result = await openPdfCrossReference(source, storage, { onWarning: warning => retained.push(warning) });
+      if (!historical) expect(await result.index.get(69)).toEqual({ type: "uncompressed", objectNumber: 69, generationNumber: 0, offset: 31807 });
       await result.index.close();
       expect(retained).toEqual(expected);
       expect(await storage.fs.readdir("/scratch")).toEqual([]);

@@ -525,7 +525,11 @@ function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDec
     }
   }
 
-  if (!previousRevision && !entries.has(xrefObj.objectNumber)) onWarning?.("xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications");
+  if (!previousRevision && !entries.has(xrefObj.objectNumber)) {
+    onWarning?.("xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications");
+    entries.set(xrefObj.objectNumber, { type: "uncompressed", objectNumber: xrefObj.objectNumber, generationNumber: xrefObj.generationNumber, offset: xrefOffset });
+    if (entries.size > maxObjects + 1) throw new PdfError("E_LIMIT", "PDF object count limit exceeded while reading xref entries");
+  }
   const prevNode = dictGet(dict, "Prev");
   return {
     xrefOffset,

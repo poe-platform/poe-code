@@ -191,7 +191,11 @@ export async function* readCosXrefRevision(source: PdfFileSource, offset: number
       }
     }
     await reader.finish();
-    if (!options.previousRevision && !options.hybridSupplement && !foundSelf) options.onWarning?.("xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications");
+    if (!options.previousRevision && !options.hybridSupplement && !foundSelf) {
+      options.onWarning?.("xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications");
+      admit(1);
+      yield { type: "uncompressed", objectNumber: object.objectNumber, generationNumber: object.generationNumber, offset };
+    }
     signal?.throwIfAborted();
     return dict;
   } catch (error) { failed = true; throw error; }

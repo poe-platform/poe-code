@@ -64,7 +64,7 @@ describe("range cross-reference revisions", () => {
     const backing = new PagedStorage({fs, cwd:"/scratch", env:{}, signal:new AbortController().signal}, 2);
     try {
       const result = await collect(source, 0, {arrayStorage:backing, storedArrayKeys:["Index"]});
-      expect(result.entries).toEqual(Array.from({length:count}, (_, i) => ({type:"uncompressed", objectNumber:i * 2, offset:45, generationNumber:0})));
+      expect(result.entries).toEqual([...Array.from({length:count}, (_, i) => ({type:"uncompressed", objectNumber:i * 2, offset:45, generationNumber:0})), {type:"uncompressed", objectNumber:1, offset:0, generationNumber:0}]);
       expect(dictGet(result.trailer,"Index")).toMatchObject({kind:"array",items:[],storedItems:{length:count * 2}});
     } finally { await backing.close(); await source.close(); }
     expect(await fs.readdir("/scratch")).toEqual([]);
@@ -178,6 +178,7 @@ describe("range cross-reference revisions", () => {
       [stream("[1 1 0]", "[0 2]", [1, 9]), "E_PARSE"],
       [stream("[1 1 0]", "[0 1]", [3, 9]), "E_PARSE"],
       [stream("[0 1 0]", "[0 20]", new Array<number>(20).fill(9)), "E_LIMIT"],
+      [stream("[0 1 0]", "[7 3]", [9, 10, 11]), "E_LIMIT"],
     ] as const) {
       const source = await input(bytes).open();
       await expect(collect(source, 0, { maxEntries: 3 })).rejects.toMatchObject({ code });
@@ -222,6 +223,7 @@ describe("range cross-reference revisions", () => {
     expect((await collect(source, 0)).entries).toEqual([
       { type: "uncompressed", objectNumber: 7, offset: 45, generationNumber: 0 },
       { type: "uncompressed", objectNumber: 20, offset: 99, generationNumber: 0 },
+      { type: "uncompressed", objectNumber: 1, offset: 0, generationNumber: 0 },
     ]);
     await source.close();
   });

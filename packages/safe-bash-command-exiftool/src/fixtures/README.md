@@ -36,3 +36,16 @@ to `Distinct Info author`, and `distinct-uncompressed` disables its object strea
 Author for the first five controls and no Author for XMP-only; all retain XMP
 Creator `veraPDF Consortium`. The source is a deliberate negative conformance
 fixture with an existing invalid signature and malformed linearization hints.
+
+## Compressed PDF catalog
+
+The four catalog controls derive from the same `compressed-info-input.pdf` source
+above. `unicode-info.pdf` has a compressed catalog and Info with Author
+`QA 日本語 café` and Creator `Distinct Info Creator`. `catalog-noinfo.pdf` removes
+Info; `catalog-uncompressed.pdf` disables object streams with native qpdf.
+`catalog-incremental.pdf` is a native ExifTool Producer edit to
+`Active XMP producer`. Native ExifTool 13.55 reads XMP Creator `veraPDF Consortium`
+and CreatorTool `veraPDF Test Builder` from all four. Producer is
+`veraPDF Test Builder 1.0 ` except in the incremental control. Author is absent
+only in the no-Info control. These controls retain the source's already-invalid
+signature and do not test signature validity.

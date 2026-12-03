@@ -6,6 +6,8 @@ import { deflateSync } from "node:zlib";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import type { CommandArguments } from "safe-bash-contracts/command";
 import { createExiftoolCommand, createExiftoolArguments, evalSyncExiftool } from "./index.js";
+import { inspectPdf } from "./pdf.js";
+import { Resources, ResourceLimitError } from "./resources.js";
 const decoder = new TextDecoder();
 
 async function invoke(args: readonly string[], fs = createMemoryFileSystem(), argumentValues?: CommandArguments) {
@@ -226,13 +228,14 @@ for (const [fixture, author] of [
     const snapshot = bytes.slice();
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.pdf", bytes);
-    const typed = createExiftoolArguments({ files: ["input.pdf"], format: "json", tags: ["Author", "Creator", "Producer", "CreateDate", "ModifyDate"] }, { signal: new AbortController().signal });
-    for (const args of [["-j", "-Author", "-Creator", "-Producer", "-CreateDate", "-ModifyDate", "input.pdf"], typed.args]) {
+    const typed = createExiftoolArguments({ files: ["input.pdf"], format: "json", tags: ["Author", "Creator", "CreatorTool", "Producer", "CreateDate", "ModifyDate"] }, { signal: new AbortController().signal });
+    for (const args of [["-j", "-Author", "-Creator", "-CreatorTool", "-Producer", "-CreateDate", "-ModifyDate", "input.pdf"], typed.args]) {
       const result = await invoke(args, fs, args === typed.args ? typed : undefined);
       assert.equal(result.exitCode, 0, result.stderr);
       const metadata = JSON.parse(result.stdout)[0];
       assert.equal(metadata.Author, author);
       assert.equal(metadata.Creator, "veraPDF Consortium");
+      assert.equal(metadata.CreatorTool, "veraPDF Test Builder");
       assert.equal(metadata.Producer, "veraPDF Test Builder 1.0 ");
       assert.equal(metadata.CreateDate, "2017:10:04 15:15:09+03:00");
       assert.equal(metadata.ModifyDate, "2017:10:04 15:15:09+03:00");
@@ -261,4 +264,34 @@ test("PDF newer Info revisions supersede compressed Info", async () => {
     assert.equal(evalSyncExiftool(undefined, args, () => bytes), result.stdout);
   }
   assert.deepEqual(await fs.readFile("/input.pdf"), bytes);
+});
+
+for (const fixture of ["catalog-noinfo", "catalog-uncompressed", "catalog-incremental", "unicode-info"]) {
+  test(`PDF compressed catalog resolves active XMP across public reads: ${fixture}`, async () => {
+    const bytes = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.pdf`, import.meta.url)));
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/input.pdf", bytes);
+    const typed = createExiftoolArguments({ files: ["input.pdf"], format: "json", tags: ["Author", "Creator", "CreatorTool", "Producer"] }, { signal: new AbortController().signal });
+    for (const args of [["-j", "-Author", "-Creator", "-CreatorTool", "-Producer", "input.pdf"], typed.args]) {
+      const result = await invoke(args, fs, args === typed.args ? typed : undefined);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "input.pdf",
+        ...(fixture === "catalog-noinfo" ? {} : { Author: "QA 日本語 café" }),
+        Creator: "veraPDF Consortium", CreatorTool: "veraPDF Test Builder",
+        Producer: fixture === "catalog-incremental" ? "Active XMP producer" : "veraPDF Test Builder 1.0 ",
+      }]);
+      assert.equal(evalSyncExiftool(undefined, args, () => bytes), result.stdout);
+    }
+    assert.deepEqual(await fs.readFile("/input.pdf"), bytes);
+  });
+}
+
+test("PDF compressed catalog XMP is charged to the decoded byte budget", async () => {
+  const bytes = new Uint8Array(await readFile(new URL("./fixtures/catalog-noinfo.pdf", import.meta.url)));
+  const resources = new Resources({ signal: new AbortController().signal });
+  inspectPdf(bytes, resources);
+  assert.ok(resources.usage.decoded > bytes.length + 256);
+  assert.throws(() => inspectPdf(bytes, new Resources({
+    signal: new AbortController().signal, maxDecodedBytes: resources.usage.decoded - 1,
+  })), ResourceLimitError);
 });

@@ -463,6 +463,18 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
     pageCount = leafMatches ? leafMatches.length : 1;
   }
 
+  let document: ReturnType<typeof parseCosDocument> | undefined;
+  if (!encrypted) {
+    try {
+      document = parseCosDocument(bytes, {
+        recovery: "repair",
+        maxDecompressedBytes: resources.limits.maxDecodedBytes,
+        maxRecursionDepth: 128,
+      });
+    } catch (error) {
+      if (!(error instanceof PdfError) || error.code !== "E_PARSE") throw error;
+    }
+  }
   const info = new Map<string, string>();
   const infoRefs = [...text.matchAll(/\/Info\s+(\d+)\s+\d+\s+R/g)];
   // Missing or unresolved Info must not expose unrelated dictionaries as metadata.
@@ -472,16 +484,11 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
     const objMatches = [...text.matchAll(new RegExp(`(?:^|[\\r\\n])\\s*${activeObjNum}\\s+0\\s+obj\\b([\\s\\S]*?)endobj`, "g"))];
     if (objMatches.length > 0) infoSourceText = objMatches.at(-1)![1]!;
     try {
-      const document = parseCosDocument(bytes, {
-        recovery: "repair",
-        maxDecompressedBytes: resources.limits.maxDecodedBytes,
-        maxRecursionDepth: 128,
-      });
       // Incomplete fragments retain best-effort standalone reads. For complete
       // PDFs, the xref selects the active Info, including object-stream entries.
-      const reference = document.revisions.length ? document.infoRef
-        : document.trailer && dictGet(document.trailer, "Info");
-      const dictionary = reference && document.resolve(reference);
+      const reference = document?.revisions.length ? document.infoRef
+        : document?.trailer && dictGet(document.trailer, "Info");
+      const dictionary = reference && document?.resolve(reference);
       if (dictionary?.kind === "dict") {
         infoSourceText = "";
         for (const entry of dictionary.entries) {
@@ -503,7 +510,20 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   // unrelated XML streams cannot supply document metadata. Header-only fragments
   // without a Root retain the existing best-effort stream inspection.
   const metadataRef = rootRef === undefined ? undefined : objects.get(rootRef)?.metadata;
-  const candidates = rootRef === undefined ? objects.values() : [metadataRef ? objects.get(metadataRef) : undefined];
+  // Complete PDFs use the active xref, including catalogs stored in ObjStm.
+  // Keep the token fallback only for fragments and unauthenticated encrypted PDFs.
+  if (document?.revisions.length) {
+    const catalog = document.resolveDict(document.rootRef);
+    const metadata = catalog && document.resolve(dictGet(catalog, "Metadata"));
+    if (metadata?.kind === "stream") {
+      const data = document.decodeStream(metadata);
+      resources.admit("decoded", data.length);
+      resources.admit("work", data.length);
+      xmlStreams.push(new TextDecoder().decode(data).trim());
+    }
+  }
+  const candidates = document?.revisions.length ? []
+    : rootRef === undefined ? objects.values() : [metadataRef ? objects.get(metadataRef) : undefined];
   for (const candidate of candidates) {
     if (!candidate?.stream || (encrypted && candidate.flate)) continue;
     const data = candidate.flate ? tryInflatePdfStream(candidate.stream) : candidate.stream;

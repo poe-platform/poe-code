@@ -671,3 +671,12 @@ text fragments, serialized by qpdf. Native Poppler 26.08 emits
   16 pt “last line” at (533, 308). Exercises separate occupied right-column
   baselines beside larger text. Original source SHA-256:
   `964ef0fed1d9757e6b06f6197503b3e06223435d1a943e8a44ab5a1fd921716a`.
+
+## Hebrew orientation ordering
+
+`orientation-hebrew.pdf` is unchanged PDFium `testing/resources/hebrew_mirrored.pdf`
+at revision `a84323421e94f484faca52dd9d027934eba42ab8` (BSD-3-Clause).
+Source: https://raw.githubusercontent.com/chromium/pdfium/a84323421e94f484faca52dd9d027934eba42ab8/testing/resources/hebrew_mirrored.pdf
+SHA-256: `1023771b723835b53c3078ae872ad702e8e9aa411ff3304cab4d11f4b6f3af8e`.
+Embedded NotoSansHebrew subset: SIL Open Font License. Tests change the lower
+text matrix or upper line position in memory to check traversal order.

@@ -111,14 +111,17 @@ export class PdfTextWordSpacing {
   }
 }
 
-/** Keep orientation pools together, ordered by their left edge.
+/** Keep orientation pools together, reading disjoint vertical bands top first
+ * and overlapping columns by their left edge.
  * Four quarter-turn pools require only fixed scratch space. */
 export class PdfTextGlyphOrder {
-  private readonly left = new Map<number, number>();
+  private readonly bounds = new Map<number, [number, number, number, number]>();
+  private angles: number[] | undefined;
   observe(glyph: PdfPlacedGlyph): void {
     const direction = textDirection(glyph), angle = Math.round(Math.atan2(direction.uy, direction.ux) / (Math.PI / 2)) & 3;
-    const left = glyph.bbox[0];
-    this.left.set(angle, Math.min(this.left.get(angle) ?? Infinity, left));
+    const previous = this.bounds.get(angle);
+    this.bounds.set(angle, previous ? mergeBBox(previous, glyph.bbox) : [...glyph.bbox]);
+    this.angles = undefined;
   }
   compare(a: PdfPlacedGlyph, b: PdfPlacedGlyph): number {
     const da = textDirection(a), db = textDirection(b);
@@ -127,7 +130,18 @@ export class PdfTextGlyphOrder {
       return sameTextLine(a, b) ? da.along - db.along : delta;
     }
     const aa = Math.round(Math.atan2(da.uy, da.ux) / (Math.PI / 2)) & 3, ab = Math.round(Math.atan2(db.uy, db.ux) / (Math.PI / 2)) & 3;
-    return (this.left.get(aa)! - this.left.get(ab)!) || aa - ab;
+    if (!this.angles) {
+      const remaining = [...this.bounds.keys()].sort((a, b) => this.bounds.get(a)![0] - this.bounds.get(b)![0] || a - b);
+      this.angles = [];
+      // Resolve vertical precedence before left-edge preference. Pairwise
+      // comparisons alone can cycle when a third pool overlaps both bands.
+      while (remaining.length) {
+        const next = remaining.findIndex(angle => remaining.every(other =>
+          this.bounds.get(other)![1] <= this.bounds.get(angle)![3]));
+        this.angles.push(remaining.splice(next, 1)[0]!);
+      }
+    }
+    return this.angles.indexOf(aa) - this.angles.indexOf(ab);
   }
 }
 

@@ -1877,6 +1877,53 @@ fn structured_table_references_escape_headers_and_reject_invalid_sections() {
 }
 
 #[test]
+fn escaped_table_headers_survive_excel_export_and_rename() {
+    const LIMIT: usize = 32 * 1024 * 1024;
+    // IronCalc tables.xlsx's Escape sheet uses this first heading. The others
+    // cover syntax that must remain part of the column name during export.
+    for (heading, reference) in [
+        ("Totals []^&*@#$,,<>", "Totals '[']^&*'@'#$,,<>"),
+        ("End]Month", "End']Month"),
+        ("'Quote", "''Quote"),
+        ("ROUND(1,2)", "ROUND(1,2)"),
+        ("#Amount", "'#Amount"),
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(
+            &[
+                (0, 0, 0, &format!("'{heading}")),
+                (0, 1, 0, "7"),
+                (0, 2, 0, "20"),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        book.add_table(0, "Sales", [0, 0, 2, 0], LIMIT).unwrap();
+        book.edit(
+            &[
+                (0, 4, 0, &format!("=SUM(Sales[{reference}])")),
+                (0, 5, 0, &format!("=SUM(Sales[[#Data],[{reference}]])")),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        for name in ["Sales", "Renamed"] {
+            book.rename_table(0, name, LIMIT).unwrap();
+            for _ in 0..2 {
+                book = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+                for row in [4, 5] {
+                    assert_eq!(
+                        book.display(0, row, 0, LIMIT).unwrap(),
+                        "27",
+                        "{name}: {heading} row {row}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn editing_table_headers_rewrites_only_bound_structured_references() {
     let mut book = Spreadsheet::new();
     book.edit(

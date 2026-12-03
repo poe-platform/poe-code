@@ -5,7 +5,7 @@ use super::super::{case_fold, model::Table};
 use super::{Expr, Parser, Value, references::Reference};
 
 use std::ops::Range;
-pub(super) struct Token<'a> {
+pub(in crate::commands::spreadsheet) struct Token<'a> {
     pub name: &'a str,
     pub end: usize,
     pub parts: Vec<(Range<usize>, &'a str)>,
@@ -13,7 +13,7 @@ pub(super) struct Token<'a> {
     range: bool,
     valid: bool,
 }
-pub(super) fn token(source: &str) -> Option<Token<'_>> {
+pub(in crate::commands::spreadsheet) fn token(source: &str) -> Option<Token<'_>> {
     let end = source
         .char_indices()
         .take_while(|(_, c)| c.is_alphanumeric() || matches!(c, '_' | '.' | '\\'))

@@ -506,7 +506,13 @@ pub(super) fn formula_tokens<'a>(
                 replacement = Some(Cow::Borrowed(&rest[..end]));
             }
         } else if first == '[' {
-            end = rest.find(']').map_or(rest.len(), |i| i + 1);
+            // Editor formulas retain structured references. An escaped closing
+            // bracket belongs to the heading, as do any operators after it.
+            end = if preserve_numbers {
+                formulas::table_token(rest)?.end
+            } else {
+                rest.find(']').map_or(rest.len(), |i| i + 1)
+            };
             sheet_token = &rest[..end] == "[0]" && rest[end..].trim_ascii_start().starts_with('!');
         } else if first == '#' {
             let token = error_token(rest);

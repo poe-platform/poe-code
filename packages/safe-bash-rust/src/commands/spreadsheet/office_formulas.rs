@@ -101,7 +101,7 @@ pub use tables::{TableReferenceMap, map_table_references, table_to_range_referen
 #[path = "office_formula_names.rs"]
 mod names;
 pub(super) use names::{name_references, xlsx_bound_name};
-pub(super) use tables::{qualify_columns, rewrite_columns};
+pub(super) use tables::{qualify_columns, rewrite_columns, token as table_token};
 #[path = "office_formula_aggregate.rs"]
 mod aggregate;
 #[path = "office_formula_choose.rs"]

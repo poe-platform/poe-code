@@ -247,11 +247,15 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       let count = 0, linearized = false, highest = 0, inlineCount = 0;
       let inlinePage: PdfCosNode | undefined, selectedValue: PdfCosNode | undefined = options.showObject === "trailer" ? document.crossReference.trailer : undefined, selectedLength: number | undefined;
       try {
-        for await (const object of retainedCosObjects(document, storage, { signal })) {
-          highest = Math.max(highest, object.objectNumber);
-          if (object.objectNumber === objectNumber && object.generationNumber === generationNumber) { selectedValue = object.value; selectedLength = object.stream?.length; }
-          // Loading a buffered document authenticates every encrypted stream.
-          if (object.stream) for await (const ignored of object.stream.chunks) void ignored;
+        // Page counts need only the page tree. Preserve full scans for checks
+        // and inspection modes that take precedence over --show-npages.
+        if (!options.showNpages || options.check || options.showLinearization || options.showPages) {
+          for await (const object of retainedCosObjects(document, storage, { signal })) {
+            highest = Math.max(highest, object.objectNumber);
+            if (object.objectNumber === objectNumber && object.generationNumber === generationNumber) { selectedValue = object.value; selectedLength = object.stream?.length; }
+            // Loading a buffered document authenticates every encrypted stream.
+            if (object.stream) for await (const ignored of object.stream.chunks) void ignored;
+          }
         }
         for await (const page of document.pages()) {
           count++;

@@ -615,6 +615,20 @@ impl Calculation<'_> {
                         Some(group) => group.selected_key(&value, &mut self.work)?,
                         None => selected_key(&value, &mut self.work)?,
                     };
+                    // Automatic bounds can replace the imported group domain.
+                    // Old groupItems are captions, not dormant raw source values.
+                    if !matches!(key, Key::Group(_)) {
+                        if let Some(group) = pivot.groupings.iter().find(|g| g.field == field.field && g.group_by != "discrete") {
+                            if let super::super::model::Value::Text(text) = &value {
+                                let mut obsolete = false;
+                                for caption in &group.labels {
+                                    self.work = self.work.checked_sub(caption.len().saturating_add(64))?;
+                                    if caption == text { obsolete = true; break; }
+                                }
+                                if obsolete { continue; }
+                            }
+                        }
+                    }
                     let label = super::workbook::cached_value(Some(&value), &mut self.work)?;
                     let index = values.len();
                     values.entry(key).or_insert((index, label));

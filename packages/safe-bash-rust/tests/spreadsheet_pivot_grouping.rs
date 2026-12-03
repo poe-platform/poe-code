@@ -871,3 +871,36 @@ fn empty_hour_categories_intersect_numeric_ranges_at_rounded_seconds() {
     }
     assert!(!pairs.contains(&("08".into(), "45292-45292.25".into())));
 }
+
+#[test]
+fn empty_automatic_buckets_discard_obsolete_excel_cache_categories() {
+    for (part, start, end, new_start, new_end, interval) in [
+        ("range", 1., 9., 5., 7., 2.),
+        ("years", 43831., 45292., 44562., 44927., 1.),
+        ("months", 43831., 45292., 44562., 44927., 1.),
+    ] {
+        let values = [start.to_string(), end.to_string()];
+        let create = |values: &[&str]| {
+            let mut book = setup(values, part, start, end, interval);
+            let mut pivot = book.options.pivots["groups"].clone();
+            pivot.groupings[0].auto_start = true;
+            pivot.groupings[0].auto_end = true;
+            book.set_pivot("groups", Some(pivot), LIMIT).unwrap();
+            show_empty(&mut book, vec![0]);
+            book
+        };
+        let book = create(&values.iter().map(String::as_str).collect::<Vec<_>>());
+        let mut book = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        let values = [new_start.to_string(), new_end.to_string()];
+        book.edit(&[(0, 1, 0, &values[0]), (0, 2, 0, &values[1])], LIMIT)
+            .unwrap();
+        let fresh = create(&values.iter().map(String::as_str).collect::<Vec<_>>());
+        for saved in [
+            &book,
+            &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            assert_eq!(output(saved), output(&fresh), "{part}");
+        }
+    }
+}

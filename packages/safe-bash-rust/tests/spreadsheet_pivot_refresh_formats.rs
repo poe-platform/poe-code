@@ -166,7 +166,7 @@ fn only_explicitly_selected_missing_categories_are_added_to_the_new_cache() {
 }
 #[test]
 fn deleted_fields_remove_their_scope_without_broadening_it() {
-    let source = pivot(&format!("{}", format("field=\"0\" labelOnly=\"1\"")));
+    let source = pivot(&format("field=\"0\" labelOnly=\"1\""));
     let (out, _) = rebase_pivot_format_areas(
         &source,
         &cache(&field("")),

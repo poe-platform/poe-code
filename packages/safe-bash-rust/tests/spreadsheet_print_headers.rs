@@ -143,8 +143,7 @@ fn header_expansion_and_style_copies_obey_memory_limits() {
         )
         .is_err()
     );
-    let mut style = Style::default();
-    style.family = "W".repeat(4000);
+    let style = Style { family: "W".repeat(4000), ..Style::default() };
     assert!(print_header_runs("&Lx&Cy&Rz", &fields(), &style, None, 1024).is_err());
 }
 

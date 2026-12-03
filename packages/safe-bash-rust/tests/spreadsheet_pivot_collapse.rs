@@ -278,6 +278,7 @@ fn visible_group_controls_keep_typed_blank_text_numeric_boolean_and_error_items(
                 Value::Bool(_) => "boolean".into(),
                 Value::Error(_) => "error".into(),
                 Value::Text(s) => format!("text:{s}"),
+                Value::Image(_) => panic!("fixture contains no image values"),
             };
             assert_eq!(group.expanded, kind.starts_with("text:"));
             kinds.push(kind);

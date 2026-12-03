@@ -6,7 +6,7 @@ const LIMIT: usize = 128 * 1024 * 1024;
 
 #[test]
 fn excel_positional_pivot_reference_corpus() {
-    let cases: &[(&str, &[u8], [[&str; 3]; 5])] = &[
+    let cases: &[(_, &[u8], _)] = &[
         (
             "ctl",
             include_bytes!("fixtures/formulon-pivot-position/ctl.xlsx"),

@@ -986,9 +986,22 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
   if (convertSpec) {
     const [extension, filter] = convertSpec.split(":");
     const format = extension!.toLowerCase();
+    const optionsStart = convertSpec.indexOf(":", convertSpec.indexOf(":") + 1);
+    let singlePageSheets = false;
+    if (format === "pdf" && optionsStart >= 0) {
+      try {
+        const option = JSON.parse(convertSpec.slice(optionsStart + 1))?.SinglePageSheets;
+        singlePageSheets = option?.type === "boolean" && (option.value === "true" || option.value === true);
+      } catch {
+        // Invalid JSON FilterData keeps LibreOffice's default export behavior.
+      }
+    }
     for (const input of inputs) {
       const lower = input.toLowerCase();
       const spreadsheet = [".xls", ".xlsx", ".csv", ".ods"].some(extension => lower.endsWith(extension));
+      if (spreadsheet && singlePageSheets) {
+        return { exitCode: 1, stdout: "", stderr: "Error: PDF SinglePageSheets export is not supported\n" };
+      }
       const presentation = [".pptx", ".odp"].some(extension => lower.endsWith(extension));
       const filters = format === "pdf"
         ? spreadsheet ? ["calc_pdf_Export", "writer_pdf_Export"] : [presentation ? "impress_pdf_Export" : "writer_pdf_Export"]

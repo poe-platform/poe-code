@@ -1,3 +1,5 @@
+#[path = "pdf_svg_clip.rs"]
+mod clip;
 use super::super::{
     SvgChild, SvgEl, parse_color, parse_svg_length_px, parse_svg_xml_impl, svg_format_num,
     svg_numbers, svg_tokens, xml_unescape_str,
@@ -80,43 +82,26 @@ pub(in crate::commands::archive) fn render_svg(
         ops: &mut Vec<String>,
         font: &mut bool,
         viewport: [f64; 2],
+        definitions: &BTreeMap<String, &SvgEl>,
+        clip_work: &mut usize,
         limit: usize,
     ) -> Result<(), String> {
         let local_name = node.name.rsplit(':').next().unwrap_or(&node.name);
-        let mut own: BTreeMap<String, String> = BTreeMap::new();
-        for (k, v) in &node.attrs {
-            own.insert(
-                k.rsplit(':').next().unwrap_or(k).to_string(),
-                xml_unescape_str(v),
-            );
-        }
+        let own = attributes(node);
         let mut a = inherited.clone();
-        for (k, v) in &own {
-            a.insert(k.clone(), v.clone());
-        }
-        if let Some(style) = own.get("style") {
-            for decl in style.split(';') {
-                if let Some((sk, sv)) = decl.split_once(':') {
-                    a.insert(sk.trim().to_string(), sv.trim().to_string());
-                }
-            }
-        }
+        a.extend(own.clone());
         if a.get("display").map(|s| s.as_str()) == Some("none")
             || a.get("visibility").map(|s| s.as_str()) == Some("hidden")
         {
             return Ok(());
         }
-        if matches!(local_name, "defs" | "title" | "desc" | "metadata") {
+        if matches!(
+            local_name,
+            "defs" | "clipPath" | "title" | "desc" | "metadata"
+        ) {
             return Ok(());
         }
-        for key in [
-            "clip-path",
-            "mask",
-            "filter",
-            "marker-start",
-            "marker-mid",
-            "marker-end",
-        ] {
+        for key in ["mask", "filter", "marker-start", "marker-mid", "marker-end"] {
             if let Some(v) = a.get(key)
                 && !v.is_empty()
                 && v != "none"
@@ -167,6 +152,12 @@ pub(in crate::commands::archive) fn render_svg(
             }
             viewport = view_box_transform(view_box.as_deref(), &a, [width, height], ops)?;
         }
+        if let Some(source) = a
+            .get("clip-path")
+            .filter(|value| !value.is_empty() && *value != "none")
+        {
+            clip::apply(source, definitions, viewport, ops, clip_work)?;
+        }
         if let Some(da) = a.get("stroke-dasharray")
             && !da.is_empty()
             && da != "none"
@@ -197,15 +188,7 @@ pub(in crate::commands::archive) fn render_svg(
         {
             return Err("Invalid SVG stroke-linejoin".to_string());
         }
-        let n = |key: &str, fallback: f64| -> Result<f64, String> {
-            let relative = match key {
-                "x" | "x1" | "x2" | "cx" | "rx" | "width" => viewport[0],
-                "y" | "y1" | "y2" | "cy" | "ry" | "height" => viewport[1],
-                "r" | "stroke-width" => viewport[0].hypot(viewport[1]) / 2_f64.sqrt(),
-                _ => return parse_svg_length_px(a.get(key).map(String::as_str), fallback),
-            };
-            length(a.get(key), fallback, relative)
-        };
+        let n = |key, fallback| number(&a, viewport, key, fallback);
         for (key, values, operator) in [
             ("stroke-linecap", ["butt", "round", "square"], "J"),
             ("stroke-linejoin", ["miter", "round", "bevel"], "j"),
@@ -216,78 +199,10 @@ pub(in crate::commands::archive) fn render_svg(
                 ops.push(op(&[i as f64], operator));
             }
         }
-        let mut path = Vec::new();
+        let path = shape_path(local_name, &a, viewport)?;
         match local_name {
             "svg" | "g" | "a" => {}
-            "rect" => {
-                let (x, y, w, h) = (n("x", 0.)?, n("y", 0.)?, n("width", 0.)?, n("height", 0.)?);
-                let rx = n("rx", n("ry", 0.)?)?;
-                let ry = n("ry", rx)?;
-                if [w, h, rx, ry].into_iter().any(|v| v < 0.) {
-                    return Err("Negative SVG rectangle size".into());
-                }
-                if w > 0. && h > 0. {
-                    let (rx, ry) = (rx.min(w / 2.), ry.min(h / 2.));
-                    if rx == 0. || ry == 0. {
-                        path.push(op(&[x, y, w, h], "re"));
-                    } else {
-                        let (r, b) = (x + w, y + h);
-                        let (kx, ky) = (rx * K, ry * K);
-                        path.extend([
-                            op(&[x + rx, y], "m"),
-                            op(&[r - rx, y], "l"),
-                            op(&[r - rx + kx, y, r, y + ry - ky, r, y + ry], "c"),
-                            op(&[r, b - ry], "l"),
-                            op(&[r, b - ry + ky, r - rx + kx, b, r - rx, b], "c"),
-                            op(&[x + rx, b], "l"),
-                            op(&[x + rx - kx, b, x, b - ry + ky, x, b - ry], "c"),
-                            op(&[x, y + ry], "l"),
-                            op(&[x, y + ry - ky, x + rx - kx, y, x + rx, y], "c"),
-                            "h".into(),
-                        ]);
-                    }
-                }
-            }
-            "circle" | "ellipse" => {
-                let (x, y) = (n("cx", 0.)?, n("cy", 0.)?);
-                let (rx, ry) = if local_name == "circle" {
-                    let r = n("r", 0.)?;
-                    (r, r)
-                } else {
-                    (n("rx", 0.)?, n("ry", 0.)?)
-                };
-                if rx < 0. || ry < 0. {
-                    return Err("Negative SVG radius".into());
-                }
-                if rx > 0. && ry > 0. {
-                    let (kx, ky) = (rx * K, ry * K);
-                    path.extend([
-                        op(&[x + rx, y], "m"),
-                        op(&[x + rx, y + ky, x + kx, y + ry, x, y + ry], "c"),
-                        op(&[x - kx, y + ry, x - rx, y + ky, x - rx, y], "c"),
-                        op(&[x - rx, y - ky, x - kx, y - ry, x, y - ry], "c"),
-                        op(&[x + kx, y - ry, x + rx, y - ky, x + rx, y], "c"),
-                        "h".into(),
-                    ]);
-                }
-            }
-            "line" => path.extend([
-                op(&[n("x1", 0.)?, n("y1", 0.)?], "m"),
-                op(&[n("x2", 0.)?, n("y2", 0.)?], "l"),
-            ]),
-            "polygon" | "polyline" => {
-                let p = svg_numbers(a.get("points").map(String::as_str).unwrap_or(""))?;
-                if p.len() % 2 != 0 {
-                    return Err("Invalid SVG points".into());
-                }
-                for (i, xy) in p.as_chunks::<2>().0.iter().enumerate() {
-                    path.push(op(xy, if i == 0 { "m" } else { "l" }));
-                }
-                if local_name == "polygon" {
-                    path.push("h".into());
-                }
-            }
-            "path" => path = path_ops(a.get("d").map(String::as_str).unwrap_or(""))?,
+            "rect" | "circle" | "ellipse" | "line" | "polygon" | "polyline" | "path" => {}
             "text" => {
                 if node.children.iter().any(|c| matches!(c, SvgChild::El(_))) {
                     return Err("Unsupported SVG text children".into());
@@ -343,7 +258,7 @@ pub(in crate::commands::archive) fn render_svg(
             }
             other => return Err(format!("Unsupported SVG element {other}")),
         }
-        if !path.is_empty() {
+        if let Some(path) = path.filter(|path| !path.is_empty()) {
             let fill = a.get("fill").map_or("black", String::as_str);
             let stroke = a.get("stroke").map_or("none", String::as_str);
             let f = fill != "none" && local_name != "line";
@@ -394,7 +309,17 @@ pub(in crate::commands::archive) fn render_svg(
             }
             for ch in &node.children {
                 if let SvgChild::El(sub) = ch {
-                    visit(sub, &styles, false, ops, font, viewport, limit)?;
+                    visit(
+                        sub,
+                        &styles,
+                        false,
+                        ops,
+                        font,
+                        viewport,
+                        definitions,
+                        clip_work,
+                        limit,
+                    )?;
                 }
             }
         }
@@ -408,6 +333,21 @@ pub(in crate::commands::archive) fn render_svg(
     let (w, h) = (width * 0.75, height * 0.75);
     let mut ops = vec!["q".into(), op(&[0.75, 0., 0., -0.75, 0., h], "cm")];
     let viewport = view_box_transform(vbox.as_deref(), &root_attrs, [width, height], &mut ops)?;
+    let mut definitions = BTreeMap::new();
+    let mut pending = vec![&root];
+    while let Some(node) = pending.pop() {
+        if let Some(id) = node.get_attr("id") {
+            definitions.entry(xml_unescape_str(id)).or_insert(node);
+        }
+        pending.extend(node.children.iter().rev().filter_map(|child| {
+            if let SvgChild::El(node) = child {
+                Some(node)
+            } else {
+                None
+            }
+        }));
+    }
+    let mut clip_work = limit;
     let mut font = false;
     visit(
         &root,
@@ -416,6 +356,8 @@ pub(in crate::commands::archive) fn render_svg(
         &mut ops,
         &mut font,
         viewport,
+        &definitions,
+        &mut clip_work,
         limit,
     )?;
     ops.push("Q".into());
@@ -464,6 +406,125 @@ pub(in crate::commands::archive) fn render_svg(
             },
         )
         .ok_or_else(|| "SVG pixel limit exceeded".into())
+}
+fn attributes(node: &SvgEl) -> BTreeMap<String, String> {
+    let mut result: BTreeMap<_, _> = node
+        .attrs
+        .iter()
+        .map(|(key, value)| {
+            (
+                key.rsplit(':').next().unwrap_or(key).to_owned(),
+                xml_unescape_str(value),
+            )
+        })
+        .collect();
+    // SVG2 href takes precedence over xlink:href regardless of attribute order.
+    if let Some(href) = node.get_attr("href") {
+        result.insert("href".into(), xml_unescape_str(href));
+    }
+    if let Some(style) = result.get("style").cloned() {
+        for declaration in style.split(';') {
+            if let Some((key, value)) = declaration.split_once(':') {
+                result.insert(key.trim().to_owned(), value.trim().to_owned());
+            }
+        }
+    }
+    result
+}
+fn number(
+    attributes: &BTreeMap<String, String>,
+    viewport: [f64; 2],
+    key: &str,
+    fallback: f64,
+) -> Result<f64, String> {
+    let relative = match key {
+        "x" | "x1" | "x2" | "cx" | "rx" | "width" => viewport[0],
+        "y" | "y1" | "y2" | "cy" | "ry" | "height" => viewport[1],
+        "r" | "stroke-width" => viewport[0].hypot(viewport[1]) / 2_f64.sqrt(),
+        _ => return parse_svg_length_px(attributes.get(key).map(String::as_str), fallback),
+    };
+    length(attributes.get(key), fallback, relative)
+}
+fn shape_path(
+    name: &str,
+    a: &BTreeMap<String, String>,
+    viewport: [f64; 2],
+) -> Result<Option<Vec<String>>, String> {
+    let n = |key, fallback| number(a, viewport, key, fallback);
+    let mut path = Vec::new();
+    match name {
+        "rect" => {
+            let (x, y, w, h) = (n("x", 0.)?, n("y", 0.)?, n("width", 0.)?, n("height", 0.)?);
+            let rx = n("rx", n("ry", 0.)?)?;
+            let ry = n("ry", rx)?;
+            if [w, h, rx, ry].into_iter().any(|v| v < 0.) {
+                return Err("Negative SVG rectangle size".into());
+            }
+            if w > 0. && h > 0. {
+                let (rx, ry) = (rx.min(w / 2.), ry.min(h / 2.));
+                if rx == 0. || ry == 0. {
+                    path.push(op(&[x, y, w, h], "re"));
+                } else {
+                    let (r, b) = (x + w, y + h);
+                    let (kx, ky) = (rx * K, ry * K);
+                    path.extend([
+                        op(&[x + rx, y], "m"),
+                        op(&[r - rx, y], "l"),
+                        op(&[r - rx + kx, y, r, y + ry - ky, r, y + ry], "c"),
+                        op(&[r, b - ry], "l"),
+                        op(&[r, b - ry + ky, r - rx + kx, b, r - rx, b], "c"),
+                        op(&[x + rx, b], "l"),
+                        op(&[x + rx - kx, b, x, b - ry + ky, x, b - ry], "c"),
+                        op(&[x, y + ry], "l"),
+                        op(&[x, y + ry - ky, x + rx - kx, y, x + rx, y], "c"),
+                        "h".into(),
+                    ]);
+                }
+            }
+        }
+        "circle" | "ellipse" => {
+            let (x, y) = (n("cx", 0.)?, n("cy", 0.)?);
+            let (rx, ry) = if name == "circle" {
+                let r = n("r", 0.)?;
+                (r, r)
+            } else {
+                (n("rx", 0.)?, n("ry", 0.)?)
+            };
+            if rx < 0. || ry < 0. {
+                return Err("Negative SVG radius".into());
+            }
+            if rx > 0. && ry > 0. {
+                let (kx, ky) = (rx * K, ry * K);
+                path.extend([
+                    op(&[x + rx, y], "m"),
+                    op(&[x + rx, y + ky, x + kx, y + ry, x, y + ry], "c"),
+                    op(&[x - kx, y + ry, x - rx, y + ky, x - rx, y], "c"),
+                    op(&[x - rx, y - ky, x - kx, y - ry, x, y - ry], "c"),
+                    op(&[x + kx, y - ry, x + rx, y - ky, x + rx, y], "c"),
+                    "h".into(),
+                ]);
+            }
+        }
+        "line" => path.extend([
+            op(&[n("x1", 0.)?, n("y1", 0.)?], "m"),
+            op(&[n("x2", 0.)?, n("y2", 0.)?], "l"),
+        ]),
+        "polygon" | "polyline" => {
+            let p = svg_numbers(a.get("points").map(String::as_str).unwrap_or(""))?;
+            if p.len() % 2 != 0 {
+                return Err("Invalid SVG points".into());
+            }
+            for (i, xy) in p.as_chunks::<2>().0.iter().enumerate() {
+                path.push(op(xy, if i == 0 { "m" } else { "l" }));
+            }
+            if name == "polygon" {
+                path.push("h".into());
+            }
+        }
+        "path" => path = path_ops(a.get("d").map(String::as_str).unwrap_or(""))?,
+        _ => return Ok(None),
+    }
+    Ok(Some(path))
 }
 fn length(value: Option<&String>, fallback: f64, relative: f64) -> Result<f64, String> {
     if let Some(percent) = value.and_then(|v| v.trim().strip_suffix('%')) {

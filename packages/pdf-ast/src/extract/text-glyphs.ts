@@ -41,14 +41,24 @@ export function glyphDirection(g: PdfTextGeometry): {
 export function textDirection(g: PdfTextGeometry) {
   const direction = glyphDirection(g);
   const diagonal = Math.abs(direction.ux) > 0.1 && Math.abs(direction.uy) > 0.1;
-  if (!diagonal) return { ...direction, diagonal, advance: g.advanceWidth };
+  if (!diagonal) {
+    const [a, b, c, d] = g.matrix;
+    // A reflection can advance against Poppler's reading axis. Use the
+    // character's other edge for ordering, without changing painted geometry.
+    const reversed = a * d - b * c < 0 && (g.vertical
+      ? direction.uy > 0.9 : direction.ux < -0.9 || Math.abs(direction.uy) > 0.9);
+    if (reversed) return { ux: -direction.ux, uy: -direction.uy,
+      along: -direction.along - g.advanceWidth, normal: -direction.normal,
+      diagonal, reversed, advance: g.advanceWidth };
+    return { ...direction, diagonal, reversed, advance: g.advanceWidth };
+  }
   const [ga, gb, gc, gd, x, y] = g.matrix;
   const [a, b, c, d] = g.vertical ? [-gc, -gd, ga, gb] : [ga, gb, gc, gd];
   const horizontal = Math.abs(a * d) > Math.abs(b * c);
   const ux = horizontal ? (a > 0 || d < 0 ? 1 : -1) : 0;
   const uy = horizontal ? 0 : (c < 0 ? 1 : -1);
   return { ux, uy, along: x * ux + y * uy, normal: -x * uy + y * ux,
-    diagonal, advance: g.advanceWidth * (direction.ux * ux + direction.uy * uy) };
+    diagonal, reversed: false, advance: g.advanceWidth * (direction.ux * ux + direction.uy * uy) };
 }
 
 export function sameTextLine(reference: PdfTextGeometry, current: PdfTextGeometry, raw = false): boolean {
@@ -68,6 +78,7 @@ export function sameTextLine(reference: PdfTextGeometry, current: PdfTextGeometr
 
 export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometry, raw = false, wordBreakThreshold?: number, minWordGap = 0, lineStart?: PdfTextGeometry): boolean {
   const a = textDirection(previous), b = textDirection(current);
+  if (raw && (a.reversed || b.reversed)) return true;
   if (wordBreakThreshold !== undefined) return b.along - a.along - a.advance > wordBreakThreshold * (previous.bbox[3] - previous.bbox[1]);
   if (raw && (a.diagonal || b.diagonal) && Math.abs(b.normal - a.normal) > 0.5) {
     // Raw output inserts spaces from the axis-aligned word edges, even for

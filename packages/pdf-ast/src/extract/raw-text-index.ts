@@ -16,7 +16,7 @@ import type { ExtractTextOptions } from "./text.js";
  * An explicit actualText string takes precedence. Keep storage alive until create completes. */
 export type PdfRawTextGlyph = PdfTextGlyph;
 
-export interface PdfRawTextIndexOptions extends Pick<ExtractTextOptions, "discardDiagonal" | "discardInvisible" | "clipText" | "pageBounds" | "textTransform" | "mode" | "colSpacing" | "wordBreakThreshold" | "preserveSpaces"> {
+export interface PdfRawTextIndexOptions extends Pick<ExtractTextOptions, "discardDiagonal" | "discardInvisible" | "clipText" | "pageBounds" | "textTransform" | "mode" | "colSpacing" | "wordBreakThreshold" | "preserveSpaces" | "splitReversedGlyphs"> {
   /** Page-rounded high-water allocation, including records and UTF-16 text. */
   readonly maxStorageBytes?: number;
   /** Page geometry for grouping a spanning title with the text below it. */

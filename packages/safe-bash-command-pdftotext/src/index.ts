@@ -662,6 +662,7 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
     const rawExtracted = page.extractPage({
       pageBounds: geometry.pageBounds,
       textTransform: geometry.textTransform,
+      splitReversedGlyphs: args.bbox || args.tsv,
       mode,
       rejoinHyphens: mode === "logical" && args.removeHyphens,
       discardDiagonal: args.nodiag,

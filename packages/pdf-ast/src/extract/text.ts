@@ -17,6 +17,8 @@ export interface ExtractTextOptions {
   readonly textTransform?: readonly [number, number, number, number, number, number];
   /** Keep literal space glyphs for HTML/XML conversion. */
   readonly preserveSpaces?: boolean;
+  /** Keep individually reversed character words for bounding-box output. */
+  readonly splitReversedGlyphs?: boolean;
   /** Omit invisible and clipping-only text (PDF rendering modes 3 and 7). */
   readonly discardInvisible?: boolean | undefined;
   readonly mode?: "logical" | "layout" | "raw" | "bbox" | undefined;
@@ -169,7 +171,8 @@ export function extractPageFromDisplayList(
           // Preserved source whitespace already represents this separator,
           // even when Tw/TJ adds a geometric gap on either side of it.
           const separated = options.preserveSpaces && (prev.unicode === " " || prev.unicode === "\t" || g.unicode === " " || g.unicode === "\t");
-          if (!separated && textWordBreak(prev, g, options.mode === "raw", options.wordBreakThreshold, spacing.gap, words.length === 0 ? sl[0] : undefined)) {
+          if (!separated && (((options.mode === "bbox" || options.splitReversedGlyphs) && (textDirection(prev).reversed || textDirection(g).reversed))
+            || textWordBreak(prev, g, options.mode === "raw", options.wordBreakThreshold, spacing.gap, words.length === 0 ? sl[0] : undefined))) {
             flushWord();
           }
         }

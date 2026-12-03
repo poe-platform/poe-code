@@ -115,7 +115,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
             const glyph = await read(position.value), space = glyph.unicode === ' ' || glyph.unicode === '\t';
             if (!glyph.unicode.length) continue;
             if (!emitted) first = glyph;
-            const wordStart = !prior || textWordBreak(prior, glyph, false, options.wordBreakThreshold, spacing.gap, first);
+            const wordStart = !prior || ((options.mode === 'bbox' || options.splitReversedGlyphs) && (textDirection(prior).reversed || textDirection(glyph).reversed)) || textWordBreak(prior, glyph, false, options.wordBreakThreshold, spacing.gap, first);
             if (prior && (wordStart || space)) first = undefined;
             yield { ...glyph, lineStart: !emitted, wordStart };
             emitted = true;

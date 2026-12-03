@@ -574,6 +574,7 @@ pub(super) fn render(
 // Render chart strokes with the same DrawingML paint and line geometry as shapes.
 pub(in crate::commands::spreadsheet) fn chart_outline(
     line: Option<&Element>,
+    fallback: &str,
     theme: &[Node],
     id: &str,
     [width, height]: [f64; 2],
@@ -581,8 +582,9 @@ pub(in crate::commands::spreadsheet) fn chart_outline(
 ) -> Result<(String, String), String> {
     pay(work, 256)?;
     let mut defs = String::new();
-    let (stroke, stroke_alpha) = fill(line.and_then(paint_source), theme, None,
-        &format!("outline-{id}"), [width, height], &mut defs, work)?;
+    let (stroke, stroke_alpha) = if let Some(paint) = line.and_then(paint_source) {
+        fill(Some(paint), theme, None, &format!("outline-{id}"), [width, height], &mut defs, work)?
+    } else { (fallback.to_owned(), 1.) };
     let width_pt = line.map(|e| number(e, "w", 9525.)).transpose()?.unwrap_or(0.) / 12700.;
     if !(0. ..=750000.).contains(&width_pt) { return Err("Invalid chart outline width".into()); }
     let outline = if stroke == "none" { Default::default() }

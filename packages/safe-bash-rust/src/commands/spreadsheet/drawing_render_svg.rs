@@ -400,8 +400,8 @@ pub(in crate::commands::spreadsheet) fn render(
         label(&mut out, width / 2., 24., &title, "middle", 16);
     }
     let mut data_labels = String::new();
+    let outline_theme = theme.map(|source| parse(source, work)).transpose()?.unwrap_or_default();
     if circular {
-        let outline_theme = theme.map(|source| parse(source, work)).transpose()?.unwrap_or_default();
         for plot in &plots {
             let group = plot.node;
             let kind = plot.kind;
@@ -481,7 +481,7 @@ pub(in crate::commands::spreadsheet) fn render(
                         .and_then(|p| child(p, "spPr")).and_then(|p| main_child(p, "ln"))
                         .or_else(|| child(series.node, "spPr").and_then(|p| main_child(p, "ln")));
                     let (defs, outline) = if line.is_some() {
-                        shape::chart_outline(line, &outline_theme,
+                        shape::chart_outline(line, "none", &outline_theme,
                             &format!("{id}-pie-{}-{}", series.index, wedge.index), [width, height], work)?
                     } else { (String::new(), r#"stroke="var(--chart-paper)""#.into()) };
                     out.push_str(&defs);
@@ -521,6 +521,7 @@ pub(in crate::commands::spreadsheet) fn render(
                 [left, top, pw, ph],
                 &clip,
                 &colors,
+                &outline_theme,
                 date1904,
                 &mut data_labels,
                 [width, height],
@@ -714,6 +715,7 @@ fn cartesian(
     [left, top, pw, ph]: [f64; 4],
     id: &str,
     colors: &[String],
+    theme: &[Node],
     date1904: bool,
     data_labels: &mut String,
     canvas: [f64; 2],
@@ -851,6 +853,12 @@ fn cartesian(
         .filter(|n| *n > 0.)
         .unwrap_or(step);
     if draw_value {
+        let line = value_axis.and_then(|a| child(a, "majorGridlines"))
+            .and_then(|g| child(g, "spPr")).and_then(|p| main_child(p, "ln"));
+        let (defs, grid_outline) = if line.is_some() {
+            shape::chart_outline(line, "var(--chart-line)", theme, &format!("{id}-major-grid"), [pw, ph], work)?
+        } else { (String::new(), r#"stroke="var(--chart-line)""#.into()) };
+        out.push_str(&defs);
         for i in 0..=100 {
             let v = if log {
                 10_f64.powf((low.max(0.1).log10()).ceil() + i as f64)
@@ -875,7 +883,7 @@ fn cartesian(
                 if grid {
                     write!(
                         out,
-                        r#"<path d="M{p:.3} {top:.3}v{ph:.3}" stroke="var(--chart-line)"/>"#
+                        r#"<path d="M{p:.3} {top:.3}v{ph:.3}" fill="none" {grid_outline}/>"#
                     )
                     .unwrap();
                 }
@@ -895,7 +903,7 @@ fn cartesian(
                 if grid {
                     write!(
                         out,
-                        r#"<path d="M{left:.3} {p:.3}h{pw:.3}" stroke="var(--chart-line)"/>"#
+                        r#"<path d="M{left:.3} {p:.3}h{pw:.3}" fill="none" {grid_outline}/>"#
                     )
                     .unwrap();
                 }

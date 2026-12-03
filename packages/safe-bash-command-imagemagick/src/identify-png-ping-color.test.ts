@@ -9,7 +9,6 @@ import fixtures from "./identify-png-ping-color-fixtures.json" with { type: "jso
 // pdfium a84323421e94f484faca52dd9d027934eba42ab8:
 // testing/resources/pixel/bug_1072440_expected_skia.pdf.0.png and posterize 4/2
 // indexed derivatives. Opaque palette ping precision: ImageMagick 7.1.2-32.
-// The transparent palette control retains our existing PaletteAlpha ping type.
 for (const mode of ["command", "identify", "buffered", "retained", "sync"] as const)
 for (const depthOnly of [false, true])
 for (const { options, ping } of [

@@ -23,7 +23,7 @@ it.each([...fixtures, {
     name: "palette-without-transparency",
     base64: colorFixtures.find(fixture => fixture.name === "palette")!.base64,
     full: "PseudoClass sRGB |Palette|53|60868.8|0|65535|8|True",
-    ping: "PseudoClass sRGB |Palette|0|0|1.79769e+308|-1.79769e+308|1|True"
+    ping: "PseudoClass sRGB |Palette|0|0|1.79769e+308|-1.79769e+308|8|True"
 }])(`${mode} indexed PNG transparency metadata ${options}: $name`, async ({ base64, full, ping: metadata }) => {
     const bytes = new Uint8Array(Buffer.from(base64, "base64")), original = bytes.slice();
     const path = "/input.png", files = new Map([[path, bytes]]), filesystem = new MemoryFileSystem();

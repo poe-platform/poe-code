@@ -40,8 +40,10 @@ for (const retained of [false, true]) {
     expect(await runConvertCli(["/input.png", ...args, "/output.png"], retained ? { filesystem: fs, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
-    expect(Array.from(decodeImage(output).data16 ?? [])).toEqual(expected);
-    expect(output[24]).toBe(16);
+    const decoded = decodeImage(output);
+    expect(Array.from(decoded.data16 ?? Uint16Array.from(decoded.data, value => value * 257))).toEqual(expected);
+    // Saturated black/white results can now use a lossless one-bit palette.
+    expect(output[24]).toBe(expected.every(value => value === 0 || value === 65535) ? 1 : 16);
   });
 }
 

@@ -336,6 +336,8 @@ export function encodePngImage(
     ? requestedPaletteDepth === undefined ? minimumPaletteDepth : Math.max(minimumPaletteDepth, Math.min(8, requestedPaletteDepth))
     : 8;
   if (requestedColor === 3 && requestedPaletteDepth !== undefined && requestedPaletteDepth < minimumPaletteDepth) options?.onPngBitDepthFallback?.();
+  // Source precision does not require 16-bit storage for exactly reducible samples.
+  if (bitDepth === undefined && data16?.every(value => value % 257 === 0)) data16 = undefined;
   let exactPalette = options?.palette && !options.forceOpaque && !options.pngCoder && bitDepth === undefined && requestedColor === undefined && !isBw && !data16 ? new PngPalette() : undefined;
   if (options?.pngPreserveColormap && !options.forceOpaque && img.pngPalette && !coder && requestedColor === undefined && !bitDepth && !data16) exactPalette = new PngPalette(img.pngPalette);
   if (exactPalette && !exactPalette.add(data)) exactPalette = undefined;
@@ -343,8 +345,6 @@ export function encodePngImage(
   const channels = isBw ? (hasAlpha ? [0, 3] : [0]) : (hasAlpha ? [0, 1, 2, 3] : [0, 1, 2]);
   // Grayscale PNG keeps the image's output depth after Q16 raster operations.
   if (colorType === 0 && bitDepth === undefined && (img.depth === "uchar" || img.depth === "bit")) data16 = undefined;
-  // Source precision does not require 16-bit storage for exactly reducible gray.
-  if (colorType === 0 && bitDepth === undefined && data16?.every(value => value % 257 === 0)) data16 = undefined;
   let grayDepth = bitDepth !== undefined && bitDepth < 8 && colorType === 0 ? bitDepth : 8;
   if (colorType === 0 && bitDepth === undefined && !data16) {
     grayDepth = 1;

@@ -300,7 +300,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     }
   }
   let sampleBytes = palette ? 1 : bitDepth ? Math.max(1, bitDepth / 8) : coder === "png48" || coder === "png64" || (!coder && image.storedData16 && (image.bitsPerSample ?? 16) > 8 && !(gray && !alpha && (image.depth === "uchar" || image.depth === "bit"))) ? 2 : 1;
-  if (gray && !alpha && !coder && bitDepth === undefined && sampleBytes === 2 && image.storedData16) {
+  if (!coder && bitDepth === undefined && sampleBytes === 2 && image.storedData16) {
     let reducible = true;
     for (let offset = 0; reducible && offset < width * height * 4; offset += 2048) {
       const bytes = await read(image.storedData16.position + offset * 2, Math.min(4096, (width * height * 4 - offset) * 2));

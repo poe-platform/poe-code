@@ -31,7 +31,13 @@ pub(super) fn reference<'a>(
         .strip_prefix('#')
         .ok_or("Expected a local SVG effect URL")?;
     let node = *definitions.get(id).ok_or("Missing SVG effect definition")?;
-    if node.name.rsplit(':').next() != Some(kind) {
+    if node.name.rsplit(':').next() != Some(kind)
+        && !(kind == "gradient"
+            && matches!(
+                node.name.rsplit(':').next(),
+                Some("linearGradient" | "radialGradient")
+            ))
+    {
         return Err(format!("Expected SVG {kind} definition"));
     }
     Ok(node)

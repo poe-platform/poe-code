@@ -544,12 +544,15 @@ fn presentation(key: &str) -> bool {
                 | "color-interpolation-filters"
                 | "flood-color"
                 | "flood-opacity"
+                | "stop-color"
+                | "stop-opacity"
         )
 }
 pub(super) fn inherited(key: &str) -> bool {
     matches!(
         key,
         "color"
+            | "color-interpolation"
             | "color-interpolation-filters"
             | "fill"
             | "stroke"
@@ -580,7 +583,8 @@ fn initial(key: &str) -> Option<&'static str> {
         "text-decoration" | "text-decoration-line" => Some("none"),
         "text-decoration-style" => Some("solid"),
         "text-decoration-color" => Some("currentColor"),
-        "color" | "fill" => Some("black"),
+        "color" | "fill" | "stop-color" => Some("black"),
+        "color-interpolation" => Some("sRGB"),
         "stroke" => Some("none"),
         "font-size" => Some("16"),
         "font-family" => Some("serif"),
@@ -596,7 +600,7 @@ fn initial(key: &str) -> Option<&'static str> {
         "direction" => Some("ltr"),
         "unicode-bidi" | "word-spacing" | "letter-spacing" => Some("normal"),
         "fill-rule" | "clip-rule" => Some("nonzero"),
-        "fill-opacity" | "stroke-opacity" | "opacity" => Some("1"),
+        "fill-opacity" | "stroke-opacity" | "stop-opacity" | "opacity" => Some("1"),
         _ => None,
     }
 }
@@ -827,7 +831,7 @@ pub(super) fn apply(root: &mut SvgEl, work: &mut usize) -> Result<(), String> {
         node.attrs
             .retain(|(k, _)| k != "style" && !k.starts_with("--"));
         for (key, value) in &computed {
-            let value = if matches!(key.as_str(), "fill" | "stroke")
+            let value = if matches!(key.as_str(), "fill" | "stroke" | "stop-color")
                 && value.eq_ignore_ascii_case("currentcolor")
             {
                 computed.get("color").map(String::as_str).unwrap_or("black")

@@ -43,7 +43,7 @@ fn rectangle(out: &mut Option<[f64; 4]>, b: [f64; 4], m: Matrix) {
         add(out, point(m, p));
     }
 }
-fn path(ops: &[String], m: Matrix) -> Result<Option<[f64; 4]>, String> {
+pub(super) fn path(ops: &[String], m: Matrix) -> Result<Option<[f64; 4]>, String> {
     let mut out = None;
     let mut current = [0., 0.];
     let mut start = current;
@@ -139,7 +139,16 @@ pub(super) fn node(
         if a.get("display").is_some_and(|v| v == "none")
             || matches!(
                 name,
-                "defs" | "mask" | "filter" | "title" | "desc" | "metadata" | "clipPath"
+                "defs"
+                    | "mask"
+                    | "filter"
+                    | "title"
+                    | "desc"
+                    | "metadata"
+                    | "clipPath"
+                    | "linearGradient"
+                    | "radialGradient"
+                    | "stop"
             )
         {
             return Ok(None);
@@ -167,9 +176,15 @@ pub(super) fn node(
         if let Some(ops) = shape_path(name, &a, viewport, work)? {
             result = path(&ops, m)?;
         } else if name == "text" {
-            if let Some(b) =
-                text::paint_tree(node, fonts, preserve, viewport, &mut Vec::new(), &mut Vec::new(), work)?
-            {
+            if let Some(b) = text::paint_tree(
+                node,
+                fonts,
+                preserve,
+                viewport,
+                &mut Vec::new(),
+                &mut Vec::new(),
+                work,
+            )? {
                 rectangle(&mut result, b, m);
             }
         } else if name == "image" {

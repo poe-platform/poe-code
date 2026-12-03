@@ -215,3 +215,46 @@ fn ets_seasonality_calendar_gaps_and_epoch() {
         }
     }
 }
+
+// Adapted from Gridcraft's series_completes_a_long_gap_at_the_missing_point_limit,
+// crates/functions/src/ets.rs at 623061303f437ed91124d44fb1a092b3aeeb18ac.
+// MIT; see LICENSE.Gridcraft. Constant values isolate the timeline acceptance
+// rule from differences between forecasting and interpolation implementations.
+#[test]
+fn ets_seasonality_missing_fraction_uses_the_completed_timeline() {
+    for len in [10, 20, 200] {
+        let gap = len * 35 / 100..len * 65 / 100;
+        let mut times: Vec<_> = (0..len)
+            .filter(|i| !gap.contains(i))
+            .map(|i| (i + 1).to_string())
+            .collect();
+        for completion in [0, 1] {
+            let values = vec![completion.to_string(); times.len()].join(",");
+            check(
+                &format!(
+                    "=FORECAST.ETS.SEASONALITY({{{values}}},{{{}}},{completion})",
+                    times.join(",")
+                ),
+                "1",
+            );
+        }
+        // Keep the endpoints and time step, then remove one additional point.
+        // Duplicates must not enlarge the number of available time slots.
+        times.remove(gap.start);
+        for _ in 0..len {
+            times.push(times[0].clone());
+        }
+        let values = vec!["1"; times.len()].join(",");
+        check(
+            &format!(
+                "=FORECAST.ETS.SEASONALITY({{{values}}},{{{}}})",
+                times.join(",")
+            ),
+            "#NUM!",
+        );
+    }
+    check(
+        "=FORECAST.ETS.SEASONALITY({1,1,1,1,1,1,1},DATE(2024,{1,2,3,7,8,9,10},1))",
+        "1",
+    );
+}

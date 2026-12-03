@@ -8,6 +8,15 @@ validates every gap, and handles calendar month ends in both Excel date systems.
 It ignores rounding noise relative to the magnitudes of the compared observations,
 without a fixed absolute threshold that would erase small-valued cycles.
 It does not invoke the unrelated Holt-Winters fitting code to detect a period.
+The 30% missing-point allowance is measured against the completed timeline,
+not the supplied observations. Duplicate timestamps do not enlarge this limit.
+
+The missing-point boundary regression adapts Gridcraft's
+`series_completes_a_long_gap_at_the_missing_point_limit` in
+`crates/functions/src/ets.rs` at `623061303f437ed91124d44fb1a092b3aeeb18ac`
+(MIT; LICENSE.Gridcraft). Constant observations and shorter timelines isolate
+the acceptance limit from the different forecasting and interpolation methods;
+additional checks cover duplicates and calendar-month gaps.
 
 `tests/fixtures/libreoffice-ets-seasonality.tsv` retains Sheet2 S1:T39 of the
 original upstream `sc/qa/unit/data/functions/statistical/fods/forecast.ets.add.fods`

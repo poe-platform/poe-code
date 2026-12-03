@@ -99,10 +99,12 @@ fn period(
         }
         missing = missing.checked_add(gap.round() as usize - 1)?;
     }
-    if missing.checked_mul(10)? > unique.len().checked_mul(3)? {
+    let n = unique.len().checked_add(missing)?;
+    // The 30% allowance is a share of the complete timeline. Repeated
+    // observations at one timestamp cannot increase the available slots.
+    if missing.checked_mul(10)? > n.checked_mul(3)? {
         return Some(Err("#NUM!"));
     }
-    let n = unique.len().checked_add(missing)?;
     *work = work.checked_sub(n.checked_mul(8)?)?;
     let mut values = Vec::with_capacity(n);
     values.push(unique[0].1);

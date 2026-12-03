@@ -2258,7 +2258,7 @@ function* executeQpdfCli(
 
             const curContent = page.getRawContentStream();
             const matSuffix = hasFormMatrix ? ` ${ma} ${mb} ${mc} ${md} ${me} ${mf} cm` : "";
-            const prefix = enc.encode(`\nq ${scaleX} 0 0 ${scaleY} ${tx} ${ty} cm${matSuffix}\n`);
+            const prefix = enc.encode(`\nq ${scaleX} 0 0 ${scaleY} ${tx} ${ty} cm${matSuffix}\n${Math.min(bx0, bx1)} ${Math.min(by0, by1)} ${Math.abs(bx1 - bx0)} ${Math.abs(by1 - by0)} re W n\n`);
             const suffix = enc.encode(`\nQ\n`);
             const combined = new Uint8Array(curContent.length + prefix.length + apBytes.length + suffix.length);
             combined.set(curContent, 0);

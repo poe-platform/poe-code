@@ -147,7 +147,7 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
                 await saveResources();
                 const encoder = new TextEncoder(), input = content, matSuffix = hasFormMatrix ? ` ${ma} ${mb} ${mc} ${md} ${me} ${mf} cm` : "";
                 async function* chunks() {
-                  yield* page.streamContents(); yield encoder.encode(`\nq ${scaleX} 0 0 ${scaleY} ${tx} ${ty} cm${matSuffix}\n`);
+                  yield* page.streamContents(); yield encoder.encode(`\nq ${scaleX} 0 0 ${scaleY} ${tx} ${ty} cm${matSuffix}\n${Math.min(bx0, bx1)} ${Math.min(by0, by1)} ${Math.abs(bx1 - bx0)} ${Math.abs(by1 - by0)} re W n\n`);
                   yield* input.stream(0, input.size, signal); yield encoder.encode("\nQ\n");
                 }
                 await editor.replace(page, chunks()); isolated = false; continue;

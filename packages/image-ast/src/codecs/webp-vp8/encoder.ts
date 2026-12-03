@@ -56,7 +56,11 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
     bw.writeBitUniform(0);
     bw.writeBitUniform(0);
     bw.writeBitUniform(0);
-    bw.writeLiteral(0, 6);
+    // Normal VP8 filtering covers luma and chroma block edges. Scale its
+    // strength with quantization, leaving the finest quantizer unfiltered.
+    // Intra prediction uses unfiltered reconstruction; filtering is applied
+    // by the decoder after reconstruction, not to Yrec/Urec/Vrec here.
+    bw.writeLiteral(Math.min(63, Math.round(baseQ / 2)), 6);
     bw.writeLiteral(0, 3);
     bw.writeBitUniform(0);
     bw.writeLiteral(0, 2);

@@ -16,8 +16,7 @@ fn ratio(node: &Element, name: &str) -> Result<f64, String> {
 }
 
 pub(super) fn read(
-    line: Option<&Element>,
-    inherited: Option<&Element>,
+    lines: &[Option<&Element>],
     width: f64,
     work: &mut usize,
 ) -> Result<Stroke, String> {
@@ -27,9 +26,7 @@ pub(super) fn read(
         line_join: LineJoin::Round,
         ..Stroke::default()
     };
-    let cap = line
-        .and_then(|n| attr(n, "cap"))
-        .or_else(|| inherited.and_then(|n| attr(n, "cap")))
+    let cap = lines.iter().flatten().find_map(|n| attr(n, "cap"))
         .unwrap_or("flat");
     stroke.line_cap = match cap {
         "flat" => LineCap::Butt,
@@ -41,7 +38,7 @@ pub(super) fn read(
         children(node)
             .find(|n| n.namespace == MAIN && matches!(local(n), "round" | "bevel" | "miter"))
     }
-    if let Some(node) = line.and_then(join).or_else(|| inherited.and_then(join)) {
+    if let Some(node) = lines.iter().flatten().find_map(|n| join(n)) {
         stroke.line_join = match local(node) {
             "round" => LineJoin::Round,
             "bevel" => LineJoin::Bevel,
@@ -61,7 +58,7 @@ pub(super) fn read(
     fn dash(node: &Element) -> Option<&Element> {
         children(node).find(|n| n.namespace == MAIN && matches!(local(n), "prstDash" | "custDash"))
     }
-    if let Some(node) = line.and_then(dash).or_else(|| inherited.and_then(dash)) {
+    if let Some(node) = lines.iter().flatten().find_map(|n| dash(n)) {
         if local(node) == "custDash" {
             for stop in children(node).filter(|n| n.namespace == MAIN && local(n) == "ds") {
                 if stroke.dash.len() >= 2048 {

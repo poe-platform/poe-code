@@ -156,7 +156,8 @@ struct Series<'a> {
     categories: Vec<Option<String>>,
     color: String,
     line: Option<shape::ChartOutline>,
-    marker_color: String,
+    marker_color: Element,
+    marker_line: Option<&'a Element>,
     points: BTreeMap<usize, &'a Element>,
 }
 impl Series<'_> {
@@ -200,6 +201,7 @@ fn draw_marker(out: &mut String, s: &Series<'_>, point: Option<usize>, symbol: &
         .or_else(|| marker.and_then(|m| number(m, "size")))
         .unwrap_or(5.)
         .clamp(2., 72.) as u32;
+    let extent = size as f64 * 4. / 3.;
     let geometry = chart::marker_geometry(symbol, size, [x, y], 4. / 3.);
     let path = |commands: &[chart::MarkerCommand]| {
         let mut path = String::new();
@@ -225,16 +227,20 @@ fn draw_marker(out: &mut String, s: &Series<'_>, point: Option<usize>, symbol: &
     // Marker defaults follow series identity, independently of an authored line paint.
     let automatic = &colors[s.identity % colors.len()];
     let fill = color(point_shape, colors, &color(shape, colors, automatic));
-    let outline = color(
+    let fallback_line = if s.marker_line.is_none() {
+        parse(&format!(r#"<a:ln xmlns:a="{MAIN}" w="{}" cap="sq"><a:miter lim="400000"/></a:ln>"#, geometry.stroke_width * 9525.), work)?
+    } else { Vec::new() };
+    let inherited = s.marker_line.map(Ok).unwrap_or_else(|| root(&fallback_line))?;
+    let outline = shape::chart_outline([
         point_shape.and_then(|p| main_child(p, "ln")),
-        colors,
-        &color(shape.and_then(|p| main_child(p, "ln")), colors, &s.marker_color),
-    );
+        shape.and_then(|p| main_child(p, "ln")),
+    ], Some((inherited, &s.marker_color, 1.)), automatic, theme, id,
+        [x - extent / 2., y - extent / 2., extent, extent], work)?;
     let glow = point.and_then(|_| point_shape.and_then(|p| main_child(p, "effectLst"))
         .or_else(|| shape.and_then(|p| main_child(p, "effectLst"))))
         .and_then(|e| main_child(e, "glow"));
     let glow = marker_glow(glow, &geometry, &fill, &outline, theme, id, work)?;
-    write!(out,r#"<g data-marker="{}">{glow}<path d="{}" fill="{fill}"/><path d="{}" fill="none" stroke="{outline}" stroke-width="{:.3}" stroke-linecap="square" stroke-linejoin="miter"/>"#,geometry.shape,path(&geometry.fill),path(&geometry.outline),geometry.stroke_width).unwrap();
+    write!(out,r#"<g data-marker="{}">{}{glow}<path d="{}" fill="{fill}"/><path d="{}" fill="none" {}/>"#,geometry.shape,outline.defs,path(&geometry.fill),path(&geometry.outline),outline.attributes).unwrap();
     if let Some(i) = point {
         write!(out, "<title>{}: {}</title>", escape(&s.name), s.values[i]).unwrap();
     }
@@ -246,7 +252,7 @@ fn marker_glow(
     glow: Option<&Element>,
     geometry: &chart::MarkerGeometry,
     fill: &str,
-    outline: &str,
+    outline: &shape::ChartOutline,
     theme: &[Node],
     id: &str,
     work: &mut usize,
@@ -254,7 +260,7 @@ fn marker_glow(
     let Some(glow) = glow else {
         return Ok(String::new());
     };
-    use document_ast_rust::vector::{LineCap, Path, PathSegment, Stroke};
+    use document_ast_rust::vector::{Path, PathSegment};
     let mut path = |commands: &[chart::MarkerCommand]| -> Result<Path, String> {
         let mut path = Path::default();
         for command in commands {
@@ -279,16 +285,12 @@ fn marker_glow(
     let line_path = path(&geometry.outline)?;
     let outline_path = office_package_rust::geometry::stroke_outline(
         &line_path,
-        &Stroke {
-            width: geometry.stroke_width * 0.75,
-            line_cap: LineCap::Square,
-            ..Default::default()
-        },
+        &outline.geometry,
         work,
     )?;
     shape::chart_glow(
         glow,
-        &[(&fill_path, fill), (&outline_path, outline)],
+        &[(&fill_path, fill), (&outline_path, &outline.paint)],
         theme,
         id,
         work,
@@ -427,22 +429,14 @@ pub(in crate::commands::spreadsheet) fn render(
             } else {
                 color(shape, &colors, fallback)
             };
-            let (line, marker_color) = if matches!(kind, "line" | "scatter") {
-                let placeholder = parse(&format!(r#"<a:color xmlns:a="{MAIN}"><a:srgbClr val="{}"/></a:color>"#, &fallback[1..]), work)?;
-                let placeholder = root(&placeholder)?;
+            let mut placeholder = parse(&format!(r#"<a:color xmlns:a="{MAIN}"><a:srgbClr val="{}"/></a:color>"#, &fallback[1..]), work)?;
+            let Node::Element(marker_color) = placeholder.pop().unwrap() else { unreachable!() };
+            let line = if matches!(kind, "line" | "scatter") {
                 let automatic = subtle_line.unwrap_or(root(&fallback_line)?);
-                let marker_color = if let Some(fill) = main_child(automatic, "solidFill") {
-                    let (paint, alpha) = shape::color(fill, &outline_theme, Some(placeholder))?;
-                    if alpha == 1. { paint } else {
-                        let [r, g, b] = [1, 3, 5].map(|i| u8::from_str_radix(&paint[i..i + 2], 16).unwrap());
-                        format!("rgba({r},{g},{b},{alpha})")
-                    }
-                } else { fallback.clone() };
-                let line = shape::chart_outline(shape.and_then(|p| main_child(p, "ln")),
-                    Some((automatic, placeholder, line_multiplier)), fallback, &outline_theme,
-                    &format!("{id}-series-{i}"), [width, height], work)?;
-                (Some(line), marker_color)
-            } else { (None, fallback.clone()) };
+                Some(shape::chart_outline([shape.and_then(|p| main_child(p, "ln")), None],
+                    Some((automatic, &marker_color, line_multiplier)), fallback, &outline_theme,
+                    &format!("{id}-series-{i}"), [0., 0., width, height], work)?)
+            } else { None };
             let mut point_styles = BTreeMap::new();
             for point in children(node, "dPt") {
                 pay(work, 64)?;
@@ -462,6 +456,7 @@ pub(in crate::commands::spreadsheet) fn render(
                 color: paint,
                 line,
                 marker_color,
+                marker_line: subtle_line,
                 points: point_styles,
             });
         }
@@ -643,8 +638,8 @@ pub(in crate::commands::spreadsheet) fn render(
                         .and_then(|p| child(p, "spPr")).and_then(|p| main_child(p, "ln"))
                         .or_else(|| child(series.node, "spPr").and_then(|p| main_child(p, "ln")));
                     let shape::ChartOutline { defs, attributes: outline, .. } = if line.is_some() {
-                        shape::chart_outline(line, None, "none", &outline_theme,
-                            &format!("{id}-pie-{}-{}", series.index, wedge.index), [width, height], work)?
+                        shape::chart_outline([line, None], None, "none", &outline_theme,
+                            &format!("{id}-pie-{}-{}", series.index, wedge.index), [0., 0., width, height], work)?
                     } else { shape::ChartOutline { attributes: r#"stroke="var(--chart-paper)""#.into(), ..Default::default() } };
                     out.push_str(&defs);
                     write!(out,r#"<path d="{path}" fill="{paint}" {outline}><title>{}: {}</title></path>"#,escape(name),series.values[wedge.index]).unwrap();
@@ -763,7 +758,7 @@ pub(in crate::commands::spreadsheet) fn render(
                     .unwrap_or(if plot.kind == "scatter" { "circle" }
                         else if matches!(val(plot.node, "marker"), Some("1" | "true")) { "auto" }
                         else { "none" });
-                draw_marker(&mut out, series, None, symbol, [x + 5., y - 4.], &colors, &outline_theme, id, work)?;
+                draw_marker(&mut out, series, None, symbol, [x + 5., y - 4.], &colors, &outline_theme, &format!("{id}-legend-{}", series.index), work)?;
             } else {
                 write!(
                     out,

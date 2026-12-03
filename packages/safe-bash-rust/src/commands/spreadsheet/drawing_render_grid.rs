@@ -23,7 +23,7 @@ pub(super) fn outline(out: &mut String, axis: Option<&Element>, minor: bool, sty
     } else { Vec::new() };
     let automatic = match automatic { Some(line) => Some((line, root(&color)?, 1.)), None => None };
     let shape::ChartOutline { defs, attributes: outline, .. } = if line.is_some() || automatic.is_some() {
-        shape::chart_outline(line, automatic, "var(--chart-line)", theme, id, size, work)?
+        shape::chart_outline([line, None], automatic, "var(--chart-line)", theme, id, [0., 0., size[0], size[1]], work)?
     } else { shape::ChartOutline { attributes: r#"stroke="var(--chart-line)" stroke-width="1""#.into(), ..Default::default() } };
     out.push_str(&defs);
     Ok(Some(outline))

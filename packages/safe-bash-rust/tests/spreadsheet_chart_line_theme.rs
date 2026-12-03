@@ -102,6 +102,8 @@ fn themed_automatic_series_lines_keep_marker_fills_and_use_the_transformed_borde
                 .collect();
             assert_eq!(attr(paths[0], "fill"), Some(fill));
             assert_eq!(attr(paths[1], "stroke"), Some(paint));
+            assert_eq!(attr(paths[1], "stroke-width"), Some("1.000"));
+            assert_eq!(attr(paths[1], "stroke-linejoin"), Some("round"));
         }
     }
 }
@@ -200,5 +202,181 @@ fn missing_line_matrix_retains_the_existing_width() {
     for (s, paint) in series.iter().zip(["#4F81BD", "#C0504D"]) {
         assert_eq!(attr(line(s), "stroke"), Some(paint));
         assert_eq!(attr(line(s), "stroke-width"), Some("2.000"));
+    }
+}
+
+#[test]
+fn authored_marker_outlines_override_series_point_and_legend_defaults() {
+    let marker = r#"<c:marker><c:symbol val="square"/><c:spPr><a:ln w="38100" cap="rnd"><a:solidFill><a:srgbClr val="008800"/></a:solidFill><a:prstDash val="sysDot"/></a:ln></c:spPr></c:marker>"#;
+    let point = r#"<c:dPt><c:idx val="1"/><c:marker><c:spPr><a:ln w="12700"><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill></a:ln></c:spPr></c:marker></c:dPt>"#;
+    let nodes = render(
+        THEME,
+        &source(2, "").replace("<c:val>", &format!("{marker}{point}<c:val>")),
+    );
+    let mut series = Vec::new();
+    elements(&nodes, "data-series", &mut series);
+    for s in series {
+        let mut markers = Vec::new();
+        elements(&s.children, "data-marker", &mut markers);
+        assert_eq!(markers.len(), 3);
+        for (i, marker) in markers.into_iter().enumerate() {
+            let paths: Vec<_> = marker
+                .children
+                .iter()
+                .filter_map(|n| match n {
+                    Node::Element(e) if e.tag == "path" => Some(e),
+                    _ => None,
+                })
+                .collect();
+            let outline = paths[1];
+            assert_eq!(
+                attr(outline, "stroke-width"),
+                Some(if i == 1 { "1.333" } else { "4.000" })
+            );
+            assert_eq!(
+                attr(outline, "stroke"),
+                Some(if i == 1 { "#0000FF" } else { "#008800" })
+            );
+            assert_eq!(attr(outline, "stroke-linecap"), Some("round"));
+            assert_eq!(
+                attr(outline, "stroke-dasharray"),
+                Some(if i == 1 { "1.333 1.333" } else { "4.000 4.000" })
+            );
+        }
+    }
+    let svg = nodes
+        .iter()
+        .find_map(|n| match n {
+            Node::Element(e) => Some(e),
+            _ => None,
+        })
+        .unwrap();
+    let keys: Vec<_> = svg
+        .children
+        .iter()
+        .filter_map(|n| match n {
+            Node::Element(e) if attr(e, "data-marker").is_some() => Some(e),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(keys.len(), 2);
+    for marker in keys {
+        let paths: Vec<_> = marker
+            .children
+            .iter()
+            .filter_map(|n| match n {
+                Node::Element(e) if e.tag == "path" => Some(e),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(attr(paths[1], "stroke-width"), Some("4.000"));
+        assert_eq!(attr(paths[1], "stroke"), Some("#008800"));
+    }
+}
+
+#[test]
+fn hidden_marker_borders_leave_fills_and_authored_widths_are_validated() {
+    let marker = r#"<c:marker><c:symbol val="square"/><c:spPr><a:ln w="38100"><a:noFill/></a:ln></c:spPr></c:marker>"#;
+    let nodes = render(
+        THEME,
+        &source(2, "").replace("<c:val>", &format!("{marker}<c:val>")),
+    );
+    let mut markers = Vec::new();
+    elements(&nodes, "data-marker", &mut markers);
+    assert_eq!(markers.len(), 8);
+    for marker in markers {
+        let paths: Vec<_> = marker
+            .children
+            .iter()
+            .filter_map(|n| match n {
+                Node::Element(e) if e.tag == "path" => Some(e),
+                _ => None,
+            })
+            .collect();
+        assert_ne!(attr(paths[0], "fill"), Some("none"));
+        assert_eq!(attr(paths[1], "stroke"), Some("none"));
+    }
+    for width in ["-1", "NaN", "1e30"] {
+        let mut book = Spreadsheet::new();
+        book.options.theme = Some(THEME.into());
+        let before = book.to_json();
+        let marker = format!(
+            r#"<c:marker><c:symbol val="square"/><c:spPr><a:ln w="{width}"/></c:spPr></c:marker>"#
+        );
+        assert!(book
+            .render_chart(
+                0,
+                &source(2, "").replace("<c:val>", &format!("{marker}<c:val>")),
+                [480., 288.],
+                LIMIT
+            )
+            .is_err());
+        assert_eq!(book.to_json(), before);
+    }
+}
+
+#[test]
+fn gradient_marker_borders_span_each_data_point_and_legend_key() {
+    let marker = r#"<c:marker><c:symbol val="square"/><c:size val="12"/><c:spPr><a:ln w="19050"><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill></a:ln></c:spPr></c:marker>"#;
+    let point = r#"<c:dPt><c:idx val="1"/><c:marker><c:size val="9"/></c:marker></c:dPt>"#;
+    let nodes = render(
+        THEME,
+        &source(2, "").replace("<c:val>", &format!("{marker}{point}<c:val>")),
+    );
+    let mut markers = Vec::new();
+    elements(&nodes, "data-marker", &mut markers);
+    assert_eq!(markers.len(), 8);
+    let mut ids = std::collections::BTreeSet::new();
+    for marker in markers {
+        let mut gradients = Vec::new();
+        elements(&marker.children, "gradientUnits", &mut gradients);
+        assert_eq!(gradients.len(), 1);
+        let gradient = gradients[0];
+        let id = attr(gradient, "id").unwrap();
+        assert!(ids.insert(id));
+        assert_eq!(attr(gradient, "gradientUnits"), Some("userSpaceOnUse"));
+        let paths: Vec<_> = marker
+            .children
+            .iter()
+            .filter_map(|n| match n {
+                Node::Element(e) if e.tag == "path" => Some(e),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(attr(paths[1], "stroke").unwrap(), format!("url(#{id})"));
+        let coordinates: Vec<f64> = attr(paths[1], "d")
+            .unwrap()
+            .split(|c: char| c.is_ascii_alphabetic() || c.is_ascii_whitespace())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.parse().unwrap())
+            .collect();
+        let left = coordinates
+            .chunks_exact(2)
+            .map(|p| p[0])
+            .fold(f64::INFINITY, f64::min);
+        let right = coordinates
+            .chunks_exact(2)
+            .map(|p| p[0])
+            .fold(f64::NEG_INFINITY, f64::max);
+        let top = coordinates
+            .chunks_exact(2)
+            .map(|p| p[1])
+            .fold(f64::INFINITY, f64::min);
+        let bottom = coordinates
+            .chunks_exact(2)
+            .map(|p| p[1])
+            .fold(f64::NEG_INFINITY, f64::max);
+        for (key, expected) in [
+            ("x1", left),
+            ("x2", right),
+            ("y1", (top + bottom) / 2.),
+            ("y2", (top + bottom) / 2.),
+        ] {
+            let actual: f64 = attr(gradient, key).unwrap().parse().unwrap();
+            assert!(
+                (actual - expected).abs() < 0.001,
+                "{id} {key}: {actual} vs {expected}"
+            );
+        }
     }
 }

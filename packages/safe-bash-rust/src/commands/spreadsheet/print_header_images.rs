@@ -110,7 +110,7 @@ impl Drawing {
         for name in ["margin-left", "margin-top"] {
             if style
                 .get(name)
-                .is_some_and(|s| points(s).map_or(true, |n| n != 0.))
+                .is_some_and(|s| points(s) != Ok(0.))
             {
                 return Err("Offset header/footer images are not supported yet".into());
             }
@@ -156,7 +156,7 @@ impl Drawing {
             bytes.len().saturating_mul(4).saturating_add(4096),
         )?;
         for (key, default) in [("gain", 1.), ("blacklevel", 0.), ("gamma", 1.)] {
-            if attr(data, key).is_some_and(|s| scalar(s).map_or(true, |n| n != default)) {
+            if attr(data, key).is_some_and(|s| scalar(s) != Ok(default)) {
                 return Err("Header/footer image color adjustments are not supported yet".into());
             }
         }

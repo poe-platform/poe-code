@@ -43,7 +43,7 @@ fn coordinates(book: &Spreadsheet) -> DrawingCoordinates {
     .unwrap()
 }
 fn views(book: &Spreadsheet, printing: bool) -> Vec<RenderedDrawing> {
-    let coordinates = coordinates(&book);
+    let coordinates = coordinates(book);
     let mut result = coordinates
         .render_charts(book, 0, [0., 0., 4000., 6000.], printing, LIMIT)
         .unwrap();

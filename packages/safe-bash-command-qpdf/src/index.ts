@@ -1359,19 +1359,30 @@ function* executeQpdfCli(
     baseDoc = (yield* PdfDocument.loadSteps(updatedBytes));
   }
 
-  if (check || jsonVersion !== undefined || linearize) {
+  const effectiveStreamPrefix = jsonStreamPrefix ?? (outputFile && outputFile !== "-" ? `${outputFile}-` : undefined);
+  if (jsonVersion !== undefined && jsonStreamDataMode === "file" && !effectiveStreamPrefix) {
+    return { exitCode: 2, stdout: "", stderr: "qpdf: --json-stream-data=file requires --json-stream-prefix or an output file\n" };
+  }
+
+  if (check || jsonVersion !== undefined || linearize || showPages || qdf || rotateSpecs.length || flattenAnnotations || generateAppearances) {
     for (let index = 0; index < baseDoc.getPageCount(); index++) {
       const page = baseDoc.getPage(index), visited = new Set<PdfCosDict>();
       let current: PdfCosDict | undefined = page.dict, hasMediaBox = false;
+      let resources: PdfCosNode | undefined;
       while (current && !visited.has(current)) {
         visited.add(current);
         const box = baseDoc.cos.resolve(dictGet(current, "MediaBox"));
-        if (box && box.kind !== "null") { hasMediaBox = true; break; }
+        if (box && box.kind !== "null") hasMediaBox = true;
+        if (!resources || resources.kind === "null") resources = baseDoc.cos.resolve(dictGet(current, "Resources"));
         current = baseDoc.cos.resolveDict(dictGet(current, "Parent"));
       }
       if (!hasMediaBox) {
         onWarning(`page ${index + 1}: MediaBox is undefined; setting to letter / ANSI A`);
         dictSet(page.dict, "MediaBox", cosArray([0, 0, 612, 792].map(value => cosNumber(value))));
+      }
+      if (resources?.kind !== "dict") {
+        onWarning(`page ${index + 1}: Resources is missing or invalid; repairing`);
+        dictSet(page.dict, "Resources", cosDict({}));
       }
     }
   }
@@ -1659,15 +1670,6 @@ function* executeQpdfCli(
       if (jsonVersion === 2 && (k === "objects" || k === "objectinfo")) {
         return { exitCode: 2, stdout: "", stderr: `qpdf: json-key=${k} is only valid for json=1\n` };
       }
-    }
-    const effectiveStreamPrefix =
-      jsonStreamPrefix ?? (outputFile && outputFile !== "-" ? `${outputFile}-` : undefined);
-    if (jsonStreamDataMode === "file" && !effectiveStreamPrefix) {
-      return {
-        exitCode: 2,
-        stdout: "",
-        stderr: "qpdf: --json-stream-data=file requires --json-stream-prefix or an output file\n"
-      };
     }
     const include = (key: string) => !jsonKeys.length || jsonKeys.includes(key);
     const includeObjects = include(jsonVersion === 1 ? "objects" : "qpdf");

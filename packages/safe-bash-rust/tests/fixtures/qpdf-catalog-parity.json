@@ -1950,7 +1950,17 @@
     "flags": "--check",
     "status": 3,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 3,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -1958,7 +1968,17 @@
     "flags": "--json --json-key=pages",
     "status": 3,
     "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogW10sCiAgICAgICJpbWFnZXMiOiBbXSwKICAgICAgImxhYmVsIjogbnVsbCwKICAgICAgIm9iamVjdCI6ICIyIDAgUiIsCiAgICAgICJvdXRsaW5lcyI6IFtdLAogICAgICAicGFnZXBvc2Zyb20xIjogMQogICAgfQogIF0KfQo=",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 3,
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogW10sCiAgICAgICJpbWFnZXMiOiBbXSwKICAgICAgImxhYmVsIjogbnVsbCwKICAgICAgIm9iamVjdCI6ICIyIDAgUiIsCiAgICAgICJvdXRsaW5lcyI6IFtdLAogICAgICAicGFnZXBvc2Zyb20xIjogMQogICAgfQogIF0KfQo=",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJwYWdlcyI6IFsKICAgIHsKICAgICAgImNvbnRlbnRzIjogW10sCiAgICAgICJpbWFnZXMiOiBbXSwKICAgICAgImxhYmVsIjogbnVsbCwKICAgICAgIm9iamVjdCI6ICIyIDAgUiIsCiAgICAgICJvdXRsaW5lcyI6IFtdLAogICAgICAicGFnZXBvc2Zyb20xIjogMQogICAgfQogIF0KfQo=",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -1974,7 +1994,17 @@
     "flags": "--show-pages",
     "status": 3,
     "stdout": "cGFnZSAxOiAyIDAgUgogIGNvbnRlbnQ6Cg==",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 3,
+      "stdout": "cGFnZSAxOiAyIDAgUgogIGNvbnRlbnQ6Cg==",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "cGFnZSAxOiAyIDAgUgogIGNvbnRlbnQ6Cg==",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -2020,7 +2050,17 @@
     "flags": "--check --warning-exit-0",
     "status": 0,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 0,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 0,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -2036,7 +2076,17 @@
     "flags": "--show-pages --warning-exit-0",
     "status": 0,
     "stdout": "cGFnZSAxOiAyIDAgUgogIGNvbnRlbnQ6Cg==",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 0,
+      "stdout": "cGFnZSAxOiAyIDAgUgogIGNvbnRlbnQ6Cg==",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 0,
+      "stdout": "cGFnZSAxOiAyIDAgUgogIGNvbnRlbnQ6Cg==",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -3279,7 +3329,17 @@
     "flags": "--check",
     "status": 3,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 3,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -3311,13 +3371,13 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbCiAgICAgICAgICAgICIzIDAgUiIKICAgICAgICAgIF0sCiAgICAgICAgICAiL0NvdW50IjogMQogICAgICAgIH0KICAgICAgfSwKICAgICAgIm9iajozIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL1BhZ2UiLAogICAgICAgICAgIi9QYXJlbnQiOiAiMiAwIFIiLAogICAgICAgICAgIi9NZWRpYUJveCI6IFsKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMTAsCiAgICAgICAgICAgIDIwCiAgICAgICAgICBdCiAgICAgICAgfQogICAgICB9LAogICAgICAidHJhaWxlciI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1NpemUiOiA0LAogICAgICAgICAgIi9Sb290IjogIjEgMCBSIgogICAgICAgIH0KICAgICAgfQogICAgfQogIF0KfQo=",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbCiAgICAgICAgICAgICIzIDAgUiIKICAgICAgICAgIF0sCiAgICAgICAgICAiL0NvdW50IjogMQogICAgICAgIH0KICAgICAgfSwKICAgICAgIm9iajozIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL1BhZ2UiLAogICAgICAgICAgIi9QYXJlbnQiOiAiMiAwIFIiLAogICAgICAgICAgIi9NZWRpYUJveCI6IFsKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMTAsCiAgICAgICAgICAgIDIwCiAgICAgICAgICBdLAogICAgICAgICAgIi9SZXNvdXJjZXMiOiB7fQogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9TaXplIjogNCwKICAgICAgICAgICIvUm9vdCI6ICIxIDAgUiIKICAgICAgICB9CiAgICAgIH0KICAgIH0KICBdCn0K",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
     },
     "retained": {
       "status": 3,
-      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbCiAgICAgICAgICAgICIzIDAgUiIKICAgICAgICAgIF0sCiAgICAgICAgICAiL0NvdW50IjogMQogICAgICAgIH0KICAgICAgfSwKICAgICAgIm9iajozIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL1BhZ2UiLAogICAgICAgICAgIi9QYXJlbnQiOiAiMiAwIFIiLAogICAgICAgICAgIi9NZWRpYUJveCI6IFsKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMTAsCiAgICAgICAgICAgIDIwCiAgICAgICAgICBdCiAgICAgICAgfQogICAgICB9LAogICAgICAidHJhaWxlciI6IHsKICAgICAgICAidmFsdWUiOiB7fQogICAgICB9CiAgICB9CiAgXQp9Cg==",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbCiAgICAgICAgICAgICIzIDAgUiIKICAgICAgICAgIF0sCiAgICAgICAgICAiL0NvdW50IjogMQogICAgICAgIH0KICAgICAgfSwKICAgICAgIm9iajozIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL1BhZ2UiLAogICAgICAgICAgIi9QYXJlbnQiOiAiMiAwIFIiLAogICAgICAgICAgIi9NZWRpYUJveCI6IFsKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMTAsCiAgICAgICAgICAgIDIwCiAgICAgICAgICBdLAogICAgICAgICAgIi9SZXNvdXJjZXMiOiB7fQogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjoge30KICAgICAgfQogICAgfQogIF0KfQo=",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -3343,7 +3403,17 @@
     "flags": "--check --warning-exit-0",
     "status": 0,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 0,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 0,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -3380,7 +3450,17 @@
     "flags": "--check",
     "status": 3,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 3,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",
@@ -3412,8 +3492,13 @@
     "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
     "buffered": {
       "status": 3,
-      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbCiAgICAgICAgICAgICIzIDAgUiIKICAgICAgICAgIF0sCiAgICAgICAgICAiL0NvdW50IjogMQogICAgICAgIH0KICAgICAgfSwKICAgICAgIm9iajozIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL1BhZ2UiLAogICAgICAgICAgIi9QYXJlbnQiOiAiMiAwIFIiLAogICAgICAgICAgIi9NZWRpYUJveCI6IFsKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMTAsCiAgICAgICAgICAgIDIwCiAgICAgICAgICBdCiAgICAgICAgfQogICAgICB9LAogICAgICAidHJhaWxlciI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1NpemUiOiA0LAogICAgICAgICAgIi9Sb290IjogIjEgMCBSIgogICAgICAgIH0KICAgICAgfQogICAgfQogIF0KfQo=",
-      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbCiAgICAgICAgICAgICIzIDAgUiIKICAgICAgICAgIF0sCiAgICAgICAgICAiL0NvdW50IjogMQogICAgICAgIH0KICAgICAgfSwKICAgICAgIm9iajozIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL1BhZ2UiLAogICAgICAgICAgIi9QYXJlbnQiOiAiMiAwIFIiLAogICAgICAgICAgIi9NZWRpYUJveCI6IFsKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMTAsCiAgICAgICAgICAgIDIwCiAgICAgICAgICBdLAogICAgICAgICAgIi9SZXNvdXJjZXMiOiB7fQogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9TaXplIjogNCwKICAgICAgICAgICIvUm9vdCI6ICIxIDAgUiIKICAgICAgICB9CiAgICAgIH0KICAgIH0KICBdCn0K",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 3,
+      "stdout": "ewogICJ2ZXJzaW9uIjogMiwKICAicGFyYW1ldGVycyI6IHsKICAgICJkZWNvZGVsZXZlbCI6ICJnZW5lcmFsaXplZCIKICB9LAogICJxcGRmIjogWwogICAgewogICAgICAianNvbnZlcnNpb24iOiAyLAogICAgICAicGRmdmVyc2lvbiI6ICIxLjQiLAogICAgICAicHVzaGVkaW5oZXJpdGVkcGFnZXJlc291cmNlcyI6IGZhbHNlLAogICAgICAiY2FsbGVkZ2V0YWxscGFnZXMiOiBmYWxzZSwKICAgICAgIm1heG9iamVjdGlkIjogMwogICAgfSwKICAgIHsKICAgICAgIm9iajoxIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL0NhdGFsb2ciLAogICAgICAgICAgIi9QYWdlcyI6ICIyIDAgUiIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYmo6MiAwIFIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9UeXBlIjogIi9QYWdlcyIsCiAgICAgICAgICAiL0tpZHMiOiBbCiAgICAgICAgICAgICIzIDAgUiIKICAgICAgICAgIF0sCiAgICAgICAgICAiL0NvdW50IjogMQogICAgICAgIH0KICAgICAgfSwKICAgICAgIm9iajozIDAgUiI6IHsKICAgICAgICAidmFsdWUiOiB7CiAgICAgICAgICAiL1R5cGUiOiAiL1BhZ2UiLAogICAgICAgICAgIi9QYXJlbnQiOiAiMiAwIFIiLAogICAgICAgICAgIi9NZWRpYUJveCI6IFsKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMCwKICAgICAgICAgICAgMTAsCiAgICAgICAgICAgIDIwCiAgICAgICAgICBdLAogICAgICAgICAgIi9SZXNvdXJjZXMiOiB7fQogICAgICAgIH0KICAgICAgfSwKICAgICAgInRyYWlsZXIiOiB7CiAgICAgICAgInZhbHVlIjogewogICAgICAgICAgIi9Sb290IjogIjEgMCBSIiwKICAgICAgICAgICIvU2l6ZSI6IDQKICAgICAgICB9CiAgICAgIH0KICAgIH0KICBdCn0K",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
     }
   },
   {
@@ -3439,7 +3524,17 @@
     "flags": "--check --warning-exit-0",
     "status": 0,
     "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+    "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n",
+    "buffered": {
+      "status": 0,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    },
+    "retained": {
+      "status": 0,
+      "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjQKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+      "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: page 1: Resources is missing or invalid; repairing\nqpdf: operation succeeded with warnings\n"
+    }
   },
   {
     "corpus": "recovered-catalogs",

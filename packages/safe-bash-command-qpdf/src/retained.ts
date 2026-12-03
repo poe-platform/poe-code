@@ -201,15 +201,24 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       await reconstruct();
     }
-    if (options.check || options.jsonVersion !== undefined || options.linearize) {
+    if (options.check || options.jsonVersion !== undefined || options.linearize || options.showPages || options.qdf || options.rotateSpecs.length || options.flattenAnnotations || options.generateAppearances) {
       for await (const page of document.pages()) {
         let hasMediaBox = false;
+        let resources: PdfCosNode | undefined;
+        let resourcesIsStream = false;
         for await (const ancestor of document.pageAncestors(page.dict)) {
           const box = (await document.lookup(dictGet(ancestor, "MediaBox")))?.value;
-          if (box && box.kind !== "null") { hasMediaBox = true; break; }
+          if (box && box.kind !== "null") hasMediaBox = true;
+          if (!resources || resources.kind === "null") {
+            const object = await document.lookup(dictGet(ancestor, "Resources"));
+            resources = object?.value;
+            resourcesIsStream = Boolean(object?.stream);
+          }
         }
-        if (hasMediaBox) continue;
-        onWarning(`page ${page.index + 1}: MediaBox is undefined; setting to letter / ANSI A`);
+        const invalidResources = resources?.kind !== "dict" || resourcesIsStream;
+        if (hasMediaBox && !invalidResources) continue;
+        if (!hasMediaBox) onWarning(`page ${page.index + 1}: MediaBox is undefined; setting to letter / ANSI A`);
+        if (invalidResources) onWarning(`page ${page.index + 1}: Resources is missing or invalid; repairing`);
         // Checks only report the repair. Output modes retain it in a caller-backed
         // object store, leaving the input bytes and ordinary copies untouched.
         if (options.check) continue;
@@ -217,7 +226,8 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
           repairedPages = new PdfMutableObjectStore(storage, { signal });
           for await (const object of retainedCosObjects(document, storage, { signal })) await repairedPages.set(object);
         }
-        dictSet(page.dict, "MediaBox", cosArray([0, 0, 612, 792].map(value => cosNumber(value))));
+        if (!hasMediaBox) dictSet(page.dict, "MediaBox", cosArray([0, 0, 612, 792].map(value => cosNumber(value))));
+        if (invalidResources) dictSet(page.dict, "Resources", cosDict({}));
         if (page.reference) await repairedPages.set({ objectNumber: page.reference.objectNumber, generationNumber: page.reference.generationNumber, value: page.dict });
       }
       if (repairedPages) {

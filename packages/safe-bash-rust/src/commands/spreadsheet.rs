@@ -760,3 +760,7 @@ mod move_references_tests;
 mod editor_sparkline_formula_tests;
 
 pub use formulas::{FormulaSparkline, SparklineKind, SparklineOption};
+
+#[cfg(test)]
+#[path = "spreadsheet/editor_ets_seasonality_tests.rs"]
+mod editor_ets_seasonality_tests;

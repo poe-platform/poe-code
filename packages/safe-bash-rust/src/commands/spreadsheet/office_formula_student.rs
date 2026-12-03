@@ -12,7 +12,7 @@ pub(in super::super) fn arguments(name: &str) -> Option<(usize, usize)> {
         _ => None,
     }
 }
-pub(super) fn numeric(v: &Value, date1904: bool, logical: bool) -> Result<f64, &'static str> {
+pub(in super::super) fn numeric(v: &Value, date1904: bool, logical: bool) -> Result<f64, &'static str> {
     let value = match v {
         Value::Error(e) | Value::LiteralError(e) => return Err(e),
         Value::Text(s) | Value::UninternedText(s) => {

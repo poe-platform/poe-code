@@ -128,6 +128,8 @@ mod logical;
 mod lookup;
 #[path = "office_formula_order_statistics.rs"]
 mod order_statistics;
+#[path = "office_formula_ets.rs"]
+mod ets;
 #[path = "office_formula_paired_statistics.rs"]
 mod paired_statistics;
 #[path = "office_formula_weighted_average.rs"]
@@ -3014,6 +3016,9 @@ impl<'a> Calculation<'a> {
         }
         if matches!(name, "CHISQ.TEST" | "CHITEST") {
             return self.chisquare_test(args, pos, depth);
+        }
+        if name == "FORECAST.ETS.SEASONALITY" {
+            return self.ets_seasonality(args, pos, depth);
         }
         if name == "SERIESSUM" {
             return self.series_sum(args, pos, depth);

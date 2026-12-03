@@ -194,3 +194,28 @@ G <-->|"network"| D["Catalog / calibration / billing"]"#);
         render_mermaid(&source, 16 * 1024 * 1024).unwrap();
     }
 }
+
+#[test]
+fn diagram_titles_add_text_without_an_opaque_backplate() {
+    for body in ["flowchart LR\n A-->B", "timeline\n 2026 : Launch", "journey\n section Start\n Register: 5: Customer"] {
+        let mut counts = Vec::new();
+        for title in ["", "title: Release\n"] {
+            let output = render_mermaid(&format!("---\n{title}config:\n  theme: dark\n---\n{body}"), 65536).unwrap();
+            let (mut text, mut paths) = (Vec::new(), 0);
+            inspect(&output.scene.nodes, &mut text, &mut paths);
+            assert_eq!(text.iter().filter(|t| t.as_str() == "Release").count(), usize::from(!title.is_empty()));
+            counts.push(paths);
+        }
+        assert_eq!(counts[0], counts[1], "Title added a painted backdrop: {body}");
+    }
+}
+
+#[test]
+fn sequence_branch_labels_are_painted_once() {
+    let output = render_mermaid("sequenceDiagram\n alt Success\n A->>B: Save result\n else Retry needed\n B->>B: Retry\n end", 65536).unwrap();
+    let (mut text, mut paths) = (Vec::new(), 0);
+    inspect(&output.scene.nodes, &mut text, &mut paths);
+    for label in ["ALT  [Success]", "[Retry needed]"] {
+        assert_eq!(text.iter().filter(|t| t.as_str() == label).count(), 1, "{label}");
+    }
+}

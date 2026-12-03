@@ -8,6 +8,16 @@ import { rasterizeScene } from "./raster.js";
 import { serializeSceneToSvg } from "./svg.js";
 
 describe("SVG serializer, 4x4 subpixel rasterizer, and RFC 2083 PNG codec", () => {
+  it("keeps titles clear of opaque square backplates in both themes", () => {
+    for (const theme of ["light", "dark"] as const) {
+      for (const body of ["flowchart LR\n A-->B", "timeline\n 2026 : Launch", "journey\n section Start\n Register: 5: Customer"]) {
+        const scene = layoutMermaid(parseMermaid(`---\ntitle: Release\n---\n${body}`), { theme });
+        const title = scene.nodes.find(node => node.id === "mmdc_title")!;
+        assert.equal(title.fill, "transparent");
+        assert.equal(title.lines[0]!.text, "Release");
+      }
+    }
+  });
   it("uses the Rust renderer's measured typography and page style across diagram families", () => {
     for (const source of [
       "flowchart LR\n A[Start] -->|Continue| B[Finish]",

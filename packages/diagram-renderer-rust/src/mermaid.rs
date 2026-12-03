@@ -1563,26 +1563,12 @@ fn diamond_path(x: f64, y: f64, w: f64, h: f64) -> String {
 
 impl Scene {
     fn add_title(&mut self, t: &str, padding: f64, theme: &config::Theme) {
-        use self::raster::{BoxStyle, Paint};
+        use self::raster::Paint;
         let height = self.height;
         let text_width = measure(t, 16., true);
         let width = self.width.max(text_width + 2. * padding);
-        let (fill, fill_rgba) = theme.color("surface");
         let (color, text_rgba) = theme.color("text");
         let font = &theme.font;
-        self.paint.push(Paint::Box {
-            bounds: [padding, height, width - 2. * padding, 24.],
-            shape: Shape::Rect,
-            shadow: None,
-            style: BoxStyle {
-                dashed: false,
-                header: None,
-                radius: 0.,
-                fill: fill_rgba,
-                border: [0; 4],
-                thickness: 0.,
-            },
-        });
         self.paint.push(Paint::Text {
             mono: false,
             start: (width - text_width) / 2.,
@@ -1592,7 +1578,7 @@ impl Scene {
             color: text_rgba,
             text: t.into(),
         });
-        self.elements.push(format!(r#"<g class="mmdc-node" data-id="mmdc_title"><rect x="{padding}" y="{height}" width="{}" height="24" rx="0" fill="{fill}" stroke="transparent" stroke-width="0"/><text x="{}" y="{}" fill="{color}" font-family="{font}" font-size="16" font-weight="600" letter-spacing="0.025em" text-anchor="middle">{}</text></g>"#, width-2.*padding,width/2.,height+18.,esc(t)));
+        self.elements.push(format!(r#"<g class="mmdc-node" data-id="mmdc_title"><text x="{}" y="{}" fill="{color}" font-family="{font}" font-size="16" font-weight="600" letter-spacing="0.025em" text-anchor="middle">{}</text></g>"#, width/2.,height+18.,esc(t)));
         self.width = width;
         self.height += 24. + padding;
     }

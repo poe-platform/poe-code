@@ -174,17 +174,15 @@ impl Block {
                 thickness: 1.,
             },
         });
-        for layer in [&mut scene.paint, headers] {
-            layer.push(Paint::Text {
-                mono: false,
-                start: lx,
-                baseline: ly,
-                size: 12.,
-                weight: 600,
-                color: ink,
-                text: self.title.clone(),
-            });
-        }
+        headers.push(Paint::Text {
+            mono: false,
+            start: lx,
+            baseline: ly,
+            size: 12.,
+            weight: 600,
+            color: ink,
+            text: self.title.clone(),
+        });
         let (surface, bg) = theme.color("surface");
         let (outline, stroke) = theme.color("border");
         let (muted, mink) = theme.color("mutedText");

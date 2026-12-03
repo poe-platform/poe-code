@@ -52364,7 +52364,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "gantt\ntitle Schedule\nFirst: v1, 2024-02-29, 2024-03-01\nSecond: 3w",
                 "svg",
-                "bf2e94ac39a6fcac6211d8f30b401299c83a64233194947739952447710e4f4c",
+                "6129f9dd53081275da101fd361e88eedba60a82838483d9cae0261fd2e5e6e38",
             ),
             ("gantt\n", "svg", "mmdc: E_SYNTAX: gantt requires data\n"),
             (
@@ -52426,7 +52426,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "timeline\ntitle A history\nsection Era 1\n2024 : New beginning : event 2\n: follow up\nsection Era 2\n2025 : Deliver",
                 "svg",
-                "3542a00dbe3a730ef90c0055b1fdb4953f5dd8ac4b6d643456feaa9d609aaedc",
+                "50ccf109e7d3ad7411ccf6b1f1137f55735db913b20215e845fc190f8c6ec99c",
             ),
             (
                 "timeline\ntitle A history\nsection Era 1\n2024 : New beginning : event 2\n: follow up\nsection Era 2\n2025 : Deliver",
@@ -52461,7 +52461,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "journey\ntitle Release\nsection Develop\nBuild app: 3: Me, Sam\nTest: 5: Alice\nsection Ship\nPublish: 1",
                 "svg",
-                "c858c82d125363effb2cc8b197e10bb5a7bdaddc74b691607e085331dbe50c7c",
+                "14cce535b2f6fec1e6a1f93e4e00cbbe6599675117d8b7350eaa5121cd6e2b01",
             ),
             (
                 "journey\ntitle Release\nsection Develop\nBuild app: 3: Me, Sam\nTest: 5: Alice\nsection Ship\nPublish: 1",
@@ -52929,32 +52929,32 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "%%{init: {\"theme\":{\"light\":{\"edge\":\" rgba( 75, 0, 125, .6 ) \"}}}}%%\nflowchart TD; title Release; subgraph G [Phase]; A(Review) -->|ok| B{Ship?}; B --> C((Tag)); end; C --> D[(Log)]",
                 "svg",
-                "f75310b9f8a4da0fe4e594246e833137e9d956530f3d61f427dd9507114b7d24",
+                "197853366cfad9f20efbb224a9d655c80e341b17e1437d9276e0d10404628c2a",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"groupSurface\":\"antiquewhite\"}}}}%%\nflowchart TD; title Release; subgraph G [Phase]; A(Review) -->|ok| B{Ship?}; B --> C((Tag)); end; C --> D[(Log)]",
                 "svg",
-                "20bc2f269d1eabb4eed1400b61504a4ef6ba05cade36d1ee0c0d809f601babc8",
+                "6c5c62b47468d02f890e6cbecd412a5d50c08b89ba7e3a220edeafbdd40c847a",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"edgeLabelBorder\":\"aqua\"}}}}%%\nflowchart TD; title Release; subgraph G [Phase]; A(Review) -->|ok| B{Ship?}; B --> C((Tag)); end; C --> D[(Log)]",
                 "svg",
-                "4e98469cc1ee1f4d7a454fb9c2ad8c608ebacd702a165eaf18a72aee01db41fc",
+                "03342a8df620d95043991e2cf1c76130bc597a85484572f51bdd49cec3a0a210",
             ),
             (
                 "%%{init: {\"themeVariables\":{\"primaryColor\":\"purple\",\"primaryTextColor\":\"yellow\",\"primaryBorderColor\":\"black\",\"lineColor\":\"navy\"}}}%%\nflowchart TD; title Release; subgraph G [Phase]; A(Review) -->|ok| B{Ship?}; B --> C((Tag)); end; C --> D[(Log)]",
                 "svg",
-                "ced955fdab5279d14456e16d0cccdce7fca0d0d91d80653143e8e588027e97ab",
+                "c947720c70b4802a6390b00213f7b9fb0d0204d5edb2afea7cd882e8f0c11936",
             ),
             (
                 "%%{init: {\"themeVariables\":{\"primaryColor\":\"purple\",\"primaryTextColor\":\"yellow\",\"primaryBorderColor\":\"black\",\"lineColor\":\"navy\"}}}%%\nflowchart TD; title Release; subgraph G [Phase]; A(Review) -->|ok| B{Ship?}; B --> C((Tag)); end; C --> D[(Log)]",
                 "png",
-                "0fba29b5df70c77cb0a1fbff59dddcd1e209e5ee4b45c52268f68c243cbdc4f8",
+                "ff656ec8543740d8486fd2d4087e5c1c5bc8475970f29bcbe1499e1e2a396ad6",
             ),
             (
                 "%%{init: {\"themeVariables\":{\"primaryColor\":\"purple\",\"primaryTextColor\":\"yellow\",\"primaryBorderColor\":\"black\",\"lineColor\":\"navy\"}}}%%\nflowchart TD; title Release; subgraph G [Phase]; A(Review) -->|ok| B{Ship?}; B --> C((Tag)); end; C --> D[(Log)]",
                 "pdf",
-                "88c3c96fe1fce6878499205bb9ca2f19a44d6923b046f3372d66d64cdf06e994",
+                "860454889a259cdd84938a817f12f1884a31b3ebb2b5889ab4f0ada6ce837dd9",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"text\":\"navy\"}}}}%%\npie title Test; \"Yes\":2; \"No\":1",
@@ -52974,22 +52974,22 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "%%{init: {\"theme\":{\"light\":{\"fontFamily\":\"Inter, \\\"Rock & Roll\\\", serif\"}}}}%%\ngantt; title Schedule; section Work; Plan: 2024-01-01, 1d; Ship: milestone, 1d",
                 "svg",
-                "8a16802b54509483b46fb0b2194de02d602754423c3254d1a4a928b9bd5d7e10",
+                "4f390f79521fa3c9f9ec4a873cf641034375cf0dee6a12dad49334d2912c302b",
             ),
             (
                 "%%{init: {\"themeVariables\":{\"primaryColor\":\"purple\",\"primaryTextColor\":\"yellow\",\"primaryBorderColor\":\"black\",\"lineColor\":\"navy\"}}}%%\ngantt; title Schedule; section Work; Plan: 2024-01-01, 1d; Ship: milestone, 1d",
                 "svg",
-                "10fc18428432e981dce1189c68d0fa92b42ae0c325975cbf6199c1db7e54341f",
+                "1eaa4ffbffae486532e47259cf81cd97901b39325a94dceff81b8b3f8676f2d3",
             ),
             (
                 "%%{init: {\"themeVariables\":{\"primaryColor\":\"purple\",\"primaryTextColor\":\"yellow\",\"primaryBorderColor\":\"black\",\"lineColor\":\"navy\"}}}%%\ngantt; title Schedule; section Work; Plan: 2024-01-01, 1d; Ship: milestone, 1d",
                 "png",
-                "5c0dccae7ff8ccc04e6244736b9ad7287b306664aad351f82c3c044b7a47fbf6",
+                "c5d09f985eb2011a8780ab949b5ae3148a386f39e65d75b24ea36f576dd9ac79",
             ),
             (
                 "%%{init: {\"themeVariables\":{\"primaryColor\":\"purple\",\"primaryTextColor\":\"yellow\",\"primaryBorderColor\":\"black\",\"lineColor\":\"navy\"}}}%%\ngantt; title Schedule; section Work; Plan: 2024-01-01, 1d; Ship: milestone, 1d",
                 "pdf",
-                "04947c305d8b6fe73532fc10048fe836e266633dae90eff1b8e4318a0d8d6d0a",
+                "95a250f1e47c0c7a368b6d43ba941c4607d080c3fbd57d314f9db1da947b99d4",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"shadowColor\":\"rgba(25,50,70,0.5)\"}}}}%%\nmindmap\n  root((Release))\n    one[First]\n    two{{Second}}",
@@ -53046,7 +53046,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "%%{init: {\"theme\":{\"light\":{\"fontSize\":16.25}}}}%%\nflowchart TD; title Sizes; A[Review the summer release] -->|on request| B{Ship?}; B --> C & D & E & F & G",
                 "svg",
-                "63c9106094e8d7b2fea8563ffee889994e9845ec92984b688dc5dd05f91728ce",
+                "4dc17096e4a13e3c1267ed2e55b78fb6caf2f5bb675a39d9adcf9d5dde1afe6e",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"fontSize\":16.25}}}}%%\nflowchart TD; title Sizes; A[Review the summer release] -->|on request| B{Ship?}; B --> C & D & E & F & G",
@@ -53061,7 +53061,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "%%{init: {\"theme\":{\"light\":{\"secondaryFontSize\":15.5}}}}%%\nflowchart TD; title Sizes; A[Review the summer release] -->|on request| B{Ship?}; B --> C & D & E & F & G",
                 "svg",
-                "bad5f4a36c6f23ad867997710f30c85479492b42f2a74a03dbe1339ac1f1f127",
+                "1550efec71d929a0dbfa654517db164e0d0e57f33dce7b7e8ed6c54f92ee710c",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"lineHeight\":25.5}}}}%%\nflowchart LR; A[(Store)] -->|*| B[[Queue]]; B-->C([Done]); C-->C",
@@ -53086,7 +53086,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "%%{init: {\"theme\":{\"light\":{\"cornerRadius\":21.75}}}}%%\nflowchart TD; title Sizes; A[Review the summer release] -->|on request| B{Ship?}; B --> C & D & E & F & G",
                 "svg",
-                "b35f56e532c26e7ba6d9e6607f4d30a3b47e690720798db7d31c3a803ecf3a36",
+                "14cbf78bb23b809b70b04772ef4234b5ad1dd95bb903e3d4dc95cab521fba9f7",
             ),
             (
                 "%%{init: {\"theme\":{\"light\":{\"elbowRadius\":3.5}}}}%%\nflowchart LR; A[(Store)] -->|*| B[[Queue]]; B-->C([Done]); C-->C",
@@ -54764,12 +54764,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (
                 "---\ntitle: Test ü\nconfig: {rankGap: 95, theme: forest}\n---\nflowchart TD; A[Build release] -->|review| B{Ship?}; B --> C & D",
                 0,
-                "ffc4a129fd3acca873a3004073016a75e8c1e057c04da4ffb142a41bcbb61a74",
+                "5eec8acd9abae8e58481291fef3693d436f39867c5b9ca20aa5e583a60bb3fb4",
             ),
             (
                 "---\ntitle: metadata\nconfig: {theme: forest}\n---\n%%{init: {theme: dark}}%%\nflowchart TD; title body overrides; A-->B",
                 0,
-                "641ab38b61e876808ca4f3fa7c19c6cfb9613e8802ebc60ab3649ad0dca565f5",
+                "8575f881b8f66819082da16f01ef152335d7eaa2b1ac8215681a64499aa67d65",
             ),
             (
                 "---\ntitle: 😀\n---\nflowchart TD; A-->",
@@ -54952,7 +54952,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "flowchart TD; title Some longer chart title; A-->B",
                 56.5,
                 "/d.svg",
-                "b489664b1cbf941a1670c266a63543eae1bd3f6e59ffe3e071ee5948205b3a73",
+                "961d5605006cc6609b28eaa3c24a44538e5edd10ef9f99e41ef3079eb907d33f",
             ),
             (
                 "pie title Shipping\n\"Yes\":3\n\"No\":1",
@@ -55609,11 +55609,11 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             ),
             (
                 r#"flowchart TD; title "Shipping; now"; A-->B"#,
-                "66c1f2c96d1a78d8f3b2d4875fd4964f8e5a42f2b2470ed09db5d348a6c705f4",
+                "0bb61c340d2bf00ee6e58a5c88528d5b692116c3aa4b1e4b5a18cfb63c1acddc",
             ),
             (
                 r#"flowchart TD; accTitle: First; accDescr: "quoted"; A-->B; title Second"#,
-                "b6255478d03a8f84a913dfc2eccabbd31589f0e522ed3d7179d7680730dcceaa",
+                "9b44f150e65b42917f692b19ea7717afd109ea7f2f0a96681aaecb901cd77135",
             ),
             (
                 r#"flowchart TD; A-->B; click A "https://example.test/x?a=1&b=2" "hint""#,

@@ -39,7 +39,7 @@ export function* layoutMermaidSteps(
     const height = scene.height + 24 + scene.padding;
     scene = { ...scene, width, height, viewBox: { ...scene.viewBox, width, height }, naturalBounds: { width, height },
       nodes: [...scene.nodes, { id: "mmdc_title", shape: "rect", x: scene.padding, y: scene.height,
-        width: width - scene.padding * 2, height: 24, rx: 0, fill: scene.theme.surface,
+        width: width - scene.padding * 2, height: 24, rx: 0, fill: "transparent",
         stroke: "transparent", strokeWidth: 0, shadow: false, dividers: [], badges: [],
         lines: [{ text: document.title, width: textWidth, x: width / 2, y: scene.height + 18,
           color: scene.theme.text, fontSize: 16, fontWeight: 600, fontFamily: "ui", align: "center" }] }] };

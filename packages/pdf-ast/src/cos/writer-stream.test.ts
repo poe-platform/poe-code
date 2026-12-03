@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cosArray, cosDict, cosName, cosNumber, cosRef, cosStream, cosString, type PdfCosNode } from "../ast.js";
+import { CosByteLexer } from "./lexer.js";
+import { serializeRetainedCosNodeChunks } from "./retained-node-writer.js";
 import { concatByteArrays, serializeCosNodeBytes, serializeCosNodeChunks } from "./writer.js";
 
 const text = new TextEncoder();
@@ -14,7 +16,7 @@ describe("streamed COS serialization", () => {
       cosStream(new Uint8Array([0, 10, 128, 255]), { dict: cosDict({ Length: cosNumber(999) }), compress: false }),
     ];
     // These are literal golden bytes, independent of the buffered adapter.
-    const golden = ["null", "true", "0", "19 2 R", "/name#20#2F#23#E9#D83D#DE00", "(a\\(b\\)\\\\c\\n\\r\\t)",
+    const golden = ["null", "true", "0", "19 2 R", "/name#20#2F#23#C3#A9#F0#9F#98#80", "(a\\(b\\)\\\\c\\n\\r\\t)",
       `<${Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0").toUpperCase()).join("")}>`,
       "[ 4 <<\n/Nested (text)\n>> ]",
     ];
@@ -26,6 +28,23 @@ describe("streamed COS serialization", () => {
       if (index < golden.length) expect(bytes).toEqual(text.encode(golden[index]!));
       else expect(bytes).toEqual(concatByteArrays([text.encode("<<\n/Length 4\n>>\nstream\n"), new Uint8Array([0, 10, 128, 255]), text.encode("\nendstream")]));
     }
+  });
+
+  it.each([
+    ["/accent#c3#a9", "/accent#C3#A9"],
+    ["/漢😀", "/#E6#BC#A2#F0#9F#98#80"],
+    ["/#23C3#23A9#20#2f#28#29#3c#3e#5b#5d#7b#7d#25", "/#23C3#23A9#20#2F#28#29#3C#3E#5B#5D#7B#7D#25"],
+    ["/#ff#80", "/#FF#80"],
+  ])("preserves parsed name bytes and dictionary keys: %s", async (input, expected) => {
+    const name = new CosByteLexer(text.encode(input)).nextToken();
+    if (name?.kind !== "name") throw new Error("Expected name");
+    const dict: PdfCosNode = { kind: "dict", entries: [{ key: name, value: name }] };
+    const golden = text.encode(`<<\n${expected} ${expected}\n>>`);
+    expect(serializeCosNodeBytes(dict)).toEqual(golden);
+    const retained: Uint8Array[] = [];
+    for await (const chunk of serializeRetainedCosNodeChunks(dict, { chunkBytes: 1 })) retained.push(chunk);
+    expect(concatByteArrays(retained)).toEqual(golden);
+    expect(serializeCosNodeBytes(cosName("#C3#A9"))).toEqual(text.encode("/#23C3#23A9"));
   });
 
   it("preserves literal string bytes outside ASCII without UTF-8 conversion", () => {

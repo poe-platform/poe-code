@@ -71,10 +71,10 @@ function* cosNodeParts(node: PdfCosNode, depth: number, maxDepth: number, textCh
     case "name": {
       yield "/";
       let part = "";
-      for (let i = 0; i < node.decoded.length; i++) {
-        const code = node.decoded.charCodeAt(i);
-        part += code <= 0x20 || code > 0x7e || "#()<>[]{}/%".includes(node.decoded[i]!)
-          ? `#${code.toString(16).padStart(2, "0").toUpperCase()}` : node.decoded[i];
+      for (const code of node.rawBytes) {
+        const character = String.fromCharCode(code);
+        part += code <= 0x20 || code > 0x7e || "#()<>[]{}/%".includes(character)
+          ? `#${code.toString(16).padStart(2, "0").toUpperCase()}` : character;
         if (part.length >= textChunk) { yield part; part = ""; }
       }
       if (part) yield part;

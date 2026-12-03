@@ -35,6 +35,7 @@ export interface PdfCosNumber {
 export interface PdfCosName {
   readonly kind: "name";
   readonly decoded: string;
+  /** Name bytes after #xx unescaping, without the leading slash. */
   readonly rawBytes: Uint8Array;
   readonly span?: ByteSpan | undefined;
 }

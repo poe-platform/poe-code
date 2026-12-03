@@ -388,7 +388,6 @@ class CosLexerState {
   private *readName(): LexWork<CosToken> {
     const start = this.pos;
     this.pos++;
-    const nameStart = this.pos;
     const decodedBytes: number[] = [];
 
     while (this.pos < this.end) {
@@ -413,10 +412,8 @@ class CosLexerState {
       this.pos++;
     }
 
-    const rawBytes = yield* this.spanBytes(nameStart, this.pos);
-    const decoded = new TextDecoder("utf-8", { fatal: false }).decode(
-      Uint8Array.from(decodedBytes)
-    );
+    const rawBytes = Uint8Array.from(decodedBytes);
+    const decoded = new TextDecoder("utf-8", { fatal: false }).decode(rawBytes);
     return {
       kind: "name",
       decoded,

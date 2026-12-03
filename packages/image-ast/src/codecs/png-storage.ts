@@ -239,9 +239,12 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   const coder = options.pngCoder === "png00" ? undefined : options.pngCoder;
   const requestedColor = coder ? undefined : options.pngColorType;
   const palette = (coder === "png8" || requestedColor === 3) ? new GifPalette(undefined, requestedColor === 3) : undefined;
+  const paletteSource16 = requestedColor === 3 ? image.storedData16 : undefined;
   if (palette) {
-    for (let offset = 0; offset < width * height * 4; offset += 4096) {
-      const bytes = await read(position + offset, Math.min(4096, width * height * 4 - offset));
+    const sourceBytes = paletteSource16 ? 2 : 1;
+    for (let offset = 0; offset < width * height * 4; offset += 4096 / sourceBytes) {
+      const span = await read((paletteSource16?.position ?? position) + offset * sourceBytes, Math.min(4096, (width * height * 4 - offset) * sourceBytes));
+      const bytes = paletteSource16 ? Uint8Array.from(new Uint16Array(span.buffer, span.byteOffset, span.length / 2), value => Math.round(value / 257)) : span;
       for (let i = 0; i < bytes.length; i += 4) palette.add(bytes[i]!, bytes[i + 1]!, bytes[i + 2]!, bytes[i + 3]!);
     }
   }
@@ -279,7 +282,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     }
   }
   const packedGray = grayDepth < 8;
-  const quantize = !palette && (coder === "png24" || coder === "png32" || (!coder && options.pngBitDepth === 8));
+  const quantize = requestedColor === 3 || !palette && (coder === "png24" || coder === "png32" || (!coder && options.pngBitDepth === 8));
   const source16 = sampleBytes === 2 || quantize ? image.storedData16 : undefined;
   const sourceBytes = source16 ? 2 : 1;
   const header = new Uint8Array(13), view = new DataView(header.buffer);
@@ -360,8 +363,9 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
         for (let x=0;x<passWidth;x+=chunkPixels) {
           const count = Math.min(chunkPixels,passWidth-x);
           const span = await read((source16?.position ?? position) + (y * width + x0 + x * dx) * 4 * sourceBytes, ((count - 1) * dx + 1) * 4 * sourceBytes);
-          const pixels = dx === 1 ? span : new Uint8Array(count * 4 * sourceBytes);
+          let pixels = dx === 1 ? span : new Uint8Array(count * 4 * sourceBytes);
           if (dx !== 1) for (let i = 0; i < count; i++) pixels.set(span.subarray(i * dx * 4 * sourceBytes, (i * dx + 1) * 4 * sourceBytes), i * 4 * sourceBytes);
+          if (paletteSource16) pixels = Uint8Array.from(new Uint16Array(pixels.buffer, pixels.byteOffset, pixels.length / 2), value => Math.round(value / 257));
           if (exactPalette) {
             const original = image.storedPngIndices;
             const indexSpan = original && original.width === width && original.height === height ? await read(original.position + y * width + x0 + x * dx, (count - 1) * dx + 1) : undefined;
@@ -387,7 +391,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
             for (const bytes of encoder.push(raw)) {signal.throwIfAborted(); yield makeChunk("IDAT", bytes);}
             continue;
           }
-          const samples16 = source16 ? new Uint16Array(pixels.buffer, pixels.byteOffset, pixels.length / 2) : undefined;
+          const samples16 = source16 && !palette ? new Uint16Array(pixels.buffer, pixels.byteOffset, pixels.length / 2) : undefined;
           const raw = new Uint8Array(palette ? count : count * channels.length * sampleBytes);
           if (palette) {
             for (let index = 0; index < count; index++) {

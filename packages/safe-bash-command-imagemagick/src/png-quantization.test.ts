@@ -5,7 +5,7 @@ import { decodePngImage, encodePngImage } from "../../image-ast/src/codecs/png.j
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["command", "retained", "buffered", "sync"] as const)
-for (const output of [["PNG24:-"], ["PNG32:-"], ["-define", "png:bit-depth=8", "-define", "png:color-type=2", "png:-"], ["PNG48:-"]])
+for (const output of [["PNG24:-"], ["PNG32:-"], ["-define", "png:bit-depth=8", "-define", "png:color-type=2", "png:-"], ["PNG48:-"], ["-define", "png:color-type=3", "png:-"]])
 it(`${mode}: quantizes ${output.join(" ")}`, async () => {
   const data16 = Uint16Array.of(3545, 63579, 170, 65535);
   const input = encodePngImage({ width: 1, height: 1, data: Uint8Array.from(data16, value => value >>> 8), data16, bitsPerSample: 16, format: "png", space: "srgb", channels: 3, depth: "ushort", density: 72, hasAlpha: false });

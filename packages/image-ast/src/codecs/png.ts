@@ -280,7 +280,7 @@ export function encodePngImage(
   const coder = options?.pngCoder === "png00" ? undefined : options?.pngCoder;
   const requestedColor = coder ? undefined : options?.pngColorType;
   const bitDepth = requestedColor === 3 ? 8 : coder === "png48" || coder === "png64" ? 16 : coder ? 8 : options?.pngBitDepth;
-  if (bitDepth === 8 && coder !== "png8" && requestedColor !== 3 && img.data16) {
+  if (bitDepth === 8 && coder !== "png8" && img.data16) {
     data = Uint8Array.from(img.data16, value => Math.round(value / 257));
   }
   // Working precision must not promote a source with an eight-bit sample depth.

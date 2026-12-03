@@ -5,7 +5,7 @@ import { encodePngFromStorage } from "./png-storage.js";
 
 for (const retained of [false, true])
 for (const pngInterlace of [false, true])
-for (const options of [{ pngCoder: "png24" }, { pngCoder: "png32" }, { pngBitDepth: 8, pngColorType: 2 }, { pngCoder: "png48" }] as const)
+for (const options of [{ pngCoder: "png24" }, { pngCoder: "png32" }, { pngBitDepth: 8, pngColorType: 2 }, { pngCoder: "png48" }, { pngColorType: 3 }, { pngColorType: 3, pngBitDepth: 8 }] as const)
 it(`rounds high-depth PNG samples (stored=${retained}, interlace=${pngInterlace}, ${JSON.stringify(options)})`, async () => {
   const data16 = Uint16Array.from({ length: 2051 * 4 }, (_, i) => [3545, 63579, 170, 65535][i % 4]!);
   data16.set([3545, 63579, 170, 0], 1028 * 4);
@@ -22,11 +22,13 @@ it(`rounds high-depth PNG samples (stored=${retained}, interlace=${pngInterlace}
   } else chunks.push(encodePngImage(image, { ...options, pngInterlace, density: 144 }));
   const png = Buffer.concat(chunks);
   const deep = "pngCoder" in options && options.pngCoder === "png48";
+  const indexed = "pngColorType" in options && options.pngColorType === 3;
   const alpha = "pngCoder" in options && options.pngCoder === "png32";
-  expect([png[24], png[25]]).toEqual([deep ? 16 : 8, alpha ? 6 : 2]);
+  expect([png[24], png[25]]).toEqual([deep ? 16 : indexed && !("pngBitDepth" in options) ? 1 : 8, indexed ? 3 : alpha ? 6 : 2]);
   const decoded = decodePngImage(png);
   const expected = deep ? original.slice() : Uint8Array.from(original, value => Math.round(value / 257));
-  if (!alpha) for (let i = 3; i < expected.length; i += 4) expected[i] = i === 1029 * 4 + 3 ? (deep ? 65535 : 255) : 0;
+  if (indexed) for (let i = 3; i < expected.length; i += 4) expected[i] = 255;
+  else if (!alpha) for (let i = 3; i < expected.length; i += 4) expected[i] = i === 1029 * 4 + 3 ? (deep ? 65535 : 255) : 0;
   expect(deep ? decoded.data16 : decoded.data).toEqual(expected);
   expect(decoded.gamma).toBeCloseTo(image.gamma!);
   expect(decoded.density).toBeCloseTo(144, 0);

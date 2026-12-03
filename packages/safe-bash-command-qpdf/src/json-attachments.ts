@@ -38,6 +38,6 @@ export function* qpdfJsonAttachment(filespec: PdfCosNode): Generator<PdfCosNode 
       // Native qpdf uses the creation date for both fields.
       modificationdate: date });
   }
-  return jsonRecord({ description: text(yield spec && dictGet(spec, "Desc")), filespec: reference(filespec),
+  return jsonRecord({ description: text(yield spec && dictGet(spec, "Desc")) || null, filespec: reference(filespec),
     names: jsonRecord(names), preferredcontents, preferredname, streams: jsonRecord(streams) });
 }

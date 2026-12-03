@@ -4,6 +4,9 @@ use super::{
     groups::{ancestors, crossings},
 };
 
+#[path = "rank_compaction.rs"]
+mod rank_compaction;
+
 pub(super) fn place(
     nodes: &mut [Node],
     edges: &[Edge],
@@ -49,6 +52,16 @@ pub(super) fn place(
             }
         }
     }
+    let mut topo = vec![0; nodes.len()];
+    for (k, &i) in post.iter().rev().enumerate() {
+        topo[i] = k;
+    }
+    let forward: Vec<_> = edges
+        .iter()
+        .filter(|&&(a, b, _, _)| topo[a] < topo[b])
+        .map(|&(a, b, _, _)| (a, b))
+        .collect();
+    rank_compaction::compact(&mut rank, &forward, work)?;
     if !groups.is_empty() {
         let depth = groups.iter().map(|g| g.depth).max()?;
         if groups
@@ -59,10 +72,6 @@ pub(super) fn place(
             > work
         {
             return None;
-        }
-        let mut topo = vec![0; nodes.len()];
-        for (k, &i) in post.iter().rev().enumerate() {
-            topo[i] = k;
         }
         for _ in 0..3 {
             let mut adjusted = false;
@@ -336,4 +345,57 @@ pub(super) fn place(
         };
     }
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converging_branches_do_not_leave_short_inputs_in_the_first_rank() {
+        // A/B -> P, Q -> W -> P -> G -> V/D, W -> C.
+        let arcs = [
+            (0, 4),
+            (1, 4),
+            (2, 3),
+            (3, 8),
+            (3, 4),
+            (4, 5),
+            (5, 6),
+            (5, 7),
+        ];
+        for horizontal in [false, true] {
+            for reverse in [false, true] {
+                let mut nodes: Vec<_> = (0..9)
+                    .map(|i| Node {
+                        id: i.to_string(),
+                        w: 88,
+                        h: 40,
+                        ..Node::default()
+                    })
+                    .collect();
+                let edges: Vec<_> = arcs
+                    .iter()
+                    .map(|&(a, b)| {
+                        nodes[a].to.push(b);
+                        nodes[b].from.push(a);
+                        (a, b, "-->", None)
+                    })
+                    .collect();
+                place(
+                    &mut nodes,
+                    &edges,
+                    &[],
+                    (horizontal, reverse),
+                    &Default::default(),
+                    (56., 32.),
+                    1_000_000,
+                )
+                .unwrap();
+                let primary = |i: usize| if horizontal { nodes[i].x } else { nodes[i].y };
+                assert_eq!(primary(0), primary(3));
+                assert_eq!(primary(1), primary(3));
+            }
+        }
+    }
 }

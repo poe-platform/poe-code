@@ -501,6 +501,7 @@ pub(super) fn waypoints(
             }
             let lane = if src.count >= dst.count { src } else { dst };
             let f = (lane.lane + 1) as f64 / (lane.count + 1) as f64;
+            let reserve_at_source = dst.count > src.count;
             let reserve = label.as_ref().map_or(0., |p| {
                 if horizontal {
                     p.width + 24.
@@ -510,8 +511,10 @@ pub(super) fn waypoints(
             });
             if horizontal {
                 let delta = t.0 - s.0;
-                let end = t.0 - delta.signum() * reserve.min(delta.abs());
-                let x = (s.0 + (end - s.0) * f + 0.5).floor();
+                let reserve = delta.signum() * reserve.min(delta.abs());
+                let start = s.0 + if reserve_at_source { reserve } else { 0. };
+                let end = t.0 - if reserve_at_source { 0. } else { reserve };
+                let x = (start + (end - start) * f + 0.5).floor();
                 vec![p, (x, p.1), (x, q.1), q]
             } else {
                 let (mut start, mut end) = (s.1, t.1);
@@ -529,11 +532,19 @@ pub(super) fn waypoints(
                         }
                     }
                 }
-                let end = if reverse {
-                    start.min(end + reserve)
+                if reserve_at_source {
+                    start = if reverse {
+                        end.max(start - reserve)
+                    } else {
+                        end.min(start + reserve)
+                    };
                 } else {
-                    start.max(end - reserve)
-                };
+                    end = if reverse {
+                        start.min(end + reserve)
+                    } else {
+                        start.max(end - reserve)
+                    };
+                }
                 let y = (start + (end - start) * f + 0.5).floor();
                 vec![p, (p.0, y), (q.0, y), q]
             }

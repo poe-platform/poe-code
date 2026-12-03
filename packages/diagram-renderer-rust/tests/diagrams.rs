@@ -175,3 +175,22 @@ fn endpoint_label_extents_expand_the_viewport() {
     ).unwrap();
     check(&output.scene.nodes, [0., 0.], [output.scene.width, output.scene.height]);
 }
+
+#[test]
+fn compacted_branches_keep_long_labels_clear_in_every_direction() {
+    for direction in ["LR", "RL", "TD", "BT"] {
+        let source = format!(r#"flowchart {direction}
+A["Interactive server
+Configured in deployment settings"] -->|"interactive prototype HTTP"| P["Request proxy service"]
+B["Session transport caller
+Activation unverified"] -->|"SESSION_TRANSPORT + usage authorization"| P
+Q["Inference queue"] --> W["Optional durable worker
+Not enabled by deployment defaults"]
+W <-->|"claims / heartbeat / progress / results"| C["Task coordinator"]
+W -->|"Private transport: service or direct-user"| P
+P --> G["Validation / routes / spend gate / gateways"]
+G -->|"provider network calls"| V["Providers / configured gateways"]
+G <-->|"network"| D["Catalog / calibration / billing"]"#);
+        render_mermaid(&source, 16 * 1024 * 1024).unwrap();
+    }
+}

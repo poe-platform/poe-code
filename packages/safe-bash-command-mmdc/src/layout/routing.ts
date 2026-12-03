@@ -862,6 +862,8 @@ export function* routeGraphEdgesSteps(
     const lane = sourceLane.count >= targetLane.count ? sourceLane : targetLane;
     const corridorFraction = (lane.index + 1) / (lane.count + 1);
     const labelSize = edge.label ? buildLabelPill(edge.label, { x: 0, y: 0 }, theme) : undefined;
+    // Keep labels beside the spread-out endpoints, away from converging ports.
+    const reserveAtSource = targetLane.count > sourceLane.count;
     const labelReserve = labelSize ? (direction === "LR" || direction === "RL" ? labelSize.width : labelSize.height) + 24 : 0;
 
     if (meta.isSelfLoop) {
@@ -998,8 +1000,9 @@ export function* routeGraphEdgesSteps(
           highY = Math.min(highY, dstGroup.y - 10);
         }
       }
-      const laneEnd = Math.max(lowY, highY - labelReserve);
-      const midY = Math.round(lowY + (laneEnd - lowY) * corridorFraction);
+      const laneStart = reserveAtSource ? Math.min(highY, lowY + labelReserve) : lowY;
+      const laneEnd = reserveAtSource ? highY : Math.max(lowY, highY - labelReserve);
+      const midY = Math.round(laneStart + (laneEnd - laneStart) * corridorFraction);
 
       if (Math.abs(srcAttach.port.x - dstAttach.port.x) <= 4 && meta.pairTotal === 1) {
         const sharedX =
@@ -1021,8 +1024,9 @@ export function* routeGraphEdgesSteps(
         ];
       }
     } else if (effSrcFace === "top" && effDstFace === "bottom") {
-      const laneEnd = Math.min(srcAttach.stubPoint.y, dstAttach.stubPoint.y + labelReserve);
-      const midY = Math.round(srcAttach.stubPoint.y + (laneEnd - srcAttach.stubPoint.y) * corridorFraction);
+      const laneStart = reserveAtSource ? Math.max(dstAttach.stubPoint.y, srcAttach.stubPoint.y - labelReserve) : srcAttach.stubPoint.y;
+      const laneEnd = reserveAtSource ? dstAttach.stubPoint.y : Math.min(srcAttach.stubPoint.y, dstAttach.stubPoint.y + labelReserve);
+      const midY = Math.round(laneStart + (laneEnd - laneStart) * corridorFraction);
       if (Math.abs(srcAttach.port.x - dstAttach.port.x) <= 4 && meta.pairTotal === 1) {
         const sharedX =
           dst.shape === "diamond"
@@ -1047,8 +1051,10 @@ export function* routeGraphEdgesSteps(
       (effSrcFace === "left" && effDstFace === "right")
     ) {
       const sign = Math.sign(dstAttach.stubPoint.x - srcAttach.stubPoint.x);
-      const laneEnd = dstAttach.stubPoint.x - sign * Math.min(labelReserve, Math.abs(dstAttach.stubPoint.x - srcAttach.stubPoint.x));
-      const midX = Math.round(srcAttach.stubPoint.x + (laneEnd - srcAttach.stubPoint.x) * corridorFraction);
+      const reserve = sign * Math.min(labelReserve, Math.abs(dstAttach.stubPoint.x - srcAttach.stubPoint.x));
+      const laneStart = srcAttach.stubPoint.x + (reserveAtSource ? reserve : 0);
+      const laneEnd = dstAttach.stubPoint.x - (reserveAtSource ? 0 : reserve);
+      const midX = Math.round(laneStart + (laneEnd - laneStart) * corridorFraction);
       if (Math.abs(srcAttach.port.y - dstAttach.port.y) <= 4 && meta.pairTotal === 1) {
         const sharedY =
           dst.shape === "diamond"

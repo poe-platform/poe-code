@@ -1,3 +1,4 @@
+import { compactRanksSteps } from "./ranks.js";
 import { drainWork } from "../work.js";
 import { routeGraphEdgesSteps } from "./routing.js";
 import {
@@ -575,6 +576,8 @@ export function* layoutGraphDocumentSteps(
     }
     if (!changed) break;
   }
+
+  yield* compactRanksSteps(rawRank, forwardEdges, budget);
 
   // Ensure that if an external node u (outside group G) has a forward edge into any node inside group G,
   // all nodes inside group G have rank >= rank(u) + 1 so G never visually swallows its predecessor u.

@@ -76,6 +76,39 @@ test("PDF XMP identity survives Unicode, real Info controls and unrelated edits"
   }
 });
 
+test("PDF XMP wins Info collisions while duplicate reads retain both sources", async () => {
+  const source = await readFile(new URL("./fixtures/verapdf-rdf-attributes.pdf", import.meta.url));
+  const bytes = Buffer.concat([source, Buffer.from('\n99 0 obj\n<< /Creator (InfoMaker) /Author (InfoAuthor) /Producer (InfoProducer) /CreationDate (D:20261201010203Z) >>\nendobj\ntrailer << /Info 99 0 R >>\n%%EOF')]);
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/both.pdf", bytes);
+  const tags = ["Creator", "Producer", "CreateDate", "ModifyDate", "Author"];
+  const expected = { SourceFile: "both.pdf", Creator: "veraPDF Consortium", Producer: "veraPDF Test Builder 1.0 ", CreateDate: "2016:02:01 13:19:21+01:00", ModifyDate: "2016:02:01 13:19:21+01:00", Author: "InfoAuthor" };
+  const typed = createExiftoolArguments({ files: ["both.pdf"], format: "json", tags }, { signal: new AbortController().signal });
+  for (const args of [["-j", ...tags.map(tag => "-" + tag), "both.pdf"], typed.args]) {
+    const result = await invoke(args, fs, args === typed.args ? typed : undefined);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), [expected]);
+    assert.deepEqual(JSON.parse(evalSyncExiftool(undefined, args, () => bytes)!), [expected]);
+  }
+  for (const duplicates of [false, true]) {
+    const args = [...(duplicates ? ["-a"] : []), "-G1", "-s", ...tags.map(tag => "-" + tag), "both.pdf"];
+    const result = await invoke(args, fs);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(result.stdout.trimEnd().split("\n").map(line => line.split(": ").map(part => part.trim())), [
+      ["[XMP-dc]        Creator", expected.Creator],
+      ...(duplicates ? [["[PDF]           Creator", "InfoMaker"]] : []),
+      ["[XMP-pdf]       Producer", expected.Producer.trimEnd()],
+      ...(duplicates ? [["[PDF]           Producer", "InfoProducer"]] : []),
+      ["[XMP-xmp]       CreateDate", expected.CreateDate],
+      ...(duplicates ? [["[PDF]           CreateDate", "2026:12:01 01:02:03Z"]] : []),
+      ["[XMP-xmp]       ModifyDate", expected.ModifyDate],
+      ["[PDF]           Author", expected.Author],
+    ]);
+    assert.equal(evalSyncExiftool(undefined, args, () => bytes), result.stdout);
+  }
+  assert.deepEqual(await fs.readFile("/both.pdf"), new Uint8Array(bytes));
+});
+
 test("PDF XMP date rendering retains timezone, precision and malformed values", async () => {
   for (const [value, expected] of [
     ["2025-02-08T20:53:52.123Z", "2025:02:08 20:53:52.123Z"],
@@ -96,7 +129,7 @@ test("PDF XMP date rendering retains timezone, precision and malformed values", 
   }
 });
 
-test("PDF XMP resolves namespaces and entities without importing nested history or overriding Info", async () => {
+test("PDF XMP resolves namespaces and entities without importing nested history", async () => {
   const { deflateSync } = await import("node:zlib");
   for (const compressed of [false, true]) {
     for (const attributes of [false, true]) {
@@ -119,7 +152,7 @@ test("PDF XMP resolves namespaces and entities without importing nested history 
       const args = ["-j", "-Producer", "-Creator", "-Title", "-Author", "-CreateDate", "-ModifyDate", "namespaces.pdf"];
       const result = await invoke(args, fs);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "namespaces.pdf", Producer: "Café & Co ", Creator: "XMP author", Title: "Info title", Author: "Info author", CreateDate: "2016:02:01 13:19:21+01:00" }]);
+      assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "namespaces.pdf", Producer: "Café & Co ", Creator: "XMP author", Title: " XMP title ", Author: "Info author", CreateDate: "2016:02:01 13:19:21+01:00" }]);
       const edited = await invoke(["-overwrite_original", "-Author=New author", "namespaces.pdf"], fs);
       assert.equal(edited.exitCode, 0, edited.stderr);
       const updated = await fs.readFile("/namespaces.pdf");

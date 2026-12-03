@@ -35,7 +35,16 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], duplic
   const values: MetadataTag[] = [];
   for (const name of requested) {
     const matching = tags.filter(tag => tag.name.toLowerCase() === name.toLowerCase());
-    if (duplicates) values.push(...matching); else if (matching.length) values.push(matching[matching.length - 1]!);
+    if (duplicates) values.push(...matching);
+    else if (matching.length) {
+      let chosen = matching[matching.length - 1]!;
+      // PDF Info metadata has lower priority than XMP. Keep extraction order
+      // for -a and the separate PDFVersion precedence used for the file version.
+      if (chosen.group === "PDF" && chosen.name !== "PDFVersion") {
+        chosen = matching.find(tag => tag.group.startsWith("XMP-")) ?? chosen;
+      }
+      values.push(chosen);
+    }
   }
   return values;
 }

@@ -118,7 +118,7 @@ test("PDF decompressed streams supply XMP fallback but never Info fields", async
     await fs.writeFile("/input.pdf", bytes);
     const result = await invoke(["-j", "input.pdf"], fs);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(JSON.parse(result.stdout)[0].Title, info ? "Original Financial Report" : "XMP title");
+    assert.equal(JSON.parse(result.stdout)[0].Title, "XMP title");
   }
 });
 

@@ -6,7 +6,7 @@ use std::fmt::Write;
 #[path = "drawing_group.rs"]
 mod group;
 #[path = "drawing_shape.rs"]
-mod shape;
+pub(in crate::commands::spreadsheet) mod shape;
 
 const DRAWING: &str = super::super::drawings::DRAWING;
 const MAIN: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";

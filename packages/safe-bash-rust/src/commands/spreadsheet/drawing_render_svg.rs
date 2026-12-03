@@ -1,4 +1,5 @@
 use super::*;
+use crate::commands::spreadsheet::drawing_package::render::shape;
 use crate::commands::spreadsheet::chart::{
     self, AxisMap, AxisRequest, AxisScale, Interpolation, NegativeMode, PathCommand, PieRequest,
     SeriesRequest,
@@ -400,6 +401,7 @@ pub(in crate::commands::spreadsheet) fn render(
     }
     let mut data_labels = String::new();
     if circular {
+        let outline_theme = theme.map(|source| parse(source, work)).transpose()?.unwrap_or_default();
         for plot in &plots {
             let group = plot.node;
             let kind = plot.kind;
@@ -471,7 +473,15 @@ pub(in crate::commands::spreadsheet) fn render(
                         .get(wedge.index)
                         .and_then(|v| v.as_deref())
                         .unwrap_or(&series.name);
-                    write!(out,r#"<path d="{path}" fill="{}" stroke="var(--chart-paper)"><title>{}: {}</title></path>"#,paint,escape(name),series.values[wedge.index]).unwrap();
+                    let line = series.points.get(&wedge.index)
+                        .and_then(|p| child(p, "spPr")).and_then(|p| main_child(p, "ln"))
+                        .or_else(|| child(series.node, "spPr").and_then(|p| main_child(p, "ln")));
+                    let (defs, outline) = if line.is_some() {
+                        shape::chart_outline(line, &outline_theme,
+                            &format!("{id}-pie-{}-{}", series.index, wedge.index), [width, height], work)?
+                    } else { (String::new(), r#"stroke="var(--chart-paper)""#.into()) };
+                    out.push_str(&defs);
+                    write!(out,r#"<path d="{path}" fill="{paint}" {outline}><title>{}: {}</title></path>"#,escape(name),series.values[wedge.index]).unwrap();
                     labels.render(
                         &mut data_labels,
                         series,

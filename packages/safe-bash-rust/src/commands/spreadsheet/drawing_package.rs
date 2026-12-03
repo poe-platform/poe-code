@@ -12,7 +12,7 @@ use std::{
 #[path = "drawing_package_charts.rs"]
 mod charts;
 #[path = "drawing_package_render.rs"]
-mod render;
+pub(in crate::commands::spreadsheet) mod render;
 #[path = "drawing_package_edit.rs"]
 mod edit;
 

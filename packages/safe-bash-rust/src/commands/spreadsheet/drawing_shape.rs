@@ -570,3 +570,28 @@ pub(super) fn render(
     )?;
     Ok(format!(r#"<defs>{defs}</defs>{paths}{body}"#))
 }
+
+// Render chart strokes with the same DrawingML paint and line geometry as shapes.
+pub(in crate::commands::spreadsheet) fn chart_outline(
+    line: Option<&Element>,
+    theme: &[Node],
+    id: &str,
+    [width, height]: [f64; 2],
+    work: &mut usize,
+) -> Result<(String, String), String> {
+    pay(work, 256)?;
+    let mut defs = String::new();
+    let (stroke, stroke_alpha) = fill(line.and_then(paint_source), theme, None,
+        &format!("outline-{id}"), [width, height], &mut defs, work)?;
+    let width_pt = line.map(|e| number(e, "w", 9525.)).transpose()?.unwrap_or(0.) / 12700.;
+    if !(0. ..=750000.).contains(&width_pt) { return Err("Invalid chart outline width".into()); }
+    let outline = if stroke == "none" { Default::default() }
+        else { line_geometry::read(line, None, width_pt, work)? };
+    use document_ast_rust::vector::{LineCap, LineJoin};
+    let cap = match outline.line_cap { LineCap::Butt => "butt", LineCap::Round => "round", LineCap::Square => "square" };
+    let join = match outline.line_join { LineJoin::Miter => "miter", LineJoin::Round => "round", LineJoin::Bevel => "bevel" };
+    pay(work, outline.dash.len().saturating_mul(64))?;
+    let dash = outline.dash.iter().map(|v| format!("{:.3}", v * 4. / 3.)).collect::<Vec<_>>().join(" ");
+    Ok((defs, format!(r#"stroke="{stroke}" stroke-opacity="{stroke_alpha:.6}" stroke-width="{:.3}" stroke-dasharray="{dash}" stroke-linecap="{cap}" stroke-linejoin="{join}" stroke-miterlimit="{:.3}""#,
+        outline.width * 4. / 3., outline.miter_limit)))
+}

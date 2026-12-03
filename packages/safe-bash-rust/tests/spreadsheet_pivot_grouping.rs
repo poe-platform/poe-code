@@ -513,3 +513,361 @@ fn closedxml_original_numeric_groups_keep_interval_captions_and_totals() {
         }
     }
 }
+
+// LibreOffice abf91474804c dpgroup.cxx isDateInGroup and dptabres.cxx
+// ScDPGroupCompare retain empty buckets without crossing calendar hierarchies.
+fn show_empty(book: &mut Spreadsheet, rows: Vec<usize>) {
+    let mut pivot = book.options.pivots["groups"].clone();
+    let mut layout = safe_bash_rust::commands::spreadsheet::PivotLayout {
+        compact: false,
+        outline: false,
+        compact_data: false,
+        outline_data: false,
+        hide_values_row: true,
+        indent: 1,
+        fields: vec![],
+    };
+    for &field in &rows {
+        let mut f = layout.field(field);
+        f.show_all = true;
+        f.repeat_labels = true;
+        layout.fields.push(f);
+    }
+    pivot.rows = rows;
+    pivot.layout = Some(layout);
+    book.set_pivot("groups", Some(pivot), LIMIT).unwrap();
+}
+#[test]
+fn empty_numeric_buckets_keep_fractional_endpoints_and_recalculate() {
+    let mut book = setup(&["0.1", "0.9"], "range", 0., 1., 0.1);
+    show_empty(&mut book, vec![0]);
+    for edited in [false, true] {
+        if edited {
+            book.edit(&[(0, 2, 0, "0.5")], LIMIT).unwrap();
+        }
+        for saved in [
+            &book,
+            &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            let rows = output(saved);
+            assert_eq!(
+                rows.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(),
+                [
+                    "<0",
+                    "0-0.1",
+                    "0.1-0.2",
+                    "0.2-0.3",
+                    "0.3-0.4",
+                    "0.4-0.5",
+                    "0.5-0.6",
+                    "0.6-0.7",
+                    "0.7-0.8",
+                    "0.8-0.9",
+                    "0.9-1",
+                    ">1",
+                    "Grand Total"
+                ]
+            );
+            assert_eq!(rows[2].1, "1");
+            assert_eq!(rows[6].1, if edited { "1" } else { "" });
+            assert_eq!(rows[10].1, if edited { "" } else { "1" });
+            assert_eq!(rows[12].1, "2");
+        }
+    }
+}
+#[test]
+fn empty_calendar_parts_keep_quarters_and_months() {
+    let serial = |s| PivotDateFilter::parse_input(s, false, LIMIT).unwrap();
+    let mut book = setup(
+        &["2023-01-10", "2024-04-02"],
+        "months",
+        serial("2023-01-01"),
+        serial("2024-12-31"),
+        1.,
+    );
+    let mut pivot = book.options.pivots["groups"].clone();
+    for (field, name, part) in [(16384, "Quarters", "quarters"), (16385, "Years", "years")] {
+        let mut group = pivot.groupings[0].clone();
+        group.field = field;
+        group.name = Some(name.into());
+        group.group_by = part.into();
+        pivot.groupings.push(group);
+    }
+    book.set_pivot("groups", Some(pivot), LIMIT).unwrap();
+    show_empty(&mut book, vec![16385, 16384, 0]);
+    for saved in [
+        &book,
+        &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+    ] {
+        let rows = (1..40)
+            .map(|r| {
+                (0..4)
+                    .map(|c| saved.display(1, r, c, LIMIT).unwrap())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        for year in ["2023", "2024"] {
+            let months = rows
+                .iter()
+                .filter(|row| row[0] == year)
+                .map(|row| (row[1].as_str(), row[2].as_str()))
+                .collect::<Vec<_>>();
+            assert_eq!(
+                months,
+                [
+                    ("Q1", "Jan"),
+                    ("Q1", "Feb"),
+                    ("Q1", "Mar"),
+                    ("Q2", "Apr"),
+                    ("Q2", "May"),
+                    ("Q2", "Jun"),
+                    ("Q3", "Jul"),
+                    ("Q3", "Aug"),
+                    ("Q3", "Sep"),
+                    ("Q4", "Oct"),
+                    ("Q4", "Nov"),
+                    ("Q4", "Dec")
+                ]
+            );
+        }
+        assert!(rows.iter().any(|r| r[0] == "Grand Total" && r[3] == "2"));
+        assert!(
+            rows.iter()
+                .any(|r| r[0] == "2024" && r[2] == "Apr" && r[3] == "1")
+        );
+    }
+}
+
+// Return the tabular row/column category paths, including blank aggregates.
+fn empty_pairs(book: &Spreadsheet, columns: bool, count: usize) -> Vec<(String, String)> {
+    (1..count)
+        .map(|i| {
+            if columns {
+                (
+                    book.display(1, 1, i, LIMIT).unwrap(),
+                    book.display(1, 2, i, LIMIT).unwrap(),
+                )
+            } else {
+                (
+                    book.display(1, i, 0, LIMIT).unwrap(),
+                    book.display(1, i, 1, LIMIT).unwrap(),
+                )
+            }
+        })
+        .filter(|(a, b)| !a.is_empty() && !b.is_empty())
+        .collect()
+}
+fn grouped_pair(book: &mut Spreadsheet, part: &str, interval: f64, reverse: bool, columns: bool) {
+    let mut pivot = book.options.pivots["groups"].clone();
+    let mut group = pivot.groupings[0].clone();
+    group.field = 16384;
+    group.name = Some("Outer".into());
+    group.group_by = part.into();
+    group.interval = interval;
+    group.labels.clear();
+    pivot.groupings.push(group);
+    book.set_pivot("groups", Some(pivot), LIMIT).unwrap();
+    show_empty(
+        book,
+        if reverse {
+            vec![0, 16384]
+        } else {
+            vec![16384, 0]
+        },
+    );
+    if columns {
+        let mut pivot = book.options.pivots["groups"].clone();
+        pivot.columns = std::mem::take(&mut pivot.rows);
+        book.set_pivot("groups", Some(pivot), LIMIT).unwrap();
+    }
+}
+#[test]
+fn empty_calendar_templates_keep_leap_day_in_either_order_and_axis() {
+    for date1904 in [false, true] {
+        for reverse in [false, true] {
+            for columns in [false, true] {
+                let serial = |s| PivotDateFilter::parse_input(s, date1904, LIMIT).unwrap();
+                let values = [
+                    serial("2023-01-01").to_string(),
+                    serial("2023-03-01").to_string(),
+                ];
+                let mut book = setup(
+                    &values.iter().map(String::as_str).collect::<Vec<_>>(),
+                    "days",
+                    serial("2023-01-01"),
+                    serial("2023-12-31"),
+                    1.,
+                );
+                book.options.date1904 = date1904;
+                book.edit(&[], LIMIT).unwrap();
+                grouped_pair(&mut book, "months", 1., reverse, columns);
+                for saved in [
+                    &book,
+                    &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+                ] {
+                    let pairs = empty_pairs(saved, columns, 400);
+                    let feb = if reverse {
+                        ("29-Feb".into(), "Feb".into())
+                    } else {
+                        ("Feb".into(), "29-Feb".into())
+                    };
+                    assert!(
+                        pairs.contains(&feb),
+                        "{date1904} {reverse} {columns}: {pairs:?}"
+                    );
+                    assert_eq!(
+                        pairs
+                            .iter()
+                            .filter(|(a, b)| if reverse { b == "Feb" } else { a == "Feb" })
+                            .count(),
+                        29
+                    );
+                    assert!(!pairs.contains(&("Mar".into(), "29-Feb".into())));
+                }
+            }
+        }
+    }
+}
+#[test]
+fn empty_time_categories_and_own_filters_survive_reopening() {
+    use safe_bash_rust::commands::spreadsheet::{PivotFilter, Value};
+    for part in ["hours", "minutes", "seconds"] {
+        let mut book = setup(&["2024-01-01T01:02:03"], part, 45292., 45293., 1.);
+        show_empty(&mut book, vec![0]);
+        let mut pivot = book.options.pivots["groups"].clone();
+        pivot.filters = vec![PivotFilter {
+            field: 0,
+            selected: Some(vec![Value::Text("00".into()), Value::Text("02".into())]),
+            label: None,
+            date: None,
+            value: None,
+        }];
+        book.set_pivot("groups", Some(pivot), LIMIT).unwrap();
+        for saved in [
+            &book,
+            &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            assert_eq!(
+                output(saved)
+                    .iter()
+                    .map(|r| r.0.as_str())
+                    .collect::<Vec<_>>(),
+                ["00", "02", "Grand Total"]
+            );
+            assert_eq!(output(saved)[1].1, if part == "minutes" { "1" } else { "" });
+        }
+    }
+}
+#[test]
+fn empty_numeric_intersections_use_the_same_fractional_boundary_as_records() {
+    for reverse in [false, true] {
+        let mut book = setup(&["0.1", "0.9"], "range", 0., 1., 0.1);
+        grouped_pair(&mut book, "range", 0.2, reverse, false);
+        let pairs = empty_pairs(&book, false, 40);
+        let expected = [
+            ("0-0.2", "0.1-0.2"),
+            ("0.2-0.4", "0.2-0.3"),
+            ("0.2-0.4", "0.3-0.4"),
+        ];
+        for (a, b) in expected {
+            assert!(
+                pairs.contains(&if reverse {
+                    (b.into(), a.into())
+                } else {
+                    (a.into(), b.into())
+                }),
+                "{pairs:?}"
+            );
+        }
+        assert!(
+            !pairs.contains(&if reverse {
+                ("0.2-0.3".into(), "0-0.2".into())
+            } else {
+                ("0-0.2".into(), "0.2-0.3".into())
+            }),
+            "{pairs:?}"
+        );
+    }
+}
+#[test]
+fn empty_multiday_buckets_intersect_months_without_crossing_boundaries() {
+    let mut book = setup(&["2024-01-01", "2024-02-01"], "days", 45292., 45351., 7.);
+    grouped_pair(&mut book, "months", 1., false, false);
+    let pairs = empty_pairs(&book, false, 40);
+    for (month, label) in [
+        ("Jan", "2024-01-29 - 2024-02-04"),
+        ("Feb", "2024-01-29 - 2024-02-04"),
+        ("Feb", "2024-02-26 - 2024-02-29"),
+    ] {
+        assert!(pairs.contains(&(month.into(), label.into())), "{pairs:?}");
+    }
+    assert!(!pairs.contains(&("Jan".into(), "2024-02-05 - 2024-02-11".into())));
+}
+
+#[test]
+fn empty_manual_date_groups_classify_dormant_source_members() {
+    use safe_bash_rust::commands::spreadsheet::Value;
+    for reverse in [false, true] {
+        let mut book = setup(&["2024-01-01"], "months", 45292., 45657., 1.);
+        let mut pivot = book.options.pivots["groups"].clone();
+        let mut group = pivot.groupings[0].clone();
+        group.field = 16384;
+        group.name = Some("Season".into());
+        group.group_by = "discrete".into();
+        group.start = 0.;
+        group.end = 0.;
+        group.items = vec![(
+            Value::Text("Winter".into()),
+            vec![Value::Number(45292.), Value::Number(45323.)],
+        )];
+        pivot.groupings.push(group);
+        book.set_pivot("groups", Some(pivot), LIMIT).unwrap();
+        show_empty(
+            &mut book,
+            if reverse {
+                vec![0, 16384]
+            } else {
+                vec![16384, 0]
+            },
+        );
+        for saved in [
+            &book,
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            let pairs = empty_pairs(saved, false, 40);
+            for month in ["Jan", "Feb"] {
+                assert!(
+                    pairs.contains(&if reverse {
+                        (month.into(), "Winter".into())
+                    } else {
+                        ("Winter".into(), month.into())
+                    }),
+                    "{pairs:?}"
+                );
+            }
+            assert!(
+                !pairs.iter().any(|(a, b)| [a.as_str(), b.as_str()]
+                    .iter()
+                    .any(|s| s == &"45292" || s == &"45323")),
+                "{pairs:?}"
+            );
+        }
+    }
+}
+#[test]
+fn empty_hour_categories_intersect_numeric_ranges_at_rounded_seconds() {
+    let mut book = setup(&["2024-01-01T01:02:03"], "range", 45292., 45293., 0.25);
+    grouped_pair(&mut book, "hours", 1., false, false);
+    let pairs = empty_pairs(&book, false, 40);
+    for (hour, bucket) in [
+        ("00", "45292-45292.25"),
+        ("06", "45292.25-45292.5"),
+        ("23", "45292.75-45293"),
+    ] {
+        assert!(pairs.contains(&(hour.into(), bucket.into())), "{pairs:?}");
+    }
+    assert!(!pairs.contains(&("08".into(), "45292-45292.25".into())));
+}

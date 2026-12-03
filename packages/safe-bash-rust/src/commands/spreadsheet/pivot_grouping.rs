@@ -5,7 +5,7 @@ use super::{
     formulas,
     model::Value,
     number_format,
-    pivot::{Key, selected_key},
+    pivot::{Key, number_key, selected_key},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -404,10 +404,25 @@ impl PivotFieldGroup {
     }
 }
 
+fn key_number(bits: u64) -> f64 {
+    f64::from_bits(if bits & (1 << 63) != 0 {
+        bits ^ (1 << 63)
+    } else {
+        !bits
+    })
+}
+
 impl ResolvedGroup {
     // LibreOffice dpgroup.cxx IsInGroup/HasCommonElement: an automatic
     // member represents itself; named manual groups intersect by source items.
     pub(super) fn contains_source_key(&self, group: &Key, source: &Key) -> bool {
+        if self.group.group_by != "discrete" {
+            if let Key::Number(bits) = source {
+                return self
+                    .number_index(key_number(*bits))
+                    .is_some_and(|i| *group == Key::Group(i));
+            }
+        }
         match self.members.get(source).or_else(|| self.keys.get(source)) {
             Some(&index) => *group == Key::Group(index),
             None => group == source,
@@ -424,11 +439,158 @@ impl ResolvedGroup {
         let Key::Group(index) = key else {
             return Some(other.contains_source_key(other_key, key));
         };
-        for (member, owner) in &self.members {
-            *work = work.checked_sub(64)?;
-            if owner == index && other.contains_source_key(other_key, member) {
+        let Key::Group(other_index) = other_key else {
+            return Some(self.contains_source_key(key, other_key));
+        };
+        if self.group.group_by == "discrete" {
+            for (member, owner) in &self.members {
+                *work = work.checked_sub(64)?;
+                if owner == index && other.contains_source_key(other_key, member) {
+                    return Some(true);
+                }
+            }
+            return Some(false);
+        }
+        if other.group.group_by == "discrete" {
+            return other.shares_members(other_key, self, key, work);
+        }
+        let continuous = |g: &Self| {
+            g.group.group_by == "range" || g.group.group_by == "days" && g.group.interval != 1.
+        };
+        if continuous(self) || continuous(other) {
+            if !continuous(self) {
+                return other.shares_members(other_key, self, key, work);
+            }
+            let Some((low, high)) = self.span(*index, work)? else {
+                return Some(false);
+            };
+            return other.intersects_span(*other_index, low, high, work);
+        }
+        // LibreOffice isDateInGroup: calendar categories are templates (including
+        // February 29), independent of the year or the presence of source records.
+        let boundary = |g: &Self, i| {
+            if i == 0 {
+                -1
+            } else if i == g.items.len() - 1 {
+                1
+            } else {
+                0
+            }
+        };
+        let (a, b) = (boundary(self, *index), boundary(other, *other_index));
+        if a != 0 || b != 0 {
+            return Some(a == b);
+        }
+        let (part, other_part) = (self.group.group_by.as_str(), other.group.group_by.as_str());
+        if part == other_part {
+            return Some(if part == "years" {
+                year(self.group.start, self.date1904) + *index as i64
+                    == year(other.group.start, other.date1904) + *other_index as i64
+            } else {
+                index == other_index
+            });
+        }
+        let month = |g: &Self, i: usize| match g.group.group_by.as_str() {
+            "months" => Some(i),
+            "days" => Some(
+                [31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335, 366]
+                    .iter()
+                    .position(|&end| i <= end)
+                    .unwrap()
+                    + 1,
+            ),
+            _ => None,
+        };
+        let (a, b) = (month(self, *index), month(other, *other_index));
+        Some(match (a, b) {
+            (Some(a), Some(b)) => a == b,
+            (Some(a), None) if other_part == "quarters" => (a - 1) / 3 + 1 == *other_index,
+            (None, Some(b)) if part == "quarters" => (b - 1) / 3 + 1 == *index,
+            _ => true,
+        })
+    }
+
+    // Find the exact representable endpoints of a monotonic bucket. Using the
+    // classifier itself preserves its decimal-quotient tolerance at boundaries.
+    fn span(&self, index: usize, work: &mut usize) -> Option<Option<(f64, f64)>> {
+        let mut first = |after: bool| -> Option<u64> {
+            let (mut low, mut high) = (number_key(-f64::MAX), number_key(f64::MAX));
+            while low < high {
+                *work = work.checked_sub(64)?;
+                let mid = low + (high - low) / 2;
+                let found = self.number_index(key_number(mid))?;
+                if found < index || after && found == index {
+                    low = mid + 1;
+                } else {
+                    high = mid;
+                }
+            }
+            Some(low)
+        };
+        let low = first(false)?;
+        if self.number_index(key_number(low))? != index {
+            return Some(None);
+        }
+        let high = if index == self.items.len() - 1 {
+            number_key(f64::MAX)
+        } else {
+            first(true)? - 1
+        };
+        Some(Some((key_number(low), key_number(high))))
+    }
+
+    fn intersects_span(&self, index: usize, low: f64, high: f64, work: &mut usize) -> Option<bool> {
+        let part = self.group.group_by.as_str();
+        if matches!(part, "range" | "years") || part == "days" && self.group.interval != 1. {
+            return Some(
+                self.span(index, work)?
+                    .is_some_and(|(a, b)| low <= b && a <= high),
+            );
+        }
+        if index == 0 {
+            return Some(low < self.group.start);
+        }
+        if index == self.items.len() - 1 {
+            return Some(high > self.group.end);
+        }
+        let (low, high) = (low.max(self.group.start), high.min(self.group.end));
+        if low > high {
+            return Some(false);
+        }
+        if self.number_index(low)? == index || self.number_index(high)? == index {
+            return Some(true);
+        }
+        if matches!(part, "hours" | "minutes" | "seconds") {
+            if high - low >= 1. {
                 return Some(true);
             }
+            let (period, width) = match part {
+                "hours" => (86400., 3600.),
+                "minutes" => (3600., 60.),
+                _ => (60., 1.),
+            };
+            let start = (index - 1) as f64 * width;
+            let seconds = (low - low.floor()) * 86400.;
+            let cycle = ((seconds - start) / period).floor();
+            // Check the next bucket center; endpoint classification above covers
+            // spans wholly within the rounded-second bucket.
+            for offset in [0., 1., 2.] {
+                let candidate = low.floor() + (start + (cycle + offset) * period) / 86400.;
+                if low <= candidate && candidate <= high && self.number_index(candidate)? == index {
+                    return Some(true);
+                }
+            }
+            return Some(false);
+        }
+        // Calendar parts recur annually. Walking days is bounded by the work
+        // budget and stops at the first matching month/quarter/leap-template day.
+        let mut day = low.floor() + 1.;
+        while day <= high {
+            *work = work.checked_sub(64)?;
+            if self.number_index(day)? == index {
+                return Some(true);
+            }
+            day += 1.;
         }
         Some(false)
     }
@@ -454,11 +616,19 @@ impl ResolvedGroup {
         let Value::Number(n) = value else {
             return Some((self.selected_key(value, work)?, value.clone()));
         };
+        let index = self.number_index(*n)?;
+        let Value::Text(label) = self.items.get(index)? else {
+            return None;
+        };
+        *work = work.checked_sub(64 + label.len())?;
+        Some((Key::Group(index), Value::Text(label.clone())))
+    }
+    fn number_index(&self, n: f64) -> Option<usize> {
         let count = self.items.len() - 2;
         let group = &self.group;
-        let index = if *n < group.start {
+        Some(if n < group.start {
             0
-        } else if *n > group.end {
+        } else if n > group.end {
             count + 1
         } else {
             match group.group_by.as_str() {
@@ -466,9 +636,7 @@ impl ResolvedGroup {
                     (quotient((n - group.start) / group.interval).floor() as usize).min(count - 1)
                         + 1
                 }
-                "years" => {
-                    (year(*n, self.date1904) - year(group.start, self.date1904)) as usize + 1
-                }
+                "years" => (year(n, self.date1904) - year(group.start, self.date1904)) as usize + 1,
                 "quarters" | "months" => {
                     let month = formulas::date_difference::calendar(n.floor() as i64, self.date1904)
                         .1 as usize;
@@ -495,12 +663,7 @@ impl ResolvedGroup {
                 }
                 _ => return None,
             }
-        };
-        let Value::Text(label) = self.items.get(index)? else {
-            return None;
-        };
-        *work = work.checked_sub(64 + label.len())?;
-        Some((Key::Group(index), Value::Text(label.clone())))
+        })
     }
 }
 

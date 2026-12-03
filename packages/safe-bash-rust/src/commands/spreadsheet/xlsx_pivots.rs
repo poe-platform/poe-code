@@ -81,6 +81,9 @@ pub(super) fn write(
                 values.insert(item(v, work)?, v.clone());
             }
         }
+        // A grouped physical field caches displayed categories here, not raw
+        // source values. Those captions must not become manual-group members.
+        if !pivot.groupings.iter().any(|g| g.field == group.base) {
         for cached in pivot.layout.iter().flat_map(|l| &l.fields).filter(|f| f.field == group.base).flat_map(|f| f.items.iter()) {
             let value = super::super::pivot::field_item_value(cached, work)?;
             values.insert(item(&value, work)?, value);
@@ -95,6 +98,7 @@ pub(super) fn write(
             .chain(pivot.layout.iter().flat_map(|l| &l.fields).filter_map(|f| f.value_sort.as_ref()).flat_map(|s| &s.scope).filter_map(|(f,v)| (*f == Some(group.base)).then_some(v)))
             .chain(pivot.calculated_items.iter().filter(|i| i.field == group.base).map(|i| &i.item))
         { values.insert(item(v, work)?, v.clone()); }
+        }
         discrete_sources.insert(group.base, values.into_values().collect::<Vec<_>>());
     }
     let mut formula_names = BTreeMap::new();
@@ -434,7 +438,11 @@ pub(super) fn write(
             }
             let group=&resolved.group;
             if group.name.is_none() {
-                write!(grouping_xml,r#"<sharedItems count="{}" containsMixedTypes="1" containsNonDate="1" containsNumber="1">{}</sharedItems>"#,raw.len(),raw.into_iter().collect::<String>()).ok()?;
+                let raw = match discrete_sources.get(&group.base) {
+                    Some(values) => values.iter().map(|v| item_xml(v, work)).collect::<Option<Vec<_>>>()?,
+                    None => raw.into_iter().collect(),
+                };
+                write!(grouping_xml,r#"<sharedItems count="{}" containsMixedTypes="1" containsNonDate="1" containsNumber="1">{}</sharedItems>"#,raw.len(),raw.concat()).ok()?;
             }
             write!(grouping_xml,r#"<fieldGroup base="{}""#,field_indexes.get(&group.base)?).ok()?;
             if let Some(parent)=group.parent {write!(grouping_xml,r#" par="{}""#,field_indexes.get(&parent)?).ok()?;}

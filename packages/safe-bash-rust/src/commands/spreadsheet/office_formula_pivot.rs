@@ -621,6 +621,18 @@ impl Calculation<'_> {
                 }
             }
         }
+        // Resolved numeric/calendar domains include buckets with no source rows.
+        for (&field, group) in &groupings {
+            if group.group.group_by == "discrete" || !pivot.layout.as_ref().is_some_and(|layout|
+                layout.fields.iter().any(|f| f.field == field && f.show_all)) { continue; }
+            let entries = items.fields.entry(field).or_default();
+            for (index, value) in group.items.iter().enumerate() {
+                self.work = self.work.checked_sub(128)?;
+                let label = super::workbook::cached_value(Some(value), &mut self.work)?;
+                let rank = entries.len();
+                entries.entry(Key::Group(index)).or_insert((rank, label));
+            }
+        }
         // Include named groups with no surviving records. Explicit cache order
         // wins; dormant members retain the same shape before and after XLSX saves.
         for group in &pivot.groupings {
@@ -631,11 +643,12 @@ impl Calculation<'_> {
                 if !pivot.layout.as_ref().is_some_and(|layout|
                     layout.fields.iter().any(|f| f.field == field && f.show_all)) { continue; }
                 let entries = items.fields.entry(field).or_default();
-                let key = match groupings.get(&field) {
-                    Some(g) => g.selected_key(value, &mut self.work)?,
-                    None => selected_key(value, &mut self.work)?,
+                let (key, value) = match groupings.get(&field) {
+                    Some(g) if field != group.field => g.value(value, &mut self.work)?,
+                    Some(g) => (g.selected_key(value, &mut self.work)?, value.clone()),
+                    None => (selected_key(value, &mut self.work)?, value.clone()),
                 };
-                let label = super::workbook::cached_value(Some(value), &mut self.work)?;
+                let label = super::workbook::cached_value(Some(&value), &mut self.work)?;
                 let rank = entries.len();
                 entries.entry(key).or_insert((rank, label));
             }

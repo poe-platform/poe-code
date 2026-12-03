@@ -18,15 +18,7 @@ impl Calculation<'_> {
         let Some(layout) = &pivot.layout else {
             return Some(());
         };
-        // Manual groups use source membership below. Calendar/range groups
-        // still need their own domain intersection rules.
-        let enabled = |field: usize| {
-            let base = groupings.get(&field).map_or(field, |g| g.group.base);
-            layout.fields.iter().any(|f| f.field == field && f.show_all)
-                && !groupings
-                    .values()
-                    .any(|g| g.group.base == base && g.group.group_by != "discrete")
-        };
+        let enabled = |field: usize| layout.fields.iter().any(|f| f.field == field && f.show_all);
         if !fields.iter().any(|&f| enabled(f)) {
             return Some(());
         }

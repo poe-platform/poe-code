@@ -1126,7 +1126,7 @@ impl PageSource<'_> {
                     let (dx, dy) = (x1 - x0, y1 - y0);
                     let length = dx * dx + dy * dy;
                     if !length.is_finite() { return None; }
-                    bitmap.work = bitmap.work.checked_sub(w.checked_mul(h)?.checked_mul(8)?)?;
+                    bitmap.work = bitmap.work.checked_sub(w.checked_mul(h)?.checked_mul(shading.sample_work())?)?;
                     for y in 0..h {
                         let clip = bitmap.clip_row(y, None)?;
                         for x in 0..w {
@@ -1138,7 +1138,7 @@ impl PageSource<'_> {
                             let t = ((u - x0) * dx + (v - y0) * dy) / length;
                             if !t.is_finite() { return None; }
                             if (t < 0. && !shading.extend[0]) || (t > 1. && !shading.extend[1]) { continue; }
-                            let [r, g, b] = shading.color(t.clamp(0., 1.))?;
+                            let [r, g, b] = shading.color(t.clamp(0., 1.), 0)?;
                             let alpha = (f64::from(coverage) * fill_alpha * bitmap.soft_mask.as_ref().map_or(1., |m| m[y * w + x])).round() as u8;
                             pdf_group::cover(&mut bitmap.group_alpha, y * w + x, f64::from(alpha) / 255.);
                             composite_image_pixel(&mut bitmap.pixels[y * w + x], [r, g, b, alpha], bitmap.blend);

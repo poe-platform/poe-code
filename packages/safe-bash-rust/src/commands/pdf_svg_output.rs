@@ -55,29 +55,35 @@ impl Writer {
         id
     }
     fn gradient_stops(&mut self, shading: &super::pdf_axial_shading::Axial) -> Option<()> {
-        let mut intervals: Vec<_> = (0..256)
+        let sample_work = shading.sample_work();
+        let mut boundaries = shading.boundaries()?;
+        boundaries.extend((1..256).map(|i| f64::from(i) / 256.));
+        boundaries.sort_by(f64::total_cmp);
+        boundaries.dedup();
+        let mut intervals: Vec<_> = boundaries
+            .windows(2)
             .rev()
-            .map(|i| (f64::from(i) / 256., f64::from(i + 1) / 256., 0u8))
+            .map(|p| (p[0], p[1], 0u8))
             .collect();
-        let start = shading.color(0.)?.map(|v| f64::from(v) / 255.);
+        let start = shading.color(0., 1)?.map(|v| f64::from(v) / 255.);
         self.push(&format!(
             "<stop offset=\"0\" stop-color=\"{}\"/>",
             color(start)
         ))?;
         while let Some((a, b, depth)) = intervals.pop() {
-            self.work = self.work.checked_sub(5)?;
-            let ca = shading.color(a)?;
-            let cb = shading.color(b)?;
+            self.work = self.work.checked_sub(6 * sample_work)?;
+            let ca = shading.color(a, 1)?;
+            let cb = shading.color(b, -1)?;
             let mut split = false;
             for t in [0.25, 0.5, 0.75] {
-                let sampled = shading.color(a + (b - a) * t)?;
+                let sampled = shading.color(a + (b - a) * t, 0)?;
                 split |= (0..3).any(|i| {
                     (f64::from(sampled[i]) - (f64::from(ca[i]) * (1. - t) + f64::from(cb[i]) * t))
                         .abs()
                         > 1.
                 });
             }
-            // Refine sharp exponential functions without allocating an unbounded table.
+            // Keep discontinuities at their exact offsets; refine nonlinear intervals within the budget.
             if split && depth < 32 {
                 let middle = (a + b) / 2.;
                 intervals.push((middle, b, depth + 1));
@@ -87,6 +93,13 @@ impl Writer {
                     "<stop offset=\"{b}\" stop-color=\"{}\"/>",
                     color(cb.map(|v| f64::from(v) / 255.))
                 ))?;
+                let right = shading.color(b, 1)?;
+                if right != cb {
+                    self.push(&format!(
+                        "<stop offset=\"{b}\" stop-color=\"{}\"/>",
+                        color(right.map(|v| f64::from(v) / 255.))
+                    ))?;
+                }
             }
         }
         Some(())

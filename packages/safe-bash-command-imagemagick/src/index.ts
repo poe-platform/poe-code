@@ -1934,6 +1934,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
   const sampleDepth = meta.bitsPerSample ?? (meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8);
   const bitDepth = String(context.ping && meta.format === "png" ? Math.max(8, sampleDepth) : sampleDepth);
   const pngMetadataOnly = context.ping && meta.format === "png";
+  const jpegMetadataOnly = context.ping && meta.format === "jpeg";
   if (pngMetadataOnly) {
     // Native PNG ping exposes coder metadata and file dates, but does not
     // import text properties. Keep the full-read metadata intact for conversion.
@@ -2062,6 +2063,8 @@ function* formatMagickPropertyStringSteps<Step=never>(
     } else if (token === "%k" || token === "%[k]" || token.toLowerCase() === "%[colors]") {
       if (pngMetadataOnly || context.ping && meta.format === "gif") {
         short.k = pngMetadataOnly && !pngGray ? "0" : "1";
+      } else if (jpegMetadataOnly) {
+        short.k = meta.space === "b-w" ? "1" : "0";
       } else if (resolvePixels) {
         short.k ??= yield* resolvePixels("colors");
       } else {
@@ -2146,6 +2149,13 @@ function* formatMagickPropertyStringSteps<Step=never>(
         if (value) parts.push(value);
         else if (context.analysis) warnUnknownMagickProperty(token, context.analysis);
       } else if (["mean", "min", "max", "minima", "maxima", "median", "standard-deviation", "skewness", "kurtosis", "entropy", "opaque", "type", "bit-depth"].includes(key)) {
+        if (jpegMetadataOnly && !["opaque", "type", "bit-depth"].includes(key)) {
+          // JPEG ping has no pixel cache. Gray extrema are zero; color
+          // extrema retain the initial bounds of an empty statistics scan.
+          if (meta.space !== "b-w" && ["min", "minima", "max", "maxima"].includes(key)) parts.push(String(Number((key === "min" || key === "minima" ? Number.MAX_VALUE : -Number.MAX_VALUE).toPrecision(context.precision ?? 6))));
+          else parts.push("0");
+          continue;
+        }
         // GIF ping has no pixel cache: native reports zero statistics while
         // retaining the transparency flag from the graphic-control extension.
         if (context.ping && meta.format === "gif") {

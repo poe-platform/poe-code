@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(in super::super) struct SpillCache {
     pub calculated_at_ms: f64,
     pub sparklines: BTreeMap<Coord, std::sync::Arc<super::FormulaSparkline>>,
+    pub images: BTreeMap<Coord, std::sync::Arc<super::FormulaImage>>,
     pub formats: BTreeMap<Coord, (std::sync::Arc<str>, super::FormatKind)>,
     pub styles: BTreeMap<Coord, std::sync::Arc<super::super::model::Style>>,
     pub values: BTreeMap<Coord, CellValue<String>>,
@@ -23,6 +24,7 @@ impl Default for SpillCache {
         Self {
             calculated_at_ms: super::clock::now_ms(),
             sparklines: BTreeMap::new(),
+            images: BTreeMap::new(),
             formats: BTreeMap::new(),
             styles: BTreeMap::new(),
             values: BTreeMap::new(),
@@ -240,7 +242,7 @@ pub(super) fn cell_value(value: Value) -> Option<CellValue<String>> {
     Some(match value {
         Value::Blank => CellValue::Number(0.),
         Value::Empty => CellValue::Empty,
-        Value::Sparkline(_) => CellValue::Text(String::new()),
+        Value::Sparkline(_) | Value::Image(_) => CellValue::Text(String::new()),
         Value::Number(n) => CellValue::Number(n),
         Value::Bool(b) => CellValue::Bool(b),
         Value::Text(s) | Value::UninternedText(s) => CellValue::Text(s),

@@ -152,6 +152,10 @@ pub(super) fn reference_calculation<'a>(
         calc.work = calc.work.checked_sub(128).ok_or("Reference resolution exceeds its limit")?;
         calc.values.insert(position, Value::Sparkline(chart.clone()));
     }
+    for (&position, image) in &book.spills.images {
+        calc.work = calc.work.checked_sub(128).ok_or("Reference resolution exceeds its limit")?;
+        calc.values.insert(position, Value::Image(image.clone()));
+    }
     calc.spill_formats.clone_from(&book.spills.formats);
     calc.now_ms = book.spills.calculated_at_ms;
     Ok(calc)
@@ -577,6 +581,10 @@ pub(in crate::commands) fn cache(
                 calc.work = calc.work.checked_sub(64)?;
                 spills.sparklines.insert(coord, chart.clone());
             }
+            if let Value::Image(image) = &value {
+                calc.work = calc.work.checked_sub(64)?;
+                spills.images.insert(coord, image.clone());
+            }
             let value = super::spill::cell_value(value)?;
             spills.values.insert(coord, value);
         }
@@ -648,6 +656,10 @@ pub(in crate::commands) fn cache(
             work = work.checked_sub(64)?;
             spills.sparklines.insert((sheet,r,c),chart.clone());
         }
+        if let Value::Image(image) = &value {
+            work = work.checked_sub(64)?;
+            spills.images.insert((sheet, r, c), image.clone());
+        }
         if pivot_anchors.contains(&(sheet, r, c)) {
             spills
                 .values
@@ -676,7 +688,7 @@ pub(in crate::commands) fn cache(
         }
         cell.value = match value {
             Value::Blank => Some(CellValue::Number(0.)),
-            Value::Sparkline(_) => Some(CellValue::Text(String::new())),
+            Value::Sparkline(_) | Value::Image(_) => Some(CellValue::Text(String::new())),
             // The editor follows Excel array output: a referenced empty cell
             // is zero, while an empty text value stays text. Keep Calc's native
             // Empty result for the conversion engine's non-editor path.

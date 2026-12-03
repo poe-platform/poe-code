@@ -569,7 +569,7 @@ impl Calculation<'_> {
                 Value::Blank | Value::Empty | Value::Number(_) | Value::Bool(_) => 1.,
                 Value::Text(_) | Value::UninternedText(_) => 2.,
                 Value::Matrix(..) => 64.,
-                Value::Sparkline(_) => 128.,
+                Value::Sparkline(_) | Value::Image(_) => 128.,
                 Value::Set(_) if !self.array => 1.,
                 _ => 16.,
             })

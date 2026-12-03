@@ -577,6 +577,11 @@ impl Spreadsheet {
         }
     }
 
+    /// Image produced by calculation, including references and dynamic spills.
+    pub fn formula_image(&self, sheet: usize, row: usize, column: usize) -> Option<&super::FormulaImage> {
+        self.spills.images.get(&(sheet, row, column)).map(AsRef::as_ref)
+    }
+
     pub fn display(
         &self,
         sheet: usize,

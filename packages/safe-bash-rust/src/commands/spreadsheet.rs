@@ -62,7 +62,7 @@ mod editor_arrays;
 #[path = "spreadsheet/office_formulas.rs"]
 mod formulas;
 pub use formulas::number_words::format_chinese_integer;
-pub use formulas::{TableReferenceMap, map_table_references, table_to_range_references};
+pub use formulas::{FormulaImage, TableReferenceMap, map_table_references, table_to_range_references};
 #[path = "spreadsheet/office_function_names.rs"]
 mod function_names;
 #[path = "spreadsheet/xlsx.rs"]

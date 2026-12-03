@@ -134,6 +134,9 @@ mod paired_statistics;
 mod weighted_average;
 #[path = "office_formula_pivot.rs"]
 mod pivot;
+#[path = "office_formula_image.rs"]
+mod image;
+pub use image::FormulaImage;
 #[path = "office_formula_reference_functions.rs"]
 mod reference_functions;
 #[path = "office_formula_regression.rs"]
@@ -188,6 +191,7 @@ pub(in crate::commands) enum Value {
     Lambda(usize),
     Number(f64),
     Text(String),
+    Image(Arc<FormulaImage>),
     // External ODS array tokens have no case-insensitive shared-string identity.
     UninternedText(String),
     Bool(bool),
@@ -2220,6 +2224,12 @@ impl<'a> Calculation<'a> {
         Some(value)
     }
     fn binary(&mut self, op: &str, mut a: Value, mut b: Value) -> Option<Value> {
+        if matches!(a, Value::Image(_)) || matches!(b, Value::Image(_)) {
+            return Some(match (&a, &b) {
+                (Value::Error(e) | Value::LiteralError(e), _) | (_, Value::Error(e) | Value::LiteralError(e)) => Value::Error(e),
+                _ => Value::Error("#VALUE!"),
+            });
+        }
         if matches!(op, "=" | "<>" | "<" | ">" | "<=" | ">=") {
             use std::cmp::Ordering;
             if let Value::Error(error) | Value::LiteralError(error) = a {
@@ -2842,6 +2852,9 @@ impl<'a> Calculation<'a> {
             return self.sheets_conversion(name, args, pos, depth);
         }
         if name == "SPARKLINE" { return self.sparkline(args, pos, depth); }
+        if name == "IMAGE" && self.dynamic.is_some() {
+            return self.image(args, pos, depth);
+        }
         if name == "ARRAYFORMULA" {
             if args.len() != 1 {
                 return Some(Value::Error("#ERROR!"));

@@ -1218,6 +1218,14 @@ impl Calculation<'_> {
         Some(match (left, right) {
             (Value::Number(a), Value::Number(b)) => a.partial_cmp(b)?,
             (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
+            (Value::Image(a), Value::Image(b)) => {
+                self.work = self.work.checked_sub(a.source.len().checked_add(b.source.len())?
+                    .checked_add(a.alt_text.len())?.checked_add(b.alt_text.len())?)?;
+                a.source.cmp(&b.source).then_with(|| a.alt_text.cmp(&b.alt_text))
+                    .then_with(|| a.sizing.cmp(&b.sizing))
+                    .then_with(|| a.height.partial_cmp(&b.height).unwrap())
+                    .then_with(|| a.width.partial_cmp(&b.width).unwrap())
+            }
             (Value::Bool(a), Value::Number(b)) => f64::from(u8::from(*a)).partial_cmp(b)?,
             (Value::Number(a), Value::Bool(b)) => a.partial_cmp(&f64::from(u8::from(*b)))?,
             (

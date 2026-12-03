@@ -9870,7 +9870,14 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     }
                     else {
                         if (inspection && "error" in inspection) throw inspection.error;
-                        const metadata = inspection?.metadata ?? target.apngFrames?.[0] ?? readImageMetadata(bytes!, { page: 0 });
+                        let metadata = inspection?.metadata ?? target.apngFrames?.[0] ?? readImageMetadata(bytes!, { page: 0 });
+                        if (["pbm", "pgm", "ppm", "pam"].includes(metadata.format)) {
+                            if (reader) {
+                                yield { async run() { inspection = await reader(readerPath, undefined, false); } };
+                                if (inspection && "error" in inspection) throw inspection.error;
+                                metadata = inspection!.metadata;
+                            } else metadata = readImageMetadata(bytes!);
+                        }
                         validateCoder(metadata);
                         // Identify numbers only zero-scene frames; decoding keeps the original page.
                         let offset = 0, zeroScene = 0;

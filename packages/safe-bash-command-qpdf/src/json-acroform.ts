@@ -23,8 +23,12 @@ export function* qpdfJsonField(annotation: PdfCosNode, page: number, form: PdfCo
   }
   function* inherited(key: string): Generator<PdfCosNode | undefined, PdfCosNode | undefined, PdfCosNode | undefined> {
     for (const dict of [...chain, form]) {
-      const value = yield dictGet(dict, key);
-      if (value && value.kind !== "null") return value;
+      const node = dictGet(dict, key), value = yield node;
+      if (value && value.kind !== "null") {
+        // Dictionary-valued fields (such as signatures) retain their object identity.
+        if ((key === "V" || key === "DV") && node?.kind === "ref" && value.kind === "dict") return node;
+        return value;
+      }
     }
     return undefined;
   }

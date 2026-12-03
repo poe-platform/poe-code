@@ -1,0 +1,101 @@
+{
+  "input": {
+    "acroform": {
+      "fields": [
+        {
+          "alternativename": "Signature2",
+          "annotation": {
+            "annotationflags": 132,
+            "appearancestate": "",
+            "object": "20 0 R"
+          },
+          "choices": [],
+          "defaultvalue": null,
+          "fieldflags": 1,
+          "fieldtype": "/Sig",
+          "fullname": "Signature2",
+          "ischeckbox": false,
+          "ischoice": false,
+          "isradiobutton": false,
+          "istext": false,
+          "mappingname": "Signature2",
+          "object": "20 0 R",
+          "pageposfrom1": 1,
+          "parent": null,
+          "partialname": "Signature2",
+          "quadding": 0,
+          "value": "14 0 R"
+        }
+      ],
+      "hasacroform": true,
+      "needappearances": false
+    },
+    "contentsSha256": "94eb21a46215ff91dac0811e777c118c860255fc6abf77508ef93fc1f1efbc9c"
+  },
+  "clean": {
+    "acroform": {
+      "fields": [
+        {
+          "alternativename": "Signature2",
+          "annotation": {
+            "annotationflags": 132,
+            "appearancestate": "",
+            "object": "7 0 R"
+          },
+          "choices": [],
+          "defaultvalue": null,
+          "fieldflags": 1,
+          "fieldtype": "/Sig",
+          "fullname": "Signature2",
+          "ischeckbox": false,
+          "ischoice": false,
+          "isradiobutton": false,
+          "istext": false,
+          "mappingname": "Signature2",
+          "object": "7 0 R",
+          "pageposfrom1": 1,
+          "parent": null,
+          "partialname": "Signature2",
+          "quadding": 0,
+          "value": "21 0 R"
+        }
+      ],
+      "hasacroform": true,
+      "needappearances": false
+    },
+    "contentsSha256": "94eb21a46215ff91dac0811e777c118c860255fc6abf77508ef93fc1f1efbc9c"
+  },
+  "uncompressed": {
+    "acroform": {
+      "fields": [
+        {
+          "alternativename": "Signature2",
+          "annotation": {
+            "annotationflags": 132,
+            "appearancestate": "",
+            "object": "11 0 R"
+          },
+          "choices": [],
+          "defaultvalue": null,
+          "fieldflags": 1,
+          "fieldtype": "/Sig",
+          "fullname": "Signature2",
+          "ischeckbox": false,
+          "ischoice": false,
+          "isradiobutton": false,
+          "istext": false,
+          "mappingname": "Signature2",
+          "object": "11 0 R",
+          "pageposfrom1": 1,
+          "parent": null,
+          "partialname": "Signature2",
+          "quadding": 0,
+          "value": "7 0 R"
+        }
+      ],
+      "hasacroform": true,
+      "needappearances": false
+    },
+    "contentsSha256": "94eb21a46215ff91dac0811e777c118c860255fc6abf77508ef93fc1f1efbc9c"
+  }
+}

@@ -1,9 +1,31 @@
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { PdfNameIndex, decodePdfString, type PdfCosNode, type PdfIndexStorage } from "@poe-code/pdf-ast";
+import { PdfNameIndex, decodePdfString, type PdfCosNode, type PdfCosString, type PdfIndexStorage } from "@poe-code/pdf-ast";
 
 type Sequence<T> = Iterable<T> | AsyncIterable<T>;
 export type JsonValue = { kind: "formatted"; chunks: AsyncIterable<Uint8Array> } | null | boolean | number | string | { kind: "object"; entries: Sequence<readonly [string, JsonValue]> } | { kind: "array"; values: Sequence<JsonValue> } | { kind: "text"; parts: Sequence<string> };
 export function jsonRecord(record: Readonly<Record<string, JsonValue>>): JsonValue { return { kind: "object", entries: Object.entries(record) }; }
+
+/** Match qpdf's lossless Unicode / binary string selection for JSON v2. */
+export function jsonString(node: PdfCosString, version = 2): string {
+  if (version === 1) return decodePdfString(node);
+  const bytes = node.bytes;
+  const unicode = (bytes[0] === 0xfe && bytes[1] === 0xff) ||
+    (bytes[0] === 0xff && bytes[1] === 0xfe) ||
+    (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf);
+  if (!unicode) {
+    let nonAscii = 0, binary = false;
+    for (const byte of bytes) {
+      if (byte >= 127 || (byte >= 24 && byte < 32)) nonAscii++;
+      else if (byte < 24 && ![8, 9, 10, 12, 13].includes(byte)) binary = true;
+      // These PDFDocEncoding bytes cannot round-trip through Unicode.
+      if (byte === 127 || byte === 173) binary = true;
+    }
+    if (binary || 5 * nonAscii > bytes.length) {
+      return `b:${Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("")}`;
+    }
+  }
+  return `u:${decodePdfString(node)}`;
+}
 
 export function cosJson(node: PdfCosNode | undefined, storage: PdfIndexStorage, signal: AbortSignal, version = 2): JsonValue {
   if (!node) return null;
@@ -11,7 +33,7 @@ export function cosJson(node: PdfCosNode | undefined, storage: PdfIndexStorage, 
     case "null": return null;
     case "boolean": case "number": return node.value;
     case "name": return `/${node.decoded}`;
-    case "string": return `${version === 1 ? "" : "u:"}${decodePdfString(node)}`;
+    case "string": return jsonString(node, version);
     case "ref": return `${node.objectNumber} ${node.generationNumber} R`;
     case "array": return { kind: "array", values: (function* () { for (const item of node.items) yield cosJson(item, storage, signal, version); })() };
     case "dict": return { kind: "object", entries: (async function* () {

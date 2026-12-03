@@ -31,3 +31,23 @@ it("escapes lone surrogates at output buffer boundaries like JSON.stringify", as
   for await (const chunk of jsonChunks(jsonRecord({ value }), new AbortController().signal)) chunks.push(chunk);
   assert.equal(Buffer.concat(chunks).toString(), JSON.stringify({ value }, null, 2) + "\n");
 });
+
+for (const [hex, expected] of [
+  ["", "u:"],
+  ["48656c6c6f", "u:Hello"],
+  ["6108090a0c0d", "u:a\b\t\n\f\r"],
+  ["636166e920", "u:café "],
+  ["636166e9", "b:636166e9"],
+  ["6162636400", "b:6162636400"],
+  ["616263647f", "b:616263647f"],
+  ["616263649f", "u:abcd�"],
+  ["61626364ad", "b:61626364ad"],
+  ["feff004865e5", "u:H日"],
+  ["fffe4800e565", "u:H日"],
+  ["efbbbf48e697a5", "u:H日"]
+]) it(`preserves qpdf binary/text classification for ${hex}`, async () => {
+  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const node = cosString(Buffer.from(hex!, "hex")), chunks = [];
+  for await (const chunk of jsonChunks(cosJson(node, { fs, directory: "/" }, signal), signal)) chunks.push(chunk);
+  assert.equal(JSON.parse(Buffer.concat(chunks).toString()), expected);
+});

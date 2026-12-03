@@ -10,7 +10,7 @@ import { encryptionReport } from "./encryption-report.js";
 import { qpdfJsonField } from "./json-acroform.js";
 import { qpdfJsonOutlines } from "./json-outlines.js";
 import { qpdfJsonPage } from "./json-pages.js";
-import type { JsonValue } from "./json-output.js";
+import { jsonString, type JsonValue } from "./json-output.js";
 import { parseQpdfPageLabels } from "./page-labels.js";
 import { formatSplitName } from "./split.js";
 import { parseQpdfPageRange, QpdfPageRangeError } from "./page-range.js";
@@ -167,7 +167,7 @@ function cosNodeToJson(node: PdfCosNode | undefined, version = 2): unknown {
     case "name":
       return `/${node.decoded}`;
     case "string":
-      return `${version === 1 ? "" : "u:"}${decodePdfString(node)}`;
+      return jsonString(node, version);
     case "ref":
       return `${node.objectNumber} ${node.generationNumber} R`;
     case "array":

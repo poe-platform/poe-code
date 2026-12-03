@@ -39,3 +39,15 @@ it("keeps UTF-8 characters intact across JPEG comment segments", () => {
   const bytes = encodeImage({ ...raster, properties: { comment } }, { format: "jpeg" }).data;
   expect(readImageMetadata(bytes).properties?.comment).toBe(comment);
 });
+
+for (const format of ["gif", "tiff"] as const) {
+  it.each(["Comment", "CoMmEnT"])(`exports %s to ${format} without changing source property names`, key => {
+    const properties = { [key]: "Created with GIMP", CustomKeyword: "preserve case" };
+    const image = { ...raster, properties };
+    const encoded = encodeImage(image, { format }).data;
+    expect(readImageMetadata(encoded).properties?.comment).toBe("Created with GIMP");
+    expect(decodeImage(encoded).data).toEqual(raster.data);
+    expect(image.properties).toEqual(properties);
+    expect(readImageMetadata(encodeImage(image, { format: "png" }).data).properties).toMatchObject(properties);
+  });
+}

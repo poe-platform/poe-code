@@ -1,6 +1,6 @@
 import {photoshopProfile} from "./photoshop.js";
 import {tiffSubfileTypes} from "./tiff-properties.js";
-import type {OutputEncodeOptions, RgbaImage} from "../ast.js";
+import {getImageProperty, type OutputEncodeOptions, type RgbaImage} from "../ast.js";
 import {tiffPredictor} from "./tiff-compression.js";
 export function tiffChannels(img: Pick<RgbaImage,"space"|"hasAlpha">): 1 | 2 | 3 | 4 | 5 {
   return img.space === "cmyk" ? img.hasAlpha ? 5 : 4 : img.space === "b-w" || img.space === "grey16" ? img.hasAlpha ? 2 : 1 : img.hasAlpha ? 4 : 3;
@@ -52,7 +52,8 @@ export function createTiffLayout(
   // The first page stores pixels before its directory. Later pages start with
   // their directory so the preceding page can link to them without reading ahead.
   const padding = (alignment - pixelBytes % alignment) % alignment;
-  const comment = img.properties?.comment === undefined ? undefined : new TextEncoder().encode(img.properties.comment + "\0");
+  const text = getImageProperty(img.properties, "comment");
+  const comment = text === undefined ? undefined : new TextEncoder().encode(text + "\0");
   const commentSize = comment ? Math.ceil(comment.length / alignment) * alignment : 0;
   for (const name of ["icc", "xmp", "iptc", "photoshop"] as const) {
     if ((img[name]?.length ?? 0) > 16 * 1024 * 1024) throw new RangeError(`TIFF ${name === "icc" ? "ICC" : name} profile exceeds 16 MiB`);

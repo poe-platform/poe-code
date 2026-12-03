@@ -163,7 +163,7 @@ import {
 import { readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { resolveMagickPageGeometry, readImageMetadataFromSource, decodeImageToStorage, transformStoredImage,type StoredRgbaImage as BaseStoredRgbaImage, UnsupportedStoredResource, decodePngToCanvas, FONT_5X7, readImageMetadata, parseColor as baseParseColor, type BlendMode, type CompositeLayer, type GravityPosition, type ImageMetadata as BaseImageMetadata, type ImageByteSource, type RgbaColor, type RgbaImage as BaseRgbaImage, applyExifOrientationSteps, compositeImageSteps, ensureAlphaImageSteps, extractChannelImageSteps, extractImageSteps, flipImageSteps, flopImageSteps, resizeImageSteps, rotateImageSteps } from "@poe-code/image-ast/portable";
+import { getImageProperty, resolveMagickPageGeometry, readImageMetadataFromSource, decodeImageToStorage, transformStoredImage,type StoredRgbaImage as BaseStoredRgbaImage, UnsupportedStoredResource, decodePngToCanvas, FONT_5X7, readImageMetadata, parseColor as baseParseColor, type BlendMode, type CompositeLayer, type GravityPosition, type ImageMetadata as BaseImageMetadata, type ImageByteSource, type RgbaColor, type RgbaImage as BaseRgbaImage, applyExifOrientationSteps, compositeImageSteps, ensureAlphaImageSteps, extractChannelImageSteps, extractImageSteps, flipImageSteps, flopImageSteps, resizeImageSteps, rotateImageSteps } from "@poe-code/image-ast/portable";
 
 import { combineMetaPixelSteps, type MetaChannels } from "./combine-meta.js";
 import { negateMetaPixelSteps } from "./negate-meta.js";
@@ -1962,7 +1962,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
     // Native uses this sentinel when ImageInfo.number_scenes is unset.
     S: "2147483647",
     g: `${pageWidth}x${pageHeight}${pageX}${pageY}`, O: `${pageX}${pageY}`, P: `${pageWidth}x${pageHeight}`, X: pageX, Y: pageY,
-    c: meta.properties?.comment ?? "", l: meta.properties?.label ?? "", C: compression, Q: String(context.quality ?? meta.quality ?? 92)
+    c: getImageProperty(meta.properties, "comment") ?? "", l: meta.properties?.label ?? "", C: compression, Q: String(context.quality ?? meta.quality ?? 92)
   };
   const properties: Record<string, string> = {
     compose: "Over",
@@ -13441,7 +13441,7 @@ function* prepareGifFrames(stack: readonly MagickImage[], dither: MagickState["d
         ...(format === "webp" ? { hasAlpha } : {}),
         delay: delays,
         disposal: disposals,
-        gifFrames: stack.map(frame => ({ icc: frame.icc, gifApplications: frame.gifApplications, comment: frame.properties?.comment, gifCommentBytes: frame.gifCommentBytes, width: frame.width, height: frame.height, x: frame.virtualCanvas?.x ?? 0, y: frame.virtualCanvas?.y ?? 0 })),
+        gifFrames: stack.map(frame => ({ icc: frame.icc, gifApplications: frame.gifApplications, comment: getImageProperty(frame.properties, "comment"), gifCommentBytes: frame.gifCommentBytes, width: frame.width, height: frame.height, x: frame.virtualCanvas?.x ?? 0, y: frame.virtualCanvas?.y ?? 0 })),
         data: combined.subarray(0, pages * size)
     };
 }
@@ -13516,7 +13516,7 @@ async function prepareStoredGifFrames(stack: StoredImageStack, backend: CompareF
     return { ...metadata, position, width, height: height * stack.length, pages: stack.length, pageHeight: height, hasAlpha,
         storedGifFrame: { async at(index) {
             const frame = (await stack.get(index))!;
-            return { icc: frame.icc, gifApplications: frame.gifApplications, comment: frame.properties?.comment, gifCommentBytes: frame.gifCommentBytes, width: frame.width, height: frame.height, x: frame.virtualCanvas?.x ?? 0, y: frame.virtualCanvas?.y ?? 0 };
+            return { icc: frame.icc, gifApplications: frame.gifApplications, comment: getImageProperty(frame.properties, "comment"), gifCommentBytes: frame.gifCommentBytes, width: frame.width, height: frame.height, x: frame.virtualCanvas?.x ?? 0, y: frame.virtualCanvas?.y ?? 0 };
         } },
         storedDisposal: { length: stack.length, async at(index) {
             const frame = (await stack.get(index))!;

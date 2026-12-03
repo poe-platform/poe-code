@@ -768,3 +768,12 @@ export function parseColor(input?: ColorInput, defaultAlpha = 255): RgbaColor {
   }
   throw new Error(`Unable to parse color from string: ${input}`);
 }
+
+/** Look up a semantic image property without rewriting source metadata keys. */
+export function getImageProperty(properties: ImageMetadata["properties"], key: string): string | undefined {
+  if (!properties) return undefined;
+  if (Object.hasOwn(properties, key)) return properties[key];
+  const normalized = key.toLowerCase();
+  const name = Object.keys(properties).find(name => name.toLowerCase() === normalized);
+  return name === undefined ? undefined : properties[name];
+}

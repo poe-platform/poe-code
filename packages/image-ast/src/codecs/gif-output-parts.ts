@@ -1,5 +1,5 @@
 import { quantizeGif } from "./gif-quantization.js";
-import type { RgbaImage } from "../ast.js";
+import { getImageProperty, type RgbaImage } from "../ast.js";
 export interface GifOptions {
   readonly gifVersion?: "87a" | "89a" | undefined;
   readonly gifInterlace?: boolean | undefined;
@@ -247,7 +247,7 @@ export function gifFrameHeader(
     centiseconds = delay < 0
       ? Number((BigInt.asUintN(64, BigInt(Math.floor(delay / 10)) * 100n) / 100n) & 65535n)
       : Math.floor(delay / 10);
-  const text = options.gifVersion === "87a" ? undefined : rectangle.comment ?? (frame === 0 ? image.properties?.comment : undefined);
+  const text = options.gifVersion === "87a" ? undefined : rectangle.comment ?? (frame === 0 ? getImageProperty(image.properties, "comment") : undefined);
   const original = rectangle.gifCommentBytes ?? (frame === 0 ? image.gifCommentBytes : undefined);
   const bytes = original && text === new TextDecoder().decode(original) ? original : new TextEncoder().encode(text);
   const nul = bytes.indexOf(0);

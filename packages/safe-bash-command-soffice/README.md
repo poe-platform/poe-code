@@ -67,7 +67,7 @@ including page-range and PDF-version filters. DOCX PDF images keep encoded media
 filesystems without the required retained capabilities still use buffered adapters.
 
 For direct TypeScript conversion, use `await runSofficeCli(args, files, cwd,
-{ signal })`. Failed ODS conversion preserves an existing destination. ODS PDF export rejects placed worksheet form controls rather than dropping their appearance or captions; unplaced form definitions do not prevent export. ODS PDF and HTML exports reject formula-tracing metadata explicitly before creating or replacing output, because tracing arrows and range markers cannot yet be rendered. CSV and XLSX exports remain available. The
+{ signal })`. Failed ODS conversion preserves an existing destination. XLSX saves retain self-contained legacy VML form buttons, captions and anchors. PDF export rejects printable controls and HTML export rejects controls before replacing output because their appearance cannot yet be rendered. Nonprinting controls do not prevent PDF export. ODS PDF export rejects placed worksheet form controls rather than dropping their appearance or captions; unplaced form definitions do not prevent export. ODS PDF and HTML exports reject formula-tracing metadata explicitly before creating or replacing output, because tracing arrows and range markers cannot yet be rendered. CSV and XLSX exports remain available. The
 synchronous helper retains its synchronous routes and reports an error for
 ODS-to-CSV/XLSX/PDF conversion and explicit CSV sheet selection; use the async API for those conversions. XLSX-to-PDF also requires the async API; the synchronous helper returns an error without creating or replacing the PDF.
 

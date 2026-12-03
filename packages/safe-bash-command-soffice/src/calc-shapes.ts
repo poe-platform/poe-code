@@ -4,6 +4,7 @@ import type { Workbook, Sheet, ImportedValue, CapabilityContext } from "@poe-cod
 import { SsconvertError } from "@poe-code/spreadsheet-engine";
 import { odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/pagination";
+import { parseXml } from "@poe-code/safe-fs/xml";
 
 function length(value: string | undefined, fallback = 0): number {
   if (value === undefined) return fallback;
@@ -45,6 +46,27 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
   const output: NonNullable<Sheet["unsupportedRecords"]>[number][] = [];
   for (const record of sheet.unsupportedRecords ?? []) {
     tick();
+    if (record.kind === "formControls") {
+      const parts = odfObject(record.data)?.parts;
+      let nonprinting = false;
+      if (Array.isArray(parts)) for (const value of parts) {
+        const part = odfObject(value);
+        if (part?.relation !== "vmlDrawing" || typeof part.content !== "string") continue;
+        const pending = [parseXml(part.content)];
+        while (pending.length) {
+          tick();
+          const node = pending.pop()!;
+          if (node.namespace === "urn:schemas-microsoft-com:office:excel" && node.localName === "ClientData"
+            && node.attributes.some(attribute => attribute.localName === "ObjectType" && attribute.value !== "Note")) {
+            if (!node.children.some(child => child.namespace === node.namespace && child.localName === "PrintObject" && child.text.trim() === "False"))
+              throw new Error(`Unsupported XLSX legacy form control in '${sheet.name}': PDF export would lose controls or captions`);
+            nonprinting = true;
+          }
+          pending.push(...node.children);
+        }
+      }
+      if (!nonprinting) throw new Error(`Unsupported XLSX legacy form control in '${sheet.name}': PDF export would lose controls or captions`);
+    }
     if (record.kind === "wsDr") {
       const pending = [record.data];
       while (pending.length) {

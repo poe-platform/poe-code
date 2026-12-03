@@ -41,7 +41,25 @@ export async function readXlsxControls(source: XmlElement, relations: readonly R
   document(name: string): Promise<XmlElement>; relations(name: string): Promise<readonly Relationship[]>;
 }, context: CapabilityContext): Promise<{ record: UnsupportedRecord; elements: readonly XmlElement[]; ids: ReadonlySet<string> } | undefined> {
   const controls = source.children.filter(hasControls);
-  if (!controls.length) return undefined;
+  if (!controls.length) {
+    for (const drawing of source.children.filter(node => node.namespace === spreadsheet && node.localName === "legacyDrawing")) {
+      const id = drawing.attributes.find(attribute => attribute.namespace === relationships && attribute.localName === "id")?.value;
+      const relation = relations.find(part => part.id === id);
+      if (!relation || relation.external || relation.type !== `${relationships}/vmlDrawing`) continue;
+      const pending = [await opc.document(relation.target)];
+      while (pending.length) {
+        context.signal.throwIfAborted();
+        const node = pending.pop()!;
+        if (node.namespace === excel && node.localName === "ClientData"
+          && node.attributes.some(attribute => attribute.localName === "ObjectType" && attribute.value !== "Note")) {
+          controls.push(drawing);
+          break;
+        }
+        pending.push(...node.children);
+      }
+    }
+    if (!controls.length) return undefined;
+  }
   const elements = source.children.filter(node => controls.includes(node)
     || node.namespace === spreadsheet && ["drawing", "legacyDrawing"].includes(node.localName));
   const ids = new Set<string>();

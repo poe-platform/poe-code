@@ -46,17 +46,20 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined, relationshipsXml: SofficeSnapshot | undefined;
   const worksheets = new Map<string, SofficeSnapshot>();
   const sheetRelationships = new Map<string, SofficeSnapshot>();
+  const vmlDrawings = new Map<string, SofficeSnapshot>();
   const formulaEntries = new Map<string, SofficeSnapshot>();
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
       const formulaEntry = entry.name.endsWith(".xml") || entry.name.endsWith(".rels");
       const linkEntry = htmlLinks && entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".rels");
-      const selected = linkEntry || formulaEntry || displayFormats && entry.name === "xl/styles.xml";
+      const vmlEntry = htmlLinks && entry.name.endsWith(".vml");
+      const selected = vmlEntry || linkEntry || formulaEntry || displayFormats && entry.name === "xl/styles.xml";
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) {
         signal.throwIfAborted(); if (selected) { await storage.append(bytes); size += bytes.length; }
       }
       if (linkEntry) sheetRelationships.set(entry.name, { position, size });
+      if (vmlEntry) vmlDrawings.set(entry.name, { position, size });
       if (formulaEntry) formulaEntries.set(entry.name, { position, size });
       if (entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".xml")) worksheets.set(entry.name, { position, size });
       if (entry.name === "xl/_rels/workbook.xml.rels") relationshipsXml = { position, size };
@@ -332,6 +335,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
       const slash = path?.lastIndexOf("/") ?? -1;
       const relationships = path && sheetRelationships.get(`${path.slice(0, slash)}/_rels/${path.slice(slash + 1)}.rels`);
       const targets = new Map<string, string>();
+      const legacyTargets = new Map<string, string>();
       if (relationships) await parse(relationships, async xml => {
         for await (const node of xml.elements(xml.root)) if (await elementName(xml, node, true) === "Relationship") {
           const attributes: Record<string, string> = {};
@@ -339,6 +343,9 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
             attributes[await shortText(xml.raw(attribute.localName))] = await attributeText(xml, attribute);
           if (attributes.Type?.endsWith("/hyperlink") && attributes.Id && attributes.Target)
             targets.set(attributes.Id, attributes.Target);
+          if (attributes.Type === "http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing"
+            && attributes.TargetMode !== "External" && attributes.Id && attributes.Target)
+            legacyTargets.set(attributes.Id, resolvePath(`/${path!.slice(0, slash)}`, attributes.Target).slice(1));
         }
       });
       await parse(selected.source, async xml => {
@@ -359,6 +366,25 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           }
           if (name === "drawing")
             throw new Error("Unsupported worksheet drawing: HTML export would lose embedded charts or images");
+          if (name === "legacyDrawing") {
+            for await (const attribute of xml.attributes(node)) {
+              if (await shortText(xml.raw(attribute.localName)) !== "id") continue;
+              const target = legacyTargets.get(await attributeText(xml, attribute));
+              const drawing = target && (vmlDrawings.get(target) ?? formulaEntries.get(target));
+              if (!drawing) continue;
+              await parse(drawing, async vml => {
+                for await (const control of vml.elements(vml.root)) {
+                  if (await shortText(vml.raw(control.localName)) !== "ClientData") continue;
+                  let namespace = "";
+                  for await (const bytes of vml.namespace(control)) namespace += new TextDecoder().decode(bytes);
+                  if (namespace !== "urn:schemas-microsoft-com:office:excel") continue;
+                  for await (const property of vml.attributes(control))
+                    if (await shortText(vml.raw(property.localName)) === "ObjectType" && await attributeText(vml, property) !== "Note")
+                      throw new Error("Unsupported XLSX legacy form control: HTML export would lose the control or caption");
+                }
+              });
+            }
+          }
           if (name === "mergeCell" && htmlMerges) {
             for await (const attribute of xml.attributes(node)) if (await shortText(xml.raw(attribute.localName)) === "ref")
               merges.push(xlsxHtmlMerge(await attributeText(xml, attribute)));

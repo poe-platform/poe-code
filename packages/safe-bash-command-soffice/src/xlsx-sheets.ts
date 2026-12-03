@@ -140,6 +140,23 @@ export function* xlsxHtmlRows(rows: string[][], sheetPath: string, entries: Read
   }
   if (sheet.children.some(node => node.localName === "drawing"))
     throw new Error("Unsupported worksheet drawing: HTML export would lose embedded charts or images");
+  for (const drawing of sheet.children.filter(node => node.localName === "legacyDrawing")) {
+    const relation = relationships && parseXml(decoder.decode(relationships)).children.find(node =>
+      attribute(node, "Id") === attribute(drawing, "id") && attribute(node, "TargetMode") !== "External"
+      && attribute(node, "Type") === "http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing");
+    const target = relation && attribute(relation, "Target");
+    const content = target && entries.get(resolvePath(`/${sheetPath.slice(0, slash)}`, target).slice(1));
+    if (!content) continue;
+    const pending = [parseXml(decoder.decode(content))];
+    while (pending.length) {
+      signal.throwIfAborted();
+      const node = pending.pop()!;
+      if (node.namespace === "urn:schemas-microsoft-com:office:excel" && node.localName === "ClientData"
+        && node.attributes.some(attribute => attribute.localName === "ObjectType" && attribute.value !== "Note"))
+        throw new Error("Unsupported XLSX legacy form control: HTML export would lose the control or caption");
+      pending.push(...node.children);
+    }
+  }
   for (const node of sheet.children.find(child => child.localName === "hyperlinks")?.children ?? []) {
     if (node.localName !== "hyperlink") continue;
     const attributes = Object.fromEntries(node.attributes.map(attr => [attr.localName, attr.value]));

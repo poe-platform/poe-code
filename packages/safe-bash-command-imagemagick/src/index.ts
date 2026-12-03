@@ -2152,9 +2152,10 @@ function* formatMagickPropertyStringSteps<Step=never>(
           if (key === "type") parts.push(pngGray ? "Grayscale" : meta.hasAlpha ? "TrueColorAlpha" : pngColor === "3" ? "Palette" : "TrueColor");
           else if (key === "opaque") parts.push(meta.hasAlpha ? "False" : "True");
           // An implicit grayscale ramp retains its precision unless bKGD
-          // replaces the ping colormap. This is separate from storage depth.
+          // replaces the ping colormap or tRNS promotes it to DirectClass.
+          // This is separate from storage depth.
           else if (key === "bit-depth") {
-            let precision = pngColor === "0" && sampleDepth < 16 && !meta.properties?.["png:bKGD"] ? sampleDepth : 1;
+            let precision = pngColor === "0" && !meta.hasAlpha && sampleDepth < 16 && !meta.properties?.["png:bKGD"] ? sampleDepth : 1;
             // Opaque indexed ping retains PLTE precision without a pixel cache.
             if (pngColor === "3" && !meta.hasAlpha) {
               for (const value of meta.pngPalette?.bytes ?? []) {

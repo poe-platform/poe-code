@@ -1189,7 +1189,9 @@ fn cartesian(
                     category_axis, &category_style, theme, id, work)?;
             }
         } else {
-            for i in (0..count).step_by(count.div_ceil(max_labels)) {
+            pay(work, count.checked_mul(128).ok_or(LIMIT)?)?;
+            let mut entries = Vec::with_capacity(count);
+            for i in 0..count {
                 let fallback = (i + 1).to_string();
                 let name = plots
                     .iter()
@@ -1198,6 +1200,36 @@ fn cartesian(
                     .find_map(|s| s.categories.get(i).and_then(|s| s.as_deref()))
                     .unwrap_or(&fallback);
                 let p = categories.map(i as f64 + 1.);
+                let name = name.chars().take(20).collect::<String>();
+                pay(work, name.len().saturating_mul(16))?;
+                let (size, _, font) = &category_style;
+                let extent = if horizontal {
+                    f64::from(font.ascent() - font.descent()) * size / f64::from(font.units_per_em())
+                } else { shape::text::width(&name, *size, font) };
+                entries.push((p, name, extent));
+            }
+            let skip = if let Some(skip) = category_axis.and_then(|a| val(a, "tickLblSkip"))
+                .and_then(|n| n.parse::<usize>().ok()).filter(|&n| n > 0) {
+                skip
+            } else {
+                // Increase the interval only when the rendered label boxes overlap.
+                let mut chosen = entries.len().max(1);
+                for skip in 1..entries.len() {
+                    let mut previous: Option<(f64, f64)> = None;
+                    let mut overlaps = false;
+                    for (p, _, extent) in entries.iter().step_by(skip) {
+                        pay(work, 16)?;
+                        if previous.is_some_and(|(last, width)| (p - last).abs() < (width + extent) / 2. + 4.) {
+                            overlaps = true;
+                            break;
+                        }
+                        previous = Some((*p, *extent));
+                    }
+                    if !overlaps { chosen = skip; break; }
+                }
+                chosen
+            };
+            for (p, name, _) in entries.into_iter().step_by(skip) {
                 if horizontal {
                     axis_label(
                         out,
@@ -1207,7 +1239,7 @@ fn cartesian(
                             left - 8.
                         },
                         p + 4.,
-                        &name.chars().take(20).collect::<String>(),
+                        &name,
                         if category_right { "start" } else { "end" },
                         category_axis, &category_style, theme, id, work)?;
                 } else {
@@ -1219,7 +1251,7 @@ fn cartesian(
                         } else {
                             top + ph + 19.
                         },
-                        &name.chars().take(20).collect::<String>(),
+                        &name,
                         "middle",
                         category_axis, &category_style, theme, id, work)?;
                 }

@@ -1,6 +1,7 @@
 import { decodeImage, type RgbaImage, type ImageMetadata, decodeImageToStorage, tryPdfDecode, UnsupportedStoredResource, UnsupportedImageFormat, type ImageByteSource, type ImageByteStorage, type SharpInputOptions, type StoredRgbaImage } from "@poe-code/image-ast/portable";
 import { magickInput } from "./stored-stack.js";
 import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import type { HueMetadata } from "./colorspace-hue.js";
 
 /** Native JPEG reads retain all 256 gray entries, including unused shades. */
 export function jpegPalette<T extends Pick<ImageMetadata, "format" | "channels">>(image: T): T {
@@ -11,7 +12,7 @@ export function jpegPalette<T extends Pick<ImageMetadata, "format" | "channels">
 }
 
 /** Native PNG reads establish color intent and gray types before inspecting pixels. */
-export function pngInputMetadata<T extends ImageMetadata>(image: T): T {
+export function pngInputMetadata<T extends ImageMetadata & Pick<HueMetadata, "magickColorspace">>(image: T): T {
     if (image.format !== "png") return image;
     const color = image.properties?.["png:IHDR.color-type-orig"];
     // RGB and palette imports reset intent; the source sRGB property stays intact.

@@ -9963,7 +9963,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             const encoded=inspected?.bytes??bytes;
             if (target.ping === false && (!inspected || inspected.bytes)) inlineImage ??= decodeImage(encoded!, inputOptions);
             const bitDepth = String(meta.bitsPerSample ?? (meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8));
-            const spaceLabel = meta.space === "b-w" || meta.space === "grey16" ? "Gray" : meta.space === "cmyk" ? "CMYK" : "sRGB";
+            const spaceLabel = meta.space === "b-w" || meta.space === "grey16" ? "Gray" : meta.space === "cmyk" ? "CMYK" : meta.magickColorspace ?? "sRGB";
             if (customFormat !== undefined) {
                 if (!ping && inspected?.formatted === undefined) inlineImage ??= decodeImage(encoded!, inputOptions);
                 formattedParts.push(inspected?.formatted??(yield* formatMagickPropertyStringSteps(customFormat, meta, () => {

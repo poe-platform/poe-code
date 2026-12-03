@@ -8755,7 +8755,7 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
     }
     const color = Number(value);
     if (value.trim() !== "" && (color === 0 || color === 2 || color === 3 || color === 4 || color === 6)) {
-        if (truecolorCoder && (color === 3 || color === 4)) {
+        if (truecolorCoder && ((color === 3 && depth === 16) || color === 4)) {
             analysis.warnings += "magick: Cannot write image with defined png:bit-depth or png:color-type\n";
             analysis.pngDefinitionWarning = true;
         }

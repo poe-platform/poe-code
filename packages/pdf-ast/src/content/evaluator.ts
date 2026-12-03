@@ -2128,6 +2128,10 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
           function* emitTokenBytes(token: PdfCosString): EvaluationWork {
             const font = yield* selectedFont(st.fontOverride ? [st.fontOverride] : activeFonts, st.fontName);
             const decoded = decodeTextToken(token, font);
+            // Unresolved fonts use the same standard substitute for bounds and advances.
+            const metrics = STANDARD_14_FONTS[normalizeStandard14FontName(font?.baseFont ?? st.fontName)];
+            const fontAscent = font?.ascent ?? metrics.ascender / 1000;
+            const fontDescent = font?.descent ?? metrics.descender / 1000;
             const scaleH = st.horizScale / 100;
             let decodedStep=decoded.next();
             while(!decodedStep.done){
@@ -2339,7 +2343,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               // Type3 extraction metrics use the estimated text size, as word
               // ordering does. Glyph painting keeps the original font matrix.
               const verticalFontSize = st.fontSize * Math.hypot(totalMatrix[2], totalMatrix[3]) * (font?.type3TextScale ?? 1);
-              let bbox: [number, number, number, number] = [px, py + verticalFontSize * (font?.descent ?? -0.2), px + glyphWidth, py + verticalFontSize * (font?.ascent ?? 0.8)];
+              let bbox: [number, number, number, number] = [px, py + verticalFontSize * fontDescent, px + glyphWidth, py + verticalFontSize * fontAscent];
               if (!vertical && (totalMatrix[1] !== 0 || totalMatrix[0] < 0)) {
                 // Keep font metrics perpendicular to the Latin baseline, including
                 // independent vertical scaling and the vertical basis's orientation.
@@ -2348,8 +2352,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 const dx = totalMatrix[0] / baselineScale, dy = totalMatrix[1] / baselineScale;
                 const reflected = totalMatrix[0] * totalMatrix[3] - totalMatrix[1] * totalMatrix[2] < 0;
                 const metricScale = reflected ? -verticalFontSize : verticalFontSize;
-                const descent = metricScale * (font?.descent ?? -0.2);
-                const ascent = metricScale * (font?.ascent ?? 0.8);
+                const descent = metricScale * fontDescent;
+                const ascent = metricScale * fontAscent;
                 const x0 = px - dy * descent, x1 = px - dy * ascent;
                 const y0 = py + dx * descent, y1 = py + dx * ascent;
                 bbox = [Math.min(x0, x1) + Math.min(0, dx * glyphWidth), Math.min(y0, y1) + Math.min(0, dy * glyphWidth),
@@ -2357,8 +2361,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               }
               if (vertical) {
                 const x0 = originX, x1 = originX + advance1000 * st.fontSize / 1000 * scaleH;
-                const y0 = originY + st.rise + st.fontSize * (font?.descent ?? -0.2);
-                const y1 = originY + st.rise + st.fontSize * (font?.ascent ?? 0.8);
+                const y0 = originY + st.rise + st.fontSize * fontDescent;
+                const y1 = originY + st.rise + st.fontSize * fontAscent;
                 const corners = [[x0, y0], [x0, y1], [x1, y0], [x1, y1]].map(([x, y]) => transformPoint(totalMatrix, x!, y!));
                 bbox = [Math.min(...corners.map(p => p[0])), Math.min(...corners.map(p => p[1])), Math.max(...corners.map(p => p[0])), Math.max(...corners.map(p => p[1]))];
               }

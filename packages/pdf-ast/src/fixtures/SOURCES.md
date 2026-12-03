@@ -63,6 +63,13 @@ Copyright (c) 2005-2021 Jay Berkenbilt, 2022-2026 Jay Berkenbilt and Manfred Hol
 Licensed under Apache-2.0. The license text is in
 `../../licenses/PDFJS-APACHE-2.0.txt`.
 
+`qpdf-nontrivial-crypt-filter-decrypted.pdf` is the unmodified
+`qpdf/qtest/qpdf/nontrivial-crypt-filter-decrypted.pdf` from qpdf revision
+`534fa9a3c02378ea4725d9361dde16bf3d3d3d32`, under the same license. SHA-256:
+`147af0a76220416b756ad2b73cd474c73e8e0510465aeface23670c2f71ea339`.
+The pdftotext annotation fallback regression compares word, line, and block
+bounds with Poppler 26.08, including explicit-font and no-annotation controls.
+
 The shared-page selection case follows `qpdf/qtest/merge-and-split.test`.
 The redaction case extends the fixture to ensure an unused shared resource
 cannot preserve a removed image. PyMuPDF independently reports six image

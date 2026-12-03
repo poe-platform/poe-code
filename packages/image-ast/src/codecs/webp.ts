@@ -281,6 +281,7 @@ export function encodeWebpImage(
   img: RgbaImage,
   options?: Parameters<typeof createWebpEncoder>[2]
 ): Uint8Array {
+  const data = img.data16 ? Uint8Array.from(img.data16, value => Math.round(value / 257)) : img.data;
   if (options?.lossless === false) {
     const height = options.pageHeight ?? img.pageHeight ?? img.height;
     if (!Number.isInteger(height) || height <= 0 || height > 16383 || img.height % height !== 0 || !Number.isInteger(img.width) || img.width <= 0 || img.width > 16383)
@@ -288,14 +289,14 @@ export function encodeWebpImage(
     const frames: Uint8Array[] = [], delays: number[] = [];
     const frameLength = img.width * height * 4;
     for (let frame = 0; frame < img.height / height; frame++) {
-      frames.push(encodeLossyWebp({ width: img.width, height, data: img.data.subarray(frame * frameLength, (frame + 1) * frameLength) }, { smartSubsample: options.smartSubsample ?? false, alphaCompression: options.alphaCompression ?? 1, alphaQuality: options.alphaQuality ?? 100, quality: options.quality ?? 80, effort: options.effort ?? 4 }));
+      frames.push(encodeLossyWebp({ width: img.width, height, data: data.subarray(frame * frameLength, (frame + 1) * frameLength) }, { smartSubsample: options.smartSubsample ?? false, alphaCompression: options.alphaCompression ?? 1, alphaQuality: options.alphaQuality ?? 100, quality: options.quality ?? 80, effort: options.effort ?? 4 }));
       delays.push(typeof options.delay === "number" ? options.delay : (options.delay ?? img.delay)?.[frame] ?? 0);
     }
     return assembleLossyWebp(img, frames, height, delays, options);
   }
   let hasAlpha = false;
-  for (let i = 3; i < img.data.length; i += 4)
-    if (img.data[i]! < 255) {
+  for (let i = 3; i < data.length; i += 4)
+    if (data[i]! < 255) {
       hasAlpha = true;
       break;
     }
@@ -307,7 +308,7 @@ export function encodeWebpImage(
     const encoder = animation ? animation.frame(delay) : createWebpEncoder(img, hasAlpha, options);
     parts.push(encoder.header);
     for (let at = 0; at < frameLength; at += 4092)
-      parts.push(encoder.pixels(img.data.subarray(frame * frameLength + at, frame * frameLength + Math.min(at + 4092, frameLength))));
+      parts.push(encoder.pixels(data.subarray(frame * frameLength + at, frame * frameLength + Math.min(at + 4092, frameLength))));
     parts.push(encoder.finish());
   }
   if (animation) parts.push(animation.tail);

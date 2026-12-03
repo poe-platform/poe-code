@@ -984,12 +984,24 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
   }
 
   if (convertSpec) {
-    const format = convertSpec.split(":")[0]!.toLowerCase();
+    const [extension, filter] = convertSpec.split(":");
+    const format = extension!.toLowerCase();
     for (const input of inputs) {
       const lower = input.toLowerCase();
-      if (["pdf", "docx", "html", "txt", "md"].includes(format) ||
+      const spreadsheet = [".xls", ".xlsx", ".csv", ".ods"].some(extension => lower.endsWith(extension));
+      const presentation = [".pptx", ".odp"].some(extension => lower.endsWith(extension));
+      const filters = format === "pdf"
+        ? [spreadsheet ? "calc_pdf_Export" : presentation ? "impress_pdf_Export" : "writer_pdf_Export"]
+        : format === "csv" ? ["Text - txt - csv (StarCalc)"]
+        : format === "txt" ? ["txt_Export", "Text"]
+        : format === "xlsx" ? ["xlsx_Export", "Calc MS Excel 2007 XML"]
+        : format === "docx" ? ["docx_Export", "Office Open XML Text", "MS Word 2007 XML"]
+        : format === "html" ? ["html_Export", spreadsheet ? "HTML (StarCalc)" : presentation ? "impress_html_Export" : "HTML (StarWriter)"]
+        : [`${format}_Export`];
+      if ((!filter || filters.includes(filter)) &&
+          (["pdf", "docx", "html", "txt", "md"].includes(format) ||
           (["csv", "xlsx"].includes(format) && ![".docx", ".odt", ".odp", ".rtf", ".pptx"].some(extension => lower.endsWith(extension))) ||
-          (format === "png" && lower.endsWith(".pdf"))) continue;
+          (format === "png" && lower.endsWith(".pdf")))) continue;
       const basename = input.split("/").at(-1) ?? "document", dot = basename.lastIndexOf(".");
       const stem = dot >= 0 && dot < basename.length - 1 ? basename.slice(0, dot) : basename;
       const output = resolvePath(cwd, outdir, `${stem}.${format}`);

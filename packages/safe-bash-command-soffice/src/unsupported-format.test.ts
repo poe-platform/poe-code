@@ -1,19 +1,22 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const encoder = new TextEncoder();
 const workbook = createStoredZipArchive({
   "xl/worksheets/sheet1.xml": encoder.encode('<worksheet><sheetData><row><c t="inlineStr"><is><t>item</t></is></c><c t="inlineStr"><is><t>qty</t></is></c></row><row><c t="inlineStr"><is><t>widget</t></is></c><c><v>3</v></c></row></sheetData></worksheet>')
 });
 
-for (const mode of ["sync", "async", "file"] as const) {
+for (const mode of ["sync", "async", "file", "command"] as const) {
   for (const [name, bytes, formats] of [
-    ["book.xlsx", workbook, ["ods", "xls", "fods", "png", "bogus", "ODS:calc8", "bogus:Text"]],
+    ["book.xls", new Uint8Array(readFileSync(new URL("./fixtures/SimpleWithPrintArea.xls", import.meta.url))), ["pdf:not_a_real_filter", "csv:not_a_real_filter"]],
+    ["book.xlsx", workbook, ["ods", "xls", "fods", "png", "bogus", "ODS:calc8", "bogus:Text", "pdf:not_a_real_filter", "csv:not_a_real_filter", "pdf:writer_pdf_Export", "pdf:impress_pdf_Export", "xlsx:not_a_real_filter", "csv:not_a_real_filter:44,34,76,1,,,,,false,,,-1"]],
     ["book.docx", createStoredZipArchive({ "word/document.xml": encoder.encode('<w:document><w:p><w:r><w:t>text</w:t></w:r></w:p></w:document>') }), ["csv", "xlsx", "png"]],
-    ["book.txt", encoder.encode("plain text"), ["ods", "png", "bogus", "rtf"]],
+    ["book.txt", encoder.encode("plain text"), ["ods", "png", "bogus", "rtf", "txt:not_a_real_filter", "pdf:calc_pdf_Export", "html:not_a_real_filter", "docx:not_a_real_filter", "pdf:Writer_pdf_Export"]],
     ["book.csv", encoder.encode("item,qty\nwidget,3\n"), ["ods", "png"]]
   ] as const) for (const spec of formats) {
     test(`${mode} rejects ${name} export to ${spec} without creating or replacing output`, async () => {
@@ -26,15 +29,18 @@ for (const mode of ["sync", "async", "file"] as const) {
         const before = new Map(files);
         const args = ["--headless", "--convert-to", spec, "--outdir", "exports", name];
         let result;
-        if (mode === "file") {
+        if (mode === "file" || mode === "command") {
           const filesystem = new MemoryFileSystem();
           await filesystem.mkdir("/work/exports", { recursive: true });
           for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
           let stdout = "", stderr = "";
-          const status = await runSofficeFileCli(args, { filesystem, cwd: "/work",
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-          });
+          const io = {
+            stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+            stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
+          };
+          const status = mode === "file" ? await runSofficeFileCli(args, { filesystem, cwd: "/work", ...io })
+            : await createSofficeCommand().execute({ command: "soffice", cwd: "/work", env: {}, fs: filesystem,
+              ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
           result = { ...status, stdout, stderr };
           if (existing) assert.deepEqual(await filesystem.readFile(output), original);
           else assert.equal(await filesystem.stat(output).catch(() => undefined), undefined);
@@ -59,4 +65,27 @@ for (const run of [runSofficeCliSync, runSofficeCli]) {
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual([...files.get("/page.png")!.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   });
+}
+
+for (const mode of ["sync", "async", "file", "command"] as const) {
+  for (const spec of ["csv", "csv:", "csv:Text - txt - csv (StarCalc):59,34,76,1", "pdf:calc_pdf_Export", "xlsx:Calc MS Excel 2007 XML"]) {
+    test(`${mode} accepts ${spec} and retains filter options`, async () => {
+      const input = encoder.encode("item,qty\nwidget,3\n"), files = new Map([["/book.csv", input]]);
+      const fs = new MemoryFileSystem();
+      await fs.writeFile("/book.csv", input);
+      const args = ["--convert-to", spec, "/book.csv"];
+      let stderr = "";
+      const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
+      const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
+        : mode === "file" ? await runSofficeFileCli(args, { filesystem: fs, ...io })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+          ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
+      assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+      const format = spec.split(":")[0]!;
+      const output = mode === "sync" || mode === "async" ? files.get(`/book.${format}`)! : await fs.readFile(`/book.${format}`);
+      if (format === "csv") assert.equal(new TextDecoder().decode(output), spec.includes(":59") ? '"item";"qty"\n"widget";3\n' : "item,qty\nwidget,3\n");
+      else if (format === "pdf") assert.equal(PdfDocument.load(output).pageCount, 1);
+      else assert.equal(new TextDecoder().decode(output.subarray(0, 2)), "PK");
+    });
+  }
 }

@@ -71,7 +71,7 @@ For direct TypeScript conversion, use `await runSofficeCli(args, files, cwd,
 synchronous helper retains its synchronous routes and reports an error for
 ODS-to-CSV/XLSX/PDF conversion and explicit CSV sheet selection; use the async API for those conversions. XLSX-to-PDF also requires the async API; the synchronous helper returns an error without creating or replacing the PDF.
 
-Unsupported output formats or conversion routes fail with `Error: no export filter` and a nonzero exit status before creating or replacing output files. XLSX workbooks with tracked-change history fail XLSX export explicitly without replacing the destination; CSV, HTML and PDF export their current cell values. ODS, XLS, and FODS output are unsupported; PNG output is supported only for PDF inputs.
+Unknown explicit output filter names and PDF filters for a different source document type are rejected before conversion. Omitted or empty filter names keep the default selection; supported exact names retain their filter options. Unsupported output formats or conversion routes fail with `Error: no export filter` and a nonzero exit status before creating or replacing output files. XLSX workbooks with tracked-change history fail XLSX export explicitly without replacing the destination; CSV, HTML and PDF export their current cell values. ODS, XLS, and FODS output are unsupported; PNG output is supported only for PDF inputs.
 
 Source paths and `--outdir` resolve relative to the working directory, including
 `.` and `..`. Shell commands charge each loaded source once to the cumulative

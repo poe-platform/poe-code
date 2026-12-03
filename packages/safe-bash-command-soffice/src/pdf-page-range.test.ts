@@ -23,7 +23,7 @@ it(`${route} ${extension} rejects an empty PDF page selection (existing output: 
   await fs.writeFile(path, input);
   await fs.mkdir("/out");
   if (seeded) { files.set(output, seed); await fs.writeFile(output, seed); }
-  const args = ["--headless", "--convert-to", 'pdf:calc_pdf_Export:{"PageRange":{"type":"string","value":"2"}}', "--outdir", "/out", path];
+  const args = ["--headless", "--convert-to", `pdf:${extension === "xlsx" ? "calc" : "writer"}_pdf_Export:{"PageRange":{"type":"string","value":"2"}}`, "--outdir", "/out", path];
   let stderr = "", stdout = "";
   const sinks = { stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
   const result = route === "map" ? await runSofficeCli(args, files)

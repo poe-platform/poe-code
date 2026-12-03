@@ -155,6 +155,11 @@ struct Series<'a> {
     points: BTreeMap<usize, &'a Element>,
 }
 impl Series<'_> {
+    fn point_explosion(&self, index: usize) -> f64 {
+        self.points.get(&index).and_then(|point| number(point, "explosion"))
+            .or_else(|| number(self.node, "explosion"))
+            .unwrap_or(0.).clamp(0., 400.) / 100.
+    }
     fn point_color(&self, index: usize, colors: &[String], fallback: &str) -> String {
         let base = color(child(self.node, "spPr"), colors, fallback);
         color(
@@ -400,7 +405,12 @@ pub(in crate::commands::spreadsheet) fn render(
             let kind = plot.kind;
             let series = &plot.series;
             let count = if kind == "pie" { 1 } else { series.len() };
-            let radius = pw.min(ph) / 2.;
+            // Keep the furthest exploded slice within the plot area.
+            let separation = series.iter().take(count).flat_map(|s| {
+                s.values.iter().enumerate().filter(|(_, v)| v.is_finite() && **v != 0.)
+                    .map(|(index, _)| s.point_explosion(index))
+            }).fold(0., f64::max);
+            let radius = pw.min(ph) / (2. * (1. + separation));
             let hole = if kind == "doughnut" {
                 number(group, "holeSize").unwrap_or(50.).clamp(10., 90.) / 100.
             } else {
@@ -410,6 +420,12 @@ pub(in crate::commands::spreadsheet) fn render(
             for (i, series) in series.iter().take(count).enumerate() {
                 write!(out, r#"<g data-series="{}">"#, series.index).unwrap();
                 let labels = Labels::new(group, series, work)?;
+                let separation = number(series.node, "explosion").unwrap_or(0.).clamp(0., 400.) / 100.;
+                // OOXML point values replace the series value; the geometry
+                // kernel takes offsets relative to that series value.
+                pay(work, series.points.len().checked_mul(64).ok_or(LIMIT)?)?;
+                let element_separation = series.points.keys().copied()
+                    .map(|index| (index, series.point_explosion(index) - separation)).collect();
                 let request = PieRequest {
                     values: &series.values,
                     negative_mode: NegativeMode::Absolute,
@@ -422,8 +438,8 @@ pub(in crate::commands::spreadsheet) fn render(
                     },
                     initial_angle: number(group, "firstSliceAng").unwrap_or(0.),
                     span: 100.,
-                    separation: number(series.node, "explosion").unwrap_or(0.) / 100.,
-                    element_separation: None,
+                    separation,
+                    element_separation: Some(&element_separation),
                 };
                 pay(work, series.values.len().checked_mul(128).ok_or(LIMIT)?)?;
                 let wedges = chart::pie_wedges(&request, work)?.collect::<Result<Vec<_>, _>>()?;

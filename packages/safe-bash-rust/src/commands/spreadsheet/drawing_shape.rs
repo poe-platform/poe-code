@@ -250,7 +250,8 @@ pub(in crate::commands::spreadsheet) fn fill(
         }
         // Office accepts out-of-order stops; SVG clamps them to the preceding
         // offset. Stable sorting preserves authored hard edges at equal offsets.
-        stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // percent() rejects non-finite values; signed zeros compare equal.
+        stops.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
         for (offset, stop) in stops {
             let (paint, alpha) = color(stop, theme, placeholder)?;
             write!(

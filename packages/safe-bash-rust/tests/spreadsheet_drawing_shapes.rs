@@ -1851,7 +1851,7 @@ fn circular_gradient(focus: &str, tile: &str) -> String {
 
 #[test]
 fn circular_gradient_uses_logical_bounds_and_microsoft_focus_rectangle_geometry() {
-    // Microsoft DrawingML clarification (2025-04-07): P = X' + D'*(X'-X)/(D-D').
+    // Microsoft DrawingML clarification (2025-04-15): P = X' + D'*(X'-X)/(D-D').
     // The 10/30/80/20% insets yield (1/9, 3/5), not the rectangle midpoint.
     let gradient = circular_gradient(r#"<a:fillToRect l="10000" t="30%" r="80000" b="20%"/>"#, "");
     for outline in [
@@ -2104,4 +2104,20 @@ fn circular_gradient_pixels_match_independent_powerpoint_samples() {
         );
         assert_eq!(pixel[3], 255);
     }
+}
+
+#[test]
+fn numerically_equal_signed_zero_stops_keep_the_authored_hard_edge() {
+    let book = theme_shape(
+        r#"<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="-0"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>"#,
+        "",
+    );
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    let colors: Vec<_> = svg
+        .split("stop-color=\"")
+        .skip(1)
+        .map(|v| &v[..7])
+        .collect();
+    assert_eq!(colors, ["#FF0000", "#0000FF"]);
 }

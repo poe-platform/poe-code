@@ -127,9 +127,23 @@ fn period(
         if comparisons == 0 {
             continue;
         }
-        *work = work.checked_sub(comparisons.checked_mul(8)?)?;
+        *work = work.checked_sub(comparisons.checked_mul(16)?)?;
         let error = sum((start..n - length).map(|i| {
-            ((values[i] - values[i - 1]) - (values[i + length] - values[i + length - 1])).abs()
+            let difference =
+                ((values[i] - values[i - 1]) - (values[i + length] - values[i + length - 1])).abs();
+            // Decimal trends have binary rounding noise. Bound it by the
+            // magnitudes of the four observations, rather than a fixed epsilon
+            // that would erase a real cycle in a small-valued series.
+            let roundoff = f64::EPSILON
+                * (values[i].abs()
+                    + values[i - 1].abs()
+                    + values[i + length].abs()
+                    + values[i + length - 1].abs());
+            if difference <= roundoff {
+                0.
+            } else {
+                difference
+            }
         })) / comparisons as f64;
         if error <= best_error {
             best = length;

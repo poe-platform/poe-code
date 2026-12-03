@@ -8,6 +8,18 @@ fn check(formula: &str, expected: &str) {
 #[test]
 fn ets_seasonality_repeating_trending_and_constant_series() {
     for (formula, expected) in [
+        (
+            "=FORECAST.ETS.SEASONALITY({1,1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8},{1,2,3,4,5,6,7,8,9})",
+            "1",
+        ),
+        (
+            "=FORECAST.ETS.SEASONALITY({0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1},{1,2,3,4,5,6,7,8,9,10})",
+            "1",
+        ),
+        (
+            "=FORECAST.ETS.SEASONALITY({1,1.000000000004,1.000000000002,1,1.000000000004,1.000000000002},{1,2,3,4,5,6})",
+            "3",
+        ),
         ("=FORECAST.ETS.SEASONALITY({1,2,3},{1,2,3})", "1"),
         (
             "=FORECAST.ETS.SEASONALITY({1,4,2,1,4,2,1,4,2},{1,2,3,4,5,6,7,8,9})",

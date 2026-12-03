@@ -5,6 +5,8 @@ sorting, aggregation and gap-filling approach in LibreOffice
 The Rust port bounds memory and calculation work, scales observations before
 subtraction, averages all duplicate observations, counts singleton groups,
 validates every gap, and handles calendar month ends in both Excel date systems.
+It ignores rounding noise relative to the magnitudes of the compared observations,
+without a fixed absolute threshold that would erase small-valued cycles.
 It does not invoke the unrelated Holt-Winters fitting code to detect a period.
 
 `tests/fixtures/libreoffice-ets-seasonality.tsv` retains Sheet2 S1:T39 of the

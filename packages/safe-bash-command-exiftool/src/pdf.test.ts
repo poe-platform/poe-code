@@ -372,8 +372,8 @@ test("exiftool selected JSON prefers PDFVersion metadata over the PDF header", a
 });
 
 for (const [info, xmp, expected] of [
-  ["/PDFVersion (1.4)", "1.5", 1.4],
-  ["/PDFVersion <312e34>", "1.5", 1.4],
+  ["/PDFVersion (1.4)", "1.5", 1.5],
+  ["/PDFVersion <312e34>", "1.5", 1.5],
   ["", "1.5", 1.5],
   ["", "", 1.7],
 ] as const) {
@@ -389,6 +389,69 @@ for (const [info, xmp, expected] of [
     assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "version.pdf", PDFVersion: expected }]);
   });
 }
+
+for (const [header, catalog, info, xmp, expected] of [
+  ["2.0", "1.6", "", "", "1.6"],
+  ["2.0", "", "", "", "2.0"],
+  ["2.0", "1.7", "", "", "1.7"],
+  ["2.0", "2.0", "", "", "2.0"],
+  ["1.7", "2.0", "", "", "2.0"],
+  ["2.0", "1.6", "1.4", "", "1.6"],
+  ["2.0", "1.6", "", "1.5", "1.6"],
+  ["2.0", "", "1.4", "", "2.0"],
+  ["2.0", "", "", "1.5", "1.5"],
+] as const) {
+  test(`PDFVersion sources: ${[header, catalog, info, xmp].join(",")}`, async () => {
+    const bytes = new TextEncoder().encode(`%PDF-${header}
+1 0 obj << /Type /Catalog ${catalog ? `/Version /${catalog}` : ""} /Metadata 6 0 R >> endobj
+2 0 obj << ${info ? `/PDFVersion (${info})` : ""} >> endobj
+6 0 obj << /Type /Metadata /Subtype /XML >> stream
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:pdf="http://ns.adobe.com/pdf/1.3/" pdf:PDFVersion="${xmp}"/></rdf:RDF>
+endstream
+endobj
+trailer << /Root 1 0 R /Info 2 0 R >>
+%%EOF`);
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/version.pdf", bytes);
+    for (const duplicates of [false, true]) {
+      const typed = createExiftoolArguments({ files: ["version.pdf"], tags: ["PDFVersion"], format: "text", style: "short", groupFamily: 1, duplicates }, { signal: new AbortController().signal });
+      const rows = duplicates ? [
+        ["[PDF]           PDFVersion", header],
+        ...(xmp ? [["[XMP-pdf]       PDFVersion", xmp]] : []),
+        ...(info ? [["[PDF]           PDFVersion", info]] : []),
+        ...(catalog ? [["[PDF]           PDFVersion", catalog]] : []),
+      ] : [[`${!catalog && xmp ? "[XMP-pdf]      " : "[PDF]          "} PDFVersion`, expected]];
+      for (const args of [["-G1", "-s", ...(duplicates ? ["-a"] : []), "-PDFVersion", "version.pdf"], typed.args]) {
+        const result = await invoke(args, fs, args === typed.args ? typed : undefined);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.deepEqual(result.stdout.trimEnd().split("\n").map(line => line.split(": ").map(part => part.trim())), rows);
+        assert.equal(evalSyncExiftool(undefined, args, () => bytes), result.stdout);
+      }
+    }
+  });
+}
+
+// veraPDF corpus bb75f4f0073d9350dfd058c0162a367e6fadf25e:
+// PDF_UA-2/8.4 Text representation for content/8.4.4 Declaring natural language/8.4.4-t02-pass-j.pdf.
+test("PDFVersion reads the corpus Catalog and ignores superseded or nested versions", async () => {
+  const original = await readFile(new URL("./fixtures/verapdf-catalog-version.pdf", import.meta.url));
+  for (const [suffix, expected] of [
+    ["", "2.0\n1.6\n"],
+    ["\n1 0 obj << /Type /Catalog /Version /1.7 >> endobj", "2.0\n1.7\n"],
+    ["\n1 0 obj << /Type /Catalog /Other << /Version /1.3 >> >> endobj", "2.0\n"],
+    ["\n9 1 obj << /Type /Catalog /Ver#73ion /1.5 >> endobj\ntrailer << /Root 9 1 R >>", "2.0\n1.5\n"],
+    ["\n9 0 obj << /Type /Catalog /Version /1.3 >> endobj", "2.0\n1.6\n"],
+  ]) {
+    const bytes = Buffer.concat([original, Buffer.from(suffix!)]);
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/version.pdf", bytes);
+    const args = ["-a", "-s3", "-PDFVersion", "version.pdf"];
+    const result = await invoke(args, fs);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, expected);
+    assert.equal(evalSyncExiftool(undefined, args, () => bytes), expected);
+  }
+});
 
 test("exiftool reads and writes PDF metadata, PageCount, and JSON", async () => {
   const fs = createMemoryFileSystem();

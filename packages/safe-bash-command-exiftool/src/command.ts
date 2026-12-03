@@ -38,9 +38,15 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], duplic
     if (duplicates) values.push(...matching);
     else if (matching.length) {
       let chosen = matching[matching.length - 1]!;
-      // PDF Info dates and version take priority over XMP; other metadata
+      // PDF Info dates take priority over XMP; other metadata
       // prefers XMP. Keep extraction order for duplicate (-a) reads.
-      if (chosen.group === "PDF" && chosen.name !== "PDFVersion" && chosen.name !== "CreateDate" && chosen.name !== "ModifyDate") {
+      if (chosen.name === "PDFVersion" && matching.some(tag => tag.rawName === "%PDF")) {
+        // Catalog overrides XMP, which overrides the header. Info is a custom
+        // tag and remains visible only when duplicate extraction is requested.
+        chosen = matching.find(tag => tag.group === "PDF" && tag.rawName === "Version")
+          ?? matching.find(tag => tag.group === "XMP-pdf")
+          ?? matching[0]!;
+      } else if (chosen.group === "PDF" && chosen.name !== "PDFVersion" && chosen.name !== "CreateDate" && chosen.name !== "ModifyDate") {
         chosen = matching.find(tag => tag.group.startsWith("XMP-")) ?? chosen;
       }
       values.push(chosen);

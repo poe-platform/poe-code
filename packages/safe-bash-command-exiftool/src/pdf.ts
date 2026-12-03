@@ -334,6 +334,7 @@ function readBalancedLiteralString(text: string, openParenIndex: number): { raw:
 
 function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   version: string;
+  catalogVersion: string | undefined;
   pageCount: number;
   encrypted: boolean;
   mayHaveXmp: boolean;
@@ -346,10 +347,10 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
     throw new Error("Invalid PDF header");
   }
   // Scan PDF tokens, not string/comment/stream contents. Names may use #xx escapes.
-  const objects = new Map<string, { metadata?: string; stream?: Uint8Array; flate?: boolean }>();
+  const objects = new Map<string, { metadata?: string; stream?: Uint8Array; flate?: boolean; version?: string }>();
   const xmlStreams: string[] = [];
   let rootRef: string | undefined;
-  let object: { metadata?: string; stream?: Uint8Array; flate?: boolean } | undefined;
+  let object: { metadata?: string; stream?: Uint8Array; flate?: boolean; version?: string } | undefined;
   let depth = 0;
   const tokens: string[] = [];
   const token = (value: string): void => {
@@ -368,6 +369,8 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
       const ref = `${tokens.at(-2)} ${tokens.at(-1)}`;
       if (key === "/Root") rootRef = ref;
       if (key === "/Metadata" && object) object.metadata = ref;
+    } else if (depth === 1 && tokens.at(-1) === "/Version" && value.startsWith("/") && object) {
+      object.version = value.slice(1);
     } else if (value === "/FlateDecode" && object) {
       object.flate = true;
     }
@@ -572,19 +575,20 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
     }
   }
 
-  return { version, pageCount, info, xmp, encrypted, mayHaveXmp, postScriptCreator };
+  const catalogVersion = rootRef === undefined ? undefined : objects.get(rootRef)?.version;
+  return { version, catalogVersion, pageCount, info, xmp, encrypted, mayHaveXmp, postScriptCreator };
 }
 
 export function inspectPdf(bytes: Uint8Array, resources: Resources): { readonly tags: readonly MetadataTag[] } {
   resources.admit("work", bytes.length * 4 + 256);
   resources.admit("decoded", bytes.length + 256);
-  const { version, pageCount, info, xmp, encrypted, postScriptCreator } = parsePdfStructure(bytes, resources);
+  const { version, catalogVersion, pageCount, info, xmp, encrypted, postScriptCreator } = parsePdfStructure(bytes, resources);
   const tags: MetadataTag[] = [
     { ...makeTag("FileType", "PDF"), group: "File" },
     { ...makeTag("MIMEType", "application/pdf"), group: "File" },
   ];
 
-  if (!info.has("PDFVersion") && !xmp.some(tag => tag.name === "PDFVersion")) tags.push(makeTag("PDFVersion", version));
+  tags.push({ ...makeTag("PDFVersion", version), rawName: "%PDF" });
   if (!encrypted) tags.push(makeTag("PageCount", String(pageCount)));
   tags.push(...xmp);
 
@@ -607,6 +611,8 @@ export function inspectPdf(bytes: Uint8Array, resources: Resources): { readonly 
       tags.push(makeTag(key, key === "CreateDate" || key === "ModifyDate" ? normalizePdfDate(val) : val));
     }
   }
+
+  if (catalogVersion) tags.push({ ...makeTag("PDFVersion", catalogVersion), rawName: "Version" });
 
   if (!encrypted && postScriptCreator !== undefined) {
     tags.push({ ...makeTag("Creator", postScriptCreator), group: "PostScript" });

@@ -48,12 +48,16 @@ it("preserves JPEG conversion and ordered settings", async () => {
     expect(result).toEqual(await runConvertCli(args, files));
     expect(decodeImage(await fs.readFile("/out.jpg"))).toEqual(decodeImage(files.get("out.jpg")!));
 });
-it.each(["-gamma", "-quality", "-resize"])("preserves the missing %s argument default", async option => {
+it.each(["-gamma", "-quality", "-resize"])("rejects a missing %s argument without writing output", async option => {
     const bytes = await sharp({ create: { width: 13, height: 17, channels: 4, background: "red" } }).png().toBuffer(), files = new Map([["input", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input", bytes);
     const args = ["input", option, "out.png"];
-    expect(await runConvertCli(args, { filesystem: fs, cwd: "/" })).toEqual(await runConvertCli(args, files));
-    expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
+    const result = await runConvertCli(args, { filesystem: fs, cwd: "/" });
+    expect(result).toEqual(await runConvertCli(args, files));
+    expect(result.exitCode).toBe(11);
+    expect(result.stderr).toContain(`missing argument '${option}'`);
+    expect(files.has("out.png")).toBe(false);
+    await expect(fs.stat("/out.png")).rejects.toMatchObject({ code: "ENOENT" });
 });
 
 for (const magick of [false, true])

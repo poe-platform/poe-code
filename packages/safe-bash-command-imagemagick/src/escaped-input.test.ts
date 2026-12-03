@@ -5,13 +5,14 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "sync", "retained", "magick", "convert", "fallback"] as const) {
-    for (const name of ["input.png", "-input.png"]) {
-        for (const operation of ["missing-output", "resize", "control", "repeated", "prior-effects", "leading-operator"] as const) {
+    for (const name of ["input.png", "-input.png", "-exit", "--"]) {
+        for (const operation of ["missing-output", "resize", "control", "repeated", "prior-effects", "literal-output", "leading-operator"] as const) {
             if (operation === "leading-operator" && mode !== "convert") continue;
             it(`${mode}: -- escapes one ${name} input (${operation})`, async () => {
                 const input = await sharp(new Uint8Array(8 * 6 * 4).fill(255), { raw: { width: 8, height: 6, channels: 4 } }).png().toBuffer();
                 const sentinel = new TextEncoder().encode("preserve existing output");
-                const files = new Map([[name, input], ["result.png", sentinel]]);
+                const outputName = operation === "literal-output" ? "-strip" : "result.png";
+                const files = new Map([[name, input], [outputName, sentinel]]);
                 const memory = new MemoryFileSystem();
                 const filesystem = mode === "fallback" ? new Proxy(memory, { get(target, key) {
                     if (key === "capabilities") return undefined;
@@ -23,7 +24,7 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert", "fallba
                 const args = [...(operation === "leading-operator" ? ["-resize", "50%"] : []), ...(operation === "missing-output" && name === "input.png" ? [] : ["--"]), name,
                     ...(operation === "prior-effects" ? ["-write", "copy.png", "-print", "prior output"] : []),
                     ...(fails ? ["--"] : operation === "resize" ? ["-resize", "50%"] : operation === "repeated" ? ["--", name, "-delete", "1", "-resize", "50%"] : []),
-                    "result.png"];
+                    outputName];
                 const argumentValues = createCommandArguments(args);
                 let stdout = "", stderr = "";
                 const result = mode === "magick" || mode === "convert" || mode === "fallback"
@@ -39,12 +40,12 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert", "fallba
                 expect("stdout" in result ? result.stdout : stdout).toBe(operation === "prior-effects" ? "prior output" : "");
                 if (fails) {
                     expect("stderr" in result ? result.stderr : stderr).toContain("missing argument '--'");
-                    expect(await read("result.png")).toEqual(sentinel);
+                    expect(await read(outputName)).toEqual(sentinel);
                 } else {
                     expect("stderr" in result ? result.stderr : stderr).toBe("");
-                    const image = decodeImage((await read("result.png"))!);
-                    expect([image.width, image.height]).toEqual(operation === "control" ? [8, 6] : [4, 3]);
-                    if (operation === "control") expect(image.data).toEqual(decodeImage(input).data);
+                    const image = decodeImage((await read(outputName))!);
+                    expect([image.width, image.height]).toEqual(["control", "literal-output"].includes(operation) ? [8, 6] : [4, 3]);
+                    if (["control", "literal-output"].includes(operation)) expect(image.data).toEqual(decodeImage(input).data);
                 }
                 expect(await read(name)).toEqual(input);
                 if (operation === "prior-effects") expect(decodeImage((await read("copy.png"))!).data).toEqual(decodeImage(input).data);

@@ -17680,6 +17680,16 @@ function validateConvertOptionArguments(tokens: readonly string[], index: number
     const count = flagsWithTwoArgs.has(token) ? 2 : flagsWithOneArg.has(token) || token === "-format" || token === "--" ? 1 : 0;
     if (index + count >= tokens.length) throw new ConvertSyntaxError(`missing argument '${token}' at CLI arg ${argumentOffset + index + 1}`);
 }
+function hasFinalConvertOption(argv: readonly string[]): boolean {
+    let index = 0;
+    while (index < argv.length - 1) {
+        const token = argv[index]!;
+        index += 1 + (flagsWithTwoArgs.has(token) ? 2 : flagsWithOneArg.has(token) || token === "-format" || token === "--" ? 1 : 0);
+    }
+    const token = argv[index];
+    return token !== undefined && token.length > 1 && (token.startsWith("-") || token.startsWith("+"));
+}
+
 class ConvertExit extends Error {}
 
 function createConvertAnalysis(composite = false) {
@@ -17775,10 +17785,11 @@ function* runConvertCliResultSteps(argv: readonly string[], files: Map<string, U
         };
     }
     const outSpec = argv[argv.length - 1]!;
-    const pipelineTokens = outSpec === "-exit" && !argv.includes("--") ? argv : argv.slice(0, -1);
+    const finalOption = hasFinalConvertOption(argv);
+    const pipelineTokens = outSpec === "-exit" && finalOption ? argv : argv.slice(0, -1);
     const state = createDefaultState();
     try {
-        const missingOutput = outSpec.length > 1 && (outSpec.startsWith("-") || outSpec.startsWith("+")) && outSpec !== "-exit" && !argv.includes("--") && !files.has(outSpec);
+        const missingOutput = finalOption && outSpec !== "-exit" && !files.has(outSpec);
         const stack = (yield* evaluatePipelineTokensSteps(pipelineTokens, files, state, undefined, stdinBytes, signal, analysis));
         if (missingOutput) throw new Error(`missing output filename '${outSpec}'`);
         if (state.composeExplicit) for (let index = 0; index < stack.length; index++) {
@@ -18378,7 +18389,8 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
     await yieldTurn(signal);
     let state = createDefaultState();
     let maskChannels = state.channels;
-    const tokens = outSpec === "-exit" && !argv.includes("--") ? argv : argv.slice(0, -1), scopes: { state: MagickState; end: number }[] = [];
+    const finalOption = hasFinalConvertOption(argv);
+    const tokens = outSpec === "-exit" && finalOption ? argv : argv.slice(0, -1), scopes: { state: MagickState; end: number }[] = [];
     // A page setting is applied once to the current list; later reads fill omitted dimensions.
     const syncedPages = new WeakSet<NonNullable<MagickState["page"]>>();
     type StackStep = (stack: StoredImageStack, backend: CompareFileSession, parents: StoredImageStack[]) => Promise<StoredImageStack>;
@@ -18389,7 +18401,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
     let operandsOnly = false;
     let missingOutput = false;
     try {
-    if (outSpec.length > 1 && (outSpec.startsWith("-") || outSpec.startsWith("+")) && outSpec !== "-exit" && !argv.includes("--")) {
+    if (finalOption && outSpec !== "-exit") {
         let exists = false;
         try { exists = (await input.filesystem.stat(resolvePath(input.cwd, outSpec), { signal })).type === "file"; }
         catch (error) {

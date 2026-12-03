@@ -18,7 +18,12 @@ pub(super) fn minimum(name: &str) -> Option<usize> {
     })
 }
 
-pub(super) fn calculate(name: &str, values: &mut [f64], work: &mut usize) -> Option<Value> {
+pub(super) fn calculate(
+    name: &str,
+    values: &mut [f64],
+    excel_harmonic: bool,
+    work: &mut usize,
+) -> Option<Value> {
     let n = values.len();
     if n < minimum(name)? {
         return Some(Value::Error(if name == "GEOMEAN" {
@@ -36,6 +41,29 @@ pub(super) fn calculate(name: &str, values: &mut [f64], work: &mut usize) -> Opt
         let maximum = values.iter().copied().fold(0_f64, f64::max);
         if minimum <= 0. {
             return Some(Value::Error("#NUM!"));
+        }
+        if name == "HARMEAN" && excel_harmonic {
+            // Excel takes the reciprocal of the mean of the reciprocals.
+            // Keep each division and addition in that order, including its
+            // underflow and overflow errors; an equal-value shortcut differs.
+            let mut total = 0.;
+            for value in values.iter() {
+                let reciprocal = 1. / value;
+                total += if reciprocal.is_subnormal() {
+                    0.
+                } else {
+                    reciprocal
+                };
+            }
+            if !total.is_finite() {
+                return Some(Value::Error("#NUM!"));
+            }
+            let mean = total / n as f64;
+            return Some(if mean == 0. || mean.is_subnormal() {
+                Value::Error("#DIV/0!")
+            } else {
+                Value::number(1. / mean)
+            });
         }
         if minimum == maximum {
             return Some(Value::Number(minimum));

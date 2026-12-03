@@ -315,7 +315,7 @@ fn scientific_format_preserves_subnormal_mantissas_and_decimal_rounding() {
     b.edit(
         &[
             (0, 0, 0, "=1E-300/2E23"),
-            (0, 1, 0, "=HARMEAN({1E-300,2E-300,4E-300}/1E23)"),
+            (0, 1, 0, "=(1E-300/2E23)*3"),
             (0, 0, 1, "=TEXT(A1,\"0.00E+00\")"),
             (0, 1, 1, "=TEXT(A2,\"0.00E+00\")"),
             (0, 2, 1, "=TEXT(-A2,\"0.00E+00\")"),

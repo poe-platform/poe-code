@@ -539,7 +539,7 @@ impl Calculation<'_> {
         }
         if descriptive {
             self.result_format = None;
-            return descriptive::calculate(name, &mut numbers, &mut self.work);
+            return descriptive::calculate(name, &mut numbers, self.dynamic.is_some(), &mut self.work);
         }
         self.result_format = result_format
             .flatten()

@@ -4973,6 +4973,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn harmonic_converter_keeps_normalized_reciprocals() {
+        let book = Workbook::default();
+        let sheets = vec!["Sheet1".to_owned()];
+        for (formula, expected) in [
+            ("of:=HARMEAN(0.999999999999999)", 0.999999999999999),
+            ("of:=HARMEAN(1E307)", 1e307),
+            ("of:=HARMEAN(1E307*10)", 1e308),
+        ] {
+            let expr = parse(
+                formula, &sheets, &book, (0, 0, 0), None, false, None, 65536, false, false,
+            ).unwrap().unwrap();
+            let mut calc = Calculation::new(&book, &sheets, vec![(1, 1)], 65536);
+            assert_eq!(
+                calc.eval(&expr, (0, 0, 0), 0, true), Some(Value::Number(expected)), "{formula}"
+            );
+        }
+    }
+
+    #[test]
     fn converter_literals_keep_full_precision() {
         let book = Workbook::default();
         let sheets = vec!["Sheet1".into()];

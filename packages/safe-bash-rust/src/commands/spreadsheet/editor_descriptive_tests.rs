@@ -177,10 +177,6 @@ fn descriptive_extreme_scales_and_large_offsets_stay_finite() {
         ("=GEOMEAN(1E-300,1E300)", 1.),
         ("=GEOMEAN(1E300,1E300)", 1e300),
         ("=HARMEAN(1E-300,2E-300,4E-300)", 12. / 7. * 1e-300),
-        (
-            "=HARMEAN(1.7976931348623157E308,1.7976931348623157E308)",
-            f64::MAX,
-        ),
     ];
     let mut b = Spreadsheet::new();
     b.edit(
@@ -289,7 +285,8 @@ fn descriptive_subnormal_inputs_and_variance_keep_representable_results() {
         LIMIT,
     )
     .unwrap();
-    for (r, bits) in [(0, 3), (1, 2), (2, 2), (3, 1)] {
+    assert_eq!(b.display(0, 0, 0, LIMIT).unwrap(), "#NUM!");
+    for (r, bits) in [(1, 2), (2, 2), (3, 1)] {
         assert_eq!(number(&b, r, 0), f64::from_bits(bits));
     }
 }
@@ -396,5 +393,49 @@ fn descriptive_skew_population_editor_name_relocates_and_roundtrips() {
         near(number(&restored, 1, 2), number(&b, 1, 2));
         assert!(restored.input(0, 1, 2).contains("A2:A4"));
         assert_eq!(restored.display(0, 0, 3, LIMIT).unwrap(), "SKEW.P(A1:A3)");
+    }
+}
+
+#[test]
+fn harmonic_mean_matches_excel_arithmetic() {
+    let cases: Vec<_> = include_str!("fixtures/xlsx-harmonic-precision.tsv")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| line.split_once('\t').unwrap())
+        .collect();
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &cases
+            .iter()
+            .enumerate()
+            .map(|(r, (formula, _))| (0, r, 0, *formula))
+            .collect::<Vec<_>>(),
+        LIMIT,
+    )
+    .unwrap();
+    for cycle in 0..3 {
+        let mut differences = Vec::new();
+        for (row, (formula, expected)) in cases.iter().enumerate() {
+            let expected = if expected.starts_with('#') {
+                Value::Error((*expected).into())
+            } else {
+                Value::Number(expected.parse().unwrap())
+            };
+            let actual = book.cell(0, row, 0).unwrap().value.clone();
+            if actual != Some(expected.clone()) {
+                differences.push(format!("{formula}: {actual:?}, expected {expected:?}"));
+            }
+            assert_eq!(book.input(0, row, 0), *formula);
+        }
+        assert!(
+            differences.is_empty(),
+            "cycle {cycle}:\n{}",
+            differences.join("\n")
+        );
+        book = if cycle == 0 {
+            Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap()
+        } else {
+            Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap()
+        };
     }
 }

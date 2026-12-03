@@ -250,3 +250,54 @@ fn deeply_nested_pattern_contents_are_bounded_without_stack_overflow() {
     assert!(result.stderr.contains("nesting"), "{}", result.stderr);
     assert_eq!(fs.read_file("/out.pdf").unwrap(), b"existing");
 }
+
+#[test]
+fn round_strokes_visit_only_pattern_tiles_they_can_paint() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    shell.set_limits(safe_bash_rust::ShellLimits {
+        max_input_bytes: 32 * 1024 * 1024,
+        ..Default::default()
+    });
+    let source = r##"<svg width="792" height="612"><defs><mask id="m" maskUnits="userSpaceOnUse" x="194" y="194" width="204" height="132"><rect x="194" y="194" width="204" height="132" fill="white" fill-opacity=".5"/></mask><pattern id="p" patternUnits="userSpaceOnUse" x="194" y="194" width="204" height="132" viewBox="194 194 204 132"><g mask="url(#m)"><rect x="194" y="194" width="204" height="132" fill="blue"/></g></pattern></defs><rect x="200" y="200" width="192" height="120" fill="none" stroke="url(#p)" stroke-width="10" stroke-linejoin="round"/></svg>"##;
+    fs.write_file("/in.svg", source.as_bytes()).unwrap();
+    let result = shell
+        .exec("rsvg-convert -f pdf /in.svg -o /in.pdf")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let result = shell
+        .exec("pdftoppm -png -r 96 -singlefile /in.pdf /out")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let image = terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), 8 * 1024 * 1024)
+        .unwrap();
+    let pixel = image.pixels[250 * 792 + 200];
+    assert!(
+        pixel[0].abs_diff(127) <= 1 && pixel[1].abs_diff(127) <= 1 && pixel[2] == 255,
+        "{pixel:?}"
+    );
+}
+
+#[test]
+fn svg_miter_limit_bevels_acute_joins_for_solid_and_pattern_paints() {
+    let source = r##"<svg width="100" height="100"><defs><pattern id="p" width="1" height="1"><rect width="100" height="100" fill="blue"/></pattern></defs><path d="M35 80L50 30L65 80" fill="none" stroke="PAINT" stroke-width="10" JOIN/></svg>"##;
+    for paint in ["blue", "url(#p)"] {
+        let source = source.replace("PAINT", paint);
+        let image = terminal_png_rust::png::decode(
+            &convert(
+                &source.replace("JOIN", r#"stroke-linejoin="miter" stroke-miterlimit="2""#),
+                "png",
+            ),
+            1024 * 1024,
+        )
+        .unwrap();
+        let bevel = terminal_png_rust::png::decode(
+            &convert(&source.replace("JOIN", r#"stroke-linejoin="bevel""#), "png"),
+            1024 * 1024,
+        )
+        .unwrap();
+        assert!(
+            image.pixels == bevel.pixels,
+            "{paint}: miter limit did not bevel the acute join"
+        );
+    }
+}

@@ -143,7 +143,7 @@ pub(in crate::commands::archive) fn render_svg(
         active.push(pointer);
         let [x, y, w, h] = pattern.tile;
         let tile_bounds = [0., 0., w, h];
-        let mut tile = vec!["0 J".into(), "0 j".into(), "10 M".into(), "[] 0 d".into()];
+        let mut tile = vec!["0 J".into(), "0 j".into(), "4 M".into(), "[] 0 d".into()];
         tile.extend(pattern.content_transform);
         if let Some(clip) = opacity::clip(&tile, tile_bounds)? {
             for child in &pattern.content.children {
@@ -243,7 +243,15 @@ pub(in crate::commands::archive) fn render_svg(
                     "f"
                 };
                 if paint.trim_start().starts_with("url(") {
-                    let outset = if is_stroke { width * 5. } else { 0. };
+                    let outset = if is_stroke {
+                        let mut reach = if a.get("stroke-linejoin").is_none_or(|v| v == "miter") {
+                            n("stroke-miterlimit", 4.)?
+                        } else { 1. };
+                        if a.get("stroke-linecap").is_some_and(|v| v == "square") {
+                            reach = reach.max(std::f64::consts::SQRT_2);
+                        }
+                        width * reach / 2. + 1.
+                    } else { 0. };
                     let region = [
                         (object[0] - outset).max(child_clip[0]),
                         (object[1] - outset).max(child_clip[1]),
@@ -670,6 +678,12 @@ pub(in crate::commands::archive) fn render_svg(
                 ops.push(op(&[i as f64], operator));
             }
         }
+        let miter = a.get("stroke-miterlimit").map_or(Ok(4.), |v| v.parse::<f64>())
+            .map_err(|_| "Invalid SVG stroke-miterlimit")?;
+        if !miter.is_finite() || miter < 1. {
+            return Err("Invalid SVG stroke-miterlimit".into());
+        }
+        ops.push(op(&[miter], "M"));
         let stroke_style = stroke_start..ops.len();
         let path = shape_path(local_name, &a, viewport, work)?;
         match local_name {
@@ -835,6 +849,7 @@ pub(in crate::commands::archive) fn render_svg(
                 "stroke-dashoffset",
                 "stroke-linecap",
                 "stroke-linejoin",
+                "stroke-miterlimit",
             ] {
                 if let Some(v) = a.get(key) {
                     styles.insert(key.to_string(), v.clone());

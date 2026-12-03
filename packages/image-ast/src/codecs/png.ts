@@ -326,6 +326,7 @@ export function encodePngImage(
   let data16 = bitDepth === 16 ? (defaultCoder === "png24" && requestedColor !== 6 ? undefined : img.data16) ?? Uint16Array.from(data, value => value * 257) : bitDepth !== undefined && bitDepth <= 8 || (img.bitsPerSample ?? 16) <= 8 ? undefined : img.data16;
   const palette = (coder === "png8" || requestedColor === 3) ? new GifPalette(undefined, requestedColor === 3) : undefined;
   if (palette) {
+    if (requestedColor === 3) palette.addSourceColors(img.data16 ?? data);
     for (let i = 0; i < data.length; i += 4) palette.add(data[i]!, data[i + 1]!, data[i + 2]!, data[i + 3]!);
   }
   const pngPalette = palette?.finishPng(img.backgroundColor, requestedColor === 3);

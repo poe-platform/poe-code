@@ -18,7 +18,7 @@ export class GifPalette {
   private readonly colors = new Map<number, number>();
   private readonly used = new Set<number>();
   private readonly missing = new Set<number>();
-  private readonly sourceColors = new Set<number>();
+  private readonly sourceColors = new Set<string>();
   private readonly histogram = new Float64Array(32768 * 4);
   private quantized?: Uint8Array;
   private hasTransparentColor = false;
@@ -54,9 +54,13 @@ export class GifPalette {
   }
   get hasTransparency(): boolean { return this.hasTransparentColor || this.retained !== undefined; }
   get retainsPalette(): boolean { return this.retained !== undefined; }
+  addSourceColors(samples: Uint8Array | Uint16Array) {
+    // Count source RGBA distinctions before rounding samples or discarding alpha.
+    for (let i = 0; i < samples.length && this.sourceColors.size < 257; i += 4) {
+      this.sourceColors.add(`${samples[i]},${samples[i + 1]},${samples[i + 2]},${samples[i + 3]}`);
+    }
+  }
   add(r: number, g: number, b: number, a: number) {
-    // Explicit indexed PNG checks source colors before discarding alpha.
-    if (this.forceOpaque && this.sourceColors.size < 257) this.sourceColors.add((r * 65536 + g * 256 + b) * 256 + a);
     if (this.retained && !this.retained.has((r * 65536 + g * 256 + b) * 256 + a)) this.retained = undefined;
     if (!this.forceOpaque && a < 128) {
       if (!this.hasTransparentColor) {

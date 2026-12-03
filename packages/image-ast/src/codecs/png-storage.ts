@@ -248,7 +248,9 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     const sourceBytes = paletteSource16 ? 2 : 1;
     for (let offset = 0; offset < width * height * 4; offset += 4096 / sourceBytes) {
       const span = await read((paletteSource16?.position ?? position) + offset * sourceBytes, Math.min(4096, (width * height * 4 - offset) * sourceBytes));
-      const bytes = paletteSource16 ? Uint8Array.from(new Uint16Array(span.buffer, span.byteOffset, span.length / 2), value => Math.round(value / 257)) : span;
+      const samples = paletteSource16 ? new Uint16Array(span.buffer, span.byteOffset, span.length / 2) : span;
+      if (requestedColor === 3) palette.addSourceColors(samples);
+      const bytes = paletteSource16 ? Uint8Array.from(samples, value => Math.round(value / 257)) : span;
       for (let i = 0; i < bytes.length; i += 4) palette.add(bytes[i]!, bytes[i + 1]!, bytes[i + 2]!, bytes[i + 3]!);
     }
   }

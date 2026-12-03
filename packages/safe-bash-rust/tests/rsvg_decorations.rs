@@ -166,7 +166,6 @@ fn unsupported_decoration_effects_preserve_existing_outputs() {
     for style in [
         "text-decoration:underline wavy",
         "text-decoration-line:spelling-error",
-        "text-decoration:underline rgba(255,0,0,.5)",
     ] {
         fs.write_file("/in.svg",format!(r#"<svg width="100" height="100"><text x="10" y="30" style="{style}">Test</text></svg>"#).as_bytes()).unwrap();
         fs.write_file("/out.pdf", b"original").unwrap();

@@ -42,6 +42,52 @@ fn color(name: &str, operator: &str) -> Result<String, String> {
         operator,
     ))
 }
+// SVG paint opacity is inherited, but is not multiplied by its ancestors.
+// Color alpha and the selected paint's opacity are multiplied exactly once.
+fn paint_alpha(
+    attrs: &BTreeMap<String, String>,
+    fill: Option<&str>,
+    stroke: Option<&str>,
+    states: &mut Vec<[f64; 2]>,
+    ops: &mut Vec<String>,
+    work: &mut usize,
+) -> Result<(), String> {
+    let mut alpha = [1.; 2];
+    for (index, (key, paint)) in [("fill-opacity", fill), ("stroke-opacity", stroke)]
+        .into_iter()
+        .enumerate()
+    {
+        let Some(paint) = paint else {
+            continue;
+        };
+        let value = attrs.get(key).map_or("1", |v| v.trim());
+        let (number, scale) = value.strip_suffix('%').map_or((value, 1.), |n| (n, 100.));
+        let number = number
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite())
+            .ok_or_else(|| format!("Invalid SVG {key}"))?;
+        alpha[index] = (number / scale).clamp(0., 1.) * f64::from(parse_color(paint)?[3]) / 255.;
+    }
+    if alpha == [1.; 2] {
+        return Ok(());
+    }
+    *work = work
+        .checked_sub(states.len().saturating_mul(16))
+        .ok_or("SVG opacity states exceed limit")?;
+    let index = if let Some(index) = states.iter().position(|value| *value == alpha) {
+        index
+    } else {
+        *work = work
+            .checked_sub(128)
+            .ok_or("SVG opacity states exceed limit")?;
+        states.push(alpha);
+        states.len() - 1
+    };
+    ops.push(format!("/A{index} gs"));
+    Ok(())
+}
+
 pub(in crate::commands::archive) fn render_svg(
     source: &str,
     format: &str,
@@ -94,6 +140,7 @@ pub(in crate::commands::archive) fn render_svg(
         fonts: &mut text::Fonts,
         images: &mut Vec<super::pdf_image::Image>,
         masks: &mut Vec<mask::Mask>,
+        states: &mut Vec<[f64; 2]>,
         active: &mut Vec<*const SvgEl>,
         viewport: [f64; 2],
         definitions: &BTreeMap<String, &SvgEl>,
@@ -140,7 +187,7 @@ pub(in crate::commands::archive) fn render_svg(
             let bbox = if object { bounds::node(&target, viewport, definitions, fonts, work)? } else { None };
             let Some(region) = mask::region(&attrs, "maskUnits", bbox, viewport)? else { return Ok(()); };
             let mut content = Vec::new();
-            visit(&target, inherited, is_root, &mut content, fonts, images, masks, active, viewport, definitions, work, limit, depth+1)?;
+            visit(&target, inherited, is_root, &mut content, fonts, images, masks, states, active, viewport, definitions, work, limit, depth+1)?;
             let mut mask_ops = Vec::new();
             match attrs.get("maskContentUnits").map(String::as_str) {
                 None | Some("userSpaceOnUse") => {},
@@ -159,7 +206,7 @@ pub(in crate::commands::archive) fn render_svg(
             let mut group=definition.clone();
             group.name="g".into();
             group.attrs.retain(|(k,_)|!matches!(k.as_str(),"id"|"transform"|"maskUnits"|"maskContentUnits"|"x"|"y"|"width"|"height"|"mask-type"|"color-interpolation"));
-            visit(&group, &BTreeMap::new(), false, &mut mask_ops, fonts, images, masks, active, viewport, definitions, work, limit, depth+1)?;
+            visit(&group, &BTreeMap::new(), false, &mut mask_ops, fonts, images, masks, states, active, viewport, definitions, work, limit, depth+1)?;
             active.pop();
             let alpha = attrs.get("mask-type").is_some_and(|v| v == "alpha");
             if !alpha {
@@ -222,12 +269,8 @@ pub(in crate::commands::archive) fn render_svg(
                 return Err(format!("Unsupported SVG {key}"));
             }
         }
-        for key in ["opacity", "fill-opacity", "stroke-opacity"] {
-            if let Some(v) = a.get(key)
-                && v.trim().parse::<f64>().ok() != Some(1.0)
-            {
-                return Err(format!("Unsupported SVG {key}"));
-            }
+        if a.get("opacity").is_some_and(|v| v.trim().parse::<f64>().ok() != Some(1.)) {
+            return Err("Unsupported SVG opacity".into());
         }
         ops.push("q".into());
         if let Some(tf) = own.get("transform") {
@@ -327,7 +370,7 @@ pub(in crate::commands::archive) fn render_svg(
                 let reference=*target as *const SvgEl;
                 if active.contains(&reference) {return Err("Cyclic SVG use reference".into());}
                 active.push(reference);
-                visit(target,&inherited,false,ops,fonts,images,masks,active,viewport,definitions,work,limit,depth+1)?;
+                visit(target,&inherited,false,ops,fonts,images,masks,states,active,viewport,definitions,work,limit,depth+1)?;
                 active.pop();
             }
             "image" => {
@@ -416,6 +459,7 @@ pub(in crate::commands::archive) fn render_svg(
                                 fonts,
                                 images,
                                 masks,
+                                states,
                                 active,
                                 viewport,
                                 &collect_definitions(&document),
@@ -440,6 +484,7 @@ pub(in crate::commands::archive) fn render_svg(
                 a.get("space").is_some_and(|s| s == "preserve"),
                 viewport,
                 ops,
+                states,
                 work,
             )?; },
             other => return Err(format!("Unsupported SVG element {other}")),
@@ -451,6 +496,7 @@ pub(in crate::commands::archive) fn render_svg(
             let s = stroke != "none";
             if f || s {
                 ops.push("q".into());
+                paint_alpha(&a, f.then_some(fill), s.then_some(stroke), states, ops, work)?;
                 if f {
                     ops.push(color(fill, "rg")?);
                 }
@@ -458,19 +504,18 @@ pub(in crate::commands::archive) fn render_svg(
                     ops.push(color(stroke, "RG")?);
                 }
                 ops.push(op(&[n("stroke-width", 1.)?], "w"));
+                let fill_op = if a.get("fill-rule").is_some_and(|v| v == "evenodd") { "f*" } else { "f" };
+                if f && s {
+                    // PDF's combined B operation knocks out the fill under the
+                    // stroke. SVG composites the two paints independently.
+                    for command in &path {
+                        *work = work.checked_sub(command.len().saturating_add(24)).ok_or("SVG paint exceeds limit")?;
+                        ops.push(command.clone());
+                    }
+                    ops.push(fill_op.into());
+                }
                 ops.extend(path);
-                let mut paint = if f && s {
-                    "B"
-                } else if f {
-                    "f"
-                } else {
-                    "S"
-                }
-                .to_string();
-                if f && a.get("fill-rule").is_some_and(|v| v == "evenodd") {
-                    paint.push('*');
-                }
-                ops.push(paint);
+                ops.push(if s { "S" } else { fill_op }.into());
                 ops.push("Q".into());
             }
         }
@@ -478,7 +523,9 @@ pub(in crate::commands::archive) fn render_svg(
             let mut styles = BTreeMap::new();
             for key in [
                 "fill",
+                "fill-opacity",
                 "stroke",
+                "stroke-opacity",
                 "stroke-width",
                 "fill-rule",
                 "font-size",
@@ -509,6 +556,7 @@ pub(in crate::commands::archive) fn render_svg(
                         fonts,
                         images,
                         masks,
+                        states,
                         active,
                         viewport,
                         definitions,
@@ -533,6 +581,7 @@ pub(in crate::commands::archive) fn render_svg(
     let mut fonts = text::Fonts::default();
     let mut images = Vec::new();
     let mut masks = Vec::new();
+    let mut states = Vec::new();
     visit(
         &root,
         &BTreeMap::new(),
@@ -541,6 +590,7 @@ pub(in crate::commands::archive) fn render_svg(
         &mut fonts,
         &mut images,
         &mut masks,
+        &mut states,
         &mut Vec::new(),
         viewport,
         &definitions,
@@ -574,10 +624,12 @@ pub(in crate::commands::archive) fn render_svg(
         }
     }
     let (mask_resources, mask_states, mask_objects) = mask::objects(masks, 7+font_objects.len()+image_objects.len(), &mut work)?;
+    let paint_states: String = states.into_iter().enumerate().map(|(index, [fill, stroke])|
+        format!("/A{index} << /Type /ExtGState /ca {} /CA {} >>\n", num(fill), num(stroke))).collect();
     let mut bodies=vec![b"<<\n/Type /Catalog\n/Pages 2 0 R\n>>".to_vec(),
         b"<<\n/Type /Pages\n/Count 1\n/Kids [ 5 0 R ]\n>>".to_vec(),b"<<\n/Producer (@poe-code/pdf-ast)\n>>".to_vec(),contents,
         format!("<<\n/Type /Page\n/Parent 2 0 R\n/MediaBox [ 0 0 {} {} ]\n/Resources 6 0 R\n/Contents 4 0 R\n>>",num(w),num(h)).into_bytes(),
-        format!("<< /Font << {font_resources} >> /XObject << {image_resources} {mask_resources} >> /ExtGState << {mask_states} >> >>").into_bytes()];
+        format!("<< /Font << {font_resources} >> /XObject << {image_resources} {mask_resources} >> /ExtGState << {mask_states} {paint_states} >> >>").into_bytes()];
     bodies.extend(font_objects);
     bodies.extend(image_objects);
     bodies.extend(mask_objects);

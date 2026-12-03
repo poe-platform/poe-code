@@ -7,6 +7,7 @@ pub(super) fn paint(
     glyphs: &[Glyph],
     strike_pass: bool,
     ops: &mut Vec<String>,
+    states: &mut Vec<[f64; 2]>,
     work: &mut usize,
 ) -> Result<(), String> {
     for span in spans {
@@ -46,9 +47,6 @@ pub(super) fn paint(
         };
         if fill == "none" {
             continue;
-        }
-        if parse_color(fill)?[3] != 255 {
-            return Err("Unsupported SVG text decoration opacity".into());
         }
         if span
             .attrs
@@ -101,7 +99,9 @@ pub(super) fn paint(
         if let Some(s) = segment {
             segments.push(s);
         }
-        ops.extend(["q".into(), color(fill, "rg")?]);
+        ops.push("q".into());
+        paint_alpha(&span.attrs, Some(fill), None, states, ops, work)?;
+        ops.push(color(fill, "rg")?);
         for line in lines {
             let offset = -scale
                 * match line {

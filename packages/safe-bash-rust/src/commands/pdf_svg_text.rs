@@ -198,13 +198,8 @@ fn collect(
             }
         }
     }
-    for key in ["opacity", "fill-opacity", "stroke-opacity"] {
-        if attrs
-            .get(key)
-            .is_some_and(|v| v.parse::<f64>().ok() != Some(1.))
-        {
-            return Err(format!("Unsupported SVG text {key}"));
-        }
+    if attrs.get("opacity").is_some_and(|v| v.parse::<f64>().ok() != Some(1.)) {
+        return Err("Unsupported SVG text opacity".into());
     }
     let index = spans.len();
     spans.push(Span {
@@ -261,6 +256,7 @@ pub(super) fn paint_tree(
     preserve: bool,
     viewport: [f64; 2],
     ops: &mut Vec<String>,
+    states: &mut Vec<[f64; 2]>,
     work: &mut usize,
 ) -> Result<Option<[f64; 4]>, String> {
     let mut spans = Vec::new();
@@ -467,7 +463,7 @@ pub(super) fn paint_tree(
             ],
         );
     }
-    decoration::paint(&spans, &glyphs, false, ops, work)?;
+    decoration::paint(&spans, &glyphs, false, ops, states, work)?;
     let mut start = 0;
     while start < glyphs.len() {
         let glyph = &glyphs[start];
@@ -503,9 +499,11 @@ pub(super) fn paint_tree(
             next_x += next.width * next.scale;
             end += 1;
         }
+        ops.push("q".into());
+        let fill = attrs.get("fill").map_or("black", String::as_str);
+        paint_alpha(attrs, Some(fill), None, states, ops, work)?;
         ops.extend([
-            "q".into(),
-            color(attrs.get("fill").map_or("black", String::as_str), "rg")?,
+            color(fill, "rg")?,
             "BT".into(),
             format!("/F{} {} Tf", glyph.font, num(glyph.size)),
             op(&[glyph.scale, 0., 0., -1., glyph.x, glyph.y], "Tm"),
@@ -515,7 +513,7 @@ pub(super) fn paint_tree(
         ]);
         start = end;
     }
-    decoration::paint(&spans, &glyphs, true, ops, work)?;
+    decoration::paint(&spans, &glyphs, true, ops, states, work)?;
     Ok(bounds)
 }
 

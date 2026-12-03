@@ -168,7 +168,7 @@ pub(super) fn node(
             result = path(&ops, m)?;
         } else if name == "text" {
             if let Some(b) =
-                text::paint_tree(node, fonts, preserve, viewport, &mut Vec::new(), work)?
+                text::paint_tree(node, fonts, preserve, viewport, &mut Vec::new(), &mut Vec::new(), work)?
             {
                 rectangle(&mut result, b, m);
             }

@@ -65,7 +65,7 @@ fn axis_label(out: &mut String, x: f64, y: f64, value: &str, anchor: &str,
         let height = ascent - descent;
         let mut defs = String::new();
         let (paint, opacity) = shape::fill(Some(paint), theme, None,
-            &format!("{id}-axis-label-{}", out.len()), [left, top, width, height], &mut defs, work)?;
+            &format!("{id}-axis-label-{}", out.len()), [left, top, width, height], [left, top, left + width, top + height], &mut defs, work)?;
         if paint != "none" {
             write!(out, r#"{defs}<rect data-axis-label-fill="true" x="{left:.3}" y="{top:.3}" width="{width:.3}" height="{height:.3}" fill="{paint}" fill-opacity="{opacity:.6}"/>"#).unwrap();
         }

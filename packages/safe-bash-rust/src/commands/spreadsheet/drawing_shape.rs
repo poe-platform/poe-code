@@ -2,6 +2,8 @@
 #[path = "drawing_line.rs"]
 mod line_geometry;
 use super::*;
+#[path = "drawing_gradient.rs"]
+mod gradient;
 #[path = "drawing_shape_text.rs"]
 pub(in crate::commands::spreadsheet) mod text;
 
@@ -166,12 +168,14 @@ pub(in crate::commands::spreadsheet) fn color(
     Ok((format!("#{r:02X}{g:02X}{b:02X}"), alpha))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(in crate::commands::spreadsheet) fn fill(
     node: Option<&Element>,
     theme: &[Node],
     placeholder: Option<&Element>,
     id: &str,
     [left, top, width, height]: [f64; 4],
+    paint_bounds: [f64; 4],
     defs: &mut String,
     work: &mut usize,
 ) -> Result<(String, f64), String> {
@@ -186,6 +190,27 @@ pub(in crate::commands::spreadsheet) fn fill(
     }
     if local(node) == "gradFill" {
         let gradient = node;
+        let source = child(gradient, MAIN, "gsLst").ok_or("Missing gradient stops")?;
+        let mut stops = Vec::new();
+        for stop in children(source).filter(|e| e.namespace == MAIN && local(e) == "gs") {
+            pay(work, 256)?;
+            let (paint, alpha) = color(stop, theme, placeholder)?;
+            stops.push((percent(Some(stop), "pos")?.clamp(0., 1.), paint, alpha));
+        }
+        // Office accepts out-of-order stops. Stable sorting preserves hard
+        // edges at equal offsets, including numerically equal signed zeros.
+        stops.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        let mut stops_xml = String::new();
+        for (offset, paint, alpha) in &stops {
+            write!(stops_xml, r#"<stop offset="{offset:.6}" stop-color="{paint}" stop-opacity="{alpha:.6}"/>"#).unwrap();
+        }
+        if let Some(path) = child(gradient, MAIN, "path").filter(|p| attr(p, "path") == Some("rect")) {
+            if stops.is_empty() { return Ok(("none".into(), 1.)); }
+            pay(work, stops_xml.len().saturating_mul(8).saturating_add(8192))?;
+            gradient::rectangular(gradient, path, [left, top, width, height], paint_bounds,
+                &stops, id, defs)?;
+            return Ok((format!("url(#{id})"), 1.));
+        }
         let kind = if let Some(linear) = child(gradient, MAIN, "lin") {
             let angle = number(linear, "ang", 0.)? / 60000.;
             let (dy, dx) = angle.to_radians().sin_cos();
@@ -242,24 +267,7 @@ pub(in crate::commands::spreadsheet) fn fill(
         } else {
             return Err("Drawing gradient path cannot be displayed yet".into());
         };
-        let source = child(gradient, MAIN, "gsLst").ok_or("Missing gradient stops")?;
-        let mut stops = Vec::new();
-        for stop in children(source).filter(|e| e.namespace == MAIN && local(e) == "gs") {
-            pay(work, 256)?;
-            stops.push((percent(Some(stop), "pos")?.clamp(0., 1.), stop));
-        }
-        // Office accepts out-of-order stops; SVG clamps them to the preceding
-        // offset. Stable sorting preserves authored hard edges at equal offsets.
-        // percent() rejects non-finite values; signed zeros compare equal.
-        stops.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
-        for (offset, stop) in stops {
-            let (paint, alpha) = color(stop, theme, placeholder)?;
-            write!(
-                defs,
-                r#"<stop offset="{offset:.6}" stop-color="{paint}" stop-opacity="{alpha:.6}"/>"#,
-            )
-            .unwrap();
-        }
+        defs.push_str(&stops_xml);
         write!(defs, "</{kind}>").unwrap();
         return Ok((format!("url(#{id})"), 1.));
     }
@@ -482,6 +490,7 @@ pub(super) fn render(
         fill_ref,
         &format!("shape-fill-{ordinal}"),
         [0., 0., width, height],
+        geometry.bounds.map(|v| v * 4. / 3.),
         &mut defs,
         work,
     )?;
@@ -492,6 +501,7 @@ pub(super) fn render(
         line_ref,
         &format!("shape-line-{ordinal}"),
         [0., 0., width, height],
+        geometry.bounds.map(|v| v * 4. / 3.),
         &mut defs,
         work,
     )?;
@@ -645,9 +655,6 @@ pub(in crate::commands::spreadsheet) fn chart_outline(
     pay(work, 256)?;
     let lines = [line[0], line[1], automatic.map(|(line, _, _)| line)];
     let mut defs = String::new();
-    let (stroke, stroke_alpha) = if let Some(paint) = lines.iter().flatten().find_map(|e| paint_source(e)) {
-        fill(Some(paint), theme, automatic.map(|(_, color, _)| color), &format!("outline-{id}"), bounds, &mut defs, work)?
-    } else { (fallback.to_owned(), 1.) };
     let width_pt = if let Some(line) = line.iter().flatten().find(|e| attr(e, "w").is_some()) {
         number(line, "w", 9525.)? / 12700.
     } else if let Some((line, _, multiplier)) = automatic {
@@ -656,17 +663,14 @@ pub(in crate::commands::spreadsheet) fn chart_outline(
         line.iter().flatten().next().map(|e| number(e, "w", 9525.)).transpose()?.unwrap_or(0.) / 12700.
     };
     if !(0. ..=750000.).contains(&width_pt) { return Err("Invalid chart outline width".into()); }
-    let outline = if stroke == "none" { Default::default() }
+    let source = lines.iter().flatten().find_map(|e| paint_source(e));
+    let no_fill = source.map_or(fallback == "none", |p| local(p) == "noFill");
+    let outline = if no_fill { Default::default() }
         else { line_geometry::read(&lines, width_pt, work)? };
-    use document_ast_rust::vector::{LineCap, LineJoin};
-    let cap = match outline.line_cap { LineCap::Butt => "butt", LineCap::Round => "round", LineCap::Square => "square" };
-    let join = match outline.line_join { LineJoin::Miter => "miter", LineJoin::Round => "round", LineJoin::Bevel => "bevel" };
-    pay(work, outline.dash.len().saturating_mul(64))?;
-    let dash = outline.dash.iter().map(|v| format!("{:.3}", v * 4. / 3.)).collect::<Vec<_>>().join(" ");
-    let mut markers = String::new();
-    if stroke != "none" {
+    let mut ends_geometry = Vec::new();
+    if !no_fill {
         use document_ast_rust::vector::{Path, PathSegment};
-        use office_package_rust::geometry::{Fill, line_ends};
+        use office_package_rust::geometry::line_ends;
         for (index, name) in ["headEnd", "tailEnd"].into_iter().enumerate() {
             let Some(end) = lines.iter().flatten().find_map(|e| child(e, MAIN, name)) else { continue };
             // Each marker's tip is at the origin; SVG supplies the real endpoint
@@ -679,6 +683,43 @@ pub(in crate::commands::spreadsheet) fn chart_outline(
             let mut ends = [None; 2];
             ends[index] = Some(end);
             let Some(part) = line_ends(&path, outline.width, ends, work)?.into_iter().next() else { continue };
+            ends_geometry.push((index, name, part));
+        }
+    }
+    let reach = if outline.line_join == document_ast_rust::vector::LineJoin::Miter {
+        outline.miter_limit
+    } else { 1. };
+    let padding = outline.width * reach.max(std::f64::consts::SQRT_2) * 2. / 3. + 1.;
+    let mut paint_bounds = [bounds[0] - padding, bounds[1] - padding,
+        bounds[0] + bounds[2] + padding, bounds[1] + bounds[3] + padding];
+    for (_, _, part) in &ends_geometry {
+        use document_ast_rust::vector::PathSegment;
+        for segment in &part.path.segments {
+            let points: &[f64] = match segment {
+                PathSegment::MoveTo(p) | PathSegment::LineTo(p) => p,
+                PathSegment::CurveTo(p) => p,
+                PathSegment::Close => continue,
+            };
+            for point in points.as_chunks::<2>().0 {
+                for axis in 0..2 {
+                    paint_bounds[axis] = paint_bounds[axis].min(point[axis] * 4. / 3. - padding);
+                    paint_bounds[axis+2] = paint_bounds[axis+2].max(point[axis] * 4. / 3. + padding);
+                }
+            }
+        }
+    }
+    let (stroke, stroke_alpha) = if let Some(paint) = lines.iter().flatten().find_map(|e| paint_source(e)) {
+        fill(Some(paint), theme, automatic.map(|(_, color, _)| color), &format!("outline-{id}"), bounds, paint_bounds, &mut defs, work)?
+    } else { (fallback.to_owned(), 1.) };
+    use document_ast_rust::vector::{LineCap, LineJoin};
+    let cap = match outline.line_cap { LineCap::Butt => "butt", LineCap::Round => "round", LineCap::Square => "square" };
+    let join = match outline.line_join { LineJoin::Miter => "miter", LineJoin::Round => "round", LineJoin::Bevel => "bevel" };
+    pay(work, outline.dash.len().saturating_mul(64))?;
+    let dash = outline.dash.iter().map(|v| format!("{:.3}", v * 4. / 3.)).collect::<Vec<_>>().join(" ");
+    let mut markers = String::new();
+    if stroke != "none" {
+        use office_package_rust::geometry::Fill;
+        for (index, name, part) in ends_geometry {
             pay(work, 1024 + stroke.len().saturating_mul(2) + id.len().saturating_mul(2))?;
             let data = path_data(&part.path, work)?;
             let marker_id = format!("outline-{id}-{name}");

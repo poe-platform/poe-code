@@ -2180,3 +2180,171 @@ fn automatic_print_bounds_do_not_resolve_grouped_images_or_chart_data() {
         assert_eq!(book.to_json(), before);
     }
 }
+
+#[test]
+fn rectangular_gradient_pixels_match_independent_powerpoint_samples() {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    use safe_bash_rust::{SafeBashFs, Shell};
+    // RGB samples from the PowerPoint image accompanying Microsoft's focus
+    // clarification. Reconstruct its 796 x 596 logical rectangle, not its UI.
+    let gradient = circular_gradient(
+        r#"<a:fillToRect l="10000" t="30000" r="80000" b="20000"/>"#,
+        "",
+    ).replace("circle", "rect").replace(r#"<a:gs pos="0"><a:srgbClr val="FFFF00"/>"#,
+        r#"<a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="1000"><a:srgbClr val="FFFF00"/>"#);
+    let book = theme_shape(&gradient, "");
+    let mut parts = parse_zip_archive(&book.export_xlsx(LIMIT).unwrap()).unwrap();
+    let drawing = parts
+        .iter_mut()
+        .find(|p| p.name == "xl/drawings/drawing1.xml")
+        .unwrap();
+    drawing.content = String::from_utf8(drawing.content.clone())
+        .unwrap()
+        .replace(
+            r#"cx="1828800" cy="1143000""#,
+            r#"cx="7581900" cy="5676900""#,
+        )
+        .into_bytes();
+    let book = Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap();
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/drawing.svg", svg.as_bytes()).unwrap();
+    let result = shell
+        .exec("rsvg-convert /drawing.svg -o /drawing.png")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let image =
+        terminal_png_rust::png::decode(&fs.read_file("/drawing.png").unwrap(), LIMIT).unwrap();
+    for (x, y, expected) in [
+        (390., 248., [164u8, 204, 68]),
+        (90., 248., [255, 0, 0]),
+        (790., 248., [2, 113, 190]),
+        (390., 18., [26, 126, 173]),
+        (390., 548., [103, 170, 114]),
+        (90., 148., [213, 231, 32]),
+        (690., 28., [40, 134, 162]),
+        (40., 38., [54, 142, 151]),
+    ] {
+        let column = (x - views[0].bounds[0]) as usize;
+        let row = (y - views[0].bounds[1]) as usize;
+        let pixel = image.pixels[row * image.width as usize + column];
+        assert!(
+            pixel[..3]
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| a.abs_diff(b) <= 3),
+            "{x},{y}: {pixel:?}, expected {expected:?}"
+        );
+        assert_eq!(pixel[3], 255);
+    }
+}
+
+#[test]
+fn rectangular_gradients_keep_uniform_transparency_across_sector_boundaries() {
+    use safe_bash_rust::{SafeBashFs, Shell};
+    let gradient = r#"<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="CC3300"><a:alpha val="50000"/></a:srgbClr></a:gs><a:gs pos="100000"><a:srgbClr val="CC3300"><a:alpha val="50000"/></a:srgbClr></a:gs></a:gsLst><a:path path="rect"><a:fillToRect l="25000" t="25000" r="25000" b="25000"/></a:path></a:gradFill>"#;
+    let book = theme_shape(gradient, "");
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/in.svg", svg.as_bytes()).unwrap();
+    let result = shell.exec("rsvg-convert /in.svg -o /out.png").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let image = terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), LIMIT).unwrap();
+    for y in 2..118 {
+        for x in 2..190 {
+            let pixel = image.pixels[y * image.width as usize + x];
+            assert!(pixel[3].abs_diff(128) <= 1, "{x},{y}: {pixel:?}");
+        }
+    }
+}
+
+#[test]
+fn rectangular_corner_gradient_outlines_pad_instead_of_wrapping_and_keep_excel_data() {
+    use safe_bash_rust::{SafeBashFs, Shell};
+    let gradient = circular_gradient(
+        r#"<a:fillToRect r="100000" b="100000"/>"#,
+        r#"<a:tileRect l="-100000" t="-100000"/>"#,
+    )
+    .replace("circle", "rect");
+    let book = theme_shape(
+        &format!(r#"<a:noFill/><a:ln w="190500">{gradient}</a:ln>"#),
+        "",
+    );
+    let before = book.to_json();
+    let xlsx = book.export_xlsx(LIMIT).unwrap();
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/in.svg", svg.as_bytes()).unwrap();
+    let result = shell.exec("rsvg-convert /in.svg -o /out.png").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let image = terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), LIMIT).unwrap();
+    for (x, y, t) in [
+        (-5., 60., 0.5),
+        (197., 60., 1.),
+        (96., -5., 0.5),
+        (96., 125., 1.),
+    ] {
+        let column = (x - views[0].bounds[0]) as usize;
+        let row = (y - views[0].bounds[1]) as usize;
+        let pixel = image.pixels[row * image.width as usize + column];
+        let expected = [255. * (1. - t), 255. * (1. - t) + 112. * t, 192. * t];
+        assert!(
+            pixel[..3]
+                .iter()
+                .zip(expected)
+                .all(|(&a, b)| (f64::from(a) - b).abs() <= 3.),
+            "{x},{y}: {pixel:?}"
+        );
+        assert_eq!(pixel[3], 255);
+    }
+    assert_eq!(book.to_json(), before);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), xlsx);
+    let reopened = Spreadsheet::from_json(&before, LIMIT).unwrap();
+    assert_eq!(render(&reopened, 0)[0].svg, views[0].svg);
+}
+
+#[test]
+fn rectangular_gradients_keep_degenerate_focus_and_reject_unsupported_focus_without_data_loss() {
+    for focus in [
+        "",
+        r#"<a:fillToRect l="50000" t="50000" r="50000" b="50000"/>"#,
+    ] {
+        let gradient = circular_gradient(focus, "").replace("circle", "rect");
+        let book = theme_shape(&gradient, "");
+        let views = render(&book, 0);
+        assert!(views[0].svg.is_ok(), "{:?}", views[0].svg);
+    }
+    for focus in [
+        r#"<a:fillToRect l="75000" r="75000"/>"#,
+        r#"<a:fillToRect l="-50000"/>"#,
+        r#"<a:fillToRect t="NaN"/>"#,
+    ] {
+        let book = theme_shape(&circular_gradient(focus, "").replace("circle", "rect"), "");
+        let before = book.to_json();
+        let xlsx = book.export_xlsx(LIMIT).unwrap();
+        assert!(render(&book, 0)[0].svg.is_err());
+        assert_eq!(book.to_json(), before);
+        assert_eq!(book.export_xlsx(LIMIT).unwrap(), xlsx);
+    }
+}
+
+#[test]
+fn rectangular_full_focus_preserves_last_zero_stop_color_and_opacity() {
+    use safe_bash_rust::{SafeBashFs, Shell};
+    let gradient = r#"<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="00FF00"/></a:gs><a:gs pos="-0"><a:srgbClr val="CC3300"><a:alpha val="50000"/></a:srgbClr></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:path path="rect"/></a:gradFill>"#;
+    let book = theme_shape(gradient, "");
+    let views = render(&book, 0);
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/in.svg", views[0].svg.as_ref().unwrap().as_bytes())
+        .unwrap();
+    let result = shell.exec("rsvg-convert /in.svg -o /out.png").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let image = terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), LIMIT).unwrap();
+    assert_eq!(
+        image.pixels[60 * image.width as usize + 96],
+        [204, 51, 0, 128]
+    );
+}

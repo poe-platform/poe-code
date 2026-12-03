@@ -38,14 +38,14 @@ export function glyphDirection(g: PdfTextGeometry): {
 }
 
 /** Poppler assigns diagonal text to a quarter-turn axis before grouping it. */
-export function textDirection(g: PdfTextGeometry) {
+export function textDirection(g: PdfTextGeometry, preserveMirroredOrder = false) {
   const direction = glyphDirection(g);
   const diagonal = Math.abs(direction.ux) > 0.1 && Math.abs(direction.uy) > 0.1;
   if (!diagonal) {
     const [a, b, c, d] = g.matrix;
     // A reflection can advance against Poppler's reading axis. Use the
     // character's other edge for ordering, without changing painted geometry.
-    const reversed = a * d - b * c < 0 && (g.vertical
+    const reversed = !preserveMirroredOrder && a * d - b * c < 0 && (g.vertical
       ? direction.uy > 0.9 : direction.ux < -0.9 || Math.abs(direction.uy) > 0.9);
     if (reversed) return { ux: -direction.ux, uy: -direction.uy,
       along: -direction.along - g.advanceWidth, normal: -direction.normal,
@@ -61,8 +61,8 @@ export function textDirection(g: PdfTextGeometry) {
     diagonal, reversed: false, advance: g.advanceWidth * (direction.ux * ux + direction.uy * uy) };
 }
 
-export function sameTextLine(reference: PdfTextGeometry, current: PdfTextGeometry, raw = false): boolean {
-  const a = textDirection(reference), b = textDirection(current);
+export function sameTextLine(reference: PdfTextGeometry, current: PdfTextGeometry, raw = false, preserveMirroredOrder = false): boolean {
+  const a = textDirection(reference, preserveMirroredOrder), b = textDirection(current, preserveMirroredOrder);
   const referenceSize = Math.abs(reference.fontSize), currentSize = Math.abs(current.fontSize);
   // Raised, reduced-size glyphs (Word/Quartz citations use 0.66em at
   // +0.46em) belong to the body baseline. Keep ordinary line spacing strict.
@@ -76,8 +76,8 @@ export function sameTextLine(reference: PdfTextGeometry, current: PdfTextGeometr
     && (raw && (a.diagonal || b.diagonal) ? Math.abs(b.normal - a.normal) < tolerance : Math.abs(b.normal - a.normal) <= tolerance);
 }
 
-export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometry, raw = false, wordBreakThreshold?: number, minWordGap = 0, lineStart?: PdfTextGeometry): boolean {
-  const a = textDirection(previous), b = textDirection(current);
+export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometry, raw = false, wordBreakThreshold?: number, minWordGap = 0, lineStart?: PdfTextGeometry, preserveMirroredOrder = false): boolean {
+  const a = textDirection(previous, preserveMirroredOrder), b = textDirection(current, preserveMirroredOrder);
   if (raw && (a.reversed || b.reversed)) return true;
   if (wordBreakThreshold !== undefined) return b.along - a.along - a.advance > wordBreakThreshold * (previous.bbox[3] - previous.bbox[1]);
   if (raw && (a.diagonal || b.diagonal) && Math.abs(b.normal - a.normal) > 0.5) {
@@ -92,7 +92,7 @@ export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometr
   // when their horizontal bounds overlap. Interior citations stay attached.
   if (!raw && lineStart && lineStart.fontSize === previous.fontSize
     && Math.abs(previous.fontSize) < Math.abs(current.fontSize) * 0.8 && a.normal > b.normal
-    && Math.abs(textDirection(lineStart).normal - a.normal) < Math.abs(previous.fontSize) * 0.1) return true;
+    && Math.abs(textDirection(lineStart, preserveMirroredOrder).normal - a.normal) < Math.abs(previous.fontSize) * 0.1) return true;
   // Poppler starts a word at gaps above 0.1em. Font bounding-box height
   // varies independently of word spacing, so tall fonts must not raise this
   // cutoff; small TJ/Td kerning adjustments still stay within the word.
@@ -102,6 +102,7 @@ export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometr
 /** Poppler coalesces uniformly spaced single-character words. A line with
  * any multi-character word instead keeps the ordinary 0.1em gap cutoff. */
 export class PdfTextWordSpacing {
+  constructor(private readonly preserveMirroredOrder = false) {}
   private previous: PdfTextGeometry | undefined;
   private minimum = Infinity;
   private fontSize = 0;
@@ -111,8 +112,8 @@ export class PdfTextWordSpacing {
     const units = glyph.storedUnicode ? glyph.storedUnicode.byteLength / 2 : glyph.unicode.length;
     if (units > (glyph.unicode.codePointAt(0)! > 0xffff ? 2 : 1)) this.minimum = 0;
     if (this.previous) {
-      const a = textDirection(this.previous), b = textDirection(glyph);
-      this.minimum = textWordBreak(this.previous, glyph)
+      const a = textDirection(this.previous, this.preserveMirroredOrder), b = textDirection(glyph, this.preserveMirroredOrder);
+      this.minimum = textWordBreak(this.previous, glyph, false, undefined, 0, undefined, this.preserveMirroredOrder)
         ? Math.min(this.minimum, b.along - a.along - a.advance) : 0;
     }
     this.previous = glyph;
@@ -126,19 +127,20 @@ export class PdfTextWordSpacing {
  * and overlapping columns by their left edge.
  * Four quarter-turn pools require only fixed scratch space. */
 export class PdfTextGlyphOrder {
+  constructor(private readonly preserveMirroredOrder = false) {}
   private readonly bounds = new Map<number, [number, number, number, number]>();
   private angles: number[] | undefined;
   observe(glyph: PdfPlacedGlyph): void {
-    const direction = textDirection(glyph), angle = Math.round(Math.atan2(direction.uy, direction.ux) / (Math.PI / 2)) & 3;
+    const direction = textDirection(glyph, this.preserveMirroredOrder), angle = Math.round(Math.atan2(direction.uy, direction.ux) / (Math.PI / 2)) & 3;
     const previous = this.bounds.get(angle);
     this.bounds.set(angle, previous ? mergeBBox(previous, glyph.bbox) : [...glyph.bbox]);
     this.angles = undefined;
   }
   compare(a: PdfPlacedGlyph, b: PdfPlacedGlyph): number {
-    const da = textDirection(a), db = textDirection(b);
+    const da = textDirection(a, this.preserveMirroredOrder), db = textDirection(b, this.preserveMirroredOrder);
     if (da.ux * db.ux + da.uy * db.uy > 0.85) {
       const delta = db.normal - da.normal;
-      return sameTextLine(a, b) ? da.along - db.along : delta;
+      return sameTextLine(a, b, false, this.preserveMirroredOrder) ? da.along - db.along : delta;
     }
     const aa = Math.round(Math.atan2(da.uy, da.ux) / (Math.PI / 2)) & 3, ab = Math.round(Math.atan2(db.uy, db.ux) / (Math.PI / 2)) & 3;
     if (!this.angles) {
@@ -276,10 +278,19 @@ export function transformTextGlyph(glyph: PdfPlacedGlyph, transform: ExtractText
   return { ...glyph, bbox, baselineY: y, matrix: [a * ga + c * gb, b * ga + d * gb, a * gc + c * gd, b * gc + d * gd, x, y], ...(clipRect ? { clipRect } : {}) };
 }
 
-/** Unrotated HTML uses the baseline origin and font ascent for quarter turns,
- * not the selection rectangle's far end. Keep other text geometry unchanged. */
+/** Preserve horizontal reflection and half turns; quarter turns keep the
+ * existing unrotated HTML fallback. Font size already supplies the scale. */
+export function htmlTextTransform(glyph: PdfTextGeometry): readonly [number, number, number, number] | undefined {
+  const [a, b, c, d] = glyph.matrix;
+  if (glyph.vertical || a >= 0 || b !== 0 || c !== 0 || d === 0) return undefined;
+  return [-1, 0, 0, Math.sign(d)];
+}
+
+/** HTML uses the baseline origin and font ascent for transformed text,
+ * not the selection rectangle's far end. */
 export function htmlTextAnchor(glyph: PdfTextGeometry): readonly [number, number] | undefined {
-  const [a, b, , , x, y] = glyph.matrix;
+  const [a, b, , d, x, y] = glyph.matrix;
+  if (htmlTextTransform(glyph)) return [x, y + (d > 0 ? glyph.bbox[3] - y : y - glyph.bbox[1])];
   if (glyph.vertical || b === 0 || Math.abs(a) > Math.abs(b) * 1e-6) return undefined;
   const ascent = b > 0 ? x - glyph.bbox[0] : glyph.bbox[2] - x;
   return [x, y + ascent];
@@ -293,7 +304,9 @@ export function htmlTextBBox(glyph: PdfTextGeometry): [number, number, number, n
   if (Math.abs(ux) > 1e-6 && Math.abs(uy) > 1e-6) return box;
   const size = Math.abs(glyph.fontSize) * Math.hypot(glyph.matrix[2], glyph.matrix[3]) / (Math.hypot(glyph.matrix[0], glyph.matrix[1]) || 1);
   const axis = Math.abs(ux) < 1e-6 ? 0 : 1, origin = glyph.matrix[axis + 4]!;
-  const positive = axis === 0 ? uy < 0 : ux > 0;
+  const [a, b, c, d] = glyph.matrix;
+  const reflected = a * d - b * c < 0;
+  const positive = (axis === 0 ? uy < 0 : ux > 0) !== reflected;
   box[axis] = Math.max(box[axis]!, origin - size * (positive ? 0.4 : 1.05));
   box[axis + 2] = Math.min(box[axis + 2]!, origin + size * (positive ? 1.05 : 0.4));
   return box;

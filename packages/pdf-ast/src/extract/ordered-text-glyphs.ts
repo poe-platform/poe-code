@@ -14,7 +14,7 @@ export type PdfOrderedTextGlyph = PdfTextGlyph & {readonly lineStart:boolean;rea
 export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncIterable<PdfTextGlyph>,backing:PdfPixelStorage,storage:PdfIndexStorage,
   options:ExtractTextOptions&PdfTextRecordOrderOptions&{readonly retainFontNames?:boolean}={}):AsyncGenerator<PdfOrderedTextGlyph,void,void>{
   const signal=options.signal??new AbortController().signal,buffer=new Uint8Array(4096),view=new DataView(buffer.buffer);
-  const order = new PdfTextGlyphOrder();
+  const order = new PdfTextGlyphOrder(options.preserveMirroredOrder);
   let firstRecord=-1,lastRecord=-1,type3=false,horizontal=true;
   async function* records(){
     let pending:PdfTextGlyph|undefined,work=0;
@@ -28,7 +28,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       if(!textGlyphVisible({...glyph,unicode:prefix},options))return;
       const normalized = accents.push(glyph);
       if (normalized !== glyph) { glyph = normalized; prefix = glyph.unicode; }
-      if(textDirection(glyph).diagonal&&(prefix===' '||prefix==='\t'))return;
+      if(textDirection(glyph, options.preserveMirroredOrder).diagonal&&(prefix===' '||prefix==='\t'))return;
       let textHash = 0;
       for await (const text of glyphText(glyph, signal)) for (let i = 0; i < text.length; i++) textHash = Math.imul(textHash ^ text.charCodeAt(i), 16777619) >>> 0;
       let ownHash: number | undefined, duplicateNext = 0;
@@ -102,11 +102,11 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
     while(pending){signal.throwIfAborted();if(++groups%64===0){await new Promise<void>(resolve=>setTimeout(resolve,0));signal.throwIfAborted();}const reference=pending.glyph;
       // Always consume the seed, including degenerate geometry that is not on its own line.
       // Also check neighbors so a large seed cannot bridge separate small-text rows.
-      async function* group(){let previous=reference;do{previous=pending!.glyph;yield pending!.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,glyph:await read(next.value)};}while(pending&&sameTextLine(reference,pending.glyph)&&sameTextLine(previous,pending.glyph));}
-      const line=await PdfTextRecordOrder.create(group(),async(left,right)=>textDirection(await read(left)).along-textDirection(await read(right)).along,storage,options);let lineFailed=false;
+      async function* group(){let previous=reference;do{previous=pending!.glyph;yield pending!.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,glyph:await read(next.value)};}while(pending&&sameTextLine(reference,pending.glyph,false,options.preserveMirroredOrder)&&sameTextLine(previous,pending.glyph,false,options.preserveMirroredOrder));}
+      const line=await PdfTextRecordOrder.create(group(),async(left,right)=>textDirection(await read(left), options.preserveMirroredOrder).along-textDirection(await read(right), options.preserveMirroredOrder).along,storage,options);let lineFailed=false;
       const output = line.values();
       try {
-        let previous: PdfTextGlyph | undefined, count = 0, spacing = new PdfTextWordSpacing();
+        let previous: PdfTextGlyph | undefined, count = 0, spacing = new PdfTextWordSpacing(options.preserveMirroredOrder);
         async function* emit(): AsyncGenerator<PdfOrderedTextGlyph> {
           let prior: PdfTextGlyph | undefined, first: PdfTextGlyph | undefined, emitted = false;
           for (let i = 0; i < count; i++) {
@@ -115,7 +115,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
             const glyph = await read(position.value), space = glyph.unicode === ' ' || glyph.unicode === '\t';
             if (!glyph.unicode.length) continue;
             if (!emitted) first = glyph;
-            const wordStart = !prior || ((options.mode === 'bbox' || options.splitReversedGlyphs) && (textDirection(prior).reversed || textDirection(glyph).reversed)) || textWordBreak(prior, glyph, false, options.wordBreakThreshold, spacing.gap, first);
+            const wordStart = !prior || ((options.mode === 'bbox' || options.splitReversedGlyphs) && (textDirection(prior, options.preserveMirroredOrder).reversed || textDirection(glyph, options.preserveMirroredOrder).reversed)) || textWordBreak(prior, glyph, false, options.wordBreakThreshold, spacing.gap, first, options.preserveMirroredOrder);
             if (prior && (wordStart || space)) first = undefined;
             yield { ...glyph, lineStart: !emitted, wordStart };
             emitted = true;
@@ -126,9 +126,9 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
         // emission without collecting its glyphs or allocating more storage.
         for await (const position of line.values()) {
           const glyph = await read(position), space = glyph.unicode === ' ' || glyph.unicode === '\t';
-          const gap = previous ? textDirection(glyph).along - textDirection(previous).along - textDirection(previous).advance : 0;
+          const gap = previous ? textDirection(glyph, options.preserveMirroredOrder).along - textDirection(previous, options.preserveMirroredOrder).along - textDirection(previous, options.preserveMirroredOrder).advance : 0;
           if (previous && !space && options.mode !== 'bbox' && gap > Math.max(Math.abs(previous.fontSize), Math.abs(glyph.fontSize)) * (options.colSpacing ?? 0.7)) {
-            yield* emit(); count = 0; spacing = new PdfTextWordSpacing();
+            yield* emit(); count = 0; spacing = new PdfTextWordSpacing(options.preserveMirroredOrder);
           }
           count++;
           if (glyph.unicode.length && options.wordBreakThreshold === undefined) spacing.observe(glyph);

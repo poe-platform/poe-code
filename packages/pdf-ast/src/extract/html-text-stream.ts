@@ -127,7 +127,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
   }
   async function* fontKey(word: PdfStoredTextWord | undefined, size: number) {
     for await (const part of family(word)) for (let i = 0; i < part.length; i++) yield part.charCodeAt(i);
-    for (const char of `:${size}${color(word)}`) yield char.charCodeAt(0);
+    for (const char of `:${size}${color(word)}${!xml && !options.flowing ? word?.htmlTransform?.join(",") ?? "" : ""}`) yield char.charCodeAt(0);
   }
   // Store each resolved link once in annotation order. Two storage pages bound
   // resident geometry/URI data; membership scans skip nonmatching URI bytes.
@@ -233,7 +233,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
         } else {
           yield `.${fontClass(identity.index)}{font-size:${size}px;font-family:"`;
           for await (const part of outputFamily(word)) yield part.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\a ").replaceAll("\r", "\\d ").replaceAll("\f", "\\c ").replaceAll("<", "\\3c ");
-          yield `";color:${color(word)};}\n`;
+          yield `";color:${color(word)};${word.htmlTransform ? `transform:matrix(${word.htmlTransform.join(",")},0,0);transform-origin:left 75%;` : ""}}\n`;
         }
       }
       if (!xml) yield "</style>\n";

@@ -1111,7 +1111,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const page = doc.getPage(p - 1);
             const geometry = textPageGeometry(page.getMediaBox(), page.getRotation());
             const { width, height, textTransform, pageBounds } = geometry;
-            const extracted = page.extractPage({ textTransform, pageBounds, mode: "logical", preserveSpaces: true, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
+            const extracted = page.extractPage({ textTransform, pageBounds, mode: "logical", preserveSpaces: true, preserveMirroredOrder: parsed.singleDocument, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
             const annots = extractPageAnnotations(doc.cos, page.pageDict).map(annotation => {
                 const [a, b, c, d, e, f] = textTransform, [x0, y0, x1, y1] = annotation.rect;
                 return { ...annotation, rect: [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f] as const };
@@ -1186,7 +1186,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                             const size = Math.max(1, Math.round(Math.abs(run.fontSize) * zoom));
                             const rgb = run.color;
                             const color = "#" + [rgb?.r ?? 0, rgb?.g ?? 0, rgb?.b ?? 0].map(value => Math.max(0, Math.min(255, Math.round(value * 255))).toString(16).padStart(2, "0")).join("");
-                            const key = `${family}:${size}${color}`;
+                            const key = `${family}:${size}${color}${run.htmlTransform?.join(",") ?? ""}`;
                             let id = fontStyles.get(key);
                             if (id === undefined) {
                                 id = fontStyles.size; fontStyles.set(key, id);
@@ -1196,7 +1196,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                                     if (position >= 0) { cssFamily = cssFamily.slice(0, position); break; }
                                 }
                                 cssFamily = cssFamily.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\a ").replaceAll("\r", "\\d ").replaceAll("\f", "\\c ").replaceAll("<", "\\3c ");
-                                fontRules.push(`.ft${p - 1}${id}{font-size:${size}px;font-family:"${cssFamily}";color:${color};}`);
+                                fontRules.push(`.ft${p - 1}${id}{font-size:${size}px;font-family:"${cssFamily}";color:${color};${run.htmlTransform ? `transform:matrix(${run.htmlTransform.join(",")},0,0);transform-origin:left 75%;` : ""}}`);
                             }
                             lines.push(`  <p style="position:absolute;top:${top}px;left:${left}px;white-space:pre;margin:0;" class="ft${p - 1}${id}">${innerText}</p>`);
                         }

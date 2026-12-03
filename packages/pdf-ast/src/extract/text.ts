@@ -19,6 +19,8 @@ export interface ExtractTextOptions {
   readonly preserveSpaces?: boolean;
   /** Keep individually reversed character words for bounding-box output. */
   readonly splitReversedGlyphs?: boolean;
+  /** Keep drawing order when the output applies the glyph reflection itself. */
+  readonly preserveMirroredOrder?: boolean;
   /** Omit invisible and clipping-only text (PDF rendering modes 3 and 7). */
   readonly discardInvisible?: boolean | undefined;
   readonly mode?: "logical" | "layout" | "raw" | "bbox" | undefined;
@@ -84,10 +86,10 @@ export function extractPageFromDisplayList(
     }
     flushLine();
   } else {
-  const order = new PdfTextGlyphOrder();
+  const order = new PdfTextGlyphOrder(options.preserveMirroredOrder);
   for (const glyph of glyphs) order.observe(glyph);
   const sortedGlyphs = options.mode === "raw" ? [...glyphs] : glyphs
-    .filter(g => !textDirection(g).diagonal || (g.unicode !== " " && g.unicode !== "\t"))
+    .filter(g => !textDirection(g, options.preserveMirroredOrder).diagonal || (g.unicode !== " " && g.unicode !== "\t"))
     .sort((a, b) => order.compare(a, b));
 
   const lineGlyphGroups: PdfPlacedGlyph[][] = [];
@@ -100,10 +102,10 @@ export function extractPageFromDisplayList(
       lineGlyphGroups.push([g]);
       continue;
     }
-    const ref = options.mode === "raw" && textDirection(g).diagonal ? previous ?? lastGroup[0]! : lastGroup[0]!;
+    const ref = options.mode === "raw" && textDirection(g, options.preserveMirroredOrder).diagonal ? previous ?? lastGroup[0]! : lastGroup[0]!;
     // A distant large seed cannot bridge two incompatible neighboring baselines.
-    if (sameTextLine(ref, g, options.mode === "raw")
-      && (!previous || sameTextLine(previous, g, options.mode === "raw"))) {
+    if (sameTextLine(ref, g, options.mode === "raw", options.preserveMirroredOrder)
+      && (!previous || sameTextLine(previous, g, options.mode === "raw", options.preserveMirroredOrder))) {
       lastGroup.push(g);
     } else {
       lineGlyphGroups.push([g]);
@@ -113,7 +115,7 @@ export function extractPageFromDisplayList(
 
   for (const group of lineGlyphGroups) {
     if (options.mode !== "raw") {
-      group.sort((a, b) => textDirection(a).along - textDirection(b).along);
+      group.sort((a, b) => textDirection(a, options.preserveMirroredOrder).along - textDirection(b, options.preserveMirroredOrder).along);
     }
     const subLines: PdfPlacedGlyph[][] = [];
     let previous: PdfPlacedGlyph | undefined;
@@ -127,7 +129,7 @@ export function extractPageFromDisplayList(
         else subLines.push([g]);
         continue;
       }
-      const gap = textDirection(g).along - (textDirection(prev).along + textDirection(prev).advance);
+      const gap = textDirection(g, options.preserveMirroredOrder).along - (textDirection(prev, options.preserveMirroredOrder).along + textDirection(prev, options.preserveMirroredOrder).advance);
       const colSplitThreshold = Math.max(Math.abs(prev.fontSize), Math.abs(g.fontSize)) * (options.colSpacing ?? 0.7);
       if ((options.mode === "logical" || options.mode === "layout" || options.mode === undefined) && gap > colSplitThreshold) {
         subLines.push([g]);
@@ -138,7 +140,7 @@ export function extractPageFromDisplayList(
 
     for (const subLine of subLines) {
       const sl = subLine.filter(glyph => glyph.unicode.length);
-      const spacing = new PdfTextWordSpacing();
+      const spacing = new PdfTextWordSpacing(options.preserveMirroredOrder);
       if (options.mode !== "raw" && options.wordBreakThreshold === undefined) for (const glyph of sl) spacing.observe(glyph);
       const words: PdfTextWord[] = [];
       let curWordGlyphs: PdfPlacedGlyph[] = [];
@@ -171,8 +173,8 @@ export function extractPageFromDisplayList(
           // Preserved source whitespace already represents this separator,
           // even when Tw/TJ adds a geometric gap on either side of it.
           const separated = options.preserveSpaces && (prev.unicode === " " || prev.unicode === "\t" || g.unicode === " " || g.unicode === "\t");
-          if (!separated && (((options.mode === "bbox" || options.splitReversedGlyphs) && (textDirection(prev).reversed || textDirection(g).reversed))
-            || textWordBreak(prev, g, options.mode === "raw", options.wordBreakThreshold, spacing.gap, words.length === 0 ? sl[0] : undefined))) {
+          if (!separated && (((options.mode === "bbox" || options.splitReversedGlyphs) && (textDirection(prev, options.preserveMirroredOrder).reversed || textDirection(g, options.preserveMirroredOrder).reversed))
+            || textWordBreak(prev, g, options.mode === "raw", options.wordBreakThreshold, spacing.gap, words.length === 0 ? sl[0] : undefined, options.preserveMirroredOrder))) {
             flushWord();
           }
         }

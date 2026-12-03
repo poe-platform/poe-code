@@ -222,7 +222,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         const { width, height, textTransform, pageBounds } = geometry;
         yield plan.xmlMode ? `  <page number="${number}" position="absolute" top="0" left="0" height="${Math.trunc(height * plan.zoom)}" width="${Math.trunc(width * plan.zoom)}">\n`
           : !plan.singleDocument ? `<a name=${number}></a><a id="page${number}"></a>\n` : `<a name=${number}></a><a id="page${number}"></a>\n<div class="page" id="page${number}-div" style="position:relative;width:${Math.trunc(width * plan.zoom)}px;height:${Math.trunc(height * plan.zoom)}px;">\n`;
-        const index = await page.indexText(storage, { textTransform, pageBounds, mode: "logical", preserveSpaces: true, discardInvisible: !plan.hidden, wordBreakThreshold: plan.wordBreakThreshold, retainFontNames: true, signal }); let pageFailed = false;
+        const index = await page.indexText(storage, { textTransform, pageBounds, mode: "logical", preserveSpaces: true, preserveMirroredOrder: !plan.xmlMode && plan.singleDocument, discardInvisible: !plan.hidden, wordBreakThreshold: plan.wordBreakThreshold, retainFontNames: true, signal }); let pageFailed = false;
         try { yield* streamHtmlPageText(doc, page, index, storage, { xml: plan.xmlMode, ...(fontIndex ? { fontIndex } : {}), flowing: !plan.singleDocument, fontFullName: plan.fontFullName, noRoundCoord: plan.noRoundCoord, zoom: plan.zoom, height, textTransform, signal, images: () => imageMarkup(number, geometry) }); }
         catch (failure) { pageFailed = true; throw failure; }
         finally { await index.close().catch(failure => { if (!pageFailed) throw failure; }); }

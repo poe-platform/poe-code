@@ -84,12 +84,15 @@ export async function createQpdfJson(sourceDocument: PdfRetainedDocument, docume
       } else value = jsonRecord({ value: cosJson(object.value, storage, signal) });
       yield [`obj:${object.objectNumber} ${object.generationNumber} R`, value];
     }
-    if (!options.jsonObjectSelectors.length || options.jsonObjectSelectors.some(item => item.kind === "trailer")) yield ["trailer", options.jsonVersion === 1 ? cosJson(sourceDocument.crossReference.trailer, storage, signal, 1) : jsonRecord({ value: jsonRecord({
-      "/Root": cosJson(document.crossReference.rootRef, storage, signal),
-      ...(document.crossReference.infoRef ? { "/Info": cosJson(document.crossReference.infoRef, storage, signal) } : {}),
-      "/Size": maximum + 1,
-      ...(document.crossReference.idArray ? { "/ID": { kind: "array" as const, values: document.crossReference.idArray.items.map(item => item.kind === "string" ? `b:${Array.from(item.bytes, byte => byte.toString(16).padStart(2, "0")).join("")}` : cosJson(item, storage, signal)) } } : {})
-    }) })];
+    if (!options.jsonObjectSelectors.length || options.jsonObjectSelectors.some(item => item.kind === "trailer")) yield ["trailer", options.jsonVersion === 1 ? cosJson(sourceDocument.crossReference.trailer, storage, signal, 1) : jsonRecord({ value: {
+      kind: "object",
+      entries: sourceDocument.crossReference.trailer.entries.map(({ key, value }) => [
+        `/${key.decoded}`,
+        key.decoded === "ID" && value.kind === "array"
+          ? { kind: "array", values: value.items.map(item => item.kind === "string" ? `b:${Array.from(item.bytes, byte => byte.toString(16).padStart(2, "0")).join("")}` : cosJson(item, storage, signal)) }
+          : cosJson(value, storage, signal)
+      ] as const)
+    } })];
   }
   async function* objectInfoEntries(): AsyncGenerator<readonly [string, JsonValue]> {
     for await (const object of objects()) {

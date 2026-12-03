@@ -1713,17 +1713,18 @@ function* executeQpdfCli(
       }
     }
     if (!hasSelector || jsonObjectSelectors.some((s) => s.kind === "trailer")) {
-      objectsMap.trailer = jsonVersion === 1 ? cosNodeToJson(baseDoc.cos.revisions[0]?.trailer ?? cosDict([
+      const trailer = baseDoc.cos.revisions[0]?.trailer ?? cosDict([
         { key: cosName("Size"), value: cosNumber(baseDoc.cos.maxObjectNumber + 1) },
         { key: cosName("Root"), value: baseDoc.cos.rootRef },
         ...(baseDoc.cos.infoRef ? [{ key: cosName("Info"), value: baseDoc.cos.infoRef }] : [])
-      ]), 1) : {
-        value: {
-          "/Root": cosNodeToJson(baseDoc.cos.rootRef),
-          ...(baseDoc.cos.infoRef ? { "/Info": cosNodeToJson(baseDoc.cos.infoRef) } : {}),
-          "/Size": baseDoc.cos.maxObjectNumber + 1,
-          ...(baseDoc.cos.idArray ? { "/ID": baseDoc.cos.idArray.items.map(item => item.kind === "string" ? `b:${Array.from(item.bytes, byte => byte.toString(16).padStart(2, "0")).join("")}` : cosNodeToJson(item)) } : {})
-        }
+      ]);
+      objectsMap.trailer = jsonVersion === 1 ? cosNodeToJson(trailer, 1) : {
+        value: Object.fromEntries(trailer.entries.map(({ key, value }) => [
+          `/${key.decoded}`,
+          key.decoded === "ID" && value.kind === "array"
+            ? value.items.map(item => item.kind === "string" ? `b:${Array.from(item.bytes, byte => byte.toString(16).padStart(2, "0")).join("")}` : cosNodeToJson(item))
+            : cosNodeToJson(value)
+        ]))
       };
     }
     function materialize(value: JsonValue): unknown {

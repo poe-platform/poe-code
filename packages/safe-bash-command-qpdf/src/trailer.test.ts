@@ -33,3 +33,35 @@ for (const fixture of ["compressed-pages", "linearized", "linearized-malformed",
     });
   }
 }
+
+// qpdf/qpdf 534fa9a3c02378ea4725d9361dde16bf3d3d3d32, qpdf/qtest/qpdf/
+// newline-before-endstream-nl-objstm.pdf (Apache-2.0; fixtures/qpdf-LICENSE.txt).
+for (const flags of [["--json"], ["--json=2", "--json-key=qpdf"], ["--json=2", "--json-key=qpdf", "--json-stream-data=inline"], ["--json=2", "--json-object=trailer"]]) {
+  for (const route of ["command", "async", "sync"]) {
+    it(`preserves the active xref stream trailer in JSON (${route}, ${flags.join(" ")})`, async () => {
+      const input = await readFile(new URL("./fixtures/newline-before-endstream-nl-objstm.pdf", import.meta.url));
+      const args = [...flags, "in.pdf"];
+      let result;
+      if (route === "command") {
+        const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+        const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+        const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+          stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
+        result = { ...status, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
+        assert.deepEqual(await fs.readdir("/scratch"), []);
+        assert.deepEqual(Buffer.from(await fs.readFile("/in.pdf")), input);
+      } else {
+        const files = new Map([["in.pdf", input]]);
+        result = route === "async" ? await runQpdfCli(args, files) : runQpdfCliSync(args, files);
+      }
+      assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
+      const objects = JSON.parse(result.stdout).qpdf[1];
+      // Native qpdf 12.4.2 retains Length even when emitted stream data is inline.
+      assert.deepEqual(objects.trailer.value, {
+        "/ID": ["b:ff82013f9cede898ae8db2f2f177aa1d", "b:31415926535897932384626433832795"],
+        "/Length": 68, "/Root": "2 0 R", "/Size": 17, "/Type": "/XRef", "/W": [1, 2, 1]
+      });
+      if (flags.includes("--json-stream-data=inline")) assert.equal(objects["obj:16 0 R"].stream.dict["/Length"], undefined);
+    });
+  }
+}

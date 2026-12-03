@@ -18,6 +18,7 @@ export class GifPalette {
   private readonly colors = new Map<number, number>();
   private readonly used = new Set<number>();
   private readonly missing = new Set<number>();
+  private readonly sourceColors = new Set<number>();
   private readonly histogram = new Float64Array(32768 * 4);
   private quantized?: Uint8Array;
   private hasTransparentColor = false;
@@ -54,6 +55,8 @@ export class GifPalette {
   get hasTransparency(): boolean { return this.hasTransparentColor || this.retained !== undefined; }
   get retainsPalette(): boolean { return this.retained !== undefined; }
   add(r: number, g: number, b: number, a: number) {
+    // Explicit indexed PNG checks source colors before discarding alpha.
+    if (this.forceOpaque && this.sourceColors.size < 257) this.sourceColors.add((r * 65536 + g * 256 + b) * 256 + a);
     if (this.retained && !this.retained.has((r * 65536 + g * 256 + b) * 256 + a)) this.retained = undefined;
     if (!this.forceOpaque && a < 128) {
       if (!this.hasTransparentColor) {
@@ -99,7 +102,7 @@ export class GifPalette {
   }
   /** PNG has no fixed table size: omit unused entries and remap raster indices. */
   finishPng(backgroundColor?: RgbaImage["backgroundColor"], exact = false) {
-    if (exact && this.used.size + this.missing.size > 256) throw new Error("Cannot write PNG8 or color-type 3; colormap is NULL");
+    if (exact && (this.sourceColors.size > 256 || this.used.size + this.missing.size > 256)) throw new Error("Cannot write PNG8 or color-type 3; colormap is NULL");
     this.finish();
     const used = this.quantized ? new Set<number>() : this.used;
     if (this.quantized) {

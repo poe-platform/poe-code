@@ -75,8 +75,7 @@ export class PdfObjectReader {
     this.stagingLimit = maximum(options.maxStagingBytes, "maxStagingBytes");
     maximum(options.maxObjectStreamMembers, "maxObjectStreamMembers");
     maximum(options.maxTraversalStagingBytes, "maxTraversalStagingBytes");
-    this.options = { maxNodes: 65536, maxTokenBytes: 1048576, maxRecursionDepth: 100,
-      ...options, chunkBytes, cacheBytes };
+    this.options = { ...options, chunkBytes, cacheBytes };
   }
 
   get(objectNumber: number, generationNumber = 0, arrays: ValueArrayStorage = this.options.valueArrays ?? {}): Promise<PdfRangeObject | undefined> {
@@ -162,7 +161,7 @@ export class PdfObjectReader {
       if (seen) throw new PdfError("E_PARSE", "PDF indirect object cycle");
       depth += path.depth;
     }
-    if (depth >= this.options.maxRecursionDepth!) throw new PdfError("E_LIMIT", "PDF object resolution depth limit exceeded");
+    if (depth >= (this.options.maxRecursionDepth ?? Infinity)) throw new PdfError("E_LIMIT", "PDF object resolution depth limit exceeded");
     const entry = await this.index.get(objectNumber, this.options.signal);
     if (!entry || entry.type === "free" || generationNumber !== (entry.generationNumber ?? 0)) return undefined;
     active.add(objectNumber);
@@ -359,7 +358,7 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
   options = { ...options, onBackingError };
   const canRepair = (error: unknown): boolean =>
     !(backingFailure && Object.is(backingFailure.error, error)) && error instanceof PdfError && error.code === "E_PARSE";
-  const xrefOptions = { maxNodes: 65536, maxTokenBytes: 1048576, maxRecursionDepth: 100, ...options, ...options.xref,
+  const xrefOptions = { ...options, ...options.xref,
     onBackingError(error: unknown) { onBackingError(error); if (xrefBackingError !== callerBackingError) xrefBackingError?.(error); } };
   let crossReference: PdfCrossReference;
   let repaired = false;
@@ -397,8 +396,8 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
     if (encrypt) {
       const nodes = new Map<string, PdfCosNode>();
       const key = (node: { objectNumber: number; generationNumber: number }) => `${node.objectNumber}:${node.generationNumber}`;
-      const depthLimit = options.maxRecursionDepth ?? 100;
-      let remaining = options.maxNodes ?? 65536;
+      const depthLimit = options.maxRecursionDepth ?? Infinity;
+      let remaining = options.maxNodes ?? Infinity;
       async function collect(node: PdfCosNode, depth: number): Promise<void> {
         options.signal?.throwIfAborted();
         if (--remaining < 0 || depth > depthLimit) throw new PdfError("E_LIMIT", "PDF encryption dictionary limit exceeded");

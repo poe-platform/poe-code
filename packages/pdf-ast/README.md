@@ -714,9 +714,9 @@ remain retained source ranges. Compressed members are parsed individually from
 caller-backed decoded streams and fixed-width header tapes; the default cache
 holds eight streams. `objectStreamCacheEntries`, `cacheBytes`, `chunkBytes`,
 `maxStagingBytes`, and `maxObjectStreamMembers` control that storage. Header and
-decoded bytes share the staging budget, admitted before writes. Parsing defaults
-to 65,536 nodes, 1 MiB per token and depth 100; adjust those intrinsic-value limits
-with `maxNodes`, `maxTokenBytes` and `maxRecursionDepth`. Returned ASTs belong to
+decoded bytes share the staging budget, admitted before writes. Parsing has no implicit
+node, token or depth limits, including xref bootstrap and recovery; callers can
+set `maxNodes`, `maxTokenBytes` and `maxRecursionDepth`. Returned ASTs belong to
 the caller and are not cached. `close()` removes owned staging after accepted
 reads finish, leaving the source and index open. `reader.decodeStream(number,
 generation)` emits decoded payload chunks under consumer backpressure.

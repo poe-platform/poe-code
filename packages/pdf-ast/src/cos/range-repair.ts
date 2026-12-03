@@ -13,7 +13,7 @@ export type PdfRepairEvent =
  * order so the consumer can apply latest-body precedence in an external index. */
 export async function* scanCosRangeObjects(source: PdfFileSource, options: ParseCosRangeOptions = {}): AsyncGenerator<PdfRepairEvent, void> {
   let backingFailure: {error: unknown} | undefined;
-  const configured = { maxNodes: 65536, maxTokenBytes: 1024 * 1024, maxRecursionDepth: 100, ...options, onBackingError(error: unknown) {backingFailure={error}; options.onBackingError?.(error);}, recovery: "repair" as const };
+  const configured = { ...options, onBackingError(error: unknown) {backingFailure={error}; options.onBackingError?.(error);}, recovery: "repair" as const };
   const { signal } = configured;
   const work = repairCandidateSteps(source.size);
   let cache: Uint8Array = new Uint8Array(0); let start = 0; let turns = 0;

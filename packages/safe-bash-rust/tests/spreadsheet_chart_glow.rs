@@ -169,3 +169,15 @@ fn malformed_and_excessive_glow_radii_fail_without_mutating_the_document() {
         assert_eq!(book.to_json(), before);
     }
 }
+
+#[test]
+fn live_chart_glow_exports_to_pdf_without_changing_the_workbook() {
+    let book = book();
+    let before = book.to_json();
+    let svg = book
+        .render_chart(0, &chart(GLOW, GLOW, ""), [480., 288.], LIMIT)
+        .unwrap();
+    let pdf = safe_bash_rust::document::svg_pages_to_pdf([Ok(svg)], LIMIT).unwrap();
+    assert!(pdf.starts_with(b"%PDF-"));
+    assert_eq!(book.to_json(), before);
+}

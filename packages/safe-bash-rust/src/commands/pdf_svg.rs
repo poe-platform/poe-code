@@ -1,3 +1,5 @@
+#[path = "pdf_svg_filter.rs"]
+mod filter;
 #[path = "pdf_svg_opacity.rs"]
 mod opacity;
 #[path = "pdf_svg_path.rs"]
@@ -228,7 +230,41 @@ pub(in crate::commands::archive) fn render_svg(
             let children: Vec<_> = definition.children.iter().filter_map(|c| if let SvgChild::El(n)=c { Some(n) } else { None })
                 .filter(|n| !matches!(n.name.rsplit(':').next(),Some("title"|"desc"|"metadata"))).collect();
             if children.len()!=1 || children[0].name.rsplit(':').next()!=Some("feFlood") {
-                return Err("Unsupported SVG filter primitives".into());
+                let mut target=node.clone();
+                target.attrs.retain(|(k,_)|!matches!(k.as_str(),"filter"|"transform"|"opacity"|"clip-path"));
+                let bbox=bounds::node(&target,viewport,definitions,fonts,work)?;
+                let attrs=attributes(definition);
+                let effect=filter::Blur::read(&attrs,&children,bbox)?;
+                let Some(region)=mask::region(&attrs,"filterUnits",bbox,viewport)? else {return Ok(());};
+                // Align the offscreen image to half CSS pixels, retaining the
+                // exact filter region as a clip before and after filtering.
+                let b=[(region[0]*2.).floor()/2.,(region[1]*2.).floor()/2.,
+                    (region[2]*2.).ceil()/2.,(region[3]*2.).ceil()/2.];
+                let size=[b[2]-b[0],b[3]-b[1]];
+                filter::surface(size,work)?;
+                let mut content=vec!["q".into(),op(&[0.75,0.,0.,-0.75,-b[0]*0.75,b[3]*0.75],"cm"),
+                    op(&[region[0],region[1],region[2]-region[0],region[3]-region[1]],"re"),"W n".into()];
+                let mut local_fonts=text::Fonts::default();
+                let (mut local_images,mut local_masks,mut local_groups,mut local_states)=(Vec::new(),Vec::new(),Vec::new(),Vec::new());
+                visit(&target,inherited,is_root,&mut content,&mut local_fonts,&mut local_images,&mut local_masks,&mut local_groups,b,&mut local_states,active,viewport,definitions,work,limit,depth+1)?;
+                content.push("Q".into());
+                let pdf=document(content,local_fonts,local_images,local_masks,local_groups,local_states,
+                    size.map(|n|n*0.75),work,limit)?;
+                let png=rasterize(&pdf,192.,limit)?;
+                let mut raster=super::super::png_pixels::Raster::from(
+                    terminal_png_rust::png::decode(&png,limit).map_err(str::to_owned)?);
+                effect.apply(&mut raster,work)?;
+                let index=images.len();
+                images.push(super::pdf_image::Image::from_raster(raster));
+                ops.push("q".into());
+                if let Some(tf)=own.get("transform"){transforms(tf,ops)?;}
+                if let Some(source)=a.get("clip-path").filter(|v|!v.is_empty()&&*v!="none") {
+                    clip::apply(source,definitions,viewport,ops,work)?;
+                }
+                ops.extend([op(&[region[0],region[1],region[2]-region[0],region[3]-region[1]],"re"),"W n".into(),
+                    op(&[size[0],0.,0.,-size[1],b[0],b[3]],"cm"),format!("/Im{index} Do"),"Q".into()]);
+                opacity::finish(ops,start,page_clip,alpha,groups,work)?;
+                return Ok(());
             }
             let flood=attributes(children[0]);
             if ["x","y","width","height"].iter().any(|k|flood.contains_key(*k)) {
@@ -602,6 +638,18 @@ pub(in crate::commands::archive) fn render_svg(
         0,
     )?;
     ops.push("Q".into());
+    let pdf = document(ops, fonts, images, masks, groups, states, [w,h], &mut work, limit)?;
+    if format == "pdf" {
+        return Ok(pdf);
+    }
+    rasterize(&pdf, 96., limit)
+}
+#[allow(clippy::too_many_arguments)]
+fn document(
+    ops: Vec<String>, fonts: text::Fonts, images: Vec<super::pdf_image::Image>,
+    masks: Vec<mask::Mask>, groups: Vec<opacity::Group>, states: Vec<[f64;2]>,
+    [w,h]: [f64;2], work: &mut usize, limit: usize,
+) -> Result<Vec<u8>,String> {
     let stream: Vec<u8> = ops.join("\n").chars().map(|c| c as u8).collect();
     if stream.len() > limit {
         return Err("SVG output exceeds byte limit".into());
@@ -614,7 +662,7 @@ pub(in crate::commands::archive) fn render_svg(
     .into_bytes();
     contents.extend_from_slice(&compressed);
     contents.extend_from_slice(b"\nendstream");
-    let (font_resources, font_objects) = fonts.objects(7, &mut work)?;
+    let (font_resources, font_objects) = fonts.objects(7, work)?;
     let mut image_objects = Vec::new();
     let mut image_resources = String::new();
     for (index, image) in images.into_iter().enumerate() {
@@ -626,8 +674,8 @@ pub(in crate::commands::archive) fn render_svg(
             image_objects.push(alpha);
         }
     }
-    let (mask_resources, mask_states, mask_objects) = mask::objects(masks, 7+font_objects.len()+image_objects.len(), &mut work)?;
-    let (group_resources, group_states, group_objects) = opacity::objects(groups, 7+font_objects.len()+image_objects.len()+mask_objects.len(), &mut work)?;
+    let (mask_resources, mask_states, mask_objects) = mask::objects(masks, 7+font_objects.len()+image_objects.len(), work)?;
+    let (group_resources, group_states, group_objects) = opacity::objects(groups, 7+font_objects.len()+image_objects.len()+mask_objects.len(), work)?;
     let paint_states: String = states.into_iter().enumerate().map(|(index, [fill, stroke])|
         format!("/A{index} << /Type /ExtGState /ca {} /CA {} >>\n", num(fill), num(stroke))).collect();
     let mut bodies=vec![b"<<\n/Type /Catalog\n/Pages 2 0 R\n>>".to_vec(),
@@ -638,11 +686,11 @@ pub(in crate::commands::archive) fn render_svg(
     bodies.extend(image_objects);
     bodies.extend(mask_objects);
     bodies.extend(group_objects);
-    let pdf = write_objects(&bodies, limit).ok_or("SVG output exceeds byte limit")?;
-    if format == "pdf" {
-        return Ok(pdf);
-    }
-    let mut source = PageSource::open(&pdf, "", false).map_err(|_| "Invalid SVG page")?;
+    write_objects(&bodies, limit).ok_or_else(|| "SVG output exceeds byte limit".into())
+
+}
+fn rasterize(pdf: &[u8], dpi: f64, limit: usize) -> Result<Vec<u8>,String> {
+    let mut source = PageSource::open(pdf, "", false).map_err(|_| "Invalid SVG page")?;
     source
         .raster(
             1,
@@ -655,7 +703,7 @@ pub(in crate::commands::archive) fn render_svg(
                 transparent: true,
                 antialias: true,
                 text_aa: true,
-                dpi: [96.; 2],
+                dpi: [dpi; 2],
                 scale: [0; 3],
                 scale_before_rotation: false,
                 crop: [0.; 4],

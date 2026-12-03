@@ -8,6 +8,7 @@ fn convolve<const C: usize>(
     height: usize,
     vertical: bool,
     weights: &[i32],
+    transparent: bool,
     read: impl Fn(usize) -> [i32; C],
     mut write: impl FnMut(usize, [i64; C]),
 ) {
@@ -25,10 +26,15 @@ fn convolve<const C: usize>(
         })
         .collect();
     let half_sum = weights.iter().sum::<i32>();
-    let tail = weights.get(len..).unwrap_or_default().iter().sum::<i32>();
+    let tail = if transparent {
+        0
+    } else {
+        weights.get(len..).unwrap_or_default().iter().sum::<i32>()
+    };
     for line in 0..lines {
         let first = if vertical { line } else { line * width };
-        let mut sum = read(first).map(|v| i64::from(v) * i64::from(half_sum));
+        let mut sum = read(first)
+            .map(|v| i64::from(v) * i64::from(if transparent { weights[0] } else { half_sum }));
         let last = read(first + (len - 1) * stride);
         for c in 0..C {
             sum[c] += i64::from(tail) * i64::from(last[c]);
@@ -45,8 +51,16 @@ fn convolve<const C: usize>(
                 break;
             }
             for &(r, delta) in &changes {
-                let left = read(first + x.saturating_sub(r) * stride);
-                let right = read(first + (x + 1 + r).min(len - 1) * stride);
+                let left = if transparent && x < r {
+                    [0; C]
+                } else {
+                    read(first + x.saturating_sub(r) * stride)
+                };
+                let right = if transparent && x + 1 + r >= len {
+                    [0; C]
+                } else {
+                    read(first + (x + 1 + r).min(len - 1) * stride)
+                };
                 for c in 0..C {
                     sum[c] += delta * i64::from(right[c] - left[c]);
                 }
@@ -56,6 +70,98 @@ fn convolve<const C: usize>(
 }
 
 impl Raster {
+    // SVG uses transparent samples outside the filter surface, premultiplied
+    // channels and independent X/Y deviations. ImageMagick retains its own
+    // kernel/edge conventions; both operations share the sliding convolution.
+    pub(super) fn svg_blur(
+        &mut self,
+        sigma: [f64; 2],
+        linear: bool,
+        work: &mut usize,
+    ) -> Result<(), String> {
+        let decode = |c: u8| {
+            let v = f64::from(c) / 255.;
+            if !linear {
+                v
+            } else if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let mut samples: Vec<[i32; 4]> = self
+            .pixels
+            .iter()
+            .map(|p| {
+                let alpha = f64::from(p[3]) / 255.;
+                [
+                    (decode(p[0]) * alpha * 65535.).round() as i32,
+                    (decode(p[1]) * alpha * 65535.).round() as i32,
+                    (decode(p[2]) * alpha * 65535.).round() as i32,
+                    (alpha * 65535.).round() as i32,
+                ]
+            })
+            .collect();
+        let mut temp = vec![[0i32; 4]; samples.len()];
+        for (axis, sigma) in sigma.into_iter().enumerate() {
+            if sigma == 0. {
+                continue;
+            }
+            if !sigma.is_finite() || sigma < 0. {
+                return Err("Invalid SVG blur deviation".into());
+            }
+            let radius = (sigma * 4.).ceil() as usize;
+            let cost = radius
+                .checked_add(1)
+                .and_then(|n| n.checked_mul(samples.len().saturating_mul(4).saturating_add(16)))
+                .ok_or("SVG blur exceeds work limit")?;
+            *work = work
+                .checked_sub(cost)
+                .ok_or("SVG blur exceeds work limit")?;
+            let gaussian = |i: usize| (-0.5 * (i as f64 / sigma).powi(2)).exp();
+            let total = 1. + 2. * (1..=radius).map(gaussian).sum::<f64>();
+            let weights: Vec<i32> = (0..=radius)
+                .map(|i| (gaussian(i) / total * 1048576.).round() as i32)
+                .collect();
+            let divisor = i64::from(2 * weights.iter().sum::<i32>() - weights[0]);
+            if divisor == 0 {
+                return Err("SVG blur exceeds numeric range".into());
+            }
+            convolve(
+                self.width,
+                self.height,
+                axis == 1,
+                &weights,
+                true,
+                |i| samples[i],
+                |i, sum| {
+                    temp[i] = sum.map(|v| ((v + divisor / 2) / divisor).clamp(0, 65535) as i32)
+                },
+            );
+            std::mem::swap(&mut samples, &mut temp);
+        }
+        for (pixel, sample) in self.pixels.iter_mut().zip(samples) {
+            let alpha = f64::from(sample[3]) / 65535.;
+            for c in 0..3 {
+                let v = if alpha == 0. {
+                    0.
+                } else {
+                    (f64::from(sample[c]) / 65535. / alpha).clamp(0., 1.)
+                };
+                let v = if !linear {
+                    v
+                } else if v <= 0.0031308 {
+                    v * 12.92
+                } else {
+                    1.055 * v.powf(1. / 2.4) - 0.055
+                };
+                pixel[c] = (v * 255.).round() as u8;
+            }
+            pixel[3] = (alpha * 255.).round() as u8;
+        }
+        Ok(())
+    }
+
     pub(super) fn vignette(&mut self, background: [u8; 4]) {
         let cx = (self.width - 1) as f64 / 2.;
         let cy = (self.height - 1) as f64 / 2.;
@@ -100,6 +206,7 @@ impl Raster {
                 self.height,
                 vertical,
                 &weights,
+                false,
                 |i| self.pixels[i].map(i32::from),
                 |i, sum| {
                     let mut p =
@@ -206,6 +313,7 @@ impl Raster {
             self.height,
             false,
             &weights,
+            false,
             |i| [i32::from(light[i])],
             |i, [sum]| horizontal[i] = rounded(sum),
         );
@@ -214,6 +322,7 @@ impl Raster {
             self.height,
             true,
             &weights,
+            false,
             |i| [i32::from(horizontal[i])],
             |i, [sum]| {
                 let delta = (f64::from(light[i]) - f64::from(rounded(sum))) / 327.67;

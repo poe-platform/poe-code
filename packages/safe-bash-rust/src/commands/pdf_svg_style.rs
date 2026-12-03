@@ -541,6 +541,7 @@ fn presentation(key: &str) -> bool {
                 | "color-scheme"
                 | "mask-type"
                 | "color-interpolation"
+                | "color-interpolation-filters"
                 | "flood-color"
                 | "flood-opacity"
         )
@@ -549,6 +550,7 @@ pub(super) fn inherited(key: &str) -> bool {
     matches!(
         key,
         "color"
+            | "color-interpolation-filters"
             | "fill"
             | "stroke"
             | "stroke-width"

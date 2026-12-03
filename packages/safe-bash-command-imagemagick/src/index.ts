@@ -9961,7 +9961,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 meta = { ...meta, format: readImageMetadata(bytes!, { page: 0 }).format };
             if (applyInlineGeometry && inlineGeom !== undefined && (!inspected || inspected.bytes)) {
                 inlineImage = yield* applyInlineReadModifierSteps(inlineImage ?? decodeImage(inspected?.bytes ?? bytes!, inputOptions), inlineGeom, baseInPath, readState.kernel, readState.resizeFilter, false, analysis);
-                meta = inlineImage = Object.assign({ ...inlineImage, format: meta.format, ...(meta.pages === undefined ? {} : { pages: meta.pages }) }, { [magickInput]: { ...(inlineImage as MagickImage)[magickInput], originalWidth: meta.width, originalHeight: meta.height } });
+                meta = inlineImage = Object.assign({ ...inlineImage, paletteSize: inlineImage.isPalette ? meta.paletteSize : undefined, format: meta.format, ...(meta.pages === undefined ? {} : { pages: meta.pages }) }, { [magickInput]: { ...(inlineImage as MagickImage)[magickInput], originalWidth: meta.width, originalHeight: meta.height } });
             }
             if (meta.format === "gif" && pageIdx !== undefined && pageIdx >= (meta.pages ?? 1)) throw new Error(`invalid image index ${pageIdx}`);
             if (density !== undefined) meta = applyMagickDensity(meta, density);
@@ -10060,7 +10060,10 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 const type = spaceLabel === "Gray" ? `${summaryDepth === "1" ? "Bilevel" : "Grayscale"} ` : "";
                 const colors = meta.paletteSize ? ` ${meta.paletteSize}c` : "";
                 const page = meta.virtualCanvas ?? { width: meta.width, height: meta.height, x: 0, y: 0 };
-                outParts.push(`${inPath} ${meta.format.toUpperCase()} ${meta.width}x${meta.height} ${page.width}x${page.height}${page.x < 0 ? "" : "+"}${page.x}${page.y < 0 ? "" : "+"}${page.y} ${summaryDepth}-bit ${type}${spaceLabel}${colors} ${size}B 0.000u 0:00.000\n`);
+                const source = (meta as MagickImage)[magickInput];
+                const originalWidth = source?.originalWidth ?? meta.width, originalHeight = source?.originalHeight ?? meta.height;
+                const originalGeometry = originalWidth !== meta.width || originalHeight !== meta.height ? `${originalWidth}x${originalHeight}=>` : "";
+                outParts.push(`${inPath} ${meta.format.toUpperCase()} ${originalGeometry}${meta.width}x${meta.height} ${page.width}x${page.height}${page.x < 0 ? "" : "+"}${page.x}${page.y < 0 ? "" : "+"}${page.y} ${summaryDepth}-bit ${type}${spaceLabel}${colors} ${size}B 0.000u 0:00.000\n`);
             }
             if (!quiet && analysis.warnings.length > warningOffset) errParts.push(analysis.warnings.slice(warningOffset));
             if (regardWarnings && analysis.warnings) exitCode = 1;

@@ -20,7 +20,9 @@ beforeAll(async () => {
 
 it.each([
   { name: "cosNull", budget: 512, arguments: [], expected: { kind: "null" } },
-  { name: "formatExtractedPageText", budget: 4096,
+  // Formatting includes bidi tables and physical-layout handling. Keep the
+  // bound small enough to catch retention of the full PDF parser/render graph.
+  { name: "formatExtractedPageText", budget: 20 * 1024,
     arguments: [{ pageIndex: 0, width: 100, height: 100, blocks: [], tables: [] }], expected: "" },
 ])("tree-shakes the published PDF graph for $name", async probe => {
   const files = new Map(artifact.outputFiles!.map(file => [file.path, file.text]));

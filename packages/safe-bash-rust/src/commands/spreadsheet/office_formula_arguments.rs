@@ -323,6 +323,9 @@ pub(in crate::commands) fn rewrite<'a>(
                     "FLOOR" => Some("FLOOR"),
                     "CEILING" | "ECMA.CEILING" => Some("CEILING"),
                     "SKEW.P" => Some("_xlfn.SKEW.P"),
+                    "FORECAST.ETS" => Some("_xlfn.FORECAST.ETS"),
+                    "FORECAST.ETS.CONFINT" => Some("_xlfn.FORECAST.ETS.CONFINT"),
+                    "FORECAST.ETS.STAT" => Some("_xlfn.FORECAST.ETS.STAT"),
                     "FORMULATEXT" => Some("_xlfn.FORMULATEXT"),
                     _ => super::function_names::editor_complex(&name)
                         .or_else(|| super::function_names::imported(&name))

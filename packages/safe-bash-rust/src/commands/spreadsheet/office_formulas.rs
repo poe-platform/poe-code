@@ -1780,6 +1780,7 @@ fn value_difference(previous: &Value, next: &Value) -> f64 {
 }
 
 struct Calculation<'a> {
+    ets_cache: Option<ets::Cached>,
     table_inputs: Vec<(Coord, Value)>,
     dynamic: Option<spill::Dynamic>,
     book: &'a Workbook,
@@ -1829,6 +1830,7 @@ impl<'a> Calculation<'a> {
         work: usize,
     ) -> Self {
         Self {
+            ets_cache: None,
             dynamic: None,
             table_inputs: Vec::new(),
             book,
@@ -3020,6 +3022,11 @@ impl<'a> Calculation<'a> {
         }
         if name == "FORECAST.ETS.SEASONALITY" {
             return self.ets_seasonality(args, pos, depth);
+        }
+        if matches!(name,
+            "FORECAST.ETS" | "FORECAST.ETS.ADD" | "FORECAST.ETS.CONFINT"
+            | "FORECAST.ETS.PI.ADD" | "FORECAST.ETS.STAT" | "FORECAST.ETS.STAT.ADD") {
+            return self.ets_forecast(name, args, pos, depth);
         }
         if name == "SERIESSUM" {
             return self.series_sum(args, pos, depth);

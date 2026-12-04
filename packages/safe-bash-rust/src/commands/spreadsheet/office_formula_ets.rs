@@ -6,24 +6,70 @@ use super::{
     statistics::student::numeric,
 };
 
+#[path = "office_formula_ets_fit.rs"]
+mod fit;
+
+struct Series {
+    values: Vec<f64>,
+    scale: f64,
+    last: f64,
+    step: f64,
+    month: Option<(u32, bool)>,
+}
+
+// Adjacent forecast cells usually share one history. Retain only the last
+// fitted history; exact input comparison also handles iterative calculations
+// and data-table substitutions without a separate invalidation mechanism.
+pub(super) struct Cached {
+    input: Vec<(f64, f64)>,
+    options: (usize, bool, u8),
+    result: Result<(Series, usize, Option<fit::Fit>), &'static str>,
+}
+
+impl Series {
+    fn horizon(&self, mut target: f64, date1904: bool) -> Result<f64, &'static str> {
+        if let Some((day, ends)) = self.month {
+            let max = if date1904 { 2_957_003. } else { 2_958_465. };
+            if !(1. ..max + 1.).contains(&target) {
+                return Err("#NUM!");
+            }
+            let (y, m, d) = date_difference::calendar(target.floor() as i64, date1904);
+            let days = date_difference::days_in_month(y, m, date1904);
+            let anchor = if ends { days } else { day.min(days) };
+            target = (y * 12 + i64::from(m)) as f64
+                + (f64::from(d) - f64::from(anchor) + target.fract()) / f64::from(days);
+        }
+        let horizon = (target - self.last) / self.step;
+        if !horizon.is_finite() || horizon < 0. {
+            Err("#NUM!")
+        } else {
+            Ok(horizon)
+        }
+    }
+}
+
 // Normalize before aggregating: only relative deviations affect the detected
 // period, and subtracting two otherwise valid observations can overflow.
-fn period(
+fn prepare(
     mut pairs: Vec<(f64, f64)>,
     completion: bool,
     aggregation: u8,
     date1904: bool,
     work: &mut usize,
-) -> Option<Result<usize, &'static str>> {
+) -> Option<Result<Series, &'static str>> {
     let count = pairs.len();
     if count < 2 {
         return Some(Err("#NUM!"));
     }
     *work = work.checked_sub(count.checked_mul(64 + 2 * (count.ilog2() as usize + 1))?)?;
     let scale = pairs.iter().map(|p| p.1.abs()).fold(0_f64, f64::max);
-    if scale != 0. {
-        // A power-of-two scale preserves exact differences in integer trends.
-        let scale = f64::from_bits(scale.to_bits() & 0x7ff0_0000_0000_0000).max(f64::MIN_POSITIVE);
+    // A power-of-two scale preserves exact differences in integer trends.
+    let scale = if scale == 0. {
+        1.
+    } else {
+        f64::from_bits(scale.to_bits() & 0x7ff0_0000_0000_0000).max(f64::MIN_POSITIVE)
+    };
+    if scale != 1. {
         for p in &mut pairs {
             p.1 /= scale;
         }
@@ -31,6 +77,7 @@ fn period(
     pairs.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
     // Calendar months have unequal day lengths. Recognize equal days of month
     // or month ends before measuring gaps; respect Excel's selected epoch.
+    let mut month = None;
     let max_date = if date1904 { 2_957_003. } else { 2_958_465. };
     if pairs
         .iter()
@@ -45,6 +92,7 @@ fn period(
             d == date_difference::days_in_month(y, m, date1904)
         });
         if same_day || month_ends {
+            month = Some((first.2, month_ends));
             for p in &mut pairs {
                 let (y, m, _) = date_difference::calendar(p.0 as i64, date1904);
                 p.0 = (y * 12 + i64::from(m)) as f64;
@@ -118,6 +166,21 @@ fn period(
         values.extend(std::iter::repeat_n(fill, gap - 1));
         values.push(p[1].1);
     }
+    Some(Ok(Series {
+        values,
+        scale: if matches!(aggregation, 2 | 3) {
+            1.
+        } else {
+            scale
+        },
+        last: unique.last()?.0,
+        step,
+        month,
+    }))
+}
+
+fn period(values: &[f64], work: &mut usize) -> Option<usize> {
+    let n = values.len();
     // CalcPeriodLen: compare successive changes across candidate periods,
     // using complete recent cycles. Prefer the shortest equally good period.
     let mut best = 1;
@@ -152,10 +215,190 @@ fn period(
             best_error = error;
         }
     }
-    Some(Ok(best))
+    Some(best)
 }
 
 impl Calculation<'_> {
+    pub(super) fn ets_forecast(
+        &mut self,
+        name: &str,
+        args: &[Expr],
+        pos: Coord,
+        depth: usize,
+    ) -> Option<Value> {
+        let stat = matches!(name, "FORECAST.ETS.STAT" | "FORECAST.ETS.STAT.ADD");
+        let interval = matches!(name, "FORECAST.ETS.CONFINT" | "FORECAST.ETS.PI.ADD");
+        if !(3..=if interval { 7 } else { 6 }).contains(&args.len()) {
+            return Some(Value::Error("#ERROR!"));
+        }
+        let data = self.ets_pairs(if stat { &args[..2] } else { &args[1..3] }, pos, depth)?;
+        let parameters: &[(usize, f64)] = if stat {
+            &[(2, 0.), (3, 1.), (4, 1.), (5, 1.)]
+        } else if interval {
+            &[(0, 0.), (3, 0.95), (4, 1.), (5, 1.), (6, 1.)]
+        } else {
+            &[(0, 0.), (3, 1.), (4, 1.), (5, 1.)]
+        };
+        let mut arrays = Vec::with_capacity(parameters.len());
+        for &(index, default) in parameters {
+            let mut value = if let Some(arg) = args.get(index) {
+                let mut value = self.eval(arg, pos, depth + 1, true)?;
+                if !self.array && !matches!(value, Value::Matrix(..)) {
+                    value = self.implicit_invalid_range(arg, value, pos)?;
+                    value = self.scalar(value, pos, depth + 1)?;
+                }
+                value
+            } else {
+                Value::Number(default)
+            };
+            if matches!(value, Value::Omitted) {
+                value = Value::Number(default);
+            }
+            arrays.push(self.matrix(value, depth + 1)?);
+        }
+        let rows = arrays.iter().map(|a| a.len()).max()?;
+        let columns = arrays.iter().map(|a| a.first().map_or(0, Vec::len)).max()?;
+        self.work = self.work.checked_sub(
+            rows.checked_mul(columns)?
+                .checked_mul(std::mem::size_of::<Value>() + 64)?,
+        )?;
+        let mut result = Vec::with_capacity(rows);
+        for r in 0..rows {
+            let mut row = Vec::with_capacity(columns);
+            for c in 0..columns {
+                self.tick(depth)?;
+                let value = (|| {
+                    let mut numbers = [0.; 5];
+                    for (i, array) in arrays.iter().enumerate() {
+                        let value = array
+                            .get(if array.len() == 1 { 0 } else { r })
+                            .and_then(|row| row.get(if row.len() == 1 { 0 } else { c }))
+                            .unwrap_or(&Value::Error("#N/A"));
+                        self.charge_value(value)?;
+                        numbers[i] = if matches!(value, Value::Omitted) {
+                            parameters[i].1
+                        } else {
+                            match numeric(value, self.book.date1904, true) {
+                                Ok(n) => n,
+                                Err(e) => return Some(Value::Error(e)),
+                            }
+                        };
+                    }
+                    let option = if interval { 2 } else { 1 };
+                    let season = numbers[option].trunc();
+                    let completion = numbers[option + 1].trunc();
+                    let aggregation = numbers[option + 2].trunc();
+                    if !(0. ..=8760.).contains(&season)
+                        || !(0. ..=1.).contains(&completion)
+                        || !(0. ..=7.).contains(&aggregation)
+                        || (stat && !(1. ..=8.).contains(&numbers[0].trunc()))
+                        || (interval && !(numbers[1] > 0. && numbers[1] < 1.))
+                    {
+                        return Some(Value::Error("#NUM!"));
+                    }
+                    let pairs = match &data {
+                        Ok(p) => p,
+                        Err(e) => return Some(Value::Error(e)),
+                    };
+                    let key = (season as usize, completion != 0., aggregation as u8);
+                    self.work = self.work.checked_sub(pairs.len().checked_mul(2)?)?;
+                    if self
+                        .ets_cache
+                        .as_ref()
+                        .is_none_or(|cache| cache.options != key || cache.input != *pairs)
+                    {
+                        self.work = self.work.checked_sub(pairs.len().checked_mul(16)?)?;
+                        let prepared = match prepare(
+                            pairs.clone(),
+                            key.1,
+                            key.2,
+                            self.book.date1904,
+                            &mut self.work,
+                        )? {
+                            Ok(series) => {
+                                let m = if key.0 == 1 {
+                                    period(&series.values, &mut self.work)?
+                                } else {
+                                    key.0
+                                };
+                                Ok((series, m, None))
+                            }
+                            Err(e) => Err(e),
+                        };
+                        self.work = self.work.checked_sub(pairs.len().checked_mul(16)?)?;
+                        self.ets_cache = Some(Cached {
+                            input: pairs.clone(),
+                            options: key,
+                            result: prepared,
+                        });
+                    }
+                    let (series, m, model) = match &mut self.ets_cache.as_mut()?.result {
+                        Ok(v) => v,
+                        Err(e) => return Some(Value::Error(e)),
+                    };
+                    if stat && numbers[0].trunc() == 8. {
+                        return Some(Value::Number(series.step));
+                    }
+                    let horizon = if stat {
+                        0.
+                    } else {
+                        match series.horizon(numbers[0], self.book.date1904) {
+                            Ok(h) => h,
+                            Err(e) => return Some(Value::Error(e)),
+                        }
+                    };
+                    if model.is_none() {
+                        *model = Some(fit::fit(&series.values, *m, &mut self.work)?);
+                    }
+                    let model = model.as_ref()?;
+                    let answer = if stat {
+                        match numbers[0].trunc() as u8 {
+                            1 => model.alpha,
+                            2 => model.beta,
+                            3 => {
+                                if model.gamma == 0. {
+                                    f64::EPSILON
+                                } else {
+                                    model.gamma
+                                }
+                            }
+                            4 => model.accuracy[0],
+                            5 => model.accuracy[1],
+                            6 => model.accuracy[2] * series.scale,
+                            7 => model.accuracy[3] * series.scale,
+                            _ => unreachable!(),
+                        }
+                    } else if interval {
+                        // Use the lower tail so a confidence close to one does
+                        // not round (1+confidence)/2 to an invalid probability.
+                        let quantile = super::statistics::calculate(
+                            "NORM.S.INV",
+                            &[&Value::Number((1. - numbers[1]) / 2.)],
+                            self.book.date1904,
+                            true,
+                            &mut self.work,
+                        )?;
+                        let Value::Number(z) = quantile else {
+                            return Some(quantile);
+                        };
+                        -z * model.forecast_sd(horizon) * series.scale
+                    } else {
+                        model.forecast(horizon) * series.scale
+                    };
+                    Some(Value::number(answer))
+                })()?;
+                row.push(value);
+            }
+            result.push(row);
+        }
+        self.result_format = None;
+        if rows == 1 && columns == 1 {
+            result.pop()?.pop()
+        } else {
+            Some(Value::Matrix(result, Default::default()))
+        }
+    }
+
     pub(super) fn ets_seasonality(
         &mut self,
         args: &[Expr],
@@ -183,40 +426,64 @@ impl Calculation<'_> {
             }
             options[i] = number as u8;
         }
+        let pairs = match self.ets_pairs(args, pos, depth)? {
+            Ok(pairs) => pairs,
+            Err(error) => return Some(Value::Error(error)),
+        };
+        self.result_format = None;
+        Some(
+            match prepare(
+                pairs,
+                options[0] != 0,
+                options[1],
+                self.book.date1904,
+                &mut self.work,
+            )? {
+                Ok(series) => Value::Number(period(&series.values, &mut self.work)? as f64),
+                Err(e) => Value::Error(e),
+            },
+        )
+    }
+    fn ets_pairs(
+        &mut self,
+        args: &[Expr],
+        pos: Coord,
+        depth: usize,
+    ) -> Option<Result<Vec<(f64, f64)>, &'static str>> {
         let (ys, ty) = self.matrix_source(&args[0], pos, depth + 1)?;
         let (xs, tx) = self.matrix_source(&args[1], pos, depth + 1)?;
         let ys_shape = match shape(&ys, ty) {
             Ok(s) => s,
-            Err(e) => return Some(Value::Error(e)),
+            Err(e) => return Some(Err(e)),
         };
         let xs_shape = match shape(&xs, tx) {
             Ok(s) => s,
-            Err(e) => return Some(Value::Error(e)),
+            Err(e) => return Some(Err(e)),
         };
         let n = ys_shape.0.checked_mul(ys_shape.1)?;
         if n != xs_shape.0.checked_mul(xs_shape.1)? {
-            return Some(Value::Error("#N/A"));
+            return Some(Err("#N/A"));
         }
         let ys = match self.paired_entries(ys, ty, depth + 1)? {
             Ok(v) => v,
-            Err(e) => return Some(Value::Error(e)),
+            Err(e) => return Some(Err(e)),
         };
         let xs = match self.paired_entries(xs, tx, depth + 1)? {
             Ok(v) => v,
-            Err(e) => return Some(Value::Error(e)),
+            Err(e) => return Some(Err(e)),
         };
         for values in [&ys, &xs] {
             for value in values.values() {
                 self.tick(depth)?;
                 if let Err(e) = value {
-                    return Some(Value::Error(e));
+                    return Some(Err(e));
                 }
             }
         }
         // Nonnumeric cells are not independent compressed series: they must
         // never move a later observation onto the wrong timestamp.
         if ys.len() != n || xs.len() != n {
-            return Some(Value::Error("#VALUE!"));
+            return Some(Err("#VALUE!"));
         }
         self.work = self.work.checked_sub(n.checked_mul(16)?)?;
         let pairs = ys
@@ -224,18 +491,6 @@ impl Calculation<'_> {
             .zip(xs)
             .map(|((_, y), (_, x))| (x.unwrap(), y.unwrap()))
             .collect();
-        self.result_format = None;
-        Some(
-            match period(
-                pairs,
-                options[0] != 0,
-                options[1],
-                self.book.date1904,
-                &mut self.work,
-            )? {
-                Ok(n) => Value::Number(n as f64),
-                Err(e) => Value::Error(e),
-            },
-        )
+        Some(Ok(pairs))
     }
 }

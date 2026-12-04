@@ -37,8 +37,8 @@
   },
   "scripts": {
     "build": "node ../mcp-protocol-rust/scripts/cargo.mjs build && node scripts/build-wasm.mjs",
-    "test": "node ../mcp-protocol-rust/scripts/cargo.mjs test && node --test src/wasm.test.mjs",
-    "test:unit": "node ../mcp-protocol-rust/scripts/cargo.mjs test && node --test src/wasm.test.mjs",
+    "test": "node --test scripts/test-native.test.mjs && node scripts/test-native.mjs && node --test src/wasm.test.mjs",
+    "test:unit": "node --test scripts/test-native.test.mjs && node scripts/test-native.mjs && node --test src/wasm.test.mjs",
     "lint": "cargo clippy --all-targets -- -D warnings",
     "test:workerd": "workerd test tests/workerd/config.capnp",
     "test:browser": "node tests/browser/run.mjs"

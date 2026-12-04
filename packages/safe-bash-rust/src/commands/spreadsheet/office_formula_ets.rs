@@ -158,12 +158,14 @@ fn prepare(
     values.push(unique[0].1);
     for p in unique.windows(2) {
         let gap = ((p[1].0 - p[0].0) / step).round() as usize;
-        let fill = if completion {
-            (p[0].1 + p[1].1) / 2.
-        } else {
-            0.
-        };
-        values.extend(std::iter::repeat_n(fill, gap - 1));
+        values.extend((1..gap).map(|i| {
+            if completion {
+                let fraction = i as f64 / gap as f64;
+                (1. - fraction) * p[0].1 + fraction * p[1].1
+            } else {
+                0.
+            }
+        }));
         values.push(p[1].1);
     }
     Some(Ok(Series {

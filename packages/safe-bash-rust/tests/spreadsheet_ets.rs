@@ -239,6 +239,47 @@ fn calendar_months_gaps_and_duplicates_retain_observation_positions() {
 }
 
 #[test]
+fn consecutive_missing_observations_preserve_a_linear_trend() {
+    // Gridcraft's series_completes_a_long_gap_at_the_missing_point_limit
+    // retains every interpolated value, rather than testing only acceptance.
+    for n in [10, 2000, 4000] {
+        let gap = n * 35 / 100..n * 65 / 100;
+        let times: Vec<_> = (0..n)
+            .filter(|i| !gap.contains(i))
+            .map(|i| (i + 1) as f64)
+            .collect();
+        let values: Vec<_> = times.iter().map(|t| 3. * t + 2.).collect();
+        close(
+            &format!(
+                "=FORECAST.ETS({},{},{},0)",
+                n + 1,
+                array(&values),
+                array(&times)
+            ),
+            (3 * n + 5) as f64,
+            1e-8,
+        );
+    }
+}
+
+#[test]
+fn month_end_forecasts_and_fractional_targets_respect_both_date_systems() {
+    for date1904 in [false, true] {
+        let mut book = Spreadsheet::new();
+        book.options.date1904 = date1904;
+        for (target, expected) in [("DATE(2024,4,30)", 40.), ("DATE(2024,4,15)", 35.)] {
+            let formula =
+                format!("=FORECAST.ETS({target},{{10,20,30}},EOMONTH(DATE(2024,1,1),{{0,1,2}}),0)");
+            book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+            assert!(
+                matches!(book.cell(0,0,0).unwrap().value, Some(Value::Number(n)) if (n-expected).abs()<1e-9),
+                "{formula}, 1904={date1904}"
+            );
+        }
+    }
+}
+
+#[test]
 fn invalid_arguments_and_errors_remain_typed() {
     for (formula, error) in [
         ("=FORECAST.ETS(1,{1,2,3},{1,2,3})", "#NUM!"),

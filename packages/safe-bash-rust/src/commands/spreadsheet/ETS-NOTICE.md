@@ -16,7 +16,9 @@ The missing-point boundary regression adapts Gridcraft's
 `crates/functions/src/ets.rs` at `623061303f437ed91124d44fb1a092b3aeeb18ac`
 (MIT; LICENSE.Gridcraft). Constant observations and shorter timelines isolate
 the acceptance limit from the different forecasting and interpolation methods;
-additional checks cover duplicates and calendar-month gaps.
+additional checks cover duplicates and calendar-month gaps. Consecutive gaps
+use linear interpolation, as in Gridcraft and Univer; the original long-gap
+trend regression covers 2,000 and 4,000-point completed timelines.
 
 `tests/fixtures/libreoffice-ets-seasonality.tsv` retains Sheet2 S1:T39 of the
 original upstream `sc/qa/unit/data/functions/statistical/fods/forecast.ets.add.fods`

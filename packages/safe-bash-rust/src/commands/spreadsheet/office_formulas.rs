@@ -4329,6 +4329,7 @@ impl<'a> Calculation<'a> {
             if remainder != 0. && remainder.is_sign_negative() != divisor.is_sign_negative() {
                 remainder += divisor;
             }
+            if remainder.is_subnormal() { return Some(Value::Error("#NUM!")); }
             // The sign adjustment can round to the divisor when the residue is tiny.
             return Some(Value::number(if remainder == divisor { 0. } else { remainder }));
         }

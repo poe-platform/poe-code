@@ -900,7 +900,7 @@ fn pure_rust_sqlite3_binary_btree_multipage_and_window_group_by() {
             sqlite3 /work/app.db "
                 CREATE TABLE metrics (id INTEGER PRIMARY KEY, team TEXT, score INT);
                 WITH RECURSIVE seq(x) AS (
-                    SELECT 1 UNION ALL SELECT x + 1 FROM seq WHERE x < 140
+                    SELECT 1 UNION ALL SELECT x + 1 FROM seq WHERE x < 500
                 )
                 INSERT INTO metrics(id, team, score)
                 SELECT x, CASE WHEN x % 2 = 0 THEN 'even' ELSE 'odd' END, x * 10 FROM seq;
@@ -916,7 +916,7 @@ fn pure_rust_sqlite3_binary_btree_multipage_and_window_group_by() {
         .unwrap();
     assert_eq!(res.exit_code, 0, "stderr: {}", res.stderr);
     assert!(!res.used_typescript_bridge);
-    assert_eq!(res.stdout, "even|70|49700|1\nodd|70|49000|2\n");
+    assert_eq!(res.stdout, "even|250|627500|1\nodd|250|625000|2\n");
 
     let db_bytes = vfs.read_file("/work/app.db").unwrap();
     assert_eq!(&db_bytes[..16], b"SQLite format 3\0");

@@ -612,7 +612,7 @@ it("ships the ExifTool implementation and declarations without an unpublished de
   const name = "safe-bash-command-exiftool";
   const manifest = structuredClone(bashManifest);
   manifest.poeCode.integration.privateWorkspaces = {
-    [name]: { version: "0.0.1", portable: true, dependencies: {}, devDependencies: { "safe-bash-contracts": "*", "@poe-code/safe-fs": "*" }, assets: ["./dist/profile.bin"] },
+    [name]: { version: "0.0.1", portable: true, dependencies: {}, devDependencies: { "safe-bash-contracts": "*", "@poe-code/safe-fs": "*", "@poe-code/pdf-ast": "*" }, assets: ["./dist/profile.bin"] },
   };
   volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
   const commandManifest = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-exiftool/package.json", import.meta.url), "utf8"));
@@ -649,7 +649,7 @@ it("ships the ExifTool implementation and declarations without an unpublished de
   const name = "safe-bash-command-exiftool";
   const manifest = structuredClone(bashManifest);
   manifest.poeCode.integration.privateWorkspaces = {
-    [name]: { version: "0.0.1", portable: true, dependencies: {}, devDependencies: { "safe-bash-contracts": "*", "@poe-code/safe-fs": "*" } },
+    [name]: { version: "0.0.1", portable: true, dependencies: {}, devDependencies: { "safe-bash-contracts": "*", "@poe-code/safe-fs": "*", "@poe-code/pdf-ast": "*" } },
   };
   volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
   volume.mkdirSync(`/repo/packages/${name}/dist`, { recursive: true });

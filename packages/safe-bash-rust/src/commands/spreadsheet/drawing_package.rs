@@ -18,7 +18,7 @@ mod edit;
 
 #[path = "drawing_package_text.rs"]
 mod text;
-pub use text::DrawingTextBox;
+pub use text::{DrawingTextBox, DrawingPaint, DrawingShapeStyle, DrawingStyleEdit};
 
 #[path = "print_header_images.rs"]
 mod header_images;

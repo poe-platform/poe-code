@@ -3,6 +3,9 @@ use super::super::drawings;
 use super::*;
 #[path = "drawing_text_edit.rs"]
 mod edit;
+#[path = "drawing_shape_style.rs"]
+mod style;
+pub use style::{DrawingPaint, DrawingShapeStyle, DrawingStyleEdit};
 const MAIN: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const DRAWING: &str = super::super::drawings::DRAWING;
 
@@ -85,10 +88,16 @@ struct Target {
     path: Vec<usize>,
     namespaces: BTreeMap<String, String>,
 }
-fn targets(nodes: &[Node], object: Option<usize>, work: &mut usize) -> Result<Vec<Target>, String> {
+fn targets(
+    nodes: &[Node],
+    object: Option<usize>,
+    names: &[&str],
+    work: &mut usize,
+) -> Result<Vec<Target>, String> {
     fn scan<'a>(
         nodes: &'a [Node],
         object: Option<usize>,
+        names: &[&str],
         ordinal: &mut usize,
         active: bool,
         path: &mut Vec<usize>,
@@ -111,7 +120,7 @@ fn targets(nodes: &[Node], object: Option<usize>, work: &mut usize) -> Result<Ve
             } else {
                 active
             };
-            if active && node.namespace == DRAWING && local(node) == "sp" {
+            if active && node.namespace == DRAWING && names.contains(&local(node)) {
                 let mut namespaces = BTreeMap::new();
                 for scope in scopes.iter() {
                     for (key, value) in &scope.attrs {
@@ -134,6 +143,7 @@ fn targets(nodes: &[Node], object: Option<usize>, work: &mut usize) -> Result<Ve
             scan(
                 &node.children,
                 object,
+                names,
                 ordinal,
                 active,
                 path,
@@ -151,6 +161,7 @@ fn targets(nodes: &[Node], object: Option<usize>, work: &mut usize) -> Result<Ve
     scan(
         nodes,
         object,
+        names,
         &mut count,
         false,
         &mut Vec::new(),
@@ -191,9 +202,17 @@ fn alternatives(
 ) -> Result<Vec<Target>, String> {
     const MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
     fn shape_id(node: &Element) -> Option<&str> {
-        child(node, DRAWING, "nvSpPr")
-            .and_then(|n| child(n, DRAWING, "cNvPr"))
-            .and_then(|n| attr(n, "id"))
+        child(
+            node,
+            DRAWING,
+            if local(node) == "cxnSp" {
+                "nvCxnSpPr"
+            } else {
+                "nvSpPr"
+            },
+        )
+        .and_then(|n| child(n, DRAWING, "cNvPr"))
+        .and_then(|n| attr(n, "id"))
     }
     let id = shape_id(at(nodes, &target.path)?);
     let mut paths = BTreeSet::from([target.path.clone()]);
@@ -326,7 +345,7 @@ impl Drawing {
     ) -> Result<Vec<DrawingTextBox>, String> {
         let (_, bytes) = self.parts.get(&self.root).ok_or("Missing drawing root")?;
         let nodes = drawings::parse(&office_xml::decode(bytes)?, work)?;
-        targets(&nodes, Some(object), work)?
+        targets(&nodes, Some(object), &["sp"], work)?
             .iter()
             .map(|target| describe(&nodes, target, work))
             .collect()
@@ -347,7 +366,7 @@ impl Drawing {
     ) -> Result<Vec<DrawingTextBox>, String> {
         let (_, bytes) = self.parts.get(&self.root).ok_or("Missing drawing root")?;
         let mut nodes = drawings::parse(&office_xml::decode(bytes)?, work)?;
-        let all = targets(&nodes, None, work)?;
+        let all = targets(&nodes, None, &["sp"], work)?;
         let target = all
             .iter()
             .find(|t| t.object == object && t.index == index)
@@ -401,7 +420,7 @@ impl Drawing {
         edit::read(&body, work)?;
         let (_, bytes) = self.parts.get(&self.root).ok_or("Missing drawing root")?;
         let mut nodes = drawings::parse(&office_xml::decode(bytes)?, work)?;
-        let targets = targets(&nodes, Some(object), work)?;
+        let targets = targets(&nodes, Some(object), &["sp"], work)?;
         let target = targets.get(index).ok_or("Unknown drawing text box")?;
         let node = at(&nodes, &target.path)?;
         if linked(node) && !unlink {

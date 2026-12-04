@@ -784,6 +784,7 @@ impl Codec for super::RecordValue {
     fn json(&self) -> Json {
         use super::RecordValue::*;
         let (kind,value)=match self {
+            Image(image) => return Value::<std::string::String>::Image(image.clone()).json(),
             Blank => ("blank",Json::Null), String(s)=>("string",s.json()), Error(s)=>("error",s.json()),
             Number(n)=>("number",n.json()), Date(n)=>("date",n.json()), Boolean(b)=>("boolean",b.json()),
         };
@@ -792,6 +793,10 @@ impl Codec for super::RecordValue {
     fn read(v:&Json)->Result<Self> {
         use super::RecordValue::*;
         Ok(match std::string::String::read(field(v,"type")?)?.as_str() {
+            "image" => match Value::<std::string::String>::read(v)? {
+                Value::Image(image) => Image(image),
+                _ => unreachable!(),
+            },
             "blank" if v.get("value").is_none() => Blank,
             "string" => String(Codec::read(field(v,"value")?)?),
             "error" => Error(Codec::read(field(v,"value")?)?),

@@ -87,11 +87,44 @@ const SS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 #[derive(Clone, Debug, PartialEq)]
 pub enum RecordValue {
     Blank,
+    Image(Arc<super::FormulaImage>),
     String(String),
     Number(f64),
     Date(f64),
     Boolean(bool),
     Error(String),
+}
+
+impl RecordValue {
+    pub fn key(&self) -> Result<String, String> {
+        Ok(match self {
+            Self::Image(image) => {
+                // Captions and loaded render data do not change record identity.
+                // Hash large embedded sources instead of duplicating their bytes
+                // in every filter index.
+                let digest = crate::commands::archive::sha256_bytes(image.source.as_bytes());
+                format!("image:{}", crate::commands::archive::base64_encode(&digest))
+            }
+            Self::Blank => "blank".into(),
+            Self::String(s) => format!("string:{s}"),
+            Self::Error(s) => format!("error:{s}"),
+            Self::Boolean(b) => format!("boolean:{b}"),
+            Self::Number(n) | Self::Date(n) => {
+                if !n.is_finite() {
+                    return Err("Record values must be finite".into());
+                }
+                format!(
+                    "{}:{}",
+                    if matches!(self, Self::Date(_)) {
+                        "date"
+                    } else {
+                        "number"
+                    },
+                    if *n == 0. { 0. } else { *n }
+                )
+            }
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

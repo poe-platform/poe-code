@@ -38,6 +38,7 @@ pub(super) fn field_item_value(item: &super::RecordValue, work: &mut usize) -> O
     use super::RecordValue as R;
     *work = work.checked_sub(64 + match item { R::String(s) | R::Error(s) => s.len(), _ => 0 })?;
     Some(match item {
+        R::Image(_) => return None,
         R::Blank => Value::Empty,
         R::String(s) => Value::Text(s.clone()),
         R::Error(s) => Value::Error(s.clone()),

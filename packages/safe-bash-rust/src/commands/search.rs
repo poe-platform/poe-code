@@ -1481,7 +1481,12 @@ fn yq_class_ranges(mut edges: Vec<u32>, invert: bool) -> Vec<(u32, u32)> {
         .collect()
 }
 
-fn mdq_escaped(c: char, chars: &[char], at: &mut usize) -> Result<char, RxParseError> {
+fn mdq_escaped(
+    c: char,
+    chars: &[char],
+    at: &mut usize,
+    office: Option<bool>,
+) -> Result<char, RxParseError> {
     Ok(match c {
         'a' => '\x07',
         'b' => '\x08',
@@ -1491,9 +1496,19 @@ fn mdq_escaped(c: char, chars: &[char], at: &mut usize) -> Result<char, RxParseE
         'r' => '\r',
         't' => '\t',
         'v' => '\x0b',
-        'x' | 'u' | 'U' => {
+        'x' | 'u' | 'U' | 'o' if c != 'o' || office == Some(true) => {
             let offset = *at;
+            let octal = c == 'o';
+            let radix = if octal { 8 } else { 16 };
+            let error = if octal {
+                "Invalid octal escape"
+            } else {
+                "Invalid hex escape"
+            };
             let braced = chars.get(*at) == Some(&'{');
+            if octal && !braced {
+                return Err(RxParseError::at(offset, error));
+            }
             if braced {
                 *at += 1;
             }
@@ -1504,11 +1519,11 @@ fn mdq_escaped(c: char, chars: &[char], at: &mut usize) -> Result<char, RxParseE
                 _ => 8,
             };
             let mut value = 0u32;
-            while let Some(digit) = chars.get(*at).and_then(|c| c.to_digit(16)) {
+            while let Some(digit) = chars.get(*at).and_then(|c| c.to_digit(radix)) {
                 if !braced && *at - start == width {
                     break;
                 }
-                value = value.saturating_mul(16).saturating_add(digit);
+                value = value.saturating_mul(radix).saturating_add(digit);
                 *at += 1;
             }
             if *at == start
@@ -1518,12 +1533,12 @@ fn mdq_escaped(c: char, chars: &[char], at: &mut usize) -> Result<char, RxParseE
                     *at - start != width
                 }
             {
-                return Err(RxParseError::at(offset, "Invalid hex escape"));
+                return Err(RxParseError::at(offset, error));
             }
             if braced {
                 *at += 1;
             }
-            char::from_u32(value).ok_or_else(|| RxParseError::at(offset, "Invalid hex escape"))?
+            char::from_u32(value).ok_or_else(|| RxParseError::at(offset, error))?
         }
         _ if c.is_ascii_alphabetic() => {
             return Err(RxParseError::at(*at - 2, &format!("Invalid escape: \\{c}")));
@@ -1874,8 +1889,8 @@ fn parse_rx_branches(
                             }
                             RxAtom::Backref(slot)
                         }
-                        'x' if yq => RxAtom::Char(mdq_escaped(nc, &chars, &mut idx)?),
-                        other if mdq => RxAtom::Char(mdq_escaped(other, &chars, &mut idx)?),
+                        'x' if yq => RxAtom::Char(mdq_escaped(nc, &chars, &mut idx, office)?),
+                        other if mdq => RxAtom::Char(mdq_escaped(other, &chars, &mut idx, office)?),
                         other => RxAtom::Char(other),
                     }
                 }
@@ -1990,7 +2005,7 @@ fn parse_rx_branches(
                         'f' if strict_ere => '\x0c',
                         'v' if strict_ere => '\x0b',
                         'a' if strict_ere => '\x07',
-                        'x' if yq => mdq_escaped(esc, &chars, idx)?,
+                        'x' if yq => mdq_escaped(esc, &chars, idx, office)?,
                         c => c,
                     })
                 };

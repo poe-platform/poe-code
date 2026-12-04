@@ -125,6 +125,11 @@ fn pcre_only_syntax_is_rejected_before_translation_but_excel_modes_still_work() 
 fn invalid_escapes_after_quotes_and_classes_are_still_rejected() {
     for pattern in [
         r"[\B]",
+        r"[\A]",
+        r"[\C]",
+        r"[\z]",
+        r"[\Q\h\E]",
+        r"[\Q]\b\E]",
         r"\8",
         r"\9",
         r"\é",
@@ -179,8 +184,6 @@ fn quoted_and_class_literals_are_not_mistaken_for_operators() {
         ("\\1", r"\Q\1\E"),
         ("\\1", r"\\1"),
         ("\\h", r"\Q\h\E"),
-        ("h", r"[\Q\h\E]"),
-        ("]", r"[\Q]\b\E]"),
         ("a", r"(?i-m:a)"),
         ("a", r"(?P<name>a)"),
         ("a", r"(?<name>a)"),

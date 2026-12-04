@@ -368,7 +368,7 @@ pub(super) fn bracket(
                     .ranges
                     .extend(edges.as_chunks::<2>().0.iter().map(|r| (r[0], r[1])));
             } else {
-                scalar = Some(super::mdq_escaped(c, chars, at)?);
+                scalar = Some(super::mdq_escaped(c, chars, at, office)?);
             }
         } else {
             scalar = Some(ch);

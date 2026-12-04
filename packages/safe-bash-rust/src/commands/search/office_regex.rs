@@ -330,6 +330,62 @@ mod tests {
     use super::*;
 
     #[test]
+    fn excel_explicit_octals_follow_pcre2_without_changing_other_dialects() {
+        for (pattern, subject) in [
+            // PCRE2 10.46 testdata/testinput1, unchanged pattern and subject.
+            // PCRE2's LICENCE.md declares testdata public domain.
+            (r"^A\o{123}B", "ASB"),
+            (r"^\o{0}8$", "\08"),
+            (r"^\o{12}$", "\n"),
+            (r"^\o{00000000000000000000000123}4$", "S4"),
+            (r"^[\o{101}-\o{132}]+$", "AZ"),
+            (r"^\o{777}$", "ǿ"),
+            (r"^\o{4177777}$", "\u{10ffff}"),
+            (r"^\Q\o{bad}\E$", r"\o{bad}"),
+            (r"(?#\o{bad})^a$", "a"),
+            ("(?x)^a # \\o{bad}\n$", "a"),
+            (r"^(a)\1\o{141}$", "aaa"),
+        ] {
+            let regex = ZeroRegex::excel(pattern, false, &mut 20_000_000)
+                .unwrap()
+                .unwrap_or_else(|| panic!("{pattern}"));
+            assert!(
+                !regex
+                    .office_matches(subject, false, true, &mut 20_000_000)
+                    .unwrap()
+                    .is_empty(),
+                "{pattern:?} {subject:?}"
+            );
+        }
+        for pattern in [
+            r"\o",
+            r"\o123",
+            r"\o{}",
+            r"\o{8}",
+            r"\o{12",
+            r"\o{-1}",
+            r"\o{4200000}",
+            r"\o{154000}",
+            r"\o{777777777777777777777777}",
+            r"[\o{}]",
+        ] {
+            assert!(
+                ZeroRegex::excel(pattern, false, &mut 20_000_000)
+                    .unwrap()
+                    .is_none(),
+                "{pattern}"
+            );
+        }
+        assert!(
+            ZeroRegex::office(r"\o{123}", false, &mut 20_000_000)
+                .unwrap()
+                .is_none()
+        );
+        assert!(ZeroRegex::mdq(r"\o{123}").is_err());
+        assert!(ZeroRegex::excel(r"\o{123}", false, &mut 1).is_none());
+    }
+
+    #[test]
     fn mdq_keeps_nested_classes_and_set_operations() {
         for (pattern, subject, expected) in [
             ("[[a-c]&&[b-d]]", "b", true),

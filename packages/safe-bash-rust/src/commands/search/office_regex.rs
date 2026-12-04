@@ -57,8 +57,8 @@ impl ZeroRegex {
         while let Some(c) = chars.next() {
             if c == '\\' && !quoted {
                 match chars.next() {
-                    Some('v') => source.push_str("[\\x{a}-\\x{d}\\x{85}\\x{2028}\\x{2029}]"),
-                    Some('V') => source.push_str("[^\\x{a}-\\x{d}\\x{85}\\x{2028}\\x{2029}]"),
+                    Some('v') => source.push_str("[\\n-\\r\u{85}\u{2028}\u{2029}]"),
+                    Some('V') => source.push_str("[^\\n-\\r\u{85}\u{2028}\u{2029}]"),
                     Some(next) => {
                         quoted = next == 'Q';
                         source.push(c);

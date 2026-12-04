@@ -1089,7 +1089,11 @@ impl Calculation<'_> {
                 matching = LookupSearch::Literal;
             }
             if matching == LookupSearch::Regex {
-                let compiled = ZeroRegex::office(pattern, !modern, &mut self.work)?;
+                let compiled = if modern {
+                    ZeroRegex::excel(pattern, false, &mut self.work)?
+                } else {
+                    ZeroRegex::office(pattern, true, &mut self.work)?
+                };
                 if modern && compiled.is_none() {
                     return Some(-2);
                 }

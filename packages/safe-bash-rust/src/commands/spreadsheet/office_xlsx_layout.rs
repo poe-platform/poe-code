@@ -528,9 +528,17 @@ pub(super) fn retain(
             ))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let styles = styles(&style_nodes, &colors, &mut imported.remaining)?;
+    let properties=if let Some(path)=&imported.feature_properties_path {
+        let bytes=entries.get(path.trim_start_matches('/')).ok_or("Missing Excel feature-property definitions")?;
+        imported.remaining=imported.remaining.checked_sub(bytes.len().saturating_mul(16)).ok_or(LIMIT)?;
+        load(entries,path)?
+    } else {Vec::new()};
+    let properties=super::super::cell_checkboxes::Properties::read(&properties,&mut imported.remaining)?;
+    let mut styles = styles(&style_nodes, &colors, &mut imported.remaining)?;
+    properties.apply(&style_nodes,"cellXfs",styles.iter_mut().map(Arc::make_mut),&mut imported.remaining)?;
     imported.book.default_style = styles.first().cloned();
-    let differential = differential_styles(&style_nodes, &colors, &mut imported.remaining)?;
+    let mut differential = differential_styles(&style_nodes, &colors, &mut imported.remaining)?;
+    properties.apply(&style_nodes,"dxfs",differential.iter_mut().map(|(style,_)|style),&mut imported.remaining)?;
     for (index, (_, path)) in imported.sources.iter().enumerate() {
         let nodes = load(entries, path)?;
         imported

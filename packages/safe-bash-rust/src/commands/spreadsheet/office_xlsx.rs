@@ -1118,6 +1118,7 @@ struct Imported {
     app_path: Option<String>,
     shared_path: Option<String>,
     style_path: Option<String>,
+    feature_properties_path: Option<String>,
     theme_path: Option<String>,
     sources: Vec<(String, String)>,
     sheets: Vec<Sheet<String>>,
@@ -1271,6 +1272,7 @@ fn read(
         .map(|el| string_content(&el.children))
         .collect();
     let theme_path = related(&relationships, directory, "theme");
+    let feature_properties_path = related(&relationships, directory, "FeaturePropertyBag");
     let style_path = related(&relationships, directory, "styles")
         .or_else(|| missing_relationships.then(|| format!("{directory}/styles.xml")));
     let style_doc = parse(style_path.as_deref().unwrap_or("").trim_start_matches('/'))?;
@@ -2099,6 +2101,7 @@ fn read(
         app_path,
         shared_path,
         style_path,
+        feature_properties_path,
         theme_path,
         sources,
         sheets,

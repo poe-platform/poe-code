@@ -229,6 +229,7 @@ impl Codec for &'static str {
             "Indent",
             "Locked",
             "Hidden",
+            "Checkbox",
             "bold",
             "italic",
             "strikethrough",

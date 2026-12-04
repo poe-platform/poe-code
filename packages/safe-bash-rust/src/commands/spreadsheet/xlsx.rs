@@ -1608,16 +1608,13 @@ pub(in crate::commands) fn write_cells(
         r#"<Relationship Id="rId{}" Type="{REL}/styles" Target="styles.xml"/>"#,
         rels.len() + 1
     ));
-    add(
-        "xl/styles.xml".into(),
-        styles::write(
-            &formats,
-            &workbook.conditional_formats,
-            &filter_colors,
-            limit,
-        )?
-        .into_bytes(),
-    )?;
+    let stylesheet=styles::write(&formats,&workbook.conditional_formats,&filter_colors,limit)?;
+    if stylesheet.contains("<xfpb:") {
+        add("xl/featurePropertyBag/featurePropertyBag.xml".into(),super::cell_checkboxes::PART.as_bytes().to_vec())?;
+        rels.push(r#"<Relationship Id="cellCheckboxes" Type="http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag" Target="featurePropertyBag/featurePropertyBag.xml"/>"#.into());
+        sheet_types.push(r#"<Override PartName="/xl/featurePropertyBag/featurePropertyBag.xml" ContentType="application/vnd.ms-excel.featurepropertybag+xml"/>"#.into());
+    }
+    add("xl/styles.xml".into(),stylesheet.into_bytes())?;
     if let Some(theme) = &workbook.theme {
         add("xl/theme/theme1.xml".into(), theme.as_bytes().to_vec())?;
         rels.push(format!(

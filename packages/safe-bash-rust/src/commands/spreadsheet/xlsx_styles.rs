@@ -244,6 +244,8 @@ pub(super) fn write(
             a("Locked", "1"),
             a("Hidden", "0")
         );
+        let extension=super::super::cell_checkboxes::extension(style,false)?;
+        let properties=if extension.is_empty(){properties}else{format!("{properties}<extLst>{extension}</extLst>")};
         if index == 0 {
             default_xf = format!("<xf {attrs}>{properties}</xf>");
         }
@@ -465,6 +467,8 @@ fn differential(
     if !protection.is_empty() {
         write!(out, "<protection{protection}/>").ok()?;
     }
+    let extension=super::super::cell_checkboxes::extension(style,true)?;
+    if !extension.is_empty(){write!(out,"<extLst>{extension}</extLst>").ok()?;}
     out.push_str("</dxf>");
     (out.len() <= limit).then_some(out)
 }

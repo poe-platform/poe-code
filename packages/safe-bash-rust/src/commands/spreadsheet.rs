@@ -95,6 +95,7 @@ pub use xlsx_references::{
 };
 #[path = "spreadsheet/office_xlsx_string.rs"]
 mod xlsx_string;
+mod cell_checkboxes;
 pub(super) fn coordinate(reference: &str) -> Option<(usize, usize)> {
     let reference = reference.strip_prefix('$').unwrap_or(reference);
     let letters = reference

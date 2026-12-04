@@ -462,6 +462,29 @@ fn excel_case_functions_use_one_character_mappings() {
     ]);
 }
 
+// UnicodeData.txt simple uppercase mappings for Greek iota subscripts.
+// Rust's full uppercase expands these, but Windows/ClosedXML simple casing
+// retains the precomposed capital (as does our existing yq implementation).
+#[test]
+fn excel_case_preserves_precomposed_greek_capitals() {
+    check(&[
+        (
+            "=UPPER(\"ᾀᾁᾂᾃᾄᾅᾆᾇᾐᾑᾒᾓᾔᾕᾖᾗᾠᾡᾢᾣᾤᾥᾦᾧᾳῃῳ\")",
+            "ᾈᾉᾊᾋᾌᾍᾎᾏᾘᾙᾚᾛᾜᾝᾞᾟᾨᾩᾪᾫᾬᾭᾮᾯᾼῌῼ",
+        ),
+        (
+            "=UPPER(\"ᾈᾉᾊᾋᾌᾍᾎᾏᾘᾙᾚᾛᾜᾝᾞᾟᾨᾩᾪᾫᾬᾭᾮᾯᾼῌῼ\")",
+            "ᾈᾉᾊᾋᾌᾍᾎᾏᾘᾙᾚᾛᾜᾝᾞᾟᾨᾩᾪᾫᾬᾭᾮᾯᾼῌῼ",
+        ),
+        (
+            "=LOWER(UPPER(\"ᾀᾁᾂᾃᾄᾅᾆᾇᾐᾑᾒᾓᾔᾕᾖᾗᾠᾡᾢᾣᾤᾥᾦᾧᾳῃῳ\"))",
+            "ᾀᾁᾂᾃᾄᾅᾆᾇᾐᾑᾒᾓᾔᾕᾖᾗᾠᾡᾢᾣᾤᾥᾦᾧᾳῃῳ",
+        ),
+        ("=PROPER(\"ᾀᾈ ᾐᾘ ᾠᾨ ᾳᾼ ῃῌ ῳῼ\")", "ᾈᾀ ᾘᾐ ᾨᾠ ᾼᾳ ῌῃ ῼῳ"),
+        ("=UPPER(\"ᾰᾱᾲᾴᾶᾷῂῄῆῇῲῴῶῷ\")", "ᾸᾹᾲᾴᾶᾷῂῄῆῇῲῴῶῷ"),
+    ]);
+}
+
 #[test]
 fn excel_case_arrays_errors_limits_and_recalculation() {
     const LIMIT: usize = 16 * 1024 * 1024;

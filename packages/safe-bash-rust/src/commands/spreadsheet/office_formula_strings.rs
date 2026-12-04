@@ -180,6 +180,17 @@ pub(super) fn concatenate<'a>(
 // Excel simple uppercase, adapted from IronCalc 07bb2b9d (MIT,
 // LICENSE.IronCalc). Expanding mappings such as ß -> SS stay unchanged.
 pub(super) fn uppercase_char(c: char) -> char {
+    // Reuse yq_case's Unicode simple mappings: full casing expands these
+    // Greek letters even though a precomposed capital exists.
+    match c {
+        '\u{1f80}'..='\u{1f87}' | '\u{1f90}'..='\u{1f97}' | '\u{1fa0}'..='\u{1fa7}' => {
+            return char::from_u32(c as u32 + 8).unwrap();
+        }
+        '\u{1fb3}' | '\u{1fc3}' | '\u{1ff3}' => {
+            return char::from_u32(c as u32 + 9).unwrap();
+        }
+        _ => {}
+    }
     let mut upper = c.to_uppercase();
     match (upper.next(), upper.next()) {
         (Some(mapped), None) => mapped,
@@ -187,7 +198,12 @@ pub(super) fn uppercase_char(c: char) -> char {
     }
 }
 
-pub(super) fn text(name: &str, args: &[&Value], excel_case: bool, work: &mut usize) -> Option<Value> {
+pub(super) fn text(
+    name: &str,
+    args: &[&Value],
+    excel_case: bool,
+    work: &mut usize,
+) -> Option<Value> {
     for arg in args {
         if let Value::Error(e) | Value::LiteralError(e) = arg {
             return Some(Value::Error(e));
@@ -665,7 +681,12 @@ fn text_output_growth_and_unicode_expansion_obey_limits() {
     let at_end = Value::Number(1e100);
     let zero = Value::Number(0.);
     assert!(matches!(
-        text("REPLACE", &[&old, &at_end, &zero, &suffix], false, &mut 1_000_000),
+        text(
+            "REPLACE",
+            &[&old, &at_end, &zero, &suffix],
+            false,
+            &mut 1_000_000
+        ),
         Some(Value::Error("#VALUE!"))
     ));
     assert!(
@@ -730,7 +751,9 @@ fn character_slices_and_trim_charge_before_allocating() {
     assert!(text("RIGHT", &[&input, &two], false, &mut 11).is_none());
     assert!(matches!(text("RIGHT",&[&input,&two],false,&mut 12),Some(Value::Text(s)) if s=="😀x"));
     assert!(text("MID", &[&input, &two, &one], false, &mut 10).is_none());
-    assert!(matches!(text("MID",&[&input,&two,&one],false,&mut 11),Some(Value::Text(s)) if s=="😀"));
+    assert!(
+        matches!(text("MID",&[&input,&two,&one],false,&mut 11),Some(Value::Text(s)) if s=="😀")
+    );
     let spaced = Value::Text(" a  b ".into());
     assert!(text("TRIM", &[&spaced], false, &mut 8).is_none());
     assert!(matches!(text("TRIM",&[&spaced],false,&mut 9),Some(Value::Text(s)) if s=="a b"));

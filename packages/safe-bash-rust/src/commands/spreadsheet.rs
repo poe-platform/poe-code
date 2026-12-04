@@ -21,6 +21,7 @@ mod print_paper;
 pub use print_paper::print_paper_size;
 pub use print_layout::{PrintAxis, PrintBand, PrintLayout, PrintPage, PrintPageSettings, print_cell_text};
 pub use model::{Print, Scale};
+pub use model::TextRun;
 #[path = "spreadsheet/chart.rs"]
 pub mod chart;
 #[path = "spreadsheet/sparkline_render.rs"]

@@ -242,6 +242,8 @@ impl Codec for &'static str {
             "underline",
             "subscript",
             "superscript",
+            "href",
+            "link-tooltip",
             "landscape",
             "portrait",
             "showGridLines",
@@ -374,7 +376,17 @@ impl super::SparklineGroup {
         Ok(group)
     }
 }
-structure!(TextRun { text, attributes });
+impl Codec for TextRun {
+    fn json(&self) -> Json { object([("text", self.text.json()), ("attributes", self.attributes.json())]) }
+    fn read(value: &Json) -> Result<Self> {
+        let run = Self {
+            text: String::read(value.get("text").unwrap_or(&Json::Null))?,
+            attributes: Codec::read(value.get("attributes").unwrap_or(&Json::Null))?,
+        };
+        run.validate_links()?;
+        Ok(run)
+    }
+}
 structure!(PhoneticRun { start, end, text });
 structure!(Phonetics {
     runs,

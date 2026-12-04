@@ -8,6 +8,43 @@ pub struct TextRun {
     pub attributes: Arc<Vec<(&'static str, String)>>,
 }
 
+impl TextRun {
+    pub(in crate::commands::spreadsheet) fn validate_links(&self) -> Result<(), String> {
+        let mut href = false;
+        let mut tooltip = false;
+        for (key, value) in self.attributes.iter() {
+            match *key {
+                "href" => {
+                    if href
+                        || value.is_empty()
+                        || value.len() > 8192
+                        || value.chars().any(char::is_control)
+                    {
+                        return Err("Invalid rich-text link target".into());
+                    }
+                    href = true;
+                }
+                "link-tooltip" => {
+                    if tooltip
+                        || value.len() > 4096
+                        || value
+                            .chars()
+                            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+                    {
+                        return Err("Invalid rich-text link tooltip".into());
+                    }
+                    tooltip = true;
+                }
+                _ => {}
+            }
+        }
+        if tooltip && !href {
+            return Err("Rich-text link tooltip has no target".into());
+        }
+        Ok(())
+    }
+}
+
 pub(super) fn write(runs: &[TextRun], limit: usize) -> Option<String> {
     let rich = runs.iter().any(|r| !r.attributes.is_empty());
     if !rich {
@@ -23,6 +60,7 @@ pub(super) fn write(runs: &[TextRun], limit: usize) -> Option<String> {
     }
     let mut out = String::new();
     for run in runs {
+        run.validate_links().ok()?;
         let attr = |key| {
             run.attributes
                 .iter()
@@ -30,6 +68,22 @@ pub(super) fn write(runs: &[TextRun], limit: usize) -> Option<String> {
                 .map(|(_, v)| v.as_str())
         };
         let mut props = String::new();
+        let linked = attr("href");
+        if let Some(href) = linked {
+            write!(props, r#"<pc:link href="{}""#, escaped(href)).ok()?;
+            if let Some(tooltip) = attr("link-tooltip") {
+                write!(
+                    props,
+                    r#" tooltip="{}""#,
+                    escaped(tooltip)
+                        .replace('\n', "&#10;")
+                        .replace('\r', "&#13;")
+                        .replace('\t', "&#9;")
+                )
+                .ok()?;
+            }
+            props.push_str("/>");
+        }
         for (key, name) in [
             ("bold", "b"),
             ("italic", "i"),
@@ -92,7 +146,14 @@ pub(super) fn write(runs: &[TextRun], limit: usize) -> Option<String> {
         } else {
             String::new()
         };
-        write!(out, "<r>{props}{}</r>", text(&run.text)).ok()?;
+        // SpreadsheetML has no native per-run hyperlink. The ignorable child
+        // retains it for capable readers without changing Excel's text runs.
+        let namespaces = if linked.is_some() {
+            r#" xmlns:pc="urn:poe-code:spreadsheet:text-link:1" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="pc""#
+        } else {
+            ""
+        };
+        write!(out, "<r{namespaces}>{props}{}</r>", text(&run.text)).ok()?;
         if out.len() > limit {
             return None;
         }

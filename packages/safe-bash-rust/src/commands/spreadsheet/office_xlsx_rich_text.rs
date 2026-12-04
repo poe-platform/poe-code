@@ -33,6 +33,19 @@ pub(super) fn read(
                     continue;
                 };
                 let name = prop.tag.rsplit(':').next().unwrap_or("");
+                if name == "link" && prop.namespace == "urn:poe-code:spreadsheet:text-link:1" {
+                    if attributes.iter().any(|(key, _)| *key == "href") {
+                        return Err("Duplicate rich-text link".into());
+                    }
+                    let href = attr(prop, "href").ok_or("Rich-text link has no target")?;
+                    *remaining = remaining.checked_sub(href.len() + 128).ok_or(LIMIT)?;
+                    attributes.push(("href", href.into()));
+                    if let Some(tooltip) = attr(prop, "tooltip") {
+                        *remaining = remaining.checked_sub(tooltip.len() + 128).ok_or(LIMIT)?;
+                        attributes.push(("link-tooltip", tooltip.into()));
+                    }
+                    continue;
+                }
                 let value = attr(prop, "val");
                 if name == "vertAlign" && value == Some("baseline") {
                     *remaining = remaining.checked_sub(130).ok_or(LIMIT)?;
@@ -100,10 +113,12 @@ pub(super) fn read(
             *remaining = remaining.checked_sub(content.len()).ok_or(LIMIT)?;
             value.push_str(&content);
         }
-        runs.push(TextRun {
+        let run = TextRun {
             text: value,
             attributes: Arc::new(attributes),
-        });
+        };
+        run.validate_links()?;
+        runs.push(run);
     }
     Ok(Some(Arc::new(runs)))
 }

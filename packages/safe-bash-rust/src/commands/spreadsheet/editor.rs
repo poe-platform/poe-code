@@ -682,6 +682,7 @@ impl Spreadsheet {
         model::chartsheet::validate(&book.sheets, &book.options, &mut { limit / 2 })?;
         book.validate_conditional_formats(&book.options.conditional_formats, &mut { limit / 2 })?;
         book.validate_pivots(&mut { limit / 2 })?;
+        book.upgrade_regex_formulas(&mut { limit / 2 })?;
         book.options.recalculate = true;
         book.spills = formulas::cache(&mut book.sheets, &book.options, None, limit / 2, true)
             .ok_or("Imported workbook calculation exceeds its limit")?;
@@ -691,6 +692,46 @@ impl Spreadsheet {
         package.projection = Some(book.projection_hash());
         book.source_package = Some(std::sync::Arc::new(package));
         Ok(book)
+    }
+
+    pub(super) fn upgrade_regex_formulas(&mut self, work: &mut usize) -> Result<(), String> {
+        let mut upgrade = |expression: &mut String,
+                           original: &mut Option<String>,
+                           display: &Option<String>|
+         -> Result<(), String> {
+            let Some(display) = display else {
+                return Ok(());
+            };
+            if original.as_ref().is_some_and(|s| s.starts_with("of:=")) {
+                return Ok(());
+            }
+            let source = original
+                .as_deref()
+                .and_then(|s| s.strip_prefix("msoxl:="))
+                .unwrap_or(expression);
+            if let Some(updated) = super::formula_arguments::upgrade_regex(source, display, work)
+                .ok_or("Formula upgrade exceeds limit")?
+            {
+                *original = Some(format!("msoxl:={updated}"));
+                *expression = updated;
+            }
+            Ok(())
+        };
+        for sheet in &mut self.sheets {
+            for cell in sheet.cells.values_mut() {
+                if let Some(expression) = &mut cell.formula {
+                    upgrade(expression, &mut cell.openformula, &cell.formula_display)?;
+                }
+            }
+            for group in &mut sheet.arrays {
+                upgrade(
+                    &mut group.expression,
+                    &mut group.openformula,
+                    &group.formula_display,
+                )?;
+            }
+        }
+        Ok(())
     }
 
     /// Resolve imported shared formula origins into each cell/array's own

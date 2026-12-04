@@ -48,6 +48,35 @@ impl ZeroRegex {
         Some(Self::mdq(&source).ok())
     }
 
+    /// Excel uses PCRE2's vertical-space set; RE2 and cell search use only VT.
+    pub fn excel(pattern: &str, ignore_case: bool, work: &mut usize) -> Option<Option<Self>> {
+        *work = work.checked_sub(pattern.len().checked_mul(32)?)?;
+        let mut source = String::new();
+        let mut chars = pattern.chars().peekable();
+        let mut quoted = false;
+        while let Some(c) = chars.next() {
+            if c == '\\' && !quoted {
+                match chars.next() {
+                    Some('v') => source.push_str("[\\x{a}-\\x{d}\\x{85}\\x{2028}\\x{2029}]"),
+                    Some('V') => source.push_str("[^\\x{a}-\\x{d}\\x{85}\\x{2028}\\x{2029}]"),
+                    Some(next) => {
+                        quoted = next == 'Q';
+                        source.push(c);
+                        source.push(next);
+                    }
+                    None => source.push(c),
+                }
+            } else {
+                source.push(c);
+                if quoted && c == '\\' && chars.peek() == Some(&'E') {
+                    source.push(chars.next()?);
+                    quoted = false;
+                }
+            }
+        }
+        Self::office(&source, ignore_case, work)
+    }
+
     /// UTF-8 byte spans; capture zero is the full match and absent groups are None.
     /// Set retry_empty for PCRE/formula iteration, or clear it for cell search's
     /// Unicode String.replace iteration. Exhausted work returns None.

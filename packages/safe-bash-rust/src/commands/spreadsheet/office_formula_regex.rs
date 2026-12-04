@@ -162,7 +162,7 @@ fn calculate(
         .as_ref()
         .is_some_and(|(p, case, _)| p == pattern.as_ref() && *case == insensitive)
     {
-        let regex = ZeroRegex::office(&pattern, insensitive, work)?;
+        let regex = ZeroRegex::excel(&pattern, insensitive, work)?;
         *compiled = Some((pattern.into_owned(), insensitive, regex));
     }
     let Some(regex) = &compiled.as_ref()?.2 else {

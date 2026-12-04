@@ -1745,6 +1745,7 @@ impl Spreadsheet {
         {
             return Err("Invalid workbook reference".into());
         }
+        book.upgrade_regex_formulas(&mut work)?;
         book.options.recalculate = true;
         book.spills = super::formulas::cache(&mut book.sheets, &book.options, None, work, true)
             .ok_or("Workbook calculation exceeds limit")?;

@@ -1,5 +1,20 @@
 use std::borrow::Cow;
 
+// Historical and current Excel expressions for the three Sheets regex calls.
+// Keep saved Sheets semantics when the Excel matcher gains PCRE2 features.
+// The emitted pattern scan consumes escaped backslashes and quoted regions
+// from \G, then \K replaces only a real \v. It rejects the unsupported \V.
+// Ordinary patterns bypass these scans through FIND's inexpensive literal check.
+const SHEETS_REGEX: [(&str, &str); 3] = [
+    ("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern))",
+     "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern)))"),
+    ("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlpm._regex_replacement,_xlfn.REGEXREPLACE(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern,_xlpm._regex_replacement))",
+     "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlpm._regex_replacement,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.REGEXREPLACE(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern,_xlpm._regex_replacement)))"),
+    ("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_value,IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlfn.IFNA(_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,2),_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,0))))",
+     "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.LET(_xlpm._regex_value,IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlfn.IFNA(_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,2),_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,0)))))"),
+];
+
+
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::commands) enum Syntax {
     Editor,
@@ -12,6 +27,7 @@ pub(in crate::commands) enum Syntax {
     XlsxImport,
     XlsxCode,
     XlsxGroup,
+    EditorLegacyRegex,
 }
 
 #[derive(Clone, Copy)]
@@ -125,6 +141,8 @@ pub(in crate::commands) fn rewrite<'a>(
     verbatim: &[std::ops::Range<usize>],
     work: &mut usize,
 ) -> Option<Cow<'a, str>> {
+    let legacy_regex = syntax == Syntax::EditorLegacyRegex;
+    let syntax = if legacy_regex { Syntax::Editor } else { syntax };
     *work = work.checked_sub(source.len())?;
     let locals = super::formulas::lexical_tokens(source, work)?.0;
     let mut stack = Vec::<Call>::new();
@@ -308,17 +326,17 @@ pub(in crate::commands) fn rewrite<'a>(
                     // retain their meaning. Bind once and check each array item.
                     // Explicit Excel calls/modes keep their numeric coercion.
                     "REGEXMATCH" if argument_count(&source[i..], in_array, work)? == 2 => {
-                        Some("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern))")
+                        Some(if legacy_regex { SHEETS_REGEX[0].0 } else { SHEETS_REGEX[0].1 })
                     }
                     "REGEXREPLACE" if argument_count(&source[i..], in_array, work)? == 3 => {
-                        Some("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlpm._regex_replacement,_xlfn.REGEXREPLACE(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern,_xlpm._regex_replacement))")
+                        Some(if legacy_regex { SHEETS_REGEX[1].0 } else { SHEETS_REGEX[1].1 })
                     }
                     // Sheets returns all captures by default, or the whole match
                     // when there are no groups. Explicit Excel calls/modes retain
                     // Excel semantics. Bind arguments once, outside private scope;
                     // IFNA preserves invalid patterns and unsupported nested arrays.
                     "REGEXEXTRACT" if argument_count(&source[i..], in_array, work)? == 2 => {
-                        Some("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_value,IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlfn.IFNA(_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,2),_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,0))))")
+                        Some(if legacy_regex { SHEETS_REGEX[2].0 } else { SHEETS_REGEX[2].1 })
                     }
                     "FLOOR" => Some("FLOOR"),
                     "CEILING" | "ECMA.CEILING" => Some("CEILING"),
@@ -716,4 +734,26 @@ fn sort_direction<'a>(
         edits.push((end, end, Cow::Borrowed(suffix)));
     }
     Some(())
+}
+
+// Upgrade only code which exactly reproduces a saved authored formula under
+// the previous Sheets helpers. Imported Excel calls and unrelated display
+// strings keep their own semantics.
+pub(super) fn upgrade_regex(
+    source: &str,
+    display: &str,
+    work: &mut usize,
+) -> Option<Option<String>> {
+    *work = work.checked_sub(source.len().checked_mul(3)?)?;
+    if !SHEETS_REGEX.iter().any(|(old, _)| source.contains(old)) {
+        return Some(None);
+    }
+    let arrays = super::editor_arrays::rewrite(display, work)?;
+    let previous = rewrite(&arrays, Syntax::EditorLegacyRegex, &[], work)?;
+    if previous != source {
+        return Some(None);
+    }
+    Some(Some(
+        rewrite(&arrays, Syntax::Editor, &[], work)?.into_owned(),
+    ))
 }

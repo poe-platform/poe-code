@@ -1,0 +1,37 @@
+[
+  [
+    0,
+    "REGEXMATCH(CHAR(10),\"\\v\")",
+    "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern))(CHAR(10),\"\\v\")"
+  ],
+  [
+    2,
+    "REGEXREPLACE(\"a\"&CHAR(10)&\"b\",\"\\v\",\"|\")",
+    "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlpm._regex_replacement,_xlfn.REGEXREPLACE(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern,_xlpm._regex_replacement))(\"a\"&CHAR(10)&\"b\",\"\\v\",\"|\")"
+  ],
+  [
+    4,
+    "REGEXEXTRACT(CHAR(10)&\"a\",\"\\v(.)\")",
+    "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_value,IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlfn.IFNA(_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,2),_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,0))))(CHAR(10)&\"a\",\"\\v(.)\")"
+  ],
+  [
+    6,
+    "LET(IF,LAMBDA(a,b,c,99),REGEXMATCH(CHAR(10),\"\\v\"))",
+    "_xlfn.LET(_FN_0,_xlfn.LAMBDA(a,b,c,99),_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern))(CHAR(10),\"\\v\"))"
+  ],
+  [
+    8,
+    "ARRAYFORMULA(REGEXMATCH({CHAR(10);CHAR(11)},\"\\v\"))",
+    "ARRAYFORMULA(_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern))(_xlfn.LET(_array_left,CHOOSE({1},CHAR(10)),_array_right,CHOOSE({1},CHAR(11)),IF(COLUMNS(_array_left)=COLUMNS(_array_right),_xlfn.VSTACK(_array_left,_array_right),#VALUE!)),\"\\v\"))"
+  ],
+  [
+    10,
+    "LET(FIND,LAMBDA(x,y,1),REGEXMATCH(CHAR(10),\"\\v\"))",
+    "_xlfn.LET(FIND,_xlfn.LAMBDA(x,y,1),_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern))(CHAR(10),\"\\v\"))"
+  ],
+  [
+    12,
+    "LET(ISERROR,LAMBDA(x,FALSE),REGEXMATCH(CHAR(10),\"\\v\"))",
+    "_xlfn.LET(ISERROR,_xlfn.LAMBDA(x,FALSE),_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern))(CHAR(10),\"\\v\"))"
+  ]
+]

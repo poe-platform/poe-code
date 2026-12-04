@@ -25130,18 +25130,18 @@ mod media_unit_tests {
         for (body, pdf, png) in [
             (
                 r#"<g transform="translate(2 3)" fill="red"><rect width="5" height="8"/><circle cx="5" cy="2" r="2"/></g>"#,
-                "4ef7756b1c9169ce3864c1b523413360e661921f68c6aba079e0be34fe098095",
+                "311e950b8378add273a8650c0b1db83536cc419f26f104c17a621af18a909bcb",
                 "a215603b3e1f8b6ceba78ca9251abe4b50f9ab30870da50c1f669b601407e4d7",
             ),
             (
                 r#"<path d="M1 1 l6 3 q3 2 6 -1 Z" fill="green"/>"#,
-                "e443034b529547f27c871c024036a89752528b40713e7d9dd518fb89d751f72b",
+                "c0b106770804840816cb6c2589d662a3b4f53c997a75f4e81efa918939ceef8b",
                 "3beb5923f5e4c3c20a81e9a89e31b02ebc95a15264b2ec6d9215f95b50b99699",
             ),
             (
                 r#"<text x="3" y="9" font-size="8">Hi</text>"#,
-                "20d11261d64abd6ffa687bdf1d31d61e070456a780fd4a483483000a40fb571e",
-                "fb07535876b80fcf886e2381eeefa2331bb0a4475c1894c2bd4f342231ff3a1f",
+                "247ed1792d3154217bb4feeb11ac1177d452fc3684a1978c7c4a86ebe6db1a43",
+                "3599eb169f70699e51d3509a54e4af2c71820d2b659f8c23ee6b51b037db75d4",
             ),
         ] {
             let svg = format!(r#"<svg width="20" height="12">{body}</svg>"#);

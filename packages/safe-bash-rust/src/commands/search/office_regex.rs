@@ -90,10 +90,8 @@ impl ZeroRegex {
         *work = work.checked_sub(text.len().checked_add(1)?.checked_mul(16)?)?;
         let hay: Vec<_> = text.char_indices().collect();
         let byte = |index| hay.get(index).map_or(text.len(), |&(offset, _)| offset);
-        let trailing_start = hay
-            .iter()
-            .rposition(|&(_, c)| c != '\n')
-            .map_or(0, |i| i + 1);
+        // PCRE's \Z skips only the final LF, not every trailing blank line.
+        let trailing_start = hay.len() - usize::from(text.ends_with('\n'));
         let mut output = Vec::new();
         let mut cursor = 0;
         let mut retry_nonempty = false;
@@ -290,10 +288,7 @@ impl ZeroRegex {
         let hay: Vec<_> = text.char_indices().collect();
         let search = RxSearch::Mdq {
             continuation: 0,
-            trailing_start: hay
-                .iter()
-                .rposition(|&(_, c)| c != '\n')
-                .map_or(0, |i| i + 1),
+            trailing_start: hay.len() - usize::from(text.ends_with('\n')),
         };
         for start in 0..=if whole { 0 } else { hay.len() } {
             for program in &self.branches {

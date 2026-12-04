@@ -19,6 +19,8 @@ const LIMIT: &str = "Control metadata exceeds its limit";
 pub struct ControlState {
     pub anchors: Vec<ControlAnchor>,
     pub formulas: Vec<ControlFormula>,
+    /// Authored unlinked checkbox values, independent of retained package bytes.
+    pub checks: std::collections::BTreeMap<String, bool>,
 }
 #[derive(Clone)]
 pub struct ControlFormula {
@@ -262,7 +264,7 @@ impl ControlAnchor {
                 .chain(&self.points)
                 .all(|n| n.is_finite())
     }
-    fn placement(&self, sheet: &Sheet<String>) -> ([f64; 4], [i64; 8]) {
+    pub(super) fn placement(&self, sheet: &Sheet<String>) -> ([f64; 4], [i64; 8]) {
         let first = note_vml::origin(sheet, self.cells[0], self.cells[1]);
         let last = note_vml::origin(sheet, self.cells[2], self.cells[3]);
         let now = [
@@ -313,6 +315,7 @@ impl ControlAnchor {
 impl ControlState {
     pub(super) fn valid(&self) -> bool {
         self.anchors.iter().all(ControlAnchor::valid)
+            && self.checks.keys().all(|id| self.anchors.iter().any(|a| a.vml && &a.shape == id))
             && self.formulas.iter().all(|f| {
                 formula_field(f.vml, &f.field) && !f.part.is_empty() && (f.vml == f.shape.is_some())
             })

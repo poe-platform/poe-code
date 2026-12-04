@@ -251,12 +251,14 @@ pub(super) fn write(
     graph: &Drawing,
     sheet: usize,
     sheets: &[Sheet<String>],
+    checkboxes: &[super::FormCheckbox],
     work: &mut usize,
 ) -> Result<(String, String, Vec<(String, String, Vec<u8>)>), String> {
     let mut graph = graph.clone();
     if let Some(state) = &sheets[sheet - 1].control_state {
         state.apply(&mut graph, false, &sheets[sheet - 1], work)?;
     }
+    super::form_checkboxes::apply(&mut graph, false, checkboxes, work)?;
     let (path, exported) = graph.export(&format!("xl/controls/sheet{sheet}"), work)?;
     let mut binding = None;
     let mut relations = None;

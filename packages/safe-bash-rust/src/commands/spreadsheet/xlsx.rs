@@ -498,6 +498,7 @@ pub(in crate::commands) fn write_cells(
     spills: Option<&super::formulas::SpillCache>,
     drawings: &BTreeMap<usize, super::WorksheetDrawing>,
     preserved: &BTreeMap<usize, super::Drawing>,
+    checkboxes: &[Vec<super::FormCheckbox>],
 ) -> Option<Vec<u8>> {
     let active = sheets.iter().position(|s| s.state == "visible")?;
     if let Some(history) = &workbook.revisions {
@@ -1433,7 +1434,7 @@ pub(in crate::commands) fn write_cells(
             drawing_tag.push_str(r#"<drawing r:id="drawing"/>"#);
         }
         if let Some(controls) = &sh.controls {
-            let (xml, rels, parts) = super::controls::write(controls, idx + 1, sheets, &mut work).ok()?;
+            let (xml, rels, parts) = super::controls::write(controls, idx + 1, sheets, checkboxes.get(idx).map_or(&[], Vec::as_slice), &mut work).ok()?;
             drawing_tag.push_str(&xml);
             sheet_rels.push_str(&rels);
             for (name, kind, bytes) in parts {
@@ -1525,7 +1526,7 @@ pub(in crate::commands) fn write_cells(
                 comment_types.push(format!(r#"<Override PartName="/xl/comments{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>"#));
             }
             let drawing = if let Some(buttons) = &sh.legacy_buttons { legacy_buttons::write(buttons, sh, (!sh.comments.is_empty()).then_some(drawing.as_str()), &mut work).ok()? } else { drawing };
-            if let Some(parts)=super::note_vml::export(idx,sheets,workbook,&drawing,&mut work).ok()? {
+            if let Some(parts)=super::note_vml::export(idx,sheets,workbook,&drawing,checkboxes.get(idx).map_or(&[], Vec::as_slice),&mut work).ok()? {
                 for (name,kind,mut bytes) in parts {
                     if name == format!("xl/drawings/vmlDrawing{n}.vml") && let Some(buttons) = &sh.legacy_buttons {
                         bytes = legacy_buttons::write(buttons, sh, Some(&super::office_xml::decode(&bytes).ok()?), &mut work).ok()?.into_bytes();

@@ -601,7 +601,18 @@ structure!(super::note_vml::NoteAnchor { cell, cells, points; offsets = None, tr
 structure!(super::NoteVml { drawing, shape, origin; anchor = None });
 impl super::NoteVml { pub fn to_json(&self) -> Json { self.json() } }
 
-structure!(super::ControlState { anchors, formulas });
+impl Codec for super::ControlState {
+    fn json(&self) -> Json {
+        let mut fields = vec![("anchors", self.anchors.json()), ("formulas", self.formulas.json())];
+        // Empty overrides must not change fingerprints of older native saves.
+        if !self.checks.is_empty() { fields.push(("checks", self.checks.json())); }
+        object(fields)
+    }
+    fn read(v: &Json) -> Result<Self> {
+        Ok(Self { anchors: Codec::read(field(v, "anchors")?)?, formulas: Codec::read(field(v, "formulas")?)?,
+            checks: v.get("checks").map(Codec::read).transpose()?.unwrap_or_default() })
+    }
+}
 structure!(super::ControlAnchor { vml, drawing, shape, cells, offsets, points, moves, sizes; pixel_size = 0.75 });
 structure!(super::ControlFormula { vml, part, shape, field, formula });
 

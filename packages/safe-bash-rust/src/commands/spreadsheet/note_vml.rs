@@ -972,6 +972,7 @@ pub(super) fn export(
     sheets: &[Sheet<String>],
     book: &Workbook,
     fallback: &str,
+    checkboxes: &[super::FormCheckbox],
     work: &mut usize,
 ) -> Result<Option<Vec<(String, String, Vec<u8>)>>, String> {
     let sheet = &sheets[sheet_index];
@@ -1008,6 +1009,7 @@ pub(super) fn export(
         if base && let Some(state) = &sheet.control_state {
             state.apply(&mut graph, true, sheet, work)?;
         }
+        if base { super::form_checkboxes::apply(&mut graph, true, checkboxes, work)?; }
         let (path, exported) = graph.export(
             &format!("xl/drawings/sheet{}/vml{g}", sheet_index + 1),
             work,

@@ -234,7 +234,7 @@ fn wrap(
     lines
 }
 
-pub(super) fn render(
+pub(in crate::commands::spreadsheet) fn render(
     book: &Spreadsheet,
     sheet: usize,
     node: &Element,

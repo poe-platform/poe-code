@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { gammaChunk, makeChunk } from "../../image-ast/src/codecs/png-chunks.js";
-import { decodePngImage } from "../../image-ast/src/codecs/png.js";
+import { decodePngImage } from "@poe-code/image-ast";
 import { decodeMiffImage } from "../../image-ast/src/codecs/miff-input.js";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 

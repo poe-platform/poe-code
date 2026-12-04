@@ -1,8 +1,7 @@
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { decodeTiffImage, encodeTiffImage, readTiffHeader } from "../../image-ast/src/codecs/netpbm.js";
-import { decodeJpegImage } from "../../image-ast/src/codecs/jpeg.js";
+import { decodeTiffImage, encodeTiffImage, readTiffHeader, decodeJpegImage } from "@poe-code/image-ast";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["command", "retained", "buffered", "sync"] as const) {

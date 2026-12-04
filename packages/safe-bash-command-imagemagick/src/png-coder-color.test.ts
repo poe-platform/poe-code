@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { encodePngImage } from "../../image-ast/src/codecs/png.js";
+import { encodePngImage } from "@poe-code/image-ast";
 import { decodeImage } from "@poe-code/image-ast/portable";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { decodePngImage } from "../../image-ast/src/codecs/png.js";
+import { decodePngImage } from "@poe-code/image-ast";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ArtifexSoftware/ghostpdl aa5e4d93b223eb4193e3d846a53cf0182aa8752e,

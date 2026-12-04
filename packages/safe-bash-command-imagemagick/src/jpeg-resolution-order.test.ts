@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
-import { encodeImage, readImageMetadata } from "@poe-code/image-ast";
-import { buildExifApp1Segment } from "../../image-ast/src/codecs/exif.js";
+import { encodeImage, readImageMetadata, buildExifApp1Segment } from "@poe-code/image-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { decodePngImage, encodePngImage } from "../../image-ast/src/codecs/png.js";
+import { decodePngImage, encodePngImage } from "@poe-code/image-ast";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 const cases: { name: string; output: string; args: string[]; depth: number; color: number; reference: Uint8Array; source: Uint8Array }[] = [];

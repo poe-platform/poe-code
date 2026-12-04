@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { decodePngImage } from "../../image-ast/src/codecs/png.js";
+import { decodePngImage } from "@poe-code/image-ast";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 const input = new Uint8Array(readFileSync(new URL("./fixtures/gray16-subbyte.png", import.meta.url)));

@@ -6,7 +6,7 @@ import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { makeChunk, PNG_SIGNATURE } from "../../image-ast/src/codecs/png-chunks.js";
 import { decodeMiffImage } from "../../image-ast/src/codecs/miff-input.js";
-import { decodePngImage } from "../../image-ast/src/codecs/png.js";
+import { decodePngImage } from "@poe-code/image-ast";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const route of ["sync", "async", "command"] as const) {

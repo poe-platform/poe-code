@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { decodePngImage, encodePngImage } from "../../image-ast/src/codecs/png.js";
+import { decodePngImage, encodePngImage } from "@poe-code/image-ast";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Native ImageMagick Q16: PNG24 rounds before storing even at explicit depth 16.

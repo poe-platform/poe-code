@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
-import { decodeImage } from "@poe-code/image-ast";
-import { encodePngImage } from "../../image-ast/src/codecs/png.js";
+import { decodeImage, encodePngImage } from "@poe-code/image-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";

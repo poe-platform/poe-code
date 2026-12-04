@@ -826,18 +826,11 @@ impl<'a> Track<'a> {
     }
     fn samples(&self, input_size: usize) -> impl Iterator<Item = Sample> + '_ {
         let mut timestamps = match self.original {Original::Flv(tags)=>Some(flv_input::timestamps(tags, self.kind=="video")), _=>None};
-        let mut blocks=self.original.matroska().map(|t|t.packets());
-        let block_scale=self.original.matroska().map_or(self.scale,|t|t.info.scale);
         let mut transport = match self.original { Original::Transport(t) => t.packets.iter(), _ => [].iter() };
         let mut keys = self.original.avi().into_iter().flat_map(|a| &a.audio_keys);
         let samples = self.tables.samples(input_size).map(move |mut s| {
             if let Some(p) = transport.next() {s.pts=p.pts.into();s.dts=p.dts as u64;s.tick=p.ticks as u64 as u32;}
             if let Some(&key) = keys.next() {s.key=key;}
-            if let Some((p,_))=blocks.as_mut().and_then(Iterator::next) {
-                s.dts=(p.dts as f64 * f64::from(self.scale) / f64::from(block_scale)).round() as u64;
-                s.pts=(p.pts as f64 * f64::from(self.scale) / f64::from(block_scale)).round() as i128;
-                s.key=p.key;
-            }
             if let Some(dts) = timestamps.as_mut().and_then(Iterator::next) {
                 s.pts += i128::from(dts) - i128::from(s.dts);
                 s.dts = dts.into();

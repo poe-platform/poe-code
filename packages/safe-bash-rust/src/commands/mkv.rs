@@ -4,6 +4,27 @@ use std::collections::BTreeMap;
 
 type Result<T> = std::result::Result<T, &'static str>;
 
+fn opus_config(bytes: &[u8], mp4: bool) -> Result<Vec<u8>> {
+    let fields = if mp4 {
+        bytes.strip_prefix(b"OpusHead\x01").ok_or("Invalid Opus identification header")?
+    } else {
+        bytes.strip_prefix(&[0]).ok_or("Invalid MP4 Opus configuration")?
+    };
+    if fields.len() < 10 || fields[0] == 0
+        || fields[9] == 0 && fields[0] > 2
+        || fields[9] != 0 && fields.len() < 12 + usize::from(fields[0])
+    {
+        return Err("Invalid Opus channel configuration");
+    }
+    let mut out = if mp4 { vec![0] } else { b"OpusHead\x01".to_vec() };
+    out.extend_from_slice(fields);
+    let start = out.len() - fields.len();
+    out[start + 1..start + 3].reverse(); // pre-skip
+    out[start + 3..start + 7].reverse(); // input sample rate
+    out[start + 7..start + 9].reverse(); // output gain
+    Ok(out)
+}
+
 struct Ebml {
     bytes: Vec<u8>,
     limit: usize,
@@ -167,7 +188,21 @@ pub(super) fn write(
                 _ => b"S_TEXT/UTF8",
             };
             w.element(0x86, codec)?;
-            if !audio.clear_samples
+            if codec == b"A_OPUS" {
+                let head = if let Some(original) = original {
+                    std::borrow::Cow::Borrowed(original.private)
+                } else {
+                    std::borrow::Cow::Owned(opus_config(child(entry.get(offset..).unwrap_or_default(), b"dOps"), false)?)
+                };
+                if head.len() < 19 { return Err("Invalid Opus identification header"); }
+                w.element(0x63a2, &head)?;
+                let delay = original.map_or_else(
+                    || u64::from(u16::from_le_bytes([head[10], head[11]])) * 1_000_000_000 / 48000,
+                    |o| o.codec_delay_ns,
+                );
+                w.uint(0x56aa, delay)?;
+                w.uint(0x56bb, original.map_or(80_000_000, |o| o.seek_preroll_ns))?;
+            } else if !audio.clear_samples
                 && let Some(original) = original
                 && original.codec_delay_ns != 0
             {
@@ -194,7 +229,7 @@ pub(super) fn write(
             if let Some(title) = title.filter(|s| !s.is_empty()) {
                 w.element(0x536e, title.as_bytes())?;
             }
-            if !matches!(codec, b"A_AAC" | b"A_WAVPACK4" | b"V_MPEG4/ISO/AVC" | b"V_MS/VFW/FOURCC")
+            if !matches!(codec, b"A_AAC" | b"A_OPUS" | b"A_WAVPACK4" | b"V_MPEG4/ISO/AVC" | b"V_MS/VFW/FOURCC")
                 && t.kind != "subtitle"
                 && let Some(o) = original
                 && !o.private.is_empty()
@@ -606,6 +641,7 @@ pub(super) fn as_mp4(
             } => {
                 let rate = t.sample_rate.unwrap_or(44100);
                 let fallback = audio_specific_config(rate, channels, 2);
+                let opus = if tag == b"Opus" { Some(opus_config(t.private, true)?) } else { None };
                 (
                     "audio",
                     *b"soun",
@@ -621,7 +657,9 @@ pub(super) fn as_mp4(
                             rate,
                             channels,
                             bits,
-                            if t.private.is_empty() {
+                            if let Some(opus) = &opus {
+                                opus
+                            } else if t.private.is_empty() {
                                 &fallback
                             } else {
                                 t.private
@@ -652,6 +690,7 @@ pub(super) fn as_mp4(
         let wavpack = t.codec_id == "A_WAVPACK4";
         let track_scale = if wavpack { t.sample_rate.unwrap_or(44100) } else { info.scale };
         let mut wavpack_index = 0u32;
+        let mut decode_time = 0i64;
         for (p, data) in t.packets() {
             let data = if t.codec_id == "A_WAVPACK4" {
                 let mut packet = Vec::new();
@@ -680,10 +719,15 @@ pub(super) fn as_mp4(
             samples.push(Sample {
                 data,
                 duration,
-                cts: 0,
+                // MP4 sample durations form a contiguous decode clock. Matroska
+                // timestamps are presentation times and may contain gaps,
+                // reordered frames, or fractional default frame durations.
+                cts: (p.pts as f64 * f64::from(track_scale) / f64::from(info.scale))
+                    .round() as i64 - decode_time,
                 key: p.key,
                 description: 1,
             });
+            decode_time += i64::from(duration);
         }
         let ticks = if wavpack { f64::from(wavpack_index) } else if info.count == 0 {
             info.ticks

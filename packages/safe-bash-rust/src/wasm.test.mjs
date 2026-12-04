@@ -1,3 +1,4 @@
+import "./matroska-copy.wasm.test.mjs";
 import "./yq-octal-arithmetic.wasm.test.mjs";
 import "./sqlite-error-counters.wasm.test.mjs";
 import "./yq-timestamp-add.wasm.test.mjs";

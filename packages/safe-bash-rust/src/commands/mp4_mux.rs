@@ -349,6 +349,8 @@ fn audio_sample_entry(tag: &[u8; 4], scale: u32, channels: u32, bits: u32, asc: 
             atom(b,b"damr",|b|b.extend_from_slice(&[0,0,0,0,0,0x81,0xff,0,1]));
         } else if tag==b"ac-3" {
             atom(b,b"dac3",|b|b.extend_from_slice(asc));
+        } else if tag == b"Opus" {
+            atom(b, b"dOps", |b| b.extend_from_slice(asc));
         }
         if tag != b"mp4a" {
             return;

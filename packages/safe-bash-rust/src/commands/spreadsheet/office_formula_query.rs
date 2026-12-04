@@ -895,7 +895,24 @@ fn date_pattern(
             }
             'd' => Some(date.into()),
             'D' => Some((day - days_from_civil(year, 1, 1) + 1) as u64),
-            'E' if count <= 6 => {
+            'w' => {
+                // Match Y's en_US week-year, including December's week 1.
+                let end = day + 6 - weekday as i64;
+                let week_year = civil_from_days(end).0;
+                Some(((end - days_from_civil(week_year, 1, 1)) / 7 + 1) as u64)
+            }
+            'W' => {
+                let first_weekday = (days_from_civil(year, month.into(), 1) + 4).rem_euclid(7);
+                Some(((i64::from(date) - 1 + first_weekday) / 7 + 1) as u64)
+            }
+            'F' => Some(u64::from((date - 1) / 7 + 1)),
+            'e' if count <= 2 => Some(weekday as u64 + 1),
+            'c' if count <= 2 => {
+                // Standalone numeric weekdays never pad, even with cc.
+                output.push_str(&(weekday + 1).to_string());
+                None
+            }
+            'E' | 'e' | 'c' if count <= 6 => {
                 let name = [
                     "Sunday",
                     "Monday",

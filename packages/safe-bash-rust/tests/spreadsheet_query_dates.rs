@@ -177,3 +177,142 @@ fn query_date_format_recalculates_each_result_and_preserves_nested_date_types() 
         assert_eq!(saved.display(0, 1, 3, LIMIT).unwrap(), "2003");
     }
 }
+
+#[test]
+fn query_icu_calendar_weeks_and_local_weekdays() {
+    // Independently checked with ICU 74 udat_format, en_US/UTC. The first
+    // week contains January 1; it can begin in December. Month weeks and
+    // weekday occurrences differ when a month does not start on Sunday.
+    let cases = [
+        ("1900-01-01", "1900 1900 1 01 1 01 1 01 2 02 2 2"),
+        ("1900-02-28", "1900 1900 9 09 5 05 4 04 4 04 4 4"),
+        ("1900-03-01", "1900 1900 9 09 1 01 1 01 5 05 5 5"),
+        ("1970-01-01", "1970 1970 1 01 1 01 1 01 5 05 5 5"),
+        ("1999-12-25", "1999 1999 52 52 4 04 4 04 7 07 7 7"),
+        ("1999-12-26", "1999 2000 1 01 5 05 4 04 1 01 1 1"),
+        ("1999-12-31", "1999 2000 1 01 5 05 5 05 6 06 6 6"),
+        ("2000-01-01", "2000 2000 1 01 1 01 1 01 7 07 7 7"),
+        ("2000-01-02", "2000 2000 2 02 2 02 1 01 1 01 1 1"),
+        ("2000-02-29", "2000 2000 10 10 5 05 5 05 3 03 3 3"),
+        ("2000-12-30", "2000 2000 53 53 5 05 5 05 7 07 7 7"),
+        ("2000-12-31", "2000 2001 1 01 6 06 5 05 1 01 1 1"),
+        ("2001-01-01", "2001 2001 1 01 1 01 1 01 2 02 2 2"),
+        ("2004-12-31", "2004 2005 1 01 5 05 5 05 6 06 6 6"),
+        ("2005-01-01", "2005 2005 1 01 1 01 1 01 7 07 7 7"),
+        ("2005-01-02", "2005 2005 2 02 2 02 1 01 1 01 1 1"),
+        ("2005-12-31", "2005 2005 53 53 5 05 5 05 7 07 7 7"),
+        ("2006-01-01", "2006 2006 1 01 1 01 1 01 1 01 1 1"),
+        ("2016-01-01", "2016 2016 1 01 1 01 1 01 6 06 6 6"),
+        ("2016-01-03", "2016 2016 2 02 2 02 1 01 1 01 1 1"),
+        ("2016-04-30", "2016 2016 18 18 5 05 5 05 7 07 7 7"),
+        ("2016-05-01", "2016 2016 19 19 1 01 1 01 1 01 1 1"),
+        ("2016-05-29", "2016 2016 23 23 5 05 5 05 1 01 1 1"),
+        ("2016-05-31", "2016 2016 23 23 5 05 5 05 3 03 3 3"),
+        ("2016-12-31", "2016 2016 53 53 5 05 5 05 7 07 7 7"),
+        ("2017-01-01", "2017 2017 1 01 1 01 1 01 1 01 1 1"),
+        ("2020-02-29", "2020 2020 9 09 5 05 5 05 7 07 7 7"),
+        ("2022-01-01", "2022 2022 1 01 1 01 1 01 7 07 7 7"),
+        ("2022-01-02", "2022 2022 2 02 2 02 1 01 1 01 1 1"),
+        ("2028-12-31", "2028 2029 1 01 6 06 5 05 1 01 1 1"),
+        ("2100-03-01", "2100 2100 10 10 1 01 1 01 2 02 2 2"),
+        ("2400-02-29", "2400 2400 10 10 5 05 5 05 3 03 3 3"),
+        ("9999-12-31", "9999 10000 1 01 5 05 5 05 6 06 6 6"),
+    ];
+    for date1904 in [false, true] {
+        for options in ["", "options no_values"] {
+            let mut book = Spreadsheet::new();
+            book.options.date1904 = date1904;
+            let formulas: Vec<_> = cases
+                .iter()
+                .map(|(date, _)| {
+                    query(
+                        &format!("date '{date}'"),
+                        "y Y w ww W WW F FF e ee c cc",
+                        options,
+                    )
+                })
+                .collect();
+            let edits: Vec<_> = formulas
+                .iter()
+                .enumerate()
+                .map(|(row, formula)| (0, row, 0, formula.as_str()))
+                .collect();
+            book.edit(&edits, LIMIT).unwrap();
+            for saved in [
+                &book,
+                &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+                &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+            ] {
+                for (row, (date, expected)) in cases.iter().enumerate() {
+                    assert_eq!(
+                        saved.display(0, row, 0, LIMIT).unwrap(),
+                        *expected,
+                        "{date} {options} date1904={date1904}"
+                    );
+                    assert_eq!(
+                        matches!(saved.cell(0, row, 0).unwrap().value, Some(Value::Number(_))),
+                        options.is_empty()
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn query_icu_upstream_standalone_and_short_weekdays() {
+    // Ported English formatting cases from ICU release-74-2,
+    // icu4c/source/test/intltest/dtfmttst.cpp: TestStandAloneDays,
+    // TestShortDays and TestNarrowNames (Unicode-3.0, LICENSE.UNICODE).
+    // QUERY parses its own date literals; ICU's inverse parsing is out of scope.
+    for (date, long, short, narrow) in [
+        ("1970-01-04", "Sunday", "Sun", "S"),
+        ("1970-01-05", "Monday", "Mon", "M"),
+        ("1970-01-06", "Tuesday", "Tue", "T"),
+        ("1970-01-07", "Wednesday", "Wed", "W"),
+        ("1970-01-01", "Thursday", "Thu", "T"),
+        ("1970-01-02", "Friday", "Fri", "F"),
+        ("1970-01-03", "Saturday", "Sat", "S"),
+    ] {
+        for (pattern, expected) in [
+            ("cccc", long),
+            ("ccc", short),
+            ("ccccc", narrow),
+            ("eeee", long),
+            ("eee", short),
+            ("eeeee", narrow),
+        ] {
+            let mut book = Spreadsheet::new();
+            book.edit(
+                &[(0, 0, 0, &query(&format!("date '{date}'"), pattern, ""))],
+                LIMIT,
+            )
+            .unwrap();
+            assert_eq!(
+                book.display(0, 0, 0, LIMIT).unwrap(),
+                expected,
+                "{date}: {pattern}"
+            );
+        }
+    }
+    for (date, pattern, expected) in [
+        ("2013-01-13", "EEEEEE, MMM d y", "Su, Jan 13 2013"),
+        ("2013-01-16", "EEEEEE, MMM d y", "We, Jan 16 2013"),
+        ("1970-01-17", "EEEEEE d", "Sa 17"),
+        ("1970-01-17", "cccccc d", "Sa 17"),
+        ("1970-01-03", "cccccc", "Sa"),
+        ("1970-01-03", "eeeeee", "Sa"),
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(
+            &[(0, 0, 0, &query(&format!("date '{date}'"), pattern, ""))],
+            LIMIT,
+        )
+        .unwrap();
+        assert_eq!(
+            book.display(0, 0, 0, LIMIT).unwrap(),
+            expected,
+            "{date}: {pattern}"
+        );
+    }
+}

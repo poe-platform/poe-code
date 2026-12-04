@@ -36,14 +36,16 @@ fn elements(nodes: &[Node]) -> impl Iterator<Item = &Element> {
 }
 fn legend_colors(svg: &str) -> Vec<String> {
     let nodes = xml::parse(svg, None, None).unwrap().nodes;
-    let root = elements(&nodes).next().unwrap();
-    root.children
+    let legend = elements(&nodes)
+        .find(|e| attr(e, "data-legend-layout").is_some())
+        .expect("chart legend");
+    legend.children
         .iter()
         .filter_map(|n| {
             let Node::Element(e) = n else { return None };
-            if e.tag == "rect" && attr(e, "width") == Some("10") {
+            if e.tag == "rect" {
                 attr(e, "fill").map(str::to_owned)
-            } else if e.tag == "path" && attr(e, "d").is_some_and(|d| d.ends_with("h10")) {
+            } else if e.tag == "path" {
                 // Line/scatter legends use the authored line style, not a box.
                 attr(e, "stroke").map(str::to_owned)
             } else {

@@ -142,7 +142,8 @@ impl DrawingCoordinates {
             .map(|([top, bottom], [left, right])| [top, left, bottom, right]))
     }
 
-    pub(in crate::commands::spreadsheet) fn covered_cells(
+    /// Visible cells covered by a worksheet rectangle in CSS pixels.
+    pub fn covered_cells(
         &self,
         [x, y, width, height]: [f64; 4],
     ) -> Result<Option<[usize; 4]>, String> {

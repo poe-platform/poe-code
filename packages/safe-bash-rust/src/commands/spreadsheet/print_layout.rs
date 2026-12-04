@@ -176,6 +176,15 @@ impl Spreadsheet {
                 bounds.push(coordinates.bounds(&anchor)?);
             }
         }
+        if source.legacy_drawing.is_some() {
+            let budget = work / 2;
+            work -= budget;
+            for control in self.form_checkboxes(sheet, budget)? {
+                if control.visible && control.printable {
+                    bounds.push(coordinates.bounds(&control.anchor)?);
+                }
+            }
+        }
         for bounds in bounds {
             charge(&mut work, 64)?;
             if let Some(area) = coordinates.covered_cells(bounds)? {

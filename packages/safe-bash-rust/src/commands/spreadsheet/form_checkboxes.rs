@@ -26,6 +26,8 @@ pub struct FormCheckbox {
     /// None is Excel's indeterminate state.
     pub checked: Option<bool>,
     pub enabled: bool,
+    pub visible: bool,
+    pub printable: bool,
     pub link: Option<String>,
     pub target: Option<(usize, usize, usize)>,
     pub error: Option<String>,
@@ -103,7 +105,7 @@ fn state(value: Option<&str>) -> Result<Option<bool>, String> {
 fn properties(
     graph: Option<&Drawing>,
     work: &mut usize,
-) -> Result<BTreeMap<String, (String, Element)>, String> {
+) -> Result<BTreeMap<String, (String, Element, Option<bool>)>, String> {
     let Some(graph) = graph else {
         return Ok(BTreeMap::new());
     };
@@ -156,10 +158,14 @@ fn properties(
             continue;
         }
         let property = parse(bytes, work)?;
+        let printable = children(control)
+            .find(|c| local(c) == "controlPr")
+            .and_then(|c| attr(c, "print"))
+            .map(|v| !matches!(v.trim(), "0" | "false"));
         if property.namespace == PROPS
             && attr(&property, "objectType") == Some("CheckBox")
             && result
-                .insert(format!("_x0000_s{id}"), (path, property))
+                .insert(format!("_x0000_s{id}"), (path, property, printable))
                 .is_some()
         {
             return Err("Duplicate checkbox identity".into());
@@ -213,9 +219,11 @@ impl Spreadsheet {
                     .find(|c| c.namespace == EXCEL && local(c) == name)
                     .map(text)
             };
-            let (property, modern) = props
+            let (property, modern, printable) = props
                 .remove(id)
-                .map_or((None, None), |(path, p)| (Some(path), Some(p)));
+                .map_or((None, None, None), |(path, p, print)| {
+                    (Some(path), Some(p), print)
+                });
             let control_state = source
                 .control_state
                 .as_ref()
@@ -304,6 +312,20 @@ impl Spreadsheet {
                 )?);
             let enabled =
                 field("Disabled").is_none_or(|s| matches!(s.trim(), "0" | "False" | "false"));
+            // Excel hides the DrawingML fallback even for visible controls.
+            // VML visibility belongs to the live control, as in LibreOffice's
+            // vmlshapecontext.cxx; PrintObject defaults to true.
+            let visible = attr(shape, "style")
+                .unwrap_or("")
+                .split(';')
+                .filter_map(|declaration| declaration.split_once(':'))
+                .filter(|(key, _)| key.trim().eq_ignore_ascii_case("visibility"))
+                .next_back()
+                .is_none_or(|(_, value)| !value.trim().eq_ignore_ascii_case("hidden"));
+            let printable = printable.unwrap_or_else(|| {
+                field("PrintObject")
+                    .is_none_or(|s| !matches!(s.trim(), "0" | "False" | "false" | "f"))
+            });
             work = work
                 .checked_sub(label.len() + id.len() + 512)
                 .ok_or(LIMIT)?;
@@ -314,6 +336,8 @@ impl Spreadsheet {
                 anchor: placement,
                 checked,
                 enabled,
+                visible,
+                printable,
                 link,
                 target: None,
                 error: None,

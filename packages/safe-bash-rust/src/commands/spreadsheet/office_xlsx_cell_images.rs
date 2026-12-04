@@ -115,6 +115,16 @@ pub(in super::super) fn read_images(
             Some("6") => true,
             _ => return Err("Unsupported in-cell image origin".into()),
         };
+        let mut identity = None;
+        for child in &value.children {
+            if let xml::Node::Element(child) = child
+                && child.namespace == super::IMAGE_IDENTITY_NS
+                && child.tag.rsplit(':').next() == Some("identity") {
+                if identity.is_some() { return Err("Duplicate image record identity".into()); }
+                let encoded = child.attrs.iter().find(|(name,_)|name=="value").map(|(_,value)|value.as_str()).ok_or(invalid)?;
+                identity = Some(FormulaImage::read_identity(encoded)?);
+            }
+        }
         let alt_text = fields.remove("Text").unwrap_or_default();
         *work = work
             .checked_sub(
@@ -126,6 +136,7 @@ pub(in super::super) fn read_images(
             .ok_or("In-cell images exceed their limit")?;
         images.push(Some(Arc::new(FormulaImage {
             source: source.clone(),
+            identity,
             resolved: None,
             alt_text,
             decorative,

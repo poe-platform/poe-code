@@ -102,7 +102,7 @@ impl RecordValue {
                 // Captions and loaded render data do not change record identity.
                 // Hash large embedded sources instead of duplicating their bytes
                 // in every filter index.
-                let digest = crate::commands::archive::sha256_bytes(image.source.as_bytes());
+                let digest = image.record_key();
                 format!("image:{}", crate::commands::archive::base64_encode(&digest))
             }
             Self::Blank => "blank".into(),
@@ -606,7 +606,7 @@ pub(in crate::commands) fn write_cells(
                     image.embedded()?;
                     work = work.checked_sub(image.source_url()?.len().checked_add(image.alt_text.len())?.checked_add(128)?
                         .checked_mul(4 * (image_ids.len().max(1).ilog2() as usize + 1))?)?;
-                    let key = (image.source_url()?, image.alt_text.as_str(), image.decorative);
+                    let key = (image.source_url()?, image.alt_text.as_str(), image.decorative, image.record_key());
                     if let std::collections::btree_map::Entry::Vacant(entry) = image_ids.entry(key) {
                         entry.insert(images.len());
                         images.push(image.as_ref());
@@ -892,7 +892,7 @@ pub(in crate::commands) fn write_cells(
                     let index = rich_errors.iter().position(|c| *c == code)?;
                     write!(rows, r#" vm="{}""#, index + 1).ok()?;
                 } else if let Some(Value::Image(image)) = &cell.value {
-                    let index = image_ids.get(&(image.source_url()?, image.alt_text.as_str(), image.decorative))?;
+                    let index = image_ids.get(&(image.source_url()?, image.alt_text.as_str(), image.decorative, image.record_key()))?;
                     write!(rows, r#" vm="{}""#, rich_errors.len() + index + 1).ok()?;
                 }
                 let dynamic = spills.and_then(|s| s.ranges.get(&(idx, i, j)));

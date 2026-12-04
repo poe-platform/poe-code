@@ -7,6 +7,7 @@ use std::sync::Arc;
 #[derive(Clone, Debug, PartialEq)]
 pub struct FormulaImage {
     pub source: String,
+    pub(in crate::commands::spreadsheet) identity: Option<[u8; 32]>,
     pub(in crate::commands::spreadsheet) resolved: Option<Arc<str>>,
     pub decorative: bool,
     pub alt_text: String,
@@ -16,6 +17,17 @@ pub struct FormulaImage {
 }
 
 impl FormulaImage {
+    /// Stable exact-value identity, retained when XLSX embeds a host resource.
+    pub fn record_key(&self) -> [u8; 32] {
+        self.identity.unwrap_or_else(|| crate::commands::archive::sha256_bytes(self.source.as_bytes()))
+    }
+    pub(in crate::commands::spreadsheet) fn read_identity(value: &str) -> Result<[u8; 32], String> {
+        if value.len() != 44 { return Err("Invalid image record identity".into()); }
+        crate::commands::archive::base64_decode(value)
+            .ok().and_then(|bytes| bytes.try_into().ok())
+            .ok_or_else(|| "Invalid image record identity".into())
+    }
+
     /// An opaque host-owned resource. The engine never fetches it or treats it
     /// as a filesystem path. JSON retains this identity after hydration.
     pub fn from_resource(id: &str, alt_text: &str) -> Result<Self, String> {
@@ -23,7 +35,7 @@ impl FormulaImage {
             return Err("Invalid cell image resource identifier".into());
         }
         Ok(Self {
-            source: format!("resource:{id}"), resolved: None,
+            source: format!("resource:{id}"), resolved: None, identity: None,
             alt_text: alt_text.into(), decorative: false,
             sizing: 0, height: None, width: None,
         })
@@ -160,6 +172,7 @@ fn image(values: [&Value; 5], work: &mut usize) -> Option<Value> {
     *work = work.checked_sub(source.len().checked_add(alt.len())?.checked_add(128)?)?;
     Some(Value::Image(Arc::new(FormulaImage {
         source: source.clone(),
+        identity: None,
         resolved: None,
         decorative: false,
         alt_text: alt.to_owned(),

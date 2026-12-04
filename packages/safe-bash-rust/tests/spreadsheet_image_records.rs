@@ -106,3 +106,149 @@ fn exact_scalar_keys_still_distinguish_display_collisions() {
     );
     assert!(RecordValue::Number(f64::NAN).key().is_err());
 }
+
+#[test]
+fn excel_keeps_distinct_resource_identities_while_deduplicating_the_bitmap() {
+    use safe_bash_rust::commands::{
+        codecs::parse_zip_archive,
+        spreadsheet::{DrawingImage, FormulaImage, Spreadsheet, Value},
+    };
+    use std::sync::Arc;
+    const LIMIT: usize = 50_000_000;
+    let fixture = include_bytes!("fixtures/in-cell-image/embed_image01.xlsx");
+    let mut book = Spreadsheet::import_xlsx(fixture, LIMIT).unwrap();
+    let template = book.cell(0, 0, 0).unwrap().into_owned();
+    let changes = ["first", "second"]
+        .into_iter()
+        .enumerate()
+        .map(|(row, id)| {
+            let mut cell = template.clone();
+            cell.value = Some(Value::Image(Arc::new(
+                FormulaImage::from_resource(id, "Same caption").unwrap(),
+            )));
+            (0, row, 0, Some(cell))
+        })
+        .collect();
+    book.replace_cells(changes, LIMIT).unwrap();
+    let bytes = parse_zip_archive(fixture)
+        .unwrap()
+        .into_iter()
+        .find(|p| p.name == "xl/media/image1.png")
+        .unwrap()
+        .content;
+    let image = DrawingImage::read(&bytes, &mut { LIMIT }).unwrap();
+    for id in ["first", "second"] {
+        book.resolve_image_resource(id, Some(&image), LIMIT)
+            .unwrap();
+    }
+    let expected = (0..2)
+        .map(|r| {
+            RecordValue::Image(Arc::new(book.formula_image(0, r, 0).unwrap().clone()))
+                .key()
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+    assert_ne!(expected[0], expected[1]);
+    for _ in 0..2 {
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        assert_eq!(
+            parse_zip_archive(&bytes)
+                .unwrap()
+                .iter()
+                .filter(|p| p.name.starts_with("xl/media/"))
+                .count(),
+            1
+        );
+        // Namespace prefixes are arbitrary; identities are recognized by URI.
+        let mut renamed = parse_zip_archive(&bytes).unwrap();
+        let rich = renamed
+            .iter_mut()
+            .find(|p| p.name.ends_with("rdrichvalue.xml"))
+            .unwrap();
+        let xml = String::from_utf8(rich.content.clone()).unwrap();
+        assert!(xml.contains("pc:identity"));
+        rich.content = xml
+            .replace("xmlns:pc=", "xmlns:images=")
+            .replace("pc:identity", "images:identity")
+            .replace("Ignorable=\"pc\"", "Ignorable=\"images\"")
+            .into_bytes();
+        book = Spreadsheet::import_xlsx(
+            &safe_bash_rust::commands::codecs::serialize_zip_archive(&renamed),
+            LIMIT,
+        )
+        .unwrap();
+        for (r, key) in expected.iter().enumerate() {
+            assert_eq!(
+                RecordValue::Image(Arc::new(book.formula_image(0, r, 0).unwrap().clone()))
+                    .key()
+                    .unwrap(),
+                *key
+            );
+        }
+        book = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        book.edit(&[(0, 3, 0, "Force an edited export")], LIMIT)
+            .unwrap();
+    }
+}
+
+#[test]
+fn invalid_persisted_image_identity_is_rejected() {
+    for value in [
+        "",
+        "invalid",
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    ] {
+        let encoded = json::stringify(&Json::String(value.encode_utf16().collect()));
+        assert!(
+            RecordValue::from_json(&parse(&format!(
+                r#"{{"type":"image","source":"resource:picture","identity":{encoded}}}"#
+            )))
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn excel_identity_extensions_validate_their_namespace_and_payload() {
+    use safe_bash_rust::commands::{
+        codecs::{parse_zip_archive, serialize_zip_archive},
+        spreadsheet::Spreadsheet,
+    };
+    let fixture = include_bytes!("fixtures/in-cell-image/embed_image01.xlsx");
+    for (namespace, payload, duplicate, rejected) in [
+        (
+            "urn:poe-code:spreadsheet:image-identity:1",
+            "invalid",
+            false,
+            true,
+        ),
+        (
+            "urn:poe-code:spreadsheet:image-identity:1",
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            true,
+            true,
+        ),
+        ("urn:foreign:identity", "invalid", false, false),
+    ] {
+        let mut parts = parse_zip_archive(fixture).unwrap();
+        let part = parts
+            .iter_mut()
+            .find(|p| p.name.ends_with("rdrichvalue.xml"))
+            .unwrap();
+        let node = format!(r#"<test:identity xmlns:test="{namespace}" value="{payload}"/>"#);
+        let nodes = if duplicate {
+            format!("{node}{node}")
+        } else {
+            node
+        };
+        part.content = String::from_utf8(part.content.clone())
+            .unwrap()
+            .replacen("</rv>", &format!("{nodes}</rv>"), 1)
+            .into_bytes();
+        assert_eq!(
+            Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), 50_000_000).is_err(),
+            rejected
+        );
+    }
+}

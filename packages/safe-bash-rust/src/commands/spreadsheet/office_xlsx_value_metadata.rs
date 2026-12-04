@@ -6,6 +6,7 @@ use crate::commands::structured::xml;
 #[path = "office_xlsx_cell_images.rs"]
 mod cell_images;
 pub(super) use cell_images::{image_type, read_images};
+const IMAGE_IDENTITY_NS: &str = "urn:poe-code:spreadsheet:image-identity:1";
 
 pub(super) fn errors(
     metadata: &[xml::Node],
@@ -124,7 +125,7 @@ pub(super) fn write(
     }
     metadata.push_str("</valueMetadata></metadata>");
     let mut values = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><rvData xmlns="http://schemas.microsoft.com/office/spreadsheetml/2017/richdata" count="{}">"#,
+        r#"<?xml version="1.0" encoding="UTF-8"?><rvData xmlns="http://schemas.microsoft.com/office/spreadsheetml/2017/richdata" xmlns:pc="{IMAGE_IDENTITY_NS}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="pc" count="{}">"#,
         count
     );
     for code in codes {
@@ -134,11 +135,15 @@ pub(super) fn write(
         *work = work.checked_sub(image.alt_text.len().checked_mul(6)?)?;
         write!(
             values,
-            r#"<rv s="1"><v>{i}</v><v>{}</v><v>{}</v></rv>"#,
+            r#"<rv s="1"><v>{i}</v><v>{}</v><v>{}</v>"#,
             if image.decorative { 6 } else { 5 },
             super::xml_escape_text(&image.alt_text)
         )
         .ok()?;
+        if image.resource_id().is_some() || image.identity.is_some() {
+            write!(values, r#"<pc:identity value="{}"/>"#, crate::commands::archive::base64_encode(&image.record_key())).ok()?;
+        }
+        values.push_str("</rv>");
     }
     values.push_str("</rvData>");
     Some((metadata, values))

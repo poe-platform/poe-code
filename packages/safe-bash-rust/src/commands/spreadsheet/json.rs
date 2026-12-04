@@ -1274,7 +1274,7 @@ impl Codec for Value<String> {
     fn json(&self) -> Json {
         match self {
             Self::Empty => object([("type", string("empty"))]),
-            Self::Image(image) => object([("type", string("image")), ("source", image.source.json()), ("alt_text", image.alt_text.json()), ("decorative", image.decorative.json())]),
+            Self::Image(image) => object([("type", string("image")), ("source", image.source.json()), ("alt_text", image.alt_text.json()), ("decorative", image.decorative.json()), ("identity", image.identity.map(|id|crate::commands::archive::base64_encode(&id)).json())]),
             Self::Text(s) => object([("type", string("text")), ("value", s.json())]),
             Self::Number(n) => object([("type", string("number")), ("value", n.json())]),
             Self::Bool(b) => object([("type", string("boolean")), ("value", b.json())]),
@@ -1287,6 +1287,7 @@ impl Codec for Value<String> {
             "image" => {
                 let image = super::FormulaImage {
                     source: String::read(field(v, "source")?)?,
+                    identity: v.get("identity").map(|id|super::FormulaImage::read_identity(&String::read(id)?)).transpose()?,
                     alt_text: v.get("alt_text").map(String::read).transpose()?.unwrap_or_default(),
                     decorative: v.get("decorative").map(bool::read).transpose()?.unwrap_or(false),
                     sizing: 0, height: None, width: None, resolved: None,

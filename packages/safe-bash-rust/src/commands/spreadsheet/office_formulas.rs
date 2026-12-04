@@ -3696,6 +3696,7 @@ impl<'a> Calculation<'a> {
                     && !bessel_function
                     && !random_between
                     && !multiple_rounding
+                    && !(rounding && self.dynamic.is_some())
                     && !(mathematical_function && self.dynamic.is_some())
                     && !unit_conversion
                     && !number_words

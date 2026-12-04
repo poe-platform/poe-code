@@ -20,6 +20,14 @@ pub(super) fn calculate(
         }
         _ => value.numeric(),
     };
+    // Excel converts arguments in order, including errors created by conversion.
+    let number = if excel_text {
+        if let Value::Error(error) | Value::LiteralError(error) = value {
+            return Value::Error(error);
+        }
+        let Some(number) = numeric(value) else { return Value::Error("#VALUE!"); };
+        Some(number)
+    } else { None };
     if let Some(Value::Error(error) | Value::LiteralError(error)) = digits {
         return Value::Error(error);
     }
@@ -37,7 +45,7 @@ pub(super) fn calculate(
     if let Value::Error(error) | Value::LiteralError(error) = value {
         return Value::Error(error);
     }
-    let Some(value) = numeric(value) else {
+    let Some(value) = number.or_else(|| numeric(value)) else {
         return Value::Error("#VALUE!");
     };
     let places = places as i32;
@@ -114,6 +122,16 @@ pub(super) fn decimal(value: f64, mut places: i32, name: &str) -> f64 {
         value
     } else {
         scaled.copysign(value)
+    }
+}
+
+#[test]
+fn converter_rounding_retains_digits_error_priority() {
+    for name in ["ROUND", "ROUNDUP", "ROUNDDOWN", "TRUNC"] {
+        let bad = Value::Text("bad".into());
+        let error = Value::Error("#N/A");
+        assert_eq!(calculate(name, &bad, Some(&error), false, false), error);
+        assert_eq!(calculate(name, &error, Some(&bad), false, false), Value::Error("#VALUE!"));
     }
 }
 

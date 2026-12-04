@@ -9,7 +9,13 @@ impl ZeroRegex {
 
     /// Excel uses PCRE2's vertical-space set; RE2 and cell search use only VT.
     pub fn excel(pattern: &str, ignore_case: bool, work: &mut usize) -> Option<Option<Self>> {
-        Self::compile_office(pattern, ignore_case, true, work)
+        let mut regex = Self::compile_office(pattern, ignore_case, true, work)?;
+        if let Some(regex) = &mut regex {
+            for program in &mut regex.branches {
+                program.initial_empty_repeat = true;
+            }
+        }
+        Some(regex)
     }
 
     fn compile_office(
@@ -359,6 +365,34 @@ mod tests {
                 "{pattern}"
             );
         }
+    }
+
+    #[test]
+    fn office_empty_repetitions_commit_before_consuming_alternatives() {
+        for pattern in ["(?:|a)*", "(?:|a)+", "(?:|a){2,4}", "(?>(?:|a)*)"] {
+            let mut work = 20_000_000;
+            let regex = ZeroRegex::excel(pattern, false, &mut work)
+                .unwrap()
+                .unwrap();
+            let spans = regex.office_matches("a", false, true, &mut work).unwrap();
+            assert_eq!(spans[0][0], Some((0, 0)), "{pattern}");
+        }
+        // JavaScript/mdq deliberately skips optional empty repeats instead.
+        let regex = ZeroRegex::mdq("(?:|a)*").unwrap();
+        assert_eq!(
+            regex
+                .office_matches("a", false, true, &mut 20_000_000)
+                .unwrap()[0][0],
+            Some((0, 1))
+        );
+        let regex = ZeroRegex::excel("(?:|a)*a", false, &mut 20_000_000)
+            .unwrap()
+            .unwrap();
+        assert!(
+            regex
+                .office_match("aa", true, false, &mut 20_000_000)
+                .unwrap()
+        );
     }
 
     #[test]

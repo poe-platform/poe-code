@@ -3008,6 +3008,7 @@ struct RxProgram {
     names: Vec<(String, usize)>,
     backrefs: bool,
     nonempty: bool,
+    initial_empty_repeat: bool,
 }
 
 #[derive(Clone)]
@@ -3058,6 +3059,7 @@ impl RxProgram {
             names: Vec::new(),
             backrefs: false,
             nonempty: false,
+            initial_empty_repeat: false,
         };
         let ops = &mut program.ops;
         let mut frames = vec![CompileFrame {
@@ -3381,7 +3383,17 @@ impl RxProgram {
                         };
                         let (count, from) = state.repeats.last_mut().unwrap();
                         if state.pos == *from {
-                            if search == RxSearch::Expr && max.is_some() {
+                            if self.initial_empty_repeat && (*count == 0 || *count < min) {
+                                // PCRE accepts an initial empty iteration instead of
+                                // retrying a consuming alternative. Preserve required
+                                // iterations; JS/mdq skips optional empty iterations.
+                                *count += 1;
+                                if *count >= min {
+                                    state.repeats.pop();
+                                    state.pc = after;
+                                    continue;
+                                }
+                            } else if search == RxSearch::Expr && max.is_some() {
                                 // Each optional copy may capture the empty string.
                                 *count += 1;
                             } else if let Some(max) = max
@@ -3396,7 +3408,10 @@ impl RxProgram {
                                 }
                                 *count = min;
                             }
-                        } else if max.is_some() || *count < min {
+                        } else if max.is_some()
+                            || *count < min
+                            || self.initial_empty_repeat && *count == 0
+                        {
                             *count += 1;
                         }
                         if Some(*count) == max {

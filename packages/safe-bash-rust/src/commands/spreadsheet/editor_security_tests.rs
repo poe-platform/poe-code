@@ -504,18 +504,26 @@ fn treasury_bills_preserve_tiny_discounts_and_calendar_year_limits() {
                 }
             }
         }
-        for (formula, want) in [
+        for (formula, want, value) in [
             (
                 "=TBILLPRICE(DATE(2023,3,1),DATE(2024,3,1),0.1)",
-                "89.8333333333333",
+                "$89.83",
+                Some(89.8333333333333),
             ),
-            ("=TBILLPRICE(DATE(2024,3,1),DATE(2025,3,2),0.1)", "#NUM!"),
-            ("=TBILLPRICE(400.9,500.1,0.09)", "97.5"),
-            ("=TBILLEQ(400,580,2)", "#DIV/0!"),
-            ("=TBILLPRICE(400,580,2)", "0"),
+            (
+                "=TBILLPRICE(DATE(2024,3,1),DATE(2025,3,2),0.1)",
+                "#NUM!",
+                None,
+            ),
+            ("=TBILLPRICE(400.9,500.1,0.09)", "$97.50", Some(97.5)),
+            ("=TBILLEQ(400,580,2)", "#DIV/0!", None),
+            ("=TBILLPRICE(400,580,2)", "$0.00", Some(0.)),
         ] {
             book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
             assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), want, "{formula}");
+            if let Some(value) = value {
+                near(number(&book, 0, 0), value);
+            }
         }
     }
 }
@@ -538,14 +546,8 @@ fn security_math_preserves_finite_extreme_products_and_small_gains() {
             "=YIELDMAT(DATE(2024,1,31),DATE(2024,2,29),DATE(2024,1,30),1E308,100,0)",
             1e308,
         ),
-        (
-            "=DISC(400,760,1E16,1E16+2,2)",
-            2. / 10000000000000002.,
-        ),
-        (
-            "=INTRATE(400,760,1E16,1E16+2,2)",
-            2e-16,
-        ),
+        ("=DISC(400,760,1E16,1E16+2,2)", 2. / 10000000000000002.),
+        ("=INTRATE(400,760,1E16,1E16+2,2)", 2e-16),
         ("=YIELDDISC(400,760,200,100,2)", -0.5),
         ("=PRICEDISC(400,760,2,100,2)", -100.),
     ] {
@@ -703,7 +705,9 @@ fn securities_tables_arrays_and_epochs_survive_json_and_excel() {
                     assert_eq!(restored.display(0, r, c, LIMIT).unwrap(), want);
                 }
             }
-            for (c, want) in ["97.5", "96", "#NUM!", "#VALUE!", "#VALUE!"]
+            near(number(&restored, 7, 0), 97.5);
+            near(number(&restored, 7, 1), 96.);
+            for (c, want) in ["$97.50", "96", "#NUM!", "#VALUE!", "#VALUE!"]
                 .iter()
                 .enumerate()
             {

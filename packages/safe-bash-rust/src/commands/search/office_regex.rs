@@ -1,9 +1,23 @@
-use super::{RxSearch, ZeroRegex};
+use super::{RxDialect, RxSearch, ZeroRegex, parse_rx_branches};
 
 impl ZeroRegex {
     /// Compile a Unicode office pattern. The outer None denotes exhausted work;
     /// the inner None denotes an invalid pattern.
     pub fn office(pattern: &str, ignore_case: bool, work: &mut usize) -> Option<Option<Self>> {
+        Self::compile_office(pattern, ignore_case, false, work)
+    }
+
+    /// Excel uses PCRE2's vertical-space set; RE2 and cell search use only VT.
+    pub fn excel(pattern: &str, ignore_case: bool, work: &mut usize) -> Option<Option<Self>> {
+        Self::compile_office(pattern, ignore_case, true, work)
+    }
+
+    fn compile_office(
+        pattern: &str,
+        ignore_case: bool,
+        vertical_space: bool,
+        work: &mut usize,
+    ) -> Option<Option<Self>> {
         *work = work.checked_sub(pattern.len().checked_mul(32)?)?;
         let mut source = String::from(if ignore_case { "(?i)" } else { "" });
         let mut chars = pattern.chars().peekable();
@@ -20,10 +34,6 @@ impl ZeroRegex {
             } else if c == '\\' {
                 match chars.next() {
                     Some('Q') => quoted = true,
-                    // PCRE2 keeps U+180E in horizontal space after Unicode
-                    // reclassified it from a separator to a format character.
-                    Some('h') => source.push_str("[\\t\\p{Zs}\\x{180e}]"),
-                    Some('H') => source.push_str("[^\\t\\p{Zs}\\x{180e}]"),
                     Some(next) => {
                         source.push(c);
                         source.push(next);
@@ -45,36 +55,18 @@ impl ZeroRegex {
                 .checked_mul(64)?
                 .checked_add(classes.checked_mul(65_536)?)?,
         )?;
-        Some(Self::mdq(&source).ok())
-    }
-
-    /// Excel uses PCRE2's vertical-space set; RE2 and cell search use only VT.
-    pub fn excel(pattern: &str, ignore_case: bool, work: &mut usize) -> Option<Option<Self>> {
-        *work = work.checked_sub(pattern.len().checked_mul(32)?)?;
-        let mut source = String::new();
-        let mut chars = pattern.chars().peekable();
-        let mut quoted = false;
-        while let Some(c) = chars.next() {
-            if c == '\\' && !quoted {
-                match chars.next() {
-                    Some('v') => source.push_str("[\\n-\\r\u{85}\u{2028}\u{2029}]"),
-                    Some('V') => source.push_str("[^\\n-\\r\u{85}\u{2028}\u{2029}]"),
-                    Some(next) => {
-                        quoted = next == 'Q';
-                        source.push(c);
-                        source.push(next);
-                    }
-                    None => source.push(c),
-                }
-            } else {
-                source.push(c);
-                if quoted && c == '\\' && chars.peek() == Some(&'E') {
-                    source.push(chars.next()?);
-                    quoted = false;
-                }
-            }
-        }
-        Self::office(&source, ignore_case, work)
+        Some(
+            parse_rx_branches(&source, false, RxDialect::Office { vertical_space })
+                .ok()
+                .map(|branches| {
+                    let mut regex = Self::from_branches([branches], false, false, false);
+                    regex.search = RxSearch::Mdq {
+                        continuation: 0,
+                        trailing_start: 0,
+                    };
+                    regex
+                }),
+        )
     }
 
     /// UTF-8 byte spans; capture zero is the full match and absent groups are None.
@@ -336,6 +328,25 @@ impl ZeroRegex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mdq_keeps_nested_classes_and_set_operations() {
+        for (pattern, subject, expected) in [
+            ("[[a-c]&&[b-d]]", "b", true),
+            ("[[a-c]&&[b-d]]", "a", false),
+            ("[a-c--b]", "b", false),
+            ("[a-c--b]", "c", true),
+        ] {
+            let regex = ZeroRegex::mdq(pattern).unwrap();
+            assert_eq!(
+                !regex
+                    .office_matches(subject, false, true, &mut 20_000_000)
+                    .unwrap()
+                    .is_empty(),
+                expected
+            );
+        }
+    }
 
     #[test]
     fn cell_replacement_uses_capture_substitutions_and_unicode_empty_progress() {

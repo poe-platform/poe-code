@@ -1330,6 +1330,7 @@ enum RxDialect<'a> {
     SedExtended { ignore_case: bool },
     Awk,
     Mdq,
+    Office { vertical_space: bool },
     Rg { flags: RxFlags, dot_nul: bool },
     Jq(&'a str),
     Yq,
@@ -1579,7 +1580,11 @@ fn parse_rx_branches(
     let sed = matches!(dialect, RxDialect::SedExtended { .. } | RxDialect::Csplit);
     let yq = matches!(dialect, RxDialect::Yq);
     let strict_ere = sed || jq || yq;
-    let mdq = matches!(dialect, RxDialect::Mdq);
+    let mdq = matches!(dialect, RxDialect::Mdq | RxDialect::Office { .. });
+    let office = match dialect {
+        RxDialect::Office { vertical_space } => Some(vertical_space),
+        _ => None,
+    };
     let assertions = jq || mdq;
     let rg = matches!(dialect, RxDialect::Rg { .. });
     let mut mode = match dialect {
@@ -1761,7 +1766,7 @@ fn parse_rx_branches(
                     RxAtom::Char(c)
                 } else if mdq
                     && let Some((edges, invert)) =
-                        mdq_class::escape(nc, &chars, &mut idx, mode.icase)?
+                        mdq_class::escape(nc, &chars, &mut idx, mode.icase, office)?
                 {
                     RxAtom::MdqClass(edges, invert)
                 } else {
@@ -1929,7 +1934,11 @@ fn parse_rx_branches(
             ')' if strict_ere && groups.is_empty() => {
                 return Err("unmatched ')' in regular expression".into());
             }
-            '[' if mdq => mdq_class::bracket(&chars, &mut idx, mode.icase, |at| skip(at, mode))?,
+            '[' if mdq => mdq_class::bracket(&chars, &mut idx, mode.icase, office, |at| {
+                if office.is_none() {
+                    skip(at, mode);
+                }
+            })?,
             '[' => {
                 idx += 1;
                 let mut negate = false;

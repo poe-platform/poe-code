@@ -75,8 +75,18 @@ pub(super) fn escape(
     chars: &[char],
     at: &mut usize,
     insensitive: bool,
+    office: Option<bool>,
 ) -> Result<Option<(Cow<'static, [u32]>, bool)>, RxParseError> {
     let edges = match c.to_ascii_lowercase() {
+        // PCRE2 whitespace classes are fixed sets, including U+180E.
+        // Keep them as class atoms so ordinary '[' never becomes nesting.
+        'h' if office.is_some() => Cow::Borrowed(
+            &[
+                0x9, 0xa, 0x20, 0x21, 0xa0, 0xa1, 0x1680, 0x1681, 0x180e, 0x180f, 0x2000, 0x200b,
+                0x202f, 0x2030, 0x205f, 0x2060, 0x3000, 0x3001,
+            ][..],
+        ),
+        'v' if office == Some(true) => Cow::Borrowed(&[0xa, 0xe, 0x85, 0x86, 0x2028, 0x202a][..]),
         'w' => Cow::Borrowed(mdq_classes::WORD),
         's' => Cow::Borrowed(mdq_classes::SPACE),
         'd' => Cow::Borrowed(mdq_classes::DIGIT),
@@ -264,6 +274,7 @@ pub(super) fn bracket(
     chars: &[char],
     at: &mut usize,
     insensitive: bool,
+    office: Option<bool>,
     skip: impl Fn(&mut usize),
 ) -> Result<super::RxAtom, RxParseError> {
     let enter = |at: &mut usize| {
@@ -296,7 +307,10 @@ pub(super) fn bracket(
             }
             return Ok(super::RxAtom::MdqClass(edges.into(), false));
         }
-        if matches!(ch, '&' | '-' | '~') && chars.get(*at + 1) == Some(&ch) && range_start.is_none()
+        if office.is_none()
+            && matches!(ch, '&' | '-' | '~')
+            && chars.get(*at + 1) == Some(&ch)
+            && range_start.is_none()
         {
             frame.combine();
             frame.operator = Some(ch);
@@ -304,7 +318,7 @@ pub(super) fn bracket(
             *at += 2;
             continue;
         }
-        if ch == '[' && chars.get(*at + 1) != Some(&':') {
+        if office.is_none() && ch == '[' && chars.get(*at + 1) != Some(&':') {
             if range_start.is_some() {
                 return Err("Regex error: error parsing pattern 0".into());
             }
@@ -313,7 +327,7 @@ pub(super) fn bracket(
         }
         *at += 1;
         let mut scalar = None;
-        if ch == '[' {
+        if ch == '[' && chars.get(*at) == Some(&':') {
             *at += 1;
             let n = chars[*at..]
                 .windows(2)
@@ -342,7 +356,7 @@ pub(super) fn bracket(
                 .get(*at)
                 .ok_or("unexpected end of regular expression")?;
             *at += 1;
-            if let Some((edges, invert)) = escape(c, chars, at, insensitive)? {
+            if let Some((edges, invert)) = escape(c, chars, at, insensitive, office)? {
                 let edges = if invert {
                     let mut e = edges.into_owned();
                     complement(&mut e);
@@ -366,7 +380,10 @@ pub(super) fn bracket(
             frame.ranges.push((start as u32, end as u32 + 1));
         } else if let Some(c) = scalar {
             skip(at);
-            if chars.get(*at) == Some(&'-') && !matches!(chars.get(*at + 1), Some(']' | '-')) {
+            if chars.get(*at) == Some(&'-')
+                && chars.get(*at + 1) != Some(&']')
+                && (office.is_some() || chars.get(*at + 1) != Some(&'-'))
+            {
                 *at += 1;
                 range_start = Some(c);
                 continue;

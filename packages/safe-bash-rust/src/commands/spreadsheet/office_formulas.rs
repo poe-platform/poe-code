@@ -3812,6 +3812,7 @@ impl<'a> Calculation<'a> {
                             item(0),
                             (args.len() == 2).then(|| item(1)),
                             self.book.date1904,
+                            self.dynamic.is_some(),
                         )
                     } else if random_between {
                         self.charge_value(item(0))?;
@@ -4385,7 +4386,14 @@ impl<'a> Calculation<'a> {
             });
         }
         let value = |index: usize| values.get(index).map(|(v, _)| v);
-        let n = |index| value(index).and_then(Value::numeric);
+        let n = |index| value(index).and_then(|value| match value {
+            Value::Text(text) | Value::UninternedText(text)
+                if self.dynamic.is_some() && matches!(name, "ABS" | "SQRT" | "MOD") =>
+            {
+                number_text::parse_value(text, self.book.date1904, true, false)
+            }
+            _ => value.numeric(),
+        });
         let count = values.len();
         Some(match name {
             "TRUE" | "FALSE" if count == 0 => Value::Bool(name == "TRUE"),
@@ -5000,6 +5008,25 @@ mod tests {
             assert_eq!(
                 calc.eval(&expr, (0, 0, 0), 0, true), Some(Value::Number(expected)), "{formula}"
             );
+        }
+    }
+
+    #[test]
+    fn scalar_converter_keeps_existing_numeric_text_conversion() {
+        let book = Workbook::default();
+        let sheets = vec!["Sheet1".to_owned()];
+        for (formula, expected) in [
+            (r#"of:=ABS("1234567890123456")"#, 1234567890123456.),
+            (r#"of:=INT("0.99999999999999999")"#, 1.),
+            (r#"of:=ROUND("1234567890123456";15)"#, 1234567890123456.),
+            (r#"of:=POWER("1234567890123456";1)"#, 1234567890123456.),
+        ] {
+            let expression = parse(
+                formula, &sheets, &book, (0, 0, 0), None, false, None, 65536, false, false,
+            ).unwrap().unwrap();
+            let mut calc = Calculation::new(&book, &sheets, vec![(1, 1)], 65536);
+            assert_eq!(calc.eval(&expression, (0, 0, 0), 0, true),
+                Some(Value::Number(expected)), "{formula}");
         }
     }
 

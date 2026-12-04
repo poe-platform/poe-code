@@ -5,11 +5,14 @@ pub(super) fn calculate(
     value: &Value,
     digits: Option<&Value>,
     date1904: bool,
+    excel_text: bool,
 ) -> Value {
     let excel = name == "TRUNC.XLSX";
     let numeric = |value: &Value| match value {
         Value::Text(text) | Value::UninternedText(text) => {
-            if excel {
+            if excel_text {
+                super::number_text::parse_value(text, date1904, true, false)
+            } else if excel {
                 super::lookup::number::parse_excel(text, date1904)
             } else {
                 super::lookup::number::parse(text, date1904)

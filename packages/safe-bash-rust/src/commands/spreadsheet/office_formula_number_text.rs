@@ -33,7 +33,7 @@ pub(super) fn calculate(
             Value::Blank | Value::Empty => Value::Number(0.),
             Value::Text(text) | Value::UninternedText(text) => {
                 *work = work.checked_sub(text.len().checked_mul(4)?.checked_add(128)?)?;
-                parse_value(text, date1904, excel).map_or(Value::Error("#VALUE!"), Value::Number)
+                parse_value(text, date1904, excel, true).map_or(Value::Error("#VALUE!"), Value::Number)
             }
             _ => Value::Error("#VALUE!"),
         });
@@ -96,7 +96,7 @@ pub(super) fn calculate(
                 cleaned.push(c);
             }
         }
-        let parsed = if excel { parse_value(&cleaned, date1904, true) }
+        let parsed = if excel { parse_value(&cleaned, date1904, true, true) }
             else { cleaned.parse::<f64>().ok().filter(|v| v.is_finite()) };
         let Some(mut value) = parsed else {
             return Some(Value::Error("#VALUE!"));
@@ -222,7 +222,7 @@ pub(super) fn calculate(
 // VALUE follows IronCalc's formatted-number rules and Univer's accounting
 // negatives. Reuse the editor's date parser so dates keep the workbook epoch
 // and the same month-first convention as DATEVALUE; XLSX has no author locale.
-fn parse_value(source: &str, date1904: bool, excel: bool) -> Option<f64> {
+pub(super) fn parse_value(source: &str, date1904: bool, excel: bool, trim_dates: bool) -> Option<f64> {
     if excel && source.encode_utf16().take(256).count() > 255 { return None; }
     let text = source.trim();
     let accounting = text.starts_with('(') && text.ends_with(')');
@@ -325,7 +325,7 @@ fn parse_value(source: &str, date1904: bool, excel: bool) -> Option<f64> {
                 .filter(|n| n.is_finite());
         }
     }
-    if decorated {
+    if decorated || !trim_dates && text.len() != source.len() {
         return None;
     }
     super::date_text::parse(text, date1904).map(|(day, fraction)| day as f64 + fraction)

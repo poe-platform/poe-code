@@ -213,3 +213,82 @@ fn imported_monetary_text_keeps_reconciliation_total_on_save() {
         matches!(saved.cell(0, 0, 1).unwrap().value.as_ref(), Some(Value::Text(s)) if s == "$1250")
     );
 }
+
+#[test]
+fn scalar_math_text_matches_excel_precision_and_ranges() {
+    let cases: Vec<_> = include_str!("fixtures/xlsx-scalar-text-precision.tsv")
+        .lines().filter(|line| !line.starts_with('#'))
+        .map(|line| line.split_once('\t').unwrap()).collect();
+    let mut book = Spreadsheet::new();
+    book.edit(&cases.iter().enumerate().map(|(r, (formula, _))| (0, r, 0, *formula)).collect::<Vec<_>>(), LIMIT).unwrap();
+    for cycle in 0..3 {
+        let mut differences = Vec::new();
+        for (row, (formula, expected)) in cases.iter().enumerate() {
+            let expected = if expected.starts_with('#') { Value::Error((*expected).into()) }
+                else if matches!(*expected, "TRUE" | "FALSE") { Value::Bool(*expected == "TRUE") }
+                else { Value::Number(expected.parse().unwrap()) };
+            let actual = book.cell(0, row, 0).unwrap().value.clone();
+            if actual != Some(expected.clone()) {
+                differences.push(format!("{formula}: {actual:?}, expected {expected:?}"));
+            }
+            assert_eq!(book.input(0, row, 0), *formula);
+        }
+        assert!(differences.is_empty(), "cycle {cycle}:\n{}", differences.join("\n"));
+        book = if cycle == 0 { Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap() }
+            else { Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap() };
+    }
+}
+
+#[test]
+fn scalar_text_keeps_references_arrays_and_stored_number_precision() {
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, "'0.99999999999999999"),
+        (0, 1, 0, "1234567890123456"), (0, 2, 0, "'1E308")], LIMIT).unwrap();
+    let cases = [
+        ("=INT(A1)", Value::Number(0.)),
+        ("=ABS(A1)", Value::Number(0.999999999999999)),
+        ("=ABS(A2)", Value::Number(1234567890123456.)),
+        ("=POWER(A2,1)", Value::Number(1234567890123456.)),
+        ("=ROUND(A2,15)", Value::Number(1234567890123456.)),
+        ("=ABS(A3)", Value::Error("#VALUE!".into())),
+        ("=SQRT(A3)", Value::Error("#VALUE!".into())),
+        ("=ABS(A10)", Value::Number(0.)),
+    ];
+    book.edit(&cases.iter().enumerate().map(|(r, (f, _))| (0, r, 1, *f)).collect::<Vec<_>>(), LIMIT).unwrap();
+    book.edit(&[(0, 0, 3, "=INT(A1:A3)"),
+        (0, 0, 5, "=ABS({\"1234567890123456\",\"1E308\";\"1E-309\",\"-0.99999999999999999\"})")], LIMIT).unwrap();
+    for cycle in 0..3 {
+        for (row, (formula, expected)) in cases.iter().enumerate() {
+            assert_eq!(book.cell(0, row, 1).unwrap().value.as_ref(), Some(expected), "{formula}, cycle {cycle}");
+        }
+        for (row, column, expected) in [
+            (0, 3, Value::Number(0.)), (1, 3, Value::Number(1234567890123456.)),
+            (2, 3, Value::Error("#VALUE!".into())),
+            (0, 5, Value::Number(1234567890123450.)), (0, 6, Value::Error("#VALUE!".into())),
+            (1, 5, Value::Number(0.)), (1, 6, Value::Number(0.999999999999999)),
+        ] {
+            assert_eq!(book.cell(0, row, column).unwrap().value, Some(expected), "{row},{column}, cycle {cycle}");
+        }
+        book = if cycle == 0 { Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap() }
+            else { Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap() };
+    }
+    book.edit(&[(0, 0, 0, "'1.99999999999999999")], LIMIT).unwrap();
+    assert_eq!(book.cell(0, 0, 1).unwrap().value, Some(Value::Number(1.)));
+    assert_eq!(book.cell(0, 0, 3).unwrap().value, Some(Value::Number(1.)));
+    let before = book.to_json();
+    assert!(book.edit(&[(0, 0, 0, "=INT(SEQUENCE(1000))")], 1000).is_err());
+    assert_eq!(book.to_json(), before);
+}
+
+#[test]
+fn scalar_numeric_dates_keep_the_workbook_epoch() {
+    for date1904 in [false, true] {
+        let mut book = Spreadsheet::new();
+        book.options.date1904 = date1904;
+        for formula in ["=ABS(\"1/2/2024\")", "=INT(\"1/2/2024\")", "=ROUND(\"1/2/2024\",0)"] {
+            book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+            assert_eq!(book.cell(0, 0, 0).unwrap().value,
+                Some(Value::Number(if date1904 { 43831. } else { 45293. })), "{formula}");
+        }
+    }
+}

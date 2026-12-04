@@ -84,18 +84,15 @@ pub(super) fn calculate(name: &str, args: &[&Value], date1904: bool, excel: bool
         }
         numbers[i] = match arg {
             Value::Text(s) | Value::UninternedText(s) => {
-                if (excel || threshold || matches!(name, "FISHER" | "FISHERINV" | "MROUND"))
+                if excel {
+                    super::number_text::parse_value(s, date1904, true, false)
+                } else if (threshold || matches!(name, "FISHER" | "FISHERINV" | "MROUND"))
                     && (s.trim().eq_ignore_ascii_case("true")
                         || s.trim().eq_ignore_ascii_case("false"))
                 {
                     None
                 } else {
-                    if matches!(name, "MROUND" | "INT")
-                        || excel
-                            && (name.starts_with("FLOOR")
-                                || name.starts_with("CEILING")
-                                || name == "ISO.CEILING")
-                    {
+                    if matches!(name, "MROUND" | "INT") {
                         number::parse_excel(s, date1904)
                     } else {
                         number::parse(s, date1904)

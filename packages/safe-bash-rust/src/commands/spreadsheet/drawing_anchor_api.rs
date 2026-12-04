@@ -4,6 +4,7 @@ use super::{
     Element, Node, WorksheetDrawing, anchors, attribute, child, local, parse, root, serialize,
 };
 use crate::commands::spreadsheet::Sheet;
+use std::fmt::Write;
 
 /// A zero-based worksheet cell with offsets in EMUs (12,700 EMUs per point).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -366,4 +367,42 @@ pub(super) fn hidden(anchor: &Element) -> bool {
         .and_then(|properties| child(properties, "cNvPr"))
         .and_then(|properties| attribute(properties, "hidden"))
         .is_some_and(|value| matches!(value, "1" | "true"))
+}
+
+fn marker_xml(name: &str, point: DrawingMarker, xml: &mut String) {
+    write!(xml, "<xdr:{name}><xdr:col>{}</xdr:col><xdr:colOff>{}</xdr:colOff><xdr:row>{}</xdr:row><xdr:rowOff>{}</xdr:rowOff></xdr:{name}>", point.column, point.column_offset, point.row, point.row_offset).unwrap();
+}
+
+/// Start an anchor using the same representation for charts and authored shapes.
+pub(in crate::commands::spreadsheet) fn start_xml(
+    anchor: DrawingAnchor,
+    xml: &mut String,
+) -> &'static str {
+    match anchor {
+        DrawingAnchor::TwoCell { from, to } => {
+            xml.push_str("<xdr:twoCellAnchor>");
+            marker_xml("from", from, xml);
+            marker_xml("to", to, xml);
+            "twoCellAnchor"
+        }
+        DrawingAnchor::OneCell {
+            from,
+            width,
+            height,
+        } => {
+            xml.push_str("<xdr:oneCellAnchor>");
+            marker_xml("from", from, xml);
+            write!(xml, "<xdr:ext cx=\"{width}\" cy=\"{height}\"/>").unwrap();
+            "oneCellAnchor"
+        }
+        DrawingAnchor::Absolute {
+            x,
+            y,
+            width,
+            height,
+        } => {
+            write!(xml, "<xdr:absoluteAnchor><xdr:pos x=\"{x}\" y=\"{y}\"/><xdr:ext cx=\"{width}\" cy=\"{height}\"/>").unwrap();
+            "absoluteAnchor"
+        }
+    }
 }

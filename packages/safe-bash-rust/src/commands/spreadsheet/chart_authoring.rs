@@ -34,10 +34,6 @@ pub struct ChartDefinition {
     pub series: Vec<ChartSeries>,
 }
 
-fn marker_xml(name: &str, point: DrawingMarker, xml: &mut String) {
-    write!(xml, "<xdr:{name}><xdr:col>{}</xdr:col><xdr:colOff>{}</xdr:colOff><xdr:row>{}</xdr:row><xdr:rowOff>{}</xdr:rowOff></xdr:{name}>", point.column, point.column_offset, point.row, point.row_offset).unwrap();
-}
-
 impl Spreadsheet {
     /// Construct one independent chart without changing this workbook. Sources
     /// are validated together through the formula AST; no cells are recalculated.
@@ -266,33 +262,7 @@ impl Spreadsheet {
         let mut xml = format!(
             r#"<xdr:wsDr xmlns:xdr="{DRAWING}" xmlns:a="{MAIN}" xmlns:c="{CHART}" xmlns:r="{REL}">"#
         );
-        let tag = match anchor {
-            DrawingAnchor::TwoCell { from, to } => {
-                xml.push_str("<xdr:twoCellAnchor>");
-                marker_xml("from", from, &mut xml);
-                marker_xml("to", to, &mut xml);
-                "twoCellAnchor"
-            }
-            DrawingAnchor::OneCell {
-                from,
-                width,
-                height,
-            } => {
-                xml.push_str("<xdr:oneCellAnchor>");
-                marker_xml("from", from, &mut xml);
-                write!(xml, "<xdr:ext cx=\"{width}\" cy=\"{height}\"/>").unwrap();
-                "oneCellAnchor"
-            }
-            DrawingAnchor::Absolute {
-                x,
-                y,
-                width,
-                height,
-            } => {
-                write!(xml, "<xdr:absoluteAnchor><xdr:pos x=\"{x}\" y=\"{y}\"/><xdr:ext cx=\"{width}\" cy=\"{height}\"/>").unwrap();
-                "absoluteAnchor"
-            }
-        };
+        let tag = anchor_api::start_xml(anchor, &mut xml);
         write!(xml, "<xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr id=\"1\" name=\"Chart 1\"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm><a:graphic><a:graphicData uri=\"{CHART}\"><c:chart r:id=\"rId1\"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:{tag}></xdr:wsDr>").unwrap();
         let drawing = WorksheetDrawing {
             xml,

@@ -9,6 +9,9 @@ use std::{
     sync::Arc,
 };
 
+#[path = "drawing_create.rs"]
+mod create;
+
 #[path = "drawing_package_charts.rs"]
 mod charts;
 #[path = "drawing_package_render.rs"]

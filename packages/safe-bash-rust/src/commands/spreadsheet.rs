@@ -8,6 +8,7 @@ pub use pivot_formats::{merge_pivot_formats, remap_pivot_conditional_formats, re
 pub use pivot_formats::{PivotArea, PivotAreaItem, PivotAreaReference, PivotConditionalScope, parse_pivot_conditional_scopes};
 pub use pivot_formats::{PivotFormatScope, parse_pivot_format_scopes};
 mod drawing_package;
+pub use office_package_rust::geometry::preset_names as drawing_shape_presets;
 pub use drawing_package::{Drawing, DrawingTextBox, DrawingPaint, DrawingLineEnd, DrawingShapeStyle, DrawingStyleEdit, PrintHeaderImage};
 pub use package::XlsxPackage;
 #[path = "spreadsheet/print_layout.rs"]

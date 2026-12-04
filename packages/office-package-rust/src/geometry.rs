@@ -112,6 +112,11 @@ fn presets() -> Result<&'static BTreeMap<String, Element>, String> {
         .map_err(Clone::clone)
 }
 
+/// Names of the bundled DrawingML preset geometries, in stable order.
+pub fn preset_names() -> Result<impl Iterator<Item = &'static str>, String> {
+    Ok(presets()?.keys().map(String::as_str))
+}
+
 struct Guides {
     values: BTreeMap<String, f64>,
     width: f64,

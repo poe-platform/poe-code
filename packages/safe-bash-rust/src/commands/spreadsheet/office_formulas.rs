@@ -4298,6 +4298,33 @@ impl<'a> Calculation<'a> {
                     .count() as f64,
             ));
         }
+        if name == "MOD" && self.dynamic.is_some() {
+            let mut numbers = [0.; 2];
+            for ((value, _), number) in values.iter().zip(&mut numbers) {
+                if let Value::Error(error) | Value::LiteralError(error) = value {
+                    return Some(Value::Error(error));
+                }
+                let numeric = match value {
+                    Value::Text(text) | Value::UninternedText(text) =>
+                        number_text::parse_value(text, self.book.date1904, true, false),
+                    _ => value.numeric(),
+                };
+                let Some(numeric) = numeric else { return Some(Value::Error("#VALUE!")); };
+                *number = numeric;
+            }
+            let [number, divisor] = numbers;
+            if divisor == 0. { return Some(Value::Error("#DIV/0!")); }
+            if (number / divisor).abs() >= 1_125_900_000_000. {
+                return Some(Value::Error("#NUM!"));
+            }
+            let mut remainder = number % divisor;
+            if remainder.is_subnormal() { return Some(Value::Error("#NUM!")); }
+            if remainder != 0. && remainder.is_sign_negative() != divisor.is_sign_negative() {
+                remainder += divisor;
+            }
+            // The sign adjustment can round to the divisor when the residue is tiny.
+            return Some(Value::number(if remainder == divisor { 0. } else { remainder }));
+        }
         if let Some((Value::Error(error) | Value::LiteralError(error), _)) = values
             .iter()
             .find(|(v, _)| matches!(v, Value::Error(_) | Value::LiteralError(_)))

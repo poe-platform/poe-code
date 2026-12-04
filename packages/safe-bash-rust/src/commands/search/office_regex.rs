@@ -20,8 +20,10 @@ impl ZeroRegex {
             } else if c == '\\' {
                 match chars.next() {
                     Some('Q') => quoted = true,
-                    Some('h') => source.push_str("[\\t\\p{Zs}]"),
-                    Some('H') => source.push_str("[^\\t\\p{Zs}]"),
+                    // PCRE2 keeps U+180E in horizontal space after Unicode
+                    // reclassified it from a separator to a format character.
+                    Some('h') => source.push_str("[\\t\\p{Zs}\\x{180e}]"),
+                    Some('H') => source.push_str("[^\\t\\p{Zs}\\x{180e}]"),
                     Some(next) => {
                         source.push(c);
                         source.push(next);

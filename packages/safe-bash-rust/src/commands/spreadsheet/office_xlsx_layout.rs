@@ -898,7 +898,7 @@ pub(super) fn retain(
             let buttons = match super::super::model::legacy_buttons::read(&source, &mut imported.remaining) {
                 Ok(buttons) => buttons,
                 // Rich controls are retained below as complete package graphs.
-                Err(error) if error.starts_with("Unsupported ") || error == "Missing legacy form control data" => None,
+                Err(error) if error.starts_with("Unsupported ") || matches!(error.as_str(), "Missing legacy form control data" | "Missing legacy button geometry" | "Missing legacy button style") => None,
                 Err(error) => return Err(error),
             };
             if let Some(buttons) = buttons {

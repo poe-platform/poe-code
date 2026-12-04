@@ -343,3 +343,15 @@ fn bound_placements_project_without_changing_button_content_or_movement_mode() {
         );
     }
 }
+
+#[test]
+fn buttons_without_explicit_margins_keep_their_cell_anchors() {
+    let bytes = mutate_vml(|s| s.replace("margin-left:96pt;", ""));
+    assert_ne!(bytes, BUTTON);
+    let mut book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+    assert!(book.sheets[0].legacy_drawing.is_some());
+    book.edit(&[(0, 20, 0, "Edited")], LIMIT).unwrap();
+    let output = book.export_xlsx(LIMIT).unwrap();
+    assert_eq!(anchors(&output), anchors(&bytes));
+    Spreadsheet::import_xlsx(&output, LIMIT).unwrap();
+}

@@ -301,6 +301,7 @@ impl Expr {
                     if matches!(
                         name.as_str(),
                         "GROUPBY"
+                            | "PIVOTBY"
                             | "SEQUENCE"
                             | "RANDARRAY"
                             | "FILTER"
@@ -1304,7 +1305,9 @@ where
                                 self.expression(0, depth + 1, true)?
                             },
                         );
-                        if name != "GROUPBY" || args.len() == 3 {
+                        if !matches!(name, "GROUPBY" | "PIVOTBY")
+                            || args.len() == if name == "PIVOTBY" { 4 } else { 3 }
+                        {
                             callback_span = Some((argument_start, self.source.len()));
                         }
                         if name == "FLATTEN"
@@ -1429,7 +1432,7 @@ where
                 state.changes.push((token_start, token_start - arguments_start, prefix.into()));
                 state.changes.extend(omitted_args.iter().map(|&start| (start, 0, "0".into())));
             }
-            if name == "GROUPBY"
+            if matches!(name, "GROUPBY" | "PIVOTBY")
                 && let Some((start, end)) = callback_span
                 && let Some(mode) = state.mode(self.lambda_depth)
             {
@@ -2952,7 +2955,9 @@ impl<'a> Calculation<'a> {
         if matches!(name, "EPOCHTODATE" | "TO_DATE") {
             return self.epoch_date(name, args, pos, depth);
         }
-        if name == "GROUPBY" { return self.groupby(args, pos, depth); }
+        if matches!(name, "GROUPBY" | "PIVOTBY") {
+            return self.groupby(args, pos, depth, name == "PIVOTBY");
+        }
         // IronCalc/Univer: PERCENTOF is SUM(subset) / SUM(total), with
         // aggregate coercion and errors rather than element-wise division.
         if name == "PERCENTOF" {

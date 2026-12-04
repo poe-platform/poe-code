@@ -60,6 +60,7 @@ pub(in crate::commands) fn name(name: &str, excel: bool) -> Option<&str> {
         | "YIELDDISC" | "YIELDMAT" | "ZTEST" => name,
         "IMAGE" => "_xlfn.IMAGE",
         "GROUPBY" => "_xlfn.GROUPBY",
+        "PIVOTBY" => "_xlfn.PIVOTBY",
         "ARRAYTOTEXT" => "_xlfn.ARRAYTOTEXT",
         "PERCENTOF" => "_xlfn.PERCENTOF",
         "VALUETOTEXT" => "_xlfn.VALUETOTEXT",

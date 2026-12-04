@@ -246,6 +246,7 @@ const LIMIT: &str = "document exceeds byte limit";
 
 #[path = "spreadsheet/editor.rs"]
 mod editor;
+mod editor_image_resources;
 pub use editor::Spreadsheet;
 #[path = "spreadsheet/editor_csv.rs"]
 mod editor_csv;

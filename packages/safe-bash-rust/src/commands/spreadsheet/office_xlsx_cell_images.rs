@@ -126,6 +126,7 @@ pub(in super::super) fn read_images(
             .ok_or("In-cell images exceed their limit")?;
         images.push(Some(Arc::new(FormulaImage {
             source: source.clone(),
+            resolved: None,
             alt_text,
             decorative,
             sizing: 0,

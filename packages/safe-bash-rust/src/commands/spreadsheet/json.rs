@@ -1284,11 +1284,15 @@ impl Codec for Value<String> {
                     source: String::read(field(v, "source")?)?,
                     alt_text: v.get("alt_text").map(String::read).transpose()?.unwrap_or_default(),
                     decorative: v.get("decorative").map(bool::read).transpose()?.unwrap_or(false),
-                    sizing: 0, height: None, width: None,
+                    sizing: 0, height: None, width: None, resolved: None,
                 };
-                let (kind, encoded) = image.embedded().ok_or("Invalid embedded cell image source")?;
-                let bytes = crate::commands::archive::base64_decode(encoded).map_err(|_| "Invalid embedded cell image data")?;
-                if super::value_metadata::image_type(&bytes) != Some(kind) { return Err("Invalid embedded cell image format".into()); }
+                if let Some(id) = image.resource_id() {
+                    super::FormulaImage::from_resource(id, "")?;
+                } else {
+                    let (kind, encoded) = image.embedded().ok_or("Invalid embedded cell image source")?;
+                    let bytes = crate::commands::archive::base64_decode(encoded).map_err(|_| "Invalid embedded cell image data")?;
+                    if super::value_metadata::image_type(&bytes) != Some(kind) { return Err("Invalid embedded cell image format".into()); }
+                }
                 Self::Image(Arc::new(image))
             },
             "text" => Self::Text(String::read(field(v, "value")?)?),

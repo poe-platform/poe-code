@@ -893,10 +893,18 @@ impl Spreadsheet {
     }
 
     pub fn export_xlsx(&self, limit: usize) -> Result<Vec<u8>, String> {
+        let mut limit = limit;
+        for cell in self.sheets.iter().flat_map(|sheet| sheet.cells.values()) {
+            limit = limit.checked_sub(1).ok_or("Workbook exceeds XLSX output limit")?;
+            if let Some(model::Value::Image(image)) = &cell.value
+                && let Some(id) = image.resource_id()
+                && image.embedded().is_none() {
+                return Err(format!("Cell image unavailable: {id}"));
+            }
+        }
         if let Some(package) = &self.source_package {
             if self.has_unchanged_xlsx() { return package.write(limit); }
         }
-        let mut limit = limit;
         model::chartsheet::validate(&self.sheets, &self.options, &mut limit)?;
         self.validate_conditional_formats(&self.options.conditional_formats, &mut limit)?;
         let mut drawings = self.xlsx_drawings(&mut limit)?;

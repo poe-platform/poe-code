@@ -693,7 +693,7 @@ pub(in crate::commands) fn cache(
         }
         cell.value = match value {
             Value::Blank => Some(CellValue::Number(0.)),
-            Value::Image(image) if image.embedded().is_some() => Some(CellValue::Image(image)),
+            Value::Image(image) if image.resource_id().is_some() || image.embedded().is_some() => Some(CellValue::Image(image)),
             Value::Sparkline(_) | Value::Image(_) => Some(CellValue::Text(String::new())),
             // The editor follows Excel array output: a referenced empty cell
             // is zero, while an empty text value stays text. Keep Calc's native

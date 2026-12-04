@@ -571,9 +571,9 @@ pub(in crate::commands) fn write_cells(
                 }
                 Some(Value::Image(image)) => {
                     image.embedded()?;
-                    work = work.checked_sub(image.source.len().checked_add(image.alt_text.len())?.checked_add(128)?
+                    work = work.checked_sub(image.source_url()?.len().checked_add(image.alt_text.len())?.checked_add(128)?
                         .checked_mul(4 * (image_ids.len().max(1).ilog2() as usize + 1))?)?;
-                    let key = (image.source.as_str(), image.alt_text.as_str(), image.decorative);
+                    let key = (image.source_url()?, image.alt_text.as_str(), image.decorative);
                     if let std::collections::btree_map::Entry::Vacant(entry) = image_ids.entry(key) {
                         entry.insert(images.len());
                         images.push(image.as_ref());
@@ -859,7 +859,7 @@ pub(in crate::commands) fn write_cells(
                     let index = rich_errors.iter().position(|c| *c == code)?;
                     write!(rows, r#" vm="{}""#, index + 1).ok()?;
                 } else if let Some(Value::Image(image)) = &cell.value {
-                    let index = image_ids.get(&(image.source.as_str(), image.alt_text.as_str(), image.decorative))?;
+                    let index = image_ids.get(&(image.source_url()?, image.alt_text.as_str(), image.decorative))?;
                     write!(rows, r#" vm="{}""#, rich_errors.len() + index + 1).ok()?;
                 }
                 let dynamic = spills.and_then(|s| s.ranges.get(&(idx, i, j)));
@@ -1697,9 +1697,9 @@ pub(in crate::commands) fn write_cells(
             let mut media = BTreeMap::new();
             for (i, image) in images.iter().enumerate() {
                 let (kind, encoded) = image.embedded()?;
-                work = work.checked_sub(image.source.len().checked_mul(4 * (media.len().max(1).ilog2() as usize + 1))?)?;
+                work = work.checked_sub(image.source_url()?.len().checked_mul(4 * (media.len().max(1).ilog2() as usize + 1))?)?;
                 let index = media.len();
-                let name = if let Some(name) = media.get(&image.source) { name }
+                let name = if let Some(name) = media.get(image.source_url()?) { name }
                 else {
                     work = work.checked_sub(encoded.len())?;
                     let bytes = crate::commands::archive::base64_decode(encoded).ok()?;
@@ -1708,7 +1708,7 @@ pub(in crate::commands) fn write_cells(
                     let name = format!("xl/media/cellImage{}.{}", index + 1, extension);
                     add(name.clone(), bytes)?;
                     sheet_types.push(format!(r#"<Override PartName="/{name}" ContentType="{kind}"/>"#));
-                    media.entry(&image.source).or_insert(name)
+                    media.entry(image.source_url()?).or_insert(name)
                 };
                 write!(links, r#"<rel r:id="rId{}"/>"#, i + 1).ok()?;
                 write!(targets, r#"<Relationship Id="rId{}" Type="{REL}/image" Target="/{name}"/>"#, i + 1).ok()?;

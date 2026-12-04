@@ -7,6 +7,7 @@ use std::sync::Arc;
 #[derive(Clone, Debug, PartialEq)]
 pub struct FormulaImage {
     pub source: String,
+    pub(in crate::commands::spreadsheet) resolved: Option<Arc<str>>,
     pub decorative: bool,
     pub alt_text: String,
     pub sizing: u8,
@@ -15,9 +16,30 @@ pub struct FormulaImage {
 }
 
 impl FormulaImage {
+    /// An opaque host-owned resource. The engine never fetches it or treats it
+    /// as a filesystem path. JSON retains this identity after hydration.
+    pub fn from_resource(id: &str, alt_text: &str) -> Result<Self, String> {
+        if id.is_empty() || id.len() > 4096 || id.chars().any(char::is_control) {
+            return Err("Invalid cell image resource identifier".into());
+        }
+        Ok(Self {
+            source: format!("resource:{id}"), resolved: None,
+            alt_text: alt_text.into(), decorative: false,
+            sizing: 0, height: None, width: None,
+        })
+    }
+    pub fn resource_id(&self) -> Option<&str> {
+        self.source.strip_prefix("resource:")
+    }
+    /// Renderable URL, absent while a host-owned resource is unavailable.
+    pub fn source_url(&self) -> Option<&str> {
+        if self.resource_id().is_some() { self.resolved.as_deref() }
+        else { Some(&self.source) }
+    }
+
     /// Embedded raster payload, without decoding or allocating its image bytes.
     pub fn embedded(&self) -> Option<(&str, &str)> {
-        let (kind, encoded) = self.source.strip_prefix("data:")?.split_once(";base64,")?;
+        let (kind, encoded) = self.source_url()?.strip_prefix("data:")?.split_once(";base64,")?;
         matches!(
             kind,
             "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/bmp"
@@ -138,6 +160,7 @@ fn image(values: [&Value; 5], work: &mut usize) -> Option<Value> {
     *work = work.checked_sub(source.len().checked_add(alt.len())?.checked_add(128)?)?;
     Some(Value::Image(Arc::new(FormulaImage {
         source: source.clone(),
+        resolved: None,
         decorative: false,
         alt_text: alt.to_owned(),
         sizing,

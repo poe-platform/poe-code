@@ -6,6 +6,9 @@ It reuses the native pivot keys, callback evaluator, allocation/work limits,
 and dynamic array engine. GROUPBY retains its existing table sorting and
 vertical callback semantics. PIVOTBY totals aggregate original source rows.
 
+`tests/fixtures/excel-pivotby.xlsx` retains the original workbook, including
+source formulas and formatting. Its JSON and XLSX reopening tests use the
+application calculation budget for the complete workbook.
 `tests/fixtures/excel-pivotby.json` records factual inputs and all 1,368 cached
 result cells for the 21 PIVOTBY formulas in the publicly downloadable workbook:
 https://cdn.ablebits.com/excel-tutorials-examples/excel-pivotby-examples.xlsx

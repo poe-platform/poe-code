@@ -307,3 +307,69 @@ fn edits_recalculate_spill_dependents_and_preserve_blocking_cells() {
     );
     assert_eq!(book.to_json(), before);
 }
+
+#[test]
+fn original_excel_workbook_recalculates_source_formulas_and_grouped_spills() {
+    // Match the application calculation budget for the complete, styled workbook.
+    const LIMIT: usize = 1024 * 1024 * 1024;
+    let fixture = json::parse(
+        include_bytes!("fixtures/excel-pivotby.json"),
+        json::Limits::default(),
+    )
+    .unwrap();
+    let mut book =
+        Spreadsheet::import_xlsx(include_bytes!("fixtures/excel-pivotby.xlsx"), LIMIT).unwrap();
+    let mut compared = 0;
+    for stage in 0..3 {
+        for case in array(fixture.get("cases").unwrap()) {
+            let path = text(case.get("source_sheet").unwrap());
+            let sheet: usize = path
+                .strip_prefix("xl/worksheets/sheet")
+                .unwrap()
+                .strip_suffix(".xml")
+                .unwrap()
+                .parse::<usize>()
+                .unwrap()
+                - 1;
+            let address = text(case.get("cell").unwrap());
+            let split = address.find(|c: char| c.is_ascii_digit()).unwrap();
+            let column = address[..split]
+                .bytes()
+                .fold(0usize, |n, c| n * 26 + usize::from(c - b'A' + 1))
+                - 1;
+            let row = address[split..].parse::<usize>().unwrap() - 1;
+            for (r, expected) in array(case.get("expected").unwrap()).iter().enumerate() {
+                for (c, reference) in array(expected).iter().enumerate() {
+                    let cell = book.cell(sheet, row + r, column + c);
+                    let actual = cell.as_ref().and_then(|cell| cell.value.as_ref());
+                    let valid = match reference {
+                        Json::Number(n) => {
+                            matches!(actual, Some(Value::Number(a)) if (a-n).abs() <= n.abs().max(1.)*2e-12)
+                        }
+                        Json::String(_) => {
+                            book.display(sheet, row + r, column + c, LIMIT).unwrap()
+                                == text(reference)
+                        }
+                        Json::Null => book
+                            .display(sheet, row + r, column + c, LIMIT)
+                            .unwrap()
+                            .is_empty(),
+                        Json::Bool(b) => matches!(actual,Some(Value::Bool(a)) if a==b),
+                        _ => panic!("Unexpected reference"),
+                    };
+                    assert!(
+                        valid,
+                        "{path} {address}, stage {stage} ({r},{c}): {actual:?}, expected {reference:?}"
+                    );
+                    compared += 1;
+                }
+            }
+        }
+        book = if stage == 0 {
+            Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap()
+        } else {
+            Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap()
+        };
+    }
+    assert_eq!(compared, 4104);
+}

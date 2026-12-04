@@ -847,13 +847,16 @@ fn sheets_callback_export_distinguishes_workbook_names_from_excel_tokens() {
     let archive = crate::commands::structured::read_office_archive(&book.export_xlsx(LIMIT).unwrap());
     let parsed = crate::commands::structured::xml::parse(std::str::from_utf8(&archive["xl/worksheets/sheet1.xml"]).unwrap(), None, None).unwrap();
     let formulas = super::xml_elements(&parsed.nodes, "f").into_iter().map(super::xml_text).collect::<Vec<_>>();
-    // The named callback still needs workbook-wide mode translation. Preserve
-    // its caller while translating the unambiguous built-in in the other cell.
-    assert!(formulas[0].contains("ARRAYFORMULA("), "{}", formulas[0]);
+    // A value-returning named callback keeps its public arity and remains
+    // distinct from Excel's built-in callback with the same spelling.
+    assert!(!formulas[0].contains("ARRAYFORMULA("), "{}", formulas[0]);
     assert!(!formulas[1].contains("ARRAYFORMULA("), "{}", formulas[1]);
     assert!(formulas[1].contains("_xleta.SUM"), "{}", formulas[1]);
-    for (row, column, expected) in [(0,0,"3"),(1,0,"5"),(0,1,"5"),(1,1,"9")] {
-        assert_eq!(book.display(0,row,column,LIMIT).unwrap(), expected);
+    for _ in 0..3 {
+        for (row, column, expected) in [(0,0,"3"),(1,0,"5"),(0,1,"5"),(1,1,"9")] {
+            assert_eq!(book.display(0,row,column,LIMIT).unwrap(), expected);
+        }
+        book = standard_excel(&book);
     }
 }
 
@@ -1065,5 +1068,116 @@ fn sheets_named_function_exports_keep_one_editable_definition() {
             assert_eq!(reopened.display(0,0,column,LIMIT).unwrap(), "#VALUE!");
         }
         reopened = standard_excel(&reopened);
+    }
+}
+
+#[test]
+fn sheets_named_aggregate_callbacks_export_as_standard_excel() {
+    for (body, values) in [
+        ("SUM(x)", ["4", "8"]), ("COUNT(x)", ["2", "2"]),
+        ("COUNTA(x)", ["2", "2"]), ("MIN(x)", ["2", "4"]),
+        ("MAX(x)", ["2", "4"]), ("AVERAGE(x)", ["2", "4"]),
+        ("MEDIAN(x)", ["2", "4"]), ("MODE.SNGL(x)", ["2", "4"]),
+        ("STDEV.S(x)", ["0", "0"]), ("STDEV.P(x)", ["0", "0"]),
+        ("VAR.S(x)", ["0", "0"]), ("VAR.P(x)", ["0", "0"]),
+        ("PRODUCT(x)", ["4", "16"]), ("ARRAYTOTEXT(x)", ["2, 2", "4, 4"]),
+        ("CONCAT(x)", ["22", "44"]), ("PERCENTOF(x,{4,4})", ["0.5", "1"]),
+        ("AND(x)", ["TRUE", "TRUE"]), ("OR(x)", ["TRUE", "TRUE"]),
+        ("MAX(ARRAYFORMULA(ADD(x,1)))", ["3", "5"]),
+        ("SUM(x,MAX(x))", ["6", "12"]),
+    ] {
+        let mut book = Spreadsheet::new();
+        book.options.names.push(super::NamedExpression {
+            name: "Total".into(), expression: format!("=LAMBDA(x,{body})"),
+            sheet: None, openformula: None, position: (0,0,0), compiled: None,
+        });
+        book.edit(&[
+            (0,0,0,"=ARRAYFORMULA(BYROW(ADD({1,1;3,3},1),Total))"),
+            (0,0,2,"=LET(shift,LAMBDA(x,ADD(x,1)),ARRAYFORMULA(BYROW(shift({1,1;3,3}),Total)))"),
+        ], LIMIT).unwrap();
+        for cycle in 0..3 {
+            for column in [0,2] {
+                for (row, value) in values.iter().enumerate() {
+                    assert_eq!(book.display(0,row,column,LIMIT).unwrap(), *value,
+                        "{body}, cycle {cycle}, {row},{column}");
+                }
+            }
+            book = standard_excel(&book);
+        }
+    }
+}
+
+#[test]
+fn sheets_named_aggregate_exports_keep_scopes_aliases_errors_and_editable_definitions() {
+    let mut book = Spreadsheet::new();
+    book.add_sheet("Other sheet").unwrap();
+    for (name, expression, sheet) in [
+        ("Total", "=LAMBDA(x,MAX(x))", None),
+        ("Alias", "=NextAlias", None), ("NextAlias", "=Total", None),
+        ("Total", "=LAMBDA(x,MIN(x))", Some(0)),
+        ("Total", "=LAMBDA(x,SUM(x))", Some(1)),
+        ("Adjustment", "=SUM(2,3)", None),
+    ] {
+        book.options.names.push(super::NamedExpression {
+            name: name.into(), expression: expression.into(), sheet,
+            openformula: None, position: (sheet.unwrap_or(0),0,0), compiled: None,
+        });
+    }
+    book.edit(&[
+        (0,0,0,"1"), (0,0,1,"2"), (0,1,0,"3"), (0,1,1,"4"),
+        (0,0,3,"=ARRAYFORMULA(BYROW(ADD(A1:B2,1),Total))"),
+        (0,0,5,"=LET(f,Alias,ARRAYFORMULA(BYROW(ADD(A1:B2,1),f)))"),
+        (0,0,7,"=ARRAYFORMULA(BYROW(ADD(A1:B2,1),'Other sheet'!Total))"),
+        (0,0,9,"=ARRAYFORMULA(BYROW(ADD(A1:B2,1),[0]!Total))"),
+        (0,0,11,"=ARRAYFORMULA(ADD(A1:A2,Adjustment))"),
+        (0,0,13,"=ARRAYFORMULA(Alias())"),
+        (0,0,14,"=ARRAYFORMULA(Alias(1,2))"),
+    ], LIMIT).unwrap();
+    for cycle in 0..3 {
+        for (column, expected) in [(3,["2","4"]),(5,["3","5"]),(7,["5","9"]),(9,["3","5"]),(11,["6","8"])] {
+            for (row, value) in expected.iter().enumerate() {
+                assert_eq!(book.display(0,row,column,LIMIT).unwrap(), *value,
+                    "cycle {cycle}, {row},{column}");
+            }
+        }
+        for column in [13,14] { assert_eq!(book.display(0,0,column,LIMIT).unwrap(), "#VALUE!"); }
+        book = standard_excel(&book);
+    }
+    assert_eq!(book.options.names.len(), 6);
+    let mut definition = book.options.names[0].clone();
+    definition.expression = "=LAMBDA(x,AVERAGE(x))".into();
+    definition.openformula = None;
+    definition.name = "RenamedTotal".into();
+    book.set_named_expression(Some(0), definition, LIMIT).unwrap();
+    for column in [5,9] { assert_eq!(book.display(0,0,column,LIMIT).unwrap(), "2.5"); }
+    book.edit(&[(0,0,0,"#N/A")], LIMIT).unwrap();
+    book = standard_excel(&book);
+    for column in [3,5,7,9,11] { assert_eq!(book.display(0,0,column,LIMIT).unwrap(), "#N/A"); }
+    assert_eq!(book.display(0,1,5,LIMIT).unwrap(), "4.5");
+}
+
+#[test]
+fn sheets_named_aggregates_do_not_hide_mode_dependent_or_recursive_arguments() {
+    let mut book = Spreadsheet::new();
+    for (name, expression) in [
+        ("ModeDependent", "=LAMBDA(x,SUM(ADD(x,1)))"),
+        ("Recursive", "=LAMBDA(x,SUM(Recursive(x)))"),
+        ("Returned", "=LAMBDA(x,IF(x,SUM,MAX))"),
+        ("Unknown", "=LAMBDA(x,_xleta.SUM(x))"),
+        ("TextFormats", "=LAMBDA(x,ARRAYTOTEXT(x,A1:A2))"),
+    ] {
+        book.options.names.push(super::NamedExpression {
+            name: name.into(), expression: expression.into(), sheet: None,
+            openformula: None, position: (0,0,0), compiled: None,
+        });
+    }
+    let sheets = vec!["Sheet1".to_owned()];
+    let mut work = LIMIT;
+    let names = super::formulas::XlsxNames::new(&book.options, &sheets, &mut work).unwrap();
+    for name in ["ModeDependent", "Recursive", "Returned", "Unknown", "TextFormats"] {
+        let source = format!("ARRAYFORMULA(BYROW(ADD({{1,2;3,4}},1),{name}))");
+        let exported = super::formulas::xlsx_variables(false, &source,
+            Some((&names, Some(0))), &mut work).unwrap();
+        assert_eq!(exported, source);
     }
 }

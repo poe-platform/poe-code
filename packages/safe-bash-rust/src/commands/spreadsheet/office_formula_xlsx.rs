@@ -56,6 +56,14 @@ impl<'a> Names<'a> {
                         "ISBETWEEN" => (3..=5).contains(&args.len()),
                         _ => false,
                     } => pending.extend(args.iter().map(|arg| (arg, array, result && name == "UPLUS"))),
+                    // Aggregates return values, never callable parameters. Their
+                    // inputs still need analysis: SUM(ADD(x,1)) inherits mode.
+                    // ARRAYTOTEXT's optional format can broadcast a reference.
+                    Expr::Call(name, args) if {
+                        let name = name.strip_suffix(".XLSX").unwrap_or(name);
+                        super::super::function_names::eta(name) == Some(name)
+                            && (name != "ARRAYTOTEXT" || args.len() == 1)
+                    } => pending.extend(args.iter().map(|arg| (arg, array, false))),
                     _ => { names = None; break; }
                 }
             }

@@ -874,10 +874,26 @@ struct Plot<'a> {
     bounds: [f64; 2],
 }
 fn axis_visible(axis: &Element) -> bool {
-    !matches!(val(axis, "delete"), Some("1" | "true")) && val(axis, "tickLblPos") != Some("none")
+    !matches!(val(axis, "delete"), Some("1" | "true"))
 }
 fn same_axis(a: Option<&Element>, b: Option<&Element>) -> bool {
     a.and_then(|a| val(a, "axId")) == b.and_then(|b| val(b, "axId"))
+}
+#[allow(clippy::too_many_arguments)]
+fn axis_line(out: &mut String, node: Option<&Element>, position: f64, horizontal: bool,
+    [left, top, width, height]: [f64; 4], theme: &[Node], id: &str, work: &mut usize) -> Result<(), String> {
+    let Some(node) = node.filter(|_| position.is_finite()) else { return Ok(()); };
+    pay(work, 256)?;
+    let line = child(node, "spPr").and_then(|p| main_child(p, "ln"));
+    let shape::ChartOutline { defs, attributes: outline, .. } = if line.is_some() {
+        shape::chart_outline([line, None], None, "none", theme, id, [0., 0., width, height], work)?
+    } else { shape::ChartOutline { attributes: r##"stroke="#D9D9D9" stroke-width="1""##.into(), ..Default::default() } };
+    out.push_str(&defs);
+    let (x, y, dx, dy) = if horizontal { (left, position, width, 0.) }
+        else { (position, top, 0., height) };
+    write!(out, r#"<path data-axis-line="{}" d="M{x:.3} {y:.3}l{dx:.3} {dy:.3}" fill="none" {outline}/>"#,
+        escape(val(node, "axId").unwrap_or(""))).unwrap();
+    Ok(())
 }
 fn plot_axes<'a>(
     group: &Element,
@@ -1022,6 +1038,8 @@ fn cartesian(
         .iter()
         .any(|p| same_axis(p.category_axis, category_axis))
         && category_axis.is_none_or(axis_visible);
+    let value_labels = value_axis.is_none_or(|a| val(a, "tickLblPos") != Some("none"));
+    let category_labels = category_axis.is_none_or(|a| val(a, "tickLblPos") != Some("none"));
     let value_format = value_axis
         .and_then(|a| child(a, "numFmt"))
         .and_then(|a| attribute(a, "formatCode"));
@@ -1089,6 +1107,62 @@ fn cartesian(
         0_f64.clamp(low, high)
     });
     write!(out,r#"<defs><clipPath id="{id}"><rect x="{left}" y="{top}" width="{pw}" height="{ph}"/></clipPath></defs>"#).unwrap();
+    // Office stores each axis's crossing in the coordinates of the axis it
+    // crosses (MS-OI29500 21.2.2.34), including for secondary axes.
+    let crossing = |own: Option<&Element>, cross: Option<&Element>, map: AxisMap,
+        min: f64, max: f64, default: f64, categorical: bool| {
+        let Some(own) = own.filter(|a| val(a, "crossAx").is_none()
+            || val(a, "crossAx") == cross.and_then(|c| val(c, "axId"))) else { return default; };
+        let explicit = number(own, "crossesAt").map(|n| {
+            if categorical && !numeric_category && val(own, "crossBetween") != Some("midCat") { n - 0.5 }
+            else { n }
+        });
+        let value = explicit.or_else(|| match val(own, "crosses") {
+            Some("min") => Some(min), Some("max") => Some(max),
+            Some("autoZero") => Some(if categorical && !numeric_category { min } else { 0_f64.clamp(min, max) }), _ => None,
+        });
+        value.map_or(default, |n| map.map(n.clamp(min, max)))
+    };
+    let category_default = if horizontal {
+        if category_axis.and_then(|a| val(a, "axPos")) == Some("r") { left + pw } else { left }
+    } else if category_axis.and_then(|a| val(a, "axPos")) == Some("t") { top } else { top + ph };
+    let category_position = crossing(category_axis, value_axis, value,
+        if log && low <= 0. { 0.1 } else { low }, high, category_default, false);
+    let value_default = if horizontal {
+        if value_axis.and_then(|a| val(a, "axPos")) == Some("t") { top } else { top + ph }
+    } else if value_axis.and_then(|a| val(a, "axPos")) == Some("r") { left + pw } else { left };
+    let value_position = crossing(value_axis, category_axis, categories, xmin, xmax, value_default, true);
+    if draw_category {
+        axis_line(out, category_axis, category_position, !horizontal, [left, top, pw, ph], theme,
+            &format!("{id}-category"), work)?;
+    }
+    if draw_value {
+        axis_line(out, value_axis, value_position, horizontal, [left, top, pw, ph], theme,
+            &format!("{id}-value"), work)?;
+    }
+    let tick_high = |node: Option<&Element>, position: f64, horizontal: bool| {
+        let (low, high) = if horizontal { (top + ph, top) } else { (left, left + pw) };
+        if (position - high).abs() < 0.000001 { true }
+        else if (position - low).abs() < 0.000001 { false }
+        else { node.and_then(|a| val(a, "axPos")) == Some(if horizontal { "t" } else { "r" }) }
+    };
+    let value_high = tick_high(value_axis, value_position, horizontal);
+    let category_high = tick_high(category_axis, category_position, !horizontal);
+    let label_position = |node: Option<&Element>, position: f64, horizontal: bool| {
+        match node.and_then(|a| val(a, "tickLblPos")) {
+            Some("low") => if horizontal { top + ph } else { left },
+            Some("high") => if horizontal { top } else { left + pw },
+            _ => position,
+        }
+    };
+    let label_high = |node: Option<&Element>, default: bool| {
+        match node.and_then(|a| val(a, "tickLblPos")) {
+            Some("low") => false, Some("high") => true,
+            _ => default,
+        }
+    };
+    let value_label_position = label_position(value_axis, value_position, horizontal);
+    let category_label_position = label_position(category_axis, category_position, !horizontal);
     let increment = value_axis
         .and_then(|a| number(a, "majorUnit"))
         .filter(|n| *n > 0.)
@@ -1100,10 +1174,19 @@ fn cartesian(
             grid::line(out, &outline, value.map(v), horizontal, [left, top, pw, ph], work)?;
         }
     }
-    if draw_value {
-        let grid_outline = grid::outline(out, value_axis, false, chart_style, theme,
-            &format!("{id}-major-grid"), [pw, ph], work)?
-            .unwrap_or_else(|| r#"stroke="var(--chart-line)""#.into());
+    // Excel keeps the grid at a deleted or noFill crossing axis, but omits
+    // a major gridline coinciding with a visible axis (including its arrows).
+    let painted_axis = |axis: Option<&Element>| axis.is_some_and(|a| axis_visible(a)
+        && child(a, "spPr").and_then(|p| main_child(p, "ln"))
+            .is_none_or(|line| main_child(line, "noFill").is_none()));
+    let value_grid = !plots[..index].iter().any(|p| same_axis(p.value_axis, value_axis))
+        && value_axis.map_or(index == 0, |a| child(a, "majorGridlines").is_some());
+    if draw_value || value_grid {
+        let grid_outline = if value_grid {
+            grid::outline(out, value_axis, false, chart_style, theme,
+                &format!("{id}-major-grid"), [pw, ph], work)?
+                .unwrap_or_else(|| r#"stroke="var(--chart-line)""#.into())
+        } else { String::new() };
         let count = ((if log { high.log10().floor() - low.max(0.1).log10().ceil() }
             else { (high - low) / increment + 0.00001 }).floor().max(-1.) + 1.) as usize;
         pay(work, count.checked_mul(grid_outline.len().saturating_add(32)).ok_or(LIMIT)?)?;
@@ -1125,8 +1208,8 @@ fn cartesian(
             } else {
                 tick(v, percent)
             };
-            let grid =
-                index == 0 || value_axis.is_some_and(|a| child(a, "majorGridlines").is_some());
+            let grid = value_grid && (!painted_axis(category_axis)
+                || (p - category_position).abs() > 0.000001);
             if horizontal {
                 if grid {
                     write!(
@@ -1135,17 +1218,17 @@ fn cartesian(
                     )
                     .unwrap();
                 }
-                axis_label(
+                if draw_value && value_labels { axis_label(
                     out,
                     p,
-                    if value_axis.and_then(|a| val(a, "axPos")) == Some("t") {
-                        top - 8.
+                    if label_high(value_axis, value_high) {
+                        value_label_position - 8.
                     } else {
-                        top + ph + 19.
+                        value_label_position + 19.
                     },
                     &text,
                     "middle",
-                    value_axis, &value_style, theme, id, work)?;
+                    value_axis, &value_style, theme, id, work)?; }
             } else {
                 if grid {
                     write!(
@@ -1154,14 +1237,14 @@ fn cartesian(
                     )
                     .unwrap();
                 }
-                let right = value_axis.and_then(|a| val(a, "axPos")) == Some("r");
-                axis_label(
+                let right = label_high(value_axis, value_high);
+                if draw_value && value_labels { axis_label(
                     out,
-                    if right { left + pw + 8. } else { left - 8. },
+                    if right { value_label_position + 8. } else { value_label_position - 8. },
                     p + 4.,
                     &text,
                     if right { "start" } else { "end" },
-                    value_axis, &value_style, theme, id, work)?;
+                    value_axis, &value_style, theme, id, work)?; }
             }
         }
     }
@@ -1186,12 +1269,17 @@ fn cartesian(
                 pay(work, n.checked_mul(32).ok_or(LIMIT)?)?;
                 (0..n).map(|i| i as f64 + offset).collect()
             };
-            for p in positions { grid::line(out, &outline, categories.map(p), !horizontal, [left, top, pw, ph], work)?; }
+            for p in positions {
+                let p = categories.map(p);
+                if minor || !painted_axis(value_axis) || (p - value_position).abs() > 0.000001 {
+                    grid::line(out, &outline, p, !horizontal, [left, top, pw, ph], work)?;
+                }
+            }
         }
     }
-    let category_top = category_axis.and_then(|a| val(a, "axPos")) == Some("t");
-    let category_right = category_axis.and_then(|a| val(a, "axPos")) == Some("r");
-    if draw_category {
+    let category_top = label_high(category_axis, category_high);
+    let category_right = label_high(category_axis, category_high);
+    if draw_category && category_labels {
         if numeric_category {
             let stride = if category_axis.and_then(|a| number(a, "majorUnit")).is_some_and(|n| n > 0.) {
                 (((xmax - xmin) / xstep / max_labels as f64).ceil()).max(1.)
@@ -1213,9 +1301,9 @@ fn cartesian(
                     out,
                     categories.map(v),
                     if category_top {
-                        top - 8.
+                        category_label_position - 8.
                     } else {
-                        top + ph + 19.
+                        category_label_position + 19.
                     },
                     &text,
                     "middle",
@@ -1267,9 +1355,9 @@ fn cartesian(
                     axis_label(
                         out,
                         if category_right {
-                            left + pw + 8.
+                            category_label_position + 8.
                         } else {
-                            left - 8.
+                            category_label_position - 8.
                         },
                         p + 4.,
                         &name,
@@ -1280,9 +1368,9 @@ fn cartesian(
                         out,
                         p,
                         if category_top {
-                            top - 8.
+                            category_label_position - 8.
                         } else {
-                            top + ph + 19.
+                            category_label_position + 19.
                         },
                         &name,
                         "middle",

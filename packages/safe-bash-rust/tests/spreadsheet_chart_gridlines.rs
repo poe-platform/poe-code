@@ -63,7 +63,7 @@ fn major_gridlines_inherit_paint_without_losing_authored_line_properties() {
         let svg = book.render_chart(0, &source, [480., 288.], LIMIT).unwrap();
         let mut paths = Vec::new();
         grids(&xml::parse(&svg, None, None).unwrap().nodes, &mut paths);
-        assert_eq!(paths.len(), 3, "{svg}");
+        assert_eq!(paths.len(), 2, "{svg}");
         for path in paths {
             assert_eq!(attr(&path, "stroke"), Some(paint), "{line}");
             if paint == "none" {
@@ -113,6 +113,54 @@ fn painted_paths(svg: &str, paint: &str) -> Vec<Element> {
 const CATEGORY_GRID: &str = r#"<c:majorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="7030A0"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:minorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="123456"/></a:solidFill></a:ln></c:spPr></c:minorGridlines>"#;
 const MINOR_GRID: &str = r#"<c:minorGridlines><c:spPr><a:ln cap="rnd"><a:solidFill><a:srgbClr val="FFC000"/></a:solidFill><a:prstDash val="sysDot"/></a:ln></c:spPr></c:minorGridlines>"#;
 #[test]
+fn major_grids_do_not_overpaint_the_crossing_axis() {
+    // Excel's chart_crossing02 omits the grid at the interior category axis;
+    // chart_crossing03 omits the top grid when the axis crosses at maximum.
+    // chart_gridlines05/06 omit both grids coinciding with the visible axes.
+    for bar in [false, true] {
+        for reversed in [false, true] {
+            for crossing in [r#"<c:crosses val="min"/>"#, r#"<c:crosses val="max"/>"#,
+                             r#"<c:crossesAt val="2"/>"#] {
+                let category = format!(r#"{CATEGORY_GRID}{crossing}<c:spPr><a:ln><a:solidFill><a:srgbClr val="112233"/></a:solidFill></a:ln></c:spPr>"#);
+                let value = format!(r#"{crossing}<c:majorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="334455"/></a:solidFill><a:headEnd type="triangle"/></a:ln></c:spPr></c:majorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="556677"/></a:solidFill></a:ln></c:spPr>"#);
+                let source = grid_chart(&category, &value, bar, reversed);
+                let svg = Spreadsheet::new().render_chart(0, &source, [480., 288.], LIMIT).unwrap();
+                for (grid_paint, axis_paint) in [("#334455", "#112233"), ("#7030A0", "#556677")] {
+                    let grids = painted_paths(&svg, grid_paint);
+                    let axes = painted_paths(&svg, axis_paint);
+                    assert_eq!(axes.len(), 1);
+                    let mut fraction = if crossing.contains("min") { 0. } else if crossing.contains("max") { 1. }
+                        else if grid_paint == "#334455" { 0.5 } else { 0.25 };
+                    if reversed { fraction = 1. - fraction; }
+                    let expected_axis = if (grid_paint == "#334455") != bar {
+                        format!("M56.000 {:.3}l406.000 0.000", 12. + (1. - fraction) * 236.)
+                    } else { format!("M{:.3} 12.000l0.000 236.000", 56. + fraction * 406.) };
+                    assert_eq!(attr(&axes[0], "d"), Some(expected_axis.as_str()), "axis must follow its cross-axis coordinates");
+                    assert_eq!(grids.len(), 4, "bar={bar}, reversed={reversed}, crossing={crossing}, paint={grid_paint}");
+                    let axis_start = attr(&axes[0], "d").unwrap().split('l').next().unwrap();
+                    assert!(grids.iter().all(|grid| attr(grid, "d").unwrap().split(['h', 'v']).next().unwrap() != axis_start), "grid must not cover the axis or add arrowheads to it");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn hidden_or_unpainted_crossing_axes_keep_the_major_gridline() {
+    // Excel chart_axis36/39 keep the zero grid for a noFill axis;
+    // chart_axis49 keeps it for a deleted category axis as well.
+    for hidden in [r#"<c:delete val="1"/>"#, r#"<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>"#] {
+        for bar in [false, true] {
+            let source = grid_chart(&format!("{CATEGORY_GRID}{hidden}"),
+                &format!(r#"{hidden}<c:majorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="334455"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>"#), bar, false);
+            let svg = Spreadsheet::new().render_chart(0, &source, [480., 288.], LIMIT).unwrap();
+            assert_eq!(painted_paths(&svg, "#334455").len(), 5);
+            assert_eq!(painted_paths(&svg, "#7030A0").len(), 5);
+        }
+    }
+}
+
+#[test]
 fn category_grids_follow_boundaries_independently_of_hidden_ticks_and_labels() {
     for bar in [false, true] {
         for reversed in [false, true] {
@@ -129,11 +177,12 @@ fn category_grids_follow_boundaries_independently_of_hidden_ticks_and_labels() {
                     .unwrap();
                 let major = painted_paths(&svg, "#7030A0");
                 let minor = painted_paths(&svg, "#123456");
-                assert_eq!(major.len(), 5);
+                assert_eq!(major.len(), 4);
                 assert_eq!(minor.len(), 4);
                 for (paths, offset) in [(&major, 0.), (&minor, 0.5)] {
                     for (i, p) in paths.iter().enumerate() {
-                        let fraction = (i as f64 + offset) / 4.;
+                        let first = if offset == 0. && !reversed { 1. } else { 0. };
+                        let fraction = (i as f64 + first + offset) / 4.;
                         let fraction = if reversed ^ bar {
                             1. - fraction
                         } else {
@@ -217,7 +266,7 @@ fn shared_axes_draw_each_grid_once_and_no_fill_keeps_it_invisible() {
     let svg = Spreadsheet::new()
         .render_chart(0, &combined, [480., 288.], LIMIT)
         .unwrap();
-    assert_eq!(painted_paths(&svg, "#7030A0").len(), 5);
+    assert_eq!(painted_paths(&svg, "#7030A0").len(), 4);
     assert_eq!(painted_paths(&svg, "#123456").len(), 4);
     assert_eq!(painted_paths(&svg, "#FFC000").len(), 16);
     let hidden = source.replace(
@@ -274,7 +323,7 @@ fn logarithmic_minor_grids_and_scatter_x_grids_follow_numeric_intervals() {
     let svg = Spreadsheet::new()
         .render_chart(0, &source, [480., 288.], LIMIT)
         .unwrap();
-    assert_eq!(painted_paths(&svg, "#7030A0").len(), 5);
+    assert_eq!(painted_paths(&svg, "#7030A0").len(), 4);
     let paths = painted_paths(&svg, "#123456");
     assert_eq!(paths.len(), 16);
     for (p, i) in paths.iter().zip((1..20).filter(|i| i % 5 != 0)) {
@@ -357,7 +406,7 @@ fn gridline_arrows_follow_both_endpoints_and_preserve_paint() {
                     assert_eq!(attr(arrow, "stroke"), Some("none"));
                 }
             }
-            assert_eq!(marked, 5);
+            assert_eq!(marked, 4);
             assert_eq!(book.to_json(), before);
         }
     }

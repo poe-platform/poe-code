@@ -54,7 +54,7 @@ fn automatic_grid_paints_apply_the_theme_after_the_chart_style_tint() {
                 .iter()
                 .filter(|g| attr(g, "stroke") == Some("#868686"))
                 .count(),
-            10
+            8
         );
         assert_eq!(
             grids
@@ -76,7 +76,7 @@ fn partial_grid_outlines_inherit_theme_geometry_and_preserve_authored_arrows() {
         &theme,
         &chart("", r#"<a:ln><a:headEnd type="triangle"/></a:ln>"#),
     );
-    assert_eq!(grids.len(), 30);
+    assert_eq!(grids.len(), 28);
     for grid in grids {
         assert_eq!(attr(&grid, "stroke-width"), Some("2.000"));
         assert_eq!(attr(&grid, "stroke-linecap"), Some("round"));
@@ -97,7 +97,7 @@ fn authored_grid_paint_width_and_visibility_override_the_theme() {
         .iter()
         .filter(|g| attr(g, "stroke") == Some("#123456"))
         .collect();
-    assert_eq!(authored.len(), 10);
+    assert_eq!(authored.len(), 8);
     for grid in authored {
         assert_eq!(attr(grid, "stroke-opacity"), Some("0.400000"));
         assert_eq!(attr(grid, "stroke-width"), Some("3.000"));
@@ -110,7 +110,7 @@ fn authored_grid_paint_width_and_visibility_override_the_theme() {
             .iter()
             .filter(|g| attr(g, "stroke") == Some("none"))
             .count(),
-        10
+        8
     );
 }
 
@@ -131,7 +131,7 @@ fn grid_style_variants_and_custom_theme_colors_are_resolved() {
                 .iter()
                 .filter(|g| attr(g, "stroke") == Some("#878C96"))
                 .count(),
-            10
+            8
         );
         assert_eq!(
             grids

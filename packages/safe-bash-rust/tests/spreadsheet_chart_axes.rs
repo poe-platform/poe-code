@@ -51,7 +51,11 @@ fn moving_a_shared_plot_to_secondary_matches_the_original_upstream_chart() {
     );
     apply(&mut shared, 1, true);
     assert_eq!(axes(&shared), vec![Some(false), Some(true)]);
-    assert_eq!(view(&shared), view(&secondary));
+    // The newly allocated axis ID differs from XlsxWriter's ID; its rendered
+    // geometry, paint and every other SVG attribute must still match exactly.
+    let secondary_view = view(&secondary)
+        .replace(r#"data-axis-line="60010002""#, r#"data-axis-line="2""#);
+    assert_eq!(view(&shared), secondary_view);
     let after = inspect_chart(source(&shared), &mut { LIMIT }).unwrap();
     assert_eq!(before.sources, after.sources);
     assert_eq!(before.series_colors, after.series_colors);
@@ -65,7 +69,7 @@ fn moving_a_shared_plot_to_secondary_matches_the_original_upstream_chart() {
     assert_eq!(view(&shared), original);
     assert_eq!(axes(&shared), vec![Some(false), Some(false)]);
     apply(&mut shared, 1, true);
-    assert_eq!(view(&shared), view(&secondary));
+    assert_eq!(view(&shared), secondary_view);
 }
 
 #[test]

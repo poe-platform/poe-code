@@ -23,6 +23,11 @@ for (const [index, item] of cases.entries()) {
           // A muxer may shift the complete timeline to zero; relative packet
           // times must retain both fractional cadence and gaps.
           assert.deepEqual(times.map(t => t - times[0]), item.timestamps.map(t => t - item.timestamps[0]));
+          if (index === 0 || item.source) {
+            await execute(`ffmpeg -y ${seek} -i /input.webm -t 0.5 -map 0:v -c copy /cut.webm`);
+            const cut = await execute("ffprobe -v error -select_streams v:0 -show_packets -show_entries packet=pts -of csv=p=0 /cut.webm");
+            assert.equal(cut.trim().split("\n").length, 6, "the cut endpoint must exclude the next frame");
+          }
         }
         if (item.head) {
           const head = Buffer.from(item.head, "hex");

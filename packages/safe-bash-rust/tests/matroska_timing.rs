@@ -84,8 +84,7 @@ fn webm_copy_preserves_fractional_frame_cadence() {
         .lines()
         .map(|line| line.trim().parse().unwrap())
         .collect();
-    assert!(actual.len() >= 6, "{actual:?}");
-    assert_eq!(&actual[..6], &[0, 83, 167, 250, 333, 417]);
+    assert_eq!(actual, [0, 83, 167, 250, 333, 417]);
 }
 
 #[test]

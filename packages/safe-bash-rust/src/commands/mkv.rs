@@ -691,7 +691,9 @@ pub(super) fn as_mp4(
         let track_scale = if wavpack { t.sample_rate.unwrap_or(44100) } else { info.scale };
         let mut wavpack_index = 0u32;
         let mut decode_time = 0i64;
-        for (p, data) in t.packets() {
+        let ordered_video = kind == "video" && t.blocks.windows(2).all(|pair| pair[0].dts < pair[1].dts);
+        let mut packets = t.packets().peekable();
+        while let Some((p, data)) = packets.next() {
             let data = if t.codec_id == "A_WAVPACK4" {
                 let mut packet = Vec::new();
                 let count = super::super::super::wavpack::unpack_matroska(data, t.private, &mut packet, remaining)?;
@@ -715,7 +717,15 @@ pub(super) fn as_mp4(
             } else {
                 Cow::Borrowed(data)
             };
-            let duration = if wavpack { u32::from_le_bytes(data[20..24].try_into().unwrap()) } else { p.ticks.round() as u32 };
+            let duration = if wavpack {
+                u32::from_le_bytes(data[20..24].try_into().unwrap())
+            } else if ordered_video && let Some((next, _)) = packets.peek() {
+                // Advance to the observed next frame, rather than repeatedly
+                // rounding DefaultDuration and admitting a frame past a cut.
+                u32::try_from(next.pts - p.pts).map_err(|_| "track duration exceeds limit")?
+            } else {
+                p.ticks.round() as u32
+            };
             samples.push(Sample {
                 data,
                 duration,
@@ -732,7 +742,7 @@ pub(super) fn as_mp4(
         let ticks = if wavpack { f64::from(wavpack_index) } else if info.count == 0 {
             info.ticks
         } else {
-            info.sample_ticks
+            decode_time as f64
         };
         tracks.push(Track {
             id: info.id as u32,

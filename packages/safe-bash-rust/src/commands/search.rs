@@ -2615,6 +2615,7 @@ fn parse_rx_branches(
                 _ => {}
             }
             if mdq
+                && office.is_none()
                 && idx != before_quantifier
                 && let RxAtom::Group {
                     index,

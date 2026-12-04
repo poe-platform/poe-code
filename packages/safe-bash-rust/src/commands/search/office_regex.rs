@@ -330,6 +330,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn office_repeats_empty_groups_without_changing_mdq_validation() {
+        for pattern in [
+            "(?:){1000}",
+            "(?:)*",
+            "(?:)+",
+            "(?:)?",
+            "(?i:){2}",
+            "(){1000}",
+        ] {
+            let mut work = 10_000_000;
+            let regex = ZeroRegex::excel(pattern, false, &mut work)
+                .unwrap()
+                .unwrap();
+            assert!(
+                regex.office_match("", true, false, &mut work).unwrap(),
+                "{pattern}"
+            );
+        }
+        assert!(ZeroRegex::mdq("(?:){2}").is_err());
+    }
+
+    #[test]
     fn excel_explicit_octals_follow_pcre2_without_changing_other_dialects() {
         for (pattern, subject) in [
             // PCRE2 10.46 testdata/testinput1, unchanged pattern and subject.

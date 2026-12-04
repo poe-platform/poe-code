@@ -39,7 +39,8 @@ fn legend_colors(svg: &str) -> Vec<String> {
     let legend = elements(&nodes)
         .find(|e| attr(e, "data-legend-layout").is_some())
         .expect("chart legend");
-    legend.children
+    legend
+        .children
         .iter()
         .filter_map(|n| {
             let Node::Element(e) = n else { return None };

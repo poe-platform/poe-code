@@ -1,6 +1,7 @@
 const SHA256: [u32; 8] = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 ];
+
 const SHA224: [u32; 8] = [
     0xc1059ed8, 0x367cd507, 0x3070dd17, 0xf70e5939, 0xffc00b31, 0x68581511, 0x64f98fa7, 0xbefa4fa4,
 ];
@@ -61,13 +62,13 @@ impl State {
     }
 }
 
-pub(super) struct Digest {
+pub struct Digest {
     state: State,
     tail: [u8; 144], // SHA3-224 has the largest block.
     size: usize,
     used: usize,
     compressed: u64,
-    pub(super) output_size: usize,
+    pub output_size: usize,
 }
 
 impl Digest {
@@ -87,7 +88,7 @@ impl Digest {
         }
     }
 
-    pub(super) fn checksum(algo: &str, bits: usize) -> Option<Self> {
+    pub fn checksum(algo: &str, bits: usize) -> Option<Self> {
         let (state, size) = match algo {
             "md5" => (State::Md5(MD5), 16),
             "sha1" => (State::Sha1(SHA1), 20),
@@ -96,19 +97,19 @@ impl Digest {
             "sha384" => (State::Sha512(SHA384), 48),
             "sha512" => (State::Sha512(SHA512), 64),
             "sm3" => (State::Sm3(SM3), 32),
-            "blake2b" => {
+            "blake2b" if (8..=512).contains(&bits) && bits.is_multiple_of(8) => {
                 let size = bits / 8;
                 let mut h = SHA512;
                 h[0] ^= 0x0101_0000 ^ size as u64;
                 (State::Blake2b(h), size)
             }
-            "sha3" => (State::Sha3([0; 25]), bits / 8),
+            "sha3" if matches!(bits, 224 | 256 | 384 | 512) => (State::Sha3([0; 25]), bits / 8),
             _ => return None,
         };
         Some(Self::new(state, size))
     }
 
-    pub(super) fn update(&mut self, mut data: &[u8]) {
+    pub fn update(&mut self, mut data: &[u8]) {
         if self.used != 0 {
             let copy = (self.size - self.used).min(data.len());
             self.tail[self.used..self.used + copy].copy_from_slice(&data[..copy]);
@@ -132,7 +133,7 @@ impl Digest {
         self.used = data.len();
     }
 
-    pub(super) fn finish(mut self, out: &mut [u8]) {
+    pub fn finish(mut self, out: &mut [u8]) {
         let length = self.compressed + self.used as u64;
         let block = &mut self.tail[..self.size];
         block[self.used..].fill(0);
@@ -187,7 +188,7 @@ fn hash_bytes<const N: usize>(state: State, data: &[u8]) -> [u8; N] {
     digest.finish(&mut out);
     out
 }
-pub(super) fn md5_bytes(data: &[u8]) -> [u8; 16] {
+pub fn md5_bytes(data: &[u8]) -> [u8; 16] {
     hash_bytes(State::Md5(MD5), data)
 }
 pub fn sha1_bytes(data: &[u8]) -> [u8; 20] {
@@ -196,10 +197,10 @@ pub fn sha1_bytes(data: &[u8]) -> [u8; 20] {
 pub fn sha256_bytes(data: &[u8]) -> [u8; 32] {
     hash_bytes(State::Sha256(SHA256), data)
 }
-pub(super) fn sha384_bytes(data: &[u8]) -> [u8; 48] {
+pub fn sha384_bytes(data: &[u8]) -> [u8; 48] {
     hash_bytes(State::Sha512(SHA384), data)
 }
-pub(super) fn sha512_bytes(data: &[u8]) -> [u8; 64] {
+pub fn sha512_bytes(data: &[u8]) -> [u8; 64] {
     hash_bytes(State::Sha512(SHA512), data)
 }
 
@@ -281,7 +282,7 @@ fn sha1_block(h: &mut [u32; 5], chunk: &[u8]) {
     let mut d = h[3];
     let mut e = h[4];
 
-    for i in 0..80 {
+    for (i, word) in w.iter().enumerate() {
         let (f, k) = match i {
             0..=19 => ((b & c) | ((!b) & d), 0x5a827999u32),
             20..=39 => (b ^ c ^ d, 0x6ed9eba1u32),
@@ -293,7 +294,7 @@ fn sha1_block(h: &mut [u32; 5], chunk: &[u8]) {
             .wrapping_add(f)
             .wrapping_add(e)
             .wrapping_add(k)
-            .wrapping_add(w[i]);
+            .wrapping_add(*word);
         e = d;
         d = c;
         c = b.rotate_left(30);

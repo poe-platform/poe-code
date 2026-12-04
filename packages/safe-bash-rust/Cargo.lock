@@ -83,6 +83,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "safe-bash-checksum-engine"
+version = "0.1.0"
+
+[[package]]
 name = "safe-bash-command-trash"
 version = "0.1.0"
 
@@ -100,6 +104,7 @@ dependencies = [
  "office-package-rust",
  "pdf-ast-rust",
  "poe-agent-rust",
+ "safe-bash-checksum-engine",
  "safe-bash-command-trash",
  "terminal-png-rust",
 ]

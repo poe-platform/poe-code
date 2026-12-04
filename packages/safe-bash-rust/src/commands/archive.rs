@@ -136,9 +136,8 @@ fn err_out(stderr: &str, exit_code: i32) -> BuiltinOutcome {
     }
 }
 
-mod digest;
-use digest::{Digest, md5_bytes, sha384_bytes, sha512_bytes};
-pub use digest::{sha1_bytes, sha256_bytes};
+use safe_bash_checksum_engine::{Digest, md5_bytes, sha384_bytes, sha512_bytes};
+pub use safe_bash_checksum_engine::{sha1_bytes, sha256_bytes};
 
 fn hex_encode(bytes: &[u8]) -> String {
     let mut s = String::with_capacity(bytes.len() * 2);

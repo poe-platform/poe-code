@@ -15,6 +15,7 @@ default = ["shell-wasm"]
 shell-wasm = []
 
 [dependencies]
+safe-bash-checksum-engine = { path = "../safe-bash-checksum-engine" }
 diagram-renderer-rust = { path = "../diagram-renderer-rust" }
 document-converter-rust = { path = "../document-converter-rust", default-features = false }
 mcp-protocol-rust = { path = "../mcp-protocol-rust" }

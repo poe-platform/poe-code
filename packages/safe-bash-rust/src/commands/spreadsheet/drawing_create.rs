@@ -54,35 +54,7 @@ impl Drawing {
         ) {
             return Err("Drawing text contains an invalid XML character".into());
         }
-        let (_, bytes) = self.parts.get(&self.root).ok_or("Missing drawing root")?;
-        let mut nodes = drawings::parse(&office_xml::decode(bytes)?, work)?;
-        let ordinal = drawings::walk(&nodes).filter(|e| is_anchor(e)).count();
-        let number = drawings::walk(&nodes)
-            .filter(|e| e.namespace == DRAWING && e.tag.rsplit(':').next() == Some("cNvPr"))
-            .filter_map(|e| attr(e, "id").and_then(|v| v.parse::<u32>().ok()))
-            .max()
-            .unwrap_or(0)
-            .checked_add(1)
-            .ok_or("Too many drawing identifiers")?;
-        let coordinates = DrawingCoordinates::new(
-            &sheet.columns,
-            &sheet.rows,
-            [
-                sheet.default_column_width.unwrap_or(48.),
-                sheet.default_row_height.unwrap_or(12.75),
-            ],
-            &BTreeSet::new(),
-            work,
-        )?;
-        let bounds = coordinates.bounds(&anchor)?;
-        if bounds
-            .iter()
-            .any(|v| !v.is_finite() || v.abs() * 9525. >= i64::MAX as f64)
-        {
-            return Err("Drawing position exceeds coordinate limits".into());
-        }
-        let mut xml = format!(r#"<xdr:wsDr xmlns:xdr="{DRAWING}" xmlns:a="{MAIN}">"#);
-        let tag = drawings::anchor_api::start_xml(anchor, &mut xml);
+        self.append_object(sheet, anchor, |number, bounds, xml| {
         let (shape, nv, properties) = if connector {
             ("cxnSp", "nvCxnSpPr", "cNvCxnSpPr")
         } else {
@@ -113,11 +85,47 @@ impl Drawing {
             }
             xml.push_str("</xdr:txBody>");
         }
-        write!(
-            xml,
-            "</xdr:{shape}><xdr:clientData/></xdr:{tag}></xdr:wsDr>"
-        )
-        .unwrap();
+        write!(xml, "</xdr:{shape}>").unwrap();
+        }, work)
+    }
+    pub(super) fn append_object(
+        &mut self,
+        sheet: &Sheet<String>,
+        anchor: DrawingAnchor,
+        build: impl FnOnce(u32, [f64; 4], &mut String),
+        work: &mut usize,
+    ) -> Result<usize, String> {
+        let (_, bytes) = self.parts.get(&self.root).ok_or("Missing drawing root")?;
+        let mut nodes = drawings::parse(&office_xml::decode(bytes)?, work)?;
+        let ordinal = drawings::walk(&nodes).filter(|e| is_anchor(e)).count();
+        let number = drawings::walk(&nodes)
+            .filter(|e| e.namespace == DRAWING && e.tag.rsplit(':').next() == Some("cNvPr"))
+            .filter_map(|e| attr(e, "id").and_then(|v| v.parse::<u32>().ok()))
+            .max()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or("Too many drawing identifiers")?;
+        let coordinates = DrawingCoordinates::new(
+            &sheet.columns,
+            &sheet.rows,
+            [
+                sheet.default_column_width.unwrap_or(48.),
+                sheet.default_row_height.unwrap_or(12.75),
+            ],
+            &BTreeSet::new(),
+            work,
+        )?;
+        let bounds = coordinates.bounds(&anchor)?;
+        if bounds
+            .iter()
+            .any(|v| !v.is_finite() || v.abs() * 9525. >= i64::MAX as f64)
+        {
+            return Err("Drawing position exceeds coordinate limits".into());
+        }
+        let mut xml = format!(r#"<xdr:wsDr xmlns:xdr="{DRAWING}" xmlns:a="{MAIN}">"#);
+        let tag = drawings::anchor_api::start_xml(anchor, &mut xml);
+        build(number, bounds, &mut xml);
+        write!(xml, "<xdr:clientData/></xdr:{tag}></xdr:wsDr>").unwrap();
         let mut addition = drawings::parse(&xml, work)?
             .into_iter()
             .find_map(|node| match node {

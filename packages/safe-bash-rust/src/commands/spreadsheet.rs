@@ -9,7 +9,7 @@ pub use pivot_formats::{PivotArea, PivotAreaItem, PivotAreaReference, PivotCondi
 pub use pivot_formats::{PivotFormatScope, parse_pivot_format_scopes};
 mod drawing_package;
 pub use office_package_rust::geometry::preset_names as drawing_shape_presets;
-pub use drawing_package::{Drawing, DrawingTextBox, DrawingPaint, DrawingLineEnd, DrawingShapeStyle, DrawingStyleEdit, PrintHeaderImage};
+pub use drawing_package::{Drawing, DrawingImage, DrawingTextBox, DrawingPaint, DrawingLineEnd, DrawingShapeStyle, DrawingStyleEdit, PrintHeaderImage};
 pub use package::XlsxPackage;
 #[path = "spreadsheet/print_layout.rs"]
 mod print_layout;

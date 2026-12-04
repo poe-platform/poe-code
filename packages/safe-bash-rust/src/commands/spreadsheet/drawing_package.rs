@@ -11,6 +11,9 @@ use std::{
 
 #[path = "drawing_create.rs"]
 mod create;
+#[path = "drawing_images.rs"]
+mod images;
+pub use images::DrawingImage;
 
 #[path = "drawing_package_charts.rs"]
 mod charts;

@@ -118,7 +118,13 @@ impl Drawing {
             "</xdr:{shape}><xdr:clientData/></xdr:{tag}></xdr:wsDr>"
         )
         .unwrap();
-        let mut addition = root(xml.as_bytes())?;
+        let mut addition = drawings::parse(&xml, work)?
+            .into_iter()
+            .find_map(|node| match node {
+                Node::Element(element) => Some(element),
+                _ => None,
+            })
+            .ok_or("Missing new drawing root")?;
         let Node::Element(added) = &mut addition.children[0] else {
             return Err("Missing new drawing anchor".into());
         };

@@ -177,6 +177,27 @@ fn invalid_shapes_text_anchors_and_budgets_are_atomic() {
 }
 
 #[test]
+fn paragraph_expansion_obeys_the_xml_parse_budget() {
+    let mut book = Spreadsheet::import_xlsx(SOURCE, LIMIT).unwrap();
+    book.sheets[0].drawing = Some(Arc::new(Drawing::default()));
+    let before = book.to_json();
+    let mut drawing = book.sheets[0].drawing.as_ref().unwrap().as_ref().clone();
+    assert!(
+        drawing
+            .append_shape(
+                &book.sheets[0],
+                "textBox",
+                &"\n".repeat(1000),
+                anchor(),
+                &mut { 512 * 1024 }
+            )
+            .is_err()
+    );
+    book.sheets[0].drawing = Some(Arc::new(drawing));
+    assert_eq!(book.to_json(), before);
+}
+
+#[test]
 fn every_created_preset_renders_for_preview_and_print() {
     use safe_bash_rust::commands::spreadsheet::DrawingCoordinates;
     let mut book = Spreadsheet::import_xlsx(SOURCE, LIMIT).unwrap();

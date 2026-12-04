@@ -2869,8 +2869,10 @@ impl<'a> Calculation<'a> {
                     // and LibreOffice 24.8 interpr2.cxx. Explicit cell formats
                     // still take precedence over this inferred editor format.
                     "NPV" | "PV" | "FV" | "PMT" | "IPMT" | "PPMT" | "CUMIPMT"
-                    | "CUMPRINC" | "SLN" | "SYD" | "DB" | "DDB" | "VDB"
+                    | "CUMPRINC" | "SLN" | "SYD" | "DB" | "DDB" | "VDB" | "TBILLPRICE"
                         if self.dynamic.is_some() => FormatKind::Currency.standard(),
+                    "IRR" | "MIRR" | "RATE" | "TBILLEQ" | "TBILLYIELD"
+                        if self.dynamic.is_some() => FormatKind::Percent.standard(),
                     "TO_DOLLARS" | "TO_PERCENT" | "TO_PURE_NUMBER" => self.result_format.take(),
                     "LET" | "IF" | "IFERROR" | "IFNA" | "CHOOSE" | "SUM" | "AVERAGE" | "MIN"
                     | "MAX" | "PRODUCT" | "SUM.XLSX" | "AVERAGE.XLSX" | "MIN.XLSX" | "MAX.XLSX"

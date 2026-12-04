@@ -22,6 +22,7 @@ fn financial_currency_results_survive_json_and_excel_reopening() {
         ("=CUMIPMT(0.1,2,200,1,1,0)", "-$20.00"),
         ("=CUMPRINC(0.1,2,200,1,1,0)", "-$95.24"),
         ("=NPER(0,-100,200)", "2"),
+        ("=TBILLPRICE(DATE(2008,3,31),DATE(2008,6,1),9%)", "$98.45"),
         ("=IF(FALSE,NPV(1,1),7)", "7"),
         ("=ABS(SLN(1,2,3))", "0.333333333333333"),
         ("=NPV(1,1)+1", "$1.50"),

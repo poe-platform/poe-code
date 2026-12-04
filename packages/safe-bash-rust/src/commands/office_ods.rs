@@ -1764,6 +1764,11 @@ mod tests {
                             if p.tag == "u" && k == "val" && v == "none" {
                                 continue;
                             }
+                            // Baseline is the default for each independent XLSX
+                            // text run, including an explicit ODS 0% position.
+                            if p.tag == "vertAlign" && k == "val" && v == "baseline" {
+                                continue;
+                            }
                             let mut v = v.clone();
                             if matches!(p.tag.as_str(), "b" | "i" | "strike" | "outline" | "shadow")
                                 && k == "val"

@@ -96,7 +96,11 @@ fn check_thread(bytes: &[u8], reference: &str) {
             })
             .unwrap();
         let target = attr(relation, "Target");
-        let path = format!("/xl/{}", target.strip_prefix("../").unwrap_or(target));
+        let path = if target.starts_with('/') {
+            target.to_owned()
+        } else {
+            format!("/xl/{}", target.strip_prefix("../").unwrap_or(target))
+        };
         assert!(archive.contains_key(path.trim_start_matches('/')));
         assert!(
             elements(&archive["[Content_Types].xml"].nodes, "Override")
@@ -201,6 +205,11 @@ fn threaded_reviews_resolve_relocated_parts_and_reject_missing_parts() {
                 )
                 .replace("persons/person.xml", "review/people.xml")
                 .into_bytes();
+        } else if part.name == "[Content_Types].xml" {
+            part.content = String::from_utf8(part.content.clone()).unwrap()
+                .replace("/xl/threadedComments/threadedComment1.xml", "/xl/review/discussion.xml")
+                .replace("/xl/persons/person.xml", "/xl/review/people.xml")
+                .into_bytes();
         } else if part.name == "xl/threadedComments/threadedComment1.xml" {
             part.name = "xl/review/discussion.xml".into();
         } else if part.name == "xl/persons/person.xml" {
@@ -208,7 +217,10 @@ fn threaded_reviews_resolve_relocated_parts_and_reject_missing_parts() {
         }
     }
     let bytes = serialize_zip_archive(&archive);
-    let book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+    let mut book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+    check_thread(&book.export_xlsx(LIMIT).unwrap(), "A2");
+    book.edit(&[(0, 10, 4, "Unrelated edit")], LIMIT).unwrap();
     check_thread(&book.export_xlsx(LIMIT).unwrap(), "A2");
     for missing in ["xl/review/discussion.xml", "xl/review/people.xml"] {
         let retained: Vec<_> = parse_zip_archive(&bytes)

@@ -41,6 +41,82 @@ fn render(theme: &str, source: &str) -> (Vec<Element>, String) {
     (result, svg)
 }
 
+fn axes(svg: &str) -> Vec<Element> {
+    let document = xml::parse(svg, None, None).unwrap();
+    let Node::Element(root) = &document.nodes[0] else { panic!("expected SVG") };
+    root.children.iter().filter_map(|node| match node {
+        Node::Element(e) if attr(e, "data-axis-line").is_some() => Some(e.clone()),
+        _ => None,
+    }).collect()
+}
+
+fn axis_chart(style: &str, line: &str) -> String {
+    chart(style, "")
+        .replace("</c:catAx>", &format!("<c:spPr>{line}</c:spPr></c:catAx>"))
+        .replace("</c:valAx>", &format!("<c:spPr>{line}</c:spPr></c:valAx>"))
+}
+
+#[test]
+fn automatic_axes_inherit_chart_style_and_theme_line_paint() {
+    // Office chart_crossing02/03 and chart_gridlines05/06 draw both axes
+    // in #868686 at one pixel. Axis and major-grid automatic styles agree.
+    for (theme, paint) in [(THEME.to_owned(), "#868686"),
+        (THEME.replace("000000", "123456"), "#878C96")] {
+        for style in ["", r#"<c:style val="1"/>"#, r#"<c:style val="32"/>"#,
+            r#"<c:style val="33"/>"#, r#"<c:style val="48"/>"#,
+            r#"<c14:style xmlns:c14="http://schemas.microsoft.com/office/drawing/2007/8/2/chart" val="141"/><c:style val="2"/>"#] {
+            let (_, svg) = render(&theme, &axis_chart(style, ""));
+            let axes = axes(&svg);
+            assert_eq!(axes.len(), 2);
+            for axis in axes {
+                assert_eq!(attr(&axis, "stroke"), Some(paint), "{style}");
+                assert_eq!(attr(&axis, "stroke-width"), Some("1.000"));
+            }
+        }
+    }
+}
+
+#[test]
+fn partial_axis_lines_inherit_paint_width_and_geometry_independently() {
+    let theme = THEME.replace("9525", "19050").replace("flat", "rnd")
+        .replace("solid\"/>", "dash\"/>");
+    for (line, width, dash) in [
+        (r#"<a:ln><a:headEnd type="triangle"/></a:ln>"#, "2.000", "6.000 8.000"),
+        (r#"<a:ln w="28575"><a:headEnd type="triangle"/></a:ln>"#, "3.000", "9.000 12.000"),
+    ] {
+        let (_, svg) = render(&theme, &axis_chart("", line));
+        let axes = axes(&svg);
+        assert_eq!(axes.len(), 2);
+        for axis in axes {
+            assert_eq!(attr(&axis, "stroke"), Some("#868686"));
+            assert_eq!(attr(&axis, "stroke-width"), Some(width));
+            assert_eq!(attr(&axis, "stroke-linecap"), Some("round"));
+            assert_eq!(attr(&axis, "stroke-dasharray"), Some(dash));
+            assert!(attr(&axis, "marker-start").is_some());
+        }
+        assert_eq!(svg.matches("<marker ").count(), 2);
+    }
+}
+
+#[test]
+fn authored_axis_paint_and_no_fill_override_automatic_lines() {
+    let line = r#"<a:ln w="28575" cap="sq"><a:solidFill><a:srgbClr val="123456"><a:alpha val="40000"/></a:srgbClr></a:solidFill><a:prstDash val="dot"/></a:ln>"#;
+    let (_, svg) = render(THEME, &axis_chart("", line));
+    let authored = axes(&svg);
+    assert_eq!(authored.len(), 2);
+    for axis in authored {
+        assert_eq!(attr(&axis, "stroke"), Some("#123456"));
+        assert_eq!(attr(&axis, "stroke-opacity"), Some("0.400000"));
+        assert_eq!(attr(&axis, "stroke-width"), Some("3.000"));
+        assert_eq!(attr(&axis, "stroke-linecap"), Some("square"));
+        assert_eq!(attr(&axis, "stroke-dasharray"), Some("0.000 12.000"));
+    }
+    let (_, svg) = render(THEME, &axis_chart("", "<a:ln><a:noFill/></a:ln>"));
+    let invisible = axes(&svg);
+    assert_eq!(invisible.len(), 2);
+    for axis in invisible { assert_eq!(attr(&axis, "stroke"), Some("none")); }
+}
+
 #[test]
 fn automatic_grid_paints_apply_the_theme_after_the_chart_style_tint() {
     for style in [

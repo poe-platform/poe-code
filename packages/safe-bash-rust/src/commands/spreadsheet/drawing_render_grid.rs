@@ -6,6 +6,13 @@ pub(super) fn outline(out: &mut String, axis: Option<&Element>, minor: bool, sty
     theme: &[Node], id: &str, size: [f64; 2], work: &mut usize) -> Result<Option<String>, String> {
     let Some(grid) = axis.and_then(|a| child(a, if minor { "minorGridlines" } else { "majorGridlines" })) else { return Ok(None); };
     let line = child(grid, "spPr").and_then(|p| main_child(p, "ln"));
+    Ok(Some(line_outline(out, line, minor, style, theme, id, size, work)?))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn line_outline(out: &mut String, line: Option<&Element>, minor: bool, style: u32,
+    theme: &[Node], id: &str, size: [f64; 2], work: &mut usize) -> Result<String, String> {
+    // Axes and major grids share the same automatic theme line style.
     // Chart style tint is the placeholder for the theme's subtle line. Keep
     // both transform chains unrounded until DrawingML color resolution.
     let mut automatic = None;
@@ -26,7 +33,7 @@ pub(super) fn outline(out: &mut String, axis: Option<&Element>, minor: bool, sty
         shape::chart_outline([line, None], automatic, "var(--chart-line)", theme, id, [0., 0., size[0], size[1]], work)?
     } else { shape::ChartOutline { attributes: r#"stroke="var(--chart-line)" stroke-width="1""#.into(), ..Default::default() } };
     out.push_str(&defs);
-    Ok(Some(outline))
+    Ok(outline)
 }
 
 pub(super) fn line(out: &mut String, outline: &str, position: f64, horizontal_axis: bool,

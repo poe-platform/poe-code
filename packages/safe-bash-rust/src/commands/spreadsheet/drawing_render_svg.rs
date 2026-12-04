@@ -881,14 +881,11 @@ fn same_axis(a: Option<&Element>, b: Option<&Element>) -> bool {
 }
 #[allow(clippy::too_many_arguments)]
 fn axis_line(out: &mut String, node: Option<&Element>, position: f64, horizontal: bool,
-    [left, top, width, height]: [f64; 4], theme: &[Node], id: &str, work: &mut usize) -> Result<(), String> {
+    [left, top, width, height]: [f64; 4], style: u32, theme: &[Node], id: &str, work: &mut usize) -> Result<(), String> {
     let Some(node) = node.filter(|_| position.is_finite()) else { return Ok(()); };
     pay(work, 256)?;
     let line = child(node, "spPr").and_then(|p| main_child(p, "ln"));
-    let shape::ChartOutline { defs, attributes: outline, .. } = if line.is_some() {
-        shape::chart_outline([line, None], None, "none", theme, id, [0., 0., width, height], work)?
-    } else { shape::ChartOutline { attributes: r##"stroke="#D9D9D9" stroke-width="1""##.into(), ..Default::default() } };
-    out.push_str(&defs);
+    let outline = grid::line_outline(out, line, false, style, theme, id, [width, height], work)?;
     let (x, y, dx, dy) = if horizontal { (left, position, width, 0.) }
         else { (position, top, 0., height) };
     write!(out, r#"<path data-axis-line="{}" d="M{x:.3} {y:.3}l{dx:.3} {dy:.3}" fill="none" {outline}/>"#,
@@ -1133,11 +1130,11 @@ fn cartesian(
     } else if value_axis.and_then(|a| val(a, "axPos")) == Some("r") { left + pw } else { left };
     let value_position = crossing(value_axis, category_axis, categories, xmin, xmax, value_default, true);
     if draw_category {
-        axis_line(out, category_axis, category_position, !horizontal, [left, top, pw, ph], theme,
+        axis_line(out, category_axis, category_position, !horizontal, [left, top, pw, ph], chart_style, theme,
             &format!("{id}-category"), work)?;
     }
     if draw_value {
-        axis_line(out, value_axis, value_position, horizontal, [left, top, pw, ph], theme,
+        axis_line(out, value_axis, value_position, horizontal, [left, top, pw, ph], chart_style, theme,
             &format!("{id}-value"), work)?;
     }
     let tick_high = |node: Option<&Element>, position: f64, horizontal: bool| {

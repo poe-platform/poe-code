@@ -3884,6 +3884,7 @@ impl<'a> Calculation<'a> {
                                 name,
                                 &args[..values.len()],
                                 self.book.date1904,
+                                self.dynamic.is_some(),
                                 &mut self.work,
                             )?
                         } else if f_function {

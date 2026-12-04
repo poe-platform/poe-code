@@ -37,6 +37,7 @@ pub(in super::super) fn calculate(
     name: &str,
     args: &[&Value],
     date1904: bool,
+    excel: bool,
     work: &mut usize,
 ) -> Option<Value> {
     *work = work.checked_sub(128)?;
@@ -69,6 +70,18 @@ pub(in super::super) fn calculate(
     }
     let result = if matches!(name, "T.INV" | "T.INV.2T" | "TINV") {
         let two = name != "T.INV";
+        // IronCalc 4b72c356 (MIT, LICENSE.IronCalc), verified by the original
+        // T_INV_issue_1807.xlsx caches: Excel uses the Cauchy closed form for
+        // one degree of freedom, including its distinct zero-probability error
+        // and the two-tailed function's lack of an upper probability bound.
+        if excel && df == 1. && x >= 0. && (two || x < 1.) {
+            if x == 0. {
+                return Some(Value::Error("#DIV/0!"));
+            }
+            let q = if two { x / 2. } else { x.min(1. - x) };
+            let t = if q == 0.5 { 0. } else { 1. / (std::f64::consts::PI * q).tan() };
+            return Some(Value::number(if !two && x < 0.5 { -t } else { t }));
+        }
         if x <= 0. || x > 1. || !two && x == 1. {
             return Some(Value::Error("#NUM!"));
         }
@@ -339,5 +352,14 @@ impl Calculation<'_> {
         } else {
             Value::Matrix(result, Default::default())
         })
+    }
+}
+
+#[test]
+fn converter_preserves_inverse_t_probability_errors() {
+    for name in ["T.INV", "T.INV.2T", "TINV"] {
+        for probability in [0., 1.1] {
+            assert!(matches!(calculate(name, &[&Value::Number(probability), &Value::Number(1.)], false, false, &mut 100_000), Some(Value::Error("#NUM!"))), "{name}({probability},1)");
+        }
     }
 }

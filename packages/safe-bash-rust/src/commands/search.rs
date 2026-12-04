@@ -1902,6 +1902,22 @@ fn parse_rx_branches(
                     "General parsing error: end of string not reached",
                 ));
             }
+            '*' | '+' | '?' if office.is_some() => {
+                return Err("quantifier without an expression".into());
+            }
+            '{' if office.is_some()
+                && chars[idx + 1..]
+                    .iter()
+                    .position(|&c| c == '}')
+                    .is_some_and(|end| {
+                        let body = &chars[idx + 1..idx + 1 + end];
+                        body.iter().all(|c| c.is_ascii_digit() || *c == ',')
+                            && body.iter().any(char::is_ascii_digit)
+                            && body.iter().filter(|&&c| c == ',').count() <= 1
+                    }) =>
+            {
+                return Err("quantifier without an expression".into());
+            }
             '*' | '+' | '?'
                 if mdq
                     && (idx == 0

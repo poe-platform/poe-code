@@ -330,6 +330,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn excel_requires_an_atom_at_each_repetition_operator() {
+        for pattern in [
+            "a(?i){3}", "a(?i)*", "a(?i)+", "a(?i)?", "{2}", "{,2}", "{2,}", "{2,1}", "*", "+", "?",
+        ] {
+            let mut work = 10_000_000;
+            assert!(
+                ZeroRegex::excel(pattern, false, &mut work)
+                    .unwrap()
+                    .is_none(),
+                "{pattern}"
+            );
+        }
+        for (pattern, subject) in [
+            (r"\Q+\E", "+"),
+            ("{ 2}", "{ 2}"),
+            ("{2,3,4}", "{2,3,4}"),
+            (r"\Q{2}\E", "{2}"),
+            ("a{02}", "aa"),
+            ("a++", "aaa"),
+        ] {
+            let mut work = 10_000_000;
+            let regex = ZeroRegex::excel(pattern, false, &mut work)
+                .unwrap()
+                .unwrap();
+            assert!(
+                regex.office_match(subject, true, false, &mut work).unwrap(),
+                "{pattern}"
+            );
+        }
+    }
+
+    #[test]
     fn office_repeats_empty_groups_without_changing_mdq_validation() {
         for pattern in [
             "(?:){1000}",

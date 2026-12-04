@@ -181,7 +181,8 @@ fn dynamic_word_patterns_keep_sheets_captures_separate_from_excel() {
 
 #[test]
 fn word_class_exports_preserve_class_structure_and_quoted_escapes() {
-    let terminal = "_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern)";
+    let terminal =
+        "_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._a)+ISLOGICAL(_xlpm._a),#VALUE!,_xlpm._a),_xlpm._b)";
     for (pattern, expected) in [
         (r"\w", "[0-9A-Za-z_]"),
         (r"\W", "[^0-9A-Za-z_]"),
@@ -200,7 +201,7 @@ fn word_class_exports_preserve_class_structure_and_quoted_escapes() {
         .unwrap();
         let formula = book.sheets[0].cells[&(0, 0)].formula.as_ref().unwrap();
         assert_eq!(formula.matches(terminal).count(), 1);
-        let inspect = formula.replace(terminal, "_xlpm._regex_pattern");
+        let inspect = formula.replace(terminal, "_xlpm._b");
         book.edit(&[(0, 0, 1, &format!("={inspect}"))], LIMIT)
             .unwrap();
         assert_eq!(book.display(0, 0, 1, LIMIT).unwrap(), expected, "{pattern}");

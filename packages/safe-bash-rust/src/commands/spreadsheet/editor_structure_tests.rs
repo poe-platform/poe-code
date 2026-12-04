@@ -378,6 +378,7 @@ fn structural_edits_preserve_styles_comments_and_named_expressions() {
         },
     );
     book.sheets[0].comments.push(Comment {
+        vml: None,
         row: 2,
         column: 1,
         author: "Ada".into(),

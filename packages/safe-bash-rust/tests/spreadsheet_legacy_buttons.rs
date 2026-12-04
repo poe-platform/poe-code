@@ -145,13 +145,11 @@ fn mutate_vml(rewrite: impl Fn(&str) -> String) -> Vec<u8> {
 }
 
 #[test]
-fn unsupported_controls_and_missing_dependencies_are_rejected_without_data_loss() {
+fn malformed_controls_and_missing_dependencies_are_rejected_without_data_loss() {
     for source in [
-        mutate_vml(|s| s.replace("ObjectType=\"Button\"", "ObjectType=\"Checkbox\"")),
         mutate_vml(|s| s.replace("<v:fill", "<v:imagedata o:relid=\"missing\"/><v:fill")),
         mutate_vml(|s| s.replace("2, 0, 1, 0, 3, 0, 2, 0", "16384, 0, 1, 0, 16385, 0, 2, 0")),
         mutate_vml(|s| s.replace("width:48pt", "width:-48pt")),
-        mutate_vml(|s| s.replace("<x:Anchor>", "<x:FmlaLink>Sheet1!A1</x:FmlaLink><x:Anchor>")),
     ] {
         assert!(Spreadsheet::import_xlsx(&source, LIMIT).is_err());
     }
@@ -260,6 +258,10 @@ fn generated_notes_keep_their_namespaces_with_alternate_button_prefixes() {
     let mut book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
     let mut notes = Spreadsheet::import_xlsx(MIXED, LIMIT).unwrap();
     book.sheets[0].comments = std::mem::take(&mut notes.sheets[0].comments);
+    // This exercises generated note boxes, independent of the source drawing.
+    for note in &mut book.sheets[0].comments {
+        note.vml = None;
+    }
     book.edit(&[(0, 0, 0, "Changed")], LIMIT).unwrap();
     let output = book.export_xlsx(LIMIT).unwrap();
     assert_eq!(shapes(&output, "Button"), shapes(&bytes, "Button"));

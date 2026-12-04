@@ -143,6 +143,9 @@ impl Spreadsheet {
                 }
             }
         }
+        next.transfer_note_drawings(|(s,r,c)| Some(if s == sheet && (start..end).contains(&r) && (left..=right).contains(&c) {
+            (s, destinations[r-start], c)
+        } else { (s,r,c) }), &mut work)?;
         for comment in &mut next.sheets[sheet].comments {
             if (start..end).contains(&comment.row) && (left..=right).contains(&comment.column) {
                 comment.row = destinations[comment.row - start];

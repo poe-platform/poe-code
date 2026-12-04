@@ -321,6 +321,24 @@ impl Spreadsheet {
                 .ok_or_else(|| "Row or column edit exceeds its table-reference limit".into())
         };
         for (s, sheet) in next.sheets.iter_mut().enumerate() {
+            if let Some(state) = &mut sheet.control_state {
+                for formula in &mut state.formulas {
+                    formula.formula = rewrite(&formula.formula, None, (s,0,0), (0,0), true)?;
+                }
+                if s == edit.sheet {
+                    for anchor in &mut state.anchors {
+                        for i in [0,2] {
+                            {
+                                let j = i + usize::from(columns);
+                                let target = edit.point(anchor.cells[j]);
+                                if target.is_none() { anchor.offsets[j ^ 1] = 0.; }
+                                anchor.cells[j] = target.unwrap_or(edit.start.min(edit.maximum()-1));
+                            }
+                        }
+                    }
+                }
+            }
+
             for (&(r, c), cell) in &mut sheet.cells {
                 cell.rewrite_text_links(|source| rewrite(source, None, (s, r, c), (0, 0), true))?;
                 let Some(formula) = &cell.formula else {
@@ -621,6 +639,17 @@ impl Spreadsheet {
             .into_iter()
             .filter_map(|(p, v)| Some((edit.point(p)?, v)))
             .collect();
+        for comment in &mut target.comments {
+            if let Some(anchor) = comment.vml.as_mut().and_then(|v| v.anchor.as_mut()) {
+                anchor.map(|(mut r,mut c)| {
+                    {
+                        let p = if columns {&mut c} else {&mut r};
+                        *p = edit.point(*p).unwrap_or(edit.start.min(edit.maximum()-1));
+                    }
+                    (r,c)
+                });
+            }
+        }
         target.comments.retain_mut(|comment| {
             let p = if columns {
                 &mut comment.column

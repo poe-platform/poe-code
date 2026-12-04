@@ -176,7 +176,7 @@ pub(in crate::commands) fn tokens(source: &str) -> Result<Vec<Token<'_>>, String
     Ok(result)
 }
 
-pub(super) fn entities(raw: &str) -> Result<String, String> {
+pub(crate) fn entities(raw: &str) -> Result<String, String> {
     let mut value = raw.to_owned();
     for (prefix, base) in [("&#x", 16), ("&#", 10)] {
         let mut out = String::new();

@@ -877,9 +877,6 @@ pub(super) fn retain(
                 sheet.name
             )
         };
-        if !elements(&nodes, "control").is_empty() {
-            return Err(unsupported_form());
-        }
         for drawing in elements(&nodes, "legacyDrawing") {
             let id = attr(drawing, "id").ok_or_else(unsupported_form)?;
             let target = relationships
@@ -896,9 +893,14 @@ pub(super) fn retain(
             let bytes = entries
                 .get(target.trim_start_matches('/'))
                 .ok_or_else(unsupported_form)?;
-            let source = super::super::office_xml::decode(bytes)?;
-            let buttons = super::super::model::legacy_buttons::read(&source, &mut imported.remaining)
-                .map_err(|error| format!("{}: {error}", unsupported_form()))?;
+            let root = super::super::note_vml::parse(bytes)?;
+            let source = super::super::drawings::serialize(&[office_package_rust::xml::Node::Element(root)], &mut imported.remaining)?;
+            let buttons = match super::super::model::legacy_buttons::read(&source, &mut imported.remaining) {
+                Ok(buttons) => buttons,
+                // Rich controls are retained below as complete package graphs.
+                Err(error) if error.starts_with("Unsupported ") || error == "Missing legacy form control data" => None,
+                Err(error) => return Err(error),
+            };
             if let Some(buttons) = buttons {
                 let (directory, name) = target.trim_start_matches('/').rsplit_once('/').unwrap_or(("", &target));
                 let rels_path = format!("{directory}/_rels/{name}.rels");
@@ -1096,6 +1098,7 @@ pub(super) fn retain(
                         .ok_or(LIMIT)?;
                     let text = child(comment, "text").ok_or("Missing XLSX comment text")?;
                     sheet.comments.push(Comment {
+                        vml: None,
                         row,
                         column,
                         author: author.clone(),
@@ -1233,6 +1236,21 @@ pub(super) fn retain(
                 filter: auto_filter(&table.children, &differential, &mut imported.remaining)?,
             });
         }
+        sheet.controls = super::super::controls::read(&nodes, &rels, entries, path, &mut imported.remaining)?.map(std::sync::Arc::new);
+        for drawing in elements(&nodes, "legacyDrawing") {
+            if sheet.legacy_drawing.is_some() { return Err("Duplicate worksheet VML drawing".into()); }
+            let id = attr(drawing, "id").ok_or("Missing VML drawing relationship")?;
+            let relation = relationships.get(id).copied().filter(|rel|
+                matches!(attr(rel,"TargetMode"),None|Some("Internal"))
+                && attr(rel,"Type").and_then(|s|s.rsplit('/').next())==Some("vmlDrawing"))
+                .ok_or("Invalid VML drawing relationship")?;
+            let target=attr(relation,"Target").ok_or("Missing VML drawing target")?;
+            let target=crate::vfs::resolve_posix_path(&format!("/{directory}"),target);
+            let graph=super::super::Drawing::read(entries,&target,&mut imported.remaining)?;
+            super::super::note_vml::attach(sheet,&mut imported.book,graph,&mut imported.remaining)?;
+            if sheet.legacy_buttons.is_some() { sheet.legacy_drawing = None; }
+        }
+        sheet.control_state = super::super::ControlState::read(sheet, &imported.book, &mut imported.remaining)?;
         // The standard row flag remains readable by Excel. Our ignorable
         // snapshots preserve manual hiding when this editor reopens the file.
         for filter in sheet

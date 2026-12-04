@@ -2,6 +2,7 @@ use super::{SS, TextRun, XML, escaped, rich_text, xlsx_idx_to_col_ref};
 use std::fmt::Write;
 
 pub struct Comment {
+    pub vml: Option<super::super::NoteVml>,
     pub row: usize,
     pub column: usize,
     pub author: String,
@@ -208,6 +209,7 @@ Second line</t></text></comment>
             .iter()
             .enumerate()
             .map(|(row, author)| Comment {
+                vml: None,
                 row,
                 column: 0,
                 author: author.unwrap_or("").to_string(),
@@ -264,6 +266,7 @@ Second line</t></text></comment>
     #[test]
     fn comments_and_drawings_include_escaped_data_in_the_output_budget() {
         let comments = [Comment {
+            vml: None,
             row: 2,
             column: 3,
             author: "&".repeat(1024),

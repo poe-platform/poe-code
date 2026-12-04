@@ -395,12 +395,7 @@ structure!(Phonetics {
     kind,
     alignment
 });
-structure!(Comment {
-    row,
-    column,
-    author,
-    runs
-});
+structure!(Comment { row, column, author, runs; vml = None });
 structure!(HeaderFooter {
     odd_header,
     odd_footer,
@@ -602,6 +597,14 @@ structure!(Hyperlink {
     tooltip
 });
 structure!(ArrayFormula<String>{range,expression,openformula,formula_display});
+structure!(super::note_vml::NoteAnchor { cell, cells, points; offsets = None, translation = None });
+structure!(super::NoteVml { drawing, shape, origin; anchor = None });
+impl super::NoteVml { pub fn to_json(&self) -> Json { self.json() } }
+
+structure!(super::ControlState { anchors, formulas });
+structure!(super::ControlAnchor { vml, drawing, shape, cells, offsets, points, moves, sizes; pixel_size = 0.75 });
+structure!(super::ControlFormula { vml, part, shape, field, formula });
+
 impl Sheet<String> {
     fn json_styles(&self, definitions: &BTreeMap<&Style, &str>) -> Json {
         object([
@@ -637,6 +640,9 @@ impl Sheet<String> {
             ("comments", self.comments.json()),
             ("threaded_comments", self.threaded_comments.json()),
             ("legacy_buttons", self.legacy_buttons.json()),
+            ("controls", self.controls.as_ref().map_or(Json::Null, |v| v.json())),
+            ("control_state", self.control_state.json()),
+            ("legacy_drawing", self.legacy_drawing.json()),
             ("header_images", self.header_images.as_ref().map_or(Json::Null, |d| d.json())),
             ("drawing", self.drawing.as_ref().map_or(Json::Null, |d| d.json())),
             ("named_sheet_views", self.named_sheet_views.json()),
@@ -697,6 +703,9 @@ impl Sheet<String> {
             comments: Codec::read(v.get("comments").unwrap_or(&Json::Null))?,
             threaded_comments: Codec::read(v.get("threaded_comments").unwrap_or(&Json::Null))?,
             legacy_buttons: Codec::read(v.get("legacy_buttons").unwrap_or(&Json::Null))?,
+            controls: v.get("controls").filter(|v| !matches!(v, Json::Null)).map(super::Drawing::from_json).transpose()?.map(Arc::new),
+            control_state: Codec::read(v.get("control_state").unwrap_or(&Json::Null))?,
+            legacy_drawing: Codec::read(v.get("legacy_drawing").unwrap_or(&Json::Null))?,
             header_images: v.get("header_images").filter(|v| !matches!(v, Json::Null)).map(super::Drawing::from_json).transpose()?.map(Arc::new),
             drawing: v.get("drawing").filter(|v| !matches!(v, Json::Null)).map(super::Drawing::from_json).transpose()?.map(Arc::new),
             named_sheet_views: Codec::read(v.get("named_sheet_views").unwrap_or(&Json::Null))?,
@@ -913,6 +922,7 @@ impl Codec for ExternalLink {
 impl Codec for Workbook {
     fn json(&self) -> Json {
         object([
+            ("vml_drawings", if self.vml_drawings.is_empty() { Json::Null } else { Json::Object(self.vml_drawings.iter().map(|(key, graph)| (key.encode_utf16().collect(), graph.json())).collect()) }),
             ("person_list", self.person_list.json()),
             (
                 "styles",
@@ -969,7 +979,7 @@ impl Codec for Workbook {
         if !matches!(v, Json::Object(_)) {
             return Err("Expected workbook object".into());
         }
-        Ok(Self {
+        Ok(Self { vml_drawings: BTreeMap::new(),
             person_list: Codec::read(v.get("person_list").unwrap_or(&Json::Null))?,
             styles: v
                 .get("styles")
@@ -1593,9 +1603,18 @@ impl Spreadsheet {
                 _ => {}
             }
         }
-        let options = Workbook::read(field(value, "options")?)?;
+        let mut options = Workbook::read(field(value, "options")?)?;
         let mut inline_styles = BTreeSet::new();
-        let mut book = Self {
+                match field(value, "options")?.get("vml_drawings") {
+            None | Some(Json::Null) => {},
+            Some(Json::Object(graphs)) => for (key, graph) in graphs {
+                let graph = super::Drawing::from_json(graph)?;
+                if !graph.is_vml() { return Err("Invalid VML drawing graph".into()); }
+                options.vml_drawings.insert(String::from_utf16(key).map_err(|_| "Invalid VML drawing key")?, Arc::new(graph));
+            },
+            _ => return Err("Invalid VML drawing graphs".into()),
+        }
+let mut book = Self {
             spills: Default::default(),
             source_package: value.get("xlsx_package").map(|v| super::XlsxPackage::from_json(v, limit).map(Arc::new)).transpose()?,
             sheets: items(field(value, "sheets")?)?
@@ -1696,6 +1715,7 @@ impl Spreadsheet {
         book.validate_conditional_formats(&book.options.conditional_formats, &mut work)?;
         book.validate_pivots(&mut work)?;
         book.validate_drawings(&mut work)?;
+        super::note_vml::validate(&book.sheets, &book.options, &mut work)?;
         let mut table_names = BTreeSet::new();
         if book.options.tables.iter().any(|t| {
             let mut columns = BTreeSet::new();
@@ -1790,7 +1810,7 @@ mod tests {
             },
         );
         sheet.merges.push([2, 0, 2, 1]);
-        sheet.comments.push(Comment {
+        sheet.comments.push(Comment { vml: None,
             row: 0,
             column: 0,
             author: "Ada".into(),

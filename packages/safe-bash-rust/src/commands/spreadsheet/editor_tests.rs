@@ -2424,6 +2424,7 @@ fn table_sort_moves_formulas_styles_and_comments_and_preserves_totals() {
     book.options.tables[0].totals = true;
     book.sheets[0].cells.get_mut(&(1, 1)).unwrap().format = Some("$0.00".into());
     book.sheets[0].comments.push(Comment {
+        vml: None,
         row: 1,
         column: 1,
         author: "Reviewer".into(),

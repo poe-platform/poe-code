@@ -32,9 +32,9 @@ pub use header_images::PrintHeaderImage;
 
 #[derive(Clone)]
 pub struct Drawing {
-    root: String,
+    pub(super) root: String,
     // Original part name -> (content type, bytes). Relationships are parts too.
-    parts: BTreeMap<String, (String, Arc<Vec<u8>>)>,
+    pub(super) parts: BTreeMap<String, (String, Arc<Vec<u8>>)>,
 }
 
 fn is_anchor(element: &Element) -> bool {
@@ -349,14 +349,19 @@ impl Drawing {
         path: &str,
         work: &mut usize,
     ) -> Result<Self, String> {
-        let path = path.trim_start_matches('/');
+        let mut result = Self { root: path.trim_start_matches('/').to_owned(), parts: BTreeMap::new() };
+        result.read_parts(entries, vec![result.root.clone()], work)?;
+        result.validate()?;
+        Ok(result)
+    }
+
+    pub(super) fn read_parts(&mut self, entries: &BTreeMap<String, Vec<u8>>, mut pending: Vec<String>, work: &mut usize) -> Result<(), String> {
         let types = root(
             entries
                 .get("[Content_Types].xml")
                 .ok_or("Missing drawing content types")?,
         )?;
-        let mut pending = vec![path.to_owned()];
-        let mut parts = BTreeMap::new();
+        let parts = &mut self.parts;
         while let Some(name) = pending.pop() {
             if parts.contains_key(&name) {
                 continue;
@@ -393,26 +398,27 @@ impl Drawing {
                 pending.push(rels);
             }
         }
-        let result = Self {
-            root: path.to_owned(),
-            parts,
-        };
-        result.validate()?;
-        Ok(result)
+        Ok(())
     }
 
     pub(super) fn is_vml(&self) -> bool {
         self.parts.get(&self.root).is_some_and(|(kind, _)| kind == "application/vnd.openxmlformats-officedocument.vmlDrawing")
     }
 
-    fn validate(&self) -> Result<(), String> {
+    pub(super) fn is_controls(&self) -> bool {
+        self.parts.get(&self.root).is_some_and(|(kind, _)| kind == "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml")
+    }
+
+    pub(super) fn validate(&self) -> Result<(), String> {
         let (_, bytes) = self
             .parts
             .get(&self.root)
             .ok_or("Missing drawing root part")?;
-        let drawing = root(bytes)?;
+        let drawing = if self.is_vml() { super::note_vml::parse(bytes)? } else { root(bytes)? };
         const DRAWING: &str = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
-        if if self.is_vml() { !drawing.namespace.is_empty() || drawing.tag != "xml" }
+        if self.is_controls() {
+            super::controls::validate_root(&drawing)?;
+        } else if if self.is_vml() { !drawing.namespace.is_empty() || drawing.tag != "xml" }
             else { drawing.namespace != DRAWING || drawing.tag.rsplit(':').next() != Some("wsDr") } {
             return Err("Invalid DrawingML root".into());
         }

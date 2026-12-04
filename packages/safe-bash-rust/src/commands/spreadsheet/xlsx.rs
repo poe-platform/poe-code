@@ -357,6 +357,7 @@ pub enum StringRefSyntax {
 }
 #[derive(Default)]
 pub struct Workbook {
+    pub vml_drawings: BTreeMap<String, Arc<super::Drawing>>,
     pub external_links: Vec<ExternalLink>,
     pub person_list: Option<String>,
     pub revisions: Option<RevisionHistory>,
@@ -410,6 +411,10 @@ pub struct HeaderFooter {
     pub align_with_margins: Option<bool>,
 }
 pub struct Sheet<S> {
+    /// Retained worksheet control bindings and dependent package resources.
+    pub controls: Option<Arc<super::Drawing>>,
+    pub control_state: Option<super::ControlState>,
+    pub legacy_drawing: Option<(String, Vec<usize>)>,
     /// VML header/footer pictures and their related media, independent of grid drawings.
     pub header_images: Option<Arc<super::Drawing>>,
     /// Authored chart-sheet document; None denotes a cell worksheet.
@@ -1417,6 +1422,8 @@ pub(in crate::commands) fn write_cells(
         }
         if let Some(drawing) = preserved.get(&idx).or(sh.drawing.as_deref()) {
             if drawings.contains_key(&idx) { return None; }
+            let mut drawing = drawing.clone();
+            if let Some(state) = &sh.control_state { state.apply_drawing(&mut drawing, sh, &mut work).ok()?; }
             let (target, parts) = drawing.export(&format!("xl/drawings/sheet{}", idx + 1), &mut work).ok()?;
             for (name, kind, bytes) in parts {
                 sheet_types.push(format!(r#"<Override PartName="/{}" ContentType="{}"/>"#, xml_escape_text(&name), xml_escape_text(&kind)));
@@ -1425,7 +1432,16 @@ pub(in crate::commands) fn write_cells(
             write!(sheet_rels, r#"<Relationship Id="drawing" Type="{REL}/drawing" Target="/{}"/>"#, xml_escape_text(&target)).ok()?;
             drawing_tag.push_str(r#"<drawing r:id="drawing"/>"#);
         }
-        if !sh.comments.is_empty() || sh.legacy_buttons.is_some() {
+        if let Some(controls) = &sh.controls {
+            let (xml, rels, parts) = super::controls::write(controls, idx + 1, sheets, &mut work).ok()?;
+            drawing_tag.push_str(&xml);
+            sheet_rels.push_str(&rels);
+            for (name, kind, bytes) in parts {
+                sheet_types.push(format!(r#"<Override PartName="/{}" ContentType="{}"/>"#, xml_escape_text(&name), xml_escape_text(&kind)));
+                add(name, bytes)?;
+            }
+        }
+        if !sh.comments.is_empty() || sh.legacy_buttons.is_some() || sh.legacy_drawing.is_some() {
             drawing_tag.push_str(r#"<legacyDrawing r:id="rId2"/>"#);
         }
         if let Some(images) = sh.header_images.as_ref() {
@@ -1501,21 +1517,23 @@ pub(in crate::commands) fn write_cells(
             write!(sheet_rels, r#"<Relationship Id="threadedComments" Type="http://schemas.microsoft.com/office/2017/10/relationships/threadedComment" Target="../threadedComments/threadedComment{n}.xml"/>"#).ok()?;
             comment_types.push(format!(r#"<Override PartName="/xl/threadedComments/threadedComment{n}.xml" ContentType="application/vnd.ms-excel.threadedcomments+xml"/>"#));
         }
-        let mut note_drawing = None;
-        if !sh.comments.is_empty() {
+        if !sh.comments.is_empty() || sh.legacy_drawing.is_some() || sh.legacy_buttons.is_some() {
             let (comments, drawing) = comments::write(&sh.comments, limit)?;
-            add(format!("xl/comments{n}.xml"), comments.into_bytes())?;
-            note_drawing = Some(drawing);
-            write!(sheet_rels, r#"<Relationship Id="rId1" Type="{REL}/comments" Target="../comments{n}.xml"/>"#).ok()?;
-            comment_types.push(format!(r#"<Override PartName="/xl/comments{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>"#));
-        }
-        let legacy_drawing = if let Some(buttons) = &sh.legacy_buttons {
-            Some(legacy_buttons::write(buttons, sh, note_drawing.as_deref(), &mut work).ok()?)
-        } else {
-            note_drawing
-        };
-        if let Some(drawing) = legacy_drawing {
-            add(format!("xl/drawings/vmlDrawing{n}.vml"), drawing.into_bytes())?;
+            if !sh.comments.is_empty() {
+                add(format!("xl/comments{n}.xml"), comments.into_bytes())?;
+                write!(sheet_rels, r#"<Relationship Id="rId1" Type="{REL}/comments" Target="../comments{n}.xml"/>"#).ok()?;
+                comment_types.push(format!(r#"<Override PartName="/xl/comments{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>"#));
+            }
+            let drawing = if let Some(buttons) = &sh.legacy_buttons { legacy_buttons::write(buttons, sh, (!sh.comments.is_empty()).then_some(drawing.as_str()), &mut work).ok()? } else { drawing };
+            if let Some(parts)=super::note_vml::export(idx,sheets,workbook,&drawing,&mut work).ok()? {
+                for (name,kind,mut bytes) in parts {
+                    if name == format!("xl/drawings/vmlDrawing{n}.vml") && let Some(buttons) = &sh.legacy_buttons {
+                        bytes = legacy_buttons::write(buttons, sh, Some(&super::office_xml::decode(&bytes).ok()?), &mut work).ok()?.into_bytes();
+                    }
+                    sheet_types.push(format!(r#"<Override PartName="/{}" ContentType="{}"/>"#,xml_escape_text(&name),xml_escape_text(&kind)));
+                    add(name,bytes)?;
+                }
+            } else { add(format!("xl/drawings/vmlDrawing{n}.vml"),drawing.into_bytes())?; }
             write!(sheet_rels, r#"<Relationship Id="rId2" Type="{REL}/vmlDrawing" Target="../drawings/vmlDrawing{n}.vml"/>"#).ok()?;
         }
         if let Some(cells) = &sh.single_xml_cells {

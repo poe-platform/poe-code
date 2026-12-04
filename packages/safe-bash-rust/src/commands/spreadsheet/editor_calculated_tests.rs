@@ -311,6 +311,7 @@ fn table_sort_moves_fixed_array_records_and_exceptions_through_roundtrips() {
         book.edit(&[(0, 3, 2, "99")], LIMIT).unwrap();
         book.sheets[0].cells.get_mut(&(4, 2)).unwrap().format = Some("$0.00".into());
         book.sheets[0].comments.push(super::model::Comment {
+            vml: None,
             row: 4,
             column: 2,
             author: "Reviewer".into(),

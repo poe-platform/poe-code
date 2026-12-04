@@ -1524,7 +1524,7 @@ fn read(
             comments: Vec::new(),
             threaded_comments: None,
             legacy_buttons: None,
-            header_images: None,
+            header_images: None, controls: None, control_state: None, legacy_drawing: None,
             drawing: None,
             chart_sheet,
             named_sheet_views: None,
@@ -1817,7 +1817,7 @@ fn read(
             comments: Vec::new(),
             threaded_comments: None,
             legacy_buttons: None,
-            header_images: None,
+            header_images: None, controls: None, control_state: None, legacy_drawing: None,
             drawing: None,
             chart_sheet: None,
             named_sheet_views: None,
@@ -2575,6 +2575,7 @@ mod tests {
             }
             let mut book = Spreadsheet::import_xlsx(&input, 1_000_000).unwrap();
             book.sheets[0].comments.push(super::super::model::Comment {
+                vml: None,
                 row: 1,
                 column: 3,
                 author: "Reviewer".into(),

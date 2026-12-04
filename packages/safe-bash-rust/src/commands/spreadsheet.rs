@@ -1,6 +1,11 @@
 //! Poe Code spreadsheet calculation and editable workbook API.
 // Preserve upstream numerical coefficients and regression literals verbatim.
 #![allow(clippy::excessive_precision)]
+mod controls;
+mod note_vml;
+mod control_state;
+pub use note_vml::NoteVml;
+pub use control_state::{ControlState, ControlAnchor, ControlFormula};
 mod package;
 #[path = "spreadsheet/pivot_formats.rs"]
 mod pivot_formats;
@@ -274,7 +279,7 @@ mod editor_tables;
 #[path = "spreadsheet/office_wildcard.rs"]
 mod wildcard;
 pub use model::{
-    ArrayFormula, Axis, CalculatedColumn, ColorFilter, DynamicFilter, Filter, FilterField,
+    ArrayFormula, Axis, CalculatedColumn, ColorFilter, Comment, DynamicFilter, Filter, FilterField,
     HeaderFooter, Hyperlink, NamedExpression, PageBreak, QueryTable, Sheet, Style, Table, TableStyle,
     PhoneticRun, Phonetics, RecordValue, TopFilter, TypedCell, Value, Workbook as WorkbookOptions,
 };

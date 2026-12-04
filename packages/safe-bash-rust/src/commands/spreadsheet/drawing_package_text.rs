@@ -5,7 +5,7 @@ use super::*;
 mod edit;
 #[path = "drawing_shape_style.rs"]
 mod style;
-pub use style::{DrawingPaint, DrawingShapeStyle, DrawingStyleEdit};
+pub use style::{DrawingPaint, DrawingLineEnd, DrawingShapeStyle, DrawingStyleEdit};
 const MAIN: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const DRAWING: &str = super::super::drawings::DRAWING;
 

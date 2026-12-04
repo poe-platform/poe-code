@@ -10,6 +10,14 @@ pub enum DrawingPaint {
     /// Imported theme, gradient, pattern, image or transformed color. Read only.
     Custom,
 }
+/// One explicit DrawingML endpoint. Absence of the endpoint inherits the theme;
+/// an explicit `none` overrides it. Width and length use sm/med/lg.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DrawingLineEnd {
+    pub kind: String,
+    pub width: String,
+    pub length: String,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DrawingStyleEdit {
     Fill(DrawingPaint),
@@ -17,6 +25,11 @@ pub enum DrawingStyleEdit {
     Width(Option<u32>),
     /// OOXML preset, or None to restore inherited dashes.
     Dash(Option<String>),
+    Cap(Option<String>),
+    Join(Option<String>),
+    Compound(Option<String>),
+    Start(Option<DrawingLineEnd>),
+    End(Option<DrawingLineEnd>),
 }
 #[derive(Clone, Debug)]
 pub struct DrawingShapeStyle {
@@ -30,6 +43,11 @@ pub struct DrawingShapeStyle {
     pub width: Option<u32>,
     /// An explicit OOXML preset, "custom" for unsupported dashes, or inherited.
     pub dash: Option<String>,
+    pub cap: Option<String>,
+    pub join: Option<String>,
+    pub compound: Option<String>,
+    pub start: Option<DrawingLineEnd>,
+    pub end: Option<DrawingLineEnd>,
     /// Namespace-complete properties for stale-editor comparisons. Inspection
     /// does not write this snapshot back to the drawing.
     pub properties: String,
@@ -86,6 +104,38 @@ fn dash(value: &str) -> bool {
             | "sysDashDot"
             | "sysDashDotDot"
     )
+}
+const CAPS: &[&str] = &["flat", "sq", "rnd"];
+const JOINS: &[&str] = &["round", "bevel", "miter"];
+const COMPOUNDS: &[&str] = &["sng", "dbl", "thickThin", "thinThick", "tri"];
+const ENDS: &[&str] = &["none", "arrow", "triangle", "stealth", "diamond", "oval"];
+const SIZES: &[&str] = &["sm", "med", "lg"];
+fn preset(value: &str, allowed: &[&str]) -> String {
+    if allowed.contains(&value) {
+        value
+    } else {
+        "custom"
+    }
+    .into()
+}
+fn line_end(line: Option<&Element>, name: &str) -> Option<DrawingLineEnd> {
+    let mut nodes = line
+        .into_iter()
+        .flat_map(children)
+        .filter(|n| n.namespace == MAIN && local(n) == name);
+    let node = nodes.next()?;
+    Some(DrawingLineEnd {
+        kind: if nodes.next().is_some() {
+            "custom".into()
+        } else {
+            preset(attr(node, "type").unwrap_or("none"), ENDS)
+        },
+        width: preset(attr(node, "w").unwrap_or("med"), SIZES),
+        length: preset(attr(node, "len").unwrap_or("med"), SIZES),
+    })
+}
+fn join_node(node: &Element) -> bool {
+    node.namespace == MAIN && JOINS.contains(&local(node))
 }
 fn describe_style(
     nodes: &[Node],
@@ -153,6 +203,23 @@ fn describe_style(
                 }
                 .into()
             }),
+        cap: line.and_then(|n| attr(n, "cap")).map(|v| preset(v, CAPS)),
+        compound: line
+            .and_then(|n| attr(n, "cmpd"))
+            .map(|v| preset(v, COMPOUNDS)),
+        join: {
+            let mut nodes = line.into_iter().flat_map(children).filter(|n| join_node(n));
+            nodes.next().map(|n| {
+                if nodes.next().is_some() {
+                    "custom"
+                } else {
+                    local(n)
+                }
+                .into()
+            })
+        },
+        start: line_end(line, "headEnd"),
+        end: line_end(line, "tailEnd"),
         properties: drawings::serialize(&snapshot, work)?,
     })
 }
@@ -301,6 +368,44 @@ impl Drawing {
                     }
                     2
                 }
+                DrawingStyleEdit::Cap(value)
+                | DrawingStyleEdit::Join(value)
+                | DrawingStyleEdit::Compound(value) => {
+                    let (key, allowed) = match edit {
+                        DrawingStyleEdit::Cap(_) => (4, CAPS),
+                        DrawingStyleEdit::Join(_) => (5, JOINS),
+                        _ => (6, COMPOUNDS),
+                    };
+                    if let Some(value) = value {
+                        pay(work, value.len())?;
+                        if !allowed.contains(&value.as_str()) {
+                            return Err("Invalid drawing outline style".into());
+                        }
+                    }
+                    key
+                }
+                DrawingStyleEdit::Start(end) | DrawingStyleEdit::End(end) => {
+                    if let Some(end) = end {
+                        pay(
+                            work,
+                            end.kind
+                                .len()
+                                .saturating_add(end.width.len())
+                                .saturating_add(end.length.len()),
+                        )?;
+                        if !ENDS.contains(&end.kind.as_str())
+                            || !SIZES.contains(&end.width.as_str())
+                            || !SIZES.contains(&end.length.as_str())
+                        {
+                            return Err("Invalid drawing line end".into());
+                        }
+                    }
+                    if matches!(edit, DrawingStyleEdit::Start(_)) {
+                        7
+                    } else {
+                        8
+                    }
+                }
                 DrawingStyleEdit::Dash(d) => {
                     if let Some(d) = d {
                         pay(work, d.len())?;
@@ -336,6 +441,11 @@ impl Drawing {
                     DrawingStyleEdit::Outline(p) => same_paint(&current.outline, p),
                     DrawingStyleEdit::Width(w) => current.width == *w,
                     DrawingStyleEdit::Dash(d) => current.dash == *d,
+                    DrawingStyleEdit::Cap(v) => current.cap == *v,
+                    DrawingStyleEdit::Join(v) => current.join == *v,
+                    DrawingStyleEdit::Compound(v) => current.compound == *v,
+                    DrawingStyleEdit::Start(v) => current.start == *v,
+                    DrawingStyleEdit::End(v) => current.end == *v,
                 };
                 if same {
                     continue;
@@ -377,6 +487,79 @@ impl Drawing {
                         if let Some(w) = w {
                             line.attrs.push(("w".into(), w.to_string()));
                         }
+                    }
+                    DrawingStyleEdit::Cap(value) | DrawingStyleEdit::Compound(value) => {
+                        let line = ensure(
+                            properties,
+                            MAIN,
+                            "ln",
+                            &["effectLst", "effectDag", "scene3d", "sp3d", "extLst"],
+                        );
+                        let key = if matches!(edit, DrawingStyleEdit::Cap(_)) {
+                            "cap"
+                        } else {
+                            "cmpd"
+                        };
+                        line.attrs.retain(|(k, _)| k != key);
+                        if let Some(value) = value {
+                            line.attrs.push((key.into(), value.clone()));
+                        }
+                    }
+                    DrawingStyleEdit::Join(value) => {
+                        let line = ensure(
+                            properties,
+                            MAIN,
+                            "ln",
+                            &["effectLst", "effectDag", "scene3d", "sp3d", "extLst"],
+                        );
+                        replace(
+                            line,
+                            join_node,
+                            value.as_ref().map(|name| element(name, MAIN)),
+                            &["headEnd", "tailEnd", "extLst"],
+                        );
+                    }
+                    DrawingStyleEdit::Start(value) | DrawingStyleEdit::End(value) => {
+                        let line = ensure(
+                            properties,
+                            MAIN,
+                            "ln",
+                            &["effectLst", "effectDag", "scene3d", "sp3d", "extLst"],
+                        );
+                        let start = matches!(edit, DrawingStyleEdit::Start(_));
+                        let name = if start { "headEnd" } else { "tailEnd" };
+                        let next = value
+                            .as_ref()
+                            .map(|end| {
+                                let mut node = child(line, MAIN, name)
+                                    .map(|n| copy(n, work))
+                                    .transpose()?
+                                    .unwrap_or_else(|| element(name, MAIN));
+                                node.attrs.retain(|(key, _)| {
+                                    !["type", "w", "len"].contains(&key.as_str())
+                                });
+                                for (key, value) in
+                                    [("type", &end.kind), ("w", &end.width), ("len", &end.length)]
+                                {
+                                    node.attrs.push((key.into(), value.clone()));
+                                }
+                                Ok::<_, String>(node)
+                            })
+                            .transpose()?;
+                        replace(
+                            line,
+                            if start {
+                                |n| n.namespace == MAIN && local(n) == "headEnd"
+                            } else {
+                                |n| n.namespace == MAIN && local(n) == "tailEnd"
+                            },
+                            next,
+                            if start {
+                                &["tailEnd", "extLst"]
+                            } else {
+                                &["extLst"]
+                            },
+                        );
                     }
                     DrawingStyleEdit::Dash(d) => {
                         let line = ensure(

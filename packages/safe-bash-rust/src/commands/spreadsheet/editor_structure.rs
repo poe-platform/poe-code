@@ -322,6 +322,7 @@ impl Spreadsheet {
         };
         for (s, sheet) in next.sheets.iter_mut().enumerate() {
             for (&(r, c), cell) in &mut sheet.cells {
+                cell.rewrite_text_links(|source| rewrite(source, None, (s, r, c), (0, 0), true))?;
                 let Some(formula) = &cell.formula else {
                     continue;
                 };

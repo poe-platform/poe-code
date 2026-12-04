@@ -174,6 +174,11 @@ impl Spreadsheet {
             };
             for (s, sheet) in next.sheets.iter_mut().enumerate() {
                 for (&(r, c), cell) in &mut sheet.cells {
+                    cell.rewrite_text_links(|source| {
+                        let mut source = source.to_owned();
+                        rewrite(&mut source, (s, r as i64, c as i64), Some(s), None)?;
+                        Ok(source)
+                    })?;
                     for source in [
                         &mut cell.formula,
                         &mut cell.openformula,
@@ -269,6 +274,21 @@ impl Spreadsheet {
             return Err("Unknown named expression".into());
         }
         let mut next = Self::from_json(&self.to_json(), limit / 2)?;
+        let sheets: Vec<_> = self.sheets.iter().map(|s| s.name.clone()).collect();
+        let mut work = limit / 2;
+        for (s, sheet) in next.sheets.iter_mut().enumerate() {
+            for (&(r, c), cell) in &mut sheet.cells {
+                cell.rewrite_text_links(|source| {
+                    let (tokens, _) = formulas::name_references(source, &sheets, &self.options.names,
+                        &self.options.tables, (s, r as i64, c as i64), Some(s), None, &mut work)?;
+                    let mut source = source.to_owned();
+                    for (start, length, _) in tokens.into_iter().rev().filter(|t| t.2 == Some(index)) {
+                        source.replace_range(start..start + length, "#REF!");
+                    }
+                    Ok(source)
+                })?;
+            }
+        }
         next.options.names.remove(index);
         for pivot in next.options.pivots.values_mut() {
             if let Some(super::PivotSource::Name(bound)) = pivot.source_binding {
@@ -288,7 +308,7 @@ impl Spreadsheet {
         }
         next.options.name_dependencies.clear();
         next.options.name_uses.clear();
-        next.spills = formulas::cache(&mut next.sheets, &next.options, None, limit / 2, true)
+        next.spills = formulas::cache(&mut next.sheets, &next.options, None, work, true)
             .ok_or("Named expression deletion exceeds its calculation limit")?;
         *self = next;
         Ok(())

@@ -211,3 +211,26 @@ impl Phonetics {
         (out.len() <= limit).then_some(out)
     }
 }
+
+impl<S> super::TypedCell<S> {
+    // Internal targets are references; external URLs and their fragments stay literal.
+    pub(in crate::commands::spreadsheet) fn rewrite_text_links(
+        &mut self,
+        mut rewrite: impl FnMut(&str) -> Result<String, String>,
+    ) -> Result<(), String> {
+        let Some(runs) = &mut self.rich_text else { return Ok(()); };
+        for index in 0..runs.len() {
+            let Some((attribute, (_, target))) = runs[index].attributes.iter().enumerate()
+                .find(|(_, (key, value))| *key == "href" && value.starts_with('#')) else { continue; };
+            let replacement = format!("#{}", rewrite(&target[1..])?);
+            if replacement.len() > 8192 || replacement.chars().any(char::is_control) {
+                return Err("Invalid rich-text link target".into());
+            }
+            if replacement != *target {
+                let run = &mut Arc::make_mut(runs)[index];
+                Arc::make_mut(&mut run.attributes)[attribute].1 = replacement;
+            }
+        }
+        Ok(())
+    }
+}

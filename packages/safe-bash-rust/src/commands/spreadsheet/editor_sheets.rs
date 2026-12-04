@@ -236,6 +236,7 @@ impl Spreadsheet {
                 std::sync::Arc::make_mut(drawing).rewrite_text_links(&mut preserved_work, |source| rewrite(source, None, s, (0, 0), false))?;
             }
             for (&(r, c), cell) in &mut sheet.cells {
+                cell.rewrite_text_links(|source| rewrite(source, None, s, (0, 0), true))?;
                 let Some(formula) = &cell.formula else {
                     continue;
                 };

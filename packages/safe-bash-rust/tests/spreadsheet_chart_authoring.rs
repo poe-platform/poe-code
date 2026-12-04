@@ -2,6 +2,8 @@
 // revision 238e935a6980b648f7d7d09832f52e6b0565c2e8. Copyright 2013–2026
 // John McNamara. BSD-2-Clause; see src/commands/spreadsheet/LICENSE.XlsxWriter.
 use safe_bash_rust::commands::spreadsheet::{ChartDefinition, ChartKind, ChartSeries, Spreadsheet};
+#[path = "support/chart_svg.rs"]
+mod chart_svg;
 const LIMIT: usize = 64 * 1024 * 1024;
 
 // Compare the authored Office XML with Excel's own fixtures. Caches are derived;
@@ -177,7 +179,9 @@ fn authored_charts_match_original_excel_comparison_workbooks() {
             .unwrap()
             .remove(0);
         assert_eq!(rendered.bounds, original.bounds);
-        assert_eq!(rendered.svg.unwrap(), original.svg.unwrap(), "{kind:?}");
+        // Producer-specific axis IDs also appear in the SVG inspection metadata.
+        // Compare every path, paint, label and layout attribute after mapping IDs.
+        assert_eq!(chart_svg::axis_ids(&rendered.svg.unwrap()), chart_svg::axis_ids(&original.svg.unwrap()), "{kind:?}");
         let reopened = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
         assert_eq!(
             reopened

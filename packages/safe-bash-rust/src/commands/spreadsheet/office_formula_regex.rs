@@ -46,8 +46,7 @@ impl Calculation<'_> {
         )?;
         let mut output = Vec::with_capacity(height);
         let mut output_width = width;
-        // A scalar pattern across a large range must not compile once per cell.
-        let mut compiled: Option<(String, bool, Option<ZeroRegex>)> = None;
+        // Reuse compiled patterns across cells and nested formula helpers.
         for r in 0..height {
             let mut row = Vec::with_capacity(width);
             for c in 0..width {
@@ -60,7 +59,7 @@ impl Calculation<'_> {
                         .unwrap_or(&Value::Error("#N/A"));
                     self.charge_value(items[i])?;
                 }
-                let result = calculate(name, &items, &mut compiled, &mut self.work)?;
+                let result = calculate(name, &items, &mut self.regex_cache, &mut self.work)?;
                 if let Value::Matrix(mut rows, ..) = result {
                     if height == 1 && width == 1 {
                         self.result_format = None;
@@ -124,7 +123,7 @@ impl Calculation<'_> {
 fn calculate(
     name: &str,
     args: &[&Value; 5],
-    compiled: &mut Option<(String, bool, Option<ZeroRegex>)>,
+    compiled: &mut std::collections::BTreeMap<(String, bool), Option<ZeroRegex>>,
     work: &mut usize,
 ) -> Option<Value> {
     for value in args {
@@ -158,14 +157,16 @@ fn calculate(
     let text = string(args[0]);
     let pattern = string(args[1]);
     *work = work.checked_sub(pattern.len())?;
-    if !compiled
-        .as_ref()
-        .is_some_and(|(p, case, _)| p == pattern.as_ref() && *case == insensitive)
-    {
-        let regex = ZeroRegex::excel(&pattern, insensitive, work)?;
-        *compiled = Some((pattern.into_owned(), insensitive, regex));
-    }
-    let Some(regex) = &compiled.as_ref()?.2 else {
+    let key = (pattern.into_owned(), insensitive);
+    let regex = match compiled.entry(key) {
+        std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+        std::collections::btree_map::Entry::Vacant(entry) => {
+            *work = work.checked_sub(128)?;
+            let regex = ZeroRegex::excel(&entry.key().0, insensitive, work)?;
+            entry.insert(regex)
+        }
+    };
+    let Some(regex) = regex else {
         return Some(Value::Error("#VALUE!"));
     };
     if !extract && !replace {

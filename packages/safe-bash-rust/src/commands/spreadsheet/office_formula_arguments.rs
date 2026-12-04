@@ -1,17 +1,28 @@
 use std::borrow::Cow;
 
 // Historical and current Excel expressions for the three Sheets regex calls.
+// Boundary helpers use ASCII word characters even inside an ignore-case group.
+// The scanner skips character classes and quotes without changing captures.
 // Keep saved Sheets semantics when the Excel matcher gains PCRE2 features.
 // The emitted pattern scan consumes escaped backslashes and quoted regions
 // from \G, then \K replaces only a real \v. It rejects the unsupported \V.
 // Ordinary patterns bypass these scans through FIND's inexpensive literal check.
-const SHEETS_REGEX: [(&str, &str); 3] = [
-    ("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern))",
-     "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern)))"),
-    ("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlpm._regex_replacement,_xlfn.REGEXREPLACE(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern,_xlpm._regex_replacement))",
-     "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlpm._regex_replacement,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.REGEXREPLACE(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern,_xlpm._regex_replacement)))"),
-    ("_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_value,IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlfn.IFNA(_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,2),_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,0))))",
-     "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.LET(_xlpm._regex_value,IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlfn.IFNA(_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,2),_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,0)))))"),
+const SHEETS_REGEX: [[&str; 3]; 3] = [
+    [
+        "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern))",
+        "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern)))",
+        "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\b\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\B\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,_xlfn.REGEXREPLACE(_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\\\[]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^bQ]|(?>\\[(?:\\^?\\])?(?:\\\\.|\\[:[a-z]+:\\]|[^\\]\\\\])*\\]))*\\K\\\\b\",\"(?-i:(?<![A-Za-z0-9_])(?=[A-Za-z0-9_])|(?<=[A-Za-z0-9_])(?![A-Za-z0-9_]))\"),\"\\G(?:[^\\\\\\[]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^BQ]|(?>\\[(?:\\^?\\])?(?:\\\\.|\\[:[a-z]+:\\]|[^\\]\\\\])*\\]))*\\K\\\\B\",\"(?-i:(?<=[A-Za-z0-9_])(?=[A-Za-z0-9_])|(?<![A-Za-z0-9_])(?![A-Za-z0-9_]))\")),_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern))))",
+    ],
+    [
+        "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlpm._regex_replacement,_xlfn.REGEXREPLACE(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern,_xlpm._regex_replacement))",
+        "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlpm._regex_replacement,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.REGEXREPLACE(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern,_xlpm._regex_replacement)))",
+        "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlpm._regex_replacement,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\b\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\B\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,_xlfn.REGEXREPLACE(_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\\\[]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^bQ]|(?>\\[(?:\\^?\\])?(?:\\\\.|\\[:[a-z]+:\\]|[^\\]\\\\])*\\]))*\\K\\\\b\",\"(?-i:(?<![A-Za-z0-9_])(?=[A-Za-z0-9_])|(?<=[A-Za-z0-9_])(?![A-Za-z0-9_]))\"),\"\\G(?:[^\\\\\\[]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^BQ]|(?>\\[(?:\\^?\\])?(?:\\\\.|\\[:[a-z]+:\\]|[^\\]\\\\])*\\]))*\\K\\\\B\",\"(?-i:(?<=[A-Za-z0-9_])(?=[A-Za-z0-9_])|(?<![A-Za-z0-9_])(?![A-Za-z0-9_]))\")),_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.REGEXREPLACE(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern,_xlpm._regex_replacement))))",
+    ],
+    [
+        "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_value,IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlfn.IFNA(_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,2),_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,0))))",
+        "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.LET(_xlpm._regex_value,IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlfn.IFNA(_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,2),_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,0)))))",
+        "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\b\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\B\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,_xlfn.REGEXREPLACE(_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\\\[]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^bQ]|(?>\\[(?:\\^?\\])?(?:\\\\.|\\[:[a-z]+:\\]|[^\\]\\\\])*\\]))*\\K\\\\b\",\"(?-i:(?<![A-Za-z0-9_])(?=[A-Za-z0-9_])|(?<=[A-Za-z0-9_])(?![A-Za-z0-9_]))\"),\"\\G(?:[^\\\\\\[]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^BQ]|(?>\\[(?:\\^?\\])?(?:\\\\.|\\[:[a-z]+:\\]|[^\\]\\\\])*\\]))*\\K\\\\B\",\"(?-i:(?<=[A-Za-z0-9_])(?=[A-Za-z0-9_])|(?<![A-Za-z0-9_])(?![A-Za-z0-9_]))\")),_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.LET(_xlpm._regex_value,IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlfn.IFNA(_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,2),_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,0))))))",
+    ],
 ];
 
 
@@ -28,6 +39,7 @@ pub(in crate::commands) enum Syntax {
     XlsxCode,
     XlsxGroup,
     EditorLegacyRegex,
+    EditorPreviousRegex,
 }
 
 #[derive(Clone, Copy)]
@@ -141,8 +153,12 @@ pub(in crate::commands) fn rewrite<'a>(
     verbatim: &[std::ops::Range<usize>],
     work: &mut usize,
 ) -> Option<Cow<'a, str>> {
-    let legacy_regex = syntax == Syntax::EditorLegacyRegex;
-    let syntax = if legacy_regex { Syntax::Editor } else { syntax };
+    let regex_version = match syntax {
+        Syntax::EditorLegacyRegex => 0,
+        Syntax::EditorPreviousRegex => 1,
+        _ => 2,
+    };
+    let syntax = if regex_version < 2 { Syntax::Editor } else { syntax };
     *work = work.checked_sub(source.len())?;
     let locals = super::formulas::lexical_tokens(source, work)?.0;
     let mut stack = Vec::<Call>::new();
@@ -326,17 +342,17 @@ pub(in crate::commands) fn rewrite<'a>(
                     // retain their meaning. Bind once and check each array item.
                     // Explicit Excel calls/modes keep their numeric coercion.
                     "REGEXMATCH" if argument_count(&source[i..], in_array, work)? == 2 => {
-                        Some(if legacy_regex { SHEETS_REGEX[0].0 } else { SHEETS_REGEX[0].1 })
+                        Some(SHEETS_REGEX[0][regex_version])
                     }
                     "REGEXREPLACE" if argument_count(&source[i..], in_array, work)? == 3 => {
-                        Some(if legacy_regex { SHEETS_REGEX[1].0 } else { SHEETS_REGEX[1].1 })
+                        Some(SHEETS_REGEX[1][regex_version])
                     }
                     // Sheets returns all captures by default, or the whole match
                     // when there are no groups. Explicit Excel calls/modes retain
                     // Excel semantics. Bind arguments once, outside private scope;
                     // IFNA preserves invalid patterns and unsupported nested arrays.
                     "REGEXEXTRACT" if argument_count(&source[i..], in_array, work)? == 2 => {
-                        Some(if legacy_regex { SHEETS_REGEX[2].0 } else { SHEETS_REGEX[2].1 })
+                        Some(SHEETS_REGEX[2][regex_version])
                     }
                     "FLOOR" => Some("FLOOR"),
                     "CEILING" | "ECMA.CEILING" => Some("CEILING"),
@@ -745,15 +761,17 @@ pub(super) fn upgrade_regex(
     work: &mut usize,
 ) -> Option<Option<String>> {
     *work = work.checked_sub(source.len().checked_mul(3)?)?;
-    if !SHEETS_REGEX.iter().any(|(old, _)| source.contains(old)) {
+    if !SHEETS_REGEX
+        .iter()
+        .any(|versions| versions[..2].iter().any(|old| source.contains(old)))
+    {
         return Some(None);
     }
     let arrays = super::editor_arrays::rewrite(display, work)?;
-    let previous = rewrite(&arrays, Syntax::EditorLegacyRegex, &[], work)?;
-    if previous != source {
-        return Some(None);
+    for syntax in [Syntax::EditorLegacyRegex, Syntax::EditorPreviousRegex] {
+        if rewrite(&arrays, syntax, &[], work)? == source {
+            return Some(Some(rewrite(&arrays, Syntax::Editor, &[], work)?.into_owned()));
+        }
     }
-    Some(Some(
-        rewrite(&arrays, Syntax::Editor, &[], work)?.into_owned(),
-    ))
+    Some(None)
 }

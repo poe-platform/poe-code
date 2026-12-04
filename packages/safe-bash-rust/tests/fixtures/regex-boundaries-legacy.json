@@ -1,0 +1,27 @@
+[
+  [
+    0,
+    "REGEXMATCH(\"é\",\"\\b\")",
+    "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern)))(\"é\",\"\\b\")"
+  ],
+  [
+    1,
+    "REGEXEXTRACT(\"éalphaβ\",\"\\b(alpha)\\b\")",
+    "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.LET(_xlpm._regex_value,IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlfn.IFNA(_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,2),_xlfn.REGEXEXTRACT(_xlpm._regex_value,_xlpm._regex_pattern,0)))))(\"éalphaβ\",\"\\b(alpha)\\b\")"
+  ],
+  [
+    2,
+    "REGEXREPLACE(\"éalphaβ\",\"\\b\",\"|\")",
+    "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlpm._regex_replacement,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.REGEXREPLACE(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern,_xlpm._regex_replacement)))(\"éalphaβ\",\"\\b\",\"|\")"
+  ],
+  [
+    3,
+    "REGEXMATCH(\"áxβ\",\"\\bx\\b\")",
+    "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern)))(\"áxβ\",\"\\bx\\b\")"
+  ],
+  [
+    4,
+    "REGEXMATCH(\"é\",\"\\B\")",
+    "_xlfn.LAMBDA(_xlpm._regex_text,_xlpm._regex_pattern,_xlfn.LET(_xlpm._regex_pattern,IF(ISERROR(FIND(\"\\v\",_xlpm._regex_pattern))+ISERROR(FIND(\"\\V\",_xlpm._regex_pattern))=2,_xlpm._regex_pattern,IF(_xlfn.REGEXTEST(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^VQ])*\\K\\\\V\"),#VALUE!,_xlfn.REGEXREPLACE(_xlpm._regex_pattern,\"\\G(?:[^\\\\]|\\\\Q(?s:.*?)(?:\\\\E|$)|\\\\[^vQ])*\\K\\\\v\",\"\\x{B}\"))),_xlfn.REGEXTEST(IF(ISNUMBER(_xlpm._regex_text)+ISLOGICAL(_xlpm._regex_text),#VALUE!,_xlpm._regex_text),_xlpm._regex_pattern)))(\"é\",\"\\B\")"
+  ]
+]

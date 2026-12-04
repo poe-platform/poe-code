@@ -1783,6 +1783,7 @@ fn value_difference(previous: &Value, next: &Value) -> f64 {
 }
 
 struct Calculation<'a> {
+    regex_cache: BTreeMap<(String, bool), Option<crate::commands::search::ZeroRegex>>,
     ets_cache: Option<ets::Cached>,
     table_inputs: Vec<(Coord, Value)>,
     dynamic: Option<spill::Dynamic>,
@@ -1834,6 +1835,7 @@ impl<'a> Calculation<'a> {
     ) -> Self {
         Self {
             ets_cache: None,
+            regex_cache: BTreeMap::new(),
             dynamic: None,
             table_inputs: Vec::new(),
             book,

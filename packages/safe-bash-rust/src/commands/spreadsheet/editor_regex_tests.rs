@@ -704,3 +704,40 @@ fn excel_capture_arrays_preserve_first_optional_capture_and_element_errors() {
         }
     }
 }
+
+#[test]
+fn sheets_word_boundaries_are_ascii_and_survive_standard_excel() {
+    let cases = [
+        (r#"=REGEXMATCH("é","\b")"#, "FALSE"),
+        (r#"=REGEXMATCH("é","\B")"#, "TRUE"),
+        (r#"=REGEXMATCH("éa","\ba")"#, "TRUE"),
+        (r#"=REGEXMATCH("áxβ","\bx\b")"#, "TRUE"),
+        (r#"=REGEXMATCH("áxβ","\Bx\B")"#, "FALSE"),
+        (r#"=REGEXMATCH("K","(?i)\b")"#, "FALSE"),
+        (r#"=REGEXMATCH("ſ","(?i)\B")"#, "TRUE"),
+        (r#"=REGEXEXTRACT("éalphaβ","\b(alpha)\b")"#, "alpha"),
+        (r#"=REGEXREPLACE("éalphaβ","\b","|")"#, "é|alpha|β"),
+        (r#"=REGEXREPLACE("é","\B","|")"#, "|é|"),
+        (r#"=REGEXMATCH("\b","\Q\b\E")"#, "TRUE"),
+        (r#"=REGEXMATCH("\b","\\b")"#, "TRUE"),
+        (r#"=REGEXMATCH("bé","[b]\b")"#, "TRUE"),
+        (r#"=REGEXMATCH("bβ","[[:alpha:]]\b")"#, "TRUE"),
+        (r#"=REGEXMATCH("[a","[\[]\ba")"#, "TRUE"),
+        (r#"=REGEXMATCH("aβ","(?i)\b(a)\b")"#, "TRUE"),
+    ];
+    let mut book = Spreadsheet::new();
+    let edits: Vec<_> = cases.iter().enumerate().map(|(row, (formula, _))| (0, row, 0, *formula)).collect();
+    book.edit(&edits, LIMIT).unwrap();
+    let mut entries = crate::commands::codecs::parse_zip_archive(&book.export_xlsx(LIMIT).unwrap()).unwrap();
+    for entry in &mut entries {
+        if entry.name.ends_with(".xml") {
+            entry.content = String::from_utf8(entry.content.clone()).unwrap().replace("ssc:openformula=", "ssc:ignored=").into_bytes();
+        }
+    }
+    let standard = Spreadsheet::import_xlsx(&crate::commands::codecs::serialize_zip_archive(&entries), LIMIT).unwrap();
+    for current in [&book, &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(), &standard] {
+        for (row, (formula, expected)) in cases.iter().enumerate() {
+            assert_eq!(current.display(0, row, 0, LIMIT).unwrap(), *expected, "{formula}");
+        }
+    }
+}

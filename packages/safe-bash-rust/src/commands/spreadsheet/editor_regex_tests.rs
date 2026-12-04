@@ -741,3 +741,45 @@ fn sheets_word_boundaries_are_ascii_and_survive_standard_excel() {
         }
     }
 }
+
+#[test]
+fn sheets_digit_and_space_classes_are_ascii_in_brackets_and_excel() {
+    let cases = [
+        (r#"=REGEXMATCH("٣","\d")"#, "FALSE"),
+        (r#"=REGEXMATCH("٣","\D")"#, "TRUE"),
+        (r#"=REGEXMATCH("٣","[\d]")"#, "FALSE"),
+        (r#"=REGEXMATCH("٣","[^\D]")"#, "FALSE"),
+        (r#"=REGEXMATCH(CHAR(11),"\s")"#, "FALSE"),
+        (r#"=REGEXMATCH(CHAR(11),"\S")"#, "TRUE"),
+        (r#"=REGEXMATCH(CHAR(160),"[\s]")"#, "FALSE"),
+        (r#"=REGEXMATCH(CHAR(160),"[^\S]")"#, "FALSE"),
+        (r#"=REGEXMATCH(" ","[\d\s]")"#, "TRUE"),
+        (r#"=REGEXMATCH("5","[\d\s]")"#, "TRUE"),
+        (r#"=REGEXMATCH("٣","[\D\S]")"#, "TRUE"),
+        (r#"=REGEXMATCH("\d\s","\Q\d\s\E")"#, "TRUE"),
+        (r#"=REGEXMATCH("\d\s","\\d\\s")"#, "TRUE"),
+        (r#"=REGEXMATCH("٣","(?i)[\D]")"#, "TRUE"),
+        (r#"=REGEXMATCH("K","(?i)[\S]")"#, "TRUE"),
+        (r#"=REGEXEXTRACT("٣12","(\d+)")"#, "12"),
+        (r#"=REGEXREPLACE("٣12","\d","x")"#, "٣xx"),
+        (r#"=REGEXTEST("٣","\d")"#, "TRUE"),
+        (r#"=REGEXTEST(CHAR(160),"\s")"#, "TRUE"),
+        (r#"=REGEXEXTRACT("٣12","\d+",0)"#, "٣12"),
+        (r#"=REGEXREPLACE("٣12","\d","x",0)"#, "xxx"),
+    ];
+    let mut book = Spreadsheet::new();
+    let edits: Vec<_> = cases.iter().enumerate().map(|(row, (formula, _))| (0, row, 0, *formula)).collect();
+    book.edit(&edits, LIMIT).unwrap();
+    let mut entries = crate::commands::codecs::parse_zip_archive(&book.export_xlsx(LIMIT).unwrap()).unwrap();
+    for entry in &mut entries {
+        if entry.name.ends_with(".xml") {
+            entry.content = String::from_utf8(entry.content.clone()).unwrap().replace("ssc:openformula=", "ssc:ignored=").into_bytes();
+        }
+    }
+    let standard = Spreadsheet::import_xlsx(&crate::commands::codecs::serialize_zip_archive(&entries), LIMIT).unwrap();
+    for current in [&book, &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(), &standard] {
+        for (row, (formula, expected)) in cases.iter().enumerate() {
+            assert_eq!(current.display(0, row, 0, LIMIT).unwrap(), *expected, "{formula}");
+        }
+    }
+}

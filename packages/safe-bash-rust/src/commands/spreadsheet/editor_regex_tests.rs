@@ -83,7 +83,10 @@ fn regex_scalar_contracts_and_excel_roundtrip() {
         (r#"=REGEXREPLACE("a1 b2 c3","[0-9]","X",9)"#, "a1 b2 c3"),
         (r#"=REGEXREPLACE("aA","a","X",,1)"#, "XX"),
         (r#"=REGEXREPLACE("é","","-")"#, "-é-"),
-        (r#"=REGEXREPLACE("a",".*?","-")"#, "---"),
+        // Three arguments use Sheets/RE2 iteration; an explicit occurrence
+        // argument selects Excel/PCRE's nonempty retry after an empty match.
+        (r#"=REGEXREPLACE("a",".*?","-")"#, "-a-"),
+        (r#"=REGEXREPLACE("a",".*?","-",0)"#, "---"),
         (r#"=REGEXREPLACE("ab","(a)(z)?","$2$1$$$0")"#, "a$ab"),
         (r#"=REGEXEXTRACT("abc","(?<=a)b")"#, "#VALUE!"),
         (r#"=REGEXEXTRACT("abc","(?<=a)b",0)"#, "b"),

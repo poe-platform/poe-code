@@ -1,16 +1,7 @@
 import { createByteCodec } from "@poe-code/compression";
 import { readBytes } from "@poe-code/safe-fs/contracts";
 import { PdfError } from "../errors.js";
-
-const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
-  let value = n;
-  for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
-  return value >>> 0;
-});
-export function updatePngCrc(crc: number, bytes: Uint8Array): number {
-  for (const byte of bytes) crc = crcTable[(crc ^ byte) & 255]! ^ (crc >>> 8);
-  return crc;
-}
+import { crc32 } from "safe-bash-checksum-engine/crc32";
 
 /** PNG stores physical resolution as integer pixels per metre. */
 export function pngResolutionChunk(dpi: number, dpiY = dpi): Uint8Array {
@@ -21,7 +12,7 @@ export function pngResolutionChunk(dpi: number, dpiY = dpi): Uint8Array {
   view.setUint32(8, Math.min(0xffffffff, dpi / 0.0254));
   view.setUint32(12, Math.min(0xffffffff, dpiY / 0.0254));
   chunk[16] = 1;
-  view.setUint32(17, (updatePngCrc(0xffffffff, chunk.subarray(4, 17)) ^ 0xffffffff) >>> 0);
+  view.setUint32(17, crc32(chunk.subarray(4, 17)));
   return chunk;
 }
 
@@ -80,19 +71,19 @@ export async function* framePngChunks(width: number, height: number, opaque: boo
   const header = new Uint8Array(33); header.set([137, 80, 78, 71, 13, 10, 26, 10]);
   const view = new DataView(header.buffer); view.setUint32(8, 13); header.set([73, 72, 68, 82], 12);
   view.setUint32(16, width); view.setUint32(20, height); header[24] = opaque && colorMode === "mono" ? 1 : 8; header[25] = opaque ? (colorMode === "rgb" ? 2 : 0) : 6;
-  view.setUint32(29, (updatePngCrc(0xffffffff, header.subarray(12, 29)) ^ 0xffffffff) >>> 0);
+  view.setUint32(29, crc32(header.subarray(12, 29)));
   const idat = new Uint8Array(8); new DataView(idat.buffer).setUint32(0, length); idat.set([73, 68, 65, 84], 4);
   for (const part of [header, ...(dpi === undefined ? [] : [pngResolutionChunk(dpi, dpiY)]), idat]) for (let at = 0; at < part.length; at += chunkBytes) { signal?.throwIfAborted(); yield part.slice(at, at + chunkBytes); }
-  let crc = updatePngCrc(0xffffffff, idat.subarray(4)); let read = 0;
+  let crc = crc32(idat.subarray(4)); let read = 0;
   for await (const bytes of readBytes(compressed, signal)) {
     if (bytes.length > length - read) throw new PdfError("E_PARSE", "PNG compressed length mismatch");
     for (let at = 0; at < bytes.length; at += chunkBytes) {
-      signal?.throwIfAborted(); const chunk = bytes.slice(at, at + chunkBytes); crc = updatePngCrc(crc, chunk); yield chunk;
+      signal?.throwIfAborted(); const chunk = bytes.slice(at, at + chunkBytes); crc = crc32(chunk, crc); yield chunk;
     }
     read += bytes.length;
   }
   if (read !== length) throw new PdfError("E_PARSE", "PNG compressed length mismatch");
-  const end = new Uint8Array(16); new DataView(end.buffer).setUint32(0, (crc ^ 0xffffffff) >>> 0);
+  const end = new Uint8Array(16); new DataView(end.buffer).setUint32(0, crc);
   end.set([73, 69, 78, 68, 174, 66, 96, 130], 8);
   for (let at = 0; at < end.length; at += chunkBytes) { signal?.throwIfAborted(); yield end.slice(at, at + chunkBytes); }
 }

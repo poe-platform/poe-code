@@ -2,6 +2,32 @@ import { expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { decodePng, encodePng, encodeRgbaToPng } from "./raster.js";
 import { encodeRetainedPng } from "./retained-png.js";
+import { framePngChunks } from "./png-stream.js";
+import { crc32 } from "node:zlib";
+
+it.each([[1, 31], [7, 131], [16384, 131073], [65536, 131073], [65536, 0]])(
+  "frames PNG checksums like zlib with %i-byte output chunks and %i IDAT bytes", async (chunkBytes, length) => {
+    const payload = Uint8Array.from({length}, (_, i) => i * 197 + 11);
+    const parts: Uint8Array[] = [];
+    async function* input() {
+      for (let offset = 0; offset < payload.length; offset += 65537) yield payload.subarray(offset, offset + 65537);
+    }
+    for await (const part of framePngChunks(13, 9, true, payload.length, input(), chunkBytes, undefined, 72, 96)) {
+      expect(part.length).toBeLessThanOrEqual(chunkBytes);
+      parts.push(part);
+    }
+    const bytes = Buffer.concat(parts);
+    const types: string[] = [];
+    for (let offset = 8; offset < bytes.length;) {
+      const end = offset + 12 + bytes.readUInt32BE(offset);
+      const type = bytes.toString("ascii", offset + 4, offset + 8);
+      expect(bytes.readUInt32BE(end - 4), type).toBe(crc32(bytes.subarray(offset + 4, end - 4)));
+      if (type === "IDAT") expect(new Uint8Array(bytes.subarray(offset + 8, end - 4))).toEqual(payload);
+      types.push(type);
+      offset = end;
+    }
+    expect(types).toEqual(["IHDR", "pHYs", "IDAT", "IEND"]);
+  });
 
 it.each([true, false])("preserves PNG bytes with opaque=%s and reusable small input chunks", async opaque => {
   const width = 13, height = 9; const data = Uint8Array.from({ length: width * height * 4 }, (_, i) => i % 4 === 3 ? opaque ? 255 : i % 256 : i * 31 % 256);

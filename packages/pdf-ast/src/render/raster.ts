@@ -16,7 +16,8 @@ import { readStoredPath } from "../content/stored-path.js";
 import { prepareRetainedImageSampler } from "./retained-image-sampling.js";
 import { createTiffHeader, encodePackBitsRowSteps } from "./tiff-stream.js";
 import { jpegEncodingProgram } from "./jpeg-stream.js";
-import { pngResolutionChunk, updatePngCrc } from "./png-stream.js";
+import { pngResolutionChunk } from "./png-stream.js";
+import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { encodePortableBitmapSteps } from "./portable-bitmap-stream.js";
 import { getStandardFontOutlines } from "../fonts/standard-outlines.js";
 import { encodeToXmlString, PageViewport } from "../vendor/pdfjs-fonts.mjs";
@@ -381,9 +382,9 @@ export function *cropRgbaBitmapSteps(bitmap: RgbaBitmap, rect: PdfCropRect): Gen
 }
 
 function *crc32Steps(bytes: Uint8Array): Generator<void, number, void> {
-  let crc = 0xffffffff;
-  for (let at = 0; at < bytes.length; at += 16384) { crc = updatePngCrc(crc, bytes.subarray(at, at + 16384)); yield; }
-  return (crc ^ 0xffffffff) >>> 0;
+  let crc = 0;
+  for (let at = 0; at < bytes.length; at += 16384) { crc = crc32(bytes.subarray(at, at + 16384), crc); yield; }
+  return crc;
 }
 
 function *makePngChunkSteps(type: string, data: Uint8Array): Generator<void, Uint8Array, void> {

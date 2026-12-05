@@ -141,7 +141,9 @@ options live in `packages/remote-execution/cloudflare/provider.ts`; native launc
 and server options remain inside the container. This Worker reads no process
 environment variables and has no ambient storage credential configuration.
 
-Run `npm run build` to produce the portable shell bundle; a selected workspace
+Install the locked deployment SDK and Worker runtime with
+`npm ci --prefix packages/safe-bash-media-engine/deploy`. Run `npm run build`
+to produce the portable shell bundle; a selected workspace
 TypeScript build alone does not produce that root suffix stage. Then run
 `npm run test:worker-imports --workspace=safe-bash-media-engine` and
 `npm run lint --prefix packages/safe-bash-media-engine/deploy`. Local workerd fixtures exercise

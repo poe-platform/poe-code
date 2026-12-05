@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import {workerdBundle} from '../../../scripts/workerd-bundle.fixture.js';
 
 it('reserves bounded cross-factory control capacity while data responses are unread', async () => {
   const bundle = await build({
@@ -53,10 +54,10 @@ it('reserves bounded cross-factory control capacity while data responses are unr
         } finally { await Promise.all(responses.map(response => response.body?.cancel())); }
       } };
     ` },
-    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false,
+    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false, outdir: '/memory/media-deployment', loader: {'.wasm': 'copy'},
   });
   const worker = new Miniflare(convertV4MiniflareOptions({
-    modules: true, script: bundle.outputFiles[0]!.text, compatibilityDate: '2026-09-14',
+    ...workerdBundle(bundle, 'export * from "./stdin.js"; export {default} from "./stdin.js";'), compatibilityDate: '2026-09-14',
   }));
   try {
     expect(await (await worker.dispatchFetch('https://worker/')).json()).toEqual({

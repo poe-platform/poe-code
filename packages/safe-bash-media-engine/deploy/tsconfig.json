@@ -10,7 +10,13 @@
     "types": [
       "@cloudflare/workers-types"
     ],
-    "noEmit": true
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@cloudflare/sandbox": [
+        "./node_modules/@cloudflare/sandbox/dist/index"
+      ]
+    }
   },
   "include": [
     "*.ts"

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import {workerdBundle} from '../../../scripts/workerd-bundle.fixture.js';
 
 it('holds job forwarding credits across factories until streaming retirement inside workerd', async () => {
   const bundle = await build({
@@ -30,10 +31,10 @@ it('holds job forwarding credits across factories until streaming retirement ins
         } finally { await Promise.all(responses.map(response => response.body.cancel('fixture retirement'))); }
       } };
     ` },
-    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false,
+    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false, outdir: '/memory/media-deployment', loader: {'.wasm': 'copy'},
   });
   const worker = new Miniflare(convertV4MiniflareOptions({
-    modules: true, script: bundle.outputFiles[0]!.text, compatibilityDate: '2026-09-14',
+    ...workerdBundle(bundle, 'export * from "./stdin.js"; export {default} from "./stdin.js";'), compatibilityDate: '2026-09-14',
   }));
   try {
     expect(await (await worker.dispatchFetch('https://worker/')).json()).toEqual({
@@ -72,10 +73,10 @@ it('retires unread upload producers at container transfer completion inside work
         return Response.json(results);
       } };
     ` },
-    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false,
+    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false, outdir: '/memory/media-deployment', loader: {'.wasm': 'copy'},
   });
   const worker = new Miniflare(convertV4MiniflareOptions({
-    modules: true, script: bundle.outputFiles[0]!.text, compatibilityDate: '2026-09-14',
+    ...workerdBundle(bundle, 'export * from "./stdin.js"; export {default} from "./stdin.js";'), compatibilityDate: '2026-09-14',
   }));
   try {
     expect(await (await worker.dispatchFetch('https://worker/')).json()).toEqual(
@@ -87,7 +88,7 @@ it('retires unread upload producers at container transfer completion inside work
 it('bounds canonical blob transport inside workerd and retains swallowed violations', async () => {
   const bundle = await build({
     stdin: { resolveDir: new URL('.', import.meta.url).pathname, contents: `
-      import { MemoryFileSystem } from 'virtual-bash';
+      import { MemoryFileSystem } from '@poe-code/safe-fs/core';
       import { createMediaWorker } from './entrypoint.ts';
       export default { async fetch(request) {
         let record;
@@ -127,10 +128,10 @@ it('bounds canonical blob transport inside workerd and retains swallowed violati
         return Response.json({ record, canceled, failure });
       } };
     ` },
-    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false,
+    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false, outdir: '/memory/media-deployment', loader: {'.wasm': 'copy'},
   });
   const worker = new Miniflare(convertV4MiniflareOptions({
-    modules: true, script: bundle.outputFiles[0]!.text, compatibilityDate: '2026-09-14',
+    ...workerdBundle(bundle, 'export * from "./stdin.js"; export {default} from "./stdin.js";'), compatibilityDate: '2026-09-14',
   }));
   try {
     const response = await worker.dispatchFetch('https://worker/');
@@ -159,11 +160,11 @@ it('retires denied authorization service bodies before returning from the media 
         return Response.json({ status: response.status, canceled });
       } };
     ` },
-    platform: 'browser', conditions: ['workerd'], external: ['cloudflare:workers', 'node:*'],
-    format: 'esm', bundle: true, write: false,
+    platform: 'browser', conditions: ['workerd'], external: ['cloudflare:workers', 'node:*'], tsconfig: new URL('./tsconfig.json', import.meta.url).pathname,
+    format: 'esm', bundle: true, write: false, outdir: '/memory/media-deployment', loader: {'.wasm': 'copy'},
   });
   const worker = new Miniflare(convertV4MiniflareOptions({
-    modules: true, script: bundle.outputFiles[0]!.text,
+    ...workerdBundle(bundle, 'export * from "./stdin.js"; export {default} from "./stdin.js";'),
     compatibilityDate: '2026-09-14', compatibilityFlags: ['nodejs_compat'],
   }));
   try {
@@ -179,7 +180,7 @@ it('retires denied authorization service bodies before returning from the media 
 it('retires a canceled command stream and inspects recovery without replay inside workerd', async () => {
   const bundle = await build({
     stdin: { resolveDir: new URL('.', import.meta.url).pathname, contents: `
-      import { MemoryFileSystem } from 'virtual-bash';
+      import { MemoryFileSystem } from '@poe-code/safe-fs/core';
       import { createMediaWorker } from './entrypoint.ts';
       let record;
       let executions = 0;
@@ -230,10 +231,10 @@ it('retires a canceled command stream and inspects recovery without replay insid
         return Response.json({ executions, closed, canceled, record });
       } };
     ` },
-    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false,
+    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false, outdir: '/memory/media-deployment', loader: {'.wasm': 'copy'},
   });
   const worker = new Miniflare(convertV4MiniflareOptions({
-    modules: true, script: bundle.outputFiles[0]!.text, compatibilityDate: '2026-09-14',
+    ...workerdBundle(bundle, 'export * from "./stdin.js"; export {default} from "./stdin.js";'), compatibilityDate: '2026-09-14',
   }));
   const headers = { Authorization: 'Bearer alice', 'Idempotency-Key': 'disconnected', 'Shell-Command': 'ffmpeg -version' };
   try {
@@ -254,7 +255,7 @@ it('retires a canceled command stream and inspects recovery without replay insid
 it('acquires operator bindings and retains journal metadata across a local Worker restart', async () => {
   const bundle = await build({
     stdin: { resolveDir: new URL('.', import.meta.url).pathname, contents: `
-      import { MemoryFileSystem } from 'virtual-bash';
+      import { MemoryFileSystem } from '@poe-code/safe-fs/core';
       import { createDeploymentWorker } from './worker.ts';
       export { CommandJournal, Sandbox } from './worker.ts';
       const deployment = createDeploymentWorker(async ({ persistNative, env }) => {
@@ -282,11 +283,11 @@ it('acquires operator bindings and retains journal metadata across a local Worke
         return deployment.fetch(request, env, context);
       } };
     ` },
-    platform: 'browser', conditions: ['workerd'], external: ['cloudflare:workers', 'node:*'],
-    format: 'esm', bundle: true, write: false,
+    platform: 'browser', conditions: ['workerd'], external: ['cloudflare:workers', 'node:*'], tsconfig: new URL('./tsconfig.json', import.meta.url).pathname,
+    format: 'esm', bundle: true, write: false, outdir: '/memory/media-deployment', loader: {'.wasm': 'copy'},
   });
   const configuration = {
-    modules: true, script: bundle.outputFiles[0]!.text,
+    ...workerdBundle(bundle, 'export * from "./stdin.js"; export {default} from "./stdin.js";'),
     bindings: { CANONICAL_AUTHORITY: 'operator-binding' },
     compatibilityDate: '2026-09-14', compatibilityFlags: ['nodejs_compat'],
     durableObjects: {
@@ -307,7 +308,7 @@ it('acquires operator bindings and retains journal metadata across a local Worke
     expect((await worker.dispatchFetch('https://worker/fixture/accept')).status).toBe(204);
     // Miniflare retains SQLite while replacing Worker isolates. This does not
     // exercise container restart, canonical persistence or native execution.
-    await worker.setOptions(convertV4MiniflareOptions({ ...configuration, script: bundle.outputFiles[0]!.text + '\n// replace Worker isolate\n' }));
+    await worker.setOptions(convertV4MiniflareOptions({ ...configuration, ...workerdBundle(bundle, 'export * from "./stdin.js"; export {default} from "./stdin.js";\n// replace Worker isolate\n') }));
     const status = await worker.dispatchFetch('https://worker/command/status', { headers });
     expect(await status.json()).toMatchObject({
       state: 'terminal', stdoutOffset: '3', stderrOffset: '0', exitCode: 0,
@@ -333,13 +334,13 @@ it('acquires operator bindings and retains journal metadata across a local Worke
 
 it('initializes the real Sandbox SDK and denies unavailable authorization in workerd', async () => {
   const bundle = await build({
-    entryPoints: ['deploy/worker.ts'],
-    absWorkingDir: new URL('..', import.meta.url).pathname,
-    platform: 'browser', conditions: ['workerd'], external: ['cloudflare:workers', 'node:*'],
-    format: 'esm', bundle: true, write: false,
+    stdin: {resolveDir: new URL('.', import.meta.url).pathname,
+      contents: 'export * from "./worker.ts"; export {default} from "./worker.ts";'},
+    platform: 'browser', conditions: ['workerd'], external: ['cloudflare:workers', 'node:*'], tsconfig: new URL('./tsconfig.json', import.meta.url).pathname,
+    format: 'esm', bundle: true, write: false, outdir: '/memory/media-deployment', loader: {'.wasm': 'copy'},
   });
   const worker = new Miniflare(convertV4MiniflareOptions({
-    modules: true, script: bundle.outputFiles[0]!.text,
+    ...workerdBundle(bundle, 'export * from "./stdin.js"; export {default} from "./stdin.js";'),
     compatibilityDate: '2026-09-14', compatibilityFlags: ['nodejs_compat'],
     durableObjects: {
       COMMAND_JOURNAL: { className: 'CommandJournal', useSQLite: true },
@@ -400,7 +401,7 @@ it('initializes the real Sandbox SDK and denies unavailable authorization in wor
 it('executes binary shell pipes and explicit filesystem effects inside workerd', async () => {
   const bundle = await build({
     stdin: { resolveDir: new URL('.', import.meta.url).pathname, contents: `
-      import { MemoryFileSystem } from 'virtual-bash';
+      import { MemoryFileSystem } from '@poe-code/safe-fs/core';
       import { createWorkerShell } from './composition.ts';
       export default { async fetch() {
         const fs = new MemoryFileSystem();
@@ -416,9 +417,9 @@ it('executes binary shell pipes and explicit filesystem effects inside workerd',
         } finally { await shell.dispose(); }
       } };
     ` },
-    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false,
+    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false, outdir: '/memory/media-deployment', loader: {'.wasm': 'copy'},
   });
-  const worker = new Miniflare(convertV4MiniflareOptions({ modules: true, script: bundle.outputFiles[0]!.text, compatibilityDate: '2026-09-14' }));
+  const worker = new Miniflare(convertV4MiniflareOptions({ ...workerdBundle(bundle, 'export * from "./stdin.js"; export {default} from "./stdin.js";'), compatibilityDate: '2026-09-14' }));
   try {
     const response = await worker.dispatchFetch('https://worker/');
     expect(response.headers.get('Exit-Code')).toBe('0');
@@ -430,7 +431,7 @@ it('executes binary shell pipes and explicit filesystem effects inside workerd',
 it('streams authenticated commands and isolates caller admission identities in workerd', async () => {
   const bundle = await build({
     stdin: { resolveDir: new URL('.', import.meta.url).pathname, contents: `
-      import { MemoryFileSystem } from 'virtual-bash';
+      import { MemoryFileSystem } from '@poe-code/safe-fs/core';
       import { createMediaWorker } from './entrypoint.ts';
       const records = new Map();
       const filesystems = new Map();
@@ -464,9 +465,9 @@ it('streams authenticated commands and isolates caller admission identities in w
       });
       export default { fetch(request, env, context) { return media.fetch(request, context); } };
     ` },
-    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false,
+    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false, outdir: '/memory/media-deployment', loader: {'.wasm': 'copy'},
   });
-  const worker = new Miniflare(convertV4MiniflareOptions({ modules: true, script: bundle.outputFiles[0]!.text, compatibilityDate: '2026-09-14' }));
+  const worker = new Miniflare(convertV4MiniflareOptions({ ...workerdBundle(bundle, 'export * from "./stdin.js"; export {default} from "./stdin.js";'), compatibilityDate: '2026-09-14' }));
   const bytes = Uint8Array.from({ length: 256 }, (_, i) => i);
   const headers = (owner: string, command: string) => ({ Authorization: 'Bearer ' + owner, 'Idempotency-Key': 'same-key', 'Shell-Command': command, 'Namespace-Id': 'forged' });
   try {
@@ -493,7 +494,7 @@ it('streams authenticated commands and isolates caller admission identities in w
 it('shares live command credits across request factories inside workerd', async () => {
   const bundle = await build({
     stdin: { resolveDir: new URL('.', import.meta.url).pathname, contents: `
-      import { MemoryFileSystem } from 'virtual-bash';
+      import { MemoryFileSystem } from '@poe-code/safe-fs/core';
       import { createMediaWorker } from './entrypoint.ts';
       export default { async fetch() {
         const records = new Map();
@@ -533,10 +534,10 @@ it('shares live command credits across request factories inside workerd', async 
         }
       } };
     ` },
-    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false,
+    platform: 'browser', conditions: ['workerd'], format: 'esm', bundle: true, write: false, outdir: '/memory/media-deployment', loader: {'.wasm': 'copy'},
   });
   const worker = new Miniflare(convertV4MiniflareOptions({
-    modules: true, script: bundle.outputFiles[0]!.text, compatibilityDate: '2026-09-14',
+    ...workerdBundle(bundle, 'export * from "./stdin.js"; export {default} from "./stdin.js";'), compatibilityDate: '2026-09-14',
   }));
   try {
     expect(await (await worker.dispatchFetch('https://worker/')).json()).toEqual({

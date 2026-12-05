@@ -3,7 +3,7 @@ import test from "node:test";
 import { gzipSync } from "node:zlib";
 import { FsError, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
 import { createByteCommands } from "../../../src/commands/bytes/index.js";
-import { bytes, chunks, run } from "./helpers.js";
+import { bytes, chunks, run, type Fixture } from "./helpers.js";
 
 // Native -c captures of "payload\n" repeated 8193 times: decoding crosses 64 KiB.
 const nativeFrames = {
@@ -17,23 +17,30 @@ const decoderFormats: Readonly<Record<string, keyof typeof nativeFrames>> = {
   bunzip2: "bzip2", bzcat: "bzip2", unxz: "xz", xzcat: "xz", unzstd: "zstd", zstdcat: "zstd",
 };
 
+const gzipUtilities: Readonly<Record<string, readonly string[]>> = {
+  zgrep: ["-a", ""], zegrep: ["-a", ""], zfgrep: ["-a", ""],
+  zdiff: ["-", "reference"], zcmp: ["-", "reference"], zless: [], zmore: [],
+};
+
 function inputFor(name: string, payload: Buffer): Buffer {
-  if (name === "gunzip" || name === "zcat") return gzipSync(payload);
+  if (name === "gunzip" || name === "zcat" || Object.hasOwn(gzipUtilities, name)) return gzipSync(payload);
   const format = decoderFormats[name];
   return format === undefined ? payload : Buffer.from(nativeFrames[format], "hex");
 }
 
 for (const name of createByteCommands().map(command => command.name)) {
+  const args = gzipUtilities[name] ?? (name === "basenc" ? ["--base64"] : []);
+  const fixture: Fixture = name === "zdiff" || name === "zcmp" ? { files: { reference: "different\n" } } : {};
   test(`${name}: quota-rejecting byte sink fails without draining further output`, { timeout: 3000 }, async () => {
-    const payload = bytes(65537);
+    const payload = Object.hasOwn(gzipUtilities, name) ? Buffer.from("payload payload\n".repeat(8193)) : bytes(65537);
     const input = inputFor(name, payload);
     let closed = false;
     const source = (async function* () { try { yield* chunks(input, 1024); } finally { closed = true; } })();
     let attempted = 0;
-    const result = await run(name, [], source, {}, {
+    const result = await run(name, args, source, fixture, {
       stdout: { async write(data) { attempted++; assert(data.length > 8); throw new FsError("EFBIG", { message: "independent stdout quota" }); } },
     });
-    assert.equal(result.exitCode, 1, name);
+    assert.equal(result.exitCode, Object.hasOwn(gzipUtilities, name) ? 2 : 1, name);
     assert.match(result.stderr.toString(), name === "dd" ? /dd: writing to 'standard output': File too large\n/u : /quota/u);
     assert.equal(attempted, 1); assert.equal(closed, true);
   });
@@ -55,7 +62,7 @@ for (const name of createByteCommands().map(command => command.name)) {
     const source: ByteSource = { [Symbol.asyncIterator]() { return { next: block, return: async () => ({ done: true as const, value: undefined }) }; } };
     const payload = inputFor(name, Buffer.from("payload"));
     const overrides: Partial<CommandContext> = { signal: controller.signal, ...(waiting === "sink" ? { stdout: { write: block } } : {}) };
-    const task = run(name, [], waiting === "source" ? source : payload, {}, overrides);
+    const task = run(name, args, waiting === "source" ? source : payload, fixture, overrides);
     try {
       await Promise.race([entered, task.then(() => assert.fail(`completed before ${waiting} admission`))]);
       assert.equal(admissions, 1);

@@ -1,8 +1,31 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createHash } from "node:crypto";
+import { md5 } from "safe-bash-checksum-engine/md5";
 import { flacAst, oggAst } from "./containers/adapters.js";
 import { createSyntheticMp4, parseMp4 } from "./mp4.js";
+import { MediaBudgetTracker } from "./types.js";
+
+for (const outcome of ["success", "invalid sample", "CPU limit"]) {
+  it(`releases the Rust FLAC checksum after ${outcome}`, t => {
+    const base = parseMp4(createSyntheticMp4({ includeAudio: true, frameCount: 1 }));
+    const track = base.tracks.find(track => track.type === "audio")!;
+    const samples = Float64Array.from({ length: 4097 }, (_, i) => (i % 127) / 32768);
+    if (outcome === "invalid sample") samples[4096] = NaN;
+    const budget = new MediaBudgetTracker();
+    const limit = new Error("CPU budget exceeded");
+    if (outcome === "CPU limit") t.mock.method(budget, "checkCpu", () => { throw limit; });
+    const hashes = t.mock.method(md5, "create");
+    const encode = () => flacAst().serialize({ ...base, tracks: [{ ...track,
+      decodedAudio: { sampleRate: 16000, channels: 1, channelData: [samples] }
+    }] }, { budget });
+    if (outcome === "success") assert.ok(encode().length > 42);
+    else assert.throws(encode, outcome === "CPU limit" ? limit : /finite/);
+    assert.equal(hashes.mock.callCount(), 1);
+    const hash = hashes.mock.calls[0]!.result!;
+    assert.throws(() => hash.update(new Uint8Array()), /finalized or destroyed/);
+  });
+}
 
 it("rejects incompatible codecs and extra audio tracks for FLAC output", () => {
   const base = parseMp4(createSyntheticMp4({ includeAudio: true, frameCount: 1 }));
@@ -85,7 +108,7 @@ for (const bits of [16, 24]) for (const channels of [1, 2, 8]) {
     const bytes = flacAst().serialize({ ...base, tracks: [{ ...track,
       codecDescriptions: [{ ...track.codecDescriptions[0]!, bitsPerSample: bits }],
       decodedAudio: { sampleRate: 16000, channels, channelData }
-    }] });
+    }] }, { frameSize: 4096 });
     assert.deepEqual(bytes.subarray(26, 42), new Uint8Array(createHash("md5").update(pcm).digest()));
     assert.deepEqual(flacAst().parse(bytes).tracks[0]!.decodedAudio!.channelData, channelData);
   });

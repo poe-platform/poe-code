@@ -1,4 +1,4 @@
-import { md5 } from "@noble/hashes/legacy.js";
+import { md5 } from "safe-bash-checksum-engine/md5";
 import { frameHeader } from "./flac-probe.js";
 import { MediaBudgetTracker, type ParseMediaOptions, type MediaAudioData, type MediaTrack, type MediaDocument } from "../types.js";
 
@@ -114,13 +114,14 @@ export function encodeFlacPackets(doc: MediaDocument, copy = false, compressionL
   view.setUint16(8, blockSize);
   view.setUint16(10, blockSize);
   view.setBigUint64(18, BigInt(sampleRate) << 44n | BigInt(channels - 1) << 41n | BigInt(bits - 1) << 36n | BigInt(count));
-  const checksum = md5.create();
   const pcm = new Uint8Array(blockSize * channels * width);
   const frames: Uint8Array[] = [header];
   const standardRate = [0, 88200, 176400, 192000, 8000, 16000, 22050, 24000, 32000, 44100, 48000, 96000].indexOf(sampleRate);
   const rateCode = standardRate > 0 ? standardRate : sampleRate <= 65535 ? 13 : sampleRate % 10 === 0 ? 14 : 0;
   const rateValue = rateCode === 14 ? sampleRate / 10 : sampleRate;
   const rateBytes = rateCode >= 13 ? [rateValue >>> 8, rateValue & 255] : [];
+  const checksum = md5.create();
+  try {
   for (let offset = 0, index = 0; offset < count; offset += blockSize, index++) {
     const length = Math.min(blockSize, count - offset);
     const prefix = Uint8Array.from([0xff, 0xf8, 0x70 | rateCode, (assignment << 4) | (bits === 24 ? 12 : 8),
@@ -382,6 +383,7 @@ export function encodeFlacPackets(doc: MediaDocument, copy = false, compressionL
   }
   header.set(checksum.digest(), 26);
   return frames;
+  } finally { checksum.destroy(); }
 }
 
 /** Decode FLAC constant, verbatim, fixed and LPC subframes, including Rice residuals. */

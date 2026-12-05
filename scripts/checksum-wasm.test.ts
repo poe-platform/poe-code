@@ -79,7 +79,7 @@ it.each(["browser", "workerd"] as const)("validates NUT frame CRCs through Rust 
     .toBe("d8689e03ca821fba13ca2ed460d24c423a36f9f021a2f0d21f75b36e1eab184f");
 });
 
-it.each(["browser", "workerd"] as const)("preserves Ogg page checksums in %s", async condition => {
+it.each(["browser", "workerd"] as const)("preserves Ogg page checksums and FLAC MD5 in %s", async condition => {
   const contents = `import {encodeWav, readOgg} from '@poe-code/audio-ast';
     import {parseWav, oggAst} from '@poe-code/mp4-ast';
     const doc = parseWav(encodeWav({sampleRate: 48000,
@@ -91,6 +91,7 @@ it.each(["browser", "workerd"] as const)("preserves Ogg page checksums in %s", a
     ...(condition === "browser" ? {globalName: "ogg"} : {}), outdir: "/memory/ogg",
     loader: {".wasm": "copy"}, write: false, metafile: true});
   expect(Object.keys(bundle.metafile!.inputs).some(name => name.endsWith("safe-bash-checksum-engine/dist/crc32-be.js"))).toBe(true);
+  expect(Object.keys(bundle.metafile!.inputs).some(name => name.endsWith("safe-bash-checksum-engine/dist/md5.js"))).toBe(true);
   let result: {bytes: number[]; packets: number};
   if (condition === "browser") {
     const context = {TextEncoder, TextDecoder, atob, AbortSignal, AbortController,

@@ -1645,7 +1645,7 @@ describe("scoped safe package artifacts", () => {
     }
     for (const [name, entries] of [
       ["safe-bash-byte-codec-engine", ["index"]],
-      ["safe-bash-checksum-engine", ["adler32", "aes", "blowfish", "crc32-be", "crc32", "hash", "index", "md5", "rc4", "sha1", "sha256", "sm3", "zip-crypto"]],
+      ["safe-bash-checksum-engine", ["adler32", "aes", "blowfish", "crc32-be", "crc32", "ed25519", "hash", "index", "md5", "rc4", "sha1", "sha256", "sm3", "zip-crypto"]],
       ["safe-bash-command-git", ["index"]],
       ["safe-bash-command-fold", ["index", "family"]],
       ["safe-bash-command-dos2unix", ["index"]],

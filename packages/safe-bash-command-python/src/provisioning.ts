@@ -10,7 +10,7 @@ import {PythonPackageIndex} from './package-index.js';
 import {publishPythonBuildWheel} from './build-wheel.js';
 import {stagePythonPackage} from "./package-download.js";
 import {openPythonPackageFile} from './package-file.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from 'safe-bash-checksum-engine/sha256';
 import type { FileSystem } from "safe-bash-contracts/filesystem";
 import { resolvePath as resolve, dirname, basename } from "safe-bash-contracts/path";
 import type { HttpTransport, NetworkAuthorizer } from "safe-bash-network-engine/types";

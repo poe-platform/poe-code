@@ -3,14 +3,13 @@ import type {CommandContext} from 'safe-bash-contracts';
 import {dirname,resolvePath} from 'safe-bash-contracts/path';
 import {createPythonBuildEnvironment} from './build-environment.js';
 import type {PythonPackageOptions} from './provisioning.js';
-import {sha224,sha256,sha384,sha512} from '@noble/hashes/sha2.js';
-import {sha1,md5} from '@noble/hashes/legacy.js';
+import {RustHash} from 'safe-bash-checksum-engine';
 import {pythonPackageUrlHash} from './package-url-hash.js';
 import {openPythonPackageFile} from './package-file.js';
 import type {HttpTransport} from 'safe-bash-network-engine/types';
 
 async function* verifiedBytes(source:AsyncIterable<Uint8Array>,expected:ReturnType<typeof pythonPackageUrlHash>,maxBytes:number,signal:AbortSignal):AsyncGenerator<Uint8Array>{
- const checksum=expected?{sha1,sha224,sha384,sha256,sha512,md5}[expected[0]].create():undefined;
+ const checksum=expected?new RustHash(expected[0]):undefined;
  let count=0;
  try{
   for await(const bytes of source){

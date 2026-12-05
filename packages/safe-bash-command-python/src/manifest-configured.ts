@@ -1,6 +1,6 @@
 import {createPythonPackageFileManifestStore} from './manifest-file.js';
 import {bytesToHex} from 'safe-bash-io-engine/byte-encoding';
-import {sha256} from '@noble/hashes/sha2.js';
+import {sha256} from 'safe-bash-checksum-engine/sha256';
 import {FsError} from 'safe-bash-contracts';
 import {dirname} from 'safe-bash-contracts/path';
 import type {PythonPackageContext} from './provisioning.js';

@@ -14,6 +14,39 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it("authenticates Python package snapshots through shared Rust in Workerd", async () => {
+  const input = Uint8Array.from({length: 65537}, (_, i) => (i * 197 + 11) & 255);
+  const hashes = ["md5", "sha1", "sha224", "sha256", "sha384", "sha512"].map(name => [name, createHash(name).update(input).digest("hex")]);
+  const contents = `export {snapshotPythonSourceArchive} from './packages/safe-bash-command-python/src/source-download.ts';
+    export {openPythonPackageFile} from './packages/safe-bash-command-python/src/package-file.ts';
+    export {createMemoryFileSystem} from '@poe-code/safe-fs/core';`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/python-hashes",
+    loader: {".wasm": "copy"}, write: false});
+  const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+    ...workerdBundle(bundle, `export default {async fetch(request) {
+      const fs = api.createMemoryFileSystem(), signal = new AbortController().signal;
+      await fs.writeFile('/source', new Uint8Array(await request.arrayBuffer()));
+      const context = {fs, signal, cwd: '/'}, results = [];
+      for (const [algorithm, digest] of ${JSON.stringify(hashes)}) {
+        const target = '/snapshot-' + algorithm;
+        await api.snapshotPythonSourceArchive('/source', target, 'https://packages.example/source#' + algorithm + '=' + digest, Infinity, context);
+        const file = await api.openPythonPackageFile(context, target, Infinity);
+        try { results.push([algorithm, file.key, file.size]); } finally { await file.close(); }
+        try {
+          await api.snapshotPythonSourceArchive('/source', '/invalid-' + algorithm, 'https://packages.example/source#' + algorithm + '=00', Infinity, context);
+          throw new Error('corrupt digest accepted');
+        } catch (error) { if (error.message !== 'Python source archive integrity mismatch: ' + algorithm) throw error; }
+      }
+      return Response.json(results);
+    }};`)});
+  try {
+    const response = await runtime.dispatchFetch("https://python.test", {method: "POST", body: input});
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(hashes.map(([name]) => [name, createHash("sha256").update(input).digest("hex"), input.length]));
+  } finally { await runtime.dispose(); }
+});
+
 it("shares traditional ZIP encryption with native Rust in Workerd", async () => {
   const vectors = readFileSync(new URL("../packages/safe-bash-checksum-engine/tests/fixtures/zip-crypto.txt", import.meta.url), "utf8")
     .trim().split("\n").filter(line => !line.startsWith("#"))

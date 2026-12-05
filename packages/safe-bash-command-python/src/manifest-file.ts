@@ -6,7 +6,7 @@ import {FsError,type FileStat,type FileSystem,type FileStaging} from 'safe-bash-
 import {createBufferedOutput} from 'safe-bash-contracts/io';
 import {resolvePath} from 'safe-bash-contracts/path';
 import {yieldTurn} from 'safe-bash-contracts/yield';
-import {sha256} from '@noble/hashes/sha2.js';
+import {sha256} from 'safe-bash-checksum-engine/sha256';
 import {bytesToHex} from 'safe-bash-io-engine/byte-encoding';
 import {openPythonPackageFile} from './package-file.js';
 import {createPythonPackageStreamingManifestStore} from './manifest.js';

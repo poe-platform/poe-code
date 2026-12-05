@@ -1950,9 +1950,9 @@
             "safe-bash-zip-engine": "*",
             "safe-bash-command-soffice": "*",
             "safe-bash-command-pdftoppm": "*",
-            "@noble/hashes": "2.4.0",
             "safe-bash-command-tar": "*",
-            "safe-bash-query-engine": "*"
+            "safe-bash-query-engine": "*",
+            "safe-bash-checksum-engine": "*"
           },
           "portable": true
         },

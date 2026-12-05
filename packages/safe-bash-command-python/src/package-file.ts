@@ -1,6 +1,6 @@
 import {bytesToHex} from 'safe-bash-io-engine/byte-encoding';
 import {yieldTurn} from 'safe-bash-contracts/yield';
-import {sha256} from '@noble/hashes/sha2.js';
+import {sha256} from 'safe-bash-checksum-engine/sha256';
 import {compareIdentity,compareFileVersion} from '@poe-code/safe-fs/runtime-core';
 import type {FileStat} from 'safe-bash-contracts';
 import type {PythonPackageContext} from './provisioning.js';
@@ -32,8 +32,10 @@ export async function openPythonPackageFile({fs,signal}:PythonPackageContext,pat
    return bytes;
   };
   const hash=sha256.create();
-  for(let offset=0,pulls=0;offset<state.size;){if(++pulls%16===0)await yieldTurn(signal);const bytes=await read(offset,65536);hash.update(bytes);offset+=bytes.length;}
-  await check();
-  return {key:bytesToHex(hash.digest()),size:state.size,read,close:()=>file.close()};
+  try {
+   for(let offset=0,pulls=0;offset<state.size;){if(++pulls%16===0)await yieldTurn(signal);const bytes=await read(offset,65536);hash.update(bytes);offset+=bytes.length;}
+   await check();
+   return {key:bytesToHex(hash.digest()),size:state.size,read,close:()=>file.close()};
+  }finally{hash.destroy();}
  }catch(error){await file.close();throw error;}
 }

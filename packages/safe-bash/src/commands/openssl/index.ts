@@ -1,6 +1,7 @@
 import { RustHash, createHasher, hmac } from "safe-bash-checksum-engine";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { RustAes } from "safe-bash-checksum-engine/aes";
+import { encodeBase64 } from "safe-bash-byte-codec-engine";
 import { builtInDirectContextExecutors, syncCommandEvaluators } from "../internal.js";
 import type { CommandDefinition, VirtualShellPlugin } from "../../contracts/index.js";
 import {
@@ -63,27 +64,6 @@ function bytesToHex(bytes: Uint8Array): string {
     out += bytes[i]!.toString(16).padStart(2, "0");
   }
   return out;
-}
-
-function bytesToBase64(bytes: Uint8Array, wrapLines = false): string {
-  const table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let out = "";
-  for (let i = 0; i < bytes.byteLength; i += 3) {
-    const b0 = bytes[i]!;
-    const b1 = i + 1 < bytes.byteLength ? bytes[i + 1]! : 0;
-    const b2 = i + 2 < bytes.byteLength ? bytes[i + 2]! : 0;
-    const n = (b0 << 16) | (b1 << 8) | b2;
-    out += table[(n >> 18) & 63];
-    out += table[(n >> 12) & 63];
-    out += i + 1 < bytes.byteLength ? table[(n >> 6) & 63] : "=";
-    out += i + 2 < bytes.byteLength ? table[n & 63] : "=";
-  }
-  if (!wrapLines) return out;
-  const lines: string[] = [];
-  for (let i = 0; i < out.length; i += 64) {
-    lines.push(out.slice(i, i + 64));
-  }
-  return lines.join("\n");
 }
 
 function base64ToBytes(input: string): Uint8Array {
@@ -156,7 +136,7 @@ export function evalSyncOpenssl(
       if (numBytes === undefined || !Number.isFinite(numBytes) || numBytes < 0 || numBytes > 16384) return undefined;
       const raw = new Uint8Array(numBytes);
       globalThis.crypto.getRandomValues(raw);
-      const rendered = hex ? `${bytesToHex(raw)}\n` : `${bytesToBase64(raw, true)}\n`;
+      const rendered = hex ? `${bytesToHex(raw)}\n` : `${encodeBase64(raw, 64)}\n`;
       if (outFile !== undefined) {
         if (!outFile || outFile.endsWith("/") || outFile.endsWith("/.") || outFile.includes("/./") || /(?:^|\/)\.\.(?:\/|$)/u.test(outFile)) return undefined;
         if (!writeFileSync || !writeFileSync(outFile, syncOpensslEncoder.encode(rendered))) return undefined;
@@ -191,7 +171,7 @@ export function evalSyncOpenssl(
         if (out.includes(0)) return undefined;
         return syncOpensslUtf8Decoder.decode(out);
       }
-      const b64Str = noNewlines ? bytesToBase64(input, false) : `${bytesToBase64(input, true)}\n`;
+      const b64Str = noNewlines ? encodeBase64(input) : `${encodeBase64(input, 64)}\n`;
       if (outFile !== undefined) {
         if (!outFile || outFile.endsWith("/") || outFile.endsWith("/.") || outFile.includes("/./") || /(?:^|\/)\.\.(?:\/|$)/u.test(outFile)) return undefined;
         if (!writeFileSync || !writeFileSync(outFile, syncOpensslEncoder.encode(b64Str))) return undefined;
@@ -332,11 +312,11 @@ export function evalSyncOpenssl(
           payload.set(encrypted, 16);
           if (outFile !== undefined) {
             if (!outFile || outFile.endsWith("/") || outFile.endsWith("/.") || outFile.includes("/./") || /(?:^|\/)\.\.(?:\/|$)/u.test(outFile)) return undefined;
-            const outBytes = useBase64 ? syncOpensslEncoder.encode(`${bytesToBase64(payload, true)}\n`) : payload;
+            const outBytes = useBase64 ? syncOpensslEncoder.encode(`${encodeBase64(payload, 64)}\n`) : payload;
             if (!writeFileSync || !writeFileSync(outFile, outBytes)) return undefined;
             return "";
           }
-          return `${bytesToBase64(payload, true)}\n`;
+          return `${encodeBase64(payload, 64)}\n`;
         } else {
           const decoded = useBase64 ? base64ToBytes(syncOpensslDecoder.decode(rawInput)) : rawInput;
           if (decoded.byteLength < 16 || syncOpensslDecoder.decode(decoded.slice(0, 8)) !== "Salted__") return undefined;

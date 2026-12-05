@@ -5,10 +5,31 @@ import { RustAes } from "safe-bash-checksum-engine/aes";
 import { RustHash } from "safe-bash-checksum-engine";
 import { Volume } from "memfs";
 import { createOpensslCommands, evalSyncOpenssl } from "../../src/commands/openssl/index.js";
+import { evalSyncSshKeygen } from "../../src/commands/ssh/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
+
+test("synchronous OpenSSL Base64 preserves padding and 64-column wrapping", () => {
+  for (const length of [0, 1, 2, 3, 47, 48, 49, 65535, 65536]) {
+    const input = Uint8Array.from({length}, (_, i) => i * 197 + 11);
+    const expected = Buffer.from(input).toString("base64");
+    assert.equal(evalSyncOpenssl(input, ["base64", "-A"]), expected);
+    assert.equal(evalSyncOpenssl(input, ["base64"]), (expected.match(/.{1,64}/g) ?? []).join("\n") + "\n");
+  }
+});
+
+test("synchronous SSH fingerprints preserve unpadded Base64 hashes", () => {
+  const blob = Buffer.concat([
+    Buffer.from("0000000b7373682d6564323535313900000020", "hex"),
+    Buffer.from(Array.from({length: 32}, (_, i) => i))
+  ]);
+  const publicKey = Buffer.from(`ssh-ed25519 ${blob.toString("base64")} fixture\n`);
+  const fingerprint = createHash("sha256").update(blob).digest("base64").replace(/=+$/, "");
+  assert.equal(evalSyncSshKeygen(undefined, ["-l", "-f", "/key"], () => publicKey),
+    `256 SHA256:${fingerprint} fixture (ED25519)\n`);
+});
 
 for (const algorithm of ["sha1", "sha256", "sha384", "sha512"]) {
   test(`synchronous OpenSSL ${algorithm} retains binary and text digests`, () => {

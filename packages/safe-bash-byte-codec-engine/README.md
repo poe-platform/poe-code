@@ -49,6 +49,10 @@ ignores no-op bytes and reports truncated literal/repeat packets. LZW callers ch
 Decoder state stays bounded independently of output size. Always call `close()`
 when finished.
 
+`encodeBase64(input, wrap = 0)` returns standard padded Base64 text, using the
+same Rust encoder with bounded transfers. A positive width wraps lines without
+adding a trailing newline; the default leaves the text unwrapped.
+
 `RustInflater(windowBits)` decodes raw DEFLATE (`-15`), zlib (`15`), gzip (`31`)
 or either wrapper (`47`). `push(input, output)` returns zlib's numeric `status`,
 `message`, and `read`/`written` byte counts, including decoded bytes before a

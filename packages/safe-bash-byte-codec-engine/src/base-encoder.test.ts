@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {RustByteCodec, CodecFormat, CodecStatus} from "./index.js";
+import {RustByteCodec, CodecFormat, CodecStatus, encodeBase64} from "./index.js";
 import {byteCodecRuntime} from "./runtime.js";
 
 test("base encoding handles Wasm transfer limits, memory growth and interleaved codecs", () => {
@@ -34,3 +34,17 @@ test("base encoder rejects invalid widths and non-base formats before entering W
   }
   assert.throws(() => new RustByteCodec(CodecFormat.Gif, 8, true), /Invalid base encoding parameters/);
 });
+
+for (const length of [0, 1, 2, 3, 47, 48, 49, 65535, 65536, 65537, 131077]) {
+  test(`Base64 text encoding preserves all bytes across ${length}-byte inputs`, () => {
+    const bytes = Uint8Array.from({length: length + 2}, (_, i) => i * 197 + 11);
+    const input = bytes.subarray(1, -1);
+    assert.equal(encodeBase64(input), Buffer.from(input).toString("base64"));
+    for (const width of [64, 70]) {
+      const expected = Buffer.from(input).toString("base64");
+      const lines = [];
+      for (let at = 0; at < expected.length; at += width) lines.push(expected.slice(at, at + width));
+      assert.equal(encodeBase64(input, width), lines.join("\n"));
+    }
+  });
+}

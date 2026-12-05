@@ -60,6 +60,22 @@ export class RustByteCodec {
 
 export {RustByteCodec as RustByteDecoder};
 
+/** Standard padded Base64 text; wrapping never adds a trailing newline. */
+export function encodeBase64(input: Uint8Array, wrap = 0): string {
+  const encoder = new RustByteCodec(CodecFormat.Base64, wrap, true);
+  const output = new Uint8Array(65536);
+  const text = new TextDecoder();
+  let offset = 0, result = "";
+  try {
+    for (;;) {
+      const step = encoder.push(input.subarray(offset), output, true);
+      offset += step.read;
+      result += text.decode(output.subarray(0, step.written));
+      if (step.status === CodecStatus.End) return result.endsWith("\n") ? result.slice(0, -1) : result;
+    }
+  } finally { encoder.close(); }
+}
+
 /** Streaming TIFF/PDF early-change LZW. Close when abandoning an input stream. */
 export class RustLzwEncoder {
   #wasm: Exports;

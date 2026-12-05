@@ -1,5 +1,6 @@
 import { createHasher } from "safe-bash-checksum-engine";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
+import { encodeBase64 } from "safe-bash-byte-codec-engine";
 const sha512 = /* @__PURE__ */ createHasher("sha512");
 const ED25519_P = 2n ** 255n - 19n;
 const ED25519_L = 2n ** 252n + 27742317777372353535851937790883648493n;
@@ -140,27 +141,6 @@ export function sshCommands(options: SshCommandsOptions = {}): VirtualShellPlugi
 const syncSshEncoder = new TextEncoder();
 const syncSshDecoder = new TextDecoder();
 
-function bytesToBase64(bytes: Uint8Array, wrapWidth = 0): string {
-  const table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let out = "";
-  for (let i = 0; i < bytes.byteLength; i += 3) {
-    const b0 = bytes[i]!;
-    const b1 = i + 1 < bytes.byteLength ? bytes[i + 1]! : 0;
-    const b2 = i + 2 < bytes.byteLength ? bytes[i + 2]! : 0;
-    const n = (b0 << 16) | (b1 << 8) | b2;
-    out += table[(n >> 18) & 63];
-    out += table[(n >> 12) & 63];
-    out += i + 1 < bytes.byteLength ? table[(n >> 6) & 63] : "=";
-    out += i + 2 < bytes.byteLength ? table[n & 63] : "=";
-  }
-  if (wrapWidth <= 0) return out;
-  const lines: string[] = [];
-  for (let i = 0; i < out.length; i += wrapWidth) {
-    lines.push(out.slice(i, i + wrapWidth));
-  }
-  return lines.join("\n");
-}
-
 function base64ToBytes(input: string): Uint8Array {
   let clean = input.replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/=]/g, "");
   while (clean.length % 4 !== 0) clean += "=";
@@ -274,7 +254,7 @@ function parseOpenSshEd25519PublicKey(line: string): { pubKey: Uint8Array; comme
 function computeFingerprintSha256Sync(pubKey: Uint8Array): string {
   const blob = sshEd25519PubkeyBlob(pubKey);
   const digest = sha256(blob);
-  return `SHA256:${bytesToBase64(digest).replace(/=+$/g, "")}`;
+  return `SHA256:${encodeBase64(digest).replace(/=+$/g, "")}`;
 }
 
 export function evalSyncSshKeygen(
@@ -342,7 +322,7 @@ export function evalSyncSshKeygen(
         writeSshString(outer, new Uint8Array(0));
         writeSshString(outer, syncSshEncoder.encode("sha512"));
         writeSshString(outer, new Uint8Array(sigBlob));
-        const armor = `-----BEGIN SSH SIGNATURE-----\n${bytesToBase64(new Uint8Array(outer), 70)}\n-----END SSH SIGNATURE-----\n`;
+        const armor = `-----BEGIN SSH SIGNATURE-----\n${encodeBase64(new Uint8Array(outer), 70)}\n-----END SSH SIGNATURE-----\n`;
         if (targetFile !== undefined) {
           if (!writeFileSync!(`${targetFile}.sig`, syncSshEncoder.encode(armor))) return undefined;
           return `Signing file ${targetFile}\nWrite signature to ${targetFile}.sig\n`;
@@ -409,7 +389,7 @@ export function evalSyncSshKeygen(
       if (!keyBytes) return undefined;
       const parsed = parseOpenSshEd25519PrivateKey(syncSshDecoder.decode(keyBytes));
       if (!parsed) return undefined;
-      return `ssh-ed25519 ${bytesToBase64(sshEd25519PubkeyBlob(parsed.pubKey))} ${parsed.comment}\n`;
+      return `ssh-ed25519 ${encodeBase64(sshEd25519PubkeyBlob(parsed.pubKey))} ${parsed.comment}\n`;
     }
 
     if (showFingerprint) {

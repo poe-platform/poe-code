@@ -15,6 +15,53 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it.each(["browser", "workerd"] as const)("derives OpenSSL encryption keys through Rust in %s", async condition => {
+  const contents = `import {createOpensslCommand} from 'safe-bash-command-openssl';
+    import {createMemoryFileSystem} from '@poe-code/safe-fs/core';
+    import {RustHash} from 'safe-bash-checksum-engine';
+    export async function result() {
+      const original = RustHash.pbkdf2Async, outputs = []; let calls = 0;
+      RustHash.pbkdf2Async = (...args) => {calls++; return original(...args);};
+      try {
+        for (const cipher of ['aes-128-cbc', 'aes-256-cbc', 'aes-256-ctr']) {
+          const fs = createMemoryFileSystem();
+          await fs.writeFile('/input', Uint8Array.from({length: 257}, (_, i) => i * 197 + 11));
+          const context = {command: 'openssl', args: ['enc', '-' + cipher, '-pbkdf2', '-iter', '513', '-k', 'password',
+            '-S', '0102030405060708', '-in', '/input', '-out', '/output'], cwd: '/', env: {}, fs,
+            signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}},
+            stderr: {async write(bytes) {throw new Error(new TextDecoder().decode(bytes));}}};
+          const result = await createOpensslCommand().execute(context);
+          if (result.exitCode !== 0) throw new Error('OpenSSL command failed');
+          outputs.push(Array.from(await fs.readFile('/output')));
+        }
+        return {calls, outputs};
+      } finally {RustHash.pbkdf2Async = original;}
+    }`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "openssl"} : {}), outdir: "/memory/openssl-kdf",
+    loader: {".wasm": "copy"}, write: false});
+  let output: unknown;
+  if (condition === "browser") {
+    const context = {Uint8Array, TextEncoder, TextDecoder, crypto, atob, btoa, AbortSignal, AbortController, setTimeout, clearTimeout,
+      openssl: undefined as {result(): Promise<unknown>} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    output = await context.openssl!.result();
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {async fetch() {return Response.json(await api.result());}};')});
+    try {output = await (await runtime.dispatchFetch("https://openssl-kdf.test")).json();}
+    finally {await runtime.dispose();}
+  }
+  const outputs = ["aes-128-cbc", "aes-256-cbc", "aes-256-ctr"].map(cipher => {
+    const keyBytes = cipher === "aes-128-cbc" ? 16 : 32;
+    const key = pbkdf2Sync("password", Buffer.from("0102030405060708", "hex"), 513, keyBytes + 16, "sha256");
+    const native = createCipheriv(cipher, key.subarray(0, keyBytes), key.subarray(keyBytes));
+    return Array.from(Buffer.concat([native.update(Uint8Array.from({length: 257}, (_, i) => i * 197 + 11)), native.final()]));
+  });
+  expect(output).toEqual({calls: 3, outputs});
+});
+
 it.each(["browser", "workerd"] as const)("preserves ODS ciphertext through Rust cryptography in %s", async condition => {
   const contents = `import {encryptOdfParts, odfEncryptionProfiles} from '@poe-code/spreadsheet-format-ods/odf-encrypted-write';
     import {createOdfXml} from '@poe-code/spreadsheet-engine/codecs/odf-write-support';

@@ -1,4 +1,5 @@
 import { sha256 } from "safe-bash-checksum-engine/sha256";
+import { RustHash } from "safe-bash-checksum-engine";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { Arguments, base64, Io, text, unbase64, unhex, utf8 } from "./io.js";
@@ -45,22 +46,25 @@ export async function encrypt(args: readonly string[], io: Io, maxIterations: nu
     iv = unhex(a.get("-iv"));
   } else {
     if (password === undefined) throw new PublicDiagnostic("password required: use -k or -pass");
-    let derived: Uint8Array<ArrayBuffer>;
-    if (a.has("-pbkdf2") || a.has("-iter")) {
-      const base = await crypto.subtle.importKey("raw", utf8.encode(password), "PBKDF2", false, ["deriveBits"]);
-      derived = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, base, (keyLength + 16) * 8));
-    } else {
-      // OpenSSL 1.1+ EVP_BytesToKey defaults to SHA-256.
-      const blocks: Uint8Array[] = [];
-      let previous: Uint8Array = new Uint8Array();
-      for (let size = 0; size < keyLength + 16; size += 32) {
-        previous = sha256(concatBytes(previous, utf8.encode(password), salt));
-        blocks.push(previous);
+    let derived: Uint8Array<ArrayBuffer> | undefined;
+    try {
+      if (a.has("-pbkdf2") || a.has("-iter")) {
+        const encoded = utf8.encode(password);
+        try { derived = await RustHash.pbkdf2Async("sha256", encoded, salt, iterations, keyLength + 16, io.context.signal); }
+        finally { encoded.fill(0); }
+      } else {
+        // OpenSSL 1.1+ EVP_BytesToKey defaults to SHA-256.
+        const blocks: Uint8Array[] = [];
+        let previous: Uint8Array = new Uint8Array();
+        for (let size = 0; size < keyLength + 16; size += 32) {
+          previous = sha256(concatBytes(previous, utf8.encode(password), salt));
+          blocks.push(previous);
+        }
+        derived = new Uint8Array(concatBytes(...blocks));
       }
-      derived = new Uint8Array(concatBytes(...blocks));
-    }
-    key = derived.slice(0, keyLength);
-    iv = a.has("-iv") ? unhex(a.get("-iv")) : derived.slice(keyLength, keyLength + 16);
+      key = derived.slice(0, keyLength);
+      iv = a.has("-iv") ? unhex(a.get("-iv")) : derived.slice(keyLength, keyLength + 16);
+    } finally { derived?.fill(0); }
   }
   if (key.length !== keyLength || iv.length !== 16) throw new PublicDiagnostic(`key must contain ${keyLength} bytes and IV 16 bytes`);
   io.context.signal.throwIfAborted();

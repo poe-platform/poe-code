@@ -21,7 +21,8 @@ describe("portable runtime entrypoints", () => {
     await build({
       absWorkingDir: root.pathname, entryPoints: [entry], bundle: true,
       conditions: ["workerd"],
-      platform: "neutral", format: "esm", write: false,
+      platform: "neutral", mainFields: ["module", "main"], format: "esm", write: false,
+      loader: { ".wasm": "copy" }, outdir: new URL("out/workerd-entrypoints/", root).pathname,
       plugins: [{ name: "reject-node", setup(builder) {
         builder.onResolve({ filter: /.*/ }, args => {
           if (builtins.has(args.path)) return { errors: [{ text: `Node builtin: ${args.path}` }] };

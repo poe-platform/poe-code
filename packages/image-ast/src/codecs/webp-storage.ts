@@ -28,12 +28,18 @@ export async function* encodeWebpFromStorage(
   const pixels = new Pixels(image, storage, signal);
   const read = async (offset: number, length: number): Promise<Uint8Array> => {
     if (!image.storedData16) return pixels.read(offset, length);
-    signal.throwIfAborted();
-    const bytes = await storage.read(image.storedData16.position + offset * 2, length * 2, { signal });
-    signal.throwIfAborted();
-    if (!(bytes instanceof Uint8Array) || bytes.length !== length * 2)
-      throw new Error("Truncated image backing storage");
-    return Uint8Array.from(new Uint16Array(new Uint8Array(bytes).buffer), value => Math.round(value / 257));
+    const result = new Uint8Array(length);
+    for (let start = 0; start < length; start += 2048) {
+      signal.throwIfAborted();
+      const count = Math.min(2048, length - start);
+      const bytes = await storage.read(image.storedData16.position + (offset + start) * 2, count * 2, { signal });
+      signal.throwIfAborted();
+      if (!(bytes instanceof Uint8Array) || bytes.length !== count * 2)
+        throw new Error("Truncated image backing storage");
+      const samples = new Uint16Array(new Uint8Array(bytes).buffer);
+      for (let index = 0; index < count; index++) result[start + index] = Math.round(samples[index]! / 257);
+    }
+    return result;
   };
   if (options?.lossless === false) {
     const height = options.pageHeight ?? image.pageHeight ?? image.height;

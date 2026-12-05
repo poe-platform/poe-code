@@ -6,6 +6,26 @@ import { expect, it } from "vitest";
 import { encodeWebpImage, readWebpMetadata } from "./codecs/webp.js";
 import { encodeWebpFromStorage } from "./codecs/webp-storage.js";
 import type { RgbaImage } from "./ast.js";
+
+it("keeps 16-bit WebP backing reads within 4 KiB, including unaligned views", async () => {
+  const data16 = Uint16Array.from({length: 1025 * 4}, (_, index) => index * 433 + 17);
+  const samples = new Uint8Array(data16.buffer), backing = new Uint8Array(samples.length + 1);
+  backing.set(samples, 1);
+  const image: RgbaImage = {width: 1025, height: 1, channels: 4, space: "rgb16", depth: "ushort",
+    density: 72, hasAlpha: true, format: "raw", data: new Uint8Array(data16.length), data16};
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of encodeWebpFromStorage({...image, position: 0,
+    storedData16: {position: 0, length: data16.length}}, {
+      allocate() { throw new Error("unexpected allocation"); },
+      async write() { throw new Error("unexpected write"); },
+      async read(position, length) {
+        expect(length).toBeLessThanOrEqual(4096);
+        return backing.subarray(position + 1, position + length + 1);
+      }
+    }, new AbortController().signal)) chunks.push(chunk);
+  expect(Buffer.concat(chunks)).toEqual(Buffer.from(encodeWebpImage(image)));
+});
+
 const vectors = [
   {
     width: 1,

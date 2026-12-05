@@ -1,4 +1,7 @@
-use safe_bash_byte_codec_engine::deflate::deflate;
+use safe_bash_byte_codec_engine::{
+    Status,
+    deflate::{Encoder, deflate},
+};
 
 #[test]
 fn compression_matches_production_legacy_hash_at_each_level() {
@@ -46,8 +49,58 @@ fn compression_matches_production_legacy_hash_at_each_level() {
                 );
                 assert_eq!(decoder.total_out() as usize, size);
                 assert_eq!(&decoded[..size], data);
+                for (window, capacity) in [(if size <= 262 { 1 } else { 263 }, 17), (32768, 4096)] {
+                    let mut encoder = Encoder::new(level);
+                    let mut at = 0;
+                    let mut encoded = Vec::new();
+                    let mut buffer = vec![0; capacity];
+                    loop {
+                        let end = data.len().min(at + window);
+                        let step = encoder.push(&data[at..end], &mut buffer, end == data.len());
+                        at += step.read;
+                        encoded.extend_from_slice(&buffer[..step.written]);
+                        if step.status == Status::End {
+                            break;
+                        }
+                        assert!(step.read > 0 || step.written > 0);
+                    }
+                    assert_eq!(at, size);
+                    assert_eq!(
+                        encoded, output,
+                        "size={size} pattern={pattern} level={level} window={window}"
+                    );
+                }
             }
         }
         assert_eq!(checksum, expected, "size={size}");
     }
+}
+
+#[test]
+fn output_backpressure_and_final_empty_input_preserve_the_stream() {
+    let input = b"hello hello hello";
+    let mut encoder = Encoder::new(6);
+    let step = encoder.push(input, &mut [], false);
+    assert_eq!(
+        (step.read, step.written, step.status),
+        (input.len(), 0, Status::Input)
+    );
+    let step = encoder.push(&[], &mut [], true);
+    assert_eq!(
+        (step.read, step.written, step.status),
+        (0, 0, Status::Output)
+    );
+    let mut output = Vec::new();
+    loop {
+        let mut byte = [0];
+        let step = encoder.push(&[], &mut byte, true);
+        output.extend_from_slice(&byte[..step.written]);
+        if step.status == Status::End {
+            break;
+        }
+        assert_eq!(step.written, 1);
+    }
+    assert_eq!(output, [203, 72, 205, 201, 201, 87, 200, 64, 144, 0]);
+    let step = encoder.push(b"ignored", &mut [0; 4], true);
+    assert_eq!((step.read, step.written, step.status), (0, 0, Status::End));
 }

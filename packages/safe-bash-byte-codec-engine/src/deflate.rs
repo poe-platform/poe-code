@@ -370,159 +370,330 @@ fn block(w: &mut DeflateWriter, tokens: &[Token], raw: Option<&[u8]>, last: bool
     false
 }
 
-pub fn deflate(data: &[u8], level: u8, header: Vec<u8>, mut emit: impl FnMut(&[u8])) -> Vec<u8> {
-    let mut w = DeflateWriter {
-        bytes: header,
-        pending: 0,
-        bits: 0,
-    };
-    // Good match length, lazy match limit, early-stop length, hash chain limit.
-    let (good, lazy, nice, chain) = match level {
-        1 => (4, 4, 8, 4),
-        2 => (4, 5, 16, 8),
-        3 => (4, 6, 32, 32),
-        4 => (4, 4, 16, 16),
-        5 => (8, 16, 32, 32),
-        7 => (8, 32, 128, 256),
-        8 => (32, 128, 258, 1024),
-        9 => (32, 258, 258, 4096),
-        _ => (8, 16, 128, 128),
-    };
-    let fast = matches!(level, 1..=3);
-    let mut heads = vec![0usize; 32768];
-    let mut prev = vec![0usize; 32768];
-    let insert = |p: usize, heads: &mut [usize], prev: &mut [usize]| {
-        if p + 2 >= data.len() {
+/// Raw DEFLATE with the shell's legacy-hash match selection at levels 1–9.
+/// History, tokens and pending output stay bounded independently of stream size.
+pub struct Encoder {
+    data: Vec<u8>,
+    writer: DeflateWriter,
+    heads: Vec<usize>,
+    prev: Vec<usize>,
+    tokens: Vec<Token>,
+    config: (usize, usize, usize, usize),
+    fast: bool,
+    p: usize,
+    start: Option<usize>,
+    pending: bool,
+    len: usize,
+    distance: usize,
+    available: usize,
+    sent: usize,
+    finished: bool,
+}
+
+impl Encoder {
+    pub fn new(level: u8) -> Self {
+        Self {
+            data: Vec::with_capacity(65536),
+            writer: DeflateWriter {
+                bytes: Vec::new(),
+                pending: 0,
+                bits: 0,
+            },
+            heads: vec![0; 32768],
+            prev: vec![0; 32768],
+            tokens: Vec::with_capacity(16383),
+            // Good match length, lazy match limit, early-stop length, hash chain limit.
+            config: match level {
+                1 => (4, 4, 8, 4),
+                2 => (4, 5, 16, 8),
+                3 => (4, 6, 32, 32),
+                4 => (4, 4, 16, 16),
+                5 => (8, 16, 32, 32),
+                7 => (8, 32, 128, 256),
+                8 => (32, 128, 258, 1024),
+                9 => (32, 258, 258, 4096),
+                _ => (8, 16, 128, 128),
+            },
+            fast: matches!(level, 1..=3),
+            p: 0,
+            start: Some(0),
+            pending: false,
+            len: 2,
+            distance: 0,
+            available: 0,
+            sent: 0,
+            finished: false,
+        }
+    }
+
+    fn insert(&mut self, p: usize) -> usize {
+        if p + 2 >= self.data.len() {
             return 0;
         }
-        let h = ((usize::from(data[p]) << 10)
-            ^ (usize::from(data[p + 1]) << 5)
-            ^ usize::from(data[p + 2]))
+        let h = ((usize::from(self.data[p]) << 10)
+            ^ (usize::from(self.data[p + 1]) << 5)
+            ^ usize::from(self.data[p + 2]))
             & 32767;
-        let old = heads[h];
-        heads[h] = p;
-        prev[p & 32767] = old;
+        let old = self.heads[h];
+        self.heads[h] = p;
+        self.prev[p & 32767] = old;
         old
-    };
-    let mut tokens = Vec::with_capacity(data.len().min(16383));
-    let mut aligned = w.bytes.len();
-    let mut sent = aligned;
-    let mut p = 0;
-    let mut start = 0;
-    let mut window = 0;
-    let mut pending = false;
-    let mut len = 2;
-    let mut distance = 0;
-    while p < data.len() {
-        if p > window + 65536 - 262 {
-            window += 32768;
-        }
-        let lookahead = data.len() - p;
-        let mut candidate = insert(p, &mut heads, &mut prev);
-        let old_len = len;
-        let old_dist = distance;
-        len = 2;
-        if candidate > window && p - candidate <= 32506 && old_len < lazy {
-            let max = (data.len() - p).min(258);
-            let limit = p.saturating_sub(32506).max(window);
-            let mut best = old_len;
-            for _ in 0..if old_len >= good { chain / 4 } else { chain } {
-                if best >= max {
-                    break;
+    }
+
+    fn discard_output(&mut self) {
+        self.writer.bytes.drain(..self.available);
+        self.available = 0;
+        self.sent = 0;
+    }
+
+    fn advance(&mut self, input: &[u8], final_chunk: bool) -> usize {
+        let mut read = 0;
+        let (good, lazy, nice, chain) = self.config;
+        loop {
+            if self.p > 65536 - 262 {
+                // Rebase positions with the sliding window, including on wasm32.
+                self.data.drain(..32768);
+                self.p -= 32768;
+                self.start = self.start.and_then(|start| start.checked_sub(32768));
+                for p in self.heads.iter_mut().chain(&mut self.prev) {
+                    *p = p.saturating_sub(32768);
                 }
-                if data[p + best] == data[candidate + best]
-                    && data[p..p + 2] == data[candidate..candidate + 2]
-                {
-                    let mut n = 2;
-                    while n < max && data[p + n] == data[candidate + n] {
-                        n += 1;
+            }
+            let count = (65536 - self.data.len()).min(input.len() - read);
+            self.data.extend_from_slice(&input[read..read + count]);
+            read += count;
+            let lookahead = self.data.len() - self.p;
+            let final_input = final_chunk && read == input.len();
+            if lookahead < 262 && !final_input {
+                // Match choices must not depend on the caller's chunk boundaries.
+                return read;
+            }
+            if lookahead == 0 {
+                if self.pending {
+                    self.tokens
+                        .push(Token::literal(self.data[self.p - 1] as usize));
+                }
+                block(
+                    &mut self.writer,
+                    &self.tokens,
+                    self.start.map(|start| &self.data[start..]),
+                    true,
+                );
+                if self.writer.bits > 0 {
+                    self.writer.bytes.push(self.writer.pending as u8);
+                }
+                self.available = self.writer.bytes.len();
+                self.finished = true;
+                return read;
+            }
+            let mut candidate = self.insert(self.p);
+            let old_len = self.len;
+            let old_dist = self.distance;
+            self.len = 2;
+            if candidate > 0 && self.p - candidate <= 32506 && old_len < lazy {
+                let max = lookahead.min(258);
+                let limit = self.p.saturating_sub(32506);
+                let mut best = old_len;
+                for _ in 0..if old_len >= good { chain / 4 } else { chain } {
+                    if best >= max {
+                        break;
                     }
-                    if n > best {
-                        best = n;
-                        len = n;
-                        distance = p - candidate;
-                        if n >= nice {
-                            break;
+                    if self.data[self.p + best] == self.data[candidate + best]
+                        && self.data[self.p..self.p + 2] == self.data[candidate..candidate + 2]
+                    {
+                        let mut n = 2;
+                        while n < max && self.data[self.p + n] == self.data[candidate + n] {
+                            n += 1;
+                        }
+                        if n > best {
+                            best = n;
+                            self.len = n;
+                            self.distance = self.p - candidate;
+                            if n >= nice {
+                                break;
+                            }
                         }
                     }
+                    candidate = self.prev[candidate & 32767];
+                    if candidate <= limit {
+                        break;
+                    }
                 }
-                candidate = prev[candidate & 32767];
-                if candidate <= limit {
+                if !self.fast && self.len == 3 && self.distance > 4096 {
+                    self.len = 2;
+                }
+            }
+            let end = if self.fast {
+                if self.len >= 3 {
+                    self.tokens.push(Token::matched(self.len, self.distance));
+                    if self.len <= lazy && self.data.len() - (self.p + self.len) >= 3 {
+                        for at in self.p + 1..self.p + self.len {
+                            self.insert(at);
+                        }
+                    }
+                    self.p += self.len;
+                } else {
+                    self.tokens.push(Token::literal(self.data[self.p] as usize));
+                    self.p += 1;
+                }
+                self.len = 2;
+                self.p
+            } else if old_len >= 3 && self.len <= old_len {
+                self.tokens.push(Token::matched(old_len, old_dist));
+                for at in self.p + 1..self.p + old_len - 1 {
+                    self.insert(at);
+                }
+                self.p += old_len - 1;
+                self.pending = false;
+                self.len = 2;
+                self.p
+            } else if self.pending {
+                self.tokens
+                    .push(Token::literal(self.data[self.p - 1] as usize));
+                self.p += 1;
+                self.p - 1
+            } else {
+                self.pending = true;
+                self.p += 1;
+                continue;
+            };
+            if self.tokens.len() == 16383 {
+                let stored = block(
+                    &mut self.writer,
+                    &self.tokens,
+                    self.start.map(|start| &self.data[start..end]),
+                    false,
+                );
+                let flushed = if stored {
+                    self.writer.bytes.len()
+                } else {
+                    // zlib retains up to 16 bits between compressed blocks.
+                    // Drained compressed prefixes are always whole 16-bit words.
+                    let bits = self.writer.bytes.len() * 8 + usize::from(self.writer.bits);
+                    ((bits - 1) / 16) * 2
+                };
+                self.start = Some(end);
+                self.tokens.clear();
+                if lookahead >= 262 {
+                    self.available = flushed;
+                    return read;
+                }
+            }
+        }
+    }
+
+    /// Retain unread input and call again when output fills. An empty final push
+    /// finishes buffered input; subsequent pushes return `End` without consuming.
+    pub fn push(&mut self, input: &[u8], output: &mut [u8], final_chunk: bool) -> crate::Step {
+        use crate::{Status, Step};
+        let mut read = 0;
+        let mut written = 0;
+        loop {
+            let count = (self.available - self.sent).min(output.len() - written);
+            output[written..written + count]
+                .copy_from_slice(&self.writer.bytes[self.sent..self.sent + count]);
+            written += count;
+            self.sent += count;
+            if self.sent < self.available {
+                return Step {
+                    read,
+                    written,
+                    status: Status::Output,
+                };
+            }
+            self.discard_output();
+            if self.finished {
+                return Step {
+                    read,
+                    written,
+                    status: Status::End,
+                };
+            }
+            if written == output.len() && written != 0 {
+                return Step {
+                    read,
+                    written,
+                    status: Status::Output,
+                };
+            }
+            let consumed = self.advance(&input[read..], final_chunk);
+            read += consumed;
+            if self.available == 0 && !self.finished {
+                return Step {
+                    read,
+                    written,
+                    status: Status::Input,
+                };
+            }
+        }
+    }
+}
+
+pub fn deflate(
+    data: &[u8],
+    level: u8,
+    mut header: Vec<u8>,
+    mut emit: impl FnMut(&[u8]),
+) -> Vec<u8> {
+    let mut encoder = Encoder::new(level);
+    let mut read = 0;
+    loop {
+        read += encoder.advance(&data[read..], true);
+        let start = header.len();
+        header.extend_from_slice(&encoder.writer.bytes[..encoder.available]);
+        if encoder.finished {
+            return header;
+        }
+        emit(&header[start..]);
+        encoder.discard_output();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn streaming_storage_stays_bounded_across_window_slides() {
+        let mut encoder = Encoder::new(6);
+        let mut seed = 1u32;
+        let mut input = [0; 4096];
+        let mut output = [0; 257];
+        let mut produced = 0;
+        for chunk in 0..512 {
+            for byte in &mut input {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                *byte = seed as u8;
+            }
+            let mut read = 0;
+            loop {
+                let step = encoder.push(&input[read..], &mut output, chunk == 511);
+                read += step.read;
+                produced += step.written;
+                let retained = encoder.data.capacity()
+                    + encoder.writer.bytes.capacity()
+                    + encoder.tokens.capacity() * std::mem::size_of::<Token>()
+                    + (encoder.heads.capacity() + encoder.prev.capacity())
+                        * std::mem::size_of::<usize>();
+                assert!(retained < 2 * 1024 * 1024, "retained {retained} bytes");
+                assert!(encoder.p < 65536);
+                if step.status != crate::Status::Output {
+                    assert_eq!(read, input.len());
+                    assert_eq!(
+                        step.status,
+                        if chunk == 511 {
+                            crate::Status::End
+                        } else {
+                            crate::Status::Input
+                        }
+                    );
                     break;
                 }
             }
-            if !fast && len == 3 && distance > 4096 {
-                len = 2;
-            }
         }
-        let end = if fast {
-            if len >= 3 {
-                tokens.push(Token::matched(len, distance));
-                if len <= lazy && data.len() - (p + len) >= 3 {
-                    for at in p + 1..p + len {
-                        insert(at, &mut heads, &mut prev);
-                    }
-                }
-                p += len;
-            } else {
-                tokens.push(Token::literal(data[p] as usize));
-                p += 1;
-            }
-            len = 2;
-            p
-        } else if old_len >= 3 && len <= old_len {
-            tokens.push(Token::matched(old_len, old_dist));
-            for at in p + 1..p + old_len - 1 {
-                insert(at, &mut heads, &mut prev);
-            }
-            p += old_len - 1;
-            pending = false;
-            len = 2;
-            p
-        } else if pending {
-            tokens.push(Token::literal(data[p - 1] as usize));
-            p += 1;
-            p - 1
-        } else {
-            pending = true;
-            p += 1;
-            continue;
-        };
-        if tokens.len() == 16383 {
-            let stored = block(
-                &mut w,
-                &tokens,
-                (start >= window).then(|| &data[start..end]),
-                false,
-            );
-            // zlib keeps up to 16 pending bits between compressed blocks. A
-            // stored block aligns the stream and flushes all its bytes.
-            let flushed = if stored {
-                aligned = w.bytes.len();
-                aligned
-            } else {
-                let bits = (w.bytes.len() - aligned) as u64 * 8 + u64::from(w.bits);
-                aligned + (((bits - 1) / 16) * 2) as usize
-            };
-            if lookahead >= 262 {
-                emit(&w.bytes[sent..flushed]);
-                sent = flushed;
-            }
-            start = end;
-            tokens.clear();
-        }
+        // Incompressible input must leave the encoder instead of accumulating.
+        assert!(produced > 2 * 1024 * 1024);
     }
-    if pending {
-        tokens.push(Token::literal(data[p - 1] as usize));
-    }
-    block(
-        &mut w,
-        &tokens,
-        (start >= window).then(|| &data[start..]),
-        true,
-    );
-    if w.bits > 0 {
-        w.bytes.push(w.pending as u8);
-    }
-    w.bytes
 }

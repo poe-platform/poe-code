@@ -63,6 +63,11 @@ legacy-hash DEFLATE output at levels 1–9. The returned bytes include the suppl
 header; `emit` receives completed block prefixes with the existing PNG flush
 boundaries. `deflate::pixel_runs(input, header)` encodes fixed-Huffman pixel runs.
 Both accept whole input buffers and leave wrapper checksums to the caller.
+`deflate::Encoder::new(level)` exposes the same raw encoder incrementally through
+`push(input, output, final_chunk)`, returning `read`, `written` and `status`.
+Retain unread input when output fills and mark the last input final (an empty
+final push also works). History, tokens and pending output remain bounded;
+input and output chunk boundaries do not change compressed bytes.
 
 `encodePackBits(input)` encodes one TIFF/PSD row segment. Exhaust the returned
 iterator before reusing input. Output chunks own their bytes and are at most

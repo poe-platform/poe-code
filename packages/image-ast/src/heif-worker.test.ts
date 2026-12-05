@@ -1,3 +1,4 @@
+import { workerdBundle } from "../../../scripts/workerd-bundle.fixture.js";
 import { expect, it } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
@@ -30,16 +31,17 @@ it("rejects HEIF output in Workerd and releases injected scratch", async () => {
     platform: "browser",
     conditions: ["workerd"],
     format: "esm",
+    loader: {".wasm": "copy"},
+    outdir: "out/workerd-fixture",
     metafile: true,
     logLevel: "silent"
   });
-  expect(Object.values(bundle.metafile!.outputs).flatMap((output) => output.imports)).toEqual([]);
+  expect(Object.values(bundle.metafile!.outputs).flatMap((output) => output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm")))).toEqual([]);
   const scratch = new Map<string, Uint8Array>();
   const runtime = new Miniflare({
-    modules: true,
     compatibilityDate: "2026-07-01",
     cf: false,
-    script: bundle.outputFiles[0]!.text,
+    ...workerdBundle(bundle, "export default api.default;"),
     serviceBindings: {
       SCRATCH: async (request) => {
         const url = new URL(request.url),

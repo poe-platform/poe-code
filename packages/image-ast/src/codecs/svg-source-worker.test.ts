@@ -1,3 +1,4 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import {expect,test} from "vitest";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
@@ -13,10 +14,10 @@ test('renders retained SVG syntax, points, text and nesting with external Worker
  const Native=Uint8Array,decode=TextDecoder.prototype.decode;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value?.byteLength??value?.length??0;maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw Error('unbounded allocation '+length);return Reflect.construct(target,args);}});
  TextDecoder.prototype.decode=function(input,options){if(input?.byteLength>4096)throw Error('unbounded text decoding');return decode.call(this,input,options);};
  try{const image=await decodeImageToStorage(source,storage,new AbortController().signal);const pixels=Array.from(await storage.read(image.position,64));return Response.json({image,pixels,allocated,maxAllocation,sourceReads,writes,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});}finally{globalThis.Uint8Array=Native;TextDecoder.prototype.decode=decode;}
- }};`},bundle:true,write:false,platform:'browser',conditions:['workerd'],format:'esm',metafile:true,logLevel:'silent'});
- expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports)).toEqual([]);
+ }};`},bundle:true,write:false,platform:'browser',conditions:['workerd'],format:'esm',loader:{'.wasm':'copy'},outdir:'out/workerd-fixture',metafile:true,logLevel:'silent'});
+ expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry=>entry.external||!entry.path.endsWith(".wasm")))).toEqual([]);
  const pages=new Map<number,Uint8Array>();
- const runtime=new Miniflare({modules:true,compatibilityDate:'2026-07-01',cf:false,script:bundle.outputFiles[0]!.text,serviceBindings:{INPUT:async(request:Request)=>{const url=new URL(request.url),position=Number(url.searchParams.get('position')),length=Number(url.searchParams.get('length'));return new Response(input.slice(position,position+length));},BACKING:async(request:Request)=>{
+ const runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{INPUT:async(request:Request)=>{const url=new URL(request.url),position=Number(url.searchParams.get('position')),length=Number(url.searchParams.get('length'));return new Response(input.slice(position,position+length));},BACKING:async(request:Request)=>{
   const url=new URL(request.url),position=Number(url.searchParams.get('position'));
   if(request.method==='PUT'){const bytes=new Uint8Array(await request.arrayBuffer());for(let i=0;i<bytes.length;i++){const at=position+i,key=Math.floor(at/4096);let page=pages.get(key);if(!page){page=new Uint8Array(4096);pages.set(key,page);}page[at%4096]=bytes[i]!;}return new Response();}
   const length=Number(url.searchParams.get('length')),bytes=new Uint8Array(length);for(let i=0;i<length;i++)bytes[i]=pages.get(Math.floor((position+i)/4096))?.[(position+i)%4096]??0;return new Response(bytes);

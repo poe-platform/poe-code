@@ -4,6 +4,40 @@
 use super::{Spreadsheet, Value, formulas};
 use std::collections::{BTreeMap, BTreeSet};
 
+// Visit stored/formula/spill rows, plus the first completely absent record.
+// All pivot measures ignore absent cells, and calculated fields use field sums,
+// so additional absent records cannot change their aggregates. Keep one record
+// for blank categories and ordering, with its multiplicity for filter counts.
+// The declared source rectangle remains unchanged for dependency tracking/export.
+pub(super) fn source_rows(
+    cells: impl Iterator<Item = (usize, usize)>,
+    [top, left, bottom, right]: [usize; 4],
+    work: &mut usize,
+) -> Option<BTreeMap<usize, usize>> {
+    let mut rows = BTreeMap::new();
+    for (row, column) in cells {
+        *work = work.checked_sub(1)?;
+        if row > top && row <= bottom && column >= left && column <= right {
+            if let std::collections::btree_map::Entry::Vacant(entry) = rows.entry(row) {
+                *work = work.checked_sub(64)?;
+                entry.insert(1);
+            }
+        }
+    }
+    let absent = bottom.checked_sub(top)?.checked_sub(rows.len())?;
+    if absent > 0 {
+        let mut first = top + 1;
+        for &row in rows.keys() {
+            *work = work.checked_sub(1)?;
+            if row != first { break; }
+            first += 1;
+        }
+        *work = work.checked_sub(64)?;
+        rows.insert(first, absent);
+    }
+    Some(rows)
+}
+
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Key {
     Group(usize),
@@ -1192,11 +1226,18 @@ impl Spreadsheet {
         if let Some(value) = &filter.value {
             value.validate(&mut work)?;
         }
+        let column = source[1] + grouping.map_or(filter.field, |g| g.base);
+        let rows = source_rows(
+            self.sheets[sheet].cells.range((source[0] + 1, 0)..=(source[2], usize::MAX)).map(|(&p, _)| p)
+                .chain(self.spills.values.range((sheet, source[0] + 1, 0)..=(sheet, source[2], usize::MAX))
+                    .map(|(&( _, r, c), _)| (r, c))),
+            [source[0], column, source[2], column], &mut work,
+        ).ok_or("Pivot filter exceeds limit")?;
         let grouping=if let Some(group)=grouping {
             if group.field!=filter.field {return Err("Pivot grouping field does not match filter".into());}
             group.validate(self.options.date1904,&mut work)?;
             let mut bounds:Option<(f64,f64,bool)>=None;
-            for row in source[0]+1..=source[2] {
+            for &row in rows.keys() {
                 work=work.checked_sub(64).ok_or("Pivot filter exceeds limit")?;
                 if let Some(Value::Number(n))=self.cell(sheet,row,source[1]+group.base).and_then(|c|c.value.clone())
                     && group.eligible(n,self.options.date1904) {
@@ -1214,7 +1255,7 @@ impl Spreadsheet {
         }
         let mut values = BTreeMap::new();
         let column = source[1] + grouping.as_ref().map_or(filter.field,|g|g.group.base);
-        for row in source[0] + 1..=source[2] {
+        for (&row, &multiplicity) in &rows {
             work = work.checked_sub(128).ok_or("Pivot filter exceeds limit")?;
             let cell = self.cell(sheet, row, column);
             let value = cell
@@ -1227,7 +1268,7 @@ impl Spreadsheet {
             let key=grouped.as_ref().map_or_else(||selected_key.clone(),|(k,_)|k.clone());
             let included = filter.selected.is_none() || selected.contains_key(&selected_key);
             if let Some((_, _, count, _)) = values.get_mut(&key) {
-                *count += 1;
+                *count += multiplicity;
             } else {
                 let label = if matches!(value, Value::Empty) {
                     "(blank)".into()
@@ -1250,7 +1291,7 @@ impl Spreadsheet {
                 work = work
                     .checked_sub(label.len().saturating_mul(2))
                     .ok_or("Pivot filter exceeds limit")?;
-                values.insert(key, (value.clone(), label, 1, included));
+                values.insert(key, (value.clone(), label, multiplicity, included));
             }
         }
         for (field, value, saved) in calculated_items.iter().map(|item| (item.field, &item.item, false))

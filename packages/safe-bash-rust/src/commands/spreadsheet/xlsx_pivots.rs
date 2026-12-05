@@ -47,6 +47,13 @@ pub(super) fn write(
     };
     let [top, left, bottom, right] = area;
     let source = sheets.get(source_sheet)?;
+    let rows = super::super::pivot::source_rows(
+        source.cells.range((top + 1, 0)..=(bottom, usize::MAX)).map(|(&p, _)| p)
+            .chain(spills.into_iter().flat_map(|s| s.values.range(
+                (source_sheet, top + 1, 0)..=(source_sheet, bottom, usize::MAX)
+            ).map(|(&(_, r, c), _)| (r, c)))),
+        area, work,
+    )?;
     let value = |row, column| {
         spills
             .and_then(|s| s.values.get(&(source_sheet, row, column)))
@@ -72,7 +79,7 @@ pub(super) fn write(
     for group in pivot.groupings.iter().filter(|g| g.group_by == "discrete") {
         if discrete_sources.contains_key(&group.base) { continue; }
         let mut values = BTreeMap::new();
-        for row in top + 1..=bottom {
+        for &row in rows.keys() {
             let v = value(row, left + group.base);
             values.insert(item(v, work)?, v.clone());
         }
@@ -174,7 +181,7 @@ pub(super) fn write(
             canonical.entry(super::super::pivot::selected_key(value, work)?).or_insert(value);
         }
         if grouping.is_none() && field_layout.is_some_and(|l| !l.items.is_empty()) {
-            for row in top + 1..=bottom {
+            for &row in rows.keys() {
                 let v = value(row, left + field);
                 canonical.entry(super::super::pivot::selected_key(v, work)?).or_insert(v);
             }
@@ -192,7 +199,7 @@ pub(super) fn write(
                     .collect::<Option<std::collections::BTreeSet<_>>>()?),
                 None => None,
             };
-            for v in cached_values.iter().chain((top + 1..=bottom).map(|row| value(row, left + field))) {
+            for v in cached_values.iter().chain(rows.keys().map(|&row| value(row, left + field))) {
                 let v = canonical_value(v, work)?;
                 let key = super::super::pivot::selected_key(v, work)?;
                 let visible = selected.as_ref().is_none_or(|s| s.contains(&key));
@@ -221,7 +228,7 @@ pub(super) fn write(
                     selected_text.insert(super::super::collation::key(s, false, work)?);
                 }
             }
-            for row in top + 1..=bottom {
+            for &row in rows.keys() {
                 let v = canonical_value(value(row, left + field), work)?;
                 let xml = item_xml(v, work)?;
                 let selected = selected_items.contains(&xml)
@@ -282,7 +289,7 @@ pub(super) fn write(
                 None => None,
             };
             let mut keys = BTreeMap::new();
-            for row in top + 1..=bottom {
+            for &row in rows.keys() {
                 let v = canonical_value(value(row, left + field), work)?;
                 let key = super::super::pivot::selected_key(v, work)?;
                 let visible = selected.as_ref().is_none_or(|s| s.contains(&key));
@@ -378,7 +385,7 @@ pub(super) fn write(
         if let Some(group)=grouping {
             let mut bounds:Option<(f64,f64,bool)>=None;
             let mut raw=std::collections::BTreeSet::new();
-            for row in top+1..=bottom {
+            for &row in rows.keys() {
                 *work=work.checked_sub(64)?;
                 let v=value(row,left+group.base);
                 if let Value::Number(n)=v {if group.eligible(*n,book.date1904) { bounds=Some(bounds.map_or((*n,*n,n.fract()==0.),|(min,max,integer)|(min.min(*n),max.max(*n),integer&&n.fract()==0.))); }}
@@ -393,7 +400,7 @@ pub(super) fn write(
                 let rank = ranks.len();
                 ranks.entry(resolved.selected_key(value, work)?).or_insert(rank);
             }
-            for row in top + 1..=bottom {
+            for &row in rows.keys() {
                 *work = work.checked_sub(96)?;
                 let (key, _) = resolved.value(value(row, left + group.base), work)?;
                 let rank = ranks.len();
@@ -617,8 +624,9 @@ pub(super) fn write(
     }
     let worksheet_source = match pivot.source_binding {
         None => format!(
-            r#"ref="{}" sheet="{}""#,
-            tables::area(area, false),
+            r#"ref="{}{}:{}{}" sheet="{}""#,
+            super::xlsx_idx_to_col_ref(left), top + 1,
+            super::xlsx_idx_to_col_ref(right), bottom + 1,
             escaped(&source.name)
         ),
         Some(PivotSource::Table(index)) => {

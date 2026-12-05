@@ -19,7 +19,8 @@ pub(super) fn prepare(
     pivot: &PivotTable,
     axes: &mut [&mut Groups; 2],
     groupings: &BTreeMap<usize, super::ResolvedGroup>,
-    source: (usize, usize, usize, usize),
+    source: (usize, usize),
+    records: &BTreeMap<usize, usize>,
     depth: usize,
 ) -> Option<Vec<Item>> {
     let mut items = Vec::new();
@@ -34,7 +35,7 @@ pub(super) fn prepare(
             continue;
         }
         let mut names = BTreeMap::new();
-        for row in source.2 + 1..=source.3 {
+        for &row in records.keys() {
             calc.work = calc.work.checked_sub(128)?;
             let value = calc.cell((source.0, row, source.1 + item.field), depth + 1)?;
             let key = super::key(&value, &mut calc.work)?;

@@ -539,6 +539,12 @@ impl Calculation<'_> {
         self.pivot_sources
             .insert(pos, (source_sheet, [top, left, bottom, right]));
         self.read_spill_range((source_sheet, top, left), (source_sheet, bottom, right))?;
+        let bounds = (source_sheet, top + 1, 0)..=(source_sheet, bottom, usize::MAX);
+        let records = super::super::pivot::source_rows(
+            self.values.range(bounds.clone()).map(|(&p, _)| (p.1, p.2))
+                .chain(self.expressions.range(bounds).map(|(&p, _)| (p.1, p.2))),
+            [top, left, bottom, right], &mut self.work,
+        )?;
         self.work = self
             .work
             .checked_sub((right - left + 1).checked_mul(128)?)?;
@@ -559,7 +565,7 @@ impl Calculation<'_> {
         for group in &pivot.groupings {
             let mut bounds:Option<(f64,f64,bool)>=None;
             if group.auto_start || group.auto_end {
-                for row in top+1..=bottom {
+                for &row in records.keys() {
                     self.work=self.work.checked_sub(64)?;
                     if let Value::Number(n)=self.cell((source_sheet,row,left+group.base),depth+1)? {
                         if group.eligible(n,self.book.date1904) { bounds=Some(bounds.map_or((n,n,n.fract()==0.),|(min,max,integer)|(min.min(n),max.max(n),integer&&n.fract()==0.))); }
@@ -680,7 +686,7 @@ impl Calculation<'_> {
         // Keep row indexes, not copies of its strings or numeric values.
         let mut groups = BTreeMap::<(Option<usize>, Option<usize>), Vec<usize>>::new();
         let mut source_rows = Vec::new();
-        for row in top + 1..=bottom {
+        for &row in records.keys() {
             self.tick(depth)?;
             // Shared spelling and new manual items follow the whole source,
             // including records hidden by report filters.
@@ -850,7 +856,7 @@ impl Calculation<'_> {
         for (fields, axis) in [(&pivot.rows, &mut rows), (&pivot.columns, &mut columns)] {
             self.pivot_empty_items(pivot, fields, axis, &items, &groupings, &filters, &value_allowed)?;
         }
-        let item_formulas = item_values::prepare(self, pivot, &mut [&mut rows, &mut columns], &groupings, (source_sheet, left, top, bottom), depth)?;
+        let item_formulas = item_values::prepare(self, pivot, &mut [&mut rows, &mut columns], &groupings, (source_sheet, left), &records, depth)?;
         let unsorted_order = [BTreeMap::new(), BTreeMap::new()];
         let mut visible = if item_formulas.is_empty() { None } else {
             Some([item_values::visible(self, &rows, &pivot.rows, &filters, &pivot.filters)?,

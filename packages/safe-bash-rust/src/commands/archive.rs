@@ -12292,8 +12292,10 @@ fn cmd_gpg(
         if let Some(to) = target_out
             && to != "-"
         {
-            let _ = fs.write_file(&resolve_posix_path(cwd, &to), &out_bytes);
-            return ok_out("");
+            return match fs.write_file(&resolve_posix_path(cwd, &to), &out_bytes) {
+                Ok(()) => ok_out(""),
+                Err(error) => err_out(&format!("gpg: {error}\n"), 2),
+            };
         }
         return ok_out(&crate::vfs::bytes_to_stream_string(&out_bytes));
     }
@@ -12354,8 +12356,10 @@ fn cmd_gpg(
         if let Some(ref to) = out_file
             && to != "-"
         {
-            let _ = fs.write_file(&resolve_posix_path(cwd, to), &plain);
-            return ok_out("");
+            return match fs.write_file(&resolve_posix_path(cwd, to), &plain) {
+                Ok(()) => ok_out(""),
+                Err(error) => err_out(&format!("gpg: {error}\n"), 2),
+            };
         }
         return ok_out(&crate::vfs::bytes_to_stream_string(&plain));
     }

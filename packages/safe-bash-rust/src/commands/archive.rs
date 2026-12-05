@@ -1351,8 +1351,6 @@ pub(super) fn run_base_cmd(
             usage_failure_code,
         );
     }
-    let alphabet =
-        b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#";
     let limit = fs.max_input_bytes();
     let mut left = limit;
     let mut result = ok_out("");
@@ -1360,10 +1358,9 @@ pub(super) fn run_base_cmd(
     let mut decoder = base_decoder(encoding, ignore_garbage);
     let mut encoder = safe_bash_byte_codec_engine::base::Encoder::new(encoding, wrap_cols);
     let mut encoded = [0; 16384];
-    let mut column = 0u64;
+    let mut z85 = safe_bash_byte_codec_engine::z85::Codec::new(decode, ignore_garbage, wrap_cols);
     let mut valid = true;
     let mut writable = true;
-    let (mut z85_value, mut z85_used) = (0u64, 0usize);
     let mut invalid_length = false;
     let mut convert = |data: &[u8], eof: bool| {
         let mut flush = |bytes: &mut Vec<u8>| {
@@ -1373,70 +1370,22 @@ pub(super) fn run_base_cmd(
             }
             writable
         };
-        if encoding == "z85" {
-            if !decode && !data.len().is_multiple_of(4) {
-                valid = false;
-                invalid_length = true;
-                return false;
-            }
-            for &byte in data {
-                if decode {
-                    if byte == b'\n' {
-                        continue;
-                    }
-                    let Some(digit) = alphabet.iter().position(|&symbol| symbol == byte) else {
-                        if ignore_garbage && byte != 0 {
-                            continue;
-                        }
-                        valid = false;
-                        break;
-                    };
-                    z85_value = z85_value * 85 + digit as u64;
-                } else {
-                    z85_value = z85_value * 256 + u64::from(byte);
-                }
-                z85_used += 1;
-                if z85_used == if decode { 5 } else { 4 } {
-                    if decode {
-                        if z85_value > u64::from(u32::MAX) {
-                            valid = false;
-                            break;
-                        }
-                        bytes.extend_from_slice(&(z85_value as u32).to_be_bytes());
-                    } else {
-                        let mut divisor = 85u64.pow(4);
-                        for _ in 0..5 {
-                            if wrap_cols != 0 && column == wrap_cols {
-                                bytes.push(b'\n');
-                                column = 0;
-                            }
-                            bytes.push(alphabet[(z85_value / divisor) as usize]);
-                            z85_value %= divisor;
-                            divisor /= 85;
-                            column += 1;
-                        }
-                    }
-                    z85_value = 0;
-                    z85_used = 0;
-                }
-                if bytes.len() >= 16000 && !flush(&mut bytes) {
-                    return false;
-                }
-            }
-            if eof {
-                valid = z85_used == 0;
-                invalid_length = !decode && !valid;
-                if !decode && valid && wrap_cols != 0 && column != 0 {
-                    bytes.push(b'\n');
-                }
-            }
-        } else if decode {
+        if encoding == "z85" && !decode && !data.len().is_multiple_of(4) {
+            valid = false;
+            invalid_length = true;
+            return false;
+        }
+        if decode && encoding != "z85" {
             valid = decoder(data, eof, &mut bytes);
         } else {
-            let encoder = encoder.as_mut().unwrap();
             let mut at = 0;
             loop {
-                let step = encoder.push(&data[at..], &mut encoded, eof);
+                let step = if encoding == "z85" {
+                    z85.push(&data[at..], &mut encoded, eof)
+                } else {
+                    encoder.as_mut().unwrap().push(&data[at..], &mut encoded, eof)
+                };
+                valid = step.status != safe_bash_byte_codec_engine::Status::Invalid;
                 at += step.read;
                 bytes.extend_from_slice(&encoded[..step.written]);
                 if !flush(&mut bytes) {

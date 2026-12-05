@@ -4,7 +4,7 @@ const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byte
 const decodeCleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().codec_decode_destroy(pointer));
 
 export enum CodecStatus { Input, Output, End, Invalid, InvalidHex, InvalidAscii85, MisplacedZero, SingleDigit, Finalize, TruncatedLiteral, TruncatedRepeat }
-export enum CodecFormat { Lzw, Hex, Ascii85, RunLength, Gif, PackBits, Base64, Base64Url, Base32, Base32Hex, Base16, Base2Msbf, Base2Lsbf }
+export enum CodecFormat { Lzw, Hex, Ascii85, RunLength, Gif, PackBits, Base64, Base64Url, Base32, Base32Hex, Base16, Base2Msbf, Base2Lsbf, Z85 }
 
 /** Encode PackBits packets as owned chunks; repeatPairs preserves PDF RunLength choices. */
 export function* encodePackBits(input: Uint8Array, repeatPairs = false): Generator<Uint8Array> {
@@ -26,7 +26,7 @@ export class RustByteCodec {
   #pointer: number;
 
   constructor(format = CodecFormat.Lzw, parameter: number | boolean = format === CodecFormat.Gif ? 8 : format >= CodecFormat.Base64 ? false : 1, encode = false) {
-    if (!Number.isInteger(format) || format < 0 || format > CodecFormat.Base2Lsbf) throw new RangeError("Invalid byte codec");
+    if (!Number.isInteger(format) || format < 0 || format > CodecFormat.Z85) throw new RangeError("Invalid byte codec");
     if (format === CodecFormat.Gif && (typeof parameter !== "number" || !Number.isInteger(parameter) || parameter < 0 || parameter > 8)) throw new RangeError("Invalid GIF LZW dictionary");
     if (encode && (format < CodecFormat.Base64 || typeof parameter !== "number" || !Number.isInteger(parameter) || parameter < 0)) throw new RangeError("Invalid base encoding parameters");
     this.#wasm = byteCodecRuntime();

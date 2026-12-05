@@ -32,6 +32,11 @@ it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF, TIFF and 
         const bytes = new Uint8Array(8), step = encoder.push(Uint8Array.of(255), bytes, true);
         if (step.status !== CodecStatus.End || new TextDecoder().decode(bytes.subarray(0, step.written)) !== '/w=\\n=\\n') throw Error('Base64 encoding mismatch');
       } finally {encoder.close();}
+      const z85 = new RustByteCodec(CodecFormat.Z85, 5, true);
+      try {
+        const bytes = new Uint8Array(16), step = z85.push(Uint8Array.of(0x86, 0x4f, 0xd2, 0x6f, 0xb5, 0x59, 0xf7, 0x5b), bytes, true);
+        if (step.status !== CodecStatus.End || new TextDecoder().decode(bytes.subarray(0, step.written)) !== 'Hello\\nWorld\\n') throw Error('Z85 mismatch');
+      } finally {z85.close();}
       const gif = new RustByteDecoder(CodecFormat.Gif, 2);
       try {
         const pixels = new Uint8Array(3), step = gif.push(Uint8Array.of(0x8c, 0x0b), pixels);

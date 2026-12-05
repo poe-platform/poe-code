@@ -2,9 +2,7 @@ import {RustByteCodec, CodecFormat, CodecStatus} from "safe-bash-byte-codec-engi
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import type { CommandContext, CommandDefinition } from "safe-bash-contracts";
 import { define, options, output, requireOperands, UsageError } from "safe-bash-io-engine/internal";
-import { sources, validatedOption } from "./shared.js";
-
-import { z85 } from "./z85.js";
+import { rows, sources, validatedOption } from "./shared.js";
 
 const formats: Record<string, CodecFormat> = {
   base64: CodecFormat.Base64,
@@ -14,12 +12,17 @@ const formats: Record<string, CodecFormat> = {
   base2msbf: CodecFormat.Base2Msbf,
   base2lsbf: CodecFormat.Base2Lsbf,
   base32: CodecFormat.Base32,
+  z85: CodecFormat.Z85,
 };
 
 async function convert(context: CommandContext, files: readonly string[], format: CodecFormat, decode: boolean, parameter: number | boolean, maxInputBytes: number): Promise<void> {
   const codec = new RustByteCodec(format, parameter, !decode), buffer = new Uint8Array(16384);
   try {
-    for await (const chunk of sources(context, files, maxInputBytes)) {
+    const source = sources(context, files, maxInputBytes);
+    const z85 = format === CodecFormat.Z85 && !decode;
+    // GNU validates each complete 30 KiB Z85 input block before publishing it.
+    for await (const chunk of z85 ? rows(source, 30720) : source) {
+      if (z85 && chunk.length % 4) throw new PublicDiagnostic("invalid input (length must be multiple of 4 characters)");
       let at = 0;
       for (;;) {
         const step = codec.push(chunk.subarray(at), buffer);
@@ -59,15 +62,14 @@ function wrapWidth(text: string): number {
 export function createBaseCommand(name: "base64" | "base32" | "basenc", maxInputBytes: number): CommandDefinition {
   return define(name, async context => {
     let encoding = name === "basenc" ? "" : name;
-    const encodings = Object.fromEntries([...Object.keys(formats), "z85"].map(key => [key, false as const]));
+    const encodings = Object.fromEntries(Object.keys(formats).map(key => [key, false as const]));
     const parsed = options(context.args, "diw:", { decode: "d", "ignore-garbage": "i", wrap: "w", ...(name === "basenc" ? encodings : {}) }, false, undefined, undefined, key => {
       if (Object.hasOwn(encodings, key)) encoding = key;
     });
     if (!encoding) throw new PublicDiagnostic("missing encoding type");
     requireOperands(parsed.operands, 0, 1);
     const wrap = validatedOption(parsed, "w", wrapWidth, 76);
-    if (encoding === "z85") await z85(context, parsed.operands, parsed.flags.has("d"), parsed.flags.has("i"), wrap, maxInputBytes);
-    else await convert(context, parsed.operands, formats[encoding]!, parsed.flags.has("d"), parsed.flags.has("d") ? parsed.flags.has("i") : wrap, maxInputBytes);
+    await convert(context, parsed.operands, formats[encoding]!, parsed.flags.has("d"), parsed.flags.has("d") ? parsed.flags.has("i") : wrap, maxInputBytes);
     return { exitCode: 0 };
   }, 1, name === "basenc" ? 1 : 2);
 }

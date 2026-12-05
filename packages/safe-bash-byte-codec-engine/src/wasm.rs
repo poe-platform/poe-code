@@ -31,6 +31,7 @@ enum DecodeState {
     Pdf(pdf::Decoder),
     Base(Box<base::Decoder>),
     BaseEncoder(base::Encoder),
+    Z85(crate::z85::Codec),
 }
 
 #[unsafe(no_mangle)]
@@ -68,6 +69,11 @@ pub extern "C" fn codec_decode_create(
                     ))
                 }
             }
+            13 => DecodeState::Z85(crate::z85::Codec::new(
+                !encode,
+                parameter != 0.0,
+                if encode {parameter as u64} else {0},
+            )),
             _ => panic!("Invalid byte codec"),
         },
         step: Step {
@@ -94,6 +100,7 @@ pub unsafe extern "C" fn codec_decode_push(
         DecodeState::Pdf(decoder) => decoder.push(input, output, final_chunk),
         DecodeState::Base(decoder) => decoder.push(input, output, final_chunk),
         DecodeState::BaseEncoder(encoder) => encoder.push(input, output, final_chunk),
+        DecodeState::Z85(codec) => codec.push(input, output, final_chunk),
     };
     session.step.status as u32
 }

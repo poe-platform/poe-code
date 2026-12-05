@@ -213,3 +213,35 @@ fn missing_dependencies_are_rejected_without_dropping_chart_content() {
     parts.remove(parts.len() - 1);
     assert!(safe_bash_rust::commands::spreadsheet::ChartRelatedParts::from_json(&value).is_err());
 }
+
+#[test]
+fn legacy_frames_with_related_parts_keep_their_preserved_package() {
+    let mut parts = parse_zip_archive(&fixture(STYLE)).unwrap();
+    let drawing = parts
+        .iter_mut()
+        .find(|p| p.name == "xl/drawings/drawing1.xml")
+        .unwrap();
+    let mut source = String::from_utf8(drawing.content.clone()).unwrap();
+    let start = source.find("<a:graphic>").unwrap();
+    let end = source[start..].find("</a:graphic>").unwrap() + start + "</a:graphic>".len();
+    source.replace_range(start..end, "");
+    drawing.content = source.into_bytes();
+    let input = serialize_zip_archive(&parts);
+    let mut book = Spreadsheet::import_xlsx(&input, LIMIT).unwrap();
+    assert!(book.options.drawings.is_empty());
+    assert!(book.sheets[0].drawing.is_some());
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), input);
+    book.edit(&[(0, 30, 0, "Edit")], LIMIT).unwrap();
+    let output = book.export_xlsx(LIMIT).unwrap();
+    assert!(
+        parse_zip_archive(&output)
+            .unwrap()
+            .iter()
+            .any(|p| p.content == STYLE.as_bytes())
+    );
+    assert!(
+        Spreadsheet::import_xlsx(&output, LIMIT).unwrap().sheets[0]
+            .drawing
+            .is_some()
+    );
+}

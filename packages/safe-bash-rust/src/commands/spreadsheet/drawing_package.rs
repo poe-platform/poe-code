@@ -154,7 +154,7 @@ impl Drawing {
                                 children(e)
                                     .find(|e| e.tag.rsplit(':').next() == Some("graphicData"))
                             });
-                        if data.is_some_and(|e| {
+                        if data.is_none_or(|e| {
                             attr(e, "uri")
                                 != Some("http://schemas.openxmlformats.org/drawingml/2006/chart")
                         }) {

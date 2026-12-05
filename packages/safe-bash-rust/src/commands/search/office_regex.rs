@@ -7,12 +7,12 @@ impl ZeroRegex {
         Self::compile_office(pattern, ignore_case, false, work)
     }
 
-    /// Excel uses PCRE2's vertical-space set; RE2 and cell search use only VT.
+    /// Excel uses PCRE2's space sets and capture retention across repetitions.
     pub fn excel(pattern: &str, ignore_case: bool, work: &mut usize) -> Option<Option<Self>> {
         let mut regex = Self::compile_office(pattern, ignore_case, true, work)?;
         if let Some(regex) = &mut regex {
             for program in &mut regex.branches {
-                program.initial_empty_repeat = true;
+                program.excel = true;
             }
         }
         Some(regex)

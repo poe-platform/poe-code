@@ -3008,7 +3008,7 @@ struct RxProgram {
     names: Vec<(String, usize)>,
     backrefs: bool,
     nonempty: bool,
-    initial_empty_repeat: bool,
+    excel: bool,
 }
 
 #[derive(Clone)]
@@ -3059,7 +3059,7 @@ impl RxProgram {
             names: Vec::new(),
             backrefs: false,
             nonempty: false,
-            initial_empty_repeat: false,
+            excel: false,
         };
         let ops = &mut program.ops;
         let mut frames = vec![CompileFrame {
@@ -3353,7 +3353,9 @@ impl RxProgram {
                     }
                     RxOp::Jump(dest) => state.pc = *dest,
                     RxOp::Open { slot, until } if !state.caps.is_empty() => {
-                        if search != RxSearch::Expr {
+                        // PCRE keeps a nested group's last successful capture when
+                        // a later iteration skips it. Cell search/JS clears it.
+                        if search != RxSearch::Expr && !self.excel {
                             state.caps[*slot..*until].fill(None);
                         }
                         // mdq distinguishes an open group from a closed empty capture.
@@ -3383,7 +3385,7 @@ impl RxProgram {
                         };
                         let (count, from) = state.repeats.last_mut().unwrap();
                         if state.pos == *from {
-                            if self.initial_empty_repeat && (*count == 0 || *count < min) {
+                            if self.excel && (*count == 0 || *count < min) {
                                 // PCRE accepts an initial empty iteration instead of
                                 // retrying a consuming alternative. Preserve required
                                 // iterations; JS/mdq skips optional empty iterations.
@@ -3410,7 +3412,7 @@ impl RxProgram {
                             }
                         } else if max.is_some()
                             || *count < min
-                            || self.initial_empty_repeat && *count == 0
+                            || self.excel && *count == 0
                         {
                             *count += 1;
                         }

@@ -140,18 +140,46 @@ fn scatter_axes_show_numeric_labels_and_honor_authored_x_bounds() {
         .render_charts(0, [0., 0., 2000., 2000.], LIMIT)
         .unwrap();
     let svg = charts[0].svg.as_ref().unwrap();
-    let has_label = |svg: &str, x: &str, value: &str| {
+    let has_label = |svg: &str, right: bool, value: &str| {
         use office_package_rust::xml::{self, Node};
         let doc = xml::parse(svg, None, None).unwrap();
-        let Node::Element(root) = &doc.nodes[0] else { panic!() };
-        root.children.iter().any(|n| matches!(n, Node::Element(e) if e.tag == "text"
-            && [("x", x), ("y", "267.000"), ("text-anchor", "middle")].iter()
+        let Node::Element(root) = &doc.nodes[0] else {
+            panic!()
+        };
+        let mut plot = root;
+        for tag in ["defs", "clipPath", "rect"] {
+            plot = plot
+                .children
+                .iter()
+                .find_map(|node| match node {
+                    Node::Element(element) if element.tag == tag => Some(element),
+                    _ => None,
+                })
+                .unwrap();
+        }
+        let coordinate = |name| {
+            plot.attrs
+                .iter()
+                .find(|(key, _)| key == name)
+                .unwrap()
+                .1
+                .parse::<f64>()
+                .unwrap()
+        };
+        let x = format!(
+            "{:.3}",
+            coordinate("x") + if right { coordinate("width") } else { 0. }
+        );
+        root.children.iter().any(|n| {
+            matches!(n, Node::Element(e) if e.tag == "text"
+            && [("x", x.as_str()), ("y", "267.000"), ("text-anchor", "middle")].iter()
                 .all(|(key, value)| e.attrs.iter().any(|(k, v)| k == key && v == value))
-            && e.children.iter().any(|n| matches!(n, Node::Text(s, _) if s == value))))
+            && e.children.iter().any(|n| matches!(n, Node::Text(s, _) if s == value)))
+        })
     };
     // XlsxWriter's points run from 1 to 5. GOffice leaves space at both ends.
-    assert!(has_label(svg, "56.000", "0"), "{svg}");
-    assert!(has_label(svg, "342.000", "6"), "{svg}");
+    assert!(has_label(svg, false, "0"), "{svg}");
+    assert!(has_label(svg, true, "6"), "{svg}");
     let source = book
         .options
         .drawings
@@ -165,8 +193,8 @@ fn scatter_axes_show_numeric_labels_and_honor_authored_x_bounds() {
         .render_charts(0, [0., 0., 2000., 2000.], LIMIT)
         .unwrap();
     let svg = charts[0].svg.as_ref().unwrap();
-    assert!(has_label(svg, "342.000", "0"), "{svg}");
-    assert!(has_label(svg, "56.000", "10"), "{svg}");
+    assert!(has_label(svg, true, "0"), "{svg}");
+    assert!(has_label(svg, false, "10"), "{svg}");
 }
 
 #[test]

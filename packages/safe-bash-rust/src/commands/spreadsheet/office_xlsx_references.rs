@@ -724,7 +724,12 @@ pub(super) fn map_axis_references(
             return Ok(Some(reference.area));
         }
         let [a, b] = reference.sheets;
-        if a != b && (a.min(b)..=a.max(b)).contains(&edit.sheet) {
+        let axis = usize::from(edit.columns);
+        // An edit after the shared rectangle cannot change any member's
+        // coordinates. Only potentially affected spans need the 3D guard.
+        if a != b && (a.min(b)..=a.max(b)).contains(&edit.sheet)
+            && reference.area[axis].max(reference.area[axis + 2]) >= edit.start
+        {
             return Err(
                 "Row and column edits through a 3D formula reference are not supported yet".into(),
             );

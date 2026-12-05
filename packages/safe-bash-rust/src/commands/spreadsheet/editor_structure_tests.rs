@@ -591,6 +591,71 @@ fn structural_deleted_filter_header_leaves_valid_metadata() {
 }
 
 #[test]
+fn structural_edits_after_3d_references_preserve_formulas_and_results() {
+    // A sheet span still has a shared cell rectangle. Editing after that
+    // rectangle cannot move it, regardless of which member sheet is edited.
+    for columns in [false, true] {
+        for sheet in 0..3 {
+            for delta in [-2, 2] {
+                let mut book = Spreadsheet::new();
+                book.add_sheet("Middle").unwrap();
+                book.add_sheet("End").unwrap();
+                book.add_sheet("Totals").unwrap();
+                let formulas = [
+                    "=SUM(Sheet1:End!A1)",
+                    "=SUM(End:Sheet1!$A$1:$B$2)",
+                    "=SUM('Sheet1:End'!B2:A1)",
+                ];
+                book.edit(
+                    &[
+                        (0, 0, 0, "1"),
+                        (1, 0, 0, "2"),
+                        (2, 0, 0, "4"),
+                        (0, 1, 1, "10"),
+                        (1, 1, 1, "20"),
+                        (2, 1, 1, "40"),
+                        (sheet, 4, 4, "99"),
+                        (3, 0, 0, formulas[0]),
+                        (3, 1, 0, formulas[1]),
+                        (3, 2, 0, formulas[2]),
+                    ],
+                    LIMIT,
+                )
+                .unwrap();
+                book.edit_axis(sheet, columns, 2, delta, LIMIT).unwrap();
+                let shifted = (4i32 + delta) as usize;
+                assert_eq!(
+                    book.input(
+                        sheet,
+                        if columns { 4 } else { shifted },
+                        if columns { shifted } else { 4 }
+                    ),
+                    "99"
+                );
+                // Structural rewriting canonicalizes the sheet qualifier,
+                // including when the edit is on an unrelated worksheet.
+                for (row, formula) in [
+                    "=SUM(Sheet1:End!A1)",
+                    "=SUM(Sheet1:End!$A$1:$B$2)",
+                    "=SUM(Sheet1:End!B2:A1)",
+                ].into_iter().enumerate() {
+                    assert_eq!(book.input(3, row, 0), formula);
+                }
+                for restored in [
+                    &book,
+                    &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+                    &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+                ] {
+                    for (row, expected) in ["7", "77", "77"].into_iter().enumerate() {
+                        assert_eq!(restored.display(3, row, 0, LIMIT).unwrap(), expected);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn structural_unsupported_reference_edits_leave_original_workbook_untouched() {
     let mut book = Spreadsheet::new();
     book.add_sheet("Other").unwrap();

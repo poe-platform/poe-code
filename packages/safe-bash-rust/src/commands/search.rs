@@ -3385,12 +3385,12 @@ impl RxProgram {
                         };
                         let (count, from) = state.repeats.last_mut().unwrap();
                         if state.pos == *from {
-                            if self.excel && (*count == 0 || *count < min) {
-                                // PCRE accepts an initial empty iteration instead of
-                                // retrying a consuming alternative. Preserve required
-                                // iterations; JS/mdq skips optional empty iterations.
+                            if self.excel && (max.is_some() || *count == 0 || *count < min) {
+                                // Finite repeats try every remaining copy, including
+                                // empty captures and alternatives needed by a suffix.
+                                // Preserve the initial/required empty unbounded copies.
                                 *count += 1;
-                                if *count >= min {
+                                if max.is_none() && *count >= min {
                                     state.repeats.pop();
                                     state.pc = after;
                                     continue;
@@ -3410,10 +3410,7 @@ impl RxProgram {
                                 }
                                 *count = min;
                             }
-                        } else if max.is_some()
-                            || *count < min
-                            || self.excel && *count == 0
-                        {
+                        } else if max.is_some() || *count < min || self.excel && *count == 0 {
                             *count += 1;
                         }
                         if Some(*count) == max {

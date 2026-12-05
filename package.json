@@ -977,7 +977,11 @@
     "packages/document-converter-rust/LICENSE",
     "packages/safe-bash-command-trash/dist",
     "packages/safe-bash-checksum-engine/dist",
-    "packages/safe-bash-checksum-engine/LICENSE"
+    "packages/safe-bash-checksum-engine/LICENSE",
+    "packages/safe-bash-command-ffmpeg/dist/morphology-module.js",
+    "packages/safe-bash-command-ffmpeg/dist/morphology-module.workerd.js",
+    "packages/safe-bash-command-ffmpeg/dist/morphology-data.js",
+    "packages/safe-bash-command-ffmpeg/dist/morphology.wasm"
   ],
   "license": "MIT",
   "imports": {

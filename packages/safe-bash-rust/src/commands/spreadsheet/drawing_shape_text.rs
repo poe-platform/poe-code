@@ -9,8 +9,8 @@ struct Style {
     family: String,
     bold: bool,
     italic: bool,
-    underline: bool,
-    strike: bool,
+    underline: &'static str,
+    strike: u8,
     paint: String,
     opacity: f64,
 }
@@ -113,10 +113,13 @@ fn styled(
         }
     }
     if let Some(value) = attr(node, "u") {
-        style.underline = value != "none";
+        style.underline = ["none", "words", "sng", "dbl", "heavy", "dotted", "dottedHeavy",
+            "dash", "dashHeavy", "dashLong", "dashLongHeavy", "dotDash", "dotDashHeavy",
+            "dotDotDash", "dotDotDashHeavy", "wavy", "wavyHeavy", "wavyDbl"]
+            .into_iter().find(|known| *known == value).unwrap_or("sng");
     }
     if let Some(value) = attr(node, "strike") {
-        style.strike = value != "noStrike";
+        style.strike = match value { "noStrike" => 0, "dblStrike" => 2, _ => 1 };
     }
     if let Some(family) = child(node, MAIN, "latin")
         .and_then(|n| attr(n, "typeface"))
@@ -139,6 +142,145 @@ struct Glyph {
     width: f64,
     break_after: bool,
 }
+// Dash proportions follow LibreOffice vcl/source/outdev/textline.cxx at
+// d5c36526e8cd74b16bcb9964d3ecd69d13b9e32a (MPL-2.0; LICENSE.LibreOffice).
+// SVG paths keep underline and strike styles independent, including in exports.
+fn decorations(
+    style: &Style,
+    glyphs: &[Glyph],
+    x: f64,
+    baseline: f64,
+    width: f64,
+    svg: &mut String,
+    work: &mut usize,
+) -> Result<(), String> {
+    if width <= 0. || style.paint == "none" {
+        return Ok(());
+    }
+    let face = font(&style.family, style.bold, style.italic);
+    let scale = style.size / f64::from(face.units_per_em());
+    for strike in [false, true] {
+        let kind = if strike {
+            if style.strike != 2 {
+                continue;
+            }
+            "dbl"
+        } else {
+            if matches!(style.underline, "none" | "sng") {
+                continue;
+            }
+            style.underline
+        };
+        pay(work, 1024)?;
+        let metrics = if strike {
+            face.strikeout_metrics()
+        } else {
+            face.underline_metrics()
+        };
+        let (position, thin) = metrics
+            .map(|(position, thickness)| {
+                (
+                    f64::from(position) * scale,
+                    (f64::from(thickness) * scale).abs(),
+                )
+            })
+            .unwrap_or((
+                style.size * if strike { 0.3 } else { -0.1 },
+                style.size / 16.,
+            ));
+        let thin = thin.max(style.size / 64.);
+        let heavy = kind == "heavy" || kind.ends_with("Heavy");
+        let thickness = thin * if heavy { 2. } else { 1. };
+        let y = baseline - position;
+        let mut path = String::new();
+        let mut dash = String::new();
+        if kind == "words" {
+            pay(work, glyphs.len().saturating_mul(64))?;
+            let mut offset = x;
+            let mut start = None;
+            for glyph in glyphs {
+                if glyph.text.chars().all(char::is_whitespace) {
+                    if let Some(start) = start.take() {
+                        write!(path, "M{start:.3} {y:.3} H{offset:.3} ").unwrap();
+                    }
+                } else {
+                    start.get_or_insert(offset);
+                }
+                offset += glyph.width;
+            }
+            if let Some(start) = start {
+                write!(path, "M{start:.3} {y:.3} H{offset:.3}").unwrap();
+            }
+        } else if kind.starts_with("wavy") {
+            let count = if kind == "wavyDbl" { 2 } else { 1 };
+            let half = thin * 2.;
+            let steps = (width / half).ceil() as usize;
+            pay(work, steps.saturating_mul(count).saturating_mul(128))?;
+            for line in 0..count {
+                let center = y + thin + line as f64 * thin * 3.;
+                write!(path, "M{x:.3} {center:.3} ").unwrap();
+                for step in 0..steps {
+                    let start = x + step as f64 * half;
+                    let end = (start + half).min(x + width);
+                    let fraction = (end - start) / half;
+                    let amplitude = thin * if step % 2 == 0 { 1. } else { -1. };
+                    // Truncate the final quadratic without changing its wavelength.
+                    write!(
+                        path,
+                        "Q{:.3} {:.3} {end:.3} {:.3} ",
+                        (start + end) / 2.,
+                        center + 2. * amplitude * fraction,
+                        center + 4. * amplitude * fraction * (1. - fraction)
+                    )
+                    .unwrap();
+                }
+            }
+        } else {
+            if kind == "dbl" {
+                // Strike lines straddle the font center; underlines stay below it.
+                let first = if strike { y - thin } else { y };
+                write!(
+                    path,
+                    "M{x:.3} {first:.3} H{:.3} M{x:.3} {:.3} H{:.3}",
+                    x + width,
+                    first + 2. * thin,
+                    x + width
+                )
+                .unwrap();
+            } else {
+                write!(path, "M{x:.3} {y:.3} H{:.3}", x + width).unwrap();
+            }
+            let dot = thickness;
+            let short = (96. / 25.4_f64).max(dot * 4.);
+            dash = match kind {
+                "dotted" | "dottedHeavy" => format!("{dot:.3} {dot:.3}"),
+                "dash" | "dashHeavy" => {
+                    format!("{short:.3} {:.3}", (48. / 25.4_f64).max(dot * 1.5))
+                }
+                "dashLong" | "dashLongHeavy" => format!(
+                    "{:.3} {:.3}",
+                    (192. / 25.4_f64).max(dot * 6.),
+                    (96. / 25.4_f64).max(dot * 2.)
+                ),
+                "dotDash" | "dotDashHeavy" => format!("{dot:.3} {dot:.3} {short:.3} {dot:.3}"),
+                "dotDotDash" | "dotDotDashHeavy" => {
+                    format!("{dot:.3} {dot:.3} {dot:.3} {dot:.3} {short:.3} {dot:.3}")
+                }
+                _ => String::new(),
+            };
+        }
+        if !path.is_empty() {
+            let class = if strike {
+                "drawing-strike"
+            } else {
+                "drawing-underline"
+            };
+            write!(svg, r#"<path class="{class}" d="{path}" fill="none" stroke="{}" stroke-opacity="{:.6}" stroke-width="{thickness:.3}" stroke-dasharray="{dash}" stroke-linecap="butt"/>"#, style.paint, style.opacity).unwrap();
+        }
+    }
+    Ok(())
+}
+
 struct Line {
     glyphs: Vec<Glyph>,
     width: f64,
@@ -302,8 +444,8 @@ pub(in crate::commands::spreadsheet) fn render(
         family: family.into(),
         bold: false,
         italic: false,
-        underline: false,
-        strike: false,
+        underline: "none",
+        strike: 0,
         // Default dark theme ink on transparent shapes follows the host palette.
         // Authored accents, transforms, and explicit run colors remain unchanged.
         paint: if transparent {
@@ -494,7 +636,7 @@ pub(in crate::commands::spreadsheet) fn render(
                     .saturating_add(style.family.len())
                     .saturating_add(512),
             )?;
-            let decoration = match (style.underline, style.strike) {
+            let decoration = match (style.underline == "sng", style.strike == 1) {
                 (true, true) => "underline line-through",
                 (true, false) => "underline",
                 (false, true) => "line-through",
@@ -503,6 +645,7 @@ pub(in crate::commands::spreadsheet) fn render(
             // Inline fill also isolates the shape from a preview's grid text CSS.
             write!(svg, r#"<text style="fill:{}" x="{x:.3}" y="{baseline:.3}" xml:space="preserve" font-family="{},{}" font-size="{:.3}" font-weight="{}" font-style="{}" text-decoration="{decoration}" fill="{}" fill-opacity="{:.6}" textLength="{width:.3}" lengthAdjust="spacingAndGlyphs">{}</text>"#,
                 style.paint, xml_escape_text(&style.family), fallback(&style.family), style.size, if style.bold {700} else {400}, if style.italic {"italic"} else {"normal"}, style.paint, style.opacity, xml_escape_text(&value)).unwrap();
+            decorations(style, &line.glyphs[start..end], x, baseline, width, &mut svg, work)?;
             x += width;
             start = end;
         }

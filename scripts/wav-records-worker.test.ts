@@ -1,3 +1,4 @@
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -34,11 +35,10 @@ beforeAll(async () => {
     export {createCommandArguments} from 'safe-bash-contracts/command';
     export {MemoryFileSystem} from '@poe-code/safe-fs/core';
     export {createR2PagedFixture} from './scripts/pandoc-r2-storage.fixture.mjs';
-  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "cjs", write: false, metafile: true, logLevel: "silent" });
-  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports).toEqual([]);
+  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture", write: false, metafile: true, logLevel: "silent" });
+  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path => path.startsWith("node:"))).toBe(false);
-  runtime = new Miniflare({ modules: true, compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], script: `
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
     export default {async fetch(request,env){
       const [route,mode]=new URL(request.url).pathname.slice(1).split('/'),header=new Uint8Array(${JSON.stringify([...head()])}),namespace=new api.MemoryFileSystem();
       await namespace.mkdir('/spill');await namespace.writeFile('/input.wav',header);
@@ -72,7 +72,7 @@ beforeAll(async () => {
         stderr:{async write(chunk){diagnostic+=new TextDecoder().decode(chunk);}}
       });}catch(error){thrown={message:error.message,code:error.code};}finally{globalThis.Uint8Array=Native;}
       return Response.json({code:result?.exitCode,thrown,total,hash,largestWrite,largestAllocation,inputClosed,diagnostic,events:backing.events,remaining:(await env.PAGES.list()).objects.length,nodeFree:typeof process==='undefined'&&typeof Buffer==='undefined'});
-    }};`
+    }};`)
   });
 });
 afterAll(async () => { await runtime?.dispose(); });

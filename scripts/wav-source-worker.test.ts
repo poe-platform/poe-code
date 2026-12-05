@@ -1,3 +1,4 @@
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
@@ -5,12 +6,11 @@ import { expect, it } from "vitest";
 it("probes a large WAV source with bounded reads in a Node-free Worker", async () => {
   const bundle = await build({
     stdin: { resolveDir: process.cwd(), contents: `export {probeWavSource} from '@poe-code/mp4-ast'; export {createFfprobeCommand} from 'safe-bash-command-ffprobe'; export {createCommandArguments} from 'safe-bash-contracts/command'; export {MemoryFileSystem} from '@poe-code/safe-fs/core';` },
-    bundle: true, platform: "browser", conditions: ["workerd"], format: "cjs", write: false, metafile: true
+    bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture", write: false, metafile: true
   });
-  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports).toEqual([]);
+  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path => path.startsWith("node:"))).toBe(false);
-  const runtime = new Miniflare({ modules: true, compatibilityDate: "2026-07-01", cf: false, script: `
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  const runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, ...workerdBundle(bundle, `
     export default {async fetch(){
       const size=512*1024*1024+44, bytes=new Uint8Array(44), view=new DataView(bytes.buffer);
       for(const [offset,text] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])bytes.set(new TextEncoder().encode(text),offset);
@@ -35,7 +35,7 @@ it("probes a large WAV source with bounded reads in a Node-free Worker", async (
         cwd:'/',env:{},fs,signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){}},
         stdout:{async write(chunk){output+=new TextDecoder().decode(chunk);}},stderr:{async write(chunk){diagnostic+=new TextDecoder().decode(chunk);}}});
       return Response.json({result,reads,largest,commandReads,closes,code:command.exitCode,output,diagnostic,nodeFree:typeof process==='undefined'&&typeof Buffer==='undefined'});
-    }};`
+    }};`)
   });
   try {
     const response = await runtime.dispatchFetch("http://worker/");

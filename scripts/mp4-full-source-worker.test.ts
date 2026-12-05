@@ -1,3 +1,4 @@
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { afterAll,beforeAll,expect,it } from 'vitest';
@@ -43,10 +44,9 @@ function expected(kind:'classic'|'fragmented',route:string,mixed:boolean,writer:
 function outputHash(text:string){const bytes=new TextEncoder().encode(text);let hash=2166136261;for(const byte of bytes)hash=Math.imul(hash^byte,16777619)>>>0;return [bytes.length,hash];}
 let runtime:Miniflare;
 beforeAll(async()=>{
-  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`export {createFfprobeCommand} from 'safe-bash-command-ffprobe';export {createCommandArguments} from 'safe-bash-contracts/command';export {MemoryFileSystem} from '@poe-code/safe-fs/core';export {createR2PagedFixture} from './scripts/pandoc-r2-storage.fixture.mjs';`},bundle:true,platform:'browser',conditions:['workerd'],format:'cjs',write:false,metafile:true,logLevel:'silent'});
-  for(const output of Object.values(bundle.metafile!.outputs))expect(output.imports).toEqual([]);expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith('node:'))).toBe(false);
-  runtime=new Miniflare({modules:true,compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],script:`
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`export {createFfprobeCommand} from 'safe-bash-command-ffprobe';export {createCommandArguments} from 'safe-bash-contracts/command';export {MemoryFileSystem} from '@poe-code/safe-fs/core';export {createR2PagedFixture} from './scripts/pandoc-r2-storage.fixture.mjs';`},bundle:true,platform:'browser',conditions:['workerd'],format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture",write:false,metafile:true,logLevel:'silent'});
+  for(const output of Object.values(bundle.metafile!.outputs))expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith('node:'))).toBe(false);
+  runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],...workerdBundle(bundle, `
     export default {async fetch(request,env){
       const [kind,route,mode,records,writer]=new URL(request.url).pathname.slice(1).split('/'),headSize=kind==='classic'?${fixtures.classic.head.length}:${fixtures.fragmented.head.length},physical=headSize+100000;
       const namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');await namespace.writeFile('/input.mp4',new Uint8Array());
@@ -61,7 +61,7 @@ beforeAll(async()=>{
       let result;try{result=await api.createFfprobeCommand({limits:{maxInputBytes:2**41,maxOutputBytes:16000000}}).execute({command:'ffprobe',...api.createCommandArguments(['-f','mp4','-count_frames','-count_packets','-show_entries','stream=index,codec_name,duration,nb_frames,nb_read_frames,nb_read_packets:stream_tags=handler_name:format=nb_streams,duration,size,bit_rate:format_tags=title'+(records==='mixed'?':packet=stream_index,pts,size:frame=stream_index,pts,pkt_size':''),'-of',writer||'json:compact=1',route==='stdin'?'-':'/input.mp4']),cwd:'/',env:{TMPDIR:'/spill'},fs,signal:controller.signal,stdin:{async *[Symbol.asyncIterator](){try{for(let at=0;at<physical;at+=16384)yield await read(at,Math.min(16384,physical-at));}finally{inputClosed++;}}},stdout:{async write(bytes){if(inputClosed!==1)throw new Error('publication before input close');if(bytes.length>16384)throw new Error('unbounded output');for(const byte of bytes)hash=Math.imul(hash^byte,16777619)>>>0;total+=bytes.length;}},stderr:{async write(bytes){diagnostic+=new TextDecoder().decode(bytes);}}});}catch(cause){error=cause.message;}finally{globalThis.Uint8Array=Native;JSON.stringify=stringify;}
       return Response.json({exitCode:result?.exitCode,inputClosed,reads,largest,total,hash,diagnostic,error,events:backing.events,remaining:(await env.PAGES.list()).objects.filter(o=>!o.key.startsWith('input/')).length});
     }}
-  `});
+  `)});
   const bucket=await runtime.getR2Bucket('PAGES');for(const [name,{bytes}]of Object.entries(fixtures))await bucket.put('input/'+name,bytes);
 });
 afterAll(async()=>{await runtime?.dispose();});

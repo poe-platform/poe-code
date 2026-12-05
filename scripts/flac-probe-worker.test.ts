@@ -1,3 +1,4 @@
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -22,11 +23,10 @@ beforeAll(async () => {
     export {createFfprobeCommand} from 'safe-bash-command-ffprobe';
     export {createCommandArguments} from 'safe-bash-contracts/command';
     export {MemoryFileSystem} from '@poe-code/safe-fs/core';
-  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "cjs", write: false, metafile: true, logLevel: "silent" });
-  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports).toEqual([]);
+  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture", write: false, metafile: true, logLevel: "silent" });
+  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path => path.startsWith("node:"))).toBe(false);
-  runtime = new Miniflare({ modules: true, compatibilityDate: "2026-07-01", cf: false, script: `
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, ...workerdBundle(bundle, `
     export default {async fetch(request){
       const [selection,route,mode]=new URL(request.url).pathname.slice(1).split('/'),base=new api.MemoryFileSystem(),controller=new AbortController();
       const header=new Uint8Array(${JSON.stringify([...header])}),encoded=Uint8Array.from(atob('${bytes.toString('base64')}'),c=>c.charCodeAt(0));const metadata=mode==='metadata';if(mode==='malformed')encoded[42]=5;await base.writeFile('/input.flac',header);
@@ -48,7 +48,7 @@ beforeAll(async () => {
         stdout:{async write(chunk){if(closed!==1)throw new Error('Input open');if(mode==='sink')throw Object.assign(new Error('pipe failed'),{code:'EPIPE'});output+=new TextDecoder().decode(chunk);}},stderr:{async write(chunk){diagnostic+=new TextDecoder().decode(chunk);}}
       });}catch(error){thrown={message:error.message,code:error.code};}finally{globalThis.Uint8Array=Native;}
       return Response.json({code:result?.exitCode,thrown,output,diagnostic,read,closed,admitted,largestAllocation,nodeFree:typeof process==='undefined'&&typeof Buffer==='undefined'});
-    }};`
+    }};`)
   });
 });
 afterAll(async () => { await runtime?.dispose(); });

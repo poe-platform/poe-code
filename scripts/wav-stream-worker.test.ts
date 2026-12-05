@@ -1,3 +1,4 @@
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -8,11 +9,10 @@ beforeAll(async () => {
     export {createFfprobeCommand} from 'safe-bash-command-ffprobe';
     export {createCommandArguments} from 'safe-bash-contracts/command';
     export {MemoryFileSystem} from '@poe-code/safe-fs/core';
-  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "cjs", write: false, metafile: true });
-  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports).toEqual([]);
+  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture", write: false, metafile: true });
+  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path => path.startsWith("node:"))).toBe(false);
-  runtime = new Miniflare({ modules: true, compatibilityDate: "2026-07-01", cf: false, script: `
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, ...workerdBundle(bundle, `
     export default {async fetch(request){
       const params=new URL(request.url).searchParams, route=params.get('route'), mode=params.get('mode');
       const payload=32*1024*1024, head=new Uint8Array(44), zero=new Uint8Array(16384), view=new DataView(head.buffer);
@@ -53,7 +53,7 @@ beforeAll(async () => {
         stderr:{async write(chunk){diagnostic+=new TextDecoder().decode(chunk);}}
       });}catch(error){thrown={message:error.message,code:error.code};}finally{globalThis.Uint8Array=Original;}
       return Response.json({code:result?.exitCode,thrown,closed,reads,output,diagnostic,admitted,nodeFree:typeof process==='undefined'&&typeof Buffer==='undefined'});
-    }};`
+    }};`)
   });
 });
 afterAll(async () => { await runtime?.dispose(); });

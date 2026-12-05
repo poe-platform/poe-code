@@ -1046,7 +1046,27 @@ impl Codec for Workbook {
         })
     }
 }
-structure!(super::WorksheetDrawing { xml, charts });
+impl Codec for super::ChartRelatedParts {
+    fn json(&self) -> Json { self.to_json() }
+    fn read(v: &Json) -> Result<Self> { Self::from_json(v) }
+}
+impl Codec for super::WorksheetDrawing {
+    fn json(&self) -> Json {
+        let mut value = object([("xml", self.xml.json()), ("charts", self.charts.json())]);
+        if !self.related.is_empty() {
+            let Json::Object(fields) = &mut value else { unreachable!() };
+            fields.push(("related".encode_utf16().collect(), self.related.json()));
+        }
+        value
+    }
+    fn read(v: &Json) -> Result<Self> {
+        Ok(Self {
+            xml: Codec::read(field(v, "xml")?)?,
+            charts: Codec::read(field(v, "charts")?)?,
+            related: v.get("related").map(BTreeMap::read).transpose()?.unwrap_or_default(),
+        })
+    }
+}
 structure!(ConditionalFormat {
     sheet,
     ranges,

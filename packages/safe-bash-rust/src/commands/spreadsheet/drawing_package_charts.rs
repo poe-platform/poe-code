@@ -132,13 +132,18 @@ impl Drawing {
                 .ok_or("Drawing exceeds its limit")?;
             // The chart writer has already refreshed this independent record's
             // cache. Authored XML and binary buffers stay in their original graph.
-            result.parts.insert(
-                path,
-                (
+            if let Some(related) = chart.related.get(&id) {
+                for (name, kind, bytes) in related.export(content, &path, work)? {
+                    if result.parts.insert(name, (kind, Arc::new(bytes))).is_some() {
+                        return Err("Duplicate appended chart dependency".into());
+                    }
+                }
+            } else {
+                result.parts.insert(path, (
                     "application/vnd.openxmlformats-officedocument.drawingml.chart+xml".into(),
                     Arc::new(content.as_bytes().to_vec()),
-                ),
-            );
+                ));
+            }
         }
         let source = drawings::serialize(&nodes, work)?;
         result

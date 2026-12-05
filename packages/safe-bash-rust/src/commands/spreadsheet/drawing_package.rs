@@ -132,16 +132,6 @@ impl Drawing {
     // Classify the authored objects before parsing relationships so malformed
     // chart references cannot silently fall back to an opaque drawing.
     pub(super) fn editable_chart_only(&self) -> Result<bool, String> {
-        // Related chart styles, colors and images need the complete part graph.
-        // The editable chart representation currently retains only chart XML.
-        for (part, (kind, _)) in &self.parts {
-            if kind.ends_with("chart+xml")
-                && let Some((_, bytes)) = self.parts.get(&rel_path(part))
-                && !targets(bytes)?.is_empty()
-            {
-                return Ok(false);
-            }
-        }
         let (_, bytes) = self
             .parts
             .get(&self.root)
@@ -434,6 +424,10 @@ impl Drawing {
             }
             pending.extend(children(element));
         }
+        self.validate_parts()
+    }
+
+    pub(super) fn validate_parts(&self) -> Result<(), String> {
         for (name, (kind, bytes)) in &self.parts {
             if !valid_name(name) || kind.is_empty() {
                 return Err("Invalid drawing part".into());
@@ -473,6 +467,12 @@ impl Drawing {
     }
 
     pub(super) fn from_json(value: &Json) -> Result<Self, String> {
+        let result = Self::decode_json(value)?;
+        result.validate()?;
+        Ok(result)
+    }
+
+    pub(super) fn decode_json(value: &Json) -> Result<Self, String> {
         fn text(value: Option<&Json>) -> Result<String, String> {
             match value {
                 Some(Json::String(s)) => {
@@ -506,9 +506,7 @@ impl Drawing {
                 return Err("Duplicate drawing part".into());
             }
         }
-        let result = Self { root, parts };
-        result.validate()?;
-        Ok(result)
+        Ok(Self { root, parts })
     }
 
     // Each sheet owns a separate namespace, including copied sheets. Flattening
@@ -518,11 +516,24 @@ impl Drawing {
         prefix: &str,
         work: &mut usize,
     ) -> Result<(String, Vec<(String, String, Vec<u8>)>), String> {
+        self.validate()?;
+        self.export_at(prefix, None, work)
+    }
+
+    pub(super) fn export_at(
+        &self,
+        prefix: &str,
+        root_path: Option<&str>,
+        work: &mut usize,
+    ) -> Result<(String, Vec<(String, String, Vec<u8>)>), String> {
         let mut names = BTreeMap::new();
+        if let Some(path) = root_path {
+            names.insert(self.root.clone(), path.to_owned());
+        }
         for (index, name) in self
             .parts
             .keys()
-            .filter(|n| !n.ends_with(".rels"))
+            .filter(|n| !n.ends_with(".rels") && (root_path.is_none() || *n != &self.root))
             .enumerate()
         {
             let ext = name.rsplit_once('.').map_or("bin", |(_, ext)| ext);

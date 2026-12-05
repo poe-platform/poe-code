@@ -24,6 +24,8 @@ Spreadsheet cell search supports compiled Unicode regular expressions and captur
 
 `SPARKLINE(data, options)` calculates line, column, win/loss and stacked-bar charts in Rust. Data and two-column option tables may contain live cell references; line charts also accept X/Y pairs. Graphical results survive references, dynamic spills and JSON/XLSX reopening. `formula_sparkline` exposes the calculated chart, and its `render` method produces bounded, self-contained SVG at the destination size, including cell colors, custom bounds, highlights and right-to-left layout. Unused option rows are ignored, including joined ranges. Completely blank data returns `#N/A`, while numeric zeroes remain chart data. Source errors remain cell errors. Excel saves retain the formula; translating formula charts into native Excel drawings is not yet implemented.
 
+Imported Excel charts with related style and color files remain independently editable. Chart edits, copies, JSON saves and Excel exports retain their dependency files without duplicating the chart XML in saved records.
+
 Google-generated Excel fallback wrappers recover their original formulas on import, including Sheets arrays containing expressions and joined ranges. Cell and array formulas retain their authored spelling and shared-reference offsets. Generated spill markers yield to recalculated arrays; orphaned cached results and authored neighbors are retained.
 
 `SPLIT` divides one text value into a row using individual delimiter characters or a complete delimiter string, with optional empty fragments. Decimal and scientific fragments become numbers; Excel `TEXTSPLIT` retains text fragments.

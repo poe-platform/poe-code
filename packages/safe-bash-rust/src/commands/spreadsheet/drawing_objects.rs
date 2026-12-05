@@ -64,6 +64,7 @@ impl WorksheetDrawing {
             objects.push(Self {
                 xml: serialize(&isolated_nodes, work)?,
                 charts: [(id.to_owned(), definition.clone())].into(),
+                related: self.related.get(id).map(|parts| (id.to_owned(), parts.clone())).into_iter().collect(),
             });
         }
         Ok(objects)
@@ -83,6 +84,7 @@ impl WorksheetDrawing {
         };
         let mut outside = Vec::new();
         let mut definitions = BTreeMap::new();
+        let mut related = BTreeMap::new();
         for (index, &(id, source)) in objects.iter().enumerate() {
             pay(work, id.len())?;
             // Relationship IDs are XML NCNames, including Unicode names.
@@ -165,11 +167,15 @@ impl WorksheetDrawing {
             }
             drawing.children.extend(nodes);
             definitions.insert(id.to_owned(), definition.clone());
+            if let Some(parts) = source.related.get(old_id) {
+                related.insert(id.to_owned(), parts.clone());
+            }
         }
         outside.push(Node::Element(drawing));
         let result = Self {
             xml: serialize(&outside, work)?,
             charts: definitions,
+            related,
         };
         result.validate(work)?;
         Ok(result)

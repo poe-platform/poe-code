@@ -26,6 +26,9 @@ mod axes;
 pub use axes::set_chart_plot_axis;
 #[path = "drawing_objects.rs"]
 mod objects;
+#[path = "chart_related_parts.rs"]
+mod related;
+pub use related::ChartRelatedParts;
 #[path = "chart_types.rs"]
 mod types;
 pub use types::{set_chart_kind, set_chart_plot_kind};
@@ -61,6 +64,8 @@ pub use render::{RenderedChart, RenderedDrawing};
 pub struct WorksheetDrawing {
     pub xml: String,
     pub charts: BTreeMap<String, String>,
+    /// Chart-local dependency graphs, excluding the chart XML stored above.
+    pub related: BTreeMap<String, ChartRelatedParts>,
 }
 
 fn pay(work: &mut usize, amount: usize) -> Result<(), String> {
@@ -317,7 +322,10 @@ impl WorksheetDrawing {
         if ids.len() != self.charts.len() {
             return Err("Unreferenced drawing chart relationship".into());
         }
-        for source in self.charts.values() {
+        if self.related.keys().any(|id| !self.charts.contains_key(id)) {
+            return Err("Unreferenced chart related parts".into());
+        }
+        for (id, source) in &self.charts {
             let nodes = parse(source, work)?;
             let chart = root(&nodes)?;
             if chart.namespace != CHART || local(chart) != "chartSpace" {
@@ -329,7 +337,9 @@ impl WorksheetDrawing {
             {
                 return Err("Missing chart plot area".into());
             }
-            if walk(&nodes).any(|e| {
+            if let Some(parts) = self.related.get(id) {
+                parts.validate(source)?;
+            } else if walk(&nodes).any(|e| {
                 e.attrs.iter().any(|(k, _)| {
                     k.contains(':')
                         && !k.starts_with("xmlns:")
@@ -412,6 +422,7 @@ pub(in crate::commands) fn import(
         .ok_or("Invalid worksheet drawings path")?;
     let relations = format!("{directory}/_rels/{name}.rels");
     let mut charts = BTreeMap::new();
+    let mut related = BTreeMap::new();
     if let Some(bytes) = entries.get(relations.trim_start_matches('/')) {
         let nodes = parse(&super::office_xml::decode(bytes)?, work)?;
         if root(&nodes)?.namespace != "http://schemas.openxmlformats.org/package/2006/relationships"
@@ -434,13 +445,8 @@ pub(in crate::commands) fn import(
                 .ok_or("Missing drawing chart part")?;
             pay(work, bytes.len())?;
             let (dir, name) = target.rsplit_once('/').ok_or("Invalid chart path")?;
-            if let Some(rels) =
-                entries.get(format!("{dir}/_rels/{name}.rels").trim_start_matches('/'))
-            {
-                let nodes = parse(&super::office_xml::decode(rels)?, work)?;
-                if walk(&nodes).any(|e| local(e) == "Relationship") {
-                    return Err("Unsupported chart related parts".into());
-                }
+            if entries.contains_key(format!("{dir}/_rels/{name}.rels").trim_start_matches('/')) {
+                related.insert(id.to_owned(), ChartRelatedParts::read(entries, &target, work)?);
             }
             if charts
                 .insert(id.to_owned(), super::office_xml::decode(bytes)?)
@@ -453,6 +459,7 @@ pub(in crate::commands) fn import(
     let drawing = WorksheetDrawing {
         xml: source,
         charts,
+        related,
     };
     drawing.validate(work)?;
     Ok(drawing)
@@ -555,6 +562,7 @@ impl Spreadsheet {
                 WorksheetDrawing {
                     xml: drawing.xml.clone(),
                     charts,
+                    related: drawing.related.clone(),
                 },
             );
         }
@@ -750,10 +758,18 @@ pub(in crate::commands) fn write_parts(
         let mut relationships = String::new();
         for (id, chart) in &drawing.charts {
             chart_id += 1;
-            add(
-                format!("xl/charts/chart{chart_id}.xml"),
-                chart.as_bytes().to_vec(),
-            )?;
+            let path = format!("xl/charts/chart{chart_id}.xml");
+            if let Some(parts) = drawing.related.get(id) {
+                for (name, kind, content) in parts.export(chart, &path, work).ok()? {
+                    if name != path {
+                        types.push(format!(r#"<Override PartName="/{}" ContentType="{}"/>"#,
+                            super::xml_escape_text(&name), super::xml_escape_text(&kind)));
+                    }
+                    add(name, content)?;
+                }
+            } else {
+                add(path, chart.as_bytes().to_vec())?;
+            }
             write!(relationships,r#"<Relationship Id="{}" Type="{REL}/chart" Target="../charts/chart{chart_id}.xml"/>"#,crate::commands::structured::xml::Escaping::Unicode.escape(id, true)).ok()?;
             types.push(format!(r#"<Override PartName="/xl/charts/chart{chart_id}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>"#));
         }

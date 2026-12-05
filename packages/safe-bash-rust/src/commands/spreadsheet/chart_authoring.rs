@@ -265,6 +265,7 @@ impl Spreadsheet {
         let tag = anchor_api::start_xml(anchor, &mut xml);
         write!(xml, "<xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr id=\"1\" name=\"Chart 1\"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm><a:graphic><a:graphicData uri=\"{CHART}\"><c:chart r:id=\"rId1\"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:{tag}></xdr:wsDr>").unwrap();
         let drawing = WorksheetDrawing {
+            related: BTreeMap::new(),
             xml,
             charts: [("rId1".into(), chart)].into(),
         };

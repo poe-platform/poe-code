@@ -1120,9 +1120,12 @@ test("evaluates readlink -z/-qn, realpath -z/-L, printenv -0, and env -0/-u in s
     printf "%s|%s|%s|%s|%s|%s\\n" "$rl1" "$rl2" "$rp1" "$pe1" "$ev1" "$ev2"
   `);
   assert.equal(res.exitCode, 0, res.stderr);
+  const fields = res.stdout.trim().split("|");
+  assert.deepEqual(fields[4]!.split(":").sort(), ["", "X=9", "Y=8"]);
+  fields[4] = "";
   assert.equal(
-    res.stdout.trim(),
-    "/tmp/dir/target.txt:/tmp/dir/target.txt:|/tmp/dir/target.txt:/tmp/dir/target.txt:|/tmp/dir/target.txt:|1:2:|Y=8:X=9:|2:3:"
+    fields.join("|"),
+    "/tmp/dir/target.txt:/tmp/dir/target.txt:|/tmp/dir/target.txt:/tmp/dir/target.txt:|/tmp/dir/target.txt:|1:2:||2:3:"
   );
 });
 

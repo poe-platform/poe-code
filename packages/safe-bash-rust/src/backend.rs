@@ -1347,32 +1347,7 @@ impl HybridBackend {
     }
 }
 
-const BASE64_ALPHABET: &[u8; 64] =
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-fn base64_encode(data: &[u8]) -> String {
-    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
-    for chunk in data.chunks(3) {
-        let b0 = chunk[0] as u32;
-        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
-        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
-        let triple = (b0 << 16) | (b1 << 8) | b2;
-
-        out.push(BASE64_ALPHABET[((triple >> 18) & 0x3F) as usize] as char);
-        out.push(BASE64_ALPHABET[((triple >> 12) & 0x3F) as usize] as char);
-        if chunk.len() > 1 {
-            out.push(BASE64_ALPHABET[((triple >> 6) & 0x3F) as usize] as char);
-        } else {
-            out.push('=');
-        }
-        if chunk.len() > 2 {
-            out.push(BASE64_ALPHABET[(triple & 0x3F) as usize] as char);
-        } else {
-            out.push('=');
-        }
-    }
-    out
-}
+use safe_bash_byte_codec_engine::base::base64_encode;
 
 fn base64_val(b: u8) -> Option<u32> {
     match b {
@@ -1428,6 +1403,7 @@ mod tests {
     fn unit_hybrid_backend_custom_command_functions_and_base64_roundtrip() {
         let raw = b"safe-bash-rust-binary-\x00\xff-payload";
         let enc = base64_encode(raw);
+        assert_eq!(enc, "c2FmZS1iYXNoLXJ1c3QtYmluYXJ5LQD/LXBheWxvYWQ=");
         let dec = base64_decode(&enc).unwrap();
         assert_eq!(dec, raw);
 

@@ -1,3 +1,4 @@
+import {RustByteDecoder,CodecStatus} from "safe-bash-byte-codec-engine";
 import {tiffOldJpegHeader,tiffOldJpegTables,tiffOldJpegColor} from "./tiff-ojpeg.js";
 import {tiffSgiLogSteps,tiffLogLuvToRgb} from "./tiff-logluv.js";
 import {tiffExifSteps} from "./tiff-exif.js";
@@ -570,68 +571,20 @@ function decodePackBits(src: Uint8Array, expectedLen: number): Uint8Array {
 }
 
 function decodeTiffLzw(src: Uint8Array, expectedLen: number): Uint8Array {
-  const out = new Uint8Array(expectedLen);
-  let dp = 0;
-  let bitPos = 0;
-  let codeSize = 9;
-  const CLEAR_CODE = 256;
-  const EOI_CODE = 257;
-  let dict: Uint8Array[] = [];
-
-  const resetDict = () => {
-    dict = [];
-    for (let i = 0; i < 256; i++) dict[i] = new Uint8Array([i]);
-    dict[CLEAR_CODE] = new Uint8Array(0);
-    dict[EOI_CODE] = new Uint8Array(0);
-    codeSize = 9;
-  };
-  resetDict();
-
-  const readCode = (): number => {
-    if (bitPos + codeSize > src.length * 8) return EOI_CODE;
-    let code = 0;
-    for (let i = 0; i < codeSize; i++) {
-      const byteIdx = (bitPos + i) >>> 3;
-      const bitIdx = 7 - ((bitPos + i) & 7);
-      code = (code << 1) | ((src[byteIdx]! >>> bitIdx) & 1);
+  const out = new Uint8Array(expectedLen), codec = new RustByteDecoder();
+  let at = 0, written = 0;
+  try {
+    while (written < expectedLen) {
+      const step = codec.push(src.subarray(at), out.subarray(written));
+      at += step.read; written += step.written;
+      // TIFF stops at its declared pixels, even when later codes are missing or invalid.
+      if (written === expectedLen) break;
+      if (step.status === CodecStatus.Invalid) throw new Error("Invalid TIFF LZW dictionary code");
+      if (step.status === CodecStatus.End || step.status === CodecStatus.Input && at === src.length) break;
     }
-    bitPos += codeSize;
-    return code;
-  };
-
-  let prevEntry: Uint8Array | undefined;
-  while (dp < expectedLen) {
-    const code = readCode();
-    if (code === EOI_CODE) break;
-    if (code === CLEAR_CODE) {
-      resetDict();
-      prevEntry = undefined;
-      continue;
-    }
-    let entry: Uint8Array;
-    if (code < dict.length && dict[code]) {
-      entry = dict[code]!;
-    } else if (prevEntry && code === dict.length) {
-      entry = new Uint8Array(prevEntry.length + 1);
-      entry.set(prevEntry, 0);
-      entry[prevEntry.length] = prevEntry[0]!;
-    } else {
-      throw new Error("Invalid TIFF LZW dictionary code");
-    }
-    for (let i = 0; i < entry.length && dp < expectedLen; i++) out[dp++] = entry[i]!;
-    if (prevEntry && dict.length < 4096) {
-      const next = new Uint8Array(prevEntry.length + 1);
-      next.set(prevEntry, 0);
-      next[prevEntry.length] = entry[0]!;
-      dict.push(next);
-      if (dict.length === 511 && codeSize === 9) codeSize = 10;
-      else if (dict.length === 1023 && codeSize === 10) codeSize = 11;
-      else if (dict.length === 2047 && codeSize === 11) codeSize = 12;
-    }
-    prevEntry = entry;
-  }
-  if (dp < expectedLen) throw new Error("Truncated TIFF LZW pixels");
-  return out;
+    if (written < expectedLen) throw new Error("Truncated TIFF LZW pixels");
+    return out;
+  } finally { codec.close(); }
 }
 
 export function readTiffHeader(bytes: Uint8Array, page = 0) {

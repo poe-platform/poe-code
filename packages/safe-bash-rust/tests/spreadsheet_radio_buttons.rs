@@ -9,7 +9,12 @@ const FIXTURE: &[u8] = include_bytes!("fixtures/libreoffice-radio-buttons.xlsx")
 #[test]
 fn original_libreoffice_form_radios_use_full_containment_and_exclude_activex() {
     let book = Spreadsheet::import_xlsx(FIXTURE, LIMIT).unwrap();
-    let controls = book.form_controls(0, LIMIT).unwrap();
+    let controls = book
+        .form_controls(0, LIMIT)
+        .unwrap()
+        .into_iter()
+        .filter(|c| c.radio.is_some())
+        .collect::<Vec<_>>();
     assert_eq!(controls.len(), 5);
     assert!(book.form_checkboxes(0, LIMIT).unwrap().is_empty());
     assert_eq!(
@@ -55,7 +60,12 @@ fn selecting_radios_is_exclusive_and_survives_json_and_excel_reopening() {
     let mut book = Spreadsheet::import_xlsx(FIXTURE, LIMIT).unwrap();
     for id in ["_x0000_s1030", "_x0000_s1034", "_x0000_s1032"] {
         book.select_form_radio(0, id, LIMIT).unwrap();
-        let controls = book.form_controls(0, LIMIT).unwrap();
+        let controls = book
+            .form_controls(0, LIMIT)
+            .unwrap()
+            .into_iter()
+            .filter(|c| c.radio.is_some())
+            .collect::<Vec<_>>();
         let selected = controls.iter().find(|c| c.id == id).unwrap();
         assert_eq!(selected.checked, Some(true));
         assert_eq!(
@@ -65,7 +75,12 @@ fn selecting_radios_is_exclusive_and_survives_json_and_excel_reopening() {
         book = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
         let exported = book.export_xlsx(LIMIT).unwrap();
         book = Spreadsheet::import_xlsx(&exported, LIMIT).unwrap();
-        let controls = book.form_controls(0, LIMIT).unwrap();
+        let controls = book
+            .form_controls(0, LIMIT)
+            .unwrap()
+            .into_iter()
+            .filter(|c| c.radio.is_some())
+            .collect::<Vec<_>>();
         assert_eq!(
             controls.iter().find(|c| c.id == id).unwrap().checked,
             Some(true)
@@ -103,7 +118,12 @@ fn group_link_is_shared_and_uses_numeric_selection_and_formula_recalculation() {
             book.display(0, 19, 1, LIMIT).unwrap(),
             (index * 10).to_string()
         );
-        let controls = book.form_controls(0, LIMIT).unwrap();
+        let controls = book
+            .form_controls(0, LIMIT)
+            .unwrap()
+            .into_iter()
+            .filter(|c| c.radio.is_some())
+            .collect::<Vec<_>>();
         assert_eq!(
             controls.iter().find(|c| c.id == id).unwrap().target,
             Some((0, 19, 0))
@@ -114,7 +134,12 @@ fn group_link_is_shared_and_uses_numeric_selection_and_formula_recalculation() {
         );
     }
     book.edit_axis(0, false, 0, 1, LIMIT).unwrap();
-    let controls = book.form_controls(0, LIMIT).unwrap();
+    let controls = book
+        .form_controls(0, LIMIT)
+        .unwrap()
+        .into_iter()
+        .filter(|c| c.radio.is_some())
+        .collect::<Vec<_>>();
     assert_eq!(controls[0].target, Some((0, 20, 0)));
     book.select_form_radio(0, "_x0000_s1029", LIMIT).unwrap();
     assert_eq!(book.display(0, 20, 0, LIMIT).unwrap(), "1");
@@ -148,7 +173,12 @@ fn invalid_links_and_budget_failures_do_not_mutate() {
 #[test]
 fn radio_captions_render_with_circular_selection_marks() {
     let book = Spreadsheet::import_xlsx(FIXTURE, LIMIT).unwrap();
-    let controls = book.form_controls(0, LIMIT).unwrap();
+    let controls = book
+        .form_controls(0, LIMIT)
+        .unwrap()
+        .into_iter()
+        .filter(|c| c.radio.is_some())
+        .collect::<Vec<_>>();
     let svg = controls[0].render(&book, 0, [220., 24.], LIMIT).unwrap();
     assert!(svg.contains("Form button1"));
     assert_eq!(svg.matches("<circle").count(), 2);
@@ -177,7 +207,12 @@ fn modern_radios_work_without_vml_and_preserve_activex_parts_in_legacy_files() {
         }
     }
     let mut book = Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap();
-    let controls = book.form_controls(0, LIMIT).unwrap();
+    let controls = book
+        .form_controls(0, LIMIT)
+        .unwrap()
+        .into_iter()
+        .filter(|c| c.radio.is_some())
+        .collect::<Vec<_>>();
     assert_eq!(controls.len(), 2);
     assert!(controls.iter().all(|c| c.radio.is_some()));
     let id = controls[1].id.clone();
@@ -206,7 +241,11 @@ fn modern_radios_work_without_vml_and_preserve_activex_parts_in_legacy_files() {
     assert!(!active.is_empty());
     for part in active {
         // Export relocates retained resources and rewrites relationships.
-        assert!(output.iter().any(|p| p.content == part.content), "Lost ActiveX resource {}", part.name);
+        assert!(
+            output.iter().any(|p| p.content == part.content),
+            "Lost ActiveX resource {}",
+            part.name
+        );
     }
 }
 

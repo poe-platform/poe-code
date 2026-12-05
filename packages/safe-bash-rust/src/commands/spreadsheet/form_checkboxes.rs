@@ -22,7 +22,7 @@ mod radios;
 #[path = "form_checkbox_render.rs"]
 mod render;
 
-/// Resolved checkbox or radio button, without mutating retained package resources.
+/// Resolved checkbox, radio button or group box, without mutating retained package resources.
 pub struct FormControl {
     pub id: String,
     pub label: String,
@@ -39,6 +39,9 @@ pub struct FormControl {
     pub target: Option<(usize, usize, usize)>,
     pub error: Option<String>,
     pub radio: Option<FormRadioGroup>,
+    /// Decorative group boxes cannot be selected or linked to a cell.
+    pub group_box: bool,
+    flat: bool,
     property: Option<String>,
 }
 
@@ -244,7 +247,7 @@ impl Spreadsheet {
         Ok(self
             .form_controls(sheet, limit)?
             .into_iter()
-            .filter(|c| c.radio.is_none())
+            .filter(|c| c.radio.is_none() && !c.group_box)
             .collect())
     }
 
@@ -326,10 +329,17 @@ impl Spreadsheet {
                 .split_whitespace()
                 .collect::<Vec<_>>()
                 .join(" ");
-            if attr(client, "ObjectType") == Some("GBox") {
-                groups.push((id.to_owned(), label, bounds));
-                continue;
+            let group_box = attr(client, "ObjectType") == Some("GBox");
+            if group_box {
+                groups.push((id.to_owned(), label.clone(), bounds));
             }
+            let flat = modern
+                .as_ref()
+                .and_then(|p| attr(p, "noThreeD"))
+                .map(|v| matches!(v, "1" | "true"))
+                .unwrap_or_else(|| {
+                    field("NoThreeD").is_some_and(|v| !matches!(v.trim(), "0" | "false" | "False"))
+                });
             let linked = field("FmlaLink");
             let link = control_state
                 .formulas
@@ -405,6 +415,8 @@ impl Spreadsheet {
                 error: None,
                 property,
                 radio,
+                group_box,
+                flat,
             });
         }
         if !props.is_empty() {
@@ -430,14 +442,8 @@ impl Spreadsheet {
                     .find(|a| !a.vml && !a.drawing && a.shape == shape_id)
                     .ok_or("Missing checkbox anchor")?;
                 let (bounds, anchor) = placement(anchor, source)?;
-                if attr(&property, "objectType") == Some("GroupBox") {
-                    groups.push((
-                        id,
-                        attr(&control, "name").unwrap_or("Options").to_owned(),
-                        bounds,
-                    ));
-                    continue;
-                }
+                let group_box = attr(&property, "objectType") == Some("GroupBox");
+                let flat = attr(&property, "noThreeD").is_some_and(|v| matches!(v, "1" | "true"));
                 let radio =
                     (attr(&property, "objectType") == Some("Radio")).then(|| FormRadioGroup {
                         id: String::new(),
@@ -456,6 +462,9 @@ impl Spreadsheet {
                     .split_whitespace()
                     .collect::<Vec<_>>()
                     .join(" ");
+                if group_box {
+                    groups.push((id.clone(), label.clone(), bounds));
+                }
                 let settings = children(&control).find(|c| local(c) == "controlPr");
                 let link = control_state
                     .formulas
@@ -493,8 +502,15 @@ impl Spreadsheet {
                     error: None,
                     property: Some(path),
                     radio,
+                    group_box,
+                    flat,
                 });
             }
+        }
+        for control in result.iter_mut().filter(|c| c.group_box) {
+            control.link = None;
+            control.checked = None;
+            control.enabled = false;
         }
         let radio_groups = radios::group(&mut result, &groups, &mut work)?;
         let linked = result
@@ -616,7 +632,9 @@ pub(super) fn apply(
         let id = attr(e, "id").unwrap_or("");
         if e.namespace == VML
             && local(e) == "shape"
-            && let Some(control) = controls.iter().find(|c| c.id == id && c.error.is_none())
+            && let Some(control) = controls
+                .iter()
+                .find(|c| c.id == id && c.error.is_none() && !c.group_box)
         {
             for node in &mut e.children {
                 let Node::Element(client) = node else {
@@ -689,7 +707,7 @@ pub(super) fn apply(
             update(&mut root, controls, work)?
         } else if let Some(control) = controls
             .iter()
-            .find(|c| c.property.as_ref() == Some(path) && c.error.is_none())
+            .find(|c| c.property.as_ref() == Some(path) && c.error.is_none() && !c.group_box)
         {
             let value = match control.checked {
                 Some(false) => "Unchecked",

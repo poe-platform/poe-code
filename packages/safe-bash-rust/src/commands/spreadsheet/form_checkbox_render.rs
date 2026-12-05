@@ -271,6 +271,9 @@ impl FormControl {
             })
             .transpose()?
             .unwrap_or_default();
+        if self.group_box {
+            return group_box(self, book, sheet, caption, &theme, size, &mut work);
+        }
         let side = 13_f64.min(width).min(height);
         let y = (height - side) / 2.;
         let caption = drawing_text::render(
@@ -310,4 +313,96 @@ impl FormControl {
         work.checked_sub(svg.len()).ok_or(LIMIT)?;
         Ok(svg)
     }
+}
+
+// Reuse the rich-text layout's measured SVG runs for the gap in the border.
+// This keeps the sheet visible through the box and through caption whitespace.
+fn group_box(
+    control: &FormControl,
+    book: &Spreadsheet,
+    sheet: usize,
+    caption: &Element,
+    theme: &[Node],
+    [width, height]: [f64; 2],
+    work: &mut usize,
+) -> Result<String, String> {
+    let mut caption = caption.clone();
+    if let Some(body) = caption.children.iter_mut().find_map(|n| match n {
+        Node::Element(e) if local(e) == "txBody" => Some(e),
+        _ => None,
+    }) {
+        if let Some(props) = body.children.iter_mut().find_map(|n| match n {
+            Node::Element(e) if local(e) == "bodyPr" => Some(e),
+            _ => None,
+        }) {
+            for (key, value) in [
+                ("anchor", "t"),
+                ("vert", "horz"),
+                ("lIns", "0"),
+                ("tIns", "0"),
+                ("rIns", "0"),
+                ("bIns", "0"),
+            ] {
+                props.attrs.retain(|(k, _)| k != key);
+                props.attrs.push((key.into(), value.into()));
+            }
+        }
+    }
+    let caption = drawing_text::render(
+        book,
+        sheet,
+        &caption,
+        theme,
+        [8., 0., (width - 8.).max(8.), height],
+        0,
+        work,
+    )?;
+    let root = parse(format!("<svg>{caption}</svg>").as_bytes(), work)?;
+    let mut runs = Vec::new();
+    descendants(&root, "text", &mut runs, work)?;
+    let number = |e: &Element, name| {
+        attr(e, name)
+            .and_then(|s| s.parse::<f64>().ok())
+            .unwrap_or(0.)
+    };
+    let top = runs
+        .first()
+        .map_or(0.5, |e| number(e, "y") - number(e, "font-size") * 0.4)
+        .clamp(0.5_f64.min(height / 2.), (height - 0.5).max(height / 2.));
+    let inset = if control.flat { 0.5 } else { 1.5 };
+    let left = 0.5_f64.min(width / 2.);
+    let right = (width - inset).max(width / 2.);
+    let bottom = (height - inset).max(height / 2.);
+    let mut gaps = runs
+        .iter()
+        .filter(|e| number(e, "y") - number(e, "font-size") <= top && number(e, "y") >= top)
+        .map(|e| {
+            (
+                (number(e, "x") + 6.).clamp(0., right),
+                (number(e, "x") + number(e, "textLength") + 10.).clamp(0., right),
+            )
+        })
+        .collect::<Vec<_>>();
+    gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut path = format!("M{left:.3} {top:.3}V{bottom:.3}H{right:.3}V{top:.3}");
+    let mut start = left;
+    for (left, end) in gaps {
+        if left > start {
+            path.push_str(&format!("M{start:.3} {top:.3}H{left:.3}"));
+        }
+        start = start.max(end);
+    }
+    if start < right {
+        path.push_str(&format!("M{start:.3} {top:.3}H{right:.3}"));
+    }
+    let relief = if control.flat {
+        String::new()
+    } else {
+        format!(r#"<path d="{path}" transform="translate(1 1)" stroke="var(--group-light)"/>"#)
+    };
+    let svg = format!(
+        r#"<svg class="form-group-box" xmlns="http://www.w3.org/2000/svg" width="{width:.3}" height="{height:.3}" viewBox="0 0 {width:.3} {height:.3}"><style>svg{{--group-ink:#808080;--group-light:#fff}}@media(prefers-color-scheme:dark){{svg{{--group-ink:#aaa;--group-light:#444}}}}</style><g fill="none">{relief}<path d="{path}" stroke="var(--group-ink)"/></g>{caption}</svg>"#
+    );
+    *work = work.checked_sub(svg.len()).ok_or(LIMIT)?;
+    Ok(svg)
 }

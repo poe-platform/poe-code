@@ -22,7 +22,7 @@ beforeAll(async () => {
   const options = resolveBrowserShellBuild(root);
   result = await build({
     ...options, entryPoints: undefined, splitting: false, sourcemap: false,
-    external: options.external.filter((name: string) => name !== "#document-converter-wasm" && name !== "#checksum-wasm"),
+    external: options.external.filter((name: string) => name !== "#document-converter-wasm" && name !== "#checksum-wasm" && name !== "#lzw-wasm"),
     plugins: [...options.plugins, wasm.plugin],
     format: "cjs", logLevel: "silent",
     stdin: {

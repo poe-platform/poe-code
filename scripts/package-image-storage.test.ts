@@ -30,7 +30,7 @@ it("packs the caller-backed image filesystem API with canonical public storage a
     write(`/repo/packages/${name}/README.md`, `# ${name}\n`);
     for (const extension of ["js", "d.ts"]) write(`/repo/packages/${name}/dist/index.${extension}`, "export {};\n");
   }
-  for (const name of ["safe-fs", "xml-ast", "json-ast", "image-ast", "pdf-ast", "safe-bash-checksum-engine"]) {
+  for (const name of ["safe-fs", "xml-ast", "json-ast", "image-ast", "pdf-ast", "safe-bash-checksum-engine", "safe-bash-lzw-engine"]) {
     const directory = path.join(root, "packages", name);
     const manifest = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
     if (name === "safe-fs") manifest.exports = Object.fromEntries(["./contracts", "./storage", "./core", "./xml"].map(route => [route, manifest.exports[route]]));
@@ -95,7 +95,7 @@ it("packs the caller-backed image filesystem API with canonical public storage a
         let target: string;
         if (args.path.startsWith(".") || args.path.startsWith("/")) target = path.resolve(args.resolveDir, args.path);
         else if (args.path.startsWith("#safe-fs-")) target = path.resolve("/output/safe-fs", select(manifests["safe-fs"].imports[args.path]));
-        else if (args.path === "#checksum-wasm") target = path.resolve("/output/safe-bash", select(manifests["safe-bash"].imports[args.path]));
+        else if (["#checksum-wasm", "#lzw-wasm"].includes(args.path)) target = path.resolve("/output/safe-bash", select(manifests["safe-bash"].imports[args.path]));
         else {
           const segments = args.path.split("/");
           const name = segments.splice(0, args.path.startsWith("@") ? 2 : 1).join("/");
@@ -173,7 +173,7 @@ it("packs the caller-backed image filesystem API with canonical public storage a
   expect([...await fs.readFile("/replayed.gif")]).toEqual([...await sharp(await fs.readFile("/animated.gif"), {animated: true}).gif().toBuffer()]);
   expect(await sharp("/input.png", {filesystem: guarded}).jpeg({quality: 85}).toFile("/output.jpeg")).toMatchObject({format: "jpeg", width: 7, height: 3, channels: 3});
   expect([...await fs.readFile("/output.jpeg")]).toEqual([...await sharp(await fs.readFile("/input.png")).jpeg({quality: 85}).toBuffer()]);
-  expect(await sharp("/input.png", {filesystem: guarded}).tiff().toFile("/output.tiff")).toMatchObject({format: "tiff", width: 7, height: 3, channels: 4});
+  expect(await sharp("/input.png", {filesystem: guarded}).tiff({compression: "lzw"}).toFile("/output.tiff")).toMatchObject({format: "tiff", width: 7, height: 3, channels: 4});
   expect([...await sharp(await fs.readFile("/output.tiff")).raw().toBuffer()]).toEqual(Array.from({length: 21}, () => [255, 0, 0, 255]).flat());
   expect(await sharp("/output.tiff", {filesystem: guarded}).composite([{input: "/output.tiff", blend: "difference"}]).png().toFile("/tiff.png")).toMatchObject({format: "png", width: 7, height: 3});
   expect([...await sharp(await fs.readFile("/tiff.png")).raw().toBuffer()]).toEqual(Array.from({length: 21}, () => [0, 0, 0, 255]).flat());

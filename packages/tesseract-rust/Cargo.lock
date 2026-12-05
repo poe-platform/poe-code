@@ -1570,6 +1570,10 @@ name = "safe-bash-command-trash"
 version = "0.1.0"
 
 [[package]]
+name = "safe-bash-lzw-engine"
+version = "0.1.0"
+
+[[package]]
 name = "safe-bash-rust"
 version = "0.1.0"
 dependencies = [
@@ -1585,6 +1589,7 @@ dependencies = [
  "poe-agent-rust",
  "safe-bash-checksum-engine",
  "safe-bash-command-trash",
+ "safe-bash-lzw-engine",
  "terminal-png-rust",
 ]
 

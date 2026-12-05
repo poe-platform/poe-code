@@ -1,0 +1,11 @@
+import {wasmBase64} from "../dist/wasm.js";
+
+let module: WebAssembly.Module | undefined;
+export function loadWasm(): WebAssembly.Module {
+  if (!module) {
+    const text = atob(wasmBase64);
+    const bytes = Uint8Array.from(text, char => char.charCodeAt(0));
+    module = new WebAssembly.Module(bytes);
+  }
+  return module;
+}

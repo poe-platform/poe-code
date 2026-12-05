@@ -1,0 +1,57 @@
+import {build} from "esbuild";
+import {Miniflare} from "miniflare";
+import {runInNewContext} from "node:vm";
+import {expect, it} from "vitest";
+import {workerdBundle} from "./workerd-bundle.fixture.js";
+import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
+
+it("preserves conditional LZW loaders through the shared shell bundle", async () => {
+  const options = resolveBrowserShellBuild(process.cwd());
+  const result = await build({...options, entryPoints: undefined, outdir: undefined,
+    outfile: "/memory/lzw.js", splitting: false,
+    stdin: {contents: 'export {RustLzwEncoder} from "safe-bash-lzw-engine";', resolveDir: process.cwd()}});
+  expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports))
+    .toEqual([{path: "#lzw-wasm", kind: "import-statement", external: true}]);
+  expect(options.entryPoints["lzw/module"]).toContain("safe-bash-lzw-engine/dist/module.js");
+  expect(options.entryPoints["lzw/module.workerd"]).toContain("safe-bash-lzw-engine/dist/module.workerd.js");
+});
+
+it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF and TIFF in %s", async condition => {
+  const contents = `import {RustLzwEncoder} from 'safe-bash-lzw-engine';
+    import {encodeLzw} from './packages/pdf-ast/src/cos/filters.ts';
+    import {createTiffCompressor} from './packages/image-ast/src/codecs/tiff-compression.ts';
+    export function result() {
+      return [254, 1528, 7152].map(length => {
+        const bytes = Uint8Array.from({length}, (_, i) => i);
+        const encoder = new RustLzwEncoder(7);
+        const tiff = createTiffCompressor({tiffCompression: 'lzw', tiffPredictor: 1}, length, 1);
+        try {
+          return [Array.from(encodeLzw(bytes)), [...encoder.push(bytes, true)].flatMap(part => Array.from(part)),
+            [...tiff.push(bytes, true)].flatMap(part => Array.from(part))].map(output => [output.length, ...output.slice(-4)]);
+        } finally {encoder.close(); tiff.close();}
+      });
+    }`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "lzw"} : {}), outdir: "/memory/lzw",
+    loader: {".wasm": "copy"}, write: false, metafile: true});
+  expect(Object.keys(bundle.metafile!.inputs).some(input => input.endsWith("safe-bash-lzw-engine/dist/index.js"))).toBe(true);
+  const expected = [[289, 241, 250, 128, 128], [929, 225, 238, 64, 64], [2337, 137, 248, 32, 32]].map(vector => [vector, vector, vector]);
+  if (condition === "browser") {
+    const context = {Uint8Array, TextEncoder, TextDecoder, atob, lzw: undefined as {result(): number[][][]} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    expect(JSON.parse(JSON.stringify(context.lzw!.result()))).toEqual(expected);
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.result());}};')});
+    try {expect(await (await runtime.dispatchFetch("https://lzw.test")).json()).toEqual(expected);}
+    finally {await runtime.dispose();}
+  }
+});
+
+it("removes unused LZW imports without initializing Wasm", async () => {
+  const result = await build({stdin: {contents: 'import {RustLzwEncoder} from "safe-bash-lzw-engine"; export const answer = 42;', resolveDir: process.cwd()},
+    bundle: true, platform: "browser", format: "esm", write: false});
+  expect(result.outputFiles![0]!.text).not.toContain("WebAssembly");
+  expect(result.outputFiles![0]!.text.length).toBeLessThan(150);
+});

@@ -1,3 +1,4 @@
+import {RustLzwEncoder} from "safe-bash-lzw-engine";
 import { createByteCodec } from "@poe-code/compression";
 import { readBytes } from "@poe-code/safe-fs/contracts";
 import { encodeJpegChunks } from "./jpeg-stream.js";
@@ -130,37 +131,19 @@ async function* sampleRows(width: number, height: number, input: AsyncIterable<U
   }
 }
 
-/** TIFF/PDF early-change LZW with at most 3837 numeric prefix transitions. */
 async function* lzwChunks(input: AsyncIterable<Uint8Array>, chunkBytes: number, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
-  const dictionary = new Map<number, number>(); let nextCode = 258, codeSize = 9, prefix: number | undefined;
-  let bitBuffer = 0, bitCount = 0, used = 0; let output = new Uint8Array(chunkBytes);
-  function* write(code: number): Generator<Uint8Array> {
-    bitBuffer = (bitBuffer << codeSize) | code; bitCount += codeSize;
-    while (bitCount >= 8) {
-      bitCount -= 8; output[used++] = (bitBuffer >>> bitCount) & 255;
-      if (used === chunkBytes) { yield output; output = new Uint8Array(chunkBytes); used = 0; }
+  const codec = new RustLzwEncoder(chunkBytes);
+  try {
+    for await (const bytes of input) {
+      signal?.throwIfAborted();
+      for (let at = 0; at < bytes.length; at += 16384) {
+        yield* codec.push(bytes.subarray(at, at + 16384));
+        if (at + 16384 <= bytes.length) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
+      }
     }
-  }
-  yield* write(256);
-  for await (const bytes of input) for (let i = 0; i < bytes.length; i++) {
-    const byte = bytes[i]!;
-    if (prefix === undefined) { prefix = byte; continue; }
-    const key = prefix * 256 + byte; const found = dictionary.get(key);
-    if (found !== undefined) prefix = found;
-    else {
-      yield* write(prefix); dictionary.set(key, nextCode++);
-      if (nextCode === 512 || nextCode === 1024 || nextCode === 2048) codeSize++;
-      else if (nextCode >= 4095) { yield* write(256); dictionary.clear(); nextCode = 258; codeSize = 9; }
-      prefix = byte;
-    }
-    if (i % 16384 === 16383) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
-  }
-  if (prefix !== undefined) yield* write(prefix);
-  // Reading the final phrase adds one more entry to the decoder's dictionary.
-  if (nextCode === 511 || nextCode === 1023 || nextCode === 2047) codeSize++;
-  yield* write(257);
-  if (bitCount > 0) output[used++] = (bitBuffer << (8 - bitCount)) & 255;
-  if (used) yield output.slice(0, used);
+    signal?.throwIfAborted();
+    yield* codec.push(new Uint8Array(), true);
+  } finally { codec.close(); }
 }
 
 /** Pure strip encoding; callers admit row/codec state and own output staging. */

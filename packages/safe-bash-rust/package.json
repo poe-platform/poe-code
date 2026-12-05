@@ -62,7 +62,8 @@
     "terminal-png-rust": "*",
     "safe-bash-command-pdftoppm": "*",
     "@sqlite.org/sqlite-wasm": "3.50.4-build1",
-    "safe-bash-checksum-engine": "*"
+    "safe-bash-checksum-engine": "*",
+    "safe-bash-lzw-engine": "*"
   },
   "repository": {
     "type": "git",

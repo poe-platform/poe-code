@@ -1,3 +1,4 @@
+import {RustLzwEncoder} from "safe-bash-lzw-engine";
 import { validateFlateDistances } from "./flate-stream.js";
 import { decodeCcittFax } from "./ccitt.js";
 export { decodeCcittFax } from "./ccitt.js";
@@ -345,62 +346,14 @@ export function decodeRunLength(bytes: Uint8Array): Uint8Array {
 }
 
 export function encodeLzw(bytes: Uint8Array): Uint8Array {
-  const CLEAR_CODE = 256;
-  const EOD_CODE = 257;
-  let dict = new Map<string, number>();
-  let nextCode = 258;
-  let codeSize = 9;
-
-  const resetDict = () => {
-    dict = new Map();
-    for (let i = 0; i < 256; i++) dict.set(String.fromCharCode(i), i);
-    nextCode = 258;
-    codeSize = 9;
-  };
-
-  const out: number[] = [];
-  let bitBuf = 0;
-  let bitCount = 0;
-  const writeCode = (code: number, bits: number) => {
-    bitBuf = (bitBuf << bits) | code;
-    bitCount += bits;
-    while (bitCount >= 8) {
-      bitCount -= 8;
-      out.push((bitBuf >>> bitCount) & 0xff);
-    }
-  };
-
-  resetDict();
-  writeCode(CLEAR_CODE, codeSize);
-
-  if (bytes.length > 0) {
-    let w = String.fromCharCode(bytes[0]!);
-    for (let i = 1; i < bytes.length; i++) {
-      const c = String.fromCharCode(bytes[i]!);
-      const wc = w + c;
-      if (dict.has(wc)) {
-        w = wc;
-      } else {
-        writeCode(dict.get(w)!, codeSize);
-        dict.set(wc, nextCode++);
-        if (nextCode === 512 || nextCode === 1024 || nextCode === 2048) {
-          codeSize++;
-        } else if (nextCode >= 4095) {
-          writeCode(CLEAR_CODE, codeSize);
-          resetDict();
-        }
-        w = c;
-      }
-    }
-    writeCode(dict.get(w)!, codeSize);
-  }
-  // Reading the final phrase adds one more entry to the decoder's dictionary.
-  if (nextCode === 511 || nextCode === 1023 || nextCode === 2047) codeSize++;
-  writeCode(EOD_CODE, codeSize);
-  if (bitCount > 0) {
-    out.push((bitBuf << (8 - bitCount)) & 0xff);
-  }
-  return Uint8Array.from(out);
+  const codec = new RustLzwEncoder();
+  try {
+    const chunks = [...codec.push(bytes, true)];
+    const output = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
+    let offset = 0;
+    for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.length; }
+    return output;
+  } finally { codec.close(); }
 }
 
 export function decodeLzw(bytes: Uint8Array, parms?: PdfFilterDecodeParms): Uint8Array {

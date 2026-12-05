@@ -15,6 +15,7 @@ export async function publishRootImagePackage(rootDir, files = fileSystem) {
         : specifier === "safe-bash-checksum-engine" ? "../packages/safe-bash-checksum-engine/dist/index.js"
         : specifier.startsWith("safe-bash-checksum-engine/")
           ? "../packages/safe-bash-checksum-engine/dist/" + specifier.slice("safe-bash-checksum-engine/".length) + ".js"
+        : specifier === "safe-bash-lzw-engine" ? "../packages/safe-bash-lzw-engine/dist/index.js"
         : specifier
     );
     await files.writeFile(path.join(rootDir, "dist", `${name}.js`), output);

@@ -5,14 +5,14 @@ import ts from "typescript";
 import {build} from "esbuild";
 import { publishRootImagePackage } from "./bundle-image.mjs";
 
-it("ships built image and PDF entrypoints without private checksum package imports", async () => {
+it("ships built image and PDF entrypoints without private codec package imports", async () => {
   const data: Record<string, string> = {};
   for (const name of ["image-ast", "pdf-ast"]) data[`/repo/packages/${name}/dist/index.js`] = await readFile(new URL(`../packages/${name}/dist/index.js`, import.meta.url), "utf8");
   const volume = Volume.fromJSON(data);
   await publishRootImagePackage("/repo", createFsFromVolume(volume).promises);
   for (const name of ["image-ast", "pdf-ast"]) {
     const source = volume.readFileSync(`/repo/dist/${name}.js`, "utf8").toString();
-    expect(ts.preProcessFile(source).importedFiles.map(entry => entry.fileName).filter(name => name.startsWith("safe-bash-checksum-engine"))).toEqual([]);
+    expect(ts.preProcessFile(source).importedFiles.map(entry => entry.fileName).filter(name => name.startsWith("safe-bash-checksum-engine") || name.startsWith("safe-bash-lzw-engine"))).toEqual([]);
   }
 });
 

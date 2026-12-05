@@ -749,7 +749,8 @@
     "safe-bash-command-zcmp": "*",
     "safe-bash-command-zless": "*",
     "safe-bash-command-zmore": "*",
-    "safe-bash-command-ls": "*"
+    "safe-bash-command-ls": "*",
+    "safe-bash-lzw-engine": "*"
   },
   "version": "0.0.0-dev",
   "repository": {
@@ -978,6 +979,8 @@
     "packages/safe-bash-command-trash/dist",
     "packages/safe-bash-checksum-engine/dist",
     "packages/safe-bash-checksum-engine/LICENSE",
+    "packages/safe-bash-lzw-engine/dist",
+    "packages/safe-bash-lzw-engine/LICENSE",
     "packages/safe-bash-command-ffmpeg/dist/morphology-module.js",
     "packages/safe-bash-command-ffmpeg/dist/morphology-module.workerd.js",
     "packages/safe-bash-command-ffmpeg/dist/morphology-data.js",
@@ -1043,6 +1046,10 @@
     "#ffmpeg-morphology-wasm": {
       "workerd": "./packages/safe-bash-command-ffmpeg/dist/morphology-module.workerd.js",
       "default": "./packages/safe-bash-command-ffmpeg/dist/morphology-module.js"
+    },
+    "#lzw-wasm": {
+      "workerd": "./packages/safe-bash-lzw-engine/dist/module.workerd.js",
+      "default": "./packages/safe-bash-lzw-engine/dist/module.js"
     }
   },
   "main": "./dist/index.js",

@@ -1,0 +1,32 @@
+{
+  "name": "safe-bash-lzw-engine",
+  "version": "0.0.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "LICENSE"],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "lint": "cargo clippy --all-targets -- -D warnings && cargo clippy --target wasm32-unknown-unknown --features wasm -- -D warnings && eslint src scripts && npm run typecheck",
+    "test": "cargo test --locked --tests && node --import tsx --test src/*.test.ts",
+    "test:unit": "cargo test --locked --tests && node --import tsx --test src/*.test.ts"
+  },
+  "dependencies": {},
+  "devDependencies": {},
+  "imports": {
+    "#lzw-wasm": {
+      "workerd": "./dist/module.workerd.js",
+      "default": "./dist/module.js"
+    }
+  },
+  "sideEffects": false
+}

@@ -2409,6 +2409,12 @@
             "safe-bash-calendar-engine": "*"
           },
           "portable": true
+        },
+        "safe-bash-lzw-engine": {
+          "version": "0.0.1",
+          "dependencies": {},
+          "devDependencies": {},
+          "portable": true
         }
       },
       "peerProfile": "checkout-root"
@@ -4104,7 +4110,8 @@
     "safe-bash-command-zcmp": "*",
     "safe-bash-command-zless": "*",
     "safe-bash-command-zmore": "*",
-    "safe-bash-command-ls": "*"
+    "safe-bash-command-ls": "*",
+    "safe-bash-lzw-engine": "*"
   },
   "main": "./dist/index.js",
   "imports": {
@@ -4125,6 +4132,10 @@
     "#ffmpeg-morphology-wasm": {
       "workerd": "./dist/ffmpeg-morphology/module.workerd.js",
       "default": "./dist/ffmpeg-morphology/module.js"
+    },
+    "#lzw-wasm": {
+      "workerd": "./dist/lzw/module.workerd.js",
+      "default": "./dist/lzw/module.js"
     }
   },
   "name": "@poe-platform/safe-bash",

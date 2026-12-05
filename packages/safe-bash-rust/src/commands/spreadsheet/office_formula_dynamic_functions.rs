@@ -1,11 +1,44 @@
 // SEQUENCE, FILTER, SORT and SORTBY follow IronCalc's sequence.rs and spill_functions.rs,
 // MIT, LICENSE.IronCalc, f93662006b8fb1c401dc870bbda26c5d60ac6037.
 // SORTN grouping follows https://support.google.com/docs/answer/7354624.
-use super::{Calculation, Coord, Expr, Value};
+use super::{Calculation, Coord, Expr, Value, lookup};
 
 enum SortKey {
     Column(usize),
     Values(Vec<Value>),
+}
+
+fn random_parameters(values: &[Value; 5]) -> Result<(usize, usize, f64, f64, bool), &'static str> {
+    let mut numbers = [0.; 4];
+    for (i, value) in values.iter().enumerate() {
+        if let Value::Error(e) | Value::LiteralError(e) = value {
+            return Err(e);
+        }
+        if i < 4 {
+            numbers[i] = value.numeric().ok_or("#VALUE!")?;
+            if !numbers[i].is_finite() {
+                return Err("#NUM!");
+            }
+        }
+    }
+    let whole = lookup::boolean(&values[4]).ok_or("#VALUE!")?;
+    let [rows, columns, min, max] = numbers;
+    let (rows, columns) = (rows.floor(), columns.floor());
+    if rows < 0. || columns < 0. || rows > 1_048_576. || columns > 16_384. {
+        return Err("#VALUE!");
+    }
+    if rows == 0. || columns == 0. {
+        return Err("#CALC!");
+    }
+    if rows * columns > 1_000_000. {
+        return Err("#ERROR!");
+    }
+    // Whole-number bounds must be integral; flooring them would generate
+    // samples outside the requested interval.
+    if min > max || whole && (min.fract() != 0. || max.fract() != 0.) {
+        return Err("#VALUE!");
+    }
+    Ok((rows as usize, columns as usize, min, max, whole))
 }
 
 impl Calculation<'_> {
@@ -70,8 +103,9 @@ impl Calculation<'_> {
         self.random_value(min, max, true)
     }
 
-    // IronCalc random.rs supplies the shape/default/error behavior. Use Poe
-    // Code's host entropy in bounded batches; no JS calculation or RNG state.
+    // Shape/default/error behavior follows IronCalc random.rs (MIT).
+    // Array parameter lifting follows Univer math/randarray at
+    // 4767b3b309467c283bbd52b725536ca73861e0fc (Apache-2.0, LICENSE.Univer).
     pub(super) fn random_array(
         &mut self,
         args: &[Expr],
@@ -81,63 +115,91 @@ impl Calculation<'_> {
         if args.len() > 5 {
             return Some(Value::Error("#ERROR!"));
         }
-        let mut numbers = [1., 1., 0., 1.];
-        let mut whole = false;
+        let mut parameters = [
+            Value::Number(1.),
+            Value::Number(1.),
+            Value::Number(0.),
+            Value::Number(1.),
+            Value::Bool(false),
+        ];
         for (i, arg) in args.iter().enumerate() {
-            if matches!(arg, Expr::Value(Value::Blank)) {
-                continue;
-            }
-            let value = self.eval(arg, pos, depth + 1, true)?;
-            let value = self.scalar(value, pos, depth + 1)?;
-            if let Value::Error(e) | Value::LiteralError(e) = value {
-                return Some(Value::Error(e));
-            }
-            if i == 4 {
-                let Some(flag) = super::lookup::boolean(&value) else {
-                    return Some(Value::Error("#VALUE!"));
-                };
-                whole = flag;
-            } else {
-                let Some(n) = value.numeric() else {
-                    return Some(Value::Error("#VALUE!"));
-                };
-                if !n.is_finite() {
-                    return Some(Value::Error("#NUM!"));
+            if !matches!(arg, Expr::Value(Value::Blank)) {
+                parameters[i] = self.eval(arg, pos, depth + 1, true)?.into_range();
+                if let Value::Error(e) | Value::LiteralError(e) = parameters[i] {
+                    return Some(Value::Error(e));
                 }
-                numbers[i] = n;
+                if matches!(parameters[i], Value::Range(a, b) if a.0 != b.0) {
+                    return Some(Value::Error("#VALUE!"));
+                }
             }
         }
-        let [rows, columns, min, max] = numbers;
-        let (rows, columns) = (rows.floor(), columns.floor());
-        if rows < 0. || columns < 0. || rows > 1_048_576. || columns > 16_384. {
-            return Some(Value::Error("#VALUE!"));
-        }
-        if rows == 0. || columns == 0. {
-            return Some(Value::Error("#CALC!"));
-        }
-        let (rows, columns) = (rows as usize, columns as usize);
+        let sizes = parameters.each_ref().map(lookup::dimensions);
+        let rows = sizes.iter().map(|s| s.0).max()?;
+        let columns = sizes.iter().map(|s| s.1).max()?;
+        let broadcast = rows > 1 || columns > 1;
+        let mut values = [
+            Value::Empty,
+            Value::Empty,
+            Value::Empty,
+            Value::Empty,
+            Value::Empty,
+        ];
+        let scalar = if broadcast {
+            None
+        } else {
+            for i in 0..5 {
+                values[i] = self.lookup_entry(&parameters[i], 0, 0, pos, depth + 1)?;
+            }
+            match random_parameters(&values) {
+                Ok(parameters) => Some(parameters),
+                Err(e) => return Some(Value::Error(e)),
+            }
+        };
+        let (rows, columns) = scalar.map_or((rows, columns), |p| (p.0, p.1));
         let size = rows.checked_mul(columns)?;
         if size > 1_000_000 {
             return Some(Value::Error("#ERROR!"));
-        }
-        // Excel requires integral bounds in whole-number mode. Flooring a
-        // fractional minimum can otherwise return values outside the interval.
-        if min > max || whole && (min.fract() != 0. || max.fract() != 0.) {
-            return Some(Value::Error("#VALUE!"));
         }
         self.work = self.work.checked_sub(
             size.checked_mul(std::mem::size_of::<Value>())?
                 .checked_add(rows.checked_mul(std::mem::size_of::<Vec<Value>>())?)?,
         )?;
         let mut result = Vec::with_capacity(rows);
-        for _ in 0..rows {
+        for r in 0..rows {
             let mut row = Vec::with_capacity(columns);
-            for _ in 0..columns {
+            for c in 0..columns {
                 self.tick(depth)?;
-                let value = self.random_value(min, max, whole)?;
-                if matches!(value, Value::Error(_)) {
-                    return Some(value);
-                }
+                let parameters = if let Some(parameters) = scalar {
+                    Ok(parameters)
+                } else {
+                    for i in 0..5 {
+                        let (h, w) = sizes[i];
+                        values[i] = if h != 1 && r >= h || w != 1 && c >= w {
+                            Value::Error("#N/A")
+                        } else {
+                            self.lookup_entry(
+                                &parameters[i],
+                                if h == 1 { 0 } else { r },
+                                if w == 1 { 0 } else { c },
+                                pos,
+                                depth + 1,
+                            )?
+                        };
+                    }
+                    // Each parameter combination contributes one draw. Validate
+                    // its requested shape without allocating an inner array.
+                    random_parameters(&values)
+                };
+                let value = match parameters {
+                    Err(e) => Value::Error(e),
+                    Ok((_, _, min, max, whole)) => {
+                        let value = self.random_value(min, max, whole)?;
+                        if matches!(value, Value::Error(_)) {
+                            return Some(value);
+                        }
+                        value
+                    }
+                };
                 row.push(value);
             }
             result.push(row);

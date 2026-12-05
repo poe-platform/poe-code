@@ -304,3 +304,121 @@ fn randbetween_propagates_argument_errors_before_coercion_errors() {
         assert_eq!(b.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
     }
 }
+
+// Array cases adapt Univer 4767b3b309467c283bbd52b725536ca73861e0fc,
+// math/randarray/__tests__/index.spec.ts (Apache-2.0, LICENSE.Univer).
+// Equal bounds make native assertions deterministic without replacing entropy.
+#[test]
+fn randarray_broadcasts_bounds_flags_and_dimensions() {
+    for (formula, expected) in [
+        (
+            "=RANDARRAY({2},{2},{7},{7})",
+            vec![vec!["7", "7"], vec!["7", "7"]],
+        ),
+        ("=@RANDARRAY(6,6,{1;2},{1;2})", vec![vec!["1"]]),
+        (
+            "=RANDARRAY(6,6,SEQUENCE(2),SEQUENCE(2))",
+            vec![vec!["1"], vec!["2"]],
+        ),
+        (
+            "=RANDARRAY(6,6,{1;2},{1,1;2,2})",
+            vec![vec!["1", "1"], vec!["2", "2"]],
+        ),
+        (
+            "=RANDARRAY(6,6,{1;2},{1,2.5;2,2},{0,1;0,0})",
+            vec![vec!["1", "#VALUE!"], vec!["2", "2"]],
+        ),
+        (
+            "=RANDARRAY({1,2;0,-1},3,7,7)",
+            vec![vec!["7", "7"], vec!["#CALC!", "#VALUE!"]],
+        ),
+        (
+            "=RANDARRAY(2,{1,2;0,16385},7,7)",
+            vec![vec!["7", "7"], vec!["#CALC!", "#VALUE!"]],
+        ),
+        (
+            "=RANDARRAY(2,2,{1;2;3},{1,1;2,2})",
+            vec![vec!["1", "1"], vec!["2", "2"], vec!["#N/A", "#N/A"]],
+        ),
+        (
+            "=RANDARRAY(2,2,{#DIV/0!,7},{8,7})",
+            vec![vec!["#DIV/0!", "7"]],
+        ),
+        (
+            "=RANDARRAY(2,2,7,7,{TRUE,\"bad\"})",
+            vec![vec!["7", "#VALUE!"]],
+        ),
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        for (r, row) in expected.iter().enumerate() {
+            for (c, text) in row.iter().enumerate() {
+                assert_eq!(
+                    book.display(0, r, c, LIMIT).unwrap(),
+                    *text,
+                    "{formula} at {r},{c}"
+                );
+            }
+        }
+        assert_eq!(
+            book.display(0, expected.len(), 0, LIMIT).unwrap(),
+            "",
+            "{formula}: excess row"
+        );
+        assert_eq!(
+            book.display(0, 0, expected[0].len(), LIMIT).unwrap(),
+            "",
+            "{formula}: excess column"
+        );
+    }
+}
+
+#[test]
+fn randarray_range_broadcasts_follow_edits_and_roundtrips() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "1"),
+            (0, 1, 0, "2"),
+            (0, 0, 2, "=RANDARRAY(6,6,A1:A2,A1:A2)"),
+            (0, 3, 2, "=SUM(C1#)"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    assert_eq!(book.display(0, 1, 2, LIMIT).unwrap(), "2");
+    assert_eq!(book.display(0, 3, 2, LIMIT).unwrap(), "3");
+    book.edit(&[(0, 1, 0, "9")], LIMIT).unwrap();
+    assert_eq!(book.display(0, 1, 2, LIMIT).unwrap(), "9");
+    assert_eq!(book.display(0, 3, 2, LIMIT).unwrap(), "10");
+    for restored in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+    ] {
+        assert_eq!(restored.display(0, 1, 2, LIMIT).unwrap(), "9");
+        assert_eq!(restored.display(0, 3, 2, LIMIT).unwrap(), "10");
+    }
+    book.edit(&[(0, 1, 2, "occupied")], LIMIT).unwrap();
+    assert_eq!(book.display(0, 0, 2, LIMIT).unwrap(), "#SPILL!");
+    book.edit(&[(0, 1, 2, "")], LIMIT).unwrap();
+    assert_eq!(book.display(0, 1, 2, LIMIT).unwrap(), "9");
+}
+
+#[test]
+fn randarray_broadcast_work_is_bounded_and_failed_edits_are_atomic() {
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, "keep")], LIMIT).unwrap();
+    let before = book.to_json();
+    assert!(
+        book.edit(
+            &[(0, 0, 0, "=RANDARRAY(1,1,Z1:Z100000,Z1:Z100000)")],
+            100_000
+        )
+        .is_err()
+    );
+    assert_eq!(book.to_json(), before);
+    book.edit(&[(0, 0, 0, "=RANDARRAY({1000,1},{1001,1},7,7)")], LIMIT)
+        .unwrap();
+    assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), "#ERROR!");
+    assert_eq!(book.display(0, 0, 1, LIMIT).unwrap(), "7");
+}

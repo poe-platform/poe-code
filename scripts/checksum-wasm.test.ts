@@ -14,6 +14,33 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it.each(["browser", "workerd"] as const)("hashes FFmpeg Murmur3 packets through Rust in %s", async condition => {
+  const vectors = readFileSync(new URL("../packages/safe-bash-checksum-engine/tests/fixtures/murmur3.txt", import.meta.url), "utf8")
+    .trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" "));
+  const contents = `import {murmur3} from "./packages/safe-bash-command-ffmpeg/src/murmur3.ts";
+    export const results = ${JSON.stringify(vectors)}.map(([length]) => {
+      const input = Uint8Array.from({length: Number(length)}, (_, i) => i * 37 + 11);
+      const chunks = [input.subarray(0, 7), input.subarray(7, 65536), input.subarray(65536)];
+      return Array.from(murmur3(chunks, {checkCpu() {}}), b => b.toString(16).padStart(2, '0')).join('');
+    });`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "hashes"} : {}), outdir: "/memory/murmur3",
+    loader: {".wasm": "copy"}, write: false});
+  const expected = vectors.map(([, digest]) => digest);
+  if (condition === "browser") {
+    const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, AbortSignal, AbortController,
+      hashes: undefined as {results: string[]} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    expect(Array.from(context.hashes!.results)).toEqual(expected);
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {fetch() { return Response.json(api.results); }};')});
+    try { expect(await (await runtime.dispatchFetch("https://murmur3.test")).json()).toEqual(expected); }
+    finally { await runtime.dispose(); }
+  }
+});
+
 it.each(["browser", "workerd"] as const)("shares seeded Adler-32 through Rust in %s", async condition => {
   const vectors = readFileSync(new URL("../packages/safe-bash-checksum-engine/tests/fixtures/adler32.txt", import.meta.url), "utf8")
     .trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" ").map(Number));

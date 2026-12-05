@@ -207,6 +207,10 @@ fn clear(digest: &mut Digest) {
             .state
             .iter_mut()
             .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
+        crate::State::Murmur3(h) => h
+            .0
+            .iter_mut()
+            .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
         crate::State::Sha1(h) => h
             .iter_mut()
             .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),

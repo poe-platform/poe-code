@@ -1,6 +1,6 @@
 import {checksumRuntime, type Exports} from "./runtime.js";
 
-export type HashAlgorithm = "md5" | "sha1" | "sha224" | "sha256" | "sha384" | "sha512" | "sha512/224" | "sha512/256" | "sm3" | "blake2b" | "sha3" | "ripemd128" | "ripemd160" | "ripemd256" | "ripemd320";
+export type HashAlgorithm = "md5" | "sha1" | "sha224" | "sha256" | "sha384" | "sha512" | "sha512/224" | "sha512/256" | "sm3" | "blake2b" | "sha3" | "ripemd128" | "ripemd160" | "ripemd256" | "ripemd320" | "murmur3";
 export type ChecksumAlgorithm = HashAlgorithm | "crc" | "crc32b" | "bsd" | "sysv";
 type HmacAlgorithm = "md5" | "sha1" | "sha256" | "sha384" | "sha512";
 const encoder = /* @__PURE__ */ new TextEncoder();

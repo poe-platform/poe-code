@@ -8,6 +8,7 @@ mod zip_crypto;
 pub use zip_crypto::ZipCrypto;
 mod hmac;
 mod ripemd;
+mod murmur3;
 mod pbkdf2;
 #[cfg(all(target_arch = "wasm32", feature = "wasm"))]
 mod wasm;
@@ -78,6 +79,7 @@ const SHA1: [u32; 5] = [MD5[0], MD5[1], MD5[2], MD5[3], 0xc3d2e1f0];
 enum State {
     Md5([u32; 4]),
     Ripemd(ripemd::Ripemd),
+    Murmur3(murmur3::Murmur3),
     Sha1([u32; 5]),
     Sha256([u32; 8]),
     Sha512([u64; 8]),
@@ -95,6 +97,13 @@ impl State {
         match self {
             Self::Md5(h) => md5_block(h, block),
             Self::Ripemd(h) => h.compress(block),
+            Self::Murmur3(h) => {
+                if last {
+                    h.finish(block, end);
+                } else {
+                    h.compress(block);
+                }
+            }
             Self::Sha1(h) => sha1_block(h, block),
             Self::Sha256(h) => sha256_block(h, block),
             Self::Sha512(h) => sha512_block(h, block),
@@ -136,6 +145,7 @@ pub struct Digest {
 impl Digest {
     fn new(state: State, output_size: usize) -> Self {
         let size = match state {
+            State::Murmur3(_) => 16,
             State::Sha512(_) | State::Blake2b(_) => 128,
             State::Sha3(_) => 200 - 2 * output_size,
             _ => 64,
@@ -157,6 +167,8 @@ impl Digest {
             "bsd" => (State::Bsd(0), 4),
             "sysv" => (State::Sysv(0), 4),
             "md5" => (State::Md5(MD5), 16),
+            // FFmpeg's MurmurHash3 x64/128 uses this 64-bit seed for both words.
+            "murmur3" => (State::Murmur3(murmur3::Murmur3([0x725acc55daddca55; 2])), 16),
             "ripemd128" => (State::Ripemd(ripemd::Ripemd::new(4)), 16),
             "ripemd160" => (State::Ripemd(ripemd::Ripemd::new(5)), 20),
             "ripemd256" => (State::Ripemd(ripemd::Ripemd::new(8)), 32),
@@ -211,7 +223,7 @@ impl Digest {
         block[self.used..].fill(0);
         if matches!(
             self.state,
-            State::Crc(_) | State::Crc32b(_) | State::Bsd(_) | State::Sysv(_)
+            State::Crc(_) | State::Crc32b(_) | State::Bsd(_) | State::Sysv(_) | State::Murmur3(_)
         ) {
             self.state.compress(&block[..self.used], length, true);
         } else if matches!(self.state, State::Blake2b(_)) {
@@ -262,6 +274,7 @@ impl Digest {
             }
             State::Md5(h) => out.copy_from_slice(h.map(u32::to_le_bytes).as_flattened()),
             State::Ripemd(h) => out.copy_from_slice(&h.state.map(u32::to_le_bytes).as_flattened()[..n]),
+            State::Murmur3(h) => out.copy_from_slice(h.0.map(u64::to_le_bytes).as_flattened()),
             State::Sha1(h) => out.copy_from_slice(h.map(u32::to_be_bytes).as_flattened()),
             State::Sha256(h) | State::Sm3(h) => {
                 out.copy_from_slice(&h.map(u32::to_be_bytes).as_flattened()[..n])

@@ -30,7 +30,7 @@ fn node(tag: &str, attrs: &[(&str, &str)], children: Vec<Node>) -> Node {
         children,
     ))
 }
-fn matching_shape<'a>(
+pub(super) fn matching_shape<'a>(
     root: &'a Element,
     id: &str,
     work: &mut usize,
@@ -40,7 +40,12 @@ fn matching_shape<'a>(
     for shape in shapes {
         let mut compat = Vec::new();
         descendants(shape, "compatExt", &mut compat, work)?;
-        if compat.iter().any(|e| attr(e, "spid") == Some(id)) {
+        if compat.iter().any(|e| attr(e, "spid") == Some(id))
+            || children(shape)
+                .find(|e| local(e) == "nvSpPr")
+                .and_then(|e| children(e).find(|e| local(e) == "cNvPr"))
+                .is_some_and(|e| attr(e, "id") == id.strip_prefix("_x0000_s"))
+        {
             return Ok(Some(shape));
         }
     }
@@ -124,8 +129,9 @@ fn vml_runs(
     }
     Ok(())
 }
-fn vml_caption(shape: &Element, work: &mut usize) -> Result<Element, String> {
-    let client = children(shape).find(|e| e.namespace == EXCEL && local(e) == "ClientData");
+fn vml_caption(shape: Option<&Element>, work: &mut usize) -> Result<Element, String> {
+    let client =
+        shape.and_then(|s| children(s).find(|e| e.namespace == EXCEL && local(e) == "ClientData"));
     let field = |name| {
         client
             .and_then(|e| children(e).find(|e| local(e) == name))
@@ -144,7 +150,9 @@ fn vml_caption(shape: &Element, work: &mut usize) -> Result<Element, String> {
         _ => "l",
     };
     let mut runs = vec![node("a:pPr", &[("algn", align)], vec![])];
-    if let Some(textbox) = children(shape).find(|e| e.namespace == VML && local(e) == "textbox") {
+    if let Some(textbox) =
+        shape.and_then(|s| children(s).find(|e| e.namespace == VML && local(e) == "textbox"))
+    {
         vml_runs(
             textbox,
             &element("a:rPr", MAIN, vec![("sz".into(), "800".into())], vec![]),
@@ -219,31 +227,34 @@ impl FormCheckbox {
         let caption = if let Some(caption) = caption {
             caption
         } else {
-            let (id, _) = source
+            let root = source
                 .legacy_drawing
                 .as_ref()
-                .ok_or("Missing checkbox drawing")?;
-            let graph = book
-                .options
-                .vml_drawings
-                .get(id)
-                .ok_or("Missing checkbox drawing")?;
-            let bytes = &graph
-                .parts
-                .get(&graph.root)
-                .ok_or("Missing checkbox drawing root")?
-                .1;
-            work = work
-                .checked_sub(bytes.len().saturating_mul(16))
-                .ok_or(LIMIT)?;
-            let root = note_vml::parse(bytes)?;
+                .map(|(id, _)| {
+                    let graph = book
+                        .options
+                        .vml_drawings
+                        .get(id)
+                        .ok_or("Missing checkbox drawing")?;
+                    let bytes = &graph
+                        .parts
+                        .get(&graph.root)
+                        .ok_or("Missing checkbox drawing root")?
+                        .1;
+                    work = work
+                        .checked_sub(bytes.len().saturating_mul(16))
+                        .ok_or(LIMIT)?;
+                    note_vml::parse(bytes)
+                })
+                .transpose()?;
             let mut shapes = Vec::new();
-            descendants(&root, "shape", &mut shapes, &mut work)?;
+            if let Some(root) = &root {
+                descendants(root, "shape", &mut shapes, &mut work)?;
+            }
             fallback = vml_caption(
                 shapes
                     .into_iter()
-                    .find(|e| attr(e, "id") == Some(self.id.as_str()))
-                    .ok_or("Checkbox no longer exists")?,
+                    .find(|e| attr(e, "id") == Some(self.id.as_str())),
                 &mut work,
             )?;
             &fallback

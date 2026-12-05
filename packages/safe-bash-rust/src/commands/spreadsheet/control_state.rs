@@ -315,7 +315,14 @@ impl ControlAnchor {
 impl ControlState {
     pub(super) fn valid(&self) -> bool {
         self.anchors.iter().all(ControlAnchor::valid)
-            && self.checks.keys().all(|id| self.anchors.iter().any(|a| a.vml && &a.shape == id))
+            && self.checks.keys().all(|id| {
+                self.anchors.iter().any(|a| {
+                    (a.vml && &a.shape == id)
+                        || (!a.vml
+                            && !a.drawing
+                            && id.strip_prefix("_x0000_s") == Some(a.shape.as_str()))
+                })
+            })
             && self.formulas.iter().all(|f| {
                 formula_field(f.vml, &f.field) && !f.part.is_empty() && (f.vml == f.shape.is_some())
             })

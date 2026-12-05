@@ -1,6 +1,10 @@
 //! Floating Excel checkboxes. Package resources stay immutable; unlinked
 //! values are small independent overrides and linked values use the formula AST.
-use super::{Drawing, DrawingAnchor, DrawingMarker, Spreadsheet, model::Value, note_vml};
+use super::{
+    ControlAnchor, Drawing, DrawingAnchor, DrawingMarker, Spreadsheet,
+    model::{Sheet, Value},
+    note_vml,
+};
 use crate::commands::{archive::office_xml, structured};
 use office_package_rust::xml::{self, Element, Node};
 use std::{
@@ -105,7 +109,7 @@ fn state(value: Option<&str>) -> Result<Option<bool>, String> {
 fn properties(
     graph: Option<&Drawing>,
     work: &mut usize,
-) -> Result<BTreeMap<String, (String, Element, Option<bool>)>, String> {
+) -> Result<BTreeMap<String, (String, Element, Element)>, String> {
     let Some(graph) = graph else {
         return Ok(BTreeMap::new());
     };
@@ -158,14 +162,10 @@ fn properties(
             continue;
         }
         let property = parse(bytes, work)?;
-        let printable = children(control)
-            .find(|c| local(c) == "controlPr")
-            .and_then(|c| attr(c, "print"))
-            .map(|v| !matches!(v.trim(), "0" | "false"));
         if property.namespace == PROPS
             && attr(&property, "objectType") == Some("CheckBox")
             && result
-                .insert(format!("_x0000_s{id}"), (path, property, printable))
+                .insert(format!("_x0000_s{id}"), (path, property, control.clone()))
                 .is_some()
         {
             return Err("Duplicate checkbox identity".into());
@@ -174,29 +174,82 @@ fn properties(
     Ok(result)
 }
 
+fn placement(
+    anchor: &ControlAnchor,
+    source: &Sheet<String>,
+) -> Result<([f64; 4], DrawingAnchor), String> {
+    let (points, cells) = anchor.placement(source);
+    let bounds = [
+        points[0] / 0.75,
+        points[1] / 0.75,
+        (points[2] - points[0]) / 0.75,
+        (points[3] - points[1]) / 0.75,
+    ];
+    if bounds.iter().any(|n| !n.is_finite()) || bounds[2] < 0. || bounds[3] < 0. {
+        return Err("Invalid checkbox bounds".into());
+    }
+    let scale = if anchor.vml {
+        anchor.pixel_size
+    } else {
+        1. / 12700.
+    };
+    let marker = |i: usize| DrawingMarker {
+        column: cells[i] as usize,
+        column_offset: (cells[i + 1] as f64 * scale * 12700.).round() as i64,
+        row: cells[i + 2] as usize,
+        row_offset: (cells[i + 3] as f64 * scale * 12700.).round() as i64,
+    };
+    let placement = if !anchor.moves && !anchor.sizes {
+        DrawingAnchor::Absolute {
+            x: (points[0] * 12700.).round() as i64,
+            y: (points[1] * 12700.).round() as i64,
+            width: (bounds[2] * 9525.).round() as i64,
+            height: (bounds[3] * 9525.).round() as i64,
+        }
+    } else if anchor.sizes {
+        DrawingAnchor::TwoCell {
+            from: marker(0),
+            to: marker(4),
+        }
+    } else {
+        DrawingAnchor::OneCell {
+            from: marker(0),
+            width: (bounds[2] * 9525.).round() as i64,
+            height: (bounds[3] * 9525.).round() as i64,
+        }
+    };
+    Ok((bounds, placement))
+}
+
 impl Spreadsheet {
     pub fn form_checkboxes(&self, sheet: usize, limit: usize) -> Result<Vec<FormCheckbox>, String> {
         let source = self.sheets.get(sheet).ok_or("Unknown worksheet")?;
-        let Some((drawing, _)) = &source.legacy_drawing else {
-            return Ok(Vec::new());
-        };
-        let graph = self
-            .options
-            .vml_drawings
-            .get(drawing)
-            .ok_or("Missing checkbox drawing")?;
-        let bytes = &graph
-            .parts
-            .get(&graph.root)
-            .ok_or("Missing checkbox drawing root")?
-            .1;
-        let mut work = limit
-            .checked_sub(bytes.len().saturating_mul(16))
-            .ok_or(LIMIT)?;
-        let root = note_vml::parse(bytes)?;
+        let mut work = limit;
+        let root = source
+            .legacy_drawing
+            .as_ref()
+            .map(|(drawing, _)| {
+                let graph = self
+                    .options
+                    .vml_drawings
+                    .get(drawing)
+                    .ok_or("Missing checkbox drawing")?;
+                let bytes = &graph
+                    .parts
+                    .get(&graph.root)
+                    .ok_or("Missing checkbox drawing root")?
+                    .1;
+                work = work
+                    .checked_sub(bytes.len().saturating_mul(16))
+                    .ok_or(LIMIT)?;
+                note_vml::parse(bytes)
+            })
+            .transpose()?;
         let mut props = properties(source.controls.as_deref(), &mut work)?;
         let mut shapes = Vec::new();
-        descendants(&root, "shape", &mut shapes, &mut work)?;
+        if let Some(root) = &root {
+            descendants(root, "shape", &mut shapes, &mut work)?;
+        }
         let mut identities = BTreeSet::new();
         let mut result = Vec::new();
         for shape in shapes {
@@ -219,10 +272,10 @@ impl Spreadsheet {
                     .find(|c| c.namespace == EXCEL && local(c) == name)
                     .map(text)
             };
-            let (property, modern, printable) = props
+            let (property, modern, metadata) = props
                 .remove(id)
-                .map_or((None, None, None), |(path, p, print)| {
-                    (Some(path), Some(p), print)
+                .map_or((None, None, None), |(path, p, control)| {
+                    (Some(path), Some(p), Some(control))
                 });
             let control_state = source
                 .control_state
@@ -233,41 +286,7 @@ impl Spreadsheet {
                 .iter()
                 .find(|a| a.vml && a.shape == id)
                 .ok_or("Missing checkbox anchor")?;
-            let (points, cells) = anchor.placement(source);
-            let bounds = [
-                points[0] / 0.75,
-                points[1] / 0.75,
-                (points[2] - points[0]) / 0.75,
-                (points[3] - points[1]) / 0.75,
-            ];
-            if bounds.iter().any(|n| !n.is_finite()) || bounds[2] < 0. || bounds[3] < 0. {
-                return Err("Invalid checkbox bounds".into());
-            }
-            let marker = |i: usize| DrawingMarker {
-                column: cells[i] as usize,
-                column_offset: (cells[i + 1] as f64 * anchor.pixel_size * 12700.).round() as i64,
-                row: cells[i + 2] as usize,
-                row_offset: (cells[i + 3] as f64 * anchor.pixel_size * 12700.).round() as i64,
-            };
-            let placement = if !anchor.moves && !anchor.sizes {
-                DrawingAnchor::Absolute {
-                    x: (points[0] * 12700.).round() as i64,
-                    y: (points[1] * 12700.).round() as i64,
-                    width: (bounds[2] * 9525.).round() as i64,
-                    height: (bounds[3] * 9525.).round() as i64,
-                }
-            } else if anchor.sizes {
-                DrawingAnchor::TwoCell {
-                    from: marker(0),
-                    to: marker(4),
-                }
-            } else {
-                DrawingAnchor::OneCell {
-                    from: marker(0),
-                    width: (bounds[2] * 9525.).round() as i64,
-                    height: (bounds[3] * 9525.).round() as i64,
-                }
-            };
+            let (bounds, placement) = placement(anchor, source)?;
             let textbox = children(shape).find(|e| e.namespace == VML && local(e) == "textbox");
             let label = textbox
                 .map(text)
@@ -310,8 +329,13 @@ impl Spreadsheet {
                         .and_then(|p| attr(p, "checked"))
                         .or(legacy.as_deref()),
                 )?);
-            let enabled =
-                field("Disabled").is_none_or(|s| matches!(s.trim(), "0" | "False" | "false"));
+            let settings = metadata
+                .as_ref()
+                .and_then(|m| children(m).find(|c| local(c) == "controlPr"));
+            let enabled = settings.and_then(|c| attr(c, "disabled")).map_or_else(
+                || field("Disabled").is_none_or(|s| matches!(s.trim(), "0" | "False" | "false")),
+                |s| matches!(s.trim(), "0" | "false"),
+            );
             // Excel hides the DrawingML fallback even for visible controls.
             // VML visibility belongs to the live control, as in LibreOffice's
             // vmlshapecontext.cxx; PrintObject defaults to true.
@@ -321,10 +345,13 @@ impl Spreadsheet {
                 .filter_map(|declaration| declaration.split_once(':'))
                 .rfind(|(key, _)| key.trim().eq_ignore_ascii_case("visibility"))
                 .is_none_or(|(_, value)| !value.trim().eq_ignore_ascii_case("hidden"));
-            let printable = printable.unwrap_or_else(|| {
-                field("PrintObject")
-                    .is_none_or(|s| !matches!(s.trim(), "0" | "False" | "false" | "f"))
-            });
+            let printable = settings
+                .and_then(|c| attr(c, "print"))
+                .map(|s| !matches!(s.trim(), "0" | "false"))
+                .unwrap_or_else(|| {
+                    field("PrintObject")
+                        .is_none_or(|s| !matches!(s.trim(), "0" | "False" | "false" | "f"))
+                });
             work = work
                 .checked_sub(label.len() + id.len() + 512)
                 .ok_or(LIMIT)?;
@@ -342,6 +369,80 @@ impl Spreadsheet {
                 error: None,
                 property,
             });
+        }
+        if !props.is_empty() {
+            let drawing = source
+                .drawing
+                .as_ref()
+                .map(|g| {
+                    parse(
+                        &g.parts.get(&g.root).ok_or("Missing drawing root")?.1,
+                        &mut work,
+                    )
+                })
+                .transpose()?;
+            let control_state = source
+                .control_state
+                .as_ref()
+                .ok_or("Missing checkbox anchors")?;
+            for (id, (path, property, control)) in props {
+                let shape_id = attr(&control, "shapeId").ok_or("Missing checkbox identity")?;
+                let anchor = control_state
+                    .anchors
+                    .iter()
+                    .find(|a| !a.vml && !a.drawing && a.shape == shape_id)
+                    .ok_or("Missing checkbox anchor")?;
+                let (bounds, anchor) = placement(anchor, source)?;
+                let caption = drawing
+                    .as_ref()
+                    .map(|root| render::matching_shape(root, &id, &mut work))
+                    .transpose()?
+                    .flatten();
+                let label = caption
+                    .and_then(|s| children(s).find(|c| local(c) == "txBody"))
+                    .map(text)
+                    .unwrap_or_else(|| attr(&control, "name").unwrap_or("").into())
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let settings = children(&control).find(|c| local(c) == "controlPr");
+                let link = control_state
+                    .formulas
+                    .iter()
+                    .find(|f| !f.vml && f.part == path && f.field == "fmlaLink")
+                    .map(|f| f.formula.clone())
+                    .or_else(|| attr(&property, "fmlaLink").map(str::to_owned))
+                    .filter(|s| !s.trim().is_empty());
+                let checked = control_state
+                    .checks
+                    .get(&id)
+                    .copied()
+                    .map(Some)
+                    .unwrap_or(state(attr(&property, "checked"))?);
+                let enabled = settings
+                    .and_then(|c| attr(c, "disabled"))
+                    .is_none_or(|s| matches!(s.trim(), "0" | "false"));
+                let printable = settings
+                    .and_then(|c| attr(c, "print"))
+                    .is_none_or(|s| !matches!(s.trim(), "0" | "false"));
+                work = work
+                    .checked_sub(label.len() + id.len() + 512)
+                    .ok_or(LIMIT)?;
+                result.push(FormCheckbox {
+                    id,
+                    label,
+                    bounds,
+                    anchor,
+                    checked,
+                    enabled,
+                    visible: true,
+                    printable,
+                    link,
+                    target: None,
+                    error: None,
+                    property: Some(path),
+                });
+            }
         }
         let linked = result
             .iter()

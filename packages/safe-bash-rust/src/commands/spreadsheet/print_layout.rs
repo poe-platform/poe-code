@@ -176,7 +176,7 @@ impl Spreadsheet {
                 bounds.push(coordinates.bounds(&anchor)?);
             }
         }
-        if source.legacy_drawing.is_some() {
+        if source.legacy_drawing.is_some() || source.controls.is_some() {
             let budget = work / 2;
             work -= budget;
             for control in self.form_checkboxes(sheet, budget)? {

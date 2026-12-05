@@ -9,10 +9,10 @@ it("loads the built soffice command in a browser without Node platform initializ
       resolveDir: process.cwd()
     },
     bundle: true, platform: "browser", format: "iife", write: false,
-    conditions: ["workerd", "worker", "browser"], metafile: true, logLevel: "silent"
+    conditions: ["browser"], metafile: true, logLevel: "silent"
   });
   expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
-  const context = { TextEncoder, TextDecoder, Uint8Array, AbortController, AbortSignal, command: undefined };
+  const context = { atob, btoa, TextEncoder, TextDecoder, Uint8Array, AbortController, AbortSignal, command: undefined };
   runInNewContext(result.outputFiles[0]!.text, context);
   expect(context.command).toMatchObject({ name: "soffice", execute: expect.any(Function) });
 });

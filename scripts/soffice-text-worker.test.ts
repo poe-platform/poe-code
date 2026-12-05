@@ -1,3 +1,4 @@
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 import { createStoredZipArchive } from "@poe-code/office-package/zip-sync";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "../packages/safe-bash-command-soffice/src/docx-parts.js";
 import { fileURLToPath } from "node:url";
@@ -17,12 +18,11 @@ beforeAll(async () => {
     export { createCommandArguments } from "safe-bash-contracts/command";
     export { MemoryFileSystem } from "@poe-code/safe-fs/core";
     export { createR2PagedFixture } from "./scripts/pandoc-r2-storage.fixture.mjs";
-  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "cjs", write: false, metafile: true, logLevel: "silent",
+  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/soffice", loader: { ".wasm": "copy" }, write: false, metafile: true, logLevel: "silent",
     plugins: [{ name: "reject-node-builtins", setup(builder) { builder.onResolve({ filter: /.*/ }, args =>
       builtins.has(args.path) || args.path.startsWith("node:") ? { errors: [{ text: "Forbidden Node import: " + args.path }] } : undefined); } }] });
   expect(Object.keys(bundle.metafile!.inputs).filter(path => path.includes("/src/"))).toEqual([]);
-  runtime = new Miniflare({ modules: true, compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], script: `
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
     let activeRequest;
     export default {async fetch(request,env){
       if(new URL(request.url).pathname==='/abort'){if(activeRequest)activeRequest.cancel=true;return new Response(null);}
@@ -42,7 +42,7 @@ beforeAll(async () => {
         };
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
-      const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value?.byteLength??value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>65536)throw new Error('Unbounded allocation');return Reflect.construct(target,args);}});
+      const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>65536)throw new Error('Unbounded allocation');return Reflect.construct(target,args);}});
       const controller=new AbortController(),reason=new Error('cancelled'),operation={cancel:false};activeRequest=operation;
       // Signal listeners must run in the request that owns the conversion.
       const watch=(async()=>{while(activeRequest===operation){await scheduler.wait(10);if(operation.cancel){controller.abort(reason);return;}}})();
@@ -59,7 +59,7 @@ beforeAll(async () => {
       return Response.json({result,cancelled,length,largest,peak,inputClosed,inputReads,largestInput,largestAllocation,events,
         remaining:(await env.PAGES.list({limit:1})).objects.length,namespace:await namespace.readdir('/spill'),hostGlobals:[typeof process,typeof Buffer,typeof require]});
     }};
-  ` });
+  `) });
   await runtime.ready;
 });
 afterEach(async () => {

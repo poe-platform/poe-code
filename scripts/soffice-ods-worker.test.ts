@@ -1,3 +1,4 @@
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {Miniflare} from 'miniflare';
@@ -10,10 +11,9 @@ it.each(['csv-sdk','csv-command','xlsx-sdk','cancel'])('retains ODS worksheets t
     export { createCommandArguments } from "safe-bash-contracts/command";
     export { MemoryFileSystem } from "@poe-code/safe-fs/core";
     export { createR2PagedFixture } from "./scripts/pandoc-r2-storage.fixture.mjs";
-  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "cjs", write: false, metafile: true, logLevel: "silent" });
+  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/soffice", loader: { ".wasm": "copy" }, write: false, metafile: true, logLevel: "silent" });
   expect(Object.keys(bundle.metafile!.inputs).filter(path => path.includes("/src/") || path.startsWith("node:"))).toEqual([]);
-  const runtime = new Miniflare({ modules: true, compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], script: `
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  const runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
     export default {async fetch(request,env){
       const mode=new URL(request.url).pathname.slice(1),rewrite=mode.startsWith('xlsx'),cancel=mode==='cancel',namespace=new api.MemoryFileSystem();
       await namespace.mkdir('/spill');await namespace.mkdir('/out');
@@ -48,7 +48,7 @@ it.each(['csv-sdk','csv-command','xlsx-sdk','cancel'])('retains ODS worksheets t
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
       const push=Array.prototype.push;Array.prototype.push=function(...items){if(this.length>=64&&items.some(item=>item&&typeof item==='object'&&'row' in item&&'column' in item&&'value' in item))throw new Error('Resident worksheet');return push.apply(this,items);};
-      const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value?.byteLength??value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>65536)throw new Error('Unbounded allocation');return Reflect.construct(target,args);}});
+      const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>65536)throw new Error('Unbounded allocation');return Reflect.construct(target,args);}});
       const stdout={async write(bytes){if(bytes.length>65536)throw new Error('Oversized status');}},stderr={async write(bytes){throw new Error(new TextDecoder().decode(bytes));}};
       const args=['--convert-to',rewrite?'xlsx':'csv','--outdir','/out','/input.ods'];let result,cancelled=false;
       try{
@@ -66,7 +66,7 @@ it.each(['csv-sdk','csv-command','xlsx-sdk','cancel'])('retains ODS worksheets t
       return Response.json({publication:rewrite?published:undefined,result,cancelled,length,hash,created,removed,closed,largestWrite,inputClosed,largestAllocation,events,
         remaining:(await env.PAGES.list({limit:1})).objects.length,scratch:await namespace.readdir('/spill'),outputs,hostGlobals:[typeof process,typeof Buffer,typeof require]});
     }};
-  ` });
+  `) });
   try {
     const value='abé'.repeat(2800), count=128;
     const row='<table:table-row><table:table-cell office:value-type="string"><text:p>'+value+'</text:p></table:table-cell></table:table-row>';

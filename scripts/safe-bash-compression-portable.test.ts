@@ -12,7 +12,7 @@ it("bundles synchronous compression for workerd and preserves gzip byte results"
     bundle: true, platform: "browser", conditions: ["workerd"], format: "cjs", write: false,
   });
   const module = { exports: {} as { evalSyncCompression: (name: string, input: Uint8Array, args: string[]) => Uint8Array | undefined } };
-  runInNewContext(result.outputFiles[0]!.text, { module, TextEncoder, TextDecoder, AbortController, AbortSignal });
+  runInNewContext(result.outputFiles[0]!.text, { module, TextEncoder, TextDecoder, AbortController, AbortSignal, performance });
   const run = module.exports.evalSyncCompression;
   const input = Uint8Array.from([0, 255, 128, 65, 0, 10]);
   const encoded = run("gzip", input, ["-c"]);

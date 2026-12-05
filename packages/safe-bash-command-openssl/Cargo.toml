@@ -1,0 +1,13 @@
+[package]
+name = "safe-bash-command-openssl"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+rsa = { version = "=0.9.10", default-features = false, features = ["u64_digit"] }
+rand_chacha = { version = "=0.3.1", default-features = false }
+safe-bash-checksum-engine = { path = "../safe-bash-checksum-engine" }

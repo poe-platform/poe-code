@@ -2,6 +2,8 @@
 
 Compute digests, encrypt files, generate keys, and create or inspect real certificates inside the `@poe-platform/safe-bash` virtual filesystem. The `openssl` command uses shared Rust/WebAssembly digests, HMAC, PBKDF2 and AES alongside Web Crypto; it never launches a host executable or reads host files or environment variables.
 
+The native runtime uses Rust for two-prime RSA keys from 512 through 4096 bits, PKCS#1/PKCS#8/SPKI imports, public-key extraction and PKCS#1 v1.5 signatures. Key generation and signing use host entropy, and malformed or oversized keys fail before output files change. RSA hashing uses the same shared Rust digest implementation as `dgst`.
+
 ## Features
 
 | Commands | Supported workflows |

@@ -1,4 +1,5 @@
 use safe_bash_checksum_engine::{Aes, crc32, ed25519_pubkey_from_seed, ed25519_sign, ed25519_verify};
+use safe_bash_command_openssl::{PublicKeyParts, RsaKey};
 use super::codecs::ZIP_COMMENT_TYPE;
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::{SafeBashFs, resolve_posix_path};
@@ -10393,10 +10394,17 @@ fn openssl_extract_key_seed(raw: &[u8]) -> Result<(String, Vec<u8>), String> {
             return Ok((format!("ED25519:{role}:256"), key.to_vec()));
         }
     }
+    if let Ok(key) = RsaKey::parse(&decoded) {
+        let role = if matches!(key, RsaKey::Private(_)) { "PRIVATE" } else { "PUBLIC" };
+        if label.as_ref().is_some_and(|label| label != &format!("{role} KEY") && label != &format!("RSA {role} KEY")) {
+            return Err("invalid RSA key label".into());
+        }
+        return Ok((format!("RSA:{role}:{}", key.public_key().n().bits()), key.to_der(false)?));
+    }
     let decoded_str = String::from_utf8_lossy(&decoded);
     if let Some(rest) = decoded_str.strip_prefix("SBKEY:") {
         let parts: Vec<&str> = rest.splitn(4, ':').collect();
-        if parts.len() == 4 && parts[0] != "ED25519" {
+        if parts.len() == 4 && parts[0] == "EC" {
             let seed_hex = parts[3].split(':').next().unwrap_or(parts[3]);
             let seed =
                 openssl_hex_decode(seed_hex).unwrap_or_else(|_| seed_hex.as_bytes().to_vec());
@@ -10412,49 +10420,24 @@ fn openssl_key_payload(alg: &str, role_tag: &str, bits_or_curve: &str, seed: &[u
         der.extend_from_slice(seed);
         return der;
     }
-    let hx = openssl_hex_encode(seed);
     if alg == "RSA" {
-        let bits = bits_or_curve.parse::<usize>().unwrap_or(2048);
-        let pad_blocks = if role_tag == "PUBLIC" {
-            (bits / 256).max(5)
-        } else {
-            (bits / 64).max(16)
-        };
-        let mut pad = String::new();
-        for idx in 0..pad_blocks {
-            let mut block_in = Vec::with_capacity(seed.len() + 8);
-            block_in.extend_from_slice(seed);
-            block_in.extend_from_slice(role_tag.as_bytes());
-            block_in.extend_from_slice(&(idx as u32).to_be_bytes());
-            pad.push_str(&openssl_hex_encode(&sha256_bytes(&block_in)));
-        }
-        format!("SBKEY:{alg}:{role_tag}:{bits_or_curve}:{hx}:{pad}").into_bytes()
-    } else {
-        format!("SBKEY:{alg}:{role_tag}:{bits_or_curve}:{hx}").into_bytes()
+        return seed.to_vec();
     }
+    let hx = openssl_hex_encode(seed);
+    format!("SBKEY:{alg}:{role_tag}:{bits_or_curve}:{hx}").into_bytes()
 }
 
-fn openssl_compute_signature(meta: &str, hash_name: &str, seed: &[u8], input: &[u8]) -> Vec<u8> {
-    let parts: Vec<&str> = meta.split(':').collect();
-    if parts.first().copied() == Some("RSA") {
-        let bits = parts
-            .get(2)
-            .and_then(|s| s.parse::<usize>().ok())
-            .unwrap_or(2048);
-        let sig_len = (bits / 8).max(64);
-        let mut out = Vec::with_capacity(sig_len + 32);
-        let mut counter = 0u32;
-        while out.len() < sig_len {
-            let mut msg = Vec::with_capacity(input.len() + 4);
-            msg.extend_from_slice(input);
-            msg.extend_from_slice(&counter.to_be_bytes());
-            out.extend_from_slice(&openssl_hmac(hash_name, seed, &msg));
-            counter += 1;
+fn openssl_compute_signature(meta: &str, hash_name: &str, seed: &[u8], input: &[u8]) -> Result<Vec<u8>, String> {
+    if meta.starts_with("RSA:") {
+        let key = RsaKey::parse(seed)?;
+        if !matches!(key, RsaKey::Private(_)) {
+            return Err("private RSA key required".into());
         }
-        out.truncate(sig_len);
-        out
+        let mut entropy = [0; 32];
+        crate::vfs::memory::fill_random(&mut entropy)?;
+        key.sign(hash_name, input, entropy)
     } else {
-        openssl_hmac(hash_name, seed, input)
+        Ok(openssl_hmac(hash_name, seed, input))
     }
 }
 
@@ -10718,14 +10701,19 @@ fn cmd_openssl(
                 if meta.starts_with("ED25519:") {
                     return Err("Ed25519 does not support digest signing; use pkeyutl -rawin".into());
                 }
+                if meta.starts_with("RSA:")
+                    && (verify_key.is_some() != meta.starts_with("RSA:PUBLIC:"))
+                {
+                    return Err("incompatible RSA key for operation".into());
+                }
                 let input = openssl_read_bytes(
                     positional.first().map(|s| s.as_str()),
                     &mut stdin_buf,
                     cwd,
                     fs,
                 )?;
-                let expected_sig = openssl_compute_signature(&meta, &hash_name, &seed, &input);
                 if sign_key.is_some() {
+                    let expected_sig = openssl_compute_signature(&meta, &hash_name, &seed, &input)?;
                     if hex_flag {
                         let hx = openssl_hex_encode(&expected_sig);
                         let txt = format!("{hx}\n");
@@ -10738,7 +10726,11 @@ fn cmd_openssl(
                             .to_string()
                     })?;
                     let actual_sig = openssl_read_bytes(Some(sf), &mut stdin_buf, cwd, fs)?;
-                    let valid = actual_sig == expected_sig;
+                    let valid = if meta.starts_with("RSA:") {
+                        RsaKey::parse(&seed)?.verify(&hash_name, &input, &actual_sig)?
+                    } else {
+                        actual_sig == openssl_compute_signature(&meta, &hash_name, &seed, &input)?
+                    };
                     let msg = if valid {
                         "Verified OK\n"
                     } else {
@@ -11316,6 +11308,10 @@ fn cmd_openssl(
                     let mut seed = [0; 32];
                     crate::vfs::memory::fill_random(&mut seed)?;
                     if pubout { ed25519_pubkey_from_seed(&seed).to_vec() } else { seed.to_vec() }
+                } else if alg_str == "RSA" {
+                    let mut entropy = [0; 32];
+                    crate::vfs::memory::fill_random(&mut entropy)?;
+                    RsaKey::generate(bits as usize, entropy)?.to_der(pubout)?
                 } else {
                     sha256_bytes(format!("sb-key-{alg_str}-{bits}-{curve_name}").as_bytes())
                         .to_vec()
@@ -11356,13 +11352,17 @@ fn cmd_openssl(
                 let alg_str = parts.first().copied().unwrap_or("RSA").to_string();
                 let boc = parts.get(2).copied().unwrap_or("2048").to_string();
                 let was_pub = pubin || parts.get(1).copied() == Some("PUBLIC");
-                if alg_str == "ED25519" {
+                if alg_str == "ED25519" || alg_str == "RSA" {
                     let public_key = parts.get(1).copied() == Some("PUBLIC");
                     if public_key != pubin {
                         return Err(if pubin { "public key required" } else { "private key required" }.into());
                     }
                     if pubout && !public_key {
-                        seed_bytes = ed25519_pubkey_from_seed(seed_bytes.as_slice().try_into().unwrap()).to_vec();
+                        seed_bytes = if alg_str == "ED25519" {
+                            ed25519_pubkey_from_seed(seed_bytes.as_slice().try_into().unwrap()).to_vec()
+                        } else {
+                            RsaKey::parse(&seed_bytes)?.to_der(true)?
+                        };
                     }
                 }
                 (alg_str, boc, was_pub || pubout, seed_bytes)
@@ -11385,7 +11385,8 @@ fn cmd_openssl(
                 let hx = openssl_hex_encode(&seed);
                 if alg == "RSA" {
                     lines.push(format!("{role}-Key: ({bits_or_curve} bit)"));
-                    lines.push(format!("modulus: {hx}"));
+                    let modulus = RsaKey::parse(&seed)?.public_key().n().to_bytes_be();
+                    lines.push(format!("modulus: {}", openssl_hex_encode(&modulus)));
                 } else if alg == "EC" {
                     let crv = match bits_or_curve.as_str() {
                         "prime256v1" | "P-256" => "P-256",
@@ -11401,7 +11402,8 @@ fn cmd_openssl(
                 }
             }
             if modulus_flag {
-                let hx = openssl_hex_encode(&seed).to_uppercase();
+                let modulus = RsaKey::parse(&seed)?.public_key().n().to_bytes_be();
+                let hx = openssl_hex_encode(&modulus).to_uppercase();
                 lines.push(format!("Modulus={hx}"));
             }
             let mut output = if lines.is_empty() {
@@ -11478,21 +11480,19 @@ fn cmd_openssl(
             let key_bytes = openssl_read_bytes(inkey.as_deref(), &mut stdin_buf, cwd, fs)?;
             let (meta, seed) = openssl_extract_key_seed(&key_bytes)?;
             let ed25519 = meta.starts_with("ED25519:");
-            let public = meta.starts_with("ED25519:PUBLIC:");
-            if ed25519 {
-                if digest.is_some() || !rawin {
-                    return Err("Ed25519 requires -rawin without a digest".into());
-                }
-                if public != pubin || sign && public {
-                    return Err("incompatible Ed25519 key for operation".into());
-                }
+            let public = meta.split(':').nth(1) == Some("PUBLIC");
+            if ed25519 && (digest.is_some() || !rawin) {
+                return Err("Ed25519 requires -rawin without a digest".into());
+            }
+            if (ed25519 || meta.starts_with("RSA:")) && (public != pubin || sign && public) {
+                return Err("incompatible key for operation".into());
             }
             let input = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs)?;
             if sign {
                 let signature = if ed25519 {
                     ed25519_sign(&input, seed.as_slice().try_into().unwrap()).to_vec()
                 } else {
-                    openssl_compute_signature(&meta, digest.as_deref().unwrap_or("sha256"), &seed, &input)
+                    openssl_compute_signature(&meta, digest.as_deref().unwrap_or("sha256"), &seed, &input)?
                 };
                 return openssl_write_bytes(&signature, out_file.as_deref(), cwd, fs);
             } else {
@@ -11507,8 +11507,10 @@ fn cmd_openssl(
                         ed25519_pubkey_from_seed(seed.as_slice().try_into().unwrap())
                     };
                     ed25519_verify(&actual, &input, &key)
+                } else if meta.starts_with("RSA:") {
+                    RsaKey::parse(&seed)?.verify(digest.as_deref().unwrap_or("sha256"), &input, &actual)?
                 } else {
-                    actual == openssl_compute_signature(&meta, digest.as_deref().unwrap_or("sha256"), &seed, &input)
+                    actual == openssl_compute_signature(&meta, digest.as_deref().unwrap_or("sha256"), &seed, &input)?
                 };
                 if valid {
                     return openssl_write_bytes(
@@ -11661,10 +11663,15 @@ fn cmd_openssl(
                     let nk = newkey_spec.as_deref().unwrap_or("rsa:2048");
                     let (nk_alg, nk_param) = nk.split_once(':').unwrap_or((nk, "2048"));
                     let alg_upper = nk_alg.to_uppercase();
-                    let mut seed = sha256_bytes(format!("sb-key-{nk}-{formatted_subj}").as_bytes());
-                    if alg_upper == "ED25519" {
-                        crate::vfs::memory::fill_random(&mut seed)?;
-                    }
+                    let seed = if alg_upper == "ED25519" || alg_upper == "RSA" {
+                        let mut entropy = [0; 32];
+                        crate::vfs::memory::fill_random(&mut entropy)?;
+                        if alg_upper == "ED25519" { entropy.to_vec() } else {
+                            RsaKey::generate(nk_param.parse().map_err(|_| "invalid RSA size")?, entropy)?.to_der(false)?
+                        }
+                    } else {
+                        sha256_bytes(format!("sb-key-{nk}-{formatted_subj}").as_bytes()).to_vec()
+                    };
                     let payload = openssl_key_payload(&alg_upper, "PRIVATE", nk_param, &seed);
                     let b64 = openssl_b64_encode(&payload, true);
                     let pem_key =

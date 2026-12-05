@@ -214,7 +214,7 @@ fn values(e: &Element, vml: bool) -> Result<Option<[i64; 8]>, String> {
     Ok(Some(values))
 }
 impl ControlAnchor {
-    fn capture(
+    pub(super) fn capture(
         shape: String,
         vml: bool,
         a: [i64; 8],

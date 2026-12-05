@@ -25,6 +25,9 @@ pub use lists::FormList;
 #[path = "form_spinners.rs"]
 mod spinners;
 pub use spinners::FormSpinner;
+#[path = "form_control_create.rs"]
+mod create;
+pub use create::{FormControlDefinition, FormControlKind, FormListSelection};
 #[path = "form_checkbox_render.rs"]
 mod render;
 

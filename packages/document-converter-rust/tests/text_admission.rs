@@ -64,6 +64,13 @@ fn cjk_paragraphs_and_table_cells_export_in_html_and_pandoc() {
         for c in "Ω東京李Zoë".chars() {
             assert!(pdf.contains(&format!("<{:04X}>", c as u32)), "missing {c}");
         }
-        assert!(pdf.contains("/BaseFont /DocumentCjkFallback"));
+        assert!(pdf.split("/BaseFont /").skip(1).any(|part| {
+            part.split_ascii_whitespace().next().is_some_and(|name| {
+                name.strip_suffix("+DocumentCjkFallback")
+                    .is_some_and(|prefix| {
+                        prefix.len() == 6 && prefix.bytes().all(|byte| byte.is_ascii_uppercase())
+                    })
+            })
+        }));
     }
 }

@@ -110,11 +110,11 @@ it("runs retained Soffice conversions from a portable bundle with no private run
     pending.push(...Object.keys(manifest.dependencies ?? {}));
   }
   write("/consumer.js", 'export {runSofficeFileCli, createStoredZipArchive, readZipArchiveEntries} from "@poe-platform/safe-bash/commands/soffice"; export {MemoryFileSystem} from "@poe-platform/safe-fs/core";');
-  const select = (value: unknown): string => {
+  const select = (value: unknown, kind: string): string => {
     if (typeof value === "string") return value;
-    for (const condition of ["workerd", "browser", "import", "default"]) {
+    for (const condition of ["workerd", "browser", kind === "require-call" ? "require" : "import", "default"]) {
       const target = (value as Record<string, unknown>)[condition];
-      if (target !== undefined) return select(target);
+      if (target !== undefined) return select(target, kind);
     }
     throw new Error("No portable export: " + JSON.stringify(value));
   };
@@ -123,28 +123,32 @@ it("runs retained Soffice conversions from a portable bundle with no private run
       builder.onResolve({filter: /.*/}, args => {
         let target: string;
         if (args.path.startsWith(".") || args.path.startsWith("/")) target = path.resolve(args.resolveDir, args.path);
-        else if (args.path.startsWith("#safe-fs-")) target = path.resolve("/output/safe-fs", select(manifests["safe-fs"].imports[args.path]));
+        else if (args.path.startsWith("#safe-fs-")) target = path.resolve("/output/safe-fs", select(manifests["safe-fs"].imports[args.path], args.kind));
         else {
           const segments = args.path.split("/");
           const name = segments.splice(0, args.path.startsWith("@") ? 2 : 1).join("/");
-          const directory = name.startsWith("@poe-platform/") ? "/output/" + name.split("/")[1] : "/installed/" + name;
+          let directory = name.startsWith("@poe-platform/") ? "/output/" + name.split("/")[1] : "/installed/" + name;
+          for (let parent = args.resolveDir; parent.startsWith("/installed/"); parent = path.dirname(parent)) {
+            const nested = path.join(parent, "node_modules", name);
+            if (volume.existsSync(path.join(nested, "package.json"))) {
+              directory = nested;
+              break;
+            }
+          }
           const manifest = JSON.parse(volume.readFileSync(directory + "/package.json", "utf8").toString());
           const route = segments.length ? "./" + segments.join("/") : ".";
-          if (manifest.exports !== undefined) target = path.resolve(directory, select(route === "." && !Object.keys(manifest.exports).some(key => key.startsWith(".")) ? manifest.exports : manifest.exports[route]));
-          else {
-            const entry = path.resolve(directory, segments.length ? segments.join("/") : manifest.main ?? "index.js");
-            const resolved = [entry, entry + ".js", path.join(entry, "index.js")].find(filename => volume.existsSync(filename) && volume.statSync(filename).isFile());
-            if (resolved === undefined) throw new Error("Missing installed package entry: " + args.path);
-            target = resolved;
-          }
+          if (manifest.exports !== undefined) target = path.resolve(directory, select(route === "." && !Object.keys(manifest.exports).some(key => key.startsWith(".")) ? manifest.exports : manifest.exports[route], args.kind));
+          else target = path.resolve(directory, segments.length ? segments.join("/") : manifest.main ?? "index.js");
         }
-        return {path: target, namespace: "packed"};
+        const resolved = [target, target + ".js", path.join(target, "index.js")].find(filename => volume.existsSync(filename) && volume.statSync(filename).isFile());
+        if (resolved === undefined) throw new Error("Missing installed package entry: " + args.path);
+        return {path: resolved, namespace: "packed"};
       });
-      builder.onLoad({filter: /.*/, namespace: "packed"}, args => ({contents: volume.readFileSync(args.path, "utf8").toString(), resolveDir: path.dirname(args.path)}));
+      builder.onLoad({filter: /.*/, namespace: "packed"}, args => ({contents: volume.readFileSync(args.path, "utf8").toString(), resolveDir: path.dirname(args.path), loader: args.path.endsWith(".json") ? "json" : "js"}));
     }}]});
   expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
   const module = {exports: {} as {createStoredZipArchive: typeof import("../packages/safe-bash-command-soffice/src/index.js").createStoredZipArchive; runSofficeFileCli: typeof import("../packages/safe-bash-command-soffice/src/index.js").runSofficeFileCli; readZipArchiveEntries: typeof import("../packages/safe-bash-command-soffice/src/index.js").readZipArchiveEntries; MemoryFileSystem: typeof import("../packages/safe-fs/src/core.js").MemoryFileSystem}};
-  runInContext("(function(module, exports) {\n" + result.outputFiles[0]!.text + "\n})(module, module.exports);", createContext({module, exports: module.exports, Uint8Array, ArrayBuffer, TextEncoder, TextDecoder, AbortSignal, AbortController, structuredClone, ReadableStream, WritableStream, TransformStream, queueMicrotask, setTimeout, clearTimeout, crypto: globalThis.crypto}));
+  runInContext("(function(module, exports) {\n" + result.outputFiles[0]!.text + "\n})(module, module.exports);", createContext({module, exports: module.exports, Uint8Array, ArrayBuffer, TextEncoder, TextDecoder, AbortSignal, AbortController, structuredClone, ReadableStream, WritableStream, TransformStream, queueMicrotask, setTimeout, clearTimeout, crypto: globalThis.crypto, atob, btoa}));
   const {runSofficeFileCli, createStoredZipArchive, readZipArchiveEntries, MemoryFileSystem} = module.exports;
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.md", new TextEncoder().encode("# Packed document\nCaller-backed text"));
@@ -178,8 +182,12 @@ it("runs retained Soffice conversions from a portable bundle with no private run
   expect(pdf.exitCode).toBe(0);
   expect(new TextDecoder().decode((await fs.readFile("/office.pdf")).subarray(0, 8))).toBe("%PDF-1.7");
   await fs.writeFile("/book.xlsx", createStoredZipArchive({
-    "xl/worksheets/sheet1.xml": new TextEncoder().encode('<worksheet><row><c t="s"><v>0</v></c></row></worksheet>'),
-    "xl/sharedStrings.xml": new TextEncoder().encode("<sst><si><t>Packed spreadsheet</t></si></sst>")
+    "[Content_Types].xml": new TextEncoder().encode('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>'),
+    "_rels/.rels": new TextEncoder().encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'),
+    "xl/workbook.xml": new TextEncoder().encode('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+    "xl/_rels/workbook.xml.rels": new TextEncoder().encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>'),
+    "xl/worksheets/sheet1.xml": new TextEncoder().encode('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>'),
+    "xl/sharedStrings.xml": new TextEncoder().encode('<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Packed spreadsheet</t></si></sst>')
   }));
   let sheetText = "";
   const sheet = await runSofficeFileCli(["--cat", "/book.xlsx"], {filesystem,

@@ -1785,6 +1785,13 @@ pub fn xz_decompress(data: &[u8]) -> Result<Vec<u8>, String> {
         return Err("Compressed data is corrupt".into());
     }
 
+    xz_decompress_with_check(data, true)
+}
+
+pub(super) fn xz_decompress_with_check(data: &[u8], verify_check: bool) -> Result<Vec<u8>, String> {
+    if data.is_empty() {
+        return Err("unexpected end of file".into());
+    }
     let mut pos = 0usize;
     let mut out = Vec::new();
     let mut streams = 0usize;
@@ -1986,24 +1993,26 @@ pub fn xz_decompress(data: &[u8]) -> Result<Vec<u8>, String> {
             for filter in filters.iter().rev() {
                 filter.decode(block_slice);
             }
-            match check_id {
-                0 => {}
-                1 => {
-                    if stored_check != crc32(block_slice, 0).to_le_bytes() {
-                        return Err("Compressed data is corrupt".into());
+            if verify_check {
+                match check_id {
+                    0 => {}
+                    1 => {
+                        if stored_check != crc32(block_slice, 0).to_le_bytes() {
+                            return Err("Compressed data is corrupt".into());
+                        }
                     }
-                }
-                4 => {
-                    if stored_check != crc64_xz(block_slice).to_le_bytes() {
-                        return Err("Compressed data is corrupt".into());
+                    4 => {
+                        if stored_check != crc64_xz(block_slice).to_le_bytes() {
+                            return Err("Compressed data is corrupt".into());
+                        }
                     }
-                }
-                10 => {
-                    if stored_check != crate::commands::archive::sha256_bytes(block_slice) {
-                        return Err("Compressed data is corrupt".into());
+                    10 => {
+                        if stored_check != crate::commands::archive::sha256_bytes(block_slice) {
+                            return Err("Compressed data is corrupt".into());
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
             }
             expected_records.push((
                 (unpadded_no_check + check_size) as u64,

@@ -4960,7 +4960,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
     });
     let decoded;
     let data = if let Some(codec) = codec {
-        decoded = match decompress_for_invoked(codec, data, codec) {
+        decoded = match decompress_for_invoked(codec, data, codec, true) {
             Ok(bytes) => bytes,
             Err(e) => return err_out(&format!("tar: {e}\n"), 2),
         };
@@ -5737,7 +5737,7 @@ fn compress_for_invoked(
     }
 }
 
-fn decompress_for_invoked(invoked: &str, data: &[u8], xz_format: &str) -> Result<Vec<u8>, String> {
+fn decompress_for_invoked(invoked: &str, data: &[u8], xz_format: &str, verify_check: bool) -> Result<Vec<u8>, String> {
     match invoked {
         "bzip2" | "bunzip2" | "bzcat" => crate::commands::codecs::bzip2_decompress(data),
         "xz" | "unxz" | "xzcat" | "lzma" | "unlzma" | "lzcat" => {
@@ -5751,8 +5751,10 @@ fn decompress_for_invoked(invoked: &str, data: &[u8], xz_format: &str) -> Result
                 {
                     Err("File format not recognized".into())
                 } else {
-                    crate::commands::codecs::xz_decompress(data)
+                    crate::commands::codecs::xz_decompress_with_check(data, verify_check)
                 }
+            } else if data.first() == super::codecs::XZ_MAGIC.first() {
+                crate::commands::codecs::xz_decompress_with_check(data, verify_check)
             } else {
                 crate::commands::codecs::xz_decompress(data)
             }
@@ -5842,6 +5844,7 @@ pub(super) fn cmd_gzip(
         "auto".to_string()
     };
     let mut xz_check: u8 = 4; // CRC64 default
+    let mut verify_check = true;
     let mut zstd_check = true;
     let mut custom_suffix: Option<String> = None;
     let mut files = Vec::new();
@@ -5927,8 +5930,8 @@ pub(super) fn cmd_gzip(
                 | "--row-match-finder"
                 | "--no-row-match-finder"
                 | "--single-stream"
-                | "--no-adjust"
-                | "--ignore-check" => {}
+                | "--no-adjust" => {}
+                "--ignore-check" if is_xz => verify_check = false,
                 "--adapt" | "--rsyncable" | "--progress" if is_zstd => {
                     return err_out(
                         &format!(
@@ -6554,7 +6557,7 @@ pub(super) fn cmd_gzip(
             let info = match crate::commands::codecs::inspect_xz_bytes(&data) {
                 Ok(inf) => inf,
                 Err(_) => {
-                    let uncomp = decompress_for_invoked(invoked, &data, &xz_format)
+                    let uncomp = decompress_for_invoked(invoked, &data, &xz_format, verify_check)
                         .map(|b| b.len())
                         .unwrap_or(0);
                     crate::commands::codecs::XzInspectInfo {
@@ -6640,7 +6643,7 @@ pub(super) fn cmd_gzip(
         if is_bzip2 && !super::codecs::bzip2_header_prefix(data) {
             return Err("bad magic number (file not created by bzip2)".into());
         }
-        decompress_for_invoked(invoked, data, &xz_format)
+        decompress_for_invoked(invoked, data, &xz_format, verify_check)
     };
     let decode_error = |error: &str, source: &str| {
         let mut display = String::new();
@@ -14403,6 +14406,54 @@ mod tests {
         ]), "", "/", &env, &fs).unwrap();
         assert_eq!(decrypted.exit_code, 0, "{}", decrypted.stderr);
         assert_eq!(fs.read_file("/decrypted").unwrap(), input);
+    }
+
+    #[test]
+    fn xz_ignore_check_recovers_only_damaged_block_checksums() {
+        // Independent liblzma fixtures with CRC32, CRC64, and SHA256 checks.
+        for hex in [
+            "fd377a585a0000016922de360200210116000000742fe5a3010011636865636b73756d207265636f766572790a000000db1c4275000126124747e1109042990d010000000001595a",
+            "fd377a585a000004e6d6b4460200210116000000742fe5a3010011636865636b73756d207265636f766572790a000000dcd03c5a137a7b8400012a124b0854bc1fb6f37d010000000004595a",
+            "fd377a585a00000ae1fb0ca10200210116000000742fe5a3010011636865636b73756d207265636f766572790a000000cc24746dcc7e64fa0b21005cbda82bd335e4201deb5c09cbe6f34889486d217100014212e4e97011189b4b9a01000000000a595a",
+        ] {
+            let original: Vec<_> = (0..hex.len()).step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+            let footer = original.len() - 12;
+            let index_size = (u32::from_le_bytes(original[footer + 4..footer + 8].try_into().unwrap()) as usize + 1) * 4;
+            let index = footer - index_size;
+            let fs = MemoryVfs::new();
+            let env = BTreeMap::new();
+            for length in [0, 1, original.len() - 1] {
+                fs.write_file("/input.xz", &original[..length]).unwrap();
+                for format in ["auto", "xz"] {
+                    let result = try_run_archive_command("xz", &args(&[
+                        "-dc", "--ignore-check", "--format", format, "/input.xz"
+                    ]), "", "/", &env, &fs).unwrap();
+                    assert_eq!(result.exit_code, 1, "length={length}, format={format}");
+                }
+            }
+            for damage in [None, Some(index - 1), Some(8), Some(20), Some(index + 4), Some(footer)] {
+                let mut bytes = original.clone();
+                if let Some(offset) = damage { bytes[offset] ^= 1; }
+                fs.write_file("/input.xz", &bytes).unwrap();
+                for ignore in [false, true] {
+                    for format in ["auto", "xz"] {
+                        for command in ["xz", "unxz", "xzcat"] {
+                            for mode in ["-dc", "-t"] {
+                                let mut options = args(&[mode, "--format", format]);
+                                if ignore { options.push("--ignore-check".into()); }
+                                options.push("/input.xz".into());
+                                let result = try_run_archive_command(command, &options, "", "/", &env, &fs).unwrap();
+                                let success = damage.is_none() || (ignore && damage == Some(index - 1));
+                                assert_eq!(result.exit_code, if success { 0 } else { 1 },
+                                    "{command} {options:?}, damage={damage:?}: {}", result.stderr);
+                                if success && mode == "-dc" { assert_eq!(result.stdout, "checksum recovery\n"); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

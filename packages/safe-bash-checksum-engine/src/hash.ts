@@ -48,7 +48,7 @@ export class RustHash {
     if (!this.#pointer) throw new Error("Hash has been finalized or destroyed");
     if (!ArrayBuffer.isView(bytes) || Object.prototype.toString.call(bytes) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
     const wasm = this.#runtime;
-    const buffer = new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536);
+    const buffer = new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), Math.min(bytes.length, 65536));
     for (let offset = 0; offset < bytes.length; offset += buffer.length) {
       const part = bytes.subarray(offset, offset + buffer.length);
       buffer.set(part);

@@ -1,6 +1,8 @@
 import { SsconvertError, type CapabilityContext } from "../../contracts.js";
 import { ImageExportError, profileImageTargets } from "./formats.js";
 import { encodeProfileRaster } from "./profile-raster.js";
+import { crc32 } from "safe-bash-checksum-engine/crc32";
+import { adler32 } from "safe-bash-checksum-engine/adler32";
 
 export type ImagePathCommand =
   | { readonly kind: "move" | "line"; readonly x: number; readonly y: number }
@@ -68,12 +70,7 @@ function pngChunk(type: string, data: Uint8Array): Uint8Array {
   const view = new DataView(bytes.buffer);
   view.setUint32(0, data.length);
   bytes.set(encoder.encode(type), 4); bytes.set(data, 8);
-  let crc = 0xffffffff;
-  for (const byte of bytes.subarray(4, bytes.length - 4)) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
-  }
-  view.setUint32(bytes.length - 4, (crc ^ 0xffffffff) >>> 0);
+  view.setUint32(bytes.length - 4, crc32(bytes.subarray(4, bytes.length - 4)));
   return bytes;
 }
 function join(parts: readonly Uint8Array[]): Uint8Array {
@@ -85,7 +82,7 @@ function join(parts: readonly Uint8Array[]): Uint8Array {
 /** RFC 1950/1951 stored blocks. Pixel fidelity is independent of compression. */
 function deflateStored(raw: Uint8Array, context: CapabilityContext): Uint8Array {
   const parts: Uint8Array[] = [new Uint8Array([0x78, 0x01])];
-  let a = 1, b = 0;
+  let adler = 1;
   for (let offset = 0; offset < raw.length; offset += 65535) {
     context.signal.throwIfAborted();
     const block = raw.subarray(offset, Math.min(offset + 65535, raw.length));
@@ -93,10 +90,10 @@ function deflateStored(raw: Uint8Array, context: CapabilityContext): Uint8Array 
     header[0] = offset + block.length === raw.length ? 1 : 0;
     view.setUint16(1, block.length, true); view.setUint16(3, 65535 - block.length, true);
     parts.push(header, block);
-    for (const byte of block) { a = (a + byte) % 65521; b = (b + a) % 65521; }
+    adler = adler32(block, adler);
   }
   const checksum = new Uint8Array(4);
-  new DataView(checksum.buffer).setUint32(0, ((b << 16) | a) >>> 0);
+  new DataView(checksum.buffer).setUint32(0, adler);
   parts.push(checksum);
   return join(parts);
 }

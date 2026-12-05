@@ -15,6 +15,37 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it.each(["browser", "workerd"] as const)("preserves spreadsheet PNG checksums in %s", async condition => {
+  const contents = `import {encodeGraphImage} from '@poe-code/spreadsheet-engine/rendering/images/codecs';
+    const width = 257, height = 65, rgba = Uint8Array.from({length: width * height * 4}, (_, i) => i * 37 + 11);
+    export async function result() {return Array.from(await encodeGraphImage({width, height, commands: [], raster: {width, height, rgba}}, 'png', {
+      signal: new AbortController().signal, own() {}, environment: {env: {}, locale: 'C', timezone: 'UTC'},
+      limits: {inputBytes: 100000, outputBytes: 100000, cells: 1000, sheets: 10, operations: 100, workbookWork: 100000}
+    }));}`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "png"} : {}), outdir: "/memory/spreadsheet-png",
+    loader: {".wasm": "copy"}, write: false, metafile: true});
+  const inputs = Object.keys(bundle.metafile!.inputs);
+  expect(inputs.some(name => name.endsWith("safe-bash-checksum-engine/dist/crc32.js"))).toBe(true);
+  expect(inputs.some(name => name.endsWith("safe-bash-checksum-engine/dist/adler32.js"))).toBe(true);
+  let bytes: number[];
+  if (condition === "browser") {
+    const context = {TextEncoder, TextDecoder, atob, AbortSignal, AbortController,
+      png: undefined as {result(): Promise<number[]>} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    bytes = await context.png!.result();
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {async fetch() {return Response.json(await api.result());}};')});
+    try { bytes = await (await runtime.dispatchFetch("https://spreadsheet-png.test")).json(); }
+    finally { await runtime.dispose(); }
+  }
+  // Captured before replacing the TypeScript CRC32 and Adler32 loops.
+  expect(createHash("sha256").update(Uint8Array.from(bytes)).digest("hex"))
+    .toBe("e51f6d47182994fb56730dbeee118e319dd190117038b205698151db1a4fd75e");
+});
+
 it.each(["browser", "workerd"] as const)("validates NUT frame CRCs through Rust in %s", async condition => {
   const contents = `import {nutAst, allMediaAsts} from '@poe-code/mp4-ast';
     const ast = nutAst(), raw = allMediaAsts().find(plugin => plugin.id === 's16le');

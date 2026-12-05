@@ -1,9 +1,51 @@
 import { expect, it, vi } from "vitest";
 import { decode } from "jpeg-js";
+import { createHash } from "node:crypto";
+import { crc32, inflateSync } from "node:zlib";
+import { crc32 as rustCrc32 } from "safe-bash-checksum-engine/crc32";
+import { adler32 } from "safe-bash-checksum-engine/adler32";
 import { encodeGraphImage, type ImageSurface } from "./codecs.js";
 import type { CapabilityContext } from "../../contracts.js";
 const context: CapabilityContext = { signal: new AbortController().signal, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" }, limits: { inputBytes: 100000, outputBytes: 100000, cells: 1000, sheets: 10, operations: 100, workbookWork: 100000 } };
 const surface: ImageSurface = { width: 71, height: 35, commands: [], raster: { width: 98, height: 48, rgba: new Uint8Array(98 * 48 * 4) } };
+
+vi.mock("safe-bash-checksum-engine/crc32", async importOriginal => {
+  const actual = await importOriginal<typeof import("safe-bash-checksum-engine/crc32")>();
+  return {...actual, crc32: vi.fn(actual.crc32)};
+});
+vi.mock("safe-bash-checksum-engine/adler32", async importOriginal => {
+  const actual = await importOriginal<typeof import("safe-bash-checksum-engine/adler32")>();
+  return {...actual, adler32: vi.fn(actual.adler32)};
+});
+
+it("shares Rust PNG checksums across stored blocks while preserving pixels and borrowed input", async () => {
+  const width = 257, height = 65;
+  const rgba = Uint8Array.from({length: width * height * 4}, (_, i) => i * 37 + 11);
+  const original = rgba.slice();
+  vi.mocked(rustCrc32).mockClear(); vi.mocked(adler32).mockClear();
+  const bytes = await encodeGraphImage({width, height, commands: [], raster: {width, height, rgba}}, "png", context);
+  expect(rustCrc32).toHaveBeenCalled(); expect(adler32).toHaveBeenCalled();
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const compressed: Uint8Array[] = [];
+  for (let offset = 8; offset < bytes.length;) {
+    const length = view.getUint32(offset), end = offset + 8 + length;
+    expect(view.getUint32(end)).toBe(crc32(bytes.subarray(offset + 4, end)));
+    if (new TextDecoder().decode(bytes.subarray(offset + 4, offset + 8)) === "IDAT") compressed.push(bytes.subarray(offset + 8, end));
+    offset = end + 4;
+  }
+  const raw = inflateSync(Buffer.concat(compressed));
+  expect(raw.length).toBe((width * 4 + 1) * height);
+  for (let row = 0; row < height; row++) {
+    expect(raw[row * (width * 4 + 1)]).toBe(0);
+    expect(raw.subarray(row * (width * 4 + 1) + 1, (row + 1) * (width * 4 + 1)))
+      .toEqual(Buffer.from(rgba.subarray(row * width * 4, (row + 1) * width * 4)));
+  }
+  expect(rgba).toEqual(original);
+  // Captured before replacing the two TypeScript checksum loops.
+  expect(createHash("sha256").update(bytes).digest("hex"))
+    .toBe("e51f6d47182994fb56730dbeee118e319dd190117038b205698151db1a4fd75e");
+});
+
 it("encodes real RGBA PNG data with the measured native empty graph geometry", async () => {
   const bytes = await encodeGraphImage(surface, "png", context);
   expect([...bytes.slice(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);

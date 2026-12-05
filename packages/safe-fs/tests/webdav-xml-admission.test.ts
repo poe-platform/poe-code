@@ -11,6 +11,25 @@ function remote(xml: string, maxEntries = 10_000, maxXmlBytes = 2 * 1024 * 1024,
 }
 
 describe("WebDAV XML allocation admission", () => {
+  for (const encoding of ["UTF-8", "UTF-16LE", "UTF-16BE"] as const) {
+    for (const declaration of ["UTF-8", "UTF-16", "UTF-16LE", "UTF-16BE", "ISO-8859-1"]) {
+      it(`${encoding} bytes validate the ${declaration} XML declaration`, async () => {
+        const xml = multistatus(resource("/dav/", true)).replace('encoding="utf-8"', `encoding="${declaration}"`);
+        const bytes = Buffer.from(xml, encoding === "UTF-8" ? "utf8" : "utf16le");
+        if (encoding === "UTF-16BE") bytes.swap16();
+        const fs = new WebDavFileSystem({
+          baseUrl: "https://example.invalid/dav/",
+          fetch: async () => new Response(bytes, { status: 207 }),
+        });
+        if (declaration === encoding || declaration === "UTF-16" && encoding !== "UTF-8") {
+          await expect(fs.stat("/")).resolves.toMatchObject({ type: "directory" });
+        } else {
+          await expect(fs.stat("/")).rejects.toMatchObject({ code: "EIO" });
+        }
+      });
+    }
+  }
+
   it("admits ignored elements below the XML structure budgets", async () => {
     const count = 480;
     const xml = multistatus(resource("/dav/", true), "<x/>".repeat(count));
@@ -65,7 +84,7 @@ describe("WebDAV XML allocation admission", () => {
   });
 
   it("applies the same entry admission to UTF-16 XML", async () => {
-    const xml = multistatus(resource("/dav/", true), "<z:response><broken></z:response>");
+    const xml = multistatus(resource("/dav/", true), "<z:response><broken></z:response>").replace('encoding="utf-8"', 'encoding="UTF-16"');
     const fs = new WebDavFileSystem({
       baseUrl: "https://example.invalid/dav/", maxEntries: 1,
       fetch: async () => new Response(Buffer.from(xml, "utf16le"), { status: 207 }),

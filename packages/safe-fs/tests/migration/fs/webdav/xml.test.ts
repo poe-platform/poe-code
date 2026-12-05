@@ -25,12 +25,18 @@ for (const xml of ["", "<root>", "<root></other>", "<a/><b/>", "text<root/>", "<
   '<!DOCTYPE root SYSTEM "file:///etc/passwd"><root/>', '<!DOCTYPE root [<!ENTITY x "boom">]><root>&x;</root>',
   '<root a="bad<value"/>', '<root a=unquoted/>', '<root a="unterminated>', '<root a="1"b="2"/>', '<root>]]></root>',
   '<root><!-- bad -- comment --></root>', '<root><!--bad---></root>', '<root><![CDATA[bad</root>', '<![CDATA[outside]]><root/>',
-  '<root><?xml version="1.0"?></root>', '<?xml version="1.1"?><root/>', '<?xml version="1.0" encoding="ISO-8859-1"?><root/>',
+  '<root><?xml version="1.0"?></root>', '<?xml version="1.1"?><root/>', '<?xml version="1.0" encoding="unknown"?><root/>',
   '<root><a:b:c/></root>', '<root><1bad/></root>', '<root/>\u00a0']) {
   test(`rejects malformed or unsafe XML ${JSON.stringify(xml)}`, () => {
     assert.throws(() => parseXml(xml), SyntaxError);
   });
 }
+
+test("decoded text declarations are checked against the supplied byte encoding", () => {
+  const xml = '<?xml version="1.0" encoding="ISO-8859-1"?><root>é</root>';
+  assert.equal(parseXml(xml).text, "é");
+  assert.throws(() => parseXml(xml, { expectedEncoding: "UTF-8" }), SyntaxError);
+});
 
 test("bounded nesting and node counts", () => {
   assert.throws(() => parseXml("<r>".repeat(65) + "</r>".repeat(65), { maxDepth: 64 }), /resource limit/);

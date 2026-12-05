@@ -557,7 +557,7 @@ export class WebDavFileSystem implements FileSystem {
       ? "utf-16le" : (data[0] === 0xfe && data[1] === 0xff) || (data[0] === 0 && data[1] === 0x3c) ? "utf-16be" : "utf-8";
     const parser = parseXmlSteps(new TextDecoder(encoding, { fatal: true }).decode(data), {
       ...(maxResponses === undefined ? {} : { maxResponses }),
-      ...this.xmlLimits, maxTextLength: this.maxXmlBytes,
+      ...this.xmlLimits, maxTextLength: this.maxXmlBytes, expectedEncoding: encoding.toUpperCase(),
     });
     let work = 0;
     try {

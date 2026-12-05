@@ -61,7 +61,7 @@ it("passes unlimited XML text and structure budgets by default", async () => {
   const fs = new WebDavFileSystem({ baseUrl: "https://example.invalid/dav/",
     fetch: async () => xmlResponse(multistatus(resource("/dav/", true))) });
   await fs.stat("/");
-  expect(parser).toHaveBeenCalledWith(expect.any(String), { maxTextLength: Infinity });
+  expect(parser).toHaveBeenCalledWith(expect.any(String), { maxTextLength: Infinity, expectedEncoding: "UTF-8" });
 });
 
 it("accepts more than 100000 XML nodes by default", async () => {

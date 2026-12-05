@@ -5,7 +5,7 @@ mod controls;
 mod note_vml;
 mod control_state;
 mod form_checkboxes;
-pub use form_checkboxes::{FormCheckbox, FormControl, FormRadioGroup, FormList};
+pub use form_checkboxes::{FormCheckbox, FormControl, FormRadioGroup, FormList, FormSpinner};
 pub use note_vml::NoteVml;
 pub use control_state::{ControlState, ControlAnchor, ControlFormula};
 mod package;

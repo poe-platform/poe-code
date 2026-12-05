@@ -25,6 +25,8 @@ pub struct ControlState {
     pub radios: std::collections::BTreeMap<String, String>,
     /// One-based selected item indices for unlinked list controls.
     pub lists: std::collections::BTreeMap<String, Vec<usize>>,
+    /// Unlinked scroll-bar and spin-button values.
+    pub spinners: std::collections::BTreeMap<String, i64>,
 }
 #[derive(Clone)]
 pub struct ControlFormula {
@@ -322,7 +324,8 @@ impl ControlState {
             (a.vml && a.shape == id) || (!a.vml && !a.drawing
                 && id.strip_prefix("_x0000_s") == Some(a.shape.as_str()))
         });
-        self.lists.iter().all(|(id, indices)| has_shape(id) && indices.iter().all(|i| *i > 0) && indices.windows(2).all(|p| p[0] < p[1]))
+        self.spinners.iter().all(|(id,value)| has_shape(id) && (i64::from(i32::MIN)..=i64::from(u32::MAX)).contains(value))
+            && self.lists.iter().all(|(id, indices)| has_shape(id) && indices.iter().all(|i| *i > 0) && indices.windows(2).all(|p| p[0] < p[1]))
             && self.radios.iter().all(|(group, selected)|
             (group == "default" || has_shape(group)) && has_shape(selected))
             && self.anchors.iter().all(ControlAnchor::valid)

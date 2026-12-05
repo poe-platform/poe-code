@@ -1,4 +1,4 @@
-//! Floating Excel checkboxes and radio buttons. Package resources stay immutable; unlinked
+//! Floating Excel form controls. Package resources stay immutable; unlinked
 //! values are small independent overrides and linked values use the formula AST.
 use super::{
     ControlAnchor, Drawing, DrawingAnchor, DrawingMarker, Spreadsheet,
@@ -22,10 +22,13 @@ mod lists;
 #[path = "form_radios.rs"]
 mod radios;
 pub use lists::FormList;
+#[path = "form_spinners.rs"]
+mod spinners;
+pub use spinners::FormSpinner;
 #[path = "form_checkbox_render.rs"]
 mod render;
 
-/// Resolved checkbox, radio button or group box, without mutating retained package resources.
+/// Resolved Excel form control, without mutating retained package resources.
 pub struct FormControl {
     pub id: String,
     pub label: String,
@@ -45,6 +48,7 @@ pub struct FormControl {
     /// Decorative group boxes cannot be selected or linked to a cell.
     pub group_box: bool,
     pub list: Option<FormList>,
+    pub spinner: Option<FormSpinner>,
     flat: bool,
     property: Option<String>,
 }
@@ -187,7 +191,7 @@ fn properties(
         if property.namespace == PROPS
             && matches!(
                 attr(&property, "objectType"),
-                Some("CheckBox" | "Radio" | "GroupBox" | "List" | "Drop")
+                Some("CheckBox" | "Radio" | "GroupBox" | "List" | "Drop" | "Spin" | "Scroll")
             )
             && result
                 .insert(format!("_x0000_s{id}"), (path, property, control.clone()))
@@ -251,7 +255,9 @@ impl Spreadsheet {
         Ok(self
             .form_controls(sheet, limit)?
             .into_iter()
-            .filter(|c| c.radio.is_none() && !c.group_box && c.list.is_none())
+            .filter(|c| {
+                c.radio.is_none() && !c.group_box && c.list.is_none() && c.spinner.is_none()
+            })
             .collect())
     }
 
@@ -295,7 +301,7 @@ impl Spreadsheet {
                     && local(c) == "ClientData"
                     && matches!(
                         attr(c, "ObjectType"),
-                        Some("Checkbox" | "Radio" | "GBox" | "List" | "Drop")
+                        Some("Checkbox" | "Radio" | "GBox" | "List" | "Drop" | "Spin" | "Scroll")
                     )
             }) else {
                 continue;
@@ -415,6 +421,7 @@ impl Spreadsheet {
                 property.as_deref(),
                 control_state,
             )?;
+            let spinner = spinners::parse_spinner(Some(client), modern.as_ref(), bounds)?;
             result.push(FormControl {
                 id: id.into(),
                 label,
@@ -431,6 +438,7 @@ impl Spreadsheet {
                 radio,
                 group_box,
                 list,
+                spinner,
                 flat,
             });
         }
@@ -505,6 +513,7 @@ impl Spreadsheet {
                     .ok_or(LIMIT)?;
                 let list =
                     lists::parse_list(None, Some(&property), &id, Some(&path), control_state)?;
+                let spinner = spinners::parse_spinner(None, Some(&property), bounds)?;
                 result.push(FormControl {
                     id,
                     label,
@@ -521,6 +530,7 @@ impl Spreadsheet {
                     radio,
                     group_box,
                     list,
+                    spinner,
                     flat,
                 });
             }
@@ -567,7 +577,10 @@ impl Spreadsheet {
                 match range {
                     Ok((s, [r, c, bottom, right])) if r == bottom && c == right => {
                         control.target = Some((s, r, c));
-                        if control.radio.is_none() && control.list.is_none() {
+                        if control.radio.is_none()
+                            && control.list.is_none()
+                            && control.spinner.is_none()
+                        {
                             control.checked = match self
                                 .cell(s, r, c)
                                 .as_deref()
@@ -594,6 +607,7 @@ impl Spreadsheet {
         }
         radios::resolve(self, sheet, &mut result, &radio_groups, &mut work)?;
         lists::resolve(self, sheet, &mut result, &mut work)?;
+        spinners::resolve(self, sheet, &mut result)?;
         Ok(result)
     }
 
@@ -670,6 +684,9 @@ pub(super) fn apply(
                 if let Some(list) = &control.list {
                     return lists::apply_vml(client, list);
                 }
+                if let Some(spinner) = &control.spinner {
+                    return spinners::apply_vml(client, spinner);
+                }
                 let value = match control.checked {
                     Some(false) => "0",
                     Some(true) => "1",
@@ -738,6 +755,8 @@ pub(super) fn apply(
         {
             if let Some(list) = &control.list {
                 lists::apply_modern(&mut root, list)?
+            } else if let Some(spinner) = &control.spinner {
+                spinners::apply_modern(&mut root, spinner)?
             } else {
                 let value = match control.checked {
                     Some(false) => "Unchecked",

@@ -211,6 +211,9 @@ impl FormControl {
         if let Some(list) = &self.list {
             return lists::render(self, list, size, limit);
         }
+        if let Some(spinner) = &self.spinner {
+            return spinners::render(self, spinner, size, limit);
+        }
         let source = book.sheets.get(sheet).ok_or("Unknown worksheet")?;
         let mut work = limit;
         let drawing = source

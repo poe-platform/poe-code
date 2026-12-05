@@ -245,3 +245,27 @@ fn legacy_frames_with_related_parts_keep_their_preserved_package() {
             .is_some()
     );
 }
+
+#[test]
+fn drawing_level_hyperlinks_keep_the_complete_graph() {
+    let mut parts = parse_zip_archive(&fixture(STYLE)).unwrap();
+    let relations = parts
+        .iter_mut()
+        .find(|p| p.name == "xl/drawings/_rels/drawing1.xml.rels")
+        .unwrap();
+    relations.content = String::from_utf8(relations.content.clone()).unwrap().replace("</Relationships>",
+        r#"<Relationship Id="link" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/chart" TargetMode="External"/></Relationships>"#).into_bytes();
+    let input = serialize_zip_archive(&parts);
+    let mut book = Spreadsheet::import_xlsx(&input, LIMIT).unwrap();
+    assert!(book.options.drawings.is_empty());
+    book.edit(&[(0, 30, 0, "Edit")], LIMIT).unwrap();
+    let output = book.export_xlsx(LIMIT).unwrap();
+    let parts = parse_zip_archive(&output).unwrap();
+    assert!(parts.iter().any(|p| p.content == STYLE.as_bytes()));
+    assert!(
+        parts
+            .iter()
+            .any(|p| String::from_utf8_lossy(&p.content).contains("https://example.com/chart"))
+    );
+    Spreadsheet::import_xlsx(&output, LIMIT).unwrap();
+}

@@ -129,9 +129,20 @@ fn targets(bytes: &[u8]) -> Result<Vec<Option<String>>, String> {
 
 impl Drawing {
     // Editable charts have a narrower model than the preserved part graph.
-    // Classify the authored objects before parsing relationships so malformed
-    // chart references cannot silently fall back to an opaque drawing.
+    // Classify frame geometry and drawing-level resources before choosing it;
+    // malformed chart references still fail validation in the selected model.
     pub(super) fn editable_chart_only(&self) -> Result<bool, String> {
+        // Chart records own chart dependencies. Relationships on the drawing
+        // itself (for example a frame hyperlink) still need the complete graph.
+        if let Some((_, bytes)) = self.parts.get(&rel_path(&self.root)) {
+            let relationships = root(bytes)?;
+            if children(&relationships).any(|relation| {
+                attr(relation, "Type").is_some_and(|kind| kind !=
+                    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart")
+            }) {
+                return Ok(false);
+            }
+        }
         let (_, bytes) = self
             .parts
             .get(&self.root)

@@ -464,7 +464,7 @@ it("prepares portable conditional entries without falling through blocked host e
   });
 });
 
-// These engines and command owners ship through Safe Bash, never as npm dependencies.
+// These engines and command owners ship through Safe Bash, with shared Rust assets.
 it.each([
   "graphviz-ast", "audio-ast", "ts-ast", "safe-bash-graphviz-engine",
   "safe-bash-command-dot", "safe-bash-command-neato", "safe-bash-command-svgo",
@@ -481,9 +481,21 @@ it.each([
     write: false, metafile: true,
   });
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
-  expect(imports.filter(entry => entry.path !== "safe-bash-contracts" &&
-    !entry.path.startsWith("safe-bash-contracts/"))).toEqual([]);
+  expect(imports.filter(entry => !["safe-bash-contracts", "safe-bash-checksum-engine"].some(
+    name => entry.path === name || entry.path.startsWith(name + "/")))).toEqual([]);
   expect(Object.keys(result.metafile!.inputs)).toHaveLength(1);
+  const portable = await build({
+    entryPoints: [path.join(root, "packages", directory, "dist/index.js")],
+    bundle: true, platform: "browser", conditions: ["workerd"], format: "esm",
+    external: ["safe-bash-contracts", "safe-bash-contracts/*"],
+    loader: { ".wasm": "copy" }, outdir: "/memory/private-bundle", write: false, metafile: true,
+  });
+  const portableImports = Object.values(portable.metafile!.outputs).flatMap(output => output.imports);
+  expect(portableImports.filter(entry => entry.external && entry.path !== "safe-bash-contracts" &&
+    !entry.path.startsWith("safe-bash-contracts/"))).toEqual([]);
+  for (const entry of portableImports.filter(entry => !entry.external)) {
+    expect(portable.metafile!.outputs[entry.path]).toBeDefined();
+  }
 });
 
 it("keeps SQLite out of the stateless LLM command graph", async () => {

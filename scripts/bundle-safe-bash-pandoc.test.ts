@@ -11,17 +11,18 @@ import type { Document, FilterCapability } from "../packages/safe-bash-command-p
 import { ExecutionContext } from "../packages/safe-bash-command-pandoc/src/execution.js";
 import * as filesystem from "../packages/safe-fs/src/core.js";
 import { wasmVmFixture } from "./wasm-vm.fixture.js";
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 
 let result: BuildResult;
 let script: string;
-let publishedScript: string;
+let published: BuildResult;
 const wasm = wasmVmFixture();
 beforeAll(async () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const options = resolveBrowserShellBuild(root);
   result = await build({
     ...options, entryPoints: undefined, splitting: false, sourcemap: false,
-    external: options.external.filter((name: string) => name !== "#document-converter-wasm"),
+    external: options.external.filter((name: string) => name !== "#document-converter-wasm" && name !== "#checksum-wasm"),
     plugins: [...options.plugins, wasm.plugin],
     format: "cjs", logLevel: "silent",
     stdin: {
@@ -32,20 +33,21 @@ beforeAll(async () => {
   script = result.outputFiles!.find(file => file.path.endsWith(".js"))!.text;
   const packageRoot = path.join(root, "packages/safe-bash");
   const manifest = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8"));
-  const published = await build({
+  published = await build({
     stdin: {resolveDir: packageRoot, contents: [
       `export * from "${manifest.exports["./commands/pandoc"].workerd}";`,
       `export {createSipsCommand} from "${manifest.exports["./commands/sips"].workerd}";`,
       `export {createShufCommand} from "${manifest.exports["./commands/shuf"].workerd}";`,
     ].join("\n")},
-    bundle: true, platform: "browser", format: "cjs", write: false, metafile: true,
-    logLevel: "silent", external: ["poe-code/safe-fs/core", "@poe-platform/safe-fs/core"], loader: {".wasm": "copy"},
+    bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", write: false, metafile: true,
+    logLevel: "silent", loader: {".wasm": "copy"},
+    alias: {"poe-code/safe-fs/core": path.join(root, "packages/safe-fs/src/core.ts"),
+      "@poe-platform/safe-fs/core": path.join(root, "packages/safe-fs/src/core.ts")},
     outdir: path.join(root, "out/pandoc-qualification"),
   });
   expect([...new Set(Object.values(published.metafile!.outputs).flatMap(output =>
     output.imports.filter(entry => entry.external).map(entry => entry.path)
-  ))].sort()).toEqual(["@poe-platform/safe-fs/core", "poe-code/safe-fs/core"]);
-  publishedScript = published.outputFiles!.find(file => file.path.endsWith(".js"))!.text;
+  ))].sort()).toEqual([]);
 });
 
 it("uses prepared Pandoc adapters in the standalone browser shell build", async () => {
@@ -81,16 +83,9 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
   const png = encodePngImage({width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255), channels: 4, format: "png", space: "srgb", depth: "uchar", density: 72, hasAlpha: true});
   const runtime = new Miniflare({
     compatibilityDate: "2026-07-01", cf: false,
-    modules: [{type: "ESModule", path: "worker.mjs", contents: `
+    ...workerdBundle(published, `
       const fs = (() => { const module = { exports: {} }; ${fsBuild.outputFiles[0]!.text}; return module.exports; })();
-      const pandoc = ((require) => {
-        const module = { exports: {} };
-        ${publishedScript};
-        return module.exports;
-      })(name => {
-        if (name !== "poe-code/safe-fs/core" && name !== "@poe-platform/safe-fs/core") throw new Error("Unexpected external: " + name);
-        return fs;
-      });
+      const pandoc = api;
       export default { async fetch(request) {
         const scenario = new URL(request.url).pathname.slice(1);
         const vfs = fs.createMemoryFileSystem();
@@ -268,7 +263,7 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
         });
         return Response.json({ exitCode: outcome.exitCode, stdout, stderr });
       } };
-    `}],
+    `),
   });
   try {
     if (tableScenario === "tables") {
@@ -336,12 +331,9 @@ it.each([["csv", "html"], ["csv", "json"], ["json", "json"]])("uses caller-suppl
   });
   const runtime = new Miniflare({
     compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"],
-    modules: [{type: "ESModule", path: "worker.mjs", contents: `
+    ...workerdBundle(published, `
       const fixture = (() => {const module = {exports: {}}; ${fixture.outputFiles[0]!.text}; return module.exports;})();
-      const pandoc = ((require) => {const module = {exports: {}}; ${publishedScript}; return module.exports;})(name => {
-        if (name !== "poe-code/safe-fs/core" && name !== "@poe-platform/safe-fs/core") throw new Error("Unexpected external: " + name);
-        return fixture;
-      });
+      const pandoc = api;
       export default {async fetch(request, env) {
         const mode = new URL(request.url).pathname.slice(1);
         const namespace = new fixture.MemoryFileSystem();
@@ -370,7 +362,7 @@ it.each([["csv", "html"], ["csv", "json"], ["json", "json"]])("uses caller-suppl
         return Response.json({length, hash, largest, closed, aborted, error, events,
           remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await namespace.readdir("/spill")});
       }};
-    `}],
+    `),
   });
   try {
     const attr = ["", [], []];

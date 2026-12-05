@@ -2,7 +2,17 @@ import { workerdBundle } from "./workerd-bundle.fixture.js";
 import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
-import {expect, it} from "vitest";
+import {beforeAll, expect, it} from "vitest";
+
+let bundle: Awaited<ReturnType<typeof build>>;
+beforeAll(async () => {
+  bundle = await build({stdin: {resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
+    export {convertToOutput, createJsonFilterCapability, createLuaFilterCapability} from "./packages/safe-bash-command-pandoc/dist/index.js";
+    export {createPandocCommand} from "./packages/safe-bash-command-pandoc/dist/command.js";
+    export {MemoryFileSystem} from "./packages/safe-fs/src/core.ts";
+    export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
+  `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
+});
 
 const modes = ["sdk", "command"];
 const ordinary = {transform: false, metadata: false, filter: false, lua: false, template: false, crlf: false, writerOptions: false, byteQuota: false, joined: false, fileScope: false, imageUri: false, authorityUri: false, portUri: false, opaqueHostUri: false, asciiHostUri: false, encodedHostUri: false, rejectedHostUri: false, fileCredentialsUri: false, noncharacterHostUri: false};
@@ -32,12 +42,6 @@ cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, f
 cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, filter: true, byteQuota: true, imageUri: true, authorityUri: true})));
 for (const option of ["portUri", "opaqueHostUri", "asciiHostUri", "encodedHostUri", "rejectedHostUri", "fileCredentialsUri", "noncharacterHostUri"] as const) cases.push(...modes.map(mode => ({mode, from: "json", to: "json", ...ordinary, filter: true, byteQuota: true, imageUri: true, [option]: true})));
 it.each(cases)("retains finite $from-to-$to reference budgets through the public $mode in workerd with transforms=$transform metadata=$metadata filter=$filter lua=$lua template=$template crlf=$crlf writerOptions=$writerOptions byteQuota=$byteQuota joined=$joined fileScope=$fileScope imageUri=$imageUri authorityUri=$authorityUri portUri=$portUri opaqueHostUri=$opaqueHostUri asciiHostUri=$asciiHostUri encodedHostUri=$encodedHostUri rejectedHostUri=$rejectedHostUri fileCredentialsUri=$fileCredentialsUri noncharacterHostUri=$noncharacterHostUri", async ({mode, from, to, transform, metadata, filter, lua, template, crlf, writerOptions, byteQuota, joined, fileScope, imageUri, authorityUri, portUri, opaqueHostUri, asciiHostUri, encodedHostUri, rejectedHostUri, fileCredentialsUri, noncharacterHostUri}) => {
-  const bundle = await build({stdin: {resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
-    export {convertToOutput, createJsonFilterCapability, createLuaFilterCapability} from "./packages/safe-bash-command-pandoc/dist/index.js";
-    export {createPandocCommand} from "./packages/safe-bash-command-pandoc/dist/command.js";
-    export {MemoryFileSystem} from "./packages/safe-fs/src/core.ts";
-    export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
-  `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
     export default {async fetch(request, env) {
       const namespace = new api.MemoryFileSystem(); await namespace.mkdir('/spill');
@@ -73,7 +77,7 @@ it.each(cases)("retains finite $from-to-$to reference budgets through the public
         const result = await api.createPandocCommand({limits, ...(lua ? {filters: api.createLuaFilterCapability({readStream: () => fs.readStream("/filter.lua")})} : {}), ...(filter ? {jsonFilterCommand: "filter-runtime"} : {})}).execute({command: 'pandoc', args: ['-f' + from, '-t' + to, '--resource-path', resourcePath.join(':'), ...(${fileScope} ? ['--file-scope'] : []), ...(writerOptions ? ['--standalone', ...(to === 'gfm' ? ['--toc', '--ascii', '--wrap', 'auto', '--columns', '12', '--raw-content', 'retain'] : [])] : []), ...(crlf ? ['--eol', 'crlf'] : []), ...(template ? ['--template', '/template', '--variable', 'show=yes', '--include-in-header', '/header', '--include-before-body', '/before', '--include-after-body', '/after'] : []), ...(lua ? ['--lua-filter', '/filter.lua'] : []), ...(filter ? ['--filter', '/filter'] : []), ...(metadata ? ['--metadata', 'title=' + value] : []), ...(transform ? ['--strip-comments', '--shift-heading-level-by=-1'] : []), '/input.json', ...(${joined} ? ['/input.json'] : [])], async invoke(name, args, streams) {if (name !== 'filter-runtime' || args[1] !== '/filter') throw new Error('Wrong filter invocation'); for await (const bytes of streams.stdin) await streams.stdout.write(bytes); return {exitCode: 0};}, cwd: '/', env: {TMPDIR: '/spill'}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: output, stderr: {async write(bytes) {throw new Error(new TextDecoder().decode(bytes));}}});
         if (result.exitCode !== 0) throw new Error('Command failed'); closed++;
       }
-      } catch (error) {if (!${rejectedHostUri || fileCredentialsUri || noncharacterHostUri}) throw error; rejected = error.message.includes('JSON filters cannot preserve relative image source directories');}
+      } catch (error) {if (!${rejectedHostUri || fileCredentialsUri || noncharacterHostUri} || !error.message.includes('JSON filters cannot preserve relative image source directories')) throw error; rejected = true;}
       await env.PAGES.delete('/input.json');
       if (lua) await env.PAGES.delete('/filter.lua');
       if (template) for (const path of Object.keys(templateFiles)) await env.PAGES.delete(path);

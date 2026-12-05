@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import { inflateRawSync } from "node:zlib";
 import { createHash } from "node:crypto";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { encode as jpeg } from "jpeg-js";
 import { SaxesParser } from "saxes";
 import { writeDocument, convert } from "./engine.js";
@@ -244,6 +245,7 @@ it("gives empty and symbol headings navigation anchors present in chapter XHTML"
 
 it("hashes publication parts incrementally while preserving independently computed identifiers", async () => {
   const digest = vi.spyOn(globalThis.crypto.subtle, "digest").mockRejectedValue(new Error("whole-payload digest unavailable"));
+  const hashes = vi.spyOn(sha256, "create");
   try {
     const {parts} = await output(book([heading("Streaming identity"), {t: "Para", c: [{t: "Str", c: "Bounded digest input ".repeat(6000)}]}]));
     const expected = createHash("sha256");
@@ -255,5 +257,29 @@ it("hashes publication parts incrementally while preserving independently comput
     expected.update(JSON.stringify(["Streaming identity", "en-US", "1970-01-01T00:00:00Z"]));
     expect(xml(parts.get("EPUB/package.opf")!).text).toContain(`urn:sha256:${expected.digest("hex")}`);
     expect(digest).not.toHaveBeenCalled();
-  } finally { digest.mockRestore(); }
+    expect(hashes).toHaveBeenCalledTimes(1);
+    expect(() => hashes.mock.results[0]!.value.update(new Uint8Array())).toThrow("finalized or destroyed");
+  } finally { digest.mockRestore(); hashes.mockRestore(); }
+});
+
+it("releases Rust publication hash state when EPUB conversion is cancelled", async () => {
+  const controller = new AbortController();
+  const create = sha256.create;
+  const hashes = vi.spyOn(sha256, "create").mockImplementation(() => {
+    const hash = create(), update = hash.update.bind(hash);
+    vi.spyOn(hash, "update").mockImplementation(bytes => {
+      const result = update(bytes);
+      controller.abort();
+      return result;
+    });
+    return hash;
+  });
+  try {
+    await expect(writeDocument(book([heading("Cancelled identity")]), {to: "epub", yes: true}, {
+      signal: controller.signal,
+      async yield() {}
+    })).rejects.toMatchObject({code: "E_CANCELLED"});
+    expect(hashes).toHaveBeenCalledTimes(1);
+    expect(() => hashes.mock.results[0]!.value.update(new Uint8Array())).toThrow("finalized or destroyed");
+  } finally { hashes.mockRestore(); }
 });

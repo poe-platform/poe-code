@@ -15,6 +15,37 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it.each(["browser", "workerd"] as const)("preserves EPUB publication identities with Rust in %s", async condition => {
+  const contents = `import {writeDocument} from 'safe-bash-command-pandoc';
+    export async function result() {
+      const doc = {blocks: [{t: 'Header', c: [1, ['', [], []], [{t: 'Str', c: 'Rust publication'}]]},
+        {t: 'Para', c: [{t: 'Str', c: 'Bounded digest input '.repeat(6000)}]}], metadata: {}, resources: []};
+      const output = await writeDocument(doc, {to: 'epub', yes: true}, {yield: async () => {}});
+      return Array.from(output.bytes);
+    }`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "epub"} : {}), outdir: "/memory/epub-sha256",
+    loader: {".wasm": "copy"}, write: false, metafile: true});
+  expect(Object.keys(bundle.metafile!.inputs).some(name => name.endsWith("safe-bash-checksum-engine/dist/sha256.js"))).toBe(true);
+  let bytes: number[];
+  if (condition === "browser") {
+    const context = {Uint8Array, TextEncoder, TextDecoder, atob, AbortSignal, AbortController, structuredClone, setTimeout, clearTimeout,
+      epub: undefined as {result(): Promise<number[]>} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    bytes = await context.epub!.result();
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {async fetch() {return Response.json(await api.result());}};')});
+    try {bytes = await (await runtime.dispatchFetch("https://epub-sha256.test")).json();}
+    finally {await runtime.dispose();}
+  }
+  // Captured with the original TypeScript SHA-256 implementation.
+  expect(createHash("sha256").update(Uint8Array.from(bytes)).digest("hex"))
+    .toBe("6cdf1ea350d673401582721f9dc42b9b1d1b6bbd947272702e37218f33307169");
+});
+
+
 it.each(["browser", "workerd"] as const)("preserves spreadsheet PNG checksums in %s", async condition => {
   const contents = `import {encodeGraphImage} from '@poe-code/spreadsheet-engine/rendering/images/codecs';
     const width = 257, height = 65, rgba = Uint8Array.from({length: width * height * 4}, (_, i) => i * 37 + 11);

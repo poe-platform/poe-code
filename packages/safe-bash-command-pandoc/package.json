@@ -83,7 +83,6 @@
     "@poe-code/spreadsheet-engine": "*",
     "@poe-code/spreadsheet-format-xlsx": "*",
     "@poe-code/spreadsheet-ast": "*",
-    "@noble/hashes": "2.4.0",
     "safe-bash-io-engine": "*",
     "@poe-code/json-ast": "*",
     "@poe-code/office-xml": "*",

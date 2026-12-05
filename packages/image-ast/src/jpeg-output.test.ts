@@ -1704,7 +1704,7 @@ for (const space of ["b-w", "grey16"] as const) it(`reports one JPEG channel for
   let next = await stream.next();
   while (!next.done) next = await stream.next();
   expect(next.value?.channels).toBe(1);
-  // TIFF's JPEG strips retain their declared three-component color layout.
+  // Grayscale TIFF JPEG strips discard alpha and retain one color component.
   const tiff = encodeImage({ ...image, space }, { format: "tiff", tiffCompression: "jpeg" });
-  expect(tiff.channels).toBe(3);
+  expect(tiff.channels).toBe(1);
 });

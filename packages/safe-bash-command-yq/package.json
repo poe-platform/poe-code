@@ -67,6 +67,10 @@
       "types": "./dist/native-work.d.ts",
       "import": "./dist/native-work.js"
     },
+    "./native-limits": {
+      "types": "./dist/native-limits.d.ts",
+      "import": "./dist/native-limits.js"
+    },
     "./nodes": {
       "types": "./dist/nodes.d.ts",
       "import": "./dist/nodes.js"

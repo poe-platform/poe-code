@@ -240,7 +240,7 @@ for (const format of ['csv', 'xlsx'] as const) it(`does not retain all scalar OD
   }
 });
 
-for (const format of ['csv', 'xlsx'] as const) it(`${format === "csv" ? "recalculates" : "preserves"} ODS cached arithmetic when exporting to ${format}`, async () => {
+for (const format of ['csv', 'xlsx'] as const) it(`recalculates ODS cached arithmetic when exporting to ${format}`, async () => {
   const source = createStoredZipArchive({'content.xml': encode(`<office:document-content
     xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
     xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2"><office:body><office:spreadsheet><table:table table:name="Data">
@@ -257,7 +257,7 @@ for (const format of ['csv', 'xlsx'] as const) it(`${format === "csv" ? "recalcu
     try {
       const book = await engine.readWorkbook({kind: 'stream', filename: 'cached.xlsx', source: [bytes]}, {}, {signal: new AbortController().signal});
       const cell = book.sheets[0]!.cells[0]!;
-      assert.equal(cell.formula, '=1+1'); assert.deepEqual({...cell.value}, {kind: 'number', value: 7});
+      assert.equal(cell.formula, '=1+1'); assert.deepEqual({...cell.value}, {kind: 'number', value: 2});
     } finally {await engine.dispose();}
   }
 });

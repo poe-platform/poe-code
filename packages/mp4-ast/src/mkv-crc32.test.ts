@@ -22,13 +22,13 @@ function elements(bytes: Uint8Array, start = 0, end = bytes.length) {
 }
 
 for (const format of ["matroska", "webm"]) {
-  for (const writeCrc32 of [undefined, true, false]) {
-    it(`writes valid level-one checksums for ${format}, writeCrc32=${writeCrc32}`, () => {
+  for (const writeCrc32 of [undefined, true, false]) for (const size of [1, 65537]) {
+    it(`writes valid level-one checksums for ${format}, writeCrc32=${writeCrc32}, attachment=${size}`, () => {
       const doc = { ...source, metadata: { artist: "CRC fixture" },
         tracks: source.tracks.map(track => ({ ...track, samples: track.samples.map((sample, index) => ({
           ...sample, pts: index * 40000, dts: index * 40000
         })) })),
-        attachments: [{ tags: { filename: "note.txt", mimetype: "text/plain" }, data: new Uint8Array([42]), size: 1 }],
+        attachments: [{ tags: { filename: "note.txt", mimetype: "text/plain" }, data: Uint8Array.from({length: size}, (_, i) => i * 37 + 11), size }],
         chapters: [{ id: 1, startTimeSeconds: 0, endTimeSeconds: 1, title: "Start" }] };
       const bytes = serializeMkv(doc, { format, writeCrc32 });
       const top = elements(bytes);
@@ -56,6 +56,7 @@ for (const format of ["matroska", "webm"]) {
         pts: sample.pts, data: sample.data, isKeyframe: sample.isKeyframe, blockAdditions: sample.blockAdditions
       })));
       assert.deepEqual(packets(parseMkv(bytes)), packets(doc));
+      assert.deepEqual(parseMkv(bytes).attachments?.map(attachment => attachment.data), doc.attachments.map(attachment => attachment.data));
     });
   }
 }

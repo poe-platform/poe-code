@@ -2,7 +2,7 @@
   "name": "@poe-code/mp4-ast",
   "version": "0.0.1",
   "private": true,
-  "description": "Pure TypeScript MP4/ISOBMFF, MKV/WebM, MPEG-TS, AVI, FLV, Y4M and multimedia container AST engine",
+  "description": "Portable MP4/ISOBMFF, MKV/WebM, MPEG-TS, AVI, FLV, Y4M and multimedia container AST engine",
   "license": "MIT",
   "type": "module",
   "main": "dist/index.js",
@@ -41,6 +41,7 @@
     "@poe-code/audio-ast": "*",
     "@poe-code/image-ast": "*",
     "@poe-code/xml-ast": "*",
-    "@poe-code/media-codecs": "*"
+    "@poe-code/media-codecs": "*",
+    "safe-bash-checksum-engine": "*"
   }
 }

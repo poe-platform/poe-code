@@ -15,6 +15,34 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it.each(["browser", "workerd"] as const)("preserves Matroska CRC32 output in %s", async condition => {
+  const input = readFileSync(new URL("../packages/mp4-ast/src/fixtures/vp9-alpha.webm", import.meta.url));
+  const contents = `import {parseMkv, serializeMkv} from '@poe-code/mp4-ast';
+    const doc = parseMkv(Uint8Array.from(${JSON.stringify([...input])}));
+    doc.attachments = [{tags: {filename: 'data.bin', mimetype: 'application/octet-stream'},
+      data: Uint8Array.from({length: 65537}, (_, i) => i * 37 + 11), size: 65537}];
+    export const bytes = Array.from(serializeMkv(doc));`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "mkv"} : {}), outdir: "/memory/mkv",
+    loader: {".wasm": "copy"}, write: false});
+  let bytes: number[];
+  if (condition === "browser") {
+    const context = {TextEncoder, TextDecoder, atob, AbortSignal, AbortController,
+      mkv: undefined as {bytes: number[]} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    bytes = context.mkv!.bytes;
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.bytes);}};')});
+    try { bytes = await (await runtime.dispatchFetch("https://mkv.test")).json(); }
+    finally { await runtime.dispose(); }
+  }
+  // Captured before replacing the local CRC table with the shared Rust engine.
+  expect(createHash("sha256").update(Uint8Array.from(bytes)).digest("hex"))
+    .toBe("de1a00f11c835474e5a38756414c024c7294e43e0f65779f3e025b9009a9e1cc");
+});
+
 it.each(["browser", "workerd"] as const)("encodes Mermaid PNG checksums through Rust in %s", async condition => {
   const contents = `import {encodeRgbaToPng, decodePngToRgba} from 'safe-bash-command-mmdc';
     const rgba = Uint8Array.from({length: 257 * 65 * 4}, (_, i) => i * 37 + 11);

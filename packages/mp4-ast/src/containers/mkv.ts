@@ -1,4 +1,5 @@
 import { encodeWavpackTrack } from "../wavpack-encoder.js";
+import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { rawAudioAsts } from "./raw-audio.js";
 import { demuxVorbisTrack } from "../vorbis.js";
 import { decodeH264Samples } from "../h264.js";
@@ -800,11 +801,6 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
   };
 }
 
-const crc32Table = Uint32Array.from({ length: 256 }, (_, value) => {
-  for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ ((value & 1) ? 0xedb88320 : 0);
-  return value >>> 0;
-});
-
 export function serializeMkv(
   doc: MediaDocument,
   options: SerializeMediaOptions & { webm?: boolean } = {}
@@ -819,10 +815,8 @@ export function serializeMkv(
   const writeCrc32 = !isWebm && options.writeCrc32 !== false;
   const makeLevelOneElement = (id: number, payload: Uint8Array, sizeLength = 1): Uint8Array => {
     if (writeCrc32) {
-      let crc = 0xffffffff;
-      for (const byte of payload) crc = (crc >>> 8) ^ crc32Table[(crc ^ byte) & 255]!;
       const checksum = new Uint8Array(4);
-      new DataView(checksum.buffer).setUint32(0, (crc ^ 0xffffffff) >>> 0, true);
+      new DataView(checksum.buffer).setUint32(0, crc32(payload), true);
       payload = concatBytes([makeEbmlElement(0xbf, checksum), payload]);
     }
     return makeEbmlElement(id, payload, sizeLength);

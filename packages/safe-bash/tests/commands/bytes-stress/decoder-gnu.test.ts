@@ -13,15 +13,13 @@ const evidence = JSON.parse(captured) as { observations: Observation[] };
 assert.equal(evidence.observations.length, decoderCases().length);
 
 // Preserve the authenticated GNU 9.7 capture. GNU 9.11 padding differences
-// and Safe Bash's deliberate CR/LF tolerance are explicit overrides below.
+// are explicit overrides below; CR remains invalid without --ignore-garbage.
 const expectedOverrides = new Map<string, Pick<Observation, "exitCode" | "stdoutHex" | "stderr">>([
   ['base64 -d "Zg=\\n"', { exitCode: 1, stdoutHex: "66", stderr: "base64: invalid input\n" }],
   ['base32 -d "MY=====\\n"', { exitCode: 1, stdoutHex: "", stderr: "base32: invalid input\n" }],
-  ['base64 -d "Zm9v\\r"', { exitCode: 0, stdoutHex: "666f6f", stderr: "" }],
-  ['base32 -d "MY=====\\r\\n"', { exitCode: 1, stdoutHex: "", stderr: "base32: invalid input\n" }],
 ]);
 
-for (const command of ["base64", "base32"]) test(`GNU ${command} EOF, malformed and partial-output vectors with explicit padding and CR/LF differences`, async () => {
+for (const command of ["base64", "base32"]) test(`GNU ${command} EOF, malformed and partial-output vectors with explicit padding differences`, async () => {
   for (const value of decoderCases().filter(value => value.command === command)) {
     const capturedExpected = evidence.observations.find(item => item.name === value.name);
     assert(capturedExpected);

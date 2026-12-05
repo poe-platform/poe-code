@@ -4,17 +4,21 @@ import {build} from 'esbuild';
 import {Miniflare} from 'miniflare';
 import {expect,it} from 'vitest';
 
+// SQLite 3.51 shell output, with unwrapped aligned modes. For aligned modes,
+// qualify a 17,000-repeat/104,857-byte case against the shell and construct the
+// larger rows independently: SQLite caps its own unwrapped width at 1,000,000.
+// Each text repeat occupies six display columns; the BLOB sets width 1,048,577.
 const golden: Record<string, readonly [number, number]> = {
 "list": [2748581,945851176],
 "csv": [2918586,4187520573],
-"column": [5270004,988697626],
+"column": [4874312,427882337],
 "line": [2748596,4109106070],
 "json": [8161483,4284939339],
 "tabs": [2748581,945851176],
-"html": [4788638,2495109542],
-"markdown": [5270020,995266080],
-"box": [14790066,2538001440],
-"table": [7650030,2563778560],
+"html": [5468638,2489618150],
+"markdown": [4874328,3143647133],
+"box": [13262990,2548594226],
+"table": [6971492,295998113],
 "quote": [3967165,1464045126],
 "ascii": [2748581,2617875244],
 "insert": [3967229,1178045184],

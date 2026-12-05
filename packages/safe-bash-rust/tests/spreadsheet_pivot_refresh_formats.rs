@@ -614,7 +614,7 @@ fn malformed_conditional_areas_and_existing_targets_fail_explicitly() {
     assert!(rebase_pivot_format_areas(&source, &cache, &pivot(""), &cache, &[], &[], 4).is_err());
 }
 
-// Formulon e49de9e5, tests/unit/pivot/pivot_format_remap_test.cpp (MIT):
+// Formulon e49de9e5, tests/unit/pivot/pivot_format_remap_test.cpp (Apache-2.0):
 // ChartPointOnAMissingItemStays, ChartPointOnADeletedFieldIsRemoved and
 // ChartFormatsOnADeletedDataFieldGoWithoutRenumbering. Chart format IDs are
 // chart-owned identities; only the field/item selectors change on refresh.
@@ -718,7 +718,7 @@ fn chart_formats_reject_malformed_areas_and_existing_targets() {
 
 #[test]
 fn original_formulon_chart_formats_follow_reordered_values() {
-    // Unchanged Formulon e49de9e5 (MIT), xlsb_parity/pivot/chart_formats.xlsx.
+    // Unchanged Formulon e49de9e5 (Apache-2.0), xlsb_parity/pivot/chart_formats.xlsx.
     let parts =
         parse_zip_archive(include_bytes!("fixtures/formulon-pivot-chart-formats.xlsx")).unwrap();
     let part = |name| {

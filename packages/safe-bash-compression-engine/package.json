@@ -100,6 +100,7 @@
     "safe-bash-contracts": "*",
     "@poe-code/safe-fs": "*",
     "@poe-code/compression": "*",
-    "safe-bash-io-engine": "*"
+    "safe-bash-io-engine": "*",
+    "safe-bash-checksum-engine": "*"
   }
 }

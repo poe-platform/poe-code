@@ -1,18 +1,10 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { ByteSource } from "safe-bash-contracts";
+import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { codec, CodecReader, type CodecInput } from "./codec.js";
 import { uncompress } from "./uncompress.js";
-
-const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
-  for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0);
-  return value >>> 0;
-});
-
-function updateCrc(value: number, bytes: Uint8Array): number {
-  for (const byte of bytes) value = (value >>> 8) ^ crcTable[(value ^ byte) & 255]!;
-  return value >>> 0;
-}
+import { crcTable } from "./crc.js";
 
 class Input {
   private pending: Uint8Array = new Uint8Array();
@@ -49,7 +41,7 @@ async function header(input: Input, magic: Uint8Array): Promise<void> {
   if (fixed[0] !== 8) throw new PublicDiagnostic("unknown compression method");
   const flags = fixed[1]!;
   if (flags & 0xe0) throw new PublicDiagnostic("invalid gzip header flags");
-  let crc = updateCrc(updateCrc(0xffffffff, magic), fixed);
+  let crc = ~crc32(fixed, crc32(magic));
   const next = async (): Promise<number> => {
     const value = await input.required();
     crc = ((crc >>> 8) ^ crcTable[(crc ^ value) & 255]!) >>> 0;
@@ -136,10 +128,10 @@ async function* decodeZipMember(input: Input, signal: AbortSignal): ByteSource {
   await input.exact(view.getUint16(22, true) + view.getUint16(24, true));
   let expectedCrc = view.getUint32(10, true);
   let expectedSize = view.getUint32(18, true);
-  let crc = 0xffffffff;
+  let crc = 0;
   let size = 0;
   for await (const chunk of codec(input, { mode: "inflate-raw" }, signal)) {
-    crc = updateCrc(crc, chunk);
+    crc = crc32(chunk, crc);
     size += chunk.length;
     yield chunk;
   }
@@ -150,22 +142,22 @@ async function* decodeZipMember(input: Input, signal: AbortSignal): ByteSource {
     const sizes = new DataView((await input.exact(8)).buffer);
     expectedSize = sizes.getUint32(4, true);
   }
-  if (((crc ^ 0xffffffff) >>> 0) !== expectedCrc) throw new PublicDiagnostic("incorrect data check (CRC)");
+  if (crc !== expectedCrc) throw new PublicDiagnostic("incorrect data check (CRC)");
   if (size !== expectedSize) throw new PublicDiagnostic("incorrect length check");
 }
 
 async function* decodeMember(input: Input, signal: AbortSignal, magic: Uint8Array): ByteSource {
   await header(input, magic);
-  let crc = 0xffffffff;
+  let crc = 0;
   let size = 0;
   for await (const chunk of codec(input, { mode: "inflate-raw" }, signal)) {
-    crc = updateCrc(crc, chunk);
+    crc = crc32(chunk, crc);
     size = (size + chunk.length) >>> 0;
     yield chunk;
   }
   const footer = await input.exact(8);
   const view = new DataView(footer.buffer, footer.byteOffset, footer.byteLength);
-  if (((crc ^ 0xffffffff) >>> 0) !== view.getUint32(0, true)) throw new PublicDiagnostic("incorrect data check (CRC)");
+  if (crc !== view.getUint32(0, true)) throw new PublicDiagnostic("incorrect data check (CRC)");
   if (size !== view.getUint32(4, true)) throw new PublicDiagnostic("incorrect length check");
 }
 

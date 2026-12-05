@@ -319,8 +319,7 @@ impl Spreadsheet {
                 .unwrap_or("")
                 .split(';')
                 .filter_map(|declaration| declaration.split_once(':'))
-                .filter(|(key, _)| key.trim().eq_ignore_ascii_case("visibility"))
-                .next_back()
+                .rfind(|(key, _)| key.trim().eq_ignore_ascii_case("visibility"))
                 .is_none_or(|(_, value)| !value.trim().eq_ignore_ascii_case("hidden"));
             let printable = printable.unwrap_or_else(|| {
                 field("PrintObject")

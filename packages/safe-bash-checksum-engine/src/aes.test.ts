@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {createCipheriv} from "node:crypto";
+import {createCipheriv, createDecipheriv} from "node:crypto";
 import test from "node:test";
 import {RustAes} from "./aes.js";
 import {RustHash} from "./hash.js";
@@ -43,5 +43,59 @@ test("Rust AES rejects invalid inputs before crossing the WASM boundary", () => 
       assert.throws(() => aes.xorZipCtr(new Uint8Array(1), position), /position/);
     assert.throws(() => aes.xorZipCtr([] as unknown as Uint8Array), /Uint8Array/);
     assert.deepEqual(aes.xorZipCtr(new Uint8Array()), new Uint8Array());
+  } finally { aes.destroy(); }
+});
+
+for (const size of [16, 24, 32]) test(`Rust CBC AES-${size * 8} matches Node across transfer and padding boundaries`, () => {
+  const key = Uint8Array.from({length: size}, (_, i) => i * 7);
+  const iv = Uint8Array.from({length: 16}, (_, i) => i * 11);
+  const originalIv = iv.slice();
+  const aes = new RustAes(key);
+  try {
+    for (const length of [0, 1, 15, 16, 17, 65519, 65520, 65521, 131072]) {
+      const input = Uint8Array.from({length}, (_, i) => i * 197 + 11);
+      const original = input.slice();
+      for (const padding of [true, false]) {
+        if (!padding && length % 16) continue;
+        const cipher = createCipheriv(`aes-${size * 8}-cbc`, key, iv).setAutoPadding(padding);
+        const expected = new Uint8Array(Buffer.concat([cipher.update(input), cipher.final()]));
+        const encrypted = aes.encryptCbc(input, iv, padding);
+        assert.deepEqual(encrypted, expected);
+        // Decrypt independent ciphertext, including a Buffer view, without mutating it.
+        const ciphertext = Buffer.from(expected);
+        assert.deepEqual(aes.decryptCbc(ciphertext, iv, padding), input);
+        assert.deepEqual(new Uint8Array(ciphertext), expected);
+        const decipher = createDecipheriv(`aes-${size * 8}-cbc`, key, iv).setAutoPadding(padding);
+        assert.deepEqual(new Uint8Array(Buffer.concat([decipher.update(encrypted), decipher.final()])), input);
+      }
+      assert.deepEqual(input, original);
+      assert.deepEqual(iv, originalIv);
+    }
+  } finally { aes.destroy(); }
+  assert.throws(() => aes.encryptCbc(new Uint8Array(), iv), /destroyed/);
+  assert.throws(() => aes.decryptCbc(new Uint8Array(16), iv), /destroyed/);
+});
+
+test("Rust CBC rejects invalid IVs, lengths, and PKCS#7 padding", () => {
+  const aes = new RustAes(new Uint8Array(32));
+  const iv = new Uint8Array(16);
+  try {
+    for (const length of [0, 15, 17]) {
+      assert.throws(() => aes.encryptCbc(new Uint8Array(), new Uint8Array(length)), /IV/);
+      assert.throws(() => aes.decryptCbc(new Uint8Array(16), new Uint8Array(length)), /IV/);
+    }
+    for (const input of [new Uint8Array(1), new Uint8Array(17)]) {
+      assert.throws(() => aes.encryptCbc(input, iv, false), /length/);
+      assert.throws(() => aes.decryptCbc(input, iv, false), /length/);
+    }
+    assert.throws(() => aes.decryptCbc(new Uint8Array(), iv), /length/);
+    const encrypted = aes.encryptCbc(new Uint8Array(), iv);
+    for (const [index, value] of [[15, 16], [15, 1], [14, 1]]) {
+      const badIv = iv.slice(); badIv[index!] = value!;
+      assert.throws(() => aes.decryptCbc(encrypted, badIv), /padding/);
+    }
+    assert.throws(() => aes.encryptCbc([] as unknown as Uint8Array, iv), /Uint8Array/);
+    assert.throws(() => aes.decryptCbc([] as unknown as Uint8Array, iv), /Uint8Array/);
+    assert.throws(() => aes.encryptCbc(new Uint8Array(), [] as unknown as Uint8Array), /Uint8Array/);
   } finally { aes.destroy(); }
 });

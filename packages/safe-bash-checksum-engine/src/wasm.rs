@@ -34,6 +34,20 @@ pub unsafe extern "C" fn aes_zip_ctr(aes: *const Aes, length: usize, position: u
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn aes_cbc(aes: *const Aes, length: usize, decrypt: bool) {
+    assert!(length <= 65520);
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 65536) };
+    let mut iv: [u8; 16] = buffer[65520..].try_into().unwrap();
+    let aes = unsafe { &*aes };
+    if decrypt {
+        aes.decrypt_cbc(&mut buffer[..length], &mut iv);
+    } else {
+        aes.encrypt_cbc(&mut buffer[..length], &mut iv);
+    }
+    buffer[65520..].copy_from_slice(&iv);
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn aes_destroy(aes: *mut Aes) {
     drop(unsafe { Box::from_raw(aes) });
 }

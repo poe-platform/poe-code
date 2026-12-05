@@ -11321,37 +11321,16 @@ fn cmd_openssl(
                 out
             } else if !decrypt {
                 let pad_len = 16 - (input.len() % 16);
-                let mut padded = input.clone();
-                padded.extend(std::iter::repeat_n(pad_len as u8, pad_len));
-                let mut out = Vec::with_capacity(padded.len());
-                let mut prev = [0u8; 16];
-                prev.copy_from_slice(&iv);
-                for chunk in padded.as_chunks::<16>().0 {
-                    let mut blk = [0u8; 16];
-                    for j in 0..16 {
-                        blk[j] = chunk[j] ^ prev[j];
-                    }
-                    prev = aes.encrypt_block(&blk);
-                    out.extend_from_slice(&prev);
-                }
+                let mut out = input;
+                out.extend(std::iter::repeat_n(pad_len as u8, pad_len));
+                aes.encrypt_cbc(&mut out, &mut iv.as_slice().try_into().unwrap());
                 out
             } else {
                 if input.is_empty() || input.len() % 16 != 0 {
                     return Err("bad decrypt".to_string());
                 }
-                let mut out = Vec::with_capacity(input.len());
-                let mut prev = [0u8; 16];
-                prev.copy_from_slice(&iv);
-                for chunk in input.as_chunks::<16>().0 {
-                    let mut blk = [0u8; 16];
-                    blk.copy_from_slice(chunk);
-                    let mut dec = aes.decrypt_block(&blk);
-                    for j in 0..16 {
-                        dec[j] ^= prev[j];
-                    }
-                    out.extend_from_slice(&dec);
-                    prev = blk;
-                }
+                let mut out = input;
+                aes.decrypt_cbc(&mut out, &mut iv.as_slice().try_into().unwrap());
                 let pad = *out.last().unwrap_or(&0) as usize;
                 if pad == 0
                     || pad > 16

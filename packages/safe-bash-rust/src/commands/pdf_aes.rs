@@ -5,27 +5,16 @@ use super::Value;
 mod pdf_password;
 use crate::commands::archive::{sha256_bytes, sha384_bytes, sha512_bytes};
 
-fn decrypt_blocks(key: &[u8], mut iv: [u8; 16], bytes: &mut [u8]) {
-    let aes = Aes::new(key).unwrap();
-    for chunk in bytes.as_chunks_mut::<16>().0 {
-        let block: [u8; 16] = chunk[..].try_into().unwrap();
-        let plain = aes.decrypt_block(&block);
-        for ((out, x), y) in chunk.iter_mut().zip(plain).zip(iv) {
-            *out = x ^ y;
-        }
-        iv = block;
-    }
-}
 pub(super) fn decrypt(key: &[u8], data: &mut Vec<u8>) {
     if data.len() < 16 {
         data.clear();
         return;
     }
-    let iv = data[..16].try_into().unwrap();
+    let mut iv = data[..16].try_into().unwrap();
     let end = data.len() / 16 * 16;
     data.copy_within(16..end, 0);
     data.truncate(end - 16);
-    decrypt_blocks(key, iv, data);
+    Aes::new(key).unwrap().decrypt_cbc(data, &mut iv);
     if let Some(&n) = data.last()
         && n <= 16
         && data[data.len() - usize::from(n)..].iter().all(|b| *b == n)
@@ -42,7 +31,8 @@ fn hash(pw: &[u8], salt: &[u8], user: &[u8], r: usize) -> [u8; 32] {
     for i in 1..=288 {
         let combined = [pw, &k, user].concat();
         let mut blocks = combined.repeat(64);
-        let last = encrypt_blocks(&k[..16], k[16..32].try_into().unwrap(), &mut blocks);
+        let mut last = k[16..32].try_into().unwrap();
+        Aes::new(&k[..16]).unwrap().encrypt_cbc(&mut blocks, &mut last);
         k = match blocks[..16].iter().map(|&b| usize::from(b)).sum::<usize>() % 3 {
             0 => sha256_bytes(&blocks).to_vec(),
             1 => sha384_bytes(&blocks).to_vec(),
@@ -68,7 +58,7 @@ pub(super) fn file_key(dict: &Value<'_>, password: &str, r: usize) -> Option<(Ve
         let (stored, salt, wrapped) = if user { (u, &[][..], b"UE") }
             else if owner { (o, u, b"OE") } else { return None; };
         let mut file = string(wrapped)?.get(..32)?.to_vec();
-        decrypt_blocks(&hash(pw, &stored[40..48], salt, r), [0; 16], &mut file);
+        Aes::new(&hash(pw, &stored[40..48], salt, r)).unwrap().decrypt_cbc(&mut file, &mut [0; 16]);
         Some((file, user, owner, if user { String::from_utf8_lossy(pw).into_owned() } else { String::new() }))
     };
     if password.is_ascii() {
@@ -87,18 +77,6 @@ pub(super) fn file_key(dict: &Value<'_>, password: &str, r: usize) -> Option<(Ve
     }
 }
 
-fn encrypt_blocks(key: &[u8], mut iv: [u8; 16], bytes: &mut [u8]) -> [u8; 16] {
-    let aes = Aes::new(key).unwrap();
-    for block in bytes.as_chunks_mut::<16>().0 {
-        for (v, b) in iv.iter_mut().zip(block.iter()) {
-            *v ^= *b;
-        }
-        iv = aes.encrypt_block(&iv);
-        block.copy_from_slice(&iv);
-    }
-    iv
-}
-
 pub(in super::super) fn encryption(
     user: &str,
     owner: &str,
@@ -113,7 +91,7 @@ pub(in super::super) fn encryption(
         let pw = pdf_password::prepared(password);
         let validation = hash(&pw, &salt[..8], user, 6);
         let mut wrapped = key;
-        encrypt_blocks(&hash(&pw, &salt[8..], user, 6), [0; 16], &mut wrapped);
+        Aes::new(&hash(&pw, &salt[8..], user, 6)).unwrap().encrypt_cbc(&mut wrapped, &mut [0; 16]);
         Ok(([validation.as_slice(), &salt].concat(), wrapped))
     };
     let (u, ue) = entry(user, &[])?;
@@ -122,7 +100,7 @@ pub(in super::super) fn encryption(
     perms[..4].copy_from_slice(&permissions.to_le_bytes());
     perms[8..12].copy_from_slice(b"Tadb");
     fill_random(&mut perms[12..])?;
-    encrypt_blocks(&key, [0; 16], &mut perms);
+    Aes::new(&key).unwrap().encrypt_cbc(&mut perms, &mut [0; 16]);
     let word = |s: &'static [u8]| Value::Word(s.into());
     let hex = |bytes| Value::String { bytes, hex: true };
     let cf = Value::Dict(vec![(
@@ -174,6 +152,6 @@ pub(in super::super) fn encrypt(
     out.extend_from_slice(&iv);
     out.extend_from_slice(data);
     out.resize(size, padding as u8);
-    encrypt_blocks(key, iv, &mut out[16..]);
+    Aes::new(key).unwrap().encrypt_cbc(&mut out[16..], &mut iv);
     Ok(out)
 }

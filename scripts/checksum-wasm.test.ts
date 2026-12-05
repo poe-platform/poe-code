@@ -10,24 +10,26 @@ const source = 'export {sha1} from "safe-bash-checksum-engine/sha1"; export {sha
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
-it.each(["browser", "workerd"] as const)("applies ZIP AES through shared Rust WASM in %s", async condition => {
-  const contents = 'import {RustAes} from "safe-bash-checksum-engine/aes"; const aes = new RustAes(new Uint8Array(32)); export const encrypted = aes.xorZipCtr(new Uint8Array(37), 15); aes.destroy();';
+it.each(["browser", "workerd"] as const)("applies ZIP and CBC AES through shared Rust WASM in %s", async condition => {
+  const contents = 'import {RustAes} from "safe-bash-checksum-engine/aes"; const aes = new RustAes(new Uint8Array(32)); const encrypted = aes.xorZipCtr(new Uint8Array(37), 15); const iv = new Uint8Array(16); const cbc = aes.encryptCbc(new Uint8Array(29), iv); export const results = [encrypted, cbc, aes.decryptCbc(cbc, iv)].map(bytes => Array.from(bytes)); aes.destroy();';
   const counters = Buffer.alloc(64);
   for (let block = 0; block < 4; block++) counters.writeBigUInt64LE(BigInt(block + 1), block * 16);
   const cipher = createCipheriv("aes-256-ecb", new Uint8Array(32), null);
   cipher.setAutoPadding(false);
-  const expected = Array.from(Buffer.concat([cipher.update(counters), cipher.final()]).subarray(15, 52));
+  const cbc = createCipheriv("aes-256-cbc", new Uint8Array(32), new Uint8Array(16));
+  const expected = [Array.from(Buffer.concat([cipher.update(counters), cipher.final()]).subarray(15, 52)),
+    Array.from(Buffer.concat([cbc.update(new Uint8Array(29)), cbc.final()])), Array(29).fill(0)];
   const result = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "aes"} : {}), outdir: "/memory/aes",
     loader: {".wasm": "copy"}, write: false});
   if (condition === "browser") {
-    const context = {Uint8Array, ArrayBuffer, WebAssembly, atob, aes: undefined as {encrypted: Uint8Array} | undefined};
+    const context = {Uint8Array, ArrayBuffer, WebAssembly, atob, aes: undefined as {results: number[][]} | undefined};
     runInNewContext(result.outputFiles![0]!.text, context);
-    expect(Array.from(context.aes!.encrypted)).toEqual(expected);
+    expect(Array.from(context.aes!.results, bytes => Array.from(bytes))).toEqual(expected);
   } else {
     const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
-      ...workerdBundle(result, 'export default {fetch() { return Response.json(Array.from(api.encrypted)); }};')});
+      ...workerdBundle(result, 'export default {fetch() { return Response.json(api.results); }};')});
     try { expect(await (await runtime.dispatchFetch("https://aes.test")).json()).toEqual(expected); }
     finally { await runtime.dispose(); }
   }

@@ -40,16 +40,15 @@ fn aes_xtime(x: u8) -> u8 {
     (x << 1) ^ (if (x & 0x80) != 0 { 0x1b } else { 0 })
 }
 
-fn aes_gmul(mut a: u8, mut b: u8) -> u8 {
-    let mut p = 0u8;
-    for _ in 0..8 {
-        if (b & 1) != 0 {
-            p ^= a;
-        }
-        a = aes_xtime(a);
-        b >>= 1;
-    }
-    p
+fn mix_column(column: &mut [u8; 4]) {
+    let [a, b, c, d] = *column;
+    let sum = a ^ b ^ c ^ d;
+    *column = [
+        a ^ sum ^ aes_xtime(a ^ b),
+        b ^ sum ^ aes_xtime(b ^ c),
+        c ^ sum ^ aes_xtime(c ^ d),
+        d ^ sum ^ aes_xtime(d ^ a),
+    ];
 }
 
 /// AES key schedule shared by native commands and portable WASM consumers.
@@ -138,14 +137,8 @@ impl Aes {
             s[11] = t[7];
             s[15] = t[11];
             if round < nr {
-                for c in 0..4 {
-                    let idx = 4 * c;
-                    let (a0, a1, a2, a3) = (s[idx], s[idx + 1], s[idx + 2], s[idx + 3]);
-                    let sum = a0 ^ a1 ^ a2 ^ a3;
-                    s[idx] = a0 ^ sum ^ aes_xtime(a0 ^ a1);
-                    s[idx + 1] = a1 ^ sum ^ aes_xtime(a1 ^ a2);
-                    s[idx + 2] = a2 ^ sum ^ aes_xtime(a2 ^ a3);
-                    s[idx + 3] = a3 ^ sum ^ aes_xtime(a3 ^ a0);
+                for column in s.as_chunks_mut::<4>().0 {
+                    mix_column(column);
                 }
             }
             for i in 0..16 {
@@ -183,21 +176,43 @@ impl Aes {
                 s[i] ^= round_keys[round - 1][i];
             }
             if round > 1 {
-                for c in 0..4 {
-                    let idx = 4 * c;
-                    let (a0, a1, a2, a3) = (s[idx], s[idx + 1], s[idx + 2], s[idx + 3]);
-                    s[idx] =
-                        aes_gmul(a0, 14) ^ aes_gmul(a1, 11) ^ aes_gmul(a2, 13) ^ aes_gmul(a3, 9);
-                    s[idx + 1] =
-                        aes_gmul(a0, 9) ^ aes_gmul(a1, 14) ^ aes_gmul(a2, 11) ^ aes_gmul(a3, 13);
-                    s[idx + 2] =
-                        aes_gmul(a0, 13) ^ aes_gmul(a1, 9) ^ aes_gmul(a2, 14) ^ aes_gmul(a3, 11);
-                    s[idx + 3] =
-                        aes_gmul(a0, 11) ^ aes_gmul(a1, 13) ^ aes_gmul(a2, 9) ^ aes_gmul(a3, 14);
+                for column in s.as_chunks_mut::<4>().0 {
+                    let u = aes_xtime(aes_xtime(column[0] ^ column[2]));
+                    let v = aes_xtime(aes_xtime(column[1] ^ column[3]));
+                    column[0] ^= u;
+                    column[1] ^= v;
+                    column[2] ^= u;
+                    column[3] ^= v;
+                    mix_column(column);
                 }
             }
         }
         s
+    }
+
+    /// Encrypt complete CBC blocks in place, updating the IV for the next chunk.
+    pub fn encrypt_cbc(&self, bytes: &mut [u8], iv: &mut [u8; 16]) {
+        assert!(bytes.len().is_multiple_of(16));
+        for block in bytes.as_chunks_mut::<16>().0 {
+            for (value, previous) in block.iter_mut().zip(iv.iter()) {
+                *value ^= *previous;
+            }
+            *block = self.encrypt_block(block);
+            *iv = *block;
+        }
+    }
+
+    /// Decrypt complete CBC blocks in place, updating the IV for the next chunk.
+    pub fn decrypt_cbc(&self, bytes: &mut [u8], iv: &mut [u8; 16]) {
+        assert!(bytes.len().is_multiple_of(16));
+        for block in bytes.as_chunks_mut::<16>().0 {
+            let encrypted = *block;
+            *block = self.decrypt_block(block);
+            for (value, previous) in block.iter_mut().zip(iv.iter()) {
+                *value ^= *previous;
+            }
+            *iv = encrypted;
+        }
     }
 
     /// WinZip AES: a little-endian 128-bit counter starting at one.

@@ -37,7 +37,7 @@ for (const command of [createPdftotextCommand(), createPdftohtmlCommand(), creat
     for (const failure of [new PdfError("E_LIMIT", "page budget"), new PdfError("E_CANCELLED", "cancelled"), new Error("unexpected bug")]) {
       const mocked = t.mock.method(PdfRetainedDocument.prototype, "pages", async function* () { yield await Promise.reject(failure); });
       try {
-        await assert.rejects(command.execute({
+        await assert.rejects(async () => command.execute({
           command: command.name, args: carrier.args, argumentValues: carrier, fs, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() { assert.fail("unexpected stdout"); } },

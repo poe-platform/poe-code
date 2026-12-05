@@ -13,6 +13,14 @@ async function completedCheckpoint(source = "return 1;"): Promise<SafeJSSnapshot
 }
 
 describe("explicit checkpoint migration", () => {
+  it("retains checkpoint receipt digests when hashing spans WASM transfer buffers", () => {
+    const snapshot = {
+      version: 2, sourceHash: "60ef6cfb", executionSemantics: "jobs-v9",
+      bindings: {payload: "x".repeat(131073)}, replay: {version: 1, calls: []}
+    } as SafeJSSnapshot;
+    expect(inspectSnapshotMigration(snapshot, {source: "return 1;"}).checkpointDigest)
+      .toBe("5720348d594311382578fd9e7af76a02e26b23610456335c54d68ab18ce43fab");
+  });
   it("rejects archived callbacks without a registered source function", async () => {
     const source = "return await invoke(value => value + 1);";
     const execution = run(source, {

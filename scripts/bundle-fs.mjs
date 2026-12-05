@@ -17,6 +17,7 @@ export function mergeRuntimeBundleOutputs(node, workerd) {
 
 export function resolveWorkerdRuntimeBuild(rootDir, graph) {
   return {
+    loader: { ".wasm": "copy" },
     absWorkingDir: rootDir,
     entryPoints: { workerd: path.join(rootDir, "packages/safe-js/src/workerd.ts") },
     alias: {

@@ -87,6 +87,13 @@ export function computeSafeJsShardKeys(rootDirectory, shards, { fileSystem = fs 
     ...walkFiles(fileSystem, rootDirectory, "packages/safe-fs/src").filter(
       file => !file.endsWith(".test.ts")
     ),
+    ...walkFiles(fileSystem, rootDirectory, "packages/safe-bash-checksum-engine/src").filter(
+      file => !file.endsWith(".test.ts")
+    ),
+    ...walkFiles(fileSystem, rootDirectory, "packages/safe-bash-checksum-engine/scripts"),
+    "packages/safe-bash-checksum-engine/Cargo.toml",
+    "packages/safe-bash-checksum-engine/Cargo.lock",
+    "packages/safe-bash-checksum-engine/package.json",
     ...walkFiles(fileSystem, rootDirectory, "packages/frontmatter/src").filter(
       file => !file.endsWith(".test.ts")
     ),

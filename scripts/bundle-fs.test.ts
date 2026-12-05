@@ -1,10 +1,21 @@
 import { expect, it, vi } from "vitest";
+import {build} from "esbuild";
 import { resolveConsumerGraph } from "./bundle-graph.mjs";
 import { canonicalFs } from "../packages/package-lint/src/bundle-policy.js";
 vi.mock(
   "../packages/package-lint/dist/bundle-policy.js",
   () => import("../packages/package-lint/src/bundle-policy.js")
 );
+
+it("ships checksum WASM as a compiled module in the Workerd runtime", async () => {
+  const {resolveWorkerdRuntimeBuild} = await import("./bundle-fs.mjs");
+  const options = resolveWorkerdRuntimeBuild(process.cwd(), {alias: {}, external: []});
+  const result = await build({...options, entryPoints: undefined, outdir: "/memory/runtime",
+    stdin: {contents: 'export {sha256} from "safe-bash-checksum-engine/sha256";', resolveDir: process.cwd()}});
+  expect(result.outputFiles!.some(file => file.path.endsWith(".wasm"))).toBe(true);
+  expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports)
+    .some(entry => entry.path.endsWith(".wasm"))).toBe(true);
+});
 
 it("builds the explicit workerd runtime separately from Node filesystem publishers", async () => {
   const { resolveWorkerdRuntimeBuild } = await import("./bundle-fs.mjs");

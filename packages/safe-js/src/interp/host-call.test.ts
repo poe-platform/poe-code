@@ -11,6 +11,15 @@ import {
 
 const sourceHash = "source-hash";
 
+it("preserves stored argument digests across Unicode and WASM transfer boundaries", () => {
+  for (const [args, expected] of [
+    [[], "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+    [[undefined, null, NaN, Infinity, -Infinity, -0], "447fd325754fe21c4cdcce1ba325ab297901072f7a67388fa9abe101fa869f81"],
+    [["café 😀", {z: 9, a: [1, "x"]}], "6bf042bc0bafa4cf75ca6f3cfc98447862da02acca251d22e473583bc5d25c07"],
+    [["x".repeat(131073)], "6ace21e1db75a6d83d9a395c3a099656ebf7c703932e44e2530fd9ebfa58f5a3"],
+  ] as const) expect(digestHostCallArguments(args)).toBe(expected);
+});
+
 function pendingRecord(overrides: Partial<HostCallRecord> = {}): HostCallRecord {
   return {
     id: "run:1",

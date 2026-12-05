@@ -325,7 +325,7 @@ export async function packageSafeLibraries({ rootDir, outDir, version, files = f
       if (source.exports["."]?.browser) {
         const portable = await bundle({ absWorkingDir: rootDir,
           entryPoints: { "portable/core": path.join(packageDir, "src/core.ts"), "portable/modules/fs": path.join(packageDir, "src/modules/fs.ts") },
-          alias, external, bundle: true, splitting: true, platform: "browser", conditions: ["workerd"],
+          alias, external: [...external, "#checksum-wasm"], bundle: true, splitting: true, platform: "browser", conditions: ["workerd"],
           target: "es2022", format: "esm", outdir: path.join(packageDir, "dist"),
           chunkNames: "portable/chunks/[name]-[hash]", sourcemap: false, write: false });
         for (const output of portable.outputFiles) bundled.set(output.path, output.contents);
@@ -685,7 +685,9 @@ export async function packageSafeLibraries({ rootDir, outDir, version, files = f
             const owner = directOwner?.pkg.imports?.[specifier] !== undefined
               ? directOwner
               : workspaces.find(workspace => workspace.pkg.imports?.[specifier] !== undefined
-                && Object.hasOwn(source.poeCode?.integration?.privateWorkspaces ?? {}, workspace.pkg.name));
+                && (Object.hasOwn(source.poeCode?.integration?.privateWorkspaces ?? {}, workspace.pkg.name)
+                  || Object.hasOwn(source.dependencies ?? {}, workspace.pkg.name)
+                  || Object.hasOwn(source.devDependencies ?? {}, workspace.pkg.name)));
             const mapping = owner?.pkg.imports?.[specifier];
             if (mapping !== undefined) {
               const target = importTarget(mapping, false, owner.dir);

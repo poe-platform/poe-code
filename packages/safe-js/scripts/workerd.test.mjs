@@ -200,8 +200,12 @@ test("portable interpreter executes in workerd without Node compatibility", { ti
       }};
     ` },
     bundle: true, platform: "neutral", format: "esm", conditions: ["workerd"], write: false, tsconfigRaw: {},
+    outdir: "/memory/safe-js", loader: {".wasm": "copy"},
   });
-  const worker = new Miniflare({ modules: true, script: result.outputFiles[0].text,
+  const entry = result.outputFiles.find(file => file.path.endsWith("/stdin.js"));
+  const worker = new Miniflare({ modulesRoot: "/memory/safe-js",
+    modules: [{type: "ESModule", path: entry.path, contents: entry.text},
+      ...result.outputFiles.filter(file => file !== entry).map(file => ({type: "CompiledWasm", path: file.path, contents: file.contents}))],
     rootPath: new URL("../../../out/", import.meta.url).pathname,
     compatibilityDate: "2026-07-08", compatibilityFlags: [],
   });

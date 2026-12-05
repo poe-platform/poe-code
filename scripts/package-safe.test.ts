@@ -75,6 +75,31 @@ it("packages isolated root SafeJS exports from canonical workspace artifacts", a
   expect(volume.existsSync("/output/safe-js/dist/shared")).toBe(false);
 });
 
+it("retains declared dependency WASM loaders in the scoped SafeJS bundle", async () => {
+  const {volume, options} = optionalLeftovers();
+  const filename = "/repo/packages/safe-js/package.json";
+  const manifest = JSON.parse(volume.readFileSync(filename, "utf8") as string);
+  manifest.devDependencies = {...manifest.devDependencies, "private-hash": "*"};
+  volume.writeFileSync(filename, JSON.stringify(manifest));
+  volume.mkdirSync("/repo/packages/private-hash/dist", {recursive: true});
+  volume.writeFileSync("/repo/packages/private-hash/package.json", JSON.stringify({
+    name: "private-hash", private: true, type: "module",
+    imports: {"#fixture-hash": {workerd: "./dist/worker.js", default: "./dist/module.js"}},
+  }));
+  volume.writeFileSync("/repo/packages/private-hash/dist/worker.js", 'import module from "./hash.wasm"; export {module};');
+  volume.writeFileSync("/repo/packages/private-hash/dist/module.js", "export const module = 1;");
+  const wasm = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0);
+  volume.writeFileSync("/repo/packages/private-hash/dist/hash.wasm", wasm);
+  volume.writeFileSync("/repo/packages/safe-js/dist/index.js", 'export {module} from "#fixture-hash";');
+  await packageSafeLibraries({...options, outDir: "/output"});
+  const packed = JSON.parse(volume.readFileSync("/output/safe-js/package.json", "utf8") as string);
+  expect(packed.imports["#fixture-hash"]).toEqual({
+    workerd: "./dist/private-hash/worker.js", default: "./dist/private-hash/module.js",
+  });
+  expect(volume.readFileSync("/output/safe-js/dist/private-hash/hash.wasm")).toEqual(Buffer.from(wasm));
+  expect(volume.readFileSync("/output/safe-js/dist/safe-js/index.js", "utf8")).toContain('"#fixture-hash"');
+});
+
 it.each([false, true])("treats bare relative asset URLs as URLs rather than dependencies (asset present: %s)", async present => {
   const { volume, options } = optionalLeftovers();
   const source = 'export const locate = () => new URL("runtime.wasm", import.meta.url);';

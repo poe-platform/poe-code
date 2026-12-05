@@ -4,6 +4,7 @@ import { Worker } from "node:worker_threads";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { build } from "esbuild";
+import { Miniflare } from "miniflare";
 
 // Native build probes include process startup and cold module loading. Keep
 // those external checks bounded without treating shared-host startup latency
@@ -30,7 +31,7 @@ test("Workerd public entry bundles without native filesystem authority", async (
   const result = await build({
     entryPoints: ["workerd", "core", "modules/fs"].map(name => new URL(`../dist/${name}.js`, import.meta.url).pathname),
     bundle: true, platform: "neutral", format: "esm", conditions: ["workerd"],
-    outdir: "/tmp/safe-js-portable", write: false, metafile: true
+    outdir: "/memory/safe-js-portable", loader: {".wasm": "copy"}, write: false, metafile: true
   });
   assert.ok(result.outputFiles.length > 0);
   assert.equal(Object.keys(result.metafile.inputs).some(name => name.includes("native-seek")), false);
@@ -44,15 +45,20 @@ test(`portable SDK executes without Node globals or shared memory under ${condit
       import { createRealm, createRootedSourceResolver } from "./core.js";
       import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
       export { run, makeFsModule, makeEnvModule, makeLogModule, createRealm, createRootedSourceResolver, MemoryFileSystem, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation };`, resolveDir: directory },
-    bundle: true, platform: "neutral", format: "esm", conditions: [condition], write: false
+    bundle: true, platform: "neutral", format: "esm", conditions: [condition], write: false,
+    outdir: "/memory/safe-js", loader: {".wasm": "copy"}
   });
-  const url = "data:text/javascript;base64," + Buffer.from(result.outputFiles[0].text).toString("base64");
+  const entry = result.outputFiles.find(file => file.path.endsWith("/stdin.js"));
+  const url = "data:text/javascript;base64," + Buffer.from(entry.text).toString("base64");
   // Node 18 does not expose Web Crypto by default. Supply the browser/Worker
   // capability before removing Node globals from this portable execution realm.
-  const script = `globalThis.crypto ??= (await import("node:crypto")).webcrypto;
+  const initialize = condition === "workerd"
+    ? 'import * as sdk from "./stdin.js"; export default { async fetch() {'
+    : `globalThis.crypto ??= (await import("node:crypto")).webcrypto;
     globalThis.process = undefined; globalThis.Buffer = undefined;
-    globalThis.SharedArrayBuffer = undefined;
-    const { run, createRealm, createRootedSourceResolver, makeFsModule, makeEnvModule, makeLogModule, MemoryFileSystem, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation } = await import(${JSON.stringify(url)});
+    globalThis.SharedArrayBuffer = undefined;`;
+  const script = `${initialize}
+    const { run, createRealm, createRootedSourceResolver, makeFsModule, makeEnvModule, makeLogModule, MemoryFileSystem, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation } = ${condition === "workerd" ? "sdk" : `await import(${JSON.stringify(url)})`};
     if ([dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation].some(value => typeof value !== "function")) throw new Error("Missing portable API");
     const source = 'return "x".repeat(1100000);';
     const execution = run(source);
@@ -82,9 +88,23 @@ test(`portable SDK executes without Node globals or shared memory under ${condit
     try {
       if ((await realm.evaluate("return await Promise.resolve(42);")).returnValue !== 42) throw new Error("Portable realm failed");
     } finally { await realm.close(); }
+    ${condition === "workerd" ? 'return new Response("ok"); }};' : ""}
   `;
-  const execution = spawnSync(process.execPath, ["--input-type=module"], { input: script, encoding: "utf8", timeout: nativeProbeTimeoutMs, maxBuffer: 10 * 1024 * 1024 });
-  assert.equal(execution.status, 0, execution.stderr.slice(-4000) || String(execution.error));
+  if (condition === "workerd") {
+    const worker = new Miniflare({compatibilityDate: "2026-07-08", cf: false, modulesRoot: "/memory/safe-js",
+      rootPath: new URL("../../../out/", import.meta.url).pathname,
+      modules: [{type: "ESModule", path: "/memory/safe-js/worker.mjs", contents: script},
+        ...result.outputFiles.map(file => file.path.endsWith(".wasm")
+          ? {type: "CompiledWasm", path: file.path, contents: file.contents}
+          : {type: "ESModule", path: file.path, contents: file.text})]});
+    try {
+      const response = await worker.dispatchFetch("https://portable.test");
+      assert.equal(await response.text(), "ok");
+    } finally { await worker.dispose(); }
+  } else {
+    const execution = spawnSync(process.execPath, ["--input-type=module"], { input: script, encoding: "utf8", timeout: nativeProbeTimeoutMs, maxBuffer: 10 * 1024 * 1024 });
+    assert.equal(execution.status, 0, execution.stderr.slice(-4000) || String(execution.error));
+  }
 });
 
 }

@@ -17,6 +17,9 @@ pub(in crate::commands) struct Reference {
     pub(in crate::commands) first: Address,
     pub(in crate::commands) last: Address,
     pub(super) range: bool,
+    // A written pair of valid cell endpoints, distinct from a sheet span or
+    // Calc's recovery of an incomplete endpoint such as Sheet1!A1:A0.
+    explicit_area: bool,
     last_explicit: bool,
     pub(in crate::commands) unknown: bool,
     // Retain unresolved qualifiers separately from Calc's name-token rules.
@@ -1006,6 +1009,7 @@ where
             ..first
         },
         range: span,
+        explicit_area: false,
         last_explicit: span,
         unknown,
         missing_sheet,
@@ -1053,6 +1057,7 @@ where
                 relative_sheet: last_sheet.is_none() || span && relative_end,
             };
             token.range = true;
+            token.explicit_area = true;
             token.last_explicit |= last_explicit;
             token.unknown |= qualified && token.first.sheet.is_none();
             token.missing_sheet |= missing_sheet;
@@ -1334,7 +1339,7 @@ impl Reference {
                 format!("{left}{first}")
             });
         }
-        if self.range && first != last {
+        if self.range && (first != last || self.explicit_area) {
             Some(format!("{prefix}{first}:{last}"))
         } else {
             Some(format!("{prefix}{first}"))

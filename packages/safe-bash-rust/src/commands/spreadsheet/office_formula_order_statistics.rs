@@ -249,7 +249,10 @@ impl Calculation<'_> {
                 Value::InvalidReference | Value::InvalidRange(..) => return Some(Err("#REF!")),
                 Value::Single(c) => {
                     value = self.cell(c, depth + 1)?;
-                    reference = true;
+                    // Legacy MODE requires a numeric scalar reference, while
+                    // nonnumbers inside an area are ignored. Keep the area
+                    // marker carried by the pending entries in that case.
+                    reference |= name != "MODE";
                 }
                 Value::Range(a, b) => {
                     self.read_spill_range(a, b)?;
@@ -300,15 +303,17 @@ impl Calculation<'_> {
             let n = match value {
                 Value::Number(n) => n,
                 Value::Error(e) | Value::LiteralError(e) => return Some(Err(e)),
+                Value::Blank | Value::Empty | Value::Bool(_)
+                | Value::Text(_) | Value::UninternedText(_)
+                    if name == "MODE" && !reference => return Some(Err("#VALUE!")),
                 Value::Blank | Value::Empty => continue,
                 _ if !reference => {
                     self.charge_value(&value)?;
-                    // MODE ignores direct booleans/numeric text, but rejects
+                    // Modern modes ignore direct booleans/numeric text, but reject
                     // unconvertible text and propagates errors (Univer cases).
                     let ignored = matches!(
                         name,
-                        "MODE"
-                            | "MODE.SNGL"
+                        "MODE.SNGL"
                             | "MODE.MULT"
                             | "FREQUENCY"
                             | "RANK"

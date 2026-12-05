@@ -1,4 +1,4 @@
-import { sha256 } from "@noble/hashes/sha2.js";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
 
 /** ImageMagick SHA-256 seed initialization and xoshiro256+ random sequence. */
 export function createMagickRandom(seed?: bigint): () => number {

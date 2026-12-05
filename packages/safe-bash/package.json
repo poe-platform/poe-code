@@ -1113,7 +1113,6 @@
         "safe-bash-command-imagemagick": {
           "version": "0.0.1",
           "dependencies": {
-            "@noble/hashes": "2.4.0",
             "@noble/ciphers": "2.4.0",
             "yaml": "2.9.0"
           },
@@ -1121,7 +1120,8 @@
             "@poe-code/image-ast": "*",
             "safe-bash-contracts": "*",
             "@poe-code/safe-fs": "*",
-            "acorn": "8.17.0"
+            "acorn": "8.17.0",
+            "safe-bash-checksum-engine": "*"
           },
           "portable": true
         },

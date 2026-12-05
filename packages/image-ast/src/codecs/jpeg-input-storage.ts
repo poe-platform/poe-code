@@ -285,6 +285,7 @@ export async function decodeJpegToStorage(
     signal.throwIfAborted();
     if (end.length !== 2 || end[0] !== 255 || end[1] !== 217) return undefined;
     const hash = jpegSourceHash(meta), length = width * height * 4;
+    try {
     for (let offset = 0; offset < length; offset += 4096) {
       signal.throwIfAborted(); if (offset % 65536 === 0) await defaultRuntime.yieldTurn(signal);
       const count = Math.min(4096, length - offset), bytes = await storage.read(pixels + offset, count, { signal });
@@ -299,6 +300,7 @@ export async function decodeJpegToStorage(
       await storage.write(position + offset, bytes, { signal });
     }
     return { position, length: source.size, pixelHash: bytesToHex(hash.digest()), width, height, space: meta.space };
+    } finally { hash.destroy(); }
   }
 
 

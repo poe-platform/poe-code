@@ -11,7 +11,7 @@ export class PdfPixels {
   alpha = false;
   palette: PngPalette | undefined;
   private binary = true;
-  private readonly hash;
+  readonly hash;
   constructor(private readonly image: Pick<RgbaImage, "width" | "space" | "channels" | "hasAlpha" | "isPalette" | "pngPalette" | "icc" | "exif" | "xmp" | "properties">, jpeg: boolean) {
     this.gray = image.space === "b-w" || image.space === "grey16" || image.channels === 1 || image.channels === 2;
     // The backing samples are gray or RGB, including CMYK sources decoded to RGBA.
@@ -52,10 +52,13 @@ export class PdfPixels {
 
 export function embedPdfImage(document: PdfDocument, image: RgbaImage): PdfImageHandle {
   const source = image.jpegSource;
-  const pixels = new PdfPixels(image, !!source);
   const data = image.data16 ? Uint8Array.from(image.data16, value => Math.round(value / 257)) : image.data;
-  pixels.scan(data);
-  const jpeg = source && source.width === image.width && source.height === image.height && source.space === image.space && !pixels.alpha && pixels.matchesJpeg(source.pixelHash) ? source : undefined;
+  const pixels = new PdfPixels(image, !!source);
+  let jpeg: typeof source;
+  try {
+    pixels.scan(data);
+    jpeg = source && source.width === image.width && source.height === image.height && source.space === image.space && !pixels.alpha && pixels.matchesJpeg(source.pixelHash) ? source : undefined;
+  } finally { pixels.hash?.destroy(); }
   const dictionary = { Type: cosName("XObject"), Subtype: cosName("Image"), Width: cosNumber(image.width), Height: cosNumber(image.height), BitsPerComponent: cosNumber(8) };
   const mask = pixels.alpha ? document.cos.allocateObject(cosStream(pixels.samples(data, true), { dict: cosDict({ ...dictionary, ColorSpace: cosName("DeviceGray") }), compress: true })) : undefined;
   const colors = pixels.palette?.bytes;

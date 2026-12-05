@@ -35,11 +35,14 @@ export async function* encodePdfFromStorage(image:StoredRgbaImage,storage:ImageB
   signal.throwIfAborted();if(bytes.length!==length)throw new Error("Truncated PDF image backing");
   return sampleBytes===2?Uint8Array.from(new Uint16Array(bytes.slice().buffer),value=>Math.round(value/257)):bytes;
  };
+ let jpeg: typeof source;
+ try {
  for(let start=0;start<count;start+=1024/sampleBytes){
   signal.throwIfAborted();if(start%16384===0)await defaultRuntime.yieldTurn(signal);
   pixels.scan(await readPixels(start,Math.min(1024/sampleBytes,count-start)));
  }
- const jpeg=source && source.width===width && source.height===height && source.space===page.space && !pixels.alpha && pixels.matchesJpeg(source.pixelHash) ? source : undefined;
+ jpeg=source && source.width===width && source.height===height && source.space===page.space && !pixels.alpha && pixels.matchesJpeg(source.pixelHash) ? source : undefined;
+ } finally { pixels.hash?.destroy(); }
  const colors=pixels.palette?.bytes;
  const first=3+index*7;
  const alternate=pixels.gray?"/DeviceGray":"/DeviceRGB";

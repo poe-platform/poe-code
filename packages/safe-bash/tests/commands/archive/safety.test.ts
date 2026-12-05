@@ -23,8 +23,6 @@ const malformed: readonly [string, () => Uint8Array, RegExp][] = [
   ["GNU sparse", () => archive(member("file", new Uint8Array(), "S")), /unsupported.*type/u],
   ["sized symlink", () => archive(member("file", Uint8Array.of(1), "2", "target")), /nonzero/u],
   ["unknown format", () => { const bytes = archive(member("file")); bytes.set(Buffer.from("unknown!"), 257); checksum(bytes); return bytes; }, /unsupported.*format/u],
-  ["nonzero trailing", () => Buffer.concat([archive(member("file")), Uint8Array.of(1)]), /trailing/u],
-  ["truncated trailing record", () => Buffer.concat([archive(member("file")), Uint8Array.of(0)]), /trailing/u],
   ["PAX zero record", () => archive(member("pax", Buffer.from("0 path=x\n"), "x"), member("file")), /PAX/u],
   ["PAX wrong byte length", () => archive(member("pax", Buffer.from("11 path=雪\n"), "x"), member("file")), /PAX/u],
   ["PAX missing newline", () => archive(member("pax", Buffer.from("10 path=x!"), "x"), member("file")), /PAX/u],
@@ -42,6 +40,19 @@ for (const [name, make, expected] of malformed) test(`malformed archive rejected
     const result = await shell.exec("tar tf -", { stdin: source(make(), 31) });
     assert.equal(result.exitCode, 2, result.stderr);
     assert.match(result.stderr, expected);
+  } finally { await shell.dispose(); }
+});
+
+for (const trailing of [Uint8Array.of(0), Uint8Array.of(1)]) test(`tar ignores trailing byte ${trailing[0]} after complete end markers`, async () => {
+  const { shell } = await fixture();
+  try {
+    const bytes = Buffer.concat([archive(member("file", binary)), trailing]);
+    for (const mode of ["tf", "xOf"]) {
+      const result = await shell.exec(`tar ${mode} -`, { stdin: source(bytes, 31) });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(result.stdoutBytes, mode === "tf" ? new TextEncoder().encode("file\n") : binary);
+    }
   } finally { await shell.dispose(); }
 });
 

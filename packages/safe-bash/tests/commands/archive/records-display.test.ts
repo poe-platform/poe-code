@@ -52,7 +52,9 @@ test("tar ignore-zeros reads concatenated archives and isolated zero blocks thro
     const result = await direct(["-Bitf", "-"], fs, { stdin: source(bytes, 17) });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "first\nsecond\n");
-    assert.equal((await shell.exec("tar -tf -", { stdin: bytes })).exitCode, 2);
+    const first = await shell.exec("tar -tf -", { stdin: source(bytes, 17) });
+    assert.equal(first.exitCode, 0, first.stderr);
+    assert.equal(first.stdout, "first\n");
     const extracted = await shell.exec("tar --ignore-zeros -xf - -C /out", { stdin: bytes });
     assert.equal(extracted.exitCode, 0, extracted.stderr);
     assert.deepEqual(await fs.readFile("/out/second"), binary);

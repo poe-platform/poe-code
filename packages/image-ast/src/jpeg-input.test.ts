@@ -1,3 +1,4 @@
+import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import {computeImageStatsSteps} from "./ops/transform.js";
 import {decodeImage,encodeImage} from "./codecs/index.js";
 import {decodeWebpImage,encodeWebpImage} from "./codecs/webp.js";
@@ -4311,7 +4312,7 @@ it("decodes retained images and encodes WebP/raw in Workerd using bounded extern
     const { data, data16, ...metadata } = name === "raw"?decodeImage(input,{raw:{width:257,height:129,channels:4,depth:"ushort"}}):name === "text"?decodeImage(undefined,{text:{text:'<span color="red" background="blue">Worker text</span>',width:257,height:129,rgba:true}}):name === "webp"?decodeWebpImage(input):name === "tiff" ? decodeTiffImage(input) : decodeJpegImage(input);
     const steps=computeImageStatsSteps({...metadata,data});let next=steps.next();while(!next.done)next=steps.next();
     const stats=next.value;
-    const encoded=encodeWebpImage({...metadata,data});
+    const encoded=encodeWebpImage({...metadata,data,...(data16?{data16}:{})});
     const raw=encodeImage({...metadata,data,...(data16?{data16,space:"rgb16" as const}:{})},{format:"raw",rawDepth:"ushort"}).data;
     return { rawLength:raw.length,rawHash:workerHash(raw),stats, metadata, length: data.length, hash: workerHash(data), encodedLength:encoded.length,encodedHash:workerHash(encoded) };
   });
@@ -4338,11 +4339,11 @@ it("decodes retained images and encodes WebP/raw in Workerd using bounded extern
  import {computeStoredImageStats} from './packages/image-ast/src/ops/stats-storage.ts';
  export default {async fetch(request,env){
   const {id,size,tiff,webp,text,raw}=await request.json(), signal=new AbortController().signal;let next=17,largestAllocation=0,largestTransfer=0,mapPeak=0,allocationCount=0;
-  const transfer=async(kind,position,length,bytes)=>{if(length>4096)throw new Error('unbounded transfer');largestTransfer=Math.max(largestTransfer,length);const response=await env.BACKING.fetch('https://backing/'+id+'/'+kind+'?position='+position+'&length='+length,{method:bytes?'POST':'GET',body:bytes});if(!response.ok)throw new Error('backing status '+response.status);return bytes?undefined:new Uint8Array(await response.arrayBuffer());};
+  const transfer=async(kind,position,length,bytes)=>{if(length>4096)throw new Error('unbounded transfer '+id+'/'+kind+'/'+length);largestTransfer=Math.max(largestTransfer,length);const response=await env.BACKING.fetch('https://backing/'+id+'/'+kind+'?position='+position+'&length='+length,{method:bytes?'POST':'GET',body:bytes});if(!response.ok)throw new Error('backing status '+response.status);return bytes?undefined:new Uint8Array(await response.arrayBuffer());};
   const source={size,read(position,length){return transfer('source',position,length);}};
   const storage={allocate(length){const position=next;next+=length+19;allocationCount++;return position;},read(position,length){return transfer('read',position,length);},write(position,bytes){return transfer('write',position,bytes.length,bytes);}};
   const NativeArray=Uint8Array,NativeMap=Map;
-  globalThis.Uint8Array=new Proxy(NativeArray,{construct(target,args){const argument=args[0],length=typeof argument==='number'?argument:argument?.byteLength??argument?.length??0;largestAllocation=Math.max(largestAllocation,length);return Reflect.construct(target,args);}});
+  globalThis.Uint8Array=new Proxy(NativeArray,{construct(target,args){const argument=args[0],length=typeof argument==='number'?argument:argument instanceof ArrayBuffer?(args[2]??argument.byteLength-(args[1]??0)):argument?.byteLength??argument?.length??0;largestAllocation=Math.max(largestAllocation,length);return Reflect.construct(target,args);}});
   globalThis.Map=class extends NativeMap{set(k,v){const result=super.set(k,v);mapPeak=Math.max(mapPeak,this.size);return result;}};
   let image,stats,rawLength=0,rawHash=2166136261,encodedLength=0,encodedHash=2166136261;try{image=raw?await decodeRawResource(source,storage,{raw:{width:257,height:129,channels:4,depth:"ushort"}},signal):text?await renderTextToStorage({text:{text:'<span color="red" background="blue">Worker text</span>',width:257,height:129,rgba:true}},storage,signal):await (webp?decodeWebpToStorage:tiff?decodeTiffToStorage:decodeJpegToStorage)(source,storage,signal);stats=await computeStoredImageStats(image,storage,signal);for await(const bytes of encodeWebpFromStorage(image,storage,signal)){if(bytes.length>4096)throw new Error("unbounded output");encodedLength+=bytes.length;for(const byte of bytes)encodedHash=Math.imul(encodedHash^byte,16777619)>>>0;}for await(const bytes of encodeRawFromStorage(raw?{...image,space:"rgb16"}:image,storage,signal,{rawDepth:"ushort"})){if(bytes.length>4096)throw new Error("unbounded raw output");rawLength+=bytes.length;for(const byte of bytes)rawHash=Math.imul(rawHash^byte,16777619)>>>0;}}finally{globalThis.Uint8Array=NativeArray;globalThis.Map=NativeMap;}
   const {position,storedData16,storedJpegSource,...metadata}=image,length=image.width*image.height*4;let hash=2166136261;
@@ -4355,18 +4356,19 @@ it("decodes retained images and encodes WebP/raw in Workerd using bounded extern
     platform: "browser",
     conditions: ["workerd"],
     format: "esm",
+    loader: {".wasm": "copy"},
+    outdir: "out/workerd-fixture",
     metafile: true,
     logLevel: "silent"
   });
-  expect(Object.values(bundled.metafile!.outputs).flatMap((output) => output.imports)).toEqual([]);
+  expect(Object.values(bundled.metafile!.outputs).flatMap((output) => output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm")))).toEqual([]);
   expect(Object.keys(bundled.metafile!.inputs).some((input) => input.startsWith("node:"))).toBe(
     false
   );
   const runtime = new Miniflare({
-    modules: true,
     compatibilityDate: "2026-07-01",
     cf: false,
-    script: bundled.outputFiles[0]!.text,
+    ...workerdBundle(bundled, "export default api.default;"),
     serviceBindings: {
       BACKING: async (request: Request) => {
         const url = new URL(request.url),
@@ -4431,7 +4433,7 @@ it("decodes retained images and encodes WebP/raw in Workerd using bounded extern
         method: "POST",
         body: JSON.stringify({ id: index, size: sample.input.length, tiff: sample.name === "tiff",webp:sample.name==="webp",text:sample.name==="text",raw:sample.name==="raw" })
       });
-      expect(response.status).toBe(200);
+      if (response.status !== 200) throw new Error(await response.text());
       const result = (await response.json()) as Record<string, unknown>;
       expect(result).toMatchObject(expected[index]!);
       expect(result.nodeGlobals).toBe(false);

@@ -1,3 +1,4 @@
+import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { expect, it } from "vitest";
 import { build } from "esbuild";
@@ -34,12 +35,12 @@ it.each([{ format: "bmp", streamed: false }, { format: "bmp", streamed: true }, 
  async openReadFile(path){const file=files.get(path);if(!file)throw new Error('missing retained source');opened++;return {async stat(){return stat(file);},async read(position,length){if(length>65536)throw new Error('large request');reads++;const response=await env.BACKING.fetch('https://backing/'+file.id+'?position='+position+'&length='+length);return new Uint8Array(await response.arrayBuffer());},async close(){closed++;}};},
  async createStagedFile(path,name){const file={id:String(++id),size:0},filePath=path+'/'+name;files.set(filePath,file);return {parent:{path:'/',stat:parent},directory:{path,stat:parent},file:{path:filePath,stat:stat(file)},writer:{async write(chunk){if(chunk.length>65536)throw new Error('large write');await env.BACKING.fetch('https://backing/'+file.id+'?position='+file.size,{method:'PUT',body:chunk});file.size+=chunk.length;},async finish(){return stat(file);}},cleanup:{async remove(){files.delete(filePath);removed++;await env.BACKING.fetch('https://backing/'+file.id,{method:'DELETE'});},async close(){}}};},
  readFile(){throw new Error('whole input');},writeFile(){throw new Error('whole output');}};
- const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value?.byteLength??value?.length??0;maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw new Error('unbounded identify allocation '+length);return Reflect.construct(target,args);}});
+ const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.byteLength??value?.length??0;maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw new Error('unbounded identify allocation '+length);return Reflect.construct(target,args);}});
  try{const metadata=format!=='pdf'||!streamed?await runIdentifyCli(['-verbose','/input'],{filesystem:fs,cwd:'/'}):undefined;const formatted=format!=='pdf'||streamed?await runIdentifyCli(['-format','%m %wx%h %b %% %[channels] %[mean] %[opaque] %[bit-depth] %[type] %[standard-deviation] %[fx:p{600,600}.r] %[pixel:p{23,7}] %[hex:p{p{0,0}.r*600,500}]','/input'],{filesystem:fs,cwd:'/'}):undefined;let outputBytes=0,outputChunks=0;const streamedResult=format!=='pdf'?await runIdentifyCli(['-format','x'.repeat(4095)+'😀'+'é😀'.repeat(5000),'/input'],{filesystem:fs,cwd:'/',stdout:{async write(bytes){if(bytes.length>4096)throw new Error('unbounded identify output');outputBytes+=bytes.length;outputChunks++;}}}):undefined;return Response.json({metadata,formatted,streamedResult,outputBytes,outputChunks,opened,closed,removed,files:files.size,reads,maxAllocation,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});}finally{globalThis.Uint8Array=Native;}
- }};` }, bundle: true, write: false, platform: "browser", conditions: ["workerd"], format: "esm", metafile: true, logLevel: "silent" });
-    expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
+ }};` }, bundle: true, write: false, platform: "browser", conditions: ["workerd"], format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture", metafile: true, logLevel: "silent" });
+    expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm")))).toEqual([]);
     const runtime = new Miniflare({ cf: false, workers: [
-    { name: "image", modules: true, compatibilityDate: "2026-07-01", script: bundle.outputFiles[0]!.text, serviceBindings: { BACKING: "backing" } },
+    { name: "image", compatibilityDate: "2026-07-01", ...workerdBundle(bundle, "export default api.default;"), serviceBindings: { BACKING: "backing" } },
     { name: "backing", modules: true, compatibilityDate: "2026-07-01", script: `
       const files = new Map();
       export default { async fetch(request) {
@@ -80,7 +81,9 @@ it.each([{ format: "bmp", streamed: false }, { format: "bmp", streamed: true }, 
             maxAllocation: number;
             nodeGlobals: boolean;
         };
-        if (format !== "pdf" || !streamed) expect(result.metadata).toEqual(expected);
+        // The Worker filesystem supplies timestamps; byte-map inputs have none.
+        if (format !== "pdf" || !streamed) expect(result.metadata).toEqual({...expected, stdout: expected.stdout.replace(
+            "  Properties:\n", "  Properties:\n    date:create: 1970-01-01T00:00:00+00:00\n    date:modify: 1970-01-01T00:00:00+00:00\n")});
         if (format !== "pdf" || streamed) expect(result.formatted).toEqual(expectedFormat);
         expect(result.opened).toBeGreaterThan(1);
         expect(result.closed).toBe(result.opened);

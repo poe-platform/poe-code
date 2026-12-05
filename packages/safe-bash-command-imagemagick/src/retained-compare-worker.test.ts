@@ -1,3 +1,4 @@
+import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import { strictEqual } from "node:assert";
 import { isDeepStrictEqual } from "node:util";
 import { PdfDocument } from "@poe-code/pdf-ast";
@@ -10,7 +11,7 @@ import { runCompareCli, runConvertCli, runMogrifyCli, runCompositeCli, runMontag
 
 // Every case executes the same worker module in a fresh, isolated runtime.
 // Compare storage uses 64 KiB scratch pages; the backing service stores 16 KiB pages.
-let workerScript: string;
+let workerModules: ReturnType<typeof workerdBundle>;
 beforeAll(async () => {
     const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../../../", import.meta.url)), sourcefile: "pdf-metadata-worker.ts", contents: `
  import {runCompareCli,runConvertCli,runMogrifyCli,runCompositeCli,runMontageCli} from './packages/safe-bash-command-imagemagick/src/index.ts';
@@ -26,11 +27,11 @@ beforeAll(async () => {
  async createStagedFile(path,name){const file={id:String(++id),size:0},filePath=path+'/'+name;files.set(filePath,file);return {parent:{path:'/',stat:parent},directory:{path,stat:parent},file:{path:filePath,stat:stat(file)},writer:{async write(chunk){if(chunk.length>65536)throw new Error('large write');await env.BACKING.fetch('https://backing/'+file.id+'?position='+file.size,{method:'PUT',body:chunk});file.size+=chunk.length;},async finish(){return stat(file);}},cleanup:{async remove(){files.delete(filePath);removed++;await env.BACKING.fetch('https://backing/'+file.id,{method:'DELETE'});},async close(){}}};},
  readFile(){throw new Error('whole input');},writeFile(){throw new Error('whole output');}};
  // FreeType owns a fixed 4 MiB heap, independent of image dimensions.
- const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value?.byteLength??value?.length??0;if(operand.startsWith('label:')&&value instanceof ArrayBuffer&&value.byteLength===4194304){fontHeapViews++;return Reflect.construct(target,args);}maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw new Error('unbounded compare allocation '+length);return Reflect.construct(target,args);}});
+ const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.byteLength??value?.length??0;if(operand.startsWith('label:')&&value instanceof ArrayBuffer&&value.byteLength===4194304){fontHeapViews++;return Reflect.construct(target,args);}maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw new Error('unbounded compare allocation '+length);return Reflect.construct(target,args);}});
  try{const input={filesystem:fs,cwd:'/',...(stdout?{stdout:output}:{})};const metadata=tool==='montage'?await runMontageCli([...args,stdout?'png:-':'png:/out.bmp'],input):tool==='composite'?await runCompositeCli([...args,stdout?'png:-':'png:/out.bmp'],input):tool==='compare'?await runCompareCli([operand,operand,stdout?'bmp:-':'/out.bmp'],input):tool==='mogrify'?await runMogrifyCli(["-format","png",...args.slice(3),operand],input):await runConvertCli([...args,tool==='convert-text'?(stdout?"txt:-":"txt:/out.bmp"):tool==='convert-animation'?"gif:/out.bmp":stdout?"png:-":"png:/out.bmp"],input);return Response.json({metadata,opened,closed,removed,files:files.size,reads,maxAllocation,fontHeapViews,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});}finally{globalThis.Uint8Array=Native;}
- }};` }, bundle: true, write: false, platform: "browser", conditions: ["workerd"], format: "esm", metafile: true, logLevel: "silent" });
-    expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
-    workerScript = bundle.outputFiles[0]!.text;
+ }};` }, bundle: true, write: false, platform: "browser", conditions: ["workerd"], format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture", metafile: true, logLevel: "silent" });
+    expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm")))).toEqual([]);
+    workerModules = workerdBundle(bundle, "export default api.default;");
 });
 
 for (const tool of ["compare", "convert", "mogrify", "convert-write", "convert-stack", "convert-animation", "convert-text", "composite", "montage", "convert-sequence", "convert-malformed"] as const)
@@ -116,7 +117,7 @@ for (const stdout of (tool === "mogrify" || tool === "convert-write" || tool ===
     it(`runs ${tool} in Workerd, input=${format}, pipeline=${pipeline}, stdout=${stdout}`, async () => {
         const { bytes, generated, operand, args, expectedFiles, expected } = fixture;
         const runtime = new Miniflare({ cf: false, workers: [
-    { name: "image", modules: true, compatibilityDate: "2026-07-01", script: workerScript, serviceBindings: { BACKING: "backing" } },
+    { name: "image", compatibilityDate: "2026-07-01", ...workerModules, serviceBindings: { BACKING: "backing" } },
     { name: "backing", modules: true, compatibilityDate: "2026-07-01", script: `
       const files = new Map();
       export default { async fetch(request) {
@@ -177,7 +178,13 @@ for (const stdout of (tool === "mogrify" || tool === "convert-write" || tool ===
             }
             const actual = new Uint8Array(await (await backing.fetch("https://backing/result")).arrayBuffer()), expectedBytes = expectedFiles.get(tool === "mogrify" ? "/input.png" : "/out.bmp")!;
             if (tool === "convert-text") { expect(actual.length).toBeGreaterThan(65536); strictEqual(isDeepStrictEqual(actual, expectedBytes), true, "text output bytes differ"); }
-            else strictEqual(isDeepStrictEqual(decodeImage(actual), decodeImage(expectedBytes)), true, "output image differs");
+            else {
+                const {data: actualPixels, data16: actualSamples, ...actualMetadata} = decodeImage(actual);
+                const {data: expectedPixels, data16: expectedSamples, ...expectedMetadata} = decodeImage(expectedBytes);
+                expect(actualMetadata).toEqual(expectedMetadata);
+                strictEqual(isDeepStrictEqual(actualPixels, expectedPixels), true, "output pixels differ");
+                strictEqual(isDeepStrictEqual(actualSamples, expectedSamples), true, "output samples differ");
+            }
             if (tool === "convert-animation") strictEqual(isDeepStrictEqual(decodeImage(actual, { page: 1 }), decodeImage(expectedBytes, { page: 1 })), true, "animation frame differs");
         }
         finally {

@@ -5,7 +5,7 @@
     "types": [
       "node"
     ],
-    "rootDir": ".."
+    "rootDir": "../.."
   },
   "include": [
     "src"

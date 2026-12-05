@@ -1,3 +1,4 @@
+import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import {readPngMetadataFromSource} from "./codecs/png-storage.js";
 import {readJpegMetadataFromSource} from "./codecs/jpeg-input-storage.js";
 import {readJpegMetadata} from "./codecs/jpeg.js";
@@ -152,14 +153,14 @@ async function metadataWorkerFixture(){
    async read(position,length){if(length>4096)throw new Error('large transfer');reads++;const response=await env.SOURCE.fetch('https://source/'+id+'?position='+position+'&length='+length);if(!response.ok)throw new Error('source failed');return new Uint8Array(await response.arrayBuffer());},
    async close(){closed++;}
   };}};
-  const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value?.byteLength??value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>65536)throw new Error('unbounded metadata allocation');return Reflect.construct(target,args);}});
+  const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.byteLength??value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>65536)throw new Error('unbounded metadata allocation');return Reflect.construct(target,args);}});
   let metadata,input;try{input=stream?sharp({ ...options,filesystem,workingDirectory:'/' }):joined?sharp(['/image','/image'],{...options,filesystem,join:{across:2,shim:7}}):sharp('/image',{...options,filesystem});if(stream){const writer=input.writable.getWriter();for(let position=0;position<size;position+=4096){const response=await env.SOURCE.fetch('https://source/'+id+'?position='+position+'&length='+Math.min(4096,size-position));reads++;await writer.write(new Uint8Array(await response.arrayBuffer()));}await writer.close();}metadata=inspect?await input.inspectMetadata(async meta=>{const {storedDelay,delay,...fields}=meta;if(delay!==undefined)throw new Error("materialized delays");return {...fields,count:storedDelay.length,first:await storedDelay.at(0),last:await storedDelay.at(storedDelay.length-1)};}):await (transform?input.resize(401,257).withMetadata({density:144,orientation:6}):input).metadata();}finally{await input?.dispose();globalThis.Uint8Array=Native;}
   return Response.json({metadata,reads,closed,scratchClosed,scratchWrites,largestAllocation,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
- }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",metafile:true,logLevel:"silent"});
- expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports)).toEqual([]);
+ }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",loader:{".wasm":"copy"},outdir:"out/workerd-fixture",metafile:true,logLevel:"silent"});
+ expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry=>entry.external||!entry.path.endsWith(".wasm")))).toEqual([]);
  expect(Object.keys(bundle.metafile!.inputs).some(input=>input.startsWith("node:"))).toBe(false);
  const scratch=new Map<string,Uint8Array>();
- const runtime=new Miniflare({modules:true,compatibilityDate:"2026-07-01",cf:false,script:bundle.outputFiles[0]!.text,serviceBindings:{SCRATCH:async request=>{
+ const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{SCRATCH:async request=>{
   const url=new URL(request.url),position=Number(url.searchParams.get("position")),key=url.pathname+":"+position;
   if(request.method==="PUT"){const bytes=new Uint8Array(await request.arrayBuffer());if(bytes.length>16384)return new Response(null,{status:400});scratch.set(key,bytes);return new Response();}
   const length=Number(url.searchParams.get("length"));return new Response(scratch.get(key)?.slice(0,length)??new Uint8Array(length));

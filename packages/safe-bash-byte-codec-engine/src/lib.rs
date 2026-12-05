@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 mod lzw;
+pub mod packbits;
 pub mod pdf;
 pub use lzw::Decoder;
 

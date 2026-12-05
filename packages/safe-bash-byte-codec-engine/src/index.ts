@@ -6,6 +6,20 @@ const decodeCleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer =
 export enum CodecStatus { Input, Output, End, Invalid, InvalidHex, InvalidAscii85, MisplacedZero, SingleDigit, Finalize }
 export enum CodecFormat { Lzw, Hex, Ascii85, RunLength }
 
+/** Encode one TIFF/PSD row segment as owned chunks, using bounded Wasm windows. */
+export function* encodePackBits(input: Uint8Array): Generator<Uint8Array> {
+  if (!ArrayBuffer.isView(input) || Object.prototype.toString.call(input) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
+  if (!input.length) return;
+  const wasm = byteCodecRuntime();
+  for (let offset = 0; offset < input.length;) {
+    const bytes = input.subarray(offset, offset + 65536);
+    new Uint8Array(wasm.memory.buffer, wasm.lzw_input(), bytes.length).set(bytes);
+    offset += wasm.packbits_encode(bytes.length, offset + bytes.length === input.length);
+    const length = wasm.packbits_written();
+    yield new Uint8Array(new Uint8Array(wasm.memory.buffer, wasm.codec_decode_output(), length));
+  }
+}
+
 /** Bounded decoding into caller-owned buffers. Each push transfers at most 64 KiB. */
 export class RustByteDecoder {
   #wasm: Exports;

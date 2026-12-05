@@ -1,4 +1,4 @@
-import {RustLzwEncoder} from "safe-bash-byte-codec-engine";
+import {encodePackBits, RustLzwEncoder} from "safe-bash-byte-codec-engine";
 import { createGroup4Compressor } from "./tiff-group4.js";
 import { createByteCodec } from "@poe-code/compression";
 import type { OutputEncodeOptions } from "../ast.js";
@@ -46,25 +46,23 @@ export function createTiffCompressor(options: TiffCompressionOptions | undefined
       if (deflate) { yield* deflate.push(input, final); return; }
       if (lzw) { yield* lzw.push(input, final); return; }
       if (method !== "packbits") { if (input.length) yield input; return; }
-      const output: number[] = [];
+      const output = new Uint8Array(Math.min(65536, input.length * 2));
+      let filled = 0;
       for (let at = 0; at < input.length;) {
         const end = Math.min(input.length, at + rowBytes - column);
-        while (at < end) {
-          let run = 1;
-          while (run < 128 && at + run < end && input[at + run] === input[at]) run++;
-          if (run >= 3) { output.push(257 - run, input[at]!); at += run; column += run; }
-          else {
-            const start = at++;
-            while (at < end && at - start < 128) {
-              if (at + 2 < end && input[at] === input[at + 1] && input[at] === input[at + 2]) break;
-              at++;
-            }
-            output.push(at - start - 1, ...input.subarray(start, at)); column += at - start;
+        for (const bytes of encodePackBits(input.subarray(at, end))) {
+          for (let offset = 0; offset < bytes.length;) {
+            const count = Math.min(bytes.length - offset, output.length - filled);
+            output.set(bytes.subarray(offset, offset + count), filled);
+            filled += count; offset += count;
+            if (filled === output.length) { yield output.slice(); filled = 0; }
           }
         }
+        column += end - at;
+        at = end;
         if (column === rowBytes) column = 0;
       }
-      if (output.length) yield Uint8Array.from(output);
+      if (filled) yield output.slice(0, filled);
     },
     close() { deflate?.close(); lzw?.close(); }
   };

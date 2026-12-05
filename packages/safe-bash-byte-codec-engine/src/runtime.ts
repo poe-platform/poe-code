@@ -2,6 +2,8 @@ import {loadWasm} from "#byte-codec-wasm";
 
 export interface Exports {
   memory: WebAssembly.Memory;
+  packbits_encode(length: number, final: boolean): number;
+  packbits_written(): number;
   lzw_input(): number;
   lzw_create(): number;
   lzw_push(pointer: number, length: number, final: boolean): number;

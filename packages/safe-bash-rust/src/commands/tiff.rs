@@ -24,24 +24,6 @@ pub(super) fn dimensions(bytes: &[u8], limit: usize) -> Result<(usize, usize), &
 }
 
 
-fn packbits(row: &[u8], out: &mut Vec<u8>) {
-    let mut i = 0;
-    while i < row.len() {
-        let run = row[i..].iter().take(128).take_while(|&&b| b == row[i]).count();
-        if run >= 3 {
-            out.extend([1u8.wrapping_sub(run as u8), row[i]]);
-            i += run;
-        } else {
-            let start = i;
-            i += 1;
-            while i < row.len() && i - start < 128
-                && !(i + 2 < row.len() && row[i] == row[i + 1] && row[i] == row[i + 2]) { i += 1; }
-            out.push((i - start - 1) as u8);
-            out.extend_from_slice(&row[start..i]);
-        }
-    }
-}
-
 pub(super) fn encode(
     pixels: &[[u8; 4]], width: usize, dpi: [f64; 2], color: &str,
     compression: &str, dither: bool, limit: usize,
@@ -81,7 +63,16 @@ pub(super) fn encode(
                     } else { row.push(gray); }
                 }
             }
-            if codec == 32773 { packbits(&row, &mut raw); } else { raw.extend_from_slice(&row); }
+            if codec == 32773 {
+                let mut output = [0; 4096];
+                let mut at = 0;
+                while at < row.len() {
+                    let step = safe_bash_byte_codec_engine::packbits::encode(&row[at..], &mut output, true);
+                    if step.written > limit - raw.len() { return None; }
+                    raw.extend_from_slice(&output[..step.written]);
+                    at += step.read;
+                }
+            } else { raw.extend_from_slice(&row); }
             if raw.len() > limit { return None; }
         }
         match codec {
@@ -142,6 +133,24 @@ fn word(bytes: &[u8], little: bool) -> u32 {
 mod tests {
     use super::super::png_pixels::Raster;
     use super::*;
+
+    #[test]
+    fn packbits_preserves_rows_and_long_strip_bytes() {
+        let pixels = vec![[0, 0, 0, 255]; 260];
+        let bytes = encode(&pixels, 130, [72., 72.], "gray", "packbits", false, 1 << 20).unwrap();
+        assert_eq!(&bytes[8..18], &[129, 0, 1, 0, 0, 129, 0, 1, 0, 0]);
+        assert_eq!(Tiff::parse(&bytes, 1 << 20).unwrap().decode().unwrap().pixels, pixels);
+        let pixels: Vec<_> = (0..150_000).map(|index| {
+            let value = if index % 499 < 255 { 19 } else { index as u8 };
+            [value, value, value, 255]
+        }).collect();
+        let bytes = encode(&pixels, pixels.len(), [72., 72.], "gray", "packbits", false, 1 << 20).unwrap();
+        let digest: String = crate::commands::archive::sha256_bytes(&bytes[8..8 + 75049])
+            .iter().map(|byte| format!("{byte:02x}")).collect();
+        assert_eq!(digest, "f802d01ed74664d6aee568bf9a4b387670e3e130770afbd4ff2e52d985ac7122");
+        assert_eq!(Tiff::parse(&bytes, 1 << 20).unwrap().decode().unwrap().pixels, pixels);
+        assert!(encode(&[[0, 0, 0, 255]; 3], 1, [72., 72.], "gray", "packbits", false, 4).is_none());
+    }
 
     #[test]
     fn jpeg_strips_share_tables_from_the_tiff_directory() {

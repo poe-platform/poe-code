@@ -50,6 +50,10 @@ enum State {
     Sm3([u32; 8]),
     Blake2b([u64; 8]),
     Sha3([u64; 25]),
+    Crc(u32),
+    Crc32b(u32),
+    Bsd(u32),
+    Sysv(u32),
 }
 
 impl State {
@@ -62,6 +66,29 @@ impl State {
             Self::Sm3(h) => sm3_block(h, block),
             Self::Blake2b(h) => blake2b_block(h, block, end, last),
             Self::Sha3(h) => sha3_block(h, block),
+            Self::Crc(h) => {
+                for &byte in block {
+                    *h = posix_crc_byte(*h, byte);
+                }
+            }
+            Self::Crc32b(h) => {
+                for &byte in block {
+                    *h ^= u32::from(byte);
+                    for _ in 0..8 {
+                        *h = (*h >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(*h & 1));
+                    }
+                }
+            }
+            Self::Bsd(h) => {
+                for &byte in block {
+                    *h = u32::from((*h as u16).rotate_right(1).wrapping_add(u16::from(byte)));
+                }
+            }
+            Self::Sysv(h) => {
+                for &byte in block {
+                    *h = h.wrapping_add(u32::from(byte));
+                }
+            }
         }
     }
 }
@@ -95,6 +122,10 @@ impl Digest {
 
     pub fn checksum(algo: &str, bits: usize) -> Option<Self> {
         let (state, size) = match algo {
+            "crc" => (State::Crc(0), 4),
+            "crc32b" => (State::Crc32b(u32::MAX), 4),
+            "bsd" => (State::Bsd(0), 4),
+            "sysv" => (State::Sysv(0), 4),
             "md5" => (State::Md5(MD5), 16),
             "sha1" => (State::Sha1(SHA1), 20),
             "sha224" => (State::Sha256(SHA224), 28),
@@ -142,7 +173,12 @@ impl Digest {
         let length = self.compressed + self.used as u64;
         let block = &mut self.tail[..self.size];
         block[self.used..].fill(0);
-        if matches!(self.state, State::Blake2b(_)) {
+        if matches!(
+            self.state,
+            State::Crc(_) | State::Crc32b(_) | State::Bsd(_) | State::Sysv(_)
+        ) {
+            self.state.compress(&block[..self.used], length, true);
+        } else if matches!(self.state, State::Blake2b(_)) {
             self.state.compress(block, length, true);
         } else {
             if self.used == self.size {
@@ -174,6 +210,20 @@ impl Digest {
         }
         let n = self.output_size;
         match self.state {
+            State::Crc(mut crc) => {
+                let mut size = length;
+                while size != 0 {
+                    crc = posix_crc_byte(crc, size as u8);
+                    size >>= 8;
+                }
+                out.copy_from_slice(&(!crc).to_be_bytes());
+            }
+            State::Crc32b(crc) => out.copy_from_slice(&(!crc).to_be_bytes()),
+            State::Bsd(sum) => out.copy_from_slice(&sum.to_be_bytes()),
+            State::Sysv(sum) => {
+                let sum = (sum & 0xffff) + (sum >> 16);
+                out.copy_from_slice(&((sum & 0xffff) + (sum >> 16)).to_be_bytes());
+            }
             State::Md5(h) => out.copy_from_slice(h.map(u32::to_le_bytes).as_flattened()),
             State::Sha1(h) => out.copy_from_slice(h.map(u32::to_be_bytes).as_flattened()),
             State::Sha256(h) | State::Sm3(h) => {
@@ -184,6 +234,25 @@ impl Digest {
             State::Sha3(h) => out.copy_from_slice(&h.map(u64::to_le_bytes).as_flattened()[..n]),
         }
     }
+}
+
+fn posix_crc_byte(crc: u32, byte: u8) -> u32 {
+    const TABLE: [u32; 256] = {
+        let mut table = [0; 256];
+        let mut i = 0;
+        while i < 256 {
+            let mut r = (i as u32) << 24;
+            let mut bit = 0;
+            while bit < 8 {
+                r = (r << 1) ^ (0x04c1_1db7 & 0u32.wrapping_sub(r >> 31));
+                bit += 1;
+            }
+            table[i] = r;
+            i += 1;
+        }
+        table
+    };
+    (crc << 8) ^ TABLE[((crc >> 24) as u8 ^ byte) as usize]
 }
 
 fn hash_bytes<const N: usize>(state: State, data: &[u8]) -> [u8; N] {

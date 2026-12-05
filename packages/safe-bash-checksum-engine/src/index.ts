@@ -1,6 +1,6 @@
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { RustHash, type HashAlgorithm } from "./hash.js";
+import { RustHash, type HashAlgorithm, type ChecksumAlgorithm as Algorithm } from "./hash.js";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { bytesToHex, encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { FsError, getCommandArguments, readBytes, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
@@ -11,7 +11,6 @@ const blockBytes = 64 * 1024;
 const filenameBytes = 16 * 1024;
 const maxLength = (1n << 64n) - 1n;
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-type Algorithm = HashAlgorithm | "crc" | "bsd" | "sysv" | "crc32b";
 const hashes = ["sha512", "sha384", "sha256", "sha224", "sha1", "md5", "sm3"];
 const numericAlgorithms = new Set<Algorithm>(["crc", "crc32b", "bsd", "sysv"]);
 interface IncrementalHash {
@@ -176,43 +175,25 @@ async function* blocks(input: ByteSource, signal: AbortSignal): AsyncGenerator<U
   signal.throwIfAborted();
 }
 
-const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {
-  let remainder = index << 24;
-  for (let bit = 0; bit < 8; bit++) remainder = (remainder << 1) ^ (remainder < 0 ? 0x04c11db7 : 0);
-  return remainder >>> 0;
-});
+function finishDigest(hash: RustHash, algorithm: Algorithm): string {
+  const bytes = hash.digest();
+  if (!numericAlgorithms.has(algorithm)) return bytesToHex(bytes);
+  const value = String(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0));
+  return algorithm === "bsd" ? value.padStart(5, "0") : value;
+}
 
 export async function digest(input: ByteSource, algorithm: Algorithm, signal: AbortSignal, progress?: ReadProgress, bits = 512): Promise<Digest> {
-  const hash = numericAlgorithms.has(algorithm) ? undefined : createHash(algorithm as HashAlgorithm, bits);
-  let crc = algorithm === "crc32b" ? 0xffffffff : 0;
+  const hash = new RustHash(algorithm, bits);
   let length = 0n;
   try {
     for await (const block of blocks(input, signal)) {
       if (progress) progress.hasData = true;
       length += BigInt(block.length);
       if (length > maxLength) throw new FsError("EFBIG", { message: "checksum input exceeds 2^64-1 bytes" });
-      if (hash) hash.update(block);
-      else for (const byte of block) {
-        if (algorithm === "bsd") crc = (((crc >>> 1) | ((crc & 1) << 15)) + byte) & 65535;
-        else if (algorithm === "sysv") crc = (crc + byte) >>> 0;
-        else if (algorithm === "crc32b") {
-          crc ^= byte;
-          for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
-        } else crc = (crc << 8) ^ crcTable[((crc >>> 24) ^ byte) & 255]!;
-      }
+      hash.update(block);
     }
-    if (hash) return { hex: bytesToHex(hash.digest()), length };
-    if (algorithm === "bsd") return { hex: String(crc).padStart(5, "0"), length };
-    if (algorithm === "sysv") {
-      crc = (crc & 65535) + (crc >>> 16);
-      return { hex: String((crc & 65535) + (crc >>> 16)), length };
-    }
-    if (algorithm === "crc32b") return { hex: String((~crc) >>> 0), length };
-    for (let remaining = length; remaining > 0n; remaining >>= 8n) {
-      crc = (crc << 8) ^ crcTable[((crc >>> 24) ^ Number(remaining & 255n)) & 255]!;
-    }
-    return { hex: String((~crc) >>> 0), length };
-  } finally { hash?.destroy(); }
+    return { hex: finishDigest(hash, algorithm), length };
+  } finally { hash.destroy(); }
 }
 
 function escaped(filename: string): { prefix: string; name: string } {
@@ -428,32 +409,11 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
   });
 }
 function digestSync(bytes: Uint8Array, algorithm: Algorithm, bits = 512): Digest {
-  const length = BigInt(bytes.byteLength);
-  if (!numericAlgorithms.has(algorithm)) {
-    const hash = createHash(algorithm as HashAlgorithm, bits);
+  const hash = new RustHash(algorithm, bits);
+  try {
     hash.update(bytes);
-    return { hex: bytesToHex(hash.digest()), length };
-  }
-  let crc = algorithm === "crc32b" ? 0xffffffff : 0;
-  for (let i = 0; i < bytes.byteLength; i++) {
-    const byte = bytes[i]!;
-    if (algorithm === "bsd") crc = (((crc >>> 1) | ((crc & 1) << 15)) + byte) & 65535;
-    else if (algorithm === "sysv") crc = (crc + byte) >>> 0;
-    else if (algorithm === "crc32b") {
-      crc ^= byte;
-      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
-    } else crc = (crc << 8) ^ crcTable[((crc >>> 24) ^ byte) & 255]!;
-  }
-  if (algorithm === "bsd") return { hex: String(crc).padStart(5, "0"), length };
-  if (algorithm === "sysv") {
-    crc = (crc & 65535) + (crc >>> 16);
-    return { hex: String((crc & 65535) + (crc >>> 16)), length };
-  }
-  if (algorithm === "crc32b") return { hex: String((~crc) >>> 0), length };
-  for (let remaining = length; remaining > 0n; remaining >>= 8n) {
-    crc = (crc << 8) ^ crcTable[((crc >>> 24) ^ Number(remaining & 255n)) & 255]!;
-  }
-  return { hex: String((~crc) >>> 0), length };
+    return { hex: finishDigest(hash, algorithm), length: BigInt(bytes.byteLength) };
+  } finally { hash.destroy(); }
 }
 
 export function evalSyncChecksum(

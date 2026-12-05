@@ -1934,6 +1934,29 @@ test("pager searches validate extended expressions and preserve quoted operators
 });
 
 
+test("numeric checksum commands match coreutils and zlib through Rust/WASM", async () => {
+  const {readFile} = await import("node:fs/promises");
+  const fixture = await readFile(new URL("../../safe-bash-checksum-engine/tests/fixtures/numeric.txt", import.meta.url), "utf8");
+  const bash = new RustWasmBash({cwd: "/", forceNative: true});
+  try {
+    for (const line of fixture.trim().split("\n").filter(line => !line.startsWith("#"))) {
+      const [length, ...expected] = line.split(" ").map(Number);
+      const input = Uint8Array.from({length}, (_, i) => (i * 197 + 11) & 255);
+      await bash.fs.writeFile("/input", input);
+      for (const [index, algorithm] of ["crc", "crc32b", "bsd", "sysv"].entries()) {
+        const value = String(expected[index]).padStart(algorithm === "bsd" ? 5 : 0, "0");
+        const count = algorithm === "bsd" ? String(Math.ceil(length / 1024)).padStart(5, " ")
+          : algorithm === "sysv" ? String(Math.ceil(length / 512)) : String(length);
+        const result = await bash.exec(`cksum -a ${algorithm} /input`);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stdout, `${value} ${count} /input\n`, `${algorithm}/${length}`);
+      }
+      assert.deepEqual(Buffer.from(await bash.fs.readFile("/input")), Buffer.from(input));
+    }
+    assert.equal(bash._companion, null);
+  } finally { await bash.dispose(); }
+});
+
 test("checksum commands charge operands together and publish results before pulling stdin", {skip: !WebAssembly.Suspending}, async () => {
   const bash = new RustWasmBash({files:{"/f":"abc"}});
   try {
@@ -2007,7 +2030,7 @@ test("checksum working memory stays bounded as the stdin stream grows", {skip: !
   const bash = new RustWasmBash(), block = Buffer.alloc(16381, 0xb7);
   const stdin = count => ({async *[Symbol.asyncIterator]() { for (let i = 0; i < count; i++) yield block; }});
   try {
-    for (const algo of ["md5","sha1","sha224","sha256","sha384","sha512","sm3","sha3 -l 256","blake2b -l 256"]) {
+    for (const algo of ["crc","crc32b","bsd","sysv","md5","sha1","sha224","sha256","sha384","sha512","sm3","sha3 -l 256","blake2b -l 256"]) {
       const cmd = "cksum -a " + algo;
       assert.equal((await bash.exec(cmd, {stdin:stdin(4)})).exitCode, 0);
       const warm = bash.exports.memory.buffer.byteLength;

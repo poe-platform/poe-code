@@ -59,6 +59,10 @@ pub unsafe extern "C" fn checksum_destroy(digest: *mut Digest) {
     let mut digest = unsafe { Box::from_raw(digest) };
     // Volatile writes keep cleanup from being removed before deallocation.
     match &mut digest.state {
+        crate::State::Crc(h)
+        | crate::State::Crc32b(h)
+        | crate::State::Bsd(h)
+        | crate::State::Sysv(h) => unsafe { std::ptr::write_volatile(h, 0) },
         crate::State::Md5(h) => h
             .iter_mut()
             .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),

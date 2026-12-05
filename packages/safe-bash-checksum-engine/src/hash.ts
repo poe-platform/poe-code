@@ -1,6 +1,7 @@
 import {loadWasm} from "#checksum-wasm";
 
 export type HashAlgorithm = "md5" | "sha1" | "sha224" | "sha256" | "sha384" | "sha512" | "sm3" | "blake2b" | "sha3";
+export type ChecksumAlgorithm = HashAlgorithm | "crc" | "crc32b" | "bsd" | "sysv";
 interface Exports {
   memory: WebAssembly.Memory;
   checksum_buffer(): number;
@@ -23,7 +24,7 @@ export class RustHash {
   #pointer: number;
   readonly #runtime: Exports;
 
-  constructor(private readonly algorithm: HashAlgorithm, private readonly bits = 512) {
+  constructor(private readonly algorithm: ChecksumAlgorithm, private readonly bits = 512) {
     if ((algorithm === "blake2b" || algorithm === "sha3") && (!Number.isSafeInteger(bits) || bits < 0 || bits > 512)) throw new RangeError("Invalid digest length");
     wasm ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
     this.#runtime = wasm;

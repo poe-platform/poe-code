@@ -7,6 +7,29 @@ import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = 'export {sha256} from "safe-bash-checksum-engine/sha256"; export {md5} from "safe-bash-checksum-engine/md5";';
+const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
+const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
+
+it("runs numeric checksum commands in a browser", async () => {
+  const result = await build({stdin: {contents: numericSource, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: ["browser"], format: "iife", globalName: "checksums", write: false});
+  const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, AbortSignal, AbortController,
+    checksums: undefined as {results: string[]} | undefined};
+  runInNewContext(result.outputFiles![0]!.text, context);
+  expect(Array.from(context.checksums!.results)).toEqual(numericExpected);
+});
+
+it("runs numeric checksum commands with precompiled WASM in Workerd", async () => {
+  const result = await build({stdin: {contents: numericSource, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/checksum",
+    loader: {".wasm": "copy"}, write: false});
+  const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+    ...workerdBundle(result, 'export default {fetch() { return Response.json(api.results); }};')});
+  try {
+    const response = await runtime.dispatchFetch("https://checksum.test");
+    expect(await response.json()).toEqual(numericExpected);
+  } finally { await runtime.dispose(); }
+});
 
 it("removes unused digest imports without initializing WASM", async () => {
   const result = await build({stdin: {contents: 'import {sha256} from "safe-bash-checksum-engine/sha256"; export const answer = 42;', resolveDir: process.cwd()},

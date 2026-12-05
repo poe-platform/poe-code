@@ -284,66 +284,22 @@ impl<'fs> ChecksumInputs<'_, 'fs> {
 
     fn digest(&mut self, file: &str, algo: &str, bits: usize) -> Result<(String, u64), String> {
         let mut len = 0u64;
-        let mut crc = if algo == "crc32b" { u32::MAX } else { 0 };
-        let mut hash = Digest::checksum(algo, bits);
+        let mut hash = Digest::checksum(algo, bits).expect("checksum algorithm");
         let mut source = self.open(file)?;
         let mut chunk = Vec::new();
         loop {
             self.next(&mut source, &mut chunk)?;
-            if chunk.is_empty() {
-                break;
-            }
+            if chunk.is_empty() { break; }
             len += chunk.len() as u64;
-            match algo {
-                "crc" => {
-                    for &b in &chunk {
-                        crc = posix_crc_byte(crc, b);
-                    }
-                }
-                "crc32b" => {
-                    for &b in &chunk {
-                        crc ^= u32::from(b);
-                        for _ in 0..8 {
-                            crc = (crc >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(crc & 1));
-                        }
-                    }
-                }
-                "bsd" => {
-                    for &b in &chunk {
-                        crc = u32::from((crc as u16).rotate_right(1).wrapping_add(u16::from(b)));
-                    }
-                }
-                "sysv" => {
-                    for &b in &chunk {
-                        crc = crc.wrapping_add(u32::from(b));
-                    }
-                }
-                _ => hash.as_mut().expect("checksum algorithm").update(&chunk),
-            }
+            hash.update(&chunk);
         }
-        let value = match algo {
-            "crc" => {
-                let mut size = len;
-                while size != 0 {
-                    crc = posix_crc_byte(crc, size as u8);
-                    size >>= 8;
-                }
-                (!crc).to_string()
-            }
-            "crc32b" => (!crc).to_string(),
-            "bsd" => format!("{crc:05}"),
-            "sysv" => {
-                let sum = (crc & 0xffff) + (crc >> 16);
-                ((sum & 0xffff) + (sum >> 16)).to_string()
-            }
-            _ => {
-                let hash = hash.expect("checksum algorithm");
-                let mut bytes = [0; 64];
-                let out = &mut bytes[..hash.output_size];
-                hash.finish(out);
-                hex_encode(out)
-            }
-        };
+        let mut bytes = [0; 64];
+        let out = &mut bytes[..hash.output_size];
+        hash.finish(out);
+        let value = if matches!(algo, "crc" | "crc32b" | "bsd" | "sysv") {
+            let value = u32::from_be_bytes(out.try_into().unwrap());
+            if algo == "bsd" { format!("{value:05}") } else { value.to_string() }
+        } else { hex_encode(out) };
         Ok((value, len))
     }
 }
@@ -601,25 +557,6 @@ impl ChecksumInputs<'_, '_> {
         }
         result
     }
-}
-
-fn posix_crc_byte(crc: u32, byte: u8) -> u32 {
-    const TABLE: [u32; 256] = {
-        let mut table = [0; 256];
-        let mut i = 0;
-        while i < 256 {
-            let mut r = (i as u32) << 24;
-            let mut bit = 0;
-            while bit < 8 {
-                r = (r << 1) ^ (0x04c1_1db7 & 0u32.wrapping_sub(r >> 31));
-                bit += 1;
-            }
-            table[i] = r;
-            i += 1;
-        }
-        table
-    };
-    (crc << 8) ^ TABLE[((crc >> 24) as u8 ^ byte) as usize]
 }
 
 pub(super) fn run_checksum(

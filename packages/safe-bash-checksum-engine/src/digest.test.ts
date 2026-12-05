@@ -25,7 +25,8 @@ test("streamed BLAKE2b-128 preserves the reference LLM schema identity", async (
   });
 });
 
-test("cancelled streamed digests close their input without consuming later chunks", async () => {
+for (const algorithm of ["blake2b", "crc", "crc32b", "bsd", "sysv"] as const) {
+test(`cancelled streamed ${algorithm} digests close their input without consuming later chunks`, async () => {
   const controller = new AbortController();
   const reason = new Error("cancel checksum");
   let closed = false;
@@ -40,7 +41,8 @@ test("cancelled streamed digests close their input without consuming later chunk
       closed = true;
     }
   })();
-  await assert.rejects(digest(input, "blake2b", controller.signal, undefined, 128), error => error === reason);
+  await assert.rejects(digest(input, algorithm, controller.signal, undefined, 128), error => error === reason);
   assert.equal(closed, true);
   assert.equal(continued, false);
 });
+}

@@ -10,7 +10,7 @@ it.each(["image-ast", "pdf-ast"])("routes %s Rust checksum imports to shipped ru
     workerd: "./packages/safe-bash-checksum-engine/dist/module.workerd.js",
     default: "./packages/safe-bash-checksum-engine/dist/module.js",
   });
-  const source = 'import {RustAes} from "safe-bash-checksum-engine/aes"; export {crc32} from "safe-bash-checksum-engine/crc32"; const label = "safe-bash-checksum-engine/aes";';
+  const source = 'import {createHasher} from "safe-bash-checksum-engine"; import {RustAes} from "safe-bash-checksum-engine/aes"; export {crc32} from "safe-bash-checksum-engine/crc32"; const label = "safe-bash-checksum-engine/aes";';
   const volume = Volume.fromJSON({
     "/repo/packages/image-ast/dist/index.js": "export {};",
     "/repo/packages/pdf-ast/dist/index.js": "export {};",
@@ -18,7 +18,7 @@ it.each(["image-ast", "pdf-ast"])("routes %s Rust checksum imports to shipped ru
   });
   await publishRootImagePackage("/repo", createFsFromVolume(volume).promises);
   expect(volume.readFileSync(`/repo/dist/${name}.js`, "utf8")).toBe(
-    'import {RustAes} from "../packages/safe-bash-checksum-engine/dist/aes.js"; export {crc32} from "../packages/safe-bash-checksum-engine/dist/crc32.js"; const label = "safe-bash-checksum-engine/aes";'
+    'import {createHasher} from "../packages/safe-bash-checksum-engine/dist/index.js"; import {RustAes} from "../packages/safe-bash-checksum-engine/dist/aes.js"; export {crc32} from "../packages/safe-bash-checksum-engine/dist/crc32.js"; const label = "safe-bash-checksum-engine/aes";'
   );
   expect(volume.readFileSync(`/repo/packages/${name}/dist/index.js`, "utf8")).toBe(source);
 });

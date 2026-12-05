@@ -10812,9 +10812,8 @@ fn cmd_openssl(
                 .parse::<usize>()
                 .map_err(|_| "invalid random byte count".to_string())?;
             let mut bytes = vec![0u8; count];
-            for (idx, b) in bytes.iter_mut().enumerate() {
-                let h = sha256_bytes(format!("safe-bash-rand-{count}-{idx}").as_bytes());
-                *b = h[idx % 32];
+            for chunk in bytes.chunks_mut(65536) {
+                crate::vfs::memory::fill_random(chunk)?;
             }
             if hex_flag {
                 let hx = openssl_hex_encode(&bytes);
@@ -11081,7 +11080,8 @@ fn cmd_openssl(
                     salt = input[8..16].to_vec();
                     input = input[16..].to_vec();
                 } else {
-                    salt = b"12345678".to_vec();
+                    salt.resize(8, 0);
+                    crate::vfs::memory::fill_random(&mut salt)?;
                 }
             }
             let (key, iv) = if let Some(ref hk) = hex_key {

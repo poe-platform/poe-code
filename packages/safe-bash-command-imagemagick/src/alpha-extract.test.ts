@@ -25,11 +25,13 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         expect(result.exitCode).toBe(0);
         expect(stderr).toBe("");
         const output = mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!;
-        expect([...output.subarray(24, 26)]).toEqual([16, 0]);
+        const opaque = operators.some(operator => operator === "off" || operator === "disassociate");
+        // Native PNG output reduces the solid-white extraction to one bit.
+        expect([...output.subarray(24, 26)]).toEqual([opaque ? 1 : 16, 0]);
         const image = decodeImage(output);
         expect(image.hasAlpha).toBe(false);
-        expect([...image.data16!]).toEqual(operators.some(operator => operator === "off" || operator === "disassociate")
-            ? Array(8).fill(65535)
+        expect([...(opaque ? image.data : image.data16!)]).toEqual(opaque
+            ? Array(8).fill(255)
             : [0x1234, 0x1234, 0x1234, 65535, 0x1235, 0x1235, 0x1235, 65535]);
     });
 }

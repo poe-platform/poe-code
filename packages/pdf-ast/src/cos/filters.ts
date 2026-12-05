@@ -394,6 +394,8 @@ export function encodeLzw(bytes: Uint8Array): Uint8Array {
     }
     writeCode(dict.get(w)!, codeSize);
   }
+  // Reading the final phrase adds one more entry to the decoder's dictionary.
+  if (nextCode === 511 || nextCode === 1023 || nextCode === 2047) codeSize++;
   writeCode(EOD_CODE, codeSize);
   if (bitCount > 0) {
     out.push((bitBuf << (8 - bitCount)) & 0xff);

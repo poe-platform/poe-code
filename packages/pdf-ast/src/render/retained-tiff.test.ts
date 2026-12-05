@@ -16,6 +16,20 @@ it("writes an interoperable JPEG stream for the TIFF JPEG compression tag", () =
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { encodeRetainedTiff } from "./retained-tiff.js";
 import { vi } from "vitest";
+it.each([[254, [241, 250, 128, 128]], [1528, [225, 238, 64, 64]], [7152, [137, 248, 32, 32]]] as const)("terminates streamed LZW at a code-width boundary after %i samples", async (width, suffix) => {
+  const pixels = Uint8Array.from({length: width * 4}, (_, i) => i % 4 === 3 ? 255 : Math.floor(i / 4));
+  const expected = Uint8Array.from({length: width}, (_, i) => i);
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  async function* input() { for (let at = 0; at < pixels.length; at += 257) yield pixels.subarray(at, at + 257); }
+  const parts: Uint8Array[] = [];
+  for await (const part of encodeRetainedTiff(width, 1, input(), {fs, directory: "/scratch"}, {compression: "lzw", grayscale: true, chunkBytes: 7})) parts.push(part);
+  const raw = strip(new Uint8Array(Buffer.concat(parts)));
+  expect(raw.subarray(-4)).toEqual(Uint8Array.from(suffix));
+  expect(decodeLzw(raw)).toEqual(expected);
+  expect(decodeLzw(strip(encodeTiff({width, height: 1, data: pixels}, 72, "lzw", 72, true)))).toEqual(expected);
+  expect(await fs.readdir("/scratch")).toEqual([]);
+});
+
 it.each(["none", "packbits", "deflate", "lzw", "jpeg"] as const)("streams %s TIFF with byte parity and bounded owned chunks", async compression => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const actual: number[] = [];
   async function* input() { const chunk = new Uint8Array(7); for (let at = 0; at < data.length; at += 7) { chunk.set(data.subarray(at, at + 7)); yield chunk.subarray(0, Math.min(7, data.length - at)); } }

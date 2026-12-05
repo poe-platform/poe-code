@@ -156,6 +156,8 @@ async function* lzwChunks(input: AsyncIterable<Uint8Array>, chunkBytes: number, 
     if (i % 16384 === 16383) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
   }
   if (prefix !== undefined) yield* write(prefix);
+  // Reading the final phrase adds one more entry to the decoder's dictionary.
+  if (nextCode === 511 || nextCode === 1023 || nextCode === 2047) codeSize++;
   yield* write(257);
   if (bitCount > 0) output[used++] = (bitBuffer << (8 - bitCount)) & 255;
   if (used) yield output.slice(0, used);

@@ -57,6 +57,15 @@ describe("Layer 1 COS Lexer & Object Syntax", () => {
 });
 
 describe("Layer 1 PDF Stream Filter Pipeline", () => {
+  it.each([[254, [241, 250, 128, 128]], [1528, [225, 238, 64, 64]], [7152, [137, 248, 32, 32]]] as const)("terminates LZW at a code-width boundary after %i bytes", (length, suffix) => {
+    // MuPDF decoded extra bytes and warned of a premature end before the fix.
+    const bytes = Uint8Array.from({length}, (_, i) => i);
+    const encoded = encodeLzw(bytes);
+    // End-code bytes from the native Rust TIFF/PDF encoder.
+    expect(encoded.subarray(-4)).toEqual(Uint8Array.from(suffix));
+    expect(decodePdfFilter("LZWDecode", encoded)).toEqual(bytes);
+  });
+
   it("round-trips FlateDecode, PNG predictors (10-15), and TIFF predictor 2", () => {
     const payload = encoder.encode("The quick brown fox jumps over the lazy dog 1234567890!");
     const compressed = encodeFlate(payload);

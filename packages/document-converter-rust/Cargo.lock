@@ -96,6 +96,7 @@ dependencies = [
  "mcp-protocol-rust",
  "safe-bash-byte-codec-engine",
  "safe-bash-checksum-engine",
+ "zlib-rs",
 ]
 
 [[package]]

@@ -115,6 +115,26 @@ fn reference_visitor_binds_cells_ranges_and_whole_axes_without_changing_spelling
 }
 
 #[test]
+fn sheet_mapping_preserves_whole_axis_spans_and_surviving_endpoints() {
+    use super::map_sheet_references;
+    let source = "SUM('First sheet:Last''s sheet'!$A:B)+SUM('Last''s sheet':'First sheet'!$1:2)";
+    let unchanged = [("First sheet", Some("First sheet")), ("Middle", Some("Middle")), ("Last's sheet", Some("Last's sheet"))];
+    assert_eq!(map_sheet_references(source, &unchanged, &mut { LIMIT }).unwrap(), (source.into(), vec![0, 2]));
+    let renamed = [("First sheet", Some("Start")), ("Middle", Some("Middle")), ("Last's sheet", Some("End"))];
+    assert_eq!(map_sheet_references(source, &renamed, &mut { LIMIT }).unwrap().0, "SUM(Start:End!$A:B)+SUM(End:Start!$1:2)");
+    let deleted = [("First sheet", None), ("Middle", Some("Middle")), ("Last's sheet", Some("End"))];
+    assert_eq!(map_sheet_references(source, &deleted, &mut { LIMIT }).unwrap().0, "SUM(Middle:End!$A:B)+SUM(End:Middle!$1:2)");
+    let single = [("First sheet", None), ("Middle", Some("Middle")), ("Last's sheet", None)];
+    assert_eq!(map_sheet_references(source, &single, &mut { LIMIT }).unwrap().0, "SUM(Middle!$A:B)+SUM(Middle!$1:2)");
+    let removed = [("First sheet", None), ("Middle", None), ("Last's sheet", None)];
+    assert_eq!(map_sheet_references(source, &removed, &mut { LIMIT }).unwrap().0, "SUM(#REF!)+SUM(#REF!)");
+    let opaque = "SUM(Missing:Middle!A:B)+SUM('Missing:Middle'!1:2)+SUM([Book]Middle!A:B)+\"Middle!A:B\"+Table[Middle]";
+    let renamed = [("Middle", Some("New"))];
+    assert_eq!(map_sheet_references(opaque, &renamed, &mut { LIMIT }).unwrap(), (opaque.into(), vec![]));
+    assert!(map_sheet_references(source, &unchanged, &mut 1).is_none());
+}
+
+#[test]
 fn reference_visitor_binds_whole_axis_sheet_spans_as_one_token() {
     use super::{GridReferenceKind, map_grid_references_v2};
     let sheets = vec!["First sheet".into(), "Middle".into(), "Last's sheet".into()];

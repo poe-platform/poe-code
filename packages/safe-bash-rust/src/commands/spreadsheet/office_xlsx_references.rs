@@ -242,6 +242,21 @@ pub fn map_sheet_references(
         let mut rewritten = None;
         if let Some(length) = opaque_token(source) {
             end = length;
+        } else if let Some((length, prefix, targets, _, _, _)) = whole_axis(source, sheets.iter(), true) {
+            // Consume unresolved spans as one token too: their known last
+            // endpoint must not be renamed as an independent 2D reference.
+            end = length;
+            if let Some([Some(first), Some(last)]) = targets {
+                bindings.insert(first);
+                bindings.insert(last);
+                if mapping[first].1 != Some(sheets[first]) || mapping[last].1 != Some(sheets[last]) {
+                    rewritten = Some(if let Some((a, b)) = surviving_sheets(mapping, first, last) {
+                        let qualifier = if a == b { quote_sheet(renamed[a]) }
+                            else { format!("{}:{}", quote_sheet(renamed[a]), quote_sheet(renamed[b])) };
+                        format!("{qualifier}!{}", &source[prefix..end])
+                    } else { "#REF!".into() });
+                }
+            }
         } else if let Some(mut reference) = parse(source, sheets.iter())
             .filter(|r| !r.unknown && !r.missing_sheet && r.first.sheet.is_some())
         {
@@ -251,20 +266,9 @@ pub fn map_sheet_references(
             bindings.insert(first);
             bindings.insert(last);
             if mapping[first].1 != Some(sheets[first]) || mapping[last].1 != Some(sheets[last]) {
-                let step = if first <= last { 1i64 } else { -1 };
-                let mut a = first as i64;
-                let mut b = last as i64;
-                while (b - a) * step >= 0 && mapping[a as usize].1.is_none() {
-                    a += step;
-                }
-                while (b - a) * step >= 0 && mapping[b as usize].1.is_none() {
-                    b -= step;
-                }
-                if (b - a) * step < 0 {
-                    rewritten = Some("#REF!".into());
-                } else {
-                    reference.first.sheet = Some(a as usize);
-                    reference.last.sheet = Some(b as usize);
+                if let Some((a, b)) = surviving_sheets(mapping, first, last) {
+                    reference.first.sheet = Some(a);
+                    reference.last.sheet = Some(b);
                     rewritten = Some(reference.render(
                         renamed.iter(),
                         (0, 0),
@@ -272,6 +276,8 @@ pub fn map_sheet_references(
                         false,
                         Syntax::Editor,
                     )?);
+                } else {
+                    rewritten = Some("#REF!".into());
                 }
             }
         } else if let Some((raw, count)) = label(source) {
@@ -303,6 +309,14 @@ pub fn map_sheet_references(
         source = &source[end..];
     }
     Some((output, bindings.into_iter().collect()))
+}
+
+fn surviving_sheets(mapping: &[(&str, Option<&str>)], first: usize, last: usize) -> Option<(usize, usize)> {
+    let step = if first <= last { 1i64 } else { -1 };
+    let (mut a, mut b) = (first as i64, last as i64);
+    while (b - a) * step >= 0 && mapping[a as usize].1.is_none() { a += step; }
+    while (b - a) * step >= 0 && mapping[b as usize].1.is_none() { b -= step; }
+    ((b - a) * step >= 0).then_some((a as usize, b as usize))
 }
 
 /// Reference shape stays separate from its rectangular extent: whole columns

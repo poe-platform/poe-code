@@ -68,7 +68,12 @@ pub(crate) struct Stream {
 }
 
 impl Stream {
-    pub(crate) fn new(decode: bool, level: u8, limit: usize, small: bool) -> Result<Self, i32> {
+    pub(crate) fn new(
+        decode: bool,
+        level: u8,
+        limit: usize,
+        small: bool,
+    ) -> Result<Self, (i32, usize)> {
         let mut memory = Box::new(Memory {
             limit,
             ..Memory::default()
@@ -93,7 +98,7 @@ impl Stream {
         if status == BZ_OK {
             Ok(result)
         } else {
-            Err(status)
+            Err((status, result.memory.peak))
         }
     }
 

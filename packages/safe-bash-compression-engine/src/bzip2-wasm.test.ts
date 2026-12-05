@@ -65,6 +65,9 @@ test("bzip2 runs in isolated WebAssembly instances and honors allocation limits"
   limited._initialize?.();
   assert.equal(limited.bridge_create(0, 9, 1024, 23, 0), -2);
   assert.equal(limited.bridge_used(), 0);
+  assert.equal(limited.bridge_create(0, 9, 65536, 23, 0), -2);
+  assert.equal(limited.bridge_used(), 0);
+  assert.ok(limited.bridge_peak() > 0, "failed initialization retains its allocation high-water mark");
   assert.equal(limited.bridge_create(0, 1, 0, 23, 0), 0);
   limited.bridge_destroy();
   assert.equal(limited.bridge_used(), 0);

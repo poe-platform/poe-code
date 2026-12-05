@@ -54,7 +54,10 @@ pub extern "C" fn bridge_create(
                 bridge.stream = Some(stream);
                 0
             }
-            Err(_) => -2,
+            Err((_, peak)) => {
+                bridge.peak = peak;
+                -2
+            }
         }
     })
 }

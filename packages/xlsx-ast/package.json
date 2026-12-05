@@ -31,8 +31,7 @@
     "@poe-code/spreadsheet-engine": "*",
     "@poe-code/spreadsheet-ast": "*",
     "@poe-code/office-package": "*",
-    "@poe-code/safe-fs": "*",
-    "@poe-code/spreadsheet-format-ods": "*"
+    "@poe-code/safe-fs": "*"
   },
   "poeCode": {
     "safeLibraryNotices": {
@@ -40,5 +39,8 @@
         "./LICENSE"
       ]
     }
+  },
+  "devDependencies": {
+    "@poe-code/spreadsheet-format-ods": "*"
   }
 }

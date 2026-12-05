@@ -1,9 +1,9 @@
 import type { Workbook, Sheet, Cell, ImportedValue } from "@poe-code/spreadsheet-ast";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { metadataNode, escapeXlsx, type MetadataNode, type ElementWriter } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
-import { readOdfStyles } from "@poe-code/spreadsheet-format-ods/odf";
+import { readOdfStyleDefinitions } from "@poe-code/spreadsheet-engine/codecs/odf-read-styles";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
-import { odfObject, odfChildren } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
+import { odfObject, odfChildren, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { odfGrammar, excelGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
 import { serializeExpression } from "@poe-code/spreadsheet-engine/formulas/serialization";
@@ -67,7 +67,7 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
             return { name: String(a.name), localName: String(a.name), namespace: String(a.namespace), value: String(a.value) };
           }) };
       }
-      const chartStyles = readOdfStyles([document("styles.xml"), document("content.xml")]
+      const chartStyles = readOdfStyleDefinitions([document("styles.xml"), document("content.xml")]
         .filter((value): value is ImportedValue => value !== undefined)
         .map(value => styleXml({ ...odfObject(value), children: odfChildren(value).filter(value =>
           ["styles", "automatic-styles"].includes(String(odfObject(value)?.name))) })), charge);
@@ -215,7 +215,10 @@ export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: numbe
         if (["logarithmic", "reverse-direction"].some(key => p[key] === "true") || p.minimum || p.maximum) unsupported("unsupported chart axis scale");
         // Percent axes use their own number style, not the raw series' currency format.
         const linked = p["link-data-style-to-source"] === "true" && (horizontal || !percentage);
-        let format = chartStyles.resolve(axis.attributes["style-name"], "chart")?.format ?? (percentage && !horizontal ? "0%" : "General");
+        const axisStyle = chartStyles.resolve(axis.attributes["style-name"], "chart");
+        const dataStyle = axisStyle?.attributes.find(a => a.localName === "data-style-name"
+          && [odfNamespaces.style, "http://openoffice.org/2000/style"].includes(a.namespace))?.value;
+        let format = chartStyles.resolveFormat(dataStyle ?? "") ?? (percentage && !horizontal ? "0%" : "General");
         if (linked) {
           format = "General";
           const range = horizontal ? categoryRange : series[0]!.attributes["values-cell-range-address"];

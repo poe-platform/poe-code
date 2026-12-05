@@ -75,3 +75,24 @@ it("keeps multiple chart relationships distinct and rejects missing bitmap data 
   })()).rejects.toMatchObject({ code: "unsupported-feature" });
   expect(bytes).toBe(0);
 });
+
+it.each([false, true])("keeps chart axis number styles separate from cell styles (display alias: %s)", async alias => {
+  const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
+    environment: { env: {}, locale: "C", timezone: "UTC" } };
+  const input = readFileSync(new URL("../../safe-bash-command-soffice/src/fixtures/normal-column-chart.ods", import.meta.url));
+  const entries = readZipArchiveEntries(input);
+  let content = new TextDecoder().decode(entries.get("Object 1/content.xml")!);
+  const start = content.indexOf('<style:style style:name="ch7"'), end = content.indexOf('</style:style>', start);
+  let axis = content.slice(start, end).replace('chart:link-data-style-to-source="true"', 'chart:link-data-style-to-source="false"');
+  if (alias) axis = axis.replace('style:name="ch7"', 'style:name="axis-format" style:display-name="ch7"');
+  content = (content.slice(0, start) + axis + content.slice(end)).replace('</office:automatic-styles>',
+    '<style:style style:name="ch7" style:family="table-cell" style:data-style-name="N0"/></office:automatic-styles>');
+  entries.set("Object 1/content.xml", new TextEncoder().encode(content));
+  const book = await readOdf(createStoredZipArchive(Object.fromEntries(entries)), context);
+  const output = readZipArchiveEntries(await createXlsxWriter("2008")(book, [], context));
+  const chart = new TextDecoder().decode(output.get("xl/charts/odf1-1.xml")!);
+  const valueAxis = chart.slice(chart.indexOf("<c:valAx>"), chart.indexOf("</c:valAx>"));
+  expect(valueAxis).toContain('sourceLinked="0"');
+  expect(valueAxis).toContain('Ft');
+  expect(valueAxis).toContain('#,##0');
+});

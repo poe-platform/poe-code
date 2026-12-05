@@ -10360,47 +10360,58 @@ fn openssl_crypt_password(password: &str, salt_input: &str, mode: &str) -> Resul
     Ok(format!("{magic}{round_prefix}{salt}${encoded}"))
 }
 
+const ED25519_PKCS8: &[u8] = b"\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x70\x04\x22\x04\x20";
+const ED25519_SPKI: &[u8] = b"\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00";
+
 fn openssl_extract_key_seed(raw: &[u8]) -> Result<(String, Vec<u8>), String> {
     let text = String::from_utf8_lossy(raw);
     let trimmed = text.trim();
-    if trimmed.starts_with("-----BEGIN ") {
+    let (label, decoded) = if trimmed.starts_with("-----BEGIN ") {
         let lines: Vec<&str> = trimmed.lines().collect();
-        if lines.len() < 2 || !lines.last().unwrap_or(&"").starts_with("-----END ") {
+        if lines.len() < 2 {
             return Err("invalid PEM input".to_string());
         }
         let label = lines[0]
             .trim_start_matches("-----BEGIN ")
             .trim_end_matches("-----")
             .to_string();
-        let body: String = lines[1..lines.len() - 1].join("");
-        let decoded = base64_decode(&body)?;
-        let decoded_str = String::from_utf8_lossy(&decoded);
-        if let Some(rest) = decoded_str.strip_prefix("SBKEY:") {
-            let parts: Vec<&str> = rest.splitn(4, ':').collect();
-            if parts.len() == 4 {
-                let seed_hex = parts[3].split(':').next().unwrap_or(parts[3]);
-                let seed =
-                    openssl_hex_decode(seed_hex).unwrap_or_else(|_| seed_hex.as_bytes().to_vec());
-                return Ok((format!("{}:{}:{}", parts[0], parts[1], parts[2]), seed));
-            }
+        if lines.last().copied() != Some(format!("-----END {label}-----").as_str()) {
+            return Err("invalid PEM input".to_string());
         }
-        let pub_seed = sha256_bytes(&decoded).to_vec();
-        return Ok((label, pub_seed));
+        let body: String = lines[1..lines.len() - 1].join("");
+        (Some(label), base64_decode(&body)?)
+    } else {
+        (None, raw.to_vec())
+    };
+    for (prefix, role) in [(ED25519_PKCS8, "PRIVATE"), (ED25519_SPKI, "PUBLIC")] {
+        if let Some(key) = decoded.strip_prefix(prefix) {
+            if key.len() != 32
+                || label.as_ref().is_some_and(|label| label != &format!("{role} KEY"))
+            {
+                return Err("invalid Ed25519 key".into());
+            }
+            return Ok((format!("ED25519:{role}:256"), key.to_vec()));
+        }
     }
-    let decoded_str = String::from_utf8_lossy(raw);
+    let decoded_str = String::from_utf8_lossy(&decoded);
     if let Some(rest) = decoded_str.strip_prefix("SBKEY:") {
         let parts: Vec<&str> = rest.splitn(4, ':').collect();
-        if parts.len() == 4 {
+        if parts.len() == 4 && parts[0] != "ED25519" {
             let seed_hex = parts[3].split(':').next().unwrap_or(parts[3]);
             let seed =
                 openssl_hex_decode(seed_hex).unwrap_or_else(|_| seed_hex.as_bytes().to_vec());
             return Ok((format!("{}:{}:{}", parts[0], parts[1], parts[2]), seed));
         }
     }
-    Ok(("DER".to_string(), sha256_bytes(raw).to_vec()))
+    Err("invalid or unsupported key".into())
 }
 
-fn openssl_key_payload(alg: &str, role_tag: &str, bits_or_curve: &str, seed: &[u8]) -> String {
+fn openssl_key_payload(alg: &str, role_tag: &str, bits_or_curve: &str, seed: &[u8]) -> Vec<u8> {
+    if alg == "ED25519" {
+        let mut der = if role_tag == "PUBLIC" { ED25519_SPKI } else { ED25519_PKCS8 }.to_vec();
+        der.extend_from_slice(seed);
+        return der;
+    }
     let hx = openssl_hex_encode(seed);
     if alg == "RSA" {
         let bits = bits_or_curve.parse::<usize>().unwrap_or(2048);
@@ -10417,9 +10428,9 @@ fn openssl_key_payload(alg: &str, role_tag: &str, bits_or_curve: &str, seed: &[u
             block_in.extend_from_slice(&(idx as u32).to_be_bytes());
             pad.push_str(&openssl_hex_encode(&sha256_bytes(&block_in)));
         }
-        format!("SBKEY:{alg}:{role_tag}:{bits_or_curve}:{hx}:{pad}")
+        format!("SBKEY:{alg}:{role_tag}:{bits_or_curve}:{hx}:{pad}").into_bytes()
     } else {
-        format!("SBKEY:{alg}:{role_tag}:{bits_or_curve}:{hx}")
+        format!("SBKEY:{alg}:{role_tag}:{bits_or_curve}:{hx}").into_bytes()
     }
 }
 
@@ -10704,6 +10715,9 @@ fn cmd_openssl(
                     .unwrap();
                 let key_bytes = openssl_read_bytes(Some(key_path), &mut stdin_buf, cwd, fs)?;
                 let (meta, seed) = openssl_extract_key_seed(&key_bytes)?;
+                if meta.starts_with("ED25519:") {
+                    return Err("Ed25519 does not support digest signing; use pkeyutl -rawin".into());
+                }
                 let input = openssl_read_bytes(
                     positional.first().map(|s| s.as_str()),
                     &mut stdin_buf,
@@ -11298,11 +11312,18 @@ fn cmd_openssl(
                     "ED25519" => {}
                     _ => return Err(format!("unsupported key algorithm: {alg_str}")),
                 }
-                let seed_bytes =
+                let seed_bytes = if alg_str == "ED25519" {
+                    let mut seed = [0; 32];
+                    crate::vfs::memory::fill_random(&mut seed)?;
+                    if pubout { ed25519_pubkey_from_seed(&seed).to_vec() } else { seed.to_vec() }
+                } else {
                     sha256_bytes(format!("sb-key-{alg_str}-{bits}-{curve_name}").as_bytes())
-                        .to_vec();
+                        .to_vec()
+                };
                 let boc = if alg_str == "RSA" {
                     bits.to_string()
+                } else if alg_str == "ED25519" {
+                    "256".to_string()
                 } else {
                     curve_name.clone()
                 };
@@ -11330,11 +11351,20 @@ fn cmd_openssl(
                         return Err("invalid PEM input".to_string());
                     }
                 }
-                let (meta, seed_bytes) = openssl_extract_key_seed(&raw)?;
+                let (meta, mut seed_bytes) = openssl_extract_key_seed(&raw)?;
                 let parts: Vec<&str> = meta.split(':').collect();
                 let alg_str = parts.first().copied().unwrap_or("RSA").to_string();
                 let boc = parts.get(2).copied().unwrap_or("2048").to_string();
                 let was_pub = pubin || parts.get(1).copied() == Some("PUBLIC");
+                if alg_str == "ED25519" {
+                    let public_key = parts.get(1).copied() == Some("PUBLIC");
+                    if public_key != pubin {
+                        return Err(if pubin { "public key required" } else { "private key required" }.into());
+                    }
+                    if pubout && !public_key {
+                        seed_bytes = ed25519_pubkey_from_seed(seed_bytes.as_slice().try_into().unwrap()).to_vec();
+                    }
+                }
                 (alg_str, boc, was_pub || pubout, seed_bytes)
             };
             if sub == "rsa" && alg != "RSA" {
@@ -11387,10 +11417,10 @@ fn cmd_openssl(
                     return Err("format must be PEM or DER".to_string());
                 }
                 if outform == "DER" {
-                    return openssl_write_bytes(payload.as_bytes(), out_file.as_deref(), cwd, fs);
+                    return openssl_write_bytes(&payload, out_file.as_deref(), cwd, fs);
                 }
                 let label = if is_pub { "PUBLIC KEY" } else { "PRIVATE KEY" };
-                let b64 = openssl_b64_encode(payload.as_bytes(), true);
+                let b64 = openssl_b64_encode(&payload, true);
                 output.push_str(&format!(
                     "-----BEGIN {label}-----\n{b64}\n-----END {label}-----\n"
                 ));
@@ -11400,18 +11430,21 @@ fn cmd_openssl(
         if sub == "pkeyutl" {
             let mut sign = false;
             let mut verify = false;
+            let mut rawin = false;
+            let mut pubin = false;
             let mut inkey: Option<String> = None;
             let mut in_file: Option<String> = None;
             let mut out_file: Option<String> = None;
             let mut sig_file: Option<String> = None;
-            let mut digest = "sha256".to_string();
+            let mut digest = None;
             let mut i = 0usize;
             while i < rest.len() {
                 let a = rest[i].as_str();
                 match a {
                     "-sign" => sign = true,
                     "-verify" => verify = true,
-                    "-rawin" | "-pubin" => {}
+                    "-rawin" => rawin = true,
+                    "-pubin" => pubin = true,
                     "-inkey" | "-in" | "-out" | "-sigfile" | "-digest" => {
                         i += 1;
                         let val = rest
@@ -11423,7 +11456,7 @@ fn cmd_openssl(
                             "-in" => in_file = Some(val),
                             "-out" => out_file = Some(val),
                             "-sigfile" => sig_file = Some(val),
-                            "-digest" => digest = val,
+                            "-digest" => digest = Some(val),
                             _ => {}
                         }
                     }
@@ -11434,7 +11467,7 @@ fn cmd_openssl(
             if inkey.is_none() || (sign == verify) {
                 return Err("pkeyutl requires -inkey and one of -sign/-verify".to_string());
             }
-            if !matches!(digest.as_str(), "sha1" | "sha256" | "sha384" | "sha512") {
+            if !matches!(digest.as_deref().unwrap_or("sha256"), "sha1" | "sha256" | "sha384" | "sha512") {
                 return Err("unsupported signing digest".to_string());
             }
             if !sign && sig_file.is_none() {
@@ -11444,16 +11477,40 @@ fn cmd_openssl(
             }
             let key_bytes = openssl_read_bytes(inkey.as_deref(), &mut stdin_buf, cwd, fs)?;
             let (meta, seed) = openssl_extract_key_seed(&key_bytes)?;
+            let ed25519 = meta.starts_with("ED25519:");
+            let public = meta.starts_with("ED25519:PUBLIC:");
+            if ed25519 {
+                if digest.is_some() || !rawin {
+                    return Err("Ed25519 requires -rawin without a digest".into());
+                }
+                if public != pubin || sign && public {
+                    return Err("incompatible Ed25519 key for operation".into());
+                }
+            }
             let input = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs)?;
-            let expected = openssl_compute_signature(&meta, &digest, &seed, &input);
             if sign {
-                return openssl_write_bytes(&expected, out_file.as_deref(), cwd, fs);
+                let signature = if ed25519 {
+                    ed25519_sign(&input, seed.as_slice().try_into().unwrap()).to_vec()
+                } else {
+                    openssl_compute_signature(&meta, digest.as_deref().unwrap_or("sha256"), &seed, &input)
+                };
+                return openssl_write_bytes(&signature, out_file.as_deref(), cwd, fs);
             } else {
                 let sf = sig_file.as_deref().ok_or_else(|| {
                     "sign/verify requires a key and verification requires a signature".to_string()
                 })?;
                 let actual = openssl_read_bytes(Some(sf), &mut stdin_buf, cwd, fs)?;
-                if actual == expected {
+                let valid = if ed25519 {
+                    let key = if public {
+                        seed.as_slice().try_into().unwrap()
+                    } else {
+                        ed25519_pubkey_from_seed(seed.as_slice().try_into().unwrap())
+                    };
+                    ed25519_verify(&actual, &input, &key)
+                } else {
+                    actual == openssl_compute_signature(&meta, digest.as_deref().unwrap_or("sha256"), &seed, &input)
+                };
+                if valid {
                     return openssl_write_bytes(
                         b"Signature Verified Successfully\n",
                         out_file.as_deref(),
@@ -11604,9 +11661,12 @@ fn cmd_openssl(
                     let nk = newkey_spec.as_deref().unwrap_or("rsa:2048");
                     let (nk_alg, nk_param) = nk.split_once(':').unwrap_or((nk, "2048"));
                     let alg_upper = nk_alg.to_uppercase();
-                    let seed = sha256_bytes(format!("sb-key-{nk}-{formatted_subj}").as_bytes());
+                    let mut seed = sha256_bytes(format!("sb-key-{nk}-{formatted_subj}").as_bytes());
+                    if alg_upper == "ED25519" {
+                        crate::vfs::memory::fill_random(&mut seed)?;
+                    }
                     let payload = openssl_key_payload(&alg_upper, "PRIVATE", nk_param, &seed);
-                    let b64 = openssl_b64_encode(payload.as_bytes(), true);
+                    let b64 = openssl_b64_encode(&payload, true);
                     let pem_key =
                         format!("-----BEGIN PRIVATE KEY-----\n{b64}\n-----END PRIVATE KEY-----\n");
                     let _ = openssl_write_bytes(pem_key.as_bytes(), Some(ko), cwd, fs)?;

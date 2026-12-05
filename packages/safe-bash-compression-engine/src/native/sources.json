@@ -10,26 +10,6 @@
     "typescript": "5.9.3"
   },
   "codecs": {
-    "bz2": {
-      "config_headers": [],
-      "cxx": false,
-      "defines": [],
-      "include_dirs": [
-        "."
-      ],
-      "sources": [
-        "blocksort.c",
-        "bzlib.c",
-        "compress.c",
-        "crctable.c",
-        "decompress.c",
-        "huffman.c",
-        "randtable.c"
-      ],
-      "tag": "bzip2-1.0.8",
-      "tree_sha256": "308ece1cde1ffb5468728a24896e333804f57ad191aad80e0c65f5dde7f8137e",
-      "url": "https://gitlab.com/bzip2/bzip2.git"
-    },
     "xz": {
       "config_headers": [],
       "cxx": false,
@@ -214,11 +194,6 @@
   },
   "artifacts": [
     {
-      "path": "generated/bz2.mjs",
-      "bytes": 162620,
-      "sha256": "9a3729211cdb999c2961fc72724e9103d41e9868339e4bbbd1591d3d44e566c4"
-    },
-    {
       "path": "generated/xz.mjs",
       "bytes": 230266,
       "sha256": "05e4c1bc9ef25d0911cb75cd481421a91cdf8e498e7ea0035b21eb6f1b798ab0"
@@ -233,11 +208,8 @@
     "nativeAllocationBytes": 67108864,
     "linearMemoryBytes": 134217728,
     "ioWindowBytes": 65536,
-    "bzipEncoderBlockBytes": 65536,
-    "bzipWorkFactor": 30,
     "zstdDecoderWindowLog": 23,
     "defaultLevels": {
-      "bz2": 9,
       "xz": 3,
       "zstd": 3
     },

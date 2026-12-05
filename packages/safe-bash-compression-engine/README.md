@@ -2,8 +2,8 @@
 
 Safe Bash's compression commands and archive readers share streaming codec,
 decoded-byte accounting, virtual-file staging and cleanup infrastructure.
-The engine includes authenticated JavaScript codecs for bzip2, XZ/LZMA and
-Zstandard, plus gzip streaming through the existing office-package codec.
+The engine shares a Rust bzip2 codec between the native shell and WebAssembly,
+with XZ/LZMA and Zstandard codecs and shared Rust gzip streaming.
 
 Use the public Safe Bash command collections, or select the XZ family with
 `createXzCommands` from `@poe-platform/safe-bash/commands/xz`. Existing byte-command

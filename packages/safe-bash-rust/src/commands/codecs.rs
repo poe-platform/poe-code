@@ -1,5 +1,3 @@
-#[path = "bzip2_encode.rs"]
-mod bzip2_encode;
 #[path = "xz_filters.rs"]
 mod xz_filters;
 use safe_bash_checksum_engine::{adler32, crc32, crc32_be};
@@ -249,7 +247,7 @@ pub(super) fn visit_gzip_member(
 // BZIP2 (.bz2) COMPRESS & DECOMPRESS
 // ============================================================================
 
-pub(super) use terminal_png_rust::lzw::{MsbBitReader, MsbBitWriter};
+pub(super) use terminal_png_rust::lzw::MsbBitReader;
 
 // TIFF and PDF pack LZW codes most significant bit first.
 pub(super) fn tiff_lzw(input: &[u8]) -> Vec<u8> {
@@ -283,125 +281,7 @@ pub(super) fn lzw_length(input: &[u8], early_change: f64) -> Option<usize> {
 
 pub(super) use terminal_png_rust::lzw::decode as decode_lzw;
 
-pub fn bzip2_compress(data: &[u8], level: u8) -> Vec<u8> {
-    let lvl = level.clamp(1, 9);
-    let mut bw = MsbBitWriter::new();
-    bw.write_bits(b'B' as u64, 8);
-    bw.write_bits(b'Z' as u64, 8);
-    bw.write_bits(b'h' as u64, 8);
-    bw.write_bits((b'0' + lvl) as u64, 8);
-
-    let mut combined_crc = 0u32;
-    let block_cap = usize::from(lvl) * 100_000 - 19;
-    let mut remaining = data;
-
-    while !remaining.is_empty() {
-        // The block limit applies after RLE1. Reserve room for the final five-byte run.
-        let mut rle1 = Vec::with_capacity(remaining.len().min(block_cap));
-        let mut idx = 0;
-        while idx < remaining.len() && rle1.len() < block_cap {
-            let b = remaining[idx];
-            let mut run = 1;
-            while run < 255 && idx + run < remaining.len() && remaining[idx + run] == b {
-                run += 1;
-            }
-            if run >= 4 {
-                rle1.extend_from_slice(&[b, b, b, b, (run - 4) as u8]);
-            } else {
-                rle1.extend_from_slice(&remaining[idx..idx + run]);
-            }
-            idx += run;
-        }
-        let block_crc = !crc32_be(&remaining[..idx], u32::MAX);
-        combined_crc = combined_crc.rotate_left(1) ^ block_crc;
-        remaining = &remaining[idx..];
-
-        // 2. Burrows-Wheeler Transform
-        let n = rle1.len();
-        let indices = bzip2_encode::rotations(&rle1);
-        let orig_ptr = indices.iter().position(|&i| i == 0).unwrap_or(0) as u32;
-        let mut bwt_last = Vec::with_capacity(n);
-        for &rot in &indices {
-            bwt_last.push(rle1[(rot + n - 1) % n]);
-        }
-
-        // 3. Symbol map & MTF + RLE2
-        let mut in_use = [false; 256];
-        for &b in &rle1 {
-            in_use[b as usize] = true;
-        }
-        let mut yy = Vec::new();
-        for (sym, &used) in in_use.iter().enumerate() {
-            if used {
-                yy.push(sym as u8);
-            }
-        }
-        let num_in_use = yy.len();
-        let eob = (num_in_use + 1) as u16;
-        let alpha_size = num_in_use + 2;
-
-        let mut mtf_syms: Vec<u16> = Vec::with_capacity(n + 2);
-        let mut z_run = 0usize;
-        let flush_z_run = |mut run: usize, out: &mut Vec<u16>| {
-            while run > 0 {
-                run -= 1;
-                out.push((run & 1) as u16); // 0 = RUNA, 1 = RUNB
-                run >>= 1;
-            }
-        };
-        for &b in &bwt_last {
-            let pos = yy.iter().position(|&x| x == b).unwrap();
-            if pos == 0 {
-                z_run += 1;
-            } else {
-                if z_run > 0 {
-                    flush_z_run(z_run, &mut mtf_syms);
-                    z_run = 0;
-                }
-                let v = yy.remove(pos);
-                yy.insert(0, v);
-                mtf_syms.push((pos + 1) as u16);
-            }
-        }
-        if z_run > 0 {
-            flush_z_run(z_run, &mut mtf_syms);
-        }
-        mtf_syms.push(eob);
-
-        // Block Header: 0x314159265359
-        bw.write_bits(0x3141_5926_5359, 48);
-        bw.write_bits(block_crc as u64, 32);
-        bw.write_bits(0, 1); // not randomized
-        bw.write_bits(orig_ptr as u64, 24);
-
-        // Symbol map
-        let mut in_use_16 = 0u16;
-        for i in 0..16 {
-            if in_use[i * 16..(i + 1) * 16].iter().any(|&u| u) {
-                in_use_16 |= 1 << (15 - i);
-            }
-        }
-        bw.write_bits(in_use_16 as u64, 16);
-        for i in 0..16 {
-            if (in_use_16 & (1 << (15 - i))) != 0 {
-                let mut sub = 0u16;
-                for j in 0..16 {
-                    if in_use[i * 16 + j] {
-                        sub |= 1 << (15 - j);
-                    }
-                }
-                bw.write_bits(sub as u64, 16);
-            }
-        }
-
-        bzip2_encode::write_symbols(&mut bw, &mtf_syms, alpha_size);
-    }
-
-    // End-of-stream magic: 0x177245385090 + combined CRC32
-    bw.write_bits(0x1772_4538_5090, 48);
-    bw.write_bits(combined_crc as u64, 32);
-    bw.finish()
-}
+pub use safe_bash_compression_engine::bzip2::compress as bzip2_compress;
 
 pub(super) fn bzip2_header_prefix(data: &[u8]) -> bool {
     b"BZh".iter().zip(data).all(|(a, b)| a == b)
@@ -687,6 +567,7 @@ pub fn bzip2_decompress(data: &[u8]) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
     use crate::commands::archive::TarEntry;
+    use terminal_png_rust::lzw::MsbBitWriter;
 
     #[test]
     fn lzw_preserves_only_the_bounded_prefix_on_a_bad_or_oversized_phrase() {

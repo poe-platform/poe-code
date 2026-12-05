@@ -1297,10 +1297,9 @@
             "safe-bash-checksum-engine": "*"
           },
           "assets": [
+            "./dist/codec.wasm",
             "./dist/native/sources.json",
             "./dist/native/LICENSES.txt",
-            "./dist/native/generated/bz2.mjs",
-            "./dist/native/generated/bz2.d.mts",
             "./dist/native/generated/xz.mjs",
             "./dist/native/generated/xz.d.mts",
             "./dist/native/generated/zstd.mjs",

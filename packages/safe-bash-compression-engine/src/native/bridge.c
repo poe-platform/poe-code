@@ -3,9 +3,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
-#if defined(BZ)
-#include "bzlib.h"
-#elif defined(XZ)
+#if defined(XZ)
 #include "lzma.h"
 #else
 #define ZSTD_STATIC_LINKING_ONLY
@@ -28,11 +26,7 @@ static void *allocate(void *opaque, size_t n) {
  p->size=total;used+=total;if(used>peak)peak=used;return p+1;
 }
 static void release(void *opaque, void *p) { (void)opaque; if(p) {allocation_header *h=(allocation_header*)p-1;used-=h->size;free(h);} }
-#if defined(BZ)
-static bz_stream s;
-static uint32_t buffered,flush_remaining;static int flushing;
-static void *bzalloc(void *p,int n,int size){if(n<0||size<0||(size&&((size_t)n)>SIZE_MAX/(size_t)size))return NULL;return allocate(p,(size_t)n*size);}
-#elif defined(XZ)
+#if defined(XZ)
 static lzma_stream s;
 static uint32_t adjusted_dictionary;
 static void *xzalloc(void*p,size_t n,size_t size){if(size&&n>SIZE_MAX/size)return NULL;return allocate(p,n*size);}
@@ -42,9 +36,7 @@ static ZSTD_CCtx *enc; static ZSTD_DCtx *dec;
 #endif
 API void bridge_destroy(void) {
  if(!active)return;
-#if defined(BZ)
- if(decompressing)BZ2_bzDecompressEnd(&s);else BZ2_bzCompressEnd(&s);
-#elif defined(XZ)
+#if defined(XZ)
  lzma_end(&s);
 #else
  ZSTD_freeCCtx(enc);ZSTD_freeDCtx(dec);enc=NULL;dec=NULL;
@@ -54,13 +46,8 @@ API void bridge_destroy(void) {
 API int bridge_create(int decode,int level,uint32_t memory_low,uint32_t window_log,int small_or_check,int ignore_check,int alone,uint32_t memory_high,int no_adjust) {
  uint64_t memory_limit=((uint64_t)memory_high<<32)|memory_low;
  if(memory_limit==0)memory_limit=UINT64_MAX;
-#if defined(BZ)
- int small=small_or_check;
-#elif defined(XZ)
+#if defined(XZ)
  int check=small_or_check;
-#endif
-#if defined(BZ)
- if(small!=0&&small!=1)return -1;
 #endif
 #if defined(XZ)
  if(((uint32_t)level & ~LZMA_PRESET_EXTREME)>9||!lzma_check_is_supported(check)||(ignore_check!=0&&ignore_check!=1)||(alone!=0&&alone!=1)||(no_adjust!=0&&no_adjust!=1))return -1;
@@ -69,10 +56,7 @@ API int bridge_create(int decode,int level,uint32_t memory_low,uint32_t window_l
 #endif
  if(active||(memory_limit!=0&&memory_limit<1024)||level>9||window_log<10||window_log>30)return -1;
  limit=memory_limit>SIZE_MAX?SIZE_MAX:(size_t)memory_limit;peak=used=0;taken=made=0;decompressing=!!decode;active=1;int ok=0;
-#if defined(BZ)
- buffered=flush_remaining=0;flushing=0;memset(&s,0,sizeof(s));s.bzalloc=bzalloc;s.bzfree=release;
- ok=(decode?BZ2_bzDecompressInit(&s,0,small):BZ2_bzCompressInit(&s,level,0,30))==BZ_OK;
-#elif defined(XZ)
+#if defined(XZ)
  s=(lzma_stream)LZMA_STREAM_INIT;s.allocator=&allocator;
  adjusted_dictionary=0;
  if(!decode){
@@ -95,7 +79,7 @@ API int bridge_create(int decode,int level,uint32_t memory_low,uint32_t window_l
 #endif
  if(!ok){bridge_destroy();return -2;}return 0;
 }
-#if !defined(BZ) && !defined(XZ)
+#if !defined(XZ)
 API int bridge_zstd_config(int check,int literals,int row,int window,uint32_t size_low,uint32_t size_high,int size_known,int hint) {
  if(!active||(check!=0&&check!=1)||literals<0||literals>2||row<0||row>2||(window!=0&&(window<10||window>30))||(size_known!=0&&size_known!=1)||hint<0)return -1;
  if(decompressing)return ZSTD_isError(ZSTD_DCtx_setParameter(dec,ZSTD_d_forceIgnoreChecksum,check?ZSTD_d_validateChecksum:ZSTD_d_ignoreChecksum))?-1:0;
@@ -196,23 +180,7 @@ API int bridge_create_lzma(int decode,int level,uint32_t memory_low,uint32_t dic
 #endif
 API int bridge_step(uint8_t*in,uint32_t inlen,uint8_t*out,uint32_t outlen,int finish){
  taken=made=0;if(!active||inlen>CHUNK||outlen>CHUNK||!outlen)return -1;
-#if defined(BZ)
- uint32_t offered=inlen;
- int action=finish?BZ_FINISH:BZ_RUN;
- if(!decompressing){
-  if(flushing){offered=flush_remaining;if(offered>inlen)return -1;action=BZ_FLUSH;}
-  else {
-   if(offered>CHUNK-buffered)offered=CHUNK-buffered;
-   if(buffered+offered>=CHUNK && (!finish||offered<inlen)){flushing=1;action=BZ_FLUSH;}
-  }
- }
- s.next_in=(char*)in;s.avail_in=offered;s.next_out=(char*)out;s.avail_out=outlen;
- int r=decompressing?BZ2_bzDecompress(&s):BZ2_bzCompress(&s,action);
- taken=offered-s.avail_in;made=outlen-s.avail_out;
- if(!decompressing){buffered+=taken;if(action==BZ_FLUSH){flush_remaining=s.avail_in;if(r==BZ_RUN_OK){buffered=0;flushing=0;}}}
- if(r==BZ_DATA_ERROR)return -6;if(r==BZ_DATA_ERROR_MAGIC)return -7;
- if(r==BZ_STREAM_END)return 1;if(r!=BZ_OK&&r!=BZ_RUN_OK&&r!=BZ_FINISH_OK&&r!=BZ_FLUSH_OK)return -3;
-#elif defined(XZ)
+#if defined(XZ)
  s.next_in=in;s.avail_in=inlen;s.next_out=out;s.avail_out=outlen;
  int r=lzma_code(&s,finish==2?LZMA_FULL_FLUSH:finish==3?LZMA_SYNC_FLUSH:finish?LZMA_FINISH:LZMA_RUN);taken=inlen-s.avail_in;made=outlen-s.avail_out;
  if(r==LZMA_STREAM_END)return finish>1?4:1;if(r!=LZMA_OK)return -3;

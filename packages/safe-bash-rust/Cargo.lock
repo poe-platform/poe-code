@@ -51,6 +51,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "libbz2-rs-sys"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5314d1d545fce0307c770d791adf20d997e0b63b64e1ffeed8a920e290eabe4"
+
+[[package]]
 name = "lua-rust"
 version = "0.1.0"
 dependencies = [
@@ -101,6 +107,13 @@ name = "safe-bash-command-trash"
 version = "0.1.0"
 
 [[package]]
+name = "safe-bash-compression-engine"
+version = "0.1.0"
+dependencies = [
+ "libbz2-rs-sys",
+]
+
+[[package]]
 name = "safe-bash-rust"
 version = "0.1.0"
 dependencies = [
@@ -117,6 +130,7 @@ dependencies = [
  "safe-bash-byte-codec-engine",
  "safe-bash-checksum-engine",
  "safe-bash-command-trash",
+ "safe-bash-compression-engine",
  "terminal-png-rust",
 ]
 

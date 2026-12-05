@@ -85,11 +85,11 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && tsc && node scripts/copy-assets.mjs",
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc && node scripts/copy-assets.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "lint": "eslint src && npm run typecheck",
-    "test": "node --import tsx --test --test-concurrency=1 src/*.test.ts scripts/*.test.mjs",
-    "test:unit": "node --import tsx --test --test-concurrency=1 src/*.test.ts scripts/*.test.mjs"
+    "lint": "cargo clippy --all-targets -- -D warnings && cargo clippy --target wasm32-unknown-unknown --features wasm -- -D warnings && eslint src scripts && npm run typecheck",
+    "test": "cargo test --locked --lib && node --import tsx --test --test-concurrency=1 src/*.test.ts scripts/*.test.mjs",
+    "test:unit": "cargo test --locked --lib && node --import tsx --test --test-concurrency=1 src/*.test.ts scripts/*.test.mjs"
   },
   "dependencies": {},
   "devDependencies": {
@@ -98,5 +98,11 @@
     "@poe-code/compression": "*",
     "safe-bash-io-engine": "*",
     "safe-bash-checksum-engine": "*"
+  },
+  "imports": {
+    "#compression-wasm": {
+      "workerd": "./dist/module.workerd.js",
+      "default": "./dist/module.js"
+    }
   }
 }

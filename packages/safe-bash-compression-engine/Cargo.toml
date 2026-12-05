@@ -1,0 +1,20 @@
+[package]
+name = "safe-bash-compression-engine"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+wasm = []
+
+[dependencies]
+libbz2-rs-sys = { version = "=0.2.7", default-features = false, features = ["rust-allocator"] }
+
+[profile.release]
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { readRegularInput } from "../../../scripts/regular-input.mjs";
 
 const sourceDirectory = "src/native";
-const names = ["bz2", "xz", "zstd"];
+const names = ["xz", "zstd"];
 
 export async function copyCompressionAssets({
   root = fileURLToPath(new URL("../", import.meta.url)),

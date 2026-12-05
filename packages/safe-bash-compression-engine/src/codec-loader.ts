@@ -13,7 +13,7 @@ export async function loadRawCodecFactory(format: BoundedCodecOptions["format"])
   let factory = cachedFactories[format];
   if (!factory) {
     switch (format) {
-      case "bzip2": factory = (await import("./native/generated/bz2.mjs")).default; break;
+      case "bzip2": factory = (await import("./native/bz2.js")).default; break;
       case "xz": factory = (await import("./native/generated/xz.mjs")).default; break;
       case "zstd": factory = (await import("./native/generated/zstd.mjs")).default; break;
     }
@@ -39,7 +39,7 @@ const wasi = Object.freeze({
   proc_exit: unavailable,
 });
 
-/** Pure-JS generated codecs have no runtime fetch, native process, or WASM compilation. */
+/** Embedded codecs require no runtime fetch or native process. */
 export async function createCodec(
   options: BoundedCodecOptions,
   signal: AbortSignal,

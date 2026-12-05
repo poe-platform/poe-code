@@ -1,3 +1,4 @@
+import {crc32} from "safe-bash-checksum-engine/crc32";
 import {yieldTurn} from "safe-bash-contracts/yield";
 import type { ImageByteSource, ImageFormat } from "@poe-code/image-ast/portable";
 
@@ -99,12 +100,7 @@ function propertyChunk(format:ImageFormat,properties:ReadonlyMap<string,string|n
   if (format === "png") {
     view.setUint32(0, dataLength);
     view.setUint32(4, 0x69545874);
-    let crc = 0xffffffff;
-    for (let index = 4; index < chunk.length - 4; index++) {
-      crc ^= chunk[index]!;
-      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
-    }
-    view.setUint32(chunk.length - 4, (crc ^ 0xffffffff) >>> 0);
+    view.setUint32(chunk.length - 4, crc32(chunk.subarray(4, chunk.length - 4)));
   } else {
     view.setUint16(0, 0xfffe);
     view.setUint16(2, dataLength + 2);

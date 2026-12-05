@@ -1,3 +1,4 @@
+import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import {expect,it} from "vitest";
 import {writeProperties} from "./properties.js";
 import {writePropertiesStream} from "./index.js";
@@ -57,13 +58,13 @@ it("streams metadata insertion through external Worker services above the workin
  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../../../",import.meta.url)),sourcefile:"property-worker.ts",contents:`
  import {writePropertiesStream} from './packages/safe-bash-command-sips/src/index.ts';
  export default {async fetch(request,env){const {size}=await request.json();let read=0,written=0,maxAllocation=0;const Native=Uint8Array;
- globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value?.byteLength??value?.length??0;maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw new Error('unbounded property allocation');return Reflect.construct(target,args);}});
+ globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.byteLength??value?.length??0;maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw new Error('unbounded property allocation');return Reflect.construct(target,args);}});
  try{const source=(async function*(){for(let position=0;position<size;position+=16384){const length=Math.min(16384,size-position),response=await env.SOURCE.fetch('https://source/?position='+position+'&length='+length);read+=length;yield new Uint8Array(await response.arrayBuffer());}})();
  for await(const chunk of writePropertiesStream(source,'png',new Map([['description','x'.repeat(64000)]]),new AbortController().signal)){if(chunk.length>16384)throw new Error('large transfer');await env.SINK.fetch('https://sink/',{method:'POST',body:chunk});written+=chunk.length;}
  return Response.json({read,written,maxAllocation,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
- }finally{globalThis.Uint8Array=Native;}}};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",metafile:true,logLevel:"silent"});
- expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports)).toEqual([]);
- const runtime=new Miniflare({modules:true,compatibilityDate:"2026-07-01",cf:false,script:bundle.outputFiles[0]!.text,serviceBindings:{SOURCE:async(request:Request)=>{const url=new URL(request.url),position=Number(url.searchParams.get("position")),length=Number(url.searchParams.get("length"));return new Response(bytes.slice(position,position+length));},SINK:async(request:Request)=>{chunks.push(new Uint8Array(await request.arrayBuffer()));return new Response();}}});
+ }finally{globalThis.Uint8Array=Native;}}};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",loader:{".wasm":"copy"},outdir:"out/workerd-fixture",metafile:true,logLevel:"silent"});
+ expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry=>entry.external||!entry.path.endsWith(".wasm")))).toEqual([]);
+ const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{SOURCE:async(request:Request)=>{const url=new URL(request.url),position=Number(url.searchParams.get("position")),length=Number(url.searchParams.get("length"));return new Response(bytes.slice(position,position+length));},SINK:async(request:Request)=>{chunks.push(new Uint8Array(await request.arrayBuffer()));return new Response();}}});
  try{const response=await runtime.dispatchFetch("https://properties/",{method:"POST",body:JSON.stringify({size:bytes.length})});expect(response.status).toBe(200);const result=await response.json() as {read:number;written:number;maxAllocation:number;nodeGlobals:boolean};expect(result.read).toBe(bytes.length);expect(result.written).toBe(expected.length);expect(result.maxAllocation).toBeLessThanOrEqual(65536);expect(result.nodeGlobals).toBe(false);let position=0;for(const chunk of chunks){expect(chunk).toEqual(expected.subarray(position,position+chunk.length));position+=chunk.length;}expect(position).toBe(expected.length);}
  finally{await runtime.dispose();}
 },15000);

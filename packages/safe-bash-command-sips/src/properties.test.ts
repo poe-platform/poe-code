@@ -1,6 +1,15 @@
 import {expect,it} from "vitest";
+import {crc32} from "node:zlib";
 import {readProperties,readPropertiesFromSource,writeProperties} from "./properties.js";
 import type {ImageByteSource} from "@poe-code/image-ast/portable";
+
+it.each(["", "héllo 世界", "x".repeat(65480)])("writes independently verifiable PNG property checksums (%#)",value=>{
+ const original=new Uint8Array(45),properties=new Map([["description",value]]);
+ new DataView(original.buffer).setUint32(8,13);
+ const bytes=writeProperties(original,"png",properties),view=new DataView(bytes.buffer),end=33+8+view.getUint32(33);
+ expect(view.getUint32(end)).toBe(crc32(bytes.subarray(37,end)));
+ expect(readProperties(bytes,"png")).toEqual(properties);
+});
 
 for(const format of ["png","jpeg"] as const)it(`reads ${format} properties through bounded ranges`,async()=>{
  const original=new Uint8Array(format==="png"?45:6);if(format==="png")new DataView(original.buffer).setUint32(8,13);else original.set([255,216,255,217]);

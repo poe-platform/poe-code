@@ -1,4 +1,4 @@
-import {RustLzwEncoder} from "safe-bash-lzw-engine";
+import {RustLzwEncoder} from "safe-bash-byte-codec-engine";
 import { createByteCodec } from "@poe-code/compression";
 import { readBytes } from "@poe-code/safe-fs/contracts";
 import { encodeJpegChunks } from "./jpeg-stream.js";

@@ -1593,7 +1593,8 @@
             "@poe-code/safe-fs": "*",
             "@poe-code/json-ast": "*",
             "bidi-js": "1.1.0",
-            "safe-bash-checksum-engine": "*"
+            "safe-bash-checksum-engine": "*",
+            "safe-bash-byte-codec-engine": "*"
           },
           "portable": true
         },
@@ -2410,7 +2411,7 @@
           },
           "portable": true
         },
-        "safe-bash-lzw-engine": {
+        "safe-bash-byte-codec-engine": {
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {},
@@ -4111,7 +4112,7 @@
     "safe-bash-command-zless": "*",
     "safe-bash-command-zmore": "*",
     "safe-bash-command-ls": "*",
-    "safe-bash-lzw-engine": "*"
+    "safe-bash-byte-codec-engine": "*"
   },
   "main": "./dist/index.js",
   "imports": {
@@ -4133,9 +4134,9 @@
       "workerd": "./dist/ffmpeg-morphology/module.workerd.js",
       "default": "./dist/ffmpeg-morphology/module.js"
     },
-    "#lzw-wasm": {
-      "workerd": "./dist/lzw/module.workerd.js",
-      "default": "./dist/lzw/module.js"
+    "#byte-codec-wasm": {
+      "workerd": "./dist/byte-codec/module.workerd.js",
+      "default": "./dist/byte-codec/module.js"
     }
   },
   "name": "@poe-platform/safe-bash",

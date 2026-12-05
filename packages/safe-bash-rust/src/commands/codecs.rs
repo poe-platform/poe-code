@@ -323,7 +323,7 @@ pub(super) use terminal_png_rust::lzw::{MsbBitReader, MsbBitWriter};
 
 // TIFF and PDF pack LZW codes most significant bit first.
 pub(super) fn tiff_lzw(input: &[u8]) -> Vec<u8> {
-    let mut encoder = safe_bash_lzw_engine::Encoder::default();
+    let mut encoder = safe_bash_byte_codec_engine::Encoder::default();
     let mut output = Vec::new();
     encoder.push(input, &mut output);
     encoder.finish(&mut output);

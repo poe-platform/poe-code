@@ -3,6 +3,6 @@ declare module "*.wasm" {
   export default module;
 }
 
-declare module "#lzw-wasm" {
+declare module "#byte-codec-wasm" {
   export function loadWasm(): WebAssembly.Module;
 }

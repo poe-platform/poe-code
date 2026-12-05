@@ -1,5 +1,5 @@
 {
-  "name": "safe-bash-lzw-engine",
+  "name": "safe-bash-byte-codec-engine",
   "version": "0.0.1",
   "private": true,
   "license": "MIT",
@@ -12,7 +12,10 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist", "LICENSE"],
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
@@ -23,7 +26,7 @@
   "dependencies": {},
   "devDependencies": {},
   "imports": {
-    "#lzw-wasm": {
+    "#byte-codec-wasm": {
       "workerd": "./dist/module.workerd.js",
       "default": "./dist/module.js"
     }

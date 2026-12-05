@@ -1,6 +1,6 @@
 //! Bounded TIFF/PDF LZW and shared MSB bit streams.
 use mcp_protocol_rust::cooperate::{block_on, yield_now};
-use safe_bash_lzw_engine::{Decoder, Status};
+use safe_bash_byte_codec_engine::{Decoder, Status};
 #[derive(Default)]
 pub struct MsbBitWriter {
     pub bytes: Vec<u8>,

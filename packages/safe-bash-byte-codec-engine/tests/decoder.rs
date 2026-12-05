@@ -1,4 +1,4 @@
-use safe_bash_lzw_engine::{Decoder, Encoder, Status};
+use safe_bash_byte_codec_engine::{Decoder, Encoder, Status};
 
 fn encoded(input: &[u8]) -> Vec<u8> {
     let mut encoder = Encoder::default();

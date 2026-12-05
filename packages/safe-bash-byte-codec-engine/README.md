@@ -1,0 +1,40 @@
+# Rust byte codecs
+
+Encode and decode TIFF/PDF LZW and decode PDF ASCIIHex, ASCII85 and RunLength
+with shared Rust implementations, usable through WebAssembly in Node, browsers
+and Workers, or directly from Rust.
+
+```ts
+import {RustLzwEncoder} from "safe-bash-byte-codec-engine";
+
+const encoder = new RustLzwEncoder(4096);
+try {
+  for await (const input of source) {
+    for (const output of encoder.push(input)) await sink.write(output);
+  }
+  for (const output of encoder.push(new Uint8Array(), true)) await sink.write(output);
+} finally {
+  encoder.close();
+}
+```
+
+The encoder uses TIFF/PDF early-change codes and a bounded dictionary. Input is
+unchanged; output chunks own their bytes and are at most the requested size,
+capped at 64 KiB. Exhaust each push before starting another. Finishing or cancelling
+a push closes the encoder; `close()` also releases an abandoned input stream.
+
+`RustByteDecoder` accepts `CodecFormat.Lzw` (default), `Hex`, `Ascii85` or
+`RunLength`. Its second argument is the LZW `EarlyChange` value (default `1`).
+`push(input, output, final?)` writes into your output buffer and returns `read`,
+`written` and `status` (`CodecStatus.Input`, `Output`, `End`, `Finalize` or a format error).
+Both transfers are capped at 64 KiB per call. Keep unread input and call again
+when output fills; an empty output buffer can still consume end markers.
+`Finalize` stops at a text delimiter before recovering a partial group. Close
+the input source, discard unread input and push empty input with `final: true`.
+Final input preserves PDF recovery for odd hex digits, partial ASCII85 groups
+and truncated runs. LZW callers choose whether missing end codes are recoverable.
+Decoder state stays bounded independently of output size. Always call `close()`
+when finished.
+
+Workers use a statically imported Wasm module. Other environments compile the
+embedded module on first use. Neither path reads host files or accesses the network.

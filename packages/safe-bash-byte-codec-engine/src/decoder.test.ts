@@ -1,22 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {RustLzwDecoder, RustLzwEncoder, LzwStatus} from "./index.js";
-import {lzwRuntime} from "./runtime.js";
+import {RustByteDecoder, RustLzwEncoder, CodecStatus} from "./index.js";
+import {byteCodecRuntime} from "./runtime.js";
 
 test("decoding writes only the available output and preserves a split phrase", () => {
   const input = new Uint8Array(65536).fill(65);
   const encoder = new RustLzwEncoder(), packed = Buffer.concat([...encoder.push(input, true)]);
-  const decoder = new RustLzwDecoder();
+  const decoder = new RustByteDecoder();
   try {
     const target = new Uint8Array(12).fill(255);
     const first = decoder.push(packed, target.subarray(1, 11));
-    assert.equal(first.status, LzwStatus.Output);
+    assert.equal(first.status, CodecStatus.Output);
     assert.equal(first.written, 10);
     assert.ok(first.read < packed.length);
     assert.deepEqual(target, Uint8Array.from([255, ...new Array(10).fill(65), 255]));
-    lzwRuntime().memory.grow(1);
-    const other = new RustLzwDecoder();
-    try {assert.equal(other.push(Uint8Array.from([128, 64, 64]), new Uint8Array()).status, LzwStatus.End);}
+    byteCodecRuntime().memory.grow(1);
+    const other = new RustByteDecoder();
+    try {assert.equal(other.push(Uint8Array.from([128, 64, 64]), new Uint8Array()).status, CodecStatus.End);}
     finally {other.close();}
     let at = first.read, written = first.written;
     for (;;) {
@@ -24,31 +24,31 @@ test("decoding writes only the available output and preserves a split phrase", (
       const step = decoder.push(packed.subarray(at), output);
       assert.ok(output.subarray(0, step.written).every(byte => byte === 65));
       at += step.read; written += step.written;
-      if (step.status === LzwStatus.End) break;
-      assert.equal(step.status, LzwStatus.Output);
+      if (step.status === CodecStatus.End) break;
+      assert.equal(step.status, CodecStatus.Output);
     }
     assert.equal(written, input.length);
-    assert.deepEqual(decoder.push(packed, new Uint8Array()), {read: 0, written: 0, status: LzwStatus.End});
+    assert.deepEqual(decoder.push(packed, new Uint8Array()), {read: 0, written: 0, status: CodecStatus.End});
   } finally {decoder.close();}
   assert.throws(() => decoder.push(packed, new Uint8Array()), /closed/);
 });
 
 test("decoder handles split codes, malformed prefixes and trailing input", () => {
-  const decoder = new RustLzwDecoder(), output = new Uint8Array(8).fill(255);
+  const decoder = new RustByteDecoder(), output = new Uint8Array(8).fill(255);
   try {
-    assert.deepEqual(decoder.push(Uint8Array.of(32), output), {read: 1, written: 0, status: LzwStatus.Input});
-    assert.deepEqual(decoder.push(Uint8Array.of(255, 192), output), {read: 2, written: 1, status: LzwStatus.Invalid});
+    assert.deepEqual(decoder.push(Uint8Array.of(32), output), {read: 1, written: 0, status: CodecStatus.Input});
+    assert.deepEqual(decoder.push(Uint8Array.of(255, 192), output), {read: 2, written: 1, status: CodecStatus.Invalid});
     assert.equal(output[0], 65); assert.equal(output[1], 255);
   } finally {decoder.close();}
-  const empty = new RustLzwDecoder();
-  try {assert.deepEqual(empty.push(Uint8Array.of(128, 64, 64, 255), output), {read: 3, written: 0, status: LzwStatus.End});}
+  const empty = new RustByteDecoder();
+  try {assert.deepEqual(empty.push(Uint8Array.of(128, 64, 64, 255), output), {read: 3, written: 0, status: CodecStatus.End});}
   finally {empty.close();}
 });
 
 test("closed decoders release fixed dictionary state", () => {
-  const memory = lzwRuntime().memory;
+  const memory = byteCodecRuntime().memory;
   const decode = () => {
-    const decoder = new RustLzwDecoder();
+    const decoder = new RustByteDecoder();
     try {decoder.push(Uint8Array.of(32, 128), new Uint8Array(1));}
     finally {decoder.close(); decoder.close();}
   };

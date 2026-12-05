@@ -1718,7 +1718,7 @@ name = "safe-bash-command-trash"
 version = "0.1.0"
 
 [[package]]
-name = "safe-bash-lzw-engine"
+name = "safe-bash-byte-codec-engine"
 version = "0.1.0"
 
 [[package]]
@@ -1737,7 +1737,7 @@ dependencies = [
  "poe-agent-rust",
  "safe-bash-checksum-engine",
  "safe-bash-command-trash",
- "safe-bash-lzw-engine",
+ "safe-bash-byte-codec-engine",
  "terminal-png-rust",
 ]
 
@@ -1967,7 +1967,7 @@ name = "terminal-png-rust"
 version = "0.1.0"
 dependencies = [
  "mcp-protocol-rust",
- "safe-bash-lzw-engine",
+ "safe-bash-byte-codec-engine",
 ]
 
 [[package]]

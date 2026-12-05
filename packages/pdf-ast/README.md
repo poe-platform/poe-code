@@ -674,7 +674,9 @@ predictors. `chunkBytes` bounds owned output chunks, `maxDecodedBytes` bounds
 each decoded stage, `maxRowBytes` admits predictor rows, and `signal` cancels
 pending input. Flate retains a 32 KiB history plus bounded Huffman tables and
 preserves PDF.js/pypdf damaged-stream recovery. LZW uses a fixed 4096-entry
-prefix dictionary; predictors retain at most two rows. Image-codec and Crypt
+prefix dictionary; predictors retain at most two rows. Buffered `decodePdfFilter`
+also enforces `maxDecodedBytes` for LZW, ASCIIHex, ASCII85 and run-length filters,
+including every stage of `decodePdfFilterPipeline`. Image-codec and Crypt
 filters pass encoded bytes through as in the buffered decoder. For CCITT, supply
 input as a factory such as `() => source.stream(start, length)`: if no rows decode,
 the original-byte fallback replays the same retained bytes through earlier filter

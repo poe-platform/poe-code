@@ -1,4 +1,4 @@
-use safe_bash_lzw_engine::Encoder;
+use safe_bash_byte_codec_engine::Encoder;
 
 fn encoded(bytes: &[u8], chunk: usize) -> Vec<u8> {
     let mut codec = Encoder::default();

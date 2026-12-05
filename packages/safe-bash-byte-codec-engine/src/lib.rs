@@ -1,7 +1,29 @@
 use std::collections::HashMap;
 
-mod decoder;
-pub use decoder::{Decoder, Status, Step};
+mod lzw;
+pub mod pdf;
+pub use lzw::Decoder;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum Status {
+    Input,
+    Output,
+    End,
+    Invalid,
+    InvalidHex,
+    InvalidAscii85,
+    MisplacedZero,
+    SingleDigit,
+    /// Input ended at a PDF delimiter; push with `final_chunk` to recover its tail.
+    Finalize,
+}
+
+pub struct Step {
+    pub read: usize,
+    pub written: usize,
+    pub status: Status,
+}
 
 /// TIFF/PDF early-change LZW, with the native encoder's dictionary reset point.
 pub struct Encoder {

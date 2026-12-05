@@ -63,6 +63,21 @@ describe("streaming PDF filter pipelines", () => {
     expect(await collect(decodePdfStreamChunks(dict, pieces(encoded), { chunkBytes: 7 }))).toEqual(bytes);
   });
 
+  it.each([
+    ["ASCII85Decode", "!~>", Infinity],
+    ["ASCIIHexDecode", "A>", 0],
+    ["ASCII85Decode", "!!~>", 0],
+  ] as const)("closes %s input before recovering its trailing group", async (name, text, maxDecodedBytes) => {
+    const failure = new Error("source cleanup failed");
+    async function* input() {
+      try { yield new TextEncoder().encode(text); }
+      finally { await Promise.reject(failure); }
+    }
+    await expect(collect(decodePdfStreamChunks(cosDict({Filter: cosName(name)}), input(), {
+      chunkBytes: 1, maxDecodedBytes,
+    }))).rejects.toBe(failure);
+  });
+
   it("stops LZW input at the end code and closes abandoned input", async () => {
     const packed = encodeLzw(new Uint8Array(100).fill(65)), closed = vi.fn();
     async function* input() {

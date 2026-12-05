@@ -1,4 +1,5 @@
-import {RustLzwDecoder, RustLzwEncoder, LzwStatus} from "safe-bash-lzw-engine";
+import {RustLzwEncoder, CodecFormat} from "safe-bash-byte-codec-engine";
+import {createPdfByteFilterDecoder} from "./byte-filter.js";
 import { validateFlateDistances } from "./flate-stream.js";
 import { decodeCcittFax } from "./ccitt.js";
 export { decodeCcittFax } from "./ccitt.js";
@@ -199,30 +200,7 @@ export function encodeAsciiHex(bytes: Uint8Array): Uint8Array {
   return new TextEncoder().encode(out);
 }
 
-export function decodeAsciiHex(bytes: Uint8Array): Uint8Array {
-  const nibbles: number[] = [];
-  for (let i = 0; i < bytes.length; i++) {
-    const b = bytes[i]!;
-    if (b === 0x3e) break;
-    if (b === 0x00 || b === 0x09 || b === 0x0a || b === 0x0c || b === 0x0d || b === 0x20) continue;
-    const v =
-      b >= 0x30 && b <= 0x39
-        ? b - 0x30
-        : b >= 0x41 && b <= 0x46
-          ? b - 0x41 + 10
-          : b >= 0x61 && b <= 0x66
-            ? b - 0x61 + 10
-            : -1;
-    if (v < 0) throw new PdfError("E_CAPABILITY", "Invalid byte in ASCIIHexDecode stream");
-    nibbles.push(v);
-  }
-  if (nibbles.length % 2 === 1) nibbles.push(0);
-  const out = new Uint8Array(nibbles.length / 2);
-  for (let i = 0; i < out.length; i++) {
-    out[i] = (nibbles[i * 2]! << 4) | nibbles[i * 2 + 1]!;
-  }
-  return out;
-}
+export const decodeAsciiHex = createPdfByteFilterDecoder(CodecFormat.Hex);
 
 export function encodeAscii85(bytes: Uint8Array): Uint8Array {
   const out: number[] = [];
@@ -265,38 +243,7 @@ export function encodeAscii85(bytes: Uint8Array): Uint8Array {
   return Uint8Array.from(out);
 }
 
-export function decodeAscii85(bytes: Uint8Array): Uint8Array {
-  const out: number[] = [];
-  const group: number[] = [];
-  for (let i = 0; i < bytes.length; i++) {
-    const b = bytes[i]!;
-    if (b === 0x7e) break;
-    if (b === 0x00 || b === 0x09 || b === 0x0a || b === 0x0c || b === 0x0d || b === 0x20) continue;
-    if (b === 0x7a) {
-      if (group.length !== 0) throw new PdfError("E_CAPABILITY", "Invalid 'z' inside ASCII85 group");
-      out.push(0, 0, 0, 0);
-      continue;
-    }
-    if (b < 33 || b > 117) throw new PdfError("E_CAPABILITY", "Invalid ASCII85 character");
-    group.push(b - 33);
-    if (group.length === 5) {
-      let val = 0;
-      for (const d of group) val = val * 85 + d;
-      out.push((val >>> 24) & 0xff, (val >>> 16) & 0xff, (val >>> 8) & 0xff, val & 0xff);
-      group.length = 0;
-    }
-  }
-  if (group.length === 1) throw new PdfError("E_CAPABILITY", "Invalid trailing ASCII85 group");
-  if (group.length > 1) {
-    const count = group.length - 1;
-    while (group.length < 5) group.push(84);
-    let val = 0;
-    for (const d of group) val = val * 85 + d;
-    const bytes4 = [(val >>> 24) & 0xff, (val >>> 16) & 0xff, (val >>> 8) & 0xff, val & 0xff];
-    for (let j = 0; j < count; j++) out.push(bytes4[j]!);
-  }
-  return Uint8Array.from(out);
-}
+export const decodeAscii85 = createPdfByteFilterDecoder(CodecFormat.Ascii85);
 
 export function encodeRunLength(bytes: Uint8Array): Uint8Array {
   const out: number[] = [];
@@ -325,25 +272,7 @@ export function encodeRunLength(bytes: Uint8Array): Uint8Array {
   return Uint8Array.from(out);
 }
 
-export function decodeRunLength(bytes: Uint8Array): Uint8Array {
-  const out: number[] = [];
-  let i = 0;
-  while (i < bytes.length) {
-    const len = bytes[i++]!;
-    if (len === 128) break;
-    if (len < 128) {
-      const count = len + 1;
-      for (let j = 0; j < count && i < bytes.length; j++) {
-        out.push(bytes[i++]!);
-      }
-    } else {
-      const count = 257 - len;
-      const val = bytes[i++] ?? 0;
-      for (let j = 0; j < count; j++) out.push(val);
-    }
-  }
-  return Uint8Array.from(out);
-}
+export const decodeRunLength = createPdfByteFilterDecoder(CodecFormat.RunLength);
 
 export function encodeLzw(bytes: Uint8Array): Uint8Array {
   const codec = new RustLzwEncoder();
@@ -357,26 +286,9 @@ export function encodeLzw(bytes: Uint8Array): Uint8Array {
 }
 
 export function decodeLzw(bytes: Uint8Array, parms?: PdfFilterDecodeParms, maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES): Uint8Array {
-  if (maxDecodedBytes !== Infinity && (!Number.isSafeInteger(maxDecodedBytes) || maxDecodedBytes < 0)) throw new RangeError("Invalid maxDecodedBytes");
-  const codec = new RustLzwDecoder(parms?.EarlyChange ?? 1), chunks: Uint8Array[] = [];
-  let at = 0, total = 0;
-  try {
-    for (;;) {
-      const output = new Uint8Array(Math.min(65536, maxDecodedBytes - total));
-      const step = codec.push(bytes.subarray(at), output);
-      at += step.read; total += step.written;
-      if (step.status === LzwStatus.Invalid) throw new PdfError("E_CAPABILITY", "Invalid LZW code in stream");
-      if (step.status === LzwStatus.Output && total === maxDecodedBytes) throw new PdfError("E_LIMIT", "LZWDecode output exceeds maximum decoded byte budget");
-      if (step.written) chunks.push(output.subarray(0, step.written));
-      if (step.status === LzwStatus.End || (step.status === LzwStatus.Input && at === bytes.length)) break;
-    }
-  } finally { codec.close(); }
-  const output = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.length; }
-  return applyPredictor(output, parms);
+  const decode = createPdfByteFilterDecoder(CodecFormat.Lzw, parms?.EarlyChange ?? 1);
+  return applyPredictor(decode(bytes, maxDecodedBytes), parms);
 }
-
 
 export function decodePdfFilter(
   filterName: string,
@@ -394,13 +306,13 @@ export function decodePdfFilter(
       return decodeLzw(bytes, parms, maxDecodedBytes);
     case "ASCIIHexDecode":
     case "AHx":
-      return decodeAsciiHex(bytes);
+      return decodeAsciiHex(bytes, maxDecodedBytes);
     case "ASCII85Decode":
     case "A85":
-      return decodeAscii85(bytes);
+      return decodeAscii85(bytes, maxDecodedBytes);
     case "RunLengthDecode":
     case "RL":
-      return decodeRunLength(bytes);
+      return decodeRunLength(bytes, maxDecodedBytes);
     case "CCITTFaxDecode":
     case "CCF":
       return decodeCcittFax(bytes, parms);

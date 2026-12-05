@@ -9,18 +9,28 @@ it("preserves conditional LZW loaders through the shared shell bundle", async ()
   const options = resolveBrowserShellBuild(process.cwd());
   const result = await build({...options, entryPoints: undefined, outdir: undefined,
     outfile: "/memory/lzw.js", splitting: false,
-    stdin: {contents: 'export {RustLzwEncoder} from "safe-bash-lzw-engine";', resolveDir: process.cwd()}});
+    stdin: {contents: 'export {RustLzwEncoder} from "safe-bash-byte-codec-engine";', resolveDir: process.cwd()}});
   expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports))
-    .toEqual([{path: "#lzw-wasm", kind: "import-statement", external: true}]);
-  expect(options.entryPoints["lzw/module"]).toContain("safe-bash-lzw-engine/dist/module.js");
-  expect(options.entryPoints["lzw/module.workerd"]).toContain("safe-bash-lzw-engine/dist/module.workerd.js");
+    .toEqual([{path: "#byte-codec-wasm", kind: "import-statement", external: true}]);
+  expect(options.entryPoints["byte-codec/module"]).toContain("safe-bash-byte-codec-engine/dist/module.js");
+  expect(options.entryPoints["byte-codec/module.workerd"]).toContain("safe-bash-byte-codec-engine/dist/module.workerd.js");
 });
 
 it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF and TIFF in %s", async condition => {
-  const contents = `import {RustLzwEncoder, RustLzwDecoder, LzwStatus} from 'safe-bash-lzw-engine';
+  const contents = `import {RustLzwEncoder, RustByteDecoder, CodecStatus} from 'safe-bash-byte-codec-engine';
     import {encodeLzw, decodePdfFilter} from './packages/pdf-ast/src/cos/filters.ts';
     import {createTiffCompressor} from './packages/image-ast/src/codecs/tiff-compression.ts';
     export function result() {
+      for (const [name, input, expected] of [
+        ['ASCIIHexDecode', new TextEncoder().encode('41 F>ignored'), [65, 240]],
+        ['ASCII85Decode', new TextEncoder().encode('z!!~>'), [0, 0, 0, 0, 0]],
+        ['RunLengthDecode', Uint8Array.of(0, 65, 254), [65, 0, 0, 0]],
+      ]) {
+        const decoded = decodePdfFilter(name, input, undefined, expected.length);
+        if (decoded.length !== expected.length || decoded.some((value, i) => value !== expected[i])) throw Error('PDF byte codec mismatch');
+        try {decodePdfFilter(name, input, undefined, expected.length - 1); throw Error('PDF byte limit ignored');}
+        catch (error) {if (error.code !== 'E_LIMIT') throw error;}
+      }
       return [254, 1528, 7152].map(length => {
         const bytes = Uint8Array.from({length}, (_, i) => i);
         const encoder = new RustLzwEncoder(7);
@@ -28,15 +38,15 @@ it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF and TIFF i
         try {
           return [Array.from(encodeLzw(bytes)), [...encoder.push(bytes, true)].flatMap(part => Array.from(part)),
             [...tiff.push(bytes, true)].flatMap(part => Array.from(part))].map(output => {
-              const packed = Uint8Array.from(output), decoder = new RustLzwDecoder();
+              const packed = Uint8Array.from(output), decoder = new RustByteDecoder();
               let at = 0, total = 0;
               try {
                 for (;;) {
                   const window = new Uint8Array(17), step = decoder.push(packed.subarray(at, at + 7), window);
                   for (let i = 0; i < step.written; i++) if (window[i] !== bytes[total + i]) throw Error('LZW byte mismatch');
                   at += step.read; total += step.written;
-                  if (step.status === LzwStatus.End) break;
-                  if (step.status === LzwStatus.Invalid || (!step.read && !step.written)) throw Error('LZW decode failed');
+                  if (step.status === CodecStatus.End) break;
+                  if (step.status === CodecStatus.Invalid || (!step.read && !step.written)) throw Error('LZW decode failed');
                 }
                 if (total !== bytes.length) throw Error('LZW output length mismatch');
               } finally {decoder.close();}
@@ -52,7 +62,7 @@ it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF and TIFF i
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "lzw"} : {}), outdir: "/memory/lzw",
     loader: {".wasm": "copy"}, write: false, metafile: true});
-  expect(Object.keys(bundle.metafile!.inputs).some(input => input.endsWith("safe-bash-lzw-engine/dist/index.js"))).toBe(true);
+  expect(Object.keys(bundle.metafile!.inputs).some(input => input.endsWith("safe-bash-byte-codec-engine/dist/index.js"))).toBe(true);
   const expected = [[289, 241, 250, 128, 128], [929, 225, 238, 64, 64], [2337, 137, 248, 32, 32]].map(vector => [vector, vector, vector]);
   if (condition === "browser") {
     const context = {Uint8Array, TextEncoder, TextDecoder, atob, lzw: undefined as {result(): number[][][]} | undefined};
@@ -67,7 +77,7 @@ it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF and TIFF i
 });
 
 it("removes unused LZW imports without initializing Wasm", async () => {
-  const result = await build({stdin: {contents: 'import {RustLzwEncoder} from "safe-bash-lzw-engine"; export const answer = 42;', resolveDir: process.cwd()},
+  const result = await build({stdin: {contents: 'import {RustLzwEncoder} from "safe-bash-byte-codec-engine"; export const answer = 42;', resolveDir: process.cwd()},
     bundle: true, platform: "browser", format: "esm", write: false});
   expect(result.outputFiles![0]!.text).not.toContain("WebAssembly");
   expect(result.outputFiles![0]!.text.length).toBeLessThan(150);

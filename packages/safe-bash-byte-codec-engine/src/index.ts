@@ -1,38 +1,40 @@
-import {lzwRuntime, type Exports} from "./runtime.js";
+import {byteCodecRuntime, type Exports} from "./runtime.js";
 
-const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => lzwRuntime().lzw_destroy(pointer));
-const decodeCleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => lzwRuntime().lzw_decode_destroy(pointer));
+const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().lzw_destroy(pointer));
+const decodeCleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().codec_decode_destroy(pointer));
 
-export enum LzwStatus { Input, Output, End, Invalid }
+export enum CodecStatus { Input, Output, End, Invalid, InvalidHex, InvalidAscii85, MisplacedZero, SingleDigit, Finalize }
+export enum CodecFormat { Lzw, Hex, Ascii85, RunLength }
 
 /** Bounded decoding into caller-owned buffers. Each push transfers at most 64 KiB. */
-export class RustLzwDecoder {
+export class RustByteDecoder {
   #wasm: Exports;
   #pointer: number;
 
-  constructor(earlyChange = 1) {
-    this.#wasm = lzwRuntime();
-    this.#pointer = this.#wasm.lzw_decode_create(earlyChange);
+  constructor(format = CodecFormat.Lzw, earlyChange = 1) {
+    if (!Number.isInteger(format) || format < 0 || format > CodecFormat.RunLength) throw new RangeError("Invalid byte codec");
+    this.#wasm = byteCodecRuntime();
+    this.#pointer = this.#wasm.codec_decode_create(format, earlyChange);
     decodeCleanup.register(this, this.#pointer, this);
   }
 
-  push(input: Uint8Array, output: Uint8Array): {read: number; written: number; status: LzwStatus} {
-    if (!this.#pointer) throw new Error("LZW decoder is closed");
+  push(input: Uint8Array, output: Uint8Array, final = false): {read: number; written: number; status: CodecStatus} {
+    if (!this.#pointer) throw new Error("Byte decoder is closed");
     for (const bytes of [input, output]) {
       if (!ArrayBuffer.isView(bytes) || Object.prototype.toString.call(bytes) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
     }
     const bytes = input.subarray(0, 65536);
     new Uint8Array(this.#wasm.memory.buffer, this.#wasm.lzw_input(), bytes.length).set(bytes);
-    const status = this.#wasm.lzw_decode_push(this.#pointer, bytes.length, Math.min(output.length, 65536));
-    const read = this.#wasm.lzw_decode_read(this.#pointer), written = this.#wasm.lzw_decode_written(this.#pointer);
-    output.set(new Uint8Array(this.#wasm.memory.buffer, this.#wasm.lzw_decode_output(), written));
+    const status = this.#wasm.codec_decode_push(this.#pointer, bytes.length, Math.min(output.length, 65536), final && bytes.length === input.length);
+    const read = this.#wasm.codec_decode_read(this.#pointer), written = this.#wasm.codec_decode_written(this.#pointer);
+    output.set(new Uint8Array(this.#wasm.memory.buffer, this.#wasm.codec_decode_output(), written));
     return {read, written, status};
   }
 
   close(): void {
     if (this.#pointer) {
       decodeCleanup.unregister(this);
-      this.#wasm.lzw_decode_destroy(this.#pointer);
+      this.#wasm.codec_decode_destroy(this.#pointer);
       this.#pointer = 0;
     }
   }
@@ -48,7 +50,7 @@ export class RustLzwEncoder {
   constructor(chunkSize = 65536) {
     if (!Number.isSafeInteger(chunkSize) || chunkSize <= 0) throw new RangeError("Invalid LZW chunk size");
     this.#chunkSize = Math.min(chunkSize, 65536);
-    this.#wasm = lzwRuntime();
+    this.#wasm = byteCodecRuntime();
     this.#pointer = this.#wasm.lzw_create();
     cleanup.register(this, this.#pointer, this);
   }

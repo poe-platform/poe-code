@@ -1,5 +1,5 @@
 [package]
-name = "safe-bash-lzw-engine"
+name = "safe-bash-byte-codec-engine"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"

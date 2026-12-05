@@ -17,7 +17,7 @@ import {Output} from "../ops/storage-raster.js";
 import type {ImageByteSource,ImageByteStorage,StoredRgbaImage} from "./png-storage.js";
 import {SourceBytes} from "./storage-source.js";
 import {decodeJpegToStorage} from "./jpeg-input-storage.js";
-import {RustLzwDecoder,LzwStatus} from "safe-bash-lzw-engine";
+import {RustByteDecoder,CodecStatus} from "safe-bash-byte-codec-engine";
 
 interface Values {count:number;at(index:number):Promise<number|undefined>}
 const empty:Values={count:0,async at(){return undefined;}};
@@ -45,7 +45,7 @@ class Raster {
 }
 
 async function* lzw(readByte:(at:number)=>Promise<number>,start:number,length:number,expected:number) {
- const codec=new RustLzwDecoder(),output=new Uint8Array(4096);
+ const codec=new RustByteDecoder(),output=new Uint8Array(4096);
  let at=0,used=0,written=0,input=new Uint8Array(0);
  try {
   while(written<expected){
@@ -54,8 +54,8 @@ async function* lzw(readByte:(at:number)=>Promise<number>,start:number,length:nu
    used+=step.read;written+=step.written;
    for(let i=0;i<step.written;i++)yield output[i]!;
    if(written===expected)break;
-   if(step.status===LzwStatus.Invalid)throw new Error("Invalid TIFF LZW dictionary code");
-   if(step.status===LzwStatus.End||(step.status===LzwStatus.Input&&at===length&&used===input.length))break;
+   if(step.status===CodecStatus.Invalid)throw new Error("Invalid TIFF LZW dictionary code");
+   if(step.status===CodecStatus.End||(step.status===CodecStatus.Input&&at===length&&used===input.length))break;
   }
   if(written<expected)throw new Error("Truncated TIFF LZW pixels");
  }finally{codec.close();}

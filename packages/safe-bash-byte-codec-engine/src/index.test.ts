@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustLzwEncoder} from "./index.js";
-import {lzwRuntime} from "./runtime.js";
+import {byteCodecRuntime} from "./runtime.js";
 
 test("native end codes survive bounded, owned Wasm chunks", () => {
   const vectors = [[254, 289, [241, 250, 128, 128]], [1528, 929, [225, 238, 64, 64]], [7152, 2337, [137, 248, 32, 32]]] as const;
@@ -36,7 +36,7 @@ test("pending output survives Wasm memory growth and interleaved encoders", () =
   const codec = new RustLzwEncoder(7), parts: Uint8Array[] = [], steps = codec.push(input, true);
   try {
     const first = steps.next(); assert.equal(first.done, false); parts.push(first.value!);
-    lzwRuntime().memory.grow(1);
+    byteCodecRuntime().memory.grow(1);
     const other = new RustLzwEncoder();
     try {assert.deepEqual(Buffer.concat([...other.push(new Uint8Array(), true)]), Buffer.from([128, 64, 64]));}
     finally {other.close();}
@@ -61,7 +61,7 @@ test("closing a suspended output iterator prevents access to freed native state"
 });
 
 test("cancelled encoders release their native dictionaries and output buffers", () => {
-  const input = Uint8Array.from({length: 1000}, (_, i) => i), memory = lzwRuntime().memory;
+  const input = Uint8Array.from({length: 1000}, (_, i) => i), memory = byteCodecRuntime().memory;
   const cancel = () => {const codec = new RustLzwEncoder(1), steps = codec.push(input); steps.next(); steps.return(undefined);};
   for (let i = 0; i < 10; i++) cancel();
   const warmed = memory.buffer.byteLength;

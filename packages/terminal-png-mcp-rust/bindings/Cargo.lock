@@ -246,7 +246,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d"
 
 [[package]]
-name = "safe-bash-lzw-engine"
+name = "safe-bash-byte-codec-engine"
 version = "0.1.0"
 
 [[package]]
@@ -309,7 +309,7 @@ name = "terminal-png-rust"
 version = "0.1.0"
 dependencies = [
  "mcp-protocol-rust",
- "safe-bash-lzw-engine",
+ "safe-bash-byte-codec-engine",
 ]
 
 [[package]]

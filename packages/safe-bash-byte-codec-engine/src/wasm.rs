@@ -1,17 +1,28 @@
-use crate::{Decoder, Encoder, Step};
+use crate::{Decoder, Encoder, Step, pdf};
 
 static mut INPUT: [u8; 65536] = [0; 65536];
 static mut OUTPUT: [u8; 65536] = [0; 65536];
 
 pub struct DecodeSession {
-    decoder: Decoder,
+    decoder: DecodeState,
     step: Step,
 }
 
+enum DecodeState {
+    Lzw(Box<Decoder>),
+    Pdf(pdf::Decoder),
+}
+
 #[unsafe(no_mangle)]
-pub extern "C" fn lzw_decode_create(early_change: f64) -> *mut DecodeSession {
+pub extern "C" fn codec_decode_create(format: u32, early_change: f64) -> *mut DecodeSession {
     Box::into_raw(Box::new(DecodeSession {
-        decoder: Decoder::new(early_change),
+        decoder: match format {
+            0 => DecodeState::Lzw(Box::new(Decoder::new(early_change))),
+            1 => DecodeState::Pdf(pdf::Decoder::new(pdf::Format::Hex)),
+            2 => DecodeState::Pdf(pdf::Decoder::new(pdf::Format::Ascii85)),
+            3 => DecodeState::Pdf(pdf::Decoder::new(pdf::Format::RunLength)),
+            _ => panic!("Invalid byte codec"),
+        },
         step: Step {
             read: 0,
             written: 0,
@@ -21,36 +32,40 @@ pub extern "C" fn lzw_decode_create(early_change: f64) -> *mut DecodeSession {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lzw_decode_push(
+pub unsafe extern "C" fn codec_decode_push(
     session: *mut DecodeSession,
     length: usize,
     capacity: usize,
+    final_chunk: bool,
 ) -> u32 {
     assert!(length <= 65536 && capacity <= 65536);
     let session = unsafe { &mut *session };
     let input = unsafe { std::slice::from_raw_parts(lzw_input(), length) };
-    let output = unsafe { std::slice::from_raw_parts_mut(lzw_decode_output(), capacity) };
-    session.step = session.decoder.push(input, output);
+    let output = unsafe { std::slice::from_raw_parts_mut(codec_decode_output(), capacity) };
+    session.step = match &mut session.decoder {
+        DecodeState::Lzw(decoder) => decoder.push(input, output),
+        DecodeState::Pdf(decoder) => decoder.push(input, output, final_chunk),
+    };
     session.step.status as u32
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn lzw_decode_output() -> *mut u8 {
+pub extern "C" fn codec_decode_output() -> *mut u8 {
     (&raw mut OUTPUT).cast()
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lzw_decode_read(session: *const DecodeSession) -> usize {
+pub unsafe extern "C" fn codec_decode_read(session: *const DecodeSession) -> usize {
     unsafe { (*session).step.read }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lzw_decode_written(session: *const DecodeSession) -> usize {
+pub unsafe extern "C" fn codec_decode_written(session: *const DecodeSession) -> usize {
     unsafe { (*session).step.written }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lzw_decode_destroy(session: *mut DecodeSession) {
+pub unsafe extern "C" fn codec_decode_destroy(session: *mut DecodeSession) {
     drop(unsafe { Box::from_raw(session) });
 }
 

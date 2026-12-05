@@ -31,7 +31,7 @@
     "vitest": "4.1.11",
     "jetbrains-mono": "1.0.6",
     "@resvg/resvg-js": "2.6.2",
-    "safe-bash-lzw-engine": "*"
+    "safe-bash-byte-codec-engine": "*"
   },
   "files": [
     "dist",

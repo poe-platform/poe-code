@@ -1,17 +1,4 @@
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u32)]
-pub enum Status {
-    Input,
-    Output,
-    End,
-    Invalid,
-}
-
-pub struct Step {
-    pub read: usize,
-    pub written: usize,
-    pub status: Status,
-}
+use crate::{Status, Step};
 
 pub struct Decoder {
     prefix: [u16; 4096],

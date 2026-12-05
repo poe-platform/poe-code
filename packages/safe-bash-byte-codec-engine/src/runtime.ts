@@ -1,0 +1,21 @@
+import {loadWasm} from "#byte-codec-wasm";
+
+export interface Exports {
+  memory: WebAssembly.Memory;
+  lzw_input(): number;
+  lzw_create(): number;
+  lzw_push(pointer: number, length: number, final: boolean): number;
+  lzw_output(pointer: number): number;
+  lzw_destroy(pointer: number): void;
+  codec_decode_create(format: number, earlyChange: number): number;
+  codec_decode_push(pointer: number, length: number, capacity: number, final: boolean): number;
+  codec_decode_output(): number;
+  codec_decode_read(pointer: number): number;
+  codec_decode_written(pointer: number): number;
+  codec_decode_destroy(pointer: number): void;
+}
+let wasm: Exports | undefined;
+
+export function byteCodecRuntime(): Exports {
+  return wasm ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
+}

@@ -2,7 +2,7 @@ import { readBytes } from "@poe-code/safe-fs/contracts";
 import { dictGet, type PdfCosDict } from "../ast.js";
 import { PdfError } from "../errors.js";
 import { decodeCcittFaxChunks } from "./ccitt.js";
-import { decodePdfByteFilter } from "./byte-filter-stream.js";
+import { decodePdfByteFilter } from "./byte-filter.js";
 import { extractDecodeParms } from "./filters.js";
 import { inflatePdfChunks, type PdfInflateOptions } from "./flate-stream.js";
 import { decodePredictorChunks, type PdfPredictorOptions } from "./predictor-stream.js";

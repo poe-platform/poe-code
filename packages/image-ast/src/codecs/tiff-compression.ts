@@ -1,4 +1,4 @@
-import {RustLzwEncoder} from "safe-bash-lzw-engine";
+import {RustLzwEncoder} from "safe-bash-byte-codec-engine";
 import { createGroup4Compressor } from "./tiff-group4.js";
 import { createByteCodec } from "@poe-code/compression";
 import type { OutputEncodeOptions } from "../ast.js";

@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {RustLzwEncoder} from "safe-bash-lzw-engine";
+import {RustLzwEncoder} from "safe-bash-byte-codec-engine";
 import {encodeTiffStripChunks} from "./tiff-stream.js";
 
 it.each(["input failure", "consumer return"])("closes the native LZW stream after %s", async mode => {

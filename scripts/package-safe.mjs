@@ -325,7 +325,7 @@ export async function packageSafeLibraries({ rootDir, outDir, version, files = f
       if (source.exports["."]?.browser) {
         const portable = await bundle({ absWorkingDir: rootDir,
           entryPoints: { "portable/core": path.join(packageDir, "src/core.ts"), "portable/modules/fs": path.join(packageDir, "src/modules/fs.ts") },
-          alias, external: [...external, "#checksum-wasm", "#lzw-wasm"], bundle: true, splitting: true, platform: "browser", conditions: ["workerd"],
+          alias, external: [...external, "#checksum-wasm", "#byte-codec-wasm"], bundle: true, splitting: true, platform: "browser", conditions: ["workerd"],
           target: "es2022", format: "esm", outdir: path.join(packageDir, "dist"),
           chunkNames: "portable/chunks/[name]-[hash]", sourcemap: false, write: false });
         for (const output of portable.outputFiles) bundled.set(output.path, output.contents);

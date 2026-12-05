@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "safe-bash-lzw-engine"
+name = "safe-bash-byte-codec-engine"
 version = "0.1.0"

@@ -30,7 +30,7 @@ it("packs the caller-backed image filesystem API with canonical public storage a
     write(`/repo/packages/${name}/README.md`, `# ${name}\n`);
     for (const extension of ["js", "d.ts"]) write(`/repo/packages/${name}/dist/index.${extension}`, "export {};\n");
   }
-  for (const name of ["safe-fs", "xml-ast", "json-ast", "image-ast", "pdf-ast", "safe-bash-checksum-engine", "safe-bash-lzw-engine"]) {
+  for (const name of ["safe-fs", "xml-ast", "json-ast", "image-ast", "pdf-ast", "safe-bash-checksum-engine", "safe-bash-byte-codec-engine"]) {
     const directory = path.join(root, "packages", name);
     const manifest = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
     if (name === "safe-fs") manifest.exports = Object.fromEntries(["./contracts", "./storage", "./core", "./xml"].map(route => [route, manifest.exports[route]]));
@@ -95,7 +95,7 @@ it("packs the caller-backed image filesystem API with canonical public storage a
         let target: string;
         if (args.path.startsWith(".") || args.path.startsWith("/")) target = path.resolve(args.resolveDir, args.path);
         else if (args.path.startsWith("#safe-fs-")) target = path.resolve("/output/safe-fs", select(manifests["safe-fs"].imports[args.path]));
-        else if (["#checksum-wasm", "#lzw-wasm"].includes(args.path)) target = path.resolve("/output/safe-bash", select(manifests["safe-bash"].imports[args.path]));
+        else if (["#checksum-wasm", "#byte-codec-wasm"].includes(args.path)) target = path.resolve("/output/safe-bash", select(manifests["safe-bash"].imports[args.path]));
         else {
           const segments = args.path.split("/");
           const name = segments.splice(0, args.path.startsWith("@") ? 2 : 1).join("/");

@@ -12,7 +12,7 @@ it("ships built image and PDF entrypoints without private codec package imports"
   await publishRootImagePackage("/repo", createFsFromVolume(volume).promises);
   for (const name of ["image-ast", "pdf-ast"]) {
     const source = volume.readFileSync(`/repo/dist/${name}.js`, "utf8").toString();
-    expect(ts.preProcessFile(source).importedFiles.map(entry => entry.fileName).filter(name => name.startsWith("safe-bash-checksum-engine") || name.startsWith("safe-bash-lzw-engine"))).toEqual([]);
+    expect(ts.preProcessFile(source).importedFiles.map(entry => entry.fileName).filter(name => name.startsWith("safe-bash-checksum-engine") || name.startsWith("safe-bash-byte-codec-engine"))).toEqual([]);
   }
 });
 

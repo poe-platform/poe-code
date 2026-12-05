@@ -9,6 +9,7 @@ use safe_bash_checksum_engine::Digest;
 
 mod ec;
 pub use ec::EcKey;
+pub mod certificates;
 
 pub enum RsaKey {
     Private(Box<RsaPrivateKey>),

@@ -8,6 +8,8 @@ license = "MIT"
 path = "src/lib.rs"
 
 [dependencies]
+der = { version = "=0.7.10", default-features = false, features = ["derive"] }
+x509-cert = { version = "=0.2.5", default-features = false }
 p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa", "pkcs8", "alloc"] }
 p384 = { version = "=0.13.1", default-features = false, features = ["ecdsa", "pkcs8", "alloc"] }
 p521 = { version = "=0.13.3", default-features = false, features = ["ecdsa", "pkcs8", "alloc"] }

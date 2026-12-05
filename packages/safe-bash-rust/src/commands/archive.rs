@@ -1,6 +1,7 @@
 use subtle::ConstantTimeEq;
 use safe_bash_checksum_engine::{Aes, crc32, ed25519_pubkey_from_seed, ed25519_sign, ed25519_verify};
 use safe_bash_command_openssl::{EcKey, PublicKeyParts, RsaKey};
+use safe_bash_command_openssl::certificates::{CertificateDocument, CertificateParameters, format_certificate_time};
 use super::codecs::ZIP_COMMENT_TYPE;
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::{SafeBashFs, resolve_posix_path};
@@ -10435,143 +10436,6 @@ fn openssl_compute_signature(meta: &str, hash_name: &str, seed: &[u8], input: &[
     }
 }
 
-fn openssl_validate_and_format_addexts(values: &[String]) -> Result<Vec<(String, String)>, String> {
-    let mut seen = std::collections::BTreeSet::new();
-    let mut out = Vec::new();
-    for value in values {
-        let Some((raw_name, raw_val)) = value.split_once('=') else {
-            return Err("invalid or duplicate extension".to_string());
-        };
-        let name = raw_name.trim();
-        if name.is_empty() || !seen.insert(name.to_string()) {
-            return Err("invalid or duplicate extension".to_string());
-        }
-        let mut parts: Vec<&str> = raw_val.split(',').map(|p| p.trim()).collect();
-        let critical = parts.first().copied() == Some("critical");
-        if critical {
-            parts.remove(0);
-        }
-        let crit_suffix = if critical { ": critical" } else { ":" };
-        let formatted = match name {
-            "subjectAltName" => {
-                let mut lines = vec![format!("Subject Alternative Name{crit_suffix}")];
-                for part in &parts {
-                    let Some((kind, val)) = part.split_once(':') else {
-                        return Err(format!("unsupported subject alternative name: {part}"));
-                    };
-                    if !matches!(kind, "DNS" | "IP" | "URI" | "email" | "RID") {
-                        return Err(format!("unsupported subject alternative name: {part}"));
-                    }
-                    lines.push(format!("  {kind}: {val}"));
-                }
-                lines.join("\n")
-            }
-            "basicConstraints" => {
-                if !parts.iter().any(|&p| p == "CA:TRUE" || p == "CA:FALSE") {
-                    return Err("basicConstraints requires CA:TRUE or CA:FALSE".to_string());
-                }
-                let ca = parts.contains(&"CA:TRUE");
-                let mut lines = vec![format!("Basic Constraints{crit_suffix}")];
-                if ca {
-                    lines.push("  CA: true".to_string());
-                }
-                if let Some(pl) = parts.iter().find_map(|p| p.strip_prefix("pathlen:")) {
-                    let Ok(n) = pl.parse::<isize>() else {
-                        return Err("invalid path length".to_string());
-                    };
-                    if n < 0 {
-                        return Err("invalid path length".to_string());
-                    }
-                    lines.push(format!("  Path Length: {n}"));
-                }
-                lines.join("\n")
-            }
-            "keyUsage" => {
-                for part in &parts {
-                    if !matches!(
-                        *part,
-                        "digitalSignature"
-                            | "nonRepudiation"
-                            | "contentCommitment"
-                            | "keyEncipherment"
-                            | "dataEncipherment"
-                            | "keyAgreement"
-                            | "keyCertSign"
-                            | "cRLSign"
-                            | "encipherOnly"
-                            | "decipherOnly"
-                    ) {
-                        return Err(format!("unsupported key usage: {part}"));
-                    }
-                }
-                format!("Key Usages{crit_suffix}\n  {}", parts.join(", "))
-            }
-            "extendedKeyUsage" => {
-                let mut mapped = Vec::new();
-                for part in &parts {
-                    let desc = match *part {
-                        "serverAuth" => "TLS WWW server authentication",
-                        "clientAuth" => "TLS WWW client authentication",
-                        "codeSigning" => "Code Signing",
-                        "emailProtection" => "E-mail Protection",
-                        "timeStamping" => "Time Stamping",
-                        "ocspSigning" => "OCSP Signing",
-                        "anyExtendedKeyUsage" => "Any Extended Key Usage",
-                        _ => return Err(format!("unsupported extended key usage: {part}")),
-                    };
-                    mapped.push(desc);
-                }
-                format!("Extended Key Usages{crit_suffix}\n  {}", mapped.join(", "))
-            }
-            "subjectKeyIdentifier" if parts.first().copied() == Some("hash") => {
-                format!(
-                    "Subject Key Identifier{crit_suffix}\n  09 82 9b 98 73 3f ee da  8f 15 ee 8b 0d 74 a5 82\n  6a cf a7 5c"
-                )
-            }
-            _ => return Err(format!("unsupported extension: {name}")),
-        };
-        out.push((name.to_string(), formatted));
-    }
-    Ok(out)
-}
-
-fn openssl_format_subject(subj: &str) -> Result<String, String> {
-    if !subj.starts_with('/') {
-        return Err("subject must use /name=value notation".to_string());
-    }
-    let mut fields = Vec::new();
-    let mut field = String::new();
-    let mut escaped = false;
-    for c in subj[1..].chars() {
-        if escaped {
-            field.push(c);
-            escaped = false;
-        } else if c == '\\' {
-            escaped = true;
-        } else if c == '/' {
-            fields.push(field.clone());
-            field.clear();
-        } else {
-            field.push(c);
-        }
-    }
-    if escaped {
-        return Err("incomplete subject escape".to_string());
-    }
-    fields.push(field);
-    let mut formatted = Vec::new();
-    for part in fields.into_iter().filter(|s| !s.is_empty()) {
-        let Some((k, v)) = part.split_once('=') else {
-            return Err("invalid subject attribute".to_string());
-        };
-        if k.is_empty() {
-            return Err("invalid subject attribute".to_string());
-        }
-        formatted.push(format!("{k}={v}"));
-    }
-    Ok(formatted.join(", "))
-}
-
 fn cmd_openssl(
     args: &[String],
     stdin: &str,
@@ -11617,135 +11481,71 @@ fn cmd_openssl(
                 i += 1;
             }
             let generating = is_new || (sub == "req" && (is_x509 || newkey_spec.is_some()));
-            let (subj_display, cert_days, cert_exts_raw, raw_cert_bytes) = if generating {
-                if key_file.is_none() {
-                    let nk = newkey_spec.as_deref().unwrap_or("rsa:2048");
-                    let (nk_alg, nk_param) = nk.split_once(':').unwrap_or((nk, "2048"));
-                    let alg_upper = nk_alg.to_uppercase();
-                    match alg_upper.as_str() {
-                        "RSA" => {
-                            let bits = nk_param.parse::<isize>().unwrap_or(-1);
-                            if bits < 512 || bits > 4096 || bits % 8 != 0 {
-                                return Err(
-                                    "RSA size must be a multiple of 8 from 512 to 4096".to_string()
-                                );
-                            }
-                        }
-                        "EC" => {
-                            let curve = if nk.contains(':') {
-                                nk_param
-                            } else {
-                                "prime256v1"
-                            };
-                            if !matches!(
-                                curve,
-                                "prime256v1"
-                                    | "P-256"
-                                    | "secp384r1"
-                                    | "P-384"
-                                    | "secp521r1"
-                                    | "P-521"
-                            ) {
-                                return Err(format!("unsupported curve: {curve}"));
-                            }
-                        }
-                        "ED25519" => {}
-                        _ => return Err(format!("unsupported key algorithm: {alg_upper}")),
-                    }
-                }
-                let raw_subj = subj_opt
-                    .as_deref()
-                    .ok_or_else(|| "-subj is required for noninteractive requests".to_string())?;
-                let formatted_subj = openssl_format_subject(raw_subj)?;
-                let _ = openssl_validate_and_format_addexts(&addexts)?;
-                if let Some(ref ko) = keyout_file {
-                    let nk = newkey_spec.as_deref().unwrap_or("rsa:2048");
-                    let (nk_alg, nk_param) = nk.split_once(':').unwrap_or((nk, "2048"));
-                    let alg_upper = nk_alg.to_uppercase();
+            if inform != "PEM" && inform != "DER" || outform != "PEM" && outform != "DER" {
+                return Err("format must be PEM or DER".into());
+            }
+            let clock = crate::vfs::now_ms() / 1000.0;
+            if !clock.is_finite() || clock < 0.0 { return Err("invalid system clock".into()); }
+            let timestamp = clock as u64;
+            let mut generated_key = None;
+            let document = if generating {
+                let subject = subj_opt.as_deref().ok_or("-subj is required for noninteractive requests")?;
+                let private_key = if let Some(ref path) = key_file {
+                    let bytes = openssl_read_bytes(Some(path), &mut stdin_buf, cwd, fs)?;
+                    let (meta, key) = openssl_extract_key_seed(&bytes)?;
+                    if !meta.contains(":PRIVATE:") { return Err("private key required".into()); }
+                    openssl_key_payload(meta.split(':').next().unwrap(), "PRIVATE", &key)
+                } else {
+                    let spec = newkey_spec.as_deref().unwrap_or("rsa:2048");
+                    let (algorithm, parameter) = spec.split_once(':').unwrap_or((spec, ""));
                     let mut entropy = [0; 32];
                     crate::vfs::memory::fill_random(&mut entropy)?;
-                    let seed = match alg_upper.as_str() {
-                        "ED25519" => entropy.to_vec(),
-                        "RSA" => RsaKey::generate(nk_param.parse().map_err(|_| "invalid RSA size")?, entropy)?.to_der(false)?,
-                        "EC" => EcKey::generate(if nk.contains(':') { nk_param } else { "prime256v1" }, entropy)?.to_der(false)?,
-                        _ => return Err("unsupported key algorithm".into()),
-                    };
-                    let payload = openssl_key_payload(&alg_upper, "PRIVATE", &seed);
-                    let b64 = openssl_b64_encode(&payload, true);
-                    let pem_key =
-                        format!("-----BEGIN PRIVATE KEY-----\n{b64}\n-----END PRIVATE KEY-----\n");
-                    let _ = openssl_write_bytes(pem_key.as_bytes(), Some(ko), cwd, fs)?;
-                } else if let Some(ref kf) = key_file {
-                    let _ = openssl_read_bytes(Some(kf), &mut stdin_buf, cwd, fs)?;
-                }
-                let exts_joined = addexts.join(";");
-                let payload = format!("SBCERT:{formatted_subj}\t{days}\t{exts_joined}");
-                (formatted_subj, days, addexts.clone(), payload.into_bytes())
-            } else {
-                if inform != "PEM" && inform != "DER" {
-                    return Err("format must be PEM or DER".to_string());
-                }
-                let raw = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs)?;
-                let txt = String::from_utf8_lossy(&raw);
-                let trimmed = txt.trim();
-                if inform == "PEM" {
-                    let lines: Vec<&str> = trimmed.lines().collect();
-                    if !lines
-                        .first()
-                        .map(|l| l.starts_with("-----BEGIN "))
-                        .unwrap_or(false)
-                        || !lines
-                            .last()
-                            .map(|l| l.starts_with("-----END "))
-                            .unwrap_or(false)
-                    {
-                        return Err("invalid PEM input".to_string());
+                    match algorithm.to_ascii_uppercase().as_str() {
+                        "RSA" => RsaKey::generate(if parameter.is_empty() { 2048 } else { parameter.parse().map_err(|_| "invalid RSA size")? }, entropy)?.to_der(false)?,
+                        "EC" => EcKey::generate(if parameter.is_empty() { "prime256v1" } else { parameter }, entropy)?.to_der(false)?,
+                        "ED25519" if parameter.is_empty() => openssl_key_payload("ED25519", "PRIVATE", &entropy),
+                        _ => return Err(format!("unsupported key algorithm: {algorithm}")),
                     }
-                }
-                let decoded = if trimmed.starts_with("-----BEGIN ") {
-                    let lines: Vec<&str> = trimmed.lines().collect();
-                    let body = if lines.len() >= 2 {
-                        lines[1..lines.len() - 1].join("")
-                    } else {
-                        String::new()
-                    };
-                    base64_decode(&body).unwrap_or_default()
-                } else {
-                    raw
                 };
-                let dec_str = String::from_utf8_lossy(&decoded);
-                let (subj, parsed_days, parsed_exts) =
-                    if let Some(rest_c) = dec_str.strip_prefix("SBCERT:") {
-                        let parts: Vec<&str> = if rest_c.contains('\t') {
-                            rest_c.splitn(3, '\t').collect()
-                        } else {
-                            rest_c.splitn(3, ':').collect()
-                        };
-                        let s = parts.first().copied().unwrap_or("").to_string();
-                        let d = parts
-                            .get(1)
-                            .and_then(|v| v.parse::<usize>().ok())
-                            .unwrap_or(365);
-                        let exts: Vec<String> = parts
-                            .get(2)
-                            .map(|e| {
-                                e.split(';')
-                                    .filter(|x| !x.is_empty())
-                                    .map(|x| x.to_string())
-                                    .collect()
-                            })
-                            .unwrap_or_default();
-                        (s, d, exts)
-                    } else {
-                        ("CN=localhost".to_string(), 365usize, Vec::new())
-                    };
-                (subj, parsed_days, parsed_exts, decoded)
+                let mut entropy = [0; 64];
+                crate::vfs::memory::fill_random(&mut entropy)?;
+                let document = CertificateDocument::generate(CertificateParameters {
+                    subject, extensions: &addexts, timestamp, days: days as u64, request: !is_x509,
+                    digest: if explicit_hash { fp_hash } else { "sha256" },
+                }, &private_key, entropy)?;
+                if keyout_file.is_some() { generated_key = Some(private_key); }
+                document
+            } else {
+                let raw = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs)?;
+                let decoded = if inform == "PEM" {
+                    let text = std::str::from_utf8(&raw).map_err(|_| "invalid PEM input")?;
+                    let label = if is_x509 { "CERTIFICATE" } else { "CERTIFICATE REQUEST" };
+                    let lines: Vec<_> = text.trim().lines().collect();
+                    if lines.len() < 3 || lines.first().copied() != Some(format!("-----BEGIN {label}-----").as_str())
+                        || lines.last().copied() != Some(format!("-----END {label}-----").as_str()) {
+                        return Err("invalid PEM input".into());
+                    }
+                    base64_decode(&lines[1..lines.len() - 1].join(""))?
+                } else { raw };
+                CertificateDocument::parse(&decoded, !is_x509)?
             };
-            let formatted_exts =
-                openssl_validate_and_format_addexts(&cert_exts_raw).unwrap_or_default();
+            let subj_display = document.subject();
+            let formatted_exts = document.extensions()?;
+            let raw_cert_bytes = document.to_der()?;
             let mut stderr_msg = String::new();
-            if verify_flag && sub == "req" && !is_x509 {
-                stderr_msg = "Certificate request self-signature verify OK\n".to_string();
+            let mut exit_code = 0;
+            if verify_flag && !is_x509 {
+                if document.verify_request()? {
+                    stderr_msg = "Certificate request self-signature verify OK\n".into();
+                } else {
+                    stderr_msg = "Certificate request self-signature verify failure\n".into();
+                    exit_code = 1;
+                }
+            }
+            if let (Some(path), Some(bytes)) = (&keyout_file, generated_key) {
+                let base64 = openssl_b64_encode(&bytes, true);
+                let pem = format!("-----BEGIN PRIVATE KEY-----\n{base64}\n-----END PRIVATE KEY-----\n");
+                openssl_write_bytes(pem.as_bytes(), Some(path), cwd, fs)?;
             }
             let mut lines = Vec::new();
             if text_flag {
@@ -11763,19 +11563,18 @@ fn cmd_openssl(
             if subject_flag {
                 lines.push(format!("subject={subj_display}"));
             }
-            let mut exit_code = 0i32;
             if is_x509 {
                 if issuer_flag {
-                    lines.push(format!("issuer={subj_display}"));
+                    lines.push(format!("issuer={}", document.issuer().unwrap()));
                 }
                 if dates_flag || startdate_flag {
-                    lines.push("notBefore=Jan  1 00:00:00 2026 GMT".to_string());
+                    lines.push(format!("notBefore={}", format_certificate_time(document.validity().unwrap().not_before)));
                 }
                 if dates_flag || enddate_flag {
-                    lines.push("notAfter=Jan  1 00:00:00 2027 GMT".to_string());
+                    lines.push(format!("notAfter={}", format_certificate_time(document.validity().unwrap().not_after)));
                 }
                 if serial_flag {
-                    lines.push("serial=01".to_string());
+                    lines.push(format!("serial={}", document.serial().unwrap()));
                 }
                 if fingerprint_flag {
                     let d = openssl_hash(fp_hash, &raw_cert_bytes);
@@ -11809,7 +11608,7 @@ fn cmd_openssl(
                     }
                 }
                 if let Some(secs) = checkend_opt {
-                    if secs >= cert_days * 86400 {
+                    if timestamp.saturating_add(secs as u64) >= document.validity().unwrap().not_after.to_unix_duration().as_secs() {
                         exit_code = 1;
                         lines.push("Certificate will expire".to_string());
                     } else {
@@ -11823,13 +11622,7 @@ fn cmd_openssl(
                 let joined = lines.join("\n");
                 format!("{joined}\n")
             };
-            if !noout && checkend_opt.is_none() {
-                if outform != "PEM" && outform != "DER" {
-                    return Err("format must be PEM or DER".to_string());
-                }
-                if outform == "DER" {
-                    return openssl_write_bytes(&raw_cert_bytes, out_file.as_deref(), cwd, fs);
-                }
+            if !noout && checkend_opt.is_none() && outform == "PEM" {
                 let label = if is_x509 {
                     "CERTIFICATE"
                 } else {
@@ -11840,7 +11633,12 @@ fn cmd_openssl(
                     "-----BEGIN {label}-----\n{b64}\n-----END {label}-----\n\n"
                 ));
             }
-            let mut out_res = openssl_write_bytes(output.as_bytes(), out_file.as_deref(), cwd, fs)?;
+            let output = if !noout && checkend_opt.is_none() && outform == "DER" {
+                raw_cert_bytes
+            } else {
+                output.into_bytes()
+            };
+            let mut out_res = openssl_write_bytes(&output, out_file.as_deref(), cwd, fs)?;
             out_res.stderr = stderr_msg;
             out_res.exit_code = exit_code;
             return Ok(out_res);
@@ -15066,12 +14864,13 @@ mod tests {
             String::from_utf8_lossy(&vfs.read_file("/work/id_ed25519.pub").unwrap())
         );
 
-        let exts =
-            openssl_validate_and_format_addexts(
-                &["basicConstraints=critical,CA:FALSE".to_string()],
-            )
-            .unwrap();
-        assert_eq!(exts[0].1, "Basic Constraints: critical");
+        let certificate = try_run_archive_command(
+            "openssl", &args(&["req", "-new", "-x509", "-newkey", "ec:prime256v1", "-subj", "/CN=extensions",
+                "-addext", "basicConstraints=critical,CA:FALSE", "-noout", "-text"]),
+            "", "/work", &env, &vfs,
+        ).unwrap();
+        assert_eq!(certificate.exit_code, 0, "{}", certificate.stderr);
+        assert!(certificate.stdout.contains("Basic Constraints: critical"));
     }
 
     #[test]

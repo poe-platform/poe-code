@@ -1,16 +1,17 @@
 import { oggIdentification, oggStream } from "./ogg-stream.js";
+import { crc32Be } from "safe-bash-checksum-engine/crc32-be";
 import { Reader, ascii, join } from "./binary.js";
 import { parseComments, parsePicture } from "./vorbis.js";
 import type { AudioAst, AudioNode, AudioStream, AudioTags, AudioPicture } from "./types.js";
 
 /** Incremental Ogg CRC; pageOffset preserves the checksum-field zeroing rule. */
 export function oggCrc(bytes: Uint8Array, crc = 0, pageOffset = 0): number {
-  for (let i = 0; i < bytes.length; i++) {
-    const offset = pageOffset + i;
-    crc ^= (offset >= 22 && offset < 26 ? 0 : bytes[i]!) << 24;
-    for (let bit = 0; bit < 8; bit++) crc = (crc << 1) ^ (crc & 0x80000000 ? 0x04c11db7 : 0);
-  }
-  return crc >>> 0;
+  const start = Math.max(0, Math.ceil(22 - pageOffset));
+  const end = Math.min(bytes.length, Math.ceil(26 - pageOffset));
+  if (start >= end) return crc32Be(bytes, crc);
+  crc = crc32Be(bytes.subarray(0, start), crc);
+  crc = crc32Be(new Uint8Array(end - start), crc);
+  return crc32Be(bytes.subarray(end), crc);
 }
 export interface OggPacket {
   /** Byte offset of the page where this packet begins. */

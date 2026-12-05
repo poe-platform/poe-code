@@ -1,4 +1,4 @@
-import { readOgg, normalizeVorbisCommentKey, writeAudioMetadata } from "@poe-code/audio-ast";
+import { readOgg, oggCrc, normalizeVorbisCommentKey, writeAudioMetadata } from "@poe-code/audio-ast";
 import { encodeOggAudio } from "@poe-code/media-codecs";
 import { decodeOpusPackets } from "../opus.js";
 import { concatBytes } from "../binary.js";
@@ -62,15 +62,6 @@ export function serializeOggFlac(doc: MediaDocument, compressionLevel?: number, 
     pages.push(page([frames[i]!], i + 2, i === frames.length - 1 ? 4 : 0, Math.min(total, (i + 1) * 2048), serial));
   }
   return concatBytes(pages);
-}
-
-function oggCrc(bytes: Uint8Array, crc = 0, offset = 0): number {
-  for (let i = 0; i < bytes.length; i++) {
-    const byte = offset + i >= 22 && offset + i < 26 ? 0 : bytes[i]!;
-    crc ^= byte << 24;
-    for (let bit = 0; bit < 8; bit++) crc = (crc << 1) ^ ((crc & 0x80000000) ? 0x04c11db7 : 0);
-  }
-  return crc >>> 0;
 }
 
 export function extractOggFlac(bytes: Uint8Array): Uint8Array | undefined {

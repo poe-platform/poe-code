@@ -1,6 +1,7 @@
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 
 const count = 350000;
 function sync(value: number) { return [value >>> 21 & 127,value >>> 14 & 127,value >>> 7 & 127,value & 127]; }
@@ -10,11 +11,10 @@ const prefixes = [false,true].map(unsync => {
 });
 let runtime: Miniflare;
 beforeAll(async () => {
-  const bundle = await build({ stdin: { resolveDir:process.cwd(),contents:"export {probeId3Source,readId3Text} from '@poe-code/audio-ast';" },bundle:true,platform:"browser",conditions:["workerd"],format:"cjs",write:false,metafile:true,logLevel:"silent" });
-  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports).toEqual([]);
+  const bundle = await build({ stdin: { resolveDir:process.cwd(),contents:"export {probeId3Source,readId3Text} from '@poe-code/audio-ast';" },bundle:true,platform:"browser",conditions:["workerd"],format:"esm",loader:{".wasm":"copy"},outdir:"/memory/id3-source",write:false,metafile:true,logLevel:"silent" });
+  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith("node:"))).toBe(false);
-  runtime = new Miniflare({modules:true,compatibilityDate:"2026-07-01",cf:false,script:`
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  runtime = new Miniflare({compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle,`
     export default {async fetch(request){
       const [kind,mode]=new URL(request.url).pathname.slice(1).split('/'),unsync=kind==='unsync',prefix=new Uint8Array(${JSON.stringify(prefixes)}[unsync?1:0]);
       const size=21+${count}*(unsync?3:2),controller=new AbortController();
@@ -31,7 +31,7 @@ beforeAll(async () => {
         for await(const text of api.readId3Text(source,span,{signal:controller.signal})){textLength+=text.length;for(let i=0;i<text.length;i++)hash=Math.imul(hash^text.charCodeAt(i),16777619)>>>0;}
       }});}catch(cause){error=cause.message;}finally{globalThis.Uint8Array=Native;}
       return Response.json({result,error,reads,checkpoints,tags,textLength,hash,largestRead,largestAllocation,nodeFree:typeof process==='undefined'&&typeof Buffer==='undefined'});
-    }};`});
+    }};`)});
 });
 afterAll(async()=>{await runtime?.dispose();});
 let expectedHash=2166136261;for(let i=0;i<count;i++)for(const code of [65,255])expectedHash=Math.imul(expectedHash^code,16777619)>>>0;

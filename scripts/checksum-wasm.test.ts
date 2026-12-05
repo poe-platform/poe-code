@@ -15,6 +15,36 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it.each(["browser", "workerd"] as const)("preserves Ogg page checksums in %s", async condition => {
+  const contents = `import {encodeWav, readOgg} from '@poe-code/audio-ast';
+    import {parseWav, oggAst} from '@poe-code/mp4-ast';
+    const doc = parseWav(encodeWav({sampleRate: 48000,
+      channels: [Float64Array.from({length: 65537}, (_, i) => Math.sin(i * 0.1) * 0.4)]}));
+    const ogg = oggAst().serialize(doc, {audioCodec: 'flac'});
+    export const result = {bytes: Array.from(ogg), packets: readOgg(ogg).packets.length};`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "ogg"} : {}), outdir: "/memory/ogg",
+    loader: {".wasm": "copy"}, write: false, metafile: true});
+  expect(Object.keys(bundle.metafile!.inputs).some(name => name.endsWith("safe-bash-checksum-engine/dist/crc32-be.js"))).toBe(true);
+  let result: {bytes: number[]; packets: number};
+  if (condition === "browser") {
+    const context = {TextEncoder, TextDecoder, atob, AbortSignal, AbortController,
+      ogg: undefined as {result: typeof result} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    result = context.ogg!.result;
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.result);}};')});
+    try { result = await (await runtime.dispatchFetch("https://ogg.test")).json(); }
+    finally { await runtime.dispose(); }
+  }
+  expect(result.packets).toBe(35);
+  // Captured with both original TypeScript Ogg checksum implementations.
+  expect(createHash("sha256").update(Uint8Array.from(result.bytes)).digest("hex"))
+    .toBe("97dea4b819f5c32470ca64d5388b6cd5105724114a217a8cb13ce1cc4501d319");
+});
+
 it.each(["browser", "workerd"] as const)("preserves Matroska CRC32 output in %s", async condition => {
   const input = readFileSync(new URL("../packages/mp4-ast/src/fixtures/vp9-alpha.webm", import.meta.url));
   const contents = `import {parseMkv, serializeMkv} from '@poe-code/mp4-ast';

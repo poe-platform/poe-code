@@ -1,6 +1,7 @@
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 
 const vendorLength=300000,valueLength=700000,smallCount=1500;
 const pattern=Array.from(new TextEncoder().encode('TITLE=é😀,')),small=Array.from(new TextEncoder().encode('NAME=small!?'));
@@ -8,11 +9,10 @@ let goldenHash=2166136261;for(let i=0;i<valueLength;i++)goldenHash=Math.imul(gol
 for(let i=0;i<smallCount;i++)for(const byte of small)goldenHash=Math.imul(goldenHash^byte,16777619)>>>0;
 let runtime:Miniflare;
 beforeAll(async()=>{
-  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:"export {probeOggStreamSource} from '@poe-code/audio-ast';"},bundle:true,platform:'browser',conditions:['workerd'],format:'cjs',write:false,metafile:true,logLevel:'silent'});
-  for(const output of Object.values(bundle.metafile!.outputs))expect(output.imports).toEqual([]);
+  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:"export {probeOggStreamSource} from '@poe-code/audio-ast';"},bundle:true,platform:'browser',conditions:['workerd'],format:'esm',loader:{'.wasm':'copy'},outdir:'/memory/ogg-metadata',write:false,metafile:true,logLevel:'silent'});
+  for(const output of Object.values(bundle.metafile!.outputs))expect(output.imports.filter(entry => entry.external || !entry.path.endsWith('.wasm'))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith('node:'))).toBe(false);
-  runtime=new Miniflare({modules:true,compatibilityDate:'2026-07-01',cf:false,script:`
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,...workerdBundle(bundle,`
     export default {async fetch(request){
       const [codec,mode]=new URL(request.url).pathname.slice(1).split('/'),opus=codec==='opus',prefix=opus?8:7;
       const header=new Uint8Array(opus?19:30),view=new DataView(header.buffer),encoder=new TextEncoder();
@@ -40,7 +40,7 @@ beforeAll(async()=>{
       }});}catch(cause){error=cause.message;}finally{globalThis.Uint8Array=Native;}
       return Response.json({result,spans,total,hash,largestRead,largestAllocation,error});
     }}
-  `});
+  `)});
 });
 afterAll(async()=>{await runtime?.dispose();});
 for(const codec of ['opus','vorbis'])for(const mode of ['ok','source','cancel','checkpoint','callback',...(codec==='vorbis'?['framing']:[])])it(`probes bounded ${codec} metadata in a Node-free Worker: ${mode}`,async()=>{

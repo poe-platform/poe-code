@@ -1,6 +1,7 @@
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 
 const ranges: [number, number[]][] = [];
 const put = (offset: number, bytes: Uint8Array) => ranges.push([offset, [...bytes]]);
@@ -17,11 +18,10 @@ const fields = new Uint8Array(20); fields.set(u32(picture), 16); put(pictureAt +
 const size = 1024 * 1024 * 1024;
 let runtime: Miniflare;
 beforeAll(async () => {
-  const bundle = await build({ stdin: { resolveDir: process.cwd(), contents: "export { probeFlacSource } from '@poe-code/audio-ast';" }, bundle: true, platform: "browser", conditions: ["workerd"], format: "cjs", write: false, metafile: true, logLevel: "silent" });
-  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports).toEqual([]);
+  const bundle = await build({ stdin: { resolveDir: process.cwd(), contents: "export { probeFlacSource } from '@poe-code/audio-ast';" }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: {".wasm": "copy"}, outdir: "/memory/flac-source", write: false, metafile: true, logLevel: "silent" });
+  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path => path.startsWith("node:"))).toBe(false);
-  runtime = new Miniflare({ modules: true, compatibilityDate: "2026-07-01", cf: false, script: `
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, ...workerdBundle(bundle, `
     export default {async fetch(request){
       const mode=new URL(request.url).pathname.slice(1),ranges=new Map(${JSON.stringify(ranges)}),controller=new AbortController();
       let largest=0,read=0,callbacks=0,error,result,span;
@@ -36,7 +36,7 @@ beforeAll(async () => {
       }},{signal:controller.signal,async onComment(value){callbacks++;span=value;if(mode==='callback')throw new Error('index failed');}});
       }catch(reason){error=reason.message;}finally{globalThis.Uint8Array=Native;}
       return Response.json({result,error,span,callbacks,read,largest,nodeFree:typeof process==='undefined'&&typeof Buffer==='undefined'});
-    }};`
+    }};`)
   });
 });
 afterAll(async () => { await runtime?.dispose(); });

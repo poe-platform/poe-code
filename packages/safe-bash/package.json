@@ -2174,7 +2174,9 @@
         "@poe-code/audio-ast": {
           "version": "0.0.1",
           "dependencies": {},
-          "devDependencies": {},
+          "devDependencies": {
+            "safe-bash-checksum-engine": "*"
+          },
           "portable": true
         },
         "safe-bash-command-rgrep": {

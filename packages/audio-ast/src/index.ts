@@ -1,7 +1,7 @@
 export { id3HeaderSize } from "./id3-header.js";
 export { flacFormatTags, flacFormatTagName } from "./flac-tags.js";
 export { encodeId3, parseId3 } from "./id3.js";
-export { readOgg } from "./ogg.js";
+export { readOgg, oggCrc } from "./ogg.js";
 export { mpegFrame } from "./mpeg.js";
 export { probeOggStreamSource, type OggCommentSpan } from "./ogg-stream-source.js";
 export { scanOggPages, type OggPageSpan } from "./ogg-source.js";

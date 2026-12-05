@@ -2,16 +2,16 @@ import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { encodeOgg } from "../packages/audio-ast/src/ogg.js";
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 
 const page = encodeOgg([{ data: new Uint8Array(65024).fill(23), serial: 17, granule: 48000n, bos: true, eos: true }]);
 const prefix = Array.from(page.subarray(0, 282));
 let runtime: Miniflare;
 beforeAll(async () => {
-  const bundle = await build({ stdin: { resolveDir: process.cwd(), contents: "export { scanOggPages } from '@poe-code/audio-ast';" }, bundle: true, platform: "browser", conditions: ["workerd"], format: "cjs", write: false, metafile: true, logLevel: "silent" });
-  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports).toEqual([]);
+  const bundle = await build({ stdin: { resolveDir: process.cwd(), contents: "export { scanOggPages } from '@poe-code/audio-ast';" }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: {".wasm": "copy"}, outdir: "/memory/ogg-source", write: false, metafile: true, logLevel: "silent" });
+  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path => path.startsWith("node:"))).toBe(false);
-  runtime = new Miniflare({ modules: true, compatibilityDate: "2026-07-01", cf: false, script: `
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, ...workerdBundle(bundle, `
     export default {async fetch(request){
       const [kind,mode]=new URL(request.url).pathname.slice(1).split('/');
       const prefix=new Uint8Array(${JSON.stringify(prefix)}),size=${page.length}*40,controller=new AbortController();
@@ -32,7 +32,7 @@ beforeAll(async () => {
       catch(cause){error=cause.message;}finally{globalThis.Uint8Array=Native;}
       return Response.json({reads,closed,pages,checkpoints,largestRead,largestAllocation,error});
     }}
-  ` });
+  `) });
 });
 afterAll(async () => { await runtime?.dispose(); });
 for (const kind of ["retained", "stream"]) {

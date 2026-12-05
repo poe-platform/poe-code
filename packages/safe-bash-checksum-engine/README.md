@@ -14,4 +14,6 @@ Use `createHasher("murmur3")` for FFmpeg-compatible MurmurHash3 x64/128. It uses
 
 `RustZipCrypto` from `safe-bash-checksum-engine/zip-crypto` shares traditional PKZIP encryption with native Safe Bash. Feed password bytes to `updateKey`, then call `transform(bytes, false)` to encrypt or `transform(bytes, true)` to decrypt while preserving the input. Call `destroy()` to erase the key state; archive callers validate the encryption header and payload CRC.
 
+For ODF Blowfish, use `new RustBlowfishCfb(key, iv, feedbackBytes = 1, decrypt = false)` from `safe-bash-checksum-engine/blowfish`. Set `feedbackBytes` to `8` for LibreOffice CFB64. `transform(bytes)` modifies owned bytes in place and continues across chunks; call `destroy()` to erase the key and feedback state. The primitive is adapted from egoroof-blowfish under the MIT license in `LICENSE.BLOWFISH`.
+
 For legacy PDF and XLS encryption, use `createRc4State(key)` and `xorRc4(bytes, state)` from `safe-bash-checksum-engine/rc4`. The Rust core transforms bytes in place and continues across chunks; native PDF reading shares this implementation. State stays in caller-owned memory: erase `state.s` and reset `state.x` and `state.y` when finished. RC4 provides no authentication.

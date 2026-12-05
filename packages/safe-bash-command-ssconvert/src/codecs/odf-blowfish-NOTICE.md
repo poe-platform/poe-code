@@ -1,13 +1,8 @@
-The Blowfish primitive and pi initialization words in odf-blowfish.ts and
-odf-blowfish-profile.ts are adapted from egoroof-blowfish 4.0.3,
-https://github.com/egoroof/blowfish (published MIT source).
-
-The adaptation implements the ODF 8-bit CFB reader and writer paths and the
-eight-byte (CFB64) feedback variant used by LibreOffice, removes temporary
-key expansion copies, adds per-key-pair/per-byte cancellation and scheduler
-yields, and wipes owned key schedules and failed output. The standard 16-round
-primitive and all 1042 initialization words are unchanged. AES and ODF package
-admission/derivation/checksum/framing are separate implementations.
+ODF Blowfish encryption uses the Rust/WebAssembly CFB8 and CFB64 primitive
+in safe-bash-checksum-engine. Its primitive and initialization words are
+adapted from egoroof-blowfish 4.0.3, https://github.com/egoroof/blowfish.
+The Rust primitive carries the same MIT license reproduced below.
+The ODF adapter preserves cooperative cancellation and erases failed output.
 
 The MIT License (MIT)
 

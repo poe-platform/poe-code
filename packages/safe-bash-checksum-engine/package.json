@@ -39,6 +39,10 @@
       "types": "./dist/aes.d.ts",
       "import": "./dist/aes.js"
     },
+    "./blowfish": {
+      "types": "./dist/blowfish.d.ts",
+      "import": "./dist/blowfish.js"
+    },
     "./zip-crypto": {
       "types": "./dist/zip-crypto.d.ts",
       "import": "./dist/zip-crypto.js"
@@ -62,7 +66,8 @@
   },
   "files": [
     "dist",
-    "LICENSE"
+    "LICENSE",
+    "LICENSE.BLOWFISH"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc",

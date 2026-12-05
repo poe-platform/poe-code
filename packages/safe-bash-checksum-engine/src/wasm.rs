@@ -1,4 +1,4 @@
-use crate::{Aes, Digest, Hmac, Rc4, ZipCrypto, adler32, crc32, crc32_be, pbkdf2_block};
+use crate::{Aes, BlowfishCfb, Digest, Hmac, Rc4, ZipCrypto, adler32, crc32, crc32_be, pbkdf2_block};
 
 #[derive(Clone)]
 pub struct Hash {
@@ -85,6 +85,37 @@ pub unsafe extern "C" fn aes_cbc(aes: *const Aes, length: usize, decrypt: bool) 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn aes_destroy(aes: *mut Aes) {
     drop(unsafe { Box::from_raw(aes) });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn blowfish_create(
+    length: usize,
+    feedback_bytes: usize,
+    decrypt: bool,
+) -> *mut BlowfishCfb {
+    assert!(length <= 56);
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 65536) };
+    let cipher = BlowfishCfb::new(
+        &buffer[..length],
+        buffer[65528..].try_into().unwrap(),
+        feedback_bytes,
+        decrypt,
+    ).unwrap();
+    buffer[..length].fill(0);
+    buffer[65528..].fill(0);
+    Box::into_raw(Box::new(cipher))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn blowfish_transform(cipher: *mut BlowfishCfb, length: usize) {
+    assert!(length <= 65536);
+    let input = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };
+    unsafe { (*cipher).transform(input) };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn blowfish_destroy(cipher: *mut BlowfishCfb) {
+    drop(unsafe { Box::from_raw(cipher) });
 }
 
 #[unsafe(no_mangle)]

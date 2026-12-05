@@ -694,15 +694,15 @@ it.each(["browser", "workerd"] as const)("hashes GitHub provider inputs through 
   }
 });
 
-it.each(["browser", "workerd"] as const)("applies ZIP and CBC AES through shared Rust WASM in %s", async condition => {
-  const contents = 'import {RustAes} from "safe-bash-checksum-engine/aes"; const aes = new RustAes(new Uint8Array(32)); const encrypted = aes.xorZipCtr(new Uint8Array(37), 15); const iv = new Uint8Array(16); const cbc = aes.encryptCbc(new Uint8Array(29), iv); export const results = [encrypted, cbc, aes.decryptCbc(cbc, iv)].map(bytes => Array.from(bytes)); aes.destroy();';
+it.each(["browser", "workerd"] as const)("applies AES and Blowfish through shared Rust WASM in %s", async condition => {
+  const contents = 'import {RustBlowfishCfb} from "safe-bash-checksum-engine/blowfish"; import {RustAes} from "safe-bash-checksum-engine/aes"; const aes = new RustAes(new Uint8Array(32)); const encrypted = aes.xorZipCtr(new Uint8Array(37), 15); const iv = new Uint8Array(16); const cbc = aes.encryptCbc(new Uint8Array(29), iv); const blowfish = new RustBlowfishCfb(new Uint8Array(8), new Uint8Array(8), 8); const block = new Uint8Array(8); blowfish.transform(block); blowfish.destroy(); export const results = [encrypted, cbc, aes.decryptCbc(cbc, iv), block].map(bytes => Array.from(bytes)); aes.destroy();';
   const counters = Buffer.alloc(64);
   for (let block = 0; block < 4; block++) counters.writeBigUInt64LE(BigInt(block + 1), block * 16);
   const cipher = createCipheriv("aes-256-ecb", new Uint8Array(32), null);
   cipher.setAutoPadding(false);
   const cbc = createCipheriv("aes-256-cbc", new Uint8Array(32), new Uint8Array(16));
   const expected = [Array.from(Buffer.concat([cipher.update(counters), cipher.final()]).subarray(15, 52)),
-    Array.from(Buffer.concat([cbc.update(new Uint8Array(29)), cbc.final()])), Array(29).fill(0)];
+    Array.from(Buffer.concat([cbc.update(new Uint8Array(29)), cbc.final()])), Array(29).fill(0), Array.from(Buffer.from("4ef997456198dd78", "hex"))];
   const result = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "aes"} : {}), outdir: "/memory/aes",

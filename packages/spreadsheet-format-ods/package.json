@@ -21,7 +21,6 @@
     "LICENSE",
     "README.md",
     "src/odf-blowfish.ts",
-    "src/odf-blowfish-profile.ts",
     "src/odf-blowfish-NOTICE.md"
   ],
   "scripts": {
@@ -48,7 +47,6 @@
       "safe-bash": [
         "./LICENSE",
         "./src/odf-blowfish.ts",
-        "./src/odf-blowfish-profile.ts",
         "./src/odf-blowfish-NOTICE.md"
       ]
     }

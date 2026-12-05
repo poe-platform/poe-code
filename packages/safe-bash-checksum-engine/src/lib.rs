@@ -1,5 +1,7 @@
 mod aes;
 pub use aes::Aes;
+mod blowfish;
+pub use blowfish::BlowfishCfb;
 mod adler32;
 pub use adler32::adler32;
 mod crc32;

@@ -4,7 +4,6 @@ import type { ByteSource } from "safe-bash-contracts";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { codec, CodecReader, type CodecInput } from "./codec.js";
 import { uncompress } from "./uncompress.js";
-import { crcTable } from "./crc.js";
 
 class Input {
   private pending: Uint8Array = new Uint8Array();
@@ -36,15 +35,22 @@ class Input {
   release(): void { this.upstream.restore(this.pending); }
 }
 
-async function header(input: Input, magic: Uint8Array): Promise<void> {
+async function header(input: Input, magic: Uint8Array, signal: AbortSignal): Promise<void> {
   const fixed = await input.exact(8);
   if (fixed[0] !== 8) throw new PublicDiagnostic("unknown compression method");
   const flags = fixed[1]!;
   if (flags & 0xe0) throw new PublicDiagnostic("invalid gzip header flags");
-  let crc = ~crc32(fixed, crc32(magic));
+  const bytes = flags & 2 ? new Uint8Array(16384) : undefined;
+  let crc = bytes ? crc32(fixed, crc32(magic)) : 0;
+  let used = 0;
   const next = async (): Promise<number> => {
     const value = await input.required();
-    crc = ((crc >>> 8) ^ crcTable[(crc ^ value) & 255]!) >>> 0;
+    if (bytes) bytes[used] = value;
+    if (++used === 16384) {
+      if (bytes) crc = crc32(bytes, crc);
+      used = 0;
+      await yieldTurn(signal);
+    }
     return value;
   };
   if (flags & 4) {
@@ -56,9 +62,10 @@ async function header(input: Input, magic: Uint8Array): Promise<void> {
       if (await next() === 0) break;
     }
   }
-  if (flags & 2) {
+  if (bytes) {
+    crc = crc32(bytes.subarray(0, used), crc);
     const expected = (await input.required()) | ((await input.required()) << 8);
-    if (((crc ^ 0xffffffff) & 0xffff) !== expected) throw new PublicDiagnostic("header crc mismatch");
+    if ((crc & 0xffff) !== expected) throw new PublicDiagnostic("header crc mismatch");
   }
 }
 
@@ -147,7 +154,7 @@ async function* decodeZipMember(input: Input, signal: AbortSignal): ByteSource {
 }
 
 async function* decodeMember(input: Input, signal: AbortSignal, magic: Uint8Array): ByteSource {
-  await header(input, magic);
+  await header(input, magic, signal);
   let crc = 0;
   let size = 0;
   for await (const chunk of codec(input, { mode: "inflate-raw" }, signal)) {

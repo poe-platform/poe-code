@@ -180,6 +180,7 @@ test("compression and archive browser graphs need no Node codecs or streams", as
     entryPoints: ["bytes/compression/stream.ts", "archive/stream.ts"].map(path => fileURLToPath(new URL(`../../../../src/commands/${path}`, import.meta.url))),
     outdir: "/virtual-codec-graph", bundle: true, platform: "browser", format: "esm", target: "es2022",
     conditions: ["workerd", "worker", "browser"], write: false, metafile: true, logLevel: "silent",
+    loader: { ".wasm": "copy" },
     external: ["poe-code/safe-fs/core"], inject: [platform],
     alias: { "@poe-code/safe-fs": "poe-code/safe-fs", "@poe-code/safe-fs/runtime-core": "poe-code/safe-fs/core", "node:stream/web": platform, "node:path": platform },
   });

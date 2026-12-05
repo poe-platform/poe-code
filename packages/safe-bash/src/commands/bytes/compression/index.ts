@@ -8,6 +8,7 @@ import { createZmoreCommands } from "safe-bash-command-zmore";
 import { createZstdCommands } from "safe-bash-command-zstd";
 import { createGzipCommands } from "safe-bash-command-gzip";
 import { gzip as pakoGzip, ungzip as pakoUngzip } from "pako";
+import { crc32 } from "safe-bash-checksum-engine/crc32";
 import bz2Factory from "safe-bash-compression-engine/native/generated/bz2";
 import xzFactory from "safe-bash-compression-engine/native/generated/xz";
 import zstdFactory from "safe-bash-compression-engine/native/generated/zstd";
@@ -80,19 +81,6 @@ function getPortableCodecModule(factory: typeof zstdFactory): ReturnType<typeof 
     cachedPortableModules.set(factory, mod);
   }
   return mod;
-}
-
-const syncCrc32Table = Uint32Array.from({ length: 256 }, (_, value) => {
-  for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0);
-  return value >>> 0;
-});
-
-function computeCrc32(bytes: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (let i = 0; i < bytes.byteLength; i++) {
-    crc = (crc >>> 8) ^ syncCrc32Table[(crc ^ bytes[i]!) & 0xff]!;
-  }
-  return (crc ^ 0xffffffff) >>> 0;
 }
 
 function runPortableCodecSync(
@@ -218,7 +206,7 @@ export function evalSyncCompression(
           const trailerView = new DataView(srcBytes.buffer, srcBytes.byteOffset, srcBytes.byteLength);
           const expectedCrc = trailerView.getUint32(srcBytes.byteLength - 8, true);
           const expectedIsize = trailerView.getUint32(srcBytes.byteLength - 4, true);
-          if (expectedIsize !== (outChunk.byteLength >>> 0) || expectedCrc !== computeCrc32(outChunk)) {
+          if (expectedIsize !== (outChunk.byteLength >>> 0) || expectedCrc !== crc32(outChunk)) {
             return undefined;
           }
         } else {

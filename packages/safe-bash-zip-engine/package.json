@@ -27,10 +27,6 @@
       "types": "./dist/zip/comments.d.ts",
       "import": "./dist/zip/comments.js"
     },
-    "./zip/crc": {
-      "types": "./dist/zip/crc.d.ts",
-      "import": "./dist/zip/crc.js"
-    },
     "./zip/crypto": {
       "types": "./dist/zip/crypto.d.ts",
       "import": "./dist/zip/crypto.js"

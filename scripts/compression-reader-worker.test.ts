@@ -1,4 +1,4 @@
-import {deflateRawSync,deflateSync,gzipSync} from "node:zlib";
+import {crc32,deflateRawSync,deflateSync,gzipSync} from "node:zlib";
 import {build} from 'esbuild';
 import {Miniflare} from 'miniflare';
 import {expect,it} from 'vitest';
@@ -31,9 +31,13 @@ it('validates XZ listing checksums with precompiled Rust WASM', async () => {
  } finally {await runtime.dispose();}
 });
 
-it('validates streamed gzip payload checksums with precompiled Rust WASM', async () => {
+it('validates streamed gzip header and payload checksums with precompiled Rust WASM', async () => {
  const payload=Uint8Array.from({length:131073},(_,i)=>(i*197+11)&255);
- const compressed=gzipSync(payload);
+ const member=gzipSync(payload);
+ const header=Buffer.concat([member.subarray(0,10),Buffer.alloc(65537,120),Buffer.from([0,110,111,116,101,0])]);
+ header[3]=26;
+ const checksum=Buffer.alloc(2);checksum.writeUInt16LE(crc32(header)&0xffff);
+ const compressed=Buffer.concat([header,checksum,member.subarray(10)]);
  const bundle=await build({stdin:{contents:'export {gunzipMembers} from "./packages/safe-bash-compression-engine/src/gunzip.ts";',resolveDir:process.cwd()},
   bundle:true,platform:'browser',conditions:['workerd'],format:'esm',write:false,loader:{'.wasm':'copy'},outdir:'out/workerd-fixture'});
  const runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,...workerdBundle(bundle,`
@@ -54,6 +58,10 @@ it('validates streamed gzip payload checksums with precompiled Rust WASM', async
   const rejected=await runtime.dispatchFetch('https://gzip.test',{method:'POST',body:corrupt});
   expect(rejected.status).toBe(422);
   expect(await rejected.text()).toBe('incorrect data check (CRC)');
+  const badHeader=Buffer.from(compressed);badHeader[header.length]!^=1;
+  const headerRejected=await runtime.dispatchFetch('https://gzip.test',{method:'POST',body:badHeader});
+  expect(headerRejected.status).toBe(422);
+  expect(await headerRejected.text()).toBe('header crc mismatch');
  } finally {await runtime.dispose();}
 });
 

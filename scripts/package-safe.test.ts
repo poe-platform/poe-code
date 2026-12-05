@@ -1644,7 +1644,7 @@ describe("scoped safe package artifacts", () => {
       ["safe-bash-command-dos2unix", ["index"]],
       ["safe-bash-command-unix2dos", ["index"]],
       ["safe-bash-compression-engine", [
-        "index", "bounded-codec", "codec-loader", "codec", "crc", "decoded-input", "errors", "file-operation", "files",
+        "index", "bounded-codec", "codec-loader", "codec", "decoded-input", "errors", "file-operation", "files",
         "gunzip", "internal", "operand", "options", "stream", "zstd-decode",
         "native/bz2", "native/types", "native/xz", "native/zstd",
       ]],

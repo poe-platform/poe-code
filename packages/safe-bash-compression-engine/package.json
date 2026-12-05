@@ -59,10 +59,6 @@
       "types": "./dist/operand.d.ts",
       "import": "./dist/operand.js"
     },
-    "./crc": {
-      "types": "./dist/crc.d.ts",
-      "import": "./dist/crc.js"
-    },
     "./native/types": {
       "types": "./dist/native/types.d.ts",
       "import": "./dist/native/types.js"

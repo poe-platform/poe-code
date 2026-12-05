@@ -13,6 +13,22 @@ import type { VirtualShellPlugin } from "./contracts/plugin.js";
 
 // Static metadata keeps registration and discovery independent of engine evaluation.
 
+type exiftoolModule = typeof import("./commands/exiftool/index.js");
+const loadExiftool = /* @__PURE__ */ createLazyCommandLoader(() => import("./commands/exiftool/index.js"));
+export const createExiftoolCommands: exiftoolModule["createExiftoolCommands"] = (options = {}) => {
+  const captured = { ...options, ...(options.limits === undefined ? {} : { limits: { ...options.limits } }) };
+  return createLazyCommands([{
+    name: "exiftool", description: "Inspect and edit admitted PNG, JPEG and PDF metadata through virtual files"
+  }], async () => {
+    const module = await loadExiftool();
+    return () => module.createExiftoolCommands(captured);
+  }, captured);
+};
+export const createExiftoolCommand: exiftoolModule["createExiftoolCommand"] = options => createExiftoolCommands(options)[0]!;
+export const exiftoolCommands: exiftoolModule["exiftoolCommands"] = (options = {}) =>
+  lazyCommandPlugin("exiftool", createExiftoolCommands(options), options.replace ?? false);
+export type { ExiftoolCommandOptions, ExiftoolCommandsOptions } from "./commands/exiftool/index.js";
+
 type ffmpegModule = typeof import("./commands/ffmpeg/index.js");
 const loadffmpeg = /* @__PURE__ */ createLazyCommandLoader(() => import("./commands/ffmpeg/index.js"));
 const ffmpegMetadata = [

@@ -101,7 +101,7 @@ export { createPdftkCommand, pdftkCommands, type PdftkCommandOptions, createPdft
 export { createQpdfCommand, qpdfCommands, type QpdfCommandOptions, createQpdfCommands, type QpdfCommandsOptions } from "./lazy-optional.js";
 export { createSipsCommand, sipsCommands, type SipsCommandOptions, createSipsCommands, type SipsCommandsOptions } from "./lazy-optional.js";
 export { createMagickCommand, imagemagickCommands, type ImageMagickCommandOptions, createImagemagickCommands, createImagemagickCommand, type ImagemagickCommandsOptions } from "./lazy-optional.js";
-export { createExiftoolCommand, exiftoolCommands, type ExiftoolCommandOptions, createExiftoolCommands, type ExiftoolCommandsOptions } from "./commands/exiftool/index.js";
+export { createExiftoolCommand, exiftoolCommands, type ExiftoolCommandOptions, createExiftoolCommands, type ExiftoolCommandsOptions } from "./lazy-optional.js";
 export { createSofficeCommand, sofficeCommands, type SofficeCommandOptions, createSofficeCommands, type SofficeCommandsOptions } from "./lazy-optional.js";
 export { createUnrtfCommand, unrtfCommands, type UnrtfCommandOptions, createUnrtfCommands, type UnrtfCommandsOptions } from "./commands/unrtf/index.js";
 export { createWkhtmltopdfCommand, wkhtmltopdfCommands, type WkhtmltopdfCommandOptions, createWkhtmltopdfCommands, type WkhtmltopdfCommandsOptions } from "./lazy-optional.js";

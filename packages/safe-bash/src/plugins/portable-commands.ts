@@ -1,10 +1,9 @@
 import { CommandRegistry, type CommandDefinition } from "../contracts/index.js";
-import { createOptionalCommands, createPandocCommand } from "../lazy-optional.js";
+import { createOptionalCommands, createPandocCommand, createExiftoolCommands } from "../lazy-optional.js";
 import { createMmdcCommands } from "../lazy-mmdc.js";
 import { createYqCommands } from "../commands/yq/index.js";
 import { createHtmlqCommands } from "../commands/htmlq/index.js";
 import { createDiff3Commands } from "../commands/diff3/index.js";
-import { createExiftoolCommands } from "../commands/exiftool/index.js";
 import { createUnrtfCommands } from "../commands/unrtf/index.js";
 import { createCsvcutCommands } from "../commands/csvcut/index.js";
 import { createCsvgrepCommands } from "../commands/csvgrep/index.js";

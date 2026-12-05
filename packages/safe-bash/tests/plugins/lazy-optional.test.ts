@@ -6,6 +6,29 @@ import { Shell } from "../../src/shell/shell.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 
+for (const factory of ["command", "commands", "plugin"] as const) {
+  test(`public ExifTool ${factory} preserves captured limits across cold and warm calls`, async context => {
+    const core = await import("../../src/core.js");
+    const fs = createMemoryFileSystem();
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=", "base64");
+    await fs.writeFile("/image.png", png);
+    const errors: unknown[] = [];
+    const shell = new Shell({ fs, onInternalError: error => { errors.push(error); } });
+    context.after(() => shell.dispose());
+    const limits = { maxInputBytes: 1024 };
+    if (factory === "plugin") shell.use(core.exiftoolCommands({ limits }));
+    else for (const command of factory === "command" ? [core.createExiftoolCommand({ limits })] : core.createExiftoolCommands({ limits })) shell.register(command);
+    limits.maxInputBytes = 0;
+    for (let call = 0; call < 2; call++) {
+      const result = await shell.exec("exiftool -s3 -ImageWidth /image.png");
+      assert.deepEqual(errors, []);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, "1\n");
+      assert.equal(result.stderr, "");
+    }
+  });
+}
+
 test("public ffprobe family factories preserve synchronous limit validation", async () => {
   const core = await import("../../src/core.js");
   for (const create of [core.createFfprobeCommands, core.ffprobeCommands]) {

@@ -1,5 +1,6 @@
 import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { morphologyPlane } from "./morphology.js";
 import { parseFilterExpression } from "./filter-expression.js";
 
 export async function kirsch(
@@ -30,7 +31,6 @@ export async function kirsch(
 
   const output: MediaVideoFrame[] = [];
   const registers = new Float64Array(10);
-  let work = 0;
   for (const [n, frame] of frames.entries()) {
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
     if (enable !== undefined && !(Math.abs(parseFilterExpression(enable, "kirsch enable", {
@@ -62,29 +62,8 @@ export async function kirsch(
       const start = offset;
       offset += width * height;
       if (!(options.planes & (1 << plane))) continue;
-      const stride = native ? 1 : 4;
-      const read = (x: number, y: number) => input[start + (y * width + x) * stride]!;
-      for (let y = 0; y < height; y++) {
-        // FFmpeg reflects the top/left neighbor and repeats the bottom/right edge.
-        const top = Math.min(height - 1, Math.abs(y - 1));
-        const bottom = Math.min(height - 1, y + 1);
-        for (let x = 0; x < width; x++) {
-          if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-          const left = Math.min(width - 1, Math.abs(x - 1));
-          const right = Math.min(width - 1, x + 1);
-          const a = read(left, top), b = read(x, top), c = read(right, top);
-          const d = read(left, y), e = read(right, y);
-          const f = read(left, bottom), g = read(x, bottom), h = read(right, bottom);
-          // Native kernels rotate three +5 weights through these eight samples in
-          // raster order; all other weights are -3 and the center is excluded.
-          const response = 8 * Math.max(a + b + c, b + c + d, c + d + e, d + e + f,
-            e + f + g, f + g + h, g + h + a, h + a + b) - 3 * (a + b + c + d + e + f + g + h);
-          const value = Math.max(0, Math.min(255, Math.trunc(Math.fround(Math.fround(Math.abs(response) * options.scale) + options.delta))));
-          const index = start + (y * width + x) * stride;
-          pixels[index] = value;
-          if (!native) pixels[index + 1] = pixels[index + 2] = value;
-        }
-      }
+      await morphologyPlane(input, pixels, {width, height, offset: start, format: native ? 0 : 1,
+        operation: "kirsch", scale: options.scale, delta: options.delta}, budget, signal);
     }
     if (native) {
       const filtered = { ...native, pixels };

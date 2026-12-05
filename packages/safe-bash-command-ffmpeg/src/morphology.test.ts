@@ -73,8 +73,9 @@ it('keeps concurrently yielding operations independent and releases scratch afte
   await Promise.all(outputs.map(async (output, i) => {
     const value = 19 + i * 100;
     await morphologyPlane(new Uint8Array(width).fill(value), output, {width, height: 1,
-      offset: 0, format: 0, operation: 'erosion', threshold: 65535}, new MediaBudgetTracker());
-    assert.deepEqual(output, new Uint8Array(width).fill(value));
+      offset: 0, format: 0, ...(i === 0 ? {operation: 'erosion' as const, threshold: 65535}
+        : {operation: 'sobel' as const, scale: 0.25, delta: 7})}, new MediaBudgetTracker());
+    assert.deepEqual(output, new Uint8Array(width).fill(i === 0 ? value : 7));
   }));
   const budget = new MediaBudgetTracker(), failure = new Error('CPU exhausted');
   let held = 0, checks = 0;

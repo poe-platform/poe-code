@@ -1,5 +1,6 @@
 import { scaleVideoPicture, type MediaVideoFrame, type MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { morphologyPlane } from "./morphology.js";
 import { parseFilterExpression } from "./filter-expression.js";
 
 export async function sobel(
@@ -31,7 +32,6 @@ export async function sobel(
   }
   const output: MediaVideoFrame[] = [];
   const registers = new Float64Array(10);
-  let work = 0;
   for (const [n, frame] of frames.entries()) {
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
     if (enable !== undefined) {
@@ -64,31 +64,10 @@ export async function sobel(
       const width = plane > 0 ? chromaWidth : frame.width;
       const height = plane > 0 ? chromaHeight : frame.height;
       const start = offset;
-      const stride = native ? 1 : 4;
       offset += width * height;
       if (!(options.planes & (1 << plane))) continue;
-      const read = (x: number, y: number) => {
-        // Native 3x3 setup reflects the leading edge and repeats the trailing edge.
-        x = Math.min(Math.abs(x), width - 1);
-        y = Math.min(Math.abs(y), height - 1);
-        return input[start + (y * width + x) * stride]!;
-      };
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-          const a = read(x - 1, y - 1), b = read(x, y - 1), c = read(x + 1, y - 1);
-          const d = read(x - 1, y), f = read(x + 1, y);
-          const g = read(x - 1, y + 1), h = read(x, y + 1), i = read(x + 1, y + 1);
-          const gx = c + 2 * f + i - a - 2 * d - g;
-          const gy = g + 2 * h + i - a - 2 * b - c;
-          const magnitude = Math.fround(Math.sqrt(gx * gx + gy * gy));
-          const value = Math.max(0, Math.min(255, Math.trunc(
-            Math.fround(Math.fround(magnitude * options.scale) + options.delta))));
-          const index = start + (y * width + x) * stride;
-          pixels[index] = value;
-          if (!native) pixels[index + 1] = pixels[index + 2] = value;
-        }
-      }
+      await morphologyPlane(input, pixels, {width, height, offset: start, format: native ? 0 : 1,
+        operation: "sobel", scale: options.scale, delta: options.delta}, budget, signal);
     }
     if (native) {
       const filtered = { ...native, pixels };

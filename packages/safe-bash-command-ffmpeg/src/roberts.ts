@@ -1,5 +1,6 @@
 import { scaleVideoPicture, type MediaVideoFrame, type MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { morphologyPlane } from "./morphology.js";
 import { parseFilterExpression } from "./filter-expression.js";
 
 export async function roberts(
@@ -27,7 +28,6 @@ export async function roberts(
     options[key] = key === "planes" ? value - lower === 0.5 ? lower + lower % 2 : Math.round(value) : Math.fround(value);
   }
   const output: MediaVideoFrame[] = [];
-  let work = 0;
   for (const [n, frame] of frames.entries()) {
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
     if (options.planes === 0 || enable !== undefined && !(Math.abs(parseFilterExpression(enable, "roberts enable", {
@@ -51,23 +51,9 @@ export async function roberts(
     for (let plane = 0; plane < (gray ? 1 : 3); plane++) {
       const width = plane ? Math.ceil(frame.width / hsub) : frame.width;
       const height = plane ? Math.ceil(frame.height / vsub) : frame.height;
-      const stride = native ? 1 : 4;
       if (options.planes & (1 << plane)) {
-        for (let y = 0; y < height; y++) {
-          const previousY = y === 0 ? Math.min(1, height - 1) : y - 1;
-          for (let x = 0; x < width; x++) {
-            if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-            const previousX = x === 0 ? Math.min(1, width - 1) : x - 1;
-            const index = start + (y * width + x) * stride;
-            // FFmpeg uses horizontal differences in the previous and current rows (c0-c1, c4-c3).
-            const gx = input[start + (previousY * width + previousX) * stride]! - input[start + (previousY * width + x) * stride]!;
-            const gy = input[index]! - input[start + (y * width + previousX) * stride]!;
-            const value = Math.max(0, Math.min(255, Math.trunc(Math.fround(
-              Math.fround(Math.fround(Math.sqrt(gx * gx + gy * gy)) * options.scale) + options.delta))));
-            pixels[index] = value;
-            if (!native) pixels[index + 1] = pixels[index + 2] = value;
-          }
-        }
+        await morphologyPlane(input, pixels, {width, height, offset: start, format: native ? 0 : 1,
+          operation: "roberts", scale: options.scale, delta: options.delta}, budget, signal);
       }
       start += width * height;
     }

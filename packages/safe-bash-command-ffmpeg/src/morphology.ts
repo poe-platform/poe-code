@@ -7,7 +7,7 @@ interface Exports {
   morphology_input(): number;
   morphology_output(): number;
   morphology_filter(columns: number, count: number, start: number, format: number,
-    operation: number, threshold: number, coordinates: number): number;
+    operation: number, threshold: number, coordinates: number, scale: number, delta: number): number;
 }
 let wasm: Exports | undefined;
 
@@ -16,10 +16,14 @@ export async function morphologyPlane(input: Uint8Array, output: Uint8Array, set
   width: number; height: number; offset: number;
   /** gray8, rgba8, rgba-to-gray8, gray16le, gray16be */
   format: 0 | 1 | 2 | 3 | 4;
-  operation: 'deflate' | 'inflate' | 'erosion' | 'dilation';
-  threshold: number; coordinates?: number;
-}, budget: MediaBudgetTracker, signal?: AbortSignal): Promise<void> {
-  const {width, height, offset, format, threshold, coordinates = 255} = settings;
+} & ({operation: 'deflate' | 'inflate' | 'erosion' | 'dilation'; threshold: number; coordinates?: number}
+  | {operation: 'sobel' | 'prewitt' | 'roberts' | 'kirsch'; scale: number; delta: number}),
+budget: MediaBudgetTracker, signal?: AbortSignal): Promise<void> {
+  const {width, height, offset, format} = settings;
+  const threshold = 'threshold' in settings ? settings.threshold : 0;
+  const coordinates = 'coordinates' in settings ? settings.coordinates ?? 255 : 255;
+  const scale = 'scale' in settings ? settings.scale : 0;
+  const delta = 'delta' in settings ? settings.delta : 0;
   const stride = format === 0 ? 1 : format < 3 ? 4 : 2;
   const outputStride = format === 2 ? 1 : stride;
   const size = width * height;
@@ -37,17 +41,18 @@ export async function morphologyPlane(input: Uint8Array, output: Uint8Array, set
     wasm ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
     transfer = new Uint8Array(wasm.memory.buffer, wasm.morphology_input(), inputBytes);
     result = new Uint8Array(wasm.memory.buffer, wasm.morphology_output(), outputBytes);
-    const operation = ['deflate', 'inflate', 'erosion', 'dilation'].indexOf(settings.operation);
+    const operation = ['deflate', 'inflate', 'erosion', 'dilation', 'sobel', 'prewitt', 'roberts', 'kirsch'].indexOf(settings.operation);
     let work = 0;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x += 1024) {
         const count = Math.min(1024, width - x), left = Math.max(0, x - 1);
         const columns = Math.min(width, x + count + 1) - left, rowBytes = columns * stride;
         for (let row = 0; row < 3; row++) {
-          const source = offset + (Math.max(0, Math.min(height - 1, y + row - 1)) * width + left) * stride;
+          const sourceY = operation >= 4 ? Math.abs(y + row - 1) : Math.max(0, y + row - 1);
+          const source = offset + (Math.min(height - 1, sourceY) * width + left) * stride;
           transfer.set(input.subarray(source, source + rowBytes), row * rowBytes);
         }
-        if (!wasm.morphology_filter(columns, count, x - left, format, operation, threshold, coordinates)) {
+        if (!wasm.morphology_filter(columns, count, x - left, format, operation, threshold, coordinates, scale, delta)) {
           throw new RangeError('Invalid morphology kernel parameters');
         }
         output.set(result.subarray(0, count * outputStride), offset + (y * width + x) * outputStride);

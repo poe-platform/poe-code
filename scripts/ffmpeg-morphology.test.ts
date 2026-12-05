@@ -18,11 +18,15 @@ it('preserves the FFmpeg loader choice through the shared shell bundle', async (
 const source = `
 import {createFfmpegCommand} from 'safe-bash-command-ffmpeg';
 export async function verify() {
-  return await Promise.all(['deflate', 'inflate', 'erosion', 'dilation'].map(async filter => {
+  return await Promise.all([
+    ['deflate','threshold0=23'], ['inflate','threshold0=23'], ['erosion','threshold0=23'], ['dilation','threshold0=23'],
+    ['sobel','scale=0.25:delta=16'], ['prewitt','scale=0.25:delta=16'],
+    ['roberts','scale=0.25:delta=16'], ['kirsch','scale=0.25:delta=16']
+  ].map(async ([filter, options]) => {
     const output = [], errors = [];
     const result = await createFfmpegCommand().execute({
       args: ['-v', 'error', '-f', 'rawvideo', '-pixel_format', 'gray', '-video_size', '3x1',
-        '-i', 'pipe:0', '-vf', filter + '=threshold0=23', '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1'],
+        '-i', 'pipe:0', '-vf', filter + '=' + options, '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1'],
       cwd: '/', env: {}, signal: new AbortController().signal, fs: {},
       stdin: (async function* () { yield Uint8Array.from([0,80,240]); })(),
       stdout: {async write(bytes) { output.push(...bytes); }},
@@ -32,7 +36,8 @@ export async function verify() {
     return output;
   }));
 }`;
-const expected = [[0,80,217], [23,103,240], [0,57,217], [23,103,240]];
+const expected = [[0,80,217], [23,103,240], [0,57,217], [23,103,240],
+  [16,255,176], [16,196,136], [44,44,72], [136,255,56]];
 
 it('runs the shared FFmpeg filters in a browser realm without Node globals', async () => {
   const bundle = await build({stdin: {contents: source, resolveDir: fileURLToPath(new URL('../', import.meta.url))},

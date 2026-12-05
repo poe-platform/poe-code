@@ -4,6 +4,10 @@ pub enum Operation {
     Inflate,
     Erosion,
     Dilation,
+    Sobel { scale: f32, delta: f32 },
+    Prewitt { scale: f32, delta: f32 },
+    Roberts { scale: f32, delta: f32 },
+    Kirsch { scale: f32, delta: f32 },
 }
 
 #[derive(Clone, Copy)]
@@ -27,7 +31,8 @@ impl Format {
 }
 
 /// Filter a horizontal tile from three rows, including a one-pixel halo where
-/// available. Callers repeat missing top/bottom rows. Horizontal edges reflect.
+/// available. Callers supply the operation's vertical border rows. Horizontal
+/// edges reflect except the trailing gradient edge, which repeats.
 pub fn filter(
     rows: [&[u8]; 3],
     output: &mut [u8],
@@ -56,7 +61,14 @@ pub fn filter(
         let x = start + index;
         let left = if x == 0 { 1.min(width - 1) } else { x - 1 };
         let right = if x + 1 == width {
-            width.saturating_sub(2)
+            if matches!(
+                operation,
+                Operation::Sobel { .. } | Operation::Prewitt { .. } | Operation::Kirsch { .. }
+            ) {
+                x
+            } else {
+                width.saturating_sub(2)
+            }
         } else {
             x + 1
         };
@@ -72,6 +84,38 @@ pub fn filter(
         ];
         let center = read(1, x);
         let value = match operation {
+            Operation::Sobel { scale, delta }
+            | Operation::Prewitt { scale, delta }
+            | Operation::Roberts { scale, delta }
+            | Operation::Kirsch { scale, delta } => {
+                let [a, b, c, d, e, f, g, h] = neighbors.map(|(row, x)| i32::from(read(row, x)));
+                let magnitude = if matches!(operation, Operation::Kirsch { .. }) {
+                    let largest = [
+                        a + b + c,
+                        b + c + d,
+                        c + d + e,
+                        d + e + f,
+                        e + f + g,
+                        f + g + h,
+                        g + h + a,
+                        h + a + b,
+                    ]
+                    .into_iter()
+                    .max()
+                    .unwrap();
+                    (8 * largest - 3 * (a + b + c + d + e + f + g + h)).abs() as f32
+                } else {
+                    let (gx, gy) = match operation {
+                        Operation::Sobel { .. } => {
+                            (c + 2 * e + h - a - 2 * d - f, f + 2 * g + h - a - 2 * b - c)
+                        }
+                        Operation::Prewitt { .. } => (c + e + h - a - d - f, f + g + h - a - b - c),
+                        _ => (a - b, i32::from(center) - d),
+                    };
+                    f64::from(gx * gx + gy * gy).sqrt() as f32
+                };
+                (magnitude * scale + delta).clamp(0.0, 255.0) as u16
+            }
             Operation::Deflate | Operation::Inflate => {
                 let average = (neighbors
                     .iter()

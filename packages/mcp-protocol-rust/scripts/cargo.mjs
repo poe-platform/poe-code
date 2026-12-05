@@ -59,15 +59,15 @@ function computeRustInputsState() {
   const hash = createHash("sha256").update(
     JSON.stringify({ platform: process.platform, arch: process.arch, abi: process.versions.modules, pkg: path.basename(packageDirectory) })
   );
-  const extensions = [".rs", ".toml", ".lock", ".json", ".xml", ".md", ".ttf", ".base64", ".txt"];
   const walk = (dir) => {
     if (!existsSync(dir)) return;
     for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      if (entry.name === "target" || entry.name === "dist" || entry.name === "node_modules") continue;
+      if (entry.isDirectory() && (entry.name === "target" || entry.name === "dist" || entry.name === "node_modules" ||
+          entry.name === "out" || entry.name.startsWith(".dist.napi-stage-"))) continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(full);
-      } else if (extensions.some((ext) => entry.name.endsWith(ext))) {
+      } else {
         hash.update(path.relative(packagesRoot, full) + "\0");
         hash.update(readFileSync(full));
       }

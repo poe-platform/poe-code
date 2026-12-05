@@ -84,6 +84,45 @@ for (const operation of ['build', 'test']) test(`shared Rust engines invalidate 
   if (operation === 'test') assert.ok(calls.some(([command]) => command === 'cargo'), 'changed engine reruns native tests');
 });
 
+for (const asset of ['assets/eng.traineddata', 'fixtures/git-fixtures.bin.zlib', 'tests/fixtures/image.png', 'src/table', 'src/out', 'src/.dist.napi-stage-table']) {
+  test(`embedded ${asset} invalidates native build and test results`, () => {
+    const root = '/repo/packages/demo-rust';
+    const volume = Volume.fromJSON({
+      [`${root}/package.json`]: '{}', [`${root}/Cargo.toml`]: 'manifest',
+      [`${root}/bindings/Cargo.toml`]: 'bindings', [`${root}/src/lib.rs`]: 'embedded asset consumer',
+      [`${root}/src/index.d.ts`]: 'types', [`${root}/${asset}`]: 'original asset'
+    });
+    const calls = [];
+    run(volume, 'test', calls);
+    calls.length = 0;
+    run(volume, 'test', calls);
+    assert.equal(calls.length, 0, 'unchanged inputs reuse verified output');
+    volume.writeFileSync(`${root}/${asset}`, 'corrected asset');
+    run(volume, 'test', calls);
+    assert.ok(calls.some(([command]) => command === 'cargo'), 'changed asset reruns Rust tests');
+    assert.equal(calls.filter(([command]) => command === '/node').length, 1, 'changed asset rebuilds the addon');
+  });
+}
+
+test('generated output and native staging do not invalidate source cache entries', () => {
+  const root = '/repo/packages/demo-rust';
+  const volume = Volume.fromJSON({
+    [`${root}/package.json`]: '{}', [`${root}/Cargo.toml`]: 'manifest',
+    [`${root}/bindings/Cargo.toml`]: 'bindings', [`${root}/src/lib.rs`]: 'source',
+    [`${root}/src/index.d.ts`]: 'types'
+  });
+  const calls = [];
+  run(volume, 'test', calls);
+  for (const directory of ['target', 'dist', 'node_modules', 'out', '.dist.napi-stage-example']) {
+    volume.mkdirSync(`${root}/${directory}`, { recursive: true });
+    volume.writeFileSync(`${root}/${directory}/generated.rs`, 'generated source');
+    volume.writeFileSync(`${root}/${directory}/generated.node`, 'generated binary');
+  }
+  calls.length = 0;
+  run(volume, 'test', calls);
+  assert.equal(calls.length, 0, 'generated artifacts do not force a rebuild');
+});
+
 test('unwritable cache fallback remains checkout-specific', () => {
   const volume = Volume.fromJSON({});
   const target = (root) => {

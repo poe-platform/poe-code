@@ -172,7 +172,9 @@ test("enable builtin regressions remain in active discovery", () => {
 
 test("openssl workflows remain in active discovery", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
-  assert.ok(discoverTests(root, loadBoundaries(root)).includes("tests/plugins/openssl-commands.test.ts"));
+  const tests = discoverTests(root, loadBoundaries(root));
+  assert.ok(tests.includes("tests/plugins/openssl-commands.test.ts"));
+  assert.ok(tests.includes("tests/commands/openssl-sync-hash.test.ts"));
 });
 
 test("xmllint canonical substitution regressions remain in active discovery", () => {

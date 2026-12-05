@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { createCipheriv, createHash, createHmac, pbkdf2Sync } from "node:crypto";
-import test from "node:test";
+import { createCipheriv, createDecipheriv, createHash, createHmac, pbkdf2Sync } from "node:crypto";
+import test, { mock } from "node:test";
+import { RustAes } from "safe-bash-checksum-engine/aes";
+import { RustHash } from "safe-bash-checksum-engine";
 import { Volume } from "memfs";
 import { createOpensslCommands, evalSyncOpenssl } from "../../src/commands/openssl/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
@@ -37,6 +39,54 @@ test("synchronous OpenSSL retains PBKDF2 encryption compatibility", () => {
   const cipher = createCipheriv("aes-256-cbc", key.subarray(0, 32), key.subarray(32));
   const encrypted = Buffer.concat([Buffer.from("Salted__"), salt, cipher.update("retained ciphertext 😀"), cipher.final()]);
   assert.equal(evalSyncOpenssl(encrypted, ["enc", "-aes-256-cbc", "-pbkdf2", "-d", "-iter", "25", "-pass", "pass:café"]), "retained ciphertext 😀");
+});
+
+test("synchronous OpenSSL shares Rust AES and clears derived keys on every exit", () => {
+  const derive = mock.method(RustHash, "pbkdf2"), destroy = mock.method(RustAes.prototype, "destroy");
+  try {
+    const args = ["enc", "-aes-256-cbc", "-pbkdf2", "-iter", "2", "-k", "café"];
+    for (const length of [0, 1, 15, 16, 17, 65536]) {
+      const input = Uint8Array.from({ length }, (_, i) => i * 197 + 11);
+      let wire: Uint8Array | undefined;
+      assert.equal(evalSyncOpenssl(input, [...args, "-out", "/cipher"], undefined,
+        (_, bytes) => { wire = bytes; return true; }), "");
+      assert.ok(wire);
+      assert.equal(new TextDecoder().decode(wire.subarray(0, 8)), "Salted__");
+      const key = pbkdf2Sync("café", wire.subarray(8, 16), 2, 48, "sha256");
+      const cipher = createDecipheriv("aes-256-cbc", key.subarray(0, 32), key.subarray(32));
+      assert.deepEqual(new Uint8Array(Buffer.concat([cipher.update(wire.subarray(16)), cipher.final()])), input);
+      if (wire.length <= 65536) {
+        let plain: Uint8Array | undefined;
+        assert.equal(evalSyncOpenssl(wire, [...args, "-d", "-out", "/plain"], undefined,
+          (_, bytes) => { plain = bytes; return true; }), "");
+        assert.deepEqual(plain, input);
+      }
+    }
+    const salt = Buffer.from("0102030405060708", "hex"), key = pbkdf2Sync("café", salt, 2, 48, "sha256");
+    for (const input of [Buffer.from("text"), Buffer.from([0, 255]), Buffer.alloc(16)]) {
+      const cipher = createCipheriv("aes-256-cbc", key.subarray(0, 32), key.subarray(32));
+      const wire = Buffer.concat([Buffer.from("Salted__"), salt, cipher.update(input), cipher.final()]);
+      assert.equal(evalSyncOpenssl(wire, [...args, "-d"]), input.equals(Buffer.from("text")) ? "text" : undefined);
+      if (input.length === 16) {
+        wire[31] = wire[31]! ^ 16;
+        assert.equal(evalSyncOpenssl(wire, [...args, "-d", "-out", "/plain"], undefined,
+          () => { assert.fail("invalid padding must not be published"); }), undefined);
+      }
+    }
+    assert.equal(evalSyncOpenssl(new Uint8Array(), [...args, "-out", "/cipher"], undefined,
+      () => { throw new Error("write failed"); }), undefined);
+    assert.equal(destroy.mock.callCount(), derive.mock.callCount());
+    assert.ok(destroy.mock.callCount() > 0);
+    for (const call of derive.mock.calls) {
+      assert.ok(call.result!.every(byte => byte === 0));
+      assert.ok(call.arguments[1].every(byte => byte === 0));
+    }
+    for (const call of destroy.mock.calls) {
+      const aes = call.this;
+      assert.ok(aes instanceof RustAes);
+      assert.throws(() => aes.encryptCbc(new Uint8Array(), new Uint8Array(16)), /destroyed/);
+    }
+  } finally { derive.mock.restore(); destroy.mock.restore(); }
 });
 
 test("synchronous OpenSSL retains SHA512 crypt output", () => {

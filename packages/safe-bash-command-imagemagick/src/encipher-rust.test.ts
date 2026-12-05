@@ -39,3 +39,18 @@ it.each(["return", "throw", "truncate"])("releases the Rust image cipher on gene
     expect(key).toEqual(new Uint8Array(20).fill(11));
   } finally { steps.return(); destroyed.mockRestore(); }
 });
+
+it.each(["uchar", "ushort"] as const)("rejects incomplete or oversized %s pixel reads before encryption", depth => {
+  const length = 4096 * 4 * (depth === "ushort" ? 2 : 1);
+  const cipher = vi.spyOn(RustAes.prototype, "xorCtr"), destroyed = vi.spyOn(RustAes.prototype, "destroy");
+  try {
+    for (const bytes of [0, length - 1, length + 1]) {
+      const steps = encipherPixelSteps({ ...image, depth }, new Uint8Array(20));
+      try {
+        steps.next(); steps.next();
+        expect(() => steps.next(new Uint8Array(bytes))).toThrow("Truncated encipher pixels");
+      } finally { steps.return(); }
+    }
+    expect(cipher).not.toHaveBeenCalled(); expect(destroyed).toHaveBeenCalledTimes(3);
+  } finally { cipher.mockRestore(); destroyed.mockRestore(); }
+});

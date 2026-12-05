@@ -19,7 +19,7 @@ export function* encipherPixelSteps(image: ImageMetadata, passkey: Uint8Array): 
             yield;
             const count = Math.min(4096, image.width - x), position = (y * image.width + x) * 4;
             const bytes = yield { kind: "read", position, length: count * 4, highDepth };
-            if (!bytes) throw new Error("Truncated encipher pixels");
+            if (!bytes || bytes.length !== count * 4 * bytesPerSample) throw new Error("Truncated encipher pixels");
             const samples = highDepth ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2) : bytes;
             const packed = new Uint8Array(count * channels * bytesPerSample);
             let offset = 0;

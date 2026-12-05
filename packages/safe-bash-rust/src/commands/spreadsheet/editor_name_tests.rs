@@ -542,3 +542,29 @@ fn structural_changes_preserve_compiled_symbol_spelling() {
         );
     }
 }
+
+#[test]
+fn quoted_sheet_spans_in_named_expressions_match_cell_formulas() {
+    let mut book = Spreadsheet::new();
+    for name in ["First sheet", "Middle", "Last's sheet"] {
+        book.add_sheet(name).unwrap();
+    }
+    book.edit(&[(1, 0, 0, "1"), (2, 0, 0, "10"), (3, 0, 0, "100")], LIMIT).unwrap();
+    for expression in [
+        "SUM('First sheet:Last''s sheet'!$A$1:$B$2)",
+        "SUM('Last''s sheet:First sheet'!$A$1)",
+        "SUM('First sheet':'Last''s sheet'!$A$1:$B$2)",
+        "SUM('First sheet:Last''s sheet'!$A:$B)",
+    ] {
+        let mut current = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        current.set_named_expression(None, definition("Span", expression, None), LIMIT).unwrap();
+        let formula = format!("={expression}");
+        current.edit(&[(0, 0, 0, formula.as_str()), (0, 3, 0, "=Span")], LIMIT).unwrap();
+        assert_eq!(current.display(0, 0, 0, LIMIT).unwrap(), "111", "cell: {expression}");
+        assert_eq!(current.display(0, 3, 0, LIMIT).unwrap(), "111", "name: {expression}");
+        let json = Spreadsheet::from_json(&current.to_json(), LIMIT).unwrap();
+        assert_eq!(json.display(0, 3, 0, LIMIT).unwrap(), "111", "JSON: {expression}");
+        let excel = Spreadsheet::import_xlsx(&current.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        assert_eq!(excel.display(0, 3, 0, LIMIT).unwrap(), "111", "Excel: {expression}");
+    }
+}

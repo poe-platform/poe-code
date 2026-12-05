@@ -361,21 +361,32 @@ where
     pub(super) fn sheet_span(&mut self, first_sheet: &str) -> Option<Expr> {
         let source = self.source;
         let result = (|| {
-            self.source = self.source.strip_prefix(':')?;
-            if self.source.chars().next().is_some_and(char::is_whitespace) {
-                return None;
-            }
-            let last_sheet = if self.source.trim_start().starts_with('\'') {
-                self.space();
-                self.string('\'')?
+            // Excel can quote both sheet endpoints together. Named expressions
+            // without an msoxl prefix also need this form after reference rewrites.
+            let combined = first_sheet.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')).and_then(|s| s.split_once(':'));
+            let (first_sheet, last_sheet) = if let Some((first, last)) = combined {
+                if !self.take("!") {
+                    return None;
+                }
+                (format!("'{first}'"), format!("'{last}'"))
             } else {
-                self.word().to_owned()
+                self.source = self.source.strip_prefix(':')?;
+                if self.source.chars().next().is_some_and(char::is_whitespace) {
+                    return None;
+                }
+                let last_sheet = if self.source.trim_start().starts_with('\'') {
+                    self.space();
+                    self.string('\'')?
+                } else {
+                    self.word().to_owned()
+                };
+                if !self.take("!") {
+                    return None;
+                }
+                (first_sheet.to_owned(), last_sheet)
             };
-            if !self.take("!") {
-                return None;
-            }
             let cell = self.word();
-            let first = self.reference(Some(first_sheet), cell)?;
+            let first = self.reference(Some(&first_sheet), cell)?;
             let last = if self.take(":") {
                 let cell = self.word();
                 self.reference(Some(&last_sheet), cell)?

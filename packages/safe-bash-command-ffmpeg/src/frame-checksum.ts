@@ -2,15 +2,18 @@ import { serializeRawVideo } from "./rawvideo.js";
 import { encodeFlacChecksumTrack } from "./flac-checksum.js";
 import { murmur3 } from "./murmur3.js";
 import { ripemd128, ripemd256, ripemd320 } from "./ripemd.js";
-import { md5, sha1, ripemd160 } from "@noble/hashes/legacy.js";
-import { sha224, sha256, sha384, sha512, sha512_224, sha512_256 } from "@noble/hashes/sha2.js";
+import { ripemd160 } from "@noble/hashes/legacy.js";
+import { createHasher } from "safe-bash-checksum-engine";
+import { crc32 } from "safe-bash-checksum-engine/crc32";
+import { sha512_224, sha512_256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { encodeWavpackTrack, encodeAlacTrack, demuxVorbisTrack, decodeAacFrames, decodeVorbisFrames, encodeUtf8, type SerializeMediaOptions, type MediaTrack, type MediaDocument, type MediaAstPlugin, type MediaBudgetTracker } from "@poe-code/mp4-ast";
 
-export const crc32Table = Uint32Array.from({ length: 256 }, (_, value) => {
-  for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0);
-  return value >>> 0;
-});
+export const hashes = {
+  md5: createHasher("md5"), sha160: createHasher("sha1"), sha224: createHasher("sha224"),
+  sha256: createHasher("sha256"), sha384: createHasher("sha384"), sha512: createHasher("sha512"),
+  ripemd128, ripemd160, ripemd256, ripemd320, "sha512/224": sha512_224, "sha512/256": sha512_256
+};
 
 function videoTimeBase(track: MediaTrack): [number, number] {
   return encoderClock(track.decodedVideoFrames?.[0]?.durationSeconds ||
@@ -78,7 +81,6 @@ export async function serializeFrameChecksum(
       !track.codecDescriptions[0].extraData ? demuxVorbisTrack(track) : track;
   }) };
   const name = algorithm.toLowerCase();
-  const hashes = { md5, sha160: sha1, sha224, sha256, sha384, sha512, ripemd128, ripemd160, ripemd256, ripemd320, "sha512/224": sha512_224, "sha512/256": sha512_256 };
   if (format !== "framecrc" && name !== "crc32" && name !== "adler32" && name !== "murmur3" && !Object.hasOwn(hashes, name)) throw new Error(`Unknown hash algorithm '${algorithm}'`);
   function checksum(bytes: Uint8Array): string {
     if (format === "framecrc") {
@@ -89,19 +91,21 @@ export async function serializeFrameChecksum(
     } else if (name === "murmur3") {
       return bytesToHex(murmur3([bytes], budget));
     } else if (name === "crc32") {
-      let crc = 0xffffffff;
-      for (let i = 0; i < bytes.length; i++) {
-        if (i % 4096 === 0) budget.checkCpu();
-        crc = (crc >>> 8) ^ crc32Table[(crc ^ bytes[i]!) & 255]!;
+      let crc = 0;
+      for (let i = 0; i < bytes.length; i += 4096) {
+        budget.checkCpu();
+        crc = crc32(bytes.subarray(i, i + 4096), crc);
       }
-      return ((crc ^ 0xffffffff) >>> 0).toString(16).padStart(8, "0");
+      return crc.toString(16).padStart(8, "0");
     } else {
       const hash = hashes[name as keyof typeof hashes].create();
-      for (let i = 0; i < bytes.length; i += 65536) {
-        budget.checkCpu();
-        hash.update(bytes.subarray(i, i + 65536));
-      }
-      return bytesToHex(hash.digest());
+      try {
+        for (let i = 0; i < bytes.length; i += 65536) {
+          budget.checkCpu();
+          hash.update(bytes.subarray(i, i + 65536));
+        }
+        return bytesToHex(hash.digest());
+      } finally { hash.destroy(); }
     }
   }
   const clocks = doc.tracks.map((track, index): [number, number] => {

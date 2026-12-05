@@ -44,7 +44,7 @@ function mix(round: number, x: number, y: number, z: number): number {
   }
 }
 
-class Ripemd extends HashMD<Ripemd> {
+export class Ripemd extends HashMD<Ripemd> {
   private state: number[];
   private words = new Uint32Array(16);
 

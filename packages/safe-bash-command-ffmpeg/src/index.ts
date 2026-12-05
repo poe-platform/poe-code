@@ -34,7 +34,6 @@ import { virtualBassAudio } from "./audio-virtualbass.js";
 import { denoiseFft } from "./audio-afftdn.js";
 import { filterFft } from "./audio-afftfilt.js";
 import { denoiseWavelets, parseWaveletFilter } from "./audio-afwtdn.js";
-import { ripemd128, ripemd256, ripemd320 } from "./ripemd.js";
 import { parseTee, selectTeeTracks } from "./tee.js";
 import { measureAstats, parseAstatsMeasurements } from "./audio-astats.js";
 import { updateAudioMetadata } from "./audio-metadata.js";
@@ -131,10 +130,9 @@ import { joinAudio } from "./audio-join.js";
 import { enhanceDialogue } from "./audio-dialogue.js";
 import { normalizeLoudness, resampleLoudnorm } from "./audio-loudnorm.js";
 import { measureEbur128 } from "./audio-ebur128.js";
-import { crc32Table, serializeFrameChecksum } from "./frame-checksum.js";
+import { hashes, serializeFrameChecksum } from "./frame-checksum.js";
 import { murmur3 } from "./murmur3.js";
-import { md5, sha1, ripemd160 } from "@noble/hashes/legacy.js";
-import { sha224, sha256, sha384, sha512, sha512_224, sha512_256 } from "@noble/hashes/sha2.js";
+import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { createFfprobeCommand } from "safe-bash-command-ffprobe";
 export { createFfprobeCommand } from "safe-bash-command-ffprobe";
@@ -367,28 +365,29 @@ function serializeChecksum(
     return encodeUtf8(`${format === "crc" ? "CRC=0x" : "adler32="}${((b * 65536 + a) >>> 0).toString(16).padStart(8, "0")}\n`);
   }
   if (name === "crc32") {
-    let crc = 0xffffffff;
+    let crc = 0;
     for (const { bytes } of packets) {
-      for (let i = 0; i < bytes.length; i++) {
-        if (i % 4096 === 0) budget.checkCpu();
-        crc = (crc >>> 8) ^ crc32Table[(crc ^ bytes[i]!) & 255]!;
+      for (let i = 0; i < bytes.length; i += 4096) {
+        budget.checkCpu();
+        crc = crc32(bytes.subarray(i, i + 4096), crc);
       }
     }
-    return encodeUtf8(`CRC32=${((crc ^ 0xffffffff) >>> 0).toString(16).padStart(8, "0")}\n`);
+    return encodeUtf8(`CRC32=${crc.toString(16).padStart(8, "0")}\n`);
   }
   if (name === "murmur3") {
     return encodeUtf8(`murmur3=${bytesToHex(murmur3(packets.map(packet => packet.bytes), budget))}\n`);
   }
-  const hashes = { md5, sha160: sha1, sha224, sha256, sha384, sha512, ripemd128, ripemd160, ripemd256, ripemd320, "sha512/224": sha512_224, "sha512/256": sha512_256 };
   if (!Object.hasOwn(hashes, name)) throw new Error(`Unknown hash algorithm '${algorithm}'`);
   const hash = hashes[name as keyof typeof hashes].create();
-  for (const { bytes } of packets) {
-    for (let offset = 0; offset < bytes.length; offset += 65536) {
-      budget.checkCpu();
-      hash.update(bytes.subarray(offset, offset + 65536));
+  try {
+    for (const { bytes } of packets) {
+      for (let offset = 0; offset < bytes.length; offset += 65536) {
+        budget.checkCpu();
+        hash.update(bytes.subarray(offset, offset + 65536));
+      }
     }
-  }
-  return encodeUtf8(`${name.toUpperCase()}=${bytesToHex(hash.digest())}\n`);
+    return encodeUtf8(`${name.toUpperCase()}=${bytesToHex(hash.digest())}\n`);
+  } finally { hash.destroy(); }
 }
 
 function parseScaledFrameLimit(value: string | undefined): number {
@@ -523,13 +522,15 @@ async function writeMediaOutput(
   budget: MediaBudgetTracker
 ): Promise<void> {
   if (target.startsWith("md5:")) {
-    const hash = md5.create();
-    for (let offset = 0; offset < bytes.byteLength; offset += 65536) {
-      budget.checkCpu();
-      context.signal?.throwIfAborted();
-      hash.update(bytes.subarray(offset, offset + 65536));
-    }
-    bytes = encodeUtf8(`${bytesToHex(hash.digest())}\n`);
+    const hash = hashes.md5.create();
+    try {
+      for (let offset = 0; offset < bytes.byteLength; offset += 65536) {
+        budget.checkCpu();
+        context.signal?.throwIfAborted();
+        hash.update(bytes.subarray(offset, offset + 65536));
+      }
+      bytes = encodeUtf8(`${bytesToHex(hash.digest())}\n`);
+    } finally { hash.destroy(); }
     target = target.slice(4) || "pipe:1";
   }
   if (isStdout(target)) await writeBytes(context.stdout, bytes, context.signal);

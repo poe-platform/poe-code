@@ -198,12 +198,13 @@ it.each([7, 8] as const)("exports BIFF%i native merges, active sheet and zoom", 
   expect(reopened.sheets[0]!.view?.zoom).toBe(1.5);
 });
 
-it("matches native default print margins and Normal Sans column-width encoding", async () => {
+it("preserves native print margins and encodes columns with portable Normal Sans metrics", async () => {
   const bytes = await createBiffWriter(8)({ sheets: [{ id: "s", name: "S", cells: [], columns: [{ index: 1, sizePoints: 72 }] }] }, [], context);
   const records = readBiffRecords(readCfb(bytes, context).get("Workbook")!, context);
   expect(records.find(record => record.opcode === 0x28)!.data.f64(0)).toBe(120 / 72);
   expect(records.find(record => record.opcode === 0x29)!.data.f64(0)).toBe(120 / 72);
-  expect(records.find(record => record.opcode === 0x7d)!.data.u16(4)).toBe(3508);
+  // Sans 10 uses seven pixels per digit at 96 dpi, or 5.25 points.
+  expect(records.find(record => record.opcode === 0x7d)!.data.u16(4)).toBe(3511);
 });
 
 it("does not publish on cancellation, budget failure or sink failure and preserves memfs bytes", async () => {

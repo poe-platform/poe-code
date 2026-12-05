@@ -91,12 +91,15 @@ it.each([0, -1, Number.NaN, 4000])("refuses unrepresentable BIFF Normal-font siz
   await expect(writeBiffStream(book, 8, false, context)).rejects.toThrow("Normal font");
 });
 
-it.each([["Calibri", 11, 42, 45.75], ["Arial", 12, 54, 57.75]] as const)(
-  "preserves %s %spt explicit and default geometry through XLSX", async (name, points, explicit, defaults) => {
+// BIFF's stored character count survives export; XLSX measures those characters
+// in twips (111 per Calibri 11 digit, 133 per Arial 12 digit), not rounded pixels.
+it.each([["Calibri", 11, 44.4, 45.75], ["Arial", 12, 53.2, 57.75]] as const)(
+  "preserves %s %spt character widths and default geometry through XLSX", async (name, points, explicit, defaults) => {
     const { createXlsxWriter, readXlsx } = await import("./xlsx.js");
     const book = await readBiff(fixture(8, name, points, 2048, 8), context);
     const output = await createXlsxWriter("2008")(book, [], context);
     const reopened = await readXlsx(output, context);
+    expect(reopened.sheets[0]!.columns?.find(column => column.index === 1)?.style?.xlsxWidth).toBe(8);
     expect(reopened.sheets[0]!.columns?.find(column => column.index === 1)?.sizePoints).toBe(explicit);
     expect(reopened.sheets[0]!.view?.defaultColumnWidth).toBeCloseTo(defaults, 12);
   }

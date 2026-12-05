@@ -160,8 +160,9 @@ beforeAll(async () => {
     plugins: [{
       name: "public-built-shell-entries",
       setup(builder) {
-        builder.onLoad({ filter: /checksum\.wasm$/ }, () => ({
-          contents: "export default globalThis.checksumModule;", loader: "js",
+        builder.onLoad({ filter: /\.wasm$/ }, async args => ({
+          contents: args.path.endsWith("/checksum.wasm") ? "export default globalThis.checksumModule;"
+            : `export default new WebAssembly.Module(Uint8Array.from(${JSON.stringify([...await readFile(args.path)])}));`, loader: "js",
         }));
         builder.onResolve({ filter: /^poe-code\/safe-fs\/core$/ }, () => ({ path: "@poe-platform/safe-fs/core", external: true }));
         builder.onResolve({ filter: /^public-consumer$/ }, () => ({ path: "public-consumer", namespace: "consumer" }));
@@ -557,6 +558,11 @@ beforeAll(async () => {
     stdin: { contents: 'export * from "./packages/safe-fs/src/core.ts"; export * from "./packages/safe-fs/src/fs/s3/index.ts";', resolveDir: root },
     bundle: true, write: false, platform: "browser", conditions: ["workerd", "worker", "browser"],
     format: "cjs", target: "es2022", minify: true,
+    plugins: [{name: "filesystem-wasm", setup(builder) {
+      builder.onLoad({filter: /\.wasm$/}, async args => ({
+        contents: `export default new WebAssembly.Module(Uint8Array.from(${JSON.stringify([...await readFile(args.path)])}));`, loader: "js",
+      }));
+    }}],
   });
 });
 

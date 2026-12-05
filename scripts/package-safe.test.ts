@@ -1613,6 +1613,10 @@ describe("scoped safe package artifacts", () => {
       return filename === omitted || filename.startsWith(omitted + "/");
     })).map(([filename, contents]) => [filename.replace(prefix + "dist/", "/output/safe-bash/dist/safe-bash/"), contents]));
     Object.assign(expected, {
+      "/output/safe-bash/dist/safe-bash-byte-codec-engine/LICENSE": data["/repo/packages/safe-bash-byte-codec-engine/LICENSE"],
+      "/output/safe-bash/dist/safe-bash-byte-codec-engine/codec.wasm": data["/repo/packages/safe-bash-byte-codec-engine/dist/codec.wasm"],
+      "/output/safe-bash/dist/safe-bash-checksum-engine/LICENSE": data["/repo/packages/safe-bash-checksum-engine/LICENSE"],
+      "/output/safe-bash/dist/safe-bash-checksum-engine/checksum.wasm": data["/repo/packages/safe-bash-checksum-engine/dist/checksum.wasm"],
       "/output/safe-bash/dist/safe-bash-command-git/LICENSE": data["/repo/packages/safe-bash-command-git/LICENSE"],
       "/output/safe-bash/dist/safe-bash-command-git/git_rust.wasm": data["/repo/packages/safe-bash-command-git/dist/git_rust.wasm"],
       "/output/safe-bash/dist/safe-bash-command-fold/LICENSE": data["/repo/packages/safe-bash-command-fold/LICENSE"],
@@ -1639,6 +1643,8 @@ describe("scoped safe package artifacts", () => {
       expected["/output/safe-bash/dist/safe-bash-compression-engine/native/" + asset] = data["/repo/packages/safe-bash-compression-engine/dist/native/" + asset]!;
     }
     for (const [name, entries] of [
+      ["safe-bash-byte-codec-engine", ["index"]],
+      ["safe-bash-checksum-engine", ["adler32", "aes", "blowfish", "crc32-be", "crc32", "hash", "index", "md5", "rc4", "sha1", "sha256", "sm3", "zip-crypto"]],
       ["safe-bash-command-git", ["index"]],
       ["safe-bash-command-fold", ["index", "family"]],
       ["safe-bash-command-dos2unix", ["index"]],

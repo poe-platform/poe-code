@@ -12,7 +12,6 @@ const edModPow = (b: bigint, e: bigint, m = ED25519_P): bigint => {
 };
 const edInv = (a: bigint): bigint => edModPow(a, ED25519_P - 2n, ED25519_P);
 const ED25519_D = edMod(-121665n * edInv(121666n));
-const ED25519_I = edModPow(2n, (ED25519_P - 1n) / 4n);
 const ED25519_BY = edMod(4n * edInv(5n));
 const ED25519_BX = 15112221349535400772501151409588531511454012693041857206046113283949847762202n;
 type EdPt = readonly [bigint, bigint, bigint, bigint];
@@ -38,19 +37,6 @@ function edEncodePt(p: EdPt): Uint8Array {
   out[31]! |= Number(x & 1n) << 7;
   return out;
 }
-function edDecodePt(b: Uint8Array): EdPt | null {
-  let y = 0n;
-  for (let i = 0; i < 32; i++) y |= BigInt(b[i]! & (i === 31 ? 0x7f : 0xff)) << BigInt(8 * i);
-  if (y >= ED25519_P) return null;
-  const sign = (b[31]! >>> 7) & 1;
-  const y2 = edMod(y * y), u = edMod(y2 - 1n), v = edMod(ED25519_D * y2 + 1n);
-  let x = edMod(u * edModPow(v, 3n) * edModPow(edMod(u * edModPow(v, 7n)), (ED25519_P - 5n) / 8n));
-  if (edMod(v * x * x) === edMod(-u)) x = edMod(x * ED25519_I);
-  if (edMod(v * x * x) !== u) return null;
-  if (x === 0n && sign === 1) return null;
-  if (Number(x & 1n) !== sign) x = ED25519_P - x;
-  return [x, y, 1n, edMod(x * y)];
-}
 const edBytesToNumLE = (b: Uint8Array): bigint => { let v = 0n; for (let i = 0; i < b.length; i++) v |= BigInt(b[i]!) << BigInt(8 * i); return v; };
 const edNumTo32LE = (v: bigint): Uint8Array => { const o = new Uint8Array(32); for (let i = 0; i < 32; i++) { o[i] = Number(v & 0xffn); v >>= 8n; } return o; };
 function ed25519Sign(msg: Uint8Array, seed: Uint8Array): Uint8Array {
@@ -70,19 +56,6 @@ function ed25519Sign(msg: Uint8Array, seed: Uint8Array): Uint8Array {
   const sig = new Uint8Array(64);
   sig.set(R, 0); sig.set(S, 32);
   return sig;
-}
-function ed25519Verify(sig: Uint8Array, msg: Uint8Array, pub: Uint8Array): boolean {
-  if (sig.length !== 64 || pub.length !== 32) return false;
-  const R = edDecodePt(sig.subarray(0, 32));
-  const A = edDecodePt(pub);
-  const S = edBytesToNumLE(sig.subarray(32, 64));
-  if (!R || !A || S >= ED25519_L) return false;
-  const kInput = new Uint8Array(64 + msg.length);
-  kInput.set(sig.subarray(0, 32), 0); kInput.set(pub, 32); kInput.set(msg, 64);
-  const k = edMod(edBytesToNumLE(sha512(kInput)), ED25519_L);
-  const lhs = edEncodePt(edPtMul(ED25519_B, S));
-  const rhs = edEncodePt(edPtAdd(R, edPtMul(A, k)));
-  return lhs.every((b, i) => b === rhs[i]);
 }
 
 import { builtInDirectContextExecutors, syncCommandEvaluators } from "../internal.js";
@@ -270,8 +243,6 @@ export function evalSyncSshKeygen(
     let showFingerprint = false;
     let yAction: string | undefined;
     let namespace = "file";
-    let signerIdentity: string | undefined;
-    let signatureFile: string | undefined;
     const positionalFiles: string[] = [];
 
     for (let i = 0; i < opArgs.length; i++) {
@@ -285,8 +256,6 @@ export function evalSyncSshKeygen(
       else if (a === "-F" || a === "-R") return undefined;
       else if (a === "-Y" && i + 1 < opArgs.length) yAction = opArgs[++i];
       else if (a === "-n" && i + 1 < opArgs.length) namespace = opArgs[++i]!;
-      else if (a === "-I" && i + 1 < opArgs.length) signerIdentity = opArgs[++i];
-      else if (a === "-s" && i + 1 < opArgs.length) signatureFile = opArgs[++i];
       else if (a === "-q") continue;
       else if (!a.startsWith("-")) positionalFiles.push(a);
       else return undefined;
@@ -330,56 +299,6 @@ export function evalSyncSshKeygen(
         return armor;
       }
 
-      if (yAction === "verify" || yAction === "check-novalidate" || yAction === "find-principals") {
-        const sigPath = signatureFile ?? positionalFiles[0] ?? "";
-        const sigBytes = readFileSync?.(sigPath);
-        if (!sigBytes) return undefined;
-        const b64 = syncSshDecoder.decode(sigBytes).split("\n").map(l => l.trim()).filter(l => !l.startsWith("-----") && l.length > 0).join("");
-        const raw = base64ToBytes(b64);
-        if (raw.byteLength < 10 || syncSshDecoder.decode(raw.slice(0, 6)) !== "SSHSIG") return undefined;
-        const pos = { offset: 10 };
-        const pubBlob = readSshString(raw, pos);
-        const sigNs = readSshString(raw, pos);
-        readSshString(raw, pos);
-        const hashAlg = readSshString(raw, pos);
-        const sigBlob = readSshString(raw, pos);
-        if (!pubBlob || !sigNs || !hashAlg || !sigBlob) return undefined;
-        const ppos = { offset: 0 };
-        readSshString(pubBlob, ppos);
-        const pubKey = readSshString(pubBlob, ppos);
-        const spos = { offset: 0 };
-        readSshString(sigBlob, spos);
-        const rawSig = readSshString(sigBlob, spos);
-        if (!pubKey || !rawSig) return undefined;
-
-        if (yAction === "find-principals") {
-          if (!fileArg) return undefined;
-          const asBytes = readFileSync?.(fileArg);
-          if (!asBytes) return undefined;
-          const fp = computeFingerprintSha256Sync(pubKey);
-          for (const line of syncSshDecoder.decode(asBytes).split("\n")) {
-            const p = parseOpenSshEd25519PublicKey(line);
-            if (p && computeFingerprintSha256Sync(p.pubKey) === fp) {
-              const principal = line.trim().split(/\s+/)[0]!;
-              return `${principal}\n`;
-            }
-          }
-          return undefined;
-        }
-
-        if (!inBytes || inBytes.byteLength > 65536) return undefined;
-        const msgHash = sha512(inBytes);
-        const toVerify: number[] = [];
-        for (const b of syncSshEncoder.encode("SSHSIG")) toVerify.push(b);
-        writeSshString(toVerify, sigNs);
-        writeSshString(toVerify, new Uint8Array(0));
-        writeSshString(toVerify, hashAlg);
-        writeSshString(toVerify, msgHash);
-        const valid = ed25519Verify(rawSig, new Uint8Array(toVerify), pubKey);
-        if (!valid) return undefined;
-        const fp = computeFingerprintSha256Sync(pubKey);
-        return `Good "${syncSshDecoder.decode(sigNs)}" signature for ${signerIdentity ?? "principal"} with ED25519 key ${fp}\n`;
-      }
       return undefined;
     }
 

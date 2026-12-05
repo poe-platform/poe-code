@@ -177,6 +177,11 @@ test("openssl workflows remain in active discovery", () => {
   assert.ok(tests.includes("tests/commands/openssl-sync-hash.test.ts"));
 });
 
+test("SSH verification regressions remain in active discovery", () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  assert.ok(discoverTests(root, loadBoundaries(root)).includes("tests/commands/ssh-sync-verification.test.ts"));
+});
+
 test("xmllint canonical substitution regressions remain in active discovery", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   assert.ok(discoverTests(root, loadBoundaries(root)).includes("tests/commands/xmllint-canonical-substitution.test.ts"));

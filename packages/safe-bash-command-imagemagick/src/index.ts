@@ -10113,7 +10113,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 else {
                     const image = inlineImage ?? decodeImage(encoded!, inputOptions), description = { ...image, ...meta };
                     const context = { identifyDepths, sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, sceneCount: sceneCount ?? meta.pages ?? 1, precision };
-                    const attributes = yield* formatMagickPropertyStringSteps(identifyVerboseFormat(meta, identifyChannelCount(meta)), description, () => image, context);
+                    const attributes = yield* formatMagickPropertyStringSteps(identifyVerboseFormat(description, identifyChannelCount(description)), description, () => image, context);
                     const signature = yield* formatMagickPropertyStringSteps("%#", description, () => image, context);
                     outParts.push(identifyVerboseDetails(description, baseInPath, attributes, signature));
                 }

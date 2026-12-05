@@ -1,5 +1,34 @@
 use safe_bash_rust::{SafeBashFs, Shell};
 
+#[test]
+fn opus_copy_matches_ffmpeg_packet_selection_and_timing() {
+    use mcp_protocol_rust::json::{self, Value};
+    let Value::Array(cases) = json::parse(
+        include_bytes!("fixtures/matroska-copy.json"),
+        Default::default(),
+    ).unwrap() else { panic!() };
+    let text = |v: &Value| {
+        let Value::String(s) = v else { panic!() };
+        String::from_utf16(s).unwrap()
+    };
+    for (index, case) in cases.iter().enumerate() {
+        let Some(Value::Array(checks)) = case.get("checks") else { continue };
+        let input = safe_bash_rust::commands::archive::base64_decode(
+            &text(case.get("input").unwrap()),
+        ).unwrap();
+        let (mut shell, fs) = Shell::with_memory_fs();
+        fs.write_file("/input.webm", &input).unwrap();
+        for (step, check) in checks.iter().enumerate() {
+            let command = text(check.get("command").unwrap());
+            let result = shell.exec(&command).unwrap();
+            assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
+            assert_eq!(result.stdout, text(check.get("stdout").unwrap()), "case {index}, step {step}: {command}");
+            assert!(!result.used_typescript_bridge);
+        }
+        assert_eq!(fs.read_file("/input.webm").unwrap(), input);
+    }
+}
+
 fn element(id: u32, body: &[u8]) -> Vec<u8> {
     let tag = id.to_be_bytes();
     let mut bytes = tag[tag.iter().position(|&b| b != 0).unwrap()..].to_vec();
@@ -67,6 +96,21 @@ fn fixture_with(stamps: &[u16], head: Option<&[u8]>) -> Vec<u8> {
     let mut bytes = element(0x1a45dfa3, &element(0x4282, b"webm"));
     bytes.extend(element(0x18538067, &segment));
     bytes
+}
+
+#[test]
+fn opus_packet_timestamps_include_codec_delay() {
+    for (preskip, delay) in [(0u16, 0), (312, 7), (640, 13)] {
+        let mut head = b"OpusHead\x01\x01\x38\x01\x80\xbb\x00\x00\x00\x00\x00".to_vec();
+        head[10..12].copy_from_slice(&preskip.to_le_bytes());
+        let (mut shell, fs) = Shell::with_memory_fs();
+        fs.write_file("/input.webm", &fixture_with(&[0, 21, 41], Some(&head))).unwrap();
+        let result = shell.exec("ffprobe -v error -select_streams a:0 -show_packets -show_entries packet=pts,dts -of csv=p=0 /input.webm").unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        let expected: String = [0, 21, 41].iter().map(|stamp| format!("{0},{0}\n", stamp - delay)).collect();
+        assert_eq!(result.stdout, expected, "pre-skip {preskip}");
+        assert!(!result.used_typescript_bridge);
+    }
 }
 
 #[test]

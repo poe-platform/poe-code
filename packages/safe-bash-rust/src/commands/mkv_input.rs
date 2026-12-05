@@ -215,7 +215,7 @@ impl<'a> Header<'a> {
     }
 }
 pub(super) struct Block<'a> {
-    pos: u64,
+    pub pos: u64,
     size: u64,
     pub dts: i64,
     pub cluster: u64,
@@ -405,8 +405,9 @@ impl<'a> Track<'a> {
 
     pub(super) fn packets(&self) -> impl Iterator<Item = (Packet, &'a [u8])> + '_ {
         let (mut pos, mut cursor) = (0, 0);
+        let delay = (self.codec_delay_ns as f64 * f64::from(self.info.scale) / 1e9).round() as i64;
         self.blocks.iter().flat_map(move |b| {
-            let mut dts = b.dts;
+            let mut dts = b.dts.saturating_sub(delay);
             let mut ticks = b.ticks;
             let mut size = b.size;
             let mut gap = None;

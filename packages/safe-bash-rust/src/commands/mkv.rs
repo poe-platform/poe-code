@@ -129,6 +129,7 @@ pub(super) fn write(
     let mut packet_bytes = 0usize;
     let mut duration = (seconds * 1000.).round() as u64;
     let mut packet_end = i64::MIN;
+    let mut first_timestamp = 0i64;
     let mut entries = Ebml {
         bytes: Vec::new(),
         limit: audio.limit,
@@ -143,6 +144,7 @@ pub(super) fn write(
             _ => None,
         };
         let mut channels = 2;
+        let mut codec_delay_ns = 0;
         let mut timescale = original.map_or(t.scale, |o| o.info.scale);
         entries.group(0xae, |w| {
             w.uint(0xd7, i as u64 + 1)?;
@@ -196,17 +198,18 @@ pub(super) fn write(
                 };
                 if head.len() < 19 { return Err("Invalid Opus identification header"); }
                 w.element(0x63a2, &head)?;
-                let delay = original.map_or_else(
+                codec_delay_ns = original.map_or_else(
                     || u64::from(u16::from_le_bytes([head[10], head[11]])) * 1_000_000_000 / 48000,
                     |o| o.codec_delay_ns,
                 );
-                w.uint(0x56aa, delay)?;
+                w.uint(0x56aa, codec_delay_ns)?;
                 w.uint(0x56bb, original.map_or(80_000_000, |o| o.seek_preroll_ns))?;
             } else if !audio.clear_samples
                 && let Some(original) = original
                 && original.codec_delay_ns != 0
             {
-                w.uint(0x56aa, original.codec_delay_ns)?;
+                codec_delay_ns = original.codec_delay_ns;
+                w.uint(0x56aa, codec_delay_ns)?;
             }
             if codec == b"S_TEXT/ASS" {
                 w.element(0x63a2, entry.get(8..).unwrap_or_default())?;
@@ -381,10 +384,15 @@ pub(super) fn write(
                 return Err("sample index exceeds memory budget");
             }
             let scale = f64::from(timescale.max(1));
-            let ms = (pts / scale * 1000. + offset_ms).round() as i64;
+            let delay_ms = (codec_delay_ns as f64 / 1e6).round() as i64;
+            // Original blocks include CodecDelay; MP4 samples carry packet PTS.
+            // Normalize all streams together using the audible timestamp.
+            let ms = ((pts / scale * 1000. + offset_ms).round() as i64)
+                .saturating_sub(if original.is_some() { delay_ms } else { 0 });
+            first_timestamp = first_timestamp.min(ms);
             packet_end = packet_end.max(((pts + ticks) / scale * 1000. + offset_ms).round() as i64);
             blocks.push(Block {
-                ms,
+                ms: ms.saturating_add(delay_ms),
                 duration: ((ticks / scale * 1000.).round() as u64)
                     .max(u64::from(t.kind != "subtitle")),
                 track: i,
@@ -421,7 +429,7 @@ pub(super) fn write(
     }
     out.limit = out.limit.checked_sub(packet_bytes).ok_or("WavPack packets exceed memory budget")?;
     blocks.sort_by_key(|b| (b.ms, b.track));
-    let shift = blocks.first().map_or(0, |b| b.ms.min(0).saturating_neg());
+    let shift = first_timestamp.saturating_neg();
     for block in &mut blocks {
         block.ms = block.ms.saturating_add(shift);
     }
@@ -605,6 +613,9 @@ pub(super) fn as_mp4(
 
     let mut remaining = limit;
     let mut tracks = Vec::with_capacity(movie.tracks.len());
+    // Preserve A/V offsets when the source begins with codec priming before zero.
+    let start = movie.tracks.iter().map(|t| t.info.start as f64 / f64::from(t.info.scale))
+        .reduce(f64::min).unwrap_or(0.).min(0.);
     for t in &movie.tracks {
         let info = &t.info;
         remaining = remaining
@@ -732,7 +743,7 @@ pub(super) fn as_mp4(
                 // MP4 sample durations form a contiguous decode clock. Matroska
                 // timestamps are presentation times and may contain gaps,
                 // reordered frames, or fractional default frame durations.
-                cts: (p.pts as f64 * f64::from(track_scale) / f64::from(info.scale))
+                cts: ((p.pts as f64 / f64::from(info.scale) - start) * f64::from(track_scale))
                     .round() as i64 - decode_time,
                 key: p.key,
                 description: 1,

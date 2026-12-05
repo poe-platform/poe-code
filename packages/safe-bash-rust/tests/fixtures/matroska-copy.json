@@ -36,11 +36,63 @@
   },
   {
     "input": "GkXfo4dCgoR3ZWJtGFOAZ0CZFUmpZocq17GDD0JAFlSua8quyNeBAYOBAoaGQV9PUFVTI+ODhAExLQBjopNPcHVzSGVhZAEBOAGAuwAAAAAAVqqDYy6gVruEBMS0AOGNtYhA53AAAAAAAJ+BAR9DtnW554EAo4eBAACA+P/+o4eBABSA+P/+o4eBACiA+P/+o4eBADyA+P/+o4eBAFCA+P/+o4eBAGSA+P/+",
-    "head": "4f707573486561640101380180bb0000000000"
+    "head": "4f707573486561640101380180bb0000000000",
+    "checks": [
+      {
+        "command": "ffmpeg -y  -i /input.webm -t 0.1 -c copy /cut.webm",
+        "stdout": ""
+      },
+      {
+        "command": "ffprobe -v error -select_streams a:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /cut.webm",
+        "stdout": "0,3\n20,3\n40,3\n60,3\n80,3\n"
+      },
+      {
+        "command": "ffmpeg -y -ss 0 -i /input.webm -t 0.1 -c copy /cut.webm",
+        "stdout": ""
+      },
+      {
+        "command": "ffprobe -v error -select_streams a:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /cut.webm",
+        "stdout": "0,3\n20,3\n40,3\n60,3\n80,3\n"
+      },
+      {
+        "command": "ffmpeg -y -ss 0.02 -i /input.webm -t 0.1 -c copy /cut.webm",
+        "stdout": ""
+      },
+      {
+        "command": "ffprobe -v error -select_streams a:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /cut.webm",
+        "stdout": "0,3\n20,3\n40,3\n60,3\n80,3\n"
+      }
+    ]
   },
   {
     "input": "GkXfo4dCgoR3ZWJtGFOAZ0CXFUmpZocq17GDD0JAFlSua8iuxteBAYOBAoaGQV9PUFVTI+ODhAExLQBjopNPcHVzSGVhZAECAABErAAAAP8AVqqBAFa7hATEtADhjbWIQOdwAAAAAACfgQIfQ7Z1ueeBAKOHgQAAgPj//qOHgQAUgPj//qOHgQAogPj//qOHgQA8gPj//qOHgQBQgPj//qOHgQBkgPj//g==",
-    "head": "4f707573486561640102000044ac000000ff00"
+    "head": "4f707573486561640102000044ac000000ff00",
+    "checks": [
+      {
+        "command": "ffmpeg -y  -i /input.webm -t 0.1 -c copy /cut.webm",
+        "stdout": ""
+      },
+      {
+        "command": "ffprobe -v error -select_streams a:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /cut.webm",
+        "stdout": "0,3\n20,3\n40,3\n60,3\n80,3\n"
+      },
+      {
+        "command": "ffmpeg -y -ss 0 -i /input.webm -t 0.1 -c copy /cut.webm",
+        "stdout": ""
+      },
+      {
+        "command": "ffprobe -v error -select_streams a:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /cut.webm",
+        "stdout": "0,3\n20,3\n40,3\n60,3\n80,3\n"
+      },
+      {
+        "command": "ffmpeg -y -ss 0.02 -i /input.webm -t 0.1 -c copy /cut.webm",
+        "stdout": ""
+      },
+      {
+        "command": "ffprobe -v error -select_streams a:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /cut.webm",
+        "stdout": "0,3\n20,3\n40,3\n60,3\n80,3\n"
+      }
+    ]
   },
   {
     "input": "GkXfo4dCgoR3ZWJtGFOAZ0ChFUmpZocq17GDD0JAFlSua9Ku0NeBAYOBAoaGQV9PUFVTI+ODhAExLQBjoptPcHVzSGVhZAEGgAKAuwAANBIBBAIABAECAwVWqoPLc1VWu4QExLQA4Y21iEDncAAAAAAAn4EGH0O2dbnngQCjh4EAAID4//6jh4EAFID4//6jh4EAKID4//6jh4EAPID4//6jh4EAUID4//6jh4EAZID4//4=",
@@ -60,6 +112,52 @@
       583,
       667
     ],
-    "head": "4f707573486561640102380180bb0000000000"
+    "head": "4f707573486561640102380180bb0000000000",
+    "checks": [
+      {
+        "command": "ffprobe -v error -select_streams a:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /input.webm",
+        "stdout": "-7,439\n14,293\n34,304\n54,284\n74,285\n94,286\n114,281\n134,293\n154,289\n174,294\n194,291\n214,282\n234,288\n254,285\n274,286\n294,291\n314,282\n334,289\n354,287\n374,286\n394,290\n414,280\n434,288\n454,284\n474,282\n494,288\n514,281\n534,288\n554,282\n574,283\n594,289\n614,280\n634,286\n654,282\n674,285\n694,412\n"
+      },
+      {
+        "command": "ffprobe -v error -select_streams v:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /input.webm",
+        "stdout": "0,390\n83,17\n167,17\n250,17\n333,17\n417,17\n500,66\n583,90\n667,17\n"
+      },
+      {
+        "command": "ffmpeg -y  -i /input.webm -t 0.5 -c copy /cut.webm",
+        "stdout": ""
+      },
+      {
+        "command": "ffprobe -v error -select_streams a:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /cut.webm",
+        "stdout": "0,439\n21,293\n41,304\n61,284\n81,285\n101,286\n121,281\n141,293\n161,289\n181,294\n201,291\n221,282\n241,288\n261,285\n281,286\n301,291\n321,282\n341,289\n361,287\n381,286\n401,290\n421,280\n441,288\n461,284\n481,282\n"
+      },
+      {
+        "command": "ffprobe -v error -select_streams v:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /cut.webm",
+        "stdout": "7,390\n90,17\n174,17\n257,17\n340,17\n424,17\n"
+      },
+      {
+        "command": "ffmpeg -y -ss 0 -i /input.webm -t 0.5 -c copy /cut.webm",
+        "stdout": ""
+      },
+      {
+        "command": "ffprobe -v error -select_streams a:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /cut.webm",
+        "stdout": "21,293\n41,304\n61,284\n81,285\n101,286\n121,281\n141,293\n161,289\n181,294\n201,291\n221,282\n241,288\n261,285\n281,286\n301,291\n321,282\n341,289\n361,287\n381,286\n401,290\n421,280\n441,288\n461,284\n481,282\n"
+      },
+      {
+        "command": "ffprobe -v error -select_streams v:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /cut.webm",
+        "stdout": "7,390\n90,17\n174,17\n257,17\n340,17\n424,17\n"
+      },
+      {
+        "command": "ffmpeg -y -ss 0.02 -i /input.webm -t 0.5 -c copy /cut.webm",
+        "stdout": ""
+      },
+      {
+        "command": "ffprobe -v error -select_streams a:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /cut.webm",
+        "stdout": "14,293\n34,304\n54,284\n74,285\n94,286\n114,281\n134,293\n154,289\n174,294\n194,291\n214,282\n234,288\n254,285\n274,286\n294,291\n314,282\n334,289\n354,287\n374,286\n394,290\n414,280\n434,288\n454,284\n474,282\n494,288\n"
+      },
+      {
+        "command": "ffprobe -v error -select_streams v:0 -show_packets -show_entries packet=pts,size -of csv=p=0 /cut.webm",
+        "stdout": "0,390\n83,17\n167,17\n250,17\n333,17\n417,17\n500,66\n"
+      }
+    ]
   }
 ]

@@ -10,6 +10,11 @@ for (const [index, item] of cases.entries()) {
     const input = Buffer.from(item.input, "base64");
     const shell = new RustWasmBash({cwd: "/", forceNative: true, files: {"/input.webm": input}});
     try {
+      for (const check of item.checks ?? []) {
+        const result = await shell.exec(check.command);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stdout, check.stdout, check.command);
+      }
       for (const seek of ["", "-ss 0"]) {
         const execute = async script => {
           const result = await shell.exec(script);

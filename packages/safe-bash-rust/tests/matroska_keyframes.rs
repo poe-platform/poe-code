@@ -101,6 +101,9 @@ fn matroska_stream_copy_keeps_audio_aligned_with_video_preroll() {
                 element(&[0xd7], &[id]),
                 element(&[0x83], &[kind]),
                 element(&[0x86], codec),
+                if kind == 2 {
+                    element(&[0x63, 0xa2], b"OpusHead\x01\x01\x00\x00\x80\xbb\x00\x00\x00\x00\x00")
+                } else { Vec::new() },
             ]
             .concat(),
         ));

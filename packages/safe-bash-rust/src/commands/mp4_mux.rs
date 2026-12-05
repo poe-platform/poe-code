@@ -2233,7 +2233,7 @@ pub(in super::super) fn input_slice(
         MediaInput::Bytes("mp4" | "mov", _) | MediaInput::Joined(..) => true,
         MediaInput::Bytes("mkv" | "webm", bytes) => super::mkv_input::parse(bytes, limit)?.tracks.iter().all(|t|
             !matches!(t.info.codec, super::super::media_probe::Codec::Audio { .. })
-            || matches!(t.info.codec, super::super::media_probe::Codec::Audio { tag: b"mp4a", .. })),
+            || matches!(t.info.codec, super::super::media_probe::Codec::Audio { tag: b"mp4a" | b"Opus", .. })),
         _ => false,
     };
     let audio_codec = Some(if copy_audio { "copy" } else { "pcm_s16le" });
@@ -2864,7 +2864,7 @@ fn mapped_tracks(
                     Streams::Mp4(tracks) if !opts.input_seek && opts.start.is_some() && opts.video_codec == Some("copy") && tracks[i].0.kind == "video" => {
                         let t = &tracks[i].0;
                         let range = Some((opts.start.unwrap_or(0.), opts.end));
-                        if cut_packets(t, &sources[j].0, range, true, Some(false), 0).3.next().is_none() {
+                        if cut_packets(t, &sources[j].0, range, true, Some(false), 0, None).3.next().is_none() {
                             opts.start.unwrap_or(0.)
                         } else { t.duration as f64 / f64::from(t.scale) }
                     }
@@ -3273,6 +3273,7 @@ fn cut_packets<'a>(
     whole_packets: bool,
     seek: Option<bool>,
     pcm_delay: u64,
+    seek_pos: Option<u64>,
 ) -> (usize, u64, u64, impl Iterator<Item = super::Sample> + 'a) {
     let pcm_copy = whole_packets && t.pcm_format().is_some();
     let visible = move |s: &super::Sample| !pcm_copy || s.dts < t.origin || !t.discarded_pcm_sample(s);
@@ -3312,6 +3313,9 @@ fn cut_packets<'a>(
     if whole_packets && t.kind == "video" {
         first += t.samples(input.len()).skip(first).take_while(|s|s.dts < end && !t.packet_key(input, s)).count();
     }
+    if let Some(pos) = seek_pos && let Some(m) = t.original.matroska() {
+        first = first.max(m.blocks.iter().take_while(|b| b.pos < pos).count());
+    }
     (
         first,
         start,
@@ -3347,7 +3351,7 @@ fn movie_scale(sources: &[Source<'_>]) -> u32 {
 }
 
 pub(super) fn cut_duration(t: &super::Track<'_>, input: &[u8], scale: u32, range: (f64, Option<f64>)) -> f64 {
-    let (_, start, end, mut packets) = cut_packets(t, input, Some(range), false, None, 0);
+    let (_, start, end, mut packets) = cut_packets(t, input, Some(range), false, None, 0, None);
     let Some(first) = packets.next() else { return 0.; };
     let ticks = u64::from(first.tick) + packets.map(|s| u64::from(s.tick)).sum::<u64>();
     if first.dts >= start {
@@ -3885,7 +3889,7 @@ pub(in super::super) fn remux(
                     // Failed concat seeking discards the packet read during
                     // probing, while output seeks retain the requested offset.
                     let discarded = failed_seek.then(|| track.samples(bytes.len()).next().map(|s| s.offset)).flatten();
-                    let packets = || cut_packets(track, bytes, range, false, (opts.audio_codec == Some("copy")).then_some(false), 0).3
+                    let packets = || cut_packets(track, bytes, range, false, (opts.audio_codec == Some("copy")).then_some(false), 0, None).3
                         .filter(|s| Some(s.offset) != discarded);
                     let size = packets().try_fold(0usize, |n, s| n.checked_add(s.size as usize))
                         .filter(|&n| n <= opts.limit).ok_or("audio output exceeds memory budget")?;
@@ -4632,7 +4636,14 @@ pub(in super::super) fn remux(
             edit[0] = (pcm_delay as f64 * f64::from(scale) / f64::from(t.scale)).round() as u32;
             if edit[0] == 0 { edits.remove(0); }
         }
-        let (first, start, end, packets) = cut_packets(t, input, range, copied_video || copied_audio, ((copied_video || copied_audio) && opts.start.is_some()).then_some(opts.input_seek), pcm_delay);
+        // Matroska seeks begin at a video keyframe's file position. Audio
+        // preceding that block is not delivered, even when it shares a cluster.
+        let seek_pos = opts.start.filter(|_| opts.input_seek && copied_audio).and_then(|from| {
+            let m = v.iter().find(|(t, _)| t.kind == "video")?.0.original.matroska()?;
+            m.blocks.iter().filter(|b| b.key && b.dts as f64 <= from * f64::from(m.info.scale))
+                .last().or_else(|| m.blocks.iter().find(|b| b.key)).map(|b| b.pos)
+        });
+        let (first, start, end, packets) = cut_packets(t, input, range, copied_video || copied_audio, ((copied_video || copied_audio) && opts.start.is_some()).then_some(opts.input_seek), pcm_delay, seek_pos);
         let original_video = if copied_video && opts.shortest && opts.input_times.get(j).is_some_and(|s| s.loops > 0)
             && let MediaInput::Bytes("mov" | "mp4", bytes) = &inputs[j] {
             Some((bytes, super::read_tracks(bytes, super::movie(bytes)?)?.0))
@@ -4707,7 +4718,8 @@ pub(in super::super) fn remux(
             if (copied_video || copied_audio) && samples.first().is_some_and(|s|begin.saturating_add(s.cts.max(0) as u64) >= start) {
                 let past_end = opts.input_seek && opts.start.is_some_and(|s| s * f64::from(t.scale) >= t.duration as f64);
                 let cts = if past_end { 0 } else { samples[0].cts.max(0) as u64 };
-                let gap = if past_end { 0 } else { begin + cts - start + pcm_delay.saturating_sub(t.origin.saturating_add((opts.start.unwrap_or(0.) * f64::from(t.scale)).round() as u64)) };
+                let delay = if copied_audio && !pcm_copy { t.empty_ticks } else { pcm_delay };
+                let gap = if past_end { 0 } else { begin + cts - start + delay.saturating_sub(t.origin.saturating_add((opts.start.unwrap_or(0.) * f64::from(t.scale)).round() as u64)) };
                 let visible = if past_end { samples.iter().map(|s|u64::from(s.duration)).sum() }
                     else { (presentation_end - i128::from(begin + cts)).max(0) as u64 };
                 if gap > 0 {
@@ -4781,7 +4793,7 @@ pub(in super::super) fn remux(
             m.packets()
                 .skip(first)
                 .take(samples.len())
-                .map(|(p, _)| p.ticks.min(end.saturating_sub(p.dts as u64) as f64))
+                .map(|(p, _)| p.ticks.min((i128::from(end) - i128::from(p.dts)).max(0) as f64))
                 .sum()
         } else {
             samples.iter().map(|s| f64::from(s.duration)).sum()

@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { RustHash } from "safe-bash-checksum-engine";
+import { RustAes } from "safe-bash-checksum-engine/aes";
 import { CipherTransformFactory, Dict, Name, PDF17, PDF20 } from "../vendor/pdfjs-fonts.mjs";
 import {
   aesCbcDecrypt,
@@ -34,6 +35,22 @@ describe("crypto-primitives parity with node:crypto", () => {
       }
       expect(update.mock.calls.length).toBeGreaterThan(100);
     } finally { update.mockRestore(); }
+  });
+
+  it("uses shared Rust AES for PDF revision 6 password hashing and releases native keys", () => {
+    const encrypt = vi.spyOn(RustAes.prototype, "encryptCbc"), destroy = vi.spyOn(RustAes.prototype, "destroy");
+    try {
+      const password = new TextEncoder().encode("password");
+      const input = new Uint8Array([...password, 1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(Buffer.from(new PDF20()._hash(password, input, new Uint8Array())).toString("hex"))
+        .toBe("22d08d1860cb92edcadda1451a4aebb49c1873722bbfca2aef1a7e5f51e69935");
+      expect(encrypt.mock.calls.length).toBeGreaterThanOrEqual(64);
+      expect(destroy.mock.calls.length).toBe(encrypt.mock.calls.length);
+      for (const instance of destroy.mock.contexts) {
+        if (!(instance instanceof RustAes)) throw new Error("Expected a Rust AES instance");
+        expect(() => instance.encryptCbc(new Uint8Array(), new Uint8Array(16))).toThrow(/destroyed/);
+      }
+    } finally { encrypt.mockRestore(); destroy.mockRestore(); }
   });
 
   it("hashes separate PDF chunks without a whole-input allocation", () => {

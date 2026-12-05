@@ -124,6 +124,42 @@ describe("standard encryption writer interoperability", () => {
     }
   });
 
+  it.each(["UE", "OE"])("rejects oversized encrypted file keys in /%s", field => {
+    const parsed = parseCosDocument(encryptCosDocument(inputDocument(), passwords), {password: passwords.userPassword});
+    const dict = pdfJsValue(parsed.resolveDict(parsed.encryptRef)!) as Dict, id = parsed.idArray!.items[0]!;
+    if (id.kind !== "string") throw new Error("Missing ID");
+    dict.set(field, dict.get(field) + "\0".repeat(224));
+    const password = field === "UE" ? passwords.userPassword : passwords.ownerPassword;
+    const factory = new CipherTransformFactory(dict, bytesToString(id.bytes), password);
+    const transform = factory.createCipherTransform(123, 7);
+    const Cipher = transform.resolveCipher(transform.stringFilterName);
+    expect(() => new Cipher()).toThrow(RangeError);
+  });
+
+  it.each([false, true])("retains AES cipher fragments across reused input buffers (Buffer=%s)", nodeBuffer => {
+    const bytes = encryptCosDocument(inputDocument(), passwords);
+    const parsed = parseCosDocument(bytes, {password: passwords.userPassword});
+    const dict = pdfJsValue(parsed.resolveDict(parsed.encryptRef)!) as Dict, id = parsed.idArray!.items[0]!;
+    if (id.kind !== "string") throw new Error("Missing ID");
+    const factory = new CipherTransformFactory(dict, bytesToString(id.bytes), passwords.userPassword);
+    const transform = factory.createCipherTransform(123, 7);
+    for (const length of [0, 1, 15, 16, 17, 511, 512, 513, 65537]) {
+      const plain = Uint8Array.from({length}, (_, i) => i * 197 + 11);
+      const wire = encryptPdfBuffer(parsed.encryption!, 123, 7, plain);
+      const Cipher = transform.resolveCipher(transform.stringFilterName);
+      for (const size of [1, 7, 16, 31, 512]) {
+        const cipher = new Cipher(), scratch = nodeBuffer ? Buffer.alloc(size) : new Uint8Array(size), parts: Uint8Array[] = [];
+        for (let at = 0; at < wire.length; at += size) {
+          const count = Math.min(size, wire.length - at);
+          scratch.set(wire.subarray(at, at + count));
+          parts.push(cipher.decryptBlock(scratch.subarray(0, count), at + count === wire.length));
+          scratch.fill(0);
+        }
+        expect(new Uint8Array(Buffer.concat(parts)), `${length}/${size}`).toEqual(plain);
+      }
+    }
+  });
+
   // Length cases ported from PDF.js test/unit/crypto_spec.js, AES256.
   // Validate ciphertext with Node's independent AES implementation.
   it.each([0, 4, 5, 16, 22])("pads an AES256 string of %i bytes, including complete blocks", length => {

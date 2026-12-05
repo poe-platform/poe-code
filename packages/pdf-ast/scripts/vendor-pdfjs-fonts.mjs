@@ -254,6 +254,73 @@ function calculateSHA512(data, offset, length) {
 }
 
 ` + bundled.slice(hashesEnd);
+// PDF.js owns framing and its lenient padding recovery; Rust owns the cipher.
+const aesStart = bundled.indexOf("var AESBaseCipher = class ");
+const aesEnd = bundled.indexOf("var PDFBase = class ", aesStart);
+if (aesStart < 0 || aesEnd <= aesStart) throw new Error("PDF.js AES source markers changed");
+bundled = bundled.slice(0, aesStart) + `import { RustAes } from "safe-bash-checksum-engine/aes";
+var AESBaseCipher = class {
+  constructor(key, length) {
+    // Preserve the original expanded-key buffer's rejection of oversized keys.
+    if (key.length > (length === 16 ? 176 : 240)) throw new RangeError("offset is out of bounds");
+    this.key = new Uint8Array(length);
+    this.key.set(key.subarray(0, length));
+    this.pending = new Uint8Array();
+    this.iv = null;
+  }
+  decryptBlock(data, finalize, iv = null) {
+    if (!this.iv) {
+      if (iv) {
+        this.iv = new Uint8Array(16);
+        this.iv.set(iv.subarray(0, 16));
+      } else {
+        const count = Math.min(16 - this.pending.length, data.length);
+        const prefix = new Uint8Array(this.pending.length + count);
+        prefix.set(this.pending);
+        prefix.set(data.subarray(0, count), this.pending.length);
+        this.pending = prefix;
+        if (prefix.length < 16) return new Uint8Array();
+        this.iv = prefix;
+        this.pending = new Uint8Array();
+        data = data.subarray(count);
+      }
+    }
+    if (this.pending.length) {
+      const input = new Uint8Array(this.pending.length + data.length);
+      input.set(this.pending);
+      input.set(data, this.pending.length);
+      data = input;
+    }
+    const length = data.length - data.length % 16;
+    this.pending = new Uint8Array(data.subarray(length));
+    if (!length) return new Uint8Array();
+    const cipher = new RustAes(this.key);
+    try {
+      const plain = cipher.decryptCbc(data.subarray(0, length), this.iv, false);
+      this.iv = new Uint8Array(data.subarray(length - 16, length));
+      if (finalize) {
+        const padding = plain[plain.length - 1];
+        if (padding > 0 && padding <= 16 && plain.subarray(plain.length - padding).every(byte => byte === padding)) {
+          plain.fill(0, plain.length - padding);
+          return plain.subarray(0, plain.length - padding);
+        }
+      }
+      return plain;
+    } finally { cipher.destroy(); }
+  }
+  encrypt(data, iv) {
+    const cipher = new RustAes(this.key);
+    try { return cipher.encryptCbc(data.subarray(0, data.length - data.length % 16), iv ?? new Uint8Array(16), false); }
+    finally { cipher.destroy(); }
+  }
+};
+var AES128Cipher = class extends AESBaseCipher {
+  constructor(key) { super(key, 16); }
+};
+var AES256Cipher = class extends AESBaseCipher {
+  constructor(key) { super(key, 32); }
+};
+` + bundled.slice(aesEnd);
 // Library calls must not send recoverable PDF.js repair messages to the host
 // console. Command diagnostics are produced by our adapters, independently.
 const defaultVerbosity = "var verbosity = VerbosityLevel.WARNINGS;";

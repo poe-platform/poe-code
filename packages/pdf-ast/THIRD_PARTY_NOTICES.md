@@ -18,9 +18,10 @@ and existing exponent support, and translate Jasmine assertions to Vitest. These
 files have been modified from the upstream originals.
 
 The vendored password and object-key algorithms in `src/vendor/pdfjs-fonts.mjs`
-use the shared Rust/WebAssembly MD5, SHA-256, SHA-384 and SHA-512 digests in place
-of PDF.js's JavaScript digest implementations. The PDF byte-range interfaces and
-password algorithms are preserved.
+use shared Rust/WebAssembly MD5, SHA-256, SHA-384, SHA-512 and AES in place of
+PDF.js's JavaScript cryptographic primitives. The PDF byte-range interfaces,
+password algorithms and lenient padding recovery are preserved. AES framing
+retains partial IVs and blocks across input fragments, including reused buffers.
 
 The content operator vocabulary, known-command token boundaries, and operand
 recovery in `src/content/operators.ts`, `src/content/parser.ts`, and

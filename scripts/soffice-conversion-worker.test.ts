@@ -1,4 +1,6 @@
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "../packages/safe-bash-command-soffice/src/docx-parts.js";
+import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "../packages/safe-bash-command-soffice/src/xlsx-parts.js";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
@@ -6,6 +8,13 @@ import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { PdfDocument, encodePng, extractDocumentImages, type PdfContentNode } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, readZipArchiveEntries } from "safe-bash-command-soffice";
 
+const xlsxParts: Record<string, string> = xlsxMetadata("Sheet1");
+xlsxParts["[Content_Types].xml"] = xlsxParts["[Content_Types].xml"]!.replace('</Types>', '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>');
+xlsxParts["xl/_rels/workbook.xml.rels"] = xlsxParts["xl/_rels/workbook.xml.rels"]!.replace('</Relationships>', '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>');
+
+// Calc embeds and subsets its fixed built-in fonts; keep that allowance below
+// the large source size so a whole-document copy still fails.
+const calcFontBytes = 1024 * 1024;
 let runtime: Miniflare;
 let pending: ReturnType<Miniflare["dispatchFetch"]> | undefined;
 
@@ -16,10 +25,9 @@ beforeAll(async () => {
     export { createCommandArguments } from "safe-bash-contracts/command";
     export { MemoryFileSystem } from "@poe-code/safe-fs/core";
     export { createR2PagedFixture } from "./scripts/pandoc-r2-storage.fixture.mjs";
-  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "cjs", write: false, metafile: true, logLevel: "silent" });
+  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/soffice", loader: { ".wasm": "copy" }, write: false, metafile: true, logLevel: "silent" });
   expect(Object.keys(bundle.metafile!.inputs).filter(path => path.includes("/src/") || path.startsWith("node:"))).toEqual([]);
-  runtime = new Miniflare({ modules: true, compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], script: `
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
     let active,paused=false;
     export default {async fetch(request,env){
       const url=new URL(request.url);
@@ -78,7 +86,7 @@ beforeAll(async () => {
         };
         const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
       }});
-      const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value?.byteLength??value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>65536)throw new Error('Unbounded allocation');return Reflect.construct(target,args);}});
+      const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>(mode.startsWith('xlsx-pdf-')?${calcFontBytes}:65536))throw new Error('Unbounded allocation '+length);return Reflect.construct(target,args);}});
       const stdout={async write(bytes){if(bytes.length>65536)throw new Error('Oversized status');}},stderr={async write(bytes){throw new Error(new TextDecoder().decode(bytes));}};
       const args=['--convert-to',rewrite?'xlsx':docx?'docx':pdf?'pdf':csv?'csv':xlsxHtml?'html':copy||xlsx||odt&&!odtHtml?'txt':'html','--outdir','/out',pptxInput?'/input.pptx':docxInput?'/input.docx':copy||plain?'/input.txt':odt?'/input.odt':xlsx?(pptxInput?'/input.pptx':docxInput?'/input.docx':csvInput?'/input.'+textKind:'/input.xlsx'):'/input.rtf'];let result,cancelled=false;
       try{
@@ -100,7 +108,7 @@ beforeAll(async () => {
       return Response.json({publication:binary&&published?{prefix:published.prefix,count:published.count}:undefined,result,cancelled,length,hash,created,removed,closed,largestWrite,inputClosed,largestAllocation,events,
         remaining:(await env.PAGES.list({limit:1})).objects.length,scratch:await namespace.readdir('/spill'),outputs,hostGlobals:[typeof process,typeof Buffer,typeof require]});
     }};
-  ` });
+  `) });
   await runtime.ready;
 });
 afterEach(async () => {
@@ -153,13 +161,14 @@ it.for(["copy", "rtf-sdk", "rtf-command", "cancel", "docx-sdk", "docx-command", 
   else if (docxInput) mode = mode.replace("docx-text-", "xlsx-");
   const textKind = mode.split("-")[0]!, csvInput = ["csv", "txt", "md"].includes(textKind);
   if (csvInput) mode = "xlsx-" + mode.slice(textKind.length + 1);
-  const payload = "a".repeat(1100000), source = mode === "copy" ? payload : mode.includes("plain") ? "# " + payload + "\n" : "{\\rtf1 " + payload + "\\par }";
+  const calcPdf = mode.startsWith("xlsx-pdf-") && !csvInput;
+  const payload = "a".repeat(calcPdf ? 8594 : 1100000), source = mode === "copy" ? payload : mode.includes("plain") ? "# " + payload + "\n" : "{\\rtf1 " + payload + "\\par }";
   const withImage = docxRich && mode.includes("pdf"), pixels = withImage ? new Uint8Array(257 * 1025 * 4) : undefined;
   if (pixels) { let seed = 17; for (let index = 0; index < pixels.length; index++) { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; pixels[index] = seed & 255; } }
   const media = pixels ? encodePng({width: 257, height: 1025, data: pixels.slice()}) : undefined;
   const bucket = await runtime.getR2Bucket("PAGES");
   expect((await bucket.list({ limit: 1 })).objects).toEqual([]);
-  await bucket.put("input", pptxInput ? createStoredZipArchive({"ppt/slides/slide1.xml": new TextEncoder().encode("<p:sp><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>" + payload + "</a:t></a:r></a:p></p:txBody></p:sp>" + (withImage ? '<p:pic><a:off x="0" y="0"/><a:ext cx="304800" cy="304800"/><a:blip r:embed="pic"/></p:pic>' : "")), ...(media ? {"ppt/media/pic.png": media, "ppt/slides/_rels/slide1.xml.rels": new TextEncoder().encode('<Relationship Id="pic" Target="../media/pic.png"/>')} : {})}) : docxInput ? createStoredZipArchive({ ...Object.fromEntries(Object.entries(docxMetadata).map(([name, xml]) => [name, new TextEncoder().encode(xml)])), "word/document.xml": new TextEncoder().encode(docxDocumentPrefix + "<w:p>" + (docxRich ? '<w:pPr><w:pStyle w:val="' + payload + '"/></w:pPr>' : "") + "<w:r><w:t>" + payload + "</w:t></w:r></w:p>" + (withImage ? '<w:p><w:r><w:drawing><wp:extent cx="304800" cy="304800"/><a:blip r:embed="pic"/></w:drawing></w:r></w:p>' : "") + docxDocumentSuffix), ...(media ? {"word/media/pic.png": media, "word/_rels/document.xml.rels": new TextEncoder().encode('<Relationship Id="pic" Target="media/pic.png"/>')} : {}), ...(docxRich ? { "word/styles.xml": new TextEncoder().encode('<w:styles><w:style w:styleId="' + payload + '"><w:name w:val="Custom Section"/></w:style></w:styles>') } : {}) }) : csvInput ? new TextEncoder().encode(textKind === "md" ? "|" + payload + "|\n|-|\n" : '"' + payload + '"\r\n') : mode.startsWith("odt-") ? createStoredZipArchive({ "content.xml": new TextEncoder().encode(mode.startsWith("odt-pdf-") ? "<office><table:table><table:table-row><table:table-cell>" + payload + "</table:table-cell></table:table-row></table:table></office>" : "<office><text:" + (mode.startsWith("odt-html-") ? "h" : "p") + ">" + payload + "</text:" + (mode.startsWith("odt-html-") ? "h" : "p") + "></office>") }) : mode.startsWith("xlsx-") ? createStoredZipArchive({ "xl/worksheets/sheet1.xml": new TextEncoder().encode('<worksheet><row><c t="s"><v>0</v></c></row></worksheet>'), "xl/sharedStrings.xml": new TextEncoder().encode("<sst><si><t>" + payload + "</t></si></sst>") }) : new TextEncoder().encode(source));
+  await bucket.put("input", pptxInput ? createStoredZipArchive({"ppt/slides/slide1.xml": new TextEncoder().encode("<p:sp><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>" + payload + "</a:t></a:r></a:p></p:txBody></p:sp>" + (withImage ? '<p:pic><a:off x="0" y="0"/><a:ext cx="304800" cy="304800"/><a:blip r:embed="pic"/></p:pic>' : "")), ...(media ? {"ppt/media/pic.png": media, "ppt/slides/_rels/slide1.xml.rels": new TextEncoder().encode('<Relationship Id="pic" Target="../media/pic.png"/>')} : {})}) : docxInput ? createStoredZipArchive({ ...Object.fromEntries(Object.entries(docxMetadata).map(([name, xml]) => [name, new TextEncoder().encode(xml)])), "word/document.xml": new TextEncoder().encode(docxDocumentPrefix + "<w:p>" + (docxRich ? '<w:pPr><w:pStyle w:val="' + payload + '"/></w:pPr>' : "") + "<w:r><w:t>" + payload + "</w:t></w:r></w:p>" + (withImage ? '<w:p><w:r><w:drawing><wp:extent cx="304800" cy="304800"/><a:blip r:embed="pic"/></w:drawing></w:r></w:p>' : "") + docxDocumentSuffix), ...(media ? {"word/media/pic.png": media, "word/_rels/document.xml.rels": new TextEncoder().encode('<Relationship Id="pic" Target="media/pic.png"/>')} : {}), ...(docxRich ? { "word/styles.xml": new TextEncoder().encode('<w:styles><w:style w:styleId="' + payload + '"><w:name w:val="Custom Section"/></w:style></w:styles>') } : {}) }) : csvInput ? new TextEncoder().encode(textKind === "md" ? "|" + payload + "|\n|-|\n" : '"' + payload + '"\r\n') : mode.startsWith("odt-") ? createStoredZipArchive({ "content.xml": new TextEncoder().encode(mode.startsWith("odt-pdf-") ? "<office><table:table><table:table-row><table:table-cell>" + payload + "</table:table-cell></table:table-row></table:table></office>" : "<office><text:" + (mode.startsWith("odt-html-") ? "h" : "p") + ">" + payload + "</text:" + (mode.startsWith("odt-html-") ? "h" : "p") + "></office>") }) : mode.startsWith("xlsx-") ? createStoredZipArchive({ ...Object.fromEntries(Object.entries(xlsxParts).map(([name, xml]) => [name, new TextEncoder().encode(xml)])), "xl/worksheets/sheet1.xml": new TextEncoder().encode(xlsxDocumentPrefix + '<row r="1"><c r="A1" t="s"><v>0</v></c></row>' + xlsxDocumentSuffix), "xl/sharedStrings.xml": new TextEncoder().encode('<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + ("<si><t>" + payload + "</t></si>").repeat(calcPdf ? 128 : 1) + "</sst>") }) : new TextEncoder().encode(source));
   const response = await (pending = runtime.dispatchFetch("https://soffice.test/" + (docxRich ? mode.replace("odt-", pptxInput ? "pptx-input-" : "docx-input-") : docxInput ? mode.replace("xlsx-", "docx-text-") : csvInput ? mode.replace("xlsx-", textKind + "-") : mode))); context.signal.throwIfAborted(); expect(response.status, response.status === 200 ? undefined : await response.text()).toBe(200);
   const result = await response.json() as { publication?: { prefix: string; count: number }; result?: { exitCode: number }; cancelled: boolean; length: number; hash: number; created: number; removed: number; closed: number; largestWrite: number; inputClosed: number; largestAllocation: number; events: { opened: number; closed: number; reads: number; writes: number; largestTransfer: number }; remaining: number; scratch: unknown[]; outputs: { name: string }[]; hostGlobals: string[] };
   expect(result.cancelled).toBe(mode.endsWith("cancel"));
@@ -191,25 +200,26 @@ it.for(["copy", "rtf-sdk", "rtf-command", "cancel", "docx-sdk", "docx-command", 
           }
         }
       };
-      inspect(document.getPage(0).getContentAst()); expect(fragments.join("")).toBe(payload);
+      if (calcPdf) expect(document.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("")).toBe(payload);
+      else { inspect(document.getPage(0).getContentAst()); expect(fragments.join("")).toBe(payload); }
     } else {
     const entries = readZipArchiveEntries(archive);
     const rewrite = mode.startsWith("xlsx-rewrite-");
-    expect(Array.from(entries.keys()).sort()).toEqual((rewrite ? ["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet1.xml", "xl/styles.xml"] : ["[Content_Types].xml", "_rels/.rels", "word/document.xml"]).sort());
+    expect(Array.from(entries.keys()).sort()).toEqual((rewrite ? ["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet1.xml", "xl/styles.xml", ...(!csvInput ? ["docProps/app.xml", "docProps/core.xml", "docProps/custom.xml"] : [])] : ["[Content_Types].xml", "_rels/.rels", "word/document.xml"]).sort());
     expect(new TextDecoder().decode(entries.get(rewrite ? "xl/worksheets/sheet1.xml" : "word/document.xml"))).toContain((rewrite ? "<t>" : "<w:t>") + payload + (rewrite ? "</t>" : "</w:t>"));
     }
     expect((await bucket.list()).objects).toEqual([]);
   }
   else {
     const xlsxHtml = mode.startsWith("xlsx-html-");
-    const expected = docxInput && !docxRich ? "\uFEFF" + payload + "\n" : pptxInput && mode.startsWith("odt-txt-") ? payload + "\n\n" : xlsxHtml ? '<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>input</title></head><body>\n<table>\n  <tr><td>' + payload + '</td></tr>\n</table>\n</body></html>\n' : mode === "copy" ? payload : (mode.startsWith("xlsx-") || mode.startsWith("odt-") && !mode.startsWith("odt-html-")) ? payload + "\n" : '<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>input</title></head><body>\n<h1>' + payload + '</h1>\n</body></html>\n';
+    const expected = docxInput && !docxRich ? "\uFEFF" + payload + "\n" : pptxInput && mode.startsWith("odt-txt-") ? payload + "\n\n" : xlsxHtml ? '<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>input</title></head><body>\n' + (csvInput ? '<table>\n' : '<h1>Overview</h1>\n<ul>\n<li><a href="#sheet-1">Sheet1</a></li>\n</ul>\n<h1 id="sheet-1">Sheet 1: <em>Sheet1</em></h1>\n<table cellspacing="0">\n<colgroup>\n<col span="1" style="width:61px">\n</colgroup>\n') + '  <tr><td>' + payload + '</td></tr>\n</table>\n</body></html>\n' : mode === "copy" ? payload : (mode.startsWith("xlsx-") || mode.startsWith("odt-") && !mode.startsWith("odt-html-")) ? payload + "\n" : '<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>input</title></head><body>\n<h1>' + payload + '</h1>\n</body></html>\n';
     const bytes = new TextEncoder().encode(expected); let hash = 2166136261;
     for (const byte of bytes) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
     expect(result.result?.exitCode).toBe(0); expect(result.length).toBe(bytes.length); expect(result.hash).toBe(hash);
     expect(result.outputs.map(entry => entry.name)).toEqual([xlsxHtml ? "input.html" : mode.startsWith("xlsx-csv-") ? "input.csv" : mode === "copy" || (mode.startsWith("xlsx-") || mode.startsWith("odt-") && !mode.startsWith("odt-html-")) ? "input.txt" : "input.html"]);
   }
   expect(result.created).toBe(1); expect(result.removed).toBe(1); expect(result.closed).toBe(1);
-  expect(result.inputClosed).toBe(1); expect(result.largestWrite).toBeLessThanOrEqual(16384); expect(result.largestAllocation).toBeLessThanOrEqual(65536);
+  expect(result.inputClosed).toBe(1); expect(result.largestWrite).toBeLessThanOrEqual(16384); expect(result.largestAllocation).toBeLessThanOrEqual(mode.startsWith("xlsx-pdf-") && !csvInput ? calcFontBytes : 65536);
   expect(result.events.opened).toBe(pptxInput ? 2 : docxRich ? 3 : !csvInput && (mode.startsWith("xlsx-") || mode.startsWith("odt-")) ? 2 : 1); expect(result.events.closed).toBe(result.events.opened); expect(result.events.reads).toBeGreaterThan(0); expect(result.events.writes).toBeGreaterThan(0);
   expect(result.events.largestTransfer).toBeLessThanOrEqual(16384); expect(result.remaining).toBe(result.publication ? 1 : 0); expect(result.scratch).toEqual([]);
   expect(result.hostGlobals).toEqual(["undefined", "undefined", "undefined"]);

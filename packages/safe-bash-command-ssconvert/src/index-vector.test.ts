@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
+import { defaultSsconvertLimits } from "./engine.js";
 import { readXlsx } from "./codecs/xlsx.js";
 import { xlsxFormat } from "./formats/xlsx.js";
 import { recalculateWorkbook } from "./formulas/evaluator.js";
@@ -67,7 +68,7 @@ it("preserves the second quarterly budget when recalculating XLSX", async () => 
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const output = await readXlsx(await fs.readFile("/result.xlsx"), context);
+    const output = await readXlsx(await fs.readFile("/result.xlsx"), { ...context, limits: defaultSsconvertLimits });
     const report = output.sheets.find(sheet => sheet.name === "Report")!;
     for (const [row, formula] of [
       "=INDEX({5500,6200,7100},2)", "=INDEX(Invoices!A1:C1,2)", "=INDEX(Invoices!A1:C1,1,2)"

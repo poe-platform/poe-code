@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
+import { defaultSsconvertLimits } from "./engine.js";
 import { createXlsxWriter, readXlsx } from "./codecs/xlsx.js";
 import { xlsxFormat } from "./formats/xlsx.js";
 import { recalculateWorkbook } from "./formulas/evaluator.js";
@@ -59,16 +60,17 @@ it.each([
   [-1, [1, 0, 1]],
   [7, [3, 0, 3]]
 ] as const)("recalculates the payroll XLSX at day offset %s", async (offset, expected) => {
+  const workbookContext = { ...context, limits: defaultSsconvertLimits };
   let input: Uint8Array = new Uint8Array(await readFile(new URL("./fixtures/payroll.xlsx", import.meta.url)));
   if (offset !== 0) {
-    const book = await readXlsx(input, context);
+    const book = await readXlsx(input, workbookContext);
     const date = book.sheets[0]!.cells.find(cell => cell.row === 1 && cell.column === 0)!;
     if (date.value.kind !== "number") throw new Error("Expected settlement date serial");
     const serial = date.value.value + offset;
     input = await createXlsxWriter("2008")({ ...book, sheets: book.sheets.map(sheet => ({
       id: sheet.id, name: sheet.name, cells: sheet.cells.map(cell => cell === date
         ? { ...cell, value: { kind: "number", value: serial } } : cell)
-    })) }, [], context);
+    })) }, [], workbookContext);
   }
   const fs = new MemoryFileSystem();
   await fs.writeFile("/payroll.xlsx", input);
@@ -83,7 +85,7 @@ it.each([
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const output = await readXlsx(await fs.readFile("/result.xlsx"), context);
+    const output = await readXlsx(await fs.readFile("/result.xlsx"), workbookContext);
     const report = output.sheets.find(sheet => sheet.name === "Report")!;
     expect([0, 1, 2].map(row => report.cells.find(cell => cell.row === row && cell.column === 1)!.value))
       .toEqual(expected.map(value => ({ kind: "number", value })));

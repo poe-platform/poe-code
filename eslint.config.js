@@ -284,6 +284,7 @@ function policyConfig(safeBashInputs, compatibility = []) {
       '.husky/**',
       '.poe-code/**',
       '.codex/**',
+      '.aws/**',
       '.cursor/**',
       '.tmp/**',
       '.turbo/**',

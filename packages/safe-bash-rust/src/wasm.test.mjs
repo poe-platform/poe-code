@@ -3,6 +3,7 @@ import "./openssl-entropy.wasm.test.mjs";
 import "./openssl-ed25519.wasm.test.mjs";
 import "./openssl-rsa.wasm.test.mjs";
 import "./openssl-ec.wasm.test.mjs";
+import "./gpg-symmetric.wasm.test.mjs";
 import "./yq-octal-arithmetic.wasm.test.mjs";
 import "./sqlite-error-counters.wasm.test.mjs";
 import "./yq-timestamp-add.wasm.test.mjs";

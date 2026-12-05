@@ -16,6 +16,7 @@ shell-wasm = []
 
 [dependencies]
 safe-bash-compression-engine = { path = "../safe-bash-compression-engine" }
+subtle = { version = "=2.6.1", default-features = false }
 safe-bash-checksum-engine = { path = "../safe-bash-checksum-engine" }
 safe-bash-byte-codec-engine = { path = "../safe-bash-byte-codec-engine" }
 diagram-renderer-rust = { path = "../diagram-renderer-rust" }

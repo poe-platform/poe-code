@@ -80,20 +80,24 @@ for (const notice of ["LICENSE.ApachePOI", "NOTICE.ApachePOI"]) {
   copyFileSync(path.join(pkgDir, "../office-package-rust", notice), path.join(distDir, notice));
 }
 // LGPL recipients can rebuild and replace the linked Rust library, including
-// its internal path dependencies, without access to this checkout.
+// its path and registry dependencies, without access to this checkout.
 const metadata = spawnSync("cargo", ["metadata", "--format-version", "1", "--locked", "--manifest-path", manifest], {cwd: pkgDir, encoding: "utf8"});
 if (metadata.status !== 0) throw new Error(metadata.stderr || "Cargo source metadata failed");
 const sourceDir = path.join(distDir, "rust-source");
 rmSync(sourceDir, {recursive: true, force: true});
 for (const pkg of JSON.parse(metadata.stdout).packages) {
-  if (pkg.source !== null) throw new Error("Rust source distribution requires internal crates only");
+  if (pkg.source !== null) continue;
   const from = path.dirname(pkg.manifest_path);
   const to = path.join(sourceDir, path.relative(repoRoot, from));
   mkdirSync(to, {recursive: true});
-  for (const file of ["Cargo.toml", "Cargo.lock", "build.rs", "src", ...readdirSync(from).filter(name => name === "LICENSE" || name.startsWith("LICENSE.") || name === "NOTICE" || name.startsWith("NOTICE."))]) {
+  for (const file of ["Cargo.toml", "Cargo.lock", "build.rs", "src", "assets", ...readdirSync(from).filter(name => name === "LICENSE" || name.startsWith("LICENSE.") || name === "NOTICE" || name.startsWith("NOTICE."))]) {
     if (existsSync(path.join(from, file))) cpSync(path.join(from, file), path.join(to, file), {recursive: true});
   }
 }
 const ghDefaults = "packages/safe-bash-command-gh/src/config-defaults.json";
 mkdirSync(path.dirname(path.join(sourceDir, ghDefaults)), {recursive: true});
 copyFileSync(path.join(repoRoot, ghDefaults), path.join(sourceDir, ghDefaults));
+const vendor = spawnSync("cargo", ["vendor", "--locked", "--versioned-dirs", "--manifest-path", manifest, "vendor"], {cwd: sourceDir, encoding: "utf8"});
+if (vendor.status !== 0) throw new Error(vendor.stderr || "Cargo source vendoring failed");
+mkdirSync(path.join(sourceDir, ".cargo"), {recursive: true});
+writeFileSync(path.join(sourceDir, ".cargo/config.toml"), vendor.stdout);

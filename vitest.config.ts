@@ -21,21 +21,22 @@ function rawTextPlugin(): Plugin {
   };
 }
 
+const runtimeTarget = (target: unknown): string | undefined => {
+  if (typeof target === "string") return target;
+  if (target && typeof target === "object" && !Array.isArray(target)) {
+    for (const [condition, value] of Object.entries(target)) {
+      if (["node", "import", "default"].includes(condition)) {
+        const resolved = runtimeTarget(value);
+        if (resolved !== undefined) return resolved;
+      }
+    }
+  }
+  return undefined;
+};
+
 // Source aliases cross package boundaries; resolve private imports in their owner.
 function workspaceImportsPlugin(): Plugin {
   const packagesDir = path.resolve(__dirname, "packages");
-  const runtimeTarget = (target: unknown): string | undefined => {
-    if (typeof target === "string") return target;
-    if (target && typeof target === "object" && !Array.isArray(target)) {
-      for (const [condition, value] of Object.entries(target)) {
-        if (["node", "import", "default"].includes(condition)) {
-          const resolved = runtimeTarget(value);
-          if (resolved !== undefined) return resolved;
-        }
-      }
-    }
-    return undefined;
-  };
   return {
     name: "workspace-private-imports",
     enforce: "pre",
@@ -77,7 +78,7 @@ function getPackageAliases(): Record<string, string> {
   for (const pkg of packages) {
     const packageJsonPath = path.resolve(packagesDir, pkg, "package.json");
     const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf8")) as {
-      exports?: unknown;
+      exports?: Record<string, unknown>;
       name?: unknown;
     };
     const packageName = typeof packageJson.name === "string" ? packageJson.name : undefined;
@@ -141,13 +142,22 @@ function getPackageAliases(): Record<string, string> {
         const subpathEntryPath = path.resolve(packagesDir, pkg, "src", `${subpath}.ts`);
         const subpathMjsPath = path.resolve(packagesDir, pkg, "src", `${subpath}.mjs`);
         const subpathIndexPath = path.resolve(packagesDir, pkg, "src", subpath, "index.ts");
+        const runtime = runtimeTarget(packageJson.exports[exportKey]);
+        const runtimeSource = runtime?.startsWith("./dist/")
+          ? path.resolve(packagesDir, pkg, "src", runtime.slice("./dist/".length))
+          : undefined;
+        const runtimeTypescript = runtimeSource?.endsWith(".js")
+          ? runtimeSource.slice(0, -3) + ".ts"
+          : runtimeSource;
         const resolvedSubpath = fs.existsSync(subpathEntryPath)
           ? subpathEntryPath
           : fs.existsSync(subpathMjsPath)
             ? subpathMjsPath
             : fs.existsSync(subpathIndexPath)
               ? subpathIndexPath
-              : undefined;
+              : runtimeTypescript && fs.existsSync(runtimeTypescript)
+                ? runtimeTypescript
+                : undefined;
 
         if (resolvedSubpath === undefined) {
           continue;

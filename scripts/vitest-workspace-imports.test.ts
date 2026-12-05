@@ -10,7 +10,9 @@ const config=readFileSync(new URL("../vitest.config.ts",import.meta.url),"utf8")
 const syntax=ts.createSourceFile("vitest.config.ts",config,ts.ScriptTarget.ES2022,true);
 const declaration=syntax.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==="workspaceImportsPlugin");
 if(!declaration)throw new Error("Missing workspace private import resolver");
-const compiled=ts.transpileModule(declaration.getText(syntax),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+const runtime=syntax.statements.find(node=>ts.isVariableStatement(node)&&node.declarationList.declarations.some(item=>item.name.getText(syntax)==="runtimeTarget"));
+if(!runtime)throw new Error("Missing runtime condition resolver");
+const compiled=ts.transpileModule(runtime.getText(syntax)+"\n"+declaration.getText(syntax),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
 function fixture(files:Record<string,string>){const volume=Volume.fromJSON(files),fs=createFsFromVolume(volume),hook=runInNewContext(`${compiled}\nworkspaceImportsPlugin()`,{path,fs,__dirname:"/repo"});hook.resolve=(id:string,importer:string,options:{skipSelf:boolean})=>{expect(importer).toBeTruthy();expect(options).toEqual({skipSelf:true});return id;};return hook as {resolveId(specifier:string,importer?:string):string|undefined};}
 function manifest(imports:Record<string,unknown>){return JSON.stringify({name:"fixture",imports});}
 it("keeps repeated private specifiers scoped to each importing package",()=>{
@@ -27,3 +29,21 @@ it("leaves other specifiers and importers to the normal resolver",()=>{const hoo
 it("preserves built mjs targets and maps existing source mjs files",()=>{const hook=fixture({"/repo/packages/pkg/package.json":manifest({"#native":"./dist/native/loader.mjs","#source":"./dist/source.mjs"}),"/repo/packages/pkg/src/source.mjs":"export default 1;"});expect(hook.resolveId("#native","/repo/packages/pkg/src/index.ts")).toBe("/repo/packages/pkg/dist/native/loader.mjs");expect(hook.resolveId("#source","/repo/packages/pkg/src/index.ts")).toBe("/repo/packages/pkg/src/source.mjs");});
 it("defers missing, external, and inactive-condition targets",()=>{const hook=fixture({"/repo/packages/pkg/package.json":manifest({"#external":"some-package","#worker":{workerd:"./dist/worker.js"},"#disabled":null})});for(const name of ["#missing","#external","#worker","#disabled"])expect(hook.resolveId(name,"/repo/packages/pkg/src/index.ts")).toBeUndefined();});
 it("loads owner-scoped platform imports through the actual Vite module runner",async()=>{const {FsError}=await import("../packages/safe-fs/src/contracts/errors.js");expect(new FsError("ENOENT").code).toBe("ENOENT");});
+it("resolves renamed exports from their declared runtime target", () => {
+  const aliases = syntax.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "getPackageAliases");
+  if (!aliases) throw new Error("Missing workspace aliases");
+  const source = ts.transpileModule(runtime.getText(syntax) + "\n" + aliases.getText(syntax), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const fs = createFsFromVolume(Volume.fromJSON({
+    "/repo/packages/pkg/package.json": JSON.stringify({ name: "pkg", exports: {
+      "./legacy/codec": { types: "./dist/codec.d.ts", workerd: "./dist/worker.js", import: "./dist/native/codec.js" }
+    } }),
+    "/repo/packages/pkg/src/index.ts": "export {};",
+    "/repo/packages/pkg/src/native/codec.ts": "export default 1;"
+  }));
+  const result = runInNewContext(`${source}\ngetPackageAliases()`, { path, fs, __dirname: "/repo" });
+  expect(result["pkg/legacy/codec"]).toBe("/repo/packages/pkg/src/native/codec.ts");
+  expect(result["@poe-code/pkg/legacy/codec"]).toBe(result["pkg/legacy/codec"]);
+  expect(Object.keys(result).indexOf("pkg/legacy/codec")).toBeLessThan(Object.keys(result).indexOf("pkg"));
+});

@@ -15,6 +15,36 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it.each(["browser", "workerd"] as const)("encodes Mermaid PNG checksums through Rust in %s", async condition => {
+  const contents = `import {encodeRgbaToPng, decodePngToRgba} from 'safe-bash-command-mmdc';
+    const rgba = Uint8Array.from({length: 257 * 65 * 4}, (_, i) => i * 37 + 11);
+    const png = encodeRgbaToPng(rgba, 257, 65), decoded = decodePngToRgba(png);
+    export const result = {png: Array.from(png), same: rgba.every((b, i) => b === decoded.rgba[i])};`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "png"} : {}), outdir: "/memory/mmdc",
+    loader: {".wasm": "copy"}, write: false, metafile: true});
+  const inputs = Object.keys(bundle.metafile!.inputs);
+  expect(inputs.some(name => name.endsWith("safe-bash-checksum-engine/dist/crc32.js"))).toBe(true);
+  expect(inputs.some(name => name.endsWith("safe-bash-checksum-engine/dist/adler32.js"))).toBe(true);
+  let result: {png: number[]; same: boolean};
+  if (condition === "browser") {
+    const context = {TextEncoder, TextDecoder, atob, AbortSignal, AbortController,
+      png: undefined as {result: typeof result} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    result = context.png!.result;
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.result);}};')});
+    try { result = await (await runtime.dispatchFetch("https://mmdc.test")).json(); }
+    finally { await runtime.dispose(); }
+  }
+  expect(result.same).toBe(true);
+  // Captured from the TypeScript encoder before sharing the checksum engine.
+  expect(createHash("sha256").update(Uint8Array.from(result.png)).digest("hex"))
+    .toBe("89f3f46337e1ba1d4b6945ce5784521924aa10c0be2927d1c7961c8ea1919c23");
+});
+
 it("preserves PPTX fingerprints across buffered and streaming Rust hashes in Workerd", async () => {
   const input = mediaFixture({shapeExtra: "<!--" + "x".repeat(65537) + "-->"});
   const contents = `export {createPptxCommandEngine} from 'safe-bash-command-pptx/engine';

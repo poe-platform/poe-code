@@ -109,7 +109,8 @@
             "safe-bash-contracts": "*",
             "@poe-code/safe-fs": "*",
             "yaml": "2.9.0",
-            "@poe-code/pdf-ast": "*"
+            "@poe-code/pdf-ast": "*",
+            "safe-bash-checksum-engine": "*"
           },
           "portable": true
         },

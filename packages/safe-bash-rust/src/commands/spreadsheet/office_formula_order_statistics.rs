@@ -98,20 +98,38 @@ fn statistic(name: &str, sorted: &[f64], p: [f64; 2], work: &mut usize) -> Optio
         }
         "RANK" | "RANK.EQ" | "RANK.AVG" => {
             *work = work.checked_sub(2 * (n.checked_ilog2().unwrap_or(0) as usize + 1))?;
-            let first = sorted.partition_point(|&v| v < p[0]);
-            let last = sorted.partition_point(|&v| v <= p[0]);
-            if first == last {
+            let number = p[0];
+            // Univer a7479314 rank matching (Apache-2.0, LICENSE.Univer),
+            // without its scale floor of 1: distinct tiny values must not tie.
+            // Keep integer matches exact. Ignore integer exclusions in the
+            // binary search so its predicate remains monotone around integers.
+            let close = |v: f64| {
+                number.fract() != 0.
+                    && (v - number).abs() <= (2. * f64::EPSILON) * v.abs().max(number.abs())
+            };
+            let first = sorted.partition_point(|&v| v < number && !close(v));
+            let last = sorted.partition_point(|&v| v <= number || close(v));
+            let (mut start, mut count, mut total, mut best) = (first, 0usize, 0., f64::INFINITY);
+            while start < last {
+                // Search equal-value groups, not individual observations. The
+                // relative window spans only a few distinct floating values,
+                // even when the dataset has millions of duplicate observations.
+                *work = work.checked_sub((last - start).checked_ilog2().unwrap_or(0) as usize + 1)?;
+                let value = sorted[start];
+                let end = start + sorted[start..last].partition_point(|&v| v <= value);
+                if value == number || value.fract() != 0. {
+                    let size = end - start;
+                    let rank = if p[1] == 0. { n - end + 1 } else { start + 1 } as f64;
+                    best = best.min(rank);
+                    total += (rank + (size - 1) as f64 / 2.) * size as f64;
+                    count += size;
+                }
+                start = end;
+            }
+            if count == 0 {
                 Value::Error("#N/A")
             } else {
-                let better = if p[1] == 0. { n - last } else { first };
-                Value::number(
-                    better as f64
-                        + if name == "RANK.AVG" {
-                            (last - first + 1) as f64 / 2.
-                        } else {
-                            1.
-                        },
-                )
+                Value::number(if name == "RANK.AVG" { total / count as f64 } else { best })
             }
         }
         "PERCENTRANK" | "PERCENTRANK.INC" | "PERCENTRANK.EXC" => {

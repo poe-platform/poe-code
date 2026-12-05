@@ -61,7 +61,8 @@
     "workerd": "1.20260708.1",
     "terminal-png-rust": "*",
     "safe-bash-command-pdftoppm": "*",
-    "@sqlite.org/sqlite-wasm": "3.50.4-build1"
+    "@sqlite.org/sqlite-wasm": "3.50.4-build1",
+    "safe-bash-checksum-engine": "*"
   },
   "repository": {
     "type": "git",

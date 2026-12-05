@@ -1,12 +1,8 @@
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { SM3 } from "./sm3.js";
-import { blake2b } from "@noble/hashes/blake2.js";
-import { sha3_224, sha3_256, sha3_384, sha3_512 } from "@noble/hashes/sha3.js";
+import { RustHash, type HashAlgorithm } from "./hash.js";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { md5, sha1 } from "@noble/hashes/legacy.js";
-import { sha224, sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { bytesToHex, encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { FsError, getCommandArguments, readBytes, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { codeOf, define, diagnostic, encoder, options, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
 import { ByteInputBudget } from "safe-bash-byte-input-engine/index";
@@ -15,10 +11,9 @@ const blockBytes = 64 * 1024;
 const filenameBytes = 16 * 1024;
 const maxLength = (1n << 64n) - 1n;
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-type Algorithm = "sha512" | "sha384" | "sha256" | "sha224" | "sha1" | "md5" | "crc" | "bsd" | "sysv" | "crc32b" | "sm3" | "blake2b" | "sha3";
-const hashes = { sha512, sha384, sha256, sha224, sha1, md5, sm3: { create: () => new SM3() } };
+type Algorithm = HashAlgorithm | "crc" | "bsd" | "sysv" | "crc32b";
+const hashes = ["sha512", "sha384", "sha256", "sha224", "sha1", "md5", "sm3"];
 const numericAlgorithms = new Set<Algorithm>(["crc", "crc32b", "bsd", "sysv"]);
-type HashAlgorithm = keyof typeof hashes | "blake2b" | "sha3";
 interface IncrementalHash {
   update(bytes: Uint8Array): void;
   digest(): Uint8Array;
@@ -26,9 +21,7 @@ interface IncrementalHash {
 }
 
 export function createHash(algorithm: HashAlgorithm, bits = 512): IncrementalHash {
-  if (algorithm === "blake2b") return blake2b.create({ dkLen: bits / 8 });
-  if (algorithm === "sha3") return ({ 224: sha3_224, 256: sha3_256, 384: sha3_384, 512: sha3_512 }[bits]!).create();
-  return hashes[algorithm].create();
+  return new RustHash(algorithm, bits);
 }
 type ReportMode = "normal" | "quiet" | "status" | "warn";
 
@@ -62,7 +55,7 @@ function parseCksum(args: readonly string[]): { algorithm: Algorithm; settings: 
       if (key === "untagged") lastTag = false;
     });
   let algorithm = value(parsed, "a") ?? "crc";
-  if (!["crc", "bsd", "sysv", "crc32b", "sm3", "blake2b", "sha2", "sha3", ...Object.keys(hashes)].includes(algorithm)) throw new UsageError(`unsupported checksum algorithm '${algorithm}'`);
+  if (!["crc", "bsd", "sysv", "crc32b", "blake2b", "sha2", "sha3", ...hashes].includes(algorithm)) throw new UsageError(`unsupported checksum algorithm '${algorithm}'`);
   const requestedLength = value(parsed, "l");
   const check = parsed.flags.has("c");
   const length = requestedLength === undefined ? 0 : Number(requestedLength);
@@ -420,11 +413,11 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
       }
       else {
         if (settings.encoding === "raw") {
-          await output(context, hexToBytes(result.hex));
+          await output(context, encodeBytes(result.hex, "hex"));
           continue;
         }
         const encoded = settings.encoding === "base64"
-          ? btoa(String.fromCharCode(...hexToBytes(result.hex))) : result.hex;
+          ? btoa(String.fromCharCode(...encodeBytes(result.hex, "hex"))) : result.hex;
         const display = settings.zero ? { prefix: "", name: filename } : escaped(filename);
         await output(context, settings.tag
           ? `${display.prefix}${settings.label ?? selectedAlgorithm.toUpperCase()} (${display.name}) = ${encoded}${delimiter}`
@@ -550,7 +543,7 @@ export function evalSyncChecksum(
       out += `${result.hex} ${count}${settings.operands.length ? ` ${filename}` : ""}${delimiter}`;
     } else {
       const encoded = settings.encoding === "base64"
-        ? btoa(String.fromCharCode(...hexToBytes(result.hex)))
+        ? btoa(String.fromCharCode(...encodeBytes(result.hex, "hex")))
         : result.hex;
       const display = settings.zero ? { prefix: "", name: filename } : escaped(filename);
       out += settings.tag

@@ -6,3 +6,12 @@ license = "MIT"
 
 [lib]
 path = "src/lib.rs"
+
+[features]
+wasm = []
+
+[profile.release]
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

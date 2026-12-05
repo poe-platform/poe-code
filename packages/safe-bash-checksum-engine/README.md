@@ -1,3 +1,3 @@
 # safe-bash-checksum-engine
 
-Shared portable implementation used by Safe Bash command workspaces. Import `sha256` from `safe-bash-checksum-engine/sha256` for incremental hashing without checksum command registration; `sha256.create()` provides `update`, `digest` and `destroy`.
+Portable Rust/WebAssembly digests shared with native Safe Bash: MD5, SHA-1, SHA-2, SHA-3, BLAKE2b and SM3. Inputs stream through a fixed 64 KiB buffer without filesystem or network access. Import `sha256` from `safe-bash-checksum-engine/sha256` or `md5` from `safe-bash-checksum-engine/md5` for hashing without command registration; call the function with bytes, or use `.create()` for incremental `update`, `clone`, `digest`, `digestInto` and `destroy`.

@@ -1,3 +1,6 @@
+#[cfg(all(target_arch = "wasm32", feature = "wasm"))]
+mod wasm;
+
 const SHA256: [u32; 8] = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 ];
@@ -38,6 +41,7 @@ const SM3: [u32; 8] = [
 const MD5: [u32; 4] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
 const SHA1: [u32; 5] = [MD5[0], MD5[1], MD5[2], MD5[3], 0xc3d2e1f0];
 
+#[derive(Clone)]
 enum State {
     Md5([u32; 4]),
     Sha1([u32; 5]),
@@ -62,6 +66,7 @@ impl State {
     }
 }
 
+#[derive(Clone)]
 pub struct Digest {
     state: State,
     tail: [u8; 144], // SHA3-224 has the largest block.

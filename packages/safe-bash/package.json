@@ -714,9 +714,7 @@
         },
         "safe-bash-checksum-engine": {
           "version": "0.0.1",
-          "dependencies": {
-            "@noble/hashes": "2.4.0"
-          },
+          "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "*",
             "@poe-code/safe-fs": "*",
@@ -4101,6 +4099,10 @@
     "#document-converter-wasm": {
       "workerd": "./dist/document-converter/module.workerd.js",
       "default": "./dist/document-converter/module.js"
+    },
+    "#checksum-wasm": {
+      "workerd": "./dist/checksum/module.workerd.js",
+      "default": "./dist/checksum/module.js"
     }
   },
   "name": "@poe-platform/safe-bash",

@@ -1,0 +1,51 @@
+import {build} from "esbuild";
+import {Miniflare} from "miniflare";
+import {createHash} from "node:crypto";
+import {runInNewContext} from "node:vm";
+import {expect, it} from "vitest";
+import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
+import {workerdBundle} from "./workerd-bundle.fixture.js";
+
+const source = 'export {sha256} from "safe-bash-checksum-engine/sha256"; export {md5} from "safe-bash-checksum-engine/md5";';
+
+it("removes unused digest imports without initializing WASM", async () => {
+  const result = await build({stdin: {contents: 'import {sha256} from "safe-bash-checksum-engine/sha256"; export const answer = 42;', resolveDir: process.cwd()},
+    bundle: true, platform: "browser", format: "esm", write: false});
+  expect(result.outputFiles![0]!.text).not.toContain("WebAssembly");
+  expect(result.outputFiles![0]!.text.length).toBeLessThan(150);
+});
+
+it("hashes in a browser without Node builtins or network loading", async () => {
+  const result = await build({stdin: {contents: source, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: ["browser"], format: "iife", globalName: "hashes", write: false});
+  const context = {TextEncoder, Uint8Array, ArrayBuffer, WebAssembly, atob,
+    hashes: undefined as Record<string, (bytes: Uint8Array) => Uint8Array> | undefined};
+  runInNewContext(result.outputFiles![0]!.text, context);
+  for (const name of ["md5", "sha256"]) {
+    const input = new Uint8Array(131073).fill(7);
+    expect(Buffer.from(context.hashes![name]!(input))).toEqual(createHash(name).update(input).digest());
+  }
+});
+
+it("hashes with precompiled WASM in Workerd", async () => {
+  const result = await build({stdin: {contents: source, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/checksum",
+    loader: {".wasm": "copy"}, write: false});
+  const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+    ...workerdBundle(result, 'export default {fetch() { return new Response(Array.from(api.sha256(new TextEncoder().encode("abc")), b => b.toString(16).padStart(2, "0")).join("")); }};')});
+  try {
+    const response = await runtime.dispatchFetch("https://checksum.test");
+    expect(await response.text()).toBe(createHash("sha256").update("abc").digest("hex"));
+  } finally { await runtime.dispose(); }
+});
+
+it("keeps the shared shell checksum loader conditional after bundling", async () => {
+  const options = resolveBrowserShellBuild(process.cwd());
+  const result = await build({...options, entryPoints: undefined, outdir: undefined,
+    outfile: "/memory/checksum.js", splitting: false,
+    stdin: {contents: source, resolveDir: process.cwd()}});
+  expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports))
+    .toEqual([{path: "#checksum-wasm", kind: "import-statement", external: true}]);
+  expect(options.entryPoints["checksum/module"]).toContain("safe-bash-checksum-engine/dist/module.js");
+  expect(options.entryPoints["checksum/module.workerd"]).toContain("safe-bash-checksum-engine/dist/module.workerd.js");
+});

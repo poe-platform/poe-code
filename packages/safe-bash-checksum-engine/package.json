@@ -33,19 +33,23 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && tsc",
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "lint": "eslint src && npm run typecheck",
-    "test": "node --import tsx --test src/*.test.ts",
-    "test:unit": "node --import tsx --test src/*.test.ts"
+    "lint": "cargo clippy --all-targets -- -D warnings && cargo clippy --target wasm32-unknown-unknown --features wasm -- -D warnings && eslint src scripts && npm run typecheck",
+    "test": "cargo test --locked --tests && node --import tsx --test src/*.test.ts",
+    "test:unit": "cargo test --locked --tests && node --import tsx --test src/*.test.ts"
   },
-  "dependencies": {
-    "@noble/hashes": "2.4.0"
-  },
+  "dependencies": {},
   "devDependencies": {
     "safe-bash-contracts": "*",
     "@poe-code/safe-fs": "*",
     "safe-bash-byte-input-engine": "*",
     "safe-bash-io-engine": "*"
+  },
+  "imports": {
+    "#checksum-wasm": {
+      "workerd": "./dist/module.workerd.js",
+      "default": "./dist/module.js"
+    }
   }
 }

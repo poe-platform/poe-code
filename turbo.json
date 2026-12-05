@@ -900,6 +900,12 @@
       "dependsOn": [
         "^build"
       ]
+    },
+    "safe-bash-checksum-engine#test:unit": {
+      "dependsOn": [
+        "build"
+      ],
+      "cache": false
     }
   }
 }

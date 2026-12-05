@@ -975,7 +975,9 @@
     "packages/image-ast/LICENSE.jpeg",
     "packages/document-converter-rust/dist",
     "packages/document-converter-rust/LICENSE",
-    "packages/safe-bash-command-trash/dist"
+    "packages/safe-bash-command-trash/dist",
+    "packages/safe-bash-checksum-engine/dist",
+    "packages/safe-bash-checksum-engine/LICENSE"
   ],
   "license": "MIT",
   "imports": {
@@ -1029,6 +1031,10 @@
     "#document-converter-wasm": {
       "workerd": "./packages/document-converter-rust/dist/module.workerd.js",
       "default": "./packages/document-converter-rust/dist/module.js"
+    },
+    "#checksum-wasm": {
+      "workerd": "./packages/safe-bash-checksum-engine/dist/module.workerd.js",
+      "default": "./packages/safe-bash-checksum-engine/dist/module.js"
     }
   },
   "main": "./dist/index.js",

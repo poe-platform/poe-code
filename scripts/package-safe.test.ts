@@ -637,7 +637,7 @@ it("ships the ExifTool implementation and declarations without an unpublished de
   const name = "safe-bash-command-exiftool";
   const manifest = structuredClone(bashManifest);
   manifest.poeCode.integration.privateWorkspaces = {
-    [name]: { version: "0.0.1", portable: true, dependencies: {}, devDependencies: { "safe-bash-contracts": "*", "@poe-code/safe-fs": "*", "@poe-code/pdf-ast": "*" }, assets: ["./dist/profile.bin"] },
+    [name]: { version: "0.0.1", portable: true, dependencies: {}, devDependencies: { "safe-bash-contracts": "*", "@poe-code/safe-fs": "*", "@poe-code/pdf-ast": "*", "safe-bash-checksum-engine": "*" }, assets: ["./dist/profile.bin"] },
   };
   volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
   const commandManifest = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-exiftool/package.json", import.meta.url), "utf8"));
@@ -674,7 +674,7 @@ it("ships the ExifTool implementation and declarations without an unpublished de
   const name = "safe-bash-command-exiftool";
   const manifest = structuredClone(bashManifest);
   manifest.poeCode.integration.privateWorkspaces = {
-    [name]: { version: "0.0.1", portable: true, dependencies: {}, devDependencies: { "safe-bash-contracts": "*", "@poe-code/safe-fs": "*", "@poe-code/pdf-ast": "*" } },
+    [name]: { version: "0.0.1", portable: true, dependencies: {}, devDependencies: { "safe-bash-contracts": "*", "@poe-code/safe-fs": "*", "@poe-code/pdf-ast": "*", "safe-bash-checksum-engine": "*" } },
   };
   volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
   volume.mkdirSync(`/repo/packages/${name}/dist`, { recursive: true });
@@ -829,7 +829,7 @@ it.each([false, true])("admits asset-only contract owners against the full priva
 });
 
 describe("isolated private command consumers", () => {
-  const privatePackages = ["safe-bash-command-find", "safe-bash-command-xq", "safe-bash-command-jq", "safe-bash-xml-engine", "safe-bash-command-html-to-markdown", "safe-bash-command-shuf", "safe-bash-command-expr", "safe-bash-command-wget", "safe-bash-network-engine", "safe-bash-command-sed", "safe-bash-io-engine", "safe-bash-query-engine", "safe-bash-byte-engine", "safe-bash-calendar-engine", "safe-bash-contracts", "safe-bash-command-exiftool", "safe-bash-csv-engine", "safe-bash-command-csvgrep", "safe-bash-command-csvcut", "safe-bash-command-dos2unix", "safe-bash-command-unix2dos", "safe-bash-line-ending-engine", "safe-bash-command-mdq", "safe-bash-markdown-engine", "safe-bash-regex-engine", "document-converter-rust"];
+  const privatePackages = ["safe-bash-checksum-engine", "safe-bash-byte-input-engine", "safe-bash-command-find", "safe-bash-command-xq", "safe-bash-command-jq", "safe-bash-xml-engine", "safe-bash-command-html-to-markdown", "safe-bash-command-shuf", "safe-bash-command-expr", "safe-bash-command-wget", "safe-bash-network-engine", "safe-bash-command-sed", "safe-bash-io-engine", "safe-bash-query-engine", "safe-bash-byte-engine", "safe-bash-calendar-engine", "safe-bash-contracts", "safe-bash-command-exiftool", "safe-bash-csv-engine", "safe-bash-command-csvgrep", "safe-bash-command-csvcut", "safe-bash-command-dos2unix", "safe-bash-command-unix2dos", "safe-bash-line-ending-engine", "safe-bash-command-mdq", "safe-bash-markdown-engine", "safe-bash-regex-engine", "document-converter-rust"];
 
   // Build the package fixture separately from its consumer type and runtime checks.
     const fixture = optionalLeftovers();
@@ -842,6 +842,17 @@ describe("isolated private command consumers", () => {
     manifest.exports = Object.fromEntries(Object.entries(manifest.exports).filter(([route]) => [".", "./contracts/*", "./commands/exiftool", "./commands/csvgrep", "./commands/csvcut", "./commands/line-endings", "./commands/mdq", "./commands/sed", "./commands/wget", "./commands/expr", "./commands/html-to-markdown", "./commands/find", "./commands/xq"].includes(route)));
     volume.rmSync("/repo/packages/safe-bash/dist", { recursive: true });
     volume.mkdirSync("/repo/packages/safe-bash/dist", { recursive: true });
+    const checksumFiles = ["checksum/module.js", "checksum/module.workerd.js"];
+    for (const filename of checksumFiles) {
+      const destination = `/repo/packages/safe-bash/dist/${filename}`;
+      if (volume.existsSync(destination)) continue;
+      const contents = readFileSync(path.join(repository, "packages/safe-bash/dist", filename));
+      volume.mkdirSync(path.dirname(destination), { recursive: true });
+      volume.writeFileSync(destination, contents);
+      if (filename.endsWith(".js")) for (const entry of ts.preProcessFile(contents.toString()).importedFiles) {
+        if (entry.fileName.startsWith(".")) checksumFiles.push(path.posix.join(path.posix.dirname(filename), entry.fileName));
+      }
+    }
     const rootSource = ts.createSourceFile("core.ts", readFileSync(path.join(repository, "packages/safe-bash/src/core.ts"), "utf8"), ts.ScriptTarget.Latest, true);
     const commandRootExports = rootSource.statements.filter(statement => ts.isExportDeclaration(statement) && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier) && ["./commands/xq/index.js", "./commands/find/index.js"].includes(statement.moduleSpecifier.text)).map(statement => statement.getText(rootSource)).join("\n");
     for (const filename of ["index.d.ts", "core.d.ts"]) volume.writeFileSync(`/repo/packages/safe-bash/dist/${filename}`, commandRootExports);
@@ -857,7 +868,7 @@ describe("isolated private command consumers", () => {
       volume.writeFileSync(`/repo/packages/${name}/package.json`, JSON.stringify(pkg));
       volume.writeFileSync(`/repo/packages/${name}/LICENSE`, readFileSync(path.join(directory, "LICENSE")));
       for (const filename of readdirSync(path.join(directory, "dist"))) {
-        if (pkg.poeCode?.bundle?.prebuilt || filename.startsWith("chunk-") && filename.endsWith(".js")) {
+        if (name === "safe-bash-checksum-engine" && ["wasm.js", "wasm.d.ts", "checksum.wasm"].includes(filename) || pkg.poeCode?.bundle?.prebuilt || filename.startsWith("chunk-") && filename.endsWith(".js")) {
           volume.writeFileSync(`/repo/packages/${name}/dist/${filename}`, readFileSync(path.join(directory, "dist", filename)));
         }
       }
@@ -967,6 +978,9 @@ describe("isolated private command consumers", () => {
           filename = "/repo/packages/safe-bash-calendar-engine/dist/moment-timezone.js";
         } else if (specifier === "@poe-code/pdf-ast") {
           filename = "/repo/packages/safe-bash-command-exiftool/dist/pdf-ast.js";
+        } else if (specifier.startsWith("#")) {
+          const pkg = JSON.parse(volume.readFileSync("/output/safe-bash/package.json", "utf8").toString());
+          filename = path.resolve("/output/safe-bash", pkg.imports[specifier].default);
         } else if (specifier.startsWith("@poe-platform/")) {
           const [name, ...route] = specifier.slice("@poe-platform/".length).split("/");
           const pkg = JSON.parse(volume.readFileSync(`/output/${name}/package.json`, "utf8").toString());

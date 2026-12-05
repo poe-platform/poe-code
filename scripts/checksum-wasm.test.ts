@@ -15,6 +15,47 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it.each(["browser", "workerd"] as const)("preserves XLS ciphertext through Rust hashing in %s", async condition => {
+  const contents = `import {encryptBiffStream, createBiffEncryptionHeader, biffEncryptionProfiles} from '@poe-code/spreadsheet-format-xls/biff-encrypted-write';
+    import {BiffOutput, words} from '@poe-code/spreadsheet-format-xls/biff-write-binary';
+    export async function result() {
+      const context = {signal: new AbortController().signal, own() {}, environment: {env: {}, locale: 'C', timezone: 'UTC'},
+        limits: {inputBytes: 2e6, outputBytes: 2e6, cells: 5000, sheets: 10, operations: 100},
+        password: {async read() {return 'password';}}, entropy: {async read() {return Uint8Array.from({length: 32}, (_, i) => i + 1);}}};
+      const outputs = [];
+      for (const name of ['rc4', 'rc4-cryptoapi-40-properties', 'rc4-cryptoapi-128']) {
+        const profile = biffEncryptionProfiles.get(name), output = new BiffOutput(context, 65535);
+        output.record(0x809, words(0x600, 5)); output.record(0x2f, createBiffEncryptionHeader(profile));
+        output.record(0x85, Uint8Array.from({length: 100}, (_, i) => i));
+        output.record(0x1234, Uint8Array.from({length: 40001}, (_, i) => i % 251)); output.record(10);
+        const bytes = output.finish(); await encryptBiffStream(bytes, context, profile); outputs.push(Array.from(bytes));
+      }
+      return outputs;
+    }`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "xls"} : {}), outdir: "/memory/xls-hash",
+    loader: {".wasm": "copy"}, write: false, metafile: true});
+  for (const name of ["md5", "sha1"]) expect(Object.keys(bundle.metafile!.inputs).some(input => input.endsWith(`safe-bash-checksum-engine/dist/${name}.js`))).toBe(true);
+  let bytes: number[][];
+  if (condition === "browser") {
+    const context = {Uint8Array, TextEncoder, TextDecoder, atob, AbortSignal, AbortController,
+      xls: undefined as {result(): Promise<number[][]>} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    bytes = await context.xls!.result();
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {async fetch() {return Response.json(await api.result());}};')});
+    try {bytes = await (await runtime.dispatchFetch("https://xls-hash.test")).json();}
+    finally {await runtime.dispose();}
+  }
+  expect(bytes.map(bytes => createHash("sha256").update(Uint8Array.from(bytes)).digest("hex"))).toEqual([
+    "38c855c4cbabe4f9b09d70c70bc57c45020f4cfcaf4d9afb7a667578bee4845f",
+    "2862a38a30be8ca77888501e1f0da44458b453cfb0662ca36bf7f9963d7a2f65",
+    "98a88a3f34d22c97b4fb1446e069201fece0672c7b7011dea25f992b9ad202e2"
+  ]);
+});
+
 it.each(["browser", "workerd"] as const)("preserves EPUB publication identities with Rust in %s", async condition => {
   const contents = `import {writeDocument} from 'safe-bash-command-pandoc';
     export async function result() {

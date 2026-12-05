@@ -12,6 +12,7 @@ import { mergeBiffProperties } from './biff-properties-merge.js';
 import type { BiffPropertySource } from './biff-encrypted-properties-write.js';
 import { stagePropertyBytes } from './biff-property-bytes.js';
 import { expect, it, vi } from 'vitest';
+import { sha256 } from 'safe-bash-checksum-engine/sha256';
 import type { CapabilityContext } from '@poe-code/spreadsheet-engine/contracts';
 import { writeBiffProperties } from './biff-properties-write.js';
 import { createBiffWriter, readBiff } from './biff.js';
@@ -899,6 +900,7 @@ it('closes mutable value storage once even when cleanup fails', async () => {
 
 it.each([false, true])('retains exact property-name identity beyond the bounded cache (stored=%s)', async stored => {
   const { ctx, state, cleanups } = fixture(), names = new BiffPropertyNames(stored ? ctx : context, () => {});
+  const hashes = vi.spyOn(sha256, 'create');
   const input = ['', 'A', 'AB', 'a', 'A\0', 'A\0B', '😀', '\ud800', 'x'.repeat(50000), ...Array.from({ length: 300 }, (_, i) => `Name${i}`)];
   try {
     for (const name of input) { expect(await names.has(name)).toBe(false); await names.add(name); }
@@ -906,7 +908,9 @@ it.each([false, true])('retains exact property-name identity beyond the bounded 
     for (const name of ['B', 'Ab', 'A\0C', 'Name301']) expect(await names.has(name)).toBe(false);
     const replayed: string[] = []; for await (const name of names.values()) replayed.push(name);
     expect(replayed).toEqual(input);
-  } finally { await names.close(); for (const close of cleanups) await close(); }
+    expect(hashes.mock.calls.length > 0).toBe(stored);
+    for (const result of hashes.mock.results) expect(() => result.value.update(new Uint8Array())).toThrow('finalized or destroyed');
+  } finally { hashes.mockRestore(); await names.close(); for (const close of cleanups) await close(); }
   expect(state.closed).toBe(state.acquired); expect(state.acquired).toBe(stored ? 1 : 0);
   expect(state.writes.every(bytes => bytes.every(byte => byte === 0))).toBe(true);
 });

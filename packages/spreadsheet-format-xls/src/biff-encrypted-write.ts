@@ -1,4 +1,5 @@
-import { md5, sha1 } from "@noble/hashes/legacy.js";
+import { md5 } from "safe-bash-checksum-engine/md5";
+import { sha1 } from "safe-bash-checksum-engine/sha1";
 import { SsconvertError, type CapabilityContext, type RangeSource } from "@poe-code/spreadsheet-engine/contracts";
 import { createRc4Cipher } from "./biff-encryption.js";
 import { prepareBiffPropertyContainer, prepareBiffPropertySource, type BiffPropertySource, type BiffPropertyInput } from "./biff-encrypted-properties-write.js";

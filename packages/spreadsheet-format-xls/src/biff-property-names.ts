@@ -1,4 +1,4 @@
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from 'safe-bash-checksum-engine/sha256';
 import { IntegerTable } from '@poe-code/safe-fs/storage';
 import { SsconvertError, type CapabilityContext, type WorkingStorage } from '@poe-code/spreadsheet-engine/contracts';
 

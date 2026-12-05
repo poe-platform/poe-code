@@ -1,4 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { RustHash } from 'safe-bash-checksum-engine';
 import { encryptBiffStream, createBiffEncryptionHeader, biffEncryptionProfiles, type BiffEncryptionProfile } from './biff-encrypted-write.js';
 import { BiffOutput, words } from './biff-write-binary.js';
 const context = { signal: new AbortController().signal, own() {}, environment: { env: {}, locale: 'C', timezone: 'UTC' },
@@ -14,6 +16,25 @@ function fixture(profile: Profile) {
   output.record(0x1234, Uint8Array.from({ length: 40001 }, (_, i) => i % 251)); output.record(10);
   return output.finish();
 }
+// Captured before replacing the TypeScript MD5 and SHA-1 implementations.
+it.each([
+  ['rc4', '38c855c4cbabe4f9b09d70c70bc57c45020f4cfcaf4d9afb7a667578bee4845f'],
+  ['rc4-cryptoapi-40-properties', '2862a38a30be8ca77888501e1f0da44458b453cfb0662ca36bf7f9963d7a2f65'],
+  ['rc4-cryptoapi-128', '98a88a3f34d22c97b4fb1446e069201fece0672c7b7011dea25f992b9ad202e2']
+])('preserves %s ciphertext through Rust hashes', async (name, expected) => {
+  const profile = biffEncryptionProfiles.get(name)!;
+  if (profile.algorithm === 'xor') throw new Error('Expected RC4 profile');
+  const bytes = fixture(profile), hashes = vi.spyOn(RustHash.prototype, 'update');
+  try {
+    await encryptBiffStream(bytes, context, profile);
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(expected);
+    expect(hashes.mock.contexts.some(hash => hash instanceof RustHash && hash.outputLen === (name === 'rc4' ? 16 : 20))).toBe(true);
+    for (const hash of new Set(hashes.mock.contexts)) {
+      expect(hash).toBeInstanceOf(RustHash);
+      if (hash instanceof RustHash) expect(() => hash.digest()).toThrow('finalized or destroyed');
+    }
+  } finally { hashes.mockRestore(); }
+});
 it.each(profiles)('preserves %s ciphertext and property output across bounded borrowed windows', async (_, profile) => {
   const expected = fixture(profile), actual = fixture(profile), borrowed = new Uint8Array(257), patches: Uint8Array[] = [];
   const properties = new Map([['Ancillary', Uint8Array.from({ length: 2345 }, (_, i) => i % 251)]]);

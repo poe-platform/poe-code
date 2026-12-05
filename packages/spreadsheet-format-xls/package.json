@@ -31,8 +31,7 @@
   "dependencies": {
     "@poe-code/spreadsheet-engine": "*",
     "@poe-code/spreadsheet-ast": "*",
-    "@poe-code/safe-fs": "*",
-    "@noble/hashes": "2.4.0"
+    "@poe-code/safe-fs": "*"
   },
   "poeCode": {
     "safeLibraryExports": {
@@ -46,5 +45,8 @@
         "./src/legacy-binary-NOTICE.md"
       ]
     }
+  },
+  "devDependencies": {
+    "safe-bash-checksum-engine": "*"
   }
 }

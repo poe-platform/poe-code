@@ -2,7 +2,8 @@ import { biffRecord, type BiffRecords } from "./biff-record-storage.js";
 import { SsconvertError, type CapabilityContext, type RangeSource } from "@poe-code/spreadsheet-engine/contracts";
 import { Binary, invalidBiff } from "./biff-binary.js";
 import { decryptBiffPropertyContainer, decryptBiffPropertySources, encryptedBiffPropertyStream } from "./biff-encrypted-properties.js";
-import { md5, sha1 } from "@noble/hashes/legacy.js";
+import { md5 } from "safe-bash-checksum-engine/md5";
+import { sha1 } from "safe-bash-checksum-engine/sha1";
 
 export interface BiffRc4Cipher {
   /** Transform an owned window in place, continuing the current RC4 stream. */

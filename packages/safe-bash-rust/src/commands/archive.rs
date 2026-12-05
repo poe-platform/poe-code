@@ -13815,7 +13815,9 @@ fn cmd_ssh_keygen(
             );
             if let Some(tf) = target_file {
                 let sig_out = format!("{}.sig", resolve_ssh_path(cwd, tf));
-                let _ = fs.write_file(&sig_out, armor.as_bytes());
+                if let Err(error) = fs.write_file(&sig_out, armor.as_bytes()) {
+                    return err_out(&format!("ssh-keygen: {error}\n"), 1);
+                }
                 return ok_out(&format!("Signing file {tf}\nWrite signature to {tf}.sig\n"));
             }
             return ok_out(&armor);

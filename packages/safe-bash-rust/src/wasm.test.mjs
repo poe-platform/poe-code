@@ -5,6 +5,7 @@ import "./openssl-rsa.wasm.test.mjs";
 import "./openssl-ec.wasm.test.mjs";
 import "./gpg-symmetric.wasm.test.mjs";
 import "./gpg-output-errors.wasm.test.mjs";
+import "./ssh-sign-output-errors.wasm.test.mjs";
 import "./yq-octal-arithmetic.wasm.test.mjs";
 import "./sqlite-error-counters.wasm.test.mjs";
 import "./yq-timestamp-add.wasm.test.mjs";

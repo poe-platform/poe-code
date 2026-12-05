@@ -68,9 +68,9 @@ export async function sobel(
       offset += width * height;
       if (!(options.planes & (1 << plane))) continue;
       const read = (x: number, y: number) => {
-        // Reflect the neighboring sample at the image boundary.
-        x = width === 1 ? 0 : x < 0 ? 1 : x >= width ? width - 2 : x;
-        y = height === 1 ? 0 : y < 0 ? 1 : y >= height ? height - 2 : y;
+        // Native 3x3 setup reflects the leading edge and repeats the trailing edge.
+        x = Math.min(Math.abs(x), width - 1);
+        y = Math.min(Math.abs(y), height - 1);
         return input[start + (y * width + x) * stride]!;
       };
       for (let y = 0; y < height; y++) {

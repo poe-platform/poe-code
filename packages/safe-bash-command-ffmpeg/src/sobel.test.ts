@@ -56,9 +56,13 @@ for (const filter of ["null", "sobel=planes=0"]) {
   });
 }
 
+// Recaptured with native FFmpeg 7.0.2, with identical results under -cpuflags 0.
+// Previous TypeScript trailing-reflection expectations (not native references):
+// sobel: ed9fae7478e0f6815d1f6a6105cbec7e9cebeac36a0ce14104e79635ed2ef052
+// scaled: f3c0fe63f6f28a19f1053f7a85be7c5352e9852f375db2ffb8518c972aa50f51
 for (const [filter, hash] of [
-  ["sobel", "ed9fae7478e0f6815d1f6a6105cbec7e9cebeac36a0ce14104e79635ed2ef052"],
-  ["sobel=15:0.25:16", "f3c0fe63f6f28a19f1053f7a85be7c5352e9852f375db2ffb8518c972aa50f51"]
+  ["sobel", "95cc8b1b41ea791f706e397e0b6c59f55f58650609f51ee21e213c5c3406e084"],
+  ["sobel=15:0.25:16", "496d0d58da657e901157c1ce20f1b6354518f58f9cd03bb487d5ae82660b7f35"]
 ]) {
   it(`matches native borders and rounding for ${filter}`, async () => {
     const bytes = Buffer.from(Array.from({ length: 256 }, (_, i) => (i * 37 + Math.floor(i / 16) * 19) % 256));

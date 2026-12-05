@@ -4,6 +4,7 @@ use super::{
     ffmpeg_wave::{Input, Wave},
     mp4::mux::Remux,
 };
+use safe_bash_checksum_engine::crc32_be;
 use std::borrow::Cow;
 
 pub(super) const SIGNATURE: &[u8] = b"nut/multimedia container\0";
@@ -94,16 +95,6 @@ impl<'a> Reader<'a> {
         })
     }
 }
-fn checksum(bytes: &[u8]) -> u32 {
-    let mut crc = 0u32;
-    for &byte in bytes {
-        crc ^= u32::from(byte) << 24;
-        for _ in 0..8 {
-            crc = (crc << 1) ^ if crc & 0x80000000 != 0 { 0x04c11db7 } else { 0 };
-        }
-    }
-    crc
-}
 impl<'a> Document<'a> {
     pub fn read(bytes: &'a [u8], limit: usize) -> Result<Self, &'static str> {
         if bytes.len() > limit {
@@ -135,7 +126,7 @@ impl<'a> Document<'a> {
                 let length = reader.size()?;
                 if length > 4096 {
                     reader.take(4)?;
-                    if checksum(&bytes[start..reader.pos]) != 0 {
+                    if crc32_be(&bytes[start..reader.pos], 0) != 0 {
                         return Err("Invalid NUT header checksum");
                     }
                 }
@@ -143,7 +134,7 @@ impl<'a> Document<'a> {
                     return Err("Invalid NUT header bounds");
                 }
                 let end = reader.pos + length;
-                if checksum(&bytes[reader.pos..end]) != 0 {
+                if crc32_be(&bytes[reader.pos..end], 0) != 0 {
                     return Err("Invalid NUT header checksum");
                 }
                 reader.end = end - 4;
@@ -425,7 +416,7 @@ impl<'a> Document<'a> {
             }
             if flags & 64 != 0 {
                 reader.take(4)?;
-                if checksum(&bytes[start..reader.pos]) != 0 {
+                if crc32_be(&bytes[start..reader.pos], 0) != 0 {
                     return Err("Invalid NUT frame checksum");
                 }
             }
@@ -872,11 +863,11 @@ fn header(out: &mut Vec<u8>, code: u64, bytes: &[u8], limit: usize) -> Result<()
     let mut prefix = code.to_be_bytes().to_vec();
     integer(bytes.len() as u64 + 4, &mut prefix);
     if bytes.len() + 4 > 4096 {
-        prefix.extend_from_slice(&checksum(&prefix).to_be_bytes());
+        prefix.extend_from_slice(&crc32_be(&prefix, 0).to_be_bytes());
     }
     append(out, &prefix, limit)?;
     append(out, bytes, limit)?;
-    append(out, &checksum(bytes).to_be_bytes(), limit)
+    append(out, &crc32_be(bytes, 0).to_be_bytes(), limit)
 }
 pub(super) fn write(tracks: &[Track<'_>], limit: usize) -> Result<Vec<u8>, String> {
     if tracks.len() > 32 {
@@ -973,7 +964,7 @@ pub(super) fn write(tracks: &[Track<'_>], limit: usize) -> Result<Vec<u8>, Strin
                 integer(id as u64, &mut frame);
                 integer(pts + 16384, &mut frame);
                 integer(data.len() as u64, &mut frame);
-                frame.extend_from_slice(&checksum(&frame).to_be_bytes());
+                frame.extend_from_slice(&crc32_be(&frame, 0).to_be_bytes());
                 append(&mut out, &frame, limit)?;
                 append(&mut out, data, limit)?;
             }
@@ -1297,6 +1288,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rejects_damaged_frame_checksums_before_accepting_pcm_packets() {
+        let pcm: Vec<u8> = (0..24000).map(|i| i as u8).collect();
+        let wave = Wave::raw(Format::Signed(16, false), &pcm, 8000, 2).unwrap();
+        let track = Track::wave(wave, 65536).unwrap();
+        let bytes = write(&[track], 65536).unwrap();
+        let document = Document::read(&bytes, 65536).unwrap();
+        for packet in &document.tracks[0].packets {
+            let mut damaged = bytes.clone();
+            damaged[packet.offset - 1] ^= 1;
+            assert!(matches!(
+                Document::read(&damaged, 65536),
+                Err("Invalid NUT frame checksum")
+            ));
+        }
+    }
+
+    #[test]
     fn rejects_syncpoint_timestamp_overflow_before_unwrapping_frame_pts() {
         let wave = Wave::raw(Format::Signed(16, false), &[0, 0], 8000, 1).unwrap();
         let mut fast = Track::wave(wave, 65536).unwrap();
@@ -1307,7 +1315,7 @@ mod tests {
         let mut bytes = write(&[fast, slow], 65536).unwrap();
         // Resume stream zero with a wrapped PTS after the large syncpoint.
         let mut frame = vec![1, 0, 1, 2];
-        frame.extend_from_slice(&checksum(&frame).to_be_bytes());
+        frame.extend_from_slice(&crc32_be(&frame, 0).to_be_bytes());
         bytes.extend_from_slice(&frame);
         bytes.extend_from_slice(&[0, 0]);
         assert!(Document::read(&bytes, 65536).is_err());

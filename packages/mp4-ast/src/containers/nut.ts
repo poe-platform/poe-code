@@ -2,6 +2,7 @@ import { MediaBudgetTracker, type MediaAstPlugin, type MediaDocument, type Media
 import { buildProbeResultFromDoc } from "../mp4.js";
 import { concatBytes } from "../binary.js";
 import { rawAudioAsts } from "./raw-audio.js";
+import { crc32Be } from "safe-bash-checksum-engine/crc32-be";
 
 const signature = new TextEncoder().encode("nut/multimedia container\0");
 const startcodes = ["4e4d7a561f5f04ad", "4e5311405bf2f9db", "4e4be4adeeca4569", "4e49ab68b596ba78", "4e58dd672f23e64e"];
@@ -32,14 +33,13 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
     throw new Error("Invalid NUT integer");
   };
   const s = (): number => { const value = v() + 1; return value % 2 ? -Math.floor(value / 2) : value / 2; };
-  const crc = (data: Uint8Array): void => {
+  const crc = (data: Uint8Array): number => {
     let value = 0;
-    for (let i = 0; i < data.length; i++) {
-      if (i % 4096 === 0) budget.checkCpu();
-      value ^= data[i]! << 24;
-      for (let bit = 0; bit < 8; bit++) value = (value << 1) ^ (value < 0 ? 0x04c11db7 : 0);
+    for (let i = 0; i < data.length; i += 4096) {
+      budget.checkCpu();
+      value = crc32Be(data.subarray(i, i + 4096), value);
     }
-    if (value !== 0) throw new Error("Invalid NUT header checksum");
+    return value;
   };
   const bases: { num: number; den: number }[] = [];
   const codes: FrameCode[] = [];
@@ -53,11 +53,14 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
       const code = Array.from(take(8), byte => byte.toString(16).padStart(2, "0")).join("");
       if (!startcodes.includes(code)) throw new Error("Invalid NUT startcode");
       const length = v();
-      if (length > 4096) { take(4); crc(bytes.subarray(start, pos)); }
+      if (length > 4096) {
+        take(4);
+        if (crc(bytes.subarray(start, pos)) !== 0) throw new Error("Invalid NUT header checksum");
+      }
       if (length < 4 || length > bytes.length - pos) throw new Error("Invalid NUT header bounds");
       const payload = pos;
       const packetEnd = pos + length;
-      crc(bytes.subarray(payload, packetEnd));
+      if (crc(bytes.subarray(payload, packetEnd)) !== 0) throw new Error("Invalid NUT header checksum");
       end = packetEnd - 4;
       if (code === startcodes[0] && codes.length === 0) {
         const version = v();
@@ -153,6 +156,7 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
       end = bytes.length;
       continue;
     }
+    const start = pos;
     const code = codes[take(1)[0]!];
     if (!code || code.flags & 8192) throw new Error("Invalid NUT frame code");
     let { flags, stream: id, size, reserved, header } = code;
@@ -173,7 +177,10 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
     for (let i = 0; i < reserved; i++) v();
     if (!headers[header]) throw new Error("Invalid NUT elision index");
     if (size > 4096) header = 0;
-    if (flags & 64) take(4);
+    if (flags & 64) {
+      take(4);
+      if (crc(bytes.subarray(start, pos)) !== 0) throw new Error("Invalid NUT frame checksum");
+    }
     budget.checkSamples(stream.samples.length + 1);
     const prefix = headers[header]!;
     const offset = pos;
@@ -258,11 +265,7 @@ function serializeNut(doc: MediaDocument, options: SerializeMediaOptions = {}): 
     return bytes;
   };
   const checksum = (bytes: Uint8Array): Uint8Array => {
-    let crc = 0;
-    for (const byte of bytes) {
-      crc ^= byte << 24;
-      for (let bit = 0; bit < 8; bit++) crc = (crc << 1) ^ (crc < 0 ? 0x04c11db7 : 0);
-    }
+    const crc = crc32Be(bytes);
     return Uint8Array.of(crc >>> 24, crc >>> 16, crc >>> 8, crc);
   };
   const chunks: Uint8Array[] = [];

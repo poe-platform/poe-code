@@ -15,6 +15,39 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it.each(["browser", "workerd"] as const)("validates NUT frame CRCs through Rust in %s", async condition => {
+  const contents = `import {nutAst, allMediaAsts} from '@poe-code/mp4-ast';
+    const ast = nutAst(), raw = allMediaAsts().find(plugin => plugin.id === 's16le');
+    const pcm = Uint8Array.from({length: 24000}, (_, i) => i % 256);
+    const doc = raw.parse(pcm, {sampleRate: 8000, channels: 2, decodeAudio: false});
+    const bytes = ast.serialize(doc, {audioCodec: 'copy'});
+    const samples = ast.parse(bytes, {decodeAudio: false}).tracks[0].samples;
+    const damaged = bytes.slice(); damaged[samples[0].offset - 1] ^= 1;
+    let error; try {ast.parse(damaged, {decodeAudio: false});} catch (cause) {error = cause.message;}
+    export const result = {bytes: Array.from(bytes), samples: samples.length, error};`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "nut"} : {}), outdir: "/memory/nut",
+    loader: {".wasm": "copy"}, write: false});
+  let result: {bytes: number[]; samples: number; error?: string};
+  if (condition === "browser") {
+    const context = {TextEncoder, TextDecoder, atob, AbortSignal, AbortController,
+      nut: undefined as {result: typeof result} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    result = context.nut!.result;
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.result);}};')});
+    try { result = await (await runtime.dispatchFetch("https://nut.test")).json(); }
+    finally { await runtime.dispose(); }
+  }
+  expect(result.samples).toBe(12);
+  expect(result.error).toBe("Invalid NUT frame checksum");
+  // Captured before replacing the TypeScript NUT checksum implementations.
+  expect(createHash("sha256").update(Uint8Array.from(result.bytes)).digest("hex"))
+    .toBe("d8689e03ca821fba13ca2ed460d24c423a36f9f021a2f0d21f75b36e1eab184f");
+});
+
 it.each(["browser", "workerd"] as const)("preserves Ogg page checksums in %s", async condition => {
   const contents = `import {encodeWav, readOgg} from '@poe-code/audio-ast';
     import {parseWav, oggAst} from '@poe-code/mp4-ast';

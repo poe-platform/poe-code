@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["public", "sync", "buffered", "retained"] as const) {
     for (const operation of ["-append", "+append"]) {
@@ -21,9 +21,9 @@ for (const mode of ["public", "sync", "buffered", "retained"] as const) {
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { expect(chunk.byteLength).toBe(0); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-            }) : mode === "sync" ? runConvertCliSync(argumentValues.args, files)
-                : await runConvertCli(argumentValues.args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
-            // Native ImageMagick rejects the empty current list, even if a later input follows.
+            }) : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
+                : await runMagickCli(argumentValues.args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            // Native magick rejects the empty current list, even if a later input follows.
             const valid = scenario === "single";
             expect.soft(result.exitCode).toBe(valid ? 0 : 1);
             const diagnostic = "stderr" in result ? result.stderr : stderr;

@@ -1,5 +1,6 @@
 import {byteCodecRuntime, type Exports} from "./runtime.js";
 export {RustInflater} from "./inflate.js";
+export {RustDeflater} from "./deflate.js";
 
 const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().lzw_destroy(pointer));
 const decodeCleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().codec_decode_destroy(pointer));

@@ -58,6 +58,14 @@ header. `reset()` starts another stream with the same framing, and `close()`
 releases the state. Callers control member handling, truncation recovery and
 output limits.
 
+`RustDeflater(windowBits, level = 6)` encodes raw DEFLATE (`-15`), zlib (`15`) or
+gzip (`31`) at levels `0`–`9` (`-1` selects level `6`). `push(input, output, final?)`
+returns numeric zlib `status`, `message`, and `read`/`written` byte counts. Transfers
+are capped at 64 KiB; retain unread input and call again when output fills. Mark
+the last input final, or send an empty final push. Status `1` means the wrapper
+and checksum are complete. Always call `close()` to release the encoder.
+Rust callers use `zlib::Encoder::new(level, windowBits)` with the same framing.
+
 Rust callers use `deflate::deflate(input, level, header, emit)` for the shell's
 legacy-hash DEFLATE output at levels 1–9. The returned bytes include the supplied
 header; `emit` receives completed block prefixes with the existing PNG flush

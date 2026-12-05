@@ -23,6 +23,11 @@ export interface Exports {
   codec_inflate_message_length(pointer: number): number;
   codec_inflate_reset(pointer: number): void;
   codec_inflate_destroy(pointer: number): void;
+  codec_deflate_create(level: number, bits: number): number;
+  codec_deflate_push(pointer: number, length: number, capacity: number, final: boolean): number;
+  codec_deflate_read(pointer: number): number;
+  codec_deflate_written(pointer: number): number;
+  codec_deflate_destroy(pointer: number): void;
 }
 let wasm: Exports | undefined;
 

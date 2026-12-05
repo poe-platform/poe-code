@@ -4,6 +4,59 @@ static mut INPUT: [u8; 65536] = [0; 65536];
 static mut OUTPUT: [u8; 65536] = [0; 65536];
 static mut PACKBITS_WRITTEN: usize = 0;
 
+pub struct DeflateSession {
+    encoder: crate::zlib::Encoder,
+    step: Step,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_deflate_create(level: i32, bits: i32) -> *mut DeflateSession {
+    let Some(encoder) = crate::zlib::Encoder::new(level, bits) else {
+        return std::ptr::null_mut();
+    };
+    Box::into_raw(Box::new(DeflateSession {
+        encoder,
+        step: Step { read: 0, written: 0, status: crate::Status::Input },
+    }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_deflate_push(
+    session: *mut DeflateSession,
+    length: usize,
+    capacity: usize,
+    final_chunk: bool,
+) -> i32 {
+    assert!(length <= 65536 && capacity <= 65536);
+    let session = unsafe { &mut *session };
+    session.step = session.encoder.push(
+        unsafe { std::slice::from_raw_parts(lzw_input(), length) },
+        unsafe { std::slice::from_raw_parts_mut(codec_decode_output(), capacity) },
+        final_chunk,
+    );
+    match session.step.status {
+        crate::Status::End => 1,
+        crate::Status::Invalid => -2,
+        _ if session.step.read == 0 && session.step.written == 0 => -5,
+        _ => 0,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_deflate_read(session: *const DeflateSession) -> usize {
+    unsafe { (*session).step.read }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_deflate_written(session: *const DeflateSession) -> usize {
+    unsafe { (*session).step.written }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_deflate_destroy(session: *mut DeflateSession) {
+    drop(unsafe { Box::from_raw(session) });
+}
+
 pub struct InflateSession {
     decoder: zlib_rs::Inflate,
     bits: i32,

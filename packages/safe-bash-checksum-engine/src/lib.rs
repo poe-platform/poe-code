@@ -19,6 +19,8 @@ mod hmac;
 mod ripemd;
 mod murmur3;
 mod pbkdf2;
+mod crypt_password;
+pub use crypt_password::CryptPassword;
 #[cfg(all(target_arch = "wasm32", feature = "wasm"))]
 mod wasm;
 pub use hmac::Hmac;

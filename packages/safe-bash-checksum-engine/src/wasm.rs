@@ -16,6 +16,38 @@ pub extern "C" fn checksum_buffer() -> *mut u8 {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn crypt_allocate(length: usize) -> *mut u8 {
+    Box::into_raw(vec![0u8; length].into_boxed_slice()).cast()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn crypt_create(input: *mut u8, length: usize, password_length: usize, mode: u32) -> *mut crate::CryptPassword {
+    let mut input = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(input, length)) };
+    let mode = match mode { 1 => "1", 2 => "apr1", 5 => "5", 6 => "6", _ => unreachable!() };
+    let state = crate::CryptPassword::new(mode, &input[..password_length], &input[password_length..]).unwrap();
+    for byte in &mut *input { unsafe { std::ptr::write_volatile(byte, 0) }; }
+    Box::into_raw(Box::new(state))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn crypt_rounds(state: *mut crate::CryptPassword, count: usize) {
+    unsafe { (*state).rounds(count) };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn crypt_finish(state: *const crate::CryptPassword) -> usize {
+    let result = unsafe { (*state).encoded() };
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), result.len()) };
+    buffer.copy_from_slice(result.as_bytes());
+    result.len()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn crypt_destroy(state: *mut crate::CryptPassword) {
+    drop(unsafe { Box::from_raw(state) });
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn ed25519_sign(length: usize) {
     assert!(length <= 65504);
     let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 65536) };

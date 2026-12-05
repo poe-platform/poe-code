@@ -3,6 +3,11 @@ import {loadWasm} from "#checksum-wasm";
 export interface Exports {
   memory: WebAssembly.Memory;
   checksum_buffer(): number;
+  crypt_allocate(length: number): number;
+  crypt_create(input: number, length: number, passwordLength: number, mode: number): number;
+  crypt_rounds(pointer: number, count: number): void;
+  crypt_finish(pointer: number): number;
+  crypt_destroy(pointer: number): void;
   checksum_crc32(length: number, previous: number): number;
   checksum_crc32_be(length: number, previous: number): number;
   checksum_adler32(length: number, previous: number): number;

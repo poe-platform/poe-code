@@ -66,6 +66,10 @@
     "./hash": {
       "types": "./dist/hash.d.ts",
       "import": "./dist/hash.js"
+    },
+    "./crypt": {
+      "types": "./dist/crypt.d.ts",
+      "import": "./dist/crypt.js"
     }
   },
   "files": [

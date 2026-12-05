@@ -30,6 +30,10 @@
     "./sha1": {
       "types": "./dist/sha1.d.ts",
       "import": "./dist/sha1.js"
+    },
+    "./aes": {
+      "types": "./dist/aes.d.ts",
+      "import": "./dist/aes.js"
     }
   },
   "files": [

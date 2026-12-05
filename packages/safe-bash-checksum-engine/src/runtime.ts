@@ -1,0 +1,23 @@
+import {loadWasm} from "#checksum-wasm";
+
+export interface Exports {
+  memory: WebAssembly.Memory;
+  checksum_buffer(): number;
+  checksum_create(length: number, bits: number): number;
+  checksum_output_size(pointer: number): number;
+  checksum_block_size(pointer: number): number;
+  checksum_key(pointer: number, length: number): void;
+  checksum_update(pointer: number, length: number): void;
+  checksum_clone(pointer: number): number;
+  checksum_finish(pointer: number): void;
+  checksum_derive(pointer: number, salted: number, iterations: number, index: number): void;
+  checksum_destroy(pointer: number): void;
+  aes_create(length: number): number;
+  aes_zip_ctr(pointer: number, length: number, position: bigint): void;
+  aes_destroy(pointer: number): void;
+}
+let wasm: Exports | undefined;
+
+export function checksumRuntime(): Exports {
+  return wasm ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
+}

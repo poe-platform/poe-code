@@ -3909,7 +3909,8 @@ fn zip_extra(mut extra: &[u8], central: bool) -> Result<(Option<i64>, Option<i64
 
 impl ZipAes {
     fn decrypt(self, mut wire: Vec<u8>, password: &[u8]) -> Result<Vec<u8>, String> {
-        use super::archive::{aes_encrypt_block, aes_expand_key, openssl_hmac, pbkdf2_hmac};
+        use super::archive::{openssl_hmac, pbkdf2_hmac};
+        use safe_bash_checksum_engine::Aes;
         let n = self.key_bytes;
         let salt_len = n / 2;
         let header = salt_len + 2;
@@ -3933,15 +3934,9 @@ impl ZipAes {
             keys.fill(0);
             return Err("ZIP AES authentication failed".into());
         }
-        let (mut schedule, rounds) = aes_expand_key(&keys[..n]);
+        let aes = Aes::new(&keys[..n]).unwrap();
         keys.fill(0);
-        for (i, chunk) in wire[header..end].chunks_mut(16).enumerate() {
-            let block = aes_encrypt_block(&(i as u128 + 1).to_le_bytes(), &schedule, rounds);
-            for (byte, key) in chunk.iter_mut().zip(block) {
-                *byte ^= key;
-            }
-        }
-        schedule.fill([0; 16]);
+        aes.xor_zip_ctr(&mut wire[header..end], 0);
         wire.copy_within(header..end, 0);
         wire.truncate(end - header);
         Ok(wire)

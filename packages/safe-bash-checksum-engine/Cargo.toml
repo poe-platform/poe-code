@@ -12,6 +12,6 @@ wasm = []
 
 [profile.release]
 lto = true
-opt-level = "s"
+opt-level = 3
 panic = "abort"
 strip = true

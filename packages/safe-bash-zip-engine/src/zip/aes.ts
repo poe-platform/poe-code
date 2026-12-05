@@ -1,5 +1,5 @@
 import { CodecReader } from "safe-bash-compression-engine/codec";
-import { ecb } from "@noble/ciphers/aes.js";
+import { RustAes } from "safe-bash-checksum-engine/aes";
 import { equalBytes } from "@noble/ciphers/utils.js";
 import { RustHash, createHmac, hmac } from "safe-bash-checksum-engine";
 import { collectBytes,readBytes,type ByteSource } from "safe-bash-contracts";
@@ -35,22 +35,18 @@ function keys(password: Uint8Array, salt: Uint8Array, aes: ZipAes, signal: Abort
 
 async function transform(input: Uint8Array, key: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
   const output = new Uint8Array(input.length);
+  const aes = new RustAes(key);
   try {
-    // The extension uses AES(counter), with a 128-bit little-endian counter
-    // starting at one. OpenSSL CTR's big-endian increment is incompatible.
     for (let offset = 0; offset < input.length; offset += 65536) {
       signal.throwIfAborted();
-      const length = Math.min(65536, input.length - offset);
-      const counters = new Uint8Array(Math.ceil(length / 16) * 16);
-      const view = new DataView(counters.buffer);
-      for (let block = 0; block < counters.length; block += 16) view.setBigUint64(block, BigInt((offset + block) / 16 + 1), true);
-      const stream = ecb(key, { disablePadding: true }).encrypt(counters);
-      for (let i = 0; i < length; i++) output[offset + i] = input[offset + i]! ^ stream[i]!;
-      stream.fill(0);
+      const encrypted = aes.xorZipCtr(input.subarray(offset, offset + 65536), offset);
+      output.set(encrypted, offset);
+      encrypted.fill(0);
       await yieldTurn(signal);
     }
     return output;
   } catch (error) { output.fill(0); throw error; }
+  finally { aes.destroy(); }
 }
 
 export async function encryptAesPayload(source: ByteSource, encryption: ZipEncryption & { aes: ZipAes }, maxBytes: number, signal: AbortSignal): Promise<Uint8Array> {
@@ -118,18 +114,6 @@ export function aesExtra(aes: ZipAes, method: number): Uint8Array {
   return bytes;
 }
 
-function transformChunk(input: Uint8Array, key: Uint8Array, position: number): Uint8Array {
-  const skip = position % 16;
-  const counters = new Uint8Array(Math.ceil((skip + input.length) / 16) * 16);
-  const view = new DataView(counters.buffer);
-  for (let block = 0; block < counters.length; block += 16) view.setBigUint64(block, BigInt(Math.floor(position / 16) + block / 16 + 1), true);
-  const stream = ecb(key, { disablePadding: true }).encrypt(counters);
-  const result = new Uint8Array(input.length);
-  for (let i = 0; i < input.length; i++) result[i] = input[i]! ^ stream[skip + i]!;
-  stream.fill(0);
-  return result;
-}
-
 export async function* encryptAesStream(source: ByteSource, encryption: ZipEncryption & { aes: ZipAes }, maxBytes: number, signal: AbortSignal): ByteSource {
   signal.throwIfAborted();
   const aes = { ...encryption.aes };
@@ -137,6 +121,7 @@ export async function* encryptAesStream(source: ByteSource, encryption: ZipEncry
   const password = new Uint8Array(encryption.password);
   let derived: Uint8Array | undefined;
   let mac: RustHash | undefined;
+  let cipher: RustAes | undefined;
   try {
     let supplied: Uint8Array;
     try { supplied = await encryption.entropy(saltBytes, signal); }
@@ -148,6 +133,7 @@ export async function* encryptAesStream(source: ByteSource, encryption: ZipEncry
     derived = keys(password, header.subarray(0, saltBytes), aes, signal);
     header.set(derived.subarray(keyBytes * 2), saltBytes);
     mac = createHmac("sha1", derived.subarray(keyBytes, keyBytes * 2));
+    cipher = new RustAes(derived.subarray(0, keyBytes));
     yield header;
     await yieldTurn(signal);
     let position = 0;
@@ -155,7 +141,7 @@ export async function* encryptAesStream(source: ByteSource, encryption: ZipEncry
       if (chunk.length > maxBytes - position) fail("ZIP AES input byte limit exceeded");
       for (let offset = 0; offset < chunk.length; offset += 65536) {
         signal.throwIfAborted();
-        const encrypted = transformChunk(chunk.subarray(offset, offset + 65536), derived.subarray(0, keyBytes), position);
+        const encrypted = cipher.xorZipCtr(chunk.subarray(offset, offset + 65536), position);
         position += encrypted.length;
         mac.update(encrypted);
         yield encrypted;
@@ -165,7 +151,7 @@ export async function* encryptAesStream(source: ByteSource, encryption: ZipEncry
     const tag = mac.digest();
     yield tag.slice(0, 10);
     tag.fill(0);
-  } finally { mac?.destroy(); derived?.fill(0); password.fill(0); }
+  } finally { cipher?.destroy(); mac?.destroy(); derived?.fill(0); password.fill(0); }
 }
 
 /** Untrusted plaintext for an owned staging sink ONLY; authentication completes
@@ -189,16 +175,18 @@ export async function* decryptAesToStaging(source: ByteSource, wireSize: number,
   const secret = new Uint8Array(password);
   let derived: Uint8Array | undefined;
   let mac: RustHash | undefined;
+  let cipher: RustAes | undefined;
   try {
     const header = await exact(saltBytes + 2);
     derived = keys(secret, header.subarray(0, saltBytes), aes, signal);
     if (!equalBytes(derived.subarray(keyBytes * 2), header.subarray(saltBytes))) fail("ZIP incorrect password");
     mac = createHmac("sha1", derived.subarray(keyBytes, keyBytes * 2));
+    cipher = new RustAes(derived.subarray(0, keyBytes));
     const size = wireSize - saltBytes - 12;
     for (let position = 0; position < size;) {
       const ciphertext = await exact(Math.min(65536, size - position));
       mac.update(ciphertext);
-      const plaintext = transformChunk(ciphertext, derived.subarray(0, keyBytes), position);
+      const plaintext = cipher.xorZipCtr(ciphertext, position);
       position += plaintext.length;
       yield plaintext;
       await yieldTurn(signal);
@@ -209,5 +197,5 @@ export async function* decryptAesToStaging(source: ByteSource, wireSize: number,
     tag.fill(0);
     if (!authentic) fail("ZIP AES authentication failed");
     if (await reader.chunk()) fail("ZIP trailing AES payload");
-  } finally { await reader.close(); mac?.destroy(); derived?.fill(0); secret.fill(0); }
+  } finally { cipher?.destroy(); mac?.destroy(); derived?.fill(0); secret.fill(0); await reader.close(); }
 }

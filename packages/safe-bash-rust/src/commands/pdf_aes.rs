@@ -1,16 +1,15 @@
+use safe_bash_checksum_engine::Aes;
 // ISO 32000-2 algorithms 2.A/2.B: validate the password, then unwrap the file key.
 use super::Value;
 #[path = "pdf_password.rs"]
 mod pdf_password;
-use crate::commands::archive::{
-    aes_decrypt_block, aes_encrypt_block, aes_expand_key, sha256_bytes, sha384_bytes, sha512_bytes,
-};
+use crate::commands::archive::{sha256_bytes, sha384_bytes, sha512_bytes};
 
 fn decrypt_blocks(key: &[u8], mut iv: [u8; 16], bytes: &mut [u8]) {
-    let (rounds, n) = aes_expand_key(key);
+    let aes = Aes::new(key).unwrap();
     for chunk in bytes.as_chunks_mut::<16>().0 {
         let block: [u8; 16] = chunk[..].try_into().unwrap();
-        let plain = aes_decrypt_block(&block, &rounds, n);
+        let plain = aes.decrypt_block(&block);
         for ((out, x), y) in chunk.iter_mut().zip(plain).zip(iv) {
             *out = x ^ y;
         }
@@ -89,12 +88,12 @@ pub(super) fn file_key(dict: &Value<'_>, password: &str, r: usize) -> Option<(Ve
 }
 
 fn encrypt_blocks(key: &[u8], mut iv: [u8; 16], bytes: &mut [u8]) -> [u8; 16] {
-    let (rounds, n) = aes_expand_key(key);
+    let aes = Aes::new(key).unwrap();
     for block in bytes.as_chunks_mut::<16>().0 {
         for (v, b) in iv.iter_mut().zip(block.iter()) {
             *v ^= *b;
         }
-        iv = aes_encrypt_block(&iv, &rounds, n);
+        iv = aes.encrypt_block(&iv);
         block.copy_from_slice(&iv);
     }
     iv

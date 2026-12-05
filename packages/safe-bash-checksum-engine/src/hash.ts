@@ -1,24 +1,10 @@
-import {loadWasm} from "#checksum-wasm";
+import {checksumRuntime, type Exports} from "./runtime.js";
 
 export type HashAlgorithm = "md5" | "sha1" | "sha224" | "sha256" | "sha384" | "sha512" | "sm3" | "blake2b" | "sha3";
 export type ChecksumAlgorithm = HashAlgorithm | "crc" | "crc32b" | "bsd" | "sysv";
 type HmacAlgorithm = "md5" | "sha1" | "sha256" | "sha384" | "sha512";
-interface Exports {
-  memory: WebAssembly.Memory;
-  checksum_buffer(): number;
-  checksum_create(length: number, bits: number): number;
-  checksum_output_size(pointer: number): number;
-  checksum_block_size(pointer: number): number;
-  checksum_key(pointer: number, length: number): void;
-  checksum_update(pointer: number, length: number): void;
-  checksum_clone(pointer: number): number;
-  checksum_finish(pointer: number): void;
-  checksum_derive(pointer: number, salted: number, iterations: number, index: number): void;
-  checksum_destroy(pointer: number): void;
-}
-let wasm: Exports | undefined;
 const encoder = /* @__PURE__ */ new TextEncoder();
-const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => wasm!.checksum_destroy(pointer));
+const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => checksumRuntime().checksum_destroy(pointer));
 
 export class RustHash {
   readonly outputLen: number;
@@ -29,7 +15,7 @@ export class RustHash {
 
   constructor(private readonly algorithm: ChecksumAlgorithm, private readonly bits = 512, key?: Uint8Array) {
     if ((algorithm === "blake2b" || algorithm === "sha3") && (!Number.isSafeInteger(bits) || bits < 0 || bits > 512)) throw new RangeError("Invalid digest length");
-    wasm ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
+    const wasm = checksumRuntime();
     this.#runtime = wasm;
     const name = encoder.encode(algorithm);
     if (name.length > 16) throw new Error("Unsupported checksum algorithm");

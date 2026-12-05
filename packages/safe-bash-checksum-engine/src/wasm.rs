@@ -1,4 +1,4 @@
-use crate::{Digest, Hmac, pbkdf2_block};
+use crate::{Aes, Digest, Hmac, pbkdf2_block};
 
 #[derive(Clone)]
 pub struct Hash {
@@ -13,6 +13,29 @@ static mut BUFFER: [u8; 65536] = [0; 65536];
 #[unsafe(no_mangle)]
 pub extern "C" fn checksum_buffer() -> *mut u8 {
     (&raw mut BUFFER).cast()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn aes_create(length: usize) -> *mut Aes {
+    if ![16, 24, 32].contains(&length) {
+        return std::ptr::null_mut();
+    }
+    let key = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };
+    let aes = Aes::new(key).unwrap();
+    key.fill(0);
+    Box::into_raw(Box::new(aes))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aes_zip_ctr(aes: *const Aes, length: usize, position: u64) {
+    assert!(length <= 65536);
+    let input = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };
+    unsafe { (*aes).xor_zip_ctr(input, position) };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aes_destroy(aes: *mut Aes) {
+    drop(unsafe { Box::from_raw(aes) });
 }
 
 #[unsafe(no_mangle)]

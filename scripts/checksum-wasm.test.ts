@@ -1,6 +1,6 @@
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
-import {createHash, pbkdf2Sync} from "node:crypto";
+import {createCipheriv, createHash, pbkdf2Sync} from "node:crypto";
 import {runInNewContext} from "node:vm";
 import {expect, it} from "vitest";
 import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
@@ -9,6 +9,29 @@ import {workerdBundle} from "./workerd-bundle.fixture.js";
 const source = 'export {sha1} from "safe-bash-checksum-engine/sha1"; export {sha256} from "safe-bash-checksum-engine/sha256"; export {md5} from "safe-bash-checksum-engine/md5";';
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
+
+it.each(["browser", "workerd"] as const)("applies ZIP AES through shared Rust WASM in %s", async condition => {
+  const contents = 'import {RustAes} from "safe-bash-checksum-engine/aes"; const aes = new RustAes(new Uint8Array(32)); export const encrypted = aes.xorZipCtr(new Uint8Array(37), 15); aes.destroy();';
+  const counters = Buffer.alloc(64);
+  for (let block = 0; block < 4; block++) counters.writeBigUInt64LE(BigInt(block + 1), block * 16);
+  const cipher = createCipheriv("aes-256-ecb", new Uint8Array(32), null);
+  cipher.setAutoPadding(false);
+  const expected = Array.from(Buffer.concat([cipher.update(counters), cipher.final()]).subarray(15, 52));
+  const result = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "aes"} : {}), outdir: "/memory/aes",
+    loader: {".wasm": "copy"}, write: false});
+  if (condition === "browser") {
+    const context = {Uint8Array, ArrayBuffer, WebAssembly, atob, aes: undefined as {encrypted: Uint8Array} | undefined};
+    runInNewContext(result.outputFiles![0]!.text, context);
+    expect(Array.from(context.aes!.encrypted)).toEqual(expected);
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(result, 'export default {fetch() { return Response.json(Array.from(api.encrypted)); }};')});
+    try { expect(await (await runtime.dispatchFetch("https://aes.test")).json()).toEqual(expected); }
+    finally { await runtime.dispose(); }
+  }
+});
 
 it.each(["browser", "workerd"] as const)("derives PBKDF2 keys through Rust WASM in %s", async condition => {
   const contents = 'import {RustHash} from "safe-bash-checksum-engine"; export const key = RustHash.pbkdf2("sha512", new Uint8Array(131073).fill(173), new Uint8Array(131073).fill(29), 17, 129);';

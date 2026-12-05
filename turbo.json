@@ -300,8 +300,15 @@
     },
     "safe-bash-compression-engine#test:unit": {
       "dependsOn": [
+        "build"
+      ],
+      "cache": false
+    },
+    "safe-bash-compression-engine#build": {
+      "dependsOn": [
         "^build"
-      ]
+      ],
+      "cache": false
     },
     "safe-bash-command-xz#test:unit": {
       "dependsOn": [

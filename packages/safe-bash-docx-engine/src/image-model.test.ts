@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { Image } from "./image-model.js";
 import { Inches, Emu } from "./formatting-values.js";
 import { rasterPng, rasterJpeg, rasterGif, rasterBmp, rasterTiff, pngChunk, joinBytes } from "../tests/fixtures/raster.js";
@@ -26,6 +27,20 @@ it("preserves fractional physical DPI and unrounded native aspect ratio", async 
 it("keeps admitted bytes and SHA-1 independent of caller and getter mutation", async () => {
   const source = rasterPng(), original = new Uint8Array(source), pending = Image.from_blob(source); source.fill(0); const image = await pending; const copy = image.blob; copy.fill(1);
   expect(image.blob).toEqual(original); expect(image.sha1).toMatch(/^[a-f0-9]{40}$/); expect(image.sha1).toBe("4c5fb6b51d61dfb4c66132d05f455ffbebf13028");
+});
+it("hashes large images without a full-image padded scratch copy", async () => {
+  const png = rasterPng(), source = joinBytes(png.subarray(0,33), pngChunk("tEXt", new Uint8Array(131073).fill(97)), png.subarray(33));
+  const expected = createHash("sha1").update(source).digest("hex");
+  const NativeBytes = Uint8Array;
+  let peak = 0;
+  globalThis.Uint8Array = new Proxy(NativeBytes, { construct(target, args) {
+    if (typeof args[0] === "number") peak = Math.max(peak, args[0]);
+    return Reflect.construct(target, args);
+  } });
+  try {
+    expect((await Image.from_blob(source)).sha1).toBe(expected);
+    expect(peak).toBeLessThanOrEqual(65536);
+  } finally { globalThis.Uint8Array = NativeBytes; }
 });
 it("validates actual extents independently of unused tiny native size", async () => {
   const image = await Image.from_blob(rasterPng(1, 1, [4294967295,4294967295,1])); expect(image.scaled_dimensions(Inches(1), Inches(1)).map(value => value.emu)).toEqual([914400,914400]); expect(() => image.width).toThrow();

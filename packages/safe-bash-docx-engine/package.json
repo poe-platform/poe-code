@@ -351,7 +351,8 @@
     "directory": "packages/safe-bash-docx-engine"
   },
   "devDependencies": {
-    "memfs": "4.56.10"
+    "memfs": "4.56.10",
+    "safe-bash-checksum-engine": "*"
   },
   "poeCode": {
     "build": {

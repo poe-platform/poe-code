@@ -15,7 +15,7 @@ beforeAll(async () => {
     entryPoints: [new URL("../packages/safe-bash-command-docx/src/sdk.ts", import.meta.url).pathname],
     bundle: true,
     platform: "browser",
-    conditions: ["workerd", "worker", "browser"],
+    conditions: ["browser"],
     format: "esm",
     target: "es2022",
     write: false,

@@ -1,3 +1,4 @@
+import { sha1 } from "safe-bash-checksum-engine/sha1";
 import { snapshotSequence } from "./numeric-index.js";
 import { archiveSettings, InputTypeError, InvalidValueError, type ArchiveContext } from "./archive.js";
 import { Emu, Inches, isLength, plainLength, type Length } from "./formatting-values.js";
@@ -10,26 +11,18 @@ const imageAdmission = Symbol("image admission");
 /** Internal value import rebinds admission and reads to the destination budget. */
 export const copyImageForOwner = Symbol("copy-image-for-owner");
 
-function sha1(bytes: Uint8Array, context: ArchiveContext): string {
+function imageSha1(bytes: Uint8Array, context: ArchiveContext): string {
   const { budget } = archiveSettings(context), padded = Math.ceil((bytes.length + 9) / 64) * 64;
   budget.charge("retainedBytes", padded + 80 * 4 + 256); budget.charge("work", padded * 8);
-  const data = new Uint8Array(padded); data.set(bytes); data[bytes.length] = 128; const view = new DataView(data.buffer), bits = bytes.length * 8;
-  view.setUint32(padded - 8, Math.floor(bits / 4294967296)); view.setUint32(padded - 4, bits >>> 0);
-  const words = new Uint32Array(80), rotate = (value: number, count: number) => (value << count | value >>> (32 - count)) >>> 0;
-  let h0 = 0x67452301, h1 = 0xefcdab89, h2 = 0x98badcfe, h3 = 0x10325476, h4 = 0xc3d2e1f0;
-  for (let offset = 0; offset < padded; offset += 64) {
-    budget.check("work", 0);
-    for (let i = 0; i < 16; i++) words[i] = view.getUint32(offset + i * 4);
-    for (let i = 16; i < 80; i++) words[i] = rotate(words[i - 3]! ^ words[i - 8]! ^ words[i - 14]! ^ words[i - 16]!, 1);
-    let a = h0, b = h1, c = h2, d = h3, e = h4;
-    for (let i = 0; i < 80; i++) {
-      const mix = i < 20 ? b & c | ~b & d : i < 40 ? b ^ c ^ d : i < 60 ? b & c | b & d | c & d : b ^ c ^ d;
-      const constant = i < 20 ? 0x5a827999 : i < 40 ? 0x6ed9eba1 : i < 60 ? 0x8f1bbcdc : 0xca62c1d6;
-      const next = (rotate(a, 5) + mix + e + constant + words[i]!) >>> 0; e = d; d = c; c = rotate(b, 30); b = a; a = next;
+  // Keep the established conservative budget while Rust hashes bounded slices.
+  const hash = sha1.create();
+  try {
+    for (let offset = 0; offset < bytes.length; offset += 65536) {
+      budget.check("work", 0);
+      hash.update(bytes.subarray(offset, offset + 65536));
     }
-    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
-  }
-  return [h0,h1,h2,h3,h4].map(value => value.toString(16).padStart(8, "0")).join("");
+    return Array.from(hash.digest(), byte => byte.toString(16).padStart(2, "0")).join("");
+  } finally { hash.destroy(); }
 }
 
 /** Immutable admitted image metadata, independent of document mutation authority. */
@@ -49,7 +42,7 @@ export class Image {
     const dot = this.filename.lastIndexOf("."); this.ext = dot < 0 ? "" : this.filename.slice(dot + 1);
     const assertion = ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", tif: "image/tiff", tiff: "image/tiff" } as Record<string, string>)[asciiKey(this.ext)];
     if (assertion && assertion !== this.#header.mime) throw new InvalidValueError("Image filename suffix conflicts with its byte signature.");
-    this.sha1 = sha1(this.#bytes, this.#context); Object.freeze(this);
+    this.sha1 = imageSha1(this.#bytes, this.#context); Object.freeze(this);
   }
   static async from_blob(blob: Uint8Array, context?: ImageModelContext): Promise<Image> {
     if (!(blob instanceof Uint8Array)) throw new InputTypeError("Expected image bytes.");

@@ -1846,7 +1846,8 @@
             "@poe-code/terminal-text": "*"
           },
           "devDependencies": {
-            "memfs": "4.56.10"
+            "memfs": "4.56.10",
+            "safe-bash-checksum-engine": "*"
           },
           "portable": true
         },

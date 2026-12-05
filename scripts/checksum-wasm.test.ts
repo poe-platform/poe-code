@@ -5,10 +5,32 @@ import {runInNewContext} from "node:vm";
 import {expect, it} from "vitest";
 import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
+import {rasterPng} from "../packages/safe-bash-docx-engine/tests/fixtures/raster.js";
 
 const source = 'export {sha1} from "safe-bash-checksum-engine/sha1"; export {sha256} from "safe-bash-checksum-engine/sha256"; export {md5} from "safe-bash-checksum-engine/md5";';
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
+
+it.each(["browser", "workerd"] as const)("hashes DOCX image identities through shared Rust in %s", async condition => {
+  const input = rasterPng();
+  const contents = `import {Image} from "./packages/safe-bash-docx-engine/src/index.ts"; export async function results() { return (await Image.from_blob(new Uint8Array(${JSON.stringify(Array.from(input))}))).sha1; }`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "docx"} : {}), outdir: "/memory/docx-hashes",
+    loader: {".wasm": "copy"}, write: false});
+  const expected = createHash("sha1").update(input).digest("hex");
+  if (condition === "browser") {
+    const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, AbortSignal, AbortController,
+      docx: undefined as {results(): Promise<string>} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    expect(await context.docx!.results()).toBe(expected);
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {async fetch() { return Response.json(await api.results()); }};')});
+    try { expect(await (await runtime.dispatchFetch("https://docx.test")).json()).toBe(expected); }
+    finally { await runtime.dispose(); }
+  }
+});
 
 it.each(["browser", "workerd"] as const)("hashes GitHub provider inputs through shared Rust in %s", async condition => {
   const contents = 'import {createDefaultOpenSslProvider} from "./packages/safe-bash-command-gh/src/index.ts"; export async function results() { const provider = createDefaultOpenSslProvider(); const input = new Uint8Array(131073).fill(197); return (await Promise.all([provider.sha1(input), provider.sha256(input), provider.hmacSha256("κλειδί", input)])).map(bytes => Array.from(bytes)); }';

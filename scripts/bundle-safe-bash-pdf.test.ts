@@ -20,31 +20,39 @@ beforeAll(async () => {
   artifact = await build({ ...recipe, sourcemap: false, metafile: true });
 });
 
-it("writes and reads encrypted PDFs with shared WASM in Workerd", async () => {
-  const bundle = await build({
-    stdin: { contents: 'export { PdfDocument } from "./packages/pdf-ast/src/index.ts";', resolveDir: root },
-    bundle: true, write: false, format: "esm", platform: "browser", conditions: ["workerd"],
-    loader: { ".wasm": "copy" }, outdir: path.join(root, "out/pdf-worker"),
-  });
-  expect(bundle.outputFiles!.some(file => file.path.endsWith(".wasm"))).toBe(true);
-  const runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false,
-    ...workerdBundle(bundle, `export default { fetch() {
-      const results = [3, 6].map(revision => {
-        const doc = api.PdfDocument.create();
+it.each(["browser", "workerd"] as const)("writes and reads encrypted PDFs with shared WASM in %s", async condition => {
+  const contents = `import { PdfDocument } from "./packages/pdf-ast/src/index.ts";
+    export function result() {
+      return [3, 6].map(revision => {
+        const doc = PdfDocument.create();
         doc.addPage().drawText("Shared Rust PDF crypto", { x: 20, y: 30 });
         const bytes = doc.save({ encrypt: { revision, userPassword: "reader", ownerPassword: "owner" } });
-        const text = ["reader", "owner"].map(password => api.PdfDocument.load(bytes, { password }).extractText());
+        const text = ["reader", "owner"].map(password => PdfDocument.load(bytes, { password }).extractText());
         let rejected = false;
-        try { api.PdfDocument.load(bytes, { password: "wrong" }); } catch { rejected = true; }
+        try { PdfDocument.load(bytes, { password: "wrong" }); } catch { rejected = true; }
         return { text, rejected };
       });
-      return Response.json(results);
-    } };`),
+    }`;
+  const bundle = await build({
+    stdin: { contents, resolveDir: root }, bundle: true, write: false,
+    format: condition === "browser" ? "iife" : "esm", platform: "browser", conditions: [condition],
+    ...(condition === "browser" ? {globalName: "pdf"} : {}),
+    loader: { ".wasm": "copy" }, outdir: path.join(root, "out/pdf-worker"),
+  });
+  const expected = [3, 6].map(() => ({text: ["Shared Rust PDF crypto", "Shared Rust PDF crypto"], rejected: true}));
+  if (condition === "browser") {
+    const context = {Uint8Array, TextEncoder, TextDecoder, crypto, atob, btoa, AbortSignal, AbortController, performance, queueMicrotask,
+      pdf: undefined as {result(): unknown} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    expect(context.pdf!.result()).toEqual(expected);
+    return;
+  }
+  expect(bundle.outputFiles!.some(file => file.path.endsWith(".wasm"))).toBe(true);
+  const runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false,
+    ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.result());}};'),
   });
   try {
-    expect(await (await runtime.dispatchFetch("https://pdf.test")).json()).toEqual([3, 6].map(() => ({
-      text: ["Shared Rust PDF crypto", "Shared Rust PDF crypto"], rejected: true,
-    })));
+    expect(await (await runtime.dispatchFetch("https://pdf.test")).json()).toEqual(expected);
   } finally {
     await runtime.dispose();
   }

@@ -17,6 +17,11 @@ Adaptations use the local byte-offset/token API, preserve explicit token budgets
 and existing exponent support, and translate Jasmine assertions to Vitest. These
 files have been modified from the upstream originals.
 
+The vendored password and object-key algorithms in `src/vendor/pdfjs-fonts.mjs`
+use the shared Rust/WebAssembly MD5, SHA-256, SHA-384 and SHA-512 digests in place
+of PDF.js's JavaScript digest implementations. The PDF byte-range interfaces and
+password algorithms are preserved.
+
 The content operator vocabulary, known-command token boundaries, and operand
 recovery in `src/content/operators.ts`, `src/content/parser.ts`, and
 `src/cos/lexer.ts` follow PDF.js `EvaluatorPreprocessor` and `Lexer`. The cases

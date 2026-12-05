@@ -226,6 +226,34 @@ const result = await build({
 });
 
 let bundled = result.outputFiles[0].text;
+// Keep the PDF algorithms and their byte-range interface while sharing Rust digests.
+const hashesStart = bundled.indexOf("// src/core/calculate_sha_other.js\n");
+const hashesEnd = bundled.indexOf("// src/core/decode_stream.js\n", hashesStart);
+if (hashesStart < 0 || hashesEnd <= hashesStart) throw new Error("PDF.js digest source markers changed");
+bundled = bundled.slice(0, hashesStart) + `// Shared Rust/WebAssembly digests for PDF password and object keys.
+import { createHasher } from "safe-bash-checksum-engine";
+const pdfMd5 = createHasher("md5");
+const pdfSha256 = createHasher("sha256");
+const pdfSha384 = createHasher("sha384");
+const pdfSha512 = createHasher("sha512");
+function calculateMD5(data, offset, length) {
+  const bytes = data.subarray(offset, offset + length);
+  if (bytes.length === length) return pdfMd5(bytes);
+  const padded = new Uint8Array(length);
+  padded.set(bytes);
+  try { return pdfMd5(padded); } finally { padded.fill(0); }
+}
+function calculateSHA256(data, offset, length) {
+  return pdfSha256(data.subarray(offset, offset + length));
+}
+function calculateSHA384(data, offset, length) {
+  return pdfSha384(data.subarray(offset, offset + length));
+}
+function calculateSHA512(data, offset, length) {
+  return pdfSha512(data.subarray(offset, offset + length));
+}
+
+` + bundled.slice(hashesEnd);
 // Library calls must not send recoverable PDF.js repair messages to the host
 // console. Command diagnostics are produced by our adapters, independently.
 const defaultVerbosity = "var verbosity = VerbosityLevel.WARNINGS;";

@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { RustHash } from "safe-bash-checksum-engine";
+import { CipherTransformFactory, Dict, Name, PDF17, PDF20 } from "../vendor/pdfjs-fonts.mjs";
 import {
   aesCbcDecrypt,
   aesCbcEncrypt,
@@ -7,6 +9,33 @@ import {
 } from "./crypto-primitives.js";
 
 describe("crypto-primitives parity with node:crypto", () => {
+  it("retains zero-extended MD5 rounds for admitted long legacy PDF key declarations", () => {
+    // Independent Node MD5/RC4 vector for the reader's accepted revision-3 /Length 192 profile.
+    const dict = new Dict();
+    for (const [name, value] of Object.entries({Filter: Name.get("Standard"), V: 2, R: 3, Length: 192, P: -4,
+      O: Buffer.alloc(32, 7).toString("latin1"),
+      U: Buffer.from("8057ef5b3a8e352fe5bf64be83052fa4" + "00".repeat(16), "hex").toString("latin1")})) dict.set(name, value);
+    const factory = new CipherTransformFactory(dict, Buffer.alloc(16, 11).toString("latin1"), "reader");
+    expect(factory.encryptionKey).toEqual(new Uint8Array(Buffer.from("979dedb0ff2e7009947c9fe40422c285", "hex")));
+  });
+
+  it("uses shared Rust digests for PDF revision 5 and 6 password hashing", () => {
+    const update = vi.spyOn(RustHash.prototype, "update");
+    try {
+      const password = new TextEncoder().encode("password"), salt = Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8);
+      // Captured from the vendored PDF.js implementation before replacing its digests.
+      const expected = ["22d08d1860cb92edcadda1451a4aebb49c1873722bbfca2aef1a7e5f51e69935",
+        "a6353138e2e62bf540145022a4c210ddd44c8cba248bb6063bc7a4c923540e67"];
+      for (const owner of [false, true]) {
+        const user = owner ? Uint8Array.from({length: 48}, (_, i) => i) : new Uint8Array();
+        const input = new Uint8Array([...password, ...salt, ...user]);
+        expect(new PDF17()._hash(password, input, user)).toEqual(new Uint8Array(createHash("sha256").update(input).digest()));
+        expect(Buffer.from(new PDF20()._hash(password, input, user)).toString("hex")).toBe(expected[Number(owner)]);
+      }
+      expect(update.mock.calls.length).toBeGreaterThan(100);
+    } finally { update.mockRestore(); }
+  });
+
   it("hashes separate PDF chunks without a whole-input allocation", () => {
     const input = new Uint8Array(140_000).map((_, i) => i & 0xff);
     const expected = new Uint8Array(createHash("md5").update(input).digest());

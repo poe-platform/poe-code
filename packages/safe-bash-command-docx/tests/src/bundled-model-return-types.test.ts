@@ -1,5 +1,7 @@
 import { beforeAll, expect, it } from "vitest";
 import { build } from "esbuild";
+import { runInThisContext } from "node:vm";
+import { wasmVmFixture } from "../../../../scripts/wasm-vm.fixture.js";
 import { Volume } from "memfs";
 import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
@@ -9,12 +11,13 @@ import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/f
 
 let runtime: typeof api;
 beforeAll(async () => {
+  const wasm = wasmVmFixture();
   const bundle = await build({
     entryPoints: [new URL("../../src/sdk.js", import.meta.url).pathname],
     bundle: true, platform: "browser", conditions: ["workerd", "worker", "browser"],
-    format: "esm", target: "es2022", write: false
+    format: "iife", globalName: "docx", target: "es2022", write: false, plugins: [wasm.plugin]
   });
-  runtime = await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0]!.contents).toString("base64")}`) as typeof api;
+  runtime = runInThisContext(`(wasmModules) => {${bundle.outputFiles[0]!.text};return docx;}`)(wasm.wasmModules) as typeof api;
 });
 
 for (const strict of [false, true]) for (const route of ["sdk", "cli"])

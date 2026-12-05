@@ -99,22 +99,58 @@ export class RustHash {
   clone(): RustHash { return this._cloneInto(); }
 
   static pbkdf2(algorithm: HmacAlgorithm, password: Uint8Array, salt: Uint8Array, iterations: number, length: number): Uint8Array<ArrayBuffer> {
-    if (!Number.isSafeInteger(iterations) || iterations < 1 || iterations > 0xffffffff) throw new RangeError("Invalid PBKDF2 iteration count");
+    if (iterations > 0xffffffff) throw new RangeError("Invalid PBKDF2 iteration count");
+    const steps = RustHash.#pbkdf2Steps(algorithm, password, salt, iterations, length);
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    return step.value;
+  }
+
+  static async pbkdf2Async(algorithm: HmacAlgorithm, password: Uint8Array, salt: Uint8Array, iterations: number, length: number, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+    signal.throwIfAborted();
+    const steps = RustHash.#pbkdf2Steps(algorithm, password, salt, iterations, length);
+    let step = steps.next();
+    while (!step.done) {
+      try {
+        signal.throwIfAborted();
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        signal.throwIfAborted();
+      } catch (error) { steps.throw(error); throw error; }
+      step = steps.next();
+    }
+    return step.value;
+  }
+
+  static *#pbkdf2Steps(algorithm: HmacAlgorithm, password: Uint8Array, salt: Uint8Array, iterations: number, length: number): Generator<void, Uint8Array<ArrayBuffer>> {
+    if (!Number.isSafeInteger(iterations) || iterations < 1) throw new RangeError("Invalid PBKDF2 iteration count");
     if (!Number.isSafeInteger(length) || length < 0 || length > 0xffffffff) throw new RangeError("Invalid PBKDF2 output length");
     const hash = createHmac(algorithm, password);
     let salted: RustHash | undefined;
+    let output: Uint8Array<ArrayBuffer> | undefined, state: Uint8Array | undefined;
     try {
       salted = hash.clone();
       salted.update(salt);
-      const output = new Uint8Array(length), wasm = hash.#runtime;
+      output = new Uint8Array(length); state = new Uint8Array(hash.outputLen * 2);
+      const wasm = hash.#runtime;
       for (let offset = 0, block = 1; offset < length; offset += hash.outputLen, block++) {
-        wasm.checksum_derive(hash.#pointer, salted.#pointer, iterations, block);
+        wasm.checksum_derive(hash.#pointer, salted.#pointer, 1, block);
         const bytes = new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), hash.outputLen);
-        output.set(bytes.subarray(0, Math.min(bytes.length, length - offset)), offset);
-        bytes.fill(0);
+        try { state.set(bytes); state.set(bytes, hash.outputLen); }
+        finally { bytes.fill(0); }
+        for (let round = 1; round < iterations; round += 256) {
+          const transfer = new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), state.length);
+          try {
+            transfer.set(state);
+            wasm.checksum_derive_rounds(hash.#pointer, Math.min(256, iterations - round));
+            state.set(transfer);
+          } finally { transfer.fill(0); }
+          if (round + 256 < iterations) yield;
+        }
+        output.set(state.subarray(hash.outputLen, hash.outputLen + Math.min(hash.outputLen, length - offset)), offset);
+        if (offset + hash.outputLen < length) yield;
       }
-      return output;
-    } finally { salted?.destroy(); hash.destroy(); }
+      const result = output; output = undefined; return result;
+    } finally { output?.fill(0); state?.fill(0); salted?.destroy(); hash.destroy(); }
   }
 }
 

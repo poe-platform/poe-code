@@ -202,6 +202,18 @@ pub unsafe extern "C" fn checksum_derive(
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn checksum_derive_rounds(hash: *const Hash, iterations: u32) {
+    let hash = unsafe { &*hash };
+    let prf = Hmac {
+        inner: hash.inner.clone(),
+        outer: (**hash.outer.as_ref().unwrap()).clone(),
+    };
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), prf.output_size() * 2) };
+    let (u, output) = buffer.split_at_mut(prf.output_size());
+    crate::pbkdf2::pbkdf2_rounds(&prf, iterations, u, output);
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn checksum_destroy(hash: *mut Hash) {
     let mut hash = unsafe { Box::from_raw(hash) };
     clear(&mut hash.inner);

@@ -14,6 +14,7 @@ export interface Exports {
   checksum_clone(pointer: number): number;
   checksum_finish(pointer: number): void;
   checksum_derive(pointer: number, salted: number, iterations: number, index: number): void;
+  checksum_derive_rounds(pointer: number, iterations: number): void;
   checksum_destroy(pointer: number): void;
   aes_create(length: number): number;
   aes_zip_ctr(pointer: number, length: number, position: bigint): void;

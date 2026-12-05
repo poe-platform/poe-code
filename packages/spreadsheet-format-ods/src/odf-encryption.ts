@@ -1,7 +1,7 @@
 import { transformOdfBlowfish } from "./odf-blowfish.js";
 import { sha1 } from "safe-bash-checksum-engine/sha1";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
-import { createHmac } from "safe-bash-checksum-engine";
+import { RustHash } from "safe-bash-checksum-engine";
 import { RustAes } from "safe-bash-checksum-engine/aes";
 import { createCompressionCodec, type ZipEntry } from "@poe-code/office-package";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
@@ -48,31 +48,6 @@ function binary(value: string | undefined, size?: number): Uint8Array {
   if (size !== undefined && decoded.length !== size) invalid("invalid encryption byte length");
   return Uint8Array.from(decoded, c => c.charCodeAt(0));
 }
-/** RFC2898 PBKDF2-HMAC-SHA1, using the shared Rust HMAC implementation with
- * per-round cancellation and bounded scheduler yields. Work is admitted first. */
-export async function deriveOdfKey(start: Uint8Array, salt: Uint8Array, iterations: number, size: number, context: CapabilityContext): Promise<Uint8Array> {
-  const key = new Uint8Array(size), input = new Uint8Array(salt.length + 4), counter = new DataView(input.buffer);
-  input.set(salt);
-  const prf = createHmac("sha1", start);
-  let u: Uint8Array | undefined;
-  try {
-    for (let block = 1, position = 0; position < size; block++, position += 20) {
-      counter.setUint32(salt.length, block);
-      u = prf.clone().update(input).digest();
-      const result = key.subarray(position, Math.min(position + 20, size)); result.set(u.subarray(0, result.length));
-      for (let round = 1; round < iterations; round++) {
-        context.signal.throwIfAborted();
-        const next = prf.clone().update(u).digest(); u.fill(0); u = next;
-        for (let i = 0; i < result.length; i++) result[i] = result[i]! ^ u[i]!;
-        if ((round & 255) === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
-      }
-      u.fill(0); u = undefined;
-    }
-    context.signal.throwIfAborted(); return key;
-  } catch (error) { key.fill(0); throw error; }
-  finally { prf.destroy(); u?.fill(0); input.fill(0); }
-}
-
 /** Admit every encrypted member before acquiring one package password. Legacy
  * checksums check password correctness; GCM authenticates before inflation. */
 export async function decryptOdfEntries(manifest: XmlElement, entries: {
@@ -197,7 +172,7 @@ export async function decryptOdfEntries(manifest: XmlElement, entries: {
         key = profile.cipher === "aes-gcm" ? await argon2idAsync(start, profile.salt, {
           t: profile.iterations, m: profile.memory, p: profile.lanes, dkLen: profile.keyBytes,
           version: 0x13, maxmem: profile.arenaBytes, asyncTick: 10
-        }) : await deriveOdfKey(start, profile.salt, profile.iterations, profile.keyBytes, context);
+        }) : await RustHash.pbkdf2Async("sha1", start, profile.salt, profile.iterations, profile.keyBytes, context.signal);
         context.signal.throwIfAborted();
         const ciphertext = await read(profile.path);
         let padding = 0;

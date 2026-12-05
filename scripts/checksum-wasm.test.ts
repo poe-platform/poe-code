@@ -609,20 +609,35 @@ it.each(["browser", "workerd"] as const)("applies ZIP and CBC AES through shared
 });
 
 it.each(["browser", "workerd"] as const)("derives PBKDF2 keys through Rust WASM in %s", async condition => {
-  const contents = 'import {RustHash} from "safe-bash-checksum-engine"; export const key = RustHash.pbkdf2("sha512", new Uint8Array(131073).fill(173), new Uint8Array(131073).fill(29), 17, 129);';
-  const expected = Array.from(pbkdf2Sync(new Uint8Array(131073).fill(173), new Uint8Array(131073).fill(29), 17, 129, "sha512"));
+  const contents = `import {RustHash} from "safe-bash-checksum-engine";
+    export async function result() {
+      const password = new Uint8Array(131073).fill(173), salt = new Uint8Array(131073).fill(29);
+      const sync = RustHash.pbkdf2("sha512", password, salt, 17, 129);
+      const [key, cancelled] = await Promise.all([
+        RustHash.pbkdf2Async("sha512", password, salt, 513, 129, new AbortController().signal),
+        (async () => {
+          const controller = new AbortController(), reason = new Error("cancel PBKDF2");
+          const timer = setTimeout(() => controller.abort(reason), 0);
+          try { await RustHash.pbkdf2Async("sha1", password, salt, Number.MAX_SAFE_INTEGER, 32, controller.signal); return false; }
+          catch (error) { return error === reason; }
+          finally { clearTimeout(timer); }
+        })()
+      ]);
+      return [Array.from(sync), Array.from(key), cancelled];
+    }`;
+  const expected = [...[17, 513].map(iterations => Array.from(pbkdf2Sync(new Uint8Array(131073).fill(173), new Uint8Array(131073).fill(29), iterations, 129, "sha512"))), true];
   const result = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "keys"} : {}), outdir: "/memory/pbkdf2",
     loader: {".wasm": "copy"}, write: false});
   if (condition === "browser") {
-    const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, AbortSignal, AbortController,
-      keys: undefined as {key: Uint8Array} | undefined};
+    const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, AbortSignal, AbortController, setTimeout, clearTimeout,
+      keys: undefined as {result(): Promise<unknown>} | undefined};
     runInNewContext(result.outputFiles![0]!.text, context);
-    expect(Array.from(context.keys!.key)).toEqual(expected);
+    expect(await context.keys!.result()).toEqual(expected);
   } else {
     const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
-      ...workerdBundle(result, 'export default {fetch() { return Response.json(Array.from(api.key)); }};')});
+      ...workerdBundle(result, 'export default {async fetch() { return Response.json(await api.result()); }};')});
     try { expect(await (await runtime.dispatchFetch("https://pbkdf2.test")).json()).toEqual(expected); }
     finally { await runtime.dispose(); }
   }

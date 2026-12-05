@@ -3,7 +3,7 @@ import { sha1 } from "safe-bash-checksum-engine/sha1";
 import { RustAes } from "safe-bash-checksum-engine/aes";
 import { createCompressionCodec } from "@poe-code/office-package";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
-import { deriveOdfKey } from "./odf-encryption.js";
+import { RustHash } from "safe-bash-checksum-engine";
 import { transformOdfBlowfish } from "./odf-blowfish.js";
 import { odfNamespaces, type createOdfXml } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 
@@ -100,7 +100,7 @@ export async function encryptOdfParts(parts: ReadonlyMap<string, Uint8Array>, co
         // XML Encryption CBC: random padding followed by its one-byte length.
         if (padding) { padded.set(entropy.subarray(32, 32 + padding), size); padded[padded.length - 1] = padding; }
         // As with import, drain Argon2 so its arena is cleared before cancellation.
-        key = authenticated ? await argon2idAsync(start, salt, argon2) : await deriveOdfKey(start, salt, iterations, profile.keyBytes, context);
+        key = authenticated ? await argon2idAsync(start, salt, argon2) : await RustHash.pbkdf2Async("sha1", start, salt, iterations, profile.keyBytes, context.signal);
         context.signal.throwIfAborted();
         const ciphertext = blowfish ? await transformOdfBlowfish(key, iv, padded, context.signal, "encrypt", feedbackBytes)
           : new Uint8Array(padded.length + (authenticated ? 28 : 0));

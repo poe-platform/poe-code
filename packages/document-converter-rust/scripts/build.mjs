@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 import {build} from 'esbuild';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const target = resolve(root, process.env.CARGO_TARGET_DIR ?? 'target');
-execFileSync('cargo', ['rustc', '--lib', '--crate-type', 'cdylib', '--manifest-path', resolve(root, 'Cargo.toml'), '--offline', '--locked', '--release', '--target', 'wasm32-unknown-unknown', '--target-dir', target], {stdio:'inherit'});
+execFileSync('cargo', ['rustc', '--lib', '--crate-type', 'cdylib', '--manifest-path', resolve(root, 'Cargo.toml'), '--locked', '--release', '--target', 'wasm32-unknown-unknown', '--target-dir', target], {stdio:'inherit'});
 await mkdir(resolve(root, 'dist'), {recursive:true});
 const wasm = await readFile(resolve(target, 'wasm32-unknown-unknown/release/document_converter_rust.wasm'));
 await writeFile(resolve(root,'dist/document_converter_rust.wasm'), wasm);

@@ -613,3 +613,144 @@ fn malformed_conditional_areas_and_existing_targets_fail_explicitly() {
     assert!(rebase_pivot_format_areas(&source, &cache, &source, &cache, &[], &[], LIMIT).is_err());
     assert!(rebase_pivot_format_areas(&source, &cache, &pivot(""), &cache, &[], &[], 4).is_err());
 }
+
+// Formulon e49de9e5, tests/unit/pivot/pivot_format_remap_test.cpp (MIT):
+// ChartPointOnAMissingItemStays, ChartPointOnADeletedFieldIsRemoved and
+// ChartFormatsOnADeletedDataFieldGoWithoutRenumbering. Chart format IDs are
+// chart-owned identities; only the field/item selectors change on refresh.
+#[test]
+fn chart_format_ids_survive_member_and_measure_remapping() {
+    let source = pivot(
+        r#"<pivotFields><pivotField><items><item x="0"/></items></pivotField></pivotFields>
+        <chartFormats count="3"><chartFormat chart="0" format="0" series="1"><pivotArea><references><reference field="4294967294"><x v="0"/></reference></references></pivotArea></chartFormat>
+        <chartFormat chart="0" format="1" series="1"><pivotArea><references><reference field="4294967294"><x v="1"/></reference></references></pivotArea></chartFormat>
+        <chartFormat chart="0" format="2" series="0"><pivotArea><references><reference field="4294967294"><x v="0"/></reference><reference field="0"><x v="0"/></reference></references></pivotArea></chartFormat></chartFormats>"#,
+    );
+    let old = cache(&field(r#"<s v="B"/><s v="C"/><s v="D"/>"#));
+    let current = cache(&field(r#"<s v="C"/><s v="D"/>"#));
+    for (fields, measures, expected) in [
+        (vec![Some(0)], vec![Some(1), Some(0)], vec!["0", "1", "2"]),
+        (vec![None], vec![Some(0), Some(1)], vec!["0", "1"]),
+        (vec![Some(0)], vec![None, Some(0)], vec!["1"]),
+        (vec![Some(0)], vec![None, None], vec![]),
+    ] {
+        let target = pivot(
+            "<dataFields><dataField/><dataField/></dataFields><pivotTableStyleInfo/><extLst/>",
+        );
+        let (output, after) =
+            rebase_pivot_format_areas(&source, &old, &target, &current, &fields, &measures, LIMIT)
+                .unwrap();
+        let output = root(&output);
+        let formats = children(&output).find(|e| local(e) == "chartFormats");
+        if expected.is_empty() {
+            assert!(formats.is_none());
+            assert_eq!(after, current);
+            continue;
+        }
+        let formats = formats.expect("Chart formats must survive a pivot cache refresh");
+        assert_eq!(
+            attr(formats, "count"),
+            Some(expected.len().to_string().as_str())
+        );
+        assert_eq!(
+            children(formats)
+                .map(|e| attr(e, "format").unwrap())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        let names = children(&output).map(local).collect::<Vec<_>>();
+        assert_eq!(
+            names,
+            [
+                "dataFields",
+                "chartFormats",
+                "pivotTableStyleInfo",
+                "extLst"
+            ]
+        );
+        for format in children(formats) {
+            assert_eq!(attr(format, "chart"), Some("0"));
+            let index = attr(format, "format").unwrap().parse::<usize>().unwrap();
+            assert_eq!(
+                attr(format, "series"),
+                Some(if index == 2 { "0" } else { "1" })
+            );
+            let area = child(format, "pivotArea");
+            assert_eq!(attr(area, "cacheIndex"), Some("1"));
+            let refs = children(child(area, "references")).collect::<Vec<_>>();
+            let measure = measures[usize::from(index == 1)].unwrap().to_string();
+            assert_eq!(attr(child(refs[0], "x"), "v"), Some(measure.as_str()));
+            if index == 2 {
+                assert_eq!(attr(child(refs[1], "x"), "v"), Some("2"));
+                let after = root(&after);
+                let items = child(
+                    child(child(&after, "cacheFields"), "cacheField"),
+                    "sharedItems",
+                );
+                assert_eq!(attr(children(items).nth(2).unwrap(), "v"), Some("B"));
+            }
+        }
+    }
+}
+
+#[test]
+fn chart_formats_reject_malformed_areas_and_existing_targets() {
+    let cache = cache("");
+    for body in [
+        "<format><pivotArea/></format>",
+        "<chartFormat/>",
+        "<chartFormat><pivotArea/></chartFormat>",
+        "<chartFormat chart=\"0\" format=\"-1\"><pivotArea/></chartFormat>",
+        "<chartFormat chart=\"0\" format=\"1\" series=\"maybe\"><pivotArea/></chartFormat>",
+    ] {
+        let source = pivot(&format!("<chartFormats>{body}</chartFormats>"));
+        assert!(
+            rebase_pivot_format_areas(&source, &cache, &pivot(""), &cache, &[], &[], LIMIT)
+                .is_err()
+        );
+    }
+    let source = pivot(
+        "<chartFormats><chartFormat chart=\"0\" format=\"1\"><pivotArea/></chartFormat></chartFormats>",
+    );
+    assert!(rebase_pivot_format_areas(&source, &cache, &source, &cache, &[], &[], LIMIT).is_err());
+    assert!(rebase_pivot_format_areas(&source, &cache, &pivot(""), &cache, &[], &[], 4).is_err());
+}
+
+#[test]
+fn original_formulon_chart_formats_follow_reordered_values() {
+    // Unchanged Formulon e49de9e5 (MIT), xlsb_parity/pivot/chart_formats.xlsx.
+    let parts =
+        parse_zip_archive(include_bytes!("fixtures/formulon-pivot-chart-formats.xlsx")).unwrap();
+    let part = |name| {
+        parts
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap()
+            .content
+            .as_slice()
+    };
+    let source = part("xl/pivotTables/pivotTable1.xml");
+    let cache = part("xl/pivotCache/pivotCacheDefinition1.xml");
+    let (output, after) = rebase_pivot_format_areas(source, cache,
+        &pivot("<dataFields><dataField fld=\"4\"/><dataField fld=\"3\"/></dataFields><pivotTableStyleInfo/>"),
+        cache, &[Some(0),Some(1),Some(2),Some(3),Some(4)], &[Some(1),Some(0)], LIMIT).unwrap();
+    assert_eq!(after, cache);
+    let output = root(&output);
+    let formats = child(&output, "chartFormats");
+    assert_eq!(attr(formats, "count"), Some("2"));
+    for (i, format) in children(formats).enumerate() {
+        assert_eq!(attr(format, "chart"), Some("0"));
+        assert_eq!(attr(format, "format"), Some(i.to_string().as_str()));
+        assert_eq!(attr(format, "series"), Some("1"));
+        let area = child(format, "pivotArea");
+        assert_eq!(attr(area, "type"), Some("data"));
+        assert_eq!(attr(area, "outline"), Some("0"));
+        assert_eq!(attr(area, "fieldPosition"), Some("0"));
+        let reference = child(child(area, "references"), "reference");
+        assert_eq!(attr(reference, "selected"), Some("0"));
+        assert_eq!(
+            attr(child(reference, "x"), "v"),
+            Some((1 - i).to_string().as_str())
+        );
+    }
+}

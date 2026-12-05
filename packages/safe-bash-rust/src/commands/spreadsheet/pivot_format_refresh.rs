@@ -221,7 +221,7 @@ fn append_item(
     Ok((index, true))
 }
 
-/// Transfer authored differential and conditional-format areas to a rebuilt pivot. Field and
+/// Transfer authored cell, conditional and chart-format areas to a rebuilt pivot. Field and
 /// measure maps identify the current positions of original fields/measures;
 /// `None` removes a selector whose field was deleted, never broadens it.
 /// Display item indexes are resolved through the original cache and emitted as
@@ -229,6 +229,7 @@ fn append_item(
 /// added to the target cache; old source records and unrelated values are never
 /// copied. Style IDs remain source IDs for subsequent `merge_pivot_formats`; conditional
 /// priorities remain source priorities for `remap_pivot_conditional_formats`.
+/// Chart and format IDs remain chart-owned identities and are never renumbered.
 pub fn rebase_pivot_format_areas(
     source_pivot: &[u8],
     source_cache: &[u8],
@@ -240,7 +241,10 @@ pub fn rebase_pivot_format_areas(
 ) -> Result<(Vec<u8>, Vec<u8>), String> {
     let mut work = limit;
     let source = read(source_pivot, "pivotTableDefinition", &mut work)?;
-    if named(&source, "formats").is_none() && named(&source, "conditionalFormats").is_none() {
+    if ["formats", "conditionalFormats", "chartFormats"]
+        .iter()
+        .all(|name| named(&source, name).is_none())
+    {
         return Ok((target_pivot.to_vec(), target_cache.to_vec()));
     }
     let cache = read(source_cache, "pivotCacheDefinition", &mut work)?;
@@ -348,7 +352,11 @@ pub fn rebase_pivot_format_areas(
         }
         Ok(keep)
     };
-    for name in ["formats", "conditionalFormats"] {
+    for (name, entry) in [
+        ("formats", "format"),
+        ("conditionalFormats", "conditionalFormat"),
+        ("chartFormats", "chartFormat"),
+    ] {
         let Some(formats) = named(&source, name) else {
             continue;
         };
@@ -360,16 +368,15 @@ pub fn rebase_pivot_format_areas(
         namespaces(&mut output, &[&source], &target.namespace);
         for format in children(formats) {
             let conditional = name == "conditionalFormats";
-            if local(format)
-                != if conditional {
-                    "conditionalFormat"
-                } else {
-                    "format"
-                }
-            {
+            if local(format) != entry {
                 return Err(INVALID.into());
             }
             let mut format = format.clone();
+            if name == "chartFormats" {
+                id(&format, "chart")?;
+                id(&format, "format")?;
+                truth(&format, "series", false)?;
+            }
             if conditional {
                 if id(&format, "priority")? == 0 {
                     return Err(INVALID.into());

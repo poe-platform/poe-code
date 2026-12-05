@@ -1,3 +1,6 @@
+// Match the platform's opaque module type without requiring DOM globals in Node.
+declare namespace WebAssembly { interface Module {} }
+
 export interface Resource {readonly id: string; readonly bytes: Uint8Array}
 export interface ConversionRequest {
   readonly mode: "html" | "pandoc";

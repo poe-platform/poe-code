@@ -308,7 +308,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
       }
       if (manifest.devDependencies?.["safe-bash-media-engine"] !== undefined) {
         const packages = {
-          "safe-bash-media-engine": { dependencies: { saxes: "^6.0.0", "@poe-code/remote-execution": "*", "@poe-code/safe-fs": "*", "@noble/hashes": "2.4.0" }, routes: { ".": "index" } },
+          "safe-bash-media-engine": { dependencies: { saxes: "^6.0.0", "@poe-code/remote-execution": "*", "@poe-code/safe-fs": "*", "@noble/hashes": "2.4.0" }, devDependencies: { "safe-bash-checksum-engine": "*" }, routes: { ".": "index" } },
           "@poe-code/remote-execution": { dependencies: { "@poe-code/safe-fs": "*" }, routes: { ".": "index", "./protocol": "protocol", "./binary": "binary", "./wire": "wire.generated" } },
         };
         peerPaths ??= {};
@@ -324,7 +324,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
           assert.equal(implementation.version, "0.0.1", "media declaration workspace version");
           assert.equal(implementation.type, "module", "media declaration workspace uses ESM");
           assert.deepEqual(implementation.dependencies, profile.dependencies, "media declaration runtime closure");
-          assert.deepEqual(implementation.devDependencies ?? {}, {}, "media declaration build closure");
+          assert.deepEqual(implementation.devDependencies ?? {}, profile.devDependencies ?? {}, "media declaration build closure");
           assert.ok(!Object.keys(implementation.peerDependencies ?? {}).length && !Object.keys(implementation.optionalDependencies ?? {}).length, "media declarations have no implicit dependency closure");
           for (const [route, file] of Object.entries(profile.routes)) {
             assert.deepEqual(implementation.exports?.[route], {

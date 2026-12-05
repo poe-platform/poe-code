@@ -86,7 +86,8 @@
           "devDependencies": {
             "safe-bash-contracts": "*",
             "@poe-code/safe-fs": "*",
-            "@poe-code/pdf-ast": "*"
+            "@poe-code/pdf-ast": "*",
+            "safe-bash-checksum-engine": "*"
           },
           "portable": true
         },
@@ -620,7 +621,8 @@
           "devDependencies": {
             "@poe-code/image-ast": "*",
             "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*"
+            "@poe-code/safe-fs": "*",
+            "safe-bash-checksum-engine": "*"
           },
           "portable": true
         },
@@ -1484,7 +1486,8 @@
             "safe-bash-contracts": "*",
             "safe-bash-command-ffprobe": "*",
             "safe-bash-calendar-engine": "*",
-            "@noble/hashes": "2.4.0"
+            "@noble/hashes": "2.4.0",
+            "safe-bash-checksum-engine": "*"
           },
           "portable": true
         },

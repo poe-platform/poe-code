@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::commands::plumbing::{add_remote, index_pack, init, pack_objects, set_config};
 use crate::commands::worktree::{checkout, fast_forward, merge};
+use crate::crypto::base64_encode;
 use crate::errors::GitError;
 use crate::fs::{discover_gitdir, MemoryFs};
 use crate::http::{collect_reachable_objects, GitHttpRequest, HttpClient};
@@ -62,30 +63,6 @@ fn build_auth_headers(
         );
     }
     (parsed.url, headers)
-}
-
-fn base64_encode(input: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for chunk in input.chunks(3) {
-        let b0 = chunk[0] as u32;
-        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
-        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
-        let n = (b0 << 16) | (b1 << 8) | b2;
-        out.push(TABLE[((n >> 18) & 63) as usize] as char);
-        out.push(TABLE[((n >> 12) & 63) as usize] as char);
-        if chunk.len() > 1 {
-            out.push(TABLE[((n >> 6) & 63) as usize] as char);
-        } else {
-            out.push('=');
-        }
-        if chunk.len() > 2 {
-            out.push(TABLE[(n & 63) as usize] as char);
-        } else {
-            out.push('=');
-        }
-    }
-    out
 }
 
 pub fn get_remote_info(
@@ -884,4 +861,19 @@ pub fn push(
         res.body
     };
     parse_receive_pack_response(&data)
+}
+
+#[cfg(test)]
+mod base64_tests {
+    use super::build_auth_headers;
+
+    #[test]
+    fn basic_auth_headers_preserve_padding_and_remove_credentials_from_url() {
+        for (user, encoded) in [("a", "YTo="), ("ab", "YWI6"), ("abc", "YWJjOg==")] {
+            let (url, headers) =
+                build_auth_headers(&format!("https://{user}:@example.test/repo.git"), None);
+            assert_eq!(url, "https://example.test/repo.git");
+            assert_eq!(headers["Authorization"], format!("Basic {encoded}"));
+        }
+    }
 }

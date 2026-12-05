@@ -1,4 +1,5 @@
 use crate::fs::MemoryFs;
+pub use safe_bash_byte_codec_engine::base::base64_encode;
 
 pub use safe_bash_checksum_engine::{sha256_bytes as sha256, sha512_bytes as sha512};
 
@@ -400,31 +401,6 @@ pub fn ed25519_verify(public_key: &[u8; 32], message: &[u8], signature: &[u8; 64
 }
 
 // --- Base64 helpers ---
-
-const B64_CHARS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-pub fn base64_encode(data: &[u8]) -> String {
-    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
-    for chunk in data.chunks(3) {
-        let b0 = chunk[0] as u32;
-        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
-        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
-        let n = (b0 << 16) | (b1 << 8) | b2;
-        out.push(B64_CHARS[((n >> 18) & 63) as usize] as char);
-        out.push(B64_CHARS[((n >> 12) & 63) as usize] as char);
-        if chunk.len() > 1 {
-            out.push(B64_CHARS[((n >> 6) & 63) as usize] as char);
-        } else {
-            out.push('=');
-        }
-        if chunk.len() > 2 {
-            out.push(B64_CHARS[(n & 63) as usize] as char);
-        } else {
-            out.push('=');
-        }
-    }
-    out
-}
 
 pub fn base64_decode(s: &str) -> Option<Vec<u8>> {
     let mut vals = Vec::with_capacity(s.len());

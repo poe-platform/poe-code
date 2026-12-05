@@ -26139,7 +26139,8 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                 canvas = await compositeStoredMagick(titled, canvas, backend, signal, 0, height, "over", undefined, false, true);
                 canvas = await compositeStoredMagick(canvas, caption, backend, signal, 0, 0, "over", undefined, false, true);
             }
-            canvas = { ...canvas, virtualCanvas: state.page ?? { width: 0, height: 0, x: 0, y: 0 }, montage: { geometry: `${slotW}x${slotH}${originX < 0 ? "" : "+"}${originX}${originY + titleHeight < 0 ? "" : "+"}${originY + titleHeight}`, directory }, hasAlpha: anyTransparent, channels: anyTransparent ? 4 : 3 };
+            canvas = { ...canvas, virtualCanvas: state.page ?? { width: 0, height: 0, x: 0, y: 0 }, montage: { geometry: `${slotW}x${slotH}${originX < 0 ? "" : "+"}${originX}${originY + titleHeight < 0 ? "" : "+"}${originY + titleHeight}`, directory } };
+            if (!anyTransparent) canvas = { ...canvas, hasAlpha: false, channels: 3 };
             if (state.disposal !== undefined) canvas = { ...canvas, disposal: state.disposal };
             if (state.delay !== undefined) canvas = { ...canvas, delay: [parseDelayOption(state.delay.value, 0).milliseconds] };
             if (state.units !== undefined) canvas = applyMagickUnits(canvas, state.units);

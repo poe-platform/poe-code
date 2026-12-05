@@ -1,9 +1,32 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { decodeImage } from "@poe-code/image-ast";
+import sharp, { decodeImage } from "@poe-code/image-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
+
+it.each(["white", "none"])("preserves montage canvas alpha with translucent borders over %s", async background => {
+  // More than 256 colors prevents PNG palette optimization from hiding the alpha flag.
+  const pixels = new Uint8Array(20 * 20 * 4);
+  let state = 1234567;
+  for (let i = 0; i < pixels.length; i++) {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    pixels[i] = state & 255;
+  }
+  const input = await sharp(pixels, {raw: {width: 20, height: 20, channels: 4}}).bmp().toBuffer();
+  const fs = new MemoryFileSystem();
+  await fs.writeFile("/in.bmp", input);
+  const files = new Map([["/in.bmp", input]]);
+  const args = ["-tile", "2x1", "-geometry", "19x19+2+3", "-background", background,
+    "-border", "2", "-bordercolor", "#12345680", "/in.bmp", "/in.bmp", "png:/out.png"];
+  expect(runMontageCliSync(args, files)).toMatchObject({exitCode: 0, stderr: ""});
+  expect(await runMontageCli(args, {filesystem: fs, cwd: "/"})).toMatchObject({exitCode: 0, stderr: ""});
+  const expected = decodeImage(files.get("/out.png")!);
+  expect(expected.hasAlpha).toBe(background === "none");
+  expect(decodeImage(await fs.readFile("/out.png"))).toEqual(expected);
+});
 
 for (const mode of ["command", "buffered", "sync"] as const)
 for (const count of [1, 2, 3])

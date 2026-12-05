@@ -1,3 +1,4 @@
+import {RustByteDecoder, CodecFormat, CodecStatus} from "safe-bash-byte-codec-engine";
 import { defaultRuntime } from "@poe-code/compression";
 import type { ImageMetadata, RgbaImage, SharpInputOptions } from "../ast.js";
 import { checkLimitInputPixels } from "../limits.js";
@@ -125,17 +126,18 @@ function* psdRows(header: ReturnType<typeof readPsdHeader>): Generator<Read | { 
             let samples = encoded;
             if (plane.lengths) {
                 samples = new Uint8Array(bytesPerRow);
+                const codec = new RustByteDecoder(CodecFormat.PackBits), overflow = new Uint8Array(1);
                 let source = 0, target = 0;
-                while (source < encoded.length) {
-                    const code = encoded[source++]!;
-                    if (code === 128) continue;
-                    const count = code < 128 ? code + 1 : 257 - code, inputLength = code < 128 ? count : 1;
-                    if (source + inputLength > encoded.length || target + count > samples.length) throw new Error("Invalid PSD RLE row");
-                    if (code < 128) samples.set(encoded.subarray(source, source + count), target);
-                    else samples.fill(encoded[source]!, target, target + count);
-                    source += inputLength; target += count;
-                }
-                if (target !== samples.length) throw new Error("Truncated PSD RLE row");
+                try {
+                    for (;;) {
+                        // Read through trailing no-op packets, rejecting even one extra pixel.
+                        const step = codec.push(encoded.subarray(source), target < samples.length ? samples.subarray(target) : overflow, true);
+                        source += step.read; target += step.written;
+                        if (target > samples.length || step.status === CodecStatus.TruncatedLiteral || step.status === CodecStatus.TruncatedRepeat) throw new Error("Invalid PSD RLE row");
+                        if (step.status === CodecStatus.End) break;
+                    }
+                    if (target !== samples.length) throw new Error("Truncated PSD RLE row");
+                } finally { codec.close(); }
             }
             for (let x = 0; x < frame.width; x++) {
                 const sample = depth === 16 ? samples[x * 2]! * 256 + samples[x * 2 + 1]! : samples[x]! * 257;

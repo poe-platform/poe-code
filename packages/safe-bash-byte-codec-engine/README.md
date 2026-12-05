@@ -1,6 +1,6 @@
 # Rust byte codecs
 
-Encode TIFF/PSD PackBits and decode TIFF PackBits, encode and decode TIFF/PDF LZW, decode GIF LZW, and decode PDF ASCIIHex and ASCII85, and encode/decode PDF RunLength
+Encode TIFF/PSD PackBits and decode TIFF/PSD PackBits, encode and decode TIFF/PDF LZW, decode GIF LZW, and decode PDF ASCIIHex and ASCII85, and encode/decode PDF RunLength
 with shared Rust implementations, usable through WebAssembly in Node, browsers
 and Workers, or directly from Rust.
 

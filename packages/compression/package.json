@@ -23,7 +23,8 @@
     "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "pako": "3.0.1"
+    "pako": "3.0.1",
+    "safe-bash-byte-codec-engine": "*"
   },
   "repository": {
     "type": "git",

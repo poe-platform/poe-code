@@ -2,7 +2,8 @@
 
 Encode and decode TIFF/PSD PackBits, PDF RunLength and TIFF/PDF LZW; decode
 GIF LZW and PDF ASCIIHex/ASCII85; encode and decode GNU Base64, Base32,
-hexadecimal, binary and Z85 encodings. The shared Rust implementations run through WebAssembly in Node,
+hexadecimal, binary and Z85 encodings, plus streaming raw DEFLATE, zlib and gzip.
+The shared Rust implementations run through WebAssembly in Node,
 browsers and Workers, or directly from Rust.
 
 ```ts
@@ -47,6 +48,15 @@ and truncated PDF runs. PackBits validates complete literal packets before emitt
 ignores no-op bytes and reports truncated literal/repeat packets. LZW callers choose whether missing end codes are recoverable.
 Decoder state stays bounded independently of output size. Always call `close()`
 when finished.
+
+`RustInflater(windowBits)` decodes raw DEFLATE (`-15`), zlib (`15`), gzip (`31`)
+or either wrapper (`47`). `push(input, output)` returns zlib's numeric `status`,
+`message`, and `read`/`written` byte counts, including decoded bytes before a
+checksum error. Transfers are capped at 64 KiB. Status `1` marks one complete
+stream; unread bytes remain with the caller. `gzip` identifies a consumed gzip
+header. `reset()` starts another stream with the same framing, and `close()`
+releases the state. Callers control member handling, truncation recovery and
+output limits.
 
 `encodePackBits(input)` encodes one TIFF/PSD row segment. Exhaust the returned
 iterator before reusing input. Output chunks own their bytes and are at most

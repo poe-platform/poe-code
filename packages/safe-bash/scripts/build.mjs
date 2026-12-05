@@ -463,7 +463,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
           const dependency = JSON.parse(read(metadataPath, 64 * 1024));
           assert.equal(dependency.name, "@poe-code/office-package", "shared archive dependency identity");
           assert.equal(dependency.version, "0.0.1", "shared archive dependency version");
-          assert.deepEqual(dependency.dependencies, { "@poe-code/compression": "*" }, "shared archive dependency closure");
+          assert.deepEqual(dependency.dependencies, { "@poe-code/compression": "*", "safe-bash-checksum-engine": "*" }, "shared archive dependency closure");
           const exports = {
             ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
             "./zip": { types: "./dist/zip.d.ts", import: "./dist/zip.js" },
@@ -478,7 +478,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
           assert.equal(codec.name, "@poe-code/compression", "shared compression dependency identity");
           assert.equal(codec.version, "0.0.1", "shared compression dependency version");
           assert.equal(codec.private, true, "shared compression dependency must stay private");
-          assert.deepEqual(codec.dependencies, { pako: "3.0.1" }, "shared compression dependency closure");
+          assert.deepEqual(codec.dependencies, { pako: "3.0.1", "safe-bash-byte-codec-engine": "*" }, "shared compression dependency closure");
           assert.deepEqual(codec.exports, { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } }, "shared compression declaration exports");
           toolRoots.push(join(codecRoot, "dist"));
           peerPaths["@poe-code/compression"] = [join(codecRoot, "dist/index.d.ts")];

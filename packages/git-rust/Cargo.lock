@@ -1811,6 +1811,9 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 [[package]]
 name = "safe-bash-byte-codec-engine"
 version = "0.1.0"
+dependencies = [
+ "zlib-rs",
+]
 
 [[package]]
 name = "safe-bash-checksum-engine"
@@ -2621,6 +2624,12 @@ dependencies = [
  "indexmap",
  "memchr",
 ]
+
+[[package]]
+name = "zlib-rs"
+version = "0.6.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
 
 [[package]]
 name = "zmij"

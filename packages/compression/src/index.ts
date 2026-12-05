@@ -8,12 +8,9 @@ import {
   Z_FINISH,
   zlibDeflateInit2,
   zlibDeflate,
-  zlibDeflateEnd,
-  zlibInflateInit2,
-  zlibInflate,
-  zlibInflateReset,
-  zlibInflateEnd
+  zlibDeflateEnd
 } from "pako";
+import {RustInflater} from "safe-bash-byte-codec-engine";
 import { CodecError, defaultRuntime, type CodecRuntime, type ByteSource } from "./runtime.js";
 
 export interface CodecInput {
@@ -102,6 +99,7 @@ export function createCompressionCodec(runtime: CodecRuntime = defaultRuntime): 
     let output = new Uint8Array(chunkSize);
     const encoding = options.mode === "gzip" || options.mode === "deflate-raw" || options.mode === "deflate-zlib";
     const stream = new ZStream();
+    const inflater = encoding ? undefined : new RustInflater(options.mode === "inflate-raw" ? -15 : options.mode === "inflate-zlib" ? 15 : 31);
     const initialized = encoding
       ? zlibDeflateInit2(
           stream,
@@ -112,10 +110,10 @@ export function createCompressionCodec(runtime: CodecRuntime = defaultRuntime): 
           0,
           true
         )
-      : zlibInflateInit2(stream, options.mode === "inflate-raw" ? -15 : options.mode === "inflate-zlib" ? 15 : 31);
+      : Z_OK;
     if (initialized !== Z_OK) {
       if (encoding) zlibDeflateEnd(stream);
-      else zlibInflateEnd(stream);
+      else inflater!.close();
       throw codecError(initialized, stream.msg);
     }
     let current: Uint8Array = new Uint8Array();
@@ -181,8 +179,7 @@ export function createCompressionCodec(runtime: CodecRuntime = defaultRuntime): 
               }
             }
             options.onMember?.();
-            const reset = zlibInflateReset(stream);
-            if (reset !== Z_OK) throw codecError(reset, stream.msg);
+            inflater!.reset();
             memberEnded = false;
           }
           stream.input = current;
@@ -193,9 +190,17 @@ export function createCompressionCodec(runtime: CodecRuntime = defaultRuntime): 
         stream.next_out = filled;
         stream.avail_out = chunkSize - filled;
         const before = stream.avail_in;
-        const status = encoding
-          ? zlibDeflate(stream, eof ? Z_FINISH : Z_NO_FLUSH)
-          : zlibInflate(stream, Z_NO_FLUSH);
+        let status: number;
+        if (encoding) status = zlibDeflate(stream, eof ? Z_FINISH : Z_NO_FLUSH);
+        else {
+          const step = inflater!.push(current.subarray(offset, offset + stream.avail_in), output.subarray(filled));
+          stream.next_in = offset + step.read;
+          stream.avail_in -= step.read;
+          stream.next_out = filled + step.written;
+          stream.avail_out -= step.written;
+          stream.msg = step.message;
+          status = step.status;
+        }
         offset = stream.next_in;
         const consumed = before - stream.avail_in;
         const produced = stream.next_out - filled;
@@ -243,7 +248,7 @@ export function createCompressionCodec(runtime: CodecRuntime = defaultRuntime): 
       throw error;
     } finally {
       if (encoding) zlibDeflateEnd(stream);
-      else zlibInflateEnd(stream);
+      else inflater!.close();
       stream.input = new Uint8Array();
       stream.output = new Uint8Array();
     }

@@ -250,8 +250,9 @@ export function bindPackedConsumer(consumer, packedFiles, peer, declarations, ts
       if (isBuiltin(specifier)) { edges[specifier] = specifier.startsWith("node:") ? specifier : `node:${specifier}`; continue; }
       const nativeEdge = facts?.nativeEdges.find(edge => edge.importer === peerLocal && edge.specifier === specifier);
       let privateTarget;
-      if (specifier.startsWith("#") && local.startsWith("node_modules/@poe-platform/safe-bash/")) {
-        const manifestPath = "node_modules/@poe-platform/safe-bash/package.json";
+      const privatePackage = ["@poe-platform/safe-bash", ...dependencies.map(dependency => dependency.name)].find(name => local.startsWith(`node_modules/${name}/`));
+      if (specifier.startsWith("#") && privatePackage) {
+        const manifestPath = `node_modules/${privatePackage}/package.json`;
         const manifestBytes = readRegularInput(consumer, manifestPath, 300000, fileSystem);
         assert.equal(digest(manifestBytes), binding.files[manifestPath], "Runtime package metadata drift");
         const imports = JSON.parse(manifestBytes).imports ?? {};
@@ -259,7 +260,7 @@ export function bindPackedConsumer(consumer, packedFiles, peer, declarations, ts
         const selected = nodeImportTarget(imports[specifier]);
         assert.ok(typeof selected === "string" && selected.startsWith("./"), "Unbound runtime private import target");
         assertLiteralInputPath(selected.slice(2));
-        privateTarget = "node_modules/@poe-platform/safe-bash/" + selected.slice(2);
+        privateTarget = `node_modules/${privatePackage}/` + selected.slice(2);
       }
       if (specifier.startsWith("#")) assert.ok(nativeEdge || privateTarget, `Unbound runtime dependency: ${specifier}`);
       const target = privateTarget ?? (nativeEdge ? `node_modules/poe-code/${nativeEdge.target}` : specifier.startsWith(".") ? relative(consumer, resolve(consumer, dirname(local), specifier)) : binding.entries[specifier] ?? dependencyEntries[specifier]);
@@ -271,7 +272,7 @@ export function bindPackedConsumer(consumer, packedFiles, peer, declarations, ts
       for (const dependency of dependencies) {
         const prefix = `node_modules/${dependency.name}/`;
         if (local.startsWith(prefix)) {
-          const sharedCompression = (dependency.name === "@poe-code/compression" && ["dist/index.js", "dist/bytes.js"].includes(local.slice(prefix.length)) && specifier === "pako" || dependency.name === "@poe-code/office-package" && ["dist/compression.js", "dist/runtime.js", "dist/zip-sync.js"].includes(local.slice(prefix.length)) && specifier === "@poe-code/compression") && target === dependencyEntries[specifier];
+          const sharedCompression = (dependency.name === "@poe-code/compression" && ["dist/index.js", "dist/bytes.js"].includes(local.slice(prefix.length)) && ["pako", "safe-bash-byte-codec-engine"].includes(specifier) || dependency.name === "@poe-code/office-package" && ["dist/compression.js", "dist/runtime.js", "dist/zip-sync.js"].includes(local.slice(prefix.length)) && specifier === "@poe-code/compression" || dependency.name === "@poe-code/office-package" && ["dist/zip.js", "dist/zip-sync.js"].includes(local.slice(prefix.length)) && specifier === "safe-bash-checksum-engine/crc32") && target === dependencyEntries[specifier];
           assert.ok(target.startsWith(prefix) || sharedCompression, "Runtime dependency escaped its authenticated package");
         }
       }
@@ -331,7 +332,7 @@ export async function verifyCommittedExports({ repository = actualRepository, re
     };
     report.harness = Object.fromEntries(["verify.mjs", "committed-archive.mjs", "exports.test.ts", "archive-controls.test.mjs", "fixtures/runtime.mjs", "fixtures/consumer.ts.fixture", "fixtures/invalid.ts.fixture"].map(path => [path, digest(readRegularInput(fixtureRoot, path, 300000))]));
     const tools = resolveTools();
-    const dependencies = await prepareArchiveDependencies(candidate, tools, tempRoot, { artifacts: dependencyArtifacts });
+    const dependencies = await prepareArchiveDependencies(candidate, tools, tempRoot, { artifacts: dependencyArtifacts, prerequisites });
     report.dependencies = dependencies.map(({ files, ...binding }) => ({ ...binding, files: files.map(({ path, sha256 }) => ({ path, sha256 })) }));
     report.tools = { packages: tools.identities, npmCli: tools.npmCli, node: process.execPath };
     for (const [name, identity] of Object.entries(tools.identities)) {

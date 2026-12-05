@@ -15,6 +15,14 @@ export interface Exports {
   codec_decode_read(pointer: number): number;
   codec_decode_written(pointer: number): number;
   codec_decode_destroy(pointer: number): void;
+  codec_inflate_create(bits: number): number;
+  codec_inflate_push(pointer: number, length: number, capacity: number): number;
+  codec_inflate_read(pointer: number): number;
+  codec_inflate_written(pointer: number): number;
+  codec_inflate_message(pointer: number): number;
+  codec_inflate_message_length(pointer: number): number;
+  codec_inflate_reset(pointer: number): void;
+  codec_inflate_destroy(pointer: number): void;
 }
 let wasm: Exports | undefined;
 

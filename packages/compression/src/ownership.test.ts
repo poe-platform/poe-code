@@ -14,9 +14,12 @@ it("keeps image and PDF codec consumers behind the shared compression contract",
 });
 
 it("bundles the pure codec for Workers with no external imports or consumer return dependencies", async () => {
-  const result = await build({ entryPoints: ["packages/compression/src/index.ts"], bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", write: false, metafile: true });
-  for (const output of Object.values(result.metafile!.outputs)) expect(output.imports).toEqual([]);
+  const result = await build({ entryPoints: ["packages/compression/src/index.ts"], bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", write: false, metafile: true, loader: {".wasm": "copy"}, outdir: "out/compression-worker" });
+  for (const output of Object.values(result.metafile!.outputs)) expect(output.imports.filter(entry => entry.external)).toEqual([]);
+  const binary = result.outputFiles.find(file => file.path.endsWith(".wasm"));
+  expect(binary).toBeDefined();
+  expect(WebAssembly.Module.imports(new WebAssembly.Module(new Uint8Array(binary!.contents)))).toEqual([]);
   for (const input of Object.keys(result.metafile!.inputs)) {
-    expect(input.startsWith("packages/compression/") || input.startsWith("node_modules/pako/"), input).toBe(true);
+    expect(input.startsWith("packages/compression/") || input.startsWith("packages/safe-bash-byte-codec-engine/") || input.startsWith("node_modules/pako/"), input).toBe(true);
   }
 });

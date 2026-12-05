@@ -1,8 +1,8 @@
 import {
   ZStream, Z_OK, Z_STREAM_END, Z_BUF_ERROR, Z_NO_FLUSH, Z_FINISH,
-  zlibDeflateInit2, zlibDeflate, zlibDeflateEnd,
-  zlibInflateInit2, zlibInflate, zlibInflateReset, zlibInflateEnd
+  zlibDeflateInit2, zlibDeflate, zlibDeflateEnd
 } from "pako";
+import {RustInflater} from "safe-bash-byte-codec-engine";
 
 export interface ByteCodecOptions {
   readonly direction: "encode" | "decode";
@@ -38,7 +38,8 @@ export function createByteCodec(options: ByteCodecOptions): ByteCodec {
   const bits = ({ raw: -15, zlib: 15, gzip: 31, "zlib-or-gzip": 47 } as const)[options.format];
   if (typeof bits !== "number") throw new RangeError("invalid codec format");
   const stream = new ZStream();
-  const status = encode ? zlibDeflateInit2(stream, options.level ?? 6, 8, bits, 8, 0, true) : zlibInflateInit2(stream, bits);
+  const inflater = encode ? undefined : new RustInflater(bits);
+  const status = encode ? zlibDeflateInit2(stream, options.level ?? 6, 8, bits, 8, 0, true) : Z_OK;
   let closed = false;
   let complete = false;
   let active = false;
@@ -49,7 +50,7 @@ export function createByteCodec(options: ByteCodecOptions): ByteCodec {
     if (closed) return;
     closed = true;
     if (encode) zlibDeflateEnd(stream);
-    else zlibInflateEnd(stream);
+    else inflater!.close();
     stream.input = new Uint8Array();
     stream.output = new Uint8Array();
   }
@@ -79,8 +80,7 @@ export function createByteCodec(options: ByteCodecOptions): ByteCodec {
               drained = true;
               return;
             }
-            const reset = zlibInflateReset(stream);
-            if (reset !== Z_OK) throw new ByteCodecError("invalid", stream.msg || "invalid gzip member");
+            inflater!.reset();
             memberEnded = false;
           }
           stream.input = input;
@@ -92,7 +92,17 @@ export function createByteCodec(options: ByteCodecOptions): ByteCodec {
           stream.next_out = 0;
           stream.avail_out = output.length;
           const before = stream.next_in;
-          const result = encode ? zlibDeflate(stream, last ? Z_FINISH : Z_NO_FLUSH) : zlibInflate(stream, Z_NO_FLUSH);
+          let result: number;
+          if (encode) result = zlibDeflate(stream, last ? Z_FINISH : Z_NO_FLUSH);
+          else {
+            const step = inflater!.push(input.subarray(consumed, consumed + stream.avail_in), output);
+            stream.next_in += step.read;
+            stream.avail_in -= step.read;
+            stream.next_out = step.written;
+            stream.avail_out -= step.written;
+            stream.msg = step.message;
+            result = step.status;
+          }
           consumed = stream.next_in;
           const produced = stream.next_out;
           if (result !== Z_OK && result !== Z_STREAM_END && result !== Z_BUF_ERROR) {
@@ -105,7 +115,7 @@ export function createByteCodec(options: ByteCodecOptions): ByteCodec {
           if (result === Z_STREAM_END) {
             // Only gzip admits subsequent wrapped members. Explicit gzip remains
             // strict; the compatibility selection also admits a following zlib member.
-            const gzipMember = (stream.state as { flags: number } | null)?.flags !== 0;
+            const gzipMember = inflater?.gzip;
             if (!encode && (options.format === "gzip" || options.format === "zlib-or-gzip" && gzipMember)) {
               memberEnded = true;
               continue;

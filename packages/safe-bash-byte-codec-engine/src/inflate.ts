@@ -1,0 +1,51 @@
+import {byteCodecRuntime, type Exports} from "./runtime.js";
+
+const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().codec_inflate_destroy(pointer));
+const text = /* @__PURE__ */ new TextDecoder();
+
+/** Bounded zlib-compatible steps; window bits select raw (-15), zlib (15), gzip (31), or automatic (47) framing. */
+export class RustInflater {
+  readonly #wasm: Exports;
+  #pointer: number;
+  #started = false;
+  #gzip = false;
+
+  constructor(bits: number) {
+    if (![-15, 15, 31, 47].includes(bits)) throw new RangeError("Invalid inflate window bits");
+    this.#wasm = byteCodecRuntime();
+    this.#pointer = this.#wasm.codec_inflate_create(bits);
+    cleanup.register(this, this.#pointer, this);
+  }
+
+  get gzip(): boolean { return this.#gzip; }
+
+  push(input: Uint8Array, output: Uint8Array): {read: number; written: number; status: number; message: string} {
+    if (!this.#pointer) throw new Error("Inflater is closed");
+    for (const bytes of [input, output]) {
+      if (!ArrayBuffer.isView(bytes) || Object.prototype.toString.call(bytes) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
+    }
+    const bytes = input.subarray(0, 65536);
+    new Uint8Array(this.#wasm.memory.buffer, this.#wasm.lzw_input(), bytes.length).set(bytes);
+    const status = this.#wasm.codec_inflate_push(this.#pointer, bytes.length, Math.min(output.length, 65536));
+    const read = this.#wasm.codec_inflate_read(this.#pointer), written = this.#wasm.codec_inflate_written(this.#pointer);
+    if (!this.#started && read) { this.#gzip = bytes[0] === 31; this.#started = true; }
+    output.set(new Uint8Array(this.#wasm.memory.buffer, this.#wasm.codec_decode_output(), written));
+    const message = text.decode(new Uint8Array(this.#wasm.memory.buffer, this.#wasm.codec_inflate_message(this.#pointer), this.#wasm.codec_inflate_message_length(this.#pointer)));
+    return {read, written, status, message};
+  }
+
+  reset(): void {
+    if (!this.#pointer) throw new Error("Inflater is closed");
+    this.#wasm.codec_inflate_reset(this.#pointer);
+    this.#started = false;
+    this.#gzip = false;
+  }
+
+  close(): void {
+    if (this.#pointer) {
+      cleanup.unregister(this);
+      this.#wasm.codec_inflate_destroy(this.#pointer);
+      this.#pointer = 0;
+    }
+  }
+}

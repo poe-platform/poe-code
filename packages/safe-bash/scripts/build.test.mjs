@@ -235,7 +235,7 @@ for (const profile of ["dependencies", "devDependencies"]) for (const defect of 
   const shared = "node_modules/@poe-code/office-package";
   const metadata = {
     name: "@poe-code/office-package", version: "0.0.1", type: "module",
-    dependencies: { "@poe-code/compression": "*" },
+    dependencies: { "@poe-code/compression": "*", "safe-bash-checksum-engine": "*" },
     exports: {
       ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
       "./zip": { types: "./dist/zip.d.ts", import: "./dist/zip.js" },
@@ -244,7 +244,7 @@ for (const profile of ["dependencies", "devDependencies"]) for (const defect of 
     },
   };
   const codec = "node_modules/@poe-code/compression";
-  const codecMetadata = { name: "@poe-code/compression", version: "0.0.1", private: true, type: "module", dependencies: { pako: "3.0.1" }, exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } } };
+  const codecMetadata = { name: "@poe-code/compression", version: "0.0.1", private: true, type: "module", dependencies: { pako: "3.0.1", "safe-bash-byte-codec-engine": "*" }, exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } } };
   const owned = fixture({
     "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", [profile]: { "@noble/hashes": "2.4.0", "@noble/ciphers": "2.4.0", pako: "3.0.1", "@poe-code/office-package": "*" } }),
     "src/index.ts": 'export { archive } from "@poe-code/office-package/zip";',

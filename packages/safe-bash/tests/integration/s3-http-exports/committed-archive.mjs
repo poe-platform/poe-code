@@ -21,11 +21,12 @@ const sharedExports = Object.freeze({
   "./zip-sync": { types: "./dist/zip-sync.d.ts", import: "./dist/zip-sync.js" },
 });
 const sharedWorkspaces = [
-  { name: "@poe-code/compression", prefix: "packages/compression", paths: ["tsconfig.json", ...["package.json", "tsconfig.json", "LICENSE", "src/index.ts", "src/runtime.ts", "src/bytes.ts"].map(path => "packages/compression/" + path)], exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } }, dependencies: { pako: "3.0.1" } },
-  { name: sharedName, prefix: sharedPrefix, paths: sharedPaths, exports: sharedExports, dependencies: { "@poe-code/compression": "*" } },
+  { name: "@poe-code/compression", prefix: "packages/compression", paths: ["tsconfig.json", ...["package.json", "tsconfig.json", "LICENSE", "src/index.ts", "src/runtime.ts", "src/bytes.ts"].map(path => "packages/compression/" + path)], exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } }, dependencies: { pako: "3.0.1", "safe-bash-byte-codec-engine": "*" } },
+  { name: sharedName, prefix: sharedPrefix, paths: sharedPaths, exports: sharedExports, dependencies: { "@poe-code/compression": "*", "safe-bash-checksum-engine": "*" } },
 ];
 const capturedPaths = [...new Set(sharedWorkspaces.flatMap(workspace => workspace.paths))];
 const sharedArtifactBindings = new WeakSet();
+const prerequisiteArtifactBindings = new WeakMap();
 const workspacePrerequisiteBindings = new WeakSet();
 export const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 export const contained = (root, filename) => {
@@ -105,7 +106,7 @@ export function bindWorkspacePrerequisites(repository, candidate, fileSystem = {
     const metadata = JSON.parse(bytes);
     assertLiteralInputPath(metadata.name);
     assert.ok(metadata.name.startsWith("@") ? metadata.name.split("/").length === 2 : !metadata.name.includes("/"), "workspace prerequisite package name");
-    if (["@poe-platform/safe-bash", "safe-bash-command-op", sharedName].includes(metadata.name)) continue;
+    if (["@poe-platform/safe-bash", "safe-bash-command-op", ...sharedWorkspaces.map(workspace => workspace.name)].includes(metadata.name)) continue;
     const declaredAssets = candidate.manifest?.poeCode?.integration?.privateWorkspaces?.[metadata.name]?.assets ?? [];
     assert.ok(Array.isArray(declaredAssets), "workspace prerequisite asset list");
     const assets = declaredAssets.map(asset => {
@@ -521,9 +522,20 @@ export function mirrorArchiveExportTargets(target) {
   return Object.fromEntries(Object.entries(target).map(([condition, value]) => [condition, mirrorArchiveExportTargets(value)]));
 }
 
-export async function prepareArchiveDependencies(candidate, tools, directory, { artifacts = {}, fileSystem = { lstatSync, readdirSync, readFileSync, mkdirSync, writeFileSync } } = {}) {
+export async function prepareArchiveDependencies(candidate, tools, directory, { artifacts = {}, prerequisites, fileSystem = { lstatSync, readdirSync, readFileSync, mkdirSync, writeFileSync } } = {}) {
   const names = Object.keys(assertArchiveDependencyLock(candidate.manifest, candidate.lock));
   const sharedSources = names.includes(sharedName) ? sharedWorkspaces.map(workspace => sharedSourceInputs(candidate, workspace)) : [];
+  if (sharedSources.length) {
+    assertWorkspacePrerequisites(prerequisites);
+    assert.equal(prerequisites.sourceCommit, candidate.sourceCommit ?? null, "shared archive prerequisite commit");
+    const names = new Set(sharedWorkspaces.flatMap(workspace => Object.keys(workspace.dependencies)).filter(name => !Object.hasOwn(approvedDependencies, name) && !sharedWorkspaces.some(workspace => workspace.name === name)));
+    sharedSources.unshift(...[...names].map(name => {
+      const prerequisite = prerequisites.workspaces.find(workspace => workspace.name === name);
+      assert.ok(prerequisite, "shared archive missing Rust prerequisite");
+      assert.deepEqual(prerequisite.files[0].bytes, candidate.workspaceMetadata?.get(`${prerequisite.directory}/package.json`), "shared archive prerequisite captured metadata");
+      return { prerequisite, workspace: { name, prefix: prerequisite.directory, exports: prerequisite.metadata.exports } };
+    }));
+  }
   assert.ok(Object.keys(artifacts).every(name => names.includes(name)), "unapproved dependency artifact");
   if (!names.length) return Object.freeze([]);
   assertCanonicalRoot(directory, fileSystem);
@@ -575,7 +587,7 @@ export async function prepareArchiveDependencies(candidate, tools, directory, { 
   for (const shared of sharedSources) {
     const { name: sharedName, prefix: sharedPrefix, exports: sharedExports } = shared.workspace;
     assert.equal(artifacts[sharedName], undefined, "shared archive cannot use an external artifact");
-    const output = buildSharedArchive(candidate, tools, bindings, shared);
+    const output = shared.prerequisite ? new Map(shared.prerequisite.files.map(file => [file.path, file.bytes])) : buildSharedArchive(candidate, tools, bindings, shared);
     const chunks = [];
     for (const [path, bytes] of [...output].sort(([left], [right]) => left.localeCompare(right))) {
       const header = new tools.tar.Header({ path: "package/" + path, type: "File", mode: 0o644, uid: 0, gid: 0, size: bytes.length, mtime: new Date(0) });
@@ -591,17 +603,18 @@ export async function prepareArchiveDependencies(candidate, tools, directory, { 
     const contents = await readArchive(tools.tar, tarball, tarballSha256, path => assert.ok(output.has(path.slice("package/".length)), "shared archive unexpected packed path"), fileSystem);
     assert.deepEqual([...contents.keys()].sort(), [...output.keys()].map(path => "package/" + path).sort(), "shared archive packed inventory");
     for (const [path, payload] of output) assert.deepEqual(contents.get("package/" + path), payload, "shared archive packed bytes");
-    const sources = Object.freeze([...shared.files].map(([path, payload]) => Object.freeze({ path, sha256: digest(payload) })));
+    const sources = Object.freeze([...(shared.files ?? [])].map(([path, payload]) => Object.freeze({ path, sha256: digest(payload) })));
     const files = Object.freeze([...output].map(([path, payload]) => Object.freeze({ path, bytes: Buffer.from(payload), sha256: digest(payload) })));
     const binding = Object.freeze({
       name: sharedName, version: "0.0.1", resolved: "workspace:" + sharedPrefix,
-      kind: "captured-workspace", sourceCommit: candidate.sourceCommit ?? null,
+      kind: shared.prerequisite ? "built-workspace" : "captured-workspace", sourceCommit: candidate.sourceCommit ?? null,
       sources, sourceHash: digest(JSON.stringify(sources)), tarball, tarballSha256,
       integrity: "sha512-" + createHash("sha512").update(bytes).digest("base64"),
       entries: Object.freeze(Object.fromEntries(Object.entries(sharedExports).map(([route, entry]) => [sharedName + (route === "." ? "" : route.slice(1)), entry.import.slice(2)]))),
       files,
     });
-    sharedArtifactBindings.add(binding);
+    if (shared.prerequisite) prerequisiteArtifactBindings.set(binding, prerequisites);
+    else sharedArtifactBindings.add(binding);
     bindings.push(binding);
   }
   return Object.freeze(bindings);
@@ -619,6 +632,11 @@ export function assertArchiveDependencyArtifacts(bindings, fileSystem) {
       assert.deepEqual(binding.sources.map(source => source.path), sharedPaths, "shared archive source inventory");
       assert.equal(digest(JSON.stringify(binding.sources)), binding.sourceHash, "shared archive source identity");
       assert.deepEqual(binding.entries, Object.fromEntries(Object.entries(sharedExports).map(([route, entry]) => [sharedName + (route === "." ? "" : route.slice(1)), entry.import.slice(2)])), "shared archive bound entrypoints");
+    } else if (binding.kind === "built-workspace") {
+      const prerequisites = prerequisiteArtifactBindings.get(binding);
+      assertWorkspacePrerequisites(prerequisites);
+      const prerequisite = prerequisites.workspaces.find(workspace => workspace.name === binding.name);
+      assert.deepEqual(binding.files, prerequisite.files, "shared archive prerequisite bytes changed");
     } else {
       assert.ok(Object.hasOwn(approvedDependencies, binding.name), "unapproved dependency binding");
       for (const key of ["version", "resolved", "integrity"]) assert.equal(binding[key], approvedDependencies[binding.name][key], `dependency binding ${key}`);

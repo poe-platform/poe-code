@@ -9,6 +9,9 @@ version = "0.1.0"
 [[package]]
 name = "safe-bash-byte-codec-engine"
 version = "0.1.0"
+dependencies = [
+ "zlib-rs",
+]
 
 [[package]]
 name = "safe-bash-checksum-engine"
@@ -47,3 +50,9 @@ version = "0.1.0"
 dependencies = [
  "mcp-protocol-rust",
 ]
+
+[[package]]
+name = "zlib-rs"
+version = "0.6.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"

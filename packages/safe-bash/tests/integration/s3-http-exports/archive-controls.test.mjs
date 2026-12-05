@@ -263,6 +263,20 @@ test("workspace prerequisites bind built files and reject staged byte or invento
   assert.throws(check, /prerequisite.*inventory/);
 });
 
+test("captured shared archives do not also bind mutable host build outputs", () => {
+  const workspaceMetadata = new Map();
+  const files = {};
+  for (const name of ["compression", "office-package"]) {
+    const path = `packages/${name}/package.json`;
+    const bytes = Buffer.from(JSON.stringify({name: `@poe-code/${name}`}));
+    workspaceMetadata.set(path, bytes);
+    files[`/repository/${path}`] = bytes;
+  }
+  const io = createFsFromVolume(Volume.fromJSON(files));
+  const binding = distChecks.bindWorkspacePrerequisites("/repository", {workspaceMetadata}, io);
+  assert.deepEqual(binding.workspaces, []);
+});
+
 test("workspace prerequisites reject metadata mutation after capture", () => {
   const { workspaceMetadata, io } = builtWorkspacePrerequisiteFixture();
   const binding = distChecks.bindWorkspacePrerequisites("/repository", { workspaceMetadata }, io);
@@ -525,8 +539,28 @@ function dependencyFixture() {
   const fileSystem = createFsFromVolume(Volume.fromJSON(files));
   fileSystem.mkdirSync("/owned");
   const sources = distChecks.captureSharedArchiveSources(resolve(authority, "../.."));
-  return { manifest, lock, tools, artifacts, fileSystem, files: sources };
+  const workspaceMetadata = new Map();
+  for (const name of ["safe-bash-byte-codec-engine", "safe-bash-checksum-engine"]) {
+    const directory = `packages/${name}`;
+    workspaceMetadata.set(`${directory}/package.json`, readRegularInput(resolve(authority, "../.."), `${directory}/package.json`, 65536));
+    for (const path of ["package.json", ...readdirSync(resolve(authority, "..", name, "dist")).map(name => `dist/${name}`)]) {
+      fileSystem.mkdirSync(dirname(`/repository/${directory}/${path}`), { recursive: true });
+      fileSystem.writeFileSync(`/repository/${directory}/${path}`, readRegularInput(resolve(authority, "..", name), path, 16 * 1024 * 1024));
+    }
+  }
+  const prerequisites = distChecks.bindWorkspacePrerequisites("/repository", { manifest, workspaceMetadata }, fileSystem);
+  return { manifest, lock, tools, artifacts, fileSystem, files: sources, workspaceMetadata, prerequisites };
 }
+
+for (const defect of ["missing", "forged", "changed-bytes", "wrong-metadata", "wrong-commit"]) test(`shared compression archive rejects Rust prerequisite ${defect}`, async () => {
+  const fixture = dependencyFixture();
+  if (defect === "missing") delete fixture.prerequisites;
+  if (defect === "forged") fixture.prerequisites = { ...fixture.prerequisites };
+  if (defect === "changed-bytes") fixture.prerequisites.workspaces[0].files.find(file => file.path.endsWith(".wasm")).bytes[0] ^= 1;
+  if (defect === "wrong-metadata") fixture.workspaceMetadata.set("packages/safe-bash-byte-codec-engine/package.json", Buffer.from("{}"));
+  if (defect === "wrong-commit") fixture.sourceCommit = "different-commit";
+  await assert.rejects(distChecks.prepareArchiveDependencies(fixture, fixture.tools, "/owned", fixture), /prerequisite/);
+});
 
 test("development codec pins stage authenticated build inputs without runtime dependencies", async () => {
   const fixture = dependencyFixture();
@@ -535,9 +569,10 @@ test("development codec pins stage authenticated build inputs without runtime de
   fixture.lock.packages[packagePrefix].dependencies = {};
   fixture.lock.packages[packagePrefix].devDependencies = structuredClone(fixture.manifest.devDependencies);
   const bindings = await distChecks.prepareArchiveDependencies(fixture, fixture.tools, "/owned", fixture);
-  assert.deepEqual(bindings.map(binding => binding.name), ["@noble/ciphers", "@noble/hashes", "pako", "@poe-code/compression", "@poe-code/office-package"]);
+  assert.deepEqual(bindings.map(binding => binding.name), ["@noble/ciphers", "@noble/hashes", "pako", "safe-bash-byte-codec-engine", "safe-bash-checksum-engine", "@poe-code/compression", "@poe-code/office-package"]);
   fixture.fileSystem.mkdirSync("/snapshot");
   distChecks.stageArchiveDependencies(bindings, "/snapshot", fixture.fileSystem);
+  distChecks.stageWorkspacePrerequisites(fixture.prerequisites, "/snapshot", fixture.fileSystem);
   distChecks.assertArchiveDependencies(bindings, "/snapshot", fixture.fileSystem);
   assert.equal(fixture.fileSystem.existsSync("/snapshot/node_modules/pako/dist/pako.d.ts"), true);
   assert.deepEqual(fixture.manifest.dependencies, {});
@@ -683,13 +718,15 @@ test("committed export mirroring preserves single filename patterns without admi
 test("private archive dependency artifacts stage exact authenticated bytes and reject installed drift", async () => {
   const fixture = dependencyFixture();
   const bindings = await distChecks.prepareArchiveDependencies(fixture, fixture.tools, "/owned", fixture);
-  assert.deepEqual(bindings.map(binding => binding.name), ["@noble/ciphers", "@noble/hashes", "pako", "@poe-code/compression", "@poe-code/office-package"]);
+  assert.deepEqual(bindings.map(binding => binding.name), ["@noble/ciphers", "@noble/hashes", "pako", "safe-bash-byte-codec-engine", "safe-bash-checksum-engine", "@poe-code/compression", "@poe-code/office-package"]);
   fixture.fileSystem.mkdirSync("/snapshot");
   distChecks.stageArchiveDependencies(bindings, "/snapshot", fixture.fileSystem);
   distChecks.assertArchiveDependencies(bindings, "/snapshot", fixture.fileSystem);
   const shared = bindings.find(binding => binding.name === "@poe-code/office-package");
   assert.deepEqual([...new Set(bindings.filter(binding => binding.kind === "captured-workspace").flatMap(binding => binding.sources.map(source => source.path)))], [...fixture.files.keys()]);
   assert.throws(() => distChecks.assertArchiveDependencyArtifacts(bindings.map(binding => binding === shared ? { ...shared } : binding), fixture.fileSystem), /captured compilation/);
+  const rust = bindings.find(binding => binding.name === "safe-bash-byte-codec-engine");
+  assert.throws(() => distChecks.assertArchiveDependencyArtifacts(bindings.map(binding => binding === rust ? { ...rust } : binding), fixture.fileSystem), /prerequisite/);
   const files = {
     "node_modules/@poe-platform/safe-bash/package.json": '{"type":"module"}',
     "node_modules/@poe-platform/safe-bash/dist/index.js": 'export { ecb } from "@noble/ciphers/aes.js"; export { sha256 } from "@noble/hashes/sha2.js"; export { gzip } from "pako"; export { createZipCodec } from "@poe-code/office-package/zip"; export { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";',
@@ -713,6 +750,8 @@ test("private archive dependency artifacts stage exact authenticated bytes and r
   assert.equal(closure.edges["node_modules/@poe-code/office-package/dist/zip-sync.js"]["@poe-code/compression"], "node_modules/@poe-code/compression/dist/index.js");
   assert.equal(closure.edges["node_modules/@poe-code/office-package/dist/compression.js"]["@poe-code/compression"], "node_modules/@poe-code/compression/dist/index.js");
   for (const name of ["index", "bytes"]) assert.equal(closure.edges[`node_modules/@poe-code/compression/dist/${name}.js`].pako, "node_modules/pako/dist/pako.mjs");
+  for (const name of ["index", "bytes"]) assert.equal(closure.edges[`node_modules/@poe-code/compression/dist/${name}.js`]["safe-bash-byte-codec-engine"], "node_modules/safe-bash-byte-codec-engine/dist/index.js");
+  for (const name of ["byte-codec", "checksum"]) assert.equal(closure.edges[`node_modules/safe-bash-${name}-engine/dist/runtime.js`][`#${name}-wasm`], `node_modules/safe-bash-${name}-engine/dist/module.js`);
   assert.equal(closure.entries["@noble/hashes/argon2.js"], undefined);
   fixture.fileSystem.writeFileSync("/snapshot/node_modules/@poe-platform/safe-bash/dist/index.js", 'import "pako/dist/pako.mjs";');
   assert.throws(bind, /Unbound runtime dependency/);

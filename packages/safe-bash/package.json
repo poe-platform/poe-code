@@ -725,7 +725,10 @@
             "safe-bash-byte-input-engine": "*",
             "safe-bash-io-engine": "*"
           },
-          "portable": true
+          "portable": true,
+          "assets": [
+            "./dist/checksum.wasm"
+          ]
         },
         "safe-bash-command-csvkit": {
           "version": "0.0.1",
@@ -2416,7 +2419,10 @@
           "version": "0.0.1",
           "dependencies": {},
           "devDependencies": {},
-          "portable": true
+          "portable": true,
+          "assets": [
+            "./dist/codec.wasm"
+          ]
         }
       },
       "peerProfile": "checkout-root"

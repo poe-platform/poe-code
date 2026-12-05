@@ -4,6 +4,82 @@ static mut INPUT: [u8; 65536] = [0; 65536];
 static mut OUTPUT: [u8; 65536] = [0; 65536];
 static mut PACKBITS_WRITTEN: usize = 0;
 
+pub struct InflateSession {
+    decoder: zlib_rs::Inflate,
+    bits: i32,
+    read: usize,
+    written: usize,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_inflate_create(bits: i32) -> *mut InflateSession {
+    assert!(matches!(bits, -15 | 15 | 31 | 47));
+    Box::into_raw(Box::new(InflateSession {
+        decoder: zlib_rs::Inflate::new(bits > 0, bits.unsigned_abs() as u8),
+        bits,
+        read: 0,
+        written: 0,
+    }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_inflate_push(
+    session: *mut InflateSession,
+    length: usize,
+    capacity: usize,
+) -> i32 {
+    assert!(length <= 65536 && capacity <= 65536);
+    let session = unsafe { &mut *session };
+    let input = unsafe { std::slice::from_raw_parts(lzw_input(), length) };
+    let output = unsafe { std::slice::from_raw_parts_mut(codec_decode_output(), capacity) };
+    let before_in = session.decoder.total_in();
+    let before_out = session.decoder.total_out();
+    let result = session
+        .decoder
+        .decompress(input, output, zlib_rs::InflateFlush::NoFlush);
+    session.read = (session.decoder.total_in() - before_in) as usize;
+    session.written = (session.decoder.total_out() - before_out) as usize;
+    match result {
+        Ok(zlib_rs::Status::Ok) => 0,
+        Ok(zlib_rs::Status::StreamEnd) => 1,
+        Ok(zlib_rs::Status::BufError) => -5,
+        Err(error) => zlib_rs::ReturnCode::from(error) as i32,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_inflate_read(session: *const InflateSession) -> usize {
+    unsafe { (*session).read }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_inflate_written(session: *const InflateSession) -> usize {
+    unsafe { (*session).written }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_inflate_message(session: *const InflateSession) -> *const u8 {
+    unsafe { (*session).decoder.error_message().unwrap_or("").as_ptr() }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_inflate_message_length(session: *const InflateSession) -> usize {
+    unsafe { (*session).decoder.error_message().unwrap_or("").len() }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_inflate_reset(session: *mut InflateSession) {
+    let session = unsafe { &mut *session };
+    session.decoder = zlib_rs::Inflate::new(session.bits > 0, session.bits.unsigned_abs() as u8);
+    session.read = 0;
+    session.written = 0;
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_inflate_destroy(session: *mut InflateSession) {
+    drop(unsafe { Box::from_raw(session) });
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn packbits_encode(length: usize, final_chunk: bool, repeat_pairs: bool) -> usize {
     assert!(length <= 65536);
@@ -72,7 +148,7 @@ pub extern "C" fn codec_decode_create(
             13 => DecodeState::Z85(crate::z85::Codec::new(
                 !encode,
                 parameter != 0.0,
-                if encode {parameter as u64} else {0},
+                if encode { parameter as u64 } else { 0 },
             )),
             _ => panic!("Invalid byte codec"),
         },

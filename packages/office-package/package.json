@@ -35,11 +35,10 @@
     "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@poe-code/compression": "*"
-  },
-  "devDependencies": {
+    "@poe-code/compression": "*",
     "safe-bash-checksum-engine": "*"
   },
+  "devDependencies": {},
   "repository": {
     "type": "git",
     "url": "git+https://github.com/poe-platform/poe-code.git",

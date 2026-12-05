@@ -3,6 +3,26 @@ import { createFsFromVolume, Volume } from "memfs";
 import { expect, it } from "vitest";
 import { publishRootImagePackage } from "./bundle-image.mjs";
 
+it.each(["image-ast", "pdf-ast"])("routes %s Rust checksum imports to shipped runtime files", async name => {
+  const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  expect(manifest.files).toContain("packages/safe-bash-checksum-engine/dist");
+  expect(manifest.imports["#checksum-wasm"]).toEqual({
+    workerd: "./packages/safe-bash-checksum-engine/dist/module.workerd.js",
+    default: "./packages/safe-bash-checksum-engine/dist/module.js",
+  });
+  const source = 'import {RustAes} from "safe-bash-checksum-engine/aes"; export {crc32} from "safe-bash-checksum-engine/crc32"; const label = "safe-bash-checksum-engine/aes";';
+  const volume = Volume.fromJSON({
+    "/repo/packages/image-ast/dist/index.js": "export {};",
+    "/repo/packages/pdf-ast/dist/index.js": "export {};",
+    [`/repo/packages/${name}/dist/index.js`]: source,
+  });
+  await publishRootImagePackage("/repo", createFsFromVolume(volume).promises);
+  expect(volume.readFileSync(`/repo/dist/${name}.js`, "utf8")).toBe(
+    'import {RustAes} from "../packages/safe-bash-checksum-engine/dist/aes.js"; export {crc32} from "../packages/safe-bash-checksum-engine/dist/crc32.js"; const label = "safe-bash-checksum-engine/aes";'
+  );
+  expect(volume.readFileSync(`/repo/packages/${name}/dist/index.js`, "utf8")).toBe(source);
+});
+
 it("ships image aliases with the public PDF identity without changing workspace output", async () => {
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   const target = manifest.exports["./safe-bash/image-ast"].import;

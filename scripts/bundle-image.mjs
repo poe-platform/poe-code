@@ -12,6 +12,8 @@ export async function publishRootImagePackage(rootDir, files = fileSystem) {
     const output = rewriteModuleSpecifiers(filename, source, specifier =>
       ["@poe-code/pdf-ast", "@poe-code/pdf-ast/image"].includes(specifier) ? "poe-code/safe-bash/pdf-ast"
         : ["@poe-code/safe-fs/contracts", "@poe-code/safe-fs/storage"].includes(specifier) ? "poe-code/safe-fs/core"
+        : specifier.startsWith("safe-bash-checksum-engine/")
+          ? "../packages/safe-bash-checksum-engine/dist/" + specifier.slice("safe-bash-checksum-engine/".length) + ".js"
         : specifier
     );
     await files.writeFile(path.join(rootDir, "dist", `${name}.js`), output);

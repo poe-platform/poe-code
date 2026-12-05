@@ -1,7 +1,6 @@
-import { hmac } from "@noble/hashes/hmac.js";
-import { sha1 } from "@noble/hashes/legacy.js";
+import { createHasher, hmac } from "safe-bash-checksum-engine";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
-import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { builtInDirectContextExecutors, syncCommandEvaluators } from "../internal.js";
 import type { CommandDefinition, VirtualShellPlugin } from "../../contracts/index.js";
 import {
@@ -11,6 +10,10 @@ import {
 } from "safe-bash-command-openssl";
 
 export * from "safe-bash-command-openssl";
+
+const sha1 = /* @__PURE__ */ createHasher("sha1");
+const sha384 = /* @__PURE__ */ createHasher("sha384");
+const sha512 = /* @__PURE__ */ createHasher("sha512");
 
 function isDefaultOpensslOptions(options?: OpensslCommandsOptions): boolean {
   if (!options) return true;
@@ -454,7 +457,7 @@ export function evalSyncOpenssl(
         const hashFn = nodeAlg === "sha512" ? sha512 : nodeAlg === "sha384" ? sha384 : nodeAlg === "sha1" ? sha1 : sha256;
         const hex = bytesToHex(
           hmacKey !== undefined
-            ? hmac(hashFn, syncOpensslEncoder.encode(hmacKey), bytes)
+            ? hmac(nodeAlg, syncOpensslEncoder.encode(hmacKey), bytes)
             : hashFn(bytes)
         );
         const name = f ?? "stdin";
@@ -476,7 +479,7 @@ export function evalSyncOpenssl(
           const b0 = targets[0] !== undefined ? readFileSync?.(targets[0]) : inBytes;
           if (!b0) return undefined;
           const hashFn = nodeAlg === "sha512" ? sha512 : nodeAlg === "sha384" ? sha384 : nodeAlg === "sha1" ? sha1 : sha256;
-          const rawDigest = hmacKey !== undefined ? hmac(hashFn, syncOpensslEncoder.encode(hmacKey), b0) : hashFn(b0);
+          const rawDigest = hmacKey !== undefined ? hmac(nodeAlg, syncOpensslEncoder.encode(hmacKey), b0) : hashFn(b0);
           if (!writeFileSync(outFile, rawDigest)) return undefined;
           return "";
         }

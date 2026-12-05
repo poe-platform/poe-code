@@ -19,8 +19,8 @@ const LIMIT: &str = "Control metadata exceeds its limit";
 pub struct ControlState {
     pub anchors: Vec<ControlAnchor>,
     pub formulas: Vec<ControlFormula>,
-    /// Authored unlinked checkbox values, independent of retained package bytes.
-    pub checks: std::collections::BTreeMap<String, bool>,
+    /// Authored unlinked checkbox values; None is an explicit mixed state.
+    pub checks: std::collections::BTreeMap<String, Option<bool>>,
     /// One selected shape per unlinked radio group, so concurrent edits stay exclusive.
     pub radios: std::collections::BTreeMap<String, String>,
     /// One-based selected item indices for unlinked list controls.

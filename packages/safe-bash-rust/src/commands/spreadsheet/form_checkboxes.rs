@@ -387,7 +387,6 @@ impl Spreadsheet {
                 .checks
                 .get(id)
                 .copied()
-                .map(Some)
                 .unwrap_or(state(
                     modern
                         .as_ref()
@@ -506,7 +505,6 @@ impl Spreadsheet {
                     .checks
                     .get(&id)
                     .copied()
-                    .map(Some)
                     .unwrap_or(state(attr(&property, "checked"))?);
                 let enabled = settings
                     .and_then(|c| attr(c, "disabled"))
@@ -652,7 +650,7 @@ impl Spreadsheet {
                 .as_mut()
                 .ok_or("Missing checkbox state")?
                 .checks
-                .insert(id.into(), checked);
+                .insert(id.into(), Some(checked));
         }
         Ok(())
     }

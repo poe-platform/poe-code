@@ -338,6 +338,6 @@ fn native_checkbox_state_cannot_reference_a_missing_control() {
         .as_mut()
         .unwrap()
         .checks
-        .insert("missing".into(), true);
+        .insert("missing".into(), Some(true));
     assert!(Spreadsheet::from_json(&book.to_json(), LIMIT).is_err());
 }

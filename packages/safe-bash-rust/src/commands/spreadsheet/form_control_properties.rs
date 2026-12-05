@@ -482,10 +482,8 @@ impl Spreadsheet {
                     } else {
                         state.radios.remove(&radio.id);
                     }
-                } else if let Some(checked) = control.checked {
-                    state.checks.insert(id.into(), checked);
                 } else {
-                    state.checks.remove(id);
+                    state.checks.insert(id.into(), control.checked);
                 }
             }
             if let FormControlKind::Spinner { min, max, .. } = &new.kind {

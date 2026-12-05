@@ -136,7 +136,7 @@ fn err_out(stderr: &str, exit_code: i32) -> BuiltinOutcome {
     }
 }
 
-use safe_bash_checksum_engine::{Digest, Hmac, md5_bytes, sha384_bytes, sha512_bytes};
+use safe_bash_checksum_engine::{Digest, Hmac, md5_bytes, pbkdf2_block, sha384_bytes, sha512_bytes};
 pub use safe_bash_checksum_engine::{sha1_bytes, sha256_bytes};
 
 fn hex_encode(bytes: &[u8]) -> String {
@@ -10212,22 +10212,24 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     }
 }
 
-fn openssl_hash(name: &str, data: &[u8]) -> Vec<u8> {
-    match name {
-        "md5" => md5_bytes(data).to_vec(),
-        "sha1" => sha1_bytes(data).to_vec(),
-        "sha384" => sha384_bytes(data).to_vec(),
-        "sha512" => sha512_bytes(data).to_vec(),
-        _ => sha256_bytes(data).to_vec(),
-    }
-}
-
-pub(super) fn openssl_hmac(name: &str, key: &[u8], data: &[u8]) -> Vec<u8> {
+fn openssl_digest(name: &str) -> Digest {
     let name = match name {
         "md5" | "sha1" | "sha384" | "sha512" => name,
         _ => "sha256",
     };
-    let mut hmac = Hmac::new(Digest::checksum(name, 512).unwrap(), key);
+    Digest::checksum(name, 512).unwrap()
+}
+
+fn openssl_hash(name: &str, data: &[u8]) -> Vec<u8> {
+    let mut hash = openssl_digest(name);
+    hash.update(data);
+    let mut output = vec![0; hash.output_size];
+    hash.finish(&mut output);
+    output
+}
+
+pub(super) fn openssl_hmac(name: &str, key: &[u8], data: &[u8]) -> Vec<u8> {
+    let mut hmac = Hmac::new(openssl_digest(name), key);
     hmac.update(data);
     let mut output = vec![0; hmac.output_size()];
     hmac.finish(&mut output);
@@ -10241,23 +10243,12 @@ pub(super) fn pbkdf2_hmac(
     iterations: u32,
     dk_len: usize,
 ) -> Vec<u8> {
-    let mut out = Vec::with_capacity(dk_len);
-    let mut block_num = 1u32;
-    while out.len() < dk_len {
-        let mut salt_block = Vec::with_capacity(salt.len() + 4);
-        salt_block.extend_from_slice(salt);
-        salt_block.extend_from_slice(&block_num.to_be_bytes());
-        let mut u = openssl_hmac(digest, password, &salt_block);
-        let mut t = u.clone();
-        for _ in 1..iterations {
-            u = openssl_hmac(digest, password, &u);
-            for (ti, ui) in t.iter_mut().zip(u.iter()) {
-                *ti ^= *ui;
-            }
-        }
-        let take = (dk_len - out.len()).min(t.len());
-        out.extend_from_slice(&t[..take]);
-        block_num += 1;
+    let prf = Hmac::new(openssl_digest(digest), password);
+    let mut salted = prf.clone();
+    salted.update(salt);
+    let mut out = vec![0; dk_len];
+    for (index, block) in out.chunks_mut(prf.output_size()).enumerate() {
+        pbkdf2_block(&prf, &salted, iterations, index as u32 + 1, block);
     }
     out
 }
@@ -14788,6 +14779,23 @@ mod tests {
             assert_eq!(openssl_hex_encode(&openssl_hmac(fields[0], &key, &data)), fields[3]);
         }
         assert_eq!(openssl_hmac("unknown", b"key", b"data"), openssl_hmac("sha256", b"key", b"data"));
+    }
+
+    #[test]
+    fn openssl_pbkdf2_matches_shared_reference_vectors() {
+        for line in include_str!("../../../safe-bash-checksum-engine/tests/fixtures/pbkdf2.txt")
+            .lines().filter(|line| !line.starts_with('#'))
+        {
+            let fields: Vec<_> = line.split_whitespace().collect();
+            let key: Vec<_> = (0..fields[1].parse::<usize>().unwrap()).map(|i| (i * 17 + 3) as u8).collect();
+            let salt: Vec<_> = (0..fields[2].parse::<usize>().unwrap()).map(|i| (i * 197 + 11) as u8).collect();
+            let block: usize = fields[4].parse().unwrap();
+            let start = (block - 1) * Digest::checksum(fields[0], 512).unwrap().output_size;
+            let output = pbkdf2_hmac(fields[0], &key, &salt, fields[3].parse().unwrap(), start + fields[5].parse::<usize>().unwrap());
+            assert_eq!(openssl_hex_encode(&output[start..]), fields[6]);
+        }
+        assert_eq!(pbkdf2_hmac("unknown", b"key", b"salt", 2, 33), pbkdf2_hmac("sha256", b"key", b"salt", 2, 33));
+        assert!(pbkdf2_hmac("sha256", b"key", b"salt", 2, 0).is_empty());
     }
 
     fn args(list: &[&str]) -> Vec<String> {

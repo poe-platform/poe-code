@@ -1,6 +1,6 @@
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
-import {createHash} from "node:crypto";
+import {createHash, pbkdf2Sync} from "node:crypto";
 import {runInNewContext} from "node:vm";
 import {expect, it} from "vitest";
 import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
@@ -9,6 +9,26 @@ import {workerdBundle} from "./workerd-bundle.fixture.js";
 const source = 'export {sha256} from "safe-bash-checksum-engine/sha256"; export {md5} from "safe-bash-checksum-engine/md5";';
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
+
+it.each(["browser", "workerd"] as const)("derives PBKDF2 keys through Rust WASM in %s", async condition => {
+  const contents = 'import {RustHash} from "safe-bash-checksum-engine"; export const key = RustHash.pbkdf2("sha512", new Uint8Array(131073).fill(173), new Uint8Array(131073).fill(29), 17, 129);';
+  const expected = Array.from(pbkdf2Sync(new Uint8Array(131073).fill(173), new Uint8Array(131073).fill(29), 17, 129, "sha512"));
+  const result = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "keys"} : {}), outdir: "/memory/pbkdf2",
+    loader: {".wasm": "copy"}, write: false});
+  if (condition === "browser") {
+    const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, AbortSignal, AbortController,
+      keys: undefined as {key: Uint8Array} | undefined};
+    runInNewContext(result.outputFiles![0]!.text, context);
+    expect(Array.from(context.keys!.key)).toEqual(expected);
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(result, 'export default {fetch() { return Response.json(Array.from(api.key)); }};')});
+    try { expect(await (await runtime.dispatchFetch("https://pbkdf2.test")).json()).toEqual(expected); }
+    finally { await runtime.dispose(); }
+  }
+});
 
 it("runs numeric checksum commands in a browser", async () => {
   const result = await build({stdin: {contents: numericSource, resolveDir: process.cwd()}, bundle: true,

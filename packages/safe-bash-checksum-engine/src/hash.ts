@@ -2,6 +2,7 @@ import {loadWasm} from "#checksum-wasm";
 
 export type HashAlgorithm = "md5" | "sha1" | "sha224" | "sha256" | "sha384" | "sha512" | "sm3" | "blake2b" | "sha3";
 export type ChecksumAlgorithm = HashAlgorithm | "crc" | "crc32b" | "bsd" | "sysv";
+type HmacAlgorithm = "md5" | "sha1" | "sha256" | "sha384" | "sha512";
 interface Exports {
   memory: WebAssembly.Memory;
   checksum_buffer(): number;
@@ -12,6 +13,7 @@ interface Exports {
   checksum_update(pointer: number, length: number): void;
   checksum_clone(pointer: number): number;
   checksum_finish(pointer: number): void;
+  checksum_derive(pointer: number, salted: number, iterations: number, index: number): void;
   checksum_destroy(pointer: number): void;
 }
 let wasm: Exports | undefined;
@@ -109,11 +111,34 @@ export class RustHash {
   }
 
   clone(): RustHash { return this._cloneInto(); }
+
+  static pbkdf2(algorithm: HmacAlgorithm, password: Uint8Array, salt: Uint8Array, iterations: number, length: number): Uint8Array<ArrayBuffer> {
+    if (!Number.isSafeInteger(iterations) || iterations < 1 || iterations > 0xffffffff) throw new RangeError("Invalid PBKDF2 iteration count");
+    if (!Number.isSafeInteger(length) || length < 0 || length > 0xffffffff) throw new RangeError("Invalid PBKDF2 output length");
+    const hash = createHmac(algorithm, password);
+    let salted: RustHash | undefined;
+    try {
+      salted = hash.clone();
+      salted.update(salt);
+      const output = new Uint8Array(length), wasm = hash.#runtime;
+      for (let offset = 0, block = 1; offset < length; offset += hash.outputLen, block++) {
+        wasm.checksum_derive(hash.#pointer, salted.#pointer, iterations, block);
+        const bytes = new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), hash.outputLen);
+        output.set(bytes.subarray(0, Math.min(bytes.length, length - offset)), offset);
+        bytes.fill(0);
+      }
+      return output;
+    } finally { salted?.destroy(); hash.destroy(); }
+  }
 }
 
-export function hmac(algorithm: "md5" | "sha1" | "sha256" | "sha384" | "sha512", key: Uint8Array, input: Uint8Array): Uint8Array<ArrayBuffer> {
+export function createHmac(algorithm: HmacAlgorithm, key: Uint8Array): RustHash {
   if (key === undefined) throw new TypeError("Expected Uint8Array");
-  const hash = new RustHash(algorithm, 512, key);
+  return new RustHash(algorithm, 512, key);
+}
+
+export function hmac(algorithm: HmacAlgorithm, key: Uint8Array, input: Uint8Array): Uint8Array<ArrayBuffer> {
+  const hash = createHmac(algorithm, key);
   try { return hash.update(input).digest(); }
   finally { hash.destroy(); }
 }

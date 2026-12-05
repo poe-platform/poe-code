@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import test from "node:test";
 import * as engine from "./index.js";
-import {RustHash} from "./hash.js";
 
 test("Rust HMAC matches OpenSSL across key and transfer boundaries without changing callers' bytes", () => {
   for (const name of ["md5", "sha1", "sha256", "sha384", "sha512"] as const) {
@@ -35,10 +34,10 @@ test("keyed WASM states preserve clones, interleaving and explicit cleanup", () 
   const key = new Uint8Array(129).fill(0xab);
   const originalKey = key.slice();
   const input = new Uint8Array(131073).fill(0xcd);
-  const hash = new RustHash("sha512", 512, key).update(input.subarray(0, 63));
+  const hash = engine.createHmac("sha512", key).update(input.subarray(0, 63));
   key.fill(0);
   const copy = hash.clone();
-  const other = new RustHash("sha512", 512, key);
+  const other = engine.createHmac("sha512", key);
   try {
     const output = new Uint8Array(67).fill(0xff);
     assert.throws(() => hash.digestInto(new Uint8Array(63)), RangeError);

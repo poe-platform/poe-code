@@ -1,6 +1,5 @@
-import { createHasher, hmac } from "safe-bash-checksum-engine";
+import { RustHash, createHasher, hmac } from "safe-bash-checksum-engine";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
-import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
 import { builtInDirectContextExecutors, syncCommandEvaluators } from "../internal.js";
 import type { CommandDefinition, VirtualShellPlugin } from "../../contracts/index.js";
 import {
@@ -516,7 +515,7 @@ export function evalSyncOpenssl(
         if (!useBase64 && outFile === undefined) return undefined;
         const salt = new Uint8Array(8);
         globalThis.crypto.getRandomValues(salt);
-        const derived = pbkdf2(sha256, syncOpensslEncoder.encode(password), salt, { c: iterations, dkLen: 48 });
+        const derived = RustHash.pbkdf2("sha256", syncOpensslEncoder.encode(password), salt, iterations, 48);
         const encrypted = aesCbcEncrypt(derived.subarray(0, 32), derived.subarray(32, 48), rawInput);
         const payload = new Uint8Array(16 + encrypted.byteLength);
         payload.set([83, 97, 108, 116, 101, 100, 95, 95], 0);
@@ -534,7 +533,7 @@ export function evalSyncOpenssl(
         if (decoded.byteLength < 16 || syncOpensslDecoder.decode(decoded.slice(0, 8)) !== "Salted__") return undefined;
         const salt = decoded.slice(8, 16);
         const cipherBytes = decoded.slice(16);
-        const derived = pbkdf2(sha256, syncOpensslEncoder.encode(password), salt, { c: iterations, dkLen: 48 });
+        const derived = RustHash.pbkdf2("sha256", syncOpensslEncoder.encode(password), salt, iterations, 48);
         const plain = aesCbcDecrypt(derived.subarray(0, 32), derived.subarray(32, 48), cipherBytes);
         if (outFile !== undefined) {
         if (!outFile || outFile.endsWith("/") || outFile.endsWith("/.") || outFile.includes("/./") || /(?:^|\/)\.\.(?:\/|$)/u.test(outFile)) return undefined;

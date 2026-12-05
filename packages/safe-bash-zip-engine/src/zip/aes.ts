@@ -1,9 +1,7 @@
 import { CodecReader } from "safe-bash-compression-engine/codec";
 import { ecb } from "@noble/ciphers/aes.js";
 import { equalBytes } from "@noble/ciphers/utils.js";
-import { hmac } from "@noble/hashes/hmac.js";
-import { sha1 } from "@noble/hashes/legacy.js";
-import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
+import { RustHash, createHmac, hmac } from "safe-bash-checksum-engine";
 import { collectBytes,readBytes,type ByteSource } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { fail } from "safe-bash-io-engine/commands/archive/internal";
@@ -30,7 +28,7 @@ function keys(password: Uint8Array, salt: Uint8Array, aes: ZipAes, signal: Abort
   const { keyBytes } = aesParameters(aes);
   // The fixed 1000-iteration derivation creates no asynchronous resource to
   // outlive invocation cleanup. Check cancellation before and after derivation.
-  const derived = pbkdf2(sha1, password, salt, { c: 1000, dkLen: keyBytes * 2 + 2 });
+  const derived = RustHash.pbkdf2("sha1", password, salt, 1000, keyBytes * 2 + 2);
   if (signal.aborted) { derived.fill(0); signal.throwIfAborted(); }
   return derived;
 }
@@ -72,7 +70,7 @@ export async function encryptAesPayload(source: ByteSource, encryption: ZipEncry
     const salt = new Uint8Array(supplied);
     derived = keys(password, salt, aes, signal);
     const encrypted = await transform(plaintext, derived.subarray(0, keyBytes), signal);
-    const tag = hmac(sha1, derived.subarray(keyBytes, keyBytes * 2), encrypted);
+    const tag = hmac("sha1", derived.subarray(keyBytes, keyBytes * 2), encrypted);
     const wire = new Uint8Array(saltBytes + 2 + encrypted.length + 10);
     wire.set(salt);
     wire.set(derived.subarray(keyBytes * 2), saltBytes);
@@ -100,7 +98,7 @@ export async function decryptAesPayload(wire: Uint8Array, password: Uint8Array, 
     derived = keys(secret, owned.subarray(0, saltBytes), aes, signal);
     if (!equalBytes(derived.subarray(keyBytes * 2), owned.subarray(saltBytes, saltBytes + 2))) fail("ZIP incorrect password");
     const encrypted = owned.subarray(saltBytes + 2, owned.length - 10);
-    const tag = hmac(sha1, derived.subarray(keyBytes, keyBytes * 2), encrypted);
+    const tag = hmac("sha1", derived.subarray(keyBytes, keyBytes * 2), encrypted);
     const authentic = equalBytes(tag.subarray(0, 10), owned.subarray(owned.length - 10));
     tag.fill(0);
     if (!authentic) fail("ZIP AES authentication failed");
@@ -138,7 +136,7 @@ export async function* encryptAesStream(source: ByteSource, encryption: ZipEncry
   const { keyBytes, saltBytes } = aesParameters(aes);
   const password = new Uint8Array(encryption.password);
   let derived: Uint8Array | undefined;
-  let mac: ReturnType<typeof hmac.create> | undefined;
+  let mac: RustHash | undefined;
   try {
     let supplied: Uint8Array;
     try { supplied = await encryption.entropy(saltBytes, signal); }
@@ -149,7 +147,7 @@ export async function* encryptAesStream(source: ByteSource, encryption: ZipEncry
     header.set(supplied);
     derived = keys(password, header.subarray(0, saltBytes), aes, signal);
     header.set(derived.subarray(keyBytes * 2), saltBytes);
-    mac = hmac.create(sha1, derived.subarray(keyBytes, keyBytes * 2));
+    mac = createHmac("sha1", derived.subarray(keyBytes, keyBytes * 2));
     yield header;
     await yieldTurn(signal);
     let position = 0;
@@ -190,12 +188,12 @@ export async function* decryptAesToStaging(source: ByteSource, wireSize: number,
   };
   const secret = new Uint8Array(password);
   let derived: Uint8Array | undefined;
-  let mac: ReturnType<typeof hmac.create> | undefined;
+  let mac: RustHash | undefined;
   try {
     const header = await exact(saltBytes + 2);
     derived = keys(secret, header.subarray(0, saltBytes), aes, signal);
     if (!equalBytes(derived.subarray(keyBytes * 2), header.subarray(saltBytes))) fail("ZIP incorrect password");
-    mac = hmac.create(sha1, derived.subarray(keyBytes, keyBytes * 2));
+    mac = createHmac("sha1", derived.subarray(keyBytes, keyBytes * 2));
     const size = wireSize - saltBytes - 12;
     for (let position = 0; position < size;) {
       const ciphertext = await exact(Math.min(65536, size - position));

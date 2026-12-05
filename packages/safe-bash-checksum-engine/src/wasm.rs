@@ -1,4 +1,4 @@
-use crate::{Digest, Hmac};
+use crate::{Digest, Hmac, pbkdf2_block};
 
 #[derive(Clone)]
 pub struct Hash {
@@ -81,6 +81,27 @@ pub unsafe extern "C" fn checksum_finish(hash: *const Hash) {
     } else {
         inner.finish(output);
     }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn checksum_derive(
+    hash: *const Hash,
+    salted: *const Hash,
+    iterations: u32,
+    index: u32,
+) {
+    let hash = unsafe { &*hash };
+    let salted = unsafe { &*salted };
+    let prf = Hmac {
+        inner: hash.inner.clone(),
+        outer: (**hash.outer.as_ref().unwrap()).clone(),
+    };
+    let prefix = Hmac {
+        inner: salted.inner.clone(),
+        outer: (**salted.outer.as_ref().unwrap()).clone(),
+    };
+    let output = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), prf.output_size()) };
+    pbkdf2_block(&prf, &prefix, iterations, index, output);
 }
 
 #[unsafe(no_mangle)]

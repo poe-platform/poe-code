@@ -10,9 +10,11 @@ for (const algorithm of ["sha1", "sha256", "sha384", "sha512"]) {
     const expected = createHash(algorithm).update(bytes).digest();
     assert.equal(evalSyncOpenssl(bytes, [algorithm, "-r"]), `${expected.toString("hex")} *stdin\n`);
     const fs = Volume.fromJSON({ "/input": Buffer.from(bytes) });
+    let reads = 0;
     assert.equal(evalSyncOpenssl(undefined, ["dgst", `-${algorithm}`, "-binary", "-out", "/hash", "/input"],
-      filename => fs.readFileSync(filename) as Buffer,
+      filename => { reads++; return fs.readFileSync(filename) as Buffer; },
       (filename, data) => { fs.writeFileSync(filename, data); return true; }), "");
+    assert.equal(reads, 1);
     assert.deepEqual(fs.readFileSync("/hash"), expected);
   });
 

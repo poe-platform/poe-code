@@ -450,16 +450,17 @@ export function evalSyncOpenssl(
       }
       if (binary && outFile === undefined) return undefined;
       const targets = files.length > 0 ? files : [undefined];
+      if (binary && targets.length !== 1) return undefined;
       const textLines: string[] = [];
+      let rawDigest: Uint8Array | undefined;
       for (const f of targets) {
         const bytes = f !== undefined ? readFileSync?.(f) : inBytes;
         if (!bytes || bytes.byteLength > 65536) return undefined;
         const hashFn = nodeAlg === "sha512" ? sha512 : nodeAlg === "sha384" ? sha384 : nodeAlg === "sha1" ? sha1 : sha256;
-        const hex = bytesToHex(
-          hmacKey !== undefined
-            ? hmac(nodeAlg, syncOpensslEncoder.encode(hmacKey), bytes)
-            : hashFn(bytes)
-        );
+        rawDigest = hmacKey !== undefined
+          ? hmac(nodeAlg, syncOpensslEncoder.encode(hmacKey), bytes)
+          : hashFn(bytes);
+        const hex = bytesToHex(rawDigest);
         const name = f ?? "stdin";
         if (coreutilsFormat) {
           textLines.push(`${hex} *${name}`);
@@ -475,12 +476,7 @@ export function evalSyncOpenssl(
         if (!outFile || outFile.endsWith("/") || outFile.endsWith("/.") || outFile.includes("/./") || /(?:^|\/)\.\.(?:\/|$)/u.test(outFile)) return undefined;
         if (!writeFileSync) return undefined;
         if (binary) {
-          if (targets.length !== 1) return undefined;
-          const b0 = targets[0] !== undefined ? readFileSync?.(targets[0]) : inBytes;
-          if (!b0) return undefined;
-          const hashFn = nodeAlg === "sha512" ? sha512 : nodeAlg === "sha384" ? sha384 : nodeAlg === "sha1" ? sha1 : sha256;
-          const rawDigest = hmacKey !== undefined ? hmac(nodeAlg, syncOpensslEncoder.encode(hmacKey), b0) : hashFn(b0);
-          if (!writeFileSync(outFile, rawDigest)) return undefined;
+          if (!rawDigest || !writeFileSync(outFile, rawDigest)) return undefined;
           return "";
         }
         if (!writeFileSync(outFile, syncOpensslEncoder.encode(dgstOut))) return undefined;

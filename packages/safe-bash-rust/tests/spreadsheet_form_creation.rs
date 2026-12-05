@@ -319,7 +319,7 @@ fn invalid_control_settings_reject_the_entire_batch() {
             source: "A1".into(),
             dropdown: false,
             selection: FormListSelection::Single,
-            drop_lines: 0,
+            drop_lines: 32_768,
         },
     ] {
         assert!(
@@ -335,6 +335,36 @@ fn invalid_control_settings_reject_the_entire_batch() {
             .is_err()
     );
     assert_eq!(book.to_json(), before);
+}
+
+#[test]
+fn zero_visible_rows_survive_list_creation_and_excel_round_trips() {
+    for dropdown in [false, true] {
+        let mut book = Spreadsheet::new();
+        book.insert_form_controls(
+            0,
+            &[(
+                "list",
+                &definition(FormControlKind::List {
+                    source: "A1:A3".into(),
+                    dropdown,
+                    selection: FormListSelection::Single,
+                    drop_lines: 0,
+                }),
+            )],
+            LIMIT,
+        )
+        .unwrap();
+        for restored in [
+            Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+            Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            let controls = restored.form_controls(0, LIMIT).unwrap();
+            let list = controls[0].list.as_ref().unwrap();
+            assert_eq!(list.drop_lines, 0);
+            assert_eq!(list.dropdown, dropdown);
+        }
+    }
 }
 
 #[test]

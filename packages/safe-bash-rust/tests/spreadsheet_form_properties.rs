@@ -491,6 +491,19 @@ fn caption_edit_keeps_unchanged_imported_list_settings_and_ignored_links() {
         assert_eq!(controls[0].link.as_deref(), Some("A1"));
         assert_eq!(controls[0].list.as_ref().unwrap().drop_lines, 0);
     }
+    let FormControlKind::List {
+        source, selection, ..
+    } = &mut edit.kind
+    else {
+        panic!("Expected list");
+    };
+    *source = "B1:B3".into();
+    *selection = FormListSelection::Extended;
+    book.edit_form_control_properties(0, &[("list", &edit)], LIMIT)
+        .unwrap();
+    for restored in round_trips(&book) {
+        assert!(restored.form_controls(0, LIMIT).unwrap()[0].properties() == edit);
+    }
 }
 #[test]
 fn vml_cdata_captions_accept_xml_delimiters_as_plain_text() {
@@ -610,7 +623,7 @@ fn modern_only_lists_and_numeric_controls_retain_edited_settings() {
                 source, drop_lines, ..
             } => {
                 *source = "J1:J2".into();
-                *drop_lines = 4;
+                *drop_lines = 0;
             }
             FormControlKind::Spinner {
                 min,

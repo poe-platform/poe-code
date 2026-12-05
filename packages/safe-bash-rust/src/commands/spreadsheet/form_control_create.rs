@@ -86,10 +86,7 @@ pub(super) fn validate_kind(kind: &FormControlKind, work: &mut usize) -> Result<
             *work = work
                 .checked_sub(source.len().saturating_mul(128))
                 .ok_or(LIMIT)?;
-            if *drop_lines == 0
-                || *drop_lines > 32_767
-                || *dropdown && *selection != FormListSelection::Single
-            {
+            if *drop_lines > 32_767 || *dropdown && *selection != FormListSelection::Single {
                 return Err("Invalid form list settings".into());
             }
         }

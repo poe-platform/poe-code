@@ -1,4 +1,4 @@
-use crate::commands::codecs::crc32_ieee;
+use safe_bash_checksum_engine::crc32;
 use crate::vfs::SafeBashFs;
 use std::collections::BTreeSet;
 
@@ -63,7 +63,7 @@ fn scan(
         rest = next;
         let kind = &chunk[4..8];
         let data = &chunk[8..8 + size];
-        if crc32_ieee(&chunk[4..8 + size])
+        if crc32(&chunk[4..8 + size], 0)
             != u32::from_be_bytes(chunk[8 + size..].try_into().unwrap())
         {
             return Err("PNG CRC mismatch");
@@ -377,7 +377,7 @@ pub(super) fn edit(
         added.extend_from_slice(&(data.len() as u32).to_be_bytes());
         added.extend_from_slice(kind);
         added.extend_from_slice(&data);
-        added.extend_from_slice(&crc32_ieee(&added[start + 4..]).to_be_bytes());
+        added.extend_from_slice(&crc32(&added[start + 4..], 0).to_be_bytes());
         for _ in 1..count {
             added.extend_from_within(start..start + size);
         }

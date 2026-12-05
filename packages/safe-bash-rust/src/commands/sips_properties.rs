@@ -1,3 +1,4 @@
+use safe_bash_checksum_engine::crc32;
 use mcp_protocol_rust::json::{Limits, Value, parse};
 use std::collections::BTreeMap;
 
@@ -192,7 +193,7 @@ pub(super) fn edit(
         chunk.extend_from_slice(b"iTXt");
         chunk.extend_from_slice(prefix);
         chunk.extend_from_slice(payload.as_bytes());
-        chunk.extend_from_slice(&super::crc32_ieee(&chunk[4..]).to_be_bytes());
+        chunk.extend_from_slice(&crc32(&chunk[4..], 0).to_be_bytes());
         encoded.splice(33..33, chunk);
     } else {
         let prefix = b"safe-bash-sips\0";

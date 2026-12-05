@@ -1,3 +1,4 @@
+use safe_bash_checksum_engine::crc32;
 use super::super::{atoms, child, decoder_config, u16_at, u32_at};
 use super::{Options, Track, audio_specific_config, h264};
 use std::collections::BTreeMap;
@@ -61,7 +62,7 @@ impl Ebml {
         self.append(&len[start..])?;
         if crc {
             self.append(&[0xbf, 0x84])?;
-            self.append(&super::super::super::crc32_ieee(payload).to_le_bytes())?;
+            self.append(&crc32(payload, 0).to_le_bytes())?;
         }
         self.append(payload)
     }
@@ -87,7 +88,7 @@ impl Ebml {
         }
         children(self)?;
         if crc {
-            let checksum = super::super::super::crc32_ieee(&self.bytes[pos + 7..]);
+            let checksum = crc32(&self.bytes[pos + 7..], 0);
             self.bytes[pos + 3..pos + 7].copy_from_slice(&checksum.to_le_bytes());
         }
         let (len, start) = size(self.bytes.len() - pos - 1);
@@ -580,7 +581,7 @@ pub(super) fn write(
             w.bytes[seek_position..seek_position + 8].copy_from_slice(&position.to_be_bytes());
             if w.crc {
                 let crc =
-                    super::super::super::crc32_ieee(&w.bytes[seek_payload..seek_position + 8]);
+                    crc32(&w.bytes[seek_payload..seek_position + 8], 0);
                 w.bytes[seek_payload - 4..seek_payload].copy_from_slice(&crc.to_le_bytes());
             }
             cues.sort_by_key(|&(time, track, _, _)| (time, track));

@@ -1,4 +1,4 @@
-use safe_bash_checksum_engine::Aes;
+use safe_bash_checksum_engine::{Aes, crc32};
 use super::codecs::ZIP_COMMENT_TYPE;
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::{SafeBashFs, resolve_posix_path};
@@ -5894,10 +5894,6 @@ fn format_tar_mtime(epoch: f64, full_time: bool, utc: bool) -> String {
         }
     }
     result
-}
-
-fn crc32_ieee(data: &[u8]) -> u32 {
-    crate::commands::codecs::crc32_ieee(data)
 }
 
 fn compress_for_invoked(

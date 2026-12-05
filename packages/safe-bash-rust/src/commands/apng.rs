@@ -1,3 +1,4 @@
+use safe_bash_checksum_engine::crc32;
 use super::{InputTime, png_pixels::Raster};
 
 const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -39,7 +40,7 @@ fn chunk(
     let start = output.len();
     output.extend_from_slice(tag);
     output.extend_from_slice(data);
-    output.extend_from_slice(&crate::commands::codecs::crc32_ieee(&output[start..]).to_be_bytes());
+    output.extend_from_slice(&crc32(&output[start..], 0).to_be_bytes());
     Ok(())
 }
 

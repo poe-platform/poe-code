@@ -4114,7 +4114,7 @@ pub(super) fn pixel_png<const N: usize>(
         let start = out.len();
         out.extend_from_slice(tag);
         out.extend_from_slice(data);
-        out.extend_from_slice(&crc32_ieee(&out[start..]).to_be_bytes());
+        out.extend_from_slice(&crc32(&out[start..], 0).to_be_bytes());
     };
     let mut header = [0; 13];
     header[..4].copy_from_slice(&(width as u32).to_be_bytes());
@@ -23701,7 +23701,7 @@ mod media_unit_tests {
         let mut chunk = (tiff.len() as u32).to_be_bytes().to_vec();
         chunk.extend_from_slice(b"eXIf");
         chunk.extend_from_slice(tiff);
-        chunk.extend_from_slice(&crc32_ieee(&chunk[4..]).to_be_bytes());
+        chunk.extend_from_slice(&crc32(&chunk[4..], 0).to_be_bytes());
         png.splice(33..33, chunk);
         fs.write_file("/source.png", &png).unwrap();
         let run = |args: &[&str]| cmd_media_doc("sips", &media_args(args), "", "/", &fs);
@@ -24215,7 +24215,7 @@ mod media_unit_tests {
         while !rest.is_empty() {
             let len = u32::from_be_bytes(rest[..4].try_into().unwrap()) as usize;
             assert_eq!(
-                crc32_ieee(&rest[4..8 + len]),
+                crc32(&rest[4..8 + len], 0),
                 u32::from_be_bytes(rest[8 + len..12 + len].try_into().unwrap())
             );
             chunks.insert(&rest[4..8], &rest[8..8 + len]);

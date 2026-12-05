@@ -2,30 +2,7 @@
 mod bzip2_encode;
 #[path = "xz_filters.rs"]
 mod xz_filters;
-use safe_bash_checksum_engine::adler32;
-
-fn crc32_byte(state: u32, byte: u8) -> u32 {
-    const TABLE: [u32; 256] = {
-        let mut table = [0; 256];
-        let mut i = 0;
-        while i < 256 {
-            let mut n = i as u32;
-            let mut bit = 0;
-            while bit < 8 {
-                n = (n >> 1) ^ (0xedb8_8320 & (n & 1).wrapping_neg());
-                bit += 1;
-            }
-            table[i] = n;
-            i += 1;
-        }
-        table
-    };
-    (state >> 8) ^ TABLE[((state as u8) ^ byte) as usize]
-}
-
-pub fn crc32_ieee(data: &[u8]) -> u32 {
-    !data.iter().copied().fold(u32::MAX, crc32_byte)
-}
+use safe_bash_checksum_engine::{adler32, crc32, crc32_be};
 
 pub fn crc64_xz(data: &[u8]) -> u64 {
     let mut crc = 0xffff_ffff_ffff_ffffu64;
@@ -36,21 +13,6 @@ pub fn crc64_xz(data: &[u8]) -> u64 {
                 crc = (crc >> 1) ^ 0xc96c_5795_d787_0f42;
             } else {
                 crc >>= 1;
-            }
-        }
-    }
-    !crc
-}
-
-pub fn bzip2_crc32(data: &[u8]) -> u32 {
-    let mut crc = 0xffff_ffffu32;
-    for &b in data {
-        crc ^= (b as u32) << 24;
-        for _ in 0..8 {
-            if (crc & 0x8000_0000) != 0 {
-                crc = (crc << 1) ^ 0x04c1_1db7;
-            } else {
-                crc <<= 1;
             }
         }
     }
@@ -200,7 +162,7 @@ pub fn gzip_compress_level(data: &[u8], level: u8) -> Vec<u8> {
         vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, flags, 255],
         |_| {},
     );
-    let crc = crc32_ieee(data);
+    let crc = crc32(data, 0);
     out.extend_from_slice(&crc.to_le_bytes());
     out.extend_from_slice(&(data.len() as u32).to_le_bytes());
     out
@@ -327,7 +289,7 @@ pub(super) fn visit_gzip_member(
     }
     if flags & 2 != 0 {
         let expected = u16::from_le_bytes(data.get(pos..pos + 2).ok_or(eof)?.try_into().unwrap());
-        if crc32_ieee(&data[..pos]) as u16 != expected {
+        if crc32(&data[..pos], 0) as u16 != expected {
             return Err("header crc mismatch".into());
         }
         pos += 2;
@@ -343,7 +305,7 @@ pub(super) fn visit_gzip_member(
     let expected_crc = u32::from_le_bytes(data[pos..pos + 4].try_into().unwrap());
     let expected_isize = u32::from_le_bytes(data[pos + 4..pos + 8].try_into().unwrap());
     pos += 8;
-    let actual_crc = crc32_ieee(&member_out);
+    let actual_crc = crc32(&member_out, 0);
     if actual_crc != expected_crc {
         return Err("incorrect data check (CRC)".into());
     }
@@ -447,7 +409,7 @@ pub fn bzip2_compress(data: &[u8], level: u8) -> Vec<u8> {
             }
             idx += run;
         }
-        let block_crc = bzip2_crc32(&remaining[..idx]);
+        let block_crc = !crc32_be(&remaining[..idx], u32::MAX);
         combined_crc = combined_crc.rotate_left(1) ^ block_crc;
         remaining = &remaining[idx..];
 
@@ -808,7 +770,7 @@ pub fn bzip2_decompress(data: &[u8]) -> Result<Vec<u8>, String> {
                 }
             }
 
-            let actual_block_crc = bzip2_crc32(&block_out);
+            let actual_block_crc = !crc32_be(&block_out, u32::MAX);
             if actual_block_crc != expected_block_crc {
                 return Err("Compressed data CRC error".into());
             }
@@ -957,9 +919,9 @@ mod tests {
 
     #[test]
     fn checksum_primitives_match_standard_vectors() {
-        assert_eq!(crc32_ieee(b"123456789"), 0xCBF43926);
+        assert_eq!(crc32(b"123456789", 0), 0xCBF43926);
         assert_eq!(crc64_xz(b"123456789"), 0x995DC9BBDF1939FA);
-        assert_eq!(bzip2_crc32(b"123456789"), 0xFC891918);
+        assert_eq!(!crc32_be(b"123456789", u32::MAX), 0xFC891918);
         let h0 = xxh64(b"", 0);
         let h1 = xxh64(b"123456789", 0);
         assert_ne!(h0, h1);
@@ -1262,7 +1224,7 @@ pub(super) fn xz_compress_level(data: &[u8], check_id: u8, level: u8) -> Vec<u8>
     out.extend_from_slice(&[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]);
     let flags = [0x00u8, check_id];
     out.extend_from_slice(&flags);
-    out.extend_from_slice(&crc32_ieee(&flags).to_le_bytes());
+    out.extend_from_slice(&crc32(&flags, 0).to_le_bytes());
 
     let mut records: Vec<(u64, u64)> = Vec::new();
     if !data.is_empty() {
@@ -1279,7 +1241,7 @@ pub(super) fn xz_compress_level(data: &[u8], check_id: u8, level: u8) -> Vec<u8>
             0x00,
         ];
         out.extend_from_slice(&bh_body);
-        out.extend_from_slice(&crc32_ieee(&bh_body).to_le_bytes());
+        out.extend_from_slice(&crc32(&bh_body, 0).to_le_bytes());
 
         let mut pos = 0;
         while pos < data.len() {
@@ -1313,7 +1275,7 @@ pub(super) fn xz_compress_level(data: &[u8], check_id: u8, level: u8) -> Vec<u8>
         }
         let check_bytes: Vec<u8> = match check_id {
             0x00 => Vec::new(),
-            0x01 => crc32_ieee(data).to_le_bytes().to_vec(),
+            0x01 => crc32(data, 0).to_le_bytes().to_vec(),
             0x04 => crc64_xz(data).to_le_bytes().to_vec(),
             0x0a => crate::commands::archive::sha256_bytes(data).to_vec(),
             _ => crc64_xz(data).to_le_bytes().to_vec(),
@@ -1334,7 +1296,7 @@ pub(super) fn xz_compress_level(data: &[u8], check_id: u8, level: u8) -> Vec<u8>
     while index_buf.len() % 4 != 0 {
         index_buf.push(0x00);
     }
-    let index_crc = crc32_ieee(&index_buf);
+    let index_crc = crc32(&index_buf, 0);
     index_buf.extend_from_slice(&index_crc.to_le_bytes());
     let index_size = index_buf.len();
     out.extend_from_slice(&index_buf);
@@ -1344,7 +1306,7 @@ pub(super) fn xz_compress_level(data: &[u8], check_id: u8, level: u8) -> Vec<u8>
     let mut footer_body = Vec::with_capacity(6);
     footer_body.extend_from_slice(&backward_size.to_le_bytes());
     footer_body.extend_from_slice(&flags);
-    let footer_crc = crc32_ieee(&footer_body);
+    let footer_crc = crc32(&footer_body, 0);
     out.extend_from_slice(&footer_crc.to_le_bytes());
     out.extend_from_slice(&footer_body);
     out.extend_from_slice(b"YZ");
@@ -2072,7 +2034,7 @@ pub fn xz_decompress(data: &[u8]) -> Result<Vec<u8>, String> {
             return Err("Unsupported options in headers".into());
         }
         let header_crc = u32::from_le_bytes(data[pos + 8..pos + 12].try_into().unwrap());
-        if header_crc != crc32_ieee(&stream_flags) {
+        if header_crc != crc32(&stream_flags, 0) {
             return Err("Compressed data is corrupt".into());
         }
         let check_id = stream_flags[1];
@@ -2096,7 +2058,7 @@ pub fn xz_decompress(data: &[u8]) -> Result<Vec<u8>, String> {
             }
             let bh_crc =
                 u32::from_le_bytes(data[pos + bh_size - 4..pos + bh_size].try_into().unwrap());
-            if bh_crc != crc32_ieee(&data[pos..pos + bh_size - 4]) {
+            if bh_crc != crc32(&data[pos..pos + bh_size - 4], 0) {
                 return Err("Compressed data is corrupt".into());
             }
             let bh_flags = data[pos + 1];
@@ -2243,7 +2205,7 @@ pub fn xz_decompress(data: &[u8]) -> Result<Vec<u8>, String> {
             match check_id {
                 0 => {}
                 1 => {
-                    if stored_check != crc32_ieee(block_slice).to_le_bytes() {
+                    if stored_check != crc32(block_slice, 0).to_le_bytes() {
                         return Err("Compressed data is corrupt".into());
                     }
                 }
@@ -2295,7 +2257,7 @@ pub fn xz_decompress(data: &[u8]) -> Result<Vec<u8>, String> {
             return Err("unexpected end of file".into());
         }
         let idx_crc = u32::from_le_bytes(data[pos..pos + 4].try_into().unwrap());
-        if idx_crc != crc32_ieee(&data[index_start..pos]) {
+        if idx_crc != crc32(&data[index_start..pos], 0) {
             return Err("Compressed data is corrupt".into());
         }
         pos += 4;
@@ -2311,7 +2273,7 @@ pub fn xz_decompress(data: &[u8]) -> Result<Vec<u8>, String> {
             return Err("Compressed data is corrupt".into());
         }
         let footer_crc = u32::from_le_bytes(footer[0..4].try_into().unwrap());
-        if footer_crc != crc32_ieee(&footer[4..10]) {
+        if footer_crc != crc32(&footer[4..10], 0) {
             return Err("Compressed data is corrupt".into());
         }
         let backward_size =
@@ -2419,7 +2381,7 @@ pub fn inspect_xz_bytes(data: &[u8]) -> Result<XzInspectInfo, String> {
         }
         let footer = &data[end - 12..end];
         if &footer[10..12] != b"YZ"
-            || u32::from_le_bytes(footer[0..4].try_into().unwrap()) != crc32_ieee(&footer[4..10])
+            || u32::from_le_bytes(footer[0..4].try_into().unwrap()) != crc32(&footer[4..10], 0)
             || footer[8] != 0
             || footer[9] > 15
         {
@@ -2433,7 +2395,7 @@ pub fn inspect_xz_bytes(data: &[u8]) -> Result<XzInspectInfo, String> {
         let index_end_no_crc = end - 16;
         let stored_idx_crc =
             u32::from_le_bytes(data[index_end_no_crc..end - 12].try_into().unwrap());
-        if stored_idx_crc != crc32_ieee(&data[index_start..index_end_no_crc]) {
+        if stored_idx_crc != crc32(&data[index_start..index_end_no_crc], 0) {
             return Err("Compressed data is corrupt".into());
         }
         let mut pos = index_start;
@@ -2463,7 +2425,7 @@ pub fn inspect_xz_bytes(data: &[u8]) -> Result<XzInspectInfo, String> {
         let header = &data[start..start + 12];
         if &header[0..6] != &[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]
             || header[6..8] != footer[8..10]
-            || u32::from_le_bytes(header[8..12].try_into().unwrap()) != crc32_ieee(&header[6..8])
+            || u32::from_le_bytes(header[8..12].try_into().unwrap()) != crc32(&header[6..8], 0)
         {
             return Err("Compressed data is corrupt".into());
         }
@@ -3665,7 +3627,7 @@ pub(super) fn encode_zip_members(
                     .all(|b| !matches!(b, 0..=6 | 14..=25 | 28..=31))
                 && payload.iter().any(|b| matches!(b, 9 | 10 | 13 | 32..=255)),
         );
-        let crc = crc32_ieee(payload);
+        let crc = crc32(payload, 0);
         let sz = payload.len() as u32;
         let seconds = e.mtime.floor();
         let (dos_date, dos_time) = unix_to_dos_datetime(((seconds / 2.).ceil() * 2.) as i64);
@@ -4071,7 +4033,7 @@ impl ZipMember {
         if decoded.len() != self.size {
             return Err("ZIP uncompressed size mismatch".into());
         }
-        if !self.aes.is_some_and(|a| a.version == 2) && crc32_ieee(&decoded) != self.crc {
+        if !self.aes.is_some_and(|a| a.version == 2) && crc32(&decoded, 0) != self.crc {
             return Err("ZIP CRC32 mismatch".into());
         }
         Ok(decoded)

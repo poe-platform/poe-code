@@ -1,3 +1,4 @@
+use safe_bash_checksum_engine::crc32;
 #[path = "pdf_svg_output.rs"]
 mod pdf_svg_output;
 use super::pdf_blend::BlendMode;
@@ -961,7 +962,7 @@ pub(super) fn encode_png(w: usize, h: usize, depth: u8, color: u8, dpi: Option<[
         let start = out.len();
         out.extend_from_slice(tag);
         out.extend_from_slice(data);
-        out.extend_from_slice(&crate::commands::archive::crc32_ieee(&out[start..]).to_be_bytes());
+        out.extend_from_slice(&crc32(&out[start..], 0).to_be_bytes());
     }
     out
 }

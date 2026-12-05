@@ -1,3 +1,4 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import {readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
@@ -14,9 +15,9 @@ it('reads growing JPEG input ranges in Workerd without an encoded-payload alloca
  try{const source={size:prefix+length,chunkBytes:4096,async read(at,length){if(length>4096)throw Error('whole JPEG read');reads++;const response=await env.BACKING.fetch('https://source/?prefix='+prefix+'&at='+at+'&length='+length);return new Uint8Array(await response.arrayBuffer());}};
  const image=await PdfRetainedJpeg.open(source);let sum=0,index=0;for await(const row of image.rows())for(const value of row)sum=(sum+value*(++index))%1000000007;image.close();
  return Response.json({sum,reads,peak,decoderBytes:image.decoderBytes,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
- }finally{globalThis.Uint8Array=Native;}}};`},bundle:true,write:false,platform:'browser',conditions:['workerd'],format:'esm',metafile:true,logLevel:'silent'});
- expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports)).toEqual([]);
- const runtime=new Miniflare({modules:true,compatibilityDate:'2026-07-01',cf:false,script:bundle.outputFiles[0]!.text,serviceBindings:{BACKING:async(request:Request)=>{
+ }finally{globalThis.Uint8Array=Native;}}};`},bundle:true,write:false,platform:'browser',conditions:['workerd'], loader: {".wasm": "copy"}, outdir: "out/pdf-worker",format:'esm',metafile:true,logLevel:'silent'});
+ expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
+ const runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{BACKING:async(request:Request)=>{
   const url=new URL(request.url),prefix=Number(url.searchParams.get('prefix')),at=Number(url.searchParams.get('at')),length=Number(url.searchParams.get('length')),result=new Uint8Array(length);for(let i=0;i<length;i++)result[i]=bytes[at+i-prefix]??0;return new Response(result);
  }}});
  try{let admission:number|undefined;for(const prefix of [131072,524288]){

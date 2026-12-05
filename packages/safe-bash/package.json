@@ -1584,7 +1584,8 @@
             "pako": "3.0.1",
             "@poe-code/safe-fs": "*",
             "@poe-code/json-ast": "*",
-            "bidi-js": "1.1.0"
+            "bidi-js": "1.1.0",
+            "safe-bash-checksum-engine": "*"
           },
           "portable": true
         },

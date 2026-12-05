@@ -1,3 +1,4 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import {expect,it} from "vitest";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
@@ -19,8 +20,8 @@ it("keeps fill, clip and generated stroke scratch bounded in a Worker",async()=>
  if(image.data.some((value,index)=>value!==(index%4===(stroke?2:0)||index%4===3?255:0)))throw Error('incorrect pixels');
  return Response.json({maximum,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }finally{globalThis.Float64Array=Native;Array.prototype.push=push;Map.prototype.set=set;}
- }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",metafile:true,logLevel:"silent"});
- expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports)).toEqual([]);
- const runtime=new Miniflare({modules:true,compatibilityDate:"2026-07-01",cf:false,script:bundle.outputFiles[0]!.text});
+ }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"], loader: {".wasm": "copy"}, outdir: "out/pdf-worker",format:"esm",metafile:true,logLevel:"silent"});
+ expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
+ const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle, "export default api.default;")});
  try{for(const query of ["", "?stroke", "?thin", "?thin&shape"]){const response=await runtime.dispatchFetch("https://verify/"+query);if(response.status!==200)throw Error(await response.text());const result=await response.json() as {maximum:number;nodeGlobals:boolean};expect(result.maximum).toBeLessThanOrEqual(65536);expect(result.nodeGlobals).toBe(false);}}finally{await runtime.dispose();}
 },15000);

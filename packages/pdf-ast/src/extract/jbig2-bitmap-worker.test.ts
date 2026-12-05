@@ -1,3 +1,4 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import {readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
@@ -165,10 +166,10 @@ it.each(["page", "region", "arithmetic", "segments", "random segments", "repeate
  try{const source={size:length,chunkBytes:128,async read(at,length){if(length>128)throw Error('whole input');return new Uint8Array(await(await env.INPUT.fetch('https://input/?height='+height+'&at='+at+'&length='+length)).arrayBuffer());}};
  const image=await PdfRetainedJbig2.open(source,64,height,{bitmapStorage:storage,maxWorkingBytes:${profile.includes("refinement") ? 1048576 : (profile.includes("symbols") || profile.startsWith("dictionary") || profile.startsWith("Huffman") || profile.startsWith("symbol ID")) ? 524288 : 262144}});let sum=0,index=0;try{for await(const row of image.rows())for(const value of row)sum=(sum+value*(index++%65521+1))%1000000007;}finally{image.close();await storage.close();}
  return Response.json({sum,pixels:index,peak,opened,closed,decoderBytes:image.decoderBytes,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
- }finally{await storage.close();for(const [name,Native]of originals)globalThis[name]=Native;}}};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",metafile:true,logLevel:"silent"});
- expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports)).toEqual([]);
+ }finally{await storage.close();for(const [name,Native]of originals)globalThis[name]=Native;}}};`},bundle:true,write:false,platform:"browser",conditions:["workerd"], loader: {".wasm": "copy"}, outdir: "out/pdf-worker",format:"esm",metafile:true,logLevel:"silent"});
+ expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
  let backing=new Uint8Array();
- const runtime=new Miniflare({modules:true,compatibilityDate:"2026-07-01",cf:false,script:bundle.outputFiles[0]!.text,serviceBindings:{
+ const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{
   INPUT:async(request:Request)=>{const url=new URL(request.url),at=Number(url.searchParams.get("at"));return new Response(inputs.get(Number(url.searchParams.get("height")))!.bytes.slice(at,at+Number(url.searchParams.get("length"))));},
   BACKING:async(request:Request)=>{const url=new URL(request.url),at=Number(url.searchParams.get("at"));if(request.method==="DELETE"){backing=new Uint8Array();return new Response();}if(request.method==="PUT"){const bytes=new Uint8Array(await request.arrayBuffer());if(at+bytes.length>backing.length){const next=new Uint8Array(Math.max(at+bytes.length,backing.length*2));next.set(backing);backing=next;}backing.set(bytes,at);return new Response();}return new Response(backing.slice(at,at+Number(url.searchParams.get("length"))));}
  }});

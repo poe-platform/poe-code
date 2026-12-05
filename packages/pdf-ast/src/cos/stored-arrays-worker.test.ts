@@ -1,3 +1,4 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import { expect, it } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
@@ -15,10 +16,10 @@ export default {async fetch(request,env){
  if(value.items.length||value.storedItems.length!==count)throw Error('resident array');
  let seen=0;for await(const item of readStoredItems(value.storedItems)){if(item.kind!=='number'||item.value!==7)throw Error('wrong value');seen++;}
  return Response.json({seen,reads,writes,node:typeof process!=='undefined'||typeof Buffer!=='undefined'});
-}};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",metafile:true,logLevel:"silent"});
-  expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports)).toEqual([]);
+}};`},bundle:true,write:false,platform:"browser",conditions:["workerd"], loader: {".wasm": "copy"}, outdir: "out/pdf-worker",format:"esm",metafile:true,logLevel:"silent"});
+  expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
   const data = new Uint8Array(2_000_000);
-  const runtime = new Miniflare({modules:true,compatibilityDate:"2026-07-01",cf:false,script:bundle.outputFiles[0]!.text,serviceBindings:{BACKING:async(request:Request)=>{
+  const runtime = new Miniflare({compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{BACKING:async(request:Request)=>{
     const url=new URL(request.url),at=Number(url.searchParams.get("at"));
     if(request.method==="PUT"){data.set(new Uint8Array(await request.arrayBuffer()),at);return new Response();}
     return new Response(data.slice(at,at+Number(url.searchParams.get("length"))));

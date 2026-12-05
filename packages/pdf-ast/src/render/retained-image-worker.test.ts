@@ -1,3 +1,4 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import {expect,test} from "vitest";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
@@ -18,10 +19,10 @@ test("Worker raster samples externally backed images and stages reductions with 
  const result=await renderOperationStreamWindow({width:31,height:17},async function*(){yield {kind:'image',value:image};},{x:3,y:4,width:7,height:9},{scale:1});
  return Response.json({pixels:Array.from(result.data),maximum,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }finally{globalThis.Uint8Array=Native;globalThis.ArrayBuffer=BufferType;}
- }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",metafile:true,logLevel:"silent"});
- expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports)).toEqual([]);
+ }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"], loader: {".wasm": "copy"}, outdir: "out/pdf-worker",format:"esm",metafile:true,logLevel:"silent"});
+ expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
  const pages=new Map<number,Uint8Array>();let reads=0,writes=0;
- const runtime=new Miniflare({modules:true,compatibilityDate:"2026-07-01",cf:false,script:bundle.outputFiles[0]!.text,serviceBindings:{BACKING:async(request:Request)=>{
+ const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{BACKING:async(request:Request)=>{
   const url=new URL(request.url),position=Number(url.searchParams.get("position"));
   if(request.method==="PUT"){writes++;pages.set(position,new Uint8Array(await request.arrayBuffer()));return new Response();}
   reads++;const length=Number(url.searchParams.get("length")),bytes=new Uint8Array(length);

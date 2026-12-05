@@ -1,3 +1,4 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import {expect,it} from "vitest";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
@@ -30,10 +31,10 @@ const stat=(file,type='file')=>({type,size:file.size,mode:420,mtimeMs:1,ctimeMs:
  if(type!==5&&JSON.stringify(Array.from(result.decodedRgba))!==JSON.stringify(Array.from(expected.decodedRgba)))throw Error('mesh pixel mismatch');
  return Response.json({opened,closed,removed,files:files.size,reads,maxAllocation,admitted,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }finally{for(const [name,Native]of originals)globalThis[name]=Native;}
- }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",metafile:true,logLevel:"silent"});
- expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports)).toEqual([]);
+ }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"], loader: {".wasm": "copy"}, outdir: "out/pdf-worker",format:"esm",metafile:true,logLevel:"silent"});
+ expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
  const backing=new Map<string,Uint8Array>();let maximumWrite=0,maximumRead=0;
- const runtime=new Miniflare({modules:true,compatibilityDate:"2026-07-01",cf:false,script:bundle.outputFiles[0]!.text,serviceBindings:{BACKING:async(request:Request)=>{
+ const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{BACKING:async(request:Request)=>{
   const url=new URL(request.url),key=url.pathname,position=Number(url.searchParams.get("position"));
   if(request.method==="DELETE"){backing.delete(key);return new Response();}
   if(request.method==="PUT"){const chunk=new Uint8Array(await request.arrayBuffer());maximumWrite=Math.max(maximumWrite,chunk.length);const old=backing.get(key)??new Uint8Array(),next=new Uint8Array(Math.max(old.length,position+chunk.length));next.set(old);next.set(chunk,position);backing.set(key,next);return new Response();}

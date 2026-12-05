@@ -1,3 +1,4 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import { beforeAll, expect, it } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
@@ -5,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { PdfDocument } from "../document.js";
 import { cosBool, cosDict, cosName, cosNumber, cosArray, cosStream, dictSet } from "../ast.js";
 
-let script: string;
+let worker: ReturnType<typeof workerdBundle>;
 beforeAll(async () => {
   const bundle = await build({
     stdin: {
@@ -40,21 +41,20 @@ beforeAll(async () => {
     bundle: true,
     write: false,
     platform: "browser",
-    conditions: ["workerd"],
+    conditions: ["workerd"], loader: {".wasm": "copy"}, outdir: "out/pdf-worker",
     format: "esm",
     metafile: true,
     logLevel: "silent"
   });
-  expect(Object.values(bundle.metafile!.outputs).flatMap((output) => output.imports)).toEqual([]);
-  script = bundle.outputFiles[0]!.text;
+  expect(Object.values(bundle.metafile!.outputs).flatMap((output) => output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
+  worker = workerdBundle(bundle, "export default api.default;");
 });
 it.each(["group", "mask"])("evaluates growing %s captures in a Worker with external backing", async mode => {
   const backing = new Map<string, { bytes: Uint8Array; size: number }>();
   const runtime = new Miniflare({
-    modules: true,
     compatibilityDate: "2026-07-01",
     cf: false,
-    script,
+    ...worker,
     serviceBindings: {
       BACKING: async (request: Request) => {
         const url = new URL(request.url),

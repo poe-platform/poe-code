@@ -1,3 +1,4 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
@@ -18,10 +19,10 @@ it('decodes growing JPEG planes in Workerd using external block storage',async()
  try{const source={size:length,chunkBytes:4096,async read(at,length){if(length>4096)throw Error('whole input');return new Uint8Array(await(await env.BACKING.fetch('https://backing/input?height='+height+'&at='+at+'&length='+length)).arrayBuffer());}};
  const image=await PdfRetainedJpeg.open(source,{coefficientStorage:storage,maxWorkingBytes:65536});let sum=0,index=0;try{for await(const row of image.rows())for(const value of row)sum=(sum+value*(index++%65521+1))%1000000007;}finally{image.close();await storage.close();}
  return Response.json({sum,writes,reads,opened,closed,peak,decoderBytes:image.decoderBytes,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
- }finally{await storage.close();for(const [name,Native] of originals)globalThis[name]=Native;}}};`},bundle:true,write:false,platform:'browser',conditions:['workerd'],format:'esm',metafile:true,logLevel:'silent'});
- expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports)).toEqual([]);
+ }finally{await storage.close();for(const [name,Native] of originals)globalThis[name]=Native;}}};`},bundle:true,write:false,platform:'browser',conditions:['workerd'], loader: {".wasm": "copy"}, outdir: "out/pdf-worker",format:'esm',metafile:true,logLevel:'silent'});
+ expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
  let backing=new Uint8Array();
- const runtime=new Miniflare({modules:true,compatibilityDate:'2026-07-01',cf:false,script:bundle.outputFiles[0]!.text,serviceBindings:{BACKING:async(request:Request)=>{
+ const runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{BACKING:async(request:Request)=>{
  const url=new URL(request.url),at=Number(url.searchParams.get('at')),length=Number(url.searchParams.get('length'));
  if(url.pathname==='/input')return new Response(images.get(Number(url.searchParams.get('height')))!.bytes.slice(at,at+length));
  if(request.method==='DELETE'){backing=new Uint8Array();return new Response();}

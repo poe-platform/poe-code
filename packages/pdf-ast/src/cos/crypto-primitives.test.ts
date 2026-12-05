@@ -1,16 +1,32 @@
 import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   aesCbcDecrypt,
   aesCbcEncrypt,
   md5Bytes,
-  sha256Bytes,
-  sha384Bytes,
-  sha512Bytes,
 } from "./crypto-primitives.js";
 
 describe("crypto-primitives parity with node:crypto", () => {
-  it("matches MD5, SHA-256, SHA-384, and SHA-512 across empty, short, and multi-block payloads", () => {
+  it("hashes separate PDF chunks without a whole-input allocation", () => {
+    const input = new Uint8Array(140_000).map((_, i) => i & 0xff);
+    const expected = new Uint8Array(createHash("md5").update(input).digest());
+    const allocations: number[] = [];
+    vi.stubGlobal("Uint8Array", new Proxy(Uint8Array, {
+      construct(target, args) {
+        const value = Reflect.construct(target, args) as Uint8Array;
+        allocations.push(value.length);
+        return value;
+      },
+    }));
+    try {
+      expect(md5Bytes([input.subarray(0, 70_000), input.subarray(70_000)])).toEqual(expected);
+      expect(Math.max(...allocations)).toBeLessThanOrEqual(65_536);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("matches MD5 across empty, short, and multi-block payloads", () => {
     const payloads = [
       new Uint8Array(0),
       new TextEncoder().encode("abc"),
@@ -20,9 +36,6 @@ describe("crypto-primitives parity with node:crypto", () => {
 
     for (const p of payloads) {
       expect(md5Bytes([p])).toEqual(new Uint8Array(createHash("md5").update(p).digest()));
-      expect(sha256Bytes([p])).toEqual(new Uint8Array(createHash("sha256").update(p).digest()));
-      expect(sha384Bytes(p)).toEqual(new Uint8Array(createHash("sha384").update(p).digest()));
-      expect(sha512Bytes(p)).toEqual(new Uint8Array(createHash("sha512").update(p).digest()));
     }
   });
 

@@ -1,8 +1,9 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import { beforeAll, expect, it } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { fileURLToPath } from "node:url";
-let script: string;
+let worker: ReturnType<typeof workerdBundle>;
 beforeAll(async () => {
   const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../../../../", import.meta.url)), sourcefile: "object-stream-worker.ts", contents: `
  import {saveRetainedDocumentChunks} from './packages/pdf-ast/src/edit/retained-save.ts';
@@ -27,13 +28,13 @@ beforeAll(async () => {
  try{let bytes=0;for await(const chunk of saveRetainedDocumentChunks(document,{fs,directory:'/'},{objectStreams:'generate',chunkBytes:4096})){if(chunk.length>4096)throw Error('large output');bytes+=chunk.length;await Promise.resolve();}
  return Response.json({bytes,handles,closed,writes,reads,peak,stageOpened,stageClosed,files:files.size,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }finally{globalThis.Uint8Array=Native;}
- }};` }, bundle: true, write: false, platform: "browser", conditions: ["workerd"], format: "esm", metafile: true, logLevel: "silent" });
-  expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
-  script = bundle.outputFiles[0]!.text;
+ }};` }, bundle: true, write: false, platform: "browser", conditions: ["workerd"], loader: {".wasm": "copy"}, outdir: "out/pdf-worker", format: "esm", metafile: true, logLevel: "silent" });
+  expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
+  worker = workerdBundle(bundle, "export default api.default;");
 });
 it("generates growing object streams in Workerd with external caller storage", async () => {
  const backing=new Map<string,Uint8Array>();
- const runtime=new Miniflare({modules:true,compatibilityDate:"2026-07-01",cf:false,script,serviceBindings:{BACKING:async(request:Request)=>{
+ const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,...worker,serviceBindings:{BACKING:async(request:Request)=>{
   const url=new URL(request.url),at=Number(url.searchParams.get("at")),key=url.pathname;
   if(request.method==="DELETE"){backing.delete(key);return new Response();}
   if(request.method==="PUT"){const chunk=new Uint8Array(await request.arrayBuffer()),old=backing.get(key)??new Uint8Array(),next=new Uint8Array(Math.max(old.length,at+chunk.length));next.set(old);next.set(chunk,at);backing.set(key,next);return new Response();}

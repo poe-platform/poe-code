@@ -1,3 +1,4 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import { expect, it } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
@@ -30,10 +31,10 @@ export default {async fetch(request,env){
  let points=0;for(const point of outline){if(point===null){await pending();pending=undefined;}else if(point)points++;}
  return Response.json({points,reads,writes,peak,node:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }finally{Array.prototype.push=push;}
-}};` }, bundle: true, write: false, platform: "browser", conditions: ["workerd"], format: "esm", metafile: true, logLevel: "silent" });
-  expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
+}};` }, bundle: true, write: false, platform: "browser", conditions: ["workerd"], loader: {".wasm": "copy"}, outdir: "out/pdf-worker", format: "esm", metafile: true, logLevel: "silent" });
+  expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
   const runtime = new Miniflare({ cf: false, workers: [
-    { name: "dash", modules: true, compatibilityDate: "2026-07-01", script: bundle.outputFiles[0]!.text, serviceBindings: { BACKING: "dash-store" } },
+    { name: "dash", compatibilityDate: "2026-07-01", ...workerdBundle(bundle, "export default api.default;"), serviceBindings: { BACKING: "dash-store" } },
     { name: "dash-store", modules: true, compatibilityDate: "2026-07-01", script: `
 const data=new Uint8Array(4_000_000);
 export default {async fetch(request){const url=new URL(request.url),at=Number(url.searchParams.get('at'));

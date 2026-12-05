@@ -1,3 +1,4 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
@@ -178,18 +179,17 @@ it.each(["wavelet", "bit-model", "codeblock-input", "segments", "codeblocks", "p
       bundle: true,
       write: false,
       platform: "browser",
-      conditions: ["workerd"],
+      conditions: ["workerd"], loader: {".wasm": "copy"}, outdir: "out/pdf-worker",
       format: "esm",
       metafile: true,
       logLevel: "silent"
     });
-    expect(Object.values(bundle.metafile!.outputs).flatMap((output) => output.imports)).toEqual([]);
+    expect(Object.values(bundle.metafile!.outputs).flatMap((output) => output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
     let backing = new Uint8Array();
     const runtime = new Miniflare({
-      modules: true,
       compatibilityDate: "2026-07-01",
       cf: false,
-      script: bundle.outputFiles[0]!.text,
+      ...workerdBundle(bundle, "export default api.default;"),
       serviceBindings: {
         BACKING: async (request: Request) => {
           const url = new URL(request.url),

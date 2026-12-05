@@ -1,9 +1,10 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import { beforeAll, expect, it } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { fileURLToPath } from "node:url";
 
-let script: string;
+let worker: ReturnType<typeof workerdBundle>;
 beforeAll(async () => {
   const bundle = await build({
     stdin: {
@@ -31,22 +32,21 @@ export default {async fetch(request,env){
     bundle: true,
     write: false,
     platform: "browser",
-    conditions: ["workerd"],
+    conditions: ["workerd"], loader: {".wasm": "copy"}, outdir: "out/pdf-worker",
     format: "esm",
     metafile: true,
     logLevel: "silent"
   });
-  expect(Object.values(bundle.metafile!.outputs).flatMap((output) => output.imports)).toEqual([]);
-  script = bundle.outputFiles[0]!.text;
+  expect(Object.values(bundle.metafile!.outputs).flatMap((output) => output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
+  worker = workerdBundle(bundle, "export default api.default;");
 });
 
 it.each(["subroutines", "operands"])("backs growing CFF %s in Workerd", async mode => {
   const bytes = new Uint8Array(512 * 1024);
   const runtime = new Miniflare({
-    modules: true,
     compatibilityDate: "2026-07-01",
     cf: false,
-    script,
+    ...worker,
     serviceBindings: {
       BACKING: async (request: Request) => {
         const url = new URL(request.url),

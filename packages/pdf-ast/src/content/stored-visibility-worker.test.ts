@@ -1,3 +1,4 @@
+import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import { expect, it } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
@@ -35,9 +36,9 @@ export default {async fetch(request,env){
   if(!step.value)throw Error('incorrect layer visibility');await membership.close();
   return Response.json({reads,live,admission,peakSet,node:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }finally{await membership.close();Set.prototype.add=original;}
-}};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",metafile:true,logLevel:"silent"});
-  expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports)).toEqual([]);
-  const runtime=new Miniflare({cf:false,workers:[{name:"visibility",modules:true,compatibilityDate:"2026-07-01",script:bundle.outputFiles[0]!.text,serviceBindings:{BACKING:"backing"}},
+}};`},bundle:true,write:false,platform:"browser",conditions:["workerd"], loader: {".wasm": "copy"}, outdir: "out/pdf-worker",format:"esm",metafile:true,logLevel:"silent"});
+  expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
+  const runtime=new Miniflare({cf:false,workers:[{name:"visibility",compatibilityDate:"2026-07-01",...workerdBundle(bundle, "export default api.default;"),serviceBindings:{BACKING:"backing"}},
     {name:"backing",modules:true,compatibilityDate:"2026-07-01",script:`const files=new Map();export default {async fetch(request){const url=new URL(request.url),key=url.pathname,at=Number(url.searchParams.get('at'));if(request.method==='DELETE'){files.delete(key);return new Response();}if(request.method==='PUT'){const bytes=new Uint8Array(await request.arrayBuffer()),old=files.get(key),end=at+bytes.length;let data=old;if(!data||data.length<end){data=new Uint8Array(Math.max(end,(old?.length??4096)*2));if(old)data.set(old);files.set(key,data);}data.set(bytes,at);return new Response();}return new Response(files.get(key).slice(at,at+Number(url.searchParams.get('length'))));}};`}]});
   try{
     for(const count of [128,512]){

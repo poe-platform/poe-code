@@ -5,6 +5,7 @@ import type { CommandDefinition, VirtualShellPlugin } from "../../contracts/inde
 import {
   createOpensslCommand as createRawOpensslCommand,
   createOpensslCommands as createRawOpensslCommands,
+  settings,
   type OpensslCommandsOptions,
 } from "safe-bash-command-openssl";
 
@@ -487,28 +488,40 @@ export function evalSyncOpenssl(
     if (sub === "enc") {
       let decrypt = false;
       let useBase64 = false;
+      let aes256 = false;
+      let usePbkdf2 = false;
       let iterations = 10000;
-      let password = "secret";
+      let password: string | undefined;
+      let passPassword: string | undefined;
       let inFile: string | undefined;
       let outFile: string | undefined;
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i]!;
         if (a === "-d") decrypt = true;
-        else if (a === "-e") decrypt = false;
+        else if (a === "-e") continue;
         else if (a === "-a" || a === "-base64") useBase64 = true;
-        else if (a === "-aes-256-cbc" || a === "-pbkdf2") continue;
+        else if (a === "-aes-256-cbc") aes256 = true;
+        else if (a === "-pbkdf2") usePbkdf2 = true;
         else if (a === "-iter" && i + 1 < rest.length) {
+          usePbkdf2 = true;
           const iterRaw = rest[++i]!;
           if (!/^\d+$/.test(iterRaw)) return undefined;
           iterations = Number.parseInt(iterRaw, 10);
           if (!Number.isFinite(iterations) || iterations < 1 || iterations > 100000) return undefined;
         } else if ((a === "-k" || a === "-pass") && i + 1 < rest.length) {
           const v = rest[++i]!;
-          password = v.startsWith("pass:") ? v.slice(5) : v;
+          if (a === "-k") password = v;
+          else {
+            if (!v.startsWith("pass:")) return undefined;
+            passPassword = v.slice(5);
+          }
         } else if (a === "-in" && i + 1 < rest.length) inFile = rest[++i];
         else if (a === "-out" && i + 1 < rest.length) outFile = rest[++i];
         else return undefined;
       }
+      password = passPassword ?? password;
+      if (!aes256 || !usePbkdf2 || password === undefined) return undefined;
+      if (syncOpensslEncoder.encode(password).length > settings().maxPasswordBytes) return undefined;
       const rawInput = inFile !== undefined ? readFileSync?.(inFile) : inBytes;
       if (!rawInput || rawInput.byteLength > 65536) return undefined;
       if (!decrypt) {
@@ -595,13 +608,14 @@ export function evalSyncOpenssl(
     }
 
     if (sub === "passwd") {
-      let salt = "saltsalt";
-      let pw = "password";
+      let salt: string | undefined;
+      let sha512Mode = false;
+      let pw = "";
       let sawPw = false;
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i]!;
         if (a === "-salt" && i + 1 < rest.length) salt = rest[++i]!;
-        else if (a === "-6") continue;
+        else if (a === "-6") sha512Mode = true;
         else if (!a.startsWith("-") && !sawPw) {
           pw = a;
           sawPw = true;
@@ -609,7 +623,9 @@ export function evalSyncOpenssl(
           return undefined;
         }
       }
-      if (salt.includes("\0") || pw.includes("\0") || !sawPw) return undefined;
+      if (!sha512Mode || salt === undefined || salt.includes("\0") || pw.includes("\0") || pw.endsWith("\r") || !sawPw) return undefined;
+      const p = syncOpensslEncoder.encode(pw);
+      if (p.length > settings().maxPasswordBytes) return undefined;
       let rounds = 5000;
       let roundPrefix = "";
       let saltInput = salt;
@@ -623,7 +639,6 @@ export function evalSyncOpenssl(
         saltInput = saltInput.slice(separator + 1);
       }
       const cleanSalt = saltInput.split("$")[0]!.slice(0, 16);
-      const p = syncOpensslEncoder.encode(pw);
       const saltBytes = syncOpensslEncoder.encode(cleanSalt);
       const repeatBytes = (bytes: Uint8Array, length: number): Uint8Array =>
         Uint8Array.from({ length }, (_, i) => bytes[i % bytes.length]!);

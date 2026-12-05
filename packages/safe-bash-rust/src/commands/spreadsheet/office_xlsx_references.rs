@@ -402,7 +402,7 @@ pub fn parse_cell_ranges(
 
 /// Visit A1 references, returning new coordinates or None for a deleted binding.
 /// Whole-axis sheet spans are excluded to preserve the persisted binding grammar;
-/// structural edits and the formula AST recognize them separately.
+/// use `map_grid_references_v2` for new binding formats.
 /// Unchanged references retain their original spelling and absolute markers.
 /// Unresolved endpoint ranges are reported but always retain their source text.
 pub fn map_grid_references(
@@ -413,6 +413,21 @@ pub fn map_grid_references(
     mut visit: impl FnMut(GridReference, &mut usize) -> Result<Option<[usize; 4]>, String>,
 ) -> Result<String, String> {
     map_grid_references_in_scope(source, sheets, scope, None, false, work, |reference, work| {
+        Ok(visit(reference, work)?.map(|area| (reference.sheets, area)))
+    })
+}
+
+/// Visit A1 references including whole-row/column sheet spans. Keep the
+/// original visitor for reading saved bindings: the two grammars can report
+/// different reference counts and therefore require distinct format versions.
+pub fn map_grid_references_v2(
+    source: &str,
+    sheets: &[String],
+    scope: usize,
+    work: &mut usize,
+    mut visit: impl FnMut(GridReference, &mut usize) -> Result<Option<[usize; 4]>, String>,
+) -> Result<String, String> {
+    map_grid_references_in_scope(source, sheets, scope, Some(scope), false, work, |reference, work| {
         Ok(visit(reference, work)?.map(|area| (reference.sheets, area)))
     })
 }

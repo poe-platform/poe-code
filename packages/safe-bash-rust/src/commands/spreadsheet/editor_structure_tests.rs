@@ -115,6 +115,55 @@ fn reference_visitor_binds_cells_ranges_and_whole_axes_without_changing_spelling
 }
 
 #[test]
+fn reference_visitor_binds_whole_axis_sheet_spans_as_one_token() {
+    use super::{GridReferenceKind, map_grid_references_v2};
+    let sheets = vec!["First sheet".into(), "Middle".into(), "Last's sheet".into()];
+    for (source, kind, area, rewritten) in [
+        ("SUM('First sheet:Last''s sheet'!$A:B)+A1", GridReferenceKind::Columns,
+            [0, 0, 1_048_575, 1], "SUM('First sheet:Last''s sheet'!$B:C)+A1"),
+        ("SUM('First sheet':'Last''s sheet'!$2:4)+A1", GridReferenceKind::Rows,
+            [1, 0, 3, 16_383], "SUM('First sheet':'Last''s sheet'!$3:5)+A1"),
+    ] {
+        let mut seen = Vec::new();
+        let result = map_grid_references_v2(source, &sheets, 1, &mut { LIMIT }, |reference, _| {
+            seen.push((reference.kind, reference.sheets, reference.area));
+            let mut mapped = reference.area;
+            if reference.kind == kind {
+                let axis = usize::from(kind == GridReferenceKind::Columns);
+                mapped[axis] += 1;
+                mapped[axis + 2] += 1;
+            }
+            Ok(Some(mapped))
+        }).unwrap();
+        assert_eq!(seen, vec![(kind, [0, 2], area), (GridReferenceKind::Cell, [1, 1], [0; 4])]);
+        assert_eq!(result, rewritten);
+    }
+}
+
+#[test]
+fn reference_visitors_keep_their_saved_token_counts() {
+    use super::{GridReferenceKind, map_grid_references, map_grid_references_v2};
+    let sheets = vec!["First".into(), "Middle".into(), "Last".into()];
+    let source = "SUM(First:Last!A:B)+SUM('First:Last'!1:2)+C3";
+    let mut legacy = Vec::new();
+    assert_eq!(map_grid_references(source, &sheets, 1, &mut { LIMIT }, |reference, _| {
+        legacy.push((reference.kind, reference.sheets)); Ok(Some(reference.area))
+    }).unwrap(), source);
+    assert_eq!(legacy, vec![(GridReferenceKind::Columns, [2, 2]), (GridReferenceKind::Cell, [1, 1])]);
+    let mut current = Vec::new();
+    assert_eq!(map_grid_references_v2(source, &sheets, 1, &mut { LIMIT }, |reference, _| {
+        current.push((reference.kind, reference.sheets)); Ok(Some(reference.area))
+    }).unwrap(), source);
+    assert_eq!(current, vec![(GridReferenceKind::Columns, [0, 2]), (GridReferenceKind::Rows, [0, 2]), (GridReferenceKind::Cell, [1, 1])]);
+    assert!(map_grid_references_v2(source, &sheets, 1, &mut 1, |r, _| Ok(Some(r.area))).is_err());
+    for missing in ["Missing:Last", "'Missing:Last'"] {
+        let source = format!("SUM({missing}!A:B)+C3");
+        let mapped = map_grid_references_v2(&source, &sheets, 1, &mut { LIMIT }, |_, _| Ok(None)).unwrap();
+        assert_eq!(mapped, format!("SUM({missing}!A:B)+#REF!"));
+    }
+}
+
+#[test]
 fn reference_visitor_handles_deleted_bindings_and_stays_bounded() {
     use super::map_grid_references;
     let sheets = vec!["Sheet1".into(), "Other".into()];

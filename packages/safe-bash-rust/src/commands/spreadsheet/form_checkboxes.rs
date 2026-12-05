@@ -17,8 +17,11 @@ const EXCEL: &str = "urn:schemas-microsoft-com:office:excel";
 const PROPS: &str = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
 const LIMIT: &str = "Checkboxes exceed their calculation limit";
 
+#[path = "form_lists.rs"]
+mod lists;
 #[path = "form_radios.rs"]
 mod radios;
+pub use lists::FormList;
 #[path = "form_checkbox_render.rs"]
 mod render;
 
@@ -41,6 +44,7 @@ pub struct FormControl {
     pub radio: Option<FormRadioGroup>,
     /// Decorative group boxes cannot be selected or linked to a cell.
     pub group_box: bool,
+    pub list: Option<FormList>,
     flat: bool,
     property: Option<String>,
 }
@@ -183,7 +187,7 @@ fn properties(
         if property.namespace == PROPS
             && matches!(
                 attr(&property, "objectType"),
-                Some("CheckBox" | "Radio" | "GroupBox")
+                Some("CheckBox" | "Radio" | "GroupBox" | "List" | "Drop")
             )
             && result
                 .insert(format!("_x0000_s{id}"), (path, property, control.clone()))
@@ -247,7 +251,7 @@ impl Spreadsheet {
         Ok(self
             .form_controls(sheet, limit)?
             .into_iter()
-            .filter(|c| c.radio.is_none() && !c.group_box)
+            .filter(|c| c.radio.is_none() && !c.group_box && c.list.is_none())
             .collect())
     }
 
@@ -289,7 +293,10 @@ impl Spreadsheet {
             let Some(client) = children(shape).find(|c| {
                 c.namespace == EXCEL
                     && local(c) == "ClientData"
-                    && matches!(attr(c, "ObjectType"), Some("Checkbox" | "Radio" | "GBox"))
+                    && matches!(
+                        attr(c, "ObjectType"),
+                        Some("Checkbox" | "Radio" | "GBox" | "List" | "Drop")
+                    )
             }) else {
                 continue;
             };
@@ -401,6 +408,13 @@ impl Spreadsheet {
             work = work
                 .checked_sub(label.len() + id.len() + 512)
                 .ok_or(LIMIT)?;
+            let list = lists::parse_list(
+                Some(client),
+                modern.as_ref(),
+                id,
+                property.as_deref(),
+                control_state,
+            )?;
             result.push(FormControl {
                 id: id.into(),
                 label,
@@ -416,6 +430,7 @@ impl Spreadsheet {
                 property,
                 radio,
                 group_box,
+                list,
                 flat,
             });
         }
@@ -488,6 +503,8 @@ impl Spreadsheet {
                 work = work
                     .checked_sub(label.len() + id.len() + 512)
                     .ok_or(LIMIT)?;
+                let list =
+                    lists::parse_list(None, Some(&property), &id, Some(&path), control_state)?;
                 result.push(FormControl {
                     id,
                     label,
@@ -503,6 +520,7 @@ impl Spreadsheet {
                     property: Some(path),
                     radio,
                     group_box,
+                    list,
                     flat,
                 });
             }
@@ -516,7 +534,12 @@ impl Spreadsheet {
         let linked = result
             .iter()
             .enumerate()
-            .filter_map(|(i, c)| c.link.as_deref().map(|s| (i, s)))
+            .filter_map(|(i, c)| {
+                c.link
+                    .as_deref()
+                    .filter(|_| !c.list.as_ref().is_some_and(|l| l.multiple))
+                    .map(|s| (i, s))
+            })
             .collect::<Vec<_>>();
         if !linked.is_empty() {
             let requests = linked
@@ -544,7 +567,7 @@ impl Spreadsheet {
                 match range {
                     Ok((s, [r, c, bottom, right])) if r == bottom && c == right => {
                         control.target = Some((s, r, c));
-                        if control.radio.is_none() {
+                        if control.radio.is_none() && control.list.is_none() {
                             control.checked = match self
                                 .cell(s, r, c)
                                 .as_deref()
@@ -570,6 +593,7 @@ impl Spreadsheet {
             }
         }
         radios::resolve(self, sheet, &mut result, &radio_groups, &mut work)?;
+        lists::resolve(self, sheet, &mut result, &mut work)?;
         Ok(result)
     }
 
@@ -643,6 +667,9 @@ pub(super) fn apply(
                 if client.namespace != EXCEL || local(client) != "ClientData" {
                     continue;
                 }
+                if let Some(list) = &control.list {
+                    return lists::apply_vml(client, list);
+                }
                 let value = match control.checked {
                     Some(false) => "0",
                     Some(true) => "1",
@@ -709,20 +736,24 @@ pub(super) fn apply(
             .iter()
             .find(|c| c.property.as_ref() == Some(path) && c.error.is_none() && !c.group_box)
         {
-            let value = match control.checked {
-                Some(false) => "Unchecked",
-                Some(true) => "Checked",
-                None => "Mixed",
-            };
-            if state(attr(&root, "checked"))? == control.checked {
-                false
+            if let Some(list) = &control.list {
+                lists::apply_modern(&mut root, list)?
             } else {
-                if let Some((_, v)) = root.attrs.iter_mut().find(|(k, _)| k == "checked") {
-                    *v = value.into();
+                let value = match control.checked {
+                    Some(false) => "Unchecked",
+                    Some(true) => "Checked",
+                    None => "Mixed",
+                };
+                if state(attr(&root, "checked"))? == control.checked {
+                    false
                 } else {
-                    root.attrs.push(("checked".into(), value.into()));
+                    if let Some((_, v)) = root.attrs.iter_mut().find(|(k, _)| k == "checked") {
+                        *v = value.into();
+                    } else {
+                        root.attrs.push(("checked".into(), value.into()));
+                    }
+                    true
                 }
-                true
             }
         } else {
             false

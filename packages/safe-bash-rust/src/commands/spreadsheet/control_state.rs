@@ -23,6 +23,8 @@ pub struct ControlState {
     pub checks: std::collections::BTreeMap<String, bool>,
     /// One selected shape per unlinked radio group, so concurrent edits stay exclusive.
     pub radios: std::collections::BTreeMap<String, String>,
+    /// One-based selected item indices for unlinked list controls.
+    pub lists: std::collections::BTreeMap<String, Vec<usize>>,
 }
 #[derive(Clone)]
 pub struct ControlFormula {
@@ -320,7 +322,8 @@ impl ControlState {
             (a.vml && a.shape == id) || (!a.vml && !a.drawing
                 && id.strip_prefix("_x0000_s") == Some(a.shape.as_str()))
         });
-        self.radios.iter().all(|(group, selected)|
+        self.lists.iter().all(|(id, indices)| has_shape(id) && indices.iter().all(|i| *i > 0) && indices.windows(2).all(|p| p[0] < p[1]))
+            && self.radios.iter().all(|(group, selected)|
             (group == "default" || has_shape(group)) && has_shape(selected))
             && self.anchors.iter().all(ControlAnchor::valid)
             && self.checks.keys().all(|id| {

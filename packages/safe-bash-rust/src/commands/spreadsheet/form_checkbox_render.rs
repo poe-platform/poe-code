@@ -208,6 +208,9 @@ impl FormControl {
         if size.iter().any(|n| !n.is_finite() || *n <= 0. || *n > 1e7) {
             return Err("Invalid checkbox render size".into());
         }
+        if let Some(list) = &self.list {
+            return lists::render(self, list, size, limit);
+        }
         let source = book.sheets.get(sheet).ok_or("Unknown worksheet")?;
         let mut work = limit;
         let drawing = source

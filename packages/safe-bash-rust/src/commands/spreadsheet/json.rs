@@ -606,12 +606,14 @@ impl Codec for super::ControlState {
         let mut fields = vec![("anchors", self.anchors.json()), ("formulas", self.formulas.json())];
         // Empty overrides must not change fingerprints of older native saves.
         if !self.checks.is_empty() { fields.push(("checks", self.checks.json())); }
+        if !self.lists.is_empty() { fields.push(("lists", self.lists.json())); }
         if !self.radios.is_empty() { fields.push(("radios", self.radios.json())); }
         object(fields)
     }
     fn read(v: &Json) -> Result<Self> {
         Ok(Self { anchors: Codec::read(field(v, "anchors")?)?, formulas: Codec::read(field(v, "formulas")?)?,
             checks: v.get("checks").map(Codec::read).transpose()?.unwrap_or_default(),
+            lists: v.get("lists").map(Codec::read).transpose()?.unwrap_or_default(),
             radios: v.get("radios").map(Codec::read).transpose()?.unwrap_or_default() })
     }
 }

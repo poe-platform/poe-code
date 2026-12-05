@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import type {MediaBudgetTracker} from '@poe-code/mp4-ast';
 import {yieldTurn} from 'safe-bash-contracts/yield';
 import {loadWasm} from '#ffmpeg-morphology-wasm';

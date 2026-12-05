@@ -3990,7 +3990,6 @@
     "safe-bash-command-join": "*",
     "safe-bash-command-csvcut": "*",
     "safe-bash-command-sleep": "*",
-    "pako": "3.0.1",
     "safe-bash-command-seq": "*",
     "safe-bash-calendar-engine": "*",
     "safe-bash-command-apply-patch": "*",

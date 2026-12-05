@@ -3518,17 +3518,17 @@ test("published root exposes supported shell SDKs while preserving private works
   assert.equal(source.private, true);
   assert.deepEqual(source.dependencies, {});
   assert.equal(source.devDependencies["@noble/hashes"], "2.4.0");
-  assert.equal(source.devDependencies.pako, "3.0.1");
+  assert.equal(source.devDependencies.pako, undefined);
   assert.equal(source.devDependencies["@poe-code/office-package"], "*");
   const archive = JSON.parse(readFileSync(new URL("../../office-package/package.json", import.meta.url), "utf8"));
   assert.equal(archive.name, "@poe-code/office-package");
   assert.deepEqual(archive.dependencies, { "@poe-code/compression": "*", "safe-bash-checksum-engine": "*" });
   const codec = JSON.parse(readFileSync(new URL("../../compression/package.json", import.meta.url), "utf8"));
   assert.equal(codec.private, true);
-  assert.deepEqual(codec.dependencies, { pako: "3.0.1", "safe-bash-byte-codec-engine": "*" });
+  assert.deepEqual(codec.dependencies, { "safe-bash-byte-codec-engine": "*" });
   assert.equal(root.dependencies["@poe-code/compression"], undefined);
   assert.equal(root.files.includes("packages/compression/dist"), false);
-  assert.equal(root.dependencies.pako, "3.0.1");
+  assert.equal(root.dependencies.pako, undefined);
   assert.equal(root.files.includes("packages/office-package/dist"), false);
   assert.equal(root.files.includes("packages/office-package/LICENSE"), false);
   assert.deepEqual(source.exports["./commands/pptx"], {

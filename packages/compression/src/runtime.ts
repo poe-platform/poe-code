@@ -1,3 +1,10 @@
+// zlib status codes shared by the synchronous and asynchronous adapters.
+export const Z_OK = 0;
+export const Z_STREAM_END = 1;
+export const Z_STREAM_ERROR = -2;
+export const Z_DATA_ERROR = -3;
+export const Z_BUF_ERROR = -5;
+
 export type ByteSource = AsyncIterable<Uint8Array>;
 
 export class CodecError extends Error {

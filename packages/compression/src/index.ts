@@ -1,17 +1,5 @@
-import {
-  ZStream,
-  Z_OK,
-  Z_STREAM_END,
-  Z_BUF_ERROR,
-  Z_DATA_ERROR,
-  Z_NO_FLUSH,
-  Z_FINISH,
-  zlibDeflateInit2,
-  zlibDeflate,
-  zlibDeflateEnd
-} from "pako";
-import {RustInflater} from "safe-bash-byte-codec-engine";
-import { CodecError, defaultRuntime, type CodecRuntime, type ByteSource } from "./runtime.js";
+import {RustDeflater, RustInflater} from "safe-bash-byte-codec-engine";
+import { CodecError, defaultRuntime, Z_OK, Z_STREAM_END, Z_STREAM_ERROR, Z_BUF_ERROR, Z_DATA_ERROR, type CodecRuntime, type ByteSource } from "./runtime.js";
 
 export interface CodecInput {
   chunk(): Promise<Uint8Array | undefined>;
@@ -98,24 +86,12 @@ export function createCompressionCodec(runtime: CodecRuntime = defaultRuntime): 
     const chunkSize = Math.min(requestedSize, 64 * 1024);
     let output = new Uint8Array(chunkSize);
     const encoding = options.mode === "gzip" || options.mode === "deflate-raw" || options.mode === "deflate-zlib";
-    const stream = new ZStream();
-    const inflater = encoding ? undefined : new RustInflater(options.mode === "inflate-raw" ? -15 : options.mode === "inflate-zlib" ? 15 : 31);
-    const initialized = encoding
-      ? zlibDeflateInit2(
-          stream,
-          options.level ?? 6,
-          8,
-          options.mode === "deflate-raw" ? -15 : options.mode === "deflate-zlib" ? 15 : 31,
-          8,
-          0,
-          true
-        )
-      : Z_OK;
-    if (initialized !== Z_OK) {
-      if (encoding) zlibDeflateEnd(stream);
-      else inflater!.close();
-      throw codecError(initialized, stream.msg);
-    }
+    const level = options.level ?? 6;
+    if (encoding && (!Number.isInteger(level) || level < -1 || level > 9)) throw codecError(Z_STREAM_ERROR, "stream error");
+    const bits = (options.mode === "inflate-raw" || options.mode === "deflate-raw") ? -15 : (options.mode === "inflate-zlib" || options.mode === "deflate-zlib") ? 15 : 31;
+    const inflater = encoding ? undefined : new RustInflater(bits);
+    const backend = encoding ? new RustDeflater(bits, level) : inflater!;
+    let available = 0;
     let current: Uint8Array = new Uint8Array();
     let offset = 0;
     let eof = false;
@@ -182,36 +158,23 @@ export function createCompressionCodec(runtime: CodecRuntime = defaultRuntime): 
             inflater!.reset();
             memberEnded = false;
           }
-          stream.input = current;
-          stream.next_in = offset;
-          stream.avail_in = Math.min(current.length - offset, 64 * 1024);
+          available = Math.min(current.length - offset, 64 * 1024);
         }
-        stream.output = output;
-        stream.next_out = filled;
-        stream.avail_out = chunkSize - filled;
-        const before = stream.avail_in;
-        let status: number;
-        if (encoding) status = zlibDeflate(stream, eof ? Z_FINISH : Z_NO_FLUSH);
-        else {
-          const step = inflater!.push(current.subarray(offset, offset + stream.avail_in), output.subarray(filled));
-          stream.next_in = offset + step.read;
-          stream.avail_in -= step.read;
-          stream.next_out = filled + step.written;
-          stream.avail_out -= step.written;
-          stream.msg = step.message;
-          status = step.status;
-        }
-        offset = stream.next_in;
-        const consumed = before - stream.avail_in;
-        const produced = stream.next_out - filled;
-        filled = stream.next_out;
+        const remainingOutput = chunkSize - filled;
+        const step = backend.push(current.subarray(offset, offset + available), output.subarray(filled), eof);
+        offset += step.read;
+        available -= step.read;
+        const consumed = step.read;
+        const produced = step.written;
+        const status = step.status;
+        filled += produced;
         if (status !== Z_OK && status !== Z_STREAM_END && status !== Z_BUF_ERROR) {
           // Python gzip text streams return the decoded member before reporting its bad trailer.
           if (filled && options.mode === "gunzip" && options.padding === "members" && status === Z_DATA_ERROR
-              && (stream.msg === "incorrect data check" || stream.msg === "incorrect length check")) {
+              && (step.message === "incorrect data check" || step.message === "incorrect length check")) {
             yield output.subarray(0, filled);
           }
-          throw codecError(status, stream.msg);
+          throw codecError(status, step.message);
         }
         if (filled === chunkSize || (status === Z_STREAM_END && filled)) {
           yield output.subarray(0, filled);
@@ -239,18 +202,15 @@ export function createCompressionCodec(runtime: CodecRuntime = defaultRuntime): 
             if (filled) yield output.subarray(0, filled);
             throw diagnostic(new CodecError("unexpected end of file"));
           }
-          if (stream.avail_in) throw codecError(status, stream.msg);
+          if (available) throw codecError(status, step.message);
         }
-        needsInput = stream.avail_in === 0 && stream.avail_out !== 0;
+        needsInput = available === 0 && produced < remainingOutput;
       }
     } catch (error) {
       options.onFailure?.(error);
       throw error;
     } finally {
-      if (encoding) zlibDeflateEnd(stream);
-      else inflater!.close();
-      stream.input = new Uint8Array();
-      stream.output = new Uint8Array();
+      backend.close();
     }
   }
 

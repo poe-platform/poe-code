@@ -1,8 +1,5 @@
-import {
-  ZStream, Z_OK, Z_STREAM_END, Z_BUF_ERROR, Z_NO_FLUSH, Z_FINISH,
-  zlibDeflateInit2, zlibDeflate, zlibDeflateEnd
-} from "pako";
-import {RustInflater} from "safe-bash-byte-codec-engine";
+import {RustDeflater, RustInflater} from "safe-bash-byte-codec-engine";
+import {Z_OK, Z_STREAM_END, Z_BUF_ERROR} from "./runtime.js";
 
 export interface ByteCodecOptions {
   readonly direction: "encode" | "decode";
@@ -37,9 +34,10 @@ export function createByteCodec(options: ByteCodecOptions): ByteCodec {
   if (encode && options.format === "zlib-or-gzip") throw new RangeError("zlib-or-gzip is decode-only");
   const bits = ({ raw: -15, zlib: 15, gzip: 31, "zlib-or-gzip": 47 } as const)[options.format];
   if (typeof bits !== "number") throw new RangeError("invalid codec format");
-  const stream = new ZStream();
+  const level = options.level ?? 6;
+  if (encode && (!Number.isInteger(level) || level < -1 || level > 9)) throw new ByteCodecError("invalid", "stream error");
   const inflater = encode ? undefined : new RustInflater(bits);
-  const status = encode ? zlibDeflateInit2(stream, options.level ?? 6, 8, bits, 8, 0, true) : Z_OK;
+  const backend = encode ? new RustDeflater(bits, level) : inflater!;
   let closed = false;
   let complete = false;
   let active = false;
@@ -49,14 +47,7 @@ export function createByteCodec(options: ByteCodecOptions): ByteCodec {
   function close(): void {
     if (closed) return;
     closed = true;
-    if (encode) zlibDeflateEnd(stream);
-    else inflater!.close();
-    stream.input = new Uint8Array();
-    stream.output = new Uint8Array();
-  }
-  if (status !== Z_OK) {
-    close();
-    throw new ByteCodecError("invalid", stream.msg || "invalid codec options");
+    backend.close();
   }
   return {
     get complete() { return complete; },
@@ -83,30 +74,15 @@ export function createByteCodec(options: ByteCodecOptions): ByteCodec {
             inflater!.reset();
             memberEnded = false;
           }
-          stream.input = input;
-          stream.next_in = consumed;
-          stream.avail_in = Math.min(input.length - consumed, 64 * 1024);
-          const last = final && consumed + stream.avail_in === input.length;
+          const end = Math.min(input.length, consumed + 64 * 1024);
           const output = new Uint8Array(chunkSize);
-          stream.output = output;
-          stream.next_out = 0;
-          stream.avail_out = output.length;
-          const before = stream.next_in;
-          let result: number;
-          if (encode) result = zlibDeflate(stream, last ? Z_FINISH : Z_NO_FLUSH);
-          else {
-            const step = inflater!.push(input.subarray(consumed, consumed + stream.avail_in), output);
-            stream.next_in += step.read;
-            stream.avail_in -= step.read;
-            stream.next_out = step.written;
-            stream.avail_out -= step.written;
-            stream.msg = step.message;
-            result = step.status;
-          }
-          consumed = stream.next_in;
-          const produced = stream.next_out;
+          const before = consumed;
+          const step = backend.push(input.subarray(consumed, end), output, final && end === input.length);
+          consumed += step.read;
+          const produced = step.written;
+          const result = step.status;
           if (result !== Z_OK && result !== Z_STREAM_END && result !== Z_BUF_ERROR) {
-            throw new ByteCodecError("invalid", stream.msg || "invalid compressed data");
+            throw new ByteCodecError("invalid", step.message || "invalid compressed data");
           }
           if (produced) {
             yield output.subarray(0, produced);
@@ -124,16 +100,14 @@ export function createByteCodec(options: ByteCodecOptions): ByteCodec {
           }
           if (consumed === before && !produced) {
             if (final) throw new ByteCodecError("truncated", "unexpected end of file");
-            if (consumed < input.length) throw new ByteCodecError("invalid", stream.msg || "invalid compressed data");
+            if (consumed < input.length) throw new ByteCodecError("invalid", step.message || "invalid compressed data");
             break;
           }
-          if (!final && consumed === input.length && stream.avail_out) break;
+          if (!final && consumed === input.length && produced < output.length) break;
         } while (true);
         drained = true;
       } finally {
         active = false;
-        stream.input = new Uint8Array();
-        stream.output = new Uint8Array();
         if (!drained) close();
       }
     }

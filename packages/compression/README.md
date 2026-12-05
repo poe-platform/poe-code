@@ -1,6 +1,6 @@
 # Portable compression
 
-Incremental raw DEFLATE, zlib and gzip codecs for byte streams, using bounded Rust/WebAssembly decoding and byte-compatible pako encoding. This private workspace is bundled by public consumers, including its statically imported Wasm module for Workers.
+Incremental raw DEFLATE, zlib and gzip codecs for byte streams, using bounded Rust/WebAssembly encoding and decoding. This private workspace is bundled by public consumers, including its statically imported Wasm module for Workers.
 
 ```ts
 import { createCompressionCodec } from "@poe-code/compression";

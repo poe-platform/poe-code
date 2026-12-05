@@ -20,6 +20,6 @@ it("bundles the pure codec for Workers with no external imports or consumer retu
   expect(binary).toBeDefined();
   expect(WebAssembly.Module.imports(new WebAssembly.Module(new Uint8Array(binary!.contents)))).toEqual([]);
   for (const input of Object.keys(result.metafile!.inputs)) {
-    expect(input.startsWith("packages/compression/") || input.startsWith("packages/safe-bash-byte-codec-engine/") || input.startsWith("node_modules/pako/"), input).toBe(true);
+    expect(input.startsWith("packages/compression/") || input.startsWith("packages/safe-bash-byte-codec-engine/"), input).toBe(true);
   }
 });

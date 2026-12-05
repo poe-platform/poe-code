@@ -183,16 +183,14 @@ function afterInputRead(owned, path, action) {
 }
 
 for (const profile of ["dependencies", "devDependencies"]) for (const defect of ["none", "version", "name", "dependency", "link", "unapproved-import"]) test(`build pinned portable dependency declaration admission: ${defect}${profile === "devDependencies" ? " development profile" : ""}`, async () => {
-  const dependencies = { "@noble/hashes": "2.4.0", "@noble/ciphers": "2.4.0", pako: "3.0.1" };
+  const dependencies = { "@noble/hashes": "2.4.0", "@noble/ciphers": "2.4.0" };
   const owned = fixture({
     "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", [profile]: dependencies }),
-    "src/index.ts": 'import { value } from "@noble/hashes/sha2.js"; import { inflate } from "pako"; import { encrypt } from "@noble/ciphers/aes.js"; export const answer = encrypt(inflate(value));',
+    "src/index.ts": 'import { value } from "@noble/hashes/sha2.js"; import { encrypt } from "@noble/ciphers/aes.js"; export const answer = encrypt(value);',
     "node_modules/@noble/hashes/package.json": JSON.stringify({ name: "@noble/hashes", version: "2.4.0", type: "module", exports: { "./sha2.js": "./sha2.js" } }),
     "node_modules/@noble/ciphers/package.json": JSON.stringify({ name: "@noble/ciphers", version: "2.4.0", type: "module", exports: { "./aes.js": "./aes.js" } }),
     "node_modules/@noble/ciphers/aes.d.ts": "export declare function encrypt(value: number): number;",
     "node_modules/@noble/hashes/sha2.d.ts": "export declare const value: number;",
-    "node_modules/pako/package.json": JSON.stringify({ name: "pako", version: "3.0.1", types: "./dist/pako.d.ts" }),
-    "node_modules/pako/dist/pako.d.ts": "export declare function inflate(value: number): number;",
     "node_modules/unapproved/package.json": JSON.stringify({ name: "unapproved", types: "index.d.ts" }),
     "node_modules/unapproved/index.d.ts": "export declare const secret: number;",
   });
@@ -200,29 +198,28 @@ for (const profile of ["dependencies", "devDependencies"]) for (const defect of 
     assert.equal((await owned.run()).status, 0, owned.output.join(""));
     assert.ok(owned.reads.includes(root + "/node_modules/@noble/hashes/sha2.d.ts"));
     assert.ok(owned.reads.includes(root + "/node_modules/@noble/ciphers/aes.d.ts"));
-    assert.ok(owned.reads.includes(root + "/node_modules/pako/dist/pako.d.ts"));
   } else if (defect === "unapproved-import") {
     owned.memory.writeFileSync(root + "/src/index.ts", 'export { secret } from "unapproved";');
     assert.notEqual((await owned.run()).status, 0);
     assert.equal(owned.reads.some(path => path.includes("/unapproved/")), false);
   } else if (defect === "link") {
-    owned.memory.unlinkSync(root + "/node_modules/pako/dist/pako.d.ts");
-    owned.memory.symlinkSync(root + "/node_modules/unapproved/index.d.ts", root + "/node_modules/pako/dist/pako.d.ts");
+    owned.memory.unlinkSync(root + "/node_modules/@noble/ciphers/aes.d.ts");
+    owned.memory.symlinkSync(root + "/node_modules/unapproved/index.d.ts", root + "/node_modules/@noble/ciphers/aes.d.ts");
     await assert.rejects(owned.run(), /symlink/);
   } else if (defect === "dependency") {
     owned.memory.writeFileSync(root + "/package.json", JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", dependencies: { ...dependencies, unapproved: "1.0.0" } }));
     await assert.rejects(owned.run(), /portable dependency contract/);
   } else {
-    owned.memory.writeFileSync(root + "/node_modules/pako/package.json", JSON.stringify({ name: defect === "name" ? "other" : "pako", version: defect === "version" ? "3.0.0" : "3.0.1", types: "./dist/pako.d.ts" }));
+    owned.memory.writeFileSync(root + "/node_modules/@noble/ciphers/package.json", JSON.stringify({ name: defect === "name" ? "other" : "@noble/ciphers", version: defect === "version" ? "2.3.0" : "2.4.0", type: "module", exports: { "./aes.js": "./aes.js" } }));
     await assert.rejects(owned.run(), /portable dependency identity/);
   }
   assert.equal(owned.descriptors.size, 0);
 });
 
-for (const dependency of ["@noble/hashes", "@noble/ciphers", "pako", "@poe-code/office-package"]) test(`build refuses changed development declaration pin: ${dependency}`, async () => {
+for (const dependency of ["@noble/hashes", "@noble/ciphers", "@poe-code/office-package"]) test(`build refuses changed development declaration pin: ${dependency}`, async () => {
   const owned = fixture({
     "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", devDependencies: {
-      "@noble/hashes": "2.4.0", "@noble/ciphers": "2.4.0", pako: "3.0.1", "@poe-code/office-package": "*", [dependency]: "unapproved",
+      "@noble/hashes": "2.4.0", "@noble/ciphers": "2.4.0", "@poe-code/office-package": "*", [dependency]: "unapproved",
     } }),
   });
   await assert.rejects(owned.run(), /portable dependency contract/);
@@ -244,14 +241,13 @@ for (const profile of ["dependencies", "devDependencies"]) for (const defect of 
     },
   };
   const codec = "node_modules/@poe-code/compression";
-  const codecMetadata = { name: "@poe-code/compression", version: "0.0.1", private: true, type: "module", dependencies: { pako: "3.0.1", "safe-bash-byte-codec-engine": "*" }, exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } } };
+  const codecMetadata = { name: "@poe-code/compression", version: "0.0.1", private: true, type: "module", dependencies: { "safe-bash-byte-codec-engine": "*" }, exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } } };
   const owned = fixture({
-    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", [profile]: { "@noble/hashes": "2.4.0", "@noble/ciphers": "2.4.0", pako: "3.0.1", "@poe-code/office-package": "*" } }),
+    "package.json": JSON.stringify({ name: "@poe-platform/safe-bash", type: "module", [profile]: { "@noble/hashes": "2.4.0", "@noble/ciphers": "2.4.0", "@poe-code/office-package": "*" } }),
     "src/index.ts": 'export { archive } from "@poe-code/office-package/zip";',
     "node_modules/@noble/hashes/package.json": JSON.stringify({ name: "@noble/hashes", version: "2.4.0" }),
     "node_modules/@noble/ciphers/package.json": JSON.stringify({ name: "@noble/ciphers", version: "2.4.0", type: "module", exports: { "./aes.js": "./aes.js" } }),
     "node_modules/@noble/ciphers/aes.d.ts": "export declare function encrypt(value: number): number;",
-    "node_modules/pako/package.json": JSON.stringify({ name: "pako", version: "3.0.1" }),
     [shared + "/package.json"]: JSON.stringify(metadata),
     [shared + "/dist/index.d.ts"]: 'export { archive } from "./zip.js";',
     [shared + "/dist/zip.d.ts"]: 'export { archive } from "@poe-code/compression";',

@@ -436,9 +436,9 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
       }
       const portableDependencies = Object.keys(manifest.dependencies ?? {}).length
         ? manifest.dependencies
-        : Object.fromEntries(Object.entries(manifest.devDependencies ?? {}).filter(([name]) => ["@noble/hashes", "@noble/ciphers", "pako", "@poe-code/office-package"].includes(name)));
+        : Object.fromEntries(Object.entries(manifest.devDependencies ?? {}).filter(([name]) => ["@noble/hashes", "@noble/ciphers", "@poe-code/office-package"].includes(name)));
       if (Object.keys(portableDependencies).length) {
-        const dependencies = { "@noble/hashes": "2.4.0", "@noble/ciphers": "2.4.0", pako: "3.0.1" };
+        const dependencies = { "@noble/hashes": "2.4.0", "@noble/ciphers": "2.4.0" };
         const sharedArchive = Object.hasOwn(portableDependencies, "@poe-code/office-package");
         assert.deepEqual(portableDependencies, { ...dependencies, ...(sharedArchive ? { "@poe-code/office-package": "*" } : {}) }, "portable dependency contract");
         const dependencyBase = manifest.poeCode?.integration?.peerProfile === "checkout-root" ? resolve(root, "../..") : root;
@@ -452,8 +452,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
           assert.equal(dependency.version, version, "portable dependency identity");
           assert.deepEqual(dependency.dependencies ?? {}, {}, "portable dependency must not introduce declaration dependencies");
           toolRoots.push(dependencyRoot);
-          if (name === "pako") peerPaths[name] = [join(dependencyRoot, "dist/pako.d.ts")];
-          else peerPaths[name + "/*"] = [join(dependencyRoot, "*")];
+          peerPaths[name + "/*"] = [join(dependencyRoot, "*")];
         }
         if (sharedArchive) {
           const checkout = manifest.poeCode?.integration?.peerProfile === "checkout-root";
@@ -478,7 +477,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
           assert.equal(codec.name, "@poe-code/compression", "shared compression dependency identity");
           assert.equal(codec.version, "0.0.1", "shared compression dependency version");
           assert.equal(codec.private, true, "shared compression dependency must stay private");
-          assert.deepEqual(codec.dependencies, { pako: "3.0.1", "safe-bash-byte-codec-engine": "*" }, "shared compression dependency closure");
+          assert.deepEqual(codec.dependencies, { "safe-bash-byte-codec-engine": "*" }, "shared compression dependency closure");
           assert.deepEqual(codec.exports, { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } }, "shared compression declaration exports");
           toolRoots.push(join(codecRoot, "dist"));
           peerPaths["@poe-code/compression"] = [join(codecRoot, "dist/index.d.ts")];

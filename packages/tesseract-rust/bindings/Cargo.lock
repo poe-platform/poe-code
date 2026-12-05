@@ -1967,6 +1967,7 @@ name = "terminal-png-rust"
 version = "0.1.0"
 dependencies = [
  "mcp-protocol-rust",
+ "safe-bash-lzw-engine",
 ]
 
 [[package]]

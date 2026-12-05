@@ -63,6 +63,38 @@ describe("streaming PDF filter pipelines", () => {
     expect(await collect(decodePdfStreamChunks(dict, pieces(encoded), { chunkBytes: 7 }))).toEqual(bytes);
   });
 
+  it("stops LZW input at the end code and closes abandoned input", async () => {
+    const packed = encodeLzw(new Uint8Array(100).fill(65)), closed = vi.fn();
+    async function* input() {
+      try { yield packed; throw new Error("read beyond LZW end"); }
+      finally { closed(); }
+    }
+    const dict = cosDict({Filter: cosName("LZW")});
+    expect(await collect(decodePdfStreamChunks(dict, input(), {chunkBytes: 7}))).toEqual(new Uint8Array(100).fill(65));
+    const chunks = decodePdfStreamChunks(dict, input(), {chunkBytes: 7});
+    await chunks.next(); await chunks.return(undefined);
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
+
+  it("allows timer cancellation during a highly compressed LZW input", async () => {
+    const controller = new AbortController(), reason = new Error("stop LZW expansion");
+    const packed = encodeLzw(new Uint8Array(1024 * 1024).fill(65));
+    let retire!: () => void;
+    const closed = new Promise<void>(resolve => { retire = resolve; });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function* input() {
+      try { timer = setTimeout(() => controller.abort(reason), 0); yield packed; }
+      finally { retire(); }
+    }
+    try {
+      const read = async () => {
+        for await (const _chunk of decodePdfStreamChunks(cosDict({Filter: cosName("LZW")}), input(), {chunkBytes: 4096, signal: controller.signal})) { /* consume until cancellation */ }
+      };
+      await expect(read()).rejects.toBe(reason);
+      await closed;
+    } finally { clearTimeout(timer); }
+  });
+
   it.each([false, true])("replays the preceding filter stages for CCITT fallback (%s)", async fallback => {
     const raw = fallback ? new Uint8Array([0, 0, 17, 23]) : new Uint8Array([255]);
     const encoded = encodeFlate(raw);

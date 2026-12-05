@@ -17,6 +17,7 @@ import {Output} from "../ops/storage-raster.js";
 import type {ImageByteSource,ImageByteStorage,StoredRgbaImage} from "./png-storage.js";
 import {SourceBytes} from "./storage-source.js";
 import {decodeJpegToStorage} from "./jpeg-input-storage.js";
+import {RustLzwDecoder,LzwStatus} from "safe-bash-lzw-engine";
 
 interface Values {count:number;at(index:number):Promise<number|undefined>}
 const empty:Values={count:0,async at(){return undefined;}};
@@ -43,24 +44,21 @@ class Raster {
  async flush(){for(const [key,value] of this.pages)await this.flushPage(key,value);}
 }
 
-/** TIFF LZW's early-change dictionary is bounded by the 12-bit wire format. */
 async function* lzw(readByte:(at:number)=>Promise<number>,start:number,length:number,expected:number) {
- const prefix=new Int16Array(4096),suffix=new Uint8Array(4096),stack=new Uint8Array(4097);
- let next=258,width=9,previous=-1,at=start,bits=0,buffer=0,written=0;
- const code=async()=>{while(bits<width){if(at>=start+length)return 257;buffer=(buffer<<8)|(await readByte(at++));bits+=8;}bits-=width;return (buffer>>>bits)&((1<<width)-1);};
- const expand=(value:number)=>{let used=0;while(value>=258){stack[used++]=suffix[value]!;value=prefix[value]!;}if(value<256)stack[used++]=value;return used;};
- while(written<expected) {
-  const current=await code();if(current===257)break;
-  if(current===256){next=258;width=9;previous=-1;continue;}
-  const special=current===next&&previous>=0;
-  if(current>=next&&!special)throw new Error("Invalid TIFF LZW dictionary code");
-  const count=expand(special?previous:current),first=count?stack[count-1]!:0;
-  for(let i=count-1;i>=0&&written<expected;i--){yield stack[i]!;written++;}
-  if(special&&written<expected){yield first;written++;}
-  if(previous>=0&&next<4096){prefix[next]=previous;suffix[next]=first;next++;if(next===511||next===1023||next===2047)width++;}
-  previous=current;
- }
- if(written<expected)throw new Error("Truncated TIFF LZW pixels");
+ const codec=new RustLzwDecoder(),output=new Uint8Array(4096);
+ let at=0,used=0,written=0,input=new Uint8Array(0);
+ try {
+  while(written<expected){
+   if(used===input.length&&at<length){input=new Uint8Array(Math.min(4096,length-at));for(let i=0;i<input.length;i++)input[i]=await readByte(start+at+i);at+=input.length;used=0;}
+   const step=codec.push(input.subarray(used),output.subarray(0,Math.min(output.length,expected-written)));
+   used+=step.read;written+=step.written;
+   for(let i=0;i<step.written;i++)yield output[i]!;
+   if(written===expected)break;
+   if(step.status===LzwStatus.Invalid)throw new Error("Invalid TIFF LZW dictionary code");
+   if(step.status===LzwStatus.End||(step.status===LzwStatus.Input&&at===length&&used===input.length))break;
+  }
+  if(written<expected)throw new Error("Truncated TIFF LZW pixels");
+ }finally{codec.close();}
 }
 async function* packBits(readByte:(at:number)=>Promise<number>,start:number,length:number,expected:number) {
  let at=start,written=0;

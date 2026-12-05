@@ -1,5 +1,8 @@
 use std::collections::HashMap;
 
+mod decoder;
+pub use decoder::{Decoder, Status, Step};
+
 /// TIFF/PDF early-change LZW, with the native encoder's dictionary reset point.
 pub struct Encoder {
     dictionary: HashMap<(u16, u8), u16>,

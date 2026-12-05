@@ -1,5 +1,6 @@
 //! Bounded TIFF/PDF LZW and shared MSB bit streams.
 use mcp_protocol_rust::cooperate::{block_on, yield_now};
+use safe_bash_lzw_engine::{Decoder, Status};
 #[derive(Default)]
 pub struct MsbBitWriter {
     pub bytes: Vec<u8>,
@@ -105,59 +106,25 @@ pub async fn decode_async(
     limit: usize,
     out: &mut Vec<u8>,
 ) -> Result<(), &'static str> {
-    let mut bits = MsbBitReader::new(input, 0);
-    let mut phrases: Vec<(usize, usize)> = Vec::new();
-    let mut previous: Option<(usize, usize)> = None;
-    let mut width = 9;
-    let mut work = 0usize;
-    while let Ok(code) = bits.read_bits(width) {
-        work += 1;
-        if work.is_multiple_of(1024) {
-            yield_now().await;
-        }
-        let code = code as usize;
-        match code {
-            256 => {
-                phrases.clear();
-                previous = None;
-                width = 9;
-                continue;
-            }
-            257 => return Ok(()),
-            _ => {}
-        }
-        let at = out.len();
-        if at >= limit {
-            return Err("LZW output exceeds byte limit");
-        }
-        if code < 256 {
-            out.push(code as u8);
-        } else {
-            let special = code == 258 + phrases.len();
-            let (from, count) = if special {
-                previous
-            } else {
-                phrases.get(code - 258).copied()
-            }
-            .ok_or("Invalid LZW code")?;
-            let take = count.min(limit - at);
-            out.extend_from_within(from..from + take);
-            if take != count || (special && out.len() == limit) {
+    let mut decoder = Decoder::new(early_change);
+    let mut buffer = [0; 4096];
+    let mut at = 0;
+    loop {
+        let capacity = buffer.len().min(limit.saturating_sub(out.len()));
+        let step = decoder.push(
+            &input[at..input.len().min(at + 1024)],
+            &mut buffer[..capacity],
+        );
+        at += step.read;
+        out.extend_from_slice(&buffer[..step.written]);
+        match step.status {
+            Status::End => return Ok(()),
+            Status::Invalid | Status::Output if out.len() >= limit => {
                 return Err("LZW output exceeds byte limit");
             }
-            if special {
-                out.push(out[from]);
-            }
+            Status::Invalid => return Err("Invalid LZW code"),
+            Status::Input if at == input.len() => return Err("Truncated LZW stream"),
+            _ => yield_now().await,
         }
-        if let Some((from, n)) = previous
-            && phrases.len() < 4096 - 258
-        {
-            phrases.push((from, n + 1));
-            if width < 12 && (phrases.len() + 258) as f64 == f64::from(1 << width) - early_change {
-                width += 1;
-            }
-        }
-        previous = Some((at, out.len() - at));
     }
-    Err("Truncated LZW stream")
 }

@@ -1,51 +1,10 @@
 import { readBytes } from "@poe-code/safe-fs/contracts";
+import {RustLzwDecoder, LzwStatus} from "safe-bash-lzw-engine";
 import { PdfError } from "../errors.js";
 import type { PdfFilterDecodeParms } from "./filters.js";
 import type { PdfInflateOptions } from "./flate-stream.js";
 
 type ByteCodes = { readonly done: boolean; push(bytes: Uint8Array, final?: boolean): Generator<number> };
-
-function lzw(earlyChange: number): ByteCodes {
-  // Prefix links replace an array of growing byte strings. The PDF dictionary
-  // has at most 4096 entries; expansion needs one equally bounded reverse stack.
-  const prefix = new Uint16Array(4096);
-  const suffix = new Uint8Array(4096);
-  const stack = new Uint8Array(4096);
-  let next = 258, width = 9, previous = -1, buffer = 0, bits = 0;
-  let done = false;
-  return {
-    get done() { return done; },
-    *push(bytes) {
-      for (const byte of bytes) {
-        if (done) return;
-        buffer = (buffer << 8) | byte; bits += 8;
-        while (bits >= width) {
-          bits -= width;
-          const code = (buffer >>> bits) & ((1 << width) - 1);
-          if (code === 257) { done = true; return; }
-          if (code === 256) { next = 258; width = 9; previous = -1; continue; }
-          const special = code === next && previous >= 0;
-          if (code >= next && !special) throw new PdfError("E_CAPABILITY", "Invalid LZW code in stream");
-          let cursor = special ? previous : code;
-          let length = 0;
-          while (cursor >= 258) {
-            stack[length++] = suffix[cursor]!;
-            cursor = prefix[cursor]!;
-          }
-          if (cursor >= 256) throw new PdfError("E_CAPABILITY", "Invalid LZW code in stream");
-          stack[length++] = cursor;
-          for (let i = length - 1; i >= 0; i--) yield stack[i]!;
-          if (special) yield cursor;
-          if (previous >= 0 && next < 4096) {
-            prefix[next] = previous; suffix[next++] = cursor;
-            if (next === (1 << width) - earlyChange && width < 12) width++;
-          }
-          previous = code;
-        }
-      }
-    },
-  };
-}
 
 function textCodes(name: "hex" | "ascii85" | "runlength"): ByteCodes {
   let done = false;
@@ -111,7 +70,32 @@ export async function* decodePdfByteFilter(input: AsyncIterable<Uint8Array>, nam
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes <= 0) throw new RangeError("Invalid chunkBytes");
   if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("Invalid maxDecodedBytes");
   options.signal?.throwIfAborted();
-  const codec = name === "lzw" ? lzw(parms?.EarlyChange ?? 1) : textCodes(name);
+  if (name === "lzw") {
+    const codec = new RustLzwDecoder(parms?.EarlyChange ?? 1);
+    let output: Uint8Array | undefined;
+    let used = 0, total = 0, turns = 0, done = false;
+    try {
+      for await (const chunk of readBytes(input, options.signal)) {
+        let at = 0;
+        for (;;) {
+          options.signal?.throwIfAborted();
+          output ??= new Uint8Array(Math.min(chunkBytes, maximum - total));
+          const step = codec.push(chunk.subarray(at, at + 16384), output.subarray(used));
+          at += step.read; used += step.written; total += step.written;
+          if (used && used === output.length) { const ready = output; output = undefined; used = 0; yield ready; }
+          if (step.status === LzwStatus.Invalid) throw new PdfError("E_CAPABILITY", "Invalid LZW code in stream");
+          if (step.status === LzwStatus.Output && total === maximum) throw new PdfError("E_LIMIT", "PDF filter decoded byte limit exceeded");
+          if (step.status === LzwStatus.End) { done = true; break; }
+          if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          if (step.status === LzwStatus.Input && at === chunk.length) break;
+        }
+        if (done) break;
+      }
+      if (used) { options.signal?.throwIfAborted(); yield output!.slice(0, used); }
+    } finally { codec.close(); }
+    return;
+  }
+  const codec = textCodes(name);
   let output: Uint8Array | undefined;
   let used = 0, total = 0, turns = 0;
   function* consume(bytes: Uint8Array, final = false) {

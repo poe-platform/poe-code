@@ -30,7 +30,8 @@
     "typescript": "5.9.3",
     "vitest": "4.1.11",
     "jetbrains-mono": "1.0.6",
-    "@resvg/resvg-js": "2.6.2"
+    "@resvg/resvg-js": "2.6.2",
+    "safe-bash-lzw-engine": "*"
   },
   "files": [
     "dist",

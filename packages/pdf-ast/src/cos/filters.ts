@@ -1,4 +1,4 @@
-import {RustLzwEncoder} from "safe-bash-lzw-engine";
+import {RustLzwDecoder, RustLzwEncoder, LzwStatus} from "safe-bash-lzw-engine";
 import { validateFlateDistances } from "./flate-stream.js";
 import { decodeCcittFax } from "./ccitt.js";
 export { decodeCcittFax } from "./ccitt.js";
@@ -356,79 +356,27 @@ export function encodeLzw(bytes: Uint8Array): Uint8Array {
   } finally { codec.close(); }
 }
 
-export function decodeLzw(bytes: Uint8Array, parms?: PdfFilterDecodeParms): Uint8Array {
-  const earlyChange = parms?.EarlyChange ?? 1;
-  const CLEAR_CODE = 256;
-  const EOD_CODE = 257;
-  let table: Uint8Array[] = [];
-  let codeSize = 9;
-  let prev: Uint8Array | undefined;
-
-  const resetTable = () => {
-    table = [];
-    for (let i = 0; i < 256; i++) table[i] = Uint8Array.from([i]);
-    table[CLEAR_CODE] = new Uint8Array(0);
-    table[EOD_CODE] = new Uint8Array(0);
-    codeSize = 9;
-    prev = undefined;
-  };
-  resetTable();
-
-  let bitPos = 0;
-  const readCode = (): number | undefined => {
-    if (bitPos + codeSize > bytes.length * 8) return undefined;
-    let code = 0;
-    for (let i = 0; i < codeSize; i++) {
-      const byteIdx = (bitPos + i) >>> 3;
-      const bitIdx = 7 - ((bitPos + i) & 7);
-      const bit = (bytes[byteIdx]! >>> bitIdx) & 1;
-      code = (code << 1) | bit;
+export function decodeLzw(bytes: Uint8Array, parms?: PdfFilterDecodeParms, maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES): Uint8Array {
+  if (maxDecodedBytes !== Infinity && (!Number.isSafeInteger(maxDecodedBytes) || maxDecodedBytes < 0)) throw new RangeError("Invalid maxDecodedBytes");
+  const codec = new RustLzwDecoder(parms?.EarlyChange ?? 1), chunks: Uint8Array[] = [];
+  let at = 0, total = 0;
+  try {
+    for (;;) {
+      const output = new Uint8Array(Math.min(65536, maxDecodedBytes - total));
+      const step = codec.push(bytes.subarray(at), output);
+      at += step.read; total += step.written;
+      if (step.status === LzwStatus.Invalid) throw new PdfError("E_CAPABILITY", "Invalid LZW code in stream");
+      if (step.status === LzwStatus.Output && total === maxDecodedBytes) throw new PdfError("E_LIMIT", "LZWDecode output exceeds maximum decoded byte budget");
+      if (step.written) chunks.push(output.subarray(0, step.written));
+      if (step.status === LzwStatus.End || (step.status === LzwStatus.Input && at === bytes.length)) break;
     }
-    bitPos += codeSize;
-    return code;
-  };
-
-  const chunks: Uint8Array[] = [];
-  while (true) {
-    const code = readCode();
-    if (code === undefined || code === EOD_CODE) break;
-    if (code === CLEAR_CODE) {
-      resetTable();
-      continue;
-    }
-    let entry: Uint8Array;
-    if (code < table.length) {
-      entry = table[code]!;
-    } else if (code === table.length && prev !== undefined) {
-      entry = new Uint8Array(prev.length + 1);
-      entry.set(prev, 0);
-      entry[prev.length] = prev[0]!;
-    } else {
-      throw new PdfError("E_CAPABILITY", "Invalid LZW code in stream");
-    }
-    chunks.push(entry);
-    if (prev !== undefined && table.length < 4096) {
-      const combined = new Uint8Array(prev.length + 1);
-      combined.set(prev, 0);
-      combined[prev.length] = entry[0]!;
-      table.push(combined);
-      const threshold = (1 << codeSize) - earlyChange;
-      if (table.length === threshold && codeSize < 12) {
-        codeSize++;
-      }
-    }
-    prev = entry;
-  }
-
-  const total = chunks.reduce((s, c) => s + c.length, 0);
-  const out = new Uint8Array(total);
+  } finally { codec.close(); }
+  const output = new Uint8Array(total);
   let offset = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.length;
-  }
-  return applyPredictor(out, parms);
+  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.length; }
+  return applyPredictor(output, parms);
 }
+
 
 export function decodePdfFilter(
   filterName: string,
@@ -443,7 +391,7 @@ export function decodePdfFilter(
       return decodeFlate(bytes, parms, maxDecodedBytes, rejectInvalidDistances);
     case "LZWDecode":
     case "LZW":
-      return decodeLzw(bytes, parms);
+      return decodeLzw(bytes, parms, maxDecodedBytes);
     case "ASCIIHexDecode":
     case "AHx":
       return decodeAsciiHex(bytes);

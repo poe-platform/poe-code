@@ -7,6 +7,12 @@ export interface Exports {
   lzw_push(pointer: number, length: number, final: boolean): number;
   lzw_output(pointer: number): number;
   lzw_destroy(pointer: number): void;
+  lzw_decode_create(earlyChange: number): number;
+  lzw_decode_push(pointer: number, length: number, capacity: number): number;
+  lzw_decode_output(): number;
+  lzw_decode_read(pointer: number): number;
+  lzw_decode_written(pointer: number): number;
+  lzw_decode_destroy(pointer: number): void;
 }
 let wasm: Exports | undefined;
 

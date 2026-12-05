@@ -17,8 +17,8 @@ it("preserves conditional LZW loaders through the shared shell bundle", async ()
 });
 
 it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF and TIFF in %s", async condition => {
-  const contents = `import {RustLzwEncoder} from 'safe-bash-lzw-engine';
-    import {encodeLzw} from './packages/pdf-ast/src/cos/filters.ts';
+  const contents = `import {RustLzwEncoder, RustLzwDecoder, LzwStatus} from 'safe-bash-lzw-engine';
+    import {encodeLzw, decodePdfFilter} from './packages/pdf-ast/src/cos/filters.ts';
     import {createTiffCompressor} from './packages/image-ast/src/codecs/tiff-compression.ts';
     export function result() {
       return [254, 1528, 7152].map(length => {
@@ -27,7 +27,24 @@ it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF and TIFF i
         const tiff = createTiffCompressor({tiffCompression: 'lzw', tiffPredictor: 1}, length, 1);
         try {
           return [Array.from(encodeLzw(bytes)), [...encoder.push(bytes, true)].flatMap(part => Array.from(part)),
-            [...tiff.push(bytes, true)].flatMap(part => Array.from(part))].map(output => [output.length, ...output.slice(-4)]);
+            [...tiff.push(bytes, true)].flatMap(part => Array.from(part))].map(output => {
+              const packed = Uint8Array.from(output), decoder = new RustLzwDecoder();
+              let at = 0, total = 0;
+              try {
+                for (;;) {
+                  const window = new Uint8Array(17), step = decoder.push(packed.subarray(at, at + 7), window);
+                  for (let i = 0; i < step.written; i++) if (window[i] !== bytes[total + i]) throw Error('LZW byte mismatch');
+                  at += step.read; total += step.written;
+                  if (step.status === LzwStatus.End) break;
+                  if (step.status === LzwStatus.Invalid || (!step.read && !step.written)) throw Error('LZW decode failed');
+                }
+                if (total !== bytes.length) throw Error('LZW output length mismatch');
+              } finally {decoder.close();}
+              if (decodePdfFilter('LZW', packed, undefined, length).length !== length) throw Error('PDF LZW mismatch');
+              try {decodePdfFilter('LZW', packed, undefined, 10); throw Error('LZW limit ignored');}
+              catch (error) {if (error.code !== 'E_LIMIT') throw error;}
+              return [output.length, ...output.slice(-4)];
+            });
         } finally {encoder.close(); tiff.close();}
       });
     }`;

@@ -1,6 +1,42 @@
 import {lzwRuntime, type Exports} from "./runtime.js";
 
 const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => lzwRuntime().lzw_destroy(pointer));
+const decodeCleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => lzwRuntime().lzw_decode_destroy(pointer));
+
+export enum LzwStatus { Input, Output, End, Invalid }
+
+/** Bounded decoding into caller-owned buffers. Each push transfers at most 64 KiB. */
+export class RustLzwDecoder {
+  #wasm: Exports;
+  #pointer: number;
+
+  constructor(earlyChange = 1) {
+    this.#wasm = lzwRuntime();
+    this.#pointer = this.#wasm.lzw_decode_create(earlyChange);
+    decodeCleanup.register(this, this.#pointer, this);
+  }
+
+  push(input: Uint8Array, output: Uint8Array): {read: number; written: number; status: LzwStatus} {
+    if (!this.#pointer) throw new Error("LZW decoder is closed");
+    for (const bytes of [input, output]) {
+      if (!ArrayBuffer.isView(bytes) || Object.prototype.toString.call(bytes) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
+    }
+    const bytes = input.subarray(0, 65536);
+    new Uint8Array(this.#wasm.memory.buffer, this.#wasm.lzw_input(), bytes.length).set(bytes);
+    const status = this.#wasm.lzw_decode_push(this.#pointer, bytes.length, Math.min(output.length, 65536));
+    const read = this.#wasm.lzw_decode_read(this.#pointer), written = this.#wasm.lzw_decode_written(this.#pointer);
+    output.set(new Uint8Array(this.#wasm.memory.buffer, this.#wasm.lzw_decode_output(), written));
+    return {read, written, status};
+  }
+
+  close(): void {
+    if (this.#pointer) {
+      decodeCleanup.unregister(this);
+      this.#wasm.lzw_decode_destroy(this.#pointer);
+      this.#pointer = 0;
+    }
+  }
+}
 
 /** Streaming TIFF/PDF early-change LZW. Close when abandoning an input stream. */
 export class RustLzwEncoder {

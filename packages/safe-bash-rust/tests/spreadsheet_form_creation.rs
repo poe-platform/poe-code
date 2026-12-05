@@ -405,3 +405,29 @@ fn controls_support_fixed_negative_origins_and_custom_grid_dimensions() {
     assert_eq!(controls[0].bounds, [-10., -5., 200., 30.]);
     assert_eq!(controls[1].bounds, [120., 40., 200., 30.]);
 }
+
+#[test]
+fn authored_controls_preserve_deleted_references_as_disabled_links() {
+    for source in ["#REF!", "#NAME?"] {
+        let mut book = Spreadsheet::new();
+        let mut checkbox = definition(FormControlKind::Checkbox);
+        checkbox.link = Some(source.into());
+        let list = definition(FormControlKind::List {
+            source: source.into(),
+            dropdown: false,
+            selection: FormListSelection::Single,
+            drop_lines: 8,
+        });
+        book.insert_form_controls(0, &[("form-check", &checkbox), ("form-list", &list)], LIMIT)
+            .unwrap();
+        let controls = book.form_controls(0, LIMIT).unwrap();
+        assert_eq!(controls.len(), 2);
+        assert!(!controls[0].enabled);
+        assert_eq!(controls[0].link.as_deref(), Some(source));
+        let exported = book.export_xlsx(LIMIT).unwrap();
+        let reopened = Spreadsheet::import_xlsx(&exported, LIMIT).unwrap();
+        let controls = reopened.form_controls(0, LIMIT).unwrap();
+        assert_eq!(controls[0].link.as_deref(), Some(source));
+        assert!(!controls[0].enabled);
+    }
+}

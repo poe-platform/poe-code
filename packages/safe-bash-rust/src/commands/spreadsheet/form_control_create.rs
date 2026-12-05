@@ -281,6 +281,10 @@ impl Spreadsheet {
             root.self_closing = false;
             state.anchors.push(position);
         }
+        // Structural edits can leave authored links as error literals. Keep
+        // those formulas, as imported Excel controls do, so they render disabled
+        // and undo can restore the original target without losing the control.
+        ranges.retain(|(source, _)| !matches!(source.trim(), "#REF!" | "#NAME?"));
         if !ranges.is_empty() {
             let requests = ranges
                 .iter()

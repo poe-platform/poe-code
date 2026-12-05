@@ -1,0 +1,17 @@
+[package]
+name = "safe-bash-command-ffmpeg"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+path = "src/morphology.rs"
+
+[features]
+wasm = []
+
+[profile.release]
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

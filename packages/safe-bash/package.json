@@ -4119,6 +4119,10 @@
     "#checksum-wasm": {
       "workerd": "./dist/checksum/module.workerd.js",
       "default": "./dist/checksum/module.js"
+    },
+    "#ffmpeg-morphology-wasm": {
+      "workerd": "./dist/ffmpeg-morphology/module.workerd.js",
+      "default": "./dist/ffmpeg-morphology/module.js"
     }
   },
   "name": "@poe-platform/safe-bash",

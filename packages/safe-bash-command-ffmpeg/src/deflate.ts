@@ -1,6 +1,7 @@
 import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
+import { morphologyPlane } from "./morphology.js";
 
 export async function deflate(
   frames: MediaVideoFrame[], options: string, pixelFormat: string | undefined,
@@ -29,7 +30,6 @@ export async function deflate(
 
   const output: MediaVideoFrame[] = [];
   const registers = new Float64Array(10);
-  let work = 0;
   for (const [n, frame] of frames.entries()) {
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
     const retained = frame.native;
@@ -51,7 +51,6 @@ export async function deflate(
     const length = source?.length ?? frame.width * frame.height;
     budget.allocateMemory(length + frame.width * frame.height * 4);
     const pixels = new Uint8Array(length);
-    const read = (index: number) => source ? source[index]! : frame.data[index * 4]!;
     const hsub = native && [0, 4, 12, 13].includes(native.format) ? 2 : 1;
     const vsub = native && [0, 12].includes(native.format) ? 2 : 1;
     let offset = 0;
@@ -59,21 +58,8 @@ export async function deflate(
       if (plane >= (gray ? 1 : 3)) break;
       const width = Math.ceil(frame.width / (plane ? hsub : 1));
       const height = Math.ceil(frame.height / (plane ? vsub : 1));
-      for (let y = 0; y < height; y++) {
-        const above = Math.max(0, y - 1) * width + offset;
-        const row = y * width + offset;
-        const below = Math.min(height - 1, y + 1) * width + offset;
-        for (let x = 0; x < width; x++) {
-          if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-          const left = x === 0 ? Math.min(1, width - 1) : x - 1;
-          const right = x === width - 1 ? Math.max(0, x - 1) : x + 1;
-          const center = read(row + x);
-          // Exclude the center, reflect columns, repeat edge rows, and truncate the mean.
-          const average = Math.floor((read(above + left) + read(above + x) + read(above + right) +
-            read(row + left) + read(row + right) + read(below + left) + read(below + x) + read(below + right)) / 8);
-          pixels[row + x] = Math.min(center, Math.max(center - threshold, average));
-        }
-      }
+      await morphologyPlane(source ?? frame.data, pixels, { width, height, offset,
+        format: source ? 0 : 2, operation: "deflate", threshold }, budget, signal);
       offset += width * height;
     }
     const filtered = native ? { ...native, pixels } : {

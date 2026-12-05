@@ -1035,6 +1035,10 @@
     "#checksum-wasm": {
       "workerd": "./packages/safe-bash-checksum-engine/dist/module.workerd.js",
       "default": "./packages/safe-bash-checksum-engine/dist/module.js"
+    },
+    "#ffmpeg-morphology-wasm": {
+      "workerd": "./packages/safe-bash-command-ffmpeg/dist/morphology-module.workerd.js",
+      "default": "./packages/safe-bash-command-ffmpeg/dist/morphology-module.js"
     }
   },
   "main": "./dist/index.js",

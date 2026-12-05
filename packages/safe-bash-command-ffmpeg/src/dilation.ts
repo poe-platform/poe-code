@@ -1,6 +1,7 @@
 import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
+import { morphologyPlane } from "./morphology.js";
 
 export async function dilation(
   frames: MediaVideoFrame[], argument: string, pixelFormat: string | undefined,
@@ -26,12 +27,8 @@ export async function dilation(
     options[key] = value - lower === 0.5 ? lower + lower % 2 : Math.round(value);
   }
   const thresholds = [options.threshold0, options.threshold1, options.threshold2, options.threshold3];
-  // Bits run left to right across the top, middle (without center), and bottom rows.
-  const neighbors = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]
-    .filter((_, bit) => options.coordinates & (1 << bit));
   const output: MediaVideoFrame[] = [];
   const registers = new Float64Array(10);
-  let work = 0;
   for (const [n, frame] of frames.entries()) {
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
     const source = frame.native;
@@ -48,7 +45,7 @@ export async function dilation(
         continue;
       }
     }
-    if (!neighbors.length || thresholds.slice(0, gray ? 1 : 3).every(value => value === 0)) { output.push(frame); continue; }
+    if (!options.coordinates || thresholds.slice(0, gray ? 1 : 3).every(value => value === 0)) { output.push(frame); continue; }
     const sampleBytes = native && [29, 30, 49, 62, 68].includes(native.format) ? 2 : 1;
     const littleEndian = native?.format !== 29;
     const hsub = native && [0, 4, 12, 13, 62].includes(native.format) ? 2 : 1;
@@ -60,8 +57,6 @@ export async function dilation(
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
       pixels.set(input.subarray(start, start + 65536), start);
     }
-    const inputView = new DataView(input.buffer, input.byteOffset, input.byteLength);
-    const outputView = new DataView(pixels.buffer);
     let offset = 0;
     for (let plane = 0; plane < (gray ? 1 : 3); plane++) {
       const width = Math.ceil(frame.width / (plane ? hsub : 1));
@@ -69,31 +64,9 @@ export async function dilation(
       const start = offset;
       offset += width * height * sampleBytes;
       if (!thresholds[plane]) continue;
-      const stride = native ? sampleBytes : 4;
-      const read = (x: number, y: number) => {
-        const index = start + (y * width + x) * stride;
-        return sampleBytes === 2 ? inputView.getUint16(index, littleEndian) : input[index]!;
-      };
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-          const original = read(x, y);
-          let value = original;
-          for (const [dx, dy] of neighbors) {
-            const nx = x + dx!;
-            // Horizontal borders reflect inward; vertical borders repeat the edge row.
-            const column = width === 1 ? 0 : nx < 0 ? 1 : nx >= width ? width - 2 : nx;
-            value = Math.max(value, read(column, Math.max(0, Math.min(height - 1, y + dy!))));
-          }
-          value = Math.min(value, original + thresholds[plane]!);
-          const index = start + (y * width + x) * stride;
-          if (sampleBytes === 2) outputView.setUint16(index, value, littleEndian);
-          else {
-            pixels[index] = value;
-            if (!native) pixels[index + 1] = pixels[index + 2] = value;
-          }
-        }
-      }
+      await morphologyPlane(input, pixels, { width, height, offset: start,
+        format: native ? sampleBytes === 2 ? littleEndian ? 3 : 4 : 0 : 1,
+        operation: "dilation", threshold: thresholds[plane]!, coordinates: options.coordinates }, budget, signal);
     }
     if (native) {
       const filtered = { ...native, pixels };

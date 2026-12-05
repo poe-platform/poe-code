@@ -1,6 +1,7 @@
 import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
+import { morphologyPlane } from "./morphology.js";
 
 export async function erosion(
   frames: MediaVideoFrame[], argument: string, pixelFormat: string | undefined,
@@ -31,7 +32,6 @@ export async function erosion(
   const output: MediaVideoFrame[] = [];
   const registers = new Float64Array(10);
   const thresholds = [options.threshold0, options.threshold1, options.threshold2];
-  let work = 0;
   for (const [n, frame] of frames.entries()) {
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
     const retained = frame.native;
@@ -61,7 +61,6 @@ export async function erosion(
     }
     const hsub = native && [0, 4, 12, 13].includes(native.format) ? 2 : 1;
     const vsub = native && [0, 12].includes(native.format) ? 2 : 1;
-    const stride = native ? 1 : 4;
     let offset = 0;
     for (let plane = 0; plane < (gray ? 1 : 3); plane++) {
       const width = Math.ceil(frame.width / (plane ? hsub : 1));
@@ -70,30 +69,8 @@ export async function erosion(
       offset += width * height;
       const threshold = thresholds[plane]!;
       if (!threshold) continue;
-      const read = (x: number, y: number) => input[start + (y * width + x) * stride]!;
-      for (let y = 0; y < height; y++) {
-        // Native erosion repeats vertical borders and reflects horizontal neighbors.
-        const top = Math.max(0, y - 1), bottom = Math.min(height - 1, y + 1);
-        for (let x = 0; x < width; x++) {
-          if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-          const left = x ? x - 1 : Math.min(1, width - 1);
-          const right = x + 1 < width ? x + 1 : Math.max(0, width - 2);
-          const center = read(x, y);
-          let value = center;
-          if (options.coordinates & 1) value = Math.min(value, read(left, top));
-          if (options.coordinates & 2) value = Math.min(value, read(x, top));
-          if (options.coordinates & 4) value = Math.min(value, read(right, top));
-          if (options.coordinates & 8) value = Math.min(value, read(left, y));
-          if (options.coordinates & 16) value = Math.min(value, read(right, y));
-          if (options.coordinates & 32) value = Math.min(value, read(left, bottom));
-          if (options.coordinates & 64) value = Math.min(value, read(x, bottom));
-          if (options.coordinates & 128) value = Math.min(value, read(right, bottom));
-          value = Math.max(value, center - threshold);
-          const index = start + (y * width + x) * stride;
-          pixels[index] = value;
-          if (!native) pixels[index + 1] = pixels[index + 2] = value;
-        }
-      }
+      await morphologyPlane(input, pixels, { width, height, offset: start, format: native ? 0 : 1,
+        operation: "erosion", threshold, coordinates: options.coordinates }, budget, signal);
     }
     if (native) {
       const filtered = { ...native, pixels };

@@ -20,11 +20,11 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --minify --platform=browser --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --external:@poe-code/pdf-ast --external:@poe-code/pdf --external:pdf-lib --external:@pdf-lib/fontkit --external:@poe-code/image-ast --external:@poe-code/office-package --external:@poe-code/office-package/* --alias:safe-bash-command-ffprobe=../safe-bash-command-ffprobe/src --outfile=dist/index.js --external:safe-bash-checksum-engine --external:safe-bash-checksum-engine/*",
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc && esbuild src/index.ts --bundle --minify --platform=browser --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --external:@poe-code/pdf-ast --external:@poe-code/pdf --external:pdf-lib --external:@pdf-lib/fontkit --external:@poe-code/image-ast --external:@poe-code/office-package --external:@poe-code/office-package/* --alias:safe-bash-command-ffprobe=../safe-bash-command-ffprobe/src --outfile=dist/index.js --external:safe-bash-checksum-engine --external:safe-bash-checksum-engine/* --external:#ffmpeg-morphology-wasm",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "lint": "eslint src && npm run typecheck",
-    "test": "node --import tsx --test --test-concurrency=1 src/*.test.ts",
-    "test:unit": "node --import tsx --test --test-concurrency=1 src/*.test.ts"
+    "lint": "cargo clippy --all-targets -- -D warnings && cargo clippy --target wasm32-unknown-unknown --features wasm -- -D warnings && eslint src scripts && npm run typecheck",
+    "test": "cargo test --locked --tests && node --import tsx --test --test-concurrency=1 src/*.test.ts",
+    "test:unit": "cargo test --locked --tests && node --import tsx --test --test-concurrency=1 src/*.test.ts"
   },
   "dependencies": {},
   "devDependencies": {
@@ -37,5 +37,11 @@
     "@noble/hashes": "2.4.0",
     "safe-bash-checksum-engine": "*"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "imports": {
+    "#ffmpeg-morphology-wasm": {
+      "workerd": "./dist/morphology-module.workerd.js",
+      "default": "./dist/morphology-module.js"
+    }
+  }
 }

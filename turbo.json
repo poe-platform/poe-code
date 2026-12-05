@@ -287,9 +287,16 @@
     },
     "safe-bash-command-ffmpeg#test:unit": {
       "dependsOn": [
+        "build"
+      ],
+      "outputs": [],
+      "cache": false
+    },
+    "safe-bash-command-ffmpeg#build": {
+      "dependsOn": [
         "^build"
       ],
-      "outputs": []
+      "cache": false
     },
     "safe-bash-compression-engine#test:unit": {
       "dependsOn": [

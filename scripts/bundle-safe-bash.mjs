@@ -180,6 +180,8 @@ export function resolveBrowserShellBuild(rootDir, { alias = {}, external = [], i
     absWorkingDir: rootDir,
     loader: { ".wasm": "copy" },
     entryPoints: {
+      "ffmpeg-morphology/module": path.join(rootDir, "packages/safe-bash-command-ffmpeg/dist/morphology-module.js"),
+      "ffmpeg-morphology/module.workerd": path.join(rootDir, "packages/safe-bash-command-ffmpeg/dist/morphology-module.workerd.js"),
       "checksum/module": path.join(rootDir, "packages/safe-bash-checksum-engine/dist/module.js"),
       "checksum/module.workerd": path.join(rootDir, "packages/safe-bash-checksum-engine/dist/module.workerd.js"),
       "document-converter/module": path.join(rootDir, "packages/document-converter-rust/dist/module.js"),
@@ -264,7 +266,7 @@ export function resolveBrowserShellBuild(rootDir, { alias = {}, external = [], i
     sourcemap: true,
     metafile: true,
     write: false,
-    external: [...new Set(["poe-code/safe-fs/core", "#document-converter-wasm", "#checksum-wasm", ...external, ...runtimeImports])],
+    external: [...new Set(["poe-code/safe-fs/core", "#document-converter-wasm", "#checksum-wasm", "#ffmpeg-morphology-wasm", ...external, ...runtimeImports])],
     alias: aliases,
     plugins: [portableLuaLibraries, {
       name: "portable-shell-capabilities",

@@ -1,6 +1,7 @@
 import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
+import { morphologyPlane } from "./morphology.js";
 
 export async function inflate(
   frames: MediaVideoFrame[], argument: string, pixelFormat: string | undefined,
@@ -28,7 +29,6 @@ export async function inflate(
 
   const output: MediaVideoFrame[] = [];
   const registers = new Float64Array(10);
-  let work = 0;
   for (const [n, frame] of frames.entries()) {
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
     if (enable !== undefined) {
@@ -63,26 +63,8 @@ export async function inflate(
       offset += width * height;
       const threshold = thresholds[plane]!;
       if (!threshold) continue;
-      const stride = native ? 1 : 4;
-      const read = (x: number, y: number) => input[start + (y * width + x) * stride]!;
-      for (let y = 0; y < height; y++) {
-        // FFmpeg repeats top/bottom rows and reflects left/right columns.
-        const top = Math.max(0, y - 1);
-        const bottom = Math.min(height - 1, y + 1);
-        for (let x = 0; x < width; x++) {
-          if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-          const left = Math.min(width - 1, Math.abs(x - 1));
-          const right = x + 1 < width ? x + 1 : Math.max(0, width - 2);
-          const a = read(left, top), b = read(x, top), c = read(right, top);
-          const d = read(left, y), e = read(right, y);
-          const f = read(left, bottom), g = read(x, bottom), h = read(right, bottom);
-          const center = read(x, y);
-          const value = Math.min(center + threshold, Math.max(center, Math.floor((a + b + c + d + e + f + g + h) / 8)));
-          const index = start + (y * width + x) * stride;
-          pixels[index] = value;
-          if (!native) pixels[index + 1] = pixels[index + 2] = value;
-        }
-      }
+      await morphologyPlane(input, pixels, { width, height, offset: start,
+        format: native ? 0 : 1, operation: "inflate", threshold }, budget, signal);
     }
     if (native) {
       const filtered = { ...native, pixels };

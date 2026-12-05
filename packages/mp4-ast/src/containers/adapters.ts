@@ -49,7 +49,6 @@ import { parseStreamingDocument, serializeDashDocument } from "./streaming.js";
 import { serializeOgg, extractOggFlac, readOggFlacHeader, demuxOggOpus } from "./ogg.js";
 import { decodeImage, encodeImage, type ImageFormat } from "@poe-code/image-ast/portable";
 import {
-  BinaryReader,
   BinaryWriter,
   concatBytes,
   decodeFourCC,

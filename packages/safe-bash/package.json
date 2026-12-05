@@ -172,7 +172,8 @@
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*"
+            "@poe-code/safe-fs": "*",
+            "safe-bash-byte-codec-engine": "*"
           },
           "portable": true
         },
@@ -1179,7 +1180,8 @@
           "devDependencies": {
             "@poe-code/safe-fs": "*",
             "safe-bash-contracts": "*",
-            "safe-bash-checksum-engine": "*"
+            "safe-bash-checksum-engine": "*",
+            "safe-bash-byte-codec-engine": "*"
           },
           "portable": true
         },

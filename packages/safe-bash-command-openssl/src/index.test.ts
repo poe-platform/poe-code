@@ -504,3 +504,24 @@ test("openssl supports Ed25519 signing and verification with pkeyutl", async () 
   assert.equal(verifyFail.exitCode, 1);
   assert.match(verifyFail.stdout + verifyFail.stderr, /Signature Verification Failure/);
 });
+
+test("openssl encodes binary Base64 without host btoa across transfer boundaries", async t => {
+  t.mock.method(globalThis, "btoa", () => { throw new Error("btoa unavailable"); });
+  const fs = createMemoryFileSystem();
+  for (const length of [0, 1, 2, 3, 47, 48, 49, 65535, 65536, 65537]) {
+    const bytes = Uint8Array.from({length}, (_, index) => index & 255);
+    await fs.writeFile("/input", bytes);
+    const expected = Buffer.from(bytes).toString("base64");
+    const lines: string[] = [];
+    for (let offset = 0; offset < expected.length; offset += 64) lines.push(expected.slice(offset, offset + 64));
+    for (const [args, output] of [
+      [["base64", "-A"], expected],
+      [["base64"], lines.join("\n") + (length ? "\n" : "")],
+      [["enc", "-base64", "-A"], expected],
+    ] as const) {
+      const result = await runOpenssl(fs, [...args, "-in", "/input"]);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, output);
+    }
+  }
+});

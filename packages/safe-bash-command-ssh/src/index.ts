@@ -1,3 +1,4 @@
+import { encodeBase64 } from "safe-bash-byte-codec-engine";
 import {
   FsError,
   commandRuntimeIdentity,
@@ -61,27 +62,6 @@ const pathPosix = {
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
-
-function bytesToBase64(bytes: Uint8Array, wrapWidth = 0): string {
-  const table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let out = "";
-  for (let i = 0; i < bytes.byteLength; i += 3) {
-    const b0 = bytes[i]!;
-    const b1 = i + 1 < bytes.byteLength ? bytes[i + 1]! : 0;
-    const b2 = i + 2 < bytes.byteLength ? bytes[i + 2]! : 0;
-    const n = (b0 << 16) | (b1 << 8) | b2;
-    out += table[(n >> 18) & 63];
-    out += table[(n >> 12) & 63];
-    out += i + 1 < bytes.byteLength ? table[(n >> 6) & 63] : "=";
-    out += i + 2 < bytes.byteLength ? table[n & 63] : "=";
-  }
-  if (wrapWidth <= 0) return out;
-  const lines: string[] = [];
-  for (let i = 0; i < out.length; i += wrapWidth) {
-    lines.push(out.slice(i, i + wrapWidth));
-  }
-  return lines.join("\n");
-}
 
 function base64ToBytes(input: string): Uint8Array {
   let clean = input.replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/=]/g, "");
@@ -175,7 +155,7 @@ function formatOpenSshEd25519PrivateKey(seed: Uint8Array, pubKey: Uint8Array, co
     pad++;
   }
   writeSshString(out, new Uint8Array(privSection));
-  return `-----BEGIN OPENSSH PRIVATE KEY-----\n${bytesToBase64(new Uint8Array(out), 70)}\n-----END OPENSSH PRIVATE KEY-----\n`;
+  return `-----BEGIN OPENSSH PRIVATE KEY-----\n${encodeBase64(new Uint8Array(out), 70)}\n-----END OPENSSH PRIVATE KEY-----\n`;
 }
 
 function parseOpenSshEd25519PrivateKey(pem: string): { seed: Uint8Array; pubKey: Uint8Array; comment: string } | undefined {
@@ -312,10 +292,10 @@ async function knownHostMatch(text: string, query: Uint8Array<ArrayBuffer>, host
     const parts = hosts!.split("|");
     if (parts.length !== 4 || parts[1] !== "1" || parts[2]!.length !== 28) return undefined;
     const salt = base64ToBytes(parts[2]!);
-    if (salt.length !== 20 || bytesToBase64(salt) !== parts[2]) return undefined;
+    if (salt.length !== 20 || encodeBase64(salt) !== parts[2]) return undefined;
     const hmac = await crypto.subtle.importKey("raw", Uint8Array.from(salt), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
     const digest = await crypto.subtle.sign("HMAC", hmac, query);
-    matched = parts[3] === bytesToBase64(new Uint8Array(digest));
+    matched = parts[3] === encodeBase64(new Uint8Array(digest));
   } else matched = matchesPatterns(host, asciiFold(hosts!));
   if (!matched && onlyMatching) return false;
   if (!type) return undefined;
@@ -368,11 +348,11 @@ async function computeFingerprintSha256(pubKey: Uint8Array): Promise<string> {
   const blob = sshEd25519PubkeyBlob(pubKey);
   const buf = blob.buffer.slice(blob.byteOffset, blob.byteOffset + blob.byteLength) as ArrayBuffer;
   const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", buf));
-  return `SHA256:${bytesToBase64(digest).replace(/=+$/g, "")}`;
+  return `SHA256:${encodeBase64(digest).replace(/=+$/g, "")}`;
 }
 
 async function importEd25519FromSeedAndPub(seed: Uint8Array, pubKey: Uint8Array): Promise<{ privateKey: CryptoKey; publicKey: CryptoKey }> {
-  const toB64Url = (b: Uint8Array) => bytesToBase64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  const toB64Url = (b: Uint8Array) => encodeBase64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
   const d = toB64Url(seed);
   const x = toB64Url(pubKey);
   const privateKey = await globalThis.crypto.subtle.importKey(
@@ -652,7 +632,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             writeSshString(outer, textEncoder.encode("sha512"));
             writeSshString(outer, new Uint8Array(sigBlob));
 
-            const armor = `-----BEGIN SSH SIGNATURE-----\n${bytesToBase64(new Uint8Array(outer), 70)}\n-----END SSH SIGNATURE-----\n`;
+            const armor = `-----BEGIN SSH SIGNATURE-----\n${encodeBase64(new Uint8Array(outer), 70)}\n-----END SSH SIGNATURE-----\n`;
             if (targetFile) {
               const sigOutPath = `${pathPosix.resolve(context.cwd, targetFile)}.sig`;
               await writeFileOutput(context, textEncoder.encode(armor), data =>
@@ -729,7 +709,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             const toVerifyBuf = toVerifyBytes.buffer.slice(toVerifyBytes.byteOffset, toVerifyBytes.byteOffset + toVerifyBytes.byteLength) as ArrayBuffer;
             const rawSigBuf = rawSig.buffer.slice(rawSig.byteOffset, rawSig.byteOffset + rawSig.byteLength) as ArrayBuffer;
 
-            const toB64Url = (b: Uint8Array) => bytesToBase64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+            const toB64Url = (b: Uint8Array) => encodeBase64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
             const cryptoPub = await globalThis.crypto.subtle.importKey(
               "jwk",
               { kty: "OKP", crv: "Ed25519", x: toB64Url(pubKey), key_ops: ["verify"] },
@@ -756,7 +736,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
           const pem = textDecoder.decode(await readLimitedFile(context, keyPath, maxBytes));
           const parsed = parseOpenSshEd25519PrivateKey(pem);
           if (!parsed) throw new PublicDiagnostic(`invalid OpenSSH private key: ${keyPath}`);
-          const pubLine = `ssh-ed25519 ${bytesToBase64(sshEd25519PubkeyBlob(parsed.pubKey))} ${parsed.comment}\n`;
+          const pubLine = `ssh-ed25519 ${encodeBase64(sshEd25519PubkeyBlob(parsed.pubKey))} ${parsed.comment}\n`;
           await writeText(context.stdout, pubLine);
           return { exitCode: 0 };
         }
@@ -789,7 +769,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
         const pubKey = fromB64Url(jwk.x!);
 
         const privPem = formatOpenSshEd25519PrivateKey(seed, pubKey, comment);
-        const pubLine = `ssh-ed25519 ${bytesToBase64(sshEd25519PubkeyBlob(pubKey))} ${comment}\n`;
+        const pubLine = `ssh-ed25519 ${encodeBase64(sshEd25519PubkeyBlob(pubKey))} ${comment}\n`;
         await writeFileOutput(context, textEncoder.encode(privPem), data =>
           context.fs.writeFile(outPath, data, { mode: 0o600, flag: "wx", signal: context.signal }),
         );

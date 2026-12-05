@@ -1,10 +1,11 @@
+import { encodeBase64 } from "safe-bash-byte-codec-engine";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { RustHash } from "safe-bash-checksum-engine";
 import { RustAes } from "safe-bash-checksum-engine/aes";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { Arguments, base64, Io, text, unbase64, unhex, utf8 } from "./io.js";
+import { Arguments, Io, text, unbase64, unhex, utf8 } from "./io.js";
 
 export const cipherFlags = ["-aes-128-cbc", "-aes-256-cbc", "-aes-256-ctr"];
 
@@ -15,7 +16,7 @@ export async function encrypt(args: readonly string[], io: Io, maxIterations: nu
   const encoded = a.has("-a") || a.has("-base64");
   if (!ciphers.length && encoded) {
     const input = await io.read(a.get("-in"));
-    await io.write(a.has("-d") ? unbase64(text.decode(input)) : base64(input, !a.has("-A")) + (a.has("-A") || !input.length ? "" : "\n"), a.get("-out"));
+    await io.write(a.has("-d") ? unbase64(text.decode(input)) : encodeBase64(input, a.has("-A") ? 0 : 64) + (a.has("-A") || !input.length ? "" : "\n"), a.get("-out"));
     return;
   }
   if (ciphers.length !== 1) throw new PublicDiagnostic("select one supported AES cipher");
@@ -88,6 +89,6 @@ export async function encrypt(args: readonly string[], io: Io, maxIterations: nu
     }
     let result: Uint8Array = transformed.subarray(0, written);
     if (!decrypt && salted && !a.has("-S")) result = concatBytes(utf8.encode("Salted__"), salt, result);
-    await io.write(!decrypt && encoded ? base64(result, !a.has("-A")) + (a.has("-A") ? "" : "\n") : result, a.get("-out"));
+    await io.write(!decrypt && encoded ? encodeBase64(result, a.has("-A") ? 0 : 64) + (a.has("-A") ? "" : "\n") : result, a.get("-out"));
   } finally { aes?.destroy(); key.fill(0); iv.fill(0); transformed?.fill(0); }
 }

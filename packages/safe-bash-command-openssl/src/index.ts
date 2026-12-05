@@ -1,3 +1,4 @@
+import { encodeBase64 } from "safe-bash-byte-codec-engine";
 import { createHasher, hmac } from "safe-bash-checksum-engine";
 import { md5 } from "safe-bash-checksum-engine/md5";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
@@ -5,7 +6,7 @@ import { concatBytes } from "@noble/hashes/utils.js";
 import { commandRuntimeIdentity, getCommandArguments, writeText, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { Arguments, base64, hex, Io, text, unbase64, utf8 } from "./io.js";
+import { Arguments, hex, Io, text, unbase64, utf8 } from "./io.js";
 import { cipherFlags, encrypt } from "./encryption.js";
 import { ecdsaDer, ecdsaRaw, importKey, keys, publicPart, signingAlgorithm } from "./keys.js";
 import { certificates } from "./certificates.js";
@@ -119,12 +120,12 @@ async function execute(context: CommandContext, limits: OpensslLimits): Promise<
     if (size > io.maxBytes) throw new PublicDiagnostic("random output exceeds buffered limit");
     const bytes = new Uint8Array(count);
     for (let i = 0; i < count; i += 65536) { crypto.getRandomValues(bytes.subarray(i, i + 65536)); await yieldTurn(context.signal); }
-    await io.write(a.has("-hex") ? `${hex(bytes)}\n` : a.has("-base64") ? `${base64(bytes, true)}\n` : bytes, a.get("-out"));
+    await io.write(a.has("-hex") ? `${hex(bytes)}\n` : a.has("-base64") ? `${encodeBase64(bytes, 64)}\n` : bytes, a.get("-out"));
   } else if (sub === "base64") {
     const a = new Arguments(args, "-d -e -A -a -base64", "-in -out");
     if (a.positional.length) throw new PublicDiagnostic("unexpected base64 argument");
     const input = await io.read(a.get("-in"));
-    await io.write(a.has("-d") ? unbase64(text.decode(input)) : base64(input, !a.has("-A")) + (a.has("-A") || !input.length ? "" : "\n"), a.get("-out"));
+    await io.write(a.has("-d") ? unbase64(text.decode(input)) : encodeBase64(input, a.has("-A") ? 0 : 64) + (a.has("-A") || !input.length ? "" : "\n"), a.get("-out"));
   } else if (sub === "passwd") {
     const a = new Arguments(args, "-1 -5 -6 -apr1 -stdin", "-salt");
     const modes = ["-1", "-5", "-6", "-apr1"].filter(flag => a.has(flag));

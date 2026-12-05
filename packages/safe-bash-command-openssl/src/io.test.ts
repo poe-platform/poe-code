@@ -3,7 +3,7 @@ import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import type { CommandContext } from "safe-bash-contracts";
 import { createOpensslCommand } from "./index.js";
-import { Io } from "./io.js";
+import { Io, pem } from "./io.js";
 
 test("input owns producer fragments before advancing a reused buffer", async () => {
   const buffer = new Uint8Array([1, 2]);
@@ -45,4 +45,15 @@ test("cancellation stops source collection and prevents output", async () => {
     stdout: { async write() { assert.fail("no output after cancellation"); } }, stderr: { async write() { assert.fail("preserve abort reason"); } },
   } as unknown as CommandContext;
   await assert.rejects(async () => createOpensslCommand().execute(context), (error: unknown) => error === reason);
+});
+
+test("OpenSSL PEM encoding works without the host btoa helper", t => {
+  t.mock.method(globalThis, "btoa", () => { throw new Error("btoa unavailable"); });
+  for (const length of [0, 1, 2, 3, 47, 48, 49, 65535, 65536, 65537]) {
+    const bytes = Uint8Array.from({length}, (_, index) => index & 255);
+    const expected = Buffer.from(bytes).toString("base64");
+    const lines: string[] = [];
+    for (let offset = 0; offset < expected.length; offset += 64) lines.push(expected.slice(offset, offset + 64));
+    assert.equal(pem("PRIVATE KEY", bytes), `-----BEGIN PRIVATE KEY-----\n${lines.join("\n")}\n-----END PRIVATE KEY-----\n`);
+  }
 });

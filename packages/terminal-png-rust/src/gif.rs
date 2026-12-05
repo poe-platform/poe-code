@@ -3,6 +3,7 @@
 //! matching browser display. Later disposal restores the declared background or prior frame.
 use crate::image::DecodedImage;
 use mcp_protocol_rust::cooperate::{block_on, yield_now};
+use safe_bash_byte_codec_engine::{Decoder, Status};
 
 pub fn signature(bytes: &[u8]) -> bool {
     matches!(bytes.get(..6), Some(b"GIF87a" | b"GIF89a"))
@@ -71,103 +72,50 @@ async fn indices(
     if !(2..=8).contains(&minimum) {
         return Err("Invalid GIF LZW minimum code size");
     }
-    let clear = 1usize << minimum;
-    let mut width = minimum + 1;
-    let mut next = clear + 2;
-    let mut old = None;
-    let mut first = 0;
-    // Fixed 16KiB workspace; no compressed stream or index raster is copied.
-    let mut prefix = [0u16; 4096];
-    let mut suffix = [0u8; 4096];
-    let mut stack = [0u8; 4096];
-    let (mut buffer, mut bits) = (0u32, 0u8);
+    let mut decoder = Decoder::gif(minimum);
+    let mut output = [0; 4096];
     let mut block_left = 0;
+    let mut refill = true;
     let mut written = 0;
     let mut work = n.saturating_add(1).saturating_mul(32);
-    let mut codes = 0;
     loop {
-        if codes % 512 == 0 {
-            yield_now().await;
-        }
-        codes += 1;
-        work = work.checked_sub(1).ok_or("GIF LZW work limit exceeded")?;
-        while bits < width {
+        yield_now().await;
+        if refill && block_left == 0 {
+            block_left = byte(input)? as usize;
             if block_left == 0 {
-                block_left = byte(input)? as usize;
-                if block_left == 0 {
-                    return Err("Truncated GIF LZW data");
-                }
-                if input.len() < block_left {
-                    return Err("Truncated GIF data block");
-                }
+                return Err("Truncated GIF LZW data");
             }
-            buffer |= u32::from(byte(input)?) << bits;
-            bits += 8;
-            block_left -= 1;
-        }
-        let code = (buffer as usize) & ((1 << width) - 1);
-        buffer >>= width;
-        bits -= width;
-        if code == clear {
-            width = minimum + 1;
-            next = clear + 2;
-            old = None;
-            continue;
-        }
-        if code == clear + 1 {
-            if written != n {
-                return Err("Truncated GIF raster");
+            if input.len() < block_left {
+                return Err("Truncated GIF data block");
             }
-            take(input, block_left)?;
-            skip_blocks(input).await?;
-            return Ok(());
         }
-        if code > next {
-            return Err("Invalid GIF LZW dictionary");
-        }
-        let mut used = 0;
-        let mut c = code;
-        if c == next {
-            let prev = old.ok_or("Invalid GIF LZW dictionary")?;
-            stack[0] = first;
-            used = 1;
-            c = prev;
-        }
-        while c >= clear {
-            if used >= 4095 || c >= next {
-                return Err("Invalid GIF LZW dictionary");
-            }
-            if used % 512 == 0 {
-                yield_now().await;
-            }
-            work = work.checked_sub(1).ok_or("GIF LZW work limit exceeded")?;
-            stack[used] = suffix[c];
-            used += 1;
-            c = usize::from(prefix[c]);
-        }
-        first = c as u8;
-        stack[used] = first;
-        if used + 1 > n - written {
+        let capacity = output.len().min((n - written).saturating_add(1));
+        let step = decoder.push(&input[..block_left], &mut output[..capacity]);
+        take(input, step.read)?;
+        block_left -= step.read;
+        work = work
+            .checked_sub(decoder.work())
+            .ok_or("GIF LZW work limit exceeded")?;
+        if step.written > n - written {
             return Err("GIF raster exceeds frame dimensions");
         }
-        for &v in stack[..=used].iter().rev() {
-            if written % 4096 == 0 {
-                yield_now().await;
-            }
-            pixel(v)?;
-            written += 1;
+        for &value in &output[..step.written] {
+            pixel(value)?;
         }
-        if let Some(prev) = old
-            && next < 4096
-        {
-            prefix[next] = prev as u16;
-            suffix[next] = first;
-            next += 1;
-            if next == 1 << width && width < 12 {
-                width += 1;
+        written += step.written;
+        match step.status {
+            Status::End => {
+                if written != n {
+                    return Err("Truncated GIF raster");
+                }
+                take(input, block_left)?;
+                skip_blocks(input).await?;
+                return Ok(());
             }
+            Status::Invalid => return Err("Invalid GIF LZW dictionary"),
+            Status::Input => refill = true,
+            _ => refill = false,
         }
-        old = Some(code);
     }
 }
 

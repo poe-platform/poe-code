@@ -125,6 +125,39 @@ fn gif_lzw_accepts_the_next_dictionary_code_but_rejects_unknown_codes() {
     }
 }
 
+#[test]
+fn gif_work_limit_counts_clear_codes_even_without_pixel_output() {
+    for clears in [62, 63, 4096] {
+        let mut bytes = one(1, 1, &[1]);
+        bytes.truncate(36); // Keep the minimum code size; replace subblocks.
+        let mut packed = Vec::new();
+        let (mut buffer, mut bits) = (0u32, 0);
+        for code in std::iter::repeat_n(4u32, clears).chain([1, 5]) {
+            buffer |= code << bits;
+            bits += 3;
+            while bits >= 8 {
+                packed.push(buffer as u8);
+                buffer >>= 8;
+                bits -= 8;
+            }
+        }
+        if bits != 0 {
+            packed.push(buffer as u8);
+        }
+        for block in packed.chunks(255) {
+            bytes.push(block.len() as u8);
+            bytes.extend_from_slice(block);
+        }
+        bytes.extend_from_slice(&[0, 59]);
+        let result = gif::decode(&bytes, 1, 4, |_, _| Ok(()));
+        if clears == 62 {
+            assert_eq!(result.unwrap().pixels, vec![[255, 0, 0, 255]]);
+        } else {
+            assert_eq!(result.unwrap_err(), "GIF LZW work limit exceeded");
+        }
+    }
+}
+
 fn visible_pixels(mut pixels: Vec<[u8; 4]>) -> Vec<[u8; 4]> {
     for pixel in &mut pixels {
         if pixel[3] == 0 {

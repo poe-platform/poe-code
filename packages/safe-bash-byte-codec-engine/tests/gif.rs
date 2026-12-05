@@ -78,3 +78,17 @@ fn gif_next_code_clear_and_invalid_code_keep_completed_pixels() {
         assert_eq!(output[..step.written], expected);
     }
 }
+
+#[test]
+fn gif_work_counts_codes_and_dictionary_links_without_charging_output_twice() {
+    let mut decoder = Decoder::gif(2);
+    let packed = codes(&[4, 1, 6, 7, 5], 2);
+    let mut output = [0; 4];
+    let step = decoder.push(&packed, &mut output);
+    assert_eq!(step.status, Status::Output);
+    assert_eq!(decoder.work(), 5); // Four codes and the prefix link for code 7.
+    let step = decoder.push(&packed[step.read..], &mut output);
+    assert_eq!(step.status, Status::End);
+    assert_eq!(step.written, 2);
+    assert_eq!(decoder.work(), 1); // Only the end code; pending output was already charged.
+}

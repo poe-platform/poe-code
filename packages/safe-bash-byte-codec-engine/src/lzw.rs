@@ -7,6 +7,8 @@ pub struct Decoder {
     pending: usize,
     next: u16,
     previous: Option<u16>,
+    first: u8,
+    work: usize,
     width: u8,
     buffer: u32,
     bits: u8,
@@ -26,6 +28,8 @@ impl Decoder {
             pending: 0,
             next: 258,
             previous: None,
+            first: 0,
+            work: 0,
             width: 9,
             buffer: 0,
             bits: 0,
@@ -50,7 +54,13 @@ impl Decoder {
         }
     }
 
+    /// Codes and dictionary links visited by the most recent push.
+    pub fn work(&self) -> usize {
+        self.work
+    }
+
     pub fn push(&mut self, input: &[u8], output: &mut [u8]) -> Step {
+        self.work = 0;
         let (mut read, mut written) = (0, 0);
         if self.ended {
             return Step {
@@ -89,6 +99,7 @@ impl Decoder {
                 self.bits += 8;
             }
             self.bits -= self.width;
+            self.work += 1;
             let code = if self.lsb {
                 let code = (self.buffer & ((1 << self.width) - 1)) as u16;
                 self.buffer >>= self.width;
@@ -124,19 +135,17 @@ impl Decoder {
                 code
             };
             if special {
-                let mut first = phrase;
-                while first >= self.clear + 2 {
-                    first = self.prefix[usize::from(first)];
-                }
-                self.stack[0] = first as u8;
+                self.stack[0] = self.first;
                 self.pending = 1;
             }
             while phrase >= self.clear + 2 {
+                self.work += 1;
                 self.stack[self.pending] = self.suffix[usize::from(phrase)];
                 self.pending += 1;
                 phrase = self.prefix[usize::from(phrase)];
             }
             let first = phrase as u8;
+            self.first = first;
             self.stack[self.pending] = first;
             self.pending += 1;
             if let Some(previous) = self.previous

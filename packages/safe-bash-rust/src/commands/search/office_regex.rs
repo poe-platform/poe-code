@@ -368,6 +368,19 @@ mod tests {
     }
 
     #[test]
+    fn excel_branch_reset_syntax_does_not_change_mdq_validation() {
+        for pattern in [r"(?|(a)|(b))", r"(a)\g{1}", r"(?'n'a)"] {
+            assert!(ZeroRegex::mdq(pattern).is_err(), "{pattern}");
+            assert!(
+                ZeroRegex::excel(pattern, false, &mut 1_000_000)
+                    .unwrap()
+                    .is_some(),
+                "{pattern}"
+            );
+        }
+    }
+
+    #[test]
     fn office_empty_repetitions_commit_before_consuming_alternatives() {
         for pattern in ["(?:|a)*", "(?:|a)+", "(?:|a){2,4}", "(?>(?:|a)*)"] {
             let mut work = 20_000_000;

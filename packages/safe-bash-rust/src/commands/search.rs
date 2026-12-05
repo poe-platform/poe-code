@@ -1028,6 +1028,7 @@ enum RxGroup {
     ConditionTest,
     Atomic,
     Capture(Option<String>),
+    BranchReset { start: usize, end: usize },
     Plain,
     Assertion { behind: bool, positive: bool },
 }
@@ -1836,6 +1837,7 @@ fn parse_rx_branches(
                             let close = match chars.get(idx) {
                                 Some('<') => '>',
                                 Some('\'') => '\'',
+                                Some('{') if nc == 'g' && office.is_some() => '}',
                                 _ => {
                                     return Err(RxParseError::at(
                                         error_at,
@@ -1850,7 +1852,7 @@ fn parse_rx_branches(
                                     "Could not parse group name",
                                 ));
                             };
-                            if nc == 'g' {
+                            if nc == 'g' && close != '}' {
                                 return Err(
                                     "Regex uses currently unimplemented feature: Subroutine Call"
                                         .into(),
@@ -1859,7 +1861,14 @@ fn parse_rx_branches(
                             let name = chars[idx..idx + len].iter().collect::<String>();
                             idx += len + 1;
                             let number = super::js_number(&name, 0.0);
-                            if !name.is_empty() && number.fract() == 0.0 {
+                            let digits = name.strip_prefix(['+', '-']).unwrap_or(&name);
+                            if !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit()) {
+                                if number == 0.0 {
+                                    return Err(RxParseError::at(
+                                        error_at,
+                                        "Invalid back reference",
+                                    ));
+                                }
                                 RxAtom::Backref(numeric_ref(if name.starts_with('-') {
                                     group_count as f64 + number + 1.0
                                 } else if name.starts_with('+') {
@@ -2335,6 +2344,13 @@ fn parse_rx_branches(
                         idx += 2;
                         RxGroup::Plain
                     }
+                    ['?', '|', ..] if office.is_some() => {
+                        idx += 2;
+                        RxGroup::BranchReset {
+                            start: group_count,
+                            end: group_count,
+                        }
+                    }
                     ['?', '=' | '!', ..] | ['?', '<', '=' | '!', ..] if rg => {
                         return Err("unsupported ERE lookaround".into());
                     }
@@ -2355,8 +2371,13 @@ fn parse_rx_branches(
                     tail if !sed
                         && ((!jq && tail.starts_with(&['?', 'P', '<']))
                             || (tail.starts_with(&['?', '<'])
-                                && !matches!(tail.get(2), Some('=' | '!'))))
-                        && let Some(end) = tail.iter().position(|&c| c == '>') =>
+                                && !matches!(tail.get(2), Some('=' | '!')))
+                            || office.is_some() && tail.starts_with(&['?', '\'']))
+                        && let Some(end) = tail
+                            .iter()
+                            .skip(2)
+                            .position(|&c| c == if tail[1] == '\'' { '\'' } else { '>' })
+                            .map(|i| i + 2) =>
                     {
                         let start = if tail[1] == 'P' { 3 } else { 2 };
                         let name = &tail[start..end];
@@ -2380,9 +2401,18 @@ fn parse_rx_branches(
                         if mdq
                             && (!name.starts_with(|c: char| c == '_' || c.is_alphabetic())
                                 || !name.chars().all(|c| c == '_' || c.is_alphanumeric())
-                                || mdq_names.insert(name.clone(), group_count).is_some())
+                                || mdq_names
+                                    .get(&name)
+                                    .is_some_and(|&slot| office.is_none() || slot != group_count)
+                                || office.is_some()
+                                    && mdq_names
+                                        .iter()
+                                        .any(|(old, &slot)| slot == group_count && *old != name))
                         {
                             return Err(RxParseError::at(idx, "Could not parse group name"));
+                        }
+                        if mdq {
+                            mdq_names.insert(name.clone(), group_count);
                         }
                         RxGroup::Capture(Some(name))
                     }
@@ -2393,6 +2423,7 @@ fn parse_rx_branches(
                     ['?', ..] if rg => return Err("unsupported ERE group syntax".into()),
                     ['?', ..] if jq => return Err("unsupported jq regular expression group".into()),
                     ['?', ..] if yq => return Err("unsupported yq regular expression group".into()),
+                    ['?', ..] if mdq => return Err(RxParseError::at(idx, "Unknown group flag")),
                     _ => RxGroup::Capture(None),
                 };
                 let slot = if (mdq || strict_ere) && matches!(kind, RxGroup::Capture(_)) {
@@ -2411,6 +2442,10 @@ fn parse_rx_branches(
                 continue;
             }
             '|' => {
+                if let Some((_, _, RxGroup::BranchReset { start, end }, _, _)) = groups.last_mut() {
+                    *end = (*end).max(group_count);
+                    group_count = *start;
+                }
                 parsed.requires_vm |= out.is_empty();
                 idx += 1;
                 alts.push(std::mem::take(&mut out));
@@ -2418,7 +2453,11 @@ fn parse_rx_branches(
             }
             ')' if !groups.is_empty() => {
                 idx += 1;
-                let (outer, outer_alts, kind, slot, outer_mode) = groups.pop().unwrap();
+                let (outer, outer_alts, mut kind, slot, outer_mode) = groups.pop().unwrap();
+                if let RxGroup::BranchReset { end, .. } = &mut kind {
+                    *end = (*end).max(group_count);
+                    group_count = *end;
+                }
                 mode = outer_mode;
                 if let Some(entry) = slot.and_then(|i| closed.get_mut(i)) {
                     *entry = true;
@@ -3049,6 +3088,7 @@ struct CompileFrame {
     consume: bool,
     condition: Option<usize>,
     repeat: Option<usize>,
+    reset: Option<(usize, usize)>,
 }
 
 impl RxProgram {
@@ -3096,6 +3136,11 @@ impl RxProgram {
                     // a positive lookahead, but also consumes the matched input.
                     let consume = matches!(kind, RxGroup::Atomic);
                     let condition = matches!(kind, RxGroup::Conditional).then_some(open);
+                    let reset = if let RxGroup::BranchReset { start, end } = kind {
+                        Some((start, end))
+                    } else {
+                        None
+                    };
                     match kind {
                         RxGroup::ConditionTest => unreachable!(),
                         RxGroup::Conditional => ops.push(RxOp::Condition { yes: 0, no: 0 }),
@@ -3122,7 +3167,7 @@ impl RxProgram {
                                 until: slot + 1,
                             });
                         }
-                        RxGroup::Plain => {}
+                        RxGroup::Plain | RxGroup::BranchReset { .. } => {}
                     }
                     frames.push(CompileFrame {
                         branches: std::mem::take(&mut parsed.groups[index]).into_iter(),
@@ -3130,6 +3175,7 @@ impl RxProgram {
                         consume,
                         condition,
                         repeat,
+                        reset,
                         ..Default::default()
                     });
                     continue;
@@ -3148,6 +3194,9 @@ impl RxProgram {
                     ops[split] = RxOp::Split(ops.len());
                 }
                 if let Some(seq) = frame.branches.next() {
+                    if let Some((start, _)) = frame.reset {
+                        program.groups = start;
+                    }
                     if let Some(open) = frame.condition {
                         match frame.branches.len() {
                             1 => {
@@ -3175,6 +3224,9 @@ impl RxProgram {
                     continue;
                 }
                 let frame = frames.pop().unwrap();
+                if let Some((_, end)) = frame.reset {
+                    program.groups = end;
+                }
                 for jump in frame.jumps {
                     ops[jump] = RxOp::Jump(ops.len());
                 }

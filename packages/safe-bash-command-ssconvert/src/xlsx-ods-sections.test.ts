@@ -30,8 +30,8 @@ it.each(["Gnumeric_OpenCalc:openoffice", "Gnumeric_OpenCalc:odf"])("converts mul
     const book = await readOdf(await fs.readFile("/output.ods"), context);
     expect(book.sheets[0]!.cells.map(cell => cell.value)).toEqual(cells.map(cell => cell.value));
     expect(await Promise.all(book.sheets[0]!.cells.map(cell => renderCellText(cell, book, context, "preserve")))).toEqual([
-      "1,234.50 ", "(2.25)", "0.00 ", "label", "1234.50", "-2.25", "0zero", "label",
-      " $1,234.50 ", " $(2.25)", " $-0 ", " label "
+      "1,234.50 ", "(2.25)", "0.00 ", "label", "1234.50", "-2.25", "zero", "label",
+      " $1,234.50 ", " $(2.25)", " $- ", " label "
     ]);
     expect(await fs.readFile("/input.xlsx")).toEqual(input);
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }

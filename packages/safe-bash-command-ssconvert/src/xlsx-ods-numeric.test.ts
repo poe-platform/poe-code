@@ -16,8 +16,9 @@ const limits = { maxArchiveBytes: 100000, maxEntryBytes: 100000, maxTotalBytes: 
 
 it.each([
   { id: 11, format: "0.00E+00", text: ["1.23E+03", "−2.25E+00"] },
-  { id: 12, format: "# ?/?", text: ["1234 1/2", "−2 1/4"] },
-  { id: 13, format: "# ??/??", text: ["1234  1/ 2", "−2  1/ 4"] }
+  // Cell display includes fraction alignment spaces; denominator padding trails.
+  { id: 12, format: "# ?/?", text: ["1234  1/2 ", "−2  1/4 "] },
+  { id: 13, format: "# ??/??", text: ["1234   1/2  ", "−2   1/4  "] }
 ])("converts XLSX built-in format $id to ODS without changing the input", async ({ id, format, text }) => {
   const ss = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
   const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";

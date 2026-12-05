@@ -9,7 +9,7 @@ const frames = [0, 1].map(frame => Uint8Array.from({length: 258 * 256 * 3 / 2}, 
 const input = Buffer.concat([Buffer.from("YUV4MPEG2 W258 H256 F2:1 Ip A1:1 C420jpeg\n"),
   ...frames.flatMap(frame => [Buffer.from("FRAME\n"), frame])]);
 
-for (const algorithm of ["CRC32", "MD5", "SHA160", "SHA224", "SHA256", "SHA384", "SHA512"]) {
+for (const algorithm of ["CRC32", "MD5", "SHA160", "SHA224", "SHA256", "SHA384", "SHA512", "SHA512/224", "SHA512/256"]) {
   for (const format of ["hash", "streamhash", "framehash"]) {
     it(`${format} ${algorithm} preserves packet and transfer boundaries`, async () => {
       const fs = Volume.fromJSON({"/in.y4m": input});
@@ -28,7 +28,7 @@ for (const algorithm of ["CRC32", "MD5", "SHA160", "SHA224", "SHA256", "SHA384",
       assert.equal(result.exitCode, 0, stderr);
       const digest = (bytes: Uint8Array) => algorithm === "CRC32"
         ? crc32(bytes).toString(16).padStart(8, "0")
-        : createHash(algorithm === "SHA160" ? "sha1" : algorithm.toLowerCase()).update(bytes).digest("hex");
+        : createHash(algorithm === "SHA160" ? "sha1" : algorithm.toLowerCase().replace("/", "-")).update(bytes).digest("hex");
       if (format === "framehash") {
         assert.ok(stdout.includes(`#hash: ${algorithm}\n`));
         assert.deepEqual(stdout.trim().split("\n").filter(line => !line.startsWith("#"))

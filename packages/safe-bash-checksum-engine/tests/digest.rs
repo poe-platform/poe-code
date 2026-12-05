@@ -56,6 +56,16 @@ fn streamed_digests_match_openssl_vectors() {
             "64bae2d0258fe90dccedfcbb224c5665c8f2bf9df69ae1e28a7502b0b1b8957e",
         ),
         (
+            "sha512/224",
+            224,
+            "bb7b2f219bb4f0aebe4f7c87cf0ecdc5a00b41aaf92f1d9ccc88d348",
+        ),
+        (
+            "sha512/256",
+            256,
+            "378e2834a114b9720458799a01ca11e4d22b09910a0a81530dfd3b03abdb6e3f",
+        ),
+        (
             "blake2b",
             512,
             "e54b35d74cae447471410e5b3496632dbe8114e50fb5c3b1fe7e440b58f4aff043cc43d290678d29ac2a91eb799751233a43b4b0411b7d7be6bb1c858a21ca2b",

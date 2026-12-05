@@ -36,6 +36,26 @@ const SHA512: [u64; 8] = [
     0x1f83d9abfb41bd6b,
     0x5be0cd19137e2179,
 ];
+const SHA512_224: [u64; 8] = [
+    0x8c3d37c819544da2,
+    0x73e1996689dcd4d6,
+    0x1dfab7ae32ff9c82,
+    0x679dd514582f9fcf,
+    0x0f6d2b697bd44da8,
+    0x77e36f7304c48942,
+    0x3f9d85a86a1d36c8,
+    0x1112e6ad91d692a1,
+];
+const SHA512_256: [u64; 8] = [
+    0x22312194fc2bf72c,
+    0x9f555fa3c84c64c2,
+    0x2393b86b6f53b151,
+    0x963877195940eabd,
+    0x96283ee2a88effe3,
+    0xbe5e1e2553863992,
+    0x2b0199fc2c85b8aa,
+    0x0eb72ddc81c52ca2,
+];
 const SM3: [u32; 8] = [
     0x7380_166f,
     0x4914_b2b9,
@@ -135,6 +155,8 @@ impl Digest {
             "sha256" => (State::Sha256(SHA256), 32),
             "sha384" => (State::Sha512(SHA384), 48),
             "sha512" => (State::Sha512(SHA512), 64),
+            "sha512/224" => (State::Sha512(SHA512_224), 28),
+            "sha512/256" => (State::Sha512(SHA512_256), 32),
             "sm3" => (State::Sm3(SM3), 32),
             "blake2b" if (8..=512).contains(&bits) && bits.is_multiple_of(8) => {
                 let size = bits / 8;

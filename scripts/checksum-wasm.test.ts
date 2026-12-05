@@ -9,6 +9,7 @@ import {workerdBundle} from "./workerd-bundle.fixture.js";
 import {rasterPng} from "../packages/safe-bash-docx-engine/tests/fixtures/raster.js";
 
 const source = 'export {sha1} from "safe-bash-checksum-engine/sha1"; export {sha256} from "safe-bash-checksum-engine/sha256"; export {md5} from "safe-bash-checksum-engine/md5";';
+const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-engine"; export const sha512_224 = createHasher("sha512/224"), sha512_256 = createHasher("sha512/256");';
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
@@ -181,26 +182,26 @@ it.each(["md5", "sha1", "sha256"])("removes unused %s imports without initializi
 });
 
 it("hashes in a browser without Node builtins or network loading", async () => {
-  const result = await build({stdin: {contents: source, resolveDir: process.cwd()}, bundle: true,
+  const result = await build({stdin: {contents: variantsSource, resolveDir: process.cwd()}, bundle: true,
     platform: "browser", conditions: ["browser"], format: "iife", globalName: "hashes", write: false});
-  const context = {TextEncoder, Uint8Array, ArrayBuffer, WebAssembly, atob,
+  const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, AbortController, AbortSignal,
     hashes: undefined as Record<string, (bytes: Uint8Array) => Uint8Array> | undefined};
   runInNewContext(result.outputFiles![0]!.text, context);
-  for (const name of ["md5", "sha1", "sha256"]) {
+  for (const name of ["md5", "sha1", "sha256", "sha512_224", "sha512_256"]) {
     const input = new Uint8Array(131073).fill(7);
-    expect(Buffer.from(context.hashes![name]!(input))).toEqual(createHash(name).update(input).digest());
+    expect(Buffer.from(context.hashes![name]!(input))).toEqual(createHash(name.replace("_", "-")).update(input).digest());
   }
 });
 
 it("hashes with precompiled WASM in Workerd", async () => {
-  const result = await build({stdin: {contents: source, resolveDir: process.cwd()}, bundle: true,
+  const result = await build({stdin: {contents: variantsSource, resolveDir: process.cwd()}, bundle: true,
     platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/checksum",
     loader: {".wasm": "copy"}, write: false});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
-    ...workerdBundle(result, 'export default {fetch() { return Response.json(["md5", "sha1", "sha256"].map(name => Array.from(api[name](new TextEncoder().encode("abc")), b => b.toString(16).padStart(2, "0")).join(""))); }};')});
+    ...workerdBundle(result, 'export default {fetch() { return Response.json(["md5", "sha1", "sha256", "sha512_224", "sha512_256"].map(name => Array.from(api[name](new TextEncoder().encode("abc")), b => b.toString(16).padStart(2, "0")).join(""))); }};')});
   try {
     const response = await runtime.dispatchFetch("https://checksum.test");
-    expect(await response.json()).toEqual(["md5", "sha1", "sha256"].map(name => createHash(name).update("abc").digest("hex")));
+    expect(await response.json()).toEqual(["md5", "sha1", "sha256", "sha512-224", "sha512-256"].map(name => createHash(name).update("abc").digest("hex")));
   } finally { await runtime.dispose(); }
 });
 

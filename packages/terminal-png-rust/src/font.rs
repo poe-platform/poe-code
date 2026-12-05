@@ -168,9 +168,13 @@ impl<'a> Font<'a> {
     }
     /// Optional legacy horizontal format-0 kern adjustment, in font units.
     pub fn kerning(&self, left: u16, right: u16) -> Option<i32> {
-        if left >= self.glyphs || right >= self.glyphs { return None; }
+        if left >= self.glyphs || right >= self.glyphs {
+            return None;
+        }
         let data = table(self.data, b"kern").ok()?;
-        if u16(data, 0).ok()? != 0 { return None; }
+        if u16(data, 0).ok()? != 0 {
+            return None;
+        }
         let mut offset = 4;
         let mut adjustment = 0;
         let key = u32::from(left) << 16 | u32::from(right);
@@ -190,8 +194,11 @@ impl<'a> Font<'a> {
                         std::cmp::Ordering::Greater => high = middle,
                         std::cmp::Ordering::Equal => {
                             let value = i32::from(i16(pairs, middle * 6 + 4).ok()?);
-                            if coverage & 8 != 0 { adjustment = value; }
-                            else { adjustment += value; }
+                            if coverage & 8 != 0 {
+                                adjustment = value;
+                            } else {
+                                adjustment += value;
+                            }
                             break;
                         }
                     }

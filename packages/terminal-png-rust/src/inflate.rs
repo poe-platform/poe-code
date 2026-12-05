@@ -250,7 +250,7 @@ async fn deflate_member_async(
                 };
 
                 loop {
-                    if symbols % 1024 == 0 {
+                    if symbols.is_multiple_of(1024) {
                         yield_now().await;
                     }
                     symbols += 1;

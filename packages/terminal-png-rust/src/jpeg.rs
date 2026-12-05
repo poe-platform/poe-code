@@ -372,7 +372,7 @@ async fn samples_async(
     };
     let mut work = 0usize;
     while !data.is_empty() {
-        if work % 4096 == 0 {
+        if work.is_multiple_of(4096) {
             yield_now().await;
         }
         work += 1;
@@ -549,7 +549,7 @@ async fn samples_async(
                         let (sx, sy) = if single { (1, 1) } else { (p.h, p.v) };
                         for dy in 0..sy {
                             for dx in 0..sx {
-                                if work % 32 == 0 {
+                                if work.is_multiple_of(32) {
                                     yield_now().await;
                                 }
                                 work += 1;

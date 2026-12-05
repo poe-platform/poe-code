@@ -9,16 +9,16 @@ pub mod raster;
 pub mod svg;
 pub mod xml;
 
-pub mod inflate;
+pub mod bmp;
+pub mod fax;
+pub mod gif;
 pub mod image;
 pub mod image_header;
-pub mod bmp;
-pub mod gif;
-pub mod fax;
-pub mod lzw;
-pub mod tiff;
+pub mod inflate;
 pub mod jpeg;
+pub mod lzw;
 mod png_decode;
+pub mod tiff;
 
 pub mod office_image;
 

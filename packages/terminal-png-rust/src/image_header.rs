@@ -212,7 +212,9 @@ pub fn jpeg_length(bytes: &[u8]) -> Option<usize> {
 }
 
 pub fn jpeg(bytes: &[u8]) -> Result<Jpeg, &'static str> {
-    let mut data = bytes.strip_prefix(b"\xff\xd8").ok_or("Invalid JPEG image")?;
+    let mut data = bytes
+        .strip_prefix(b"\xff\xd8")
+        .ok_or("Invalid JPEG image")?;
     let mut dpi = 72;
     let mut orientation = None;
     while let Some((marker, payload)) = jpeg_segment(&mut data) {

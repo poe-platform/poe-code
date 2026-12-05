@@ -121,7 +121,7 @@ async fn png(r: &Reader<'_>) -> Result<RasterHeader> {
                     || matches!(color, 0 | 4)
                     || len == 0
                     || len > 768
-                    || len % 3 != 0
+                    || !len.is_multiple_of(3)
                     || (color == 3 && len / 3 > 1usize << depth)
                 {
                     return Err(INVALID);
@@ -276,10 +276,11 @@ async fn tiff(bytes: &[u8]) -> Result<Tiff> {
                     0,
                 )
             };
-            if first_page && let Some(prior) = values.insert(tag, value) {
-                if prior != value {
-                    return Err(INVALID);
-                }
+            if first_page
+                && let Some(prior) = values.insert(tag, value)
+                && prior != value
+            {
+                return Err(INVALID);
             }
             if tag == 34665 {
                 if value.0 == 0 {

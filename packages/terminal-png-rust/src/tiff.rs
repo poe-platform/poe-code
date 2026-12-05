@@ -532,11 +532,10 @@ impl<'a> Tiff<'a> {
                     values[c]
                 };
                 if self.alpha == 1 {
-                    value = if alpha == 0 {
-                        0
-                    } else {
-                        ((value * maximum + alpha / 2) / alpha).min(maximum)
-                    };
+                    value = (value * maximum + alpha / 2)
+                        .checked_div(alpha)
+                        .unwrap_or(0)
+                        .min(maximum);
                 }
                 pixel[c] = (value >> (self.depth - 8)) as u8;
             }

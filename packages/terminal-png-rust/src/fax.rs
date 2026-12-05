@@ -151,7 +151,7 @@ pub async fn decode_async(
             Coding::Group3 { mixed } => {
                 let start = bits.pos;
                 while bits.bit()? == 0 {
-                    if bits.pos % 8192 == 0 {
+                    if bits.pos.is_multiple_of(8192) {
                         yield_now().await;
                     }
                 }
@@ -167,7 +167,7 @@ pub async fn decode_async(
                 if k >= 0 {
                     let start = bits.pos;
                     while bits.bit()? == 0 {
-                        if bits.pos % 8192 == 0 {
+                        if bits.pos.is_multiple_of(8192) {
                             yield_now().await;
                         }
                     }

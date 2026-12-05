@@ -1,5 +1,6 @@
 //! Bounded TIFF/PDF LZW and shared MSB bit streams.
 use mcp_protocol_rust::cooperate::{block_on, yield_now};
+#[derive(Default)]
 pub struct MsbBitWriter {
     pub bytes: Vec<u8>,
     bit_buf: u64,
@@ -111,7 +112,7 @@ pub async fn decode_async(
     let mut work = 0usize;
     while let Ok(code) = bits.read_bits(width) {
         work += 1;
-        if work % 1024 == 0 {
+        if work.is_multiple_of(1024) {
             yield_now().await;
         }
         let code = code as usize;

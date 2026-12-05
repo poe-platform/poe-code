@@ -184,13 +184,14 @@ fn missing_records_do_not_change_any_aggregate_or_calculated_field() {
         sparse.set_pivot("sales", Some(full), LIMIT).unwrap();
         assert_eq!(cells(&sparse), cells(&reference), "{aggregate}");
     }
+    let mut remaining = LIMIT;
     pivot.calculated_fields.push(
         PivotCalculatedField::new(
             16_384,
             "Adjusted".into(),
             "=Amount+7".into(),
             &[(1, "Amount".into())],
-            &mut LIMIT,
+            &mut remaining,
         )
         .unwrap(),
     );

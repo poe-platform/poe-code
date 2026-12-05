@@ -2,10 +2,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { deflateSync, gzipSync } from "node:zlib";
 import { createMemoryFileSystem, S3FileSystem, MockS3Client, createS3Transport, WebDavFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition, type FileSystem, type FileStat } from "safe-bash-contracts";
-import { createTarCommand, createTarCommands, tarCommands } from "./index.js";
+import { createTarCommand, createTarCommands, tarCommands, evalSyncTar } from "./index.js";
 import { headerBytes, paxRecord, parseHeader } from "./format.js";
+
+test("synchronous tar preserves gzip members, zlib compatibility, and checksum refusal", () => {
+  const body = Buffer.from("archive member\n".repeat(5000));
+  const archive = Buffer.concat([
+    headerBytes({name: "file", type: "0", linkname: "", size: body.length, mode: 0o644, uid: 0, gid: 0, mtime: 0}),
+    body, Buffer.alloc((512 - body.length % 512) % 512 + 1024),
+  ]);
+  for (const encoded of [gzipSync(archive), deflateSync(archive), Buffer.concat([gzipSync(archive.subarray(0, 1000)), gzipSync(archive.subarray(1000))])]) {
+    assert.equal(evalSyncTar(encoded, ["-xzOf", "-"]), body.toString());
+    assert.equal(evalSyncTar(encoded, ["-tzf", "-"]), "file\n");
+  }
+  const damaged = gzipSync(archive);
+  damaged[damaged.length - 8]! ^= 1;
+  assert.equal(evalSyncTar(damaged, ["-xzOf", "-"]), undefined);
+});
 
 test("tar excludes VCS metadata and backup files from a source tree", async () => {
   const fs = createMemoryFileSystem();

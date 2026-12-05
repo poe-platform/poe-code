@@ -11,6 +11,16 @@ import { createUnzipCommand, evalSyncUnzip } from "./index.js";
 
 interface Member { name: string; body?: string | Uint8Array; mode?: number; method?: number; extra?: Uint8Array; centralExtra?: Uint8Array; crc?: number; flags?: number }
 
+test("synchronous unzip reads deflated members across bounded buffers and refuses checksum mismatches", () => {
+  for (const body of ["", "archive member\n".repeat(5000)]) {
+    const archive = zip([{name: "file", body, method: 8}]);
+    assert.equal(evalSyncUnzip(["-p", "archive.zip", "file"], () => archive), body);
+    assert.equal(evalSyncUnzip(["-tqq", "archive.zip"], () => archive), "");
+    const damaged = zip([{name: "file", body, method: 8, crc: 1}]);
+    assert.equal(evalSyncUnzip(["-p", "archive.zip", "file"], () => damaged), undefined);
+  }
+});
+
 for (const args of [["-qq", "-l"], ["-qql"], ["-q", "-q", "-l"]]) {
   test(`synchronous unzip ${args.join(" ")} lists only member rows`, () => {
     const archive = zip([{ name: "a", body: "hi\n" }]);

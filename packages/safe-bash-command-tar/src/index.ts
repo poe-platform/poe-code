@@ -1,7 +1,7 @@
 import { compareIdentity } from "@poe-code/safe-fs/contracts";
 import { withArchiveInputByteBudget } from "safe-bash-io-engine/commands/archive/internal";
 
-import { ungzip as gunzipSync } from "pako";
+import { transformBytes } from "@poe-code/compression";
 import { createArchive,manifest } from "./create.js";
 import { extractionInput,readArchive } from "./extract.js";
 import { applyPax,parseHeader,parsePax,type ReadEntry } from "./format.js";
@@ -298,7 +298,7 @@ export function evalSyncTar(
     let tarBytes = raw;
     const isGzipMagic = raw.byteLength >= 2 && raw[0] === 0x1f && raw[1] === 0x8b;
     if (gzip || isGzipMagic) {
-      tarBytes = new Uint8Array(gunzipSync(raw));
+      tarBytes = transformBytes(raw, { direction: "decode", format: "zlib-or-gzip" });
     } else if (
       (raw.byteLength >= 3 && raw[0] === 0x42 && raw[1] === 0x5a && raw[2] === 0x68) ||
       (raw.byteLength >= 6 && raw[0] === 0xfd && raw[1] === 0x37 && raw[2] === 0x7a && raw[3] === 0x58 && raw[4] === 0x5a && raw[5] === 0x00)

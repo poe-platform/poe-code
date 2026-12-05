@@ -1667,11 +1667,11 @@
             "safe-bash-contracts": "*",
             "@poe-code/safe-fs": "*",
             "safe-bash-io-engine": "*",
-            "pako": "3.0.1",
             "safe-bash-compression-engine": "*",
             "safe-bash-regex-engine": "*",
             "safe-bash-command-xz": "*",
-            "safe-bash-calendar-engine": "*"
+            "safe-bash-calendar-engine": "*",
+            "@poe-code/compression": "*"
           },
           "portable": true
         },
@@ -1695,8 +1695,8 @@
             "safe-bash-contracts": "*",
             "@poe-code/safe-fs": "*",
             "safe-bash-io-engine": "*",
-            "pako": "3.0.1",
-            "safe-bash-zip-engine": "*"
+            "safe-bash-zip-engine": "*",
+            "@poe-code/compression": "*"
           },
           "portable": true
         },

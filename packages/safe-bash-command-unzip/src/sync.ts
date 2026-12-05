@@ -1,11 +1,10 @@
 
-import { inflateRaw as inflateRawSync } from "pako";
+import { transformBytes } from "@poe-code/compression";
 import { crc32 } from "safe-bash-zip-engine/zip-format";
 
 export { DEFAULT_ARCHIVE_LIMITS } from "safe-bash-io-engine/commands/archive/internal";
 export type { ArchiveCommandsOptions,ArchiveLimits,ZipEncryptionProfile,ZipHost } from "safe-bash-io-engine/commands/archive/internal";
 
-const syncTextDecoder = new TextDecoder();
 const fatalSyncTextDecoder = new TextDecoder("utf-8", { fatal: true });
 
 function filteredZipName(name: string): string {
@@ -242,7 +241,7 @@ export function evalSyncUnzip(
         if (m.method === 0) {
           decoded = compSlice;
         } else if (m.method === 8) {
-          decoded = inflateRawSync(compSlice);
+          decoded = transformBytes(compSlice, { direction: "decode", format: "raw" });
         } else {
           return undefined;
         }
@@ -305,7 +304,7 @@ export function evalSyncUnzip(
         if (m.method === 0) {
           decoded = compSlice;
         } else if (m.method === 8) {
-          decoded = new Uint8Array(inflateRawSync(compSlice));
+          decoded = transformBytes(compSlice, { direction: "decode", format: "raw" });
         } else {
           return undefined;
         }

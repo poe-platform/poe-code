@@ -5,6 +5,7 @@ pub use crc32::crc32;
 mod zip_crypto;
 pub use zip_crypto::ZipCrypto;
 mod hmac;
+mod ripemd;
 mod pbkdf2;
 #[cfg(all(target_arch = "wasm32", feature = "wasm"))]
 mod wasm;
@@ -74,6 +75,7 @@ const SHA1: [u32; 5] = [MD5[0], MD5[1], MD5[2], MD5[3], 0xc3d2e1f0];
 #[derive(Clone)]
 enum State {
     Md5([u32; 4]),
+    Ripemd(ripemd::Ripemd),
     Sha1([u32; 5]),
     Sha256([u32; 8]),
     Sha512([u64; 8]),
@@ -90,6 +92,7 @@ impl State {
     fn compress(&mut self, block: &[u8], end: u64, last: bool) {
         match self {
             Self::Md5(h) => md5_block(h, block),
+            Self::Ripemd(h) => h.compress(block),
             Self::Sha1(h) => sha1_block(h, block),
             Self::Sha256(h) => sha256_block(h, block),
             Self::Sha512(h) => sha512_block(h, block),
@@ -152,6 +155,10 @@ impl Digest {
             "bsd" => (State::Bsd(0), 4),
             "sysv" => (State::Sysv(0), 4),
             "md5" => (State::Md5(MD5), 16),
+            "ripemd128" => (State::Ripemd(ripemd::Ripemd::new(4)), 16),
+            "ripemd160" => (State::Ripemd(ripemd::Ripemd::new(5)), 20),
+            "ripemd256" => (State::Ripemd(ripemd::Ripemd::new(8)), 32),
+            "ripemd320" => (State::Ripemd(ripemd::Ripemd::new(10)), 40),
             "sha1" => (State::Sha1(SHA1), 20),
             "sha224" => (State::Sha256(SHA224), 28),
             "sha256" => (State::Sha256(SHA256), 32),
@@ -224,7 +231,7 @@ impl Digest {
                     block.fill(0);
                 }
                 match self.state {
-                    State::Md5(_) => {
+                    State::Md5(_) | State::Ripemd(_) => {
                         block[length_pos..].copy_from_slice(&length.wrapping_mul(8).to_le_bytes())
                     }
                     State::Sha512(_) => {
@@ -252,6 +259,7 @@ impl Digest {
                 out.copy_from_slice(&((sum & 0xffff) + (sum >> 16)).to_be_bytes());
             }
             State::Md5(h) => out.copy_from_slice(h.map(u32::to_le_bytes).as_flattened()),
+            State::Ripemd(h) => out.copy_from_slice(&h.state.map(u32::to_le_bytes).as_flattened()[..n]),
             State::Sha1(h) => out.copy_from_slice(h.map(u32::to_be_bytes).as_flattened()),
             State::Sha256(h) | State::Sm3(h) => {
                 out.copy_from_slice(&h.map(u32::to_be_bytes).as_flattened()[..n])

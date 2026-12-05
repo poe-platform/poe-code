@@ -4,7 +4,7 @@ import test from "node:test";
 import * as engine from "./index.js";
 
 test("the shared hash factory supports OpenSSL digest callers", () => {
-  for (const name of ["md5", "sha1", "sha256", "sha384", "sha512", "sha512/224", "sha512/256"] as const) {
+  for (const name of ["md5", "sha1", "sha256", "sha384", "sha512", "sha512/224", "sha512/256", "ripemd160"] as const) {
     const hash = engine.createHasher(name);
     const input = Uint8Array.from({length: 131073}, (_, i) => (i * 197 + 11) & 255);
     const expected = createHash(name.replace("/", "-")).update(input).digest();
@@ -17,6 +17,14 @@ test("the shared hash factory supports OpenSSL digest callers", () => {
       assert.deepEqual(Buffer.from(incremental.update(input.subarray(65)).digest()), expected);
       assert.deepEqual(Buffer.from(copy.update(input.subarray(65)).digest()), expected);
     } finally { incremental.destroy(); copy.destroy(); }
+  }
+});
+
+test("RIPEMD-160 preserves padding boundaries", () => {
+  const hash = engine.createHasher("ripemd160");
+  for (const length of [0, 1, 55, 56, 63, 64, 65, 127, 128, 129]) {
+    const input = Uint8Array.from({length}, (_, i) => (i * 197 + 11) & 255);
+    assert.deepEqual(Buffer.from(hash(input)), createHash("ripemd160").update(input).digest(), `length ${length}`);
   }
 });
 

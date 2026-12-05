@@ -1,8 +1,6 @@
 import { serializeRawVideo } from "./rawvideo.js";
 import { encodeFlacChecksumTrack } from "./flac-checksum.js";
 import { murmur3 } from "./murmur3.js";
-import { ripemd128, ripemd256, ripemd320 } from "./ripemd.js";
-import { ripemd160 } from "@noble/hashes/legacy.js";
 import { createHasher } from "safe-bash-checksum-engine";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -11,7 +9,8 @@ import { encodeWavpackTrack, encodeAlacTrack, demuxVorbisTrack, decodeAacFrames,
 export const hashes = {
   md5: createHasher("md5"), sha160: createHasher("sha1"), sha224: createHasher("sha224"),
   sha256: createHasher("sha256"), sha384: createHasher("sha384"), sha512: createHasher("sha512"),
-  ripemd128, ripemd160, ripemd256, ripemd320,
+  ripemd128: createHasher("ripemd128"), ripemd160: createHasher("ripemd160"),
+  ripemd256: createHasher("ripemd256"), ripemd320: createHasher("ripemd320"),
   "sha512/224": createHasher("sha512/224"), "sha512/256": createHasher("sha512/256")
 };
 

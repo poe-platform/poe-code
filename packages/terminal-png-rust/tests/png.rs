@@ -35,9 +35,29 @@ fn rgba_png_has_chunks_and_bounded_output() {
     assert!(encode(u32::MAX, u32::MAX, &[]).is_err());
 }
 #[test]
-fn fixed_deflate_compresses_repeated_pixels() {
+fn deflate_compresses_repeated_pixels() {
     let input = vec![42; 65536];
     let compressed = deflate(&input);
     assert_eq!(compressed[0], 0x78);
     assert!(compressed.len() < 1024);
+}
+
+#[test]
+fn deflate_preserves_incompressible_bytes_across_work_buffers() {
+    for length in [4095, 4096, 4097, 65536, 131073] {
+        let mut seed = 123u32;
+        let input: Vec<u8> = (0..length)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                seed as u8
+            })
+            .collect();
+        let encoded = deflate(&input);
+        let (decoded, consumed) =
+            terminal_png_rust::inflate::inflate_raw_bounded(&encoded[2..], length).unwrap();
+        assert_eq!(decoded, input);
+        assert_eq!(consumed + 6, encoded.len());
+    }
 }

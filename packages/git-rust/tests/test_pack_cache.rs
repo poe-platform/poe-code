@@ -35,6 +35,19 @@ unsafe impl GlobalAlloc for CountingAllocator {
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
 
+#[test]
+fn compression_does_not_allocate_history_per_input_byte() {
+    let input = vec![b'x'; 1024 * 1024];
+    ALLOCATED.with(|count| count.set(Some(0)));
+    let encoded = git_rust::utils::zlib_deflate(&input);
+    let allocated = ALLOCATED.with(|count| count.take().unwrap());
+    assert_eq!(git_rust::utils::zlib_inflate(&encoded).unwrap(), input);
+    assert!(
+        allocated < 1024 * 1024,
+        "compression allocated {allocated} bytes"
+    );
+}
+
 fn repository() -> (MemoryFs, Vec<String>, String) {
     let fs = MemoryFs::new();
     init(&fs, Some("/repo"), None, false, None).unwrap();

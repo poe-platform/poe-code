@@ -24,15 +24,23 @@ it("packs the caller-backed image filesystem API with canonical public storage a
   };
   const rootManifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
   write("/repo/package.json", JSON.stringify({license: "MIT", dependencies: rootManifest.dependencies, devDependencies: rootManifest.devDependencies}));
+  const shellManifest = JSON.parse(readFileSync(path.join(root, "packages/safe-bash/package.json"), "utf8"));
   // Unrelated shell/interpreter entries are fixtures; every image and filesystem artifact is real.
   for (const name of ["safe-js", "safe-bash"]) {
-    write(`/repo/packages/${name}/package.json`, JSON.stringify({name: `@poe-code/${name}`, private: true, type: "module", exports: {".": {types: "./dist/index.d.ts", import: "./dist/index.js"}}}));
+    write(`/repo/packages/${name}/package.json`, JSON.stringify({name: `@poe-code/${name}`, private: true, type: "module", exports: {".": {types: "./dist/index.d.ts", import: "./dist/index.js"}},
+      ...(name === "safe-bash" ? {poeCode: {integration: {privateWorkspaces: {
+        "safe-bash-compression-engine": shellManifest.poeCode.integration.privateWorkspaces["safe-bash-compression-engine"]
+      }}}} : {})}));
     write(`/repo/packages/${name}/README.md`, `# ${name}\n`);
     for (const extension of ["js", "d.ts"]) write(`/repo/packages/${name}/dist/index.${extension}`, "export {};\n");
   }
-  for (const name of ["safe-fs", "xml-ast", "json-ast", "image-ast", "pdf-ast", "safe-bash-checksum-engine", "safe-bash-byte-codec-engine"]) {
+  for (const name of ["safe-fs", "xml-ast", "json-ast", "image-ast", "pdf-ast", "safe-bash-checksum-engine", "safe-bash-byte-codec-engine", "safe-bash-compression-engine"]) {
     const directory = path.join(root, "packages", name);
     const manifest = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
+    if (name === "safe-bash-compression-engine") {
+      manifest.exports = Object.fromEntries(["./native/generated/bz2", "./native/generated/xz"].map(route => [route, manifest.exports[route]]));
+      write(`/repo/packages/${name}/LICENSE`, readFileSync(path.join(directory, "LICENSE")));
+    }
     if (name === "safe-fs") manifest.exports = Object.fromEntries(["./contracts", "./storage", "./core", "./xml"].map(route => [route, manifest.exports[route]]));
     write(`/repo/packages/${name}/package.json`, JSON.stringify(manifest));
     write(`/repo/packages/${name}/README.md`, readFileSync(path.join(directory, "README.md")));
@@ -95,7 +103,7 @@ it("packs the caller-backed image filesystem API with canonical public storage a
         let target: string;
         if (args.path.startsWith(".") || args.path.startsWith("/")) target = path.resolve(args.resolveDir, args.path);
         else if (args.path.startsWith("#safe-fs-")) target = path.resolve("/output/safe-fs", select(manifests["safe-fs"].imports[args.path]));
-        else if (["#checksum-wasm", "#byte-codec-wasm"].includes(args.path)) target = path.resolve("/output/safe-bash", select(manifests["safe-bash"].imports[args.path]));
+        else if (["#checksum-wasm", "#byte-codec-wasm", "#compression-wasm"].includes(args.path)) target = path.resolve("/output/safe-bash", select(manifests["safe-bash"].imports[args.path]));
         else {
           const segments = args.path.split("/");
           const name = segments.splice(0, args.path.startsWith("@") ? 2 : 1).join("/");
@@ -139,6 +147,9 @@ it("packs the caller-backed image filesystem API with canonical public storage a
   const fs = new MemoryFileSystem();
   const input = await sharp({create: {width: 7, height: 3, channels: 4, background: "red"}}).png().toBuffer();
   await fs.writeFile("/input.png", input);
+  // Independent Python bz2 fixture: 7 × 3 opaque red pixels in a MIFF packet.
+  const miff = new Uint8Array(Buffer.from("69643d496d6167654d616769636b2076657273696f6e3d312e300a636c6173733d446972656374436c61737320636f6c6f72733d30206d617474653d547275650a636f6c756d6e733d3720726f77733d332064657074683d380a636f6c6f7273706163653d735247420a636f6d7072657373696f6e3d425a69700a0c0a3a1a0000002c425a6839314159265359724a04ce00001f4000c0000000a00030804d464b2592c97177245385090724a04ce0", "hex"));
+  expect([...await sharp(miff).raw().toBuffer()]).toEqual(Array.from({length: 21}, () => [255, 0, 0, 255]).flat());
   const guarded = new Proxy(fs, {get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => {throw new Error("whole-file fallback forbidden");};
     const value = Reflect.get(target, key, target);

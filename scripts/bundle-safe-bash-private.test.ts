@@ -481,7 +481,7 @@ it.each([
     write: false, metafile: true,
   });
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
-  expect(imports.filter(entry => !["safe-bash-contracts", "safe-bash-checksum-engine"].some(
+  expect(imports.filter(entry => !["safe-bash-contracts", "safe-bash-checksum-engine", "safe-bash-byte-codec-engine"].some(
     name => entry.path === name || entry.path.startsWith(name + "/")))).toEqual([]);
   expect(Object.keys(result.metafile!.inputs)).toHaveLength(1);
   const portable = await build({

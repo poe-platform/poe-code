@@ -20,7 +20,7 @@ it("ships self-contained audio command and engine entrypoints", async () => {
   });
   for (const output of Object.values(result.metafile!.outputs))
     for (const entry of output.imports)
-      if (entry.external) expect(["poe-code/safe-fs/core", "#checksum-wasm"]).toContain(entry.path);
+      if (entry.external) expect(["poe-code/safe-fs/core", "#checksum-wasm", "#byte-codec-wasm"]).toContain(entry.path);
   expect(
     result.outputFiles.filter((file) => file.path.endsWith(".js")).length
   ).toBeGreaterThanOrEqual(5);

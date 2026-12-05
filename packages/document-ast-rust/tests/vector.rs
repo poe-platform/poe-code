@@ -124,3 +124,32 @@ fn raster_nodes_require_authored_embedded_raster_types() {
             .contains("raster image")
     );
 }
+
+#[test]
+fn svg_raster_encoding_keeps_padding_across_cooperative_chunks() {
+    for groups in [0, 1, 4095, 4096, 4097, 8192] {
+        for tail in 0..3 {
+            let mut bytes = [255, 0, 128].repeat(groups);
+            bytes.extend_from_slice(&[255, 0][..tail]);
+            let expected = "/wCA".repeat(groups) + ["", "/w==", "/wA="][tail];
+            let s = scene(vec![Node {
+                bounds: [0., 0., 10., 10.],
+                kind: NodeKind::Raster(document_ast_rust::Image {
+                    bytes,
+                    mime: "image/png".into(),
+                    width: 10.,
+                    height: 10.,
+                    alt: String::new(),
+                    title: String::new(),
+                    link: None,
+                }),
+                ..Default::default()
+            }]);
+            let svg = block_on(svg::to_svg(&s)).unwrap();
+            assert!(
+                svg.contains(&format!("href=\"data:image/png;base64,{expected}\"")),
+                "groups={groups}, tail={tail}"
+            );
+        }
+    }
+}

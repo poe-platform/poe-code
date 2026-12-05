@@ -37,8 +37,8 @@ writer's existing behavior: Word keeps the authored bookmark reference, while PD
 omits the link annotation.
 
 Validation bounds nesting, content size and table spans before either writer runs.
-The package uses Rust's standard library and the shared first-party cooperative
-future helper from `mcp-protocol-rust`.
+The package uses Rust's standard library, the shared cooperative future helper
+from `mcp-protocol-rust`, and bounded Base64 encoding from `safe-bash-byte-codec-engine`.
 
 The separation between semantic authoring and format output follows
 [Pandoc's document model](https://pandoc.org/using-the-pandoc-api.html).

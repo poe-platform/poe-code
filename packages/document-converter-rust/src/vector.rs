@@ -2,6 +2,7 @@
 use super::{Error, Result, array, field, number, string};
 use document_ast_rust::{Image, cooperate, vector::*};
 use mcp_protocol_rust::{formats, json::Value};
+use safe_bash_byte_codec_engine::base::base64_encode;
 const MAX_NODES: usize = 200_000;
 const MAX_BYTES: usize = 64 * 1024 * 1024;
 
@@ -369,28 +370,6 @@ fn stroke_json(v: &Stroke) -> Value {
         ("miterLimit", n(v.miter_limit)),
     ])
 }
-fn base64(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let v = (u32::from(chunk[0]) << 16)
-            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
-            | u32::from(*chunk.get(2).unwrap_or(&0));
-        out.push(DIGITS[(v >> 18) as usize] as char);
-        out.push(DIGITS[((v >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 {
-            DIGITS[((v >> 6) & 63) as usize] as char
-        } else {
-            '='
-        });
-        out.push(if chunk.len() > 2 {
-            DIGITS[(v & 63) as usize] as char
-        } else {
-            '='
-        });
-    }
-    out
-}
 async fn nodes_json(nodes: &[Node]) -> Vec<Value> {
     let mut out = Vec::with_capacity(nodes.len());
     for node in nodes {
@@ -451,7 +430,7 @@ async fn nodes_json(nodes: &[Node]) -> Vec<Value> {
                             s(&format!(
                                 "data:{};base64,{}",
                                 image.mime,
-                                base64(&image.bytes)
+                                base64_encode(&image.bytes)
                             )),
                         ),
                         ("width", n(image.width)),

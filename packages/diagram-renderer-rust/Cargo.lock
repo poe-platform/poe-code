@@ -24,6 +24,7 @@ name = "document-ast-rust"
 version = "0.1.0"
 dependencies = [
  "mcp-protocol-rust",
+ "safe-bash-byte-codec-engine",
 ]
 
 [[package]]

@@ -18,6 +18,7 @@ document-ast-rust = { path = "../document-ast-rust" }
 docx-ast-rust = { path = "../docx-ast-rust" }
 pdf-ast-rust = { path = "../pdf-ast-rust" }
 mcp-protocol-rust = { path = "../mcp-protocol-rust" }
+safe-bash-byte-codec-engine = { path = "../safe-bash-byte-codec-engine" }
 poe-agent-rust = { path = "../poe-agent-rust" }
 
 terminal-png-rust = { path = "../terminal-png-rust" }

@@ -8,3 +8,4 @@ description = "Portable document authoring AST"
 
 [dependencies]
 mcp-protocol-rust = { path = "../mcp-protocol-rust" }
+safe-bash-byte-codec-engine = { path = "../safe-bash-byte-codec-engine" }

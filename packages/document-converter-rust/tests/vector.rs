@@ -152,6 +152,36 @@ fn embedded_raster_roundtrips_and_rejects_mismatched_mime() {
         );
     })
 }
+
+#[test]
+fn raster_json_encoding_preserves_all_padding_lengths() {
+    for (bytes, expected) in [
+        (vec![], ""),
+        (vec![255], "/w=="),
+        (vec![255, 0], "/wA="),
+        (vec![255, 0, 128], "/wCA"),
+    ] {
+        let scene = Scene {
+            width: 1.,
+            height: 1.,
+            nodes: vec![Node {
+                bounds: [0., 0., 1., 1.],
+                kind: NodeKind::Raster(document_ast_rust::Image {
+                    bytes,
+                    mime: "image/png".into(),
+                    width: 1.,
+                    height: 1.,
+                    alt: String::new(),
+                    title: String::new(),
+                    link: None,
+                }),
+                ..Default::default()
+            }],
+        };
+        let value = block_on(vector::to_json(&scene)).unwrap();
+        assert!(json::stringify(&value).contains(&format!("data:image/png;base64,{expected}\"")));
+    }
+}
 #[test]
 fn pandoc_vector_maps_to_native_block_for_both_writers() {
     block_on(async {

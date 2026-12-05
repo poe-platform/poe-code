@@ -3,6 +3,7 @@ use crate::{
     cooperate,
     vector::{self, Color, FillRule, LineCap, LineJoin, Node, NodeKind, Path, PathSegment, Scene},
 };
+use safe_bash_byte_codec_engine::base::base64_encode;
 use std::collections::BTreeSet;
 
 fn escape(text: &str) -> Result<String, String> {
@@ -62,30 +63,9 @@ impl Writer {
         Ok(())
     }
     async fn base64(&mut self, bytes: &[u8]) -> Result<(), String> {
-        const DIGITS: &[u8; 64] =
-            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        for (index, chunk) in bytes.chunks(3).enumerate() {
-            if index % 4096 == 0 {
-                cooperate::yield_now().await;
-            }
-            let n = (u32::from(chunk[0]) << 16)
-                | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
-                | u32::from(*chunk.get(2).unwrap_or(&0));
-            let encoded = [
-                DIGITS[(n >> 18) as usize],
-                DIGITS[((n >> 12) & 63) as usize],
-                if chunk.len() > 1 {
-                    DIGITS[((n >> 6) & 63) as usize]
-                } else {
-                    b'='
-                },
-                if chunk.len() > 2 {
-                    DIGITS[(n & 63) as usize]
-                } else {
-                    b'='
-                },
-            ];
-            self.push(std::str::from_utf8(&encoded).unwrap())?;
+        for chunk in bytes.chunks(3 * 4096) {
+            cooperate::yield_now().await;
+            self.push(&base64_encode(chunk))?;
         }
         Ok(())
     }

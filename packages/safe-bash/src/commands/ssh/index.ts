@@ -1,4 +1,6 @@
-import { sha256, sha512 } from "@noble/hashes/sha2.js";
+import { createHasher } from "safe-bash-checksum-engine";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
+const sha512 = /* @__PURE__ */ createHasher("sha512");
 const ED25519_P = 2n ** 255n - 19n;
 const ED25519_L = 2n ** 252n + 27742317777372353535851937790883648493n;
 const edMod = (a: bigint, m = ED25519_P): bigint => ((a % m) + m) % m;

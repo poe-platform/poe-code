@@ -1,5 +1,6 @@
 import {build} from "esbuild";
 import {runInNewContext} from "node:vm";
+import { wasmVmFixture } from "../../../../scripts/wasm-vm.fixture.js";
 import {fileURLToPath} from "node:url";
 import {expect,it} from "vitest";
 import {decodeJpegImage} from "./jpeg.js";
@@ -91,9 +92,10 @@ it.each(huffmanVectors)("preserves Huffman admission: $name",v=>{
  if(v.error)expect(()=>decodeJpegImage(input)).toThrow(v.error);else expect([...decodeJpegImage(input).data]).toEqual(v.pixels);
 });
 it("keeps sparse Huffman metadata bounded in a self-contained Worker",async()=>{
- const bundle=await build({entryPoints:[fileURLToPath(new URL("./jpeg.ts",import.meta.url))],bundle:true,platform:"browser",format:"iife",globalName:"jpeg",write:false});
+ const wasm=wasmVmFixture();
+ const bundle=await build({entryPoints:[fileURLToPath(new URL("./jpeg.ts",import.meta.url))],bundle:true,platform:"browser",conditions:["workerd"],plugins:[wasm.plugin],format:"iife",globalName:"jpeg",write:false});
  const probe={peak:0};
- const runtime=runInNewContext(`const push=Array.prototype.push;Array.prototype.push=function(...args){const n=push.apply(this,args);probe.peak=Math.max(probe.peak,n);return n;};${bundle.outputFiles[0]!.text};jpeg`,{probe,Uint8Array,TextEncoder,TextDecoder}) as typeof import("./jpeg.js");
+ const runtime=runInNewContext(`const push=Array.prototype.push;Array.prototype.push=function(...args){const n=push.apply(this,args);probe.peak=Math.max(probe.peak,n);return n;};${bundle.outputFiles[0]!.text};jpeg`,{probe,Uint8Array,TextEncoder,TextDecoder,wasmModules:wasm.wasmModules},{codeGeneration:{strings:false,wasm:false}}) as typeof import("./jpeg.js");
  for(const counts of [[],Array<number>(16).fill(0),[1,...Array<number>(15).fill(0),0],[...Array<number>(15).fill(0),1,0]]){
   probe.peak=0;
   const input=Uint8Array.from([255,216,...segment(196,[0,...counts]),...segment(192,[8,0,1,0,1,1,1,17,0]),255,217]);

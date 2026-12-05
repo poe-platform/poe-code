@@ -8,7 +8,8 @@ import { Evaluator } from "./evaluate.js";
 import { decodeDocuments, dereference, loadYaml, nodeTag, root, type Candidate, type NativeDocument, type YamlModule } from "./nodes.js";
 import { readFileStream } from "safe-bash-contracts/filesystem";
 import { encodeNative } from "./native-encoder.js";
-import { limitsFor, MikeError, NativeWork, type MikeLimits } from "./native-work.js";
+import { MikeError, NativeWork } from "./native-work.js";
+import { limitsFor, type MikeLimits } from "./native-limits.js";
 import { captureInPlace, publishInPlace, InPlaceOutput, type InPlaceTarget } from "./inplace.js";
 
 async function encodeNodeInfo(candidate: Candidate, yaml: YamlModule, work: NativeWork): Promise<string> {

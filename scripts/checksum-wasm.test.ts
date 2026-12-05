@@ -395,9 +395,14 @@ it.each(["browser", "workerd"] as const)("hashes ffprobe packet streams through 
   }
 });
 
-it.each(["browser", "workerd"] as const)("hashes DOCX image identities through shared Rust in %s", async condition => {
+it.each(["browser", "workerd"] as const)("verifies DOCX pixels and image identities through shared Rust in %s", async condition => {
   const input = rasterPng();
-  const contents = `import {Image} from "./packages/safe-bash-docx-engine/src/index.ts"; export async function results() { return (await Image.from_blob(new Uint8Array(${JSON.stringify(Array.from(input))}))).sha1; }`;
+  const contents = `import {Image} from "./packages/safe-bash-docx-engine/src/index.ts";
+    import {admitControlPng} from "./packages/safe-bash-docx-engine/src/control-picture.ts";
+    export async function results() {
+      const bytes = await admitControlPng(new Uint8Array(${JSON.stringify(Array.from(input))}), {signal: new AbortController().signal});
+      return (await Image.from_blob(bytes)).sha1;
+    }`;
   const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "docx"} : {}), outdir: "/memory/docx-hashes",

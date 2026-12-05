@@ -1,4 +1,5 @@
 import { crc32, createCompressionCodec, type ByteSource } from "@poe-code/office-package";
+import { adler32 } from "safe-bash-checksum-engine/adler32";
 import { archiveSettings, InvalidValueError, type ArchiveContext, type DocumentArchive } from "./archive.js";
 import { xmlValue } from "./create-content.js";
 import type { DocxBinaryInput } from "./operation-types.js";
@@ -16,7 +17,6 @@ export interface ControlBinaryResolver {
 export interface ControlPicture { readonly relationshipId: string; readonly target: string | null; readonly external: boolean; readonly contentType: string | null; }
 function unsupported(message = "The picture control has no verified occurrence structure."): never { throw new UnsupportedEditError(message); }
 function u32(bytes: Uint8Array, offset: number): number { return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset); }
-function adler(bytes: Uint8Array): number { let a = 1, b = 0; for (const byte of bytes) { a = (a + byte) % 65521; b = (b + a) % 65521; } return (b << 16 | a) >>> 0; }
 /** Verifies portable PNG pixels; replacement controls retain their narrower profile. */
 export async function admitControlPng(input: Uint8Array, context: ArchiveContext, profile: "picture-control" | "retained-image" = "picture-control"): Promise<Uint8Array> {
   const { limits, signal, budget } = archiveSettings(context);
@@ -59,7 +59,7 @@ export async function admitControlPng(input: Uint8Array, context: ArchiveContext
   try { for await (const chunk of codec.codec(reader, { mode: "inflate-raw", chunkSize: limits.chunkSize }, signal)) { budget.check("work", 0); if (chunk.length > expected - offset) unsupported("PNG expanded pixel length exceeded."); raw.set(chunk, offset); offset += chunk.length; } if (await reader.chunk() !== undefined) unsupported("Trailing PNG compressed pixel data."); }
   catch (error) { budget.check("work", 0); if (error instanceof UnsupportedEditError) throw error; unsupported("Invalid PNG compressed pixels."); }
   finally { await reader.close(); }
-  if (offset !== expected || adler(raw) !== u32(compressed, compressed.length - 4)) unsupported("PNG pixel length or checksum mismatch.");
+  if (offset !== expected || adler32(raw) !== u32(compressed, compressed.length - 4)) unsupported("PNG pixel length or checksum mismatch.");
   offset = 0;
   for (const pass of scanlines) for (let row = 0; row < pass.rows; row++) { if (raw[offset]! > 4) unsupported("Invalid PNG row filter."); offset += pass.stride; }
   return bytes;

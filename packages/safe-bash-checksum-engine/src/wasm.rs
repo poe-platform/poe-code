@@ -16,6 +16,15 @@ pub extern "C" fn checksum_buffer() -> *mut u8 {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn ed25519_sign(length: usize) {
+    assert!(length <= 65504);
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 65536) };
+    let signature = crate::ed25519_sign(&buffer[..length], buffer[65504..].try_into().unwrap());
+    buffer.fill(0);
+    buffer[..64].copy_from_slice(&signature);
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn checksum_crc32(length: usize, previous: u32) -> u32 {
     assert!(length <= 65536);
     let input = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };

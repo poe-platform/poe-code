@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash, createPublicKey, verify } from "node:crypto";
 import test from "node:test";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createSshCommands } from "../../src/commands/ssh/index.js";
@@ -16,6 +17,17 @@ test("SSH verification in loop substitutions retains signer and namespace checks
     await fs.writeFile("/message", text.encode("signed message"));
     assert.equal((await shell.exec("ssh-keygen -Y sign -n git -f /key /message")).exitCode, 0);
     const publicKey = new TextDecoder().decode(await fs.readFile("/key.pub")).trim();
+    const signed = await shell.exec(`for i in 1 2 3; do out=$(cat /message | ssh-keygen -Y sign -n git -f /key); done; printf '%s' "$out"`);
+    assert.equal(signed.exitCode, 0, signed.stderr);
+    const signature = Buffer.from(signed.stdout.split("\n").slice(1, -1).join(""), "base64").subarray(-64);
+    const publicBytes = Buffer.from(publicKey.split(" ")[1]!, "base64").subarray(-32);
+    const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: publicBytes.toString("base64url") }, format: "jwk" });
+    const payload = Buffer.concat([
+      Buffer.from("SSHSIG"),
+      Buffer.from("00000003676974000000000000000673686135313200000040", "hex"),
+      createHash("sha512").update("signed message").digest(),
+    ]);
+    assert.equal(verify(null, payload, key, signature), true);
     for (const [allowed, namespace, accepted] of [
       ["", "git", false],
       [`bob ${publicKey}`, "git", false],

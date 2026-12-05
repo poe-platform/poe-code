@@ -39,6 +39,10 @@
       "types": "./dist/aes.d.ts",
       "import": "./dist/aes.js"
     },
+    "./ed25519": {
+      "types": "./dist/ed25519.d.ts",
+      "import": "./dist/ed25519.js"
+    },
     "./blowfish": {
       "types": "./dist/blowfish.d.ts",
       "import": "./dist/blowfish.js"

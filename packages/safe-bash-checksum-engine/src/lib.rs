@@ -1,5 +1,7 @@
 mod aes;
 pub use aes::Aes;
+mod ed25519;
+pub use ed25519::{ed25519_pubkey_from_seed, ed25519_sign, ed25519_verify};
 mod blowfish;
 pub use blowfish::BlowfishCfb;
 mod adler32;

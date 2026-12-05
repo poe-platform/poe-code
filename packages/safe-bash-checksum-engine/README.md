@@ -12,6 +12,8 @@ Use `createHasher("murmur3")` for FFmpeg-compatible MurmurHash3 x64/128. It uses
 
 `RustAes` from `safe-bash-checksum-engine/aes` applies WinZip AES counters to byte chunks with `xorZipCtr(bytes, position)`. Use `encryptCbc(bytes, iv)` and `decryptCbc(bytes, iv)` for CBC with PKCS#7 padding, or pass `false` as the third argument for complete unpadded blocks. These methods preserve caller buffers and share the native Rust AES core used by OpenSSL and PDF encryption. Use `xorCtr(bytes, counter)` for big-endian AES-CTR: it preserves the input bytes, updates the 16-byte counter, and discards unused keystream bytes at the end of each call. Call `destroy()` when finished to erase its key schedule.
 
+`signEd25519(message, seed)` from `safe-bash-checksum-engine/ed25519` shares native Safe Bash's Rust signing core. It accepts a 32-byte seed and up to 65504 message bytes, preserves both inputs, and returns a 64-byte signature. Transfer memory is cleared after signing.
+
 `RustZipCrypto` from `safe-bash-checksum-engine/zip-crypto` shares traditional PKZIP encryption with native Safe Bash. Feed password bytes to `updateKey`, then call `transform(bytes, false)` to encrypt or `transform(bytes, true)` to decrypt while preserving the input. Call `destroy()` to erase the key state; archive callers validate the encryption header and payload CRC.
 
 For ODF Blowfish, use `new RustBlowfishCfb(key, iv, feedbackBytes = 1, decrypt = false)` from `safe-bash-checksum-engine/blowfish`. Set `feedbackBytes` to `8` for LibreOffice CFB64. `transform(bytes)` modifies owned bytes in place and continues across chunks; call `destroy()` to erase the key and feedback state. The primitive is adapted from egoroof-blowfish under the MIT license in `LICENSE.BLOWFISH`.

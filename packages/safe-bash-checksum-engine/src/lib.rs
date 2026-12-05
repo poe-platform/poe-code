@@ -4,6 +4,8 @@ mod adler32;
 pub use adler32::adler32;
 mod crc32;
 pub use crc32::crc32;
+mod crc32_be;
+pub use crc32_be::crc32_be;
 mod zip_crypto;
 pub use zip_crypto::ZipCrypto;
 mod hmac;
@@ -111,9 +113,7 @@ impl State {
             Self::Blake2b(h) => blake2b_block(h, block, end, last),
             Self::Sha3(h) => sha3_block(h, block),
             Self::Crc(h) => {
-                for &byte in block {
-                    *h = posix_crc_byte(*h, byte);
-                }
+                *h = crc32_be(block, *h);
             }
             Self::Crc32b(h) => {
                 *h = !crc32(block, !*h);
@@ -261,7 +261,7 @@ impl Digest {
             State::Crc(mut crc) => {
                 let mut size = length;
                 while size != 0 {
-                    crc = posix_crc_byte(crc, size as u8);
+                    crc = crc32_be(&[size as u8], crc);
                     size >>= 8;
                 }
                 out.copy_from_slice(&(!crc).to_be_bytes());
@@ -284,25 +284,6 @@ impl Digest {
             State::Sha3(h) => out.copy_from_slice(&h.map(u64::to_le_bytes).as_flattened()[..n]),
         }
     }
-}
-
-fn posix_crc_byte(crc: u32, byte: u8) -> u32 {
-    const TABLE: [u32; 256] = {
-        let mut table = [0; 256];
-        let mut i = 0;
-        while i < 256 {
-            let mut r = (i as u32) << 24;
-            let mut bit = 0;
-            while bit < 8 {
-                r = (r << 1) ^ (0x04c1_1db7 & 0u32.wrapping_sub(r >> 31));
-                bit += 1;
-            }
-            table[i] = r;
-            i += 1;
-        }
-        table
-    };
-    (crc << 8) ^ TABLE[((crc >> 24) as u8 ^ byte) as usize]
 }
 
 fn hash_bytes<const N: usize>(state: State, data: &[u8]) -> [u8; N] {

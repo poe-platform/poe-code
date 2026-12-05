@@ -4,6 +4,7 @@ export interface Exports {
   memory: WebAssembly.Memory;
   checksum_buffer(): number;
   checksum_crc32(length: number, previous: number): number;
+  checksum_crc32_be(length: number, previous: number): number;
   checksum_adler32(length: number, previous: number): number;
   checksum_create(length: number, bits: number): number;
   checksum_output_size(pointer: number): number;

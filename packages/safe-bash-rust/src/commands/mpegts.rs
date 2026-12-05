@@ -1,8 +1,10 @@
 use super::super::super::adts;
 use super::super::{Original, atoms, h264};
 use super::{Options, Track};
+use safe_bash_checksum_engine::crc32_be;
 
 type Result<T> = std::result::Result<T, &'static str>;
+
 struct Writer {
     out: Vec<u8>,
     limit: usize,
@@ -22,13 +24,7 @@ impl Writer {
         let pkt = self.packet(pid, 0x40, 0x10)?;
         pkt[4] = 0;
         pkt[5..5 + data.len()].copy_from_slice(data);
-        let mut crc = u32::MAX;
-        for &byte in data {
-            crc ^= u32::from(byte) << 24;
-            for _ in 0..8 {
-                crc = (crc << 1) ^ if crc >> 31 != 0 { 0x04c11db7 } else { 0 };
-            }
-        }
+        let crc = crc32_be(data, u32::MAX);
         pkt[5 + data.len()..9 + data.len()].copy_from_slice(&crc.to_be_bytes());
         Ok(())
     }
@@ -351,4 +347,22 @@ pub(super) fn as_mp4(
         })
         .collect();
     Ok((mp4, descriptions))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Writer;
+
+    #[test]
+    fn section_uses_the_mpeg2_crc_register_and_network_byte_order() {
+        let mut writer = Writer {
+            out: Vec::new(),
+            limit: 188,
+        };
+        writer.section(0x100, b"123456789").unwrap();
+        assert_eq!(writer.out.len(), 188);
+        assert_eq!(&writer.out[..5], &[0x47, 0x41, 0, 0x10, 0]);
+        assert_eq!(&writer.out[5..18], b"123456789\x03\x76\xe6\xe7");
+        assert!(writer.out[18..].iter().all(|&byte| byte == 0xff));
+    }
 }

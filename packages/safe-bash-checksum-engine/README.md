@@ -4,6 +4,8 @@ Portable Rust/WebAssembly digests shared with native Safe Bash: MD5, SHA-1, SHA-
 
 Use `crc32(bytes, previous = 0)` from `safe-bash-checksum-engine/crc32` for ZIP and PNG checksums. Pass the previous result to continue over chunks; the unsigned result matches zlib and uses the same Rust core as native CRC32 checksums.
 
+Use `crc32Be(bytes, previous = 0)` from `safe-bash-checksum-engine/crc32-be` for non-reflected CRC32 without a final XOR. MPEG-2 starts at `0xffffffff`; Ogg and NUT start at zero. Pass the previous result to continue over chunks. POSIX checksums share this Rust calculation before their length suffix and final complement.
+
 Use `adler32(bytes, previous = 1)` from `safe-bash-checksum-engine/adler32` for zlib and FFmpeg checksums. Pass zero initially for FFmpeg frame CRCs, or the previous result to continue over chunks. Native compression and WebAssembly share the same Rust implementation.
 
 Use `createHasher("murmur3")` for FFmpeg-compatible MurmurHash3 x64/128. It uses FFmpeg's fixed 64-bit seed and little-endian digest words, with the same incremental and clone APIs as the other hashes.

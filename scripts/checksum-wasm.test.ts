@@ -224,6 +224,31 @@ it("shares traditional ZIP encryption with native Rust in Workerd", async () => 
   } finally { await runtime.dispose(); }
 });
 
+it.each(["browser", "workerd"] as const)("shares non-reflected CRC32 through Rust in %s", async condition => {
+  const vectors = readFileSync(new URL("../packages/safe-bash-checksum-engine/tests/fixtures/crc32-be.txt", import.meta.url), "utf8")
+    .trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" ").map(Number));
+  const contents = `import {crc32Be} from "safe-bash-checksum-engine/crc32-be";
+    export const results = ${JSON.stringify(vectors)}.map(([length, seed]) => {
+      const bytes = Uint8Array.from({length}, (_, i) => i * 197 + 11);
+      return crc32Be(bytes.subarray(65536), crc32Be(bytes.subarray(0, 65536), seed));
+    });`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "checksums"} : {}), outdir: "/memory/crc32-be",
+    loader: {".wasm": "copy"}, write: false});
+  const expected = vectors.map(([, , checksum]) => checksum);
+  if (condition === "browser") {
+    const context = {atob, checksums: undefined as {results: number[]} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    expect(Array.from(context.checksums!.results)).toEqual(expected);
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.results);}};')});
+    try { expect(await (await runtime.dispatchFetch("https://crc32-be.test")).json()).toEqual(expected); }
+    finally { await runtime.dispose(); }
+  }
+});
+
 it.each(["browser", "workerd"] as const)("shares seeded ZIP and office CRC32 through Rust in %s", async condition => {
   const contents = `import {crc32} from "safe-bash-checksum-engine/crc32";
     import {crc32 as zipCrc32} from "./packages/safe-bash-zip-engine/src/zip-format.ts";

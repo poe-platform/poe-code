@@ -1,4 +1,24 @@
-use safe_bash_checksum_engine::{Digest, crc32};
+use safe_bash_checksum_engine::{Digest, crc32, crc32_be};
+
+#[test]
+fn non_reflected_crc_matches_mpeg2_and_seeded_zlib_vectors() {
+    assert_eq!(crc32_be(b"123456789", u32::MAX), 0x0376_e6e7);
+    assert_eq!(crc32_be(b"123456789", 0), 0x89a1_897f);
+    for line in include_str!("fixtures/crc32-be.txt")
+        .lines()
+        .filter(|s| !s.starts_with('#'))
+    {
+        let fields: Vec<u32> = line.split_whitespace().map(|s| s.parse().unwrap()).collect();
+        let input: Vec<u8> = (0..fields[0]).map(|i| (i * 197 + 11) as u8).collect();
+        assert_eq!(crc32_be(&input, fields[1]), fields[2]);
+        let mut value = fields[1];
+        for part in input.chunks(997) {
+            value = crc32_be(part, value);
+            assert_eq!(crc32_be(&[], value), value);
+        }
+        assert_eq!(value, fields[2]);
+    }
+}
 
 #[test]
 fn seeded_crc32_matches_zlib_and_resumes_from_completed_checksums() {

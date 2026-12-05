@@ -46,6 +46,10 @@
     "./adler32": {
       "types": "./dist/adler32.d.ts",
       "import": "./dist/adler32.js"
+    },
+    "./crc32-be": {
+      "types": "./dist/crc32-be.d.ts",
+      "import": "./dist/crc32-be.js"
     }
   },
   "files": [

@@ -1,4 +1,5 @@
 import { serializeLatmPackets } from "./latm.js";
+import { crc32Be } from "safe-bash-checksum-engine/crc32-be";
 import { decodeH264Samples } from "../h264.js";
 import {
   BinaryWriter,
@@ -45,21 +46,6 @@ export function isMpegTsSignature(bytes: Uint8Array): boolean {
     if (bytes.byteLength < 384 || bytes[196] === 0x47) return true;
   }
   return false;
-}
-
-function mpeg2Crc32(data: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (let i = 0; i < data.byteLength; i++) {
-    crc ^= data[i]! << 24;
-    for (let bit = 0; bit < 8; bit++) {
-      if ((crc & 0x80000000) !== 0) {
-        crc = ((crc << 1) ^ 0x04c11db7) >>> 0;
-      } else {
-        crc = (crc << 1) >>> 0;
-      }
-    }
-  }
-  return crc >>> 0;
 }
 
 function parsePesTimestamp(bytes: Uint8Array, offset: number): number {
@@ -715,7 +701,7 @@ export function serializeMpegTs(
   ]);
   const sdtSection = new Uint8Array(sdtBody.length + 4);
   sdtSection.set(sdtBody);
-  new DataView(sdtSection.buffer).setUint32(sdtBody.length, mpeg2Crc32(sdtBody), false);
+  new DataView(sdtSection.buffer).setUint32(sdtBody.length, crc32Be(sdtBody, 0xffffffff), false);
   emitSectionPacket(0x0011, sdtSection);
 
   // Build PAT (PID 0x0000 -> service/program -> PMT PID 0x1000)
@@ -723,7 +709,7 @@ export function serializeMpegTs(
     0x00, 0xb0, 0x0d, 0x00, 0x01, versionByte, 0x00, 0x00,
     serviceId >>> 8, serviceId & 0xff, 0xf0, 0x00
   ]);
-  const patCrc = mpeg2Crc32(patBody);
+  const patCrc = crc32Be(patBody, 0xffffffff);
   const patSection = new Uint8Array(patBody.byteLength + 4);
   patSection.set(patBody, 0);
   new DataView(patSection.buffer).setUint32(patBody.byteLength, patCrc, false);
@@ -760,7 +746,7 @@ export function serializeMpegTs(
     0xf0, 0x00
   ]);
   const pmtWithoutCrc = concatBytes([pmtHeader, streamsBytes]);
-  const pmtCrc = mpeg2Crc32(pmtWithoutCrc);
+  const pmtCrc = crc32Be(pmtWithoutCrc, 0xffffffff);
   const pmtSection = new Uint8Array(pmtWithoutCrc.byteLength + 4);
   pmtSection.set(pmtWithoutCrc, 0);
   new DataView(pmtSection.buffer).setUint32(pmtWithoutCrc.byteLength, pmtCrc, false);

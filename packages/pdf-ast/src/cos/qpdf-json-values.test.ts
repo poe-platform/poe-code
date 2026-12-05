@@ -87,6 +87,13 @@ it("preserves insertion order of decoded numeric names and collisions across chu
   await fixture(input, async (values, root) => { expect(await collect(values.chunks(root))).toEqual(serializeCosNodeBytes(expected)); });
 });
 
+it.each([4092, 4093, 4094, 4095, 4096])("encodes UTF-8 PDF names across stored chunks after %i characters", async length => {
+  const name = "x".repeat(length) + "😀é\ud800/中#\udfff";
+  await fixture(JSON.stringify({ ["/" + name]: "n:/" + name }), async (values, root) => {
+    expect(await collect(values.chunks(root))).toEqual(serializeCosNodeBytes(cosDict({ [name]: cosName(name) })));
+  });
+});
+
 it("preserves empty containers and does not recognize malformed references", async () => {
   await fixture('[{},[],"", "n:", "u:", "b:"]', async (values, root) => {
     expect(await collect(values.chunks(root))).toEqual(serializeCosNodeBytes(cosArray([cosDict({}),cosArray([]),cosString(""),cosName(""),cosString(""),cosHexString(new Uint8Array())])));

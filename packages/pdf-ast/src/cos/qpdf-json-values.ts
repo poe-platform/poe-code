@@ -1,8 +1,8 @@
 import { BackedJson, indexJsonObjects, readJsonNumber } from "@poe-code/json-ast";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { cosNumber, cosRef, cosString, type PdfCosRef } from "../ast.js";
+import { cosName, cosNumber, cosRef, cosString, type PdfCosRef } from "../ast.js";
 import type { PdfIndexStorage } from "./object-index.js";
-import { serializeCosNodeBytes } from "./writer.js";
+import { serializeCosNodeBytes, serializeCosNodeChunks } from "./writer.js";
 
 /** A caller-backed view of QPDF JSON values. The caller owns the parsed tree;
  * this view owns only dictionary ordering/collision indexes. COS syntax streams
@@ -124,14 +124,19 @@ export class QpdfJsonValues {
     const skip = key ? await this.nameSkip(position) : prefix.startsWith("n:/") ? 3 : prefix.startsWith("n:") || prefix.startsWith("u:") || prefix.startsWith("b:") ? 2 : prefix.startsWith("/") ? 1 : 0;
     if (isName) {
       yield encoder.encode("/");
-      for await (const text of this.text(position, skip)) {
-        let part = "";
-        for (let i = 0; i < text.length; i++) {
-          const code = text.charCodeAt(i); part += code <= 32 || code > 126 || "#()<>[]{}/%".includes(text[i]!) ? `#${code.toString(16).padStart(2, "0").toUpperCase()}` : text[i];
-          if (part.length >= 4096) { yield encoder.encode(part); part = ""; }
+      let high = "";
+      for await (const chunk of this.text(position, skip)) {
+        let text = high + chunk;
+        const last = text.charCodeAt(text.length - 1);
+        high = last >= 0xd800 && last <= 0xdbff ? text.slice(-1) : "";
+        if (high) text = text.slice(0, -1);
+        let slash = 1;
+        for (const bytes of serializeCosNodeChunks(cosName(text), { chunkBytes: 4096 })) {
+          yield bytes.subarray(slash);
+          slash = 0;
         }
-        if (part) yield encoder.encode(part);
       }
+      if (high) yield serializeCosNodeBytes(cosName(high)).subarray(1);
       return;
     }
     if (prefix.startsWith("b:")) {

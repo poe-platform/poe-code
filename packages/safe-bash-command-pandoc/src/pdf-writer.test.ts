@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { crc32, deflateSync } from "node:zlib";
-import { PDFDocument } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { convert, writeDocument, createFormatRegistry, createStandalonePandocCommand } from "./index.js";
 import { createLuaFilterCapability } from "./lua-filters.js";
 import type { Document } from "./index.js";
@@ -27,8 +27,12 @@ it("uses shared PDF budgets and reports unsupported AST rather than projection",
 it("preserves supported raw HTML emphasis in PDF", async () => {
   const result = await writeDocument({...document, blocks: [{t: "RawBlock", c: ["html", "<b>x</b>"]}]}, {to: "pdf"}, {});
   if (result.kind !== "binary") throw Error("Expected PDF");
-  expect((await PDFDocument.load(result.bytes)).getPageCount()).toBe(1);
-  expect(new TextDecoder().decode(result.bytes)).toContain("/BaseFont /LiberationSans-Bold");
+  const pdf = await PDFDocument.load(result.bytes);
+  expect(pdf.getPageCount()).toBe(1);
+  const fonts = pdf.getPages()[0]!.node.Resources()!.lookup(PDFName.of("Font"), PDFDict);
+  const font = pdf.context.lookup(fonts.values()[0], PDFDict);
+  // Embedded subsets prepend a six-letter tag to the font's PostScript name.
+  expect(font.lookup(PDFName.of("BaseFont"), PDFName).decodeText().split("+").at(-1)).toBe("LiberationSans-Bold");
 });
 it("publishes PDF through the thin safe-bash adapter into memfs", async () => {
   const volume = Volume.fromJSON({"/input.md": "Hello PDF"});

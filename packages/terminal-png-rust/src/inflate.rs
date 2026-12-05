@@ -215,6 +215,9 @@ async fn deflate_member_async(
                     )
                 } else {
                     let hlit = (reader.read_bits(5)? as usize) + 257;
+                    if hlit > 286 {
+                        return Err("invalid deflate literal code count".into());
+                    }
                     let hdist = (reader.read_bits(5)? as usize) + 1;
                     let hclen = (reader.read_bits(4)? as usize) + 4;
                     let mut cl_lens = [0u8; 19];

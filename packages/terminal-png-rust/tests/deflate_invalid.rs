@@ -1,6 +1,27 @@
 use terminal_png_rust::inflate::{deflate_member, inflate_raw_bounded};
 
 #[test]
+fn rejects_reserved_literal_code_counts_even_when_payload_uses_only_valid_symbols() {
+    // Python zlib rejects both as "too many length or distance symbols".
+    for encoded in [
+        "f5c00104000000001000000000000000000100000000000000000000000000000000000000000000800000004001",
+        "fdc00104000000001000000000000000000100000000000000000000000000000000000000000000800000008002",
+    ] {
+        let compressed: Vec<u8> = encoded
+            .as_bytes()
+            .chunks_exact(2)
+            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+            .collect();
+        let decoded = inflate_raw_bounded(&compressed, 1);
+        assert!(
+            decoded.is_err(),
+            "accepted reserved code count: {decoded:?}"
+        );
+        assert!(deflate_member(&compressed, 1, None).is_err());
+    }
+}
+
+#[test]
 fn rejects_oversubscribed_code_length_tree_even_when_payload_is_decodable() {
     // A dynamic block containing "A" with one-bit code-length symbols 0 and 1.
     let mut compressed = [

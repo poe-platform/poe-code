@@ -23,6 +23,16 @@ test("sha512Hex matches node:crypto sha512 across empty, short, and multi-block 
   }
 });
 
+test("sha512Hex hashes offset binary views across transfer boundaries without modifying them", () => {
+  const storage = Uint8Array.from({ length: 131079 }, (_, index) => index % 256);
+  const original = storage.slice();
+  for (const size of [127, 128, 129, 65535, 65536, 65537, 131073]) {
+    const bytes = storage.subarray(3, 3 + size);
+    assert.equal(sha512Hex(bytes), createHash("sha512").update(bytes).digest("hex"));
+  }
+  assert.deepEqual(storage, original);
+});
+
 for (const [filename, expected] of [
   ["/data.txt", "/data.txt: OK\n"],
   ["/weird\nname.txt", "\\/weird\\nname.txt: OK\n"],

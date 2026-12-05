@@ -1,7 +1,8 @@
 import { commandRuntimeIdentity, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
-import { command } from "safe-bash-checksum-engine";
-import { sha512 } from "@noble/hashes/sha2.js";
+import { command, createHasher } from "safe-bash-checksum-engine";
 import { bytesToHex } from "@noble/hashes/utils.js";
+
+const sha512 = /* @__PURE__ */ createHasher("sha512");
 
 export interface Sha512sumLimits {
   readonly maxInputBytes: number;

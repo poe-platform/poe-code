@@ -29,6 +29,7 @@
   "devDependencies": {
     "safe-bash-contracts": "*",
     "@poe-code/safe-fs": "*",
-    "@poe-code/pdf-ast": "*"
+    "@poe-code/pdf-ast": "*",
+    "safe-bash-checksum-engine": "*"
   }
 }

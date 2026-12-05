@@ -1,10 +1,32 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { crc32 } from "node:zlib";
 import { fixture } from "../tests/fixtures.js";
 import { inspectPng, editPng, pngChunk } from "./png.js";
 
 const signature = new Uint8Array([137,80,78,71,13,10,26,10]);
 const signal = new AbortController().signal;
+
+test("PNG checksums cover empty and offset payloads across transfer boundaries", () => {
+  for (const size of [0, 65531, 65532, 65533, 131073]) {
+    const backing = Uint8Array.from({ length: size + 17 }, (_, index) => index * 37);
+    const original = backing.slice();
+    const chunk = pngChunk("IDAT", backing.subarray(7, 7 + size));
+    assert.equal(new DataView(chunk.buffer).getUint32(chunk.length - 4), crc32(chunk.subarray(4, chunk.length - 4)));
+    assert.deepEqual(backing, original);
+  }
+});
+
+test("PNG readers and metadata edits reject damage beyond the first checksum transfer", () => {
+  const base = fixture();
+  const chunk = pngChunk("IDAT", new Uint8Array(131073).fill(83));
+  const input = new Uint8Array(Buffer.concat([base.subarray(0, 33), chunk, base.subarray(-12)]));
+  assert.equal(inspectPng(input, { signal }).tags[0]!.value, "1");
+  assert.deepEqual(editPng(input, [], { signal }), input);
+  input[33 + 8 + 65536] = input[33 + 8 + 65536]! ^ 1;
+  assert.throws(() => inspectPng(input, { signal }), /CRC mismatch/);
+  assert.throws(() => editPng(input, [], { signal }), /CRC mismatch/);
+});
 
 test("ImageWidth owns the header bytes and survives metadata deletion", () => {
   const input = fixture("remove");

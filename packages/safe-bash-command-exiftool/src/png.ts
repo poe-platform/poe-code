@@ -1,3 +1,4 @@
+import { crc32 as checksum } from "safe-bash-checksum-engine/crc32";
 import { Resources, type EngineOptions } from "./resources.js";
 import { exiftoolRegistry } from "./registry.js";
 import { isNumericShift } from "./shifts.js";
@@ -26,15 +27,6 @@ const signature = new Uint8Array([137,80,78,71,13,10,26,10]);
 const bitDepths: Readonly<Record<number, readonly number[]>> = Object.freeze({
   0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16],
 });
-
-function checksum(bytes: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
 
 /** Qualified fixed-width timestamp policy; no host clock or timezone conversion. */
 function encodePngTime(value: string, resources: Resources): Uint8Array {

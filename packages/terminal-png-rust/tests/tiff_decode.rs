@@ -541,3 +541,52 @@ fn tiff_directory_enumeration_is_endian_aware_and_bounded() {
         assert!(tiff::Tiff::directories(&bytes, 1024).is_err());
     }
 }
+
+#[test]
+fn packbits_requires_complete_packets_within_the_declared_raster() {
+    for (payload, expected) in [
+        (vec![128, 1, 10, 20], Some(vec![10, 20])),
+        (vec![255, 10], Some(vec![10, 10])),
+        (vec![1, 10, 20, 255], Some(vec![10, 20])),
+        (vec![1, 10, 20, 127], Some(vec![10, 20])),
+        (vec![2, 10, 20, 30], None),
+        (vec![254, 10], None),
+        (vec![2, 10, 20], None),
+        (vec![0, 10, 255], None),
+        (vec![0, 10, 128], None),
+    ] {
+        let mut bytes = b"II*\0\x08\0\0\0".to_vec();
+        let fields = [
+            (256u16, 2u32),
+            (257, 1),
+            (258, 8),
+            (259, 32773),
+            (262, 1),
+            (273, 122),
+            (277, 1),
+            (278, 1),
+            (279, payload.len() as u32),
+        ];
+        bytes.extend_from_slice(&(fields.len() as u16).to_le_bytes());
+        for (tag, value) in fields {
+            bytes.extend_from_slice(&tag.to_le_bytes());
+            bytes.extend_from_slice(&4u16.to_le_bytes());
+            bytes.extend_from_slice(&1u32.to_le_bytes());
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+        bytes.extend_from_slice(&payload);
+        let actual = tiff::decode(&bytes, 1 << 20);
+        if let Some(expected) = expected {
+            assert_eq!(
+                actual.unwrap().pixels,
+                expected
+                    .into_iter()
+                    .map(|v| [v, v, v, 255])
+                    .collect::<Vec<_>>()
+            );
+        } else {
+            assert_eq!(actual.unwrap_err(), "Invalid or truncated TIFF image");
+        }
+    }
+}

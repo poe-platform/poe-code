@@ -1,6 +1,10 @@
 //! Classic TIFF raster decoding shared with the Rust shell.
 use crate::{fax, image::DecodedImage, image_header, inflate, jpeg, lzw, png};
 use mcp_protocol_rust::cooperate::{block_on, yield_now};
+use safe_bash_byte_codec_engine::{
+    Status,
+    pdf::{Decoder, Format},
+};
 use std::borrow::Cow;
 type Result<T> = std::result::Result<T, &'static str>;
 const INVALID: &str = "Invalid or truncated TIFF image";
@@ -413,31 +417,30 @@ impl<'a> Tiff<'a> {
                 out
             }
             32773 => {
+                let mut decoder = Decoder::new(Format::PackBits);
                 let mut out = Vec::with_capacity(expected);
+                let mut output = [0; 128];
                 let mut at = 0;
-                while at < input.len() && out.len() < expected {
+                while out.len() < expected {
                     yield_now().await;
-                    let n = input[at];
-                    at += 1;
-                    match n {
-                        0..=127 => {
-                            let n = n as usize + 1;
-                            if out.len() + n > expected {
-                                return Err(INVALID);
-                            }
-                            out.extend_from_slice(input.get(at..at + n).ok_or(INVALID)?);
-                            at += n;
+                    let end = input.len().min(at + 128);
+                    let capacity = output.len().min(expected - out.len());
+                    let step =
+                        decoder.push(&input[at..end], &mut output[..capacity], end == input.len());
+                    at += step.read;
+                    out.extend_from_slice(&output[..step.written]);
+                    if out.len() == expected {
+                        // Native TIFF rejects a packet that overflows the raster, but ignores
+                        // later packets. Drain only bytes already decoded from the last packet.
+                        if decoder.push(&[], &mut output[..1], false).written != 0 {
+                            return Err(INVALID);
                         }
-                        129..=255 => {
-                            let n = 257 - n as usize;
-                            if out.len() + n > expected {
-                                return Err(INVALID);
-                            }
-                            let v = *input.get(at).ok_or(INVALID)?;
-                            at += 1;
-                            out.resize(out.len() + n, v);
-                        }
-                        _ => {}
+                        break;
+                    }
+                    match step.status {
+                        Status::Input | Status::Output => {}
+                        Status::End => break,
+                        _ => return Err(INVALID),
                     }
                 }
                 out

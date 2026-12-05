@@ -1865,7 +1865,9 @@
             "@noble/hashes": "2.4.0",
             "@poe-code/safe-fs": "*"
           },
-          "devDependencies": {},
+          "devDependencies": {
+            "safe-bash-checksum-engine": "*"
+          },
           "portable": true
         },
         "safe-bash-pdf-engine": {

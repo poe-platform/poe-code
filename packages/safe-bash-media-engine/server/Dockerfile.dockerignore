@@ -7,6 +7,10 @@
 !packages/safe-bash-media-engine/dist/
 !packages/safe-bash-media-engine/dist/**
 !packages/safe-bash-media-engine/package.json
+!packages/safe-bash-checksum-engine/
+!packages/safe-bash-checksum-engine/package.json
+!packages/safe-bash-checksum-engine/dist/
+!packages/safe-bash-checksum-engine/dist/**
 !packages/remote-execution/
 !packages/remote-execution/dist/
 !packages/remote-execution/dist/**

@@ -44,15 +44,25 @@ it('loads the disposable image inventory receipt with only its copied runtime mo
    const specifier=statement.moduleSpecifier;if(!specifier||!ts.isStringLiteral(specifier))continue;
    const name=specifier.text;if(name.startsWith('node:'))continue;
    let target=posix.resolve(posix.dirname(path),name);
-   if(name.startsWith('@')){
-     const parts=name.split('/');const packageRoot='/app/node_modules/'+parts.slice(0,2).join('/');
+   if(name.startsWith('#')){
+     let packageRoot=posix.dirname(path);
+     while(!volume.existsSync(packageRoot+'/package.json')){
+      if(packageRoot==='/')throw new Error('Missing package scope for '+name);
+      packageRoot=posix.dirname(packageRoot);
+     }
      const manifest=JSON.parse(volume.readFileSync(packageRoot+'/package.json','utf8') as string);
-     const key=parts.length===2?'.':'./'+parts.slice(2).join('/');
-     const entry=manifest.exports[key];target=posix.resolve(packageRoot,typeof entry==='string'?entry:entry.node??entry.default);
+     const entry=manifest.imports[name];target=posix.resolve(packageRoot,typeof entry==='string'?entry:entry.node??entry.import??entry.default);
+   }else if(!name.startsWith('.')){
+     const parts=name.split('/'),count=name.startsWith('@')?2:1;
+     const packageRoot='/app/node_modules/'+parts.slice(0,count).join('/');
+     const manifest=JSON.parse(volume.readFileSync(packageRoot+'/package.json','utf8') as string);
+     const key=parts.length===count?'.':'./'+parts.slice(count).join('/');
+     const entry=manifest.exports[key];target=posix.resolve(packageRoot,typeof entry==='string'?entry:entry.node??entry.import??entry.default);
    }
    link(target);
   }
  }
  link('/app/build-receipt.js');
  expect(visited.size).toBeGreaterThan(1);
+ expect(visited.has('/app/node_modules/safe-bash-checksum-engine/dist/wasm.js')).toBe(true);
 });

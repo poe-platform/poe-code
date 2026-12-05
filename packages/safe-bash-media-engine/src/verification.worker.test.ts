@@ -1,6 +1,7 @@
 import {expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {Miniflare} from 'miniflare';
+import {workerdBundle} from '../../../scripts/workerd-bundle.fixture.js';
 
 it('verifies receipts, streamed files and symlinks in workerd without Node compatibility',async()=>{
  const bundle=await build({stdin:{resolveDir:new URL('..',import.meta.url).pathname,contents:`
@@ -27,8 +28,9 @@ it('verifies receipts, streamed files and symlinks in workerd without Node compa
    let drift=false;try{await verifyMediaDeploymentAssets({fs,build:receipt.build,inventory,maxAssetBytes:3});}catch(error){drift=error.message.includes('digest mismatch');}
    return Response.json({drift,digest:receipt.build.digest});
   }};
- `},platform:'browser',conditions:['workerd'],format:'esm',bundle:true,write:false});
- const worker=new Miniflare({modules:true,script:bundle.outputFiles[0]!.text,compatibilityDate:'2026-07-01'});
+ `},platform:'browser',conditions:['workerd'],format:'esm',bundle:true,write:false,
+  outdir:'/memory/media-verification',loader:{'.wasm':'copy'}});
+ const worker=new Miniflare({...workerdBundle(bundle,'export default api.default;'),compatibilityDate:'2026-07-01',cf:false});
  try {
   const response=await worker.dispatchFetch('https://verification.test');
   expect(response.status).toBe(200);

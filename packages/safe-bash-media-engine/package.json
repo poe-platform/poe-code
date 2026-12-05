@@ -57,5 +57,8 @@
     "COPYING.LGPLv2.1",
     "NOTICE",
     "NOTICE.ImageMagick"
-  ]
+  ],
+  "devDependencies": {
+    "safe-bash-checksum-engine": "*"
+  }
 }

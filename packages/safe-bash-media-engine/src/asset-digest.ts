@@ -1,4 +1,4 @@
-import {sha256} from '@noble/hashes/sha2.js';
+import {sha256} from 'safe-bash-checksum-engine/sha256';
 import {bytesToHex} from '@noble/hashes/utils.js';
 import type {ByteSource} from '@poe-code/safe-fs/core';
 

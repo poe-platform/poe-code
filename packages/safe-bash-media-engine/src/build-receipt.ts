@@ -1,6 +1,6 @@
 /** Portable build capture. An inventory receipt is evidence of bytes/configuration,
  * not evidence that the native bridge or frontend compatibility is qualified. */
-import {sha256} from '@noble/hashes/sha2.js';
+import {sha256} from 'safe-bash-checksum-engine/sha256';
 import {bytesToHex} from '@noble/hashes/utils.js';
 import type {Build, FrontendContract, Outcome} from '@poe-code/remote-execution/wire';
 import {validateWire} from '@poe-code/remote-execution/protocol';

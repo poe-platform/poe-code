@@ -591,7 +591,7 @@ pub(super) fn render(
         node,
         theme,
         geometry.text_bounds.map(|n| n * 4. / 3.),
-        ordinal,
+        &ordinal.to_string(),
         work,
     )?;
     pay(

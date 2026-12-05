@@ -382,7 +382,7 @@ pub(in crate::commands::spreadsheet) fn render(
     node: &Element,
     theme: &[Node],
     region: [f64; 4],
-    ordinal: usize,
+    ordinal: &str,
     work: &mut usize,
 ) -> Result<String, String> {
     let Some(body) = child(node, DRAWING, "txBody") else {

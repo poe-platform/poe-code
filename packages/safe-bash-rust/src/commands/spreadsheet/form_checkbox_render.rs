@@ -282,7 +282,10 @@ impl FormControl {
             caption,
             &theme,
             [side + 2., 0., width, height],
-            0,
+            &format!(
+                "control-{}",
+                crate::commands::archive::base64_encode(self.id.as_bytes())
+            ),
             &mut work,
         )?;
         let outline = if self.radio.is_some() {
@@ -354,7 +357,10 @@ fn group_box(
         &caption,
         theme,
         [8., 0., (width - 8.).max(8.), height],
-        0,
+        &format!(
+            "control-{}",
+            crate::commands::archive::base64_encode(control.id.as_bytes())
+        ),
         work,
     )?;
     let root = parse(format!("<svg>{caption}</svg>").as_bytes(), work)?;

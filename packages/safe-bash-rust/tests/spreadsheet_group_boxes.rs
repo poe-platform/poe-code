@@ -156,3 +156,20 @@ fn group_box_caption_gap_uses_rich_text_metrics_and_rendering_is_bounded() {
     assert!(group.render(&book, 0, [0.1, 0.1], LIMIT).is_ok());
     assert_eq!(book.to_json(), before);
 }
+
+#[test]
+fn composed_controls_do_not_share_caption_clipping_ids() {
+    let book = Spreadsheet::import_xlsx(FIXTURE, LIMIT).unwrap();
+    let mut ids = std::collections::BTreeSet::new();
+    for c in book.form_controls(0, LIMIT).unwrap() {
+        let svg = c
+            .render(&book, 0, [c.bounds[2], c.bounds[3]], LIMIT)
+            .unwrap();
+        for definition in svg.split("<clipPath id=\"").skip(1) {
+            let id = definition.split('"').next().unwrap();
+            assert!(ids.insert(id.to_owned()), "Repeated clipping ID {id}");
+            assert!(svg.contains(&format!("url(#{id})")));
+        }
+    }
+    assert_eq!(ids.len(), 6);
+}

@@ -31,6 +31,8 @@ pub struct ChartPlotInfo {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChartInfo {
+    /// Authored workbook/sheet-qualified pivot name; separate from cell formulas.
+    pub pivot_source: Option<String>,
     /// Literal title text. Linked titles remain editable through `sources`.
     pub title: Option<String>,
     /// Combined and unsupported plot types retain their sources and return None.
@@ -44,6 +46,9 @@ pub struct ChartInfo {
     pub series_colors: Vec<ChartColor>,
     /// Series defaults and authored point overrides after label inheritance.
     pub series_labels: Vec<ChartLabels>,
+}
+pub(in super::super) fn pivot_source(root: &Element) -> Option<String> {
+    chart_child(chart_child(root, "pivotSource")?, "name").map(text)
 }
 pub(super) fn chart_child<'a>(element: &'a Element, name: &str) -> Option<&'a Element> {
     element.children.iter().find_map(|n| match n {
@@ -196,6 +201,7 @@ pub fn inspect_chart(source: &str, work: &mut usize) -> Result<ChartInfo, String
         })
     }).collect::<Result<Vec<_>, String>>()?;
     Ok(ChartInfo {
+        pivot_source: pivot_source(root),
         plots,
         title,
         kind,

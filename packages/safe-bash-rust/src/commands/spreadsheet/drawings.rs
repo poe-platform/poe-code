@@ -47,6 +47,7 @@ mod legend;
 pub use legend::set_chart_legend;
 #[path = "chart_inspection.rs"]
 mod inspection;
+pub(super) use inspection::pivot_source;
 #[path = "drawing_render.rs"]
 pub(super) mod render;
 pub use anchor_api::{DrawingAnchor, DrawingMarker};

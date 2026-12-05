@@ -1,5 +1,6 @@
-import { md5, sha1 } from "@noble/hashes/legacy.js";
-import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
+import { createHasher } from "safe-bash-checksum-engine";
+import { md5 } from "safe-bash-checksum-engine/md5";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { hmac } from "@noble/hashes/hmac.js";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { commandRuntimeIdentity, getCommandArguments, writeText, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
@@ -36,7 +37,12 @@ export function settings(options: OpensslCommandsOptions = {}): OpensslLimits {
   }
   return Object.freeze(limits);
 }
-const hashes = { md5, sha1, sha256, sha384, sha512 };
+const hashes = {
+  md5, sha256,
+  sha1: /* @__PURE__ */ createHasher("sha1"),
+  sha384: /* @__PURE__ */ createHasher("sha384"),
+  sha512: /* @__PURE__ */ createHasher("sha512"),
+};
 type HashName = keyof typeof hashes;
 const hashFlags = "-md5 -sha1 -sha256 -sha384 -sha512";
 

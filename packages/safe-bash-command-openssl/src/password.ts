@@ -1,11 +1,13 @@
-import { md5 } from "@noble/hashes/legacy.js";
-import { sha256, sha512 } from "@noble/hashes/sha2.js";
+import { createHasher } from "safe-bash-checksum-engine";
+import { md5 } from "safe-bash-checksum-engine/md5";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 
 const alphabet = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const encoder = new TextEncoder();
+const sha512 = /* @__PURE__ */ createHasher("sha512");
 
 function repeat(bytes: Uint8Array, length: number): Uint8Array {
   return Uint8Array.from({ length }, (_, i) => bytes[i % bytes.length]!);

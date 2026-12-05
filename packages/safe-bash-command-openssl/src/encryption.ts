@@ -1,4 +1,4 @@
-import { sha256 } from "@noble/hashes/sha2.js";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { Arguments, base64, Io, text, unbase64, unhex, utf8 } from "./io.js";

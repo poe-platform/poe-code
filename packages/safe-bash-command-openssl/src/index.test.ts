@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
-import { X509Certificate, verify as nativeVerify, sign as nativeSign } from "node:crypto";
+import { X509Certificate, verify as nativeVerify, sign as nativeSign, createHash, createHmac } from "node:crypto";
 import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
 import type { CommandContext } from "safe-bash-contracts";
 import { createOpensslCommand, settings } from "./index.js";
@@ -185,6 +185,25 @@ test("digest aliases and binary multiple-file output match native OpenSSL", asyn
   assert.equal(result.exitCode, 0, result.stderr);
   const expected = Buffer.concat(["abc", "def"].map(input => execFileSync(nativeOpenssl, ["dgst", "-sha256", "-binary"], { input })));
   assert.deepEqual(await fs.readFile("/hashes"), new Uint8Array(expected));
+});
+
+test("binary digests and HMAC preserve padding, long keys and WASM transfer boundaries", async () => {
+  const fs = createMemoryFileSystem();
+  for (const name of ["md5", "sha1", "sha256", "sha384", "sha512"]) {
+    for (const length of [0, 55, 56, 63, 64, 65, 111, 112, 127, 128, 129, 131073]) {
+      const input = Uint8Array.from({length}, (_, i) => (i * 197 + 11) & 255);
+      await fs.writeFile("/input", input);
+      for (const key of [undefined, "", "secret", "k".repeat(129)]) {
+        const expected = key === undefined ? createHash(name).update(input).digest()
+          : createHmac(name, key).update(input).digest();
+        const result = await runOpenssl(fs, ["dgst", `-${name}`, "-binary", "-out", "/output",
+          ...(key === undefined ? [] : ["-hmac", key]), "/input"]);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.deepEqual(Buffer.from(await fs.readFile("/output")), expected, `${name}/${length}/${key?.length}`);
+      }
+      assert.deepEqual(await fs.readFile("/input"), input);
+    }
+  }
 });
 
 test("EC generation, DER conversion, signature verification and native public keys", async () => {

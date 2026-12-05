@@ -7,6 +7,8 @@ import { FsError, getCommandArguments, readBytes, type ByteSource, type CommandC
 import { codeOf, define, diagnostic, encoder, options, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
 import { ByteInputBudget } from "safe-bash-byte-input-engine/index";
 
+export { createHasher } from "./hash.js";
+
 const blockBytes = 64 * 1024;
 const filenameBytes = 16 * 1024;
 const maxLength = (1n << 64n) - 1n;

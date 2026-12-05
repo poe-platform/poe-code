@@ -46,6 +46,45 @@ test("Rust AES rejects invalid inputs before crossing the WASM boundary", () => 
   } finally { aes.destroy(); }
 });
 
+for (const size of [16, 24, 32]) test(`Rust CTR AES-${size * 8} matches Node across transfer and counter boundaries`, () => {
+  const key = Uint8Array.from({length: size}, (_, i) => i * 7), aes = new RustAes(key);
+  try {
+    for (const length of [0, 1, 15, 16, 17, 65519, 65520, 65521, 131073]) {
+      const input = Uint8Array.from({length}, (_, i) => i * 197 + 11), saved = input.slice();
+      for (const iv of [Buffer.from("0102030405060708090a0b0cffffffff", "hex"), Buffer.alloc(16, 255)]) {
+        const cipher = createCipheriv(`aes-${size * 8}-ctr`, key, iv);
+        const expected = Buffer.concat([cipher.update(input), cipher.final()]);
+        const counter = new Uint8Array(iv);
+        const encrypted = aes.xorCtr(input, counter);
+        assert.deepEqual(Buffer.from(encrypted), expected);
+        const next = (BigInt("0x" + iv.toString("hex")) + BigInt(Math.ceil(length / 16))) % (1n << 128n);
+        assert.equal(Buffer.from(counter).toString("hex"), next.toString(16).padStart(32, "0"));
+        const chunks = new Uint8Array(iv);
+        assert.deepEqual(Buffer.concat([aes.xorCtr(input.subarray(0, 65520), chunks), aes.xorCtr(input.subarray(65520), chunks)]), expected);
+        assert.deepEqual(aes.xorCtr(encrypted, new Uint8Array(iv)), input);
+      }
+      assert.deepEqual(input, saved);
+    }
+    assert.deepEqual(key, Uint8Array.from({length: size}, (_, i) => i * 7));
+  } finally { aes.destroy(); }
+  assert.throws(() => aes.xorCtr(new Uint8Array(1), new Uint8Array(16)), /destroyed/);
+});
+
+test("Rust CTR validates counters and discards unused tail bytes between calls", () => {
+  const aes = new RustAes(new Uint8Array(16));
+  try {
+    for (const length of [0, 15, 17]) assert.throws(() => aes.xorCtr(new Uint8Array(1), new Uint8Array(length)), /IV/);
+    assert.throws(() => aes.xorCtr([] as unknown as Uint8Array, new Uint8Array(16)), /Uint8Array/);
+    assert.throws(() => aes.xorCtr(new Uint8Array(1), [] as unknown as Uint8Array), /Uint8Array/);
+    const iv = new Uint8Array(16), counter = iv.slice();
+    const cipher = createCipheriv("aes-128-ctr", new Uint8Array(16), iv);
+    const stream = Buffer.concat([cipher.update(new Uint8Array(33)), cipher.final()]);
+    assert.deepEqual(Buffer.from(aes.xorCtr(new Uint8Array(17), counter)), stream.subarray(0, 17));
+    assert.deepEqual(Buffer.from(aes.xorCtr(new Uint8Array(1), counter)), stream.subarray(32, 33));
+    assert.equal(counter[15], 3);
+  } finally { aes.destroy(); }
+});
+
 for (const size of [16, 24, 32]) test(`Rust CBC AES-${size * 8} matches Node across transfer and padding boundaries`, () => {
   const key = Uint8Array.from({length: size}, (_, i) => i * 7);
   const iv = Uint8Array.from({length: 16}, (_, i) => i * 11);

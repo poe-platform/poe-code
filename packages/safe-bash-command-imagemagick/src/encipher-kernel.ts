@@ -1,4 +1,4 @@
-import { ctr } from "@noble/ciphers/aes.js";
+import { RustAes } from "safe-bash-checksum-engine/aes";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import type { ImageMetadata } from "@poe-code/image-ast/portable";
 import type { ConvolveRequest } from "./convolve-kernel.js";
@@ -13,6 +13,7 @@ export function* encipherPixelSteps(image: ImageMetadata, passkey: Uint8Array): 
     const counter = sha256.create().update(passkey.subarray(0, split)).update(extent).digest().slice(0, 16);
     const highDepth = image.depth === "ushort", bytesPerSample = highDepth ? 2 : 1;
     const gray = image.space === "b-w", channels = (gray ? 1 : 3) + (image.hasAlpha ? 1 : 0);
+    const aes = new RustAes(key);
     try {
         for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x += 4096) {
             yield;
@@ -27,14 +28,8 @@ export function* encipherPixelSteps(image: ImageMetadata, passkey: Uint8Array): 
                 if (highDepth) packed[offset++] = value >>> 8;
                 packed[offset++] = value & 255;
             }
-            const encrypted = ctr(key, counter).encrypt(packed);
             // Native discards unused keystream at each row boundary.
-            let carry = Math.ceil(packed.length / 16);
-            for (let i = 15; i >= 0 && carry; i--) {
-                carry += counter[i]!;
-                counter[i] = carry & 255;
-                carry = Math.floor(carry / 256);
-            }
+            const encrypted = aes.xorCtr(packed, counter);
             const output = highDepth ? new Uint16Array(count * 4) : new Uint8Array(count * 4);
             offset = 0;
             for (let pixel = 0; pixel < count; pixel++) {
@@ -47,5 +42,5 @@ export function* encipherPixelSteps(image: ImageMetadata, passkey: Uint8Array): 
             }
             yield { kind: "write", position, data: new Uint8Array(output.buffer), highDepth };
         }
-    } finally { key.fill(0); counter.fill(0); }
+    } finally { aes.destroy(); key.fill(0); counter.fill(0); }
 }

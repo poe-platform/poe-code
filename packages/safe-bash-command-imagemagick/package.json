@@ -35,7 +35,6 @@
     "test:unit": "cd ../.. && vitest run packages/safe-bash-command-imagemagick"
   },
   "dependencies": {
-    "@noble/ciphers": "2.4.0",
     "yaml": "2.9.0"
   },
   "devDependencies": {

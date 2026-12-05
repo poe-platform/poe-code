@@ -61,6 +61,14 @@ pub unsafe extern "C" fn aes_zip_ctr(aes: *const Aes, length: usize, position: u
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn aes_ctr(aes: *const Aes, length: usize) {
+    assert!(length <= 65520);
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 65536) };
+    let (input, counter) = buffer.split_at_mut(65520);
+    unsafe { (*aes).xor_ctr(&mut input[..length], counter.try_into().unwrap()) };
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn aes_cbc(aes: *const Aes, length: usize, decrypt: bool) {
     assert!(length <= 65520);
     let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 65536) };

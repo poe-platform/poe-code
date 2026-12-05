@@ -17,6 +17,7 @@ export interface Exports {
   checksum_destroy(pointer: number): void;
   aes_create(length: number): number;
   aes_zip_ctr(pointer: number, length: number, position: bigint): void;
+  aes_ctr(pointer: number, length: number): void;
   aes_cbc(pointer: number, length: number, decrypt: boolean): void;
   aes_destroy(pointer: number): void;
   zip_crypto_create(): number;

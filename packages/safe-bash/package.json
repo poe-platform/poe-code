@@ -1114,7 +1114,6 @@
         "safe-bash-command-imagemagick": {
           "version": "0.0.1",
           "dependencies": {
-            "@noble/ciphers": "2.4.0",
             "yaml": "2.9.0"
           },
           "devDependencies": {

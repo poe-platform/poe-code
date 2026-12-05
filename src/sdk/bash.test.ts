@@ -172,7 +172,9 @@ it('runs executable heredoc media scripts and SDK byte argv through identical re
   const script = await runBash({ ...context, source: "cat > /media.sh <<'EOF'\n#!/bin/sh\nffprobe -show_entries format=duration 'a b.mp4' $'\\377' ''\nEOF\nchmod +x /media.sh\n/media.sh" });
   expect(script.exitCode).toBe(direct.exitCode);
   expect(script.stdoutBytes).toEqual(direct.stdoutBytes);
-  expect(requests[1]).toEqual(requests[0]);
+  expect(requests[0]).toHaveProperty('env.SHLVL', '1');
+  expect(requests[1]).toEqual({ ...requests[0] as object,
+    env: { ...context.env, PWD: '/work', SHLVL: '2' } });
   expect(requests[0]).toMatchObject({ cwd: '/work', env: expect.objectContaining({ NATIVE_OPTION: 'a b' }),
     args: expect.arrayContaining([[255], []]) });
   const bytes = await runBash({ fs, command: 'ffmpeg', args: [Uint8Array.of(255), ''], media });
@@ -206,7 +208,8 @@ it('preserves ImageMagick native grammar through SDK argv and executable heredoc
   expect(direct.exitCode).toBe(0);
   expect(scripted.exitCode).toBe(direct.exitCode);
   expect(scripted.stdoutBytes).toEqual(direct.stdoutBytes);
-  expect(requests[1]).toEqual(requests[0]);
+  expect(requests[0]).toHaveProperty('env.SHLVL', '1');
+  expect(requests[1]).toEqual({ ...requests[0] as object, env: { PWD: '/', SHLVL: '2' } });
   expect(requests[0]).toMatchObject({ toolId: 'identify', args: ['-format', '%w %h', 'a b.png[0]'].map(value => Array.from(new TextEncoder().encode(value))) });
 });
 

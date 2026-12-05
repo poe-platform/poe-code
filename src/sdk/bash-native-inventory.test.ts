@@ -45,7 +45,9 @@ it.each(commands)('preserves %s SDK argv and executable heredocs through the aut
   expect(scripted.stdoutBytes).toEqual(Uint8Array.of(0, 255, 10));
   expect(scripted.stderrBytes).toEqual(direct.stderrBytes);
   expect(requests).toHaveLength(2);
-  expect(requests[1]).toEqual(requests[0]);
+  expect(requests[0]).toHaveProperty('env.SHLVL', '1');
+  expect(requests[1]).toEqual({ ...requests[0] as object,
+    env: { NATIVE: 'a b', PWD: '/work', SHLVL: '2' } });
   expect(requests[0]).toMatchObject({ toolId: command, cwd: '/work',
     env: expect.objectContaining({ NATIVE: 'a b' }),
     args: ['-help', '--media-provider', 'native-value', 'a b', ''].map(value =>

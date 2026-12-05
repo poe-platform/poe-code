@@ -1,7 +1,7 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import type { CommandContext, FileReadHandle, FileStat } from "safe-bash-contracts";
 import { loadRawCodecFactory } from "safe-bash-compression-engine/codec-loader";
-import { crcTable } from "safe-bash-compression-engine/crc";
+import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { compareCopyIdentity } from "safe-bash-contracts/filesystem-identity";
 import { FileOperation } from "safe-bash-compression-engine/file-operation";
 import type { Operand } from "safe-bash-compression-engine/files";
@@ -46,11 +46,6 @@ function sameObservation(first: FileStat, second: FileStat): boolean {
     && first.type === second.type && first.size === second.size && first.mode === second.mode
     && first.mtimeMs === second.mtimeMs && first.ctimeMs === second.ctimeMs && first.nlink === second.nlink
     && first.birthtimeMs === second.birthtimeMs && first.uid === second.uid && first.gid === second.gid;
-}
-function crc(bytes: Uint8Array): number {
-  let value = 0xffffffff;
-  for (const byte of bytes) value = crcTable[(value ^ byte) & 255]! ^ (value >>> 8);
-  return (value ^ 0xffffffff) >>> 0;
 }
 
 /** Inspect stream metadata, plus Block Headers and checks at -vv, through a retained VFS handle. */
@@ -115,24 +110,24 @@ export async function inspectXz(context: CommandContext, plan: Operand, options:
       if (end < 24) corrupt();
       const footer = await read(end - 12, 12);
       const view = new DataView(footer.buffer);
-      if (footer[10] !== 0x59 || footer[11] !== 0x5a || view.getUint32(0, true) !== crc(footer.subarray(4, 10)) || footer[8] !== 0 || footer[9]! > 15) corrupt();
+      if (footer[10] !== 0x59 || footer[11] !== 0x5a || view.getUint32(0, true) !== crc32(footer.subarray(4, 10)) || footer[8] !== 0 || footer[9]! > 15) corrupt();
       const indexSize = (view.getUint32(4, true) + 1) * 4;
       const indexStart = end - 12 - indexSize;
       if (indexStart < 12) corrupt();
       let position = indexStart;
       let window: Uint8Array = new Uint8Array();
       let windowOffset = 0;
-      let checksum = 0xffffffff;
+      let checksum = 0;
       const byte = async (): Promise<number> => {
         if (position >= end - 16) corrupt();
         if (windowOffset === window.length) {
           await yieldTurn(operation.signal);
           window = await read(position, Math.min(65536, end - 16 - position));
+          checksum = crc32(window, checksum);
           windowOffset = 0;
         }
         const value = window[windowOffset++]!;
         position++;
-        checksum = crcTable[(checksum ^ value) & 255]! ^ (checksum >>> 8);
         return value;
       };
       const vli = async (): Promise<number> => {
@@ -176,12 +171,12 @@ export async function inspectXz(context: CommandContext, plan: Operand, options:
       if (indexPadding > 3) corrupt();
       while (position < end - 16) if (await byte() !== 0) corrupt();
       const stored = await read(end - 16, 4);
-      if (new DataView(stored.buffer).getUint32(0, true) !== ((checksum ^ 0xffffffff) >>> 0)) corrupt();
+      if (new DataView(stored.buffer).getUint32(0, true) !== checksum) corrupt();
       const start = indexStart - blockBytes - 12;
       const header = await read(start, 12);
       if (![0xfd, 0x37, 0x7a, 0x58, 0x5a, 0].every((value, index) => header[index] === value)
         || header[6] !== footer[8] || header[7] !== footer[9]
-        || new DataView(header.buffer).getUint32(8, true) !== crc(header.subarray(6, 8))) corrupt();
+        || new DataView(header.buffer).getUint32(8, true) !== crc32(header.subarray(6, 8))) corrupt();
       if (listing.details) {
         for (const block of blocks) {
           block.offset += start;

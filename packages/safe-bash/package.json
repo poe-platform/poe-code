@@ -395,7 +395,8 @@
           "devDependencies": {
             "safe-bash-contracts": "*",
             "safe-bash-compression-engine": "*",
-            "@poe-code/safe-fs": "*"
+            "@poe-code/safe-fs": "*",
+            "safe-bash-checksum-engine": "*"
           },
           "portable": true
         },

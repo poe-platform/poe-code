@@ -2,9 +2,39 @@ import listingFixtures from '../tests/list-fixtures.json' with { type: 'json' };
 import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { crc32 } from 'node:zlib';
 import { chunks, run } from '../tests/helpers.js';
 import { humanListing } from './xz-list.js';
 import { parseOptions } from './options.js';
+
+test('XZ listing validates a multi-window index', async () => {
+  // Repeat the first native block: 24 compressed bytes representing "hell".
+  const fixture = Buffer.from(listingFixtures.find(value => value.name === 'blocks')!.hex, 'hex');
+  const count = 32768;
+  const index = Buffer.alloc(4 + count * 2 + 4);
+  index.set([0, 0x80, 0x80, 2]); // Index indicator and VLI block count.
+  for (let i = 0; i < count; i++) index.set([24, 4], 4 + i * 2);
+  index.writeUInt32LE(crc32(index.subarray(0, -4)), index.length - 4);
+  const footer = Buffer.from(fixture.subarray(-12));
+  footer.writeUInt32LE(index.length / 4 - 1, 4);
+  footer.writeUInt32LE(crc32(footer.subarray(4, 10)), 0);
+  const blocks = Buffer.alloc(count * 24);
+  for (let i = 0; i < count; i++) blocks.set(fixture.subarray(12, 36), i * 24);
+  const archive = Buffer.concat([fixture.subarray(0, 12), blocks, index, footer]);
+  const fs = createMemoryFileSystem();
+  await fs.writeFile('/many.xz', archive);
+  const result = await run('xz', ['--robot', '-l', '/many.xz'], chunks(), { fs });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout.toString(), `name\t/many.xz\nfile\t1\t32768\t${archive.length}\t131072\t6.500\tCRC32\t0\ntotals\t1\t32768\t${archive.length}\t131072\t6.500\tCRC32\t0\t1\n`);
+  for (const offset of [65535, 65537]) {
+    const damaged = Buffer.from(archive);
+    damaged[12 + blocks.length + offset]! ^= 1;
+    await fs.writeFile('/many.xz', damaged);
+    const invalid = await run('xz', ['-l', '/many.xz'], chunks(), { fs });
+    assert.equal(invalid.exitCode, 1);
+    assert.equal(invalid.stderr, 'xz: /many.xz: Compressed data is corrupt\n');
+  }
+});
 
 for (const size of [0, 1, 4, 8, 12, 16, 23, 24, 25, 32, 1024, 1717]) {
   test(`XZ listing classifies non-XZ input of ${size} bytes`, async () => {

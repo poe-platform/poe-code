@@ -3,6 +3,33 @@ import {build} from 'esbuild';
 import {Miniflare} from 'miniflare';
 import {expect,it} from 'vitest';
 import {workerdBundle} from './workerd-bundle.fixture.js';
+import xzFixtures from '../packages/safe-bash-command-xz/tests/list-fixtures.json' with {type:'json'};
+
+it('validates XZ listing checksums with precompiled Rust WASM', async () => {
+ const bytes=Buffer.from(xzFixtures.find(fixture=>fixture.name==='blocks')!.hex,'hex');
+ const bundle=await build({stdin:{contents:'export {inspectXz} from "./packages/safe-bash-command-xz/src/xz-list.ts"; export {createMemoryFileSystem} from "@poe-code/safe-fs/core";',resolveDir:process.cwd()},
+  bundle:true,platform:'browser',conditions:['workerd'],format:'esm',write:false,loader:{'.wasm':'copy'},outdir:'out/workerd-fixture'});
+ const runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,...workerdBundle(bundle,`
+  export default {async fetch(request){
+   const fs=api.createMemoryFileSystem();
+   await fs.writeFile('/data.xz',new Uint8Array(await request.arrayBuffer()));
+   try {
+    const listing=await api.inspectXz({fs,signal:new AbortController().signal},{source:'/data.xz',sourceStat:await fs.stat('/data.xz')});
+    return Response.json({...listing,checks:[...listing.checks]});
+   } catch(error) {return new Response(error.message,{status:422});}
+  }};`)});
+ try {
+  const response=await runtime.dispatchFetch('https://xz.test',{method:'POST',body:bytes});
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({streams:1,blocks:3,compressed:108,uncompressed:11,padding:0,checks:[1]});
+  for(const offset of [8,bytes.length-16,bytes.length-12]) {
+   const corrupt=Buffer.from(bytes);corrupt[offset]!^=1;
+   const rejected=await runtime.dispatchFetch('https://xz.test',{method:'POST',body:corrupt});
+   expect(rejected.status).toBe(422);
+   expect(await rejected.text()).toBe('Compressed data is corrupt');
+  }
+ } finally {await runtime.dispose();}
+});
 
 it('validates streamed gzip payload checksums with precompiled Rust WASM', async () => {
  const payload=Uint8Array.from({length:131073},(_,i)=>(i*197+11)&255);

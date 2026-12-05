@@ -1,6 +1,6 @@
 # safe-bash-command-openssl
 
-Compute digests, encrypt files, generate keys, and create or inspect real certificates inside the `@poe-platform/safe-bash` virtual filesystem. The `openssl` command uses shared Rust/WebAssembly digests and HMAC alongside Web Crypto; it never launches a host executable or reads host files or environment variables.
+Compute digests, encrypt files, generate keys, and create or inspect real certificates inside the `@poe-platform/safe-bash` virtual filesystem. The `openssl` command uses shared Rust/WebAssembly digests, HMAC, PBKDF2 and AES alongside Web Crypto; it never launches a host executable or reads host files or environment variables.
 
 ## Features
 
@@ -42,4 +42,4 @@ Keys are written as unencrypted PKCS#8 private keys or SPKI public keys. Traditi
 
 `req -new` creates a CSR; add `-x509` for a self-signed certificate. `x509 -new -key ...` also creates a self-signed certificate. Supply `-subj /CN=...` and an existing `-key`, or generate a key with `-newkey rsa:2048` / `-newkey ec:prime256v1` and `-keyout`. Certificates default to 30 days. Repeat `-addext` for subject alternative names, basic constraints, key usage, extended key usage, or a hashed subject key identifier. Inspection supports `-inform PEM|DER`, `-text`, `-subject`, `-issuer`, `-dates`, `-startdate`, `-enddate`, `-serial`, `-fingerprint`, `-ext`, and `-checkend seconds`. `-checkend` returns status 1 when the certificate expires within the interval. `-noout` suppresses encoded certificate/key output.
 
-Set `opensslCommands({ limits: { maxBufferedBytes, maxIterations, maxKeyBits, maxPasswordBytes } })` to control resource use. Defaults are 16 MiB of cumulative input/per-output bytes, 1,000,000 derivation iterations, 4,096 RSA generation bits, and 1,024 password bytes. Input collection owns stream fragments and observes cancellation; file and stream writes use Shell output accounting. Web Crypto operations complete before cancellation is observed again. No native OpenSSL installation is needed to use the command.
+Set `opensslCommands({ limits: { maxBufferedBytes, maxIterations, maxKeyBits, maxPasswordBytes } })` to control resource use. Defaults are 16 MiB of cumulative input/per-output bytes, 1,000,000 derivation iterations, 4,096 RSA generation bits, and 1,024 password bytes. Input collection owns stream fragments and observes cancellation; file and stream writes use Shell output accounting. PBKDF2 and AES yield between bounded batches of work and erase partial output on cancellation. Web Crypto key and certificate operations complete before cancellation is observed again. No native OpenSSL installation is needed to use the command.

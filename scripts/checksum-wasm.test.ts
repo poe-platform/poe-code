@@ -15,7 +15,7 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
-it.each(["browser", "workerd"] as const)("derives OpenSSL encryption keys through Rust in %s", async condition => {
+it.each(["browser", "workerd"] as const)("runs OpenSSL encryption through Rust in %s", async condition => {
   const contents = `import {createOpensslCommand} from 'safe-bash-command-openssl';
     import {createMemoryFileSystem} from '@poe-code/safe-fs/core';
     import {RustHash} from 'safe-bash-checksum-engine';
@@ -40,10 +40,11 @@ it.each(["browser", "workerd"] as const)("derives OpenSSL encryption keys throug
   const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "openssl"} : {}), outdir: "/memory/openssl-kdf",
-    loader: {".wasm": "copy"}, write: false});
+    loader: {".wasm": "copy"}, write: false, metafile: true});
+  expect(Object.keys(bundle.metafile!.inputs).some(input => input.endsWith("safe-bash-checksum-engine/dist/aes.js"))).toBe(true);
   let output: unknown;
   if (condition === "browser") {
-    const context = {Uint8Array, TextEncoder, TextDecoder, crypto, atob, btoa, AbortSignal, AbortController, setTimeout, clearTimeout,
+    const context = {Uint8Array, TextEncoder, TextDecoder, crypto: {getRandomValues: crypto.getRandomValues.bind(crypto)}, atob, btoa, AbortSignal, AbortController, setTimeout, clearTimeout,
       openssl: undefined as {result(): Promise<unknown>} | undefined};
     runInNewContext(bundle.outputFiles![0]!.text, context);
     output = await context.openssl!.result();

@@ -1,7 +1,9 @@
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { RustHash } from "safe-bash-checksum-engine";
+import { RustAes } from "safe-bash-checksum-engine/aes";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { Arguments, base64, Io, text, unbase64, unhex, utf8 } from "./io.js";
 
 export const cipherFlags = ["-aes-128-cbc", "-aes-256-cbc", "-aes-256-ctr"];
@@ -66,12 +68,26 @@ export async function encrypt(args: readonly string[], io: Io, maxIterations: nu
       iv = a.has("-iv") ? unhex(a.get("-iv")) : derived.slice(keyLength, keyLength + 16);
     } finally { derived?.fill(0); }
   }
-  if (key.length !== keyLength || iv.length !== 16) throw new PublicDiagnostic(`key must contain ${keyLength} bytes and IV 16 bytes`);
-  io.context.signal.throwIfAborted();
-  const operation = decrypt ? "decrypt" : "encrypt";
-  const imported = await crypto.subtle.importKey("raw", key, cipher, false, [operation]);
-  const algorithm = cipher === "AES-CTR" ? { name: cipher, counter: iv, length: 128 } : { name: cipher, iv };
-  let result: Uint8Array = new Uint8Array(await crypto.subtle[operation](algorithm, imported, input));
-  if (!decrypt && salted && !a.has("-S")) result = concatBytes(utf8.encode("Salted__"), salt, result);
-  await io.write(!decrypt && encoded ? base64(result, !a.has("-A")) + (a.has("-A") ? "" : "\n") : result, a.get("-out"));
+  let aes: RustAes | undefined, transformed: Uint8Array | undefined;
+  try {
+    if (key.length !== keyLength || iv.length !== 16) throw new PublicDiagnostic(`key must contain ${keyLength} bytes and IV 16 bytes`);
+    io.context.signal.throwIfAborted();
+    aes = new RustAes(key);
+    const ctr = cipher === "AES-CTR", padding = ctr || decrypt ? 0 : 16 - input.length % 16;
+    transformed = new Uint8Array(input.length + padding);
+    let written = 0;
+    for (let offset = 0; offset < input.length || offset === 0; offset += 65536) {
+      io.context.signal.throwIfAborted();
+      const chunk = input.subarray(offset, offset + 65536), last = offset + chunk.length === input.length;
+      const bytes = ctr ? aes.xorCtr(chunk, iv) : decrypt ? aes.decryptCbc(chunk, iv, last) : aes.encryptCbc(chunk, iv, last);
+      try {
+        transformed.set(bytes, written); written += bytes.length;
+        if (!ctr && !last) iv.set(decrypt ? chunk.subarray(chunk.length - 16) : bytes.subarray(bytes.length - 16));
+      } finally { bytes.fill(0); }
+      await yieldTurn(io.context.signal);
+    }
+    let result: Uint8Array = transformed.subarray(0, written);
+    if (!decrypt && salted && !a.has("-S")) result = concatBytes(utf8.encode("Salted__"), salt, result);
+    await io.write(!decrypt && encoded ? base64(result, !a.has("-A")) + (a.has("-A") ? "" : "\n") : result, a.get("-out"));
+  } finally { aes?.destroy(); key.fill(0); iv.fill(0); transformed?.fill(0); }
 }

@@ -75,7 +75,7 @@ function computeRustInputsState() {
   };
   if (existsSync(packagesRoot)) {
     for (const dirName of readdirSync(packagesRoot).sort()) {
-      if (dirName.endsWith("-rust")) walk(path.join(packagesRoot, dirName));
+      if (dirName.endsWith("-rust") || existsSync(path.join(packagesRoot, dirName, "Cargo.toml"))) walk(path.join(packagesRoot, dirName));
     }
     walk(path.join(packagesRoot, "agent-defs", "src"));
     walk(path.join(packagesRoot, "agent-skill-config", "src", "templates"));

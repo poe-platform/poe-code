@@ -62,6 +62,28 @@ test('Cargo targets isolate checkouts while preserving warm reuse and caller ove
   assert.equal(target({ CI: 'true' }), '/repo/out/rust-mcp-target');
 });
 
+for (const operation of ['build', 'test']) test(`shared Rust engines invalidate the native ${operation} cache`, () => {
+  const volume = Volume.fromJSON({
+    '/repo/packages/demo-rust/package.json': '{}',
+    '/repo/packages/demo-rust/Cargo.toml': '[dependencies]\nshared-codec = { path = "../shared-codec" }',
+    '/repo/packages/demo-rust/bindings/Cargo.toml': 'binding',
+    '/repo/packages/demo-rust/src/lib.rs': 'shared codec consumer',
+    '/repo/packages/demo-rust/src/index.d.ts': 'types',
+    '/repo/packages/shared-codec/Cargo.toml': '[package]\nname = "shared-codec"\nversion = "0.1.0"',
+    '/repo/packages/shared-codec/src/lib.rs': 'first codec implementation',
+  });
+  const calls = [];
+  run(volume, 'test', calls);
+  calls.length = 0;
+  run(volume, operation, calls);
+  assert.equal(calls.length, 0, 'unchanged inputs reuse verified native output');
+  volume.writeFileSync('/repo/packages/shared-codec/src/lib.rs', 'corrected codec implementation');
+  calls.length = 0;
+  run(volume, operation, calls);
+  assert.equal(calls.filter(([command]) => command === '/node').length, 1, 'changed engine rebuilds native output');
+  if (operation === 'test') assert.ok(calls.some(([command]) => command === 'cargo'), 'changed engine reruns native tests');
+});
+
 test('unwritable cache fallback remains checkout-specific', () => {
   const volume = Volume.fromJSON({});
   const target = (root) => {

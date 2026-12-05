@@ -183,7 +183,7 @@ test("xargs replacement defaults to echo without arguments and preserves trailin
 
 for (const args of [["-I", "{}"], ["-I{}"], ["--replace"], ["-i"]]) {
   test(`xargs replacement with default echo omits input arguments: ${args.join(" ")}`, async () => {
-    for (const [stdin, stdout] of [["a b\n", "\n"], ["x\ny\n", "\n\n"], ["", ""]]) {
+    for (const [stdin, stdout] of [["a b\n", "\n"], ["x\ny\n", "\n\n"], ["", ""]] as const) {
       const result = await run("xargs", args, { stdin: chunks(stdin) });
       assert.equal(result.stdout, stdout);
       assert.equal(result.stderr, "");
@@ -191,7 +191,7 @@ for (const args of [["-I", "{}"], ["-I{}"], ["--replace"], ["-i"]]) {
     }
   });
   test(`sync xargs replacement with default echo omits input arguments: ${args.join(" ")}`, () => {
-    for (const [stdin, stdout] of [["a b\n", "\n"], ["x\ny\n", "\n\n"], ["", ""]]) {
+    for (const [stdin, stdout] of [["a b\n", "\n"], ["x\ny\n", "\n\n"], ["", ""]] as const) {
       assert.equal(evalSyncXargs(new TextEncoder().encode(stdin), args), stdout);
     }
   });

@@ -15,6 +15,7 @@ gix-date = "0.17.0"
 jiff = { version = "0.2", default-features = false, features = ["std"] }
 glob = "0.3.4"
 mcp-protocol-rust = { path = "../mcp-protocol-rust" }
+safe-bash-checksum-engine = { path = "../safe-bash-checksum-engine" }
 regex = "1.13.1"
 zip = { version = "2.4.2", default-features = false }
 

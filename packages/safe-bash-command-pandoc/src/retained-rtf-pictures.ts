@@ -2,6 +2,7 @@ import type {ImageByteSource, ImageByteStorage} from "@poe-code/image-ast";
 import type {ExecutionContext} from "./execution.js";
 import type {Picture} from "./rtf-pictures.js";
 import {PandocError} from "./errors.js";
+import {crc32} from "safe-bash-checksum-engine/crc32";
 
 /** Preserve the RTF picture profile while retaining compressed bytes and JPEG
  * decoding planes in caller storage. PNG inflation only counts scanline bytes. */
@@ -29,13 +30,14 @@ export async function inspectRetainedRtfPicture(source: ImageByteSource, storage
       const header = await read(offset, 8), length = new DataView(header.buffer).getUint32(0);
       if (length > source.size - offset - 12) invalid("PNG chunk length exceeds resource bytes");
       const name = String.fromCharCode(...header.subarray(4)), start = offset + 8;
-      let crc = 0xffffffff;
+      let crc = 0;
       for (let position = offset + 4; position < start + length;) {
         const bytes = await read(position, Math.min(16384, start + length - position));
-        for (const byte of bytes) {context.checkpoint(); crc ^= byte; for (let bit = 0; bit < 8; bit++) crc = crc >>> 1 ^ (crc & 1 ? 0xedb88320 : 0);}
+        context.checkpoint(bytes.length);
+        crc = crc32(bytes, crc);
         position += bytes.length; await context.cooperate(0);
       }
-      if (((crc ^ 0xffffffff) >>> 0) !== new DataView((await read(start + length, 4)).buffer).getUint32(0)) invalid("PNG checksum mismatch");
+      if (crc !== new DataView((await read(start + length, 4)).buffer).getUint32(0)) invalid("PNG checksum mismatch");
       if (name === "IHDR") {
         if (offset !== 8 || length !== 13) invalid("Invalid PNG header");
         const bytes = await read(start, 13), view = new DataView(bytes.buffer);

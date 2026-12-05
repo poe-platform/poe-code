@@ -1,5 +1,6 @@
 import { PandocError } from "./errors.js";
 import type { AdapterContext } from "./types.js";
+import { crc32 } from "safe-bash-checksum-engine/crc32";
 
 export interface Picture {readonly width: number; readonly height: number; readonly encoding: "png" | "jpeg"}
 function invalid(context: AdapterContext, message: string): never {
@@ -23,12 +24,14 @@ async function png(bytes: Uint8Array, context: AdapterContext): Promise<Picture>
     const length = view.getUint32(offset);
     if(length > bytes.length - offset - 12) invalid(context, "PNG chunk length exceeds resource bytes");
     const name = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
-    let crc = 0xffffffff;
-    for(let i = offset + 4; i < offset + 8 + length; i++) {
-      context.checkpoint(); crc ^= bytes[i]!;
-      for(let bit = 0; bit < 8; bit++) crc = crc >>> 1 ^ (crc & 1 ? 0xedb88320 : 0);
+    let crc = 0;
+    for(let i = offset + 4; i < offset + 8 + length; i += 16384) {
+      const part = bytes.subarray(i, Math.min(i + 16384, offset + 8 + length));
+      context.checkpoint(part.length);
+      crc = crc32(part, crc);
+      await context.cooperate(0);
     }
-    if(((crc ^ 0xffffffff) >>> 0) !== view.getUint32(offset + 8 + length)) invalid(context, "PNG checksum mismatch");
+    if(crc !== view.getUint32(offset + 8 + length)) invalid(context, "PNG checksum mismatch");
     const start = offset + 8;
     if(name === "IHDR") {
       if(offset !== 8 || length !== 13) invalid(context, "Invalid PNG header");

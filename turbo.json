@@ -890,7 +890,8 @@
         "$TURBO_ROOT$/packages/poe-agent-rust/build.rs",
         "$TURBO_ROOT$/packages/poe-agent-rust/src/**",
         "$TURBO_ROOT$/packages/poe-agent-rust/assets/**"
-      ]
+      ],
+      "cache": false
     },
     "@poe-platform/tesseract#test:unit": {
       "cache": false
@@ -906,6 +907,12 @@
         "build"
       ],
       "cache": false
+    },
+    "safe-bash-checksum-engine#build": {
+      "cache": false,
+      "dependsOn": [
+        "^build"
+      ]
     }
   }
 }

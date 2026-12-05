@@ -1,4 +1,27 @@
 use terminal_png_rust::png::{deflate, encode};
+
+#[test]
+fn png_checksums_match_zlib_at_cooperative_chunk_boundaries() {
+    use terminal_png_rust::png::{adler32, crc32};
+    assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
+    assert_eq!(adler32(b"Wikipedia"), 0x11e6_0398);
+    // Independent Python zlib vectors, including Adler's maximal-byte overflow boundary.
+    for (length, crc, adler) in [
+        (0, 0, 1),
+        (4095, 0x8fef_3808, 0x9070_efe3),
+        (4096, 0xf154_670a, 0x8161_f0e2),
+        (4097, 0x1f24_bd79, 0x7351_f1e1),
+        (5551, 0x6d25_341f, 0x5603_9a8d),
+        (5552, 0x7265_28c1, 0xf18f_9b8c),
+        (5553, 0x1311_970e, 0x8e29_9c8b),
+        (65537, 0x6eba_c7e9, 0x8788_0ff1),
+    ] {
+        let bytes = vec![255; length];
+        assert_eq!(crc32(&bytes), crc, "CRC32 length {length}");
+        assert_eq!(adler32(&bytes), adler, "Adler32 length {length}");
+    }
+}
+
 #[test]
 fn rgba_png_has_chunks_and_bounded_output() {
     let png = encode(2, 1, &[255, 0, 0, 255, 0, 255, 0, 255]).unwrap();

@@ -8,3 +8,4 @@ description = "Portable terminal ANSI, SVG, TrueType and PNG rendering"
 [dependencies]
 mcp-protocol-rust = { path = "../mcp-protocol-rust" }
 safe-bash-byte-codec-engine = { path = "../safe-bash-byte-codec-engine" }
+safe-bash-checksum-engine = { path = "../safe-bash-checksum-engine" }

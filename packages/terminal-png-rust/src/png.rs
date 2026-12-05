@@ -57,17 +57,12 @@ pub fn adler32(input: &[u8]) -> u32 {
     block_on(adler32_async(input))
 }
 pub(crate) async fn adler32_async(input: &[u8]) -> u32 {
-    let (mut a, mut b) = (1_u32, 0_u32);
+    let mut checksum = 1;
     for block in input.chunks(5552) {
-        for byte in block {
-            a += u32::from(*byte);
-            b += a;
-        }
-        a %= 65521;
-        b %= 65521;
+        checksum = safe_bash_checksum_engine::adler32(block, checksum);
         yield_now().await;
     }
-    (b << 16) | a
+    checksum
 }
 pub fn deflate(input: &[u8]) -> Vec<u8> {
     block_on(deflate_async(input))
@@ -158,17 +153,12 @@ pub fn crc32(input: &[u8]) -> u32 {
     block_on(crc32_async(input))
 }
 pub(crate) async fn crc32_async(input: &[u8]) -> u32 {
-    let mut crc = !0_u32;
+    let mut crc = 0;
     for chunk in input.chunks(4096) {
-        for byte in chunk {
-            crc ^= u32::from(*byte);
-            for _ in 0..8 {
-                crc = (crc >> 1) ^ if crc & 1 != 0 { 0xedb88320 } else { 0 };
-            }
-        }
+        crc = safe_bash_checksum_engine::crc32(chunk, crc);
         yield_now().await;
     }
-    !crc
+    crc
 }
 fn chunk(output: &mut Vec<u8>, tag: &[u8; 4], data: &[u8]) {
     output.extend((data.len() as u32).to_be_bytes());

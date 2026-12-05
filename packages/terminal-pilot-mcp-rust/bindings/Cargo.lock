@@ -250,6 +250,10 @@ name = "safe-bash-byte-codec-engine"
 version = "0.1.0"
 
 [[package]]
+name = "safe-bash-checksum-engine"
+version = "0.1.0"
+
+[[package]]
 name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -321,6 +325,7 @@ version = "0.1.0"
 dependencies = [
  "mcp-protocol-rust",
  "safe-bash-byte-codec-engine",
+ "safe-bash-checksum-engine",
 ]
 
 [[package]]

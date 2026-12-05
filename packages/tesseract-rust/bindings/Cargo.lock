@@ -1710,15 +1710,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "safe-bash-byte-codec-engine"
+version = "0.1.0"
+
+[[package]]
 name = "safe-bash-checksum-engine"
 version = "0.1.0"
 
 [[package]]
 name = "safe-bash-command-trash"
-version = "0.1.0"
-
-[[package]]
-name = "safe-bash-byte-codec-engine"
 version = "0.1.0"
 
 [[package]]
@@ -1735,9 +1735,9 @@ dependencies = [
  "office-package-rust",
  "pdf-ast-rust",
  "poe-agent-rust",
+ "safe-bash-byte-codec-engine",
  "safe-bash-checksum-engine",
  "safe-bash-command-trash",
- "safe-bash-byte-codec-engine",
  "terminal-png-rust",
 ]
 
@@ -1968,6 +1968,7 @@ version = "0.1.0"
 dependencies = [
  "mcp-protocol-rust",
  "safe-bash-byte-codec-engine",
+ "safe-bash-checksum-engine",
 ]
 
 [[package]]

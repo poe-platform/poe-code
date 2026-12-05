@@ -30,7 +30,9 @@ it.each<[string, CellValue]>([
   ["=INDEX({5500,6200,7100},3)", n(7100)],
   ["=INDEX({5500,6200,7100},4)", ref],
   ["=INDEX(B2:D2,4)", ref],
-  ["=INDEX(B2:D2,0)", ref],
+  // Zero selects the whole row; A6 has no scalar intersection with B2:D2.
+  ["=INDEX(B2:D2,0)", { kind: "error", value: "#VALUE!" }],
+  ["=SUM(INDEX(B2:D2,0))", n(18800)],
   ["=INDEX(B2:D2,-1)", ref],
   ["=INDEX({5500;6200;7100},2)", n(6200)],
   ["=INDEX(B2:B3,2)", n(8000)],

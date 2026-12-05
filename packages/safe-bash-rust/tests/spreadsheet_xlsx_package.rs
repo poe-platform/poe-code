@@ -141,7 +141,7 @@ fn package_json_rejects_mismatched_names_bad_base64_and_out_of_budget_data() {
 
 #[test]
 fn compressed_descriptors_and_zip64_records_survive_json_and_part_replacement() {
-    use safe_bash_rust::commands::codecs::crc32_ieee;
+    use safe_bash_checksum_engine::crc32;
     for wide in [false, true] {
         let name = b"part.xml";
         let data = b"<root>original</root>";
@@ -175,7 +175,7 @@ fn compressed_descriptors_and_zip64_records_survive_json_and_part_replacement() 
         }
         wire.extend_from_slice(&compressed);
         n!(0x08074b50u32);
-        n!(crc32_ieee(data));
+        n!(crc32(data, 0));
         if wide {
             n!(compressed.len() as u64);
             n!(data.len() as u64);
@@ -190,7 +190,7 @@ fn compressed_descriptors_and_zip64_records_survive_json_and_part_replacement() 
         n!(8u16);
         n!(8u16);
         n!(0u32);
-        n!(crc32_ieee(data));
+        n!(crc32(data, 0));
         n!(if wide {
             u32::MAX
         } else {

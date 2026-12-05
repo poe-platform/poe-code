@@ -52,5 +52,8 @@
         "./src/odf-blowfish-NOTICE.md"
       ]
     }
+  },
+  "devDependencies": {
+    "safe-bash-checksum-engine": "*"
   }
 }

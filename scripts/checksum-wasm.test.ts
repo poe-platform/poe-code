@@ -15,6 +15,44 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it.each(["browser", "workerd"] as const)("preserves ODS ciphertext through Rust hashing in %s", async condition => {
+  const contents = `import {encryptOdfParts, odfEncryptionProfiles} from '@poe-code/spreadsheet-format-ods/odf-encrypted-write';
+    import {createOdfXml} from '@poe-code/spreadsheet-engine/codecs/odf-write-support';
+    export async function result() {
+      const context = {signal: new AbortController().signal, own() {}, environment: {env: {}, locale: 'C', timezone: 'UTC'},
+        limits: {inputBytes: 2e6, outputBytes: 2e6, cells: 5000, sheets: 10, operations: 1e9},
+        password: {async read() {return 'test password';}}, entropy: {async read({length}) {return Uint8Array.from({length}, (_, i) => i + 1);}}};
+      const members = new Map([['content.xml', Uint8Array.from({length: 40001}, (_, i) => i % 251)]]), outputs = [];
+      for (const name of ['odf12-aes256-cbc', 'odf12-blowfish-cfb64']) {
+        const part = (await encryptOdfParts(members, context, createOdfXml(context, true), odfEncryptionProfiles.get(name))).get('content.xml');
+        outputs.push([Array.from(part.bytes), part.declaration]);
+      }
+      return outputs;
+    }`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "ods"} : {}), outdir: "/memory/ods-hash",
+    loader: {".wasm": "copy"}, write: false, metafile: true});
+  for (const name of ["sha1", "sha256"]) expect(Object.keys(bundle.metafile!.inputs).some(input => input.endsWith(`safe-bash-checksum-engine/dist/${name}.js`))).toBe(true);
+  let outputs: [number[], string][];
+  if (condition === "browser") {
+    const context = {Uint8Array, TextEncoder, TextDecoder, atob, btoa, AbortSignal, AbortController, setTimeout, clearTimeout,
+      ods: undefined as {result(): Promise<[number[], string][]>} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    outputs = await context.ods!.result();
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {async fetch() {return Response.json(await api.result());}};')});
+    try {outputs = await (await runtime.dispatchFetch("https://ods-hash.test")).json();}
+    finally {await runtime.dispose();}
+  }
+  expect(outputs.map(([bytes, declaration]) => [createHash("sha256").update(Uint8Array.from(bytes)).digest("hex"),
+    createHash("sha256").update(declaration).digest("hex")])).toEqual([
+    ["973b1093fe1a7e2501161348dee48b7742e5622a725ad6a39f9d70d564ae76e9", "0fb93398f3049912ce6678886135f7a14add0857860d21629f429416aec4c1ca"],
+    ["0874881b7bd22cd3f3bdf58db3de4802b8468db3cbb7c3982067b40e309ae8b7", "4649377e58bf2404fe90ad30caafe6fd6b9622b658ff7c931c87bcf033ecfd6a"]
+  ]);
+});
+
 it.each(["browser", "workerd"] as const)("preserves XLS ciphertext through Rust hashing in %s", async condition => {
   const contents = `import {encryptBiffStream, createBiffEncryptionHeader, biffEncryptionProfiles} from '@poe-code/spreadsheet-format-xls/biff-encrypted-write';
     import {BiffOutput, words} from '@poe-code/spreadsheet-format-xls/biff-write-binary';

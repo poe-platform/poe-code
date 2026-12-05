@@ -1,5 +1,5 @@
-import { sha256 } from "@noble/hashes/sha2.js";
-import { sha1 } from "@noble/hashes/legacy.js";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
+import { sha1 } from "safe-bash-checksum-engine/sha1";
 import { createCompressionCodec } from "@poe-code/office-package";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { deriveOdfKey } from "./odf-encryption.js";

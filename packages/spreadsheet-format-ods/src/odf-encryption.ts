@@ -1,7 +1,7 @@
 import { transformOdfBlowfish } from "./odf-blowfish.js";
-import { sha1 } from "@noble/hashes/legacy.js";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { hmac } from "@noble/hashes/hmac.js";
+import { sha1 } from "safe-bash-checksum-engine/sha1";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
+import { createHmac } from "safe-bash-checksum-engine";
 import { createCompressionCodec, type ZipEntry } from "@poe-code/office-package";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
@@ -47,12 +47,12 @@ function binary(value: string | undefined, size?: number): Uint8Array {
   if (size !== undefined && decoded.length !== size) invalid("invalid encryption byte length");
   return Uint8Array.from(decoded, c => c.charCodeAt(0));
 }
-/** RFC2898 PBKDF2-HMAC-SHA1, using the vetted HMAC implementation with
+/** RFC2898 PBKDF2-HMAC-SHA1, using the shared Rust HMAC implementation with
  * per-round cancellation and bounded scheduler yields. Work is admitted first. */
 export async function deriveOdfKey(start: Uint8Array, salt: Uint8Array, iterations: number, size: number, context: CapabilityContext): Promise<Uint8Array> {
   const key = new Uint8Array(size), input = new Uint8Array(salt.length + 4), counter = new DataView(input.buffer);
   input.set(salt);
-  const prf = hmac.create(sha1, start);
+  const prf = createHmac("sha1", start);
   let u: Uint8Array | undefined;
   try {
     for (let block = 1, position = 0; position < size; block++, position += 20) {

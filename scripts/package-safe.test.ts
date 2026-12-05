@@ -2283,6 +2283,7 @@ it.each(["dependencies", "devDependencies", "undeclared"])("prepares scoped brow
   const browserTargets = Object.keys(volume.toJSON()).filter(filename => filename.endsWith(".browser.js"));
   for (const filename of browserTargets) volume.unlinkSync(filename);
   const manifest = structuredClone(bashManifest);
+  delete manifest.devDependencies["@poe-code/compression"];
   for (const name of ["safe-bash-command-op", "safe-bash-command-pandoc", "safe-bash-command-pptx", "office-package", "compression"]) {
     volume.mkdirSync(`/repo/packages/${name}/dist`, { recursive: true });
     volume.writeFileSync(`/repo/packages/${name}/package.json`, JSON.stringify({

@@ -411,3 +411,61 @@ fn sha2_padding_boundaries_match_standard_vectors() {
         );
     }
 }
+
+#[test]
+fn hmac_empty_and_long_key_vectors() {
+    for (key_len, input, sha1, sha256, sha512) in [
+        (
+            0,
+            b"".as_slice(),
+            "fbdb1d1b18aa6c08324b7d64b71fb76370690e1d",
+            "b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad",
+            "b936cee86c9f87aa5d3c6f2e84cb5a4239a5fe50480a6ec66b70ab5b1f4ac6730c6c515421b327ec1d69402e53dfb49ad7381eb067b338fd7b0cb22247225d47",
+        ),
+        (
+            131,
+            b"Test Using Larger Than Block-Size Key - Hash Key First".as_slice(),
+            "90d0dace1c1bdc957339307803160335bde6df2b",
+            "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54",
+            "80b24263c7c1a3ebb71493c1dd7be8b49b46d1f41b4aeec1121b013783f8f3526b56d037e05f2598bd0fd2215d6a1e5295e64f73f63f0aec8b915a985d786598",
+        ),
+    ] {
+        let key = vec![0xaa; key_len];
+        assert_eq!(to_hex(&git_rust::crypto::sha1_hmac(&key, input)), sha1);
+        assert_eq!(to_hex(&git_rust::crypto::hmac_sha256(&key, input)), sha256);
+        assert_eq!(to_hex(&git_rust::crypto::hmac_sha512(&key, input)), sha512);
+    }
+}
+#[test]
+fn pbkdf2_keeps_zero_rounds_and_partial_final_blocks() {
+    for (iterations, expected) in [
+        (
+            0,
+            "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b4dbf3a2f3dad3377264bb7b8e8330d4efc7451418617dabef683735361cdc18c22",
+        ),
+        (
+            1,
+            "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b4dbf3a2f3dad3377264bb7b8e8330d4efc7451418617dabef683735361cdc18c22",
+        ),
+        (
+            2,
+            "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43830651afcb5c862f0b249bd031f7a67520d136470f5ec271ece91c07773253d93e",
+        ),
+        (
+            4,
+            "cd7b203e3aef28a773613de46901d9a5d621228b3b3de8de24cea5b788459c8a456a5d6b8766556e9e7a814e182cc8f76eaba8c60ac0583346ef3ebf46ddaaf27c",
+        ),
+    ] {
+        for length in [0, 1, 31, 32, 33, 64, 65] {
+            assert_eq!(
+                to_hex(&pbkdf2_hmac_sha256(
+                    b"password",
+                    b"salt",
+                    iterations,
+                    length
+                )),
+                &expected[..length * 2]
+            );
+        }
+    }
+}

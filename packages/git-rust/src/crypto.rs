@@ -1,66 +1,36 @@
 use crate::fs::MemoryFs;
 pub use safe_bash_byte_codec_engine::base::base64_encode;
 
-pub use safe_bash_checksum_engine::{sha256_bytes as sha256, sha512_bytes as sha512};
+pub use safe_bash_checksum_engine::{sha1_bytes, sha256_bytes as sha256, sha512_bytes as sha512};
+use safe_bash_checksum_engine::{Digest, Hmac, pbkdf2_block};
 
 pub fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
-    let mut k_block = [0u8; 64];
-    if key.len() > 64 {
-        let hashed = sha256(key);
-        k_block[..32].copy_from_slice(&hashed);
-    } else {
-        k_block[..key.len()].copy_from_slice(key);
-    }
-    let mut ipad = vec![0x36u8; 64];
-    let mut opad = vec![0x5cu8; 64];
-    for i in 0..64 {
-        ipad[i] ^= k_block[i];
-        opad[i] ^= k_block[i];
-    }
-    ipad.extend_from_slice(data);
-    let inner = sha256(&ipad);
-    opad.extend_from_slice(&inner);
-    sha256(&opad)
+    let mut mac = Hmac::new(Digest::checksum("sha256", 256).unwrap(), key);
+    mac.update(data);
+    let mut out = [0; 32];
+    mac.finish(&mut out);
+    out
 }
 
 pub fn hmac_sha512(key: &[u8], data: &[u8]) -> [u8; 64] {
-    let mut k_block = [0u8; 128];
-    if key.len() > 128 {
-        let hashed = sha512(key);
-        k_block[..64].copy_from_slice(&hashed);
-    } else {
-        k_block[..key.len()].copy_from_slice(key);
-    }
-    let mut ipad = vec![0x36u8; 128];
-    let mut opad = vec![0x5cu8; 128];
-    for i in 0..128 {
-        ipad[i] ^= k_block[i];
-        opad[i] ^= k_block[i];
-    }
-    ipad.extend_from_slice(data);
-    let inner = sha512(&ipad);
-    opad.extend_from_slice(&inner);
-    sha512(&opad)
+    let mut mac = Hmac::new(Digest::checksum("sha512", 512).unwrap(), key);
+    mac.update(data);
+    let mut out = [0; 64];
+    mac.finish(&mut out);
+    out
 }
 
 pub fn pbkdf2_hmac_sha256(password: &[u8], salt: &[u8], iterations: u32, out_len: usize) -> Vec<u8> {
-    let blocks = out_len.div_ceil(32);
-    let mut out = Vec::with_capacity(blocks * 32);
-    for block_idx in 1..=(blocks as u32) {
-        let mut salt_block = Vec::with_capacity(salt.len() + 4);
-        salt_block.extend_from_slice(salt);
-        salt_block.extend_from_slice(&block_idx.to_be_bytes());
-        let mut u = hmac_sha256(password, &salt_block);
-        let mut t = u;
-        for _ in 1..iterations.max(1) {
-            u = hmac_sha256(password, &u);
-            for j in 0..32 {
-                t[j] ^= u[j];
-            }
-        }
-        out.extend_from_slice(&t);
+    let mut out = vec![0; out_len];
+    if out.is_empty() {
+        return out;
     }
-    out.truncate(out_len);
+    let prf = Hmac::new(Digest::checksum("sha256", 256).unwrap(), password);
+    let mut salted = prf.clone();
+    salted.update(salt);
+    for (index, block) in out.chunks_mut(32).enumerate() {
+        pbkdf2_block(&prf, &salted, iterations.max(1), (index + 1) as u32, block);
+    }
     out
 }
 
@@ -906,36 +876,10 @@ pub fn verify_git_signature(
     }
 }
 
-pub fn sha1_bytes(data: &[u8]) -> [u8; 20] {
-    let hex = crate::utils::shasum(data);
-    let mut out = [0u8; 20];
-    for i in 0..20 {
-        out[i] = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap_or(0);
-    }
-    out
-}
-
 pub fn sha1_hmac(key: &[u8], data: &[u8]) -> [u8; 20] {
-    let mut k_block = [0u8; 64];
-    if key.len() > 64 {
-        let h = sha1_bytes(key);
-        k_block[..20].copy_from_slice(&h);
-    } else {
-        k_block[..key.len()].copy_from_slice(key);
-    }
-    let mut ipad = [0x36u8; 64];
-    let mut opad = [0x5cu8; 64];
-    for i in 0..64 {
-        ipad[i] ^= k_block[i];
-        opad[i] ^= k_block[i];
-    }
-    let mut inner = Vec::with_capacity(64 + data.len());
-    inner.extend_from_slice(&ipad);
-    inner.extend_from_slice(data);
-    let inner_hash = sha1_bytes(&inner);
-
-    let mut outer = Vec::with_capacity(64 + 20);
-    outer.extend_from_slice(&opad);
-    outer.extend_from_slice(&inner_hash);
-    sha1_bytes(&outer)
+    let mut mac = Hmac::new(Digest::checksum("sha1", 160).unwrap(), key);
+    mac.update(data);
+    let mut out = [0; 20];
+    mac.finish(&mut out);
+    out
 }

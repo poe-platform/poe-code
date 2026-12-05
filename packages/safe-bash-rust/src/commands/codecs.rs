@@ -2,6 +2,7 @@
 mod bzip2_encode;
 #[path = "xz_filters.rs"]
 mod xz_filters;
+use safe_bash_checksum_engine::adler32;
 
 fn crc32_byte(state: u32, byte: u8) -> u32 {
     const TABLE: [u32; 256] = {
@@ -211,7 +212,7 @@ use deflate_encoder::deflate;
 
 pub(super) fn zlib_compress(data: &[u8]) -> Vec<u8> {
     let mut out = deflate(data, 6, vec![0x78, 0x9c], |_| {});
-    out.extend_from_slice(&adler32(data).to_be_bytes());
+    out.extend_from_slice(&adler32(data, 1).to_be_bytes());
     out
 }
 
@@ -226,7 +227,7 @@ pub(super) fn png_zlib_chunks(data: &[u8], mut emit: impl FnMut(&[u8])) {
             emit(chunk);
         }
     });
-    out.extend_from_slice(&adler32(data).to_be_bytes());
+    out.extend_from_slice(&adler32(data, 1).to_be_bytes());
     for chunk in out[sent..].chunks(4084) {
         emit(chunk);
     }
@@ -271,21 +272,8 @@ pub(super) fn zlib_pixel_runs(data: &[u8]) -> Vec<u8> {
     if w.bits != 0 {
         w.bytes.push(w.pending as u8);
     }
-    w.bytes.extend_from_slice(&adler32(data).to_be_bytes());
+    w.bytes.extend_from_slice(&adler32(data, 1).to_be_bytes());
     w.bytes
-}
-
-pub(super) fn adler32(data: &[u8]) -> u32 {
-    let (mut a, mut b) = (1u32, 0u32);
-    for chunk in data.chunks(5552) {
-        for &x in chunk {
-            a += u32::from(x);
-            b += a;
-        }
-        a %= 65521;
-        b %= 65521;
-    }
-    (b << 16) | a
 }
 
 pub fn gzip_decompress(data: &[u8]) -> Result<Vec<u8>, String> {

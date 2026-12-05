@@ -237,7 +237,7 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
                 crate::commands::codecs::inflate_raw_bounded(&data[8..], count * 4)
             && raw.len() == count * 4
             && data.get(8 + end..12 + end)
-                == Some(&crate::commands::codecs::adler32(&raw).to_be_bytes())
+                == Some(&safe_bash_checksum_engine::adler32(&raw, 1).to_be_bytes())
         {
             im.pixels = raw.as_chunks::<4>().0.to_vec();
             return Ok(im);

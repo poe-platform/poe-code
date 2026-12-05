@@ -3,6 +3,7 @@ import { encodeFlacChecksumTrack } from "./flac-checksum.js";
 import { murmur3 } from "./murmur3.js";
 import { createHasher } from "safe-bash-checksum-engine";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
+import { adler32 } from "safe-bash-checksum-engine/adler32";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { encodeWavpackTrack, encodeAlacTrack, demuxVorbisTrack, decodeAacFrames, decodeVorbisFrames, encodeUtf8, type SerializeMediaOptions, type MediaTrack, type MediaDocument, type MediaAstPlugin, type MediaBudgetTracker } from "@poe-code/mp4-ast";
 
@@ -33,16 +34,6 @@ function encoderClock(timeBase: number): [number, number] {
     value = 1 / (value - whole);
   }
   return [numerator, denominator];
-}
-
-function adler32(bytes: Uint8Array, budget: MediaBudgetTracker, initial: number): string {
-  let a = initial, b = 0;
-  for (let i = 0; i < bytes.length; i++) {
-    if (i % 4096 === 0) budget.checkCpu();
-    a = (a + bytes[i]!) % 65521;
-    b = (b + a) % 65521;
-  }
-  return ((b * 65536 + a) >>> 0).toString(16).padStart(8, "0");
 }
 
 export async function serializeFrameChecksum(
@@ -82,11 +73,14 @@ export async function serializeFrameChecksum(
   const name = algorithm.toLowerCase();
   if (format !== "framecrc" && name !== "crc32" && name !== "adler32" && name !== "murmur3" && !Object.hasOwn(hashes, name)) throw new Error(`Unknown hash algorithm '${algorithm}'`);
   function checksum(bytes: Uint8Array): string {
-    if (format === "framecrc") {
+    if (format === "framecrc" || name === "adler32") {
       // framecrc starts Adler-32 at zero; the hash algorithm starts at one.
-      return `0x${adler32(bytes, budget, 0)}`;
-    } else if (name === "adler32") {
-      return adler32(bytes, budget, 1);
+      let value = format === "framecrc" ? 0 : 1;
+      for (let i = 0; i < bytes.length; i += 4096) {
+        budget.checkCpu();
+        value = adler32(bytes.subarray(i, i + 4096), value);
+      }
+      return `${format === "framecrc" ? "0x" : ""}${value.toString(16).padStart(8, "0")}`;
     } else if (name === "murmur3") {
       return bytesToHex(murmur3([bytes], budget));
     } else if (name === "crc32") {

@@ -42,6 +42,10 @@
     "./zip-crypto": {
       "types": "./dist/zip-crypto.d.ts",
       "import": "./dist/zip-crypto.js"
+    },
+    "./adler32": {
+      "types": "./dist/adler32.d.ts",
+      "import": "./dist/adler32.js"
     }
   },
   "files": [

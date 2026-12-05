@@ -1,6 +1,7 @@
 // Filters apply in dictionary order. Raw inspection and page copying retain the encoded bytes.
 use super::{Objects, Value};
-use crate::commands::codecs::{adler32, decode_lzw, gzip_decompress_bounded, inflate_raw_bounded};
+use crate::commands::codecs::{decode_lzw, gzip_decompress_bounded, inflate_raw_bounded};
+use safe_bash_checksum_engine::adler32;
 use std::borrow::Cow;
 
 impl<'a> Objects<'a> {
@@ -183,7 +184,7 @@ pub(super) fn flate(bytes: &[u8], limit: usize) -> Option<Vec<u8>> {
             return None;
         }
         let (decoded, consumed) = inflate_raw_bounded(payload, limit).ok()?;
-        return (payload.get(consumed..consumed + 4)? == adler32(&decoded).to_be_bytes())
+        return (payload.get(consumed..consumed + 4)? == adler32(&decoded, 1).to_be_bytes())
             .then_some(decoded);
     }
     Some(inflate_raw_bounded(bytes, limit).ok()?.0)

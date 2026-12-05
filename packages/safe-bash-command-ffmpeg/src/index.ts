@@ -133,6 +133,7 @@ import { measureEbur128 } from "./audio-ebur128.js";
 import { hashes, serializeFrameChecksum } from "./frame-checksum.js";
 import { murmur3 } from "./murmur3.js";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
+import { adler32 } from "safe-bash-checksum-engine/adler32";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { createFfprobeCommand } from "safe-bash-command-ffprobe";
 export { createFfprobeCommand } from "safe-bash-command-ffprobe";
@@ -353,16 +354,14 @@ function serializeChecksum(
   const name = algorithm.toLowerCase();
   if (format === "crc" || name === "adler32") {
     // FFmpeg's crc muxer uses Adler-32 rather than a CRC polynomial.
-    let a = 1;
-    let b = 0;
+    let checksum = 1;
     for (const { bytes } of packets) {
-      for (let i = 0; i < bytes.length; i++) {
-        if (i % 4096 === 0) budget.checkCpu();
-        a = (a + bytes[i]!) % 65521;
-        b = (b + a) % 65521;
+      for (let i = 0; i < bytes.length; i += 4096) {
+        budget.checkCpu();
+        checksum = adler32(bytes.subarray(i, i + 4096), checksum);
       }
     }
-    return encodeUtf8(`${format === "crc" ? "CRC=0x" : "adler32="}${((b * 65536 + a) >>> 0).toString(16).padStart(8, "0")}\n`);
+    return encodeUtf8(`${format === "crc" ? "CRC=0x" : "adler32="}${checksum.toString(16).padStart(8, "0")}\n`);
   }
   if (name === "crc32") {
     let crc = 0;
@@ -3408,27 +3407,30 @@ async function applyVideoFilterChain(
         }
         let stats = "";
         if (checksumEnabled) {
-          let a = 0, b = 0;
+          let checksum = 0;
           const checksums: string[] = [], means: number[] = [], deviations: string[] = [];
           const hex = (value: number) => (value >>> 0).toString(16).padStart(8, "0").toUpperCase();
           for (const plane of planes) {
-            let pa = 0, pb = 0, sum = 0, squares = 0;
+            let planeChecksum = 0, sum = 0, squares = 0;
             for (let i = 0; i < plane.length; i++) {
-              if (i % 4096 === 0) { await yieldTurn(signal); budget.checkCpu(); }
+              if (i % 4096 === 0) {
+                await yieldTurn(signal); budget.checkCpu();
+                const bytes = plane.subarray(i, i + 4096);
+                checksum = adler32(bytes, checksum);
+                planeChecksum = adler32(bytes, planeChecksum);
+              }
               const value = plane[i]!;
-              a = (a + value) % 65521; b = (b + a) % 65521;
-              pa = (pa + value) % 65521; pb = (pb + pa) % 65521;
               if (i % sampleBytes === 0) {
                 const sample = sampleBytes === 2 ? value + plane[i + 1]! * 256 : value;
                 sum += sample; squares += sample * sample;
               }
             }
-            checksums.push(hex(pb * 65536 + pa));
+            checksums.push(hex(planeChecksum));
             const samples = plane.length / sampleBytes;
             means.push(Math.round(sum / samples));
             deviations.push(Math.sqrt(Math.max(0, squares / samples - (sum / samples) ** 2)).toFixed(1));
           }
-          stats = ` checksum:${hex(b * 65536 + a)} plane_checksum:[${checksums.join(" ")}] mean:[${means.join(" ")}] stdev:[${deviations.join(" ")}]`;
+          stats = ` checksum:${hex(checksum)} plane_checksum:[${checksums.join(" ")}] mean:[${means.join(" ")}] stdev:[${deviations.join(" ")}]`;
         }
         await diagnostics.write(`[showinfo] n:${n} pts:${Math.round(frame.ptsSeconds * diagnostics.timescale)} pts_time:${formatTime(frame.ptsSeconds)} duration:${Math.round(frame.durationSeconds * diagnostics.timescale)} duration_time:${formatTime(frame.durationSeconds)} fmt:${format} cl:${diagnostics.chromaLocation ?? "unspecified"} sar:${diagnostics.sarWidth}/${diagnostics.sarHeight} s:${frame.width}x${frame.height} i:${frame.interlaced ? frame.topFieldFirst ? "T" : "B" : "P"} iskey:${Number(frame.keyframe)} type:${["?", "I", "P", "B", "S", "i", "p", "b"][frame.pictureType ?? 0] ?? "?"}${stats}\n`);
       }
@@ -15982,7 +15984,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         const planar = format.endsWith("p");
                         const packed = planar ? format.slice(0, -1) : format;
                         const bytesPerSample = packed === "u8" ? 1 : packed === "s16" ? 2 : packed === "dbl" || packed === "s64" ? 8 : 4;
-                        const sample = new DataView(new ArrayBuffer(bytesPerSample));
+                        budget.allocateMemory(4096);
+                        const bytes = new Uint8Array(4096);
+                        const sample = new DataView(bytes.buffer);
                         const length = stretched[0]?.length ?? 0;
                         const channels = stretched.length;
                         const layout = channels === 1 ? "mono" : channels === 2 ? "stereo"
@@ -16000,33 +16004,35 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           const samplePts = timestamp?.pts ?? (packet
                             ? packet.pts * origRate / t.timescale + (packet.skipSamples ?? 0) : audioStartSample + start);
                           const pts = Math.sign(samplePts) * Math.round(Math.abs(samplePts) / (timeBase * origRate));
-                          let a = 0, b = 0;
+                          let frameChecksum = 0;
                           const planeChecksums: string[] = [];
                           for (let plane = 0; plane < (planar ? channels : 1); plane++) {
-                            let pa = 0, pb = 0;
+                            let planeChecksum = 0, buffered = 0;
                             for (let i = start; i < end; i++) {
                               if (++work % 1024 === 0) { budget.checkCpu(); await yieldTurn(context.signal); context.signal?.throwIfAborted(); }
                               for (let c = planar ? plane : 0; c < (planar ? plane + 1 : channels); c++) {
                                 const value = stretched[c]![i]!;
-                                if (packed === "u8") sample.setUint8(0, Math.max(0, Math.min(255, Math.round(value * 128) + 128)));
-                                else if (packed === "s16") sample.setInt16(0, Math.max(-32768, Math.min(32767, Math.round(value * 32768))), true);
-                                else if (packed === "s32") sample.setInt32(0, Math.max(-2147483648, Math.min(2147483647, Math.round(value * 2147483648))), true);
-                                else if (packed === "s64") sample.setBigInt64(0,
+                                if (packed === "u8") sample.setUint8(buffered, Math.max(0, Math.min(255, Math.round(value * 128) + 128)));
+                                else if (packed === "s16") sample.setInt16(buffered, Math.max(-32768, Math.min(32767, Math.round(value * 32768))), true);
+                                else if (packed === "s32") sample.setInt32(buffered, Math.max(-2147483648, Math.min(2147483647, Math.round(value * 2147483648))), true);
+                                else if (packed === "s64") sample.setBigInt64(buffered,
                                   value >= 1 ? (1n << 63n) - 1n : value <= -1 ? -(1n << 63n) : BigInt(roundToEven(value * 2 ** 63)), true);
-                                else if (packed === "flt") sample.setFloat32(0, value, true);
-                                else sample.setFloat64(0, value, true);
-                                for (let byte = 0; byte < bytesPerSample; byte++) {
-                                  const value = sample.getUint8(byte);
-                                  a = (a + value) % 65521;
-                                  b = (b + a) % 65521;
-                                  pa = (pa + value) % 65521;
-                                  pb = (pb + pa) % 65521;
+                                else if (packed === "flt") sample.setFloat32(buffered, value, true);
+                                else sample.setFloat64(buffered, value, true);
+                                buffered += bytesPerSample;
+                                if (buffered === bytes.length) {
+                                  frameChecksum = adler32(bytes, frameChecksum);
+                                  planeChecksum = adler32(bytes, planeChecksum);
+                                  buffered = 0;
                                 }
                               }
                             }
-                            planeChecksums.push(((pb * 65536 + pa) >>> 0).toString(16).padStart(8, "0").toUpperCase());
+                            const tail = bytes.subarray(0, buffered);
+                            frameChecksum = adler32(tail, frameChecksum);
+                            planeChecksum = adler32(tail, planeChecksum);
+                            planeChecksums.push(planeChecksum.toString(16).padStart(8, "0").toUpperCase());
                           }
-                          const checksum = ((b * 65536 + a) >>> 0).toString(16).padStart(8, "0").toUpperCase();
+                          const checksum = frameChecksum.toString(16).padStart(8, "0").toUpperCase();
                           await writeBytes(context.stderr, encodeUtf8(`[ashowinfo] n:${n} pts:${Number.isNaN(pts) ? "NOPTS" : timestamp?.exactTimestamp?.timeBase === timeBase ? timestamp.exactTimestamp.pts : timestamp?.exactPts !== undefined && timeBase * origRate === 1 ? timestamp.exactPts : pts} pts_time:${Number.isNaN(pts) ? "NOPTS" : Number((pts * timeBase).toPrecision(6))} fmt:${format} channels:${channels} chlayout:${layout} rate:${origRate} nb_samples:${end - start} checksum:${checksum} plane_checksums: [ ${planeChecksums.join(" ")} ]\n`), context.signal);
                           start = end;
                         }

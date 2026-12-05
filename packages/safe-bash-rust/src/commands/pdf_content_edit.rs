@@ -514,7 +514,7 @@ mod tests {
         let pixels = b" EI abcdefghijklmnopqrstuvwxyz";
         let n = pixels.len() as u16;
         let stored = [b"\x78\x01\x01".as_slice(), &n.to_le_bytes(), &(!n).to_le_bytes(),
-            pixels, &crate::commands::codecs::adler32(pixels).to_be_bytes()].concat();
+            pixels, &safe_bash_checksum_engine::adler32(pixels, 1).to_be_bytes()].concat();
         let repeated = [[(n-1) as u8].as_slice(), pixels, &[128]].concat();
         for (filter, payload) in [
             ("[/LZW]", b"\x80\0\0\0\0\0\0\0\0\0 EI (\0\0\0\0\0\0\0\0\0\0\x01\x01".as_slice()),

@@ -1,4 +1,4 @@
-use crate::{Aes, Digest, Hmac, ZipCrypto, crc32, pbkdf2_block};
+use crate::{Aes, Digest, Hmac, ZipCrypto, adler32, crc32, pbkdf2_block};
 
 #[derive(Clone)]
 pub struct Hash {
@@ -20,6 +20,15 @@ pub extern "C" fn checksum_crc32(length: usize, previous: u32) -> u32 {
     assert!(length <= 65536);
     let input = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };
     let value = crc32(input, previous);
+    input.fill(0);
+    value
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn checksum_adler32(length: usize, previous: u32) -> u32 {
+    assert!(length <= 65536);
+    let input = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };
+    let value = adler32(input, previous);
     input.fill(0);
     value
 }

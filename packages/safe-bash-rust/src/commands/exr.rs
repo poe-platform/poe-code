@@ -1,5 +1,6 @@
 use super::png_pixels::Raster;
-use crate::commands::codecs::{adler32, inflate_raw_bounded};
+use crate::commands::codecs::inflate_raw_bounded;
+use safe_bash_checksum_engine::adler32;
 
 pub(super) fn signature(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\x76\x2f\x31\x01")
@@ -435,7 +436,7 @@ fn unpack(bytes: &[u8], expected: usize, compression: u8) -> Result<Vec<u8>, &'s
         let (out, end) =
             inflate_raw_bounded(&bytes[2..], expected).map_err(|_| "Invalid EXR ZIP data")?;
         if end + 6 != bytes.len()
-            || bytes.get(end + 2..end + 6) != Some(adler32(&out).to_be_bytes().as_slice())
+            || bytes.get(end + 2..end + 6) != Some(adler32(&out, 1).to_be_bytes().as_slice())
         {
             return Err("Invalid EXR ZIP checksum");
         }

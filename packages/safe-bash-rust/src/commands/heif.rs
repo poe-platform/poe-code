@@ -415,7 +415,8 @@ fn read_locations(
 }
 
 pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str> {
-    use crate::commands::codecs::{adler32, inflate_raw_bounded};
+    use crate::commands::codecs::inflate_raw_bounded;
+    use safe_bash_checksum_engine::adler32;
     let h = header(bytes);
     let (width, height) = (h.width as usize, h.height as usize);
     let count = width
@@ -431,7 +432,7 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
         && u16::from_be_bytes([z[0], z[1]]).is_multiple_of(31)
         && let Ok((raw, n)) = inflate_raw_bounded(&z[2..], limit)
         && raw.len() >= count * 4
-        && z.get(2 + n..6 + n) == Some(&adler32(&raw).to_be_bytes())
+        && z.get(2 + n..6 + n) == Some(&adler32(&raw, 1).to_be_bytes())
     {
         raw[..count * 4]
             .as_chunks::<4>()

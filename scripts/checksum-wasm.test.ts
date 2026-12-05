@@ -14,6 +14,32 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it.each(["browser", "workerd"] as const)("shares seeded Adler-32 through Rust in %s", async condition => {
+  const vectors = readFileSync(new URL("../packages/safe-bash-checksum-engine/tests/fixtures/adler32.txt", import.meta.url), "utf8")
+    .trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" ").map(Number));
+  const contents = `import {adler32} from "safe-bash-checksum-engine/adler32";
+    export const results = ${JSON.stringify(vectors)}.map(([length, seed]) => {
+      const input = Uint8Array.from({length}, (_, i) => i * 197 + 11);
+      return [adler32(input, seed), adler32(input.subarray(65536), adler32(input.subarray(0, 65536), seed))];
+    });`;
+  const expected = vectors.map(([, , value]) => [value, value]);
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "checksums"} : {}), outdir: "/memory/adler32",
+    loader: {".wasm": "copy"}, write: false});
+  if (condition === "browser") {
+    const context = {Uint8Array, ArrayBuffer, WebAssembly, atob,
+      checksums: undefined as {results: number[][]} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    expect(Array.from(context.checksums!.results, row => Array.from(row))).toEqual(expected);
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {fetch() { return Response.json(api.results); }};')});
+    try { expect(await (await runtime.dispatchFetch("https://adler32.test")).json()).toEqual(expected); }
+    finally { await runtime.dispose(); }
+  }
+});
+
 it("authenticates Python package snapshots through shared Rust in Workerd", async () => {
   const input = Uint8Array.from({length: 65537}, (_, i) => (i * 197 + 11) & 255);
   const hashes = ["md5", "sha1", "sha224", "sha256", "sha384", "sha512"].map(name => [name, createHash(name).update(input).digest("hex")]);

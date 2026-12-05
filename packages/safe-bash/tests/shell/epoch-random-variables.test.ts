@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
 
-for (const maxExpansionBytes of [undefined, 65536]) {
-  test(`epoch and entropy variables are set, budget ${maxExpansionBytes}`, async context => {
+for (const limits of [{}, { maxExpansionBytes: 65536 }]) {
+  test(`epoch and entropy variables are set, budget ${limits.maxExpansionBytes}`, async context => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work", limits: { maxExpansionBytes } }).use(agentCommands());
+    const shell = new Shell({ fs, cwd: "/work", limits }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec('echo "${EPOCHSECONDS:+set}|${EPOCHREALTIME:+set}|${SRANDOM:+set}"');
     assert.equal(result.stdout, "set|set|set\n");
@@ -14,7 +14,7 @@ for (const maxExpansionBytes of [undefined, 65536]) {
     assert.equal(result.exitCode, 0);
   });
 
-  test(`epoch and entropy reads stay dynamic, budget ${maxExpansionBytes}`, async context => {
+  test(`epoch and entropy reads stay dynamic, budget ${limits.maxExpansionBytes}`, async context => {
     let now = 1700000000123;
     let random = 0;
     context.mock.method(Date, "now", () => now);
@@ -22,7 +22,7 @@ for (const maxExpansionBytes of [undefined, 65536]) {
       sample[0] = random;
       return sample;
     });
-    const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxExpansionBytes } }).use(agentCommands());
+    const shell = new Shell({ fs: createMemoryFileSystem(), limits }).use(agentCommands());
     shell.register({ name: "advance", async execute() { now += 1001; random = 0xffffffff; return { exitCode: 0 }; } });
     context.after(() => shell.dispose());
     const result = await shell.exec(`
@@ -53,7 +53,7 @@ for (const maxExpansionBytes of [undefined, 65536]) {
     assert.equal(result.exitCode, 0);
   });
 
-  test(`epoch and entropy references use live values, budget ${maxExpansionBytes}`, async context => {
+  test(`epoch and entropy references use live values, budget ${limits.maxExpansionBytes}`, async context => {
     context.mock.method(Date, "now", () => 1700000000007);
     let random = 40;
     context.mock.method(globalThis.crypto, "getRandomValues", (sample: Uint32Array) => {
@@ -61,7 +61,7 @@ for (const maxExpansionBytes of [undefined, 65536]) {
       return sample;
     });
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs, limits: { maxExpansionBytes } }).use(agentCommands());
+    const shell = new Shell({ fs, limits }).use(agentCommands());
     context.after(() => shell.dispose());
     await fs.writeFile("/script", new TextEncoder().encode(`
       echo "$((EPOCHSECONDS + 1))"
@@ -77,8 +77,8 @@ for (const maxExpansionBytes of [undefined, 65536]) {
     assert.equal(result.exitCode, 0);
   });
 
-  test(`unsetting epoch and entropy variables removes special behavior, budget ${maxExpansionBytes}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxExpansionBytes } }).use(agentCommands());
+  test(`unsetting epoch and entropy variables removes special behavior, budget ${limits.maxExpansionBytes}`, async context => {
+    const shell = new Shell({ fs: createMemoryFileSystem(), limits }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`
       (unset EPOCHSECONDS EPOCHREALTIME SRANDOM; echo "\${EPOCHSECONDS-unset}|\${EPOCHREALTIME-unset}|\${SRANDOM-unset}")

@@ -49,12 +49,12 @@ test("reused shell execution restores identity defaults", async context => {
   }
 });
 
-for (const maxExpansionBytes of [undefined, 65536]) {
+for (const limits of [{}, { maxExpansionBytes: 65536 }]) {
   for (const uid of ["1000", "0"]) {
-    test(`identity preamble with UID ${uid}, budget ${maxExpansionBytes}`, async context => {
+    test(`identity preamble with UID ${uid}, budget ${limits.maxExpansionBytes}`, async context => {
       const fs = createMemoryFileSystem();
       await fs.mkdir("/work");
-      const shell = new Shell({ fs, cwd: "/work", env: uid === "0" ? { UID: uid } : undefined, limits: { maxExpansionBytes } }).use(agentCommands());
+      const shell = new Shell({ fs, cwd: "/work", env: uid === "0" ? { UID: uid } : {}, limits }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec('[ "$EUID" -ne 0 ] && echo notroot; echo "st=$?"; case "$OSTYPE" in linux*) echo linux;; *) echo "other[$OSTYPE]";; esac; echo "[$UID][$PPID][$SHLVL]" | tr 0-9 N; [ "$UID" = "$(id -u)" ] && echo same');
       assert.equal(result.stdout, `${uid === "0" ? "st=1" : "notroot\nst=0"}\nlinux\n[${"N".repeat(uid.length)}][N][N]\nsame\n`);
@@ -63,8 +63,8 @@ for (const maxExpansionBytes of [undefined, 65536]) {
     });
   }
 
-  test(`platform variables agree with virtual commands, budget ${maxExpansionBytes}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxExpansionBytes } }).use(agentCommands());
+  test(`platform variables agree with virtual commands, budget ${limits.maxExpansionBytes}`, async context => {
+    const shell = new Shell({ fs: createMemoryFileSystem(), limits }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`
       set -u
@@ -77,10 +77,10 @@ for (const maxExpansionBytes of [undefined, 65536]) {
     assert.equal(result.exitCode, 0);
   });
 
-  test(`nested interpreters increment SHLVL but subshells and source retain it, budget ${maxExpansionBytes}`, async context => {
+  test(`nested interpreters increment SHLVL but subshells and source retain it, budget ${limits.maxExpansionBytes}`, async context => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/level.sh", new TextEncoder().encode('echo "$SHLVL|$PPID|$UID|$EUID|$OSTYPE"'));
-    const shell = new Shell({ fs, limits: { maxExpansionBytes } }).use(agentCommands());
+    const shell = new Shell({ fs, limits }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`
       echo "$SHLVL"; (echo "$SHLVL"); echo "$(echo "$SHLVL")"

@@ -18,25 +18,7 @@ pub struct Decoder {
 
 impl Decoder {
     pub fn new(name: &str, ignore: bool) -> Option<Self> {
-        let (alphabet, bits, size, lengths): (&[u8], u32, usize, &[usize]) = match name {
-            "base64" => (
-                b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",
-                6,
-                4,
-                &[2, 3, 4],
-            ),
-            "base64url" => (
-                b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_",
-                6,
-                4,
-                &[2, 3, 4],
-            ),
-            "base32" => (b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 5, 8, &[2, 4, 5, 7, 8]),
-            "base32hex" => (b"0123456789ABCDEFGHIJKLMNOPQRSTUV", 5, 8, &[2, 4, 5, 7, 8]),
-            "base16" => (b"0123456789ABCDEF", 4, 2, &[2]),
-            "base2msbf" | "base2lsbf" => (b"01", 1, 8, &[8]),
-            _ => return None,
-        };
+        let (alphabet, bits, size, lengths) = alphabet(name)?;
         let mut lookup = [-2; 256];
         for (index, &byte) in alphabet.iter().enumerate() {
             lookup[usize::from(byte)] = index as i16;
@@ -154,4 +136,150 @@ impl Decoder {
             }
         }
     }
+}
+
+fn alphabet(name: &str) -> Option<(&'static [u8], u32, usize, &'static [usize])> {
+    Some(match name {
+        "base64" => (
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",
+            6,
+            4,
+            &[2, 3, 4],
+        ),
+        "base64url" => (
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_",
+            6,
+            4,
+            &[2, 3, 4],
+        ),
+        "base32" => (b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 5, 8, &[2, 4, 5, 7, 8]),
+        "base32hex" => (b"0123456789ABCDEFGHIJKLMNOPQRSTUV", 5, 8, &[2, 4, 5, 7, 8]),
+        "base16" => (b"0123456789ABCDEF", 4, 2, &[2]),
+        "base2msbf" | "base2lsbf" => (b"01", 1, 8, &[8]),
+        _ => return None,
+    })
+}
+
+/// Incremental base encoding with at most one byte's symbols buffered.
+pub struct Encoder {
+    alphabet: &'static [u8],
+    width: u32,
+    size: usize,
+    reverse: bool,
+    wrap: u64,
+    column: u64,
+    carry: u32,
+    bits: u32,
+    symbols: usize,
+    pending: [u8; 16],
+    count: usize,
+    position: usize,
+    finished: bool,
+}
+
+impl Encoder {
+    pub fn new(name: &str, wrap: u64) -> Option<Self> {
+        let (alphabet, width, size, _) = alphabet(name)?;
+        Some(Self {
+            alphabet,
+            width,
+            size,
+            reverse: name == "base2lsbf",
+            wrap,
+            column: 0,
+            carry: 0,
+            bits: 0,
+            symbols: 0,
+            pending: [0; 16],
+            count: 0,
+            position: 0,
+            finished: false,
+        })
+    }
+
+    fn emit(&mut self, byte: u8) {
+        self.pending[self.count] = byte;
+        self.count += 1;
+        self.symbols = (self.symbols + 1) % self.size;
+        if self.wrap != 0 {
+            self.column += 1;
+            if self.column == self.wrap {
+                self.pending[self.count] = b'\n';
+                self.count += 1;
+                self.column = 0;
+            }
+        }
+    }
+
+    pub fn push(&mut self, input: &[u8], output: &mut [u8], final_chunk: bool) -> Step {
+        let (mut read, mut written) = (0, 0);
+        loop {
+            let count = (self.count - self.position).min(output.len() - written);
+            output[written..written + count]
+                .copy_from_slice(&self.pending[self.position..self.position + count]);
+            written += count;
+            self.position += count;
+            if self.position < self.count {
+                return Step {
+                    read,
+                    written,
+                    status: Status::Output,
+                };
+            }
+            self.position = 0;
+            self.count = 0;
+            if self.finished {
+                return Step {
+                    read,
+                    written,
+                    status: Status::End,
+                };
+            }
+            if let Some(&byte) = input.get(read) {
+                read += 1;
+                self.carry = (self.carry << 8)
+                    | u32::from(if self.reverse {
+                        byte.reverse_bits()
+                    } else {
+                        byte
+                    });
+                self.bits += 8;
+                while self.bits >= self.width {
+                    self.bits -= self.width;
+                    self.emit(
+                        self.alphabet
+                            [((self.carry >> self.bits) & ((1 << self.width) - 1)) as usize],
+                    );
+                }
+                self.carry &= (1 << self.bits) - 1;
+            } else if final_chunk {
+                if self.bits != 0 {
+                    self.emit(self.alphabet[(self.carry << (self.width - self.bits)) as usize]);
+                }
+                while self.symbols != 0 {
+                    self.emit(b'=');
+                }
+                if self.wrap != 0 && self.column != 0 {
+                    self.pending[self.count] = b'\n';
+                    self.count += 1;
+                }
+                self.finished = true;
+            } else {
+                return Step {
+                    read,
+                    written,
+                    status: Status::Input,
+                };
+            }
+        }
+    }
+}
+
+/// Standard padded Base64 without line wrapping.
+pub fn base64_encode(input: &[u8]) -> String {
+    let mut encoder = Encoder::new("base64", 0).unwrap();
+    let mut bytes = vec![0; input.len().div_ceil(3) * 4];
+    let step = encoder.push(input, &mut bytes, true);
+    debug_assert_eq!(step.status, Status::End);
+    String::from_utf8(bytes).unwrap()
 }

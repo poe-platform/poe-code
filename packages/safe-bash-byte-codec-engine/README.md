@@ -1,8 +1,8 @@
 # Rust byte codecs
 
 Encode and decode TIFF/PSD PackBits, PDF RunLength and TIFF/PDF LZW; decode
-GIF LZW, PDF ASCIIHex/ASCII85 and GNU Base64, Base32, hexadecimal and binary
-encodings. The shared Rust implementations run through WebAssembly in Node,
+GIF LZW and PDF ASCIIHex/ASCII85; encode and decode GNU Base64, Base32,
+hexadecimal and binary encodings. The shared Rust implementations run through WebAssembly in Node,
 browsers and Workers, or directly from Rust.
 
 ```ts
@@ -24,12 +24,15 @@ unchanged; output chunks own their bytes and are at most the requested size,
 capped at 64 KiB. Exhaust each push before starting another. Finishing or cancelling
 a push closes the encoder; `close()` also releases an abandoned input stream.
 
-`RustByteDecoder` accepts `CodecFormat.Lzw` (default), `Hex`, `Ascii85`,
+`RustByteCodec` (also exported as `RustByteDecoder`) accepts `CodecFormat.Lzw` (default), `Hex`, `Ascii85`,
 `RunLength`, `Gif`, `PackBits`, `Base64`, `Base64Url`, `Base32`, `Base32Hex`,
 `Base16`, `Base2Msbf` or `Base2Lsbf`. Its second argument is the LZW
 `EarlyChange` value (default `1`), the GIF minimum code size (default `8`),
 or the base decoder's ignore-garbage flag (default `false`). Base decoders
 preserve GNU padding validation and return any decoded prefix before `Invalid`.
+For base encoding, pass `true` as the third argument and the wrapping width
+as the second (`0` disables wrapping). Encoding emits complete symbols as input
+arrives and pads the final group only when the caller marks the input final.
 `push(input, output, final?)` writes into your output buffer and returns `read`,
 `written` and `status` (`CodecStatus.Input`, `Output`, `End`, `Finalize` or a format error).
 Both transfers are capped at 64 KiB per call. Keep unread input and call again

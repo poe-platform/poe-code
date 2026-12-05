@@ -9,7 +9,7 @@ export interface Exports {
   lzw_push(pointer: number, length: number, final: boolean): number;
   lzw_output(pointer: number): number;
   lzw_destroy(pointer: number): void;
-  codec_decode_create(format: number, parameter: number | boolean): number;
+  codec_decode_create(format: number, parameter: number | boolean, encode: boolean): number;
   codec_decode_push(pointer: number, length: number, capacity: number, final: boolean): number;
   codec_decode_output(): number;
   codec_decode_read(pointer: number): number;

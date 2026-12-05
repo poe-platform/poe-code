@@ -20,16 +20,17 @@ export function* encodePackBits(input: Uint8Array, repeatPairs = false): Generat
   }
 }
 
-/** Bounded decoding into caller-owned buffers. Each push transfers at most 64 KiB. */
-export class RustByteDecoder {
+/** Bounded codecs into caller-owned buffers. For base encoding, parameter sets line wrapping. */
+export class RustByteCodec {
   #wasm: Exports;
   #pointer: number;
 
-  constructor(format = CodecFormat.Lzw, parameter: number | boolean = format === CodecFormat.Gif ? 8 : format >= CodecFormat.Base64 ? false : 1) {
+  constructor(format = CodecFormat.Lzw, parameter: number | boolean = format === CodecFormat.Gif ? 8 : format >= CodecFormat.Base64 ? false : 1, encode = false) {
     if (!Number.isInteger(format) || format < 0 || format > CodecFormat.Base2Lsbf) throw new RangeError("Invalid byte codec");
     if (format === CodecFormat.Gif && (typeof parameter !== "number" || !Number.isInteger(parameter) || parameter < 0 || parameter > 8)) throw new RangeError("Invalid GIF LZW dictionary");
+    if (encode && (format < CodecFormat.Base64 || typeof parameter !== "number" || !Number.isInteger(parameter) || parameter < 0)) throw new RangeError("Invalid base encoding parameters");
     this.#wasm = byteCodecRuntime();
-    this.#pointer = this.#wasm.codec_decode_create(format, parameter);
+    this.#pointer = this.#wasm.codec_decode_create(format, parameter, encode);
     decodeCleanup.register(this, this.#pointer, this);
   }
 
@@ -54,6 +55,8 @@ export class RustByteDecoder {
     }
   }
 }
+
+export {RustByteCodec as RustByteDecoder};
 
 /** Streaming TIFF/PDF early-change LZW. Close when abandoning an input stream. */
 export class RustLzwEncoder {

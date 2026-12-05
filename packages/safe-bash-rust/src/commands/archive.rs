@@ -1136,31 +1136,7 @@ fn cmd_cksum(
     result
 }
 
-const B64_CHARS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const B32_CHARS: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-
-pub fn base64_encode(data: &[u8]) -> String {
-    let mut out = String::with_capacity(((data.len() + 2) / 3) * 4);
-    for chunk in data.chunks(3) {
-        let b0 = chunk[0] as u32;
-        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
-        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
-        let triple = (b0 << 16) | (b1 << 8) | b2;
-        out.push(B64_CHARS[((triple >> 18) & 0x3f) as usize] as char);
-        out.push(B64_CHARS[((triple >> 12) & 0x3f) as usize] as char);
-        if chunk.len() > 1 {
-            out.push(B64_CHARS[((triple >> 6) & 0x3f) as usize] as char);
-        } else {
-            out.push('=');
-        }
-        if chunk.len() > 2 {
-            out.push(B64_CHARS[(triple & 0x3f) as usize] as char);
-        } else {
-            out.push('=');
-        }
-    }
-    out
-}
+pub use safe_bash_byte_codec_engine::base::base64_encode;
 
 fn base_decoder(name: &str, ignore_garbage: bool) -> impl FnMut(&[u8], bool, &mut Vec<u8>) -> bool {
     use safe_bash_byte_codec_engine::{Status, base::Decoder};
@@ -1375,23 +1351,16 @@ pub(super) fn run_base_cmd(
             usage_failure_code,
         );
     }
-    let (alphabet, a_bits, a_quantum): (&[u8], u32, usize) = match encoding {
-        "base64" => (B64_CHARS, 6, 4),
-        "base64url" => (b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", 6, 4),
-        "base32" => (B32_CHARS, 5, 8),
-        "base32hex" => (b"0123456789ABCDEFGHIJKLMNOPQRSTUV", 5, 8),
-        "base16" => (b"0123456789ABCDEF", 4, 2),
-        "base2msbf" | "base2lsbf" => (b"01", 1, 8),
-        "z85" => (b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#", 0, 5),
-        _ => unreachable!(),
-    };
+    let alphabet =
+        b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#";
     let limit = fs.max_input_bytes();
     let mut left = limit;
     let mut result = ok_out("");
     let mut bytes = Vec::new();
     let mut decoder = base_decoder(encoding, ignore_garbage);
-    let (mut bits, mut carry, mut symbols, mut column) = (0u32, 0u32, 0usize, 0u64);
-    let mask = (1 << a_bits) - 1;
+    let mut encoder = safe_bash_byte_codec_engine::base::Encoder::new(encoding, wrap_cols);
+    let mut encoded = [0; 16384];
+    let mut column = 0u64;
     let mut valid = true;
     let mut writable = true;
     let (mut z85_value, mut z85_used) = (0u64, 0usize);
@@ -1464,51 +1433,17 @@ pub(super) fn run_base_cmd(
         } else if decode {
             valid = decoder(data, eof, &mut bytes);
         } else {
-            let emit = |byte, bytes: &mut Vec<u8>, symbols: &mut usize, column: &mut u64| {
-                bytes.push(byte);
-                *symbols = (*symbols + 1) % a_quantum;
-                *column += 1;
-                if *column == wrap_cols {
-                    bytes.push(10);
-                    *column = 0;
-                }
-            };
-            for &byte in data {
-                let byte = if encoding == "base2lsbf" {
-                    byte.reverse_bits()
-                } else {
-                    byte
-                };
-                carry = (carry << 8) | u32::from(byte);
-                bits += 8;
-                while bits >= a_bits {
-                    bits -= a_bits;
-                    emit(
-                        alphabet[((carry >> bits) & mask) as usize],
-                        &mut bytes,
-                        &mut symbols,
-                        &mut column,
-                    );
-                }
-                carry &= (1 << bits) - 1;
-                if bytes.len() >= 16000 && !flush(&mut bytes) {
+            let encoder = encoder.as_mut().unwrap();
+            let mut at = 0;
+            loop {
+                let step = encoder.push(&data[at..], &mut encoded, eof);
+                at += step.read;
+                bytes.extend_from_slice(&encoded[..step.written]);
+                if !flush(&mut bytes) {
                     return false;
                 }
-            }
-            if eof {
-                if bits != 0 {
-                    emit(
-                        alphabet[(carry << (a_bits - bits)) as usize],
-                        &mut bytes,
-                        &mut symbols,
-                        &mut column,
-                    );
-                }
-                while symbols != 0 {
-                    emit(b'=', &mut bytes, &mut symbols, &mut column);
-                }
-                if wrap_cols != 0 && column != 0 {
-                    bytes.push(10);
+                if step.status != safe_bash_byte_codec_engine::Status::Output {
+                    break;
                 }
             }
         }

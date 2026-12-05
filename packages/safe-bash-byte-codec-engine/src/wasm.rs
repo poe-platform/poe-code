@@ -30,10 +30,15 @@ enum DecodeState {
     Lzw(Box<Decoder>),
     Pdf(pdf::Decoder),
     Base(Box<base::Decoder>),
+    BaseEncoder(base::Encoder),
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn codec_decode_create(format: u32, parameter: f64) -> *mut DecodeSession {
+pub extern "C" fn codec_decode_create(
+    format: u32,
+    parameter: f64,
+    encode: bool,
+) -> *mut DecodeSession {
     Box::into_raw(Box::new(DecodeSession {
         decoder: match format {
             0 => DecodeState::Lzw(Box::new(Decoder::new(parameter))),
@@ -45,21 +50,24 @@ pub extern "C" fn codec_decode_create(format: u32, parameter: f64) -> *mut Decod
                 DecodeState::Lzw(Box::new(Decoder::gif(parameter as u8)))
             }
             5 => DecodeState::Pdf(pdf::Decoder::new(pdf::Format::PackBits)),
-            6..=12 => DecodeState::Base(Box::new(
-                base::Decoder::new(
-                    [
-                        "base64",
-                        "base64url",
-                        "base32",
-                        "base32hex",
-                        "base16",
-                        "base2msbf",
-                        "base2lsbf",
-                    ][(format - 6) as usize],
-                    parameter != 0.0,
-                )
-                .unwrap(),
-            )),
+            6..=12 => {
+                let name = [
+                    "base64",
+                    "base64url",
+                    "base32",
+                    "base32hex",
+                    "base16",
+                    "base2msbf",
+                    "base2lsbf",
+                ][(format - 6) as usize];
+                if encode {
+                    DecodeState::BaseEncoder(base::Encoder::new(name, parameter as u64).unwrap())
+                } else {
+                    DecodeState::Base(Box::new(
+                        base::Decoder::new(name, parameter != 0.0).unwrap(),
+                    ))
+                }
+            }
             _ => panic!("Invalid byte codec"),
         },
         step: Step {
@@ -85,6 +93,7 @@ pub unsafe extern "C" fn codec_decode_push(
         DecodeState::Lzw(decoder) => decoder.push(input, output),
         DecodeState::Pdf(decoder) => decoder.push(input, output, final_chunk),
         DecodeState::Base(decoder) => decoder.push(input, output, final_chunk),
+        DecodeState::BaseEncoder(encoder) => encoder.push(input, output, final_chunk),
     };
     session.step.status as u32
 }

@@ -17,7 +17,7 @@ it("preserves conditional LZW loaders through the shared shell bundle", async ()
 });
 
 it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF, TIFF and GIF in %s", async condition => {
-  const contents = `import {RustLzwEncoder, RustByteDecoder, CodecStatus, CodecFormat} from 'safe-bash-byte-codec-engine';
+  const contents = `import {RustLzwEncoder, RustByteDecoder, RustByteCodec, CodecStatus, CodecFormat} from 'safe-bash-byte-codec-engine';
     import {encodeLzw, encodeRunLength, decodePdfFilter} from './packages/pdf-ast/src/cos/filters.ts';
     import {createTiffCompressor} from './packages/image-ast/src/codecs/tiff-compression.ts';
     export function result() {
@@ -27,6 +27,11 @@ it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF, TIFF and 
         const bytes = new Uint8Array(5), step = base.push(new TextEncoder().encode('Zm\\r9vZh=='), bytes, true);
         if (step.status !== CodecStatus.Invalid || step.written !== 4 || bytes.subarray(0, 4).join() !== '102,111,111,102') throw Error('Base64 mismatch');
       } finally {base.close();}
+      const encoder = new RustByteCodec(CodecFormat.Base64, 3, true);
+      try {
+        const bytes = new Uint8Array(8), step = encoder.push(Uint8Array.of(255), bytes, true);
+        if (step.status !== CodecStatus.End || new TextDecoder().decode(bytes.subarray(0, step.written)) !== '/w=\\n=\\n') throw Error('Base64 encoding mismatch');
+      } finally {encoder.close();}
       const gif = new RustByteDecoder(CodecFormat.Gif, 2);
       try {
         const pixels = new Uint8Array(3), step = gif.push(Uint8Array.of(0x8c, 0x0b), pixels);

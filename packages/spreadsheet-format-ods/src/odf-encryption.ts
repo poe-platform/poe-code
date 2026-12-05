@@ -1,7 +1,7 @@
 import { transformOdfBlowfish } from "./odf-blowfish.js";
 import { sha1 } from "safe-bash-checksum-engine/sha1";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
-import { RustHash } from "safe-bash-checksum-engine";
+import { RustHash } from "safe-bash-checksum-engine/hash";
 import { RustAes } from "safe-bash-checksum-engine/aes";
 import { createCompressionCodec, type ZipEntry } from "@poe-code/office-package";
 import type { XmlElement } from "@poe-code/safe-fs/xml";

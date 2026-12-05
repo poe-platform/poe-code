@@ -3,7 +3,7 @@ import { sha1 } from "safe-bash-checksum-engine/sha1";
 import { RustAes } from "safe-bash-checksum-engine/aes";
 import { createCompressionCodec } from "@poe-code/office-package";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
-import { RustHash } from "safe-bash-checksum-engine";
+import { RustHash } from "safe-bash-checksum-engine/hash";
 import { transformOdfBlowfish } from "./odf-blowfish.js";
 import { odfNamespaces, type createOdfXml } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 

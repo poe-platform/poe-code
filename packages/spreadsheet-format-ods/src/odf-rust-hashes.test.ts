@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import { expect, it, vi } from "vitest";
-import { RustHash } from "safe-bash-checksum-engine";
+import { RustHash } from "safe-bash-checksum-engine/hash";
 import { createOdfXml } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { encryptOdfParts, odfEncryptionProfiles } from "./odf-encrypted-write.js";
 
@@ -8,6 +10,18 @@ const context = { signal: new AbortController().signal, own() {}, environment: {
   limits: { inputBytes: 2e6, outputBytes: 2e6, cells: 5000, sheets: 10, operations: 1e9 },
   password: { async read() { return "test password"; } },
   entropy: { async read({ length }: { length: number }) { return Uint8Array.from({ length }, (_, i) => i + 1); } } };
+
+it.each(["odf-encryption", "odf-encrypted-write"])("bundles %s without shell command dependencies", async name => {
+  const result = await build({
+    entryPoints: [fileURLToPath(new URL(`./${name}.ts`, import.meta.url))],
+    bundle: true, write: false, platform: "browser", conditions: ["workerd"],
+    loader: { ".wasm": "copy" }, outdir: "out/odf-hashes", format: "esm", metafile: true, logLevel: "silent"
+  });
+  expect(Object.keys(result.metafile!.inputs).filter(filename => [
+    "safe-bash-contracts", "safe-bash-io-engine", "safe-bash-calendar-engine", "safe-bash-byte-input-engine"
+  ].some(name => filename.includes(`/packages/${name}/`) || filename.startsWith(`packages/${name}/`)))).toEqual([]);
+  expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports.filter(entry => !entry.path.endsWith(".wasm")))).toEqual([]);
+});
 
 // Captured before replacing the TypeScript SHA and HMAC implementations.
 it.each([

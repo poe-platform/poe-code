@@ -8,6 +8,7 @@ interface Exports {
   checksum_create(length: number, bits: number): number;
   checksum_output_size(pointer: number): number;
   checksum_block_size(pointer: number): number;
+  checksum_key(pointer: number, length: number): void;
   checksum_update(pointer: number, length: number): void;
   checksum_clone(pointer: number): number;
   checksum_finish(pointer: number): void;
@@ -24,7 +25,7 @@ export class RustHash {
   #pointer: number;
   readonly #runtime: Exports;
 
-  constructor(private readonly algorithm: ChecksumAlgorithm, private readonly bits = 512) {
+  constructor(private readonly algorithm: ChecksumAlgorithm, private readonly bits = 512, key?: Uint8Array) {
     if ((algorithm === "blake2b" || algorithm === "sha3") && (!Number.isSafeInteger(bits) || bits < 0 || bits > 512)) throw new RangeError("Invalid digest length");
     wasm ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
     this.#runtime = wasm;
@@ -36,6 +37,23 @@ export class RustHash {
     this.outputLen = wasm.checksum_output_size(this.#pointer);
     this.blockLen = wasm.checksum_block_size(this.#pointer);
     cleanup.register(this, this.#pointer, this);
+    if (key !== undefined) {
+      let normalized: Uint8Array | undefined;
+      try {
+        if (!ArrayBuffer.isView(key) || Object.prototype.toString.call(key) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
+        if (key.length > this.blockLen) {
+          const hash = new RustHash(algorithm, bits);
+          try { normalized = hash.update(key).digest(); }
+          finally { hash.destroy(); }
+        }
+        const bytes = normalized ?? key;
+        new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), bytes.length).set(bytes);
+        wasm.checksum_key(this.#pointer, bytes.length);
+      } catch (error) {
+        this.destroy();
+        throw error;
+      } finally { normalized?.fill(0); }
+    }
   }
 
   update(bytes: Uint8Array): this {
@@ -91,6 +109,13 @@ export class RustHash {
   }
 
   clone(): RustHash { return this._cloneInto(); }
+}
+
+export function hmac(algorithm: "md5" | "sha1" | "sha256" | "sha384" | "sha512", key: Uint8Array, input: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (key === undefined) throw new TypeError("Expected Uint8Array");
+  const hash = new RustHash(algorithm, 512, key);
+  try { return hash.update(input).digest(); }
+  finally { hash.destroy(); }
 }
 
 export function createHasher(algorithm: HashAlgorithm) {

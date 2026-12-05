@@ -136,7 +136,7 @@ fn err_out(stderr: &str, exit_code: i32) -> BuiltinOutcome {
     }
 }
 
-use safe_bash_checksum_engine::{Digest, md5_bytes, sha384_bytes, sha512_bytes};
+use safe_bash_checksum_engine::{Digest, Hmac, md5_bytes, sha384_bytes, sha512_bytes};
 pub use safe_bash_checksum_engine::{sha1_bytes, sha256_bytes};
 
 fn hex_encode(bytes: &[u8]) -> String {
@@ -10223,27 +10223,15 @@ fn openssl_hash(name: &str, data: &[u8]) -> Vec<u8> {
 }
 
 pub(super) fn openssl_hmac(name: &str, key: &[u8], data: &[u8]) -> Vec<u8> {
-    let block_size = if name == "sha384" || name == "sha512" {
-        128usize
-    } else {
-        64usize
+    let name = match name {
+        "md5" | "sha1" | "sha384" | "sha512" => name,
+        _ => "sha256",
     };
-    let mut k = if key.len() > block_size {
-        openssl_hash(name, key)
-    } else {
-        key.to_vec()
-    };
-    k.resize(block_size, 0u8);
-    let mut ipad = vec![0x36u8; block_size];
-    let mut opad = vec![0x5cu8; block_size];
-    for i in 0..block_size {
-        ipad[i] ^= k[i];
-        opad[i] ^= k[i];
-    }
-    ipad.extend_from_slice(data);
-    let inner = openssl_hash(name, &ipad);
-    opad.extend_from_slice(&inner);
-    openssl_hash(name, &opad)
+    let mut hmac = Hmac::new(Digest::checksum(name, 512).unwrap(), key);
+    hmac.update(data);
+    let mut output = vec![0; hmac.output_size()];
+    hmac.finish(&mut output);
+    output
 }
 
 pub(super) fn pbkdf2_hmac(
@@ -14783,6 +14771,24 @@ include!("graphviz.rs");
 mod tests {
     use super::*;
     use crate::vfs::MemoryVfs;
+
+    #[test]
+    fn openssl_hmac_matches_shared_reference_vectors() {
+        for line in include_str!("../../../safe-bash-checksum-engine/tests/fixtures/hmac.txt")
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+        {
+            let fields: Vec<_> = line.split_whitespace().collect();
+            let key: Vec<u8> = (0..fields[1].parse::<usize>().unwrap())
+                .map(|i| (i * 17 + 3) as u8)
+                .collect();
+            let data: Vec<u8> = (0..fields[2].parse::<usize>().unwrap())
+                .map(|i| (i * 197 + 11) as u8)
+                .collect();
+            assert_eq!(openssl_hex_encode(&openssl_hmac(fields[0], &key, &data)), fields[3]);
+        }
+        assert_eq!(openssl_hmac("unknown", b"key", b"data"), openssl_hmac("sha256", b"key", b"data"));
+    }
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()

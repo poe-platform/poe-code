@@ -1934,6 +1934,27 @@ test("pager searches validate extended expressions and preserve quoted operators
 });
 
 
+test("OpenSSL HMAC matches independent digests through native Rust/WASM commands", async () => {
+  const {createHmac} = await import("node:crypto");
+  const bash = new RustWasmBash({cwd: "/", forceNative: true});
+  try {
+    for (const name of ["md5", "sha1", "sha256", "sha384", "sha512"]) {
+      for (const keyLength of [0, 64, 65, 128, 129, 131073]) {
+        const key = "k".repeat(keyLength);
+        for (const length of [0, 131073]) {
+          const input = Uint8Array.from({length}, (_, i) => (i * 197 + 11) & 255);
+          await bash.fs.writeFile("/input", input);
+          const result = await bash.exec(`openssl dgst -${name} -hmac '${key}' -binary -out /output /input`);
+          assert.equal(result.exitCode, 0, result.stderr);
+          assert.deepEqual(Buffer.from(await bash.fs.readFile("/output")), createHmac(name, key).update(input).digest(), `${name}/${keyLength}/${length}`);
+          assert.deepEqual(Buffer.from(await bash.fs.readFile("/input")), Buffer.from(input));
+        }
+      }
+    }
+    assert.equal(bash._companion, null);
+  } finally { await bash.dispose(); }
+});
+
 test("numeric checksum commands match coreutils and zlib through Rust/WASM", async () => {
   const {readFile} = await import("node:fs/promises");
   const fixture = await readFile(new URL("../../safe-bash-checksum-engine/tests/fixtures/numeric.txt", import.meta.url), "utf8");

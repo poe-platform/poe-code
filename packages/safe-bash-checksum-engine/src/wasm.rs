@@ -1,4 +1,10 @@
-use crate::Digest;
+use crate::{Digest, Hmac};
+
+#[derive(Clone)]
+pub struct Hash {
+    inner: Digest,
+    outer: Option<Box<Digest>>,
+}
 
 // Calls are synchronous and cannot re-enter this instance. Only the JS adapter
 // owns live digest pointers and copies data through this fixed transfer buffer.
@@ -10,7 +16,7 @@ pub extern "C" fn checksum_buffer() -> *mut u8 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn checksum_create(algorithm_length: usize, bits: usize) -> *mut Digest {
+pub extern "C" fn checksum_create(algorithm_length: usize, bits: usize) -> *mut Hash {
     if algorithm_length > 16 {
         return std::ptr::null_mut();
     }
@@ -19,44 +25,74 @@ pub extern "C" fn checksum_create(algorithm_length: usize, bits: usize) -> *mut 
         .ok()
         .and_then(|algorithm| Digest::checksum(algorithm, bits))
         .map_or(std::ptr::null_mut(), |digest| {
-            Box::into_raw(Box::new(digest))
+            Box::into_raw(Box::new(Hash {
+                inner: digest,
+                outer: None,
+            }))
         })
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn checksum_output_size(digest: *const Digest) -> usize {
-    unsafe { (*digest).output_size }
+pub unsafe extern "C" fn checksum_output_size(hash: *const Hash) -> usize {
+    unsafe { (*hash).inner.output_size }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn checksum_block_size(digest: *const Digest) -> usize {
-    unsafe { (*digest).size }
+pub unsafe extern "C" fn checksum_block_size(hash: *const Hash) -> usize {
+    unsafe { (*hash).inner.size }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn checksum_update(digest: *mut Digest, length: usize) {
+pub unsafe extern "C" fn checksum_key(hash: *mut Hash, length: usize) {
+    let hash = unsafe { &mut *hash };
+    assert!(length <= hash.inner.size);
+    let key = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };
+    let Hmac { inner, outer } = Hmac::new(hash.inner.clone(), key);
+    hash.inner = inner;
+    hash.outer = Some(Box::new(outer));
+    key.fill(0);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn checksum_update(hash: *mut Hash, length: usize) {
     assert!(length <= 65536);
     let input = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };
-    unsafe { (*digest).update(input) };
+    unsafe { (*hash).inner.update(input) };
     input.fill(0);
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn checksum_clone(digest: *const Digest) -> *mut Digest {
-    Box::into_raw(Box::new(unsafe { (*digest).clone() }))
+pub unsafe extern "C" fn checksum_clone(hash: *const Hash) -> *mut Hash {
+    Box::into_raw(Box::new(unsafe { (*hash).clone() }))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn checksum_finish(digest: *const Digest) {
+pub unsafe extern "C" fn checksum_finish(hash: *const Hash) {
     // Keep ownership with JS until its finally/destroy cleanup runs.
-    let digest = unsafe { (*digest).clone() };
-    let output = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), digest.output_size) };
-    digest.finish(output);
+    let hash = unsafe { &*hash };
+    let inner = hash.inner.clone();
+    let output = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), inner.output_size) };
+    if let Some(outer) = &hash.outer {
+        Hmac {
+            inner,
+            outer: (**outer).clone(),
+        }
+        .finish(output);
+    } else {
+        inner.finish(output);
+    }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn checksum_destroy(digest: *mut Digest) {
-    let mut digest = unsafe { Box::from_raw(digest) };
+pub unsafe extern "C" fn checksum_destroy(hash: *mut Hash) {
+    let mut hash = unsafe { Box::from_raw(hash) };
+    clear(&mut hash.inner);
+    if let Some(outer) = &mut hash.outer {
+        clear(outer);
+    }
+}
+
+fn clear(digest: &mut Digest) {
     // Volatile writes keep cleanup from being removed before deallocation.
     match &mut digest.state {
         crate::State::Crc(h)

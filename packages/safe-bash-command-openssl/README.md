@@ -1,6 +1,6 @@
 # safe-bash-command-openssl
 
-Compute digests, encrypt files, generate keys, and create or inspect real certificates inside the `@poe-platform/safe-bash` virtual filesystem. The `openssl` command uses shared Rust/WebAssembly digests and Web Crypto; it never launches a host executable or reads host files or environment variables.
+Compute digests, encrypt files, generate keys, and create or inspect real certificates inside the `@poe-platform/safe-bash` virtual filesystem. The `openssl` command uses shared Rust/WebAssembly digests and HMAC alongside Web Crypto; it never launches a host executable or reads host files or environment variables.
 
 ## Features
 

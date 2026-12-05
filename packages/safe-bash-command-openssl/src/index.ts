@@ -1,7 +1,6 @@
-import { createHasher } from "safe-bash-checksum-engine";
+import { createHasher, hmac } from "safe-bash-checksum-engine";
 import { md5 } from "safe-bash-checksum-engine/md5";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
-import { hmac } from "@noble/hashes/hmac.js";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { commandRuntimeIdentity, getCommandArguments, writeText, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
@@ -84,7 +83,7 @@ async function digest(sub: string, args: readonly string[], io: Io): Promise<num
   let size = 0;
   for (const file of a.positional.length ? a.positional : [undefined]) {
     const input = await io.read(file);
-    const result = a.has("-hmac") ? hmac(hashes[name], utf8.encode(a.get("-hmac")), input) : hashes[name](input);
+    const result = a.has("-hmac") ? hmac(name, utf8.encode(a.get("-hmac")), input) : hashes[name](input);
     const label = name.startsWith("sha") && name !== "sha1" ? `SHA2-${name.slice(3)}` : name.toUpperCase();
     const rendered = a.has("-binary") && !a.has("-hex") ? result : utf8.encode(a.has("-r") ? `${hex(result)} *${file ?? "stdin"}\n` : `${file && a.has("-hmac") ? "HMAC-" : ""}${label}(${file ?? "stdin"})= ${hex(result)}\n`);
     size += rendered.length;

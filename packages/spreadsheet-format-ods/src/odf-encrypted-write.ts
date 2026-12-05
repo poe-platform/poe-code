@@ -1,5 +1,6 @@
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { sha1 } from "safe-bash-checksum-engine/sha1";
+import { RustAes } from "safe-bash-checksum-engine/aes";
 import { createCompressionCodec } from "@poe-code/office-package";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { deriveOdfKey } from "./odf-encryption.js";
@@ -35,7 +36,7 @@ function base64(bytes: Uint8Array): string {
  * nothing reaches the destination before the complete package is admitted. */
 export async function encryptOdfParts(parts: ReadonlyMap<string, Uint8Array>, context: CapabilityContext,
   xml: ReturnType<typeof createOdfXml>, profile: OdfEncryptionProfile): Promise<Map<string, { bytes: Uint8Array; size: number; declaration: string }>> {
-  const [{ cbc, gcm }, { argon2idAsync }] = await Promise.all([import("@noble/ciphers/aes.js"), import("@noble/hashes/argon2.js")]);
+  const [{ gcm }, { argon2idAsync }] = await Promise.all([import("@noble/ciphers/aes.js"), import("@noble/hashes/argon2.js")]);
   if (!context.password || !context.entropy) unsupported("export requires password and cryptographic entropy capabilities");
   const authenticated = profile.cipher === "aes-gcm";
   const blowfish = profile.cipher === "blowfish-cfb8" || profile.cipher === "blowfish-cfb64", hash = blowfish ? sha1 : sha256;
@@ -104,12 +105,16 @@ export async function encryptOdfParts(parts: ReadonlyMap<string, Uint8Array>, co
         const ciphertext = blowfish ? await transformOdfBlowfish(key, iv, padded, context.signal, "encrypt", feedbackBytes)
           : new Uint8Array(padded.length + (authenticated ? 28 : 0));
         if (authenticated) { ciphertext.set(iv); ciphertext.set(gcm(key, iv).encrypt(padded), 12); }
-        let previous = iv;
-        for (let at = 0; profile.cipher === "aes-cbc" && at < padded.length; at += 16384) {
-          context.signal.throwIfAborted();
-          const encrypted = cbc(key, previous, { disablePadding: true }).encrypt(padded.subarray(at, at + 16384));
-          ciphertext.set(encrypted, at); previous = ciphertext.subarray(at + encrypted.length - 16, at + encrypted.length);
-          if (at) await new Promise<void>(resolve => setTimeout(resolve, 0));
+        if (profile.cipher === "aes-cbc") {
+          const aes = new RustAes(key); let previous = iv;
+          try {
+            for (let at = 0; at < padded.length; at += 16384) {
+              context.signal.throwIfAborted();
+              const encrypted = aes.encryptCbc(padded.subarray(at, at + 16384), previous, false);
+              ciphertext.set(encrypted, at); previous = ciphertext.subarray(at + encrypted.length - 16, at + encrypted.length);
+              if (at) await new Promise<void>(resolve => setTimeout(resolve, 0));
+            }
+          } finally { aes.destroy(); }
         }
         context.signal.throwIfAborted(); total += ciphertext.length;
         const e = xml.element;

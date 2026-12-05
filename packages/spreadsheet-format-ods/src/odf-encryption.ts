@@ -2,6 +2,7 @@ import { transformOdfBlowfish } from "./odf-blowfish.js";
 import { sha1 } from "safe-bash-checksum-engine/sha1";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { createHmac } from "safe-bash-checksum-engine";
+import { RustAes } from "safe-bash-checksum-engine/aes";
 import { createCompressionCodec, type ZipEntry } from "@poe-code/office-package";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
@@ -192,7 +193,7 @@ export async function decryptOdfEntries(manifest: XmlElement, entries: {
         // Noble wipes its arena on completion. Drain the admitted cooperative KDF
         // before propagating cancellation, rather than throwing from onProgress
         // and abandoning secret arena bytes inside the library.
-        const [{ cbc, gcm }, { argon2idAsync }] = await Promise.all([import("@noble/ciphers/aes.js"), import("@noble/hashes/argon2.js")]);
+        const [{ gcm }, { argon2idAsync }] = await Promise.all([import("@noble/ciphers/aes.js"), import("@noble/hashes/argon2.js")]);
         key = profile.cipher === "aes-gcm" ? await argon2idAsync(start, profile.salt, {
           t: profile.iterations, m: profile.memory, p: profile.lanes, dkLen: profile.keyBytes,
           version: 0x13, maxmem: profile.arenaBytes, asyncTick: 10
@@ -206,14 +207,17 @@ export async function decryptOdfEntries(manifest: XmlElement, entries: {
         } else if (profile.cipher === "blowfish-cfb8") compressed = await transformOdfBlowfish(key, profile.iv, ciphertext, context.signal, "decrypt");
         else {
           compressed = new Uint8Array(ciphertext.length); let iv = profile.iv;
-          for (let at = 0; at < ciphertext.length; at += 16384) {
-            context.signal.throwIfAborted();
-            const chunk = ciphertext.subarray(at, Math.min(at + 16384, ciphertext.length));
-            const block = cbc(key, iv, { disablePadding: true }).decrypt(chunk);
-            try { compressed.set(block, at); } finally { block.fill(0); }
-            iv = chunk.subarray(chunk.length - 16);
-            if (at) await new Promise<void>(resolve => setTimeout(resolve, 0));
-          }
+          const aes = new RustAes(key);
+          try {
+            for (let at = 0; at < ciphertext.length; at += 16384) {
+              context.signal.throwIfAborted();
+              const chunk = ciphertext.subarray(at, Math.min(at + 16384, ciphertext.length));
+              const block = aes.decryptCbc(chunk, iv, false);
+              try { compressed.set(block, at); } finally { block.fill(0); }
+              iv = chunk.subarray(chunk.length - 16);
+              if (at) await new Promise<void>(resolve => setTimeout(resolve, 0));
+            }
+          } finally { aes.destroy(); }
           // XML Encryption CBC permits arbitrary preceding pad bytes.
           padding = compressed[compressed.length - 1]!;
           if (padding < 1 || padding > 16) invalid("encrypted content could not be verified");

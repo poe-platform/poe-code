@@ -15,7 +15,7 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
-it.each(["browser", "workerd"] as const)("preserves ODS ciphertext through Rust hashing in %s", async condition => {
+it.each(["browser", "workerd"] as const)("preserves ODS ciphertext through Rust cryptography in %s", async condition => {
   const contents = `import {encryptOdfParts, odfEncryptionProfiles} from '@poe-code/spreadsheet-format-ods/odf-encrypted-write';
     import {createOdfXml} from '@poe-code/spreadsheet-engine/codecs/odf-write-support';
     export async function result() {
@@ -33,7 +33,7 @@ it.each(["browser", "workerd"] as const)("preserves ODS ciphertext through Rust 
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "ods"} : {}), outdir: "/memory/ods-hash",
     loader: {".wasm": "copy"}, write: false, metafile: true});
-  for (const name of ["sha1", "sha256"]) expect(Object.keys(bundle.metafile!.inputs).some(input => input.endsWith(`safe-bash-checksum-engine/dist/${name}.js`))).toBe(true);
+  for (const name of ["sha1", "sha256", "aes"]) expect(Object.keys(bundle.metafile!.inputs).some(input => input.endsWith(`safe-bash-checksum-engine/dist/${name}.js`))).toBe(true);
   let outputs: [number[], string][];
   if (condition === "browser") {
     const context = {Uint8Array, TextEncoder, TextDecoder, atob, btoa, AbortSignal, AbortController, setTimeout, clearTimeout,

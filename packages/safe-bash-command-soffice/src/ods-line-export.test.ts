@@ -7,7 +7,8 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 
 const original = readFileSync(new URL("./fixtures/percent-stacked-line-chart.ods", import.meta.url));
 for (const variant of ["percentage", "standard", "no-chart", "unsupported"] as const)
-it(`converts ODS lines atomically through both soffice APIs: ${variant}`, async () => {
+it(`converts ODS lines atomically through both soffice APIs: ${variant}`, async t => {
+  t.mock.method(Date, "now", () => Date.UTC(2000, 0, 1));
   const entries = readZipArchiveEntries(original);
   const part = variant === "no-chart" ? "content.xml" : "Object 2/content.xml";
   let content = new TextDecoder().decode(entries.get(part)!);

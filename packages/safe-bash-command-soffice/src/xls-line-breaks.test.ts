@@ -14,7 +14,8 @@ import { createSofficeCommand, runSofficeCli, readZipArchiveEntries } from "./in
 // LibreOffice core (MPL-2.0), sc/qa/unit/data/xls/cell-multi-line.xls at
 // 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573.
 const original = readFileSync(new URL("./fixtures/cell-multi-line.xls", import.meta.url));
-for (const fontSize of [11, 16]) for (const bothUnwrapped of [false, true]) it(`honors BIFF wrap-off before PDF row measurement (both=${bothUnwrapped}, font=${fontSize})`, async () => {
+for (const fontSize of [11, 16]) for (const bothUnwrapped of [false, true]) it(`honors BIFF wrap-off before PDF row measurement (both=${bothUnwrapped}, font=${fontSize})`, async t => {
+  t.mock.method(Date, "now", () => Date.UTC(2000, 0, 1));
   assert.equal(createHash("sha256").update(original).digest("hex"), "1edfbb525b7f63e9b5342337a2f4595b943eee2d2d3c7ffa1766e307b893a74c");
   let input: Uint8Array = new Uint8Array(original);
   if (bothUnwrapped || fontSize !== 11) {

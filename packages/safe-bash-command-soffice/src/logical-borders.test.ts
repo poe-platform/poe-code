@@ -30,7 +30,8 @@ async function fixture(kind: string): Promise<Uint8Array> {
 }
 
 for (const kind of ["physical", "logical", "xls"]) for (const format of ["pdf", "xlsx"]) {
-  it(`preserves asymmetric colored borders from ${kind} through soffice ${format} in both APIs`, async () => {
+  it(`preserves asymmetric colored borders from ${kind} through soffice ${format} in both APIs`, async t => {
+    t.mock.method(Date, "now", () => Date.UTC(2000, 0, 1));
     const input = await fixture(kind), path = `/input.${kind === "xls" ? "xls" : "xlsx"}`, output = `/out/input.${format}`;
     const args = ["--convert-to", format, "--outdir", "/out", path];
     const files = new Map([[path, input]]), fs = new MemoryFileSystem();

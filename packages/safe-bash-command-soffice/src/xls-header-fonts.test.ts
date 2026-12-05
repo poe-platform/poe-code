@@ -9,7 +9,8 @@ import { readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index
 
 // LibreOffice core (MPL-2.0), sc/qa/unit/data/xls/opencl/financial/db.xls
 // at 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573.
-for (const size of [12, 18]) it(`preserves XLS header/footer fonts through PDF and XLSX (${size}pt)`, async () => {
+for (const size of [12, 18]) it(`preserves XLS header/footer fonts through PDF and XLSX (${size}pt)`, async t => {
+  t.mock.method(Date, "now", () => Date.UTC(2000, 0, 1));
   const input = new Uint8Array(await readFile(new URL("./fixtures/db.xls", import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), "e9cd030540daeed23adcfc3cbd651082cb1fc243f947e00f8df76ff94ee860bf");
   if (size === 18) {

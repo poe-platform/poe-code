@@ -7,7 +7,8 @@ import { createSofficeCommand, readZipArchiveEntries, runSofficeCli } from "./in
 
 // LibreOffice/core sc/qa/unit/data/ods/opencl/financial/Duration.ods, MPL-2.0,
 // revision 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573.
-test("exports ODS PDURATION with standard Excel names and references through command and SDK", async () => {
+test("exports ODS PDURATION with standard Excel names and references through command and SDK", async t => {
+  t.mock.method(Date, "now", () => Date.UTC(2000, 0, 1));
   const input = await readFile(new URL("./fixtures/pduration-export.ods", import.meta.url));
   const args = ["--headless", "--convert-to", "xlsx", "/input.ods"];
   const files = new Map([["/input.ods", input as Uint8Array]]);

@@ -1,8 +1,40 @@
 import { expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { encodeWav } from "@poe-code/audio-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
+import { packetHash, packetSourceHash } from "./packet-hash.js";
+
+it.each(["md5", "sha160", "sha224", "sha256", "sha384", "sha512"] as const)("matches native %s for exact packet spans and empty packets", async algorithm => {
+  const bytes = Uint8Array.from({ length: 131087 }, (_, i) => i * 197);
+  for (const size of [0, 55, 56, 63, 64, 65, 111, 112, 127, 128, 131073]) {
+    const expected = algorithm.toUpperCase() + ":" + createHash(algorithm === "sha160" ? "sha1" : algorithm)
+      .update(bytes.subarray(7, 7 + size)).digest("hex");
+    expect(packetHash(bytes.subarray(7, 7 + size), algorithm)).toBe(expected);
+    const source = packetSourceHash({ size: bytes.length, async read(offset, length) {
+      expect(length).toBeLessThanOrEqual(65536);
+      return bytes.subarray(offset, offset + length);
+    } }, 7, size, algorithm);
+    let result = "";
+    for await (const chunk of source.chunks()) result += chunk;
+    expect(result).toBe(expected);
+  }
+});
+
+it.each(["read", "truncated"])("does not publish a partial packet hash after a %s failure", async failure => {
+  const reason = new Error("packet read failed");
+  const source = packetSourceHash({ size: 65537, async read(offset, length) {
+    if (offset === 0) return new Uint8Array(length);
+    if (failure === "read") throw reason;
+    return new Uint8Array();
+  } }, 0, 65537, "sha256");
+  const published: string[] = [];
+  const pending = (async () => { for await (const chunk of source.chunks()) published.push(chunk); })();
+  if (failure === "read") await expect(pending).rejects.toBe(reason);
+  else await expect(pending).rejects.toThrow("Truncated packet data");
+  expect(published).toEqual([]);
+});
 
 for (const route of ["file", "stdin", "explicit", "sync"]) {
   it(`hashes only WAV packet bytes through ${route}`, async () => {
@@ -28,7 +60,6 @@ for (const route of ["file", "stdin", "explicit", "sync"]) {
 }
 
 it("hashes large payloads with bounded reads and excludes surrounding bytes", async () => {
-  const { packetSourceHash, packetHash } = await import("./packet-hash.js");
   const bytes = Uint8Array.from({ length: 150010 }, (_, i) => i % 251);
   const reads: number[] = [];
   const value = packetSourceHash({ size: bytes.length, async read(offset, length) {

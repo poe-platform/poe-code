@@ -11,6 +11,28 @@ const source = 'export {sha1} from "safe-bash-checksum-engine/sha1"; export {sha
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it.each(["browser", "workerd"] as const)("hashes ffprobe packet streams through shared Rust in %s", async condition => {
+  const contents = 'import {packetSourceHash} from "./packages/safe-bash-command-ffprobe/src/packet-hash.ts"; export async function results() { const input = new Uint8Array(131073).fill(197); const results = []; for (const algorithm of ["md5", "sha160", "sha224", "sha256", "sha384", "sha512"]) { const value = packetSourceHash({size: input.length, async read(offset, length) { return input.subarray(offset, offset + length); }}, 0, input.length, algorithm); for await (const text of value.chunks()) results.push(text); } return results; }';
+  const input = new Uint8Array(131073).fill(197);
+  const expected = ["md5", "sha160", "sha224", "sha256", "sha384", "sha512"].map(algorithm =>
+    algorithm.toUpperCase() + ":" + createHash(algorithm === "sha160" ? "sha1" : algorithm).update(input).digest("hex"));
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "probe"} : {}), outdir: "/memory/probe-hashes",
+    loader: {".wasm": "copy"}, write: false});
+  if (condition === "browser") {
+    const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, AbortSignal, AbortController, setTimeout,
+      probe: undefined as {results(): Promise<string[]>} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    expect(await context.probe!.results()).toEqual(expected);
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {async fetch() { return Response.json(await api.results()); }};')});
+    try { expect(await (await runtime.dispatchFetch("https://probe.test")).json()).toEqual(expected); }
+    finally { await runtime.dispose(); }
+  }
+});
+
 it.each(["browser", "workerd"] as const)("hashes DOCX image identities through shared Rust in %s", async condition => {
   const input = rasterPng();
   const contents = `import {Image} from "./packages/safe-bash-docx-engine/src/index.ts"; export async function results() { return (await Image.from_blob(new Uint8Array(${JSON.stringify(Array.from(input))}))).sha1; }`;

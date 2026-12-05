@@ -114,7 +114,7 @@ it("publishes portable SafeJS root and subpaths despite legacy SDK browser prohi
     });
     const module = { exports: {} as { verify(): Promise<void> } };
     runInContext(installed.outputFiles[0]!.text, createContext({ module, exports: module.exports,
-      TextEncoder, TextDecoder, Uint8Array, Uint8ClampedArray, Uint16Array, Uint32Array, Int8Array, Int16Array, Int32Array, Float32Array, Float64Array, BigInt64Array, BigUint64Array, DataView, ArrayBuffer, SharedArrayBuffer, crypto, structuredClone, setTimeout, clearTimeout, DOMException, AbortController, AbortSignal, URL }));
+      TextEncoder, TextDecoder, Uint8Array, Uint8ClampedArray, Uint16Array, Uint32Array, Int8Array, Int16Array, Int32Array, Float32Array, Float64Array, BigInt64Array, BigUint64Array, DataView, ArrayBuffer, SharedArrayBuffer, crypto, structuredClone, setTimeout, clearTimeout, DOMException, AbortController, AbortSignal, URL, atob, btoa }));
     await module.exports.verify();
   }
 });
@@ -127,13 +127,22 @@ it("portable Node command artifact initializes without native provider imports o
     alias: { ...recipe.alias, "@poe-code/safe-fs/runtime-core": path.join(root, "packages/safe-fs/src/runtime-core.ts"), "@poe-code/xml-ast": path.join(root, "packages/xml-ast/src/index.ts"), "@poe-code/safe-fs": path.join(root, "packages/safe-fs/src"), "poe-code/safe-fs": path.join(root, "packages/safe-fs/src") },
     external: [], splitting: false, format: "cjs", sourcemap: false,
   });
-  expect(Object.values(artifact.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
+  const wasm = new Map(artifact.outputFiles!.filter(file => file.path.endsWith(".wasm"))
+    .map(file => [file.path, new WebAssembly.Module(new Uint8Array(file.contents))]));
+  const entry = artifact.outputFiles!.find(file => file.path.endsWith("/commands/node/index.browser.js"))!;
+  const imports = Object.values(artifact.metafile!.outputs).flatMap(output => output.imports);
+  expect(imports.every(item => !item.external && wasm.has(path.resolve(root, item.path)))).toBe(true);
   const inputs = Object.keys(artifact.metafile!.inputs);
   for (const native of ["host.ts", "values.ts", "worker-provider.ts"]) {
     expect(inputs.some(name => name.endsWith(`/commands/node/${native}`))).toBe(false);
   }
   const module = { exports: {} as { createNodeCommand(): { name: string } } };
-  runInContext(artifact.outputFiles[0]!.text, createContext({ module, exports: module.exports,
+  runInContext(entry.text, createContext({ module, exports: module.exports,
+    require: (specifier: string) => {
+      const compiled = wasm.get(path.resolve(path.dirname(entry.path), specifier));
+      if (!compiled) throw new Error("Unexpected portable import: " + specifier);
+      return compiled;
+    },
     TextEncoder, TextDecoder, URL, AbortController, AbortSignal, setTimeout, clearTimeout }));
   expect(module.exports.createNodeCommand().name).toBe("node");
 });

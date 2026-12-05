@@ -95,7 +95,9 @@ test("each command subpath resolves and executes in workerd without Node compati
   const runtime = new Miniflare({ modulesRoot: recipe.outdir, compatibilityDate: "2026-07-01", cf: false,
     modules: [
       { type: "ESModule", path: path.join(recipe.outdir, "probe.mjs"), contents: script },
-      ...result.outputFiles!.map(file => ({ type: "ESModule" as const, path: file.path, contents: file.text })),
+      ...result.outputFiles!.map(file => file.path.endsWith(".wasm")
+        ? { type: "CompiledWasm" as const, path: file.path, contents: file.contents }
+        : { type: "ESModule" as const, path: file.path, contents: file.text }),
     ],
   });
   try {

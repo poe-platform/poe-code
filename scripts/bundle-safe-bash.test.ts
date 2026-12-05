@@ -18,6 +18,8 @@ let portableBuild: BuildResult;
 let filesystemBuild: BuildResult;
 let browserFixtureBuild: BuildResult;
 const artifacts = new Map<string, string>();
+let checksumWasm: Uint8Array<ArrayBuffer>;
+let checksumModule: WebAssembly.Module;
 
 it("publishes the op entry and live compression chunks in one browser output graph", async () => {
   const options = resolveBrowserShellBuild(root);
@@ -54,7 +56,7 @@ it("exposes the complete default shell under browser conditions without Node bui
   expect(manifest.exports["."].types.browser).toBe("./dist/core.d.ts");
   const result = portableBuild;
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
-  expect([...new Set(imports.filter(item => item.external).map(item => item.path))]).toEqual(["poe-code/safe-fs/core", "#document-converter-wasm"]);
+  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#checksum-wasm", "#document-converter-wasm", "poe-code/safe-fs/core"]);
   expect(result.outputFiles!.some(output => output.path.endsWith("/core.browser.js"))).toBe(true);
 });
 
@@ -137,7 +139,7 @@ let publicEntries: Record<string, unknown> | undefined;
 let browserRuntime: Script;
 
 function createConsumerContext(globals: Record<string, unknown>) {
-  const sandbox = createContext({ structuredClone, URL, atob, btoa, ...globals, canonical: filesystem });
+  const sandbox = createContext({ structuredClone, URL, atob, btoa, checksumModule, ...globals, canonical: filesystem });
   const { publicEntries: entries } = browserRuntime.runInContext(sandbox) as { publicEntries: Record<string, unknown> };
   sandbox.require = (name: string) => {
     if (name === "@poe-platform/safe-fs/core") return filesystem;
@@ -158,6 +160,9 @@ beforeAll(async () => {
     plugins: [{
       name: "public-built-shell-entries",
       setup(builder) {
+        builder.onLoad({ filter: /checksum\.wasm$/ }, () => ({
+          contents: "export default globalThis.checksumModule;", loader: "js",
+        }));
         builder.onResolve({ filter: /^poe-code\/safe-fs\/core$/ }, () => ({ path: "@poe-platform/safe-fs/core", external: true }));
         builder.onResolve({ filter: /^public-consumer$/ }, () => ({ path: "public-consumer", namespace: "consumer" }));
         builder.onLoad({ filter: /.*/, namespace: "consumer" }, () => ({ contents: consumerSource, resolveDir: root }));
@@ -400,7 +405,7 @@ it("builds the portable shell without Node workers, adapters, or duplicate files
   expect(inputs.some(input => input.includes("fs/real/") || input.includes("transport/owner.ts"))).toBe(false);
   expect(inputs.some(input => input.includes("safe-fs/src"))).toBe(false);
   const imports = [...reachable].flatMap(filename => outputs[filename]!.imports);
-  expect([...new Set(imports.filter(item => item.external).map(item => item.path))]).toEqual(["poe-code/safe-fs/core", "#document-converter-wasm"]);
+  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#checksum-wasm", "#document-converter-wasm", "poe-code/safe-fs/core"]);
   expect(result.outputFiles!.some(output => output.path.endsWith("core.browser.js"))).toBe(true);
 });
 
@@ -433,6 +438,8 @@ it("preserves explicitly external private owners before applying browser source 
 it("bundles the complete portable preset with one owned-argument identity", async () => {
   const options = resolveBrowserShellBuild(root);
   expect(options.entryPoints).toEqual({
+    "checksum/module": path.join(root, "packages/safe-bash-checksum-engine/dist/module.js"),
+    "checksum/module.workerd": path.join(root, "packages/safe-bash-checksum-engine/dist/module.workerd.js"),
     "document-converter/module": path.join(root, "packages/document-converter-rust/dist/module.js"),
     "document-converter/module.workerd": path.join(root, "packages/document-converter-rust/dist/module.workerd.js"),
     "commands/csvkit/index.browser": path.join(root, "packages/safe-bash/src/commands/csvkit/index.ts"),
@@ -492,7 +499,7 @@ it("bundles the complete portable preset with one owned-argument identity", asyn
   });
   const result = portableBuild;
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
-  expect([...new Set(imports.filter(item => item.external).map(item => item.path))]).toEqual(["poe-code/safe-fs/core", "#document-converter-wasm"]);
+  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#checksum-wasm", "#document-converter-wasm", "poe-code/safe-fs/core"]);
   expect(browser.posixPath).toBe(filesystem.posixPath);
   expect(browser.posixPath.join("/a", "..", "b")).toBe("/b");
   const names = browser.createAgentCommands().map(command => command.name).sort();
@@ -555,6 +562,12 @@ beforeAll(async () => {
 
 beforeAll(() => {
   for (const output of portableBuild.outputFiles!) {
+    if (output.path.includes("/checksum-") && output.path.endsWith(".wasm")) {
+      checksumWasm = new Uint8Array(output.contents);
+      checksumModule = new WebAssembly.Module(checksumWasm);
+      artifacts.set(output.path, "export default globalThis.checksumModule;");
+      continue;
+    }
     artifacts.set(output.path, output.path.endsWith(".wasm")
       ? `export default new WebAssembly.Module(Uint8Array.from(${JSON.stringify([...output.contents])}));`
       : output.text);
@@ -602,7 +615,7 @@ beforeAll(() => {
   const sandbox = createContext({
     TextEncoder, TextDecoder, Error, TypeError, Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream, DecompressionStream,
     AbortController, AbortSignal, setTimeout, clearTimeout, queueMicrotask, crypto: globalThis.crypto, performance,
-    URL, FormData, Blob, Response, btoa, atob, structuredClone,
+    URL, FormData, Blob, Response, btoa, atob, structuredClone, checksumModule,
   });
   expect(runInContext("typeof Buffer + ':' + typeof process + ':' + typeof setImmediate", sandbox)).toBe("undefined:undefined:undefined");
   filesystem = runInContext(`(function(){ const module = { exports: {} }; ${filesystemBuild.outputFiles![0]!.text}; return module.exports; })()`, sandbox) as CoreFs;
@@ -653,6 +666,10 @@ beforeAll(async () => {
     plugins: [{
       name: "maintained-browser-fixture-entries",
       setup(builder) {
+        builder.onLoad({ filter: /\.wasm$/ }, async args => ({
+          contents: `export default new WebAssembly.Module(Uint8Array.from(${JSON.stringify([...await readFile(args.path)])}));`,
+          loader: "js",
+        }));
         builder.onResolve({ filter: /^safe-bash-contracts(?:\/command)?$/ }, args => ({
           path: args.path.endsWith("/command") ? "command" : "index", namespace: "evaluated-contracts",
         }));
@@ -900,8 +917,10 @@ it("runs shell byte operations and command exports in workerd without nodejs_com
     ["trap 'echo bye' EXIT; trap -p", "trap -- 'echo bye' EXIT\nbye\n"],
   ];
   const runtime = new Miniflare({
-    modules: true, compatibilityDate: "2026-07-01", cf: false,
-    script: `
+    compatibilityDate: "2026-07-01", cf: false, modulesRoot: root,
+    modules: [{ type: "ESModule", path: path.join(root, "worker.mjs"), contents: `
+      import checksum from "./checksum.wasm";
+      globalThis.checksumModule = checksum;
       if (typeof globalThis.Buffer !== "undefined" || typeof globalThis.process !== "undefined" || typeof globalThis.setImmediate !== "undefined") throw new Error("Host supplied Node globals");
       const canonical = (() => { const module = { exports: {} }; ${filesystemBuild.outputFiles![0]!.text}; return module.exports; })();
       const browser = (() => { const module = { exports: {} }; const require = name => { if (name !== "@poe-platform/safe-fs/core") throw new Error(name); return canonical; }; ${byteOperationsSource}; return module.exports; })();
@@ -929,7 +948,7 @@ it("runs shell byte operations and command exports in workerd without nodejs_com
         }
         return Response.json(results);
       } };
-    `,
+    ` }, { type: "CompiledWasm", path: path.join(root, "checksum.wasm"), contents: checksumWasm }],
   });
   try {
     const response = await runtime.dispatchFetch("https://portable.test");
@@ -941,8 +960,10 @@ it("runs shell byte operations and command exports in workerd without nodejs_com
 
 it("runs default network factories, Fetch deadlines and every WinZip AES mode in workerd", async () => {
   const runtime = new Miniflare({
-    modules: true, compatibilityDate: "2026-07-01", cf: false,
-    script: `
+    compatibilityDate: "2026-07-01", cf: false, modulesRoot: root,
+    modules: [{ type: "ESModule", path: path.join(root, "worker.mjs"), contents: `
+      import checksum from "./checksum.wasm";
+      globalThis.checksumModule = checksum;
       const canonical = (() => { const module = { exports: {} }; ${filesystemBuild.outputFiles![0]!.text}; return module.exports; })();
       const browser = (() => { const module = { exports: {} }; const require = name => { if (name !== "@poe-platform/safe-fs/core") throw new Error(name); return canonical; }; ${networkArchiveSource}; return module.exports; })();
       export default { async fetch() {
@@ -993,7 +1014,7 @@ it("runs default network factories, Fetch deadlines and every WinZip AES mode in
         } finally { await shell.dispose(); }
         return Response.json({ names, defaultResults, results });
       } };
-    `,
+    ` }, { type: "CompiledWasm", path: path.join(root, "checksum.wasm"), contents: checksumWasm }],
   });
   try {
     const response = await runtime.dispatchFetch("https://portable.test");

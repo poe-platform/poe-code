@@ -4,6 +4,7 @@ import { createContext, runInContext, Script } from "node:vm";
 import { build, type BuildResult } from "esbuild";
 import { beforeAll, expect, it } from "vitest";
 import { resolveBrowserShellBuild } from "./bundle-safe-bash.mjs";
+import { selectConditionalTarget } from "./package-export-target.mjs";
 
 const root = process.cwd();
 const artifacts = new Map<string, string>();
@@ -50,6 +51,10 @@ for (const condition of ["browser", "workerd"]) {
             path: path.join(root, "packages/safe-bash", manifest.exports[args.path.endsWith("/yq") ? "./yq" : "."][condition]), namespace: "built-yq",
           }));
           builder.onResolve({ filter: /^poe-code\/safe-fs\/core$/ }, () => ({ path: path.join(root, "packages/safe-fs/src/core.ts") }));
+          builder.onResolve({ filter: /^#/, namespace: "built-yq" }, args => ({
+            path: path.resolve(root, "packages/safe-bash", selectConditionalTarget(manifest.imports[args.path], new Set([condition, "import", "default"]))),
+            namespace: "built-yq",
+          }));
           builder.onResolve({ filter: /^\./, namespace: "built-yq" }, args => ({
             path: path.resolve(path.dirname(args.importer), args.path), namespace: "built-yq",
           }));

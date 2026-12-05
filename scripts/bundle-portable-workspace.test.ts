@@ -24,7 +24,7 @@ it.each([
     alias: graph.alias, external: graph.external,
     stdin: { contents: `export * from ${JSON.stringify(entry)};`, resolveDir: root },
     bundle: true, platform: "neutral", mainFields: ["module", "main"], conditions: [condition], format: "esm",
-    write: false, metafile: true, logLevel: "silent",
+    write: false, metafile: true, logLevel: "silent", outdir: "/memory/portable-workspace", loader: { ".wasm": "copy" },
   });
   const inputs = Object.keys(result.metafile!.inputs);
   expect(inputs.some(filename => filename.includes("loopback-authorization") || filename.includes("auth-store/"))).toBe(false);

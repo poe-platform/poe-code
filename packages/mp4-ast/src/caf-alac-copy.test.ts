@@ -32,7 +32,7 @@ it("writes ALAC decoder configuration, variable packet sizes and the short tail 
   assert.equal(pakt.subarray(24).toString("hex"), "915bbb7c28");
   assert.deepEqual(chunks.get("data")!.subarray(4), Buffer.concat(doc.tracks[0]!.samples.map(s => s.data)));
   const decoded = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-f", "s16le", "-c:a", "pcm_s16le", "pipe:1"], { input: output });
-  assert.equal(decoded.status, 0, decoded.stderr.toString());
+  assert.equal(decoded.status, 0, decoded.stderr?.toString() ?? String(decoded.error));
   assert.equal(decoded.stdout.length, 32800);
   assert.equal(createHash("sha256").update(decoded.stdout).digest("hex"), "50d5595b384041baf4e0d17bef38434d327019e750cd522c87b3cf80a6fc41bf");
   assert.throws(() => cafAst().serialize(doc, { audioCodec: "copy", budget: new MediaBudgetTracker({ maxOutputBytes: output.length - 1 }) }), /limit/i);

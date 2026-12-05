@@ -21,7 +21,7 @@ for (const format of ["caf", "mov"] as const) it(`copies CAF ALAC into ${format}
   const bytes = format === "caf" ? cafAst().serialize(doc, { audioCodec: "copy" })
     : serializeMp4(doc, { format, audioCodec: "copy" });
   const result = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"], { input: bytes });
-  assert.equal(result.status, 0, result.stderr.toString());
+  assert.equal(result.status, 0, result.stderr?.toString() ?? String(result.error));
   assert.equal(result.stdout.length, 32800);
   assert.equal(createHash("sha256").update(result.stdout).digest("hex"), hash);
 });

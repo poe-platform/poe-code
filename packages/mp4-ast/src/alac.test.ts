@@ -14,7 +14,7 @@ for (const channels of [1, 2]) for (const frames of [17, 4096, 8200]) {
     assert.equal(parsed.tracks[0]!.codecDescriptions[0]!.codecName, "alac");
     const decode = (bytes: Uint8Array) => {
       const result = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"], { input: bytes });
-      assert.equal(result.status, 0, result.stderr.toString());
+      assert.equal(result.status, 0, result.stderr?.toString() ?? String(result.error));
       assert.deepEqual(result.stdout, input);
     };
     decode(output);
@@ -29,7 +29,7 @@ it("preserves 24-bit PCM and enforces encoding memory limits", () => {
   assert.throws(() => serializeMp4(doc, { audioCodec: "alac", limits: { maxMemoryBytes: 1 } }), /maxMemoryBytes/);
   const output = serializeMp4(doc, { format: "mp4", audioCodec: "alac" });
   const result = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-c:a", "pcm_s24le", "-f", "s24le", "pipe:1"], { input: output });
-  assert.equal(result.status, 0, result.stderr.toString());
+  assert.equal(result.status, 0, result.stderr?.toString() ?? String(result.error));
   assert.deepEqual(result.stdout, input);
 });
 

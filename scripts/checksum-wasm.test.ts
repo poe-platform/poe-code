@@ -8,11 +8,49 @@ import {expect, it} from "vitest";
 import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 import {rasterPng} from "../packages/safe-bash-docx-engine/tests/fixtures/raster.js";
+import {mediaFixture} from "../packages/safe-bash-presentation-engine/tests/fixtures/media.js";
 
 const source = 'export {sha1} from "safe-bash-checksum-engine/sha1"; export {sha256} from "safe-bash-checksum-engine/sha256"; export {md5} from "safe-bash-checksum-engine/md5";';
 const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-engine"; export const sha512_224 = createHasher("sha512/224"), sha512_256 = createHasher("sha512/256"), ripemd160 = createHasher("ripemd160");';
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
+
+it("preserves PPTX fingerprints across buffered and streaming Rust hashes in Workerd", async () => {
+  const input = mediaFixture({shapeExtra: "<!--" + "x".repeat(65537) + "-->"});
+  const contents = `export {createPptxCommandEngine} from 'safe-bash-command-pptx/engine';
+    export {createMemoryFileSystem} from '@poe-code/safe-fs/core';`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/pptx-hashes",
+    loader: {".wasm": "copy"}, write: false});
+  const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+    ...workerdBundle(bundle, `export default {async fetch(request) {
+      const input = new Uint8Array(await request.arrayBuffer()), fs = api.createMemoryFileSystem();
+      const engine = api.createPptxCommandEngine(), signal = new AbortController().signal;
+      const args = ['media', 'list', '/deck.pptx', '--json'].map(arg => new TextEncoder().encode(arg));
+      const buffered = await engine.execute({args, signal, readInput: async () => input});
+      const chunks = [];
+      const streamed = await engine.execute({args, signal, readInput: async () => {throw new Error('buffered input forbidden');}, streaming: {
+        workingStorage: {fs, directory: '/', cacheBytes: 16384},
+        openInput: async () => ({size: input.length, async read(p, n) {return input.subarray(p, p + n);},
+          async *stream() {for (let p = 0; p < input.length; p += 997) yield input.subarray(p, p + 997);}}),
+        stdout: {async write(bytes) {chunks.push(new Uint8Array(bytes));}},
+        stderr: {async write() {throw new Error('unexpected diagnostic');}}
+      }});
+      chunks.push(streamed.stdout);
+      const output = new Uint8Array(chunks.reduce((sum, bytes) => sum + bytes.length, 0));
+      let offset = 0; for (const bytes of chunks) {output.set(bytes, offset); offset += bytes.length;}
+      const text = new TextDecoder().decode(output), data = JSON.parse(text);
+      return Response.json({status: [buffered.exitCode, streamed.exitCode],
+        same: text === new TextDecoder().decode(buffered.stdout),
+        fingerprints: data.data.occurrences.map(item => item.location.fingerprint), scratch: await fs.readdir('/')});
+    }};`)});
+  try {
+    const response = await runtime.dispatchFetch("https://pptx.test", {method: "POST", body: input});
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({status: [0, 0], same: true,
+      fingerprints: Array(4).fill(createHash("sha256").update(input).digest("hex")), scratch: []});
+  } finally { await runtime.dispose(); }
+});
 
 it.each(["browser", "workerd"] as const)("hashes FFmpeg Murmur3 packets through Rust in %s", async condition => {
   const vectors = readFileSync(new URL("../packages/safe-bash-checksum-engine/tests/fixtures/murmur3.txt", import.meta.url), "utf8")

@@ -1,6 +1,6 @@
 import { scopedPackagePath } from "./command-package-path.js";
 import { commandJson } from "./command-engine-values.js";
-import { sha256 } from "@noble/hashes/sha2.js";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
 import type {
   AdmittedCommandEngineOptions as PptxCommandEngineOptions,
   PptxCommandRequest,

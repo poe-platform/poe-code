@@ -139,7 +139,8 @@ import { readBackgrounds, mutateBackground, type MutateBackgroundOptions } from 
 import { replacePresentationText } from "safe-bash-presentation-engine/text-replacement";
 import { readPresentationText, type TextScope } from "safe-bash-presentation-engine/text-reading";
 import { OfficeError } from "safe-bash-presentation-engine/errors";
-import { sha256 } from "@noble/hashes/sha2.js";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
+import { digest } from "safe-bash-checksum-engine";
 import { packageUri, partName } from "safe-bash-presentation-engine/package-uri";
 import {
   SelectionError,
@@ -4172,9 +4173,7 @@ async function executeRequest(
     } else if ((args.operation === "media.list" || args.operation === "media.get") && request.streaming) {
       const context = { ...options.context, signal: request.signal, workingStorage: request.streaming.workingStorage };
       const input = await request.streaming.openInput(args.input!, Math.min(context.limits.maxBytes, context.archiveLimits.maxArchiveBytes));
-      const hash = sha256.create();
-      for await (const bytes of input.stream()) { request.signal.throwIfAborted(); hash.update(bytes); }
-      const fingerprint = Array.from(hash.digest(), byte => byte.toString(16).padStart(2, "0")).join("");
+      const fingerprint = (await digest(input.stream(), "sha256", request.signal)).hex;
       const archive = await openPackageArchive(input, context); let failed = false;
       try {
         const staged = await stageRetainedMedia(archive, fingerprint, {
@@ -4216,9 +4215,7 @@ async function executeRequest(
     } else if ((args.operation === "inspect" || args.operation === "text.get" || args.operation === "fields.list" || args.operation === "fields.get" || args.operation === "text.frames.list" || args.operation === "text.frames.get" || args.operation === "text.runs.list" || args.operation === "text.runs.get" || args.operation === "text.paragraphs.list" || args.operation === "text.paragraphs.get" || args.operation === "notes.list" || args.operation === "notes.get" || args.operation === "properties.list" || args.operation === "properties.get" || args.operation === "tags.list" || args.operation === "tags.get" || args.operation === "settings.list" || args.operation === "settings.get" || args.operation === "sections.list" || args.operation === "sections.get" || args.operation === "shows.list" || args.operation === "shows.get" || args.operation === "transitions.list" || args.operation === "transitions.get" || args.operation === "xml.get") && request.streaming) {
       if (args.token && args.operation !== "notes.list" && args.operation !== "notes.get" && args.operation !== "tags.list" && args.operation !== "tags.get" && !['sections.list', 'sections.get', 'shows.list', 'shows.get', 'transitions.list', 'transitions.get'].includes(args.operation)) decodeSelectionToken(args.token);
       const input = await request.streaming.openInput(args.input!, Math.min(options.context.limits.maxBytes, options.context.archiveLimits.maxArchiveBytes));
-      const hash = sha256.create();
-      for await (const bytes of input.stream()) { request.signal.throwIfAborted(); hash.update(bytes); }
-      const fingerprint = Array.from(hash.digest(), byte => byte.toString(16).padStart(2, "0")).join("");
+      const fingerprint = (await digest(input.stream(), "sha256", request.signal)).hex;
       const context = { ...options.context, signal: request.signal, workingStorage: request.streaming.workingStorage };
       const archive = await openPackageArchive(input, context); let failed = false;
       try {

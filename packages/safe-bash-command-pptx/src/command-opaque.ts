@@ -1,4 +1,4 @@
-import { sha256 } from "@noble/hashes/sha2.js";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
 import type { AdmittedCommandEngineOptions as PptxCommandEngineOptions, PptxCommandRequest, PptxPublicationRequest } from "./command-engine.js";
 import type { OfficeResult } from "safe-bash-presentation-engine/contracts";
 import { OfficeError } from "safe-bash-presentation-engine/errors";

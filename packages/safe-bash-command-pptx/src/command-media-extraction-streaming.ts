@@ -2,7 +2,7 @@ import {
   RetainedMediaSelectionError,
   stageRetainedMediaSelectionError
 } from "safe-bash-presentation-engine/media";
-import { sha256 } from "@noble/hashes/sha2.js";
+import { digest } from "safe-bash-checksum-engine";
 import {
   openRetainedMediaExtraction,
   stageRetainedExtractionOutput
@@ -36,15 +36,10 @@ export async function prepareRetainedMediaExtraction(
   const { streaming, signal } = request,
     context = { ...options.context, signal, workingStorage: streaming.workingStorage };
   const input = await streaming.openInput(
-      args.input!,
-      Math.min(context.limits.maxBytes, context.archiveLimits.maxArchiveBytes)
-    ),
-    hash = sha256.create();
-  for await (const bytes of input.stream()) {
-    signal.throwIfAborted();
-    hash.update(bytes);
-  }
-  const fingerprint = Array.from(hash.digest(), (b) => b.toString(16).padStart(2, "0")).join(""),
+    args.input!,
+    Math.min(context.limits.maxBytes, context.archiveLimits.maxArchiveBytes)
+  );
+  const fingerprint = (await digest(input.stream(), "sha256", signal)).hex,
     archive = await openPackageArchive(input, context);
   let diagnostic: Awaited<ReturnType<typeof stageRetainedMediaSelectionError>> | undefined;
   let extraction: Awaited<ReturnType<typeof openRetainedMediaExtraction>> | undefined,

@@ -29,7 +29,8 @@ for (const retained of [false, true]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/plain.png", files.get("/plain.png")!);
     const result = await runConvertCli(["/plain.png", "-encipher", ...keyArgs, "/cipher.png"], retained ? { filesystem: fs, cwd: "/" } : files);
-    expect(result.exitCode).toBe(1);
+    // ImageMagick 7.1.2-31: missing operands are syntax errors (11), missing files are I/O errors (1).
+    expect(result.exitCode).toBe(keyArgs.length ? 1 : 11);
     expect(result.stderr).toContain(keyArgs.length ? "missing-key" : "missing argument '-encipher'");
     if (retained) await expect(fs.stat("/cipher.png")).rejects.toThrow();
     else expect(files.has("/cipher.png")).toBe(false);

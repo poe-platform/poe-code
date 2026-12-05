@@ -2,7 +2,7 @@ import { createNodeRegexProvider } from "../../../src/node.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
-import { createSearchCommands, MemoryFileSystem, searchCommands, Shell, type ByteSource, type CommandContext, type SearchOptions } from "../../../src/index.js";
+import { createSearchCommands, MemoryFileSystem, searchCommands, Shell, type ByteSource, type CommandContext, type CommandResult, type SearchOptions } from "../../../src/index.js";
 
 function deferred<Value>() {
   let resolve!: (value: Value) => void;
@@ -238,7 +238,7 @@ for (const mode of ["direct", "public"] as const) test(`${mode} opaque generator
   }; } };
   const command = direct(source); const reason = new Error(`${mode} opaque abort`);
   const shell = new Shell({ fs: new MemoryFileSystem() }).use(searchCommands({ regexExecutor: createNodeRegexProvider() }));
-  const execution = outcome(mode === "direct" ? command.execute() : shell.exec("rg foo -", { stdin: source, signal: command.controller.signal }));
+  const execution = outcome<CommandResult>(mode === "direct" ? command.execute() : shell.exec("rg foo -", { stdin: source, signal: command.controller.signal }));
   try {
     await bounded(entered.promise); command.controller.abort(reason);
     const result = await bounded(execution);

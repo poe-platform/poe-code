@@ -54,6 +54,10 @@
     "./crc32-be": {
       "types": "./dist/crc32-be.d.ts",
       "import": "./dist/crc32-be.js"
+    },
+    "./hash": {
+      "types": "./dist/hash.d.ts",
+      "import": "./dist/hash.js"
     }
   },
   "files": [

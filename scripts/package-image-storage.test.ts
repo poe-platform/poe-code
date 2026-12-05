@@ -23,17 +23,16 @@ it("packs the caller-backed image filesystem API with canonical public storage a
     }
   };
   const rootManifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+  write("/repo/package.json", JSON.stringify({license: "MIT", dependencies: rootManifest.dependencies, devDependencies: rootManifest.devDependencies}));
   // Unrelated shell/interpreter entries are fixtures; every image and filesystem artifact is real.
   for (const name of ["safe-js", "safe-bash"]) {
     write(`/repo/packages/${name}/package.json`, JSON.stringify({name: `@poe-code/${name}`, private: true, type: "module", exports: {".": {types: "./dist/index.d.ts", import: "./dist/index.js"}}}));
     write(`/repo/packages/${name}/README.md`, `# ${name}\n`);
     for (const extension of ["js", "d.ts"]) write(`/repo/packages/${name}/dist/index.${extension}`, "export {};\n");
   }
-  for (const name of ["safe-fs", "xml-ast", "json-ast", "image-ast", "pdf-ast", "safe-bash-checksum-engine", "safe-bash-contracts", "safe-bash-byte-input-engine", "safe-bash-io-engine", "safe-bash-query-engine", "safe-bash-calendar-engine", "safe-bash-byte-engine"]) {
+  for (const name of ["safe-fs", "xml-ast", "json-ast", "image-ast", "pdf-ast", "safe-bash-checksum-engine"]) {
     const directory = path.join(root, "packages", name);
     const manifest = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
-    // These unbundled artifacts retain dependencies normally absorbed by the shell bundle.
-    for (const [dependency, range] of Object.entries(manifest.devDependencies ?? {})) rootManifest.devDependencies[dependency] ??= range;
     if (name === "safe-fs") manifest.exports = Object.fromEntries(["./contracts", "./storage", "./core", "./xml"].map(route => [route, manifest.exports[route]]));
     write(`/repo/packages/${name}/package.json`, JSON.stringify(manifest));
     write(`/repo/packages/${name}/README.md`, readFileSync(path.join(directory, "README.md")));
@@ -44,7 +43,6 @@ it("packs the caller-backed image filesystem API with canonical public storage a
     }
     for (const notice of manifest.poeCode?.safeLibraryNotices?.["safe-bash"] ?? []) write(`/repo/packages/${name}/${notice}`, readFileSync(path.join(directory, notice)));
   }
-  write("/repo/package.json", JSON.stringify({license: "MIT", dependencies: rootManifest.dependencies, devDependencies: rootManifest.devDependencies}));
   await packageSafeLibraries({rootDir: "/repo", outDir: "/output", version: "0.1.0", files: createFsFromVolume(volume).promises, bundle: async () => ({outputFiles: []})});
   const manifests = Object.fromEntries(["safe-fs", "safe-bash"].map(name => [name, JSON.parse(volume.readFileSync(`/output/${name}/package.json`, "utf8").toString())]));
   expect(manifests["safe-bash"].exports["./sharp"]).toEqual(manifests["safe-bash"].exports["./image-ast"]);
@@ -95,10 +93,7 @@ it("packs the caller-backed image filesystem API with canonical public storage a
     plugins: [{name: "published-image-only", setup(builder) {
       builder.onResolve({filter: /.*/}, args => {
         let target: string;
-        if (args.path.startsWith(".") || args.path.startsWith("/")) {
-          const entry = path.resolve(args.resolveDir, args.path);
-          target = [entry, entry + ".js", path.join(entry, "index.js")].find(filename => volume.existsSync(filename) && volume.statSync(filename).isFile()) ?? entry;
-        }
+        if (args.path.startsWith(".") || args.path.startsWith("/")) target = path.resolve(args.resolveDir, args.path);
         else if (args.path.startsWith("#safe-fs-")) target = path.resolve("/output/safe-fs", select(manifests["safe-fs"].imports[args.path]));
         else if (args.path === "#checksum-wasm") target = path.resolve("/output/safe-bash", select(manifests["safe-bash"].imports[args.path]));
         else {
@@ -123,7 +118,7 @@ it("packs the caller-backed image filesystem API with canonical public storage a
           const slot = wasmModules.push(module) - 1;
           return {contents: `export default wasmModules[${slot}];`, loader: "js"};
         }
-        return {contents: volume.readFileSync(args.path, "utf8").toString(), loader: args.path.endsWith(".json") ? "json" : "js", resolveDir: path.dirname(args.path)};
+        return {contents: volume.readFileSync(args.path, "utf8").toString(), resolveDir: path.dirname(args.path)};
       });
     }}]});
   expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);

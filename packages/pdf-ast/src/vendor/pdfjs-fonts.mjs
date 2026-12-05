@@ -12536,7 +12536,7 @@ var Type1Font = class {
 };
 
 // Shared Rust/WebAssembly digests for PDF password and object keys.
-import { createHasher } from "safe-bash-checksum-engine";
+import { createHasher } from "safe-bash-checksum-engine/hash";
 const pdfMd5 = createHasher("md5");
 const pdfSha256 = createHasher("sha256");
 const pdfSha384 = createHasher("sha384");

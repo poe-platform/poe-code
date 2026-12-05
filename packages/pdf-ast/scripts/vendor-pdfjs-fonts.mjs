@@ -231,7 +231,7 @@ const hashesStart = bundled.indexOf("// src/core/calculate_sha_other.js\n");
 const hashesEnd = bundled.indexOf("// src/core/decode_stream.js\n", hashesStart);
 if (hashesStart < 0 || hashesEnd <= hashesStart) throw new Error("PDF.js digest source markers changed");
 bundled = bundled.slice(0, hashesStart) + `// Shared Rust/WebAssembly digests for PDF password and object keys.
-import { createHasher } from "safe-bash-checksum-engine";
+import { createHasher } from "safe-bash-checksum-engine/hash";
 const pdfMd5 = createHasher("md5");
 const pdfSha256 = createHasher("sha256");
 const pdfSha384 = createHasher("sha384");

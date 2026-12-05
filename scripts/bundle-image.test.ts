@@ -1,7 +1,26 @@
 import { readFile } from "node:fs/promises";
 import { createFsFromVolume, Volume } from "memfs";
 import { expect, it } from "vitest";
+import ts from "typescript";
+import {build} from "esbuild";
 import { publishRootImagePackage } from "./bundle-image.mjs";
+
+it("ships built image and PDF entrypoints without private checksum package imports", async () => {
+  const data: Record<string, string> = {};
+  for (const name of ["image-ast", "pdf-ast"]) data[`/repo/packages/${name}/dist/index.js`] = await readFile(new URL(`../packages/${name}/dist/index.js`, import.meta.url), "utf8");
+  const volume = Volume.fromJSON(data);
+  await publishRootImagePackage("/repo", createFsFromVolume(volume).promises);
+  for (const name of ["image-ast", "pdf-ast"]) {
+    const source = volume.readFileSync(`/repo/dist/${name}.js`, "utf8").toString();
+    expect(ts.preProcessFile(source).importedFiles.map(entry => entry.fileName).filter(name => name.startsWith("safe-bash-checksum-engine"))).toEqual([]);
+  }
+});
+
+it("keeps PDF encryption independent of shell command helpers", async () => {
+  const result = await build({stdin: {contents: 'export {CipherTransformFactory} from "./packages/pdf-ast/src/vendor/pdfjs-fonts.mjs";', resolveDir: process.cwd()},
+    bundle: true, write: false, platform: "browser", format: "esm", metafile: true});
+  expect(Object.keys(result.metafile!.inputs).filter(name => name.includes("safe-bash-contracts/") || name.includes("safe-bash-io-engine/") || name.includes("moment-timezone/"))).toEqual([]);
+});
 
 it.each(["image-ast", "pdf-ast"])("routes %s Rust checksum imports to shipped runtime files", async name => {
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));

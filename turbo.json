@@ -920,6 +920,18 @@
       "dependsOn": [
         "^build"
       ]
+    },
+    "safe-bash-byte-codec-engine#build": {
+      "cache": false,
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "safe-bash-byte-codec-engine#test:unit": {
+      "dependsOn": [
+        "build"
+      ],
+      "cache": false
     }
   }
 }

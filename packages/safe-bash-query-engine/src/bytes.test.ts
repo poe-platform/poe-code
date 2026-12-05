@@ -30,3 +30,12 @@ test("portable byte comparison retains UTF-8 ordering instead of UTF-16 ordering
     assert.equal(Math.sign(compareBytes(utf8Encoder.encode(left), utf8Encoder.encode(right))), Math.sign(Buffer.compare(Buffer.from(left), Buffer.from(right))));
   }
 });
+
+test("Base64 encoding preserves sliced bytes without the host btoa helper", t => {
+  t.mock.method(globalThis, "btoa", () => { throw new Error("btoa unavailable"); });
+  for (const length of [0, 1, 2, 3, 65535, 65536, 65537]) {
+    const storage = Uint8Array.from({ length: length + 2 }, (_, index) => index & 255);
+    const bytes = storage.subarray(1, length + 1);
+    assert.equal(encodeBase64(bytes), Buffer.from(bytes).toString("base64"));
+  }
+});

@@ -104,6 +104,7 @@
     "safe-bash-contracts": "*",
     "safe-bash-regex-engine": "*",
     "@poe-code/safe-fs": "*",
-    "safe-bash-calendar-engine": "*"
+    "safe-bash-calendar-engine": "*",
+    "safe-bash-byte-codec-engine": "*"
   }
 }

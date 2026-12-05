@@ -1,10 +1,7 @@
 import { byteString as decodeLatin1, latin1Bytes as encodeLatin1 } from "./encoding.js";
 export { utf8ByteLength, encoder as utf8Encoder, decoder as utf8Decoder } from "./encoding.js";
 export { decodeLatin1, encodeLatin1 };
-
-export function encodeBase64(bytes: Uint8Array): string {
-  return btoa(decodeLatin1(bytes));
-}
+export { encodeBase64 } from "safe-bash-byte-codec-engine";
 
 export function decodeBase64(text: string): Uint8Array {
   return encodeLatin1(atob(text));

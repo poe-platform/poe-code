@@ -354,7 +354,7 @@ pub fn parse_cell_ranges(
             .checked_sub(names + 128)
             .ok_or("Cell ranges exceed their limit")?;
         let (end, area) =
-            if let Some((end, _, sheet, rows, first, last)) = whole_axis(source, sheets, false) {
+            if let Some((end, _, sheet, rows, first, last)) = whole_axis(source, sheets.iter(), false) {
                 if sheet.unwrap_or([Some(scope); 2]) != [Some(scope); 2] {
                     return Err(INVALID.into());
                 }
@@ -400,8 +400,9 @@ pub fn parse_cell_ranges(
     }
 }
 
-/// Visit A1 references using the same grammar as Excel import and
-/// structural editing. Return new coordinates or None for a deleted binding.
+/// Visit A1 references, returning new coordinates or None for a deleted binding.
+/// Whole-axis sheet spans are excluded to preserve the persisted binding grammar;
+/// structural edits and the formula AST recognize them separately.
 /// Unchanged references retain their original spelling and absolute markers.
 /// Unresolved endpoint ranges are reported but always retain their source text.
 pub fn map_grid_references(
@@ -448,7 +449,7 @@ fn map_grid_references_in_scope(
         if let Some(length) = opaque_token(source) {
             end = length;
         } else if let Some((length, prefix, target, rows, a, b)) =
-            whole_axis(source, sheets, destination_scope.is_some() || qualify)
+            whole_axis(source, sheets.iter(), destination_scope.is_some() || qualify)
         {
             end = length;
             let reference = GridReference {
@@ -485,7 +486,7 @@ fn map_grid_references_in_scope(
                         || (qualify || scope != next_scope) && prefix == 0 =>
                 {
                     validate_area(area)?;
-                    if targets[0] != targets[1] || targets[0] >= sheets.len() {
+                    if targets.iter().any(|&sheet| sheet >= sheets.len()) {
                         return Err("Invalid whole-axis reference worksheet".into());
                     }
                     let (left, right) = if rows {
@@ -504,14 +505,21 @@ fn map_grid_references_in_scope(
                             }
                         )
                     };
-                    let qualifier =
-                        if targets == reference.sheets && (prefix > 0 || !qualify && scope == next_scope) {
-                            source[..prefix].to_owned()
-                        } else if !qualify && targets == [next_scope; 2] && prefix == 0 {
-                            String::new()
-                        } else {
-                            format!("{}!", quote_sheet(&sheets[targets[0]]))
-                        };
+                    let qualifier = if targets == reference.sheets
+                        && (prefix > 0 || !qualify && scope == next_scope)
+                    {
+                        source[..prefix].to_owned()
+                    } else if !qualify && targets == [next_scope; 2] && prefix == 0 {
+                        String::new()
+                    } else if targets[0] == targets[1] {
+                        format!("{}!", quote_sheet(&sheets[targets[0]]))
+                    } else {
+                        format!(
+                            "{}:{}!",
+                            quote_sheet(&sheets[targets[0]]),
+                            quote_sheet(&sheets[targets[1]])
+                        )
+                    };
                     rewritten = Some(format!(
                         "{}{}:{}",
                         qualifier,
@@ -719,41 +727,52 @@ pub(super) fn map_axis_references(
     edit: super::editor_structure::AxisEdit,
     work: &mut usize,
 ) -> Result<String, String> {
-    map_grid_references(source, sheets, scope, work, |reference, _| {
-        if reference.unresolved {
-            return Ok(Some(reference.area));
-        }
-        let [a, b] = reference.sheets;
-        let axis = usize::from(edit.columns);
-        // An edit after the shared rectangle cannot change any member's
-        // coordinates. Only potentially affected spans need the 3D guard.
-        if a != b && (a.min(b)..=a.max(b)).contains(&edit.sheet)
-            && reference.area[axis].max(reference.area[axis + 2]) >= edit.start
-        {
-            return Err(
-                "Row and column edits through a 3D formula reference are not supported yet".into(),
-            );
-        }
-        let mut area = reference.area;
-        if a != edit.sheet
-            || b != edit.sheet
-            || reference.kind == GridReferenceKind::Rows && edit.columns
-            || reference.kind == GridReferenceKind::Columns && !edit.columns
-        {
-            return Ok(Some(area));
-        }
-        let i = usize::from(edit.columns);
-        let changed = if reference.kind == GridReferenceKind::Cell {
-            edit.point(area[i]).map(|p| (p, p))
-        } else {
-            edit.range(area[i], area[i + 2])
-        };
-        Ok(changed.map(|(first, last)| {
-            area[i] = first;
-            area[i + 2] = last;
-            area
-        }))
-    })
+    // Use the structural grammar, including 3D whole-axis spans. The public
+    // binding visitor retains its legacy grammar until saved IDs are migrated.
+    map_grid_references_in_scope(
+        source,
+        sheets,
+        scope,
+        Some(scope),
+        false,
+        work,
+        |reference, _| {
+            let [a, b] = reference.sheets;
+            let mut area = reference.area;
+            if reference.unresolved
+                || !(a.min(b)..=a.max(b)).contains(&edit.sheet)
+                || reference.kind == GridReferenceKind::Rows && edit.columns
+                || reference.kind == GridReferenceKind::Columns && !edit.columns
+            {
+                return Ok(Some((reference.sheets, area)));
+            }
+            let i = usize::from(edit.columns);
+            if a != b {
+                // A 3D span has one shared rectangle. Editing a single member
+                // cannot shift that rectangle when the insertion/deletion precedes
+                // it. Interior insertions expand it and overlapping deletions shrink
+                // it, including #REF! if the rectangle is fully deleted on a member.
+                // LibreOffice token.cxx shrinkRange/expandRange/AdjustReferenceOnShift,
+                // d5c36526e8cd74b16bcb9964d3ecd69d13b9e32a (MPL-2.0), no edge expansion.
+                let first = area[i].min(area[i + 2]);
+                if edit.delta > 0 && edit.start <= first
+                    || edit.delta < 0 && edit.start + edit.count() <= first
+                {
+                    return Ok(Some((reference.sheets, area)));
+                }
+            }
+            let changed = if reference.kind == GridReferenceKind::Cell && a == b {
+                edit.point(area[i]).map(|p| (p, p))
+            } else {
+                edit.range(area[i], area[i + 2])
+            };
+            Ok(changed.map(|(first, last)| {
+                area[i] = first;
+                area[i + 2] = last;
+                (reference.sheets, area)
+            }))
+        },
+    )
 }
 
 fn edit_reference(source: &str, sheets: &[String]) -> Option<Reference> {
@@ -779,9 +798,9 @@ fn edit_reference(source: &str, sheets: &[String]) -> Option<Reference> {
 
 // The ordinary address parser deliberately leaves whole-axis ranges to its
 // caller. Keep their original sheet qualifier and absolute-axis markers.
-fn whole_axis(
+pub(super) fn whole_axis<I>(
     source: &str,
-    sheets: &[String],
+    sheets: I,
     sheet_spans: bool,
 ) -> Option<(
     usize,
@@ -790,7 +809,11 @@ fn whole_axis(
     bool,
     (usize, bool),
     (usize, bool),
-)> {
+)>
+where
+    I: Iterator + Clone,
+    I::Item: AsRef<str>,
+{
     let (first, mut end) = label(source)?;
     let span = if sheet_spans && source[end..].starts_with(':') {
         label(&source[end + 1..]).filter(|(_, length)| source[end + 1 + length..].starts_with('!'))
@@ -800,20 +823,20 @@ fn whole_axis(
     let (prefix, target, first) = if source[end..].starts_with('!') || span.is_some() {
         let targets = if let Some((last, length)) = span {
             end += 1 + length;
-            [sheet(first, sheets.iter()), sheet(last, sheets.iter())]
+            [sheet(first, sheets.clone()), sheet(last, sheets.clone())]
         } else if sheet_spans
             && let Some(raw) = first.strip_prefix('\'').and_then(|s| s.strip_suffix('\''))
             && let Some((a, b)) = raw.split_once(':')
         {
             // Excel quotes both endpoint names together, escaping apostrophes.
             [
-                sheet(&format!("'{}'", a), sheets.iter()),
-                sheet(&format!("'{}'", b), sheets.iter()),
+                sheet(&format!("'{}'", a), sheets.clone()),
+                sheet(&format!("'{}'", b), sheets.clone()),
             ]
         } else {
-            [sheet(first, sheets.iter()); 2]
+            [sheet(first, sheets.clone()); 2]
         };
-        // Persisted grid bindings use the original grammar. Only move
+        // Persisted grid bindings use the original grammar. Only structural
         // rewriting recognizes whole-axis sheet spans and unresolved axes;
         // changing the binding grammar would need a document migration.
         if !sheet_spans && targets.contains(&None) {

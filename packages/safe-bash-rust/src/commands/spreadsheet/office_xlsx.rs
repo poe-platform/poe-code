@@ -413,6 +413,26 @@ pub(super) fn formula_tokens<'a>(
             joined = false;
             continue;
         }
+        if (editor || syntax == Syntax::Xlsx)
+            && let Some((length, prefix, target, _, _, _)) =
+                super::xlsx_references::whole_axis(rest, sheets.iter().map(|s| &s.0), true)
+            && rest[..prefix].contains(':')
+        {
+            // A whole-axis sheet span is one qualifier, not a named expression
+            // followed by a range operator. Preserve it before shifting its axes.
+            let end = if target.is_some_and(|sheets| sheets.contains(&None)) {
+                length // Keep unresolved references intact for later resolution.
+            } else {
+                prefix
+            };
+            *work = work.checked_sub(end.checked_mul(sheets.len() + 3)?)?;
+            output.push_str(&rest[..end]);
+            rest = &rest[end..];
+            reference = None;
+            sheet_start = None;
+            joined = false;
+            continue;
+        }
         if let Some(token) = super::xlsx_references::parse(rest, sheets.iter().map(|s| &s.0))
             .filter(|r| r.first.sheet.is_some() || r.range || r.unknown || rest.starts_with('#'))
         {

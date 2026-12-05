@@ -655,27 +655,204 @@ fn structural_edits_after_3d_references_preserve_formulas_and_results() {
     }
 }
 
+// Partial-sheet 3D rules follow LibreOffice's shrinkRange/expandRange and
+// AdjustReferenceOnShift (MPL-2.0), sc/source/core/tool/token.cxx at
+// d5c36526e8cd74b16bcb9964d3ecd69d13b9e32a, with edge expansion disabled.
 #[test]
-fn structural_unsupported_reference_edits_leave_original_workbook_untouched() {
-    let mut book = Spreadsheet::new();
-    book.add_sheet("Other").unwrap();
-    book.add_sheet("Summary").unwrap();
-    book.edit(
-        &[
-            (0, 0, 0, "1"),
-            (1, 0, 0, "2"),
-            (2, 0, 0, "=SUM(Sheet1:Other!A1)"),
-        ],
-        LIMIT,
-    )
-    .unwrap();
-    let before = book.to_json();
-    assert!(
-        book.edit_axis(0, false, 0, 1, LIMIT)
-            .unwrap_err()
-            .contains("3D")
-    );
-    assert_eq!(book.to_json(), before);
+fn structural_3d_ranges_use_one_rectangle_across_the_sheet_span() {
+    let sheets = vec![
+        "Sheet1".into(),
+        "Middle".into(),
+        "End".into(),
+        "Totals".into(),
+    ];
+    // Insertions before or at the first edge do not shift a partial-sheet
+    // rectangle. Interior insertions expand it; overlapping deletions shrink it.
+    let cases = [
+        (0, 2, Some((2, 4))),
+        (2, 1, Some((2, 4))),
+        (3, 2, Some((2, 6))),
+        (4, 1, Some((2, 5))),
+        (5, 1, Some((2, 4))),
+        (0, -1, Some((2, 4))),
+        (0, -3, Some((0, 1))),
+        (2, -1, Some((2, 3))),
+        (3, -1, Some((2, 3))),
+        (4, -1, Some((2, 3))),
+        (4, -2, Some((2, 3))),
+        (3, -5, Some((2, 2))),
+        (1, -4, None),
+        (5, -2, Some((2, 4))),
+    ];
+    for columns in [false, true] {
+        for sheet in 0..4 {
+            for (start, delta, expected) in cases {
+                for reverse in [false, true] {
+                    let area = |bounds: (usize, usize)| {
+                        let (first, last) = if reverse {
+                            (bounds.1, bounds.0)
+                        } else {
+                            bounds
+                        };
+                        if columns {
+                            format!(
+                                "${}$1:${}$2",
+                                char::from(b'A' + first as u8),
+                                char::from(b'A' + last as u8)
+                            )
+                        } else {
+                            format!("$A${}:$B${}", first + 1, last + 1)
+                        }
+                    };
+                    let source = format!("SUM(Sheet1:End!{})", area((2, 4)));
+                    let expected = if sheet == 3 { Some((2, 4)) } else { expected };
+                    let expected = expected.map_or_else(
+                        || "SUM(#REF!)".into(),
+                        |bounds| format!("SUM(Sheet1:End!{})", area(bounds)),
+                    );
+                    let edit = super::editor_structure::AxisEdit {
+                        sheet,
+                        columns,
+                        start,
+                        delta,
+                    };
+                    assert_eq!(
+                        super::xlsx_references::map_axis_references(
+                            &source,
+                            &sheets,
+                            3,
+                            edit,
+                            &mut { LIMIT }
+                        )
+                        .unwrap(),
+                        expected,
+                        "columns={columns} sheet={sheet} start={start} delta={delta} reverse={reverse}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn structural_3d_cells_and_whole_axes() {
+    let sheets = vec!["Sheet1".into(), "Middle".into(), "End".into()];
+    for (source, columns, start, delta, expected) in [
+        ("SUM(Sheet1:End!A3)", false, 0, 2, "SUM(Sheet1:End!A3)"),
+        ("SUM(Sheet1:End!A3)", false, 2, 1, "SUM(Sheet1:End!A3)"),
+        ("SUM(Sheet1:End!A3)", false, 2, -1, "SUM(#REF!)"),
+        (
+            "SUM(Sheet1:End!$A:$B)",
+            false,
+            0,
+            -2,
+            "SUM(Sheet1:End!$A:$B)",
+        ),
+        ("SUM(Sheet1:End!$A:$B)", true, 1, 2, "SUM(Sheet1:End!$A:$D)"),
+        (
+            "SUM(Sheet1:End!$3:$5)",
+            true,
+            0,
+            -2,
+            "SUM(Sheet1:End!$3:$5)",
+        ),
+        (
+            "SUM(Sheet1:End!$3:$5)",
+            false,
+            3,
+            -1,
+            "SUM(Sheet1:End!$3:$4)",
+        ),
+        (
+            "SUM(Sheet1:End!A1048574:A1048576)",
+            false,
+            1_048_574,
+            2,
+            "SUM(Sheet1:End!A1048574:A1048576)",
+        ),
+        (
+            "SUM(Missing:End!A3:B5)",
+            false,
+            3,
+            2,
+            "SUM(Missing:End!A3:B5)",
+        ),
+        (
+            "SUM([book.xlsx]Sheet1:End!A3:B5)",
+            false,
+            3,
+            2,
+            "SUM([book.xlsx]Sheet1:End!A3:B5)",
+        ),
+    ] {
+        let edit = super::editor_structure::AxisEdit {
+            sheet: 1,
+            columns,
+            start,
+            delta,
+        };
+        assert_eq!(
+            super::xlsx_references::map_axis_references(source, &sheets, 0, edit, &mut { LIMIT })
+                .unwrap(),
+            expected,
+            "{source}: columns={columns} start={start} delta={delta}"
+        );
+    }
+}
+
+#[test]
+fn structural_sequential_3d_edits_recalculate_and_survive_excel() {
+    for columns in [false, true] {
+        let mut book = Spreadsheet::new();
+        book.add_sheet("Middle").unwrap();
+        book.add_sheet("End").unwrap();
+        book.add_sheet("Totals").unwrap();
+        for sheet in 0..3 {
+            for offset in 0..3 {
+                let (row, column) = if columns {
+                    (0, offset + 2)
+                } else {
+                    (offset + 2, 0)
+                };
+                book.edit(
+                    &[(
+                        sheet,
+                        row,
+                        column,
+                        &((offset + 1) * 10_usize.pow(sheet as u32)).to_string(),
+                    )],
+                    LIMIT,
+                )
+                .unwrap();
+            }
+        }
+        let range = if columns { "C1:E1" } else { "A3:A5" };
+        book.edit(&[(3, 0, 0, &format!("=SUM(Sheet1:End!{range})"))], LIMIT)
+            .unwrap();
+        assert_eq!(book.display(3, 0, 0, LIMIT).unwrap(), "666");
+        for (sheet, start, delta, range, expected) in [
+            (1, 3, 2, if columns { "C1:G1" } else { "A3:A7" }, "666"),
+            (0, 2, -1, if columns { "C1:F1" } else { "A3:A6" }, "635"),
+            (2, 0, -1, if columns { "C1:F1" } else { "A3:A6" }, "535"),
+            (0, 0, 1, if columns { "C1:F1" } else { "A3:A6" }, "535"),
+            (1, 2, -4, "#REF!", "#REF!"),
+        ] {
+            book.edit_axis(sheet, columns, start, delta, LIMIT).unwrap();
+            let formula = if range == "#REF!" {
+                "=SUM(#REF!)".to_owned()
+            } else {
+                format!("=SUM(Sheet1:End!{range})")
+            };
+            for restored in [
+                &book,
+                &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+                &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+            ] {
+                assert_eq!(restored.input(3, 0, 0), formula);
+                assert_eq!(restored.display(3, 0, 0, LIMIT).unwrap(), expected);
+            }
+        }
+    }
 }
 
 #[test]
@@ -747,6 +924,132 @@ fn structural_deletion_retains_every_surviving_cell_in_referenced_ranges() {
                     "{columns} {start} {count}"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn structural_3d_whole_axes_recalculate_from_the_shared_ast() {
+    for (columns, range, expanded) in [(true, "A:B", "A:D"), (false, "1:2", "1:4")] {
+        let mut book = Spreadsheet::new();
+        book.add_sheet("Middle").unwrap();
+        book.add_sheet("End").unwrap();
+        book.add_sheet("Totals").unwrap();
+        for sheet in 0..3 {
+            let (row, column) = if columns { (0, 1) } else { (1, 0) };
+            book.edit(&[(sheet, 0, 0, "1"), (sheet, row, column, "10")], LIMIT)
+                .unwrap();
+            let (row, column) = if columns {
+                (4 - sheet, 0)
+            } else {
+                (0, 4 - sheet)
+            };
+            book.edit(&[(sheet, row, column, "100")], LIMIT).unwrap();
+        }
+        for (row, prefix) in ["Sheet1:End", "'Sheet1:End'", "End:Sheet1"]
+            .into_iter()
+            .enumerate()
+        {
+            book.edit(&[(3, row, 0, &format!("=SUM({prefix}!{range})"))], LIMIT)
+                .unwrap();
+            assert_eq!(
+                book.display(3, row, 0, LIMIT).unwrap(),
+                "333",
+                "columns={columns}, prefix={prefix}"
+            );
+        }
+        book.options.names.push(NamedExpression {
+            name: "Span".into(),
+            sheet: None,
+            expression: format!("Sheet1:End!${}", range.replace(':', ":$")),
+            openformula: None,
+            position: (3, 0, 0),
+            compiled: None,
+        });
+        book.edit(&[(3, 3, 0, "=SUM(Span)")], LIMIT).unwrap();
+        assert_eq!(book.display(3, 3, 0, LIMIT).unwrap(), "333");
+        book.edit_axis(1, columns, 1, 2, LIMIT).unwrap();
+        assert_eq!(
+            book.options.names[0].expression,
+            format!("Sheet1:End!${}", expanded.replace(':', ":$"))
+        );
+        for restored in [
+            &book,
+            &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            for row in 0..4 {
+                assert_eq!(restored.display(3, row, 0, LIMIT).unwrap(), "333");
+            }
+        }
+    }
+}
+
+#[test]
+fn structural_3d_quoted_whole_axes_preserve_spaces_and_apostrophes() {
+    let mut book = Spreadsheet::new();
+    book.rename_sheet(0, "First sheet", LIMIT).unwrap();
+    book.add_sheet("Middle").unwrap();
+    book.add_sheet("Last's sheet").unwrap();
+    book.add_sheet("Totals").unwrap();
+    book.edit(&[(0, 0, 0, "1"), (1, 0, 1, "10"), (2, 1, 0, "100")], LIMIT)
+        .unwrap();
+    for (row, range) in ["A:B", "1:2"].into_iter().enumerate() {
+        let formula = format!("=SUM('First sheet:Last''s sheet'!{range})");
+        book.edit(&[(3, row, 0, &formula)], LIMIT).unwrap();
+        assert_eq!(book.display(3, row, 0, LIMIT).unwrap(), "111");
+    }
+    book.edit_axis(1, true, 1, 1, LIMIT).unwrap();
+    for restored in [
+        &book,
+        &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+    ] {
+        for row in 0..2 {
+            assert_eq!(restored.display(3, row, 0, LIMIT).unwrap(), "111");
+        }
+    }
+}
+
+#[test]
+fn structural_3d_whole_axis_qualifiers_survive_normalization_and_relocation() {
+    use super::formula_arguments::Syntax;
+    let sheets = ["Sheet1", "Middle", "End", "First sheet", "Last's sheet"]
+        .map(|name| (name.to_owned(), String::new()));
+    let names = [NamedExpression {
+        name: "SHEET1".into(),
+        sheet: None,
+        expression: "999".into(),
+        openformula: None,
+        position: (0, 0, 0),
+        compiled: None,
+    }];
+    for syntax in [Syntax::Editor, Syntax::Xlsx] {
+        for (source, expected) in [
+            ("SUM(Sheet1:End!$A:B)", "SUM(Sheet1:End!$A:D)"),
+            ("SUM(Sheet1:End!1:$2)", "SUM(Sheet1:End!2:$2)"),
+            ("SUM('Sheet1:End'!A:B)", "SUM('Sheet1:End'!C:D)"),
+            (
+                "SUM('First sheet:Last''s sheet'!1:2)",
+                "SUM('First sheet:Last''s sheet'!2:3)",
+            ),
+            (
+                "SUM('First sheet':'Last''s sheet'!A:B)",
+                "SUM('First sheet':'Last''s sheet'!C:D)",
+            ),
+            ("SUM(Missing:End!A:B)", "SUM(Missing:End!A:B)"),
+        ] {
+            let mapped = super::xlsx_import::formula_tokens(
+                source,
+                &names,
+                &sheets,
+                (Some(1), Some(1)),
+                (1, 2),
+                syntax,
+                &mut { LIMIT },
+            )
+            .unwrap();
+            assert_eq!(mapped.text, expected, "{source}");
         }
     }
 }

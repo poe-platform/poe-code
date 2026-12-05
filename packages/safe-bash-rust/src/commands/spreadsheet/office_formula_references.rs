@@ -805,12 +805,43 @@ where
                     },
                 ))
             }
-            let (first_sheet, first) = endpoint(self)?;
+            let (mut first_sheet, mut first) = endpoint(self)?;
+            let mut span_end = None;
+            if first_sheet.is_none()
+                && self.source.starts_with(':')
+                && !self.source[1..]
+                    .chars()
+                    .next()
+                    .is_some_and(char::is_whitespace)
+            {
+                let saved = self.source;
+                self.source = &self.source[1..];
+                match endpoint(self) {
+                    Some((Some(sheet), axis)) if self.source.starts_with(':') => {
+                        span_end = Some(sheet);
+                        first_sheet = Some(first);
+                        first = axis;
+                    }
+                    _ => self.source = saved,
+                }
+            }
+            if let Some((start, end)) = first_sheet.as_deref().and_then(|sheet| {
+                sheet
+                    .strip_prefix('\'')?
+                    .strip_suffix('\'')?
+                    .split_once(':')
+            }) {
+                span_end = Some(format!("'{end}'"));
+                first_sheet = Some(format!("'{start}'"));
+            }
             self.source = self.source.strip_prefix(':')?;
             if self.source.chars().next().is_some_and(char::is_whitespace) {
                 return None;
             }
             let (last_sheet, last) = endpoint(self)?;
+            if span_end.is_some() && last_sheet.is_some() {
+                return None;
+            }
             let (row, a) = axis(&first)?;
             let (last_row, b) = axis(&last)?;
             if row != last_row {
@@ -819,11 +850,15 @@ where
             let first = first_sheet
                 .as_deref()
                 .map_or(Some(self.position.0), |s| self.sheet(s));
-            let last = last_sheet.as_deref().map_or(first, |s| self.sheet(s));
+            let last = last_sheet
+                .as_deref()
+                .or(span_end.as_deref())
+                .map_or(first, |s| self.sheet(s));
             let (Some(first), Some(last)) = (first, last) else {
                 let external = first_sheet
                     .iter()
                     .chain(last_sheet.iter())
+                    .chain(span_end.iter())
                     .any(|s| s.contains('['));
                 return self.editor.then_some(Expr::Value(Value::Error(if external {
                     "#NAME?"

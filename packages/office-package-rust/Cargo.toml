@@ -9,3 +9,4 @@ description = "Portable Office package parts and ZIP serialization"
 [dependencies]
 mcp-protocol-rust = { path = "../mcp-protocol-rust" }
 document-ast-rust = { path = "../document-ast-rust" }
+safe-bash-checksum-engine = { path = "../safe-bash-checksum-engine" }

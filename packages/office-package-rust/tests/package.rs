@@ -61,7 +61,7 @@ fn async_zip_matches_sync_and_yields_while_processing_large_parts() {
     let package = Package {
         parts: vec![
             Part::new("checksum.txt", b"123456789".to_vec()),
-            Part::new("word/media/image.bin", vec![0x5a; 128 * 1024]),
+            Part::new("word/media/image.bin", vec![0x5a; 128 * 1024 + 1]),
         ],
     };
     let (result, yields) = poll_with_yield_count(package.write_async());
@@ -69,6 +69,12 @@ fn async_zip_matches_sync_and_yields_while_processing_large_parts() {
     assert_eq!(bytes, package.write().unwrap());
     // The first stored entry uses the standard CRC-32 check vector.
     assert_eq!(&bytes[14..18], &0xcbf4_3926u32.to_le_bytes());
+    // Python zlib.crc32(b"Z" * 131073), spanning complete and partial checksum chunks.
+    let second = 30 + "checksum.txt".len() + 9;
+    assert_eq!(&bytes[second + 14..second + 18], &0x75b5_593fu32.to_le_bytes());
+    let central = u32::from_le_bytes(bytes[bytes.len() - 6..bytes.len() - 2].try_into().unwrap()) as usize;
+    let second_central = central + 46 + "checksum.txt".len();
+    assert_eq!(&bytes[second_central + 16..second_central + 20], &0x75b5_593fu32.to_le_bytes());
     assert!(
         yields >= 32,
         "large entry monopolized its caller: {yields} yields"

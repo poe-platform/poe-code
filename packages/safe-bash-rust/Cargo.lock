@@ -65,6 +65,7 @@ version = "0.1.0"
 dependencies = [
  "document-ast-rust",
  "mcp-protocol-rust",
+ "safe-bash-checksum-engine",
 ]
 
 [[package]]

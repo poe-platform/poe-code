@@ -58,6 +58,7 @@ version = "0.1.0"
 dependencies = [
  "document-ast-rust",
  "mcp-protocol-rust",
+ "safe-bash-checksum-engine",
 ]
 
 [[package]]
@@ -74,6 +75,10 @@ version = "0.1.0"
 dependencies = [
  "mcp-protocol-rust",
 ]
+
+[[package]]
+name = "safe-bash-checksum-engine"
+version = "0.1.0"
 
 [[package]]
 name = "terminal-png-rust"

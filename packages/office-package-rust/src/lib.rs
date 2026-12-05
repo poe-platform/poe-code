@@ -2,6 +2,7 @@
 pub mod xml;
 pub mod geometry;
 use mcp_protocol_rust::cooperate::{block_on, yield_now};
+use safe_bash_checksum_engine::crc32;
 #[derive(Clone, Debug)]
 pub struct Part {
     pub name: String,
@@ -59,24 +60,6 @@ impl Package {
     }
 }
 
-async fn crc32_ieee(data: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for chunk in data.chunks(4096) {
-        for &b in chunk {
-            crc ^= b as u32;
-            for _ in 0..8 {
-                if (crc & 1) != 0 {
-                    crc = (crc >> 1) ^ 0xEDB8_8320;
-                } else {
-                    crc >>= 1;
-                }
-            }
-        }
-        yield_now().await;
-    }
-    !crc
-}
-
 pub fn write_zip_stored(entries: &[(&str, &[u8])]) -> Vec<u8> {
     block_on(write_zip_stored_async(entries))
 }
@@ -88,7 +71,11 @@ async fn write_zip_stored_async(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let name_bytes = name.as_bytes();
         let flags: u16 = if name.is_ascii() { 0 } else { 0x800 };
         yield_now().await;
-        let crc = crc32_ieee(data).await;
+        let mut crc = 0;
+        for chunk in data.chunks(4096) {
+            crc = crc32(chunk, crc);
+            yield_now().await;
+        }
         let len = data.len() as u32;
         let offset = out.len() as u32;
 

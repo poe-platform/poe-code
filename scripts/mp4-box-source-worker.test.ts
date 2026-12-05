@@ -1,14 +1,14 @@
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 
 let runtime: Miniflare;
 beforeAll(async () => {
-  const bundle = await build({ stdin: { resolveDir: process.cwd(), contents: `export { scanMp4Boxes, MediaBudgetTracker } from '@poe-code/mp4-ast';` }, bundle: true, platform: 'browser', conditions: ['workerd'], format: 'cjs', write: false, metafile: true, logLevel: 'silent' });
-  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports).toEqual([]);
+  const bundle = await build({ stdin: { resolveDir: process.cwd(), contents: `export { scanMp4Boxes, MediaBudgetTracker } from '@poe-code/mp4-ast';` }, bundle: true, platform: 'browser', conditions: ['workerd'], format: 'esm', loader: {'.wasm': 'copy'}, outdir: 'out/workerd-fixture', write: false, metafile: true, logLevel: 'silent' });
+  for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports.filter(entry => entry.external || !entry.path.endsWith('.wasm'))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path => path.startsWith('node:'))).toBe(false);
-  runtime = new Miniflare({ modules: true, compatibilityDate: '2026-07-01', cf: false, script: `
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  runtime = new Miniflare({ compatibilityDate: '2026-07-01', cf: false, ...workerdBundle(bundle, `
     export default {async fetch(request){
       const mode=new URL(request.url).searchParams.get('mode'),controller=new AbortController();
       let calls=0,largestRead=0,largestAllocation=0,count=0,last,failed,checkpoints=0;
@@ -32,7 +32,7 @@ beforeAll(async () => {
       }catch(error){failed=error.message;}finally{globalThis.Uint8Array=Native;}
       return Response.json({count,last,calls,largestRead,largestAllocation,checkpoints,failed});
     }}
-  ` });
+  `) });
 });
 afterAll(async () => { await runtime?.dispose(); });
 for (const mode of ['huge', 'many', 'short', 'stop', 'read', 'truncated', 'cancel', 'checkpoint', 'budget']) it(`scans public MP4 ranges in a Node-free Worker: ${mode}`, async () => {

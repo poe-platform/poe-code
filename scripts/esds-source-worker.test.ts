@@ -1,17 +1,17 @@
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { afterAll,beforeAll,expect,it } from 'vitest';
+import { workerdBundle } from './workerd-bundle.fixture.js';
 
 const descriptors=20000,ascLength=100000,input=new Uint8Array(4+descriptors*2+4+ascLength);
 for(let i=0;i<descriptors;i++)input[4+i*2]=6;
 input.set([5,0x86,0x8d,0x20,0x12,0x10],4+descriptors*2);
 let runtime:Miniflare;
 beforeAll(async()=>{
-  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:"export {probeEsdsSource,MediaBudgetTracker} from '@poe-code/mp4-ast';"},bundle:true,platform:'browser',conditions:['workerd'],format:'cjs',write:false,metafile:true,logLevel:'silent'});
-  for(const output of Object.values(bundle.metafile!.outputs))expect(output.imports).toEqual([]);
+  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:"export {probeEsdsSource,MediaBudgetTracker} from '@poe-code/mp4-ast';"},bundle:true,platform:'browser',conditions:['workerd'],format:'esm',loader:{'.wasm':'copy'},outdir:'out/workerd-fixture',write:false,metafile:true,logLevel:'silent'});
+  for(const output of Object.values(bundle.metafile!.outputs))expect(output.imports.filter(entry=>entry.external||!entry.path.endsWith('.wasm'))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith('node:'))).toBe(false);
-  runtime=new Miniflare({modules:true,compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],script:`
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],...workerdBundle(bundle,`
     export default {async fetch(request,env){
       const mode=new URL(request.url).pathname.slice(1),controller=new AbortController();let reads=0,largestRead=0,largestAllocation=0,checkpoints=0,result,error;
       const budget=new api.MediaBudgetTracker({maxMemoryBytes:mode==='memory'?16383:16384});
@@ -27,7 +27,7 @@ beforeAll(async()=>{
       try{result=await api.probeEsdsSource(source,{payloadOffset:0,payloadSize:source.size},{signal:controller.signal,budget,checkpoint:async()=>{checkpoints++;}});}catch(cause){error=cause.message;}finally{globalThis.Uint8Array=Native;}
       return Response.json({result,error,reads,largestRead,largestAllocation,checkpoints,memory:budget.getStats().currentMemoryBytes});
     }}
-  `});
+  `)});
   const bucket=await runtime.getR2Bucket('PAGES');await bucket.put('input',input);
 });
 afterAll(async()=>{await runtime?.dispose();});

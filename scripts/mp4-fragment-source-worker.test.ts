@@ -1,6 +1,7 @@
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { workerdBundle } from './workerd-bundle.fixture.js';
 
 const count = 20000, length = 16 + 12 + 20 + count * 16;
 const input = new Uint8Array(length), view = new DataView(input.buffer);
@@ -13,11 +14,10 @@ header(28,20+count*16,'trun'); view.setUint32(36,0x01000f01); view.setUint32(40,
 for(let i=0;i<count;i++) { const offset=48+i*16; view.setUint32(offset,2+i%3); view.setUint32(offset+4,3+i%4); view.setUint32(offset+8,i%2?0x01010000:0x02000000); view.setInt32(offset+12,i%2?-2:1); }
 let runtime: Miniflare;
 beforeAll(async()=>{
-  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:"export {scanMp4Fragment,MediaBudgetTracker} from '@poe-code/mp4-ast';"},bundle:true,platform:'browser',conditions:['workerd'],format:'cjs',write:false,metafile:true,logLevel:'silent'});
-  for(const output of Object.values(bundle.metafile!.outputs)) expect(output.imports).toEqual([]);
+  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:"export {scanMp4Fragment,MediaBudgetTracker} from '@poe-code/mp4-ast';"},bundle:true,platform:'browser',conditions:['workerd'],format:'esm',loader:{'.wasm':'copy'},outdir:'out/workerd-fixture',write:false,metafile:true,logLevel:'silent'});
+  for(const output of Object.values(bundle.metafile!.outputs)) expect(output.imports.filter(entry=>entry.external||!entry.path.endsWith('.wasm'))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith('node:'))).toBe(false);
-  runtime=new Miniflare({modules:true,compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],script:`
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],...workerdBundle(bundle,`
     export default {async fetch(request,env){
       const mode=new URL(request.url).pathname.slice(1),controller=new AbortController();
       let count=0,offset=1000000,dts=17,largestRead=0,largestAllocation=0,reads=0,error,final;
@@ -45,7 +45,7 @@ beforeAll(async()=>{
       } catch(cause) {error=cause.message;} finally {globalThis.Uint8Array=Native;}
       return Response.json({count,offset,dts,error,final,largestRead,largestAllocation,reads,checkpoints,memory:budget.getStats().currentMemoryBytes});
     }}
-  `});
+  `)});
   const bucket=await runtime.getR2Bucket('PAGES'); await bucket.put('input',input);
 });
 afterAll(async()=>{await runtime?.dispose();});

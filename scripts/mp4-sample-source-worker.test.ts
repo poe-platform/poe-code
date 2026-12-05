@@ -1,6 +1,7 @@
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { workerdBundle } from './workerd-bundle.fixture.js';
 
 const count=20000, input=new Uint8Array(200000),tables:Record<string,{payloadOffset:number;payloadSize:number}>={};let used=0;
 function table(name:string,words:number[]){const length=4+words.length*4,view=new DataView(input.buffer,used,length);words.forEach((word,i)=>view.setUint32(4+i*4,word));tables[name]={payloadOffset:used,payloadSize:length};used+=length;}
@@ -8,10 +9,9 @@ table('stsz',[0,count,...Array.from({length:count},(_,i)=>3+i%4)]);
 table('stts',[2,count/2,2,count/2,3]);table('ctts',[1,count,1]);table('stsc',[1,1,count,1]);table('stco',[1,1000000]);table('stss',[count/2,...Array.from({length:count/2},(_,i)=>2*i+1)]);
 let runtime:Miniflare;
 beforeAll(async()=>{
-  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`export {scanMp4SampleTable} from '@poe-code/mp4-ast';export {MemoryFileSystem} from '@poe-code/safe-fs/core';export {PagedStorage,IntegerTable} from '@poe-code/safe-fs/storage';export {createR2PagedFixture} from './scripts/pandoc-r2-storage.fixture.mjs';`},bundle:true,platform:'browser',conditions:['workerd'],format:'cjs',write:false,metafile:true,logLevel:'silent'});
-  for(const output of Object.values(bundle.metafile!.outputs))expect(output.imports).toEqual([]);expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith('node:'))).toBe(false);
-  runtime=new Miniflare({modules:true,compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],script:`
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`export {scanMp4SampleTable} from '@poe-code/mp4-ast';export {MemoryFileSystem} from '@poe-code/safe-fs/core';export {PagedStorage,IntegerTable} from '@poe-code/safe-fs/storage';export {createR2PagedFixture} from './scripts/pandoc-r2-storage.fixture.mjs';`},bundle:true,platform:'browser',conditions:['workerd'],format:'esm',loader:{'.wasm':'copy'},outdir:'out/workerd-fixture',write:false,metafile:true,logLevel:'silent'});
+  for(const output of Object.values(bundle.metafile!.outputs))expect(output.imports.filter(entry=>entry.external||!entry.path.endsWith('.wasm'))).toEqual([]);expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith('node:'))).toBe(false);
+  runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],...workerdBundle(bundle,`
     export default {async fetch(request,env){
       const mode=new URL(request.url).pathname.slice(1),namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');
       const backing=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController();
@@ -28,7 +28,7 @@ beforeAll(async()=>{
       }}catch(cause){error=cause.message;}finally{try{await storage.close();}catch(cause){error??=cause.message;}globalThis.Uint8Array=Native;}
       return Response.json({count,offset,dts,error,largestRead,largestAllocation,events:backing.events,remaining:(await env.PAGES.list({limit:1000})).objects.filter(object=>!object.key.startsWith('input/')).length});
     }}
-  `});
+  `)});
   const bucket=await runtime.getR2Bucket('PAGES');for(let at=0;at<used;at+=16384)await bucket.put('input/'+Math.floor(at/16384),input.subarray(at,Math.min(used,at+16384)));
 });
 afterAll(async()=>{await runtime?.dispose();});

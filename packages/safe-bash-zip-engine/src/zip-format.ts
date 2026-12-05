@@ -10,7 +10,8 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { byteLength,concatBytes } from "safe-bash-io-engine/byte-encoding";
 import { fail,text,type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
 import { aesExtra,aesParameters,decryptAesPayload,decryptAesToStaging,encryptAesStream,type ZipAes } from "./zip/aes.js";
-import { crcTable } from "./zip/crc.js";
+import { crc32 } from "safe-bash-checksum-engine/crc32";
+export { crc32 } from "safe-bash-checksum-engine/crc32";
 import { decryptZipPayload,encryptZipPayload,type ZipEncryption } from "./zip/crypto.js";
 import { zipGrowRecords } from "./zip/grow.js";
 import { zipLzma } from "./zip/lzma.js";
@@ -76,12 +77,6 @@ export interface ZipArchive {
 
 const encoder = new TextEncoder();
 const cp437 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ";
-
-export function crc32(bytes: Uint8Array, previous = 0): number {
-  let value = previous ^ 0xffffffff;
-  for (const byte of bytes) value = (value >>> 8) ^ crcTable[(value ^ byte) & 255]!;
-  return (value ^ 0xffffffff) >>> 0;
-}
 
 function number(value: number, maximum: number, label: string): void {
   if (!Number.isSafeInteger(value) || value < 0 || value > maximum) fail(`ZIP ${label} limit exceeded or invalid value`);

@@ -1,4 +1,4 @@
-use crate::{Aes, Digest, Hmac, pbkdf2_block};
+use crate::{Aes, Digest, Hmac, crc32, pbkdf2_block};
 
 #[derive(Clone)]
 pub struct Hash {
@@ -13,6 +13,15 @@ static mut BUFFER: [u8; 65536] = [0; 65536];
 #[unsafe(no_mangle)]
 pub extern "C" fn checksum_buffer() -> *mut u8 {
     (&raw mut BUFFER).cast()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn checksum_crc32(length: usize, previous: u32) -> u32 {
+    assert!(length <= 65536);
+    let input = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };
+    let value = crc32(input, previous);
+    input.fill(0);
+    value
 }
 
 #[unsafe(no_mangle)]

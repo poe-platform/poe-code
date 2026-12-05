@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { deflateRawSync } from "node:zlib";
 import { createStoredZipArchive, readZipArchiveEntries } from "./zip-sync.js";
+import { wasmVmFixture } from "../../../scripts/wasm-vm.fixture.js";
 
 it("reads stored and raw deflated office entries from a sliced byte view", () => {
   const bytes = new TextEncoder().encode("Unicode résumé\n");
@@ -53,10 +54,12 @@ it.each([
 });
 
 it("bundles raw ZIP byte access into a self-contained Worker without private installs", async () => {
+  const wasm = wasmVmFixture();
   const result = await build({entryPoints: [fileURLToPath(new URL("./zip-sync.ts", import.meta.url))], bundle: true,
-    platform: "browser", conditions: ["workerd"], format: "iife", globalName: "office", write: false, metafile: true});
+    platform: "browser", conditions: ["workerd"], format: "iife", globalName: "office", write: false, metafile: true, plugins: [wasm.plugin]});
   for (const output of Object.values(result.metafile!.outputs)) expect(output.imports).toEqual([]);
-  const runtime = runInNewContext(`${result.outputFiles[0]!.text};office`, {Uint8Array, TextEncoder, TextDecoder});
+  const runtime = runInNewContext(`${result.outputFiles[0]!.text};office`, {Uint8Array, TextEncoder, TextDecoder, wasmModules: wasm.wasmModules},
+    {contextCodeGeneration: {strings: false, wasm: false}});
   const plain = new TextEncoder().encode("Independent raw DEFLATE résumé"), compressed = deflateRawSync(plain);
   const archive = runtime.createStoredZipArchive({file: compressed}) as Uint8Array;
   const view = new DataView(archive.buffer), central = view.getUint32(archive.length - 6, true);

@@ -1,0 +1,41 @@
+use safe_bash_checksum_engine::{Digest, crc32};
+
+#[test]
+fn seeded_crc32_matches_zlib_and_resumes_from_completed_checksums() {
+    for (seed, expected) in [
+        (0, 0xcbf43926),
+        (0x12345678, 0x01f4807b),
+        (u32::MAX, 0xd202d277),
+    ] {
+        assert_eq!(crc32(b"123456789", seed), expected);
+        assert_eq!(crc32(b"", seed), seed);
+        for split in 0..=9 {
+            assert_eq!(
+                crc32(&b"123456789"[split..], crc32(&b"123456789"[..split], seed)),
+                expected
+            );
+        }
+    }
+}
+
+#[test]
+fn crc32_agrees_with_streamed_checksum_command_vectors() {
+    for line in include_str!("fixtures/numeric.txt")
+        .lines()
+        .filter(|s| !s.starts_with('#'))
+    {
+        let fields: Vec<u32> = line
+            .split_whitespace()
+            .map(|s| s.parse().unwrap())
+            .collect();
+        let input: Vec<u8> = (0..fields[0]).map(|i| (i * 197 + 11) as u8).collect();
+        assert_eq!(crc32(&input, 0), fields[2]);
+        let mut digest = Digest::checksum("crc32b", 512).unwrap();
+        for chunk in input.chunks(997) {
+            digest.update(chunk);
+        }
+        let mut output = [0; 4];
+        digest.finish(&mut output);
+        assert_eq!(u32::from_be_bytes(output), fields[2]);
+    }
+}

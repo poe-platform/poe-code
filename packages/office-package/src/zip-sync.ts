@@ -1,17 +1,7 @@
 import { ByteCodecError, transformBytes } from "@poe-code/compression";
+import { crc32 } from "safe-bash-checksum-engine/crc32";
 
 // Synchronous stored/raw-DEFLATE ZIP access for office document fast paths.
-function crc32Bytes(data: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < data.length; i++) {
-    c ^= data[i]!;
-    for (let k = 0; k < 8; k++) {
-      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
-
 export function createStoredZipArchive(entries: Readonly<Record<string, Uint8Array>>): Uint8Array {
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
@@ -20,7 +10,7 @@ export function createStoredZipArchive(entries: Readonly<Record<string, Uint8Arr
 
   for (const [name, content] of Object.entries(entries)) {
     const nameBytes = new TextEncoder().encode(name);
-    const crc = crc32Bytes(content);
+    const crc = crc32(content);
     const localHeader = new Uint8Array(30 + nameBytes.length);
     const lv = new DataView(localHeader.buffer);
     lv.setUint32(0, 0x04034b50, true);

@@ -1,5 +1,7 @@
 mod aes;
 pub use aes::Aes;
+mod crc32;
+pub use crc32::crc32;
 mod hmac;
 mod pbkdf2;
 #[cfg(all(target_arch = "wasm32", feature = "wasm"))]
@@ -78,12 +80,7 @@ impl State {
                 }
             }
             Self::Crc32b(h) => {
-                for &byte in block {
-                    *h ^= u32::from(byte);
-                    for _ in 0..8 {
-                        *h = (*h >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(*h & 1));
-                    }
-                }
+                *h = !crc32(block, !*h);
             }
             Self::Bsd(h) => {
                 for &byte in block {

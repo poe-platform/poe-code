@@ -31,6 +31,10 @@
       "types": "./dist/sha1.d.ts",
       "import": "./dist/sha1.js"
     },
+    "./crc32": {
+      "types": "./dist/crc32.d.ts",
+      "import": "./dist/crc32.js"
+    },
     "./aes": {
       "types": "./dist/aes.d.ts",
       "import": "./dist/aes.js"

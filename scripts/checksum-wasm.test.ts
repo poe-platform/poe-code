@@ -2,6 +2,7 @@ import {build} from "esbuild";
 import {Miniflare} from "miniflare";
 import {createCipheriv, createHash, createHmac, pbkdf2Sync} from "node:crypto";
 import {runInNewContext} from "node:vm";
+import {crc32} from "node:zlib";
 import {expect, it} from "vitest";
 import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
@@ -10,6 +11,36 @@ import {rasterPng} from "../packages/safe-bash-docx-engine/tests/fixtures/raster
 const source = 'export {sha1} from "safe-bash-checksum-engine/sha1"; export {sha256} from "safe-bash-checksum-engine/sha256"; export {md5} from "safe-bash-checksum-engine/md5";';
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
+
+it.each(["browser", "workerd"] as const)("shares seeded ZIP and office CRC32 through Rust in %s", async condition => {
+  const contents = `import {crc32} from "safe-bash-checksum-engine/crc32";
+    import {crc32 as zipCrc32} from "./packages/safe-bash-zip-engine/src/zip-format.ts";
+    import {crc32 as officeCrc32} from "./packages/office-package/src/zip.ts";
+    import {createStoredZipArchive} from "./packages/office-package/src/zip-sync.ts";
+    const input = new Uint8Array(131073).fill(197);
+    export const results = [crc32, zipCrc32, officeCrc32].map(checksum =>
+      [0, 0x12345678, 0xffffffff].map(seed => checksum(input.subarray(65536), checksum(input.subarray(0, 65536), seed))));
+    export const stored = new DataView(createStoredZipArchive({"input.bin": input}).buffer).getUint32(14, true);`;
+  const input = new Uint8Array(131073).fill(197);
+  const expected = [0, 0x12345678, 0xffffffff].map(seed => crc32(input, seed));
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "checksums"} : {}), outdir: "/memory/crc32",
+    loader: {".wasm": "copy"}, write: false});
+  if (condition === "browser") {
+    const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, DataView, WebAssembly, atob, AbortSignal, AbortController,
+      checksums: undefined as {results: number[][]; stored: number} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    expect(Array.from(context.checksums!.results, row => Array.from(row))).toEqual([expected, expected, expected]);
+    expect(context.checksums!.stored).toBe(expected[0]);
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {fetch() { return Response.json({results: api.results, stored: api.stored}); }};')});
+    try { expect(await (await runtime.dispatchFetch("https://crc32.test")).json())
+      .toEqual({results: [expected, expected, expected], stored: expected[0]}); }
+    finally { await runtime.dispose(); }
+  }
+});
 
 it.each(["browser", "workerd"] as const)("hashes ffprobe packet streams through shared Rust in %s", async condition => {
   const contents = 'import {packetSourceHash} from "./packages/safe-bash-command-ffprobe/src/packet-hash.ts"; export async function results() { const input = new Uint8Array(131073).fill(197); const results = []; for (const algorithm of ["md5", "sha160", "sha224", "sha256", "sha384", "sha512"]) { const value = packetSourceHash({size: input.length, async read(offset, length) { return input.subarray(offset, offset + length); }}, 0, input.length, algorithm); for await (const text of value.chunks()) results.push(text); } return results; }';

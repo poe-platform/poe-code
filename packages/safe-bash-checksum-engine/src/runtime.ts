@@ -3,6 +3,7 @@ import {loadWasm} from "#checksum-wasm";
 export interface Exports {
   memory: WebAssembly.Memory;
   checksum_buffer(): number;
+  checksum_crc32(length: number, previous: number): number;
   checksum_create(length: number, bits: number): number;
   checksum_output_size(pointer: number): number;
   checksum_block_size(pointer: number): number;

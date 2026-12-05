@@ -1,11 +1,7 @@
 import {createByteCodec} from "@poe-code/compression";
 import {PdfError} from "./errors.js";
+import {crc32 as crc} from "safe-bash-checksum-engine/crc32";
 const invalid = (message: string): never => {throw new PdfError("E_CAPABILITY", message);};
-function crc(bytes: Uint8Array): number {
-  let value = 0xffffffff;
-  for (const byte of bytes) {value ^= byte; for (let bit = 0; bit < 8; bit++) value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;}
-  return (value ^ 0xffffffff) >>> 0;
-}
 /** Static noninterlaced 8-bit PNG only; caller admits buffers before entering. */
 export function decodePng(bytes: Uint8Array, work: (amount: number) => void): {width: number; height: number; rgb: Uint8Array; alpha?: Uint8Array} {
   work(bytes.length);

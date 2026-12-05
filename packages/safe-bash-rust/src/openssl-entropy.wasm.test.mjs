@@ -2,6 +2,46 @@ import assert from "node:assert/strict";
 import {createDecipheriv, pbkdf2Sync} from "node:crypto";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
+import {execFileSync} from "node:child_process";
+
+test("native OpenSSL passwd obtains a separate host salt for each password", async t => {
+  const shell = new RustWasmBash({forceNative: true});
+  let calls = 0;
+  t.mock.method(globalThis.crypto, "getRandomValues", bytes => {
+    assert.equal(bytes.length, 8);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = 64 + 8 * calls + i;
+    calls++;
+    return bytes;
+  });
+  try {
+    for (const mode of ["1", "apr1", "5", "6"]) {
+      calls = 0;
+      const result = await shell.exec(`openssl passwd -${mode} password password`);
+      const expected = ["./012345", "6789ABCD"].map(salt =>
+        execFileSync("openssl", ["passwd", `-${mode}`, "-salt", salt, "password"], {encoding: "utf8"})
+      ).join("");
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, expected);
+      assert.equal(calls, 2);
+    }
+    assert.equal(shell._companion, null);
+  } finally { await shell.dispose(); }
+});
+
+test("native OpenSSL passwd fails closed without entropy and accepts explicit salts", async t => {
+  const shell = new RustWasmBash({forceNative: true});
+  const random = t.mock.method(globalThis.crypto, "getRandomValues", () => { throw new Error("entropy unavailable"); });
+  try {
+    const failed = await shell.exec("openssl passwd -1 password");
+    assert.equal(failed.exitCode, 1);
+    assert.equal(failed.stdout, "");
+    assert.match(failed.stderr, /entropy/);
+    const explicit = await shell.exec("openssl passwd -1 -salt ./012345 password");
+    assert.equal(explicit.exitCode, 0, explicit.stderr);
+    assert.equal(explicit.stdout, execFileSync("openssl", ["passwd", "-1", "-salt", "./012345", "password"], {encoding: "utf8"}));
+    assert.equal(random.mock.callCount(), 1);
+  } finally { await shell.dispose(); }
+});
 
 test("native OpenSSL rand obtains bounded host entropy for binary, hex, and Base64 output", async t => {
   const shell = new RustWasmBash({forceNative: true});

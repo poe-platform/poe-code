@@ -10929,7 +10929,18 @@ fn cmd_openssl(
                 if pw.ends_with('\r') {
                     pw.pop();
                 }
-                let salt = salt_opt.clone().unwrap_or_else(|| "abCD1234".to_string());
+                let salt = if let Some(ref salt) = salt_opt {
+                    salt.clone()
+                } else {
+                    let mut bytes = [0; 8];
+                    crate::vfs::memory::fill_random(&mut bytes)?;
+                    let alphabet =
+                        b"./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+                    bytes
+                        .iter()
+                        .map(|b| alphabet[(b & 63) as usize] as char)
+                        .collect()
+                };
                 let hashed = openssl_crypt_password(&pw, &salt, mode)?;
                 out.push_str(&hashed);
                 out.push('\n');

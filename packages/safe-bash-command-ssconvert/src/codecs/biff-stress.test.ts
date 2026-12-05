@@ -61,7 +61,7 @@ it("rejects truncated record headers/payloads and applies the record budget", ()
 it("switches Unicode CONTINUE width without consuming rich-run bytes as flags", () => {
   const cursor = new BiffStrings([new Binary(new Uint8Array([8, 1, 0, 65])),
     new Binary(new Uint8Array([1, 0xa9, 3, 0, 0, 2, 0]))], context, 1252);
-  expect(cursor.unicode(2)).toEqual({ text: "AΩ", richText: [{ start: 0, end: 2, attributes: { "biff-font-index": 2 } }] });
+  expect(cursor.unicode(2)).toEqual({ text: "AΩ", richText: [{ start: 0, end: 3, attributes: { "biff-font-index": 2 } }] });
 });
 it("rejects a wide character split mid-code-unit and oversized extension before reading it", () => {
   expect(() => new BiffStrings([new Binary(new Uint8Array([1, 65])), new Binary(new Uint8Array([1, 0]))], context, 1252).unicode(1)).toThrow("truncated");

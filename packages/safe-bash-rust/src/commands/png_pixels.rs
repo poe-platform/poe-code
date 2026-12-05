@@ -72,6 +72,9 @@ impl Raster {
     }
 
     pub fn input(spec: &str, bytes: &[u8], limit: usize) -> Result<Option<Self>, String> {
+        if named_destination(spec).is_some_and(|(format, _)| matches!(format, "rgb" | "rgba")) {
+            return Err("raw RGB/RGBA input is unsupported; use PNG or PPM input".into());
+        }
         if let Some(canvas) = super::Canvas::parse(spec) {
             return Ok(Some(Self {
                 quantum: None,

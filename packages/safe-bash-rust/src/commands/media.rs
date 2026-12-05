@@ -13822,7 +13822,7 @@ fn cmd_magick(
             let path = png_pixels::destination(&pos_files[0])
                 .map_or(pos_files[0].as_str(), |(_, path)| path);
             if let Ok(bytes) = fs.read_file(&resolve_posix_path(cwd, path))
-                && let Some(out) = raster_output(path, &bytes, out_rel)
+                && let Some(out) = raster_output(&pos_files[0], &bytes, out_rel)
             {
                 return out;
             }
@@ -24141,6 +24141,30 @@ mod media_unit_tests {
                 hash,
                 "{source}"
             );
+        }
+    }
+
+    #[test]
+    fn magick_rejects_unsupported_raw_input_without_placeholder_output() {
+        let fs = MemoryVfs::new();
+        fs.write_file("/input.rgba", &[255, 0, 0, 128, 0, 255, 0, 255])
+            .unwrap();
+        fs.write_file("/input.data", &[255, 0, 0, 128, 0, 255, 0, 255])
+            .unwrap();
+        for input in ["input.rgba", "RGBA:input.data", "RGB:input.data"] {
+            let out = cmd_magick(
+                "magick",
+                &media_args(&["-size", "2x1", "-depth", "8", input, "output.png"]),
+                "",
+                "/",
+                &fs,
+            );
+            assert_ne!(
+                out.exit_code, 0,
+                "raw bytes must never turn into a placeholder: {input}"
+            );
+            assert!(out.stderr.contains("raw RGB"), "{}", out.stderr);
+            assert!(fs.read_file("/output.png").is_err());
         }
     }
 

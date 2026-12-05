@@ -1,6 +1,7 @@
 mod aes;
 mod aes_gcm;
 pub use aes::Aes;
+pub use aes_gcm::GcmAuthentication;
 mod ed25519;
 pub use ed25519::{ed25519_pubkey_from_seed, ed25519_sign, ed25519_verify};
 mod blowfish;

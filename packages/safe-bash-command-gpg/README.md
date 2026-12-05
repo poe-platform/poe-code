@@ -1,6 +1,6 @@
 # safe-bash-command-gpg
 
-OpenPGP encryption and signing command (`gpg`) for `@poe-platform/safe-bash`.
+OpenPGP encryption and signing command (`gpg`) for `@poe-platform/safe-bash`. Symmetric encryption (`-c`) and decryption (`-d`) use shared Rust PBKDF2 and AES-GCM through WebAssembly, support cancellation, and preserve the existing safe-bash `PGPSYM1` envelope and optional ASCII armor. This symmetric envelope is specific to safe-bash.
 
 ## Features
 

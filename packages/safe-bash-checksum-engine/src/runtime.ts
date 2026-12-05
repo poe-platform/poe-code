@@ -26,6 +26,10 @@ export interface Exports {
   aes_zip_ctr(pointer: number, length: number, position: bigint): void;
   aes_ctr(pointer: number, length: number): void;
   aes_cbc(pointer: number, length: number, decrypt: boolean): void;
+  aes_gcm_create(pointer: number): number;
+  aes_gcm_update(pointer: number, length: number): boolean;
+  aes_gcm_finish(pointer: number, verify: boolean): boolean;
+  aes_gcm_destroy(pointer: number): void;
   aes_destroy(pointer: number): void;
   blowfish_create(length: number, feedbackBytes: number, decrypt: boolean): number;
   blowfish_transform(pointer: number, length: number): void;

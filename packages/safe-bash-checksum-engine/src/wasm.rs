@@ -124,6 +124,35 @@ pub unsafe extern "C" fn aes_cbc(aes: *const Aes, length: usize, decrypt: bool) 
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn aes_gcm_create(aes: *const Aes) -> *mut crate::GcmAuthentication {
+    let nonce = unsafe { std::slice::from_raw_parts(checksum_buffer(), 12) };
+    Box::into_raw(Box::new(unsafe { (*aes).gcm_authentication(nonce.try_into().unwrap()) }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aes_gcm_update(state: *mut crate::GcmAuthentication, length: usize) -> bool {
+    assert!(length <= 65536);
+    let input = unsafe { std::slice::from_raw_parts(checksum_buffer(), length) };
+    unsafe { (*state).update(input) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aes_gcm_finish(state: *const crate::GcmAuthentication, verify: bool) -> bool {
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 16) };
+    if verify {
+        unsafe { (*state).verify((&*buffer).try_into().unwrap()) }
+    } else {
+        buffer.copy_from_slice(&unsafe { (*state).tag() });
+        true
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aes_gcm_destroy(state: *mut crate::GcmAuthentication) {
+    drop(unsafe { Box::from_raw(state) });
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn aes_destroy(aes: *mut Aes) {
     drop(unsafe { Box::from_raw(aes) });
 }

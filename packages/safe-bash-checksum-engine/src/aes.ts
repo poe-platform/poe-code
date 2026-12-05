@@ -1,8 +1,9 @@
+import {yieldTurn} from "safe-bash-contracts/yield";
 import {checksumRuntime, type Exports} from "./runtime.js";
 
 const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => checksumRuntime().aes_destroy(pointer));
 
-/** Shared Rust AES for CBC, big-endian CTR and WinZip's counter convention. */
+/** Shared Rust AES for CBC, GCM, big-endian CTR and WinZip's counter convention. */
 export class RustAes {
   #pointer: number;
   readonly #runtime: Exports;
@@ -70,6 +71,76 @@ export class RustAes {
       output.fill(0, output.length - padding);
       return output.subarray(0, output.length - padding);
     } catch (error) { output.fill(0); throw error; }
+  }
+
+  /** AES-GCM with a fresh 96-bit nonce, appended 128-bit tag and no additional data. */
+  async encryptGcm(input: Uint8Array, nonce: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
+    if (!ArrayBuffer.isView(input) || Object.prototype.toString.call(input) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
+    if (input.length > 2 ** 36 - 32) throw new RangeError("Invalid GCM input length");
+    signal.throwIfAborted();
+    const output = new Uint8Array(input.length + 16);
+    output.set(input);
+    try { await this.#gcm(output, nonce, false, signal); return output; }
+    catch (error) { output.fill(0); throw error; }
+  }
+
+  /** Verify the complete ciphertext before decrypting any bytes. */
+  async decryptGcm(input: Uint8Array, nonce: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
+    if (!ArrayBuffer.isView(input) || Object.prototype.toString.call(input) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
+    if (input.length < 16 || input.length - 16 > 2 ** 36 - 32) throw new RangeError("Invalid GCM input length");
+    signal.throwIfAborted();
+    const output = new Uint8Array(input);
+    try {
+      await this.#gcm(output, nonce, true, signal);
+      output.fill(0, output.length - 16);
+      return output.subarray(0, output.length - 16);
+    } catch (error) { output.fill(0); throw error; }
+  }
+
+  async #gcm(output: Uint8Array, nonce: Uint8Array, decrypt: boolean, signal: AbortSignal): Promise<void> {
+    if (!this.#pointer) throw new Error("AES key has been destroyed");
+    if (!ArrayBuffer.isView(nonce) || Object.prototype.toString.call(nonce) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
+    if (nonce.length !== 12) throw new RangeError("Invalid GCM nonce length");
+    const wasm = this.#runtime, length = output.length - 16;
+    const counter = new Uint8Array(16);
+    counter.set(nonce); counter[15] = 2;
+    new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 12).set(nonce);
+    const state = wasm.aes_gcm_create(this.#pointer);
+    try {
+      for (let offset = 0; offset < length; offset += 65520) {
+        if (!this.#pointer) throw new Error("AES key has been destroyed");
+        const part = output.subarray(offset, Math.min(offset + 65520, length));
+        const buffer = new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536);
+        try {
+          buffer.set(part);
+          if (!decrypt) {
+            buffer.set(counter, 65520);
+            wasm.aes_ctr(this.#pointer, part.length);
+            counter.set(buffer.subarray(65520));
+            part.set(buffer.subarray(0, part.length));
+          }
+          if (!wasm.aes_gcm_update(state, part.length)) throw new RangeError("Invalid GCM input length");
+        } finally { buffer.fill(0); }
+        await yieldTurn(signal);
+      }
+      if (!this.#pointer) throw new Error("AES key has been destroyed");
+      const tag = new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 16);
+      try {
+        if (decrypt) tag.set(output.subarray(length));
+        if (!wasm.aes_gcm_finish(state, decrypt)) throw new Error("GCM authentication failed");
+        if (!decrypt) output.set(tag, length);
+      } finally { tag.fill(0); }
+      if (decrypt) {
+        for (let offset = 0; offset < length; offset += 65520) {
+          this.#transform(output.subarray(offset, Math.min(offset + 65520, length)), counter, "ctr");
+          await yieldTurn(signal);
+        }
+      }
+    } finally {
+      new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536).fill(0);
+      counter.fill(0);
+      wasm.aes_gcm_destroy(state);
+    }
   }
 
   #transform(bytes: Uint8Array, iv: Uint8Array, mode: "cbc-encrypt" | "cbc-decrypt" | "ctr"): void {

@@ -1,3 +1,5 @@
+import { RustAes } from "safe-bash-checksum-engine/aes";
+import { RustHash } from "safe-bash-checksum-engine/hash";
 import { encodeBase64 as bytesToBase64 } from "safe-bash-byte-codec-engine";
 import {
   FsError,
@@ -235,40 +237,22 @@ async function verifyOpenPgpDetachedSignature(
 
 const SYM_MAGIC = new Uint8Array([0x50, 0x47, 0x50, 0x53, 0x59, 0x4d, 0x31, 0x00]); // "PGPSYM1\0"
 
-async function deriveSymmetricKey(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
-  const baseKey = await globalThis.crypto.subtle.importKey(
-    "raw",
-    textEncoder.encode(passphrase),
-    "PBKDF2",
-    false,
-    ["deriveKey"],
-  );
-  return globalThis.crypto.subtle.deriveKey(
-    {
-      name: "PBKDF2",
-      salt: salt.buffer.slice(salt.byteOffset, salt.byteOffset + salt.byteLength) as ArrayBuffer,
-      iterations: 10000,
-      hash: "SHA-256",
-    },
-    baseKey,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
-  );
+async function deriveSymmetricKey(passphrase: string, salt: Uint8Array, signal: AbortSignal): Promise<RustAes> {
+  const password = textEncoder.encode(passphrase);
+  let key: Uint8Array | undefined;
+  try {
+    key = await RustHash.pbkdf2Async("sha256", password, salt, 10000, 32, signal);
+    return new RustAes(key);
+  } finally { password.fill(0); key?.fill(0); }
 }
 
-async function encryptSymmetric(plaintext: Uint8Array, passphrase: string, armor: boolean): Promise<Uint8Array> {
+async function encryptSymmetric(plaintext: Uint8Array, passphrase: string, armor: boolean, signal: AbortSignal): Promise<Uint8Array> {
   const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveSymmetricKey(passphrase, salt);
-  const plainBuf = plaintext.buffer.slice(plaintext.byteOffset, plaintext.byteOffset + plaintext.byteLength) as ArrayBuffer;
-  const cipherBuf = new Uint8Array(
-    await globalThis.crypto.subtle.encrypt(
-      { name: "AES-GCM", iv: iv.buffer.slice(iv.byteOffset, iv.byteOffset + iv.byteLength) as ArrayBuffer },
-      key,
-      plainBuf,
-    ),
-  );
+  const key = await deriveSymmetricKey(passphrase, salt, signal);
+  let cipherBuf: Uint8Array;
+  try { cipherBuf = await key.encryptGcm(plaintext, iv, signal); }
+  finally { key.destroy(); }
   const envelope = new Uint8Array(SYM_MAGIC.byteLength + salt.byteLength + iv.byteLength + cipherBuf.byteLength);
   envelope.set(SYM_MAGIC, 0);
   envelope.set(salt, SYM_MAGIC.byteLength);
@@ -279,7 +263,7 @@ async function encryptSymmetric(plaintext: Uint8Array, passphrase: string, armor
   return textEncoder.encode(`-----BEGIN PGP MESSAGE-----\n\n${b64}\n-----END PGP MESSAGE-----\n`);
 }
 
-async function decryptSymmetric(input: Uint8Array, passphrase: string): Promise<Uint8Array> {
+async function decryptSymmetric(input: Uint8Array, passphrase: string, signal: AbortSignal): Promise<Uint8Array> {
   let envelope = input;
   const head = textDecoder.decode(input.subarray(0, Math.min(64, input.byteLength)));
   if (head.includes("-----BEGIN PGP MESSAGE-----")) {
@@ -303,17 +287,13 @@ async function decryptSymmetric(input: Uint8Array, passphrase: string): Promise<
   const salt = envelope.subarray(SYM_MAGIC.byteLength, SYM_MAGIC.byteLength + 16);
   const iv = envelope.subarray(SYM_MAGIC.byteLength + 16, SYM_MAGIC.byteLength + 28);
   const cipher = envelope.subarray(SYM_MAGIC.byteLength + 28);
-  const key = await deriveSymmetricKey(passphrase, salt);
+  const key = await deriveSymmetricKey(passphrase, salt, signal);
   try {
-    const plainBuf = await globalThis.crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: iv.buffer.slice(iv.byteOffset, iv.byteOffset + iv.byteLength) as ArrayBuffer },
-      key,
-      cipher.buffer.slice(cipher.byteOffset, cipher.byteOffset + cipher.byteLength) as ArrayBuffer,
-    );
-    return new Uint8Array(plainBuf);
+    return await key.decryptGcm(cipher, iv, signal);
   } catch {
+    signal.throwIfAborted();
     throw new Error("decryption failed: Bad session key");
-  }
+  } finally { key.destroy(); }
 }
 
 interface StoredGpgKey {
@@ -576,7 +556,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           const payload = positionals[0] && positionals[0] !== "-"
             ? await readLimitedFile(context, pathPosix.resolve(context.cwd, positionals[0]), maxBytes)
             : await collectSourceBytes(context.stdin, maxBytes, context.signal);
-          const encrypted = await encryptSymmetric(payload, secret, armor);
+          const encrypted = await encryptSymmetric(payload, secret, armor, context.signal);
           const targetOut = outFile ?? (positionals[0] && positionals[0] !== "-" ? `${positionals[0]}${armor ? ".asc" : ".gpg"}` : undefined);
           if (targetOut && targetOut !== "-") {
             await writeFileOutput(context, encrypted, data =>
@@ -593,7 +573,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           const payload = positionals[0] && positionals[0] !== "-"
             ? await readLimitedFile(context, pathPosix.resolve(context.cwd, positionals[0]), maxBytes)
             : await collectSourceBytes(context.stdin, maxBytes, context.signal);
-          const decrypted = await decryptSymmetric(payload, secret);
+          const decrypted = await decryptSymmetric(payload, secret, context.signal);
           if (outFile && outFile !== "-") {
             await writeFileOutput(context, decrypted, data =>
               context.fs.writeFile(pathPosix.resolve(context.cwd, outFile!), data, { signal: context.signal }),

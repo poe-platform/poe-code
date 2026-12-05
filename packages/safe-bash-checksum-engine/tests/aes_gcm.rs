@@ -40,3 +40,23 @@ fn failed_gcm_authentication_preserves_ciphertext() {
         assert_eq!(bytes, ciphertext);
     }
 }
+
+#[test]
+fn authentication_is_independent_of_chunk_boundaries() {
+    let aes = Aes::new(&[7; 32]).unwrap();
+    let nonce = [11; 12];
+    let mut bytes: Vec<u8> = (0..65537).map(|i| i as u8).collect();
+    let tag = aes.encrypt_gcm(&mut bytes, &nonce);
+    for size in [1, 7, 16, 17, 65520, 65536] {
+        let mut authentication = aes.gcm_authentication(&nonce);
+        for part in bytes.chunks(size) {
+            assert!(authentication.update(part));
+            assert!(authentication.update(&[]));
+        }
+        assert_eq!(authentication.tag(), tag);
+        assert!(authentication.verify(&tag));
+        let mut wrong = tag;
+        wrong[0] ^= 1;
+        assert!(!authentication.verify(&wrong));
+    }
+}

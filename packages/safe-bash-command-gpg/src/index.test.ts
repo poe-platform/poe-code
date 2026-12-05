@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {createCipheriv, createDecipheriv, pbkdf2Sync} from "node:crypto";
 import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
 import type { CommandContext } from "safe-bash-contracts";
 import { validPoint } from "./openpgp.js";
@@ -236,4 +237,40 @@ test("Ed25519 verification rejects small-order points before relying on WebCrypt
     assert.equal(validPoint(p), false);
   }
   assert.ok(validPoint(Buffer.from("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", "hex")));
+});
+
+for (const length of [0, 17, 65521]) test(`gpg symmetric encryption interoperates with Node without WebCrypto for ${length} bytes`, async t => {
+  for (const method of ["deriveKey", "encrypt", "decrypt"] as const) {
+    t.mock.method(globalThis.crypto.subtle, method, () => { throw new Error("WebCrypto symmetric path unavailable"); });
+  }
+  const fs = createMemoryFileSystem(), passphrase = "sëcret🔑";
+  const plaintext = Uint8Array.from({length}, (_, i) => i * 197 + 11);
+  await fs.writeFile("/plain", plaintext);
+  for (const armor of [false, true]) {
+    const result = await runGpg(fs, ["--passphrase", passphrase, "-c", ...(armor ? ["--armor"] : []), "-o", "/cipher", "/plain"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const bytes = await fs.readFile("/cipher");
+    const envelope = armor ? Buffer.from(new TextDecoder().decode(bytes).split("\n").filter(line => line && !line.startsWith("-----")).join(""), "base64") : bytes;
+    assert.equal(Buffer.from(envelope.subarray(0, 8)).toString(), "PGPSYM1\0");
+    const key = pbkdf2Sync(passphrase, envelope.subarray(8, 24), 10000, 32, "sha256");
+    const decipher = createDecipheriv("aes-256-gcm", key, envelope.subarray(24, 36));
+    decipher.setAuthTag(envelope.subarray(-16));
+    assert.deepEqual(new Uint8Array(Buffer.concat([decipher.update(envelope.subarray(36, -16)), decipher.final()])), plaintext);
+    const decrypted = await runGpg(fs, ["--passphrase", passphrase, "-d", "-o", "/result", "/cipher"]);
+    assert.equal(decrypted.exitCode, 0, decrypted.stderr);
+    assert.deepEqual(await fs.readFile("/result"), plaintext);
+  }
+  const salt = new Uint8Array(16).fill(3), nonce = new Uint8Array(12).fill(7);
+  const cipher = createCipheriv("aes-256-gcm", pbkdf2Sync(passphrase, salt, 10000, 32, "sha256"), nonce);
+  const envelope = Buffer.concat([Buffer.from("PGPSYM1\0"), salt, nonce, cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
+  await fs.writeFile("/node", envelope);
+  const decrypted = await runGpg(fs, ["--passphrase", passphrase, "-d", "-o", "/result", "/node"]);
+  assert.equal(decrypted.exitCode, 0, decrypted.stderr);
+  assert.deepEqual(await fs.readFile("/result"), plaintext);
+  envelope[envelope.length - 1]! ^= 1;
+  await fs.writeFile("/node", envelope);
+  const rejected = await runGpg(fs, ["--passphrase", passphrase, "-d", "-o", "/result", "/node"]);
+  assert.equal(rejected.exitCode, 2);
+  assert.match(rejected.stderr, /Bad session key/);
+  assert.deepEqual(await fs.readFile("/result"), plaintext);
 });

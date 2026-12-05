@@ -325,7 +325,7 @@ fn paragraph(
     node.self_closing = node.children.is_empty();
     Ok(node)
 }
-pub(super) fn replace(body: &mut Element, text: &str, work: &mut usize) -> Result<bool, String> {
+pub(in crate::commands::spreadsheet) fn replace(body: &mut Element, text: &str, work: &mut usize) -> Result<bool, String> {
     pay(work, text.len().saturating_mul(128))?;
     if text
         .chars()

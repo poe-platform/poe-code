@@ -23,7 +23,7 @@ pub(in crate::commands::spreadsheet) mod render;
 mod edit;
 
 #[path = "drawing_package_text.rs"]
-mod text;
+pub(in crate::commands::spreadsheet) mod text;
 pub use text::{DrawingTextBox, DrawingPaint, DrawingLineEnd, DrawingShapeStyle, DrawingStyleEdit};
 
 #[path = "print_header_images.rs"]

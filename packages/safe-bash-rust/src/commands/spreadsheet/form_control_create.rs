@@ -15,7 +15,7 @@ pub enum FormListSelection {
     Multiple,
     Extended,
 }
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub enum FormControlKind {
     Checkbox,
     Radio,
@@ -41,6 +41,116 @@ pub struct FormControlDefinition {
     pub label: String,
     pub link: Option<String>,
     pub anchor: DrawingAnchor,
+}
+
+impl FormControlKind {
+    pub(super) fn object_type(&self) -> &'static str {
+        match self {
+            Self::Checkbox => "Checkbox",
+            Self::Radio => "Radio",
+            Self::GroupBox => "GBox",
+            Self::List { dropdown, .. } => {
+                if *dropdown {
+                    "Drop"
+                } else {
+                    "List"
+                }
+            }
+            Self::Spinner { scrollbar, .. } => {
+                if *scrollbar {
+                    "Scroll"
+                } else {
+                    "Spin"
+                }
+            }
+        }
+    }
+}
+pub(super) fn validate_label(label: &str, work: &mut usize) -> Result<(), String> {
+    *work = work
+        .checked_sub(label.len().saturating_mul(128).saturating_add(8192))
+        .ok_or(LIMIT)?;
+    if label.chars().any(|c| !matches!(c, '\t' | '\n' | '\r' | ' '..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..)) {
+        return Err("Control label contains an invalid XML character".into());
+    }
+    Ok(())
+}
+pub(super) fn validate_kind(kind: &FormControlKind, work: &mut usize) -> Result<(), String> {
+    match kind {
+        FormControlKind::List {
+            source,
+            dropdown,
+            selection,
+            drop_lines,
+        } => {
+            *work = work
+                .checked_sub(source.len().saturating_mul(128))
+                .ok_or(LIMIT)?;
+            if *drop_lines == 0
+                || *drop_lines > 32_767
+                || *dropdown && *selection != FormListSelection::Single
+            {
+                return Err("Invalid form list settings".into());
+            }
+        }
+        FormControlKind::Spinner { min, max, .. } => {
+            if min > max || *min < i64::from(i32::MIN) || *max > i64::from(u32::MAX) {
+                return Err("Invalid numeric control range".into());
+            }
+        }
+        _ => (),
+    }
+    Ok(())
+}
+pub(super) fn validate_link(
+    kind: &FormControlKind,
+    link: Option<&str>,
+    work: &mut usize,
+) -> Result<(), String> {
+    if let Some(link) = link {
+        *work = work
+            .checked_sub(link.len().saturating_mul(128))
+            .ok_or(LIMIT)?;
+        if link.trim().is_empty()
+            || matches!(kind, FormControlKind::GroupBox)
+            || matches!(kind, FormControlKind::List { selection, .. } if *selection != FormListSelection::Single)
+        {
+            return Err("This control cannot use that linked cell".into());
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_ranges(
+    book: &Spreadsheet,
+    sheet: usize,
+    mut ranges: Vec<(&str, bool)>,
+    work: &mut usize,
+) -> Result<(), String> {
+    // Structural edits can leave authored links as error literals. Keep
+    // those formulas, as imported Excel controls do, so they render disabled
+    // and undo can restore the original target without losing the control.
+    ranges.retain(|(source, _)| !matches!(source.trim(), "#REF!" | "#NAME?"));
+    if !ranges.is_empty() {
+        let requests = ranges
+            .iter()
+            .map(|(source, _)| (*source, (sheet, 0, 0)))
+            .collect::<Vec<_>>();
+        let budget = *work / 2;
+        let resolved = book.resolve_ranges(&requests, budget)?;
+        *work -= budget;
+        for ((_, single), (_, [top, left, bottom, right])) in ranges.iter().zip(resolved) {
+            if *single && (top != bottom || left != right) {
+                return Err("Control link must identify one cell".into());
+            }
+            if !single {
+                *work = work
+                    .checked_sub((bottom - top + 1).saturating_mul(128))
+                    .ok_or(LIMIT)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn identities(root: &Element, ids: &mut BTreeSet<String>, work: &mut usize) -> Result<(), String> {
@@ -129,15 +239,6 @@ impl Spreadsheet {
         )?;
         let mut ranges = Vec::new();
         for &(id, definition) in controls {
-            let size = definition.label.len()
-                + definition.link.as_ref().map_or(0, String::len)
-                + match &definition.kind {
-                    FormControlKind::List { source, .. } => source.len(),
-                    _ => 0,
-                };
-            work = work
-                .checked_sub(size.saturating_mul(128).saturating_add(8192))
-                .ok_or(LIMIT)?;
             if id.is_empty()
                 || id.len() > 128
                 || !id
@@ -151,46 +252,11 @@ impl Spreadsheet {
             if !ids.insert(id.into()) || !ids.insert(shape_type.clone()) {
                 return Err("Form control identity already exists".into());
             }
-            if definition.label.chars().any(|c| !matches!(c, '\t' | '\n' | '\r' | ' '..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..)) {
-                return Err("Control label contains an invalid XML character".into());
-            }
-            let kind = match &definition.kind {
-                FormControlKind::Checkbox => "Checkbox",
-                FormControlKind::Radio => "Radio",
-                FormControlKind::GroupBox => "GBox",
-                FormControlKind::List {
-                    dropdown,
-                    selection,
-                    drop_lines,
-                    ..
-                } => {
-                    if *drop_lines == 0
-                        || *drop_lines > 32_767
-                        || *dropdown && *selection != FormListSelection::Single
-                    {
-                        return Err("Invalid form list settings".into());
-                    }
-                    if *dropdown { "Drop" } else { "List" }
-                }
-                FormControlKind::Spinner {
-                    scrollbar,
-                    min,
-                    max,
-                    ..
-                } => {
-                    if min > max || *min < i64::from(i32::MIN) || *max > i64::from(u32::MAX) {
-                        return Err("Invalid numeric control range".into());
-                    }
-                    if *scrollbar { "Scroll" } else { "Spin" }
-                }
-            };
+            validate_label(&definition.label, &mut work)?;
+            validate_kind(&definition.kind, &mut work)?;
+            validate_link(&definition.kind, definition.link.as_deref(), &mut work)?;
+            let kind = definition.kind.object_type();
             if let Some(link) = &definition.link {
-                if link.trim().is_empty()
-                    || matches!(&definition.kind, FormControlKind::GroupBox)
-                    || matches!(&definition.kind, FormControlKind::List { selection, .. } if *selection != FormListSelection::Single)
-                {
-                    return Err("This control cannot use that linked cell".into());
-                }
                 ranges.push((link.as_str(), true));
             }
             let [x, y, width, height] = coordinates.bounds(&definition.anchor)?;
@@ -281,29 +347,7 @@ impl Spreadsheet {
             root.self_closing = false;
             state.anchors.push(position);
         }
-        // Structural edits can leave authored links as error literals. Keep
-        // those formulas, as imported Excel controls do, so they render disabled
-        // and undo can restore the original target without losing the control.
-        ranges.retain(|(source, _)| !matches!(source.trim(), "#REF!" | "#NAME?"));
-        if !ranges.is_empty() {
-            let requests = ranges
-                .iter()
-                .map(|(source, _)| (*source, (sheet, 0, 0)))
-                .collect::<Vec<_>>();
-            let budget = work / 2;
-            let resolved = self.resolve_ranges(&requests, budget)?;
-            work -= budget;
-            for ((_, single), (_, [top, left, bottom, right])) in ranges.iter().zip(resolved) {
-                if *single && (top != bottom || left != right) {
-                    return Err("Control link must identify one cell".into());
-                }
-                if !single {
-                    work = work
-                        .checked_sub((bottom - top + 1).saturating_mul(128))
-                        .ok_or(LIMIT)?;
-                }
-            }
-        }
+        validate_ranges(self, sheet, ranges, &mut work)?;
         let mut xml = String::new();
         structured::serialize_xml_pretty(
             &root,

@@ -2,7 +2,7 @@
 use super::super::drawings;
 use super::*;
 #[path = "drawing_text_edit.rs"]
-mod edit;
+pub(in crate::commands::spreadsheet) mod edit;
 #[path = "drawing_shape_style.rs"]
 mod style;
 pub use style::{DrawingPaint, DrawingLineEnd, DrawingShapeStyle, DrawingStyleEdit};

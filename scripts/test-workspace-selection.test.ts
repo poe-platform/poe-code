@@ -33,7 +33,9 @@ describe("explicit maintained unit selection", () => {
     const root = path.resolve(import.meta.dirname, "..");
     const plan = createWorkspaceTestPlan(root, { workspaces: ["safe-bash-docx-engine"] });
     expect(plan.buildStages.some(stage => stage.name === "safe-bash-docx-engine")).toBe(true);
-    expect(plan.buildStages.find(stage => stage.name === "@poe-code/safe-fs")?.event).toBe("build:portable");
+    // Shared checksum dependencies require the normal filesystem build as well.
+    expect(plan.buildStages.filter(stage => stage.name === "@poe-code/safe-fs")
+      .map(stage => stage.event ?? "build")).toEqual(["build"]);
     expect(plan.buildStages.map(stage => stage.name)).not.toContain("virtual-bash");
     expect(plan.buildStages.map(stage => stage.name)).not.toContain("@poe-code/safe-js");
   });

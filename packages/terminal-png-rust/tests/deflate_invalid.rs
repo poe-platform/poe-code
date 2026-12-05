@@ -1,6 +1,19 @@
 use terminal_png_rust::inflate::{deflate_member, inflate_raw_bounded};
 
 #[test]
+fn rejects_a_missing_end_code_before_expanding_the_block() {
+    // The literal tree contains A but no end-of-block symbol 256.
+    let compressed = [
+        0x05, 0xc0, 0x01, 0x04, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05,
+    ];
+    let mut output = Vec::new();
+    assert!(deflate_member(&compressed, 1, Some(&mut output)).is_err());
+    assert!(output.is_empty(), "expanded a block with an invalid tree");
+}
+
+#[test]
 fn rejects_reserved_literal_code_counts_even_when_payload_uses_only_valid_symbols() {
     // Python zlib rejects both as "too many length or distance symbols".
     for encoded in [

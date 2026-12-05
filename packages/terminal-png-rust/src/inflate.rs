@@ -61,6 +61,8 @@ impl<'a> LsbBitReader<'a> {
 struct HuffTree {
     counts: [u16; 16],
     symbols: Vec<u16>,
+    fast_symbols: [u16; 512],
+    fast_lengths: [u8; 512],
 }
 
 impl HuffTree {
@@ -88,17 +90,55 @@ impl HuffTree {
             total += counts[bits];
         }
         let mut symbols = vec![0u16; total as usize];
+        let mut next_code = [0u16; 16];
+        let mut code = 0u16;
+        for bits in 1..=15 {
+            code = (code + counts[bits - 1]) << 1;
+            next_code[bits] = code;
+        }
+        let mut fast_symbols = [0u16; 512];
+        let mut fast_lengths = [0u8; 512];
         for (sym, &l) in lengths.iter().enumerate() {
             if l > 0 {
                 let idx = offsets[l as usize] as usize;
                 symbols[idx] = sym as u16;
                 offsets[l as usize] += 1;
+                let code = next_code[l as usize];
+                next_code[l as usize] += 1;
+                if l <= 9 {
+                    let reversed = code.reverse_bits() >> (16 - l);
+                    for entry in (usize::from(reversed)..512).step_by(1 << l) {
+                        fast_symbols[entry] = sym as u16;
+                        fast_lengths[entry] = l;
+                    }
+                }
             }
         }
-        Ok(Self { counts, symbols })
+        Ok(Self {
+            counts,
+            symbols,
+            fast_symbols,
+            fast_lengths,
+        })
     }
 
     fn decode(&self, reader: &mut LsbBitReader<'_>) -> Result<u16, String> {
+        // Keep at most one whole byte buffered, including when the next block
+        // is stored. A short final input still uses the bit-by-bit fallback.
+        while reader.bit_cnt < 9 && reader.byte_pos < reader.data.len() {
+            reader.bit_buf |= (reader.data[reader.byte_pos] as u64) << reader.bit_cnt;
+            reader.byte_pos += 1;
+            reader.bit_cnt += 8;
+        }
+        if reader.bit_cnt >= 9 {
+            let index = (reader.bit_buf & 0x1ff) as usize;
+            let length = self.fast_lengths[index];
+            if length > 0 {
+                reader.bit_buf >>= length;
+                reader.bit_cnt -= length;
+                return Ok(self.fast_symbols[index]);
+            }
+        }
         let mut code = 0i32;
         let mut first = 0i32;
         let mut index = 0i32;
@@ -250,7 +290,7 @@ async fn deflate_member_async(
                             _ => return Err("invalid deflate code length symbol".into()),
                         }
                     }
-                    if all_lens.len() > hlit + hdist {
+                    if all_lens.len() > hlit + hdist || all_lens[256] == 0 {
                         return Err("invalid deflate code length table".into());
                     }
                     (
@@ -295,9 +335,14 @@ async fn deflate_member_async(
                             return Err("inflated data exceeds input limit".into());
                         }
                         if let Some(out) = &mut output {
-                            for _ in 0..length {
-                                let b = out[out.len() - dist];
-                                out.push(b);
+                            let start = out.len() - dist;
+                            if dist >= length {
+                                out.extend_from_within(start..start + length);
+                            } else {
+                                for i in 0..length {
+                                    let b = out[start + i];
+                                    out.push(b);
+                                }
                             }
                         }
                         produced += length;

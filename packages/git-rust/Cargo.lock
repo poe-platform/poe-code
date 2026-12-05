@@ -851,6 +851,7 @@ dependencies = [
  "safe-bash-checksum-engine",
  "sequoia-openpgp",
  "tar",
+ "terminal-png-rust",
  "zip",
 ]
 
@@ -2185,6 +2186,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8c27177b12a6399ffc08b98f76f7c9a1f4fe9fc967c784c5a071fa8d93cf7e1"
 dependencies = [
  "windows-sys",
+]
+
+[[package]]
+name = "terminal-png-rust"
+version = "0.1.0"
+dependencies = [
+ "mcp-protocol-rust",
+ "safe-bash-byte-codec-engine",
+ "safe-bash-checksum-engine",
 ]
 
 [[package]]

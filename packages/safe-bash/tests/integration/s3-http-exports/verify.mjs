@@ -514,7 +514,8 @@ export async function verifyCommittedExports({ repository = actualRepository, re
     report.runtime = JSON.parse(run("plain Node packed imports and guard controls", process.execPath, [join(consumer, "runtime.mjs"), join(repository, packagePrefix, "src/fs/s3/http/index.ts"), ...(bindingPath ? [bindingPath] : [])], consumer));
     for (const name of ["@types/node", "undici-types"]) copyRegularTree(tools.packages[name], join(consumer, "node_modules", name));
     const compilerOptions = { target: "ES2023", module: "NodeNext", moduleResolution: "NodeNext", strict: true,
-      noUncheckedIndexedAccess: true, exactOptionalPropertyTypes: true, verbatimModuleSyntax: true, skipLibCheck: false, noEmit: true, types: ["node"] };
+      noUncheckedIndexedAccess: true, exactOptionalPropertyTypes: true, verbatimModuleSyntax: true, skipLibCheck: false, noEmit: true, types: ["node"],
+      paths: { buffer: ["./node_modules/@types/node/buffer.d.ts"] } };
     for (const basename of ["consumer", "invalid"]) {
       let source = readRegularInput(fixtureRoot, `fixtures/${basename}.ts.fixture`, 100000);
       if (basename === "consumer" && peer) {

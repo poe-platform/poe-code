@@ -25,6 +25,8 @@ export interface Exports {
   zip_crypto_key(pointer: number, length: number): void;
   zip_crypto_transform(pointer: number, length: number, decode: boolean): void;
   zip_crypto_destroy(pointer: number): void;
+  rc4_init(length: number): void;
+  rc4_xor(length: number, x: number, y: number): number;
 }
 let wasm: Exports | undefined;
 

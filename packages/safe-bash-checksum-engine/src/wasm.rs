@@ -1,4 +1,4 @@
-use crate::{Aes, Digest, Hmac, ZipCrypto, adler32, crc32, crc32_be, pbkdf2_block};
+use crate::{Aes, Digest, Hmac, Rc4, ZipCrypto, adler32, crc32, crc32_be, pbkdf2_block};
 
 #[derive(Clone)]
 pub struct Hash {
@@ -110,6 +110,25 @@ pub unsafe extern "C" fn zip_crypto_transform(cipher: *mut ZipCrypto, length: us
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_crypto_destroy(cipher: *mut ZipCrypto) {
     drop(unsafe { Box::from_raw(cipher) });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rc4_init(length: usize) {
+    assert!(length <= 256);
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 65536) };
+    let cipher = Rc4::new(&buffer[..length]);
+    buffer[..length].fill(0);
+    buffer[65280..].copy_from_slice(&cipher.s);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rc4_xor(length: usize, x: u8, y: u8) -> u32 {
+    assert!(length <= 65280);
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 65536) };
+    let mut cipher = Rc4 { s: buffer[65280..].try_into().unwrap(), x, y };
+    cipher.transform(&mut buffer[..length]);
+    buffer[65280..].copy_from_slice(&cipher.s);
+    u32::from(cipher.x) | (u32::from(cipher.y) << 8)
 }
 
 #[unsafe(no_mangle)]

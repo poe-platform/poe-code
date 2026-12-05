@@ -1,6 +1,7 @@
 import { readRawPdfDictionaryEntries } from "../content/stored-dictionary.js";
 import { appendStoredRecord, readStoredItems } from "../content/stored-record.js";
 import { readBytes } from "@poe-code/safe-fs/contracts";
+import { createRc4State, xorRc4 } from "safe-bash-checksum-engine/rc4";
 import { decodePdfStreamChunks, pdfImageCodec, type PdfStreamDecodeOptions, type PdfStreamInput } from "./filter-stream.js";
 import { drainWork, drainWorkAsync } from "../work.js";
 import { CipherTransformFactory, Dict, Name, Stream, PDF17, PDF20, saslPrep } from "../vendor/pdfjs-fonts.mjs";
@@ -42,30 +43,13 @@ const PADDING_32 = Uint8Array.from([
 ]);
 
 export function rc4Transform(key: Uint8Array, data: Uint8Array, state?: { s?: Uint8Array; x?: number; y?: number }): Uint8Array {
-  const s = state?.s ?? new Uint8Array(256);
-  if (!state?.s) {
-    for (let i = 0; i < 256; i++) s[i] = i;
-    let j = 0;
-    for (let i = 0; i < 256; i++) {
-      j = (j + s[i]! + key[i % key.length]!) & 0xff;
-      const tmp = s[i]!;
-      s[i] = s[j]!;
-      s[j] = tmp;
-    }
-  }
-  const out = new Uint8Array(data.length);
-  let x = state?.x ?? 0;
-  let y = state?.y ?? 0;
-  for (let k = 0; k < data.length; k++) {
-    x = (x + 1) & 0xff;
-    y = (y + s[x]!) & 0xff;
-    const tmp = s[x]!;
-    s[x] = s[y]!;
-    s[y] = tmp;
-    out[k] = data[k]! ^ s[(s[x]! + s[y]!) & 0xff]!;
-  }
-  if (state) { state.s = s; state.x = x; state.y = y; }
-  return out;
+  const cipher = {s: state?.s ?? createRc4State(key).s, x: state?.x ?? 0, y: state?.y ?? 0};
+  const out = new Uint8Array(data);
+  try {
+    xorRc4(out, cipher);
+    if (state) { state.s = cipher.s; state.x = cipher.x; state.y = cipher.y; }
+    return out;
+  } finally { if (!state) cipher.s.fill(0); }
 }
 
 function padPassword32(password: string): Uint8Array {

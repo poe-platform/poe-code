@@ -15,6 +15,37 @@ const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
+it.each(["browser", "workerd"] as const)("runs XLS RC4 through shared Rust in %s", async condition => {
+  const contents = `import {createRc4Cipher} from './packages/spreadsheet-format-xls/src/biff-encryption.ts';
+    export function result() {
+      const key = new TextEncoder().encode('Key'), bytes = new TextEncoder().encode('Plaintext');
+      const cipher = createRc4Cipher(key, {signal: new AbortController().signal});
+      key.fill(0);
+      try {
+        cipher.xor(bytes.subarray(0, 3));
+        cipher.xor(bytes.subarray(3));
+        return Array.from(bytes);
+      } finally {cipher.close();}
+    }`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "xls"} : {}), outdir: "/memory/xls-rc4",
+    loader: {".wasm": "copy"}, write: false, metafile: true});
+  expect(Object.keys(bundle.metafile!.inputs).some(input => input.endsWith("safe-bash-checksum-engine/dist/rc4.js"))).toBe(true);
+  const expected = Array.from(Buffer.from("bbf316e8d940af0ad3", "hex"));
+  if (condition === "browser") {
+    const context = {Uint8Array, TextEncoder, TextDecoder, atob, AbortController,
+      xls: undefined as {result(): number[]} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    expect(Array.from(context.xls!.result())).toEqual(expected);
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.result());}};')});
+    try {expect(await (await runtime.dispatchFetch("https://xls-rc4.test")).json()).toEqual(expected);}
+    finally {await runtime.dispose();}
+  }
+});
+
 it.each(["browser", "workerd"] as const)("runs synchronous OpenSSL AES through Rust in %s", async condition => {
   const salt = Buffer.from("0102030405060708", "hex"), key = pbkdf2Sync("password", salt, 2, 48, "sha256");
   const input = Uint8Array.from({length: 257}, (_, i) => i * 197 + 11);

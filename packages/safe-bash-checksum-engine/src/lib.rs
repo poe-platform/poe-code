@@ -8,6 +8,8 @@ mod crc32_be;
 pub use crc32_be::crc32_be;
 mod zip_crypto;
 pub use zip_crypto::ZipCrypto;
+mod rc4;
+pub use rc4::Rc4;
 mod hmac;
 mod ripemd;
 mod murmur3;

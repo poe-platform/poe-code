@@ -2,6 +2,8 @@ import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { RustHash } from "safe-bash-checksum-engine";
 import { RustAes } from "safe-bash-checksum-engine/aes";
+import * as rc4 from "safe-bash-checksum-engine/rc4";
+import { rc4Transform } from "./security.js";
 import { CipherTransformFactory, Dict, Name, PDF17, PDF20 } from "../vendor/pdfjs-fonts.mjs";
 import {
   aesCbcDecrypt,
@@ -10,6 +12,23 @@ import {
 } from "./crypto-primitives.js";
 
 describe("crypto-primitives parity with node:crypto", () => {
+  it("shares Rust RC4 while retaining owned output and resumable cipher state", () => {
+    const xor = vi.spyOn(rc4, "xorRc4"), state: Partial<rc4.Rc4State> = {};
+    const key = Buffer.from("Key"), input = Buffer.from("Plaintext"), output: Uint8Array[] = [];
+    try {
+      output.push(rc4Transform(key, input.subarray(0, 1), state));
+      const permutation = state.s;
+      key.fill(0);
+      output.push(rc4Transform(key, input.subarray(1, 4), state));
+      output.push(rc4Transform(key, input.subarray(4), state));
+      expect(input.toString()).toBe("Plaintext");
+      input.fill(0);
+      expect(Buffer.concat(output).toString("hex")).toBe("bbf316e8d940af0ad3");
+      expect(state.s).toBe(permutation);
+      expect(xor).toHaveBeenCalledTimes(3);
+    } finally { xor.mockRestore(); }
+  });
+
   it("retains zero-extended MD5 rounds for admitted long legacy PDF key declarations", () => {
     // Independent Node MD5/RC4 vector for the reader's accepted revision-3 /Length 192 profile.
     const dict = new Dict();

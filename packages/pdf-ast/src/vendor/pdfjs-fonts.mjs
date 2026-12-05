@@ -12784,36 +12784,12 @@ function saslPrep(str) {
 }
 
 // src/core/crypto.js
+import { createRc4State, xorRc4 } from "safe-bash-checksum-engine/rc4";
 var ARCFourCipher = class {
-  a = 0;
-  b = 0;
-  constructor(key) {
-    const s = Uint8Array.from({ length: 256 }, (_, i) => i);
-    const keyLength = key.length;
-    for (let i = 0, j = 0; i < 256; ++i) {
-      const tmp = s[i];
-      j = j + tmp + key[i % keyLength] & 255;
-      s[i] = s[j];
-      s[j] = tmp;
-    }
-    this.s = s;
-  }
+  constructor(key) { this.state = createRc4State(key); }
   encryptBlock(data) {
-    let a = this.a, b = this.b;
-    const s = this.s;
-    const n = data.length;
-    const output = new Uint8Array(n);
-    for (let i = 0; i < n; ++i) {
-      a = a + 1 & 255;
-      const tmp = s[a];
-      b = b + tmp & 255;
-      const tmp2 = s[b];
-      s[a] = tmp2;
-      s[b] = tmp;
-      output[i] = data[i] ^ s[tmp + tmp2 & 255];
-    }
-    this.a = a;
-    this.b = b;
+    const output = new Uint8Array(data);
+    xorRc4(output, this.state);
     return output;
   }
   decryptBlock(data) {

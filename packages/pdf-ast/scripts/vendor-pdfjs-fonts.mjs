@@ -254,6 +254,25 @@ function calculateSHA512(data, offset, length) {
 }
 
 ` + bundled.slice(hashesEnd);
+const rc4Start = bundled.indexOf("var ARCFourCipher = class ");
+const rc4End = bundled.indexOf("var NullCipher = class ", rc4Start);
+if (rc4Start < 0 || rc4End <= rc4Start) throw new Error("PDF.js RC4 source markers changed");
+bundled = bundled.slice(0, rc4Start) + `import { createRc4State, xorRc4 } from "safe-bash-checksum-engine/rc4";
+var ARCFourCipher = class {
+  constructor(key) { this.state = createRc4State(key); }
+  encryptBlock(data) {
+    const output = new Uint8Array(data);
+    xorRc4(output, this.state);
+    return output;
+  }
+  decryptBlock(data) {
+    return this.encryptBlock(data);
+  }
+  encrypt(data) {
+    return this.encryptBlock(data);
+  }
+};
+` + bundled.slice(rc4End);
 // PDF.js owns framing and its lenient padding recovery; Rust owns the cipher.
 const aesStart = bundled.indexOf("var AESBaseCipher = class ");
 const aesEnd = bundled.indexOf("var PDFBase = class ", aesStart);

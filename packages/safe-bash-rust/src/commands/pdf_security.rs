@@ -39,21 +39,10 @@ pub(in super::super) struct Security {
     filters: BTreeMap<Vec<u8>, Cipher>,
 }
 fn rc4(key: &[u8], data: &mut [u8], round: u8) {
-    let mut state: [u8; 256] = std::array::from_fn(|i| i as u8);
-    let mut j = 0u8;
-    for i in 0..256 {
-        j = j
-            .wrapping_add(state[i])
-            .wrapping_add(key[i % key.len()] ^ round);
-        state.swap(i, j as usize);
-    }
-    let (mut x, mut y) = (0u8, 0u8);
-    for b in data {
-        x = x.wrapping_add(1);
-        y = y.wrapping_add(state[x as usize]);
-        state.swap(x as usize, y as usize);
-        *b ^= state[state[x as usize].wrapping_add(state[y as usize]) as usize];
-    }
+    let mut derived: Vec<u8> = key.iter().map(|byte| byte ^ round).collect();
+    let mut cipher = safe_bash_checksum_engine::Rc4::new(&derived);
+    derived.fill(0);
+    cipher.transform(data);
 }
 impl Cipher {
     fn decrypt(self, key: &[u8], bytes: &mut Vec<u8>) {

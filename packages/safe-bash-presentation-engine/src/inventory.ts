@@ -1,6 +1,6 @@
 import { inspectDiagrams, type DiagramInventory } from "./diagram-resources.js";
 import { resolveTextStyles, type TextStyleRecord } from "./text-style-resolution.js";
-import { sha256 } from "@noble/hashes/sha2.js";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { parseContentTypes } from "./content-types.js";
 import { OfficeError } from "./errors.js";
 import type { PackageReader } from "./package-reader.js";

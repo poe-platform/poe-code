@@ -1,5 +1,5 @@
 import { stageRetainedArchive } from './retained-archive-staging.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from 'safe-bash-checksum-engine/sha256';
 import type { ByteSource } from './contracts.js';
 import { openPackageArchive, type RetainedPackageContext } from './retained-package.js';
 import { openRetainedSlideSettings } from './retained-slide-settings.js';
@@ -16,9 +16,11 @@ export async function stageRetainedSlideSettings(input: RetainedSlideSource, opt
   settings: RetainedPackageContext, output: { json: boolean; dryRun: boolean; destination?: string; maxOutputBytes: number }) {
   const signal = settings.signal ?? new AbortController().signal;
   const hash = sha256.create();
-  for await (const bytes of input.stream()) { signal.throwIfAborted(); hash.update(bytes); }
-  const hex = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-  const before = hex(hash.digest());
+  let before: string;
+  try {
+    for await (const bytes of input.stream()) { signal.throwIfAborted(); hash.update(bytes); }
+    before = Array.from(hash.digest(), byte => byte.toString(16).padStart(2, '0')).join('');
+  } finally { hash.destroy(); }
   const archive = await openPackageArchive(input, settings);
   let mutation: Awaited<ReturnType<typeof openRetainedSlideSettings>> | undefined, staged: Awaited<ReturnType<typeof stageRetainedArchive>> | undefined, response: StagedOutput | undefined;
   let closing: Promise<void> | undefined;

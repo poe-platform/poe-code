@@ -1,4 +1,4 @@
-import { sha256 } from "@noble/hashes/sha2.js";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
 import type { BinaryInput } from "./contracts.js";
 import { parseContentTypes } from "./content-types.js";
 import { OfficeError } from "./errors.js";

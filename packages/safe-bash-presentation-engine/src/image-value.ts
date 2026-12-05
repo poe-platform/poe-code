@@ -1,4 +1,4 @@
-import { sha1 } from "@noble/hashes/legacy.js";
+import { sha1 } from "safe-bash-checksum-engine/sha1";
 import { admitImage } from "./image-admission.js";
 import { OfficeError } from "./errors.js";
 

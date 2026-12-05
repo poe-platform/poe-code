@@ -1,6 +1,6 @@
 import { PagedStorage } from '@poe-code/safe-fs/storage';
 import { createZipCodec, type ZipMetadataStorage } from '@poe-code/office-package/zip';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from 'safe-bash-checksum-engine/sha256';
 import type { ByteSource } from './contracts.js';
 import type { PresentationKind } from './content-types.js';
 import { OfficeError, PackageNotFoundError } from './errors.js';
@@ -91,13 +91,16 @@ export async function stageRetainedPackage(members: AsyncIterable<RetainedPackMe
             for (let offset = 0; offset < item.value.length; offset += 16384) { check(); const owned = new Uint8Array(item.value.subarray(offset, offset + 16384)); hash.update(owned); yield owned; }
           }
           throw new OfficeError('resource-limit', 'Byte source exceeded its read limit.', 'admit');
-        } finally { if (!exhausted) try { await iterator?.return?.(); } catch { /* primary failure wins */ } }
+        } finally { hash.destroy(); if (!exhausted) try { await iterator?.return?.(); } catch { /* primary failure wins */ } }
       }
       await writer.addSource(member.name, source(), { modified: new Date(Date.UTC(1980, 0, 1)), mode: 0o100644, directory: false, symlink: false, compression: 'store' });
     }
     const start = output.allocate(0); let size = 0; const hash = sha256.create();
-    for await (const bytes of writer.finish()) { check(); await output.append(bytes); hash.update(bytes); size += bytes.length; }
-    const fingerprint = hex(hash.digest());
+    let fingerprint: string;
+    try {
+      for await (const bytes of writer.finish()) { check(); await output.append(bytes); hash.update(bytes); size += bytes.length; }
+      fingerprint = hex(hash.digest());
+    } finally { hash.destroy(); }
     await descriptors.close(); await zipPages.close();
     async function* bytes(): ByteSource { try { check(); for (let offset = 0; offset < size; offset += 16384) { check(); yield await output.read(start + offset, Math.min(16384, size - offset)); } check(); } catch (error) { throw failure(error); } }
     const archive = await openPackageArchive({ size, read: (position, maximum) => output.read(start + position, Math.min(maximum, size - position)) }, admittedSettings);

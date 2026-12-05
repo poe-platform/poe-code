@@ -1,8 +1,11 @@
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { sha1 } from "@noble/hashes/legacy.js";
+import { sha1 as sharedSha1 } from "safe-bash-checksum-engine/sha1";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { imageMetadata } from "./image-metadata.js";
 import { readRetainedImageMetadata } from "./retained-image-metadata.js";
+
+afterEach(() => vi.restoreAllMocks());
 
 function png(size: number) {
   const bytes = new Uint8Array(size),
@@ -122,6 +125,7 @@ for (const [type, bytes] of [
 for (const type of ["image/png", "image/tiff"])
   for (const mode of ["short", "long", "source", "cancel"])
     it(`retires ${type} streams and scratch on ${mode}`, async () => {
+      const hashes = vi.spyOn(sharedSha1, "create");
       const fs = createMemoryFileSystem(),
         controller = new AbortController();
       let retired = false;
@@ -149,6 +153,8 @@ for (const type of ["image/png", "image/tiff"])
         code: mode === "cancel" ? "cancelled" : mode === "source" ? "io-failure" : "invalid-archive"
       });
       expect(retired).toBe(true);
+      expect(hashes).toHaveBeenCalledOnce();
+      expect(() => hashes.mock.results[0]!.value.update(new Uint8Array())).toThrow("finalized or destroyed");
       expect(await fs.readdir("/")).toEqual([]);
     });
 

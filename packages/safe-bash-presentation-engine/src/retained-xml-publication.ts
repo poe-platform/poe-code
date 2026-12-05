@@ -1,4 +1,4 @@
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from 'safe-bash-checksum-engine/sha256';
 import type { ByteSource } from './contracts.js';
 import { openPackageArchive } from './retained-package.js';
 import { stageRetainedArchive, type RetainedMutationSource } from './retained-archive-staging.js';
@@ -12,8 +12,11 @@ export async function stageRetainedXmlReplacement(input: RetainedMutationSource,
   selection: RetainedInspectionSelection, settings: RetainedXmlPartContext,
   output: { readonly json: boolean; readonly dryRun: boolean; readonly destination?: string; readonly maxOutputBytes: number }) {
   const signal = settings.signal ?? new AbortController().signal, hash = sha256.create();
-  for await (const bytes of input.stream()) { signal.throwIfAborted(); hash.update(bytes); }
-  const before = Array.from(hash.digest(), byte => byte.toString(16).padStart(2, '0')).join('');
+  let before: string;
+  try {
+    for await (const bytes of input.stream()) { signal.throwIfAborted(); hash.update(bytes); }
+    before = Array.from(hash.digest(), byte => byte.toString(16).padStart(2, '0')).join('');
+  } finally { hash.destroy(); }
   const archive = await openPackageArchive(input, settings);
   let mutation: Awaited<ReturnType<typeof openRetainedXmlReplacement>> | undefined;
   let staged: Awaited<ReturnType<typeof stageRetainedArchive>> | undefined, response: StagedOutput | undefined, closing: Promise<void> | undefined;

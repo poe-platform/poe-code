@@ -1,4 +1,4 @@
-import { sha1 } from "@noble/hashes/legacy.js";
+import { sha1 } from "safe-bash-checksum-engine/sha1";
 import { interpretCompatibility } from "./compatibility.js";
 import { equationOpaqueElements } from "./equations-compatibility.js";
 import { readBinary } from "./bytes.js";

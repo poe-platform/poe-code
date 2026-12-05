@@ -1,5 +1,5 @@
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { sha1 } from "@noble/hashes/legacy.js";
+import { sha1 } from "safe-bash-checksum-engine/sha1";
 import { validateMediaOptions, type ReadMediaOptions } from "./media.js";
 import type { ByteSource, Location } from "./contracts.js";
 import type { RetainedPackageArchive, RetainedPackageContext } from "./retained-package.js";
@@ -614,10 +614,14 @@ export async function openRetainedMedia(
     for await (const name of mediaParts.entries()) {
       const info = (await part(() => values.read(name)))!,
         hash = sha1.create();
-      for await (const bytes of archive.read(info.part)) {
-        check();
-        hash.update(bytes);
-      }
+      let fingerprint: string;
+      try {
+        for await (const bytes of archive.read(info.part)) {
+          check();
+          hash.update(bytes);
+        }
+        fingerprint = Array.from(hash.digest(), (b) => b.toString(16).padStart(2, "0")).join("");
+      } finally { hash.destroy(); }
       async function* ids() {
         const list = (await values.find("ids:" + info.part, () => literal("list")))!;
         for (let pointer = (await row(list.start, 2))[0]!; pointer; ) {
@@ -633,7 +637,7 @@ export async function openRetainedMedia(
           contentType: content(info),
           bytes: info.bytes,
           sha256: info.sha256,
-          sha1: Array.from(hash.digest(), (b) => b.toString(16).padStart(2, "0")).join(""),
+          sha1: fingerprint,
           occurrenceIds: ids()
         })
       );

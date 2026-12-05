@@ -1,5 +1,5 @@
 import { PagedStorage } from '@poe-code/safe-fs/storage';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sha256 } from 'safe-bash-checksum-engine/sha256';
 import type { ByteSource } from './contracts.js';
 import { OfficeError } from './errors.js';
 import type { RetainedPackageArchive, RetainedPackageContext } from './retained-package.js';
@@ -23,14 +23,16 @@ export async function stageRetainedArchive(input: RetainedMutationSource, origin
       const working = settings.workingStorage;
       pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, (working.cacheBytes ?? 1024 * 1024) / 16384);
       start = pages.allocate(0); size = 0; const digest = sha256.create();
-      await archive.rewrite({ async write(bytes) {
-        check();
-        for (let offset = 0; offset < bytes.length; offset += 16384) {
-          check(); const owned = new Uint8Array(bytes.subarray(offset, offset + 16384));
-          await pages!.append(owned); digest.update(owned); size += owned.length;
-        }
-      } }, { replace: mutation.replacement, sourceOrder: 'name' });
-      fingerprint = hex(digest.digest());
+      try {
+        await archive.rewrite({ async write(bytes) {
+          check();
+          for (let offset = 0; offset < bytes.length; offset += 16384) {
+            check(); const owned = new Uint8Array(bytes.subarray(offset, offset + 16384));
+            await pages!.append(owned); digest.update(owned); size += owned.length;
+          }
+        } }, { replace: mutation.replacement, sourceOrder: 'name' });
+        fingerprint = hex(digest.digest());
+      } finally { digest.destroy(); }
     }
     async function* bytes(): ByteSource {
       check();

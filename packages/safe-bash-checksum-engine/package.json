@@ -26,6 +26,10 @@
     "./sha256": {
       "types": "./dist/sha256.d.ts",
       "import": "./dist/sha256.js"
+    },
+    "./sha1": {
+      "types": "./dist/sha1.d.ts",
+      "import": "./dist/sha1.js"
     }
   },
   "files": [

@@ -1,5 +1,5 @@
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { sha1 } from "@noble/hashes/legacy.js";
+import { sha1 } from "safe-bash-checksum-engine/sha1";
 import { readImageMetadata } from "./image-metadata.js";
 import type { RetainedPackageArchive, RetainedPackageContext } from "./retained-package.js";
 import { OfficeError } from "./errors.js";
@@ -23,6 +23,7 @@ export async function readRetainedImageMetadata(
   let pages: PagedStorage | undefined;
   let iterator: AsyncIterator<Uint8Array> | undefined;
   let failed = false;
+  const hash = sha1.create();
   try {
     check();
     const size = await archive.byteLength(part);
@@ -39,7 +40,6 @@ export async function readRetainedImageMetadata(
     const start = pages?.allocate(size) ?? 0;
     // One complete JPEG segment plus the range codec's read-ahead window.
     const window = seek ? new Uint8Array() : new Uint8Array(65536 + 16384);
-    const hash = sha1.create();
     let position = 0,
       chunk: Uint8Array = new Uint8Array(),
       cursor = 0,
@@ -118,6 +118,7 @@ export async function readRetainedImageMetadata(
     if (error instanceof OfficeError) throw error;
     throw new OfficeError("io-failure", "Image storage operation failed.", "index");
   } finally {
+    hash.destroy();
     const results = await Promise.allSettled([iterator?.return?.(), pages?.close()]);
     if (!failed && results.some((result) => result.status === "rejected"))
       await Promise.reject(new OfficeError("io-failure", "Image storage cleanup failed.", "index"));

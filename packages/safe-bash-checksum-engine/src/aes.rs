@@ -215,6 +215,21 @@ impl Aes {
         }
     }
 
+    /// Big-endian AES-CTR, advancing the counter past every consumed block.
+    /// A partial final block discards its unused keystream bytes.
+    pub fn xor_ctr(&self, bytes: &mut [u8], counter: &mut [u8; 16]) {
+        for chunk in bytes.chunks_mut(16) {
+            let mut stream = self.encrypt_block(counter);
+            for (byte, key) in chunk.iter_mut().zip(&stream) {
+                *byte ^= key;
+            }
+            for byte in &mut stream {
+                unsafe { std::ptr::write_volatile(byte, 0) };
+            }
+            *counter = u128::from_be_bytes(*counter).wrapping_add(1).to_be_bytes();
+        }
+    }
+
     /// WinZip AES: a little-endian 128-bit counter starting at one.
     pub fn xor_zip_ctr(&self, bytes: &mut [u8], position: u64) {
         let mut counter = u128::from(position / 16) + 1;

@@ -27,6 +27,62 @@ fn rejects_invalid_key_lengths() {
 }
 
 #[test]
+fn nist_sp800_38a_ctr_vectors_and_chunk_chaining() {
+    let plain = hex::<64>(
+        "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710",
+    );
+    let iv = hex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff");
+    for (key, expected) in [
+        (
+            hex::<16>("2b7e151628aed2a6abf7158809cf4f3c").to_vec(),
+            "874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff5ae4df3edbd5d35e5b4f09020db03eab1e031dda2fbe03d1792170a0f3009cee",
+        ),
+        (
+            hex::<24>("8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b").to_vec(),
+            "1abc932417521ca24f2b0459fe7e6e0b090339ec0aa6faefd5ccc2c6f4ce8e941e36b26bd1ebc670d1bd1d665620abf74f78a7f6d29809585a97daec58c6b050",
+        ),
+        (
+            hex::<32>("603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4").to_vec(),
+            "601ec313775789a5b7a7f504bbf3d228f443e3ca4d62b59aca84e990cacaf5c52b0930daa23de94ce87017ba2d84988ddfc9c58db67aada613c2dd08457941a6",
+        ),
+    ] {
+        let aes = Aes::new(&key).unwrap();
+        let expected = hex::<64>(expected);
+        for length in [0, 1, 15, 16, 17, 63, 64] {
+            for chunk_size in [16, 32, 64] {
+                let mut bytes = plain[..length].to_vec();
+                let mut counter = iv;
+                for chunk in bytes.chunks_mut(chunk_size) {
+                    aes.xor_ctr(chunk, &mut counter);
+                }
+                assert_eq!(bytes, expected[..length]);
+                assert_eq!(u128::from_be_bytes(counter), u128::from_be_bytes(iv) + length.div_ceil(16) as u128);
+                let mut decrypt_counter = iv;
+                aes.xor_ctr(&mut bytes, &mut decrypt_counter);
+                assert_eq!(bytes, plain[..length]);
+            }
+        }
+    }
+}
+
+#[test]
+fn ctr_wraps_and_discards_unused_tail_bytes_between_calls() {
+    let aes = Aes::new(&[0; 16]).unwrap();
+    let mut counter = [255; 16];
+    let mut bytes = [0; 17];
+    aes.xor_ctr(&mut bytes, &mut counter);
+    assert_eq!(bytes[..16], aes.encrypt_block(&[255; 16]));
+    assert_eq!(bytes[16], aes.encrypt_block(&[0; 16])[0]);
+    assert_eq!(counter, 1u128.to_be_bytes());
+    let mut next = [0; 1];
+    aes.xor_ctr(&mut next, &mut counter);
+    assert_eq!(next[0], aes.encrypt_block(&1u128.to_be_bytes())[0]);
+    assert_eq!(counter, 2u128.to_be_bytes());
+    aes.xor_ctr(&mut [], &mut counter);
+    assert_eq!(counter, 2u128.to_be_bytes());
+}
+
+#[test]
 fn zip_counter_matches_node_across_unaligned_chunks() {
     for line in include_str!("fixtures/aes-zip.txt")
         .lines()

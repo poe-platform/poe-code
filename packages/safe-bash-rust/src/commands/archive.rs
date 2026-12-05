@@ -11299,21 +11299,8 @@ fn cmd_openssl(
             }
             let aes = Aes::new(&key).unwrap();
             let mut result = if is_ctr {
-                let mut out = Vec::with_capacity(input.len());
-                let mut counter = [0u8; 16];
-                counter.copy_from_slice(&iv);
-                for chunk in input.chunks(16) {
-                    let ks = aes.encrypt_block(&counter);
-                    for (b, k) in chunk.iter().zip(ks.iter()) {
-                        out.push(b ^ k);
-                    }
-                    for idx in (0..16).rev() {
-                        counter[idx] = counter[idx].wrapping_add(1);
-                        if counter[idx] != 0 {
-                            break;
-                        }
-                    }
-                }
+                let mut out = input;
+                aes.xor_ctr(&mut out, &mut iv.as_slice().try_into().unwrap());
                 out
             } else if !decrypt {
                 let pad_len = 16 - (input.len() % 16);
@@ -12380,19 +12367,8 @@ fn cmd_gpg(
         let aes = Aes::new(&key).unwrap();
         let mut ctr = [0u8; 16];
         ctr.copy_from_slice(iv);
-        let mut cipher = Vec::with_capacity(payload.len());
-        for chunk in payload.chunks(16) {
-            let ks = aes.encrypt_block(&ctr);
-            for (&b, &k) in chunk.iter().zip(ks.iter()) {
-                cipher.push(b ^ k);
-            }
-            for idx in (0..16).rev() {
-                ctr[idx] = ctr[idx].wrapping_add(1);
-                if ctr[idx] != 0 {
-                    break;
-                }
-            }
-        }
+        let mut cipher = payload;
+        aes.xor_ctr(&mut cipher, &mut ctr);
         let tag = openssl_hmac("sha256", &key, &cipher);
         let mut env_bytes = Vec::new();
         env_bytes.extend_from_slice(b"PGPSYM1\0");
@@ -12467,19 +12443,8 @@ fn cmd_gpg(
         }
         let aes = Aes::new(&key).unwrap();
         let mut ctr = *b"1234567890123456";
-        let mut plain = Vec::with_capacity(cipher.len());
-        for chunk in cipher.chunks(16) {
-            let ks = aes.encrypt_block(&ctr);
-            for (&b, &k) in chunk.iter().zip(ks.iter()) {
-                plain.push(b ^ k);
-            }
-            for idx in (0..16).rev() {
-                ctr[idx] = ctr[idx].wrapping_add(1);
-                if ctr[idx] != 0 {
-                    break;
-                }
-            }
-        }
+        let mut plain = cipher.to_vec();
+        aes.xor_ctr(&mut plain, &mut ctr);
         if let Some(ref to) = out_file
             && to != "-"
         {
@@ -14594,6 +14559,33 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn openssl_and_gpg_ctr_outputs_match_node_crypto() {
+        let fs = MemoryVfs::new();
+        let env = BTreeMap::new();
+        let input: Vec<_> = (0..257).map(|i| (i * 197 + 11) as u8).collect();
+        fs.write_file("/plain", &input).unwrap();
+        let openssl = try_run_archive_command("openssl", &args(&[
+            "enc", "-aes-256-ctr", "-nosalt", "-K",
+            "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "-iv", "ffffffffffffffffffffffffffffffff", "-in", "/plain", "-out", "/openssl",
+        ]), "", "/", &env, &fs).unwrap();
+        assert_eq!(openssl.exit_code, 0, "{}", openssl.stderr);
+        assert_eq!(openssl_hex_encode(&openssl_hash("sha256", &fs.read_file("/openssl").unwrap())),
+            "dbdde9db96f7077de814eb2f6873f5e8d632360b9fe4f5325bc35a17656188ee");
+        let encrypted = try_run_archive_command("gpg", &args(&[
+            "--symmetric", "--passphrase", "test password", "--output", "/encrypted", "/plain",
+        ]), "", "/", &env, &fs).unwrap();
+        assert_eq!(encrypted.exit_code, 0, "{}", encrypted.stderr);
+        assert_eq!(openssl_hex_encode(&openssl_hash("sha256", &fs.read_file("/encrypted").unwrap())),
+            "97436e02ff65603f7d9d2e3314b196a8b82e4516c8d839c229d43b20be5e1819");
+        let decrypted = try_run_archive_command("gpg", &args(&[
+            "--decrypt", "--passphrase", "test password", "--output", "/decrypted", "/encrypted",
+        ]), "", "/", &env, &fs).unwrap();
+        assert_eq!(decrypted.exit_code, 0, "{}", decrypted.stderr);
+        assert_eq!(fs.read_file("/decrypted").unwrap(), input);
     }
 
     #[test]

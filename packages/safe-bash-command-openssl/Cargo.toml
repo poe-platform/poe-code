@@ -8,6 +8,10 @@ license = "MIT"
 path = "src/lib.rs"
 
 [dependencies]
+p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa", "pkcs8", "alloc"] }
+p384 = { version = "=0.13.1", default-features = false, features = ["ecdsa", "pkcs8", "alloc"] }
+p521 = { version = "=0.13.3", default-features = false, features = ["ecdsa", "pkcs8", "alloc"] }
+sec1 = { version = "=0.7.3", default-features = false, features = ["der"] }
 rsa = { version = "=0.9.10", default-features = false, features = ["u64_digit"] }
 rand_chacha = { version = "=0.3.1", default-features = false }
 safe-bash-checksum-engine = { path = "../safe-bash-checksum-engine" }

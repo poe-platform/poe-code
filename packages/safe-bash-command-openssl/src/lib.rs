@@ -7,6 +7,9 @@ use rsa::{
 };
 use safe_bash_checksum_engine::Digest;
 
+mod ec;
+pub use ec::EcKey;
+
 pub enum RsaKey {
     Private(Box<RsaPrivateKey>),
     Public(RsaPublicKey),
@@ -135,10 +138,7 @@ fn signature_digest(algorithm: &str, message: &[u8]) -> Result<(Pkcs1v15Sign, Ve
         "sha512" => b"\x30\x51\x30\x0d\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x03\x05\x00\x04\x40",
         _ => return Err("unsupported signing digest".into()),
     };
-    let mut hash = Digest::checksum(algorithm, 0).unwrap();
-    let mut digest = vec![0; hash.output_size];
-    hash.update(message);
-    hash.finish(&mut digest);
+    let digest = message_digest(algorithm, message)?;
     Ok((
         Pkcs1v15Sign {
             hash_len: Some(digest.len()),
@@ -146,4 +146,13 @@ fn signature_digest(algorithm: &str, message: &[u8]) -> Result<(Pkcs1v15Sign, Ve
         },
         digest,
     ))
+}
+
+fn message_digest(algorithm: &str, message: &[u8]) -> Result<Vec<u8>, String> {
+    let mut hash =
+        Digest::checksum(algorithm, 0).ok_or_else(|| "unsupported signing digest".to_string())?;
+    let mut digest = vec![0; hash.output_size];
+    hash.update(message);
+    hash.finish(&mut digest);
+    Ok(digest)
 }

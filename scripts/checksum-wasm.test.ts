@@ -1,6 +1,6 @@
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
-import {createCipheriv, createHash, pbkdf2Sync} from "node:crypto";
+import {createCipheriv, createHash, createHmac, pbkdf2Sync} from "node:crypto";
 import {runInNewContext} from "node:vm";
 import {expect, it} from "vitest";
 import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
@@ -9,6 +9,28 @@ import {workerdBundle} from "./workerd-bundle.fixture.js";
 const source = 'export {sha1} from "safe-bash-checksum-engine/sha1"; export {sha256} from "safe-bash-checksum-engine/sha256"; export {md5} from "safe-bash-checksum-engine/md5";';
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
+
+it.each(["browser", "workerd"] as const)("hashes GitHub provider inputs through shared Rust in %s", async condition => {
+  const contents = 'import {createDefaultOpenSslProvider} from "./packages/safe-bash-command-gh/src/index.ts"; export async function results() { const provider = createDefaultOpenSslProvider(); const input = new Uint8Array(131073).fill(197); return (await Promise.all([provider.sha1(input), provider.sha256(input), provider.hmacSha256("κλειδί", input)])).map(bytes => Array.from(bytes)); }';
+  const input = new Uint8Array(131073).fill(197);
+  const expected = [createHash("sha1").update(input).digest(), createHash("sha256").update(input).digest(),
+    createHmac("sha256", "κλειδί").update(input).digest()].map(bytes => Array.from(bytes));
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "gh"} : {}), outdir: "/memory/gh-hashes",
+    loader: {".wasm": "copy"}, write: false});
+  if (condition === "browser") {
+    const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, AbortSignal, AbortController,
+      gh: undefined as {results(): Promise<number[][]>} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    expect(await context.gh!.results()).toEqual(expected);
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {async fetch() { return Response.json(await api.results()); }};')});
+    try { expect(await (await runtime.dispatchFetch("https://gh.test")).json()).toEqual(expected); }
+    finally { await runtime.dispose(); }
+  }
+});
 
 it.each(["browser", "workerd"] as const)("applies ZIP and CBC AES through shared Rust WASM in %s", async condition => {
   const contents = 'import {RustAes} from "safe-bash-checksum-engine/aes"; const aes = new RustAes(new Uint8Array(32)); const encrypted = aes.xorZipCtr(new Uint8Array(37), 15); const iv = new Uint8Array(16); const cbc = aes.encryptCbc(new Uint8Array(29), iv); export const results = [encrypted, cbc, aes.decryptCbc(cbc, iv)].map(bytes => Array.from(bytes)); aes.destroy();';

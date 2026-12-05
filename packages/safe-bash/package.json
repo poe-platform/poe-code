@@ -1157,7 +1157,8 @@
             "safe-bash-contracts": "*",
             "safe-bash-query-engine": "*",
             "safe-bash-command-git": "*",
-            "@poe-code/safe-fs": "*"
+            "@poe-code/safe-fs": "*",
+            "safe-bash-checksum-engine": "*"
           },
           "portable": true
         },
